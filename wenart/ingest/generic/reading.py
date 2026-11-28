@@ -2920,16 +2920,22 @@ VANITY_STRONG = ("block_name", "name_text", "zone_label", "block")   # the drawi
 TRAY_NEAR_M = 0.3               # a tray's drawn outline round a counter leg read inside it: centres this close
 
 
-def _tray_like(f: dict) -> bool:
-    """28 Nov 2026 (round 5a2, WET2-1): a piece shaped and drawn like a shower tray: of the shower's size, never
-    bath-shaped, with its drain and its quadrant or diagonal (or both of those) drawn in it (``drawn_signs``)."""
+TRAY_ROOMS = ("bathroom", "shower")   # 5a3 (B3): a WC's set holds no shower: a counter there is never its tray
+
+
+def _tray_like(f: dict, room: Optional[dict] = None) -> bool:
+    """28 Nov 2026 (round 5a2, WET2-1; 5a3, B3): a piece drawn like a shower tray: its tray outline (``_tray_outline``)
+    or its own footprint is a tray (``infer.part_kind``: of the shower's size, at least ``infer.TRAY_MIN_SIDE_M`` both
+    ways, never bath-shaped, its drain with its quadrant or fall line, never a shaft's cross), in a bathroom or shower
+    room (never a WC)."""
     from wenart.furniture import infer as IF
 
-    signs = f.get("drawn_signs") or {}
-    if not ((signs.get("drain") and (signs.get("quadrant") or signs.get("diagonal")))
-            or (signs.get("quadrant") and signs.get("diagonal"))):
+    if room is not None and str(room.get("room_type") or "") not in TRAY_ROOMS:
         return False
-    return IF._part_fits("shower", IF._footprint_part(f))
+    if _tray_outline(f) is not None:
+        return True
+    own = IF._footprint_part(f)
+    return IF.part_kind(own) == "tray"
 
 
 def _tray_outline(f: dict):
@@ -2942,7 +2948,7 @@ def _tray_outline(f: dict):
     best = None
     for part in f.get("drawn_parts") or []:
         if not isinstance(part, dict) or not part.get("size") or not part.get("signs") \
-                or math.dist(part["center"][:2], c[:2]) > TRAY_NEAR_M or not IF._part_fits("shower", part):
+                or math.dist(part["center"][:2], c[:2]) > TRAY_NEAR_M or IF.part_kind(part) != "tray":
             continue
         if best is None or part["size"][0] * part["size"][1] > best["size"][0] * best["size"][1]:
             best = part
@@ -2966,6 +2972,7 @@ def wet_room_vanities(build) -> list[str]:
     conflict (a kitchen piece in a wet room's face: probably a misassigned face; WET2-5)."""
     b = build.building
     wet = {r["id"] for r in b.get("rooms") or [] if str(r.get("room_type") or "") in WET_ROOM_TYPES}
+    room_of = {r["id"]: r for r in b.get("rooms") or []}
     changed = []
     by_room: dict = {}
     for f in b.get("furniture") or []:
@@ -2988,8 +2995,9 @@ def wet_room_vanities(build) -> list[str]:
         has_bath = any(g.get("room_id") == rid and g.get("build") is not False
                        and g.get("type") in ("shower", "bathtub", "shower_tray") for g in b.get("furniture") or [])
         counters = [f for f in pieces if f["type"] == "kitchen_counter"]
-        for f in pieces:
-            if f["type"] == "kitchen_counter" and not has_bath and _tray_like(f):
+        # 5a3 (B2): the trays first, then the vanities and their basins (the result never depends on the pieces' order)
+        for f in counters:
+            if not has_bath and _tray_like(f, room_of.get(rid)):
                 f.setdefault("drawn_type", f["type"])
                 signs = ", ".join(sorted(f.get("drawn_signs") or {}))
                 why = (f"a {f['footprint']['size'][0]:.2f} x {f['footprint']['size'][1]:.2f} m piece read as a counter "
@@ -3014,6 +3022,8 @@ def wet_room_vanities(build) -> list[str]:
                 build.warn(f"{f['id']}: {why}")
                 changed.append(f["id"])
                 has_bath = True
+        for f in pieces:
+            if f["type"] == "shower":
                 continue
             host = next((c for c in counters if c is not f and c["type"] != "shower"     # a tray hosts no basin
                          and rect(c).buffer(0.05).contains(rect(f).centroid)), None) \

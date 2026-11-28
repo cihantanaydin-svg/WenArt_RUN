@@ -2962,8 +2962,11 @@ def _infer_types(build: ProjectBuild) -> None:
     # The conflicts are written to the building at the end; the inference needs them now (a face that holds two room
     # names, real02's open kitchen with its living room, allows the types of both).
     view = dict(b, conflicts=list(b.get("conflicts") or []) + list(build.raw_conflicts))
+    # 28 Nov 2026 (round 5a3, A3): a wet room's drawn tray, tub, basin or WC sub-outline types its cluster by code
+    # (vector evidence) like the code types, its question withdrawn
+    by_code = INF.CODE_TYPE_METHODS + (INF.WET_CLUSTER_METHOD,)
     proposals = [p for p in INF.infer_types(view)
-                 if p["piece_id"] not in pending or p.get("type_method") in INF.CODE_TYPE_METHODS]
+                 if p["piece_id"] not in pending or p.get("type_method") in by_code]
     if not proposals:
         for reason in INF.missing_fronts(b):          # 28 Oct 2026: no typed piece is left without a front
             build.warn(reason)
@@ -2977,6 +2980,9 @@ def _infer_types(build: ProjectBuild) -> None:
     for p in proposals:
         if p.get("type_method") in INF.CODE_TYPE_METHODS:
             what = f"typed {p['type']} by code ({p['type_method']}, before any AI)"
+            coded.append(p["piece_id"])
+        elif p.get("type_method") == INF.WET_CLUSTER_METHOD and p["piece_id"] in pending:
+            what = f"typed {p['type']} by code (its drawn wet fixture, before any AI)"
             coded.append(p["piece_id"])
         else:
             what = "not built (rug or group outline)" if p.get("build") is False else f"inferred {p['type']}"

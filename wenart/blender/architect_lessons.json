@@ -5247,7 +5247,7 @@
    "id": "UL468",
    "date": "2026-11-28",
    "area": "furniture",
-   "status": "open",
+   "status": "process",
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it.",
    "lesson": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it. (28 Nov 2026, round 5a2: replaced by UL471, UL472)",
@@ -5257,7 +5257,7 @@
    "id": "UL469",
    "date": "2026-11-28",
    "area": "furniture",
-   "status": "open",
+   "status": "process",
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits.",
    "lesson": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits. (28 Nov 2026, round 5a2: replaced by UL479)",
@@ -5751,6 +5751,96 @@
    "checks": [],
    "request": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
    "lesson": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
+   "question": null
+  },
+  {
+   "id": "UL530",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5a3, A1; real17's 'BANYO'): the drawn sub-outlines of a wet room's cluster with their signs decide the member and its place (a quadrant tray with its drain is the shower even inside a tub-shaped cluster); the cluster's own outline counts only when it has no drawn part.",
+   "lesson": "28 Nov 2026 (audit fix round 5a3, A1; real17's 'BANYO'): the drawn sub-outlines of a wet room's cluster with their signs decide the member and its place (a quadrant tray with its drain is the shower even inside a tub-shaped cluster); the cluster's own outline counts only when it has no drawn part.",
+   "question": null
+  },
+  {
+   "id": "UL531",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A2; real10's 'Duş'): a cluster in a wet room that holds the drawn sub-outlines of several fixtures (tray, tub, basin oval or rectangle, WC bowl) gives each one as its own member on its drawn place; a drawn member fills its set role, so the layout adds no second one.",
+   "lesson": "28 Nov 2026 (round 5a3, A2; real10's 'Duş'): a cluster in a wet room that holds the drawn sub-outlines of several fixtures (tray, tub, basin oval or rectangle, WC bowl) gives each one as its own member on its drawn place; a drawn member fills its set role, so the layout adds no second one.",
+   "question": null
+  },
+  {
+   "id": "UL532",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A3): a wet room's cluster with a drawn tray or tub and their signs is never a rug; those parts type it by code, before the AI and without a typed anchor.",
+   "lesson": "28 Nov 2026 (round 5a3, A3): a wet room's cluster with a drawn tray or tub and their signs is never a rug; those parts type it by code, before the AI and without a typed anchor.",
+   "question": null
+  },
+  {
+   "id": "UL533",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A4): a layer that names both a door and a window ('KAPI-PENCERE') says nothing about an opening's kind: a block drawn on it is no door evidence.",
+   "lesson": "28 Nov 2026 (round 5a3, A4): a layer that names both a door and a window ('KAPI-PENCERE') says nothing about an opening's kind: a block drawn on it is no door evidence.",
+   "question": null
+  },
+  {
+   "id": "UL534",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A5 / B6): a window tag types a doorless gap whose other side is the outside, a drawn balcony or terrace or a light well; a gap between a room and a void inside the outline stays a passage; an upper storey's opening onto a light well is over a drop (never a door by its own evidence).",
+   "lesson": "28 Nov 2026 (round 5a3, A5 / B6): a window tag types a doorless gap whose other side is the outside, a drawn balcony or terrace or a light well; a gap between a room and a void inside the outline stays a passage; an upper storey's opening onto a light well is over a drop (never a door by its own evidence).",
+   "question": null
+  },
+  {
+   "id": "UL535",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A6): drawn kitchen kit out of its context becomes a case or storage piece of the room (console, shoe cabinet, dresser, sideboard, desk, wardrobe, bookshelf, nightstand), never a bed, a seat or a lamp and never an anchor the room already has.",
+   "lesson": "28 Nov 2026 (round 5a3, A6): drawn kitchen kit out of its context becomes a case or storage piece of the room (console, shoe cabinet, dresser, sideboard, desk, wardrobe, bookshelf, nightstand), never a bed, a seat or a lamp and never an anchor the room already has.",
+   "question": null
+  },
+  {
+   "id": "UL536",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, B1-B4): a circle a straight stroke ends in is a terminator, never a drain; a shaft's cross, a lone fall line or a cell smaller than a shower never make a shower cell; the trays are read before the vanities (no order dependence); a tray is at least the shower's range and never in a WC.",
+   "lesson": "28 Nov 2026 (round 5a3, B1-B4): a circle a straight stroke ends in is a terminator, never a drain; a shaft's cross, a lone fall line or a cell smaller than a shower never make a shower cell; the trays are read before the vanities (no order dependence); a tray is at least the shower's range and never in a WC.",
+   "question": null
+  },
+  {
+   "id": "UL537",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, B5 / B7): the tag's own kind wins a near tie only within 0.5 m of the tag's width; a glued 4-digit group keeps both readings under the drawing's convention (the opening's width picks).",
+   "lesson": "28 Nov 2026 (round 5a3, B5 / B7): the tag's own kind wins a near tie only within 0.5 m of the tag's width; a glued 4-digit group keeps both readings under the drawing's convention (the opening's width picks).",
+   "question": null
+  },
+  {
+   "id": "UL538",
+   "date": "2026-11-28",
+   "area": "plan",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, B8-B10): a word drawn inside a face is its label, never a role name; a placeholder follows the drawing's language; a role name still types the face for the area sense (a light well, a shower cell).",
+   "lesson": "28 Nov 2026 (round 5a3, B8-B10): a word drawn inside a face is its label, never a role name; a placeholder follows the drawing's language; a role name still types the face for the area sense (a light well, a shower cell).",
    "question": null
   }
  ]

@@ -236,6 +236,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import logging
 import math
 import re
 from typing import Optional
@@ -245,6 +246,8 @@ from shapely.geometry import Point
 from wenart import geometry as G
 from wenart.furniture import groups as GR
 from wenart.furniture import placer, plausibility as PL, schemas
+
+log = logging.getLogger(__name__)
 
 # Milestone 13 (T3): code-first typing. 26 Oct 2026: same_block (one block drawn again elsewhere in the project) and
 # name_text (a furniture name written as a text of the plan, ``wenart.furniture.names``).
@@ -1189,9 +1192,11 @@ def _seat_on_part(building: dict, room: dict, f: dict, ftype: str, part: dict, m
     size = [round(float(got[1][0]), 4), round(float(got[1][1]), 4)]
     long_first = size if size[0] >= size[1] else [size[1], size[0]]
     rot = float(part["rotation_deg"])
-    # the front: across the long side, towards the room's middle
+    # the front: across the long side, towards the room's middle (a WC: along its long side, out from its wall)
     poly = _room_poly(room)
     nx, ny = -math.sin(math.radians(rot)), math.cos(math.radians(rot))
+    if ftype == "toilet":
+        nx, ny = math.cos(math.radians(rot)), math.sin(math.radians(rot))
     if poly is not None:
         c = poly.centroid
         if (c.x - part["center"][0]) * nx + (c.y - part["center"][1]) * ny < 0:
@@ -1226,33 +1231,149 @@ def _vanity_of_counter(f: dict) -> bool:
         "reading.wet_room_vanity" in ([lab.get("rule")] + list(lab.get("rules") or []))
 
 
+# 28 Nov 2026 (audit fix round 5a3, A1-A3): the drawn sub-outlines of a wet room's untyped cluster (``drawn_parts``) with
+# their signs decide the members and their places; the cluster's own outline counts only when it has no drawn part
+TRAY_MIN_SIDE_M = 0.67            # a tray at least this both ways (the shower's range starts at 0.70 m)
+TUB_MIN_DEPTH_M = 0.5             # a tub-shaped sub-outline at least this deep (real10's tubs: 0.59 m)
+BASIN_PART_M = (0.80, 0.65)       # a basin's oval or rounded outline: at most this long (along its wall) and deep
+WC_PART_M = ((0.50, 0.85), 0.55)  # a WC bowl: this long (out from its wall), at most this wide
+PART_NEST_SHARE = 0.6             # a classified part this share inside a larger one of a kind is its inner outline
+BACK_REACH_M = 0.15               # a part's side this close to the room's outline stands on its wall
+WC_RATIO = 1.45                   # a bowl at least this much longer than wide is a WC's (a basin's oval is rounder)
+PART_ROLES = {"tray": ("bath", "shower"), "tub": ("bath", "bathtub"), "basin": ("basin", "washbasin"),
+              "wc": ("wc", "toilet")}
+ROLE_TYPES = {"bath": ("shower", "bathtub", "shower_tray"), "basin": ("washbasin",), "wc": ("toilet",)}
+
+
+def tray_signs(signs: Optional[dict], strong: bool = True) -> bool:
+    """A shower tray's strokes: never a shaft's cross; ``strong``: its drain with its quadrant or fall line, or the
+    quadrant with the fall line; else a drain or a quadrant alone (a cell's tray, ``fixed_context.wet_cells``)."""
+    s = signs or {}
+    if s.get("cross"):
+        return False
+    if strong:
+        return bool((s.get("drain") and (s.get("quadrant") or s.get("diagonal")))
+                    or (s.get("quadrant") and s.get("diagonal")))
+    return bool(s.get("drain") or s.get("quadrant"))
+
+
+def _back_side(part: dict, room_poly) -> Optional[str]:
+    """Which sides of the part's rectangle stand on a wall of the room (within ``BACK_REACH_M``): 'long', 'short',
+    'both' (a corner) or None (unknown or free)."""
+    from shapely.geometry import LineString, Point
+
+    if room_poly is None:
+        return None
+    ring = room_poly.exterior
+    pts = G.rotated_rectangle(tuple(part["center"][:2]), (float(part["size"][0]), float(part["size"][1])),
+                              float(part["rotation_deg"]))
+    on = set()
+    for k in range(4):
+        a, b = pts[k], pts[(k + 1) % 4]
+        mid = Point((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+        if ring.distance(mid) <= BACK_REACH_M and LineString([a, b]).length > 0:
+            on.add("long" if k % 2 == 0 else "short")      # the rectangle's width (the long side) is its edge 0 / 2
+    if not on:
+        return None
+    return "both" if len(on) == 2 else on.pop()
+
+
+def part_kind(part: dict, room_poly=None) -> Optional[str]:
+    """What a drawn sub-outline is (pure): 'tub' (tub-shaped, rounded or with a drain or quadrant), 'tray' (of the
+    shower's size, at least ``TRAY_MIN_SIDE_M``, with a tray's strong signs), 'basin' (a curved outline or one with a
+    drain, a long side on its wall, ``BASIN_PART_M``), 'wc' (a curved bowl, its short side on its wall,
+    ``WC_PART_M``), else None. A shaft's cross is nothing."""
+    long_, short = float(part["size"][0]), float(part["size"][1])
+    s = part.get("signs") or {}
+    if s.get("cross"):
+        return None
+    if long_ >= TUB_SHAPE[0] and TUB_MIN_DEPTH_M <= short <= TUB_SHAPE[1] \
+            and (s.get("curved") or s.get("drain") or s.get("quadrant")):
+        return "tub"
+    if short >= TRAY_MIN_SIDE_M and _part_fits("shower", part) and tray_signs(s):
+        return "tray"
+    if not (s.get("curved") or s.get("drain")) or short < 0.3:
+        return None
+    # a basin stands with a long side on its wall, a WC with its short (cistern) side; in a corner the bowl's length
+    # decides (a WC's bowl is the longer, ``WC_RATIO``)
+    back = _back_side(part, room_poly)
+    elongated = long_ >= WC_RATIO * short
+    if (back == "long" or (back == "both" and not elongated)) and long_ <= BASIN_PART_M[0] \
+            and short <= BASIN_PART_M[1]:
+        return "basin"
+    if (back == "short" or (back == "both" and elongated)) and WC_PART_M[0][0] <= long_ <= WC_PART_M[0][1] \
+            and short <= WC_PART_M[1]:
+        return "wc"
+    return None
+
+
+def _part_rect(part: dict):
+    from shapely.geometry import Polygon
+
+    return Polygon(G.rotated_rectangle(tuple(part["center"][:2]), (float(part["size"][0]), float(part["size"][1])),
+                                       float(part["rotation_deg"])))
+
+
+def wet_parts(f: dict, room: dict) -> list[tuple[str, dict]]:
+    """``[(kind, part)]`` of the piece's drawn sub-outlines that are fixtures (``part_kind``), outer outlines only (an
+    inner outline of the same fixture, ``PART_NEST_SHARE`` inside a kept part, is left out), the ones with the most
+    signs and the largest first."""
+    poly = _room_poly(room)
+    parts = [x for x in f.get("drawn_parts") or [] if isinstance(x, dict) and x.get("size")]
+    parts.sort(key=lambda x: (-float(x["size"][0]) * float(x["size"][1]), -len(x.get("signs") or {})))
+    out: list[tuple[str, dict, object]] = []
+    for part in parts:
+        kind = part_kind(part, poly)
+        if kind is None:
+            continue
+        rect = _part_rect(part)
+        if rect.area > 0 and any(rect.intersection(r).area >= PART_NEST_SHARE * rect.area for _k, _p, r in out):
+            continue
+        out.append((kind, part, rect))
+    return [(k, p) for k, p, _r in out]
+
+
+def wet_evidence(f: dict, room: Optional[dict]) -> bool:
+    """A wet room's untyped piece with a drawn fixture among its sub-outlines (A3: never a rug outline; a tray or a tub
+    is evidence enough without a typed anchor, a basin or a WC bowl waits for the set's anchor)."""
+    if room is None or not _wet_room(room):
+        return False
+    return bool(wet_parts(f, room))
+
+
+def _wet_room(room: dict) -> bool:
+    return str(room.get("room_type") or "") in WET_CLUSTER_ROOMS
+
+
 def wet_cluster_members(building: dict, done: Optional[set] = None) -> list[dict]:
-    """28 Nov 2026 (module docstring; round 5a2 decision on WET2-1 / WET2-2 / WET2-3): proposals ``{"piece_id",
-    "type", "type_method": WET_CLUSTER_METHOD, "rule", "reason", "confidence", "evidence", "drawn_type", "crop",
-    "footprint", "front_deg"}`` for the untyped drawn clusters of wet rooms whose room misses its shower or bath: the
-    member seated on the drawn fixture inside the cluster (a closed sub-outline of the type's size, ``drawn_parts``,
-    its drain or tray signs first; or the cluster's own outline when it is that size), turned as it is drawn and within
-    ``WET_MOVE_MAX_M`` of it; never where the outline merely has room. A tub-shaped outline is a bath, never a shower;
-    the room's label decides nothing ('banyo' is any bathroom), only 'küvet' / 'duş' order the tries. Not for a piece
-    smaller than the member's smallest product with no part of that size, a detail of another piece, or one whose AI
-    candidates name another type that fits. ``done``: pieces other rules typed already (it runs after them). Pure."""
+    """28 Nov 2026 (module docstring; round 5a2 decisions on WET2-1 / WET2-2 / WET2-3; round 5a3 A1-A3): proposals
+    ``{"piece_id", "type", "type_method": WET_CLUSTER_METHOD, "rule", "reason", "confidence", "evidence",
+    "drawn_type", "crop", "footprint", "front_deg", "extra_members"?}`` for the untyped drawn clusters of wet rooms.
+
+    The drawn sub-outlines with their signs decide (``wet_parts``): a tray is the shower, a tub the bath, an oval or
+    rounded outline with a long side on its wall the basin, a bowl with its short side on its wall the WC, each seated
+    on its drawn place (its size when in the type's ranges, else the nearest real product, within ``WET_MOVE_MAX_M``)
+    and each filling one role (bath, basin, WC) the room has no built piece for (drawn sanitary ware is built as
+    drawn, and a drawn member fills its set role: the layout adds no second one); a cluster holding several gives its
+    first member to itself and the others as new pieces (``extra_members``). A room with no typed anchor (a reading
+    before the AI) takes the bath from a drawn tray or tub only (A3); its other drawn fixtures follow once the bath
+    anchors the set. The cluster's own outline counts only
+    when it has no drawn part (A1): then, as in round 5a2, for a set that misses its shower or bath, a tub-shaped outline
+    is a bath, a tray-sized one a shower, never smaller than the member's smallest product. Never where the outline
+    merely has room; never a detail of another piece, nor one whose AI candidates name another type that fits.
+    ``done``: pieces other rules typed already (it runs after them). Pure."""
     from wenart import building as B
     from wenart.furniture import sizes as SZ
 
     rooms = _rooms(building)
     furniture = building.get("furniture") or []
     out: list[dict] = []
-    taken: set = set()
+    filled: dict[str, set] = {}
     for f in sorted(furniture, key=lambda f: str(f.get("id"))):
         room = rooms.get(f.get("room_id") or "")
-        if room is None or f["id"] in (done or ()) or room["id"] in taken or not untyped_drawn(f):
+        if room is None or f["id"] in (done or ()) or not untyped_drawn(f):
             continue
-        if not set(PL.room_types(building, room)) & set(WET_CLUSTER_ROOMS) \
-                and str(room.get("room_type") or "") not in WET_CLUSTER_ROOMS:
-            continue
-        wanted = _group_wants(building, room)
-        options = [t for t in ("shower", "bathtub") if t in wanted]
-        if not options:
+        if not set(PL.room_types(building, room)) & set(WET_CLUSTER_ROOMS) and not _wet_room(room):
             continue
         size = [float(v) for v in f["footprint"]["size"]]
         mates = [g for g in furniture if g.get("room_id") == f.get("room_id") and g["id"] != f["id"]]
@@ -1262,60 +1383,106 @@ def wet_cluster_members(building: dict, done: Optional[set] = None) -> list[dict
             continue
         if _host_of(poly, mates) is not None or drawn_host_of(f, poly, mates) is not None:
             continue                                  # a detail of another piece
+        allowed = _allowed_or_all(building, room)
         # WET2-2: an AI answer of another type that fits the drawn size leaves it to the plan crop
         answers = {str(c.get("type")) for c in f.get("type_candidates") or [] if isinstance(c, dict)}
-        try:
-            allowed = PL.allowed_in(building, room)
-        except Exception:  # noqa: BLE001 - a room the rules cannot read: every type
-            allowed = set(schemas.SIZE_OPTIONS)
-        rivals = sorted(t for t in answers - {"unknown", "not_furniture", "none", "shower", "bathtub", "shower_tray"}
+        rivals = sorted(t for t in answers - {"unknown", "not_furniture", "none", "shower", "bathtub", "shower_tray",
+                                              "washbasin", "toilet"}
                         if t in schemas.SIZE_OPTIONS and t in allowed and t in PL._size_table() and PL._fits(t, size))
         if rivals:
             continue
-        parts = [x for x in f.get("drawn_parts") or [] if isinstance(x, dict) and x.get("size")]
-        parts = sorted(parts, key=lambda x: (-len(x.get("signs") or {}), -float(x["size"][0]) * float(x["size"][1])))
-        parts.append(_footprint_part(f))
-        if any(_part_fits("bathtub", x) for x in parts):
-            options = [t for t in options if t == "bathtub"]   # a tub-shaped outline is never a shower
-        words = B.fold_ascii(f"{room.get('label_raw') or ''} {room.get('label') or ''}").lower()
-        if TUB_WORD_RE.search(words) and not SHOWER_WORD_RE.search(words):
-            options.sort(key=lambda t: t != "bathtub")
-        smallest = {t: min((min(p[:2]) for p in (SZ.products(t) or [(0.7, 0.7)])), default=0.7) for t in options}
-        got = None
-        for ftype in options:
-            for part in parts:
-                if not _part_fits(ftype, part) or min(part["size"]) < smallest[ftype] - 0.12:
+        wanted = _group_wants(building, room)
+        anchored = bool(GR.group_members(building, room["id"]))
+        have = {role for role, types in ROLE_TYPES.items()
+                if any(g.get("type") in types and g.get("build") is not False for g in mates)}
+        have |= filled.get(room["id"], set())
+        parts = wet_parts(f, room)
+        members: list[tuple[str, dict, dict]] = []
+        if parts:
+            for kind, part in parts:
+                role, ftype = PART_ROLES[kind]
+                if role in have or ftype not in allowed:
+                    continue                          # drawn sanitary ware fills its role when the room has none
+                if not anchored and role != "bath":
+                    continue                          # A3: without an anchor only a drawn tray or tub decides
+                seated = _seat_on_part(building, room, f, ftype, part, mates + [m[2] for m in members])
+                if seated is None:
                     continue
-                seated = _seat_on_part(building, room, f, ftype, part, mates)
-                if seated is not None:
-                    got = (ftype, part, seated)
-                    break
-            if got:
-                break
-        if got is None:
+                members.append((ftype, part, {"type": ftype, "footprint": seated["footprint"],
+                                              "build": True}))
+                members[-1][2]["front_deg"] = seated["front_deg"]
+                members[-1][2]["seat_reason"] = seated["reason"]
+                have.add(role)
+        elif not f.get("drawn_parts"):
+            got = _own_outline_member(building, room, f, mates, wanted, allowed, SZ, B)
+            if got is not None:
+                members.append(got)
+                have.add("bath")
+        if not members:
             continue
-        ftype, part, seated = got
+        filled.setdefault(room["id"], set()).update(have)
         crop = _crop_of(f)
-        held = sorted(g["id"] for g in mates if g.get("build") is not False and g.get("type") in schemas.FIXED_TYPES)
-        where = ("its own outline" if part.get("own") else
-                 f"the drawn {part['size'][0]:.2f} x {part['size'][1]:.2f} m sub-outline inside it"
-                 + (f" ({', '.join(sorted(part.get('signs') or {}))})" if part.get("signs") else ""))
-        reason = (f"{ftype}: the untyped drawn cluster {f['id']} ({size[0]:.2f} x {size[1]:.2f} m) in the wet room "
-                  f"{room['id']} '{room.get('label') or ''}', which misses it ({'; '.join(wanted[ftype][:2])}): "
-                  f"{where} is the {ftype} as drawn: {seated['reason']} (CLAUDE.md: the room's missing group member "
-                  f"of that size, within {WET_MOVE_MAX_M:g} m of the drawing)"
-                  + (f"; the room's typed fixtures {', '.join(held[:4])} read on their own" if held else "")
-                  + "; drawn_footprint kept" + (f"; plan crop {crop}" if crop else ""))
-        ev = _evidence(f, reason, CONF_GROUP)
-        ev.update({"rule": WET_CLUSTER_RULE, "missing": wanted[ftype][:3], "part": {k: part[k] for k in
-                                                                                    ("center", "size",
-                                                                                     "rotation_deg")}})
-        out.append({"piece_id": f["id"], "type": ftype, "type_method": WET_CLUSTER_METHOD,
-                    "rule": WET_CLUSTER_RULE, "reason": reason, "confidence": CONF_GROUP, "evidence": ev,
-                    "drawn_type": f.get("type"), "crop": crop, "footprint": dict(seated["footprint"]),
-                    "front_deg": seated["front_deg"]})
-        taken.add(room["id"])
+        props = []
+        for ftype, part, seat in members:
+            where = ("its own outline" if part.get("own") else
+                     f"the drawn {part['size'][0]:.2f} x {part['size'][1]:.2f} m sub-outline inside it"
+                     + (f" ({', '.join(sorted(part.get('signs') or {}))})" if part.get("signs") else ""))
+            why_missing = "; ".join(wanted.get(ftype, [])[:2]) or (
+                f"no {ftype} built in the room" if anchored else "no typed anchor yet: the drawn fixture decides")
+            reason = (f"{ftype}: the untyped drawn cluster {f['id']} ({size[0]:.2f} x {size[1]:.2f} m) in the wet room "
+                      f"{room['id']} '{room.get('label') or ''}' ({why_missing}): {where} is the {ftype} as drawn: "
+                      f"{seat['seat_reason']} (CLAUDE.md: drawn sanitary ware keeps its type, place and footprint, "
+                      f"within {WET_MOVE_MAX_M:g} m of the drawing); drawn_footprint kept"
+                      + (f"; plan crop {crop}" if crop else ""))
+            ev = _evidence(f, reason, CONF_GROUP)
+            ev.update({"rule": WET_CLUSTER_RULE, "missing": wanted.get(ftype, [])[:3],
+                       "part": {k: part[k] for k in ("center", "size", "rotation_deg")}})
+            props.append({"type": ftype, "reason": reason, "evidence": ev, "footprint": dict(seat["footprint"]),
+                          "front_deg": seat["front_deg"],
+                          "drawn_part": {k: part[k] for k in ("center", "size", "rotation_deg")}})
+        first = props[0]
+        prop = {"piece_id": f["id"], "type": first["type"], "type_method": WET_CLUSTER_METHOD,
+                "rule": WET_CLUSTER_RULE, "reason": first["reason"], "confidence": CONF_GROUP,
+                "evidence": first["evidence"], "drawn_type": f.get("type"), "crop": crop,
+                "footprint": first["footprint"], "front_deg": first["front_deg"]}
+        if len(props) > 1:
+            prop["extra_members"] = props[1:]
+        out.append(prop)
     return out
+
+
+def _allowed_or_all(building: dict, room: dict) -> set:
+    """``plausibility.allowed_in`` of the room; every type when its rules cannot read it (logged once)."""
+    try:
+        return set(PL.allowed_in(building, room))
+    except (KeyError, TypeError, ValueError) as exc:
+        log.warning("allowed_in(%s) failed (%s): every type is allowed there", room.get("id"), exc)
+        return set(schemas.SIZE_OPTIONS)
+
+
+def _own_outline_member(building: dict, room: dict, f: dict, mates: list, wanted: dict, allowed: set, SZ, B):
+    """A1 / round 5a2: the cluster with no drawn part: its own outline is the shower or bath its set misses (a
+    tub-shaped outline a bath, never a shower; never smaller than the member's smallest product), or None."""
+    options = [t for t in ("shower", "bathtub") if t in wanted and t in allowed]
+    if not options:
+        return None
+    part = _footprint_part(f)
+    if part["signs"].get("cross"):
+        return None
+    if _part_fits("bathtub", part):
+        options = [t for t in options if t == "bathtub"]
+    words = B.fold_ascii(f"{room.get('label_raw') or ''} {room.get('label') or ''}").lower()
+    if TUB_WORD_RE.search(words) and not SHOWER_WORD_RE.search(words):
+        options.sort(key=lambda t: t != "bathtub")
+    for ftype in options:
+        smallest = min((min(p[:2]) for p in (SZ.products(ftype) or [(0.7, 0.7)])), default=0.7)
+        if not _part_fits(ftype, part) or min(part["size"]) < smallest - 0.12:
+            continue
+        seated = _seat_on_part(building, room, f, ftype, part, mates)
+        if seated is not None:
+            return (ftype, part, {"type": ftype, "footprint": seated["footprint"], "front_deg": seated["front_deg"],
+                                  "seat_reason": seated["reason"], "build": True})
+    return None
 
 
 def _seated_member(building: dict, f: dict, room: dict, ftype: str, mates: list[dict],
@@ -1377,6 +1544,31 @@ def _apply_ai_member(item: dict, prop: dict) -> None:
         if prop.get("crop"):
             label["crop"] = prop["crop"]
         merge_code_label(item, label)
+
+
+def _wet_member_piece(b: dict, cluster: dict, extra: dict) -> dict:
+    """28 Nov 2026 (round 5a3, A2): a further drawn fixture of a wet room's cluster as a piece of its own: from the
+    documents (the cluster's vector evidence and the rule's), on its drawn sub-outline (``drawn_footprint``), the next
+    free id of its level, ``split_from`` the cluster."""
+    lid = cluster.get("level_id") or ""
+    pattern = re.compile(rf"^f_{re.escape(lid)}_(\d+)$")
+    n = max((int(m.group(1)) for f in b.get("furniture") or [] for m in [pattern.match(str(f.get("id") or ""))] if m),
+            default=0) + 1
+    vector = [dict(e) for e in cluster.get("evidence") or [] if isinstance(e, dict) and e.get("method") == "vector"][:1]
+    part = extra["drawn_part"]
+    piece = {"id": f"f_{lid}_{n:03d}", "level_id": lid, "room_id": cluster.get("room_id"), "type": extra["type"],
+             "type_raw": None, "source": "from_documents", "footprint": dict(extra["footprint"]),
+             "front_deg": round(G.normalise_angle(float(extra["front_deg"])), 3),
+             "height": schemas.HEIGHTS.get(extra["type"]), "asset": None, "status": cluster.get("status") or "unverified",
+             "type_method": INFER_METHOD_VALUE, "type_candidates": [], "build": True, "inferred": True,
+             "inferred_reason": extra["reason"], "evidence": vector + [dict(extra["evidence"])],
+             "drawn_type": "unknown", "drawn_front_deg": None, "drawn_height": None,
+             "drawn_footprint": {"center": list(part["center"][:2]), "size": list(part["size"]),
+                                 "rotation_deg": part["rotation_deg"]},
+             "split_from": cluster["id"],
+             "adjusted_by_ai": {"by": "code", "stage": "reading", "rule": WET_CLUSTER_RULE, "reason": extra["reason"],
+                                "changed": {"type": "unknown", "split_from": cluster["id"]}}}
+    return piece
 
 
 def _product_distance(ftype: str, size) -> float:
@@ -1905,6 +2097,8 @@ def infer_types(building: dict) -> list[dict]:
                         "confidence": CONF_OUTLINE, "evidence": _evidence(item, reason, CONF_OUTLINE),
                         "detail_of": drawn_host["id"]})
             continue
+        if wet_evidence(item, room):
+            continue        # 5a3 (A3): a wet room's cluster with a drawn tray or tub is no rug (wet_cluster_members)
         if held and not any(f["type"] in schemas.FIXED_TYPES for f in mates if f["id"] in held):
             reason = (f"outline {piece.size[0]:.2f} x {piece.size[1]:.2f} m around {len(held)} other piece(s) "
                       f"({', '.join(held[:6])}): a rug or zone outline, not a piece (not built; the decor rules lay "
@@ -2645,6 +2839,8 @@ def apply_inferences(building: dict, proposals: list[dict]) -> dict:
             continue
         if prop.get("type_method") in (AI_MEMBER_METHOD, WET_CLUSTER_METHOD):   # the missing member (AI named / the
             _apply_ai_member(item, prop)                                       # wet room's cluster, 28 Nov 2026)
+            for extra in prop.get("extra_members") or []:                      # 5a3 (A2): its other drawn fixtures
+                b["furniture"].append(_wet_member_piece(b, item, extra))
             continue
         if prop.get("type_method") in (CORNER_TABLE_METHOD, RING_TABLE_METHOD):   # a seating group's drawn table
             _apply_nightstand(item, prop)

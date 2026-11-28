@@ -3392,6 +3392,8 @@ def block_says(e: dict) -> Optional[str]:
 
     for name in [str(e.get("layer") or "")] + str(e.get("block") or e.get("block_name") or "").split("/"):
         roles = LN.layer_roles(name) if name else set()
+        if "door" in roles and roles & {"window", "glass"}:
+            continue                    # 5a3 (A4): a name of both kinds ('KAPI-PENCERE') says nothing about the kind
         if "window" in roles or "glass" in roles:
             return "window"
         if "door" in roles:
