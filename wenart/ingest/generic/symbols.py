@@ -2930,9 +2930,25 @@ def _unknown(cl: Cluster, fp, ctx: _Ctx, raster: bool, reason: str, details: dic
     size, rotation = size_rotation(fp[1], fp[2], fp[3], None)
     box = ctx.box(fp[4])
     ev = ctx.evidence(cl.stroke_ids(), raster=raster, box=box, note=reason)
-    return FurnitureItem(type="unknown", type_raw=None, center=_r(fp[0]), size=size, rotation_deg=rotation,
+    item = FurnitureItem(type="unknown", type_raw=None, center=_r(fp[0]), size=size, rotation_deg=rotation,
                          front_deg=None, box=box, entity=cl.stroke_ids()[0], evidence=ev, status="unverified",
                          type_method="none", details=dict(details, reason=reason))
+    _wet_details(item, cl.segs, Polygon(fp[4]))
+    return item
+
+
+def _wet_details(item: FurnitureItem, segs: list, area) -> None:
+    """28 Nov 2026 (round 5a2, WET2-1 / WET2-4): what an untyped piece draws of a wet fixture (a tray's quadrant,
+    diagonal or drain; the tray or tub outlines inside a cluster) goes with it whatever type a pass gives it later
+    (``fixture_parts``, ``fixture_signs``; not for more than ``PARTS_SEGS_MAX`` strokes)."""
+    if len(segs) > PARTS_SEGS_MAX or "parts" in item.details:
+        return
+    parts = fixture_parts(segs)
+    if parts:
+        item.details["parts"] = parts
+    fsigns = fixture_signs(segs, area)
+    if fsigns:
+        item.details["fixture_signs"] = fsigns
 
 
 def _stair_item(cl: Cluster, stair: dict, fp, ctx: _Ctx, raster: bool, notes: list) -> FurnitureItem:
@@ -4256,6 +4272,7 @@ def _candidate(part: Cluster, fp, ctx: _Ctx, raster: bool, faces, fronts: list, 
     item = FurnitureItem(type="unknown", type_raw=None, center=_r(fp[0]), size=size, rotation_deg=rotation,
                          front_deg=None, box=box, entity=part.stroke_ids()[0], evidence=ev, status="unverified",
                          type_method="none", details={"candidate_key": key, "front_candidates": fronts})
+    _wet_details(item, part.segs, Polygon(fp[4]))
     xs = [p[0] for s in part.segs for p in s.pts]
     ys = [p[1] for s in part.segs for p in s.pts]
     return {"key": key, "footprint": {"center": list(_r(fp[0])), "size": list(size), "rotation_deg": rotation},
@@ -4946,6 +4963,104 @@ def _drain(segs: list[Seg]) -> bool:
     return any(c is not None and DRAIN_RADIUS_M[0] <= c[1] <= DRAIN_RADIUS_M[1] for c in map(_full_circle, segs))
 
 
+# 28 Nov 2026 (audit fix round 5a2, WET2-1 / WET2-4; real10's 'Duş' rooms: the quadrant shower tray with its drain was
+# read as a counter leg, the room's other fixtures as one untyped cluster): what the strokes of a piece draw of a wet
+# fixture, carried to the building piece (``drawn_signs``, ``drawn_parts``) for the wet-room rules
+QUADRANT_SWEEP_DEG = (45.0, 135.0)   # a tray's rounded corner: an arc of about a quarter turn ...
+QUADRANT_MIN_R_M = 0.35              # ... of this radius at least (a basin's or a bowl's arcs are smaller)
+DIAGONAL_MIN_SHARE = 0.4             # a tray's fall line: a straight stroke this share of the box's diagonal at least
+DIAGONAL_OFF_M = 0.04                # ... both ends this close to one diagonal of the piece's box
+PART_SIZE_M = (0.55, 2.10)           # a sub-outline this size (each side) can be a shower tray or a bath
+PARTS_MAX = 8
+PART_SNAP_M = 0.002                  # stroke ends this close are one point when the sub-outlines are closed
+PARTS_SEGS_MAX = 400                 # a vision candidate of more strokes (a hatch, a plant) is not searched for parts
+
+
+def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
+    """``{"drain", "quadrant", "diagonal", "cross"}`` (only those present): a drain circle in ``area`` (a polygon), a
+    quadrant arc (``QUADRANT_SWEEP_DEG``, radius ``QUADRANT_MIN_R_M`` or more) in it, a straight stroke on one diagonal
+    of its rotated box (``DIAGONAL_MIN_SHARE``, ``DIAGONAL_OFF_M``); strokes on both diagonals are a 'cross' (a shaft's
+    or a void's symbol), no diagonal (pure)."""
+    out: dict = {}
+    if area is None or area.is_empty:
+        return out
+    near = area.buffer(0.05)
+    for s in segs:
+        c = _full_circle(s)
+        if c is not None and DRAIN_RADIUS_M[0] <= c[1] <= DRAIN_RADIUS_M[1] and area.buffer(0.02).contains(Point(c[0])):
+            out["drain"] = True
+    corners = list(area.minimum_rotated_rectangle.exterior.coords)[:4]
+    if len(corners) < 4:
+        return out
+    diag = max(math.dist(a, b) for a in corners for b in corners)
+    diagonals = (LineString([corners[0], corners[2]]), LineString([corners[1], corners[3]]))
+    on = set()
+    for s in segs:
+        if s.dot or not near.contains(s.geom):
+            continue
+        arc = s.stroke.arc if s.curve else None
+        if arc and QUADRANT_SWEEP_DEG[0] <= _sweep(arc) <= QUADRANT_SWEEP_DEG[1] \
+                and float(arc.get("radius") or 0.0) >= QUADRANT_MIN_R_M:
+            out["quadrant"] = True
+        elif not s.curve and len(s.pts) == 2 and s.geom.length >= DIAGONAL_MIN_SHARE * diag:
+            # a tray's fall line: on a diagonal of the piece's box (real10's trays: from the corner drain towards the
+            # opposite corner, 0.54 of a 1.06 m diagonal)
+            for k, line in enumerate(diagonals):
+                if all(line.distance(Point(q)) <= DIAGONAL_OFF_M for q in s.pts):
+                    on.add(k)
+    if len(on) == 1:
+        out["diagonal"] = True
+    elif len(on) == 2:
+        out["cross"] = True          # both diagonals: a shaft's or a void's cross, never a tray
+    return out
+
+
+def fixture_parts(segs: list[Seg]) -> list[dict]:
+    """The closed sub-outlines a cluster's strokes draw of a shower tray's or a bath's size (``PART_SIZE_M`` each
+    side; ``polygonize`` of its lines, a ring's outer boundary), largest first: ``{"center", "size": [long, short],
+    "rotation_deg" (the long side), "signs": fixture_signs}`` in page metres (pure)."""
+    by_layer: dict = {}
+    for s in segs:
+        if not s.dot and s.geom is not None and s.geom.length > 0:
+            by_layer.setdefault(str(s.stroke.layer or ""), []).append(s.geom)
+    # a fixture's outline is drawn on one layer: each layer's strokes alone (an axis or a dimension line across a tub
+    # would cut its ring, real10's 'Banyo'), then all of them
+    groups = [g for g in by_layer.values() if len(g) >= 3]
+    if len(by_layer) > 1:
+        groups.append([x for g in by_layer.values() for x in g])
+    faces = []
+    for lines in groups:
+        try:
+            # the ends of an arc's flattened points and of the lines it joins differ by float noise: snapped to
+            # PART_SNAP_M so the rings close; a ring's outer boundary is the piece (its inner outline a face of its own)
+            snapped = [g for g in (shapely.set_precision(x, PART_SNAP_M) for x in lines) if not g.is_empty]
+            faces += [ext for f in polygonize(unary_union(snapped)) for ext in [Polygon(f.exterior)]
+                      if ext.area >= PART_SIZE_M[0] ** 2]
+        except Exception:  # noqa: BLE001 - a degenerate stroke set: no parts
+            continue
+    out = []
+    for f in sorted(faces, key=lambda g: -g.area):
+        mrr = f.minimum_rotated_rectangle
+        cs = list(mrr.exterior.coords)[:4]
+        if len(cs) < 4:
+            continue
+        a, b = math.dist(cs[0], cs[1]), math.dist(cs[1], cs[2])
+        long_, short = max(a, b), min(a, b)
+        if not (PART_SIZE_M[0] <= short and long_ <= PART_SIZE_M[1]):
+            continue
+        p, q = (cs[0], cs[1]) if a >= b else (cs[1], cs[2])
+        rot = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])) % 180.0
+        c = mrr.centroid
+        if any(math.dist((c.x, c.y), tuple(x["center"])) <= 0.05 and abs(x["size"][0] - long_) <= 0.05
+               for x in out):
+            continue
+        out.append({"center": [round(c.x, 4), round(c.y, 4)], "size": [round(long_, 3), round(short, 3)],
+                    "rotation_deg": round(rot, 2), "signs": fixture_signs(segs, f)})
+        if len(out) >= PARTS_MAX:
+            break
+    return out
+
+
 def _leg_front(poly: Polygon, leg_polys: list, leg_fronts: list) -> Optional[float]:
     """The front of the counter leg that holds most of ``poly`` (None without one)."""
     best = None
@@ -4985,9 +5100,15 @@ def _counter_runs(keep: list[Seg], ctx: "_Ctx", walls: list, openings: list, ras
     fronts: list[Optional[float]] = []
     used: set = set()
 
-    def add_leg(leg: dict, note: str) -> None:
+    def add_leg(leg: dict, note: str, area: Optional[Polygon] = None) -> None:
         item = _counter_item(leg, walls, ctx, raster)
         item.evidence["note"] = note
+        if area is not None:
+            # 28 Nov 2026 (WET2-1): a shower tray drawn as a closed outline with its drain reads as a counter leg here;
+            # its quadrant, diagonal and drain go with the piece (the wet-room rule decides in the room)
+            fs = fixture_signs(list(leg["segs"]) + [x for x in keep if area.buffer(0.05).intersects(x.geom)], area)
+            if fs:
+                item.details["fixture_signs"] = fs
         items.append(item)
         x0, y0, x1, y1 = leg["rect_f"]
         polys.append(Polygon([from_f(p) for p in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]))
@@ -5009,7 +5130,8 @@ def _counter_runs(keep: list[Seg], ctx: "_Ctx", walls: list, openings: list, ras
             continue
         for lg in found[0]:
             add_leg({"rect_f": lg["rect"], "front_f": lg["front_f"], "segs": segs, "length": lg["length"],
-                     "depth": lg["depth"]}, "kitchen counter run drawn as one outline along the walls (M12 re-read)")
+                     "depth": lg["depth"]}, "kitchen counter run drawn as one outline along the walls (M12 re-read)",
+                    poly)
         for (x0, y0, x1, y1) in found[1]:
             notes.append(f"counter outline {segs[0].stroke.id}: a free block {x1 - x0:.2f} x {y1 - y0:.2f} m left "
                          f"to the re-read")

@@ -40,10 +40,13 @@ def test_r09_the_parser_table():
     assert TG.parse("P3130/150").w_cm == 130
     assert TG.parse("K 290/210").w_cm == 290 and not TG.parse("K 290/210").ambiguous   # spaced: no type number
     assert TG.parse("K100/210").w_cm == 100 and not TG.parse("K100/210").ambiguous     # 'K1' + 00 is no width
-    assert TG.glued_convention(["K290/210", "P3130/150"]) == "type_number"
+    # 28 Nov 2026 (round 5a2, OPENINGS2-4): the convention is decided per code, from glued groups read one way only
+    assert TG.glued_convention(["K290/210", "P3130/150"]) == {"P": "type_number"}
     assert TG.glued_convention(["K290/210", "K1-80/210"]) is None
     t = TG.parse("K290/210", convention="type_number")
     assert (t.w_cm, t.ambiguous) == (90, False)
+    assert TG.parse("K290/210", convention={"P": "type_number"}).ambiguous         # P proves nothing about K
+    assert TG.parse("K290/210", convention={"K": "type_number"}).w_alt_cm is None
     assert TG.parse("K290/210").pick(0.88).w_cm == 90 and TG.parse("K290/210").pick(2.85).w_cm == 290
     assert TG.parse("K290/210").pick(1.5, tol=0.15) is None
     assert TG.parse("120/150 TİP A").kind is None                  # a type note keeps the tag (no door, no window)
@@ -565,6 +568,21 @@ def test_real15_glass_doors_reach_the_balconies_and_the_upper_terrace_label_is_n
     glass = [o for o in b["openings"] if o.get("door_tags") == ["CK3 260/240"] and o["level_id"] == "L1"]
     assert len(glass) >= 2 and all(o["type"] == "door" and o.get("sill_height") is None and o["id"] in landed
                                    for o in glass)
+    # weak test 5 / OPENINGS2-3 (round 5a2): the same block ASFWFGWG on the ground floor (32 leaves on KAPI): 2.60 m
+    # sliding glass doors, never French windows
+    for x in (11.93, 16.52):
+        o = next(o for o in b["openings"] if o["level_id"] == "L0" and abs(float(o["center"][0]) - x) < 0.1
+                 and abs(float(o["center"][1]) - 0.15) < 0.1)
+        assert (o["type"], o["width"], o.get("sill_height")) == ("door", 2.6, None), o["id"]
+        assert any(e.get("block") == "ASFWFGWG" and e["block_roles"]["door"] > e["block_roles"]["window"]
+                   for e in o["evidence"] if e.get("block_roles"))
+    # weak test 13 / WET2-4: the 1.5 x 1.5 m cell with 'E.ŞOFBEN' and its drawn tray is a 'Duş' with its shower
+    cell = next(r for r in b["rooms"] if r["level_id"] == "L0" and any(
+        "E.ŞOFBEN" in n or "Teknik Hacim" in n for n in r.get("notes") or []))
+    assert (cell["label"], cell["room_type"], cell["label_role"], cell["label_placeholder"]) == \
+        ("Duş", "bathroom", True, "Oda")
+    assert [f["type"] for f in b["furniture"] if f.get("room_id") == cell["id"] and f.get("build") is not False] == \
+        ["shower"]
     assert not any(s["level_id"] == "L1" and s.get("kind") == "terrace" for s in spaces)
     teras = next(a for a in b["site"]["areas"] if a.get("level_id") == "L1" and a.get("label") == "TERAS")
     assert teras["space"]["built"] is False and "seen from above" in teras["space"]["reason"]
@@ -927,53 +945,11 @@ def test_fixup_r18_a_kitchen_run_with_its_sink_is_a_kitchen_and_a_retype_clears_
     assert by["f_c3"]["type"] == "wardrobe" and by["f_c3"]["type_method"] == "inferred"
     assert by["f_c3"]["adjusted_by_ai"]["rules"] == ["product_size", "kitchen_context"]
     assert any(e.get("rule") == "kitchen_context" for e in by["f_c3"]["evidence"])
-    assert by["f_h3"]["build"] is False and by["f_h3"]["not_built_reason"]
+    # 28 Nov 2026 (round 5a2, FIX2-1): the other kitchen kit is re-typed within the room's types, never left out
+    assert by["f_h3"]["type"] not in FXC.KITCHEN_KIT and by["f_h3"].get("build") is not False
+    assert by["f_h3"]["drawn_type"] == "hood" and by["f_h3"]["type_method"] == "inferred"
     assert rooms[2]["zones"] == [] and any(r.get("zone") == "r_bed_kitchen" for r in recs)
     assert FXC.KITCHEN_WORD_RE.search("aksam mutfagi") and FXC.KITCHEN_WORD_RE.search("mutf.")
-
-
-def test_fixup_wet_room_cluster_is_the_missing_shower_and_a_counter_in_a_bathroom_is_its_vanity():
-    """The real10 'Duş' rooms L0-L6 (14 critical M7): one untyped 2.45 x 1.40 m arc cluster over the fixture wall, the
-    toilet and the basin read on their own: the cluster is the shower the room misses, seated in the free part; a
-    kitchen counter typed by the AI in a bathroom is the vanity (drawn_type kept)."""
-    from wenart.furniture import infer as IF
-    from wenart.ingest.generic import reading as RDG
-    room = {"id": "r_dus", "level_id": "L0", "label": "Duş", "label_raw": "duş", "room_type": "bathroom",
-            "polygon": [[7.55, 12.5], [10.1, 12.5], [10.1, 14.0], [7.55, 14.0]]}
-
-    def piece(pid, ftype, c, size, method="ai_two_pass", **kw):
-        return dict({"id": pid, "type": ftype, "type_method": method, "source": "from_documents", "room_id": "r_dus",
-                     "level_id": "L0", "footprint": {"center": list(c), "size": list(size), "rotation_deg": 0.0},
-                     "build": True}, **kw)
-    cluster = piece("f_c", "unknown", (8.82, 13.24), (2.45, 1.40), "none", build=False,
-                    not_built_reason="untyped (CLAUDE.md: no untyped piece is built)",
-                    evidence=[{"entity": "ARC:1,ARC:2,LINE:3", "method": "vector"}])
-    b = {"rooms": [room], "furniture": [piece("f_w", "washbasin", (9.63, 12.89), (0.75, 0.62)),
-                                        piece("f_t", "toilet", (9.58, 13.61), (0.58, 0.36), front_deg=270.0),
-                                        cluster], "openings": [], "walls": [], "levels": [{"id": "L0"}],
-         "project": {}}
-    props = IF.wet_cluster_members(b)
-    assert [(p["piece_id"], p["type"]) for p in props] == [("f_c", "shower")]
-    fp = props[0]["footprint"]
-    assert fp["center"][0] < 9.0 and max(fp["size"]) <= 1.2               # seated in the part the fixtures leave
-    out = IF.apply_inferences(b, props)
-    c = next(f for f in out["furniture"] if f["id"] == "f_c")
-    assert c["type"] == "shower" and c["build"] is not False and c["drawn_footprint"]["size"] == [2.45, 1.4]
-    assert c["adjusted_by_ai"]["rule"] == IF.WET_CLUSTER_RULE
-
-    class _B:
-        building = {"rooms": [room], "furniture": [piece("f_k", "kitchen_counter", (9.6, 12.9), (0.7, 0.57))]}
-        def warn(self, msg):
-            pass
-    bb = _B()
-    assert RDG.wet_room_vanities(bb) == ["f_k"]
-    k = bb.building["furniture"][0]
-    assert (k["type"], k["drawn_type"]) == ("washbasin", "kitchen_counter")
-
-
-def test_fixup_the_bath_role_is_placed_first_where_only_one_member_of_a_bathroom_set_fits():
-    from wenart.furniture import solver as SV
-    assert SV.SET_ANCHOR_ROLES["bathroom_set"] == "bath" and SV.SET_ANCHOR_WEIGHT > 1.0
 
 
 def test_fixup_block1_a_counter_block_with_a_sink_word_stays_a_counter():
@@ -1097,3 +1073,478 @@ def test_fixup_r09_a_drawn_garage_bay_at_grade_is_its_door_a_drawn_living_room_w
                          dict(_win("w5", "w_s", (3.05, 0.0), 1.70, "L0"), evidence=win_ev)]
         TBN.bind(b, {"L0": [{"text": "CK3 350/220", "x": 2.2, "y": -0.4, "entity": "T2", "layer": "pencere"}]})
         assert len(b["openings"]) == 1 and b["openings"][0]["type"] == want, room_type
+        # weak test 4 (28 Nov 2026, round 5a2): both bays are one product: one 3.50 x 2.20 m opening, the other merged
+        o = b["openings"][0]
+        assert abs(o["width"] - 3.5) < 1e-6 and abs(o["height"] - 2.2) < 1e-6
+        assert [m["merged_into"] for m in b["openings_merged"]] == [o["id"]]
+        if want == "door":
+            assert o["sill_height"] is None and o["glazed"] is True and o["door_tags"] == ["CK3 350/220"]
+            assert "drive" in o["adjusted_by_ai"]["reason"] and o["drawn_type"] == "window"
+
+
+# ====================================================================================================================
+# 28 Nov 2026: round 5a2 (the second review of the fix-up; the coordinator's decisions 1-11)
+# ====================================================================================================================
+
+def _r10_dus():
+    """real10's L0 'Duş' room as the main run read it: the SE shower tray read as a counter leg (its corner drain and
+    its fall line on the diagonal drawn in it), the toilet in the NE corner, one untyped 2.45 x 1.40 m cluster over the
+    fixture wall."""
+    room = {"id": "r_dus", "level_id": "L0", "label": "Duş", "label_raw": "duş", "room_type": "bathroom",
+            "polygon": [[7.6187, 12.572], [10.04, 12.572], [10.04, 12.73], [10.01, 12.73], [10.01, 13.9091],
+                        [7.6187, 13.9091]]}
+
+    def piece(pid, ftype, c, size, method="ai_two_pass", rot=0.0, **kw):
+        return dict({"id": pid, "type": ftype, "type_method": method, "source": "from_documents", "room_id": "r_dus",
+                     "level_id": "L0", "build": True,
+                     "footprint": {"center": list(c), "size": list(size), "rotation_deg": rot}}, **kw)
+    tray = piece("f_tray", "kitchen_counter", (9.6263, 12.8895), (0.75, 0.6244), "rule", 180.0,
+                 drawn_signs={"drain": True, "diagonal": True},
+                 drawn_parts=[{"center": [9.6263, 12.9523], "size": [0.75, 0.75], "rotation_deg": 90.0,
+                               "signs": {"drain": True, "diagonal": True}},
+                              {"center": [9.6263, 12.9523], "size": [0.696, 0.696], "rotation_deg": 90.0,
+                               "signs": {"drain": True, "diagonal": True}}],
+                 evidence=[{"entity": "ARC:14F00C,LINE:14EFFF", "method": "vector",
+                            "note": "kitchen counter run drawn as one outline along the walls (M12 re-read)"}])
+    toilet = piece("f_wc", "toilet", (9.5775, 13.6134), (0.58, 0.36), "inferred", front_deg=270.0)
+    cluster = piece("f_cl", "unknown", (8.8155, 13.2394), (2.45, 1.40), "none", build=False,
+                    not_built_reason="untyped (CLAUDE.md: no untyped piece is built)",
+                    evidence=[{"entity": "ARC:1,ARC:2,LINE:3", "method": "vector"}])
+    return {"rooms": [room], "furniture": [tray, toilet, cluster], "openings": [], "walls": [],
+            "levels": [{"id": "L0"}], "project": {}}
+
+
+class _Build:
+    def __init__(self, b):
+        self.building, self.warns, self.conflicts = b, [], []
+
+    def warn(self, msg):
+        self.warns.append(msg)
+
+    def conflict(self, kind, ids, text, resolution):
+        self.conflicts.append((kind, ids, text))
+
+
+def test_5a2_wet1_the_shower_is_the_drawn_se_tray_never_a_place_where_the_cluster_has_room():
+    """WET2-1 (critical): the tray with its drain and fall line is the room's shower where it is drawn; the cluster
+    beside it gives no second shower over the drawn basin; a vanity counter with only its basin's drain stays the
+    vanity."""
+    from wenart.furniture import infer as IF
+    from wenart.ingest.generic import reading as RDG
+    b = _r10_dus()
+    changed = RDG.wet_room_vanities(_Build(b))
+    tray = b["furniture"][0]
+    assert changed == ["f_tray"] and (tray["type"], tray["drawn_type"]) == ("shower", "kitchen_counter")
+    assert tray["adjusted_by_ai"]["rule"] == RDG.TRAY_RULE
+    # on the tray's own drawn 0.75 x 0.75 m outline (the 0.75 x 0.62 m counter leg read inside it is the drawn record)
+    assert tray["footprint"] == {"center": [9.6263, 12.9523], "size": [0.75, 0.75], "rotation_deg": 90.0}
+    assert tray["drawn_footprint"]["size"] == [0.75, 0.6244]
+    assert IF.wet_cluster_members(b) == []                    # the room has its shower: the cluster is left alone
+    b = _r10_dus()
+    b["furniture"][0].update(drawn_signs={"drain": True}, footprint={"center": [8.6, 12.85], "size": [1.2, 0.6],
+                                                                     "rotation_deg": 0.0})
+    RDG.wet_room_vanities(_Build(b))
+    assert b["furniture"][0]["type"] == "washbasin"
+
+
+def _seg(sid, pts, arc=None):
+    from shapely.geometry import LineString
+
+    from wenart.ingest.generic import symbols as SY
+    from wenart.ingest.generic.model import Stroke
+    st = Stroke(id=sid, kind="arc" if arc else "line", pts=[tuple(p) for p in pts], arc=arc, layer="TEFRIS")
+    return SY.Seg(sid, st, [tuple(p) for p in pts], LineString(pts), bool(arc))
+
+
+def _r10_tray_segs():
+    """real10's L0 SE tray strokes (TEFRİŞ, page metres moved to the origin): the 0.75 m outline and its 0.70 m inner
+    outline with one rounded corner, the corner drain (r 0.038) with its two fall lines, the 0.54 m line on the
+    diagonal."""
+    import math as _m
+    circle = [(0.64 + 0.0378 * _m.cos(a / 8 * _m.pi), 0.636 + 0.0378 * _m.sin(a / 8 * _m.pi)) for a in range(17)]
+    return [_seg("L1", [(0.75, 0), (0.75, 0.75)]), _seg("L2", [(0, 0), (0, 0.625)]),
+            _seg("L3", [(0.75, 0.75), (0.126, 0.75)]), _seg("L4", [(0.75, 0), (0, 0)]),
+            _seg("A1", [(0.126, 0.75), (0.05, 0.72), (0, 0.625)],
+                 {"center": (0.161, 0.589), "radius": 0.16085, "start_deg": 90.0, "end_deg": 180.0}),
+            _seg("L5", [(0.027, 0.027), (0.027, 0.593)]), _seg("L6", [(0.724, 0.027), (0.027, 0.027)]),
+            _seg("L7", [(0.724, 0.027), (0.724, 0.724)]), _seg("L8", [(0.724, 0.724), (0.158, 0.724)]),
+            _seg("A2", [(0.158, 0.724), (0.07, 0.69), (0.027, 0.593)],
+                 {"center": (0.158, 0.593), "radius": 0.13085, "start_deg": 90.0, "end_deg": 180.0}),
+            _seg("D1", [(0.559, 0.559), (0.178, 0.177)]),
+            _seg("C1", circle, {"center": (0.64, 0.636), "radius": 0.0378, "start_deg": 0.0, "end_deg": 360.0}),
+            _seg("L9", [(0.636, 0.558), (0.636, 0.123)]), _seg("L10", [(0.558, 0.636), (0.123, 0.636)])]
+
+
+def test_5a2_wet1_the_tray_strokes_read_as_its_signs_and_a_cross_is_no_tray():
+    """WET2-1: real10's tray strokes give its drain and its fall line on the diagonal (the signs the wet-room rules
+    ask for); a shaft's cross (both diagonals) is no tray; its outline and its inner outline are parts of the shower's
+    size with the drain; a dimension line across a tub (another layer) does not cut the tub's ring."""
+    from shapely.geometry import box
+
+    from wenart.ingest.generic import symbols as SY
+    segs = _r10_tray_segs()
+    signs = SY.fixture_signs(segs, box(0, 0, 0.75, 0.75))
+    assert signs == {"drain": True, "diagonal": True}
+    cross = segs + [_seg("D2", [(0.05, 0.7), (0.7, 0.05)])]               # a shaft's X: both diagonals
+    assert SY.fixture_signs(cross, box(0, 0, 0.75, 0.75)) == {"drain": True, "cross": True}
+    parts = SY.fixture_parts(segs)
+    assert [round(p["size"][0], 2) for p in parts] == [0.75, 0.70]
+    assert all(p["signs"] == {"drain": True, "diagonal": True} for p in parts)
+    # real10's 'Banyo': a 1.55 x 0.59 m tub ring (north-south) crossed by a 'DH' dimension line
+    tub = [_seg("T1", [(0, 0), (0.59, 0)]), _seg("T2", [(0.59, 0), (0.59, 1.546)]),
+           _seg("T3", [(0.59, 1.546), (0.3, 1.56), (0, 1.546)],
+                {"center": (0.295, 1.1), "radius": 0.5, "start_deg": 30.0, "end_deg": 150.0}),
+           _seg("T4", [(0, 1.546), (0, 0)])]
+    dim = _seg("DH1", [(-1.5, 0.73), (0.66, 0.73)])
+    dim.stroke.layer = "DH"
+    got = SY.fixture_parts(tub + [dim])
+    assert got and (round(got[0]["size"][0], 2), round(got[0]["size"][1], 2), got[0]["rotation_deg"]) == \
+        (1.56, 0.59, 90.0)
+
+
+def _r10_banyo(part=True):
+    """real10's L0 'Banyo': the drawn tub runs north-south along the east wall inside the 2.30 x 2.00 m cluster."""
+    room = {"id": "r_ban", "level_id": "L0", "label": "Banyo", "label_raw": "banyo", "room_type": "bathroom",
+            "polygon": [[8.766, 10.44], [11.036, 10.44], [11.036, 12.412], [8.766, 12.412]]}
+
+    def piece(pid, ftype, c, size, method="ai_two_pass", rot=0.0, **kw):
+        return dict({"id": pid, "type": ftype, "type_method": method, "source": "from_documents", "room_id": "r_ban",
+                     "level_id": "L0", "build": True,
+                     "footprint": {"center": list(c), "size": list(size), "rotation_deg": rot}}, **kw)
+    cl = piece("f_cl", "unknown", (9.9155, 11.4395), (2.3, 2.0), "none", build=False,
+               not_built_reason="untyped (CLAUDE.md: no untyped piece is built)",
+               type_candidates=[{"type": "unknown"}, {"type": "bed_double"}],
+               evidence=[{"entity": "ARC:1,ARC:2,LINE:3", "method": "vector"}])
+    if part:
+        cl["drawn_parts"] = [{"center": [10.66, 11.33], "size": [1.65, 0.62], "rotation_deg": 90.0, "signs": {}}]
+    return {"rooms": [room], "openings": [], "walls": [], "levels": [{"id": "L0"}], "project": {},
+            "furniture": [cl, piece("f_wc", "toilet", (9.5557, 10.8473), (0.36, 0.7175), rot=180.0, front_deg=90.0)]}
+
+
+def test_5a2_wet1_the_banyo_tub_keeps_the_drawn_orientation_and_place():
+    from wenart.furniture import infer as IF
+    b = _r10_banyo()
+    props = IF.wet_cluster_members(b)
+    assert [(p["piece_id"], p["type"]) for p in props] == [("f_cl", "bathtub")]
+    fp = props[0]["footprint"]
+    long_axis = fp["rotation_deg"] % 180.0 if fp["size"][0] >= fp["size"][1] else (fp["rotation_deg"] + 90.0) % 180.0
+    assert abs(long_axis - 90.0) < 1.0                                       # north-south, as drawn
+    assert ((fp["center"][0] - 10.66) ** 2 + (fp["center"][1] - 11.33) ** 2) ** 0.5 <= IF.WET_MOVE_MAX_M
+    # with no drawn sub-outline of a tub's or a tray's size the rule places nothing (never where there is room)
+    assert IF.wet_cluster_members(_r10_banyo(part=False)) == []
+
+
+def test_5a2_wet2_a_washer_a_duct_box_or_a_drawn_tub_never_becomes_a_shower():
+    """WET2-2: an untyped 0.6 x 0.6 piece (the AI said washing machine, or nothing) is no missing shower; a
+    tub-shaped 1.95 x 0.81 outline (both AI passes: bathtub) never falls back to a shower."""
+    from wenart.furniture import infer as IF
+    for cands in ([{"type": "washing_machine"}, {"type": "cabinet"}], []):
+        b = _r10_banyo(part=False)
+        b["furniture"][0].update(footprint={"center": [10.7, 12.05], "size": [0.6, 0.6], "rotation_deg": 0.0},
+                                 type_candidates=cands)
+        assert IF.wet_cluster_members(b) == [], cands
+    b = _r10_banyo(part=False)
+    b["furniture"][0].update(footprint={"center": [10.63, 11.33], "size": [1.95, 0.81], "rotation_deg": 90.0},
+                             type_candidates=[{"type": "bathtub"}, {"type": "bathtub"}])
+    b["furniture"].append({"id": "f_wb", "type": "washbasin", "type_method": "group_member", "build": True,
+                           "source": "from_documents", "room_id": "r_ban", "level_id": "L0",
+                           "footprint": {"center": [10.7, 11.3], "size": [0.5, 0.4], "rotation_deg": 0.0}})
+    props = IF.wet_cluster_members(b)
+    assert all(p["type"] != "shower" for p in props)
+
+
+def test_5a2_wet3_the_label_banyo_decides_nothing_the_drawn_shape_does():
+    """WET2-3: 'banyo' is any bathroom: the same drawn cluster gives the same member in a 'BANYO', a 'DUŞ' and a
+    'BATHROOM'."""
+    from wenart.furniture import infer as IF
+    assert not IF.TUB_WORD_RE.search("banyo") and IF.TUB_WORD_RE.search("kuvet")
+    got = set()
+    for label in ("BANYO", "DUŞ", "BATHROOM"):
+        b = _r10_banyo()
+        b["rooms"][0].update(label=label.title(), label_raw=label)
+        got.add(tuple((p["type"], round(p["footprint"]["rotation_deg"], 1)) for p in IF.wet_cluster_members(b)))
+    assert len(got) == 1 and next(iter(got))[0][0] == "bathtub"
+
+
+def test_5a2_wet4_a_drawn_tray_in_a_heater_cell_makes_it_a_shower_room():
+    """WET2-4 (real15's 1.5 x 1.5 m cell with 'E.ŞOFBEN' and its 1.46 x 1.27 m tray with a drain): drawn vector
+    evidence beats the word; the heater word stays a note of the cell."""
+    from wenart.ingest import fixed_context as FXC
+    room = {"id": "r_th", "level_id": "L0", "label": "Teknik Hacim", "label_raw": None, "room_type": "technical",
+            "label_role": True, "label_placeholder": "Oda", "polygon": [[0, 0], [1.5, 0], [1.5, 1.5], [0, 1.5]]}
+    tray = {"id": "f_t", "type": "unknown", "type_method": "none", "source": "from_documents", "room_id": "r_th",
+            "build": False, "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)", "drain": True,
+            "footprint": {"center": [0.75, 0.72], "size": [1.46, 1.27], "rotation_deg": 0.0}}
+    b = {"rooms": [room], "furniture": [tray]}
+    recs = FXC.wet_cells(b)
+    assert [r["room"] for r in recs] == ["r_th"] and room["room_type"] == "bathroom" and room["label"] == "Duş"
+    assert tray["type"] == "shower" and tray["build"] is True and tray["drawn_footprint"]["size"] == [1.46, 1.27]
+    assert room["label_placeholder"] == "Oda" and any("Teknik Hacim" in n for n in room.get("notes") or [])
+    # no drain, no tray strokes: the heater closet stays technical
+    tray2 = dict(tray, id="f_t2", drain=False, type="unknown", build=False)
+    room2 = dict(room, id="r_th2", room_type="technical", label="Teknik Hacim")
+    tray2["room_id"] = "r_th2"
+    b2 = {"rooms": [room2], "furniture": [tray2]}
+    assert FXC.wet_cells(b2) == [] and room2["room_type"] == "technical"
+
+
+def test_5a2_wet5_a_block_named_kitchen_run_in_a_bathroom_keeps_its_block_type_with_a_conflict():
+    from wenart.ingest.generic import reading as RDG
+    b = _r10_dus()
+    run = b["furniture"][0]
+    run.update(type="kitchen_counter", type_method="block_name", drawn_signs={},
+               footprint={"center": [8.8, 12.9], "size": [2.4, 0.6], "rotation_deg": 0.0})
+    bld = _Build(b)
+    RDG.wet_room_vanities(bld)
+    assert run["type"] == "kitchen_counter" and bld.conflicts and "misassigned" in bld.conflicts[0][2]
+
+
+def test_5a2_openings3_a_door_layer_block_with_a_door_tag_is_a_door_at_grade_and_on_the_balcony():
+    """OPENINGS2-3 (real15's sliding glass door block ASFWFGWG: 32 leaves on KAPI, 10 lines on pencere, 'CK3 260/240'):
+    the block is door evidence, never window evidence; at grade and onto a balcony it is a door; over a drop on an
+    upper storey it stays a French window."""
+    from wenart.blender import architect_actions as AA
+    from wenart.ingest import tag_binding as TBN
+    ev = [{"file": "x", "method": "vector", "entity": "INSERT:14DCF7/21,INSERT:14DCF7/22", "block": "ASFWFGWG",
+           "block_roles": {"door": 32, "window": 10}}]
+    assert AA.block_says(ev[0]) == "door" and AA.window_evidence({"type": "window", "evidence": ev}) is None
+    assert AA.block_says({"block_roles": {"window": 8, "door": 2}}) == "window"
+    assert TBN.own_door_evidence({"evidence": ev})
+    for lid, z, order, balcony, want in (("L0", 0.0, 0, False, "door"), ("L1", 3.0, 1, True, "door"),
+                                         ("L2", 6.0, 2, False, "window")):
+        b = _box_building(lid=lid, z=z, order=order)
+        if balcony:
+            b["site"]["outdoor_spaces"] = [{"id": "os_b", "level_id": lid, "kind": "balcony",
+                                           "polygon": [[0, -1.5], [6, -1.5], [6, -0.1], [0, -0.1]]}]
+        b["openings"] = [dict(_win("w1", "w_s", (3.0, 0.0), 2.6, lid), evidence=list(ev))]
+        TBN.bind(b, {lid: [{"text": "CK3 260/240", "x": 3.0, "y": -0.35, "entity": "T1", "layer": "POZ"}]})
+        assert b["openings"][0]["type"] == want, lid
+        if want == "window":
+            assert b["openings"][0]["french_window"] and b["openings"][0]["sill_height"] == 0.0
+
+
+def test_5a2_openings1_inside_a_near_tie_the_tags_own_kind_wins_before_the_width():
+    """OPENINGS2-1: the tag 0.6-0.7 m off the wall; a 0.72 m and a 0.55 m balcony door keep their 'K1 90/210' against
+    a 0.90 m window (window layer) beside them."""
+    from wenart.ingest import tag_binding as TBN
+    for door_w, off in ((0.72, 0.65), (0.55, 0.6), (0.72, 0.7)):
+        b = _box_building(lid="L1", z=3.0, order=1)
+        b["site"]["outdoor_spaces"] = [{"id": "os_b", "level_id": "L1", "kind": "balcony",
+                                       "polygon": [[0, -1.5], [6, -1.5], [6, -0.1], [0, -0.1]]}]
+        d = {"id": "d_balk", "level_id": "L1", "type": "door", "wall_id": "w_s", "center": [2.0, 0.0],
+             "width": door_w, "height": 2.1, "assumed": ["height"], "evidence": [{"file": "x"}]}
+        w = dict(_win("w_kit", "w_s", (2.0 + door_w / 2 + 0.1 + 0.45, 0.0), 0.90),
+                 evidence=[{"file": "x", "layer": "PENCERE", "entity": "INSERT:PENC", "method": "vector"}])
+        b["openings"] = [d, w]
+        TBN.bind(b, {"L1": [{"text": "K1 90/210", "x": 2.0, "y": -off, "entity": "T1", "layer": "yazi"}]})
+        assert w["type"] == "window" and "size_tag" not in w, (door_w, off)
+        assert d["size_tag"]["text"] == "K1 90/210", (door_w, off)
+
+
+def test_5a2_openings2_door_layer_evidence_over_a_drop_never_makes_a_door():
+    from wenart.ingest import tag_binding as TBN
+    b = _box_building(lid="L2", z=6.0, order=2)
+    b["openings"] = [dict(_win("w1", "w_s", (3.0, 0.0), 2.6, "L2"),
+                          evidence=[{"file": "x", "method": "vector", "layer": "KAPI", "entity": "INSERT:AB12/3"}])]
+    TBN.bind(b, {"L2": [{"text": "CK3 260/240", "x": 3.0, "y": -0.35, "entity": "T1", "layer": "POZ"}]})
+    o = b["openings"][0]
+    assert o["type"] == "window" and o["sill_height"] == 0.0 and o["french_window"]
+
+
+def test_5a2_openings4_glued_four_digit_groups_read_two_ways_and_the_convention_is_per_code():
+    from wenart.ingest import tag_grammar as TG
+    t = TG.parse("K1290/210")
+    assert (t.w_cm, t.w_alt_cm) == (290, 90) and t.pick(0.88).w_cm == 90
+    assert TG.parse("K1990/210").w_cm == 90 and TG.parse("K1990/210").w_alt_cm is None      # never a 9.90 m door
+    assert TG.parse("ADA 1250/12") is None and TG.parse("KAT 1300/250") is None
+    assert TG.glued_convention(["K1290/210"]) is None                    # read two ways: it proves nothing
+    assert TG.glued_convention(["ADA 1250/12", "K290/210"]) is None
+    assert TG.glued_convention(["D1200/50"]) is None                     # 0.50 m high: no door, no proof
+    conv = TG.glued_convention(["K1-90/210", "K2-80/210", "GK250/250", "P1120/150"])
+    assert conv == {"P": "type_number"}
+    assert TG.parse("GK250/250", None, conv).w_alt_cm == 250               # one window code proves no door code
+    assert TG.parse("P150/50", None, conv).ambiguous is False
+
+
+def test_5a2_openings7_a_window_tag_never_closes_an_interior_passage():
+    from wenart.ingest import tag_binding as TBN
+    b = _box_building()
+    b["rooms"] = [dict(b["rooms"][0], id="r1", polygon=[[0.1, 0.1], [2.9, 0.1], [2.9, 4.9], [0.1, 4.9]]),
+                  dict(b["rooms"][0], id="r2", label="HOL", label_raw="HOL", room_type="hall",
+                       polygon=[[3.1, 0.1], [5.9, 0.1], [5.9, 4.9], [3.1, 4.9]])]
+    b["walls"].append(_wall("w_p", (3.0, 0.0), (3.0, 5.0)))
+    b["openings"] = [{"id": "o_pass", "level_id": "L1", "type": "opening", "wall_id": "w_p", "center": [3.0, 2.5],
+                      "width": 1.18, "evidence": [{"file": "x"}]}]
+    recs = TBN.bind(b, {"L1": [{"text": "120/150", "x": 3.5, "y": 2.5, "entity": "T1", "layer": "yazi"}]})
+    o = b["openings"][0]
+    assert o["type"] == "opening" and any("passage" in (r.get("finding") or "") for r in recs)
+    assert o["width"] == 1.18 and o.get("height") is None and "size_tag" not in o      # its size as read
+    b["rooms"] = b["rooms"][:1]                                   # the same gap in an outer wall: that window
+    b["openings"] = [{"id": "o_w", "level_id": "L1", "type": "opening", "wall_id": "w_n", "center": [1.5, 5.0],
+                      "width": 1.18, "evidence": [{"file": "x"}]}]
+    TBN.bind(b, {"L1": [{"text": "120/150", "x": 1.5, "y": 5.4, "entity": "T1", "layer": "yazi"}]})
+    assert b["openings"][0]["type"] == "window" and b["openings"][0]["height"] == 1.5
+
+
+def test_5a2_rooms1_a_face_joined_to_the_hol_is_furnished_as_its_part_and_the_reason_says_why():
+    from wenart.furniture import program as PR
+    from wenart.ingest import room_names as RN
+    rooms = [{"id": "r_hol", "level_id": "L1", "label": "Hol", "label_raw": "HOL", "room_type": "hall",
+              "polygon": [[0, 0], [3, 0], [3, 3], [0, 3]]},
+             {"id": "r_x", "level_id": "L1", "label": "Oda", "label_raw": None, "room_type": "unknown",
+              "polygon": [[3, 0], [6, 0], [6, 3], [3, 3]]}]
+    b = {"rooms": rooms, "openings": [{"id": "g", "level_id": "L1", "type": "opening", "center": [3.0, 1.5],
+                                       "width": 0.9}], "furniture": []}
+    RN.name_faces(b)
+    assert rooms[1]["label_inferred"]["method"] == "open_neighbour"
+    assert PR.room_kind(b, rooms[1]) == "hall"
+    assert "part of r_hol" in PR._kind_why(rooms[1])
+
+
+def test_5a2_rooms2_every_role_name_is_no_label_for_argus_the_critic_the_architect_and_the_score():
+    """ROOMS2-2 / weak test 11: the role names of the reader (stair core, shared hall, cells) carry label_role and the
+    reader's placeholder; plan-vs-model, the critic's level facts and the architect's facts read no label; the score
+    reads the placeholder."""
+    from wenart.agent import architect_ai as AI
+    from wenart.audit import plan_vs_model as PVM
+    from wenart.blender import architect_actions as AA
+    from wenart.ingest import twins as TW
+    from wenart.reading_check import critic_checks as CC
+    from wenart.reading_check import truth as TR
+    rooms = [{"id": "r_st", "level_id": "L1", "label": "Oda", "label_raw": None, "room_type": "unknown",
+              "polygon": [[0, 0], [3, 0], [3, 5], [0, 5]]}]
+    furn = [{"id": "f_s", "level_id": "L1", "type": "stair", "room_id": "r_st",
+             "footprint": {"center": [1.5, 2.5], "size": [2.6, 1.2], "rotation_deg": 90.0}}]
+    for lv in ("L0", "L2"):
+        rooms.append(dict(rooms[0], id=f"r_st_{lv}", level_id=lv))
+        furn.append(dict(furn[0], id=f"f_s_{lv}", level_id=lv, room_id=f"r_st_{lv}"))
+    TW.stair_cores(rooms, furn)
+    core = rooms[0]
+    assert core["label"] == "Merdiven" and core["label_role"] is True and core["label_placeholder"] == "Oda"
+    assert TR._room(core, "read")["label"] == "Oda"
+    b = {"levels": [{"id": "L1", "elevation": 3.0}], "rooms": [core], "walls": [
+        {"id": "w1", "level_id": "L1", "start": [0, 0], "end": [3, 0], "thickness": 0.2}], "openings": [],
+         "furniture": []}
+    idx = PVM.element_index(b)
+    assert idx["r_st"]["label"] in ("", None)
+    assert PVM.match_label(b, "L1", "MERDİVEN", idx=idx) is None or PVM.match_label(b, "L1", "MERDİVEN",
+                                                                                    idx=idx)["how"] != "label"
+    facts = CC.level_facts(b, "L1")
+    row = next(r for r in facts["rooms"] if r["id"] == "r_st")
+    assert row["label"] is None and row["role_name"] == "Merdiven"
+    plan = AA.Plan(b)
+    f = AI.facts(b, plan, "r_st")
+    assert f["role_name"] == "Merdiven" and f["label"] in ("", None)
+    # Argus's ledger: the drawn 'MERDİVEN' in the core is no label the model has (its role name masks nothing)
+    from wenart.audit import ledger as LG
+    lg = LG._Ledger(dict(b, rooms=rooms, furniture=furn, levels=[{"id": x, "elevation": 3.0 * k} for k, x in
+                                                                  enumerate(("L0", "L1", "L2"))]), {})
+    r = {"id": "t1", "text": "MERDİVEN", "label": "MERDİVEN", "pos": [1.5, 2.5]}
+    assert lg._space_text(r, {"level_id": "L1", "id": "p1"}, [], {}) is False
+    assert lg.findings["r_st:t1"]["fix"] == {"action": "label_room", "room_id": "r_st", "label": "MERDİVEN",
+                                             "room_type": "stair"}
+    # the reader's own cells (rooms.derive_rooms): the role name with label_role, the placeholder never the role name
+    from wenart.ingest import rooms as RMS
+    from wenart.ingest.model import WallItem
+    pts = [(0.0, 0.0), (1.4, 0.0), (1.4, 1.3), (0.0, 1.3)]
+    walls = [WallItem(start=pts[i], end=pts[(i + 1) % 4], thickness=0.2, box=[], entity=f"w{i}", evidence={})
+             for i in range(4)]
+    res = RMS.derive_rooms("L0", walls, [], [], None, "x.dxf", unlabelled_label="Oda",
+                           face_type=lambda p: ("technical", "words: E.ŞOFBEN", "Teknik Hacim"))
+    cell = res.rooms[0]
+    assert (cell["label"], cell["label_role"], cell["label_placeholder"]) == ("Teknik Hacim", True, "Oda")
+
+
+def test_5a2_fix2_drawn_furniture_the_ai_typed_as_kitchen_kit_is_retyped_within_the_rooms_types():
+    """FIX2-1: a 1.2 x 0.35 m console along the HOL's wall typed a counter, and a 0.6 x 0.6 m chest in a bedroom typed a
+    dishwasher, are re-typed to a type of their room (drawn_type kept), never left out; a zone a text names proves a
+    kitchen."""
+    from wenart.ingest import fixed_context as FXC
+    rooms = [{"id": "r_hol", "label": "Hol", "label_raw": "HOL", "room_type": "hall",
+              "polygon": [[0, 0], [4, 0], [4, 2], [0, 2]]},
+             {"id": "r_bed", "label": "Yatak Odası", "label_raw": "YATAK ODASI", "room_type": "bedroom",
+              "polygon": [[10, 0], [14, 0], [14, 4], [10, 4]]},
+             {"id": "r_liv", "label": "Salon", "label_raw": None, "room_type": "bedroom",
+              "polygon": [[20, 0], [26, 0], [26, 5], [20, 5]],
+              "zones": [{"zone_id": "z", "kind": "kitchen", "piece_ids": ["f_k"], "evidence": [{"rule": "zone_label",
+                                                                                           "text": "MUTFAK"}]}]}]
+    furn = [{"id": "f_con", "type": "kitchen_counter", "type_method": "ai_two_pass", "source": "from_documents",
+             "room_id": "r_hol", "footprint": {"center": [2.0, 0.2], "size": [1.2, 0.35], "rotation_deg": 0}},
+            {"id": "f_dw", "type": "dishwasher", "type_method": "ai_two_pass", "source": "from_documents",
+             "room_id": "r_bed", "footprint": {"center": [12.0, 2.0], "size": [0.6, 0.6], "rotation_deg": 0}},
+            {"id": "f_k", "type": "kitchen_counter", "type_method": "ai_two_pass", "source": "from_documents",
+             "room_id": "r_liv", "footprint": {"center": [23.0, 0.3], "size": [2.4, 0.6], "rotation_deg": 0}}]
+    b = {"rooms": rooms, "furniture": furn}
+    FXC.kitchen_context(b)
+    by = {f["id"]: f for f in furn}
+    for pid in ("f_con", "f_dw"):
+        assert by[pid]["type"] not in FXC.KITCHEN_KIT and by[pid].get("build") is not False, by[pid]
+        assert by[pid]["drawn_type"] in ("kitchen_counter", "dishwasher")
+    assert by["f_k"]["type"] == "kitchen_counter"                      # the text-named zone proves a kitchen
+
+
+def test_5a2_porch_is_open_air_in_the_rl_bench_questions():
+    from wenart.reading_check import rl_bench as RLB
+    from wenart.reading_check import vector_measure as VM
+    assert "porch" in RLB.OPEN_AIR and "porch" in VM.OPEN_AIR
+
+
+def _shower_room(w, d):
+    """A 'DUŞ' of ``w`` x ``d`` m with an inward 0.8 m door in the middle of its east wall."""
+    room = {"id": "r_d", "level_id": "L1", "label": "Duş", "label_raw": "DUŞ", "room_type": "bathroom",
+            "polygon": [[0, 0], [w, 0], [w, d], [0, d]]}
+    walls = [_wall("w_s", (-0.1, -0.1), (w + 0.1, -0.1)), _wall("w_e", (w + 0.1, -0.1), (w + 0.1, d + 0.1)),
+             _wall("w_n", (w + 0.1, d + 0.1), (-0.1, d + 0.1)), _wall("w_w", (-0.1, d + 0.1), (-0.1, -0.1))]
+    return {"levels": [{"id": "L1", "elevation": 3.0}], "rooms": [room], "furniture": [], "project": {},
+            "walls": walls, "openings": [{"id": "d1", "level_id": "L1", "type": "door", "wall_id": "w_e",
+                                          "center": [w + 0.1, d / 2], "width": 0.8, "height": 2.1, "swing_side": "r_d",
+                                          "operation": "swing", "hinge_side": "left"}]}
+
+
+def test_5a2_solver_a_wet_fixture_front_may_lie_over_the_door_swing_and_a_room_with_no_body_place_is_listed():
+    """SOLVER2-1: the pick, not a constant. In a 1.8 x 1.8 m 'DUŞ' the solver picks a shower whose body stays off the
+    inward door's swing and whose front clearance lies over it, and logs it (common practice in a residential wet
+    room). In a 1.2 x 1.6 m one (real17's 1.9 m² 'DUŞ') every wall place of the shower's body lies on the swing: no
+    shower is invented, the set's not-placed row says why, for the layout stage."""
+    from wenart.furniture import solver as SV
+    assert not hasattr(SV, "SET_ANCHOR_WEIGHT")             # the weight that never reached the final pick is gone
+    best = SV.solve_room(_shower_room(1.8, 1.8), "r_d", k=1)[0]
+    shower = next(p for p in best["pieces"] if p["type"] == "shower")
+    assert not best["hard_failures"]                                       # doors_free: the body is off the swing
+    assert any(e.get("rule") == "front_over_swing" and "d1" in e["text"] for e in shower["evidence"])
+    assert any("front clearance lies over the swing of d1" in n for n in best["notes"])
+    best = SV.solve_room(_shower_room(1.2, 1.6), "r_d", k=1)[0]
+    assert "shower" not in [p.get("type") for p in best.get("pieces") or []]
+    why = [x["reason"] for x in best["not_placed"] if "shower" in x["reason"]]
+    assert why and "door's swing or strip" in why[0] and "layout stage" in why[0]
+
+
+def test_5a2_r08_the_entrance_words_after_the_porch_set_the_main_entrance_in_pipeline_order():
+    """Weak test 6: completion runs ``open_porches`` before ``entrance_words``; the word outside the walls names the
+    final main entrance."""
+    from wenart.ingest import porches as PCH
+    b = _porch_building()
+    b["openings"].append({"id": "d_front", "level_id": "L0", "type": "door", "wall_id": "w_w", "center": [3.0, 10.0],
+                          "width": 1.0, "height": 2.1, "evidence": [{"file": "x"}]})
+    b["site"]["entrances"] = [{"door_id": "d_front", "level_id": "L0", "room_id": "r_antre", "main": True,
+                               "width": 1.0, "outward": [-1.0, 0.0]}]
+    PCH.open_porches(b, {})
+    PCH.entrance_words(b, {"L0": [{"text": "BİNA GİRİŞİ", "x": 2.2, "y": 10.0, "entity": "T1"}]})
+    main = [e["door_id"] for e in b["site"]["entrances"] if e.get("main")]
+    assert main == ["d_front"]
+
+
+def test_5a2_r08_a_mark_in_front_of_a_living_rooms_facade_gap_makes_an_entrance_door_never_a_porch():
+    """Weak test 8: a labelled living room's, bedroom's or kitchen's facade gap with the ground mark a step below in
+    front of it is an entrance door with its steps (behaviour pinned either way: no porch, the room keeps its type, one
+    entrance record)."""
+    from wenart.ingest import porches as PCH
+    for label, rtype in (("Salon", "living"), ("Yatak Odası", "bedroom"), ("Mutfak", "kitchen")):
+        b = _porch_building()
+        b["rooms"][1].update(label=label, label_raw=label.upper(), room_type=rtype)
+        recs = PCH.open_porches(b, {})
+        gap = b["openings"][0]
+        assert [r.get("door") for r in recs] == ["o_gap"] and b["rooms"][1]["room_type"] == rtype, label
+        assert gap["type"] == "door" and gap["type_inferred"]["method"] == "facade_gap_entrance", label
+        ent = [e for e in b["site"]["entrances"] if e["door_id"] == "o_gap"]
+        assert len(ent) == 1 and ent[0]["room_id"] == "r_oda" and ent[0]["solution"] == "steps", label

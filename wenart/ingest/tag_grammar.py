@@ -11,8 +11,10 @@ A code whose type number runs straight into the width (28 Nov 2026, round 5a fix
 'K290/210', 'K180/210', 'P150/50' beside 'K2100/210' and 'P3130/150'): a glued 4- or 5-digit group is the type number
 and a 3-digit width ('K2100' = K2 + 100, 'P3130' = P3 + 130); a glued 3-digit group reads both ways: the type number
 and a 2-digit width first ('K290' = K2 + 90, the old readers' reading), the 3-digit width as ``w_alt_cm`` ('K290' =
-2.90 m). ``glued_convention(texts)`` decides per drawing: a glued 4- or 5-digit group among its texts proves the
-type-number convention and ``parse(text, convention=...)`` then reads the 3-digit group one way only. An ambiguous tag
+2.90 m). ``glued_convention(texts)`` decides per drawing and per code: a glued 4-digit group a door or window code
+names, read one way only, proves the type-number convention for that code and ``parse(text, convention=...)`` then
+reads its 3-digit groups one way only. A glued 4-digit group reads two ways too (1 + 3 and 2 + 2 digits, each width
+30-600 cm). An ambiguous tag
 never sets a width alone: a reader takes the reading an opening's own width agrees with (``pick``) or leaves the width
 as read.
 
@@ -42,7 +44,9 @@ TAG_RE = re.compile(r"^\s*(?:(?P<code>[A-Z]{1,3})(?P<gap>\s*)"
                     r"(?P<run>\d{2,5})\s*/\s*(?P<h>\d{2,3})"
                     r"(?P<words>(?:\s+[A-Z][A-Z0-9 .'\-]*)?)\s*$")
 GLUED_MIN_W_CM = 30             # a glued 3-digit group reads as type number + width when its last two digits are this
-GLUED_MAX_W_CM = 600            # ... and as one width when it is at most this
+GLUED_MAX_W_CM = 600            # ... and as one width when it is at most this (every reading of a width: 30-600 cm)
+GLUED_MIN_W2_CM = 40            # 28 Nov 2026 (OPENINGS2-4): a glued 4-digit group reads K12 + 2-digit width only from
+#                                 this width ('P3130' is P3 + 130, never P31 + 30)
 TYPE_WORDS = ("TIP", "TYPE", "TYP", "TUR", "TURU")    # 'TİP A', 'TÜR B': a type note, it names no door or window
 FORMULA_CODES = ("R", "RH", "H", "G", "N")
 # kind from the code (first match wins): door codes (kapı, door, cam kapı, sürgü kapı, balkon kapısı), window codes
@@ -157,8 +161,19 @@ def _layer_skipped(layer) -> bool:
     return LN.layer_role(layer) in NOT_TAG_ROLES
 
 
+def _conv_of(convention, code: str) -> Optional[str]:
+    """The drawing's convention for one code (``glued_convention``: per code; a plain string applies to every code)."""
+    if isinstance(convention, dict):
+        return convention.get(code)
+    return convention
+
+
 def _glued(run: str, coded: bool, glued: bool, convention: Optional[str]):
-    """``(number, width_cm, alt_cm)`` of the digits before '/' (module docstring, TAGS-1), or None: not a tag."""
+    """``(number, width_cm, alt_cm)`` of the digits before '/' (module docstring, TAGS-1), or None: not a tag.
+    28 Nov 2026 (round 5a2, OPENINGS2-4): a glued 4-digit group reads two ways too, a 1-digit type and a 3-digit width
+    first, a 2-digit type and a 2-digit width (from ``GLUED_MIN_W2_CM``), each only with a width of
+    ``GLUED_MIN_W_CM``-``GLUED_MAX_W_CM``; a 5-digit one a 2-digit type and a 3-digit width; a group of 4 or more digits
+    spaced from its code ('ADA 1250/12') is no tag."""
     if len(run) == 2:
         return "", int(run), None
     if len(run) == 3:
@@ -166,13 +181,23 @@ def _glued(run: str, coded: bool, glued: bool, convention: Optional[str]):
             return "", int(run), None
         alt = int(run) if int(run) <= GLUED_MAX_W_CM and convention != "type_number" else None
         return run[0], int(run[1:]), alt
-    if not coded:
-        return None                         # '2100/210' is no tag
-    num, w = (run[:2], run[2:]) if len(run) == 5 or run[1] == "0" else (run[:1], run[1:])
-    return (num, int(w), None) if int(w) >= GLUED_MIN_W_CM else None
+    if not coded or not glued:
+        return None                         # '2100/210', 'ADA 1250/12' are no tags
+    if len(run) == 5:
+        w = int(run[2:])
+        return (run[:2], w, None) if GLUED_MIN_W_CM <= w <= GLUED_MAX_W_CM else None
+    one = int(run[1:]) if GLUED_MIN_W_CM <= int(run[1:]) <= GLUED_MAX_W_CM else None
+    two = int(run[2:]) if GLUED_MIN_W2_CM <= int(run[2:]) <= GLUED_MAX_W_CM else None
+    if one is not None and two is not None and one != two:
+        return run[:1], one, (two if convention != "type_number" else None)
+    if one is not None:
+        return run[:1], one, None
+    if two is not None:
+        return run[:2], two, None
+    return None
 
 
-def parse(text, layer=None, convention: Optional[str] = None) -> Optional[SizeTag]:
+def parse(text, layer=None, convention=None) -> Optional[SizeTag]:
     """The size tag ``text`` writes (module docstring), or None (pure). ``layer``: the text's layer; a text on a
     dimension or axis layer is never a tag. ``convention``: the drawing's (``glued_convention``); 'type_number' reads a
     glued 3-digit group as the type number and a 2-digit width only."""
@@ -194,7 +219,7 @@ def parse(text, layer=None, convention: Optional[str] = None) -> Optional[SizeTa
     if num:
         got = ("", int(run), None)
     else:
-        got = _glued(run, bool(code), bool(code) and not sep and not m.group("gap"), convention)
+        got = _glued(run, bool(code), bool(code) and not sep and not m.group("gap"), _conv_of(convention, code))
     if got is None:
         return None
     num = num or got[0]
@@ -233,27 +258,39 @@ def _text_of(t) -> str:
     return str(getattr(t, "text", t) or "")
 
 
-def glued_convention(texts) -> Optional[str]:
-    """'type_number' when a text of the drawing glues a type number to a 3-digit width ('K2100/210', 'P3130/150'):
-    its glued 3-digit groups ('K290/210') are the type number and a 2-digit width; else None (pure; TAGS-1)."""
+def glued_convention(texts) -> Optional[dict]:
+    """``{code: 'type_number'}`` for every door or window code (``DOOR_CODES``, ``WINDOW_CODES``) the drawing glues to a
+    3-digit width in a group read one way only ('K2100/210': 'K'; 'P3130/150': 'P'): that code's glued 3-digit groups
+    ('K290/210') are the type number and a 2-digit width; None when no code is proven (pure; TAGS-1; round 5a2,
+    OPENINGS2-4: per code and only from glued texts a door or window code names, never 'ADA 1250/12')."""
+    out: dict = {}
     for t in texts or []:
         up = _fold(_text_of(t))
         if "/" not in up or not up[:1].isalpha():
             continue
         m = TAG_RE.match(up)
-        if m and m.group("code") and not m.group("num") and not (m.group("sep") or m.group("sep0")) \
-                and len(m.group("run")) >= 4 and parse(up) is not None:
-            return "type_number"
-    return None
+        if not m or not m.group("code") or m.group("num") or m.group("sep") or m.group("sep0") or m.group("gap") \
+                or len(m.group("run")) < 4:
+            continue
+        code = m.group("code")
+        if code not in DOOR_CODES + WINDOW_CODES or code in out:
+            continue
+        tag = parse(up)
+        if tag is None or tag.ambiguous or len(tag.number) != 1:
+            continue
+        if code in DOOR_CODES and tag.h_cm < DOOR_HIGH_CM:
+            continue                            # 'D1200/50' names no door: it proves nothing
+        out[code] = "type_number"
+    return out or None
 
 
-def size_cm(text, layer=None, convention: Optional[str] = None) -> Optional[tuple[int, int]]:
+def size_cm(text, layer=None, convention=None) -> Optional[tuple[int, int]]:
     """``(width, height)`` in cm of the tag ``text`` writes (the first reading of an ambiguous one), or None (pure)."""
     t = parse(text, layer, convention)
     return (t.w_cm, t.h_cm) if t else None
 
 
-def door_size(text, min_h_cm: int = DOOR_HIGH_CM, layer=None, convention: Optional[str] = None) -> Optional[SizeTag]:
+def door_size(text, min_h_cm: int = DOOR_HIGH_CM, layer=None, convention=None) -> Optional[SizeTag]:
     """The tag when it can be a door's: its code or words do not say window, and it is at least ``min_h_cm`` high
     (pure)."""
     t = parse(text, layer, convention)
@@ -262,7 +299,7 @@ def door_size(text, min_h_cm: int = DOOR_HIGH_CM, layer=None, convention: Option
     return t
 
 
-def window_size(text, layer=None, convention: Optional[str] = None) -> Optional[SizeTag]:
+def window_size(text, layer=None, convention=None) -> Optional[SizeTag]:
     """The tag when it can be a window's: its code or words do not say door (pure)."""
     t = parse(text, layer, convention)
     return None if t is None or t.says_door else t

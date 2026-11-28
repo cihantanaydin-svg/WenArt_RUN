@@ -5445,6 +5445,57 @@ snapped to its own marks, the stair whose first numbers stand on a quarter-turn 
 and the gable wall stands only on walls, so the gable triangle over the terrace stays open (a build change; real17's
 street facade no longer has a gable there). No pod run.
 
+### Audit fix round 5a2 (28 Nov 2026)
+
+A short second review of the round 5a fix-up kept 16 findings (1 critical) and listed 14 weak tests; this round carries
+them out with the coordinator's decisions 1-11 (OPENINGS2-5, -6 and -9 were refuted and are left; OPENINGS2-8, the R16
+records across a re-run, goes to round 5b). CPU only, no pod; lessons UL471-UL479 (UL468 / UL469 say what replaced
+them). Tests: `tests/test_audit_round5a_20261127.py` (20 new `test_5a2_*` tests, the wet-room cluster and bath-role
+tests replaced, the parser table, the R18, garage-bay and real15 tests strengthened).
+
+| finding | fixed? | how |
+|---|---|---|
+| WET2-1 (critical) | fixed | the reader keeps what a piece draws of a wet fixture (`symbols.fixture_signs`: a drain circle, a quadrant, a fall line on one diagonal, a 'cross' for a shaft; `fixture_parts`: the closed sub-outlines of a tray's or a bath's size, per layer so a dimension line does not cut them, snapped ends) as `drawn_signs` / `drawn_parts` on every untyped piece; `wet_room_vanities`: a tray-sized counter with its drain and a quadrant or fall line, in a wet room with no shower or bath, is the shower on its drawn tray outline (`reading.wet_room_tray`); `infer.wet_cluster_members` seats the missing shower or bath on the drawn sub-outline (its own size when in the type's ranges, else the nearest real product inside it, else the nearest real product seated on it within 0.5 m), never where the outline has room; a vanity made of a code-typed counter is no obstacle. real10's main-run reading with the reader's new signs: the 14 'Duş' rooms get the shower on the drawn 0.75 x 0.75 m SE tray, the 16 'Banyo' rooms a 1.55 x 0.70 m bathtub north-south on the drawn 1.55 x 0.59 m tub; without drawn parts nothing is guessed (the reviewer's repro: no proposal) |
+| WET2-2 | fixed | the rule runs last in `infer_types` (after the detail, mark, rival, name and duplicate rules); only for a footprint at least the member's smallest product or holding a sub-outline of that size; a piece whose AI candidates name another type that fits is left to the plan crop; a tub-shaped outline (1.4 m long or more, at most 0.9 m deep) is a bath only. Repro: the washer, the duct box and the AI-named washer give nothing, the 0.9 / 1.0 x 0.9 m trays a shower of their drawn size; real17's 1.95 x 0.81 m tubs are no longer showers (bathtubs by both AI passes in the main run) |
+| WET2-3 | fixed | 'banyo' is no tub word; the same cluster gives the same member in 'BANYO', 'DUŞ' and 'BATHROOM' |
+| WET2-4 | fixed | `fixed_context.wet_cells`: an untyped piece covering at least half of a small cell, at least 0.7 m both ways, with a drain or a tray's strokes is its shower (inferred, a size outside the ranges snapped, `drawn_footprint` kept); the cell is a 'Duş', the heater word a note. real15: r_L0_teknik_hacim is a 'Duş' with its shower |
+| WET2-5 | fixed | a piece typed by a block name, a name text or a zone label keeps its type in a wet room, with a conflict ("probably a misassigned room face") |
+| OPENINGS2-1 | fixed | in a near tie the opening of the tag's own kind wins before the width (0.72 / 0.55 m balcony doors keep 'K1 90/210' with the tag 0.6-0.7 m out) |
+| OPENINGS2-2 | fixed | on an upper storey over a drop with no outdoor space neither the own-door-evidence nor the next-room branch makes a door: a French window at sill 0 with a guard |
+| OPENINGS2-3 | fixed | `openings.block_content` counts the layer roles of an INSERT's strokes; `architect_actions.block_says`: window evidence only by a window layer or name or mostly window content; a block mostly on a door layer with a door-coded tag is door evidence. real15: L0 win_L0_001 / 002 (ASFWFGWG, 32 KAPI / 10 pencere) are 2.60 x 2.40 m doors again, L1 still the balcony doors |
+| OPENINGS2-4 | fixed | a glued 4-digit group reads two ways (1 + 3 and 2 + 2 digits, each width 30-600 cm) and `pick` decides; 3-digit widths capped; `glued_convention` per code letter, only from glued door / window codes read one way and of a plausible size ('ADA 1250/12', 'D1200/50' prove nothing) |
+| OPENINGS2-7 | fixed | a window tag types only a gap in an outer or light-well wall; an interior passage keeps its type and size (no height from the tag), with a finding |
+| OPENINGS2-8 | not here | round 5b (the R16 records across a re-run, `outdoor_checks` / `levels/outdoor.py`) |
+| ROOMS2-1 | fixed | a face that took its open neighbour's label is furnished as that hall's part; the program's reason says "part of r_hol 'Hol' (open to it, R28)" |
+| ROOMS2-2 | fixed | every role name carries `label_role` and the reader's placeholder 'Oda' / 'Room', never the role name: the faces `derive_rooms` names (stair, light well, closet, wet / WC / laundry / technical cell), stair cores, shared halls, split landings, `wet_cells` |
+| FIX2-1 | fixed | drawn kitchen kit in a bedroom or labelled hall is re-typed within the room's types by its drawn size (`retype_in_room`: the HOL's console a console table, the bedroom's 0.6 m 'dishwasher' an ottoman), `drawn_type` kept; only a piece no type fits is left out for review |
+| PORCH2-1 | fixed | `rl_bench.OPEN_AIR` and `vector_measure.OPEN_AIR` include the porch |
+| SOLVER2-1 | fixed | the bath-role weight is gone; a placed wet fixture whose front clearance lies over a door swing is logged (evidence `front_over_swing`, a candidate note), its body never; a member with no wall place off the swings is not placed with the reason "N of M wall places lie on a door's swing or strip only ... for the layout stage". real17 r_L1/2/3_dus_2: shower 26 of 48 and toilet 104 of 128 places blocked by the inward door only: listed for the layout stage |
+
+The 14 weak tests: each one now fails when its behaviour is absent (19 of the round's new or rewritten tests fail on
+cc49b4ce); the garage-bay test (weak test 4, OPENINGS2-6 refuted) and the two R08 tests (weak tests 7 and 8: the
+pipeline order of `open_porches` and `entrance_words`; the mark-only facade gap of a living room, a bedroom and a kitchen
+is an entrance door with its steps, never a porch) pin behaviour that holds on cc49b4ce; weak test 6 is OPENINGS2-8
+(round 5b).
+
+Gates (the round's code, fc6c82ba + 7f0e534b, against the fix-up's final logs; the container restarted during the
+regress set, which was resumed at real04):
+
+| gate | fix-up (cc49b4ce) | this round | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5 | every row identical; "GATE: holds" | yes |
+| regress set (34 projects, real08 left out) | the fix-up's lines | 31 identical; real15 L0 doors 21 -> 23, windows 15 -> 13 (the two 'CK3 260/240' ASFWFGWG blocks are doors again, OPENINGS2-3); real17 and synthetic-05 differ only by converter warnings in the log | yes |
+| dataset bench (107 projects, 201 floors) | mean 76.37; F1 doors .819, windows .779 | mean 76.37; F1 doors .819, windows .779 (one predicted window fewer), every other kind identical; swiss-b16820 76.30 -> 76.38, no project falls | yes |
+| new tests on cc49b4ce | - | 19 of the round's new or rewritten tests fail there; the garage-bay test and the two R08 pinning tests pass there by design | yes |
+| `pytest -m "not gpu"` (three batches) | 12 known failures | 13 failures in the batch runs: the 12 known and `test_bathroom_sense` (a basin inside a counter the same pass made a vanity was no longer hosted by it: fixed in 7f0e534b, the file and the round's tests pass again); the round's test file with its four real readings (real06, real07, real15, real17) passes | yes |
+
+The fix 7f0e534b (a sink inside a counter the same pass made a vanity is that vanity's basin again; the tray rule's host
+check had asked for a kitchen counter) changes only the type of such basins: no gate above reads furniture types (the
+score reads the stairs only, the regress set and the bench the structure), so their numbers stand.
+
+Files of round 5b touched: none (`outdoor_checks.py`, `levels/*`, `sheets/*`, `blender/roof.py`, `blender/shell.py` and the
+unreached call in `completion.py` left as they are). No pod run.
+
 ### Audit fix round 5a fix-up (28 Nov 2026)
 
 An independent review of round 5a (four lenses and a skeptic per lens) kept 49 findings and named 32 weak tests; this

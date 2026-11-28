@@ -447,6 +447,8 @@ def stair_cores(rooms: list[dict], furniture: list[dict]) -> list[str]:
         r["room_type"] = "stair"
         r["inferred"] = True
         r["label_inferred"] = {"method": "stair_core", "levels": levels}
+        r["label_role"] = True                     # 28 Nov 2026 (round 5a2, ROOMS2-2): a role name, no text of the plan
+        r["label_placeholder"] = "Oda" if turkish else "Room"
         notes.append(f"{r['level_id']}: room {r['id']} ('{old}') holds the stair that stands at the same spot on "
                      f"{len(levels)} levels ({', '.join(levels)}): the building's stair core, '{r['label']}' (inferred)")
     return notes
@@ -1216,7 +1218,8 @@ def split_core_landings(rooms: list[dict], openings: list[dict], furniture: list
         part = dict(r, id=hall_id, label="Kat Holü" if turkish else "Landing", room_type="hall",
                     polygon=[[round(x, 4), round(y, 4)] for x, y in list(hall.exterior.coords)[:-1]],
                     area_computed=round(hall.area, 2), has_documented_furniture=False,
-                    label_inferred={"method": "shared_hall", "core": r["id"], "split_from": r["id"]})
+                    label_inferred={"method": "shared_hall", "core": r["id"], "split_from": r["id"]},
+                    label_role=True, label_placeholder="Oda" if turkish else "Room")
         part.pop("sub_spaces", None)
         if narrow and small is None:
             part["narrow_landing"] = narrow
@@ -1325,6 +1328,8 @@ def shared_halls(rooms: list[dict], openings: list[dict]) -> list[str]:
                 r["room_type"] = "hall"
                 r["inferred"] = True
                 r["label_inferred"] = {"method": "shared_hall", "core": core["id"]}
+                r["label_role"] = True             # 28 Nov 2026 (round 5a2, ROOMS2-2): a role name
+                r["label_placeholder"] = "Oda" if turkish else "Room"
                 notes.append(f"{lid}: room {r['id']} ('{old}') is the shared hall the stair core {core['id']} opens "
                              f"into ({len(joined)} opening(s)): '{r['label']}' (inferred)")
     return notes

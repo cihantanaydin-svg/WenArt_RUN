@@ -3369,7 +3369,12 @@ def window_evidence(o: dict) -> Optional[str]:
         if str(e.get("method") or "vector") != "vector" or entity.startswith("gap:"):
             continue
         if any(x.startswith("INSERT:") for x in ents):
-            return "its window block"
+            # 28 Nov 2026 (round 5a2, OPENINGS2-3; real15's sliding glass door block, 32 leaves on KAPI): a block is
+            # window evidence only when its name or layer says window or most of its strokes lie on a window or
+            # glass layer (``block_roles``, the reader's count); a block of a door's strokes is none
+            if block_says(e) != "door":
+                return "its window block"
+            continue
         # 27 Nov 2026 (audit fix round 3b, item 12; real14 win_L6_015: the glass drawn as a HATCH in its gap lost W2's
         # move): a hatch the reading's window rule read in the gap is its glass
         if any(x.startswith("HATCH:") for x in ents):
@@ -3377,6 +3382,29 @@ def window_evidence(o: dict) -> Optional[str]:
         if strokes is None and any(x.startswith(STROKES) for x in ents):
             strokes = "its frame and glass strokes in the wall"
     return strokes
+
+
+def block_says(e: dict) -> Optional[str]:
+    """What a block insert in an opening's evidence draws (pure; round 5a2, OPENINGS2-3): 'window' when its name or
+    layer says window or most of its strokes lie on a window or glass layer, 'door' when most lie on a door layer (or
+    its name says door), None when the reader recorded nothing (taken as before: a window block)."""
+    from wenart.ingest.generic import layer_names as LN
+
+    for name in [str(e.get("layer") or "")] + str(e.get("block") or e.get("block_name") or "").split("/"):
+        roles = LN.layer_roles(name) if name else set()
+        if "window" in roles or "glass" in roles:
+            return "window"
+        if "door" in roles:
+            return "door"
+    counts = e.get("block_roles") if isinstance(e.get("block_roles"), dict) else {}
+    total = sum(int(v) for v in counts.values())
+    if not total:
+        return None
+    win = int(counts.get("window", 0)) + int(counts.get("glass", 0))
+    door = int(counts.get("door", 0))
+    if door * 2 > total:
+        return "door"
+    return "window" if win * 2 >= total or win >= door else None
 
 
 def other_doors(plan: Plan, room_id: str, skip: str) -> list[str]:

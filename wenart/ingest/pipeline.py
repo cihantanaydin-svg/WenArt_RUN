@@ -472,6 +472,12 @@ def _furniture_dict(level_id: str, piece: FurnitureItem, piece_id: str, rooms: l
                     out["drawn_footprint"] = dict(dfp)
         if piece.details.get("drain"):
             out["drain"] = True             # 28 Nov 2026 (round 5a fix-up, TUB-1): a drain drawn in it (a tub, a tray)
+        if piece.details.get("fixture_signs"):
+            # 28 Nov 2026 (round 5a2, WET2-1 / WET2-4): what its strokes draw of a wet fixture (drain, quadrant,
+            # diagonal) and the closed sub-outlines of a tray's or a bath's size inside it, for the wet-room rules
+            out["drawn_signs"] = dict(piece.details["fixture_signs"])
+        if piece.details.get("parts"):
+            out["drawn_parts"] = [dict(x) for x in piece.details["parts"]]
         if piece.details.get("shape"):
             # A round outline (§6.4: a round side table); Blender reads shape / circle_fit.
             out["shape"] = piece.details["shape"]
@@ -616,9 +622,8 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
         if reason and reason.startswith("named:") and "|" in reason:
             reason = reason.rsplit("|", 1)[0].rstrip()
         label = label or TP.closet_label(reason, turkish)      # 3 Nov 2026 (real10): a closet is a "Depo"
-        if not label and TP.wet_cell_label(reason, turkish):
-            # 27 Nov 2026 (R21): a wet cell is a "Duş"; 28 Nov 2026 (ROOMS-3): a role name (``label_role``, R28)
-            return room_type, reason, TP.wet_cell_label(reason, turkish), True
+        label = label or TP.wet_cell_label(reason, turkish)    # 27 Nov 2026 (R21): a wet cell is a "Duş"
+        # (every such name is a role name: ``label_role``, the reader's placeholder kept; rooms.derive_rooms)
         return (room_type, reason, label) if label else (room_type, reason)
 
     anchors = [_to_building(ex, t.start) for t in ex.labels]

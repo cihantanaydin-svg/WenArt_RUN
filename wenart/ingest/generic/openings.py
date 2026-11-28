@@ -697,6 +697,33 @@ def _arcs_in(items: list[_S]) -> list[tuple[_S, dict]]:
     return out
 
 
+def block_content(g: Gap, index: StrokeIndex) -> Optional[dict]:
+    """28 Nov 2026 (round 5a2, OPENINGS2-3; real15's sliding glass door block ASFWFGWG: 32 leaves on KAPI, 10 lines on
+    pencere, read as a window by its lines): the block insert(s) a window gap's lines come from and what their strokes
+    in the gap are drawn on: ``{"block": name, "roles": {layer role: strokes}}`` (``layer_names.layer_role`` of each
+    stroke's layer), or None when the lines are no block's."""
+    from wenart.ingest.generic import layer_names as LN
+
+    lines = g.found.get("lines") or []
+    handles = {str(it.st.id).split("/")[0] for it in lines if it.st.block and "/" in str(it.st.id)}
+    if not handles:
+        return None
+    zone = index.query(g.rect(grow_face=ZONE_M))
+    roles: dict = {}
+    names: dict = {}
+    for it in zone:
+        if str(it.st.id).split("/")[0] not in handles:
+            continue
+        role = LN.layer_role(it.st.layer) or "other"
+        roles[role] = roles.get(role, 0) + 1
+        name = str(it.st.block or "").split("/")[0]
+        if name:
+            names[name] = names.get(name, 0) + 1
+    if not roles:
+        return None
+    return {"block": max(names, key=lambda n: (names[n], n)) if names else None, "roles": roles}
+
+
 def classify_gap(g: Gap, index: StrokeIndex, owned_global: set, log=None) -> None:
     """Fill ``g.cls`` and ``g.found`` (door/window/doorless/unclassified, see the module docstring).
 
@@ -710,6 +737,10 @@ def classify_gap(g: Gap, index: StrokeIndex, owned_global: set, log=None) -> Non
     closed or open, never an end gap, never against a hard constraint). Without a log nothing else happens (the unit
     tests' direct calls)."""
     _classify_gap_rules(g, index, owned_global)
+    if g.cls == "window" and g.found.get("lines"):
+        content = block_content(g, index)          # OPENINGS2-3: a window block's own composition, for its evidence
+        if content:
+            g.found["block_content"] = content
     if g.lone_leaf and g.cls != "door" and log is not None and door_tag_at(g, log.texts_aligned()):
         # 24 Nov 2026 (UL380): a door-high size tag at the gap is door evidence: the lone leaf is a sliding door
         g.cls = "door"
@@ -3661,6 +3692,12 @@ def _opening(g: Gap, ctx: _Ctx, exterior) -> OpeningItem:
                                box=box, entity=ids[0], evidence=ev, status="unverified", height=WINDOW_HEIGHT_M,
                                sill=WINDOW_SILL_M, assumed=["height", "sill_height"])
         ev = ctx.evidence("vector", CONF_WINDOW, ",".join(ids), box_units=box)
+        bc = g.found.get("block_content")
+        if bc:
+            # OPENINGS2-3: the block's name and what its strokes are drawn on (window evidence only when it says window)
+            if bc.get("block"):
+                ev["block"] = bc["block"]
+            ev["block_roles"] = dict(bc["roles"])
         item = OpeningItem(kind="window", width=width, center=_r(center), rotation_deg=round(axis_deg % 180.0, 3),
                            box=box, entity=ids[0], evidence=ev, height=WINDOW_HEIGHT_M, sill=WINDOW_SILL_M,
                            assumed=["height", "sill_height"])

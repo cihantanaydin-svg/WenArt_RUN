@@ -71,7 +71,8 @@ WALL_AWAY_M = 0.4                         # ... and its middle this far from the
                                           # their thickness): a tilted or shifted copy of a drawn wall is no clear item
 MAX_CROP_M = 14.0                         # a room larger than this (with its margin) is left out (too small at 384 px)
 MIN_ROOM_M2 = 1.0
-OPEN_AIR = ("balcony", "terrace", "loggia", "deck", "patio", "courtyard", "roof_terrace", "garden")
+OPEN_AIR = ("balcony", "terrace", "loggia", "deck", "patio", "courtyard", "roof_terrace", "garden",
+            "porch")                         # 28 Nov 2026 (round 5a2, PORCH2-1): the open porch (R08)
 CAP_BUILDING = 3                          # per building and class (kind, answer)
 CAP_CLASS = 40                            # per class, training half
 CAP_CLASS_HELD = 20                       # per class, held-out half

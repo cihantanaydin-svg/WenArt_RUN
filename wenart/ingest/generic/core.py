@@ -250,6 +250,8 @@ def _shift_opening(o: OpeningItem, sh: _Shift) -> None:
 
 def _shift_piece(f: FurnitureItem, sh: _Shift) -> None:
     f.center = sh.p(f.center)
+    for part in f.details.get("parts") or []:       # 28 Nov 2026 (WET2-1): the drawn fixtures inside a cluster
+        part["center"] = list(sh.p(part["center"]))
     stair = f.details.get("stair")
     if stair:
         for flight in stair.get("flights") or []:
