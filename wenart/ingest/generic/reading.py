@@ -3015,7 +3015,7 @@ def wet_room_vanities(build) -> list[str]:
                 changed.append(f["id"])
                 has_bath = True
                 continue
-            host = next((c for c in counters if c is not f and c["type"] == "kitchen_counter"
+            host = next((c for c in counters if c is not f and c["type"] != "shower"     # a tray hosts no basin
                          and rect(c).buffer(0.05).contains(rect(f).centroid)), None) \
                 if f["type"] == "sink_kitchen" else None
             f.setdefault("drawn_type", f["type"])
