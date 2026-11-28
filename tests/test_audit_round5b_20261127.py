@@ -1370,14 +1370,38 @@ def _labels_plan(wall_layer):
                   ents=ents, texts=texts, metres_per_unit=1.0, transform_to_building=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
 
 
-@pytest.mark.parametrize("layer", ["DUVAR", "LEVEL_01", "DUVAR_KOT0", "AKS_DUVAR"])
+@pytest.mark.parametrize("layer", ["DUVAR", "LEVEL_01", "DUVAR_KOT0", "AKS_DUVAR", "YAZI"])
 def test_r22_two_labels_inside_the_plan_are_no_cut_whatever_the_wall_layer_is_called(layer):
     """Round 5b2 (ROOFSEC2-3): an annotation word in the walls' layer name ('LEVEL', 'KOT', 'AKS') never drops the
-    walls from the body the cut letters are tested against."""
+    walls from the body the cut letters are tested against; walls on a text layer ('YAZI') leave a body under half of
+    the outline without the dimension and axis layers: that outline stands in."""
     from wenart.sheets import register as RG
     assert RG.cut_line([_labels_plan(layer)], SimpleNamespace(title={"text": "KESİT"})) is None
     assert RG.annotation_layer("OLCU") and RG.annotation_layer("KOT_1") and not RG.annotation_layer("AKS_DUVAR")
     assert not RG.annotation_layer("DUVAR") and not RG.annotation_layer("MOBILYA")
+    assert not RG.annotation_layer("LEVEL_01") and not RG.annotation_layer("DUVAR_KOT0")
+    assert all(RG.annotation_layer(n) for n in ("DIMH", "DIMV", "AKS  NO", "TEXT", "kesit", "A-ANNO-DIMS"))
+
+
+def test_r22_cut_letters_between_the_walls_and_a_dimension_chain_on_a_dimh_layer_are_a_cut():
+    """Round 5b2 (the ROOFSEC2-3 rework lost real10's cut: its dimension chains lie on 'DIMH' and 'DIMV', words the
+    reader's layer vocabulary knows): the 'A' letters 0.7 m outside the walls, inside a dimension chain drawn 2 m out on
+    'DIMH' as plain lines, stand outside the building's body: a cut along y."""
+    from wenart.sheets import register as RG
+    ents = [_line(f"w{k}", a, c, "DUVAR") for k, (a, c) in enumerate([((0, 0), (20, 0)), ((20, 0), (20, 12)),
+                                                                       ((20, 12), (0, 12)), ((0, 12), (0, 0)),
+                                                                       ((10, 0), (10, 12))])]
+    ents += [_line(f"d{k}", a, c, "DIMH") for k, (a, c) in enumerate([((-2, -2), (22, -2)), ((22, -2), (22, 14)),
+                                                                       ((22, 14), (-2, 14)), ((-2, 14), (-2, -2))])]
+    texts = []
+    for k, y in enumerate((-0.7, 12.7)):
+        pts = [(6.4, y), (6.7, y), (6.55, y - 0.26)]
+        ents += [_line(f"t{k}a", pts[0], pts[1]), _line(f"t{k}b", pts[1], pts[2]), _line(f"t{k}c", pts[2], pts[0])]
+        texts.append(_txt(f"a{k}", "A", 6.0, y, 0.3))
+    reg = Region(id="r7", file="x.dxf", sheet=_sheet(), box=(-5, -5, 25, 17), geometry_box=(-5, -5, 25, 17),
+                 ents=ents, texts=texts, metres_per_unit=1.0, transform_to_building=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+    cut = RG.cut_line([reg], SimpleNamespace(title={"text": "KESİT"}))
+    assert cut is not None and cut["axis"] == "y" and cut.get("letter") == "A"
 
 
 def test_r22_the_veto_reaches_as_far_as_the_removal_and_a_removal_leaves_nothing_dangling(tmp_path, monkeypatch):

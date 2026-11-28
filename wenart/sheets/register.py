@@ -344,14 +344,24 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
     def tight():
         """The building's outline without its annotation layers (dimensions, axes, texts, hatches): the letters of a cut
         stand outside it (round 5b fix-up, SECTIONS-3). 28 Nov 2026 (round 5b2, ROOFSEC2-3: walls on 'LEVEL_01' or
-        'AKS_DUVAR' were dropped and two interior labels made a cut again): a layer is an annotation layer by its name's
-        tokens (``annotation_layer``: never one that also names a wall), a long closed line on it stays (a wall drawn
-        as one polyline), and an outline under half of the whole one is no body: the whole outline stands in."""
+        'AKS_DUVAR' were dropped and two interior labels made a cut again): a layer annotates by the words of its name
+        (``annotation_roles``, the reader's layer vocabulary: never one that also names a wall), a long closed line on
+        it stays (a wall drawn as one polyline), and when leaving out the text, hatch, section and level-mark layers
+        takes the outline under half of the outline without the dimension and axis layers alone (which never draw
+        walls), those layers held the walls: that outline stands in."""
         if "p" not in cache:
-            ann = {e.id for e in region.ents if annotation_layer(e.layer) and not _long_closed(e, mpu)}
+            roles = {e.id: annotation_roles(e.layer) for e in region.ents}
+            ann = {e.id for e in region.ents if roles[e.id] and not _long_closed(e, mpu)}
+            sure = {i for i in ann if roles[i] & set(SURE_ANNOTATION_ROLES)}
             body = outline(region, mpu, excl | ann, wall_axes=True)
-            cache["p"] = body if body is not None and not body.is_empty and body.area >= TIGHT_MIN_SHARE * poly.area \
-                else None
+            base = outline(region, mpu, excl | sure, wall_axes=True) if ann - sure else body
+
+            def ok(g) -> bool:
+                return g is not None and not g.is_empty
+
+            if ok(base) and (not ok(body) or body.area < TIGHT_MIN_SHARE * base.area):
+                body = base
+            cache["p"] = body if ok(body) else None
         return cache["p"]
 
     best = None
@@ -404,31 +414,42 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
 CUT_MARK_SPAN_SHARE = 0.8        # 27 Nov 2026 (round 5b): ... or apart along the cut by this share of the outline's extent
 
 
-ANNOTATION_TOKENS = {"DIM", "DIMS", "DIMENSION", "DIMENSIONS", "OLCU", "OLCULER", "AKS", "AKSLAR", "AXIS", "AXES", "GRID",
-                     "KOT", "KOTLAR", "LEVEL", "TEXT", "TEXTS", "YAZI", "YAZILAR", "ANNO", "ANNOT", "ANNOTATION",
-                     "KESIT", "SECTION", "TARAMA", "HATCH"}
-WALL_TOKENS = {"DUVAR", "DUVARLAR", "WALL", "WALLS", "MAUER", "MUR", "MURS", "PERDE", "BETONARME", "KOLON", "COLUMN",
-               "COLUMNS", "STRUCTURE", "STRUCT"}
-TIGHT_MIN_SHARE = 0.5           # an outline without the annotation layers under this share of the whole: no body
+ANNOTATION_ROLES = ("dimension", "axis", "text", "hatch", "section")   # layer roles (layer_names.ROLES) that annotate
+SURE_ANNOTATION_ROLES = ("dimension", "axis")    # ... of them the roles that never draw a wall
+LEVEL_MARK_WORDS = ("KOT", "KOTLAR")             # level marks; 'LEVEL' also names a floor's own layers ('LEVEL_01')
+TIGHT_MIN_SHARE = 0.5           # an outline without the other annotation layers under this share: those held the walls
 LONG_CLOSED_M = 4.0             # a closed line this long on an annotation-named layer is a wall polyline (it stays)
 
 
-def annotation_layer(layer) -> bool:
-    """28 Nov 2026 (round 5b2, ROOFSEC2-3): a layer is an annotation layer when a token of its name (letters and digits
-    split apart: 'KOT0' is 'KOT' and '0') is an annotation word and none is a wall word ('AKS_DUVAR' is a wall layer)."""
+def annotation_roles(layer) -> set:
+    """28 Nov 2026 (round 5b2, ROOFSEC2-3): the annotation roles of a layer by the words of its name (the reader's layer
+    vocabulary, ``layer_names.layer_roles``: 'DIMH', 'OLCU', 'AKS NO', 'TEXT', 'kesit'), ``level`` for a level-mark word
+    ('KOT_1'); empty for a layer whose name also names a wall ('AKS_DUVAR', 'DUVAR_KOT0') and for a floor's own layer
+    ('LEVEL_01')."""
     if not layer:
-        return False
-    from wenart.sheets import titles as T
-    toks = set(re.findall(r"[A-Z]+|[0-9]+", T.fold(str(layer)).upper()))
-    return bool(toks & ANNOTATION_TOKENS) and not toks & WALL_TOKENS
+        return set()
+    from wenart.ingest.generic import layer_names as LN
+    roles = LN.layer_roles(layer)
+    if roles & set(LN.WALL_ROLES):
+        return set()
+    out = roles & set(ANNOTATION_ROLES)
+    from wenart.textfold import fold_ascii
+    if set(re.findall(r"[A-Z]+", fold_ascii(str(layer)).upper())) & set(LEVEL_MARK_WORDS):
+        out.add("level")
+    return out
+
+
+def annotation_layer(layer) -> bool:
+    """A layer whose name annotates (``annotation_roles``)."""
+    return bool(annotation_roles(layer))
 
 
 def _wall_layer(layer) -> bool:
-    """A layer whose name holds a wall word token (pure)."""
+    """A layer whose name holds a wall word (the reader's wall roles: wall, plaster, structure) (pure)."""
     if not layer:
         return False
-    from wenart.sheets import titles as T
-    return bool(set(re.findall(r"[A-Z]+|[0-9]+", T.fold(str(layer)).upper())) & WALL_TOKENS)
+    from wenart.ingest.generic import layer_names as LN
+    return bool(LN.layer_roles(layer) & set(LN.WALL_ROLES))
 
 
 def _long_closed(e, mpu: float) -> bool:
