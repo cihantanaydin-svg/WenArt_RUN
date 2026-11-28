@@ -143,8 +143,8 @@ def cut_line_entities(region) -> set:
 
 
 CUT_MIN_M = 1.0                  # the cut line itself is at least 1 m long
-CUT_ARM_MAX_M = 2.0              # 28 Nov 2026 (round 5b3, C10): a cut line's arm is at most this long ...
-CUT_ARM_SHARE = 0.25             # ... and at most this share of the line (a wall's end walls are no arms)
+CUT_CROSS_TOL_M = 0.05           # 28 Nov 2026 (round 5b4, M2): a crossing this far from both segments' ends ...
+CUT_CROSS_MIN = 2                # ... with at least this many lines of the plan: the line crosses the building
 
 
 def cut_line(plans: list, section) -> Optional[dict]:
@@ -163,7 +163,9 @@ def cut_line(plans: list, section) -> Optional[dict]:
             continue
         # 28 Nov 2026 (round 5b3, C10: walls on 'KESIT_DUVAR', or every wall on a layer named 'SECTION', made a cut
         # line of the longest wall and its end walls): a layer whose name also names a wall draws walls cut by the
-        # plan, never the section's cut line; the arms are short (CUT_ARM_MAX_M, CUT_ARM_SHARE of the line)
+        # plan, never the section's cut line. 28 Nov 2026 (round 5b4, M2: a cap on the arms' length lost real cut lines
+        # with 2.5-4.5 m arms): a cut line is told by its form: an open line that crosses the plan's walls (``_crosses``;
+        # a wall meets other walls at its ends and at T-junctions, it crosses none), with its arms at the ends
         ids = {e.id for e in r.ents if e.id in cut_line_entities(r) and not _wall_layer(e.layer)}
         if not ids:
             continue
@@ -172,7 +174,7 @@ def cut_line(plans: list, section) -> Optional[dict]:
             continue
         a, b, st = max(segs, key=lambda s: math.dist(s[0], s[1]))
         length = math.dist(a, b)
-        if length * mpu < CUT_MIN_M:
+        if length * mpu < CUT_MIN_M or not _crosses(r, mpu, a, b, ids):
             continue
         ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
         tol = 0.02 * length
@@ -181,8 +183,7 @@ def cut_line(plans: list, section) -> Optional[dict]:
             if (c, d) == (a, b):
                 continue
             for p, q in ((c, d), (d, c)):
-                if min(math.dist(p, a), math.dist(p, b)) <= tol and math.dist(p, q) > 0 \
-                        and math.dist(p, q) <= min(CUT_ARM_MAX_M / mpu, CUT_ARM_SHARE * length):
+                if min(math.dist(p, a), math.dist(p, b)) <= tol and math.dist(p, q) > 0:
                     vx, vy = q[0] - p[0], q[1] - p[1]
                     n = math.hypot(vx, vy)
                     if abs(vx / n * ux + vy / n * uy) <= 0.2:            # perpendicular to the cut line
@@ -205,9 +206,13 @@ def cut_line(plans: list, section) -> Optional[dict]:
         at = my if axis == "x" else mx
         left = (-bvy, bvx)                                  # the viewer's left: the view turned 90 deg ccw
         flipped = (left[0] if axis == "x" else left[1]) > 0
+        # 28 Nov 2026 (round 5b4): the cut line's two ends in the building frame (the roof's section judgement cuts the
+        # plan's roof along it)
+        line = [[round(tf[0] * q[0] + tf[1] * q[1] + tf[2], 4) + 0.0, round(tf[3] * q[0] + tf[4] * q[1] + tf[5], 4) + 0.0]
+                for q in (a, b)]
         return {"axis": axis, "at": round(at, 4) + 0.0, "flipped": bool(flipped),
                 "view": [round(bvx, 4) + 0.0, round(bvy, 4) + 0.0], "region": r.id,
-                "entities": sorted({st.id} | {i for _, _, i in arms}), "letter": letter}
+                "entities": sorted({st.id} | {i for _, _, i in arms}), "letter": letter, "line": line}
     # 27 Nov 2026 (audit fix round 4, R06): no cut line on a cut-line layer: the cut marks found by their geometry on
     # any layer (the same letter on both sides of the building, each with its triangle)
     return _cut_from_marks(plans, named.group(1) if named else None)
@@ -472,18 +477,29 @@ def mixed_layer(layer) -> bool:
 
 def layer_content(region, mpu: float) -> dict:
     """28 Nov 2026 (round 5b3, C4): ``{layer: "dimension" | "hatch" | "strokes"}`` by what each layer of ``region``
-    holds (pure): DIMENSION entities at least as many as its other entities, or texts that are mostly bare numbers
-    (``exterior._annotation_layers``): dimension; HATCH entities at least as many as its other entities, or many short
-    strokes (an exploded hatch pattern): hatch; else plain strokes."""
+    holds (pure): DIMENSION entities at least as many as its other entities, or number texts making a share of its
+    content: dimension; HATCH entities at least as many as its other entities, or many short strokes (an exploded
+    hatch pattern): hatch; else plain strokes. 28 Nov 2026 (round 5b4, M3: one level mark '+0.00' on a wall layer made
+    it a dimension layer and its walls left the building): the texts count by their share, the rule the reader uses
+    for a layer's role from its content (``layer_geometry``: at least ``TEXT_MIN`` texts, ``TEXT_SHARE`` of the
+    layer's items, ``NUMERIC_SHARE`` of them numbers)."""
+    from wenart.ingest.generic import layer_geometry as LG
     from wenart.sheets import exterior as EX
-    dims_t, hatch_s = EX._annotation_layers(region, mpu)
+    _dims_t, hatch_s = EX._annotation_layers(region, mpu)
     count: dict = {}
     for e in region.ents:
         c = count.setdefault(e.layer, [0, 0, 0])
         c[0 if (e.dim is not None or e.kind == "DIMENSION") else 1 if e.kind == "HATCH" else 2] += 1
+    texts: dict = {}
+    for t in region.texts:
+        n = texts.setdefault(t.layer, [0, 0])
+        n[0] += 1
+        n[1] += bool(LG.NUMERIC_RE.match(LG.B.fold_ascii(str(t.text or "")).strip().upper()))
     out = {}
     for layer, (nd, nh, no) in count.items():
-        if (nd and nd >= no) or layer in dims_t:
+        nt, num = texts.get(layer, (0, 0))
+        numbers = nt >= LG.TEXT_MIN and nt >= LG.TEXT_SHARE * (nt + nd + nh + no) and num >= LG.NUMERIC_SHARE * nt
+        if (nd and nd >= no) or numbers:
             out[layer] = "dimension"
         elif (nh and nh >= no) or layer in hatch_s:
             out[layer] = "hatch"
@@ -553,6 +569,35 @@ def _outside_both(poly, pa, pb, axis: int, beyond: float = 0.0, body=None) -> bo
         return False
 
 
+def _crosses(region, mpu: float, a, b, skip: set) -> bool:
+    """28 Nov 2026 (round 5b4, M2): the segment ``a``-``b`` crosses the plan: it properly crosses at least
+    ``CUT_CROSS_MIN`` segments of the entities not in ``skip`` (the crossing ``CUT_CROSS_TOL_M`` or more from the ends of
+    both) (pure). A section's cut line runs across the building's walls; a wall meets the others at its ends and at
+    T-junctions and crosses none."""
+    tol = CUT_CROSS_TOL_M / mpu
+    ax, ay = b[0] - a[0], b[1] - a[1]
+    L = math.hypot(ax, ay)
+    if L <= 2 * tol:
+        return False
+    n = 0
+    for e in region.ents:
+        if e.id in skip:
+            continue
+        for c, d, _st in UC.segments(e.strokes):
+            cx, cy = d[0] - c[0], d[1] - c[1]
+            den = ax * cy - ay * cx
+            if abs(den) <= 1e-12:
+                continue
+            t = ((c[0] - a[0]) * cy - (c[1] - a[1]) * cx) / den
+            u = ((c[0] - a[0]) * ay - (c[1] - a[1]) * ax) / den
+            M = math.hypot(cx, cy)
+            if tol / L <= t <= 1.0 - tol / L and M > 2 * tol and tol / M <= u <= 1.0 - tol / M:
+                n += 1
+                if n >= CUT_CROSS_MIN:
+                    return True
+    return False
+
+
 def _cut_from_marks(plans: list, letter: Optional[str]) -> Optional[dict]:
     """``cut_line``'s record from the cut marks (``cut_marks``) of the first registered plan that draws them."""
     for r in plans:
@@ -580,7 +625,9 @@ def _cut_from_marks(plans: list, letter: Optional[str]) -> Optional[dict]:
             flipped = bool((left[0] if axis == "x" else left[1]) > 0)
             view = [round(bvx, 4) + 0.0, round(bvy, 4) + 0.0]
         rec = {"axis": axis, "at": round(at, 4) + 0.0, "flipped": flipped, "view": view, "region": r.id,
-               "entities": m["entities"], "letter": m["letter"], "method": "cut_marks"}
+               "entities": m["entities"], "letter": m["letter"], "method": "cut_marks",
+               "line": [[round(tf[0] * q[0] + tf[1] * q[1] + tf[2], 4) + 0.0,
+                         round(tf[3] * q[0] + tf[4] * q[1] + tf[5], 4) + 0.0] for q in (a, b)]}
         if m.get("jogged"):
             # 27 Nov 2026 (round 5b): 'at' is the middle of the two marks; each half of the cut runs at its own mark
             rec["jogged"] = True

@@ -645,10 +645,14 @@ def test_r07g_drawn_heights_win_when_their_pitch_is_plausible():
     dl = RF.derive(_roof_drawn(5.8, 7.8, 60.0, outline=L_OUTLINE), b)
     assert not any("R07 g" in w for w in dl["warnings"]) and any("not judged" in n for n in dl["notes"])
     assert dl["pitches"][0] == pytest.approx(30.96, abs=0.01)
-    # ... with the section's profile its own run is the span (5.5 m: 20 degrees, the drawn heights win)
-    dp = RF.derive(_confident(_roof_drawn(5.8, 7.8, 60.0, profile=[[0, 5.8], [5.5, 7.8], [11, 5.8]],
-                                          outline=L_OUTLINE)), b)
-    assert any("give 20.0 degrees" in w and "the drawn heights win" in w for w in dp["warnings"])
+    # ... with the section's profile registered to the plan (round 5b4): its roof part's half width at the peak is the
+    # span (5.0 m on the L's wide part: 21.8 degrees, the drawn heights win); not registered, the span stays unknown
+    rp = _confident(_roof_drawn(5.8, 7.8, 60.0, profile=[[0, 5.8], [5.5, 7.8], [11, 5.8]], outline=L_OUTLINE))
+    rp["profile"]["cut"] = {"at": 15.0, "flipped": False}
+    dp = RF.derive(rp, b)
+    assert any("give 21.8 degrees" in w and "the drawn heights win" in w for w in dp["warnings"])
+    rp["profile"].pop("cut")
+    assert not any("drawn heights win" in w for w in RF.derive(rp, b)["warnings"])
 
 
 def _confident(r):
@@ -674,20 +678,26 @@ def test_r07g_eaves_rafters_that_agree_with_the_text_and_a_peak_that_does_not_sa
 
 
 def test_r07g_a_roof_plan_mark_the_section_contradicts_is_the_wrong_reading():
-    """Round 5b2 (ROOFSEC2-1): the section on its own (its eaves rafters and its peak over its own run) draws the
-    written pitch; the roof plan's ridge mark stands off its peak: two sources against one mark: the written pitch is
-    built from the drawn eaves, the mark is not followed (the section fit keeps the derived roof), listed with both
-    values."""
+    """Round 5b2 (ROOFSEC2-1), round 5b4 (predict and compare): the section registered to the plan matches the written
+    pitch from the drawn eaves cut along its line, never the roof plan's ridge mark: the mark is the wrong reading, the
+    written pitch is built (the section fit keeps it), listed with what failed. Not registered, the section never calls
+    the mark wrong (listed)."""
     from wenart.blender import roof as RF
     b = _roof_building()
     prof = [[-0.5, 5.8], [5.0, 7.45], [10.5, 5.8]]                             # 16.7 degrees, one-to-one
     for mark in (6.40, 9.20):                                                  # a lower roof's ridge, a chimney top
-        d = RF.derive(_confident(_roof_drawn(5.8, mark, 30.0, profile=prof, plan_ridge=True)), b)
+        r = _confident(_roof_drawn(5.8, mark, 30.0, profile=prof, plan_ridge=True))
+        r["profile"]["cut"] = {"at": 10.0, "flipped": False}
+        d = RF.derive(r, b)
         assert d["ridge_z"] == pytest.approx(7.45, abs=0.01) and d["pitches"][0] == pytest.approx(16.7, abs=0.1)
         assert d["section_fit"]["status"] == "kept_derived"
-        assert any(f"the roof plan's ridge mark {mark:.3f} m against the section's own ridge 7.450 m" in w
-                   for w in d["warnings"])
+        assert any(f"the roof plan's ridge mark {mark:.3f} m against the drawn section" in w
+                   and "matches the written pitch 16.7 degrees" in w and "wrong reading" in w for w in d["warnings"])
         assert not any("one roof over several" in w for w in d["warnings"])
+    r = _confident(_roof_drawn(5.8, 9.20, 30.0, profile=prof, plan_ridge=True))
+    d = RF.derive(r, b)
+    assert d["ridge_z"] == pytest.approx(9.20, abs=0.01) and not any("wrong reading" in w for w in d["warnings"])
+    assert any("not registered to the plan" in n for n in d["notes"])
 
 
 def test_r07g_a_profile_that_is_no_roof_surface_gives_no_span_and_a_dormer_never_votes():
@@ -1551,10 +1561,12 @@ def test_a_blocked_stair_is_planned_without_the_slab_opening_and_says_so():
     assert "blocked" not in items["f_L0_2"]["plan"] and "rail_limit" in items["f_L0_2"]["plan"]
 
 
-def test_a_blocked_stair_gets_its_own_capped_shaft_and_ceiling_opening_beside_an_arriving_one(monkeypatch):
-    """Round 5b3 (C8): on a level whose slab above has another stair's opening (the build passes shaft=False for the
-    level), the blocked stair still gets its own capped shaft and ceiling opening; its manifest entry never says it
-    arrives through the slab above; the stacking stair arrives (no shaft)."""
+def test_a_blocked_stair_stops_under_the_ceiling_beside_an_arriving_one(monkeypatch):
+    """Round 5b3 (C8), round 5b4 (M5: under a slab plan its capped shaft sat inside the solid slab, the ceiling hole
+    showed the slab's underside, its top string stood 5 cm over the floor upstairs): on a level whose slab above has
+    another stair's opening, the blocked stair stops under the ceiling as one stop: no ceiling opening, no shaft, every
+    part of it under the ceiling; its manifest entry says so and never that it arrives; the stacking stair arrives
+    through the opening (no shaft). A slab with no opening at all stops its stair the same way."""
     from shapely.geometry import Polygon as _P
 
     from wenart.blender import common
@@ -1593,17 +1605,29 @@ def test_a_blocked_stair_gets_its_own_capped_shaft_and_ceiling_opening_beside_an
     SH.build_stairs(b, lv, None, Lib(), {"floor": {"material": "oak"}, "walls": {"material": "plaster_white"}}, {},
                     man, [], [], plans=plans, shaft=False, floor_voids=[], ceiling_voids=above["voids"])
     by = {e["wenart_id"]: e for e in man}
+    ceiling = float(lv["ceiling_height"])
     assert by["f_L0_1"]["blocked"]["level_above"] == "L1" and not by["f_L0_1"]["stair"].get("arrives")
-    assert "capped" in by["f_L0_1"]["stair"]["shaft"] and "f_L0_1_void" in by
+    assert "under the ceiling" in by["f_L0_1"]["stair"]["stops"] and "f_L0_1_void" not in by
+    assert max(q[2] for q in made["furn_f_L0_1"][0]) <= ceiling + 1e-6
+    blocked = next(it for it in plans if it["piece"]["id"] == "f_L0_1")["plan"]
+    assert not blocked["void"] and blocked["cap_z"] <= ceiling
     assert by["f_L0_2"]["stair"]["arrives"].startswith("through the opening") and "f_L0_2_void" not in by
     man2 = []
     SH.build_floors_ceilings(b, lv, None, Lib(), {"floor": {"material": "oak"}}, man2, [], stairs=plans,
                              whole={"floor_voids": [], "ceiling_voids": above["voids"]})
     v, f = made["r_L0_hall_ceiling"]
     got = sum(_P([v[i][:2] for i in face]).area for face in f)
-    blocked_void = sum(_P(lp).area for it in plans if it["plan"].get("blocked") for lp in it["plan"]["void"])
-    want = 48.0 - sum(_P(x).area for x in above["voids"]) - blocked_void
-    assert blocked_void > 1.0 and got == pytest.approx(want, abs=0.05)
+    assert got == pytest.approx(48.0 - sum(_P(x).area for x in above["voids"]), abs=0.05)   # only the slab's opening
+    # a slab with no opening at all over the level: the stair stops under the ceiling the same way
+    b2, _w2 = _slab_case([_room("r_L1_bed", "L1", _rect(0, 0, 4, 6), "bedroom"),
+                          _room("r_L1_hall", "L1", _rect(4, 0, 8, 6), "hall")], furniture=[_flight_stair()])
+    p2 = SH.plan_stairs(b2, b2["levels"][0], slab_void=False)[0]["plan"]
+    assert p2.get("blocked") and not p2["void"] and p2["rise_m"] <= ceiling
+    # a stair that stacks keeps its whole storey's rise whoever asks (callers that pass no slab_void: the review, the
+    # lights, the cameras)
+    for sv in (False, True):
+        p3 = next(it for it in SH.plan_stairs(b, lv, slab_void=sv) if it["piece"]["id"] == "f_L0_2")["plan"]
+        assert not p3.get("blocked") and p3["rise_m"] == pytest.approx(3.0)
 
 
 def test_steps_on_a_door_moved_to_another_wall_are_planned_again_or_listed_and_m1_agrees():
@@ -1754,11 +1778,14 @@ def test_r23_parapets_on_a_kept_part_are_inferred_and_the_drawn_recess_parapet_s
         return LineString([w["start"][:2], w["end"][:2]]).interpolate(0.5, normalized=True)
     kept = [w for w in pars if 5.0 < mid(w).x < 7.0 and mid(w).y < 0.5]
     assert kept and all(w["rule"] == "roof_terrace_ring_kept" and w["evidence"][0]["method"] == "inferred" for w in kept)
-    # round 5b3 (C9): the kept edge's parapet runs on to the drawn parapets at the recess sides (no gaps at its ends)
+    # round 5b3 (C9): the kept edge's parapet runs on to the drawn parapets at the recess sides (no gaps at its ends:
+    # it meets their faces)
     xs = sorted(x for w in kept for x in (w["start"][0], w["end"][0]))
-    sides = sorted(w["start"][0] for w in pars if w["rule"] == "roof_terrace_ring" and abs(w["start"][0] - w["end"][0])
-                   < 1e-6 and 4.0 < w["start"][0] < 8.0)
-    assert len(sides) == 2 and xs[0] == pytest.approx(sides[0], abs=0.02) and xs[-1] == pytest.approx(sides[1], abs=0.02)
+    sides = sorted((w for w in pars if w["rule"] == "roof_terrace_ring" and abs(w["start"][0] - w["end"][0]) < 1e-6
+                    and 4.0 < w["start"][0] < 8.0), key=lambda w: w["start"][0])
+    assert len(sides) == 2
+    assert xs[0] <= sides[0]["start"][0] + sides[0]["thickness"] / 2 + 0.02
+    assert xs[-1] >= sides[1]["start"][0] - sides[1]["thickness"] / 2 - 0.02
     recess = [w for w in pars if 5.0 < mid(w).x < 7.0 and 1.5 < mid(w).y < 2.5]
     assert recess and all(w["rule"] == "roof_terrace_ring" and w["status"] == "verified" for w in recess)
     # the inner face under 0.8 of the floor below while the outer face is over it
@@ -1775,40 +1802,6 @@ def test_r23_parapets_on_a_kept_part_are_inferred_and_the_drawn_recess_parapet_s
 # --------------------------------------------------------------------------------------------------------------------
 # round 5b3 (28 Nov 2026): an independent check of round 5b2
 # --------------------------------------------------------------------------------------------------------------------
-
-def _wing_roof(mark, profile=None):
-    """A main roof 21 m across (outline -0.5..20.5 both ways) whose ridge mark (0.9) is ``mark``; the written pitch 30 %;
-    a section through an 11 m wing at 30 % with its peak at 7.45 unless ``profile`` is given."""
-    r = _roof_drawn(5.8, mark, 30.0, profile=profile or [[0.0, 5.8], [5.5, 7.45], [11.0, 5.8]], plan_ridge=True,
-                    outline=_rect(-0.5, -0.5, 20.5, 20.5))
-    r["ridge_lines"] = [[[-0.5, 10.0], [20.5, 10.0]]]
-    return _confident(r)
-
-
-def test_r07g_a_section_through_another_roof_part_never_calls_a_correct_ridge_mark_wrong():
-    """Round 5b3 (C1): a section whose half width (5.5 m) is not the roof's own (10.5 m) cuts another roof part: its run
-    is not the roof's span and its peak says nothing about the roof's ridge. A mark the written pitch already gives over
-    the roof's half width is kept with no conflict; a mark that gives another pitch is kept with the drawn heights
-    (another part's pitch, listed); a section of the same roof drawn with a longer overhang (its half width at the
-    eaves height is the roof's) still calls a misread mark wrong."""
-    from wenart.blender import roof as RF
-    b = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "kind": "floor"},
-                    {"id": "L1", "elevation": 3.0, "ceiling_height": 2.7, "kind": "floor"}],
-         "walls": _walls("L0", 0, 0, 20, 20) + _walls("L1", 0, 0, 20, 20), "openings": [], "rooms": [], "furniture": []}
-    a = RF.derive(_wing_roof(8.95), b)                       # 5.8 + 10.5 x 0.30: the mark fits the written pitch
-    assert a["ridge_z"] == pytest.approx(8.95, abs=0.01) and a["pitches"][0] == pytest.approx(16.7, abs=0.05)
-    assert not any("(R07 g)" in w for w in a["warnings"]) and any("another roof part" in n for n in a["notes"])
-    bb = RF.derive(_wing_roof(9.475), b)                     # the main roof at 35 %: the text is the wing's
-    assert bb["ridge_z"] == pytest.approx(9.475, abs=0.01) and bb["pitches"][0] == pytest.approx(19.29, abs=0.05)
-    assert any("is another roof part's" in w and "ridge 9.475 m" in w for w in bb["warnings"])
-    assert not any("wrong reading" in w for w in bb["warnings"])
-    # the same roof's section drawn with a 1.5 m eaves overhang: its half width at the eaves height is 5.5 m
-    b2 = _roof_building()
-    prof = [[-1.5, 5.5], [5.0, 7.45], [11.5, 5.5]]
-    r = _confident(_roof_drawn(5.8, 9.20, 30.0, profile=prof, plan_ridge=True))
-    d = RF.derive(r, b2)
-    assert d["ridge_z"] == pytest.approx(7.45, abs=0.01) and any("wrong reading" in w for w in d["warnings"])
-
 
 def test_r07g_the_drawn_heights_win_listing_names_the_pitch_and_ridge_built():
     """Round 5b3 (C6): an off-centre peak (a flat ridge from s 4 to 5.5 of an 11 m section): the section's run is half
@@ -1888,3 +1881,243 @@ def test_walls_on_a_section_named_layer_still_frame_real_cut_letters():
     from wenart.sheets import register as RG
     cut = RG.cut_line([_dim_plan("DIMH", wall_layer="SECTION")], SimpleNamespace(title={"text": "KESİT"}))
     assert cut is not None and cut["axis"] == "y" and cut.get("letter") == "A"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# round 5b4 (28 Nov 2026): R07 g's section judgement as predict-and-compare; the case table every later change runs on
+# --------------------------------------------------------------------------------------------------------------------
+
+def _bld(x1, y1):
+    return {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "kind": "floor"},
+                       {"id": "L1", "elevation": 3.0, "ceiling_height": 2.7, "kind": "floor"}],
+            "walls": _walls("L0", 0, 0, x1, y1) + _walls("L1", 0, 0, x1, y1), "openings": [], "rooms": [],
+            "furniture": []}
+
+
+def _r07g_roof(eaves, mark, profile, cut=None, line=None, plan_mark=True, pct=30.0, outline=None, rtype="gable",
+               axis="y", ridge_lines=None, confident=True):
+    """A roof for the R07 g case table: drawn eaves, the ridge (the roof plan's mark when ``plan_mark``), the written
+    ``pct`` slope, the section ``profile`` (along ``axis``) registered to the plan by its cut line at ``cut`` (the
+    coordinate across the axis; ``line`` a skewed line's two ends) or not registered (``cut`` None)."""
+    r = _roof_drawn(eaves, mark, pct, profile=profile, plan_ridge=plan_mark, outline=outline)
+    r["type"] = rtype
+    r["profile"]["cut_axis"] = axis
+    if ridge_lines is not None:
+        r["ridge_lines"] = ridge_lines
+    if cut is not None:
+        r["profile"]["cut"] = {"at": cut, "flipped": False}
+        if line is not None:
+            r["profile"]["cut"]["line"] = line
+    if confident:
+        _confident(r)
+        if plan_mark:
+            r["ridge_height"]["evidence"][0]["text"] = f"+{mark:.2f}"
+    return r
+
+
+def _skew_line(deg, x=10.0, y=5.0, half=8.0):
+    a = math.radians(deg)
+    return [[x - half * math.sin(a), y - half * math.cos(a)], [x + half * math.sin(a), y + half * math.cos(a)]]
+
+
+L_WINGS = [[-0.5, -0.5], [20.5, -0.5], [20.5, 18.5], [10.5, 18.5], [10.5, 9.5], [-0.5, 9.5]]
+L_WING_RIDGES = [[[-0.5, 4.5], [15.5, 4.5]], [[15.5, 4.5], [15.5, 18.5]]]
+WING = [[-0.5, 5.8], [4.5, 7.3], [9.5, 5.8]]                              # a 10 m wing at 30 %
+GABLE = [[-0.5, 5.8], [5.0, 7.45], [10.5, 5.8]]                           # the 21 x 11 m roof at 30 %, one-to-one
+HIP_LONG = [[-0.5, 5.8], [5.0, 7.45], [15.0, 7.45], [20.5, 5.8]]          # ... cut along its ridge (hip ends)
+OTHER_WING = [[0.0, 5.8], [5.5, 7.45], [11.0, 5.8]]                       # an 11 m wing beside a 21 m main roof
+OVERHANG = [[-1.5, 5.5], [5.0, 7.45], [11.5, 5.5]]                        # the same roof drawn with a 1.5 m overhang
+COMPOUND = [[-0.5, 5.8], [2.5, 6.7], [5.0, 6.95], [7.5, 6.7], [10.5, 5.8]]    # 16.7 degree eaves rafters, 11.8 overall
+DORMER = [[-0.5, 5.8], [1.5, 6.955], [1.5, 7.555], [3.5, 7.955], [3.5, 8.109], [5.0, 8.975], [10.5, 5.8]]
+FLAT_TOP = [[0, 5.0], [3.0, 6.0], [4.0, 7.55], [5.5, 7.55], [11, 5.0]]
+
+
+def _uneven(right_end):
+    return [[-0.5, 5.8], [5.0, 7.45], [right_end, round(7.45 - (right_end - 5.0) * 0.3, 3)]]
+
+
+def _skewed(deg):
+    k = 1.0 / math.cos(math.radians(deg))
+    return [[-0.5 * k, 5.8], [5.0 * k, 7.45], [10.5 * k, 5.8]]
+
+
+# (case id, building, roof, expected ridge, expected pitch or None, texts a warning must hold, texts no warning holds)
+R07G_CASES = [
+    # c1 shapes: an L gable, the section across one 10 m wing of the same roof (the model builds an L on its rectangle)
+    *[(f"L wing mark {m}", lambda m=m: (_bld(20, 18), _r07g_roof(5.8, m, WING, cut=5.0, outline=L_WINGS,
+                                                                   ridge_lines=L_WING_RIDGES)), ridge, None, want, ())
+      for m, ridge, want in ((7.30, 7.30, ()), (6.40, 8.65, ("the mark is the wrong reading",)), (9.20, 8.65, ("the mark is the wrong reading",)))],
+    # a hip roof cut along its ridge (a trapezoid) and across it
+    *[(f"hip along mark {m}", lambda m=m: (_bld(20, 10), _r07g_roof(5.8, m, HIP_LONG, cut=5.0, rtype="hip", axis="x")),
+       7.45, 16.7, () if m == 7.45 else ("the mark is the wrong reading",), ()) for m in (7.45, 6.40, 9.20)],
+    # ... not registered: a trapezoid is no compound roof (each side's pitch to its first peak point is the text's)
+    ("hip along mark 6.40 free", lambda: (_bld(20, 10), _r07g_roof(5.8, 6.40, HIP_LONG, rtype="hip", axis="x")),
+     7.45, 16.7, ("full storey",), ("one roof over several", "the section matches")),
+    *[(f"hip across mark {m}", lambda m=m: (_bld(20, 10), _r07g_roof(5.8, m, GABLE, cut=10.0, rtype="hip")),
+       7.45, 16.7, () if m == 7.45 else ("the mark is the wrong reading",), ()) for m in (7.45, 6.40, 9.20)],
+    # a section skewed off the perpendicular (its cut line followed along its own direction)
+    *[(f"skew {d} mark 6.40", lambda d=d: (_roof_building(), _r07g_roof(5.8, 6.40, _skewed(d), cut=10.0,
+                                                                        line=_skew_line(d))),
+       7.45, 16.7, ("the mark is the wrong reading",), ()) for d in (15, 25, 35)],
+    # the two eaves at different heights (one side runs on, lower, on the same slope)
+    *[(f"uneven right {e} mark {m}", lambda e=e, m=m: (_roof_building(), _r07g_roof(5.8, m, _uneven(e), cut=10.0)),
+       7.45, 16.7, () if m == 7.45 else ("the mark is the wrong reading",), ())
+      for e in (11.5, 12.5, 13.5, 15.5) for m in (7.45, 6.40, 9.20)],
+    *[(f"uneven left mark {m}", lambda m=m: (_roof_building(), _r07g_roof(5.8, m, [[-2.5, 5.2], [5.0, 7.45],
+                                                                                    [10.5, 5.8]], cut=10.0)),
+       7.45, 16.7, () if m == 7.45 else ("the mark is the wrong reading",), ()) for m in (7.45, 6.40)],
+    # ... with the drawn eaves at the section's lower end (as heights.py writes them): the section's own heights win
+    *[(f"uneven eaves-low {e} mark {m}", lambda e=e, m=m: (_roof_building(), _r07g_roof(
+        round(7.45 - (e - 5.0) * 0.3, 3), m, _uneven(e), cut=10.0)), 7.45, None,
+       () if m == 7.45 else ("the mark is the wrong reading",), ()) for e in (12.5, 13.5) for m in (7.45, 6.40)],
+    # a section through another, narrower roof part: registered inside the roof, beside it, or not registered
+    *[(f"other part mark {m} {where}", lambda m=m, c=c: (_bld(20, 20), _r07g_roof(
+        5.8, m, OTHER_WING, cut=c, outline=_rect(-0.5, -0.5, 20.5, 20.5), ridge_lines=[[[-0.5, 10.0], [20.5, 10.0]]])),
+       m, pitch, (), ("the mark is the wrong reading",))
+      for m, pitch in ((8.95, 16.7), (9.475, 19.29)) for c, where in ((5.0, "inside"), (25.0, "beside"), (None, "free"))],
+    # the misread mark of the same roof (a lower roof's ridge, a chimney top), the section one-to-one or overhanging
+    *[(f"misread mark {m} {name}", lambda m=m, p=p: (_roof_building(), _r07g_roof(5.8, m, p, cut=10.0)),
+       7.45, 16.7, ("the mark is the wrong reading",), ()) for m in (6.40, 9.20) for p, name in ((GABLE, "one-to-one"),
+                                                                              (OVERHANG, "overhang"))],
+    # ... not registered: the section never calls the mark wrong (9.20 stays; 6.40 falls to the storey rule)
+    ("misread mark 9.20 free", lambda: (_roof_building(), _r07g_roof(5.8, 9.20, GABLE)), 9.20, None, (),
+     ("the section matches",)),
+    ("misread mark 6.40 free", lambda: (_roof_building(), _r07g_roof(5.8, 6.40, GABLE)), 7.45, 16.7,
+     ("full storey",), ("the section matches",)),
+    # an off-centre flat ridge, no roof plan mark: the drawn heights win, listed with the values built
+    *[(f"flat top conf {c}", lambda c=c: (_roof_building(), _r07g_roof(5.0, 7.55, FLAT_TOP, plan_mark=False, pct=33.0,
+                                                                         confident=c)),
+       7.55, 24.87, ("the drawn heights win",), ()) for c in (False, True)],
+    # a dormer drawn in the section: only the eaves-side rafters vote
+    ("dormer", lambda: (_roof_building(), _r07g_roof(5.8, 8.975, DORMER, plan_mark=False, pct=20.0, confident=False)),
+     8.975, 30.0, (), ("several",)),
+    # a compound section (eaves rafters at the text, a lower peak): one roof over several drawn roofs, any outline
+    *[(f"compound {name} {rtype} conf {c}", lambda o=o, rtype=rtype, c=c: (_roof_building(), _r07g_roof(
+        5.8, 6.95, COMPOUND, plan_mark=False, outline=o, rtype=rtype, confident=c,
+        ridge_lines=[] if rtype == "hip" else None)), 6.95, None, (), ())
+      for name, o in (("rect", None), ("L", L_OUTLINE)) for rtype in ("gable", "hip") for c in (False, True)],
+    # the real readings (their roof and the levels, walls and openings of the storey under it, read on this code):
+    # real06's registered section draws several roofs (no span: a note); real15's section is not registered
+    ("real06", lambda: _real_roof("real06"), 7.554, 18.3, ("its drawn profile is not one roof surface",),
+     ("the mark is the wrong reading", "several")),
+    ("real15", lambda: _real_roof("real15"), 6.95, 6.47, ("one roof over several drawn roofs", "not registered"),
+     ("the mark is the wrong reading",)),
+]
+
+
+def _real_roof(project):
+    import json as _json
+    from pathlib import Path as _Path
+    data = _json.loads((_Path(__file__).parent / "fixtures" / "r07g_roofs_20261128.json").read_text(encoding="utf-8"))
+    return copy.deepcopy(data[project]["building"]), copy.deepcopy(data[project]["roof"])
+
+
+def _built_in(text):
+    """The eaves, ridge and pitch a listing names as built."""
+    import re as _re
+    m = _re.search(r"eaves (\d+\.\d+) m, ridge (\d+\.\d+) m(?:, pitch (\d+\.\d+) degrees)?", text)
+    return None if m is None else (float(m.group(1)), float(m.group(2)), None if m.group(3) is None else
+                                   float(m.group(3)))
+
+
+@pytest.mark.parametrize("case", R07G_CASES, ids=[c[0] for c in R07G_CASES])
+def test_r07g_case_table(case):
+    """Round 5b4 (the coordinator: "Build a parametrized R07 g case table test with every case seen so far, all passing
+    at once"): the ridge and pitch built for every roof shape and section seen in rounds 5b-5b4, the listings expected
+    or ruled out, and every R07 g listing names the eaves, ridge and pitch actually built."""
+    from wenart.blender import roof as RF
+    _cid, make, ridge, pitch, want, never = case
+    b, r = make()
+    d = RF.derive(r, b)
+    assert d["ridge_z"] == pytest.approx(ridge, abs=0.02)
+    if pitch is not None:
+        assert d["pitches"][0] == pytest.approx(pitch, abs=0.1)
+    texts = [w for w in d["warnings"] if "(R07 g)" in w] + [str(n) for n in d.get("notes") or [] if "(R07 g)" in str(n)]
+    for t in want:
+        assert any(t in w for w in texts), (t, texts)
+    for t in never:
+        assert not any(t in w for w in texts), (t, texts)
+    for w in d["warnings"]:
+        got = _built_in(w) if "(R07 g)" in w else None
+        if got is not None:
+            assert got[0] == pytest.approx(d["eaves_z"], abs=0.001) and got[1] == pytest.approx(d["ridge_z"], abs=0.001)
+            if got[2] is not None:
+                assert got[2] == pytest.approx(d["pitches"][0], abs=0.05)
+
+
+def _cut_line_plan(layer="KESIT", arm=4.5, one_poly=False):
+    """A 12 x 8 m plan (double-line walls on DUVAR) with a section cut line across y = 4 from x = -2 to 14 on ``layer``,
+    its arms ``arm`` long at both ends (as lines or one polyline), the letters 'A' at its ends."""
+    ents = [_line(k, a, c, "DUVAR") for k, (a, c) in {
+        "w1": ((0, 0), (12, 0)), "w2": ((12, 0), (12, 8)), "w3": ((12, 8), (0, 8)), "w4": ((0, 8), (0, 0)),
+        "w5": ((6, 0), (6, 8)), "i1": ((0.2, 0.2), (11.8, 0.2)), "i2": ((11.8, 0.2), (11.8, 7.8)),
+        "i3": ((11.8, 7.8), (0.2, 7.8)), "i4": ((0.2, 7.8), (0.2, 0.2))}.items()]
+    a, b = (-2.0, 4.0), (14.0, 4.0)
+    if one_poly:
+        pts = [(a[0], a[1] + arm), a, b, (b[0], b[1] + arm)]
+        st = Stroke(id="c0", kind="polyline", pts=pts, layer=layer)
+        ents.append(Ent(id="c0", kind="LWPOLYLINE", layer=layer, box=(-2.0, 4.0, 14.0, 4.0 + arm), strokes=[st]))
+    else:
+        ents += [_line("c0", a, b, layer), _line("c1", a, (a[0], a[1] + arm), layer),
+                 _line("c2", b, (b[0], b[1] + arm), layer)]
+    texts = [_txt("m0", "A", a[0] - 0.4, a[1] - 0.4, 0.3), _txt("m1", "A", b[0] + 0.4, b[1] - 0.4, 0.3)]
+    return Region(id="r9", file="x.dxf", sheet=_sheet(), box=(-8, -8, 20, 16), geometry_box=(-8, -8, 20, 16),
+                  ents=ents, texts=texts, metres_per_unit=1.0, transform_to_building=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+
+
+@pytest.mark.parametrize("layer,arm,one_poly", [("KESIT", 2.5, False), ("KESIT HATTI", 4.5, False),
+                                                ("SECTION-LINE", 4.5, True), ("KESIT", 0.8, True)])
+def test_a_cut_line_is_told_by_its_form_not_by_its_arms_length(layer, arm, one_poly):
+    """Round 5b4 (M2: round 5b3's cap of 2 m on the arms lost real cut lines with 2.5-4.5 m arms): a cut line is an open
+    line crossing the building's outline with both ends outside it, whatever its arms' length; its two ends are kept in
+    the building frame. Walls on a section-named layer still make no cut (they lie on the outline)."""
+    from wenart.sheets import register as RG
+    cut = RG.cut_line([_cut_line_plan(layer, arm, one_poly)], SimpleNamespace(title={"text": "A-A KESİTİ"}))
+    assert cut is not None and cut["axis"] == "x" and cut["at"] == pytest.approx(4.0) and cut["letter"] == "A"
+    assert cut["line"] == [[-2.0, 4.0], [14.0, 4.0]]
+    assert RG.cut_line([_labels_plan("SECTION")], SimpleNamespace(title={"text": "KESİT"})) is None
+
+
+@pytest.mark.parametrize("layer,words", [("DUVAR_KOT0", ["+0.00", "+0.00"]), ("AKS_DUVAR", ["1", "2", "3"]),
+                                         ("DUVAR-OLCU", ["20", "25"]), ("KESIT_DUVAR", ["+3.00"])])
+def test_a_few_number_texts_never_make_a_wall_layer_a_dimension_layer(layer, words):
+    """Round 5b4 (M3: one level mark on a wall layer with a mixed name made layer_content call it a dimension layer, and
+    its walls left the cut letters' body and the outline it is checked against): the texts count by their share of the
+    layer's content; two interior labels give no cut."""
+    from wenart.sheets import register as RG
+    reg = _labels_plan(layer)
+    reg.texts.extend(Txt(id=f"n{k}", text=w, box=(3 + 2 * k, 2.0, 3.5 + 2 * k, 2.3), height=0.3, layer=layer)
+                     for k, w in enumerate(words))
+    assert RG.layer_content(reg, 1.0)[layer] == "strokes"
+    assert RG.cut_line([reg], SimpleNamespace(title={"text": "KESİT"})) is None
+
+
+@pytest.mark.parametrize("inset", [0.40, 0.55])
+def test_a_ring_drawn_inside_the_kept_outline_gets_no_second_parapet_beside_it(inset):
+    """Round 5b4 (M4: a ring drawn 0.3-0.55 m inside the kept outline got an inferred 11.8 m parapet 20 cm beside the
+    drawn one): an edge stretch running along a drawn parapet within the old band (0.30 m plus the parapet's thickness
+    from its outer face) is already built; no kept parapet runs parallel to a drawn one within 1 m."""
+    from shapely.geometry import LineString, Polygon
+    from wenart.sheets import to_building as TB
+    outer = Polygon(_rect(0, inset, 12, 10))
+    inner = outer.buffer(-0.2, join_style=2)
+    cands = [{"layer": "PARAPET", "area_m2": round(q.area, 3), "points": [list(c) for c in list(q.exterior.coords)[:-1]]}
+             for q in (outer, inner)]
+    b = _terrace_building([_room("r_L6_bed", "L6", _rect(0.3, 0.3, 11.7, 4), "bedroom", "YATAK ODASI")])
+    b["slabs"][0]["outline"] = _rect(0, 0, 12, 10)
+    ring = TB.drawn_ring(b, {"levels": [{"id": "L7", "edge_rings": cands}], "regions": []}, b["levels"][1],
+                         [Polygon(_rect(4, 4, 8, 7))], lambda *a: None)
+    TB._edge_parapets(b, b["levels"][1], 1.1, "assumed", ring=ring)
+    pars = [w for w in b["walls"] if w.get("parapet")]
+    kept = [w for w in pars if w.get("rule") == "roof_terrace_ring_kept"]
+    drawn = [w for w in pars if w.get("rule") == "roof_terrace_ring"]
+
+    def seg(w):
+        return LineString([w["start"][:2], w["end"][:2]])
+
+    def ang(w):
+        return math.degrees(math.atan2(w["end"][1] - w["start"][1], w["end"][0] - w["start"][0])) % 180.0
+    for k in kept:
+        for d in drawn:
+            dd = abs(ang(k) - ang(d))
+            assert not (min(dd, 180.0 - dd) <= 10.0 and seg(k).length > 1.0 and seg(k).hausdorff_distance(seg(d)) < 1.0)

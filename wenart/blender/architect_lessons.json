@@ -5812,6 +5812,46 @@
    "request": "28 Nov 2026 (audit fix round 5b3, R23 ring): the kept part's parapet runs on to the drawn parapets it meets across (a recess side); only the stretches that run along a drawn parapet are already built.",
    "lesson": "28 Nov 2026 (audit fix round 5b3, R23 ring): the kept part's parapet runs on to the drawn parapets it meets across (a recess side); only the stretches that run along a drawn parapet are already built.",
    "question": null
+  },
+  {
+   "id": "UL546",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4, R07 g, predict and compare; no more threshold patches): a drawn section judges the roof plan's ridge mark only through its registered cut line: the candidate roofs (the mark is the highest point, the written pitch from the drawn eaves, the section's own heights), each a roof of uniform pitch over the outline (the eaves height plus the pitch times the distance to the nearest eaves edge; a gable's ends are no eaves), are cut along that line and compared with the drawn eaves where the line enters the outline, the peak and each side's eaves-side rafter; the first that matches of mark, written, section wins and the others are listed. Hip, L, T, uneven eaves, a skewed cut, a dormer and another wing fall out of the geometry, with no rule per shape.",
+   "lesson": "28 Nov 2026 (audit fix round 5b4, R07 g, predict and compare; no more threshold patches): a drawn section judges the roof plan's ridge mark only through its registered cut line: the candidate roofs (the mark is the highest point, the written pitch from the drawn eaves, the section's own heights), each a roof of uniform pitch over the outline (the eaves height plus the pitch times the distance to the nearest eaves edge; a gable's ends are no eaves), are cut along that line and compared with the drawn eaves where the line enters the outline, the peak and each side's eaves-side rafter; the first that matches of mark, written, section wins and the others are listed. Hip, L, T, uneven eaves, a skewed cut, a dormer and another wing fall out of the geometry, with no rule per shape.",
+   "question": null
+  },
+  {
+   "id": "UL547",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4, R07 g): a section that is not registered to the plan, whose cut line crosses no part of the roof or that matches no candidate never calls the ridge mark wrong; it is only listed. The span the drawn heights are judged over is the matching section's roof part (its half width at the drawn peak), else the roof's own half width where the outline fills its rectangle, else unknown; a profile that draws several roofs gives no span. Every later R07 g change runs against the case table (tests: test_r07g_case_table).",
+   "lesson": "28 Nov 2026 (audit fix round 5b4, R07 g): a section that is not registered to the plan, whose cut line crosses no part of the roof or that matches no candidate never calls the ridge mark wrong; it is only listed. The span the drawn heights are judged over is the matching section's roof part (its half width at the drawn peak), else the roof's own half width where the outline fills its rectangle, else unknown; a profile that draws several roofs gives no span. Every later R07 g change runs against the case table (tests: test_r07g_case_table).",
+   "question": null
+  },
+  {
+   "id": "UL548",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4, cut lines and layers): a section's cut line is told by its form, an open line crossing the building's outline with both ends outside it, never by the length of its arms; its two ends are kept (a skewed line is followed along its own direction). Number texts make a wall layer with a mixed name a dimension layer only by their share of its content (the reader's layer-role rule), never by one level mark.",
+   "lesson": "28 Nov 2026 (audit fix round 5b4, cut lines and layers): a section's cut line is told by its form, an open line crossing the building's outline with both ends outside it, never by the length of its arms; its two ends are kept (a skewed line is followed along its own direction). Number texts make a wall layer with a mixed name a dimension layer only by their share of its content (the reader's layer-role rule), never by one level mark.",
+   "question": null
+  },
+  {
+   "id": "UL549",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4): under a slab plan a stair with no opening over it (blocked, or a slab with no opening at all) stops under the ceiling as one stop: no ceiling opening, no shaft, its top string under the ceiling. A kept terrace edge running along a drawn parapet within 0.30 m plus the parapet's thickness from its outer face is already built (no second parapet beside it).",
+   "lesson": "28 Nov 2026 (audit fix round 5b4): under a slab plan a stair with no opening over it (blocked, or a slab with no opening at all) stops under the ceiling as one stop: no ceiling opening, no shaft, its top string under the ceiling. A kept terrace edge running along a drawn parapet within 0.30 m plus the parapet's thickness from its outer face is already built (no second parapet beside it).",
+   "question": null
   }
  ]
 }

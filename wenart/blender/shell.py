@@ -2632,10 +2632,7 @@ def build_floors_ceilings(building: dict, level: dict, collection, library, styl
         if room["id"] in open_rooms:
             manifest_objects[-1]["open_to_sky"] = True
             continue                          # a roof terrace: no ceiling
-        # 28 Nov 2026 (round 5b3, C8): under a slab plan the ceiling takes the slab's openings, and a blocked stair's own
-        # opening (the slab above has none over it: its capped shaft, ``build_stairs``)
-        room_voids = voids if slab_voids is None else [[v] for v in slab_voids if len(v) >= 3] + [
-            s["plan"]["void"] for s in planned if s["plan"].get("blocked")]
+        room_voids = voids if slab_voids is None else [[v] for v in slab_voids if len(v) >= 3]
         if planes:
             holes = []
             for i, loops in enumerate(room_voids):
@@ -2983,14 +2980,14 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
             continue
         plan = P.stair_plan(piece, rise, float(level["ceiling_height"]), cap, walls, source)
         # 28 Nov 2026 (round 5b2, SLABSOUT2-10): the slab's opening is per stair: a blocked stair (it does not stack
-        # with the plan above, no opening) is no arriving stair: it stops under the slab, its rail too, and says why
-        blk = SA.blocked(building, piece) if slab_void else None
+        # with the plan above, no opening) is no arriving stair: it stops under the slab, its rail too, and says why.
+        # 28 Nov 2026 (round 5b4, M5: under a slab plan its capped shaft sat inside the solid slab, the ceiling hole
+        # showed the slab's underside and its top string stood 5 cm over the floor upstairs): under a slab plan a stair
+        # the reading found blocked (it does not stack with the plan above: no opening over it) stops under the ceiling
+        # (``stair_under_slab``): no ceiling opening, no shaft, every part under the ceiling
+        blk = SA.blocked(building, piece) if (slab_void or building.get("slabs")) else None
         if blk:
-            plan["blocked"] = {"reason": blk.get("reason"), "level_above": blk.get("level_above")}
-            plan["warnings"].append(f"stair {piece.get('id')}: {blk.get('reason')}: no opening in the slab above, it "
-                                    f"stops under it (blocked)")
-            if capped_warning:
-                plan["warnings"].append(capped_warning)
+            plan = stair_under_slab(piece, level, walls, source, blk)
         elif warning:
             plan["warnings"].append(warning)
         if slab_void and not blk:
@@ -3007,6 +3004,24 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
                                                   f"drawn: assumed)"})
         out.append({"piece": piece, "plan": plan, "reason": None})
     return out
+
+
+def stair_under_slab(piece: dict, level: dict, walls: list[dict], source: str, blk: dict) -> dict:
+    """28 Nov 2026 (round 5b4, M5): the plan of a stair the slab above has no opening over (pure): it stops under the
+    ceiling, its top string (``stair_rails.STRING_UP_M`` over the last nosing) ``STAIR_UPPER_FLOOR_GAP`` under it:
+    rise = ceiling = cap, so no ceiling opening and no shaft; ``blocked`` carries the reason (assumed kind
+    ``stair_top``, a warning)."""
+    from wenart.blender import stair_rails as SR
+    ceiling = float(level["ceiling_height"])
+    top = ceiling - STAIR_UPPER_FLOOR_GAP - SR.STRING_UP_M
+    plan = P.stair_plan(piece, top, top, top, walls, f"{source}; stops under the ceiling (no opening in the slab above)")
+    plan["blocked"] = {"reason": blk.get("reason"), "level_above": blk.get("level_above")}
+    plan["assumed"].append({"field": "rise_m", "kind": "stair_top", "value": round(top, 4),
+                            "reason": f"{blk.get('reason')}: the stair stops under the ceiling ({top:.2f} m above the "
+                                      f"floor); no ceiling opening and no shaft (blocked)"})
+    plan["warnings"].append(f"stair {piece.get('id')}: {blk.get('reason')}: no opening in the slab above, it stops "
+                            f"{top:.2f} m above the floor under the ceiling (blocked)")
+    return plan
 
 
 SHORT_RUN_RISER_M = 0.17           # 24 Nov 2026 (UL381): a riser of a short run of steps (0.15-0.19 m, the middle)
@@ -3549,8 +3564,8 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
         status = piece.get("status", "verified")
         unverified = status == "unverified"
         # 28 Nov 2026 (round 5b3, C8: a blocked stair on a level whose slab above has another stair's opening was
-        # built as arriving through it, its treads into a solid ceiling): the shaft is per stair: a blocked stair
-        # gets its own ceiling opening and capped shaft, as on a level with no opening above
+        # built as arriving through it, its treads into a solid ceiling): the shaft is per stair; 28 Nov 2026 (round
+        # 5b4, M5): a blocked stair stops under the ceiling (``stair_under_slab``: no opening, no shaft)
         own_shaft = bool(shaft or plan.get("blocked"))
         room = stair_room(piece, rooms)
         slot, _wet = floor_style(room or {}, style)
@@ -3632,7 +3647,9 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
             continue
         if plan.get("blocked"):
             entry["stair"]["arrives"] = None
-            entry["stair"]["shaft"] = "capped: the slab above has no opening over it (blocked)"
+            entry["stair"]["stops"] = (f"under the ceiling at {float(plan['rise_m']):.2f} m: the slab above has no "
+                                       f"opening over it (blocked; no ceiling opening, no shaft)")
+            continue
         sv, sf = P.void_shaft(plan)
         if sf:
             cap_mat = slot_material(library, ceiling_style)

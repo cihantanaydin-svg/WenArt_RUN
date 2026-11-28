@@ -923,6 +923,14 @@ def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optio
         # s runs from the building's min outer wall face along the axis: the core's frame already (no shift).
         profile = {"region_id": (heights.get("section_regions") or [None])[0], "cut_axis": axis,
                    "points": [[p[0], p[1]] for p in hroof["profile"]], "method": "vector"}
+        if heights.get("cut_at") is not None and axis in ("x", "y"):
+            # 28 Nov 2026 (round 5b4): the section registered to the plan by its cut line: where it cuts (the sheets
+            # frame less the shift across the axis; a skewed line's ends moved), for the roof's section judgement
+            k = 0 if axis == "y" else 1
+            profile["cut"] = {"at": round(float(heights["cut_at"]) - float(shift[k]), 4) + 0.0,
+                              "flipped": heights.get("flipped")}
+            if heights.get("cut_line"):
+                profile["cut"]["line"] = moved(heights["cut_line"], shift)
     # A ridge read from the section: its position along the cut axis is a profile s (no shift); its ends come from
     # the roof outline (the sheets frame: shifted).
     across = (0.0, shift[1]) if axis == "x" else (shift[0], 0.0) if axis == "y" else shift
@@ -1153,7 +1161,7 @@ def _edge_parapets(b: dict, top: dict, height: float, source: str, ring: Optiona
             # edge, at the recess sides): only where the kept edge runs along a drawn parapet is it covered
             grown = ring["polygon"].buffer(-t_out / 2.0, join_style=2)
             if not grown.is_empty:
-                n += _parapet_pieces(b, top, grown, t_out, height, source, start=n, along=edge_ring,
+                n += _parapet_pieces(b, top, grown, t_out, height, source, start=n, along=drawn_poly,
                                      why=f"the edge of the floor below's outline kept over "
                                          f"{', '.join(r for r, _a in ring.get('kept_below') or [])} (RING-1): inferred")
         return n
@@ -1185,9 +1193,11 @@ def _parapet_pieces(b: dict, top: dict, ring, t_out: float, height: float, sourc
     """The parapet pieces of ``_edge_parapets`` along ``ring`` (its centre line), where no wall of the top level stands
     within ``EDGE_COVERED_M``. ``on_ring``: the line is the terrace's drawn edge ring (rule ``roof_terrace_ring``);
     ``drawn``: its thickness is drawn too (a double line: vector, verified), else the parapet stays inferred
-    (28 Nov 2026, fix-up GENERAL-6). 28 Nov 2026 (round 5b3, C9): ``along``, the drawn parapets' centre line: a piece
-    of ``ring`` running along one of its edges (parallel within ``EDGE_PARALLEL_DEG``, within ``EDGE_COVERED_M``, up to
-    the edge's end) is already built; a piece meeting it across (a recess side) runs on to it."""
+    (28 Nov 2026, fix-up GENERAL-6). 28 Nov 2026 (round 5b3, C9): ``along``, the drawn ring's outer face: a piece of
+    ``ring`` running along one of its edges (parallel within ``EDGE_PARALLEL_DEG``, up to the edge's end) is already
+    built; a piece meeting it across (a recess side) runs on to it. 28 Nov 2026 (round 5b4, M4: a ring drawn 0.3-0.55 m
+    inside the kept outline got a second, inferred parapet 20 cm beside the drawn one): within the band the old rule
+    used, ``EDGE_COVERED_M`` plus the parapet's thickness from the outer face."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
     ring = max(getattr(ring, "geoms", [ring]), key=lambda g: g.area).simplify(EDGE_SIMPLIFY_M)
@@ -1205,7 +1215,7 @@ def _parapet_pieces(b: dict, top: dict, ring, t_out: float, height: float, sourc
     for a, c in zip(pts, pts[1:]):
         seg = LineString([a, c])
         cov = covered
-        par = [LineString(e).buffer(EDGE_COVERED_M, cap_style=2) for e in drawn_edges if _parallel((a, c), e)]
+        par = [LineString(e).buffer(EDGE_COVERED_M + t_out, cap_style=2) for e in drawn_edges if _parallel((a, c), e)]
         if par:
             cov = unary_union(par + ([cov] if cov is not None else []))
         rest = seg.difference(cov) if cov is not None else seg
