@@ -28,7 +28,8 @@ OUTDOOR_REACH_M = 3.0
 WINDOW_REACH_M = 0.8
 DOOR_REACH_M = 1.0
 EVIDENT_M = 1.5                # a drawing item this near a known error's place shows it
-OPEN_AIR = ("balcony", "terrace", "loggia", "deck", "patio", "courtyard", "roof_terrace", "garden")
+OPEN_AIR = ("balcony", "terrace", "loggia", "deck", "patio", "courtyard", "roof_terrace", "garden",
+            "porch")                         # 28 Nov 2026 (round 5a2, PORCH2-1): the open porch (R08)
 
 
 # ===================================================================================================== retrofit

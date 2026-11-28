@@ -5390,7 +5390,7 @@
    "status": "open",
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it.",
-   "lesson": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it.",
+   "lesson": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it. (28 Nov 2026, round 5a2: replaced by UL471, UL472)",
    "question": null
   },
   {
@@ -5400,7 +5400,7 @@
    "status": "open",
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits.",
-   "lesson": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits.",
+   "lesson": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits. (28 Nov 2026, round 5a2: replaced by UL479)",
    "question": null
   },
   {
@@ -5411,6 +5411,96 @@
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up, TAGS-2): a module the Blender build calls must run without jsonschema, yaml and the other CPU-only libraries, its function-level imports too; the import guard calls the build's door-tag path, it does not only import it.",
    "lesson": "28 Nov 2026 (round 5a fix-up, TAGS-2): a module the Blender build calls must run without jsonschema, yaml and the other CPU-only libraries, its function-level imports too; the import guard calls the build's door-tag path, it does not only import it.",
+   "question": null
+  },
+  {
+   "id": "UL471",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5a2, WET2-1 / WET2-2 / WET2-3; real10's 'Duş' and 'Banyo' rooms): a wet room's missing shower or bath is seated on the drawn fixture: its own sub-outline of the type's size, the drain circle, a tray's quadrant or diagonal, a tub's inner basin; the drawn size when it lies in the type's ranges, oriented by the sub-outline, within 0.5 m of it; never where the outline merely has room. Only for a footprint at least the member's smallest product or holding such a sub-outline, never for a piece whose AI candidates name another type that fits, and after the detail, mark and rival rules. A tub-shaped outline (long side at least 1.4 m, at most 0.9 m deep) never becomes a shower; 'banyo' is any bathroom: bath or shower is decided by the drawn shape.",
+   "lesson": "28 Nov 2026 (audit fix round 5a2, WET2-1 / WET2-2 / WET2-3; real10's 'Duş' and 'Banyo' rooms): a wet room's missing shower or bath is seated on the drawn fixture: its own sub-outline of the type's size, the drain circle, a tray's quadrant or diagonal, a tub's inner basin; the drawn size when it lies in the type's ranges, oriented by the sub-outline, within 0.5 m of it; never where the outline merely has room. Only for a footprint at least the member's smallest product or holding such a sub-outline, never for a piece whose AI candidates name another type that fits, and after the detail, mark and rival rules. A tub-shaped outline (long side at least 1.4 m, at most 0.9 m deep) never becomes a shower; 'banyo' is any bathroom: bath or shower is decided by the drawn shape.",
+   "question": null
+  },
+  {
+   "id": "UL472",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, WET2-1): a shower-tray-sized counter with a drain, a quadrant or a diagonal drawn in it, in a wet room with no shower or bath, is that room's shower tray, never a vanity; a washbasin made by retyping a counter is no fixed obstacle for the wet-room rules.",
+   "lesson": "28 Nov 2026 (round 5a2, WET2-1): a shower-tray-sized counter with a drain, a quadrant or a diagonal drawn in it, in a wet room with no shower or bath, is that room's shower tray, never a vanity; a washbasin made by retyping a counter is no fixed obstacle for the wet-room rules.",
+   "question": null
+  },
+  {
+   "id": "UL473",
+   "date": "2026-11-28",
+   "area": "plan",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, WET2-4; real15's 1.5 x 1.5 m cell with 'E.ŞOFBEN'): in a small cell, an untyped drawn piece that covers most of it, at least 0.7 m both ways, with a drain circle or a tray's strokes, is the cell's shower (inferred, with its evidence): the cell is a shower room, the heater word stays a note.",
+   "lesson": "28 Nov 2026 (round 5a2, WET2-4; real15's 1.5 x 1.5 m cell with 'E.ŞOFBEN'): in a small cell, an untyped drawn piece that covers most of it, at least 0.7 m both ways, with a drain circle or a tray's strokes, is the cell's shower (inferred, with its evidence): the cell is a shower room, the heater word stays a note.",
+   "question": null
+  },
+  {
+   "id": "UL474",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, WET2-5): a block name or a name text beats the wet-room vanity rule: a block-named kitchen run in a bathroom stays what its block says, with a conflict finding (probably a room-face misassignment), never a 2.4 m washbasin.",
+   "lesson": "28 Nov 2026 (round 5a2, WET2-5): a block name or a name text beats the wet-room vanity rule: a block-named kitchen run in a bathroom stays what its block says, with a conflict finding (probably a room-face misassignment), never a 2.4 m washbasin.",
+   "question": null
+  },
+  {
+   "id": "UL475",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, OPENINGS2-3 / OPENINGS2-2; real15's sliding glass door block ASFWFGWG): an INSERT is window evidence only when its layer or name says window or most of its content lies on a window layer; a block whose content is mostly on a door layer, with a door-coded tag, is door evidence. On an upper storey neither door evidence nor the next room makes a door over a drop with no outdoor space: it stays a French window at sill 0 with a guard.",
+   "lesson": "28 Nov 2026 (round 5a2, OPENINGS2-3 / OPENINGS2-2; real15's sliding glass door block ASFWFGWG): an INSERT is window evidence only when its layer or name says window or most of its content lies on a window layer; a block whose content is mostly on a door layer, with a door-coded tag, is door evidence. On an upper storey neither door evidence nor the next room makes a door over a drop with no outdoor space: it stays a French window at sill 0 with a guard.",
+   "question": null
+  },
+  {
+   "id": "UL476",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, OPENINGS2-1): inside a near tie of a size tag between two openings, the opening of the tag's own kind wins before the width; the width breaks only a tie between openings of one kind.",
+   "lesson": "28 Nov 2026 (round 5a2, OPENINGS2-1): inside a near tie of a size tag between two openings, the opening of the tag's own kind wins before the width; the width breaks only a tie between openings of one kind.",
+   "question": null
+  },
+  {
+   "id": "UL477",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, OPENINGS2-4): a glued 4-digit group reads two ways (a 1-digit type and a 3-digit width, a 2-digit type and a 2-digit width), each only with a width of 30-600 cm, and the opening's width picks; the type-number convention is decided per code letter, only from glued texts a door or window code names that read one way and name a plausible size; site texts such as 'ADA 1250/12' never count.",
+   "lesson": "28 Nov 2026 (round 5a2, OPENINGS2-4): a glued 4-digit group reads two ways (a 1-digit type and a 3-digit width, a 2-digit type and a 2-digit width), each only with a width of 30-600 cm, and the opening's width picks; the type-number convention is decided per code letter, only from glued texts a door or window code names that read one way and name a plausible size; site texts such as 'ADA 1250/12' never count.",
+   "question": null
+  },
+  {
+   "id": "UL478",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, OPENINGS2-7): a window size tag turns a doorless gap into a window only in an outer wall or a light well's wall; an interior passage keeps its type and its size, with a finding.",
+   "lesson": "28 Nov 2026 (round 5a2, OPENINGS2-7): a window size tag turns a doorless gap into a window only in an outer wall or a light well's wall; an interior passage keeps its type and its size, with a finding.",
+   "question": null
+  },
+  {
+   "id": "UL479",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a2, ROOMS2-1 / ROOMS2-2 / FIX2-1 / SOLVER2-1): every role name (closet, stair core, shared hall, light well, wet cell) carries label_role and the reader's placeholder ('Oda' / 'Room'), never the role name; a face open to a labelled hall is furnished as that hall's part and its reason says so; drawn furniture the AI typed as kitchen kit in a bedroom or hall is re-typed within the room's types (drawn_type kept), only a piece no type fits goes to review with its crop; a wet fixture's front clearance may lie over a door swing (logged), its body never; a room where every body place lies on a swing is listed for the layout stage with the reason.",
+   "lesson": "28 Nov 2026 (round 5a2, ROOMS2-1 / ROOMS2-2 / FIX2-1 / SOLVER2-1): every role name (closet, stair core, shared hall, light well, wet cell) carries label_role and the reader's placeholder ('Oda' / 'Room'), never the role name; a face open to a labelled hall is furnished as that hall's part and its reason says so; drawn furniture the AI typed as kitchen kit in a bedroom or hall is re-typed within the room's types (drawn_type kept), only a piece no type fits goes to review with its crop; a wet fixture's front clearance may lie over a door swing (logged), its body never; a room where every body place lies on a swing is listed for the layout stage with the reason.",
    "question": null
   }
  ]

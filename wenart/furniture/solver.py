@@ -207,11 +207,13 @@ GENERATE_BUDGET = 150000
 GRID_M = 0.10
 REQUIRED_BONUS = 10.0
 OPTIONAL_BONUS = 3.0
-# 28 Nov 2026 (round 5a fix-up; real17's 1.9 m2 'DUŞ' rooms got a washbasin and no shower: every required member of a
-# set scored alike, and where only one fits the soft terms chose): a bathroom's bath role (the shower or the bath, what
-# makes the room a bathroom) scores this many required bonuses, so it is placed first where only one member fits
-SET_ANCHOR_ROLES = {"bathroom_set": "bath"}
-SET_ANCHOR_WEIGHT = 1.5
+# 28 Nov 2026 (round 5a2, SOLVER2-1): the round 5a fix-up's bath-role weight changed only the beam's pruning, never the
+# final pick, and is gone. A wet room's fixture may still have its front clearance over a door swing (the use zones
+# may cover swings, module docstring); its body never stands on a swing. Where every wall place of a set's member lies
+# on a door's swing or strip, the member is not placed and its reason says so, for the layout stage (real17's 1.9 m2
+# 'DUŞ' rooms: the inward door's swing covers half the floor). A placed fixture of these types whose front clearance
+# lies over a door's swing is logged (an evidence entry and a candidate note): common practice in a residential wet room
+SWING_FRONT_TYPES = ("shower", "toilet", "bathtub", "washbasin")
 ACCESSORY_SCALE = 0.1          # 26 Oct 2026: an accessory set member's terms count this much (no bonus)
 RUN_AISLE_END_M = 0.10         # 26 Oct 2026: a fridge beside a run stays out of its aisle but this much at its ends
 MERGE_M = 0.5                  # same option and turn, anchor within this: one candidate (the better one)
@@ -578,6 +580,21 @@ class Space:
                 mask |= self.headroom < key[2] - 1e-9
             self._layers[key] = Layer(mask)
         return self._layers[key]
+
+    def door_only_block(self, spot: Spot) -> bool:
+        """The spot's body is inside the room, off the fixed pieces and the window bands, and on a door's swing or
+        strip: only a door keeps it out (SOLVER2-1, the reason of a member with no place)."""
+        poly = spot.piece().polygon()
+        if not self.shrunk_tol.contains(poly):
+            return False
+        if any(poly.intersection(q).area > placer.AREA_EPS for q in self.fixed_polys):
+            return False
+        h = GC.effective_height({"type": spot.type})
+        if any((spot.type == "stove" or h > win.sill + self.margin + 1e-9) and poly.intersection(win.band).area
+               > placer.AREA_EPS for win, _band in self.windows):
+            return False
+        return any(geom is not None and not geom.is_empty and poly.intersection(geom).area > placer.AREA_EPS
+                   for door in self.ctx.doors for geom in (door.zone, door.swing))
 
     def exact_ok(self, spot: Spot, poly: Polygon) -> bool:
         """The exact (shapely) tests the 5 cm raster may miss by less than a cell: inside the room shrunk by 2 cm, off
@@ -1690,6 +1707,7 @@ def member_candidates(space: Space, entry: dict, members: list[dict], level: int
     budget = info["budget"]
     zone_poly = info["zones"].get(entry.get("zone_id"))
     near = info["near"].get(entry["group_id"])
+    tried = door_only = 0
     for member in members:
         ftype = member["type"]
         if not space.allowed(ftype, None) and zone_poly is None:
@@ -1701,7 +1719,9 @@ def member_candidates(space: Space, entry: dict, members: list[dict], level: int
                     break
                 budget["used"] += 1
                 spot = Spot(ftype, c, rot, size, member["role"], True)
+                tried += 1
                 if not space.spot_free(spot):
+                    door_only += int(space.door_only_block(spot))
                     continue
                 if member.get("triangle") and (
                         any(spot.piece().polygon().intersection(a).area > placer.AREA_EPS
@@ -1740,6 +1760,12 @@ def member_candidates(space: Space, entry: dict, members: list[dict], level: int
                 if member.get("fill"):
                     cand.fill_wall = k
                 out.append(cand)
+    if not out and tried and door_only and members:
+        # SOLVER2-1: say why the member has no place: its body would stand on a door's swing or strip
+        entry.setdefault("none_why", {})[level] = (
+            f"no place for the {'/'.join(dict.fromkeys(m['type'] for m in members))}: {door_only} of {tried} wall places "
+            f"lie on a door's swing or strip only (a {space.area:.1f} m² room): for the layout stage (a sliding or "
+            f"outward door, or another place of the door)")
     return _keep(out, PER_LEVEL, kind=lambda c: c.anchor.type)
 
 
@@ -2448,8 +2474,6 @@ def _levels(space: Space, prog: dict, info: dict) -> list[tuple[dict, list[Cand]
                 if entry.get("drawn") and not any(m.get("required") for m in types):
                     continue                           # a drawn set gets only its missing required members
                 required = entry["required"] and any(m.get("required") for m in types)
-                if required and SET_ANCHOR_ROLES.get(entry.get("group")) == role:
-                    required = SET_ANCHOR_WEIGHT       # the set's anchor role: placed first where only one fits
                 levels.append((entry, member_candidates(space, entry, types, len(levels), info), required))
     return levels
 
@@ -2656,7 +2680,7 @@ def _search(space: Space, levels: list, walk: Walk, budget: dict, skip_fps: Opti
     beam = [root]
     skip_fps = skip_fps or {}
     for level_index, (_entry, cands, required) in enumerate(levels):
-        bonus = REQUIRED_BONUS * (1.0 if required is True else float(required)) if required else OPTIONAL_BONUS
+        bonus = REQUIRED_BONUS if required else OPTIONAL_BONUS
         children = []
         for node in beam:
             layers = (Layer(node.occ | node.res), Layer(node.occ))
@@ -3789,7 +3813,33 @@ def _solve_try(space: Space, building: dict, room: dict, prog: dict, k: int, bas
         out += failed[:k - len(out)]
     for i, c in enumerate(out):
         c["rank"] = i + 1
+        _swing_fronts(space, c)
     return out
+
+
+def _swing_fronts(space: Space, cand: dict) -> None:
+    """SOLVER2-1: log every new wet fixture (``SWING_FRONT_TYPES``) whose front clearance lies over a door's swing
+    (its body never does): an evidence entry on the piece and a note of the candidate (in place, once)."""
+    for f in cand.get("pieces") or []:
+        if f.get("type") not in SWING_FRONT_TYPES or f.get("source") == "from_documents" \
+                or any(e.get("rule") == "front_over_swing" for e in f.get("evidence") or []):
+            continue
+        fp = f.get("footprint") or {}
+        try:
+            spot = Spot(f["type"], tuple(fp["center"]), float(fp.get("rotation_deg") or 0.0), tuple(fp["size"]),
+                        "member", True)
+            fronts = [_zone_poly(z) for z in spot.zones(overrides=space.overrides) if z[0] == "front"]
+        except (KeyError, TypeError, ValueError):
+            continue
+        doors = sorted({d.id for d in space.ctx.doors if d.swing is not None and not d.swing.is_empty
+                        for q in fronts if q.intersection(d.swing).area > placer.AREA_EPS})
+        if not doors:
+            continue
+        text = (f"{f['id']}: the {f['type']}'s front clearance lies over the swing of {', '.join(doors)} (its body "
+                f"stays off it): common practice in a residential wet room (SOLVER2-1)")
+        f.setdefault("evidence", []).append({"file": EVIDENCE_FILE, "method": "derived", "confidence": 0.9,
+                                             "rule": "front_over_swing", "text": text})
+        cand.setdefault("notes", []).append(text)
 
 
 def _failing_levels(cand: dict, node: Node, start: int) -> set:
@@ -3868,12 +3918,15 @@ def _similar(a: tuple, b: tuple, primary: bool = False) -> bool:
 def _candidate(score, terms, pieces, groups, hard, violations, levels, node, kept, budget, rugs=()) -> dict:
     not_placed = []
     placed_groups = {entry["group_id"] for (entry, _cands, _req), c in zip(levels, node.cands) if c is not None}
-    for (entry, cands, required), c in zip(levels, node.cands):
+    for index, ((entry, cands, required), c) in enumerate(zip(levels, node.cands)):
         if c is None and not required and entry["group_id"] in placed_groups \
                 and GR.load_groups()[entry["group"]]["layout"] == "set":
             continue                 # 26 Oct 2026: an optional member of a placed set (a third wardrobe run, a bench)
         if c is None:
             why = "no place passes the checks" if cands else "no candidate position fits the room"
+            door = (entry.get("none_why") or {}).get(index) if not cands else None
+            if door:
+                why = door
             not_placed.append({"group_id": entry["group_id"], "group": entry["group"], "required": bool(required),
                                "reason": why})
     options = {}

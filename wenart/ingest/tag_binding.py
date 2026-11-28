@@ -117,6 +117,8 @@ def own_door_evidence(o: dict) -> Optional[str]:
     door block (never a layer that also names windows, 'KAPI-PENCERE'); None without."""
     from wenart.ingest.generic import layer_names as LN
 
+    from wenart.blender import architect_actions as AA
+
     for e in o.get("evidence") or []:
         if not isinstance(e, dict) or str(e.get("method") or "vector") != "vector":
             continue
@@ -127,6 +129,12 @@ def own_door_evidence(o: dict) -> Optional[str]:
             roles = LN.layer_roles(name) if name else set()
             if "door" in roles and "window" not in roles:
                 return f"its door block '{name}'"
+        # 28 Nov 2026 (round 5a2, OPENINGS2-3): a block whose strokes lie mostly on a door layer (real15's sliding
+        # glass door block ASFWFGWG: 32 leaves on KAPI)
+        if e.get("block_roles") and AA.block_says(e) == "door":
+            n = e["block_roles"]
+            return (f"its block {e.get('block') or ''} drawn on a door layer ({n.get('door', 0)} of "
+                    f"{sum(int(v) for v in n.values())} strokes)").replace("block  drawn", "block drawn")
     return None
 
 
@@ -381,10 +389,13 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             own = "door" if tg.says_door or (not tg.says_window and tg.h_cm >= DOOR_HIGH_CM) else "window"
             types = {o["id"]: o.get("type") for o in ops}
             dmin = min(x[0] for x in mine)
-            pairs += [(not (types[oid] == own and wd <= WIDTH_AGREE_M), d > dmin + NEAR_TIE_M, wd > WIDTH_AGREE_M, d,
-                       wd, i, oid) for d, wd, oid in mine]
+            # 28 Nov 2026 (round 5a2, OPENINGS2-1): inside a near tie the opening of the tag's own kind comes before
+            # the width; the width only breaks a tie between openings of one kind (a door read 0.55 m keeps its
+            # 'K1 90/210' against the 0.90 m window beside it, the tag 0.6-0.7 m off the wall)
+            pairs += [(not (types[oid] == own and wd <= WIDTH_AGREE_M), d > dmin + NEAR_TIE_M, types[oid] != own,
+                       wd > WIDTH_AGREE_M, d, wd, i, oid) for d, wd, oid in mine]
         by_id = {o["id"]: o for o in ops}
-        for _kind, _far, _off, d, _wd, i, oid in sorted(pairs):
+        for _kind, _far, _other, _off, d, _wd, i, oid in sorted(pairs):
             if i in used_t or oid in bound:
                 continue
             used_t.add(i)
@@ -472,7 +483,10 @@ def _door_may(level, o: dict, tg: TG.SizeTag, at_grade: bool = False) -> Optiona
     kinds = _outside_kind(level, o)
     if "room" in kinds and "balcony" in kinds and (tg.w <= DOOR_MAX_W_M or tg.says_door):
         return "a balcony or terrace"
-    why = own_door_evidence(o)
+    # 28 Nov 2026 (round 5a2, OPENINGS2-2): over a drop with no outdoor space (an upper storey, the outside or a void in
+    # front) neither its own door evidence nor the next room makes a door: a French window at sill 0 with a guard
+    drop = not at_grade and any(k in ("outside", "void", None) for k in kinds or [None])
+    why = own_door_evidence(o) if not drop else None
     if why:
         return f"where {why} says door"
     if at_grade and "outside" in kinds and _garage_bay(level, o):
@@ -484,7 +498,7 @@ def _door_may(level, o: dict, tg: TG.SizeTag, at_grade: bool = False) -> Optiona
     if tg.says_door and AA.window_evidence(o) is None:
         if "room" in kinds and kinds.count("outside") == 1 and at_grade:
             return "the ground at grade (nothing draws it as a window)"
-        if kinds.count("room") == 2:
+        if kinds.count("room") == 2 and not drop:
             return "the next room (nothing draws it as a window)"
     return None
 
@@ -643,6 +657,16 @@ def _span_blocked(level, o: dict, wall: dict, axis, nlo: float, nhi: float, n_o:
 def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict, grounds: list) -> dict:
     """What the bound tag ``tg`` sets on opening ``o`` (module docstring), in place; its record."""
     done, finding = [], None
+    window_tag = tg.says_window or (not tg.says_door and tg.h_cm < DOOR_HIGH_CM)
+    # 28 Nov 2026 (round 5a2, OPENINGS2-7): a window tag types only a gap in an outer wall or a light well's wall (one
+    # side outside, a light well or a void); an interior passage keeps its type and its size, with a finding
+    gap_sides = _outside_kind(level, o) if o.get("type") == "opening" else []
+    facade_gap = gap_sides.count("room") == 1 and any(k in ("outside", "light_well", "void") for k in gap_sides)
+    if o.get("type") == "opening" and window_tag and not facade_gap:
+        return {"opening": o["id"], "tag": tg.text, "set": [],
+                "finding": f"{o['id']} is a doorless passage between two rooms with the window size tag '{tg.text}' "
+                           f"at it: kept as a passage, its size as read (a window tag types only a gap in an outer or "
+                           f"a light well's wall)"}
     o["size_tag"] = dict(tg.as_dict(), entity=t.get("entity"), distance=round(float(d), 3))
     w = float(o.get("width") or 0.0)
     if abs(w - tg.w) <= WIDTH_AGREE_M:
@@ -681,8 +705,7 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
         finding = f"{o['id']} is drawn {h:.2f} m high, its size tag '{tg.text}' says {tg.h:.2f} m"
     if "height" in done or (h is not None and abs(h - tg.h) <= HEIGHT_TOL_M):
         o["height_source"] = o.get("height_source") or f"size tag '{tg.text}'"
-    window_tag = tg.says_window or (not tg.says_door and tg.h_cm < DOOR_HIGH_CM)
-    if o.get("type") == "opening" and window_tag and "height" in done:
+    if o.get("type") == "opening" and window_tag and "height" in done and facade_gap:
         # TAGS-6 / GENERAL-12: a window tag on a doorless gap: the gap is that window, at its sill (never a
         # window-high hole at the floor)
         why = (f"{o['id']}: a doorless gap with the window size tag '{tg.text}' ({tg.w:.2f} x {tg.h:.2f} m) at it: "

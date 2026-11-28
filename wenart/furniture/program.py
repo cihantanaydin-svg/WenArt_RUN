@@ -196,11 +196,30 @@ def _label_words(room: dict) -> list[str]:
     (``label_placeholder``, 'Oda': an unlabelled room of 7 m² or more is furnished as a bedroom, as before R28)."""
     from wenart import building as B
 
-    if room.get("label_role"):
-        text = " ".join(str(room.get(k) or "") for k in ("label_placeholder", "label_raw"))
-    else:
-        text = " ".join(str(room.get(k) or "") for k in ("label", "label_raw"))
+    text = " ".join(str(room.get(k) or "") for k in (_label_key(room), "label_raw"))
     return [w for w in re.split(r"[^a-z0-9]+", B.fold_ascii(text).lower()) if w]
+
+
+def _label_key(room: dict) -> str:
+    """Which name a room's program reads (28 Nov 2026, round 5a2 ROOMS2-1): a face R28 joined to its open neighbour is
+    part of that room (its label, the neighbour's: a hall's part furnishes as a hall); another role name is no word of
+    the plan (the reader's placeholder, as before R28); else the label."""
+    if not room.get("label_role"):
+        return "label"
+    li = room.get("label_inferred") if isinstance(room.get("label_inferred"), dict) else {}
+    return "label" if li.get("method") == "open_neighbour" else "label_placeholder"
+
+
+def _kind_why(room: dict) -> str:
+    """The words the room's program was read from, said plainly (ROOMS2-1: nothing changes silently)."""
+    key = _label_key(room)
+    if key == "label_placeholder":
+        return (f"no text names it (its role name '{room.get('label')}'); the reader's placeholder "
+                f"'{room.get('label_placeholder') or ''}' and its drawn pieces, inferred")
+    li = room.get("label_inferred") if isinstance(room.get("label_inferred"), dict) else {}
+    if room.get("label_role") and li.get("method") == "open_neighbour":
+        return f"part of {li.get('of')} '{room.get('label')}' (open to it, R28) / drawn pieces"
+    return f"label '{room.get('label')}' / drawn pieces"
 
 
 def _alias_hit(words: list[str], alias_words: list[str]) -> Optional[str]:
@@ -942,6 +961,6 @@ def room_program(building: dict, room_id: str, brief: Optional[dict] = None, cho
     rows.sort(key=lambda r: (-r["priority"], r["group_id"]))
     out["groups"] = rows
     if rtype != own_type:
-        notes.insert(0, f"{own_type} room read as {rtype} (label '{room.get('label')}' / drawn pieces)")
+        notes.insert(0, f"{own_type} room read as {rtype} ({_kind_why(room)})")
     out["reason"] = "; ".join(notes) or f"{rtype} {area:.1f} m²: {', '.join(r['group'] for r in rows) or 'nothing'}"
     return out
