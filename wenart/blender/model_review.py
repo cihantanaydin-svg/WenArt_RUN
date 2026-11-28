@@ -318,6 +318,8 @@ def doors_on_floors(built: dict, floors: dict) -> tuple[list[dict], int]:
     from wenart.blender.shell import opening_vertical
     levels = _levels(built)
     plan = AA.Plan(built)
+    from wenart.levels import door_steps as DS     # 28 Nov 2026 (round 5b2, SLABSOUT2-5): the steps actually built
+    walls = {w.get("id"): w for w in built.get("walls") or []}
     out, n = [], 0
     for o in built.get("openings") or []:
         if o.get("type") not in ("door", "opening") or o.get("level_id") not in levels or not o.get("wall_id"):
@@ -337,7 +339,7 @@ def doors_on_floors(built: dict, floors: dict) -> tuple[list[dict], int]:
             out.append(_v("M1", "critical", o["id"], f"{o['id']} ({o.get('type')}) starts {bottom - max(zs):.2f} m over "
                           f"the floor of {', '.join(r['id'] for r in sides)}: the door is raised off its floor",
                           sides[0]["id"], bottom_z=round(bottom, 3), floors=[round(z, 3) for z in zs]))
-        elif len(zs) == 2 and abs(zs[0] - zs[1]) > STEP_MAX_M and not o.get("steps"):
+        elif len(zs) == 2 and abs(zs[0] - zs[1]) > STEP_MAX_M and not DS.built(o, walls):
             # a door between two rooms whose floors differ by more than one step: half a metre of wall under the door
             # seen from the lower room (real06: the kitchen floor read 0.5 m up from a misread mark)
             low = sides[0] if zs[0] < zs[1] else sides[1]

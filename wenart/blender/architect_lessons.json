@@ -5602,6 +5602,66 @@
    "request": "28 Nov 2026 (audit fix round 5b fix-up, item 8: round 5b's upper support folded into round 5a's R16, one rule for upper outdoor spaces): an upper storey's outdoor space is judged against one reference, the storey directly under it (a ground-floor or basement space stands on the ground and is never judged against a basement), with one threshold and one geometry for the trigger and the cut (2.0 m, a round join). Walls or columns under the part past it make it supported; a drawn outline is kept and listed (a cantilever needing supports); an inferred rectangle is cut to the reach (a written area only confirms its size, it never exempts it); a space a drawn door lands on, with a drawn outline or a label is never dropped (kept as read and listed when nothing stays within the reach); only a purely inferred space is refused, by R16's contract (site.outdoor_spaces_refused with rule and reason, the area's space built False with reason and finding, no inferred entry). It runs inside the levels model before the space's floor, roof and posts, so every re-run gives the same verdict; Argus reports a rule's refusal as that verdict. Test case real15's first-floor 'TERAS +0.50': one verdict, R16's (the ground floor's terrace seen from above, not built again).",
    "lesson": "28 Nov 2026 (audit fix round 5b fix-up, item 8: round 5b's upper support folded into round 5a's R16, one rule for upper outdoor spaces): an upper storey's outdoor space is judged against one reference, the storey directly under it (a ground-floor or basement space stands on the ground and is never judged against a basement), with one threshold and one geometry for the trigger and the cut (2.0 m, a round join). Walls or columns under the part past it make it supported; a drawn outline is kept and listed (a cantilever needing supports); an inferred rectangle is cut to the reach (a written area only confirms its size, it never exempts it); a space a drawn door lands on, with a drawn outline or a label is never dropped (kept as read and listed when nothing stays within the reach); only a purely inferred space is refused, by R16's contract (site.outdoor_spaces_refused with rule and reason, the area's space built False with reason and finding, no inferred entry). It runs inside the levels model before the space's floor, roof and posts, so every re-run gives the same verdict; Argus reports a rule's refusal as that verdict. Test case real15's first-floor 'TERAS +0.50': one verdict, R16's (the ground floor's terrace seen from above, not built again).",
    "question": null
+  },
+  {
+   "id": "UL519",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b2, R07 g): when the section on its own (its eaves-side rafters and its peak over its own run, a profile that is one roof surface) draws the written pitch and the roof plan's ridge mark stands more than 0.3 m off its peak, the mark is the wrong reading (two sources against one): the written pitch is built from the drawn eaves, the mark is not followed, the conflict names both values. 'One roof over several drawn roofs' only when the section's peak and run disagree with the text while its eaves rafters agree, or when the plan's mark and the section's ridge agree (also on a profile that draws several roofs); a profile that is no roof surface gives no span (a note). Only the eaves-side rafters vote (never a dormer). The listing names the values built.",
+   "lesson": "28 Nov 2026 (audit fix round 5b2, R07 g): when the section on its own (its eaves-side rafters and its peak over its own run, a profile that is one roof surface) draws the written pitch and the roof plan's ridge mark stands more than 0.3 m off its peak, the mark is the wrong reading (two sources against one): the written pitch is built from the drawn eaves, the mark is not followed, the conflict names both values. 'One roof over several drawn roofs' only when the section's peak and run disagree with the text while its eaves rafters agree, or when the plan's mark and the section's ridge agree (also on a profile that draws several roofs); a profile that is no roof surface gives no span (a note). Only the eaves-side rafters vote (never a dormer). The listing names the values built.",
+   "question": null
+  },
+  {
+   "id": "UL520",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b2, R22): an annotation layer is known by the words of its name in the reader's layer vocabulary (dimension 'DIMH', axis, text, hatch, section, level mark 'KOT'), never when a word names a wall ('AKS_DUVAR') and never a floor's own layer ('LEVEL_01'); a long closed line on it stays; when leaving out the text, hatch, section and level-mark layers takes the outline under half of the outline without the dimension and axis layers alone, those layers held the walls and that outline is the body. The veto reaches as far as the removal (0.45 m). A removal prunes every reference to what it removed (review questions, stair links, merged openings, same_as, symbols) and leaves a record (removed_by R22, the section crop).",
+   "lesson": "28 Nov 2026 (audit fix round 5b2, R22): an annotation layer is known by the words of its name in the reader's layer vocabulary (dimension 'DIMH', axis, text, hatch, section, level mark 'KOT'), never when a word names a wall ('AKS_DUVAR') and never a floor's own layer ('LEVEL_01'); a long closed line on it stays; when leaving out the text, hatch, section and level-mark layers takes the outline under half of the outline without the dimension and axis layers alone, those layers held the walls and that outline is the body. The veto reaches as far as the removal (0.45 m). A removal prunes every reference to what it removed (review questions, stair links, merged openings, same_as, symbols) and leaves a record (removed_by R22, the section crop).",
+   "question": null
+  },
+  {
+   "id": "UL521",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b2, R16 upper reach): a cut keeps the part the landing doors keep (the space in front of each door whole); when no cut keeps every landing door the space is kept as read and listed: a drawn door never opens into the air. The levels model's first unreached pass (before the completion lands its doors) writes findings only: no warning, no refusal; the completion sets the flag after which later runs may warn and refuse.",
+   "lesson": "28 Nov 2026 (audit fix round 5b2, R16 upper reach): a cut keeps the part the landing doors keep (the space in front of each door whole); when no cut keeps every landing door the space is kept as read and listed: a drawn door never opens into the air. The levels model's first unreached pass (before the completion lands its doors) writes findings only: no warning, no refusal; the completion sets the flag after which later runs may warn and refuse.",
+   "question": null
+  },
+  {
+   "id": "UL522",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b2): an alternative plan's slab never blocks the base stair (its verdict stays on its own slab); the slab's opening is per stair in the build: a blocked stair stops under the slab, its rail too, and its manifest entry says blocked with the reason.",
+   "lesson": "28 Nov 2026 (audit fix round 5b2): an alternative plan's slab never blocks the base stair (its verdict stays on its own slab); the slab's opening is per stair in the build: a blocked stair stops under the slab, its rail too, and its manifest entry says blocked with the reason.",
+   "question": null
+  },
+  {
+   "id": "UL523",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b2): a door's steps keep the low room's side as a direction (a wall rewritten end to start keeps them); a door moved to another wall between the same two rooms gets its steps planned again, else they are not built, listed, and the model review's M1 asks whether steps are actually built. Every room open to the air (the levels model's one rule) takes the outdoor riser.",
+   "lesson": "28 Nov 2026 (audit fix round 5b2): a door's steps keep the low room's side as a direction (a wall rewritten end to start keeps them); a door moved to another wall between the same two rooms gets its steps planned again, else they are not built, listed, and the model review's M1 asks whether steps are actually built. Every room open to the air (the levels model's one rule) takes the outdoor riser.",
+   "question": null
+  },
+  {
+   "id": "UL524",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
+   "lesson": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
+   "question": null
   }
  ]
 }

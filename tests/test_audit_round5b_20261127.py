@@ -340,9 +340,10 @@ def test_stair_opening_is_clipped_to_the_rooms_a_stair_arrives_in():
     from wenart.sheets import to_building as TB
     rooms = [_room("r_L1_hall", "L1", _rect(0, 0, 4, 4), "hall"), _room("r_L1_bath", "L1", _rect(4, 0, 6, 4), "bathroom")]
     fit = TB.void_fit(_rect(1, 1, 5, 3), "L1", rooms)
-    assert fit["stacks"] is True and fit["clipped"] == ["r_L1_bath"] and abs(fit["clipped_m2"] - 2.0) < 0.05
+    # round 5b2: the clip takes the closed room with its wall (CLOSED_WALL_M 0.15 m): 1.15 x 2 m
+    assert fit["stacks"] is True and fit["clipped"] == ["r_L1_bath"] and abs(fit["clipped_m2"] - 2.3) < 0.05
     from shapely.geometry import Polygon
-    assert abs(Polygon(fit["polygon"]).area - 6.0) < 0.05
+    assert abs(Polygon(fit["polygon"]).area - 5.7) < 0.05
     # mostly in a bedroom: the stair does not stack with the plan above
     rooms2 = [_room("r_L1_hall", "L1", _rect(0, 0, 2, 4), "hall"), _room("r_L1_bed", "L1", _rect(2, 0, 6, 4), "bedroom")]
     assert TB.void_fit(_rect(1, 1, 5, 3), "L1", rooms2)["stacks"] is False
@@ -384,17 +385,18 @@ def test_stair_opening_counts_uncovered_area_as_open_and_keeps_a_closed_room_ins
     # a 2 m2 bedroom strip over an 8 m2 opening, the rest in no room: the strip is clipped, the well stays open
     fit = TB.void_fit(_rect(1, 1, 5, 3), "L1", [_room("r_L1_bed", "L1", _rect(4, 0, 6, 4), "bedroom")])
     assert fit["stacks"] is True and fit["clipped"] == ["r_L1_bed"] and fit["open_m2"] == pytest.approx(6.0, abs=0.05)
-    assert Polygon(fit["polygon"]).area == pytest.approx(6.0, abs=0.05)
+    assert Polygon(fit["polygon"]).area == pytest.approx(5.7, abs=0.05)                 # with the bedroom's wall
     # a 1 m2 WC inside a 24 m2 opening: the opening is the rest, in pieces without holes
     fit2 = TB.void_fit(_rect(0, 0, 6, 4), "L1", [_room("r_L1_wc", "L1", _rect(2, 1.5, 3, 2.5), "wc")])
     polys = [Polygon(q) for q in fit2["polygons"]]
     assert fit2["clipped"] == ["r_L1_wc"] and len(polys) >= 2 and all(not q.interiors for q in polys)
-    assert unary_union(polys).area == pytest.approx(23.0, abs=0.1)
+    assert unary_union(polys).area == pytest.approx(24.0 - 1.3 * 1.3, abs=0.1)       # the WC with its walls (round 5b2)
     assert not unary_union(polys).intersects(Polygon(_rect(2.05, 1.55, 2.95, 2.45)))
     # a store near the opening's edge: no piece of the opening round it is lost (its narrow side piece is 0.38 m2)
     fit3 = TB.void_fit(_rect(0, 0, 6, 4), "L1", [_room("r_L1_depo", "L1", _rect(0.05, 0.2, 0.95, 3.8), "storage")])
     u3 = unary_union([Polygon(q) for q in fit3["polygons"]])
-    assert fit3["clipped"] == ["r_L1_depo"] and u3.area == pytest.approx(24.0 - 0.9 * 3.6, abs=0.05)
+    hole3 = Polygon(_rect(0.05, 0.2, 0.95, 3.8)).buffer(0.15, join_style=2).intersection(Polygon(_rect(0, 0, 6, 4)))
+    assert fit3["clipped"] == ["r_L1_depo"] and u3.area == pytest.approx(24.0 - hole3.area, abs=0.05)
 
 
 def test_open_plan_kitchens_generic_rooms_garages_and_stores_close_an_opening_only_where_their_walls_cross_it():
@@ -644,21 +646,72 @@ def test_r07g_drawn_heights_win_when_their_pitch_is_plausible():
     assert not any("R07 g" in w for w in dl["warnings"]) and any("not judged" in n for n in dl["notes"])
     assert dl["pitches"][0] == pytest.approx(30.96, abs=0.01)
     # ... with the section's profile its own run is the span (5.5 m: 20 degrees, the drawn heights win)
-    dp = RF.derive(_roof_drawn(5.8, 7.8, 60.0, profile=[[0, 5.8], [5.5, 7.8], [11, 5.8]], outline=L_OUTLINE), b)
+    dp = RF.derive(_confident(_roof_drawn(5.8, 7.8, 60.0, profile=[[0, 5.8], [5.5, 7.8], [11, 5.8]],
+                                          outline=L_OUTLINE)), b)
     assert any("give 20.0 degrees: the drawn heights win" in w for w in dp["warnings"])
 
 
-def test_r07g_drawn_rafters_that_agree_with_the_text_say_one_roof_over_several():
-    """Fix-up (SECTIONS-2, real06): the section's own rafters draw the written pitch: the one roof's span is the wrong
-    reading (several drawn roofs), the written pitch and the drawn eaves stay, listed."""
+def _confident(r):
+    """The roof record with the confidence real readings write (drawn 1.0, the roof plan's mark 0.9)."""
+    r["eaves_height"]["confidence"] = 1.0
+    r["ridge_height"]["confidence"] = 0.9 if any(e.get("rule") == "roof_plan_mark"
+                                                 for e in r["ridge_height"]["evidence"]) else 1.0
+    return r
+
+
+def test_r07g_eaves_rafters_that_agree_with_the_text_and_a_peak_that_does_not_say_one_roof_over_several():
+    """Round 5b2 (ROOFSEC2-2, real15): the section's eaves-side rafters on both sides draw the written pitch, but its
+    peak over its own run does not: one roof over several drawn roofs; the one roof built keeps the drawn eaves and
+    ridge, and the listing names the values built (after the section fit)."""
     from wenart.blender import roof as RF
     b = _roof_building()
-    prof = [[0, 5.0], [3.0, 6.0], [4.0, 7.55], [5.5, 7.55], [11, 5.0]]      # a rafter of 18.4 degrees from the eaves
-    d = RF.derive(_roof_drawn(5.0, 7.55, 33.0, profile=prof), b)
-    assert d["pitches"][0] == pytest.approx(18.26, abs=0.01) and d["eaves_z"] == pytest.approx(5.0)
-    assert any("one roof over several drawn roofs (multi-part roofs not built)" in w and "rafters draw 18.4" in w
-               for w in d["warnings"])
-    assert not any(w.startswith("conflict") for w in d["warnings"])
+    prof = [[-0.5, 5.8], [2.5, 6.7], [5.0, 6.95], [7.5, 6.7], [10.5, 5.8]]     # 16.7 degree rafters at both eaves
+    d = RF.derive(_confident(_roof_drawn(5.8, 6.95, 30.0, profile=prof)), b)
+    assert d["eaves_z"] == pytest.approx(5.8) and d["ridge_z"] == pytest.approx(6.95, abs=0.01)
+    lst = [w for w in d["warnings"] if "one roof over several drawn roofs" in w]
+    assert len(lst) == 1 and "eaves-side rafters draw 16.7, 16.7" in lst[0] and "ridge 6.950 m" in lst[0]
+    assert any(a.get("value") == "multi_part_roof" for a in d["assumed"])
+
+
+def test_r07g_a_roof_plan_mark_the_section_contradicts_is_the_wrong_reading():
+    """Round 5b2 (ROOFSEC2-1): the section on its own (its eaves rafters and its peak over its own run) draws the
+    written pitch; the roof plan's ridge mark stands off its peak: two sources against one mark: the written pitch is
+    built from the drawn eaves, the mark is not followed (the section fit keeps the derived roof), listed with both
+    values."""
+    from wenart.blender import roof as RF
+    b = _roof_building()
+    prof = [[-0.5, 5.8], [5.0, 7.45], [10.5, 5.8]]                             # 16.7 degrees, one-to-one
+    for mark in (6.40, 9.20):                                                  # a lower roof's ridge, a chimney top
+        d = RF.derive(_confident(_roof_drawn(5.8, mark, 30.0, profile=prof, plan_ridge=True)), b)
+        assert d["ridge_z"] == pytest.approx(7.45, abs=0.01) and d["pitches"][0] == pytest.approx(16.7, abs=0.1)
+        assert d["section_fit"]["status"] == "kept_derived"
+        assert any(f"the roof plan's ridge mark {mark:.3f} m against the section's own ridge 7.450 m" in w
+                   for w in d["warnings"])
+        assert not any("one roof over several" in w for w in d["warnings"])
+
+
+def test_r07g_a_profile_that_is_no_roof_surface_gives_no_span_and_a_dormer_never_votes():
+    """Round 5b2 (ROOFSEC2-2, real06): a profile that drops on its way up (trusses, trims, a lower roof drawn with it)
+    gives no span: the written pitch is not judged (a note), no listing; a dormer's segment that matches the text does
+    not vote (only the eaves-side rafters do)."""
+    from wenart.blender import roof as RF
+    b = _roof_building()
+    dip = [[-0.5, 5.8], [3.0, 6.9], [3.1, 6.2], [5.0, 7.55], [10.5, 5.8]]      # drops 0.7 m on the way up
+    d = RF.derive(_confident(_roof_drawn(5.8, 7.55, 33.0, profile=dip)), b)
+    assert not any("(R07 g)" in w and ("several" in w or "conflict" in w) for w in d["warnings"])
+    assert any("its drawn profile is not one roof surface" in n for n in d["notes"])
+    # a profile that draws several roofs (real15): its eaves rafters draw the text and the roof plan's ridge mark and
+    # the section's ridge agree, while the one roof built would need 6 degrees: one roof over several drawn roofs
+    several = [[-0.5, 5.8], [2.5, 6.7], [3.0, 6.75], [4.0, 6.2], [5.0, 7.05], [7.5, 6.7], [10.5, 5.8]]
+    r15 = _confident(_roof_drawn(5.8, 6.4, 30.0, profile=several, plan_ridge=True))
+    r15["ridge_height"]["value"] = 6.95
+    d3 = RF.derive(r15, b)
+    assert d3["ridge_z"] == pytest.approx(6.95, abs=0.01) and d3["eaves_z"] == pytest.approx(5.8)
+    assert any("one roof over several drawn roofs" in w and "ridge 6.950 m" in w for w in d3["warnings"])
+    dormer = [[-0.5, 5.8], [1.5, 6.955], [1.5, 7.555], [3.5, 7.955], [3.5, 8.109], [5.0, 8.975], [10.5, 5.8]]
+    d2 = RF.derive(_confident(_roof_drawn(5.8, 8.975, 20.0, profile=dormer)), b)   # its 2 m dormer is 11.3 degrees
+    assert not any("one roof over several" in w for w in d2["warnings"])
+    assert RF.drawn_roof_evidence(_roof_drawn(5.8, 8.975, 20.0, profile=dormer))["rafters"] == [30.01, 30.0]
 
 
 def test_r07g_a_ridge_mark_that_cannot_stand_with_the_full_storeys_eaves_is_the_wrong_reading():
@@ -671,7 +724,7 @@ def test_r07g_a_ridge_mark_that_cannot_stand_with_the_full_storeys_eaves_is_the_
     # fix-up (SECTIONS-1, real15): the roof plan's ridge mark and the section's ridge agree: the ridge is right, the one
     # roof's span is the wrong reading: the drawn eaves and ridge are kept, listed, never a conflict on the ridge
     prof = [[0, 5.8], [5.5, 6.4], [11, 5.8]]
-    d2 = RF.derive(_roof_drawn(5.8, 6.4, 30.0, profile=prof, plan_ridge=True), b)
+    d2 = RF.derive(_confident(_roof_drawn(5.8, 6.4, 30.0, profile=prof, plan_ridge=True)), b)
     assert d2["eaves_z"] == pytest.approx(5.8) and d2["ridge_z"] == pytest.approx(6.4, abs=0.01)
     assert any("one roof over several drawn roofs" in w and "agree" in w for w in d2["warnings"])
     assert not any("wrong reading (another roof part" in w for w in d2["warnings"])
@@ -1256,9 +1309,10 @@ def test_a_section_ground_line_over_the_ground_floors_doors_is_refused():
     # a site sloping across the cut (both ends of a cut along x at +1.0, the door on the front): kept
     assert M._section_ground_gate(b, [], gl, outline, [_gline("left", 1.0), _gline("right", 1.0)],
                                   dict(RU.BUILTIN_PARAMS)) is None
-    # one side under the floor (a sloping site): kept
+    # round 5b2: each line on its own side: the front line over the front door is refused, the back line stays
     both = front + [_gline("back", -0.4)]
-    assert M._section_ground_gate(b, [], gl, outline, both, dict(RU.BUILTIN_PARAMS)) is None
+    rec2 = M._section_ground_gate(b, [], gl, outline, both, dict(RU.BUILTIN_PARAMS))
+    assert rec2["refused_index"] == [0] and rec2["all"] is False
     low = [_gline("all", -0.5)]
     assert M._section_ground_gate(b, [], gl, outline, low, dict(RU.BUILTIN_PARAMS)) is None
     # a line for every side over the door: refused
@@ -1281,8 +1335,352 @@ def test_the_ground_step_lists_a_refused_section_line_and_takes_the_next_source(
     assert all(lv.get("side") != "front" for lv in g["levels"])
     assert g["source"] == "D3a" and all(float(lv["z"]["value"]) <= 0.0 + 1e-9 for lv in g["levels"])
     assert any("section's ground line" in w for w in warnings)
+    # round 5b2: a front line over the door and a back line under the floor: only the front line is refused
+    b1 = _ground_case()
+    b1["site"] = {"ground": {"levels": [_gline("front", 2.2), _gline("back", -0.4)]}}
+    M._ground(b1, [], dict(RU.BUILTIN_PARAMS), b1["levels"][0], outline, [], [])
+    g1 = b1["site"]["ground"]
+    assert [x["side"] for x in g1["refused_levels"]] == ["front"] and g1["source"] == "section"
+    assert [lv["side"] for lv in g1["levels"]] == ["back"]
     # the line at the back (no door there) stays the ground
     b2 = _ground_case()
     b2["site"] = {"ground": {"levels": [_gline("back", 2.2)]}}
     M._ground(b2, [], dict(RU.BUILTIN_PARAMS), b2["levels"][0], outline, [], [])
     assert b2["site"]["ground"]["source"] == "section" and not b2["site"]["ground"].get("refused_levels")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# round 5b2 (28 Nov 2026): the second review of the fix-up and item 8
+# --------------------------------------------------------------------------------------------------------------------
+
+def _labels_plan(wall_layer):
+    """A 20 x 12 m plan whose walls lie on ``wall_layer``, a bed and a wardrobe inside, two 'WC' labels 2 m inside the
+    end walls, each beside a floor-level triangle (no cut)."""
+    ents = [_line(f"w{k}", a, c, wall_layer) for k, (a, c) in enumerate([((0, 0), (20, 0)), ((20, 0), (20, 12)),
+                                                                          ((20, 12), (0, 12)), ((0, 12), (0, 0)),
+                                                                          ((10, 0), (10, 12))])]
+    ents += [_line(f"m{k}", a, c, "MOBILYA") for k, (a, c) in enumerate([((4, 4), (6, 4)), ((6, 4), (6, 6)),
+                                                                         ((6, 6), (4, 6)), ((4, 6), (4, 4))])]
+    texts = []
+    for k, x in enumerate((2.0, 18.0)):
+        pts = [(x + 0.4, 9.0), (x + 0.7, 9.0), (x + 0.55, 8.74)]
+        ents += [_line(f"t{k}a", pts[0], pts[1]), _line(f"t{k}b", pts[1], pts[2]), _line(f"t{k}c", pts[2], pts[0])]
+        texts.append(_txt(f"wc{k}", "WC", x, 9.0, 0.25))
+    return Region(id="r7", file="x.dxf", sheet=_sheet(), box=(-5, -5, 25, 17), geometry_box=(-5, -5, 25, 17),
+                  ents=ents, texts=texts, metres_per_unit=1.0, transform_to_building=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+
+
+@pytest.mark.parametrize("layer", ["DUVAR", "LEVEL_01", "DUVAR_KOT0", "AKS_DUVAR", "YAZI"])
+def test_r22_two_labels_inside_the_plan_are_no_cut_whatever_the_wall_layer_is_called(layer):
+    """Round 5b2 (ROOFSEC2-3): an annotation word in the walls' layer name ('LEVEL', 'KOT', 'AKS') never drops the
+    walls from the body the cut letters are tested against; walls on a text layer ('YAZI') leave a body under half of
+    the outline without the dimension and axis layers: that outline stands in."""
+    from wenart.sheets import register as RG
+    assert RG.cut_line([_labels_plan(layer)], SimpleNamespace(title={"text": "KESİT"})) is None
+    assert RG.annotation_layer("OLCU") and RG.annotation_layer("KOT_1") and not RG.annotation_layer("AKS_DUVAR")
+    assert not RG.annotation_layer("DUVAR") and not RG.annotation_layer("MOBILYA")
+    assert not RG.annotation_layer("LEVEL_01") and not RG.annotation_layer("DUVAR_KOT0")
+    assert all(RG.annotation_layer(n) for n in ("DIMH", "DIMV", "AKS  NO", "TEXT", "kesit", "A-ANNO-DIMS"))
+
+
+def test_r22_cut_letters_between_the_walls_and_a_dimension_chain_on_a_dimh_layer_are_a_cut():
+    """Round 5b2 (the ROOFSEC2-3 rework lost real10's cut: its dimension chains lie on 'DIMH' and 'DIMV', words the
+    reader's layer vocabulary knows): the 'A' letters 0.7 m outside the walls, inside a dimension chain drawn 2 m out on
+    'DIMH' as plain lines, stand outside the building's body: a cut along y."""
+    from wenart.sheets import register as RG
+    ents = [_line(f"w{k}", a, c, "DUVAR") for k, (a, c) in enumerate([((0, 0), (20, 0)), ((20, 0), (20, 12)),
+                                                                       ((20, 12), (0, 12)), ((0, 12), (0, 0)),
+                                                                       ((10, 0), (10, 12))])]
+    ents += [_line(f"d{k}", a, c, "DIMH") for k, (a, c) in enumerate([((-2, -2), (22, -2)), ((22, -2), (22, 14)),
+                                                                       ((22, 14), (-2, 14)), ((-2, 14), (-2, -2))])]
+    texts = []
+    for k, y in enumerate((-0.7, 12.7)):
+        pts = [(6.4, y), (6.7, y), (6.55, y - 0.26)]
+        ents += [_line(f"t{k}a", pts[0], pts[1]), _line(f"t{k}b", pts[1], pts[2]), _line(f"t{k}c", pts[2], pts[0])]
+        texts.append(_txt(f"a{k}", "A", 6.0, y, 0.3))
+    reg = Region(id="r7", file="x.dxf", sheet=_sheet(), box=(-5, -5, 25, 17), geometry_box=(-5, -5, 25, 17),
+                 ents=ents, texts=texts, metres_per_unit=1.0, transform_to_building=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+    cut = RG.cut_line([reg], SimpleNamespace(title={"text": "KESİT"}))
+    assert cut is not None and cut["axis"] == "y" and cut.get("letter") == "A"
+
+
+def test_r22_the_veto_reaches_as_far_as_the_removal_and_a_removal_leaves_nothing_dangling(tmp_path, monkeypatch):
+    """Round 5b2 (ROOFSEC2-4, -5): a correction asserting a window 0.35 m off the room face (inside the removal's
+    0.40 m reach) vetoes the stretch; without it, the removal takes the room, its stair, the door into it and the facade
+    window, prunes every reference to them (review entries, stair links, merged openings, the drawn storeys' same_as,
+    symbols) and leaves a removal record with the section crop."""
+    from wenart.sheets import typical_check as TCK
+    orig = TCK.user_assertions
+
+    def run(rows):
+        path = _corrections_file(tmp_path, rows)
+        monkeypatch.setattr(TCK, "user_assertions", lambda project, lid, path_=None: orig(project, lid, path))
+        b = _copied_block()
+        b["project"] = {"id": "pX"}
+        b["openings"][0]["center"] = [5.5, -0.35]          # the facade window 0.35 m off the stair room's face
+        b["needs_review"] = [{"kind": "door_passage_blocked", "element_ids": ["d_L0_1"]},
+                             {"kind": "untyped_piece", "id": "f_L0_stair", "room_id": "r_L0_stair"},
+                             {"kind": "other", "element_ids": ["d_L1_1"]}]
+        b["level_inference"] = {"core": {"stairs": {"L0": ["f_L0_stair", "r_L0_stair"]}},
+                                "openings_merged": [{"id": "m1", "merged_into": "d_L0_1"}]}
+        b["site"] = {"symbols": [{"id": "sy_1", "room_id": "r_L0_stair"}]}
+        for r in b["rooms"]:
+            if r["level_id"] == "L1" and r["id"] == "r_L1_stair":
+                r["same_as"] = "r_L0_stair"
+        TCK.apply(SimpleNamespace(building=b, sheets=_sheets(), frame_shift=(0.0, 0.0), warn=lambda *a: None,
+                                  conflict=lambda *a: None))
+        return b
+
+    b = run([{"id": "C7", "project": "pX", "status": "accepted", "level": "L0", "place": {"x": 5.5, "y": -0.35}}])
+    assert "r_L0_stair" in {r["id"] for r in b["rooms"]} and "win_L0_1" in {o["id"] for o in b["openings"]}
+    b = run([])
+    gone = {"r_L0_stair", "f_L0_stair", "win_L0_1", "d_L0_1"}
+    assert not gone & ({r["id"] for r in b["rooms"]} | {o["id"] for o in b["openings"]}
+                       | {f["id"] for f in b["furniture"]})
+    hits = []
+
+    def walk(x, path):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("typical_checks", "typical_removed", "warnings", "conflicts", "evidence"):
+                    walk(v, path + [k])
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, path)
+        elif isinstance(x, str) and x in gone:
+            hits.append(("/".join(path), x))
+    walk(b, [])
+    assert hits == []
+    assert [e["kind"] for e in b["needs_review"]] == ["other"]
+    assert b["site"]["symbols"][0]["room_id"] is None
+    rec = {r["id"]: r for r in b["level_inference"]["typical_removed"]}
+    assert set(rec) >= gone and all(r["removed_by"] == "R22" and r["rule"] == "typical_vs_section"
+                                    for r in rec.values())
+
+
+def test_upper_reach_never_cuts_away_a_drawn_doors_landing():
+    """Round 5b2 (SLABSOUT2-1): the kept part is the one the landing doors keep; when no cut keeps a door's landing,
+    the space is kept as read and listed (a drawn door never opens into the air)."""
+    from wenart.ingest import outdoor_checks as OC
+    b, levels, outlines = _upper_case(roof=False)
+    rect = _rect(10.1, -2, 14, 8)                                     # 3.9 m past L0's east facade
+    area = {"id": "sa_L1_balkon", "label": "BALKON", "anchor": [11, 7]}
+    b["openings"] = [{"id": "d_far", "level_id": "L1", "type": "door", "center": [13.5, 6.1], "width": 0.9}]
+    up = OC.upper_reach(b, area, "L1", levels, "L0", "rectangle in the inner corner", rect, outlines, ["d_far"])
+    assert up["action"] == "kept" and up["polygon"] == rect and "d_far" in up["reason"]
+    b["openings"] = [{"id": "d_near", "level_id": "L1", "type": "door", "center": [11.0, 6.1], "width": 0.9}]
+    up2 = OC.upper_reach(b, area, "L1", levels, "L0", "rectangle in the inner corner", rect, outlines, ["d_near"])
+    assert up2["action"] == "clipped"
+    # the stacked balconies of a typical floor: each judged against the storey directly under it, the same way
+    b3, lv3, ol3 = _upper_case(roof=False)
+    lv3["L2"] = {"id": "L2", "elevation": 6.0}
+    ol3["L2"] = ol3["L1"]
+    r1 = OC.upper_reach(b3, area, "L1", lv3, "L0", "rectangle", _rect(-3, 2, -0.1, 5), ol3, [])
+    r2 = OC.upper_reach(b3, area, "L2", lv3, "L0", "rectangle", _rect(-3, 2, -0.1, 5), ol3, [])
+    assert (r1["action"], r1["below"], r2["action"], r2["below"]) == ("clipped", "L0", "clipped", "L1")
+
+
+def test_the_first_unreached_pass_of_the_levels_model_writes_no_warning_and_refuses_nothing():
+    """Round 5b2 (SLABSOUT2-3): before the completion has landed its doors (``DOORS_LANDED_KEY`` unset) the levels
+    model writes the 'no door reaches it' findings only; after it (an agent's level edit), the warnings come too."""
+    from wenart.ingest import outdoor_checks as OC
+    from wenart.levels import model as M
+    b = _upper_building()
+    b["site"]["areas"].append({"id": "sa_L1_balkon", "level_id": "L1", "label": "BALKON", "label_raw": "BALKON",
+                               "anchor": [10.8, 3.5], "polygon": [[10.1, 2.0], [11.5, 2.0], [11.5, 5.0], [10.1, 5.0]],
+                               "build": False, "evidence": [{"file": "t.dxf", "method": "vector", "text": "BALKON"}]})
+    b1 = M.infer_levels(b)
+    assert any(s.get("finding", {}).get("unreached") for s in b1["site"]["outdoor_spaces"])
+    assert not any("reaches it" in w for w in b1["level_inference"]["warnings"])
+    b1["level_inference"][OC.DOORS_LANDED_KEY] = True
+    b2 = M.infer_levels(b1)
+    n = len(b2["level_inference"]["outdoor_spaces_unreached"])
+    assert n >= 1 and sum("no door or opening of L1 reaches it" in w for w in b2["level_inference"]["warnings"]) == n
+
+
+def test_a_variant_slab_never_blocks_the_base_stair():
+    """Round 5b2 (SLABSOUT2-4): an alternative plan that closes the stair keeps that verdict on its own slab record;
+    the base stair stays unblocked (the base slab cuts its opening)."""
+    from shapely.geometry import box
+    from wenart.blender import stair_access as SA
+    from wenart.sheets import to_building as TB
+    levels = [{"id": "L0", "order": 0, "elevation": 0.0, "ceiling_height": 2.8},
+              {"id": "L1", "order": 1, "elevation": 3.0, "ceiling_height": 2.8},
+              {"id": "L1_alt", "order": 1, "elevation": 3.0, "ceiling_height": 2.8, "base_level_id": "L1"}]
+    unions = {k: box(-0.1, -0.1, 8.1, 6.1) for k in ("L0", "L1", "L1_alt")}
+    furn = [_flight_stair()]
+    rooms = [_room("r_L0_hall", "L0", _rect(0, 0, 8, 6), "hall"), _room("r_L1_hall", "L1", _rect(0, 0, 8, 6), "hall"),
+             _room("r_L1a_bed", "L1_alt", _rect(0, 0, 4, 6), "bedroom")]
+    variants = [{"id": "v1", "base": False, "changes": [{"level_id": "L1_alt", "replaces": "L1"}]}]
+    slabs = TB.slabs_block({"heights": {}}, levels, unions, furn, 0.2, lambda *a: None, variants=variants, rooms=rooms)
+    by = {x["id"]: x for x in slabs}
+    assert [o["kind"] for o in by["sl_L1"]["openings"]] == ["stair_void"]
+    assert [x["stair"] for x in by["sl_L1__v1"].get("stairs_not_stacked") or []] == ["f_L0_1"]
+    assert "stair_blocked" not in furn[0]
+    assert SA.blocked({"slabs": slabs, "furniture": furn}, furn[0]) is None
+
+
+def test_a_blocked_stair_is_planned_without_the_slab_opening_and_says_so():
+    """Round 5b2 (SLABSOUT2-10): the opening is per stair: a blocked stair beside one that stacks stops under the slab
+    (no rail through it) and carries its reason."""
+    from wenart.blender import shell as SH
+    b, _w = _slab_case([_room("r_L1_bed", "L1", _rect(0, 0, 4, 6), "bedroom"),
+                        _room("r_L1_hall", "L1", _rect(4, 0, 8, 6), "hall")],
+                       furniture=[_flight_stair(), _flight_stair("f_L0_2", x=6.0)])
+    items = {it["piece"]["id"]: it for it in SH.plan_stairs(b, b["levels"][0], slab_void=True)}
+    assert items["f_L0_1"]["plan"]["blocked"]["level_above"] == "L1" and "rail_limit" not in items["f_L0_1"]["plan"]
+    assert "blocked" not in items["f_L0_2"]["plan"] and "rail_limit" in items["f_L0_2"]["plan"]
+
+
+def test_steps_on_a_door_moved_to_another_wall_are_planned_again_or_listed_and_m1_agrees():
+    """Round 5b2 (SLABSOUT2-5): a door re-seated on another wall between the same two rooms gets its steps planned
+    again there; on a wall to another room they are not built, and M1 sees the door as unstepped; a wall rewritten end to
+    start keeps the steps in the lower room."""
+    import copy as _copy
+    from wenart.blender import model_review as MR
+    from wenart.blender import shell as SH
+    from wenart.levels import door_steps as DS
+    from wenart.levels import rules as RU
+    b, steps = _two_rooms(0.35, low_type="storage", width=0.9)
+    b["walls"].append({"id": "w_mid2", "level_id": "L0", "start": [4, 4.1], "end": [0, 4.1], "thickness": 0.2})
+    b["walls"].append({"id": "w_east", "level_id": "L0", "start": [4.1, 0], "end": [4.1, 8.2], "thickness": 0.2})
+    DS.place(b, steps, dict(RU.BUILTIN_PARAMS))
+    o = b["openings"][0]
+    walls = {w["id"]: w for w in b["walls"]}
+    o2 = _copy.deepcopy(o)
+    o2["wall_id"] = "w_mid2"                                         # the same line, drawn the other way round
+    new = DS.replan(o2, walls["w_mid2"], b["rooms"])
+    assert new is not None and all(q[1] <= 4.0 + 1e-6 for q in DS.plan_blocks(dict(o2, steps=new),
+                                                                              walls["w_mid2"])[0]["polygon"])
+    v, _f = SH.door_step_blocks(o, False, dict(walls["w_mid"], start=[4, 4.1], end=[0, 4.1]))
+    assert max(p[1] for p in v) <= 4.0 + 1e-6                        # a reversed wall keeps the low side
+    o3 = _copy.deepcopy(o)
+    o3.update(wall_id="w_east", center=[4.1, 2.0])                   # moved onto the low room's other wall
+    assert DS.replan(o3, walls["w_east"], b["rooms"]) is None and DS.built(o3, walls) is False
+    built = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}], "rooms": b["rooms"],
+             "walls": b["walls"], "openings": [dict(o, wall_id="w_mid", steps=dict(o["steps"], built=False))]}
+    out, _n = MR.doors_on_floors(built, MR._room_floors(built))
+    assert any(f["check"] == "M1" and "with no stair" in f["message"] for f in out)
+
+
+def test_door_steps_take_the_outdoor_riser_for_every_open_air_room_and_respect_the_walkway():
+    """Round 5b2 (SLABSOUT2-8, weak tests): a porch, a terrace or a loggia below takes the outdoor riser (the levels
+    model's one open-air rule); a flight that leaves less than a walkway beside it is refused on its own."""
+    from wenart.levels import door_steps as DS
+    from wenart.levels import rules as RU
+    for rtype, label in (("porch", "SUNDURMA"), ("other", "TERAS"), ("other", "LOGGIA")):
+        b, steps = _two_rooms(0.36, low_type=rtype)
+        b["rooms"][0]["label"] = b["rooms"][0]["label_raw"] = label
+        DS.place(b, steps, dict(RU.BUILTIN_PARAMS))
+        assert b["openings"][0]["steps"]["risers"] == 3, (rtype, label)
+    # a 1.0 m corridor under a door in its middle, a 3-riser flight (0.6 m): 0.4 m left beside it splits the
+    # corridor's walkway in two (no other door, no stair there)
+    b = _corridor_case(with_wc=False, with_stair=False, width=1.0)
+    b["openings"][0]["center"] = [3.0, 1.1]
+    steps = [{"opening_id": "d_room", "rise": 0.5, "low_room": "r_cor"}]
+    res = DS.place(b, steps, dict(RU.BUILTIN_PARAMS))
+    assert res["unbuilt"] and "the walkway of r_cor" in steps[0]["reason"]
+    b2 = _corridor_case(with_wc=False, with_stair=False, width=1.6)       # 1.0 m left: one walkway, built
+    b2["openings"][0]["center"] = [3.0, 1.7]
+    steps2 = [{"opening_id": "d_room", "rise": 0.5, "low_room": "r_cor"}]
+    assert DS.place(b2, steps2, dict(RU.BUILTIN_PARAMS))["built"]
+
+
+def test_the_split_pieces_of_an_opening_get_no_guard_on_their_shared_edge_and_no_slot_under_walls():
+    """Round 5b2 (SLABSOUT2-6): the pieces of one stair opening round a closed room share their split edge: the build's
+    guards leave it; the clip takes the closed room with its walls (no strip of opening under them)."""
+    from shapely.geometry import LineString, Polygon
+    from wenart.blender import shell
+    from wenart.sheets import to_building as TB
+    rooms = [_room("r_L1_hall", "L1", _rect(-2, -2, 6, 8), "hall"),
+             _room("r_L1_lift", "L1", _rect(0.9, 1.9, 2.1, 3.1), "shaft", "ASANSOR")]
+    fit = TB.void_fit(_rect(0, 0, 3, 5), "L1", rooms)
+    union = Polygon(_rect(0, 0, 3, 5)).difference(Polygon(_rect(0.75, 1.75, 2.25, 3.25)))
+    assert sum(Polygon(q).area for q in fit["polygons"]) == pytest.approx(union.area, abs=0.01)
+    b = {"levels": [{"id": "L1", "elevation": 3.0, "ceiling_height": 2.8}], "walls": [], "rooms": rooms,
+         "furniture": [], "openings": []}
+    for g in shell.floor_void_guards(b, b["levels"][0], fit["polygons"]):
+        assert g["shared"]
+        for a, c in g["runs"]:
+            mid = LineString([a, c]).interpolate(0.5, normalized=True)
+            assert not (Polygon(_rect(0, 0, 3, 5)).buffer(-0.2).contains(mid)
+                        and Polygon(_rect(0.75, 1.75, 2.25, 3.25)).buffer(0.1).disjoint(mid))
+
+
+def test_the_reading_check_lists_the_upper_reach_verdict_and_a_covered_finding():
+    """Round 5b2 (SLABSOUT2-9): RC17 has a line for the upper-reach verdict of a cut space, and one for the finding an
+    unreached finding covers."""
+    from wenart import reading_check as RC
+    b = {"site": {"outdoor_spaces": [
+        {"id": "os_a", "label": "BALKON", "level_id": "L1",
+         "upper_support": {"action": "clipped", "rule": "A-R16", "reason": "cut to 2 m beyond the walls of L0"}},
+        {"id": "os_b", "label": "BALKON", "level_id": "L2",
+         "finding": {"rule": "A-R16", "reason": "no door reaches it", "unreached": True,
+                     "base": {"rule": "A-R16", "reason": "kept as read, a cantilever to review"}}}]}}
+    msgs = [f["message"] for f in RC.outdoor_space_lines(b)]
+    assert any("os_a" in m and "upper reach (clipped)" in m for m in msgs)
+    assert any("os_b" in m and "no door reaches it" in m for m in msgs)
+    assert any("os_b" in m and "a cantilever to review" in m for m in msgs)
+
+
+def test_a_refused_space_through_the_levels_model_agrees_with_argus_and_the_report():
+    """Weak test of round 5b2: the refusal is made by the levels model itself (R16: the label of the storey below seen
+    from above), and Argus and the report agree with it."""
+    from tests import _levels_fixture as F
+    from tests.test_audit_round2_20261126 import _two_storeys
+    from wenart.audit import conservation as CV
+    from wenart.levels import model as M
+    from wenart.report import final as RF
+    b = _two_storeys([("r_living", 0.0), ("r_bed", 0.0), ("r_hall", 0.0)])
+    b["level_marks"].append(F.mark("lm_t", 0.0, point=(-1.6, 4.3), level="L1", raw="+0.00"))
+    b["site"] = dict(b.get("site") or {}, areas=[
+        {"id": "sa_L1_teras", "level_id": "L1", "label": "TERAS", "label_raw": "TERAS", "anchor": [-1.5, 4.0],
+         "build": False, "evidence": [{"file": "t.dxf", "method": "vector", "text": "TERAS", "entity": "TEXT:1"}]}],
+        boundary_walls=[], decor=[], openings=[])
+    b = M.infer_levels(b)
+    a = b["site"]["areas"][0]
+    assert a["space"]["built"] is False and a["space"]["finding"] == "R16"
+    assert b["site"]["outdoor_spaces_refused"][0]["refused"]["rule"] == "A-R16"
+    assert not any(i["item"] == "outdoor space os_L1_teras" for i in b["level_inference"]["inferred"])
+    c5 = [f for f in CV.untyped(b) if f["check"] == "C5"]
+    assert len(c5) == 1 and c5[0]["severity"] == "major" and c5[0]["fix"] is None
+    row = next(x for x in RF.site_summary(b)["areas"] if x["id"] == "sa_L1_teras")
+    assert row["rule"] == "R16" and "seen from above" in row["not_built_reason"]
+
+
+def test_r23_parapets_on_a_kept_part_are_inferred_and_the_drawn_recess_parapet_stays():
+    """Round 5b2 (SLABSOUT2-7, SLABSOUT2-11): a double-line ring whose recess stands over a bedroom below: the floor
+    below's outline is kept there; the parapets on the drawn ring (round the recess too) are drawn, the one on the kept
+    part's edge is inferred (RING-1); the inner face is found even when it lies under the outer face's area bound."""
+    from shapely.geometry import LineString, Polygon
+    from wenart.sheets import terrace_ring as TRG
+    from wenart.sheets import to_building as TB
+    outer = Polygon([(0, 0), (5, 0), (5, 2), (7, 2), (7, 0), (12, 0), (12, 10), (0, 10)])
+    inner = outer.buffer(-0.2, join_style=2)
+    cands = [{"layer": "PARAPET", "area_m2": round(q.area, 3), "points": [list(c) for c in list(q.exterior.coords)[:-1]]}
+             for q in (outer, inner)]
+    b = _terrace_building([_room("r_L6_bed", "L6", _rect(5, 0, 7, 2), "bedroom", "YATAK ODASI")])
+    b["slabs"][0]["outline"] = _rect(0, 0, 12, 10)
+    ring = TB.drawn_ring(b, {"levels": [{"id": "L7", "edge_rings": cands}], "regions": []}, b["levels"][1],
+                         [Polygon(_rect(4, 4, 8, 7))], lambda *a: None)
+    assert ring["thickness"] == pytest.approx(0.2, abs=0.02) and ring["kept_below"][0][0] == "r_L6_bed"
+    TB._edge_parapets(b, b["levels"][1], 1.1, "assumed", ring=ring)
+    pars = [w for w in b["walls"] if w.get("parapet")]
+    assert len({w["id"] for w in pars}) == len(pars)
+
+    def mid(w):
+        return LineString([w["start"][:2], w["end"][:2]]).interpolate(0.5, normalized=True)
+    kept = [w for w in pars if 5.0 < mid(w).x < 7.0 and mid(w).y < 0.5]
+    assert kept and all(w["rule"] == "roof_terrace_ring_kept" and w["evidence"][0]["method"] == "inferred" for w in kept)
+    recess = [w for w in pars if 5.0 < mid(w).x < 7.0 and 1.5 < mid(w).y < 2.5]
+    assert recess and all(w["rule"] == "roof_terrace_ring" and w["status"] == "verified" for w in recess)
+    # the inner face under 0.8 of the floor below while the outer face is over it
+    below = Polygon(_rect(0, 0, 12, 10.37))                               # 124.44 m2: the bound is 99.6
+    o2 = Polygon(_rect(0, 0, 12, 8.5))                                    # 102 m2; its inner face 94 m2
+    i2 = o2.buffer(-0.2, join_style=2)
+    c2 = [{"layer": "P", "area_m2": round(q.area, 3), "points": [list(c) for c in list(q.exterior.coords)[:-1]]}
+          for q in (o2, i2)]
+    ch = TRG.choose(c2, below, [(6, 4.5)])
+    assert ch is not None and ch["polygon"].area == pytest.approx(102.0)
+    assert ch["thickness"] == pytest.approx(0.2, abs=0.02)
+

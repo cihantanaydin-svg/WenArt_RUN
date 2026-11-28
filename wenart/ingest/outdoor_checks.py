@@ -298,8 +298,33 @@ def upper_reach(building: dict, area: dict, level_id: str, levels: dict, ground_
     keep = sp.intersection(reach_zone(outlines[below["id"]]))
     parts = [g for g in getattr(keep, "geoms", [keep]) if g.geom_type == "Polygon" and g.area > 0.05]
     anchor = area.get("anchor")
-    g = next((q for q in parts if anchor and q.buffer(0.01).contains(Point(float(anchor[0]), float(anchor[1])))),
-             max(parts, key=lambda q: q.area) if parts else None)
+    # 28 Nov 2026 (round 5b2, SLABSOUT2-1: the cut kept the part round the label and left a drawn door opening into the
+    # air): the kept part is chosen by the doors that land on the space first (each keeps its landing), then by the
+    # anchor; when no part keeps every landing door the space is kept as read and listed
+    ops = {o.get("id"): o for o in building.get("openings") or []}
+    landing = [ops[i] for i in doors_onto or [] if i in ops and ops[i].get("center")]
+    if landing:
+        zones = []
+        for o in landing:
+            z = sp.intersection(Point(float(o["center"][0]), float(o["center"][1])).buffer(
+                max(DOOR_NEAR_M, float(o.get("width") or 0.9) / 2.0 + 0.3)))
+            if not z.is_empty and z.area > 1e-6:
+                zones.append(z)
+
+        def holds(q) -> bool:
+            # the space in front of each landing door stays whole in the kept part (its landing)
+            return all(q.intersection(z).area >= 0.9 * z.area for z in zones)
+        g = next((q for q in parts if holds(q)), None)
+        if g is None:
+            out.update(action="kept",
+                       reason=f"{head}; its outline is inferred ({method}), but no cut to {UPPER_REACH_M:g} m beyond "
+                              f"the walls of {below['id']} keeps the landing of the door(s) "
+                              f"{', '.join(o['id'] for o in landing)}: kept as read, a drawn door never opens into the "
+                              f"air (to review)" + roof_note)
+            return out
+    else:
+        g = next((q for q in parts if anchor and q.buffer(0.01).contains(Point(float(anchor[0]), float(anchor[1])))),
+                 max(parts, key=lambda q: q.area) if parts else None)
     if g is not None and g.area >= UPPER_KEEP_M2:
         out.update(action="clipped", polygon=[[round(x, 4), round(y, 4)] for x, y in list(g.exterior.coords)[:-1]],
                    reason=f"{head}; its outline is inferred ({method}): cut to {UPPER_REACH_M:g} m beyond the walls of "
@@ -334,7 +359,10 @@ def clip_upper(polygon, level_id: str, levels: dict, outlines: dict, ground_id: 
             f"cut to {UPPER_REACH_M:g} m beyond the storeys under it ({sp.area:.2f} -> {g.area:.2f} m²)")
 
 
-def unreached(b: dict, warn=None) -> list[dict]:
+DOORS_LANDED_KEY = "outdoor_doors_landed"     # set by the completion once every door is read and landed
+
+
+def unreached(b: dict, warn=None, final: bool = True) -> list[dict]:
     """The end of the reading (``completion``, after the size tags and the core rules made the last doors): every
     outdoor space no door or doorless opening of its storey reaches (its door list, else ``doors_near``) gets a finding
     (``finding`` on the space, a record, a warning): its stacked twin's status when a same-kind space of another storey
@@ -344,7 +372,9 @@ def unreached(b: dict, warn=None) -> list[dict]:
     28 Nov 2026 (round 5b fix-up, OPENINGS2-8: a re-run of the levels model lost every finding): it also runs at the end
     of the levels model's outdoor step (``levels.model.infer_levels``, so every re-run writes it again) and is
     idempotent: its finding keeps the finding it covers (``base``) and a space reached since gets that back; a refusal
-    replaces the record of the same space."""
+    replaces the record of the same space. 28 Nov 2026 (round 5b2, SLABSOUT2-3: the levels model's first run warned for
+    spaces the completion lands doors on later): ``final`` False (the levels model before the completion has landed
+    its doors, ``DOORS_LANDED_KEY`` unset) writes the findings only: no warning, no refusal."""
     site = b.get("site") if isinstance(b.get("site"), dict) else None
     if not site or not site.get("outdoor_spaces"):
         return []
@@ -386,6 +416,7 @@ def unreached(b: dict, warn=None) -> list[dict]:
             rec["probable_door"] = win["id"]
         if twin is not None:
             rec["twin"] = twin["id"]
+        purely = purely and final               # a refusal only once every door is known
         if purely:
             from wenart.ingest import rule_guards as RG
             purely = not RG.blocked("outdoor_unreached", b, {"level_id": s.get("level_id"), "space": s.get("id"),
@@ -401,7 +432,7 @@ def unreached(b: dict, warn=None) -> list[dict]:
                             **({"probable_door": win["id"]} if win else {}), **({"base": base} if base else {})}
             keep.append(s)
         out.append(rec)
-        if warn:
+        if warn and final:
             warn(f"outdoor space {s.get('id')} ({s.get('label')}) on {s.get('level_id')}: {why} "
                  f"({'not built' if purely else 'a finding to review'}, {RULE})")
     site["outdoor_spaces"] = keep

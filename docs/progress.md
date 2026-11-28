@@ -5797,3 +5797,48 @@ Gates on 8c2d4804 (the merge 5bc1ebee and the fold):
 | dataset bench (107 projects, 201 floors) | 5a: mean 76.37, doors .819, windows .779 | identical to 5a's report (every project and kind) | yes |
 | tests | - | `test_audit_round5b_20261127.py` 55 and `test_audit_round5a_20261127.py` 53 pass | yes |
 | `pytest -m "not gpu"` (three batches, m34's lists, both round test files) | 12 known failures | 12 failed, the 12 known (4 + 5 + 3) | yes |
+
+### Audit fix round 5b2 (28 Nov 2026)
+
+A short second review of the fix-up and item 8 kept 15 findings (3 major) and listed 15 weak tests; ROOFSEC2-6 and
+SLABSOUT2-2 were refuted (left as they are). CPU only, no pod; lessons UL519-UL524 (UL520 rewritten for the vocabulary rule). Tests: 74 in
+`tests/test_audit_round5b_20261127.py` (22 new or rewritten fail on b7e0b545; the R16 contract test through the levels
+model passes there, it strengthens a weak test of an existing rule, and the DIMH cut test passes there, it guards the rework).
+
+| finding | rule now | shown by |
+|---|---|---|
+| ROOFSEC2-1 (a misread roof-plan ridge mark kept and built) | R07 g tests the section on its own: its eaves-side rafters and its peak over its own run (a one-surface profile) draw the written pitch while the plan's mark stands more than 0.3 m off its peak: the mark is the wrong reading; the written pitch is built from the drawn eaves, the section fit keeps it (`ridge_wrong`), the conflict names both values | `r07g_misread`, `-3`, `-4`: plan marks 6.40 and 9.20 both give ridge 7.45 at 16.7 degrees (the fix-up built 6.40 at 6.2); test |
+| ROOFSEC2-2 (listing not true; a span from a rejected profile; dormers voting) | the span is the profile's own run only when it is one roof surface (`one_surface`), else unknown (a note); only the eaves-side rafters on both sides vote; "one roof over several drawn roofs" when the section's peak and run disagree with the text and its eaves rafters agree, or the plan's mark and the section's ridge agree (also on a profile that draws several roofs, real15); the listing is written after the section fit with the values built; tests carry the readings' confidence (0.9/1.0) and assert ridge and pitch after the fit | real15: ridge 6.95 with the listing; real06: 18.3 degrees, a note (its profile is no roof surface), no listing; `r07g_dormer`, `-2`: no listing; `weak_r07g` replaced by the new tests |
+| ROOFSEC2-3 (walls on 'LEVEL_01', 'AKS_DUVAR' dropped from the cut body) | a layer annotates by the words of its name in the reader's layer vocabulary (`layer_names`: dimension 'DIMH'/'OLCU', axis, text, hatch, section; level mark 'KOT'), never when a word names a wall ('AKS_DUVAR', 'DUVAR_KOT0') and never a floor's own layer ('LEVEL_01'); a long closed line on it stays; when leaving out the text, hatch, section and level-mark layers takes the body under half of the outline without the dimension and axis layers alone, that outline is the body; the axis strokes of a wall-named layer stay in the outline the cut rules use. A first token rule (own word lists, an area share against the whole outline) lost real10's cut (its chains on 'DIMH'/'DIMV'); the vocabulary rule gives it back, identical to b7e0b545 | `cutlayers2` / `cutlayers` / verify: no cut on every wall layer, the real10-like pair still found; real10: cut y at 14.41 flipped, jogged, as before; tests (walls on 'YAZI'; a pair between the walls and a 'DIMH' chain) |
+| ROOFSEC2-4 (veto reach under the removal's) | the veto reaches 0.45 m (the removal's 0.40 m and a little more) | `r22_reach`: the window asserted at 0.35 m vetoes; test |
+| ROOFSEC2-5 (a removal left references) | `prune_references`: every reference to the removed ids goes (review questions, stair links, merged openings, same_as, symbols), an entry about only them goes; `level_inference.typical_removed` records each removed element (removed_by R22, the rule, the section crop) | `r22_noveto` on real10: only the removal records and the explaining conflicts name them; test with a door into the removed room |
+| SLABSOUT2-1 (a cut left a door opening into the air) | the kept part is the one that keeps every landing door's landing (the space in front of the door whole), then the anchor; when none does, the space is kept as read and listed | `ups_door_cut`, `v1_door_cut_pipeline`: kept, the door lands; test |
+| SLABSOUT2-3 (false and duplicated 'no door reaches it' warnings) | the levels model's unreached pass writes findings only (no warning, no refusal) until the completion sets `outdoor_doors_landed` after landing its doors; later runs may warn and refuse | `unreached_warnings` on real19: 9 warnings for 9 records, none from the levels model (the fix-up: 26, 17 of them from the levels model); real18 L1: one opening piece of 3.32 m2, no slot under the store walls; test |
+| SLABSOUT2-4 (a variant slab blocked the base stair) | a variant slab keeps its verdict on its own record (`stairs_not_stacked`), never on the piece | `variant_block`: the base stair unblocked; test |
+| SLABSOUT2-5 (steps lost on another wall; M1 fooled) | the low side kept as a direction (a reversed wall keeps it); a door re-seated between the same two rooms gets its steps planned again (`door_steps.replan`), else not built, listed and flagged; M1 asks `door_steps.built` | `steps_wall` (b): the steps stay in the low room; test (re-plan, loss, M1) |
+| SLABSOUT2-6 (guards along split lines, slots under walls) | the clip takes a closed room with its walls (0.15 m); the build gives no guard on an edge two pieces of one opening share (`shell.shared_void_edges`) | through the build's `floor_void_guards`: no run across the opening; test |
+| SLABSOUT2-7 (kept part parapets labelled drawn; the drawn recess parapet lost) | parapets on the drawn ring (round its recess too) stay drawn; the kept part's edges get parapets labelled inferred (`roof_terrace_ring_kept`, the RING-1 reason) | `ring_kept_vector`: the filled edge's parapet inferred; test |
+| SLABSOUT2-8 (porch, TERAS, LOGGIA got indoor risers) | `levels.model._open_air`, the one rule | `steps_outdoor`: 3 risers for all four; test |
+| SLABSOUT2-9 (upper-reach verdicts invisible in the reading check) | `reading_check.outdoor_space_lines`: a line for the finding an unreached finding covers and for the upper-reach verdict | test |
+| SLABSOUT2-10 (a blocked stair built as arriving) | `plan_stairs` gives the slab opening per stair: a blocked stair stops under the slab (no rail through it, the capped warning), its plan and manifest entry carry `blocked` with the reason (status assumed) | `blocked_build`, `v10_blocked`; test |
+| SLABSOUT2-11 (an inner face lost under the area bound) | the inner face is looked for among every ring of the chosen layer, by mean offset and containment only | `v11_choose`: thickness at 0.85 and 0.80 too; test |
+| weak tests (15) | rewritten or added: R07 g with confidence and both new cases; annotation-named wall layers; veto reach and removal leftovers; per-side refusal of section ground lines (now one line is refused while the other stays); steps on a moved door through M1; outdoor risers for every open-air room; the walkway rule on its own; the R16 refusal through the levels model with Argus and the report; split pieces through the build's guards; variant slabs; kept-part parapets; landing doors and stacked balconies; the first unreached pass's warnings. The 'no real project removes by R22' weak test stays open: no regress project exercises a removal (real10 is held by the user's corrections), shown on real10 with the veto off (`r22_noveto`) | - |
+
+Effects on the readings (regress set, 34 projects, against item 8's final lines): 30 identical (real10's cut y at 14.41
+and its copied-storey line held by the user's corrections unchanged); real11, real14 (L7) and real19: stair openings
+0.2-0.7 m2 smaller (a closed room inside an opening is taken with its walls); real18 L1-L3: one opening piece of 3.3 m2
+per slab instead of two (the slot under the store walls is gone); real14 os_L1_balkon_6 kept as read instead of cut (a
+drawn door lands on the part the cut would have taken away; listed). real06 and real15 keep their roofs (their roof lines
+identical); real06's R07 g listing becomes a note (its section profile is no roof surface), real15 keeps the multi-part
+listing, now with the values built.
+
+Gates on the final code (b8f5eeb5 and the vocabulary rework):
+
+| gate | before | now | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | item 8: overall 97.9, synthetic 97.5 | every row identical to item 8's | yes |
+| regress set (34 projects) | item 8's final lines | 30 identical; the 4 changes above, all intended | yes |
+| sheet compare (22 projects) | item 8's and the fix-up's dumps | identical on every project | yes |
+| dataset bench (107 projects, 201 floors) | 5a / item 8: mean 76.37, doors .819, windows .779 | identical to item 8's report (every project and kind): mean 76.37, doors .819, windows .779 | yes |
+| tests | - | `test_audit_round5b_20261127.py` 74 and `test_audit_round5a_20261127.py` 53 pass; 22 of the 74 fail on b7e0b545 | yes |
+| `pytest -m "not gpu"` (three batches, m34's lists, both round test files) | 12 known failures | 12 failed, the 12 known (4 + 5 + 3); the register, sheets and section suites re-run on the final code: only the known failures | yes |

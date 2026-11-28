@@ -96,8 +96,18 @@ def choose(candidates: list, below: Optional[Polygon], core: list, shift=(0.0, 0
         return None
     p, c, share = max(ok, key=lambda t: t[0].area)
     inner, thick = None, None
-    for q, d, _s in sorted(ok, key=lambda t: -t[0].area):
-        if q is p or q.area >= p.area or q.area < 0.85 * p.area:
+    # 28 Nov 2026 (round 5b2, SLABSOUT2-11: an inner face just under the outer face's area bound was lost): the inner
+    # face is looked for among every ring of the chosen layer, by its mean offset and containment only
+    same = []
+    for d in candidates:
+        if d.get("layer") != c.get("layer"):
+            continue
+        q = Polygon([(x - shift[0], y - shift[1]) for x, y in d["points"]])
+        q = q if q.is_valid else q.buffer(0)
+        if not q.is_empty and q.geom_type == "Polygon":
+            same.append((q, d, None))
+    for q, d, _s in sorted(same, key=lambda t: -t[0].area):
+        if q.equals(p) or q.area >= p.area or q.area < 0.85 * p.area:
             continue
         # 28 Nov 2026 (fix-up, GENERAL-6): the inner face by its mean offset (a corner is t * sqrt 2 off, never Hausdorff)
         mean = (p.area - q.area) / max(LineString(p.exterior.coords).length, 1e-9)

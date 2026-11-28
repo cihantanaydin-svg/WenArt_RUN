@@ -420,6 +420,32 @@ GROSS_MATCH = 0.05            # rooms grown by half their walls within this of t
 THICK_WALL_M = 0.30           # a storey's median wall this thick or more is read thick
 
 
+def outdoor_space_lines(building: dict) -> list:
+    """28 Nov 2026 (audit fix round 5a fix-up, ENTRANCES-14; round 5b2, SLABSOUT2-9): the RC17 lines (advisory, info)
+    of the outdoor spaces' R16 findings and refusals, the finding an unreached finding covers and the upper-reach
+    verdict (pure)."""
+    structural = []
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    for s in list(site.get("outdoor_spaces") or []) + list(site.get("outdoor_spaces_refused") or []):
+        why = (s.get("finding") or s.get("refused") or {}) if isinstance(s, dict) else {}
+        # 28 Nov 2026 (round 5b2, SLABSOUT2-9): the finding an unreached finding covers (``base``) and the upper-reach
+        # verdict (a cut, a cantilever kept) get their own lines
+        whys = [why] if isinstance(why, dict) and why.get("reason") else []
+        if isinstance(why, dict) and isinstance(why.get("base"), dict) and why["base"].get("reason"):
+            whys.append(why["base"])
+        up = s.get("upper_support") if isinstance(s, dict) else None
+        if isinstance(up, dict) and up.get("reason") and all(up["reason"] not in str(w.get("reason")) for w in whys):
+            whys.append({"rule": up.get("rule"), "reason": f"upper reach ({up.get('action')}): {up['reason']}"})
+        for w in whys:
+            structural.append({"check": "RC17", "name": "outdoor space (R16)", "rule": w.get("rule"),
+                               "severity": "info", "level_id": s.get("level_id"),
+                               "message": f"outdoor space {s.get('id') or s.get('area_id')} ({s.get('label')})"
+                                          f"{' not built' if s.get('refused') else ''}: {w['reason']}",
+                               "element_ids": [x for x in (s.get("id"), w.get("probable_door")) if x],
+                               "advisory": True})
+    return structural
+
+
 def storey_area_causes(building: dict) -> list:
     """20 Nov 2026 (pre-pod check: real21's ground floor rooms sat 15-25 % under their area texts while the drawn
     storeys above matched them): RC3 per storey whose labelled rooms are far under their area texts (``STOREY_UNDER``,
@@ -750,16 +776,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     findings += storey_area_causes(building)          # 20 Nov 2026 (pre-pod check: real21)
     # 28 Nov 2026 (audit fix round 5a fix-up, ENTRANCES-14): the outdoor spaces' R16 findings and refusals are read here
     # (advisory, info: a space no door reaches, a rectangle off its stated area, a label seen from above)
-    site = building.get("site") if isinstance(building.get("site"), dict) else {}
-    for s in list(site.get("outdoor_spaces") or []) + list(site.get("outdoor_spaces_refused") or []):
-        why = (s.get("finding") or s.get("refused") or {}) if isinstance(s, dict) else {}
-        if isinstance(why, dict) and why.get("reason"):
-            structural.append({"check": "RC17", "name": "outdoor space (R16)", "rule": why.get("rule"),
-                               "severity": "info", "level_id": s.get("level_id"),
-                               "message": f"outdoor space {s.get('id') or s.get('area_id')} ({s.get('label')})"
-                                          f"{' not built' if s.get('refused') else ''}: {why['reason']}",
-                               "element_ids": [x for x in (s.get("id"), why.get("probable_door")) if x],
-                               "advisory": True})
+    structural += outdoor_space_lines(building)
     ref = reference or next((lid for lid in ("L0", "L1") if lid in anchors), next(iter(anchors), None))
     if ref:
         findings += stacking(anchors, ref, {lv["id"]: lv.get("order") for lv in building.get("levels") or []})

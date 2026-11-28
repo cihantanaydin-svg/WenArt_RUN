@@ -1315,15 +1315,17 @@ def _section_ground_gate(b: dict, marks: list, gl: dict, outline, drawn_levels: 
     section's flip applied) and is refused only when it would bury an outside door on that side (``SIDE_DOOR_COS``):
     with no door on its side it stays (a building dug into its slope: the wall there retains the ground); a line for
     every side (``all``) is judged against every door, and with none against the plinth top."""
-    lines = [g for g in drawn_levels if not g.get("from_mark") and not g.get("from_frame")
+    lines = [(i, g) for i, g in enumerate(drawn_levels) if not g.get("from_mark") and not g.get("from_frame")
              and isinstance(g.get("z"), dict) and g["z"].get("value") is not None]
     if not lines or len(outline) < 3:
         return None
     plinth, doors = _gate_limits(b, marks, gl, outline)
     cx = sum(p[0] for p in outline) / len(outline)
     cy = sum(p[1] for p in outline) / len(outline)
-    refused, buried_all, notes, tops = [], [], [], [plinth]
-    for k, g in enumerate(lines):
+    # 28 Nov 2026 (round 5b2, weak test: the verdict was all or nothing): each line is judged on its own side; the lines
+    # that would bury a door on their side are refused, the others stay
+    refused, index, buried_all, notes, tops = [], [], [], [], [plinth]
+    for k, (i, g) in enumerate(lines):
         z = float(g["z"]["value"])
         side = _line_side(b, g)
         if side is None:
@@ -1337,15 +1339,18 @@ def _section_ground_gate(b: dict, marks: list, gl: dict, outline, drawn_levels: 
         top, what = min(lim, key=lambda x: (x[0], x[1]))
         tops.append((top, what))
         if z <= top + GROUND_GATE_M:
-            return None                                     # this line passes: the drawn ground stays
+            continue                                        # this line passes: it stays
         buried = [(d, _r(z)) for d in mine if z > float(d["threshold"]) + GROUND_GATE_M]
         if (mine or side is not None) and not buried:
-            return None                                     # under every door on its side (or none there): it stays
+            continue                                        # under every door on its side (or none there): it stays
         refused.append(f"section_ground_{g.get('side') or 'all'}_{k + 1}")
+        index.append(i)
         buried_all += buried
         notes.append(f"{z:+.2f} m ({g.get('side')}, at {at[0]:.2f}, {at[1]:.2f}: "
                      + (f"it would bury {', '.join(d['id'] for d, _z in buried)} on its side"
                         if buried else f"over {what} {top:+.2f} m and no outside door") + ")")
+    if not refused:
+        return None
     top, what = min(tops, key=lambda x: (x[0], x[1]))
     fz = frame_zero(b, gl)
     if fz is not None and fz > top + GROUND_GATE_M:
@@ -1355,8 +1360,9 @@ def _section_ground_gate(b: dict, marks: list, gl: dict, outline, drawn_levels: 
            f"ground comes from the plans' ±0.00" + (f" ({fz:+.2f} m)" if fz is not None else "")
            + ", else the default, never over that limit")
     return {"why": why, "limit": _r(top), "limit_from": what, "frame_zero": None if fz is None else _r(fz),
-            "refused": refused, "buried": [d["id"] for d, _z in buried_all],
-            "section_lines": [g.get("z", {}).get("evidence") for g in lines]}
+            "refused": refused, "refused_index": index, "all": len(index) == len(lines),
+            "buried": [d["id"] for d, _z in buried_all],
+            "section_lines": [g.get("z", {}).get("evidence") for _i, g in lines]}
 
 
 def _buried_doors(points: list, doors: list, params: Optional[dict]) -> list:
@@ -1444,9 +1450,10 @@ def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: lis
         # ground marks' gate; refused on every side, they are listed and the ground comes from the next source
         warnings.append(f"levels: {sgate['why']}")
         b.setdefault("level_inference", {})["section_ground_gate"] = sgate
-        ground["refused_levels"] = [dict(g, refused=sgate["why"]) for g in drawn_levels]
-        drawn_levels = []
-        if gate is None:
+        gone = set(sgate["refused_index"])
+        ground["refused_levels"] = [dict(g, refused=sgate["why"]) for i, g in enumerate(drawn_levels) if i in gone]
+        drawn_levels = [g for i, g in enumerate(drawn_levels) if i not in gone]
+        if gate is None and not drawn_levels:
             gate = sgate
     if gate is not None and not points and not drawn_levels and gate.get("frame_zero") is not None:
         # R01 e: no section ground line: the ground at the printed ±0.00 of the plans' frame
@@ -2289,7 +2296,8 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
     # finding): R16's unreached findings once the doors are known, written again by every run (the completion runs it
     # once more after the last door rules)
     from wenart.ingest import outdoor_checks as OCK
-    record["outdoor_spaces_unreached"] = OCK.unreached(b, warnings.append)
+    # 28 Nov 2026 (round 5b2, SLABSOUT2-3): before the completion has landed its doors this run writes the findings only
+    record["outdoor_spaces_unreached"] = OCK.unreached(b, warnings.append, final=bool(record.get(OCK.DOORS_LANDED_KEY)))
     if not record["outdoor_spaces_unreached"]:
         record.pop("outdoor_spaces_unreached")
     for e in site["entrances"]:

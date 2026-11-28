@@ -53,7 +53,9 @@ RULE = "typical_vs_section"
 ACT = True
 END_TOL_M = 0.30             # SECTIONS-5: each end of the section lies this close to the storey's facade at its half
 NEAR_FLOOR_SHARE = 0.5       # SECTIONS-6: a floor drawn at another height over this share of a stretch: no double height
-ASSERT_REACH_M = 0.30        # a correction's place or element this close to a stretch's rooms vetoes the stretch
+# 28 Nov 2026 (round 5b2, ROOFSEC2-4: an opening the user asserted 0.35 m off the room face was removed): the veto
+# reaches at least as far as the removal does (``OPENING_REACH_M``, and a little more)
+ASSERT_REACH_M = OPENING_REACH_M + 0.05   # a correction's place or element this close to a stretch's rooms vetoes it
 
 
 def _union(spans: list) -> list:
@@ -497,6 +499,21 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
                                                      "crop_box": crop_s})
             item["stairs"].append(f["id"])
             rec["stairs"].append({"level_id": cid, "stair": f["id"], "strokes": mine, "drawn": med, "reason": why})
+    # 28 Nov 2026 (round 5b2, ROOFSEC2-5): a removal leaves nothing that names what it removed, and a record of it
+    removed = []
+    for d in rec["dropped"] if act else []:
+        for kind, ids in (("room", [d["room"]]), ("furniture", d["furniture"]), ("opening", d["openings"]),
+                          ("wall", d["walls"])):
+            for i in ids:
+                removed.append({"id": i, "kind": kind, "level_id": d.get("level_id"), "removed_by": "R22",
+                                "rule": RULE, "room": d["room"], "reason": d.get("reason"),
+                                "crop": d.get("evidence", {}).get("crop_box"),
+                                "region_id": d.get("evidence", {}).get("region_id")})
+    if removed:
+        rec["references_pruned"] = prune_references(b, {r_["id"] for r_ in removed})
+        li = b.setdefault("level_inference", {})
+        li["typical_removed"] = [x for x in li.get("typical_removed") or [] if x.get("id") not in
+                                 {r_["id"] for r_ in removed}] + removed
     # a stair not built here cuts no slab above it
     gone = {f for d in rec["dropped"] for f in d["furniture"]} | {s_["stair"] for s_ in rec["stairs"]}
     rec["voids_removed"] = []
@@ -510,6 +527,52 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
                 keep.append(o)
         slab["openings"] = keep
     return rec
+
+
+PRUNE_SKIP = ("typical_checks", "typical_removed", "warnings", "conflicts", "evidence")
+LIST_ID_KEYS = ("element_ids", "ids", "members", "pieces", "rooms", "openings", "doors")
+
+
+def prune_references(b: dict, gone: set) -> int:
+    """28 Nov 2026 (round 5b2, ROOFSEC2-5): every reference to the removed ids ``gone`` in the building JSON (in place;
+    the removal records, warnings, conflicts and evidence left as they are): an entry that is one of them (its ``id``)
+    goes; an id in a list of ids goes, and an entry whose id list held only removed ids goes (a review question, a stair
+    link about them only); a single reference (``room_id``, ``merged_into``, ``same_as`` ...) becomes None. Returns the
+    number of references removed (pure apart from ``b``)."""
+    count = [0]
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k in list(node):
+                if k in PRUNE_SKIP:
+                    continue
+                v = node[k]
+                if isinstance(v, str) and v in gone and k != "id":
+                    node[k] = None
+                    count[0] += 1
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            keep = []
+            for v in node:
+                if isinstance(v, str) and v in gone:
+                    count[0] += 1
+                    continue
+                if isinstance(v, dict):
+                    if isinstance(v.get("id"), str) and v["id"] in gone:
+                        count[0] += 1
+                        continue
+                    lists = [v.get(k) for k in LIST_ID_KEYS if isinstance(v.get(k), list) and v.get(k)
+                             and all(isinstance(x, str) for x in v.get(k))]
+                    if lists and all(all(x in gone for x in ls) for ls in lists):
+                        count[0] += 1
+                        continue
+                walk(v)
+                keep.append(v)
+            node[:] = keep
+
+    walk(b)
+    return count[0]
 
 
 def apply(build) -> dict:
