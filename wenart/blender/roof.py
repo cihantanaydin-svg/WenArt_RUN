@@ -800,14 +800,39 @@ PROFILE_SLOPE_DEG = (5.0, 60.0)  # ... at this angle (a trim, a gutter or a wall
 RIDGE_MARKS_AGREE_M = 0.30       # the roof plan's ridge mark and the section's ridge agree within this
 
 
+def _sides_of(pts: list) -> list:
+    """The two sides of a profile from each eaves end up to its highest point (pure)."""
+    if len(pts) < 3:
+        return []
+    k = max(range(len(pts)), key=lambda i: pts[i][1])
+    if k in (0, len(pts) - 1):
+        return []
+    return [pts[:k + 1], pts[k:][::-1]]
+
+
+def one_surface(sides: list) -> bool:
+    """A profile is one roof surface: from each eaves end up to its highest point it never drops more than
+    ``SECTION_TOL`` (``section_reliability``'s surface test; pure)."""
+    for side in sides:
+        top = None
+        for _s, z in side:
+            if top is not None and top - z > SECTION_TOL:
+                return False
+            top = z if top is None else max(top, z)
+    return bool(sides)
+
+
 def drawn_roof_evidence(roof: dict) -> dict:
     """28 Nov 2026 (audit fix round 5b fix-up, SECTIONS-1/-2): what the drawings themselves say about the pitch and the
-    span of a roof, before a written pitch is judged against heights (pure): ``slopes`` the angles of the section
-    profile's drawn rafter segments (``PROFILE_SLOPE_RUN_M``, ``PROFILE_SLOPE_DEG``), ``run`` the profile's own
-    horizontal run from its lower end to its peak, ``section_ridge`` its peak, ``plan_ridge`` the roof plan's ridge mark
-    (evidence rule ``roof_plan_mark``)."""
+    span of a roof, before a written pitch is judged against heights (pure). 28 Nov 2026 (round 5b2, ROOFSEC2-1/-2):
+    ``rafters`` the angles of the eaves-side rafter on each side of the peak (the first segment of at least
+    ``PROFILE_SLOPE_RUN_M`` past a flat eaves trim, within ``PROFILE_SLOPE_DEG``: a dormer or a trim higher up never
+    votes); ``run`` the profile's own horizontal run from its lower end to its peak and ``section_pitch`` the pitch of
+    its peak over that run, both only when the profile is one roof surface (``one_surface``); ``section_ridge`` its
+    peak, ``plan_ridge`` the roof plan's ridge mark (evidence rule ``roof_plan_mark``); ``slopes`` every rafter-like
+    segment (listed only); ``surface`` whether the profile is one roof surface (None without a profile)."""
     prof = roof.get("profile") if isinstance(roof.get("profile"), dict) else {}
-    pts = [(float(q[0]), float(q[1])) for q in prof.get("points") or [] if len(q) >= 2]
+    pts = sorted((float(q[0]), float(q[1])) for q in prof.get("points") or [] if len(q) >= 2)
     slopes = []
     for (s0, z0), (s1, z1) in zip(pts, pts[1:]):
         ds = abs(s1 - s0)
@@ -815,16 +840,31 @@ def drawn_roof_evidence(roof: dict) -> dict:
             ang = math.degrees(math.atan2(abs(z1 - z0), ds))
             if PROFILE_SLOPE_DEG[0] <= ang <= PROFILE_SLOPE_DEG[1]:
                 slopes.append(round(ang, 2))
-    run, section_ridge = None, None
-    if len(pts) >= 2:
-        peak = max(pts, key=lambda q: q[1])
+    sides = _sides_of(pts)
+    rafters = []
+    for side in sides:
+        for (s0, z0), (s1, z1) in zip(side, side[1:]):
+            ds = abs(s1 - s0)
+            ang = math.degrees(math.atan2(z1 - z0, ds)) if ds > 1e-9 else 90.0
+            if ang < PROFILE_SLOPE_DEG[0]:
+                continue                               # a flat eaves trim or soffit before the rafter
+            if ds >= PROFILE_SLOPE_RUN_M and ang <= PROFILE_SLOPE_DEG[1]:
+                rafters.append(round(ang, 2))
+            break                                       # only the eaves-side rafter votes
+    surface = one_surface(sides) if sides else None
+    run, section_ridge, section_pitch = None, None, None
+    if sides:
+        peak = sides[0][-1]
         low = min((pts[0], pts[-1]), key=lambda q: q[1])
         section_ridge = peak[1]
-        run = abs(peak[0] - low[0]) or None
+        if surface and abs(peak[0] - low[0]) > 1e-6:
+            run = abs(peak[0] - low[0])
+            section_pitch = round(math.degrees(math.atan2(peak[1] - low[1], run)), 2)
     rh = roof.get("ridge_height") if isinstance(roof.get("ridge_height"), dict) else {}
     plan_ridge = _value(rh) if any((e or {}).get("rule") == "roof_plan_mark" for e in rh.get("evidence") or []) \
         else None
-    return {"slopes": slopes, "run": run, "section_ridge": section_ridge, "plan_ridge": plan_ridge}
+    return {"slopes": slopes, "rafters": rafters, "run": run, "section_pitch": section_pitch,
+            "section_ridge": section_ridge, "plan_ridge": plan_ridge, "surface": surface}
 
 
 def written_pitch(roof: dict) -> Optional[float]:
@@ -944,8 +984,35 @@ def derive(roof: dict, building: dict) -> dict:
     """The derivation behind ``planes_for``: ``{"planes": [...], "equations": [(a, b, c)], "outline",
     "eaves_z", "ridge_z", "pitches", "assumed": [{"field", "value", "reason"}], "warnings", "notes",
     "section_fit", "follows_section"}``. ``ridge_z`` is the highest point of the built planes. The derived roof
-    then follows its drawn section (``follow_section``, 26 Oct 2026)."""
-    return follow_section(roof, building, _derive(roof, building))
+    then follows its drawn section (``follow_section``, 26 Oct 2026). 28 Nov 2026 (round 5b2, ROOFSEC2-2): R07 g's
+    listing of a verdict on the drawn heights (one roof over several drawn roofs, a misread ridge mark) is written after
+    the section fit, with the values actually built (``r07g_listing``)."""
+    base = _derive(roof, building)
+    r07g = (base.get("_ctx") or {}).get("r07g")
+    out = follow_section(roof, building, base)
+    if r07g:
+        text = r07g_listing(r07g, out)
+        out["warnings"] = list(out.get("warnings") or []) + [text]
+        out["assumed"] = list(out.get("assumed") or []) + [
+            {"field": "conflict", "value": "multi_part_roof" if r07g["kind"] == "multi_part" else "ridge_mark",
+             "reason": text}]
+    return out
+
+
+def r07g_listing(r07g: dict, built: dict) -> str:
+    """The text of R07 g's verdict with the roof as built (pure)."""
+    pb = (built.get("pitches") or [None])[0]
+    bz = f"eaves {built.get('eaves_z'):.3f} m, ridge {built.get('ridge_z'):.3f} m" + \
+        (f", pitch {pb:.1f} degrees" if pb is not None else "")
+    if r07g["kind"] == "ridge_mark":
+        return (f"conflict: the roof plan's ridge mark {r07g['mark']:.3f} m against the section's own ridge "
+                f"{r07g['section_ridge']:.3f} m, whose run {r07g['run']:.2f} m draws {r07g['section_pitch']:.1f} "
+                f"degrees as its rafters do, the written pitch {r07g['written']:.1f} degrees: two sources against one "
+                f"mark, the mark is the wrong reading; the written pitch from the drawn eaves is built ({bz}) (R07 g)")
+    return (f"one roof over several drawn roofs (multi-part roofs not built): the written pitch {r07g['written']:.1f} "
+            f"degrees and the drawn eaves {r07g['eaves']:.3f} m / ridge {r07g['ridge']:.3f} m give "
+            f"{r07g['p_d']:.1f} degrees over this one roof's span, but {r07g['why']}: the span is the wrong reading, "
+            f"not the ridge or the pitch; the one roof built keeps the drawn heights ({bz}) (R07 g)")
 
 
 def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: bool = False) -> dict:
@@ -1037,35 +1104,66 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
     # heights is taken over the profile's own run, else over the rectangle only when the outline fills it
     eaves_from_pitch = False
     ridge_wrong = False
+    r07g = None
     p_w = written_pitch(roof)
     if p_w is not None and pitch is None and rtype in ("gable", "hip") and eaves is not None and ridge is not None \
             and not _is_assumed(roof.get("eaves_height")) and not _is_assumed(roof.get("ridge_height")) \
             and rise_half > 0 and ridge > eaves:
         ev = drawn_roof_evidence(roof)
-        agree_slope = [a for a in ev["slopes"] if abs(a - p_w) <= PITCH_AGREE_DEG]
+        # 28 Nov 2026 (round 5b2, ROOFSEC2-1/-2): only the eaves-side rafters vote, on both sides of the peak; the span
+        # is the profile's own run only when it is one roof surface, else unknown (no rectangle for a drawn profile)
+        agree_slope = list(ev["rafters"]) if ev["rafters"] and all(abs(a - p_w) <= PITCH_AGREE_DEG
+                                                                    for a in ev["rafters"]) else []
+        sec_agrees = ev["section_pitch"] is not None and abs(ev["section_pitch"] - p_w) <= PITCH_AGREE_DEG
         marks_agree = ev["plan_ridge"] is not None and ev["section_ridge"] is not None and \
             abs(ev["plan_ridge"] - ev["section_ridge"]) <= RIDGE_MARKS_AGREE_M
-        span = ev["run"] if ev["run"] else (rise_half if (stepped or rect["fill"] >= 0.98) else None)
+        if ev["surface"] is None:
+            span = rise_half if (stepped or rect["fill"] >= 0.98) else None
+        else:
+            span = ev["run"]
         p_d = math.degrees(math.atan2(ridge - eaves, span)) if span else None
-        if p_d is not None and abs(p_d - p_w) > PITCH_AGREE_DEG and (agree_slope or marks_agree):
-            why = (f"the section's own rafters draw {', '.join(f'{a:.1f}' for a in agree_slope)} degrees"
-                   if agree_slope else
-                   f"the roof plan's ridge mark ({ev['plan_ridge']:.2f} m) and the section's ridge "
-                   f"({ev['section_ridge']:.2f} m) agree")
-            text = (f"one roof over several drawn roofs (multi-part roofs not built): the written pitch {p_w:.1f} "
-                    f"degrees and the drawn eaves {eaves:.3f} m / ridge {ridge:.3f} m give {p_d:.1f} degrees over this "
-                    f"one roof's span, but {why}: the span is the wrong reading, not the ridge or the pitch; the drawn "
-                    f"eaves and ridge are kept (R07 g)")
-            warnings.append(text)
-            assumed.append({"field": "conflict", "value": "multi_part_roof", "reason": text})
-            if not agree_slope:
-                # the two ridge readings agree: the one roof built keeps the drawn eaves and ridge (its pitch from them
-                # over the built roof's own half width); drawn rafters that agree with the text keep the written pitch
-                pitches = [math.degrees(math.atan2(ridge - eaves, rise_half))] + list(pitches[1:])
-            p_d = None                                 # no verdict on the ridge or the pitch
-        elif p_d is None:
+        if agree_slope and sec_agrees and abs(ev["section_ridge"] - ridge) > RIDGE_MARKS_AGREE_M:
+            # the section on its own (its rafters, its peak over its own run) draws the written pitch, and the ridge
+            # value (the roof plan's mark) stands off its peak: two sources against one mark: the mark is the wrong
+            # reading; the written pitch from the drawn eaves is built, the mark is not followed (listed after the
+            # section fit, with the values built)
+            pitches = [p_w] + list(pitches[1:])
+            ridge_wrong = True
+            r07g = {"kind": "ridge_mark", "mark": ridge, "section_ridge": ev["section_ridge"],
+                    "section_pitch": ev["section_pitch"], "run": ev["run"], "written": p_w}
+            p_d = None
+        else:
+            one_roof = math.degrees(math.atan2(ridge - eaves, rise_half))       # the pitch the one roof built needs
+            several = (
+                # the section's own peak over its own run disagrees with the text, its eaves-side rafters agree
+                (agree_slope and ev["run"] is not None and not sec_agrees and p_d is not None
+                 and abs(p_d - p_w) > PITCH_AGREE_DEG)
+                # the roof plan's ridge mark and the section's ridge agree, the heights over the span do not
+                or (marks_agree and p_d is not None and abs(p_d - p_w) > PITCH_AGREE_DEG)
+                # a profile that draws several roofs (no one roof surface): its eaves rafters confirm the text and two
+                # marks confirm the ridge, while the one roof built would need another pitch (real15)
+                or (p_d is None and ev["surface"] is False and agree_slope and marks_agree
+                    and abs(one_roof - p_w) > PITCH_AGREE_DEG))
+            if several:
+                # one roof over several drawn roofs: the one roof's span is the wrong reading; the one roof built keeps
+                # the drawn eaves and ridge (its pitch from them over its own half width); listed after the section fit
+                # with the values built
+                pitches = [one_roof] + list(pitches[1:])
+                why = []
+                if agree_slope:
+                    why.append(f"the section's own eaves-side rafters draw {', '.join(f'{a:.1f}' for a in agree_slope)} "
+                               f"degrees")
+                if marks_agree:
+                    why.append(f"the roof plan's ridge mark ({ev['plan_ridge']:.2f} m) and the section's ridge "
+                               f"({ev['section_ridge']:.2f} m) agree")
+                r07g = {"kind": "multi_part", "written": p_w, "p_d": p_d if p_d is not None else one_roof,
+                        "eaves": eaves, "ridge": ridge, "why": " and ".join(why)}
+                p_d = None                             # no verdict on the ridge or the pitch
+                span = rise_half
+        if p_d is None and r07g is None:
             notes.append(f"the written pitch {p_w:.1f} degrees is not judged against the drawn heights: the roof's span "
-                         f"is unknown (no drawn profile, an outline that does not fill its rectangle)")
+                         f"is unknown (" + ("its drawn profile is not one roof surface" if ev["surface"] is False else
+                                            "no drawn profile, an outline that does not fill its rectangle") + ")")
         if p_d is not None and abs(p_d - p_w) > PITCH_AGREE_DEG:
             kind = covering_kind(roof)
             low = PITCH_MIN_DEG.get(kind, 10.0)
@@ -1392,6 +1490,12 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
         # 27 Nov 2026 (round 5b, R07 g): the written pitch won over the drawn heights: the section does not solve it back
         out["_ctx"].update(fit=None, why_fixed="the written pitch wins over the drawn eaves and ridge heights, whose "
                                                "pitch no roof of this covering has (R07 g)")
+    if r07g is not None:
+        out["_ctx"]["r07g"] = r07g
+        if r07g["kind"] == "ridge_mark":
+            out["_ctx"]["why_fixed"] = (f"the drawn ridge height {r07g['mark']:.3f} m is the roof plan's mark, which the "
+                                        f"section's own ridge and rafters and the written pitch contradict: not "
+                                        f"followed (R07 g)")
     if parts:
         out["parts"], out["faces"] = parts, faces
     return out

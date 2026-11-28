@@ -9,8 +9,8 @@ record:
   door) is the steps: recorded as drawn, no inferred blocks;
 - else it plans, relative to the door (``opening["steps"]``: the lower side, the risers, riser, tread, run, kind and the
   door it was planned for), steps in the lower room (``risers`` of at most ``riser_max_indoor``, ``riser_max_outdoor``
-  when the lower room is an outdoor one; the last riser is the threshold in the wall), or a ramp in front of a garage's
-  vehicle door (``levels.model.is_garage_door``, the one predicate). The flight must stand inside the lower room and be
+  when the lower room is open to the air, ``levels.model._open_air``; the last riser is the threshold in the wall), or
+  a ramp in front of a garage's vehicle door (``levels.model.is_garage_door``, the one predicate). The flight must stand inside the lower room and be
   no obstacle: off the approach of the room's other doors and openings, off every stair, and the room's floor beside it
   still one walkway at least ``WALK_CLEAR_M`` wide. Otherwise nothing is built: a finding (``unbuilt``, the reason).
 
@@ -34,7 +34,6 @@ DRAWN_REACH_M = 0.5          # a drawn short run of steps this close to the door
 SHORT_RUN_MAX = 4            # ... a drawn stair of at most this many steps (a storey's stair is no door step)
 APPROACH_DEPTH_M = 0.9       # another door's approach: its width this deep in front of it
 WALK_CLEAR_M = 0.8           # the lower room's floor beside the flight stays one walkway this wide
-OUTDOOR_TYPES = ("balcony",)
 
 
 def _r(v: float, nd: int = 4) -> float:
@@ -77,6 +76,9 @@ def plan_blocks(o: dict, wall: Optional[dict] = None, steps: Optional[dict] = No
         return []
     c, u, nl, t = _frame(o, wall)
     side = float(st.get("side") or 1.0)
+    if isinstance(st.get("normal"), (list, tuple)) and len(st["normal"]) == 2:
+        # 28 Nov 2026 (round 5b2): the low room's side as a direction: a wall rewritten end to start keeps it
+        side = 1.0 if nl[0] * float(st["normal"][0]) + nl[1] * float(st["normal"][1]) >= 0.0 else -1.0
     n = (nl[0] * side, nl[1] * side)
     w = float(o.get("width") or st.get("width") or 0.9)
     face = t / 2.0
@@ -90,6 +92,42 @@ def plan_blocks(o: dict, wall: Optional[dict] = None, steps: Optional[dict] = No
         out.append({"polygon": _box(c, u, n, w, face, face + (risers - j) * tread), "z0": _r(z_low),
                     "z1": _r(z_low + j * riser)})
     return out
+
+
+def replan(o: dict, wall: Optional[dict], rooms: list, params: Optional[dict] = None) -> Optional[dict]:
+    """28 Nov 2026 (round 5b2, SLABSOUT2-5: a door the build re-seated on another wall silently lost its steps): the
+    steps of a door whose plan was made for another wall, planned again on ``wall`` between the same two rooms (their
+    floors from the plan), or None when they do not fit there (pure)."""
+    st = o.get("steps") if isinstance(o.get("steps"), dict) else None
+    if st is None or wall is None or st.get("source") == "drawn" or st.get("kind") not in ("steps", "ramp"):
+        return None
+    by = {r.get("id"): r for r in rooms or []}
+    low, high = by.get(st.get("room_id")), by.get(st.get("high_room_id"))
+    if low is None or high is None:
+        return None
+    from shapely.geometry import Point
+    reach = float(wall.get("thickness") or 0.2) / 2.0 + 0.15
+    c = (o.get("center") or [0.0, 0.0])[:2]
+    if any((_poly(r.get("polygon")) is None or _poly(r.get("polygon")).distance(Point(float(c[0]), float(c[1]))) > reach)
+           for r in (low, high)):
+        return None                                # the door no longer joins the same two rooms
+    from wenart.levels import rules as RU
+    try:
+        rec = plan(o, wall, low, high, float(st["z_low"]), float(st["z_high"]), dict(params or RU.BUILTIN_PARAMS))
+    except (KeyError, TypeError, ValueError):
+        return None
+    return rec if rec.get("fits") else None
+
+
+def built(o: dict, walls: dict) -> bool:
+    """Whether the build makes the door's steps on its current wall: a drawn run, or a plan that gives blocks there
+    (pure; the model review's M1 asks this, not only whether a plan exists)."""
+    st = o.get("steps") if isinstance(o.get("steps"), dict) else None
+    if not st or st.get("built") is False:
+        return False
+    if st.get("source") == "drawn":
+        return True
+    return bool(plan_blocks(o, walls.get(o.get("wall_id"))))
 
 
 def _poly(points):
@@ -187,7 +225,7 @@ def plan(o: dict, wall: dict, low: dict, high: dict, z_low: float, z_high: float
         side = -1.0
     base = {"room_id": low["id"], "high_room_id": high["id"], "z_low": _r(z_low), "z_high": _r(z_high),
             "rise": _r(rise), "wall_id": wall.get("id"), "width": _r(w), "center": [_r(c[0]), _r(c[1])],
-            "side": side, "inferred": True,
+            "side": side, "normal": [_r(nl[0] * side), _r(nl[1] * side)], "inferred": True,
             "wall": {"id": wall.get("id"), "start": list(wall["start"][:2]), "end": list(wall["end"][:2]),
                      "thickness": float(wall.get("thickness") or 0.2)}}
     drawn = _drawn_steps(b, o, (low, high), wall) if b is not None else None
@@ -198,7 +236,7 @@ def plan(o: dict, wall: dict, low: dict, high: dict, z_low: float, z_high: float
                            f"{rise:.2f} m apart: the drawn stair {drawn['id']} at the door is its steps (no inferred "
                            f"blocks)")
     vehicle = M.is_garage_door(o, low)
-    outdoor = low.get("room_type") in OUTDOOR_TYPES
+    outdoor = M._open_air(low)     # 28 Nov 2026 (round 5b2, SLABSOUT2-8): the levels model's one open-air rule
     if vehicle:
         slope = float(params.get("drive_slope") or 0.12)
         run = rise / slope

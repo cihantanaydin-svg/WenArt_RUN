@@ -302,14 +302,20 @@ def _slab(lv: dict, below: Optional[dict], unions: dict, furniture: list[dict], 
         # the opening stays in the rooms of the level above a stair can arrive in (``void_fit``)
         ups = _stairs(lv["id"], furniture)
         fit = void_fit(poly, lv["id"], rooms or [], [_footprint_poly(g) for g in ups], f, ups)
-        f.pop("stair_blocked", None)
+        # 28 Nov 2026 (round 5b2, SLABSOUT2-4): an alternative plan's slab never writes the base piece's flag: its
+        # verdict stays on its own slab record (``stairs_not_stacked``)
+        variant_slab = "__" in slab_id
+        if not variant_slab:
+            f.pop("stair_blocked", None)
         if fit["stacks"] is False:
             not_stacked.append((f["id"], fit))
+        if fit["stacks"] is False and not variant_slab:
             # 28 Nov 2026 (fix-up, SLABS-2): a stair that does not stack is blocked (the build and M9 see it)
             f["stair_blocked"] = {"level_above": lv["id"], "closed_rooms": list(fit["closed"]),
                                   "reason": f"the level above ({lv['id']}) cannot be reached by this stair: its "
                                             f"opening would stand {fit['closed_m2']:.2f} of {fit['closed_m2'] + fit['open_m2']:.2f} "
                                             f"m2 in {', '.join(fit['closed'])} of {lv['id']}"}
+        if fit["stacks"] is False:
             continue
         head = None
         if fit["clipped"]:
@@ -386,6 +392,7 @@ STAIR_ABOVE_REACH_M = 0.30       # a stair the plan above draws keeps the openin
 NOT_STACKED_SHARE = 0.5          # SLABS-1: the opening "does not stack" only when closed rooms hold over this share of it
 REGISTRATION_REACH_M = 3.0       # SLABS-4: the same stair this far off on the level above is a registration finding
 PIECE_MIN_M2 = 0.5               # a part of a clipped opening smaller than this is a sliver the clip left
+CLOSED_WALL_M = 0.15             # a closed room's walls round it (half a partition and a little more) stay slab
 SPLIT_PIECE_MIN_M2 = 0.01        # ... but a piece of an opening split round a hole is kept down to this
 
 
@@ -509,7 +516,9 @@ def void_fit(poly: list, level_id: str, rooms: list, stairs_above: Optional[list
             return out
         out["stacks"] = False
         return out
-    pieces = _pieces(p.difference(shut))
+    # 28 Nov 2026 (round 5b2, SLABSOUT2-6: a 5-15 cm strip under a store's walls was kept as an opening): the clip
+    # takes the closed rooms with their walls (``CLOSED_WALL_M``), so no slot is left under them
+    pieces = _pieces(p.difference(shut.buffer(CLOSED_WALL_M, join_style=2)))
     if not pieces:
         out["stacks"] = False
         return out
@@ -1122,11 +1131,22 @@ def _edge_parapets(b: dict, top: dict, height: float, source: str, ring: Optiona
 
     if ring is not None:
         t_out = float(ring.get("thickness") or EDGE_PARAPET_T_M)
-        edge_ring = ring["polygon"].buffer(-t_out / 2.0, join_style=2)
+        drawn_poly = ring.get("drawn_polygon") or ring["polygon"]
+        edge_ring = drawn_poly.buffer(-t_out / 2.0, join_style=2)
         # 28 Nov 2026 (fix-up, GENERAL-6): a ring with no drawn inner face gives the parapets' line, not their
-        # thickness: those parapets stay inferred
-        return _parapet_pieces(b, top, edge_ring, t_out, height, source, drawn=bool(ring.get("thickness")),
-                               on_ring=True) if not edge_ring.is_empty else 0
+        # thickness: those parapets stay inferred. 28 Nov 2026 (round 5b2, SLABSOUT2-7): the parapets stand on the
+        # drawn ring (round its recess too); where the floor below's outline was kept over a closed room the kept
+        # part's outer edges get parapets labelled inferred (the RING-1 reason), never drawn
+        n = _parapet_pieces(b, top, edge_ring, t_out, height, source, drawn=bool(ring.get("thickness")),
+                            on_ring=True) if not edge_ring.is_empty else 0
+        if ring.get("drawn_polygon") is not None:
+            grown = ring["polygon"].buffer(-t_out / 2.0, join_style=2)
+            skip = drawn_poly.exterior.buffer(EDGE_COVERED_M + t_out)
+            if not grown.is_empty:
+                n += _parapet_pieces(b, top, grown, t_out, height, source, start=n, skip=skip,
+                                     why=f"the edge of the floor below's outline kept over "
+                                         f"{', '.join(r for r, _a in ring.get('kept_below') or [])} (RING-1): inferred")
+        return n
     below = []
     for lv in sorted((lv for lv in b.get("levels") or [] if lv.get("order") is not None
                       and lv["order"] < (top.get("order") or 0)), key=lambda lv: -lv["order"]):
@@ -1151,7 +1171,7 @@ def _edge_parapets(b: dict, top: dict, height: float, source: str, ring: Optiona
 
 
 def _parapet_pieces(b: dict, top: dict, ring, t_out: float, height: float, source: str, drawn: bool = False,
-                    on_ring: bool = False) -> int:
+                    on_ring: bool = False, start: int = 0, skip=None, why: Optional[str] = None) -> int:
     """The parapet pieces of ``_edge_parapets`` along ``ring`` (its centre line), where no wall of the top level stands
     within ``EDGE_COVERED_M``. ``on_ring``: the line is the terrace's drawn edge ring (rule ``roof_terrace_ring``);
     ``drawn``: its thickness is drawn too (a double line: vector, verified), else the parapet stays inferred
@@ -1161,9 +1181,10 @@ def _parapet_pieces(b: dict, top: dict, ring, t_out: float, height: float, sourc
     ring = max(getattr(ring, "geoms", [ring]), key=lambda g: g.area).simplify(EDGE_SIMPLIFY_M)
     own = [LineString([w["start"], w["end"]]) for w in b.get("walls") or []
            if w["level_id"] == top["id"] and w["start"] != w["end"]]
-    covered = unary_union([ln.buffer(EDGE_COVERED_M) for ln in own]) if own else None
+    covered = unary_union([ln.buffer(EDGE_COVERED_M) for ln in own] + ([skip] if skip is not None else [])) \
+        if own or skip is not None else None
     pts = list(ring.exterior.coords)
-    n = 0
+    n = start
     for a, c in zip(pts, pts[1:]):
         seg = LineString([a, c])
         rest = seg.difference(covered) if covered is not None else seg
@@ -1184,18 +1205,21 @@ def _parapet_pieces(b: dict, top: dict, ring, t_out: float, height: float, sourc
                 "status": "unverified", "parapet": True, "inferred": True,
                 "guard": {"top_m": round(max(float(height), GUARD_TOP_M), 3), "kind": "handrail", "source": source},
                 "evidence": [B.evidence("building.json", "inferred", 0.6, rule="roof_terrace_edge_parapet",
-                                        text=(f"the terrace's drawn edge ring stands open there (no wall read on it)"
+                                        text=(why if why else
+                                              f"the terrace's drawn edge ring stands open there (no wall read on it)"
                                               if on_ring else "the terrace's edge over the outer walls of the floor "
                                                             "below stands open")
                                         + f": a {min(height, PARAPET_LOW_M):.2f} m low wall with a handrail to "
                                           f"{max(height, GUARD_TOP_M):.2f} m ({source}) so the terrace is safe to "
                                           f"walk on")]})
+            if why:
+                b["walls"][-1]["rule"] = "roof_terrace_ring_kept"
             if on_ring:
                 b["walls"][-1]["rule"] = "roof_terrace_ring"
             if drawn:
                 b["walls"][-1]["evidence"][0]["method"] = "vector"
                 b["walls"][-1]["status"] = "verified"
-    return n
+    return n - start
 
 
 RING_DIFF_M2 = 0.5                 # 27 Nov 2026 (round 5b, R23): the floor below's outline and the drawn ring differ
@@ -1276,7 +1300,7 @@ def drawn_ring(b: dict, sheets: dict, top: dict, rooms: list, warn, shift: Optio
                 grown = max(grown.geoms, key=lambda g: g.area)
             if grown.geom_type == "Polygon":
                 poly = grown
-                ring = dict(ring, polygon=poly, kept_below=kept_rooms)
+                ring = dict(ring, polygon=poly, kept_below=kept_rooms, drawn_polygon=ring["polygon"])
             for rid, a in kept_rooms:
                 warn(f"roof terrace {top['id']}: its drawn edge ring would leave {a:.2f} m2 of {rid} of {below['id']} "
                      f"open to the sky: the floor below's outline is kept there (a finding: the ring or the room is "

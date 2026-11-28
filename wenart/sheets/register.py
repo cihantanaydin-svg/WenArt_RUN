@@ -322,7 +322,7 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
     segs = UC.segments(strokes)
     closed = [st for st in strokes if st.closed]
     excl = set(enclosing_outlines(region, mpu)) | cut_line_entities(region) | frame_stack_ids(region)
-    poly = outline(region, mpu, excl)
+    poly = outline(region, mpu, excl, wall_axes=True)   # 28 Nov 2026 (ROOFSEC2-3): walls on a wall-named axis layer count
     if poly is None:
         return None
     bx = poly.bounds
@@ -343,10 +343,15 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
 
     def tight():
         """The building's outline without its annotation layers (dimensions, axes, texts, hatches): the letters of a cut
-        stand outside it (round 5b fix-up, SECTIONS-3)."""
+        stand outside it (round 5b fix-up, SECTIONS-3). 28 Nov 2026 (round 5b2, ROOFSEC2-3: walls on 'LEVEL_01' or
+        'AKS_DUVAR' were dropped and two interior labels made a cut again): a layer is an annotation layer by its name's
+        tokens (``annotation_layer``: never one that also names a wall), a long closed line on it stays (a wall drawn
+        as one polyline), and an outline under half of the whole one is no body: the whole outline stands in."""
         if "p" not in cache:
-            ann = {e.id for e in region.ents if e.layer and ANNOTATION_LAYER_RE.search(T.fold(e.layer))}
-            cache["p"] = outline(region, mpu, excl | ann)
+            ann = {e.id for e in region.ents if annotation_layer(e.layer) and not _long_closed(e, mpu)}
+            body = outline(region, mpu, excl | ann, wall_axes=True)
+            cache["p"] = body if body is not None and not body.is_empty and body.area >= TIGHT_MIN_SHARE * poly.area \
+                else None
         return cache["p"]
 
     best = None
@@ -399,7 +404,43 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
 CUT_MARK_SPAN_SHARE = 0.8        # 27 Nov 2026 (round 5b): ... or apart along the cut by this share of the outline's extent
 
 
-ANNOTATION_LAYER_RE = re.compile(r"DIM|OLCU|AKS|AXIS|GRID|KOT|LEVEL|TEXT|YAZI|ANNO|KESIT|SECTION|TARAMA|HATCH")
+ANNOTATION_TOKENS = {"DIM", "DIMS", "DIMENSION", "DIMENSIONS", "OLCU", "OLCULER", "AKS", "AKSLAR", "AXIS", "AXES", "GRID",
+                     "KOT", "KOTLAR", "LEVEL", "TEXT", "TEXTS", "YAZI", "YAZILAR", "ANNO", "ANNOT", "ANNOTATION",
+                     "KESIT", "SECTION", "TARAMA", "HATCH"}
+WALL_TOKENS = {"DUVAR", "DUVARLAR", "WALL", "WALLS", "MAUER", "MUR", "MURS", "PERDE", "BETONARME", "KOLON", "COLUMN",
+               "COLUMNS", "STRUCTURE", "STRUCT"}
+TIGHT_MIN_SHARE = 0.5           # an outline without the annotation layers under this share of the whole: no body
+LONG_CLOSED_M = 4.0             # a closed line this long on an annotation-named layer is a wall polyline (it stays)
+
+
+def annotation_layer(layer) -> bool:
+    """28 Nov 2026 (round 5b2, ROOFSEC2-3): a layer is an annotation layer when a token of its name (letters and digits
+    split apart: 'KOT0' is 'KOT' and '0') is an annotation word and none is a wall word ('AKS_DUVAR' is a wall layer)."""
+    if not layer:
+        return False
+    from wenart.sheets import titles as T
+    toks = set(re.findall(r"[A-Z]+|[0-9]+", T.fold(str(layer)).upper()))
+    return bool(toks & ANNOTATION_TOKENS) and not toks & WALL_TOKENS
+
+
+def _wall_layer(layer) -> bool:
+    """A layer whose name holds a wall word token (pure)."""
+    if not layer:
+        return False
+    from wenart.sheets import titles as T
+    return bool(set(re.findall(r"[A-Z]+|[0-9]+", T.fold(str(layer)).upper())) & WALL_TOKENS)
+
+
+def _long_closed(e, mpu: float) -> bool:
+    """An entity holding a closed line at least ``LONG_CLOSED_M`` long (pure)."""
+    import math as _m
+    for st in getattr(e, "strokes", None) or []:
+        pts = list(st.pts or [])
+        if st.closed and len(pts) >= 3:
+            n = sum(_m.dist(a, b) for a, b in zip(pts, pts[1:] + pts[:1]))
+            if n * mpu >= LONG_CLOSED_M:
+                return True
+    return False
 
 
 def _outside_both(poly, pa, pb, axis: int, beyond: float = 0.0, body=None) -> bool:
@@ -479,9 +520,10 @@ def axis_strokes(region) -> set:
     return AX.axis_line_ids([st for e in region.ents for st in e.strokes], region.texts)
 
 
-def outline(region, mpu: float, exclude: set) -> Optional[Polygon]:
+def outline(region, mpu: float, exclude: set, wall_axes: bool = False) -> Optional[Polygon]:
     """The plan's outline polygon in source units (None when nothing long enough is drawn). 2 Nov 2026: without the
-    axis lines (``axis_strokes``)."""
+    axis lines (``axis_strokes``). 28 Nov 2026 (round 5b2, ROOFSEC2-3): ``wall_axes``: an "axis" stroke on a layer that
+    also names a wall ('AKS_DUVAR') stays (the cut letters' body test)."""
     lines = []
     min_len = SEGMENT_MIN_M / mpu
     axes = axis_strokes(region)
@@ -489,7 +531,7 @@ def outline(region, mpu: float, exclude: set) -> Optional[Polygon]:
         if e.id in exclude or e.dim is not None:
             continue
         for a, b, st in UC.segments(e.strokes):
-            if getattr(st, "id", None) in axes:
+            if getattr(st, "id", None) in axes and not (wall_axes and _wall_layer(getattr(st, "layer", None))):
                 continue
             if math.dist(a, b) >= min_len:
                 lines.append(LineString([a, b]))

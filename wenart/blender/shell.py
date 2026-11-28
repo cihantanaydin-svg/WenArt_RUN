@@ -2432,6 +2432,22 @@ def _threshold(opening, wall, centre, angle, floor_z, has_below, rooms, style, l
         manifest_objects[-1]["step"] = {"rise": step["rise"], "low_room": step["low_room"],
                                         "high_room": step["high_room"]}
     blocks = door_step_blocks(opening, has_below, wall)
+    st0 = opening.get("steps") if isinstance(opening.get("steps"), dict) else None
+    if blocks is None and st0 and st0.get("source") != "drawn" and st0.get("wall_id") \
+            and st0.get("wall_id") != (wall or {}).get("id"):
+        # 28 Nov 2026 (round 5b2, SLABSOUT2-5): the door stands on another wall than its steps were planned for: they
+        # are planned again there (the same two rooms and floors), else they are not built, listed and flagged
+        from wenart.levels import door_steps as DS
+        new = DS.replan(opening, wall, rooms)
+        if new is not None:
+            opening["steps"] = {k: v for k, v in new.items() if k != "blocks"}
+            blocks = door_step_blocks(opening, has_below, wall)
+            warnings.append(f"{opening['id']}: its steps planned again on its new wall {(wall or {}).get('id')} "
+                            f"(planned for {st0.get('wall_id')})")
+        else:
+            st0["built"] = False
+            warnings.append(f"{opening['id']}: its steps were planned for the wall {st0.get('wall_id')}; the door "
+                            f"stands on {(wall or {}).get('id')}, where they do not fit: not built (a finding)")
     if blocks is not None:
         # 27 Nov 2026 (audit fix round 5b): the reading's steps (or a garage's ramp) in front of the door, in the lower
         # room (``wenart.levels.door_steps``; inferred)
@@ -2740,6 +2756,7 @@ def floor_void_guards(building: dict, level: dict, voids: list) -> list[dict]:
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == level["id"]]
     arrivals = stair_arrival_edges(building, level)
     keep_out = own_stair_footprints(building, level)
+    shared = shared_void_edges(voids)
     out = []
     for i, void in enumerate(voids or []):
         if len(void or []) < 3:
@@ -2749,12 +2766,33 @@ def floor_void_guards(building: dict, level: dict, voids: list) -> list[dict]:
                 if G.point_in_polygon(G.segment_midpoint(a["p"], a["q"]), poly)
                 or geom2d.distance_to_polygon_edges(G.segment_midpoint(a["p"], a["q"]), poly) <= VOID_ARRIVAL_NEAR_M]
         lines = [(a["p"], a["q"]) for a in mine]
-        runs = D.void_guard_runs(poly, walls, lines, keep_out=keep_out)
+        # 28 Nov 2026 (round 5b2, SLABSOUT2-6): an edge this opening shares with another (the pieces of one opening
+        # split round a closed room) is no free edge: it holds no guard
+        runs = D.void_guard_runs(poly, walls, lines + shared.get(i, []), keep_out=keep_out)
         if not runs:
             continue
         out.append({"void": i, "polygon": [tuple(p) for p in poly], "runs": runs, "arrivals": lines,
+                    "shared": shared.get(i, []),
                     "arrives_from": sorted({a["stair"] for a in mine}),
                     "length_m": round(sum(G.distance(p, q) for p, q in runs), 3), "keep_out": keep_out})
+    return out
+
+
+def shared_void_edges(voids: list) -> dict:
+    """``{void index: [(p, q)]}``: the stretches of a floor opening's edges that another opening of the same floor
+    shares (pure; round 5b2: the pieces of one stair opening split round a closed room)."""
+    from shapely.geometry import LineString, Polygon
+    polys = [Polygon(v).buffer(0) if len(v or []) >= 3 else None for v in voids or []]
+    out: dict = {}
+    for i, a in enumerate(polys):
+        for j, b in enumerate(polys):
+            if i == j or a is None or b is None or a.is_empty or b.is_empty or a.distance(b) > 0.01:
+                continue
+            common = a.boundary.intersection(b.buffer(0.01))
+            for g in getattr(common, "geoms", [common]):
+                if isinstance(g, LineString) and g.length > 0.05:
+                    cs = list(g.coords)
+                    out.setdefault(i, []).append((tuple(cs[0]), tuple(cs[-1])))
     return out
 
 
@@ -2781,7 +2819,8 @@ def build_void_guards(building: dict, level: dict, collection, library, style: d
         mid = G.segment_midpoint(p, q)
         room = next((r for r in rooms if G.point_in_polygon(mid, r["polygon"])), None)
         z = room_floor_z(room, level) if room is not None else float(level["elevation"])
-        metal, panes, _runs = D.void_guards(g["polygon"], walls, g["arrivals"], z, kind, keep_out=g["keep_out"])
+        metal, panes, _runs = D.void_guards(g["polygon"], walls, list(g["arrivals"]) + list(g.get("shared") or []), z,
+                                            kind, keep_out=g["keep_out"])
         verts, faces = geom2d.merge(metal + panes)
         if not faces:
             continue
@@ -2922,10 +2961,10 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
     assumed and a warning). Items may carry ``arrival`` and ``warnings``
     (for ``build_stairs``). Pre-M10 buildings keep the M7 rise."""
     walls = [w for w in building["walls"] if w["level_id"] == level["id"]]
-    rise, cap, source, warning = stair_rise(building, level)
-    if slab_void:
-        warning = None
+    rise, cap, source, capped_warning = stair_rise(building, level)
+    warning = None if slab_void else capped_warning
     top_of_whole = whole_building(building) and is_top_level(building, level)
+    from wenart.blender import stair_access as SA
     out = []
     for piece in building.get("furniture") or []:
         if piece.get("level_id") != level["id"] or piece.get("type") not in P.SHELL_TYPES:
@@ -2940,9 +2979,18 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
             out.append(top_level_stair(building, level, piece, walls))
             continue
         plan = P.stair_plan(piece, rise, float(level["ceiling_height"]), cap, walls, source)
-        if warning:
+        # 28 Nov 2026 (round 5b2, SLABSOUT2-10): the slab's opening is per stair: a blocked stair (it does not stack
+        # with the plan above, no opening) is no arriving stair: it stops under the slab, its rail too, and says why
+        blk = SA.blocked(building, piece) if slab_void else None
+        if blk:
+            plan["blocked"] = {"reason": blk.get("reason"), "level_above": blk.get("level_above")}
+            plan["warnings"].append(f"stair {piece.get('id')}: {blk.get('reason')}: no opening in the slab above, it "
+                                    f"stops under it (blocked)")
+            if capped_warning:
+                plan["warnings"].append(capped_warning)
+        elif warning:
             plan["warnings"].append(warning)
-        if slab_void:
+        if slab_void and not blk:
             # 26 Oct 2026 (user on real06: "an unguarded stair void"): the stair comes up through the opening of the
             # floor above, so its balustrade runs to the top (``parametric.stair_parts``), not cut under the slab,
             # and a drawn opening that goes on past its top step gets an apron there (``parametric.arrival_apron``)
@@ -3548,6 +3596,12 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
             "textured": any(library.textured(m) for m in (tread, structure)),
             "stair": stair_record(plan, parts, foreign),
         }
+        if plan.get("blocked"):
+            # 28 Nov 2026 (round 5b2, SLABSOUT2-10): the inspector and Argus see a blocked stair
+            entry["blocked"] = dict(plan["blocked"])
+            entry["status"] = "assumed"
+            assumed.append({"object": name, "field": "blocked", "value": True, "reason": plan["blocked"]["reason"],
+                            "parent": piece["id"], "kind": "stair_blocked"})
         shaft_name = f"{piece['id']}_void"
         for a in plan["assumed"]:
             if not shaft and a["kind"] == "stair_void":

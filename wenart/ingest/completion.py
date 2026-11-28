@@ -826,6 +826,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
     if landed:
         b["level_inference"]["space_doors_added"] = (b["level_inference"].get("space_doors_added") or []) + landed
     from wenart.ingest import outdoor_checks as OCK
+    b["level_inference"][OCK.DOORS_LANDED_KEY] = True     # 28 Nov 2026 (SLABSOUT2-3): later level runs may warn and refuse
     unreached = OCK.unreached(b, build.warn)
     if unreached:
         b["level_inference"]["outdoor_spaces_unreached"] = unreached
