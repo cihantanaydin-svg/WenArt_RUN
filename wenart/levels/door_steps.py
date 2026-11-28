@@ -119,15 +119,20 @@ def replan(o: dict, wall: Optional[dict], rooms: list, params: Optional[dict] = 
     return rec if rec.get("fits") else None
 
 
-def built(o: dict, walls: dict) -> bool:
+def built(o: dict, walls: dict, rooms: Optional[list] = None) -> bool:
     """Whether the build makes the door's steps on its current wall: a drawn run, or a plan that gives blocks there
-    (pure; the model review's M1 asks this, not only whether a plan exists)."""
+    (pure; the model review's M1 asks this, not only whether a plan exists). 28 Nov 2026 (round 5b3, C7: M1 raised a
+    false 'no stair' critical where the build had planned a moved door's steps again): with ``rooms``, a plan made for
+    another wall counts when ``replan`` fits it on the current wall, as the build does (``shell._threshold``)."""
     st = o.get("steps") if isinstance(o.get("steps"), dict) else None
     if not st or st.get("built") is False:
         return False
     if st.get("source") == "drawn":
         return True
-    return bool(plan_blocks(o, walls.get(o.get("wall_id"))))
+    wall = walls.get(o.get("wall_id"))
+    if plan_blocks(o, wall):
+        return True
+    return rooms is not None and replan(o, wall, rooms) is not None
 
 
 def _poly(points):

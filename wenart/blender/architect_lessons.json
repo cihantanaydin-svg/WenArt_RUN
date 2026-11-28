@@ -5752,6 +5752,66 @@
    "request": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
    "lesson": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
    "question": null
+  },
+  {
+   "id": "UL540",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R07 g): a drawn section judges a roof only when it cuts that roof: its half width at the eaves height (its run scaled to where its slope passes the drawn eaves) is the roof's own half width within 0.75 m or 15 %; a section through another, narrower roof part never calls the roof plan's ridge mark wrong, and a mark the written pitch already gives over the roof's own half width is confirmed. When that other part draws the written pitch while this roof's drawn eaves and ridge give another pitch over its own half width, the text is the other part's: the drawn heights are kept and listed. A section's run is half its width (eaves end to eaves end).",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R07 g): a drawn section judges a roof only when it cuts that roof: its half width at the eaves height (its run scaled to where its slope passes the drawn eaves) is the roof's own half width within 0.75 m or 15 %; a section through another, narrower roof part never calls the roof plan's ridge mark wrong, and a mark the written pitch already gives over the roof's own half width is confirmed. When that other part draws the written pitch while this roof's drawn eaves and ridge give another pitch over its own half width, the text is the other part's: the drawn heights are kept and listed. A section's run is half its width (eaves end to eaves end).",
+   "question": null
+  },
+  {
+   "id": "UL541",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R07 g): every R07 g verdict (the drawn heights win, the written pitch wins, a ridge mark under a full storey's ceiling, several drawn roofs, a misread ridge mark) is listed after the section fit with the eaves, ridge and pitch actually built; the roof's notes on R07 g stay when it follows its section.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R07 g): every R07 g verdict (the drawn heights win, the written pitch wins, a ridge mark under a full storey's ceiling, several drawn roofs, a misread ridge mark) is listed after the section fit with the eaves, ridge and pitch actually built; the roof's notes on R07 g stay when it follows its section.",
+   "question": null
+  },
+  {
+   "id": "UL542",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R22): a removal takes the removed stair's opening out of the slab above before it prunes the references (a void that names no stair is a hole over nothing); an element with geometry of its own (an outdoor space whose only door went with the room) is never removed for its id lists: it stays as drawn, loses the removed ids and is listed (level_inference.typical_references_lost).",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R22): a removal takes the removed stair's opening out of the slab above before it prunes the references (a void that names no stair is a hole over nothing); an element with geometry of its own (an outdoor space whose only door went with the room) is never removed for its id lists: it stays as drawn, loses the removed ids and is listed (level_inference.typical_references_lost).",
+   "question": null
+  },
+  {
+   "id": "UL543",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, cut letters): a layer whose name has both an annotation word and a wall word ('DIM_WALL', 'OLCU_DUVAR', 'HATCH_BETON') is judged by its content: dimension entities or number texts make it a dimension layer; hatches or plain strokes leave it out of the building's body unless the body then shrinks under half of the outline with it (then it held the walls). A HATCH entity on a layer that names no wall is a fill, never a wall line; a long closed line on an annotation layer has no exception. Walls on a layer named for the section cut stay in the building, and a cut line's arms are short (2 m, a quarter of the line): a wall's end walls are no arms.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, cut letters): a layer whose name has both an annotation word and a wall word ('DIM_WALL', 'OLCU_DUVAR', 'HATCH_BETON') is judged by its content: dimension entities or number texts make it a dimension layer; hatches or plain strokes leave it out of the building's body unless the body then shrinks under half of the outline with it (then it held the walls). A HATCH entity on a layer that names no wall is a fill, never a wall line; a long closed line on an annotation layer has no exception. Walls on a layer named for the section cut stay in the building, and a cut line's arms are short (2 m, a quarter of the line): a wall's end walls are no arms.",
+   "question": null
+  },
+  {
+   "id": "UL544",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3): the model review's M1 asks what the build does: a door whose steps were planned for another wall counts as stepped when they fit again on its current wall between the same two rooms (door_steps.replan); a blocked stair gets its own ceiling opening and capped shaft even where the slab above has another stair's opening, and its manifest entry never says it arrives through the slab above.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3): the model review's M1 asks what the build does: a door whose steps were planned for another wall counts as stepped when they fit again on its current wall between the same two rooms (door_steps.replan); a blocked stair gets its own ceiling opening and capped shaft even where the slab above has another stair's opening, and its manifest entry never says it arrives through the slab above.",
+   "question": null
+  },
+  {
+   "id": "UL545",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R23 ring): the kept part's parapet runs on to the drawn parapets it meets across (a recess side); only the stretches that run along a drawn parapet are already built.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R23 ring): the kept part's parapet runs on to the drawn parapets it meets across (a recess side); only the stretches that run along a drawn parapet are already built.",
+   "question": null
   }
  ]
 }

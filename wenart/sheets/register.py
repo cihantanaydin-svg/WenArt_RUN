@@ -143,6 +143,8 @@ def cut_line_entities(region) -> set:
 
 
 CUT_MIN_M = 1.0                  # the cut line itself is at least 1 m long
+CUT_ARM_MAX_M = 2.0              # 28 Nov 2026 (round 5b3, C10): a cut line's arm is at most this long ...
+CUT_ARM_SHARE = 0.25             # ... and at most this share of the line (a wall's end walls are no arms)
 
 
 def cut_line(plans: list, section) -> Optional[dict]:
@@ -159,7 +161,10 @@ def cut_line(plans: list, section) -> Optional[dict]:
         tf, mpu = r.transform_to_building, r.metres_per_unit
         if tf is None or not mpu:
             continue
-        ids = cut_line_entities(r)
+        # 28 Nov 2026 (round 5b3, C10: walls on 'KESIT_DUVAR', or every wall on a layer named 'SECTION', made a cut
+        # line of the longest wall and its end walls): a layer whose name also names a wall draws walls cut by the
+        # plan, never the section's cut line; the arms are short (CUT_ARM_MAX_M, CUT_ARM_SHARE of the line)
+        ids = {e.id for e in r.ents if e.id in cut_line_entities(r) and not _wall_layer(e.layer)}
         if not ids:
             continue
         segs = [(a, b, st) for e in r.ents if e.id in ids for a, b, st in UC.segments(e.strokes)]
@@ -176,7 +181,8 @@ def cut_line(plans: list, section) -> Optional[dict]:
             if (c, d) == (a, b):
                 continue
             for p, q in ((c, d), (d, c)):
-                if min(math.dist(p, a), math.dist(p, b)) <= tol and math.dist(p, q) > 0:
+                if min(math.dist(p, a), math.dist(p, b)) <= tol and math.dist(p, q) > 0 \
+                        and math.dist(p, q) <= min(CUT_ARM_MAX_M / mpu, CUT_ARM_SHARE * length):
                     vx, vy = q[0] - p[0], q[1] - p[1]
                     n = math.hypot(vx, vy)
                     if abs(vx / n * ux + vy / n * uy) <= 0.2:            # perpendicular to the cut line
@@ -323,6 +329,13 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
     closed = [st for st in strokes if st.closed]
     excl = set(enclosing_outlines(region, mpu)) | cut_line_entities(region) | frame_stack_ids(region)
     poly = outline(region, mpu, excl, wall_axes=True)   # 28 Nov 2026 (ROOFSEC2-3): walls on a wall-named axis layer count
+    cut_ids = cut_line_entities(region)
+    if cut_ids:
+        # 28 Nov 2026 (round 5b3, C10): a layer named for the section cut that takes the outline under half when it is
+        # left out draws the walls (its strokes stay in the outline; the body test treats them as unsure annotation)
+        whole = outline(region, mpu, excl - cut_ids, wall_axes=True)
+        if whole is not None and not whole.is_empty and (poly is None or poly.area < TIGHT_MIN_SHARE * whole.area):
+            excl, poly = excl - cut_ids, whole
     if poly is None:
         return None
     bx = poly.bounds
@@ -343,18 +356,20 @@ def cut_marks(region, letter: Optional[str] = None) -> Optional[dict]:
 
     def tight():
         """The building's outline without its annotation layers (dimensions, axes, texts, hatches): the letters of a cut
-        stand outside it (round 5b fix-up, SECTIONS-3). 28 Nov 2026 (round 5b2, ROOFSEC2-3: walls on 'LEVEL_01' or
-        'AKS_DUVAR' were dropped and two interior labels made a cut again): a layer annotates by the words of its name
-        (``annotation_roles``, the reader's layer vocabulary: never one that also names a wall), a long closed line on
-        it stays (a wall drawn as one polyline), and when leaving out the text, hatch, section and level-mark layers
-        takes the outline under half of the outline without the dimension and axis layers alone (which never draw
-        walls), those layers held the walls: that outline stands in."""
+        stand outside it (round 5b fix-up, SECTIONS-3). 28 Nov 2026 (round 5b2, ROOFSEC2-3): a layer annotates by the
+        words of its name (``annotation_roles``, the reader's layer vocabulary), and when leaving out the layers that
+        may still draw walls takes the outline under half of the outline without the sure ones alone
+        (``TIGHT_MIN_SHARE``), those layers held the walls: that outline stands in. 28 Nov 2026 (round 5b3, C4 and C5:
+        a dimension chain on 'DIM_WALL' and a closed frame on 'DIMH' or a site-paving hatch boundary on 'TARAMA' stayed
+        in the body and real cuts were lost): ``annotation_split`` says which entities annotate and which of them surely
+        never draw a wall; a long closed line has no exception any more (the half-outline test keeps a wall's)."""
         if "p" not in cache:
-            roles = {e.id: annotation_roles(e.layer) for e in region.ents}
-            ann = {e.id for e in region.ents if roles[e.id] and not _long_closed(e, mpu)}
-            sure = {i for i in ann if roles[i] & set(SURE_ANNOTATION_ROLES)}
-            body = outline(region, mpu, excl | ann, wall_axes=True)
-            base = outline(region, mpu, excl | sure, wall_axes=True) if ann - sure else body
+            ann, sure = annotation_split(region, mpu)
+            # round 5b3 (C10): the cut-line layers are section layers (unsure annotation): the outline the body is
+            # checked against keeps them, so walls drawn on such a layer still make the building
+            ex = excl - cut_ids
+            body = outline(region, mpu, ex | ann, wall_axes=True)
+            base = outline(region, mpu, ex | sure, wall_axes=True) if ann - sure else body
 
             def ok(g) -> bool:
                 return g is not None and not g.is_empty
@@ -417,31 +432,92 @@ CUT_MARK_SPAN_SHARE = 0.8        # 27 Nov 2026 (round 5b): ... or apart along th
 ANNOTATION_ROLES = ("dimension", "axis", "text", "hatch", "section")   # layer roles (layer_names.ROLES) that annotate
 SURE_ANNOTATION_ROLES = ("dimension", "axis")    # ... of them the roles that never draw a wall
 LEVEL_MARK_WORDS = ("KOT", "KOTLAR")             # level marks; 'LEVEL' also names a floor's own layers ('LEVEL_01')
-TIGHT_MIN_SHARE = 0.5           # an outline without the other annotation layers under this share: those held the walls
-LONG_CLOSED_M = 4.0             # a closed line this long on an annotation-named layer is a wall polyline (it stays)
+TIGHT_MIN_SHARE = 0.5           # an outline without the unsure annotation layers under this share: those held the walls
+
+
+def _name_roles(layer) -> tuple:
+    """``(annotation roles of the layer name's words, whether a word of it names a wall)`` (pure): the reader's layer
+    vocabulary (``layer_names.layer_roles``), ``level`` for a level-mark word."""
+    if not layer:
+        return set(), False
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.textfold import fold_ascii
+    roles = LN.layer_roles(layer)
+    out = roles & set(ANNOTATION_ROLES)
+    if set(re.findall(r"[A-Z]+", fold_ascii(str(layer)).upper())) & set(LEVEL_MARK_WORDS):
+        out.add("level")
+    return out, bool(roles & set(LN.WALL_ROLES))
 
 
 def annotation_roles(layer) -> set:
     """28 Nov 2026 (round 5b2, ROOFSEC2-3): the annotation roles of a layer by the words of its name (the reader's layer
-    vocabulary, ``layer_names.layer_roles``: 'DIMH', 'OLCU', 'AKS NO', 'TEXT', 'kesit'), ``level`` for a level-mark word
-    ('KOT_1'); empty for a layer whose name also names a wall ('AKS_DUVAR', 'DUVAR_KOT0') and for a floor's own layer
+    vocabulary: 'DIMH', 'OLCU', 'AKS NO', 'TEXT', 'kesit'), ``level`` for a level-mark word ('KOT_1'); empty for a
+    layer whose name also names a wall ('AKS_DUVAR', 'DUVAR_KOT0': ``mixed_layer``) and for a floor's own layer
     ('LEVEL_01')."""
-    if not layer:
-        return set()
-    from wenart.ingest.generic import layer_names as LN
-    roles = LN.layer_roles(layer)
-    if roles & set(LN.WALL_ROLES):
-        return set()
-    out = roles & set(ANNOTATION_ROLES)
-    from wenart.textfold import fold_ascii
-    if set(re.findall(r"[A-Z]+", fold_ascii(str(layer)).upper())) & set(LEVEL_MARK_WORDS):
-        out.add("level")
-    return out
+    roles, wall = _name_roles(layer)
+    return set() if wall else roles
 
 
 def annotation_layer(layer) -> bool:
     """A layer whose name annotates (``annotation_roles``)."""
     return bool(annotation_roles(layer))
+
+
+def mixed_layer(layer) -> bool:
+    """28 Nov 2026 (round 5b3, C4): a layer whose name has both an annotation word and a wall word ('DIM_WALL',
+    'A-WALL-DIMS', 'OLCU_DUVAR', 'HATCH_BETON', 'AKS_DUVAR'): its content decides (``layer_content``)."""
+    roles, wall = _name_roles(layer)
+    return bool(roles) and wall
+
+
+def layer_content(region, mpu: float) -> dict:
+    """28 Nov 2026 (round 5b3, C4): ``{layer: "dimension" | "hatch" | "strokes"}`` by what each layer of ``region``
+    holds (pure): DIMENSION entities at least as many as its other entities, or texts that are mostly bare numbers
+    (``exterior._annotation_layers``): dimension; HATCH entities at least as many as its other entities, or many short
+    strokes (an exploded hatch pattern): hatch; else plain strokes."""
+    from wenart.sheets import exterior as EX
+    dims_t, hatch_s = EX._annotation_layers(region, mpu)
+    count: dict = {}
+    for e in region.ents:
+        c = count.setdefault(e.layer, [0, 0, 0])
+        c[0 if (e.dim is not None or e.kind == "DIMENSION") else 1 if e.kind == "HATCH" else 2] += 1
+    out = {}
+    for layer, (nd, nh, no) in count.items():
+        if (nd and nd >= no) or layer in dims_t:
+            out[layer] = "dimension"
+        elif (nh and nh >= no) or layer in hatch_s:
+            out[layer] = "hatch"
+        else:
+            out[layer] = "strokes"
+    return out
+
+
+def annotation_split(region, mpu: float) -> tuple:
+    """28 Nov 2026 (round 5b3, C4, C5): ``(annotation entity ids, the sure ones)`` of a region for the cut letters'
+    body (pure). Sure (left out of the body and of the outline it is checked against): an entity on a layer whose name
+    is a dimension or axis word only, a HATCH entity on a layer that names no wall (a fill: its boundary is no wall
+    line, a site-paving hatch round the house), and the entities of a mixed-name layer (``mixed_layer``) that holds
+    dimensions (``layer_content``). Unsure (left out of the body; the outline without them stands in when the body
+    then shrinks under ``TIGHT_MIN_SHARE`` of it: they held the walls): the entities of a text, hatch, section or
+    level-mark layer and of a mixed-name layer that holds hatches or plain strokes."""
+    content = None
+    ann, sure = set(), set()
+    for e in region.ents:
+        roles, wall = _name_roles(e.layer)
+        if e.kind == "HATCH" and not wall:
+            ann.add(e.id)
+            sure.add(e.id)
+        elif roles and not wall:
+            ann.add(e.id)
+            if roles & set(SURE_ANNOTATION_ROLES):
+                sure.add(e.id)
+        elif roles and wall:
+            if content is None:
+                content = layer_content(region, mpu)
+            ann.add(e.id)
+            if content.get(e.layer) == "dimension":
+                sure.add(e.id)
+    return ann, sure
 
 
 def _wall_layer(layer) -> bool:
@@ -450,18 +526,6 @@ def _wall_layer(layer) -> bool:
         return False
     from wenart.ingest.generic import layer_names as LN
     return bool(LN.layer_roles(layer) & set(LN.WALL_ROLES))
-
-
-def _long_closed(e, mpu: float) -> bool:
-    """An entity holding a closed line at least ``LONG_CLOSED_M`` long (pure)."""
-    import math as _m
-    for st in getattr(e, "strokes", None) or []:
-        pts = list(st.pts or [])
-        if st.closed and len(pts) >= 3:
-            n = sum(_m.dist(a, b) for a, b in zip(pts, pts[1:] + pts[:1]))
-            if n * mpu >= LONG_CLOSED_M:
-                return True
-    return False
 
 
 def _outside_both(poly, pa, pb, axis: int, beyond: float = 0.0, body=None) -> bool:

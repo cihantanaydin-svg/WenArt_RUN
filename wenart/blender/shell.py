@@ -2632,7 +2632,10 @@ def build_floors_ceilings(building: dict, level: dict, collection, library, styl
         if room["id"] in open_rooms:
             manifest_objects[-1]["open_to_sky"] = True
             continue                          # a roof terrace: no ceiling
-        room_voids = voids if slab_voids is None else [[v] for v in slab_voids if len(v) >= 3]
+        # 28 Nov 2026 (round 5b3, C8): under a slab plan the ceiling takes the slab's openings, and a blocked stair's own
+        # opening (the slab above has none over it: its capped shaft, ``build_stairs``)
+        room_voids = voids if slab_voids is None else [[v] for v in slab_voids if len(v) >= 3] + [
+            s["plan"]["void"] for s in planned if s["plan"].get("blocked")]
         if planes:
             holes = []
             for i, loops in enumerate(room_voids):
@@ -3545,6 +3548,10 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
             continue
         status = piece.get("status", "verified")
         unverified = status == "unverified"
+        # 28 Nov 2026 (round 5b3, C8: a blocked stair on a level whose slab above has another stair's opening was
+        # built as arriving through it, its treads into a solid ceiling): the shaft is per stair: a blocked stair
+        # gets its own ceiling opening and capped shaft, as on a level with no opening above
+        own_shaft = bool(shaft or plan.get("blocked"))
         room = stair_room(piece, rooms)
         slot, _wet = floor_style(room or {}, style)
         tread_slot, _metal, finish_why = stair_finishes(style, slot)     # 29 Oct 2026 (H8): the family's finishes
@@ -3561,7 +3568,7 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
         # 25 Oct 2026: the balustrade follows the style; 28 Oct 2026: the whole stair's design, one continuous
         # balustrade per open side (stair_guard_plan), and no spandrel panel over a floor opening
         stair_guard_plan(building, level, plan, dict(style, railing=dict(FIRE_STAIR_RAILING)) if fire else style,
-                         floor_voids, None if shaft else ceiling_voids)
+                         floor_voids, None if own_shaft else ceiling_voids)
         stair_under_plan(plan, level_walls, plan.get("floor_voids") or ())   # 27 Oct 2026: closed where low
         verts, faces, slots, parts = stair_mesh(plan, floor_z)
         name = f"furn_{piece['id']}"
@@ -3604,7 +3611,7 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
                             "parent": piece["id"], "kind": "stair_blocked"})
         shaft_name = f"{piece['id']}_void"
         for a in plan["assumed"]:
-            if not shaft and a["kind"] == "stair_void":
+            if not own_shaft and a["kind"] == "stair_void":
                 continue                    # the opening is the slab's (building JSON), not assumed here
             owner = shaft_name if a["kind"] == "stair_void" else name
             if owner == name:
@@ -3620,18 +3627,21 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
         manifest_objects.append(entry)
         summary["pieces"] += 1
         summary["ids"].append(piece["id"])
-        if not shaft:
+        if not own_shaft:
             entry["stair"]["arrives"] = "through the opening of the slab above (no shaft)"
             continue
+        if plan.get("blocked"):
+            entry["stair"]["arrives"] = None
+            entry["stair"]["shaft"] = "capped: the slab above has no opening over it (blocked)"
         sv, sf = P.void_shaft(plan)
         if sf:
             cap_mat = slot_material(library, ceiling_style)
-            shaft = common.new_mesh_object(shaft_name, [(x, y, z + floor_z) for x, y, z in sv], sf,
-                                           collection=collection, wenart_id=shaft_name, kind="ceiling",
-                                           status="assumed", materials=[cap_mat])
+            shaft_ob = common.new_mesh_object(shaft_name, [(x, y, z + floor_z) for x, y, z in sv], sf,
+                                              collection=collection, wenart_id=shaft_name, kind="ceiling",
+                                              status="assumed", materials=[cap_mat])
             void = next((a for a in plan["assumed"] if a["kind"] == "stair_void"), {})
             manifest_objects.append({
-                "name": shaft.name, "wenart_id": shaft_name, "kind": "ceiling", "status": "assumed",
+                "name": shaft_ob.name, "wenart_id": shaft_name, "kind": "ceiling", "status": "assumed",
                 "level_id": level["id"], "element_id": piece["id"], "parent": piece["id"], "evidence": [],
                 "material": cap_mat.name, "textured": library.textured(cap_mat), "pass_index": None,
                 "room_type": None, "wet": False,

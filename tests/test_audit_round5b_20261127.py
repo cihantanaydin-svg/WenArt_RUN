@@ -648,7 +648,7 @@ def test_r07g_drawn_heights_win_when_their_pitch_is_plausible():
     # ... with the section's profile its own run is the span (5.5 m: 20 degrees, the drawn heights win)
     dp = RF.derive(_confident(_roof_drawn(5.8, 7.8, 60.0, profile=[[0, 5.8], [5.5, 7.8], [11, 5.8]],
                                           outline=L_OUTLINE)), b)
-    assert any("give 20.0 degrees: the drawn heights win" in w for w in dp["warnings"])
+    assert any("give 20.0 degrees" in w and "the drawn heights win" in w for w in dp["warnings"])
 
 
 def _confident(r):
@@ -1408,7 +1408,9 @@ def test_r22_the_veto_reaches_as_far_as_the_removal_and_a_removal_leaves_nothing
     """Round 5b2 (ROOFSEC2-4, -5): a correction asserting a window 0.35 m off the room face (inside the removal's
     0.40 m reach) vetoes the stretch; without it, the removal takes the room, its stair, the door into it and the facade
     window, prunes every reference to them (review entries, stair links, merged openings, the drawn storeys' same_as,
-    symbols) and leaves a removal record with the section crop."""
+    symbols) and leaves a removal record with the section crop. Round 5b3 (C2, C3): the removed stair's opening in the
+    slab above goes too (it was pruned to a void with no stair and stayed), and an outdoor space whose only door went
+    with the room stays as drawn, recorded as having lost that door."""
     from wenart.sheets import typical_check as TCK
     orig = TCK.user_assertions
 
@@ -1423,7 +1425,11 @@ def test_r22_the_veto_reaches_as_far_as_the_removal_and_a_removal_leaves_nothing
                              {"kind": "other", "element_ids": ["d_L1_1"]}]
         b["level_inference"] = {"core": {"stairs": {"L0": ["f_L0_stair", "r_L0_stair"]}},
                                 "openings_merged": [{"id": "m1", "merged_into": "d_L0_1"}]}
-        b["site"] = {"symbols": [{"id": "sy_1", "room_id": "r_L0_stair"}]}
+        b["site"] = {"symbols": [{"id": "sy_1", "room_id": "r_L0_stair"}],
+                     "outdoor_spaces": [{"id": "os_L0_balkon_1", "level_id": "L0", "kind": "balcony",
+                                         "polygon": _rect(4, -1.5, 7, 0), "doors": ["d_L0_1"]},
+                                        {"id": "os_L0_teras_2", "level_id": "L0", "kind": "terrace",
+                                         "polygon": _rect(7, -1.5, 9, 0), "doors": ["d_L0_1", "d_keep"]}]}
         for r in b["rooms"]:
             if r["level_id"] == "L1" and r["id"] == "r_L1_stair":
                 r["same_as"] = "r_L0_stair"
@@ -1433,7 +1439,19 @@ def test_r22_the_veto_reaches_as_far_as_the_removal_and_a_removal_leaves_nothing
 
     b = run([{"id": "C7", "project": "pX", "status": "accepted", "level": "L0", "place": {"x": 5.5, "y": -0.35}}])
     assert "r_L0_stair" in {r["id"] for r in b["rooms"]} and "win_L0_1" in {o["id"] for o in b["openings"]}
+    assert [o["id"] for o in next(s_ for s_ in b["slabs"] if s_["id"] == "sl_L1")["openings"]] == ["sv_L1_001"]
     b = run([])
+    # round 5b3 (C2): the slab over the removed stair keeps no opening for it
+    sl1 = next(s_ for s_ in b["slabs"] if s_["id"] == "sl_L1")
+    assert not [o for o in sl1.get("openings") or [] if o.get("kind") == "stair_void"]
+    assert all(o.get("furniture_id") for s_ in b["slabs"] for o in s_.get("openings") or []
+               if o.get("kind") == "stair_void")
+    # round 5b3 (C3): both outdoor spaces stay as drawn; each says what it lost
+    os_ = {o["id"]: o for o in b["site"]["outdoor_spaces"]}
+    assert os_["os_L0_balkon_1"]["doors"] == [] and os_["os_L0_teras_2"]["doors"] == ["d_keep"]
+    lost = {x["id"]: x for x in b["level_inference"]["typical_references_lost"]}
+    assert lost["os_L0_balkon_1"]["lost"] == {"doors": ["d_L0_1"]} and lost["os_L0_balkon_1"]["removed_by"] == "R22"
+    assert lost["os_L0_teras_2"]["lost"] == {"doors": ["d_L0_1"]}
     gone = {"r_L0_stair", "f_L0_stair", "win_L0_1", "d_L0_1"}
     assert not gone & ({r["id"] for r in b["rooms"]} | {o["id"] for o in b["openings"]}
                        | {f["id"] for f in b["furniture"]})
@@ -1442,7 +1460,8 @@ def test_r22_the_veto_reaches_as_far_as_the_removal_and_a_removal_leaves_nothing
     def walk(x, path):
         if isinstance(x, dict):
             for k, v in x.items():
-                if k not in ("typical_checks", "typical_removed", "warnings", "conflicts", "evidence"):
+                if k not in ("typical_checks", "typical_removed", "typical_references_lost", "warnings", "conflicts",
+                             "evidence"):
                     walk(v, path + [k])
         elif isinstance(x, list):
             for v in x:
@@ -1532,6 +1551,61 @@ def test_a_blocked_stair_is_planned_without_the_slab_opening_and_says_so():
     assert "blocked" not in items["f_L0_2"]["plan"] and "rail_limit" in items["f_L0_2"]["plan"]
 
 
+def test_a_blocked_stair_gets_its_own_capped_shaft_and_ceiling_opening_beside_an_arriving_one(monkeypatch):
+    """Round 5b3 (C8): on a level whose slab above has another stair's opening (the build passes shaft=False for the
+    level), the blocked stair still gets its own capped shaft and ceiling opening; its manifest entry never says it
+    arrives through the slab above; the stacking stair arrives (no shaft)."""
+    from shapely.geometry import Polygon as _P
+
+    from wenart.blender import common
+    from wenart.blender import shell as SH
+    made = {}
+
+    class Ob(dict):
+        def __init__(self, name, verts=None, faces=None):
+            super().__init__()
+            self.name, self.pass_index = name, 0
+            made[name] = (verts, faces)
+
+    class Mat:
+        def __init__(self, n):
+            self.name = n
+
+    class Lib:
+        def get(self, s):
+            return Mat(s)
+
+        def thin_glass(self):
+            return Mat("glass")
+
+        def textured(self, m):
+            return False
+
+    monkeypatch.setattr(common, "new_mesh_object", lambda name, verts=None, faces=None, **k: Ob(name, verts, faces))
+    monkeypatch.setattr(SH, "slot_material", lambda library, slot, unverified=False: Mat(str(slot)))
+    b, _w = _slab_case([_room("r_L1_bed", "L1", _rect(0, 0, 4, 6), "bedroom"),
+                        _room("r_L1_hall", "L1", _rect(4, 0, 8, 6), "hall")],
+                       furniture=[_flight_stair(), _flight_stair("f_L0_2", x=6.0)])
+    above = SH.slab_plan(b, b["levels"], 0.2, True)["by_level"]["L0"]["above"]
+    lv = b["levels"][0]
+    plans = SH.plan_stairs(b, lv, slab_void=True)
+    man = []
+    SH.build_stairs(b, lv, None, Lib(), {"floor": {"material": "oak"}, "walls": {"material": "plaster_white"}}, {},
+                    man, [], [], plans=plans, shaft=False, floor_voids=[], ceiling_voids=above["voids"])
+    by = {e["wenart_id"]: e for e in man}
+    assert by["f_L0_1"]["blocked"]["level_above"] == "L1" and not by["f_L0_1"]["stair"].get("arrives")
+    assert "capped" in by["f_L0_1"]["stair"]["shaft"] and "f_L0_1_void" in by
+    assert by["f_L0_2"]["stair"]["arrives"].startswith("through the opening") and "f_L0_2_void" not in by
+    man2 = []
+    SH.build_floors_ceilings(b, lv, None, Lib(), {"floor": {"material": "oak"}}, man2, [], stairs=plans,
+                             whole={"floor_voids": [], "ceiling_voids": above["voids"]})
+    v, f = made["r_L0_hall_ceiling"]
+    got = sum(_P([v[i][:2] for i in face]).area for face in f)
+    blocked_void = sum(_P(lp).area for it in plans if it["plan"].get("blocked") for lp in it["plan"]["void"])
+    want = 48.0 - sum(_P(x).area for x in above["voids"]) - blocked_void
+    assert blocked_void > 1.0 and got == pytest.approx(want, abs=0.05)
+
+
 def test_steps_on_a_door_moved_to_another_wall_are_planned_again_or_listed_and_m1_agrees():
     """Round 5b2 (SLABSOUT2-5): a door re-seated on another wall between the same two rooms gets its steps planned
     again there; on a wall to another room they are not built, and M1 sees the door as unstepped; a wall rewritten end to
@@ -1561,6 +1635,14 @@ def test_steps_on_a_door_moved_to_another_wall_are_planned_again_or_listed_and_m
              "walls": b["walls"], "openings": [dict(o, wall_id="w_mid", steps=dict(o["steps"], built=False))]}
     out, _n = MR.doors_on_floors(built, MR._room_floors(built))
     assert any(f["check"] == "M1" and "with no stair" in f["message"] for f in out)
+    # round 5b3 (C7): the door re-seated on another wall between the same two rooms, its plan still the old wall's: the
+    # build plans the steps again there, and M1 (on the building as saved) agrees: no false 'no stair' critical
+    o4 = _copy.deepcopy(o)
+    o4["wall_id"] = "w_mid2"
+    assert DS.plan_blocks(o4, walls["w_mid2"]) == [] and DS.built(o4, walls, b["rooms"]) is True
+    built4 = dict(built, openings=[o4])
+    out4, _n4 = MR.doors_on_floors(built4, MR._room_floors(built4))
+    assert not any(f["check"] == "M1" and "with no stair" in f["message"] for f in out4)
 
 
 def test_door_steps_take_the_outdoor_riser_for_every_open_air_room_and_respect_the_walkway():
@@ -1672,6 +1754,11 @@ def test_r23_parapets_on_a_kept_part_are_inferred_and_the_drawn_recess_parapet_s
         return LineString([w["start"][:2], w["end"][:2]]).interpolate(0.5, normalized=True)
     kept = [w for w in pars if 5.0 < mid(w).x < 7.0 and mid(w).y < 0.5]
     assert kept and all(w["rule"] == "roof_terrace_ring_kept" and w["evidence"][0]["method"] == "inferred" for w in kept)
+    # round 5b3 (C9): the kept edge's parapet runs on to the drawn parapets at the recess sides (no gaps at its ends)
+    xs = sorted(x for w in kept for x in (w["start"][0], w["end"][0]))
+    sides = sorted(w["start"][0] for w in pars if w["rule"] == "roof_terrace_ring" and abs(w["start"][0] - w["end"][0])
+                   < 1e-6 and 4.0 < w["start"][0] < 8.0)
+    assert len(sides) == 2 and xs[0] == pytest.approx(sides[0], abs=0.02) and xs[-1] == pytest.approx(sides[1], abs=0.02)
     recess = [w for w in pars if 5.0 < mid(w).x < 7.0 and 1.5 < mid(w).y < 2.5]
     assert recess and all(w["rule"] == "roof_terrace_ring" and w["status"] == "verified" for w in recess)
     # the inner face under 0.8 of the floor below while the outer face is over it
@@ -1684,3 +1771,120 @@ def test_r23_parapets_on_a_kept_part_are_inferred_and_the_drawn_recess_parapet_s
     assert ch is not None and ch["polygon"].area == pytest.approx(102.0)
     assert ch["thickness"] == pytest.approx(0.2, abs=0.02)
 
+
+# --------------------------------------------------------------------------------------------------------------------
+# round 5b3 (28 Nov 2026): an independent check of round 5b2
+# --------------------------------------------------------------------------------------------------------------------
+
+def _wing_roof(mark, profile=None):
+    """A main roof 21 m across (outline -0.5..20.5 both ways) whose ridge mark (0.9) is ``mark``; the written pitch 30 %;
+    a section through an 11 m wing at 30 % with its peak at 7.45 unless ``profile`` is given."""
+    r = _roof_drawn(5.8, mark, 30.0, profile=profile or [[0.0, 5.8], [5.5, 7.45], [11.0, 5.8]], plan_ridge=True,
+                    outline=_rect(-0.5, -0.5, 20.5, 20.5))
+    r["ridge_lines"] = [[[-0.5, 10.0], [20.5, 10.0]]]
+    return _confident(r)
+
+
+def test_r07g_a_section_through_another_roof_part_never_calls_a_correct_ridge_mark_wrong():
+    """Round 5b3 (C1): a section whose half width (5.5 m) is not the roof's own (10.5 m) cuts another roof part: its run
+    is not the roof's span and its peak says nothing about the roof's ridge. A mark the written pitch already gives over
+    the roof's half width is kept with no conflict; a mark that gives another pitch is kept with the drawn heights
+    (another part's pitch, listed); a section of the same roof drawn with a longer overhang (its half width at the
+    eaves height is the roof's) still calls a misread mark wrong."""
+    from wenart.blender import roof as RF
+    b = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "kind": "floor"},
+                    {"id": "L1", "elevation": 3.0, "ceiling_height": 2.7, "kind": "floor"}],
+         "walls": _walls("L0", 0, 0, 20, 20) + _walls("L1", 0, 0, 20, 20), "openings": [], "rooms": [], "furniture": []}
+    a = RF.derive(_wing_roof(8.95), b)                       # 5.8 + 10.5 x 0.30: the mark fits the written pitch
+    assert a["ridge_z"] == pytest.approx(8.95, abs=0.01) and a["pitches"][0] == pytest.approx(16.7, abs=0.05)
+    assert not any("(R07 g)" in w for w in a["warnings"]) and any("another roof part" in n for n in a["notes"])
+    bb = RF.derive(_wing_roof(9.475), b)                     # the main roof at 35 %: the text is the wing's
+    assert bb["ridge_z"] == pytest.approx(9.475, abs=0.01) and bb["pitches"][0] == pytest.approx(19.29, abs=0.05)
+    assert any("is another roof part's" in w and "ridge 9.475 m" in w for w in bb["warnings"])
+    assert not any("wrong reading" in w for w in bb["warnings"])
+    # the same roof's section drawn with a 1.5 m eaves overhang: its half width at the eaves height is 5.5 m
+    b2 = _roof_building()
+    prof = [[-1.5, 5.5], [5.0, 7.45], [11.5, 5.5]]
+    r = _confident(_roof_drawn(5.8, 9.20, 30.0, profile=prof, plan_ridge=True))
+    d = RF.derive(r, b2)
+    assert d["ridge_z"] == pytest.approx(7.45, abs=0.01) and any("wrong reading" in w for w in d["warnings"])
+
+
+def test_r07g_the_drawn_heights_win_listing_names_the_pitch_and_ridge_built():
+    """Round 5b3 (C6): an off-centre peak (a flat ridge from s 4 to 5.5 of an 11 m section): the section's run is half
+    its width, the drawn heights give 24.9 degrees over it, the roof is built with the drawn ridge (with or without the
+    readings' confidence), and the listing, written after the section fit, names the values built."""
+    from wenart.blender import roof as RF
+    b = _roof_building()
+    prof = [[0, 5.0], [3.0, 6.0], [4.0, 7.55], [5.5, 7.55], [11, 5.0]]
+    for conf in (False, True):
+        r = _roof_drawn(5.0, 7.55, 33.0, profile=prof)
+        if conf:
+            r = _confident(r)
+        d = RF.derive(r, b)
+        assert d["pitches"][0] == pytest.approx(24.87, abs=0.05) and d["ridge_z"] == pytest.approx(7.55, abs=0.01)
+        text = next(w for w in d["warnings"] if "the drawn heights win" in w)
+        assert "give 24.9 degrees" in text and "built eaves 5.000 m, ridge 7.550 m, pitch 24.9 degrees" in text
+        assert any(a["field"] == "conflict" and a["value"] == "pitch" and a["reason"] == text for a in d["assumed"])
+
+
+def _dim_plan(dim_layer: str, wall_layer: str = "DUVAR", extra=None):
+    """A 20 x 12 m plan, walls on ``wall_layer``, a dimension chain drawn 2 m out as plain lines on ``dim_layer``, and
+    the cut letters 'A' 0.7 m outside the walls (inside the chain), each beside its triangle."""
+    ents = [_line(f"w{k}", a, c, wall_layer) for k, (a, c) in enumerate([((0, 0), (20, 0)), ((20, 0), (20, 12)),
+                                                                          ((20, 12), (0, 12)), ((0, 12), (0, 0)),
+                                                                          ((10, 0), (10, 12))])]
+    if dim_layer:
+        ents += [_line(f"d{k}", a, c, dim_layer) for k, (a, c) in enumerate([((-2, -2), (22, -2)), ((22, -2), (22, 14)),
+                                                                              ((22, 14), (-2, 14)), ((-2, 14), (-2, -2))])]
+    ents += list(extra or [])
+    texts = []
+    for k, y in enumerate((-0.7, 12.7)):
+        pts = [(6.4, y), (6.7, y), (6.55, y - 0.26)]
+        ents += [_line(f"t{k}a", pts[0], pts[1]), _line(f"t{k}b", pts[1], pts[2]), _line(f"t{k}c", pts[2], pts[0])]
+        texts.append(_txt(f"a{k}", "A", 6.0, y, 0.3))
+    return Region(id="r7", file="x.dxf", sheet=_sheet(), box=(-5, -5, 25, 17), geometry_box=(-5, -5, 25, 17),
+                  ents=ents, texts=texts, metres_per_unit=1.0, transform_to_building=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+
+
+def _closed(eid, x0, y0, x1, y1, layer, kind="LWPOLYLINE"):
+    pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    st = Stroke(id=eid, kind="polyline", pts=pts, layer=layer, closed=True)
+    return Ent(id=eid, kind=kind, layer=layer, box=(x0, y0, x1, y1), strokes=[st])
+
+
+@pytest.mark.parametrize("case", ["DIM_WALL", "A-WALL-DIMS", "OLCU_DUVAR", "HATCH_BETON", "frame DIMH", "frame OLCU",
+                                  "paving TARAMA"])
+def test_cut_letters_between_the_walls_and_an_annotation_ring_are_a_cut_whatever_its_layer(case):
+    """Round 5b3 (C4, C5): a dimension chain on a layer whose name also has a wall word, a closed frame on a dimension
+    layer, a site-paving hatch boundary round the house: the cut letters between the walls and them stand outside the
+    building's body: a cut along y. A mixed-name layer's content decides; a long closed annotation line has no
+    exception."""
+    from wenart.sheets import register as RG
+    if case.startswith("frame"):
+        reg = _dim_plan("", extra=[_closed("f1", -2, -2, 22, 14, case.split()[1])])
+    elif case.startswith("paving"):
+        reg = _dim_plan("", extra=[_closed("h1", -2, -2, 22, 14, "TARAMA", kind="HATCH")])
+    else:
+        reg = _dim_plan(case)
+    cut = RG.cut_line([reg], SimpleNamespace(title={"text": "KESİT"}))
+    assert cut is not None and cut["axis"] == "y" and cut.get("letter") == "A"
+    if not case.startswith(("frame", "paving")):
+        assert RG.mixed_layer(case) and not RG.annotation_layer(case)
+
+
+@pytest.mark.parametrize("layer", ["DIM_WALL", "SECTION", "KESIT_DUVAR", "A-WALL-SECTION"])
+def test_walls_on_a_mixed_or_section_layer_never_make_a_cut_of_two_interior_labels(layer):
+    """Round 5b3 (C4, C10): walls on a mixed-name layer or on a layer named for the section cut: the walls still make
+    the building (the half-outline test), and the longest wall with its end walls is no cut line (a cut line's arms are
+    short): two interior labels give no cut."""
+    from wenart.sheets import register as RG
+    assert RG.cut_line([_labels_plan(layer)], SimpleNamespace(title={"text": "KESİT"})) is None
+
+
+def test_walls_on_a_section_named_layer_still_frame_real_cut_letters():
+    """Round 5b3 (C10): every wall on a layer named 'SECTION', a dimension chain on 'DIMH': the 'A' letters 0.7 m outside
+    the walls are a cut along y (the body test keeps the section layer's walls)."""
+    from wenart.sheets import register as RG
+    cut = RG.cut_line([_dim_plan("DIMH", wall_layer="SECTION")], SimpleNamespace(title={"text": "KESİT"}))
+    assert cut is not None and cut["axis"] == "y" and cut.get("letter") == "A"
