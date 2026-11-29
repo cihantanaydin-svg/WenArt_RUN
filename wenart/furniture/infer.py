@@ -2016,9 +2016,10 @@ def infer_types(building: dict) -> list[dict]:
                         "confidence": CONF_OUTLINE, "evidence": _evidence(item, reason, CONF_OUTLINE),
                         "detail_of": drawn_host["id"]})
             continue
-        if wet_evidence(item, room):
-            continue        # 5a3 (A3): a wet room's cluster with a drawn tray or tub is no rug (wet_cluster_members)
-        if held and not any(f["type"] in schemas.FIXED_TYPES for f in mates if f["id"] in held):
+        # 5a3 (A3; 5a4: only the rug outline, never the size inference): a wet room's piece with a fixture's sign on
+        # one of its outlines is no rug (``wet_cluster_members`` classifies it)
+        if held and not wet_evidence(item, room) \
+                and not any(f["type"] in schemas.FIXED_TYPES for f in mates if f["id"] in held):
             reason = (f"outline {piece.size[0]:.2f} x {piece.size[1]:.2f} m around {len(held)} other piece(s) "
                       f"({', '.join(held[:6])}): a rug or zone outline, not a piece (not built; the decor rules lay "
                       f"rugs under the groups)")
@@ -2064,6 +2065,7 @@ def infer_types(building: dict) -> list[dict]:
                  and _shape_ok(t, size) and t not in elsewhere]
         # 26 Oct 2026 (module docstring): a wall type's back on a wall (within 5 deg), never a round chair
         fits = sorted(t for t in sized if _position_ok(t, piece, on_wall, others) and placeable(t, item, room) is None)
+        fits = [t for t in fits if not text_vetoes(item, t)]   # 5a4: a text inside the piece keeps or decides its type
         answers = {c.get("type") for c in item.get("type_candidates") or []} - elsewhere
         named = sorted(answers & set(fits))
         # An AI pass named another type that fits the size and the room: the piece is ambiguous (real02's sofas in

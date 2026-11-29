@@ -290,7 +290,7 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
         add("shower", 0.5, "in a corner")
     # bathtub
     if "bathtub" in sc:
-        add("bathtub", 2.0, "a tub's shape")
+        add("bathtub", 1.5, "a tub's shape")
         if short >= 0.65:
             add("bathtub", 1.0, "a tub's depth")
         if curved:

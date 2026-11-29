@@ -2031,6 +2031,20 @@ def _washer_case(which):
     return sorted((p["piece_id"], p["type"]) for p in IF.infer_types(b))
 
 
+def _b5664():
+    """swiss-b5664's 'Banyo': a 1.15 x 0.94 m tray drawn as an X with no drain (a cross on its own outline, a fall line
+    on its part) beside a plain 1.80 x 0.61 m outline; ``infer_types``: [(piece, type)] of the bath types."""
+    import copy
+
+    from wenart.furniture import infer as IF
+    furn = [_WC, _BASIN, _x("f_x", c=(0.58, 0.47), size=(1.15, 0.94), signs={"cross": True},
+                            parts=[_wpart((0.58, 0.47), (1.15, 0.94), diagonal=True)]),
+            _x("f_c", c=(1.7, 0.305), size=(1.8, 0.61), parts=[_wpart((1.7, 0.305), (1.8, 0.61))])]
+    b = {"rooms": [_wroom()], "furniture": copy.deepcopy(furn), "openings": [], "walls": [], "levels": [{"id": "L0"}],
+         "project": {}}
+    return sorted((p["piece_id"], p["type"]) for p in IF.infer_types(b) if p["type"] in ("shower", "bathtub"))
+
+
 def _vanity_any():
     from wenart.ingest.generic import reading as RDG
     room = {"id": "r_b", "level_id": "L0", "label": "Banyo", "label_raw": "BANYO", "room_type": "bathroom",
@@ -2222,6 +2236,12 @@ CASES = [
     (f"banyo_word {lab}", (lambda lab=lab, raw=raw: _members(_TB + [_x("f_c", c=(1.2, 0.6), size=(2.4, 1.2))],
                                                                label=lab, raw=raw)), [])
     for lab, raw in (("Banyo", "BANYO"), ("Duş", "DUŞ"), ("Bathroom", "BATHROOM"), ("Banyo / Duş", "BANYO / DUŞ"))
+] + [
+    # the bench's swiss-b5664 (round 5a4 gate): an X tray with no drain is typed by the size inference as before; a
+    # plain shallow 1.80 x 0.61 m outline is no tub by the classifier (below the margin)
+    ("b5664 an X tray with no drain: the size inference's shower", lambda: _b5664(), [("f_x", "shower")]),
+    ("b5664 a plain shallow 1.80 x 0.61 outline: no tub", lambda: _members(_TB + [_x(
+        "f_c", c=(0.9, 0.305), size=(1.8, 0.61), parts=[_wpart((0.9, 0.305), (1.8, 0.61))])]), []),
 ] + [
     # real parts (tests/fixtures/wet_rooms_20261129.json, from fresh readings with the wet rule's typing undone)
     ("real10 Duş: shower on the tray, basin on the west oval, WC on its bowl", lambda: _real_case("real10 Duş"),
