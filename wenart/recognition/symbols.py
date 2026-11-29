@@ -234,10 +234,12 @@ def question_facts(candidate: dict, kind: str = "vector", table: Optional[dict] 
              "neighbours": None}
     if shape == "L":
         facts["shape"] = "L"                   # only when drawn: the facts (and hashes) of other items stay
-    named = [t for t in candidate.get("extra_choices") or [] if t in schemas.SYMBOL_ANSWER_CHOICES]
+    named = [t for t in candidate.get("extra_choices") or [] if t in schemas.SYMBOL_ANSWER_CHOICES
+             and t not in facts["choices"]]
     if named:
         # round 5a4: the types the words written inside the piece name, or its drawn fixture parts fit (a cluster
-        # holding a basin's oval offers the basin; 'ELK.ŞOFBEN' the technical-equipment choice); only for such a piece
+        # holding a basin's oval offers the basin; 'ELK.ŞOFBEN' the technical-equipment choice); only for such a piece,
+        # and only when they add a choice: a question whose choices stay keeps its facts and its hash (review point 5)
         facts["choices"] = with_extra_choices(facts["choices"], named)
         facts["named"] = list(named)
     if kind == "raster":

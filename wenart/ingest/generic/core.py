@@ -660,7 +660,8 @@ def _wet_question_types(cands: list[dict], texts, labels=()) -> None:
     for k, (cand, _poly) in enumerate(polys):
         item = cand.get("item")
         parts = (getattr(item, "details", None) or {}).get("parts") if item is not None else None
-        extra = WF.question_types(parts, words.get(k) or [], cand.get("room_type"))
+        extra = WF.question_types(parts, words.get(k) or [], cand.get("room_type"),
+                                  (cand.get("footprint") or {}).get("size"))
         if extra:
             cand["extra_choices"] = extra
 

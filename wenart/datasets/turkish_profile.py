@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from wenart.ingest import tag_grammar as TG
 from wenart.ingest.generic import layer_names as LN
 from wenart.textfold import fold_ascii
 
@@ -76,7 +77,8 @@ def text_kind(text: str, role: Optional[str]) -> Optional[str]:
         if pre.startswith("P") or pre.startswith("W"):
             return "window_tag"
         if not pre:
-            return "door_tag" if int(m.group(5)) >= 200 else "window_tag"
+            # round 5a4 review (point 6): one door-tag height for the reader, the architect and the profile
+            return "door_tag" if int(m.group(5)) >= TG.DOOR_HIGH_CM else "window_tag"
     if RE_AREA.match(fa.replace(" ", "")) or RE_AREA.match(fa):
         return "area"
     if RE_LEVEL.match(up):

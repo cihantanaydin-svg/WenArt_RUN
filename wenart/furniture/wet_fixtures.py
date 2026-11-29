@@ -50,36 +50,70 @@ TEXT_SCORE = 100.0                # a text or block name inside the piece wins o
 TILE_M = 0.40                     # a part shorter than this both ways is a tile, a grate or a knob, never a fixture
 NEST_SHARE = 0.6                  # a part this share inside a larger one is its inner outline
 RIM_AREA = 0.5                    # ... a rim (double outline) when it covers this share of the outer one's area
-BACK_REACH_M = 0.15               # a side this close to the room's outline stands on its wall
+BACK_REACH_M = 0.15               # a side this close to the room's outline stands on its wall (half of the ramp)
+BACK_RAMP_M = (0.15, 0.25)        # the back: fully on its wall at most this close, not at all from this far
+CORNER_RAMP_M = (0.03, 0.10)      # the other side: on a wall too (a corner) only this close (``wall_contact``)
 CONTEXT = (0.5, -0.5)             # a role the room misses / a role a built piece fills
 FIXTURE_SIGNS = ("drain", "quadrant", "diagonal", "cross", "curved")
+TRAY_SIGNS = ("diagonal", "quadrant", "cross")   # a tray's falls or its quarter-circle
 
-# words folded to ASCII lower case (``building.fold_ascii``); a whole-token match
+# The drawing vocabulary of fixtures and equipment, matched on the text folded to ASCII lower case
+# (``building.fold_ascii``: 'İ', 'ı' and 'I' are all 'i'), with its punctuation read as spaces ('ELEK.ŞOH.', 'elek. şoh.'
+# and 'Elek Şoh' are one word pair); a whole-token match. General drawing words, never a project's names.
 TEXT_WORDS = (
-    ("technical", r"(?:elk\.?\s*)?s[o]?[hf]ben|sofben|kombi|termosifon|boyler|sicak\s*su|water\s*heater|boiler|"
-                  r"kazan|heizung|chauffe[- ]eau"),
-    ("washing_machine", r"camasir(?:\s*mak\w*)?|c\.\s*mak\.?|w/m|washing\s*machine|waschmaschine|lave[- ]linge"),
+    ("technical", r"so[hf]ben|(?:elk|elek|elektrik|e)\s+so[hf]|kombi|termosifon|boyler|sicak\s+su|water\s+heater|boiler|"
+                  r"kazan|heizung|chauffe\s+eau"),
+    ("washing_machine", r"camasir(?:\s+mak\w*)?|w\s+m|washing\s+machine|waschmaschine|lave\s+linge"),
+    ("dishwasher", r"bulasik(?:\s+mak\w*)?|dish\s*washer|geschirrspuler|lave\s+vaisselle"),
     ("bidet", r"bide|bidet"),
-    ("toilet", r"wc|w\.c\.?|klozet|alaturka|toilet|toilette"),
-    ("washbasin", r"lavabo|washbasin|wash\s*basin|waschbecken|lavandino"),
-    ("bathtub", r"kuvet|kuveti|bathtub|bath\s*tub|badewanne|baignoire"),
-    ("shower", r"dus\s*teknesi|dusakabin|shower\s*tray|duschtasse|receveur"),
+    ("toilet", r"wc|w\s+c|klozet|alaturka|toilet|toilette"),
+    ("washbasin", r"lavabo|washbasin|wash\s+basin|waschbecken|lavandino"),
+    ("bathtub", r"kuvet|kuveti|bathtub|bath\s+tub|badewanne|baignoire"),
+    ("shower", r"dus\s+teknesi|dusakabin|shower\s+tray|duschtasse|receveur"),
 )
 _TEXT_RE = [(t, re.compile(rf"(?<![a-z0-9])(?:{rx})(?![a-z0-9])")) for t, rx in TEXT_WORDS]
-# a door tag: width / height in cm ('80/210', '85 / 210'); inside a candidate it counts against every fixture type
-DOOR_TAG_RE = re.compile(r"^\s*(\d{2,3})\s*/\s*(\d{3})\s*$")
-DOOR_TAG_CM = ((50, 250), (180, 300))         # the widths and heights a door tag gives
+# two-letter appliance abbreviations need their dots or the Turkish letter ('Ç.M.', 'ÇM', 'C.MAK.', 'B.M.'), so a unit
+# ('cm') or a stray pair of letters is never one
+_ABBREV_RE = (
+    ("washing_machine", re.compile(r"(?<![a-z0-9])c\.\s*m(?:ak\w*)?(?:\.|(?![a-z0-9]))")),
+    ("dishwasher", re.compile(r"(?<![a-z0-9])b\.\s*m(?:ak\w*)?(?:\.|(?![a-z0-9]))")),
+)
+_CEDILLA_CM_RE = re.compile(r"(?<![^\W\d_])[Çç]\s*\.?\s*[Mm](?:\.|(?![^\W_]))")
+_PUNCT_RE = re.compile(r"[.\-_/,:;()'\"+*]+")
+# what a named type is: the piece itself when it fits the type, else a text about something on, over or in it
+FLOOR_APPLIANCES = ("washing_machine", "dishwasher")    # stand in a counter's bay: the bay holds no sink or appliance
+HUNG_EQUIPMENT = ("technical",)                         # hang on a wall: over a tub, a counter, a WC
+BAY_EXCLUDES = ("sink_kitchen", "washbasin", "stove", "fridge", "washing_machine")   # what would take the bay
+# a door tag ('80/210', 'K1-80/210'): ``tag_grammar.door_size`` (at least ``tag_grammar.DOOR_HIGH_CM`` high, the
+# reader's and the architect's one definition) with a door's width; inside a candidate it counts against every fixture
+DOOR_TAG_W_CM = (50, 250)
+SIZE_LABEL_CM = 5                                       # a W/H text this close to the piece's two sizes is its size
 DOOR_TAG_PENALTY = 2.0
 FIXTURE_TYPES = ("shower", "bathtub", "washbasin", "toilet", "bidet", "washing_machine")
 
 
-def door_tag(text) -> bool:
-    """True for a door tag ('80/210': a width and a height in cm within ``DOOR_TAG_CM``)."""
-    m = DOOR_TAG_RE.match(str(text or ""))
+def size_label(text, size) -> bool:
+    """True for a size text whose two numbers are the piece's own two sizes within ``SIZE_LABEL_CM`` ('75/180' on a
+    1.80 x 0.75 m tub, '100/200' on a 2.00 x 1.00 m one): the piece's size label (pure)."""
+    if not size:
+        return False
+    m = re.match(r"^\s*(\d{2,3})\s*[/x×*]\s*(\d{2,3})\s*$", str(text or ""))
     if m is None:
         return False
-    (w0, w1), (h0, h1) = DOOR_TAG_CM
-    return w0 <= int(m.group(1)) <= w1 and h0 <= int(m.group(2)) <= h1
+    a, b = sorted((int(m.group(1)), int(m.group(2))))
+    s, l_ = sorted(float(v) * 100.0 for v in size[:2])
+    return abs(a - s) <= SIZE_LABEL_CM and abs(b - l_) <= SIZE_LABEL_CM
+
+
+def door_tag(text, size=None) -> bool:
+    """True for a door tag ('80/210', 'K1-80/210': ``tag_grammar.door_size``, a door's width ``DOOR_TAG_W_CM``); never
+    the piece's own size label (``size_label`` with the piece's ``size`` in m)."""
+    from wenart.ingest import tag_grammar as TG
+
+    t = TG.door_size(str(text or ""))
+    if t is None or not DOOR_TAG_W_CM[0] <= t.w_cm <= DOOR_TAG_W_CM[1]:
+        return False
+    return not size_label(text, size)
 
 
 def _fold(text) -> str:
@@ -89,46 +123,136 @@ def _fold(text) -> str:
 
 
 def text_types(texts) -> list[str]:
-    """The types the texts name (``TEXT_WORDS``; the first match of each text), in order."""
+    """The types the texts name (``TEXT_WORDS``, ``_ABBREV_RE``; the first match of each text), in order."""
     out: list[str] = []
     for t in texts or []:
-        word = _fold(t.get("text") if isinstance(t, dict) else t)
-        for ftype, rx in _TEXT_RE:
-            if rx.search(word):
-                if ftype not in out:
-                    out.append(ftype)
-                break
+        raw = str((t.get("text") if isinstance(t, dict) else t) or "")
+        dotted = _fold(raw)
+        bare = " ".join(_PUNCT_RE.sub(" ", dotted).split())
+        found = next((ftype for ftype, rx in _TEXT_RE if rx.search(bare)), None)
+        if found is None:
+            found = next((ftype for ftype, rx in _ABBREV_RE if rx.search(dotted)), None)
+        if found is None and _CEDILLA_CM_RE.search(raw):
+            found = "washing_machine"
+        if found is not None and found not in out:
+            out.append(found)
+    return out
+
+
+def _long_short(size) -> tuple[float, float]:
+    a, b = (float(v) for v in size[:2])
+    return max(a, b), min(a, b)
+
+
+def text_names(texts, size, signs=None) -> tuple[list[str], list[dict]]:
+    """Round 5a4 review (M1): ``(names, notes)`` of the texts written inside an outline of ``size`` (m). A text names
+    the outline itself only when the outline fits the type it names (``fits_named``: a heater or boiler at most 1.2 x
+    0.65 m and drawn with no fixture sign, ``signs``: a drain, a bowl, falls; a washer's or dishwasher's bay, a tub's
+    size ...); a text inside a bigger outline, or a heater word inside a drawn fixture, names something on, over or in
+    it, recorded as a note: ``mounted_over`` (a heater or boiler hung over a tub, a tray, a WC or a counter),
+    ``bay_label`` (a washer or dishwasher standing in a counter's bay) or ``part_label`` (a fixture word written on a
+    run or cluster)."""
+    names: list[str] = []
+    notes: list[dict] = []
+    long_, short = _long_short(size) if size else (0.0, 0.0)
+    fixture = any((signs or {}).get(k) for k in FIXTURE_SIGNS)
+    for t in texts or []:
+        named = text_types([t])
+        if not named:
+            continue
+        ftype = named[0]
+        if size and fits_named(ftype, long_, short) and not (fixture and ftype in HUNG_EQUIPMENT):
+            if ftype not in names:
+                names.append(ftype)
+            continue
+        kind = "mounted_over" if ftype in HUNG_EQUIPMENT else ("bay_label" if ftype in FLOOR_APPLIANCES
+                                                               else "part_label")
+        notes.append({"id": t.get("id") if isinstance(t, dict) else None,
+                      "text": t.get("text") if isinstance(t, dict) else str(t), "kind": kind, "names": ftype})
+    return names, notes
+
+
+def _piece_size(piece: dict):
+    g = piece.get("drawn_footprint") or piece.get("footprint") or {}
+    return g.get("size") or None
+
+
+def piece_signs(piece: dict) -> dict:
+    """The fixture signs the piece's strokes draw (``drawn_signs``) and those of its drawn sub-outlines."""
+    out = {k: v for k, v in (piece.get("drawn_signs") or {}).items() if v}
+    for p in piece.get("drawn_parts") or []:
+        if isinstance(p, dict):
+            out.update({k: v for k, v in (p.get("signs") or {}).items() if v})
     return out
 
 
 def piece_text_types(piece: dict) -> list[str]:
-    """The types the texts drawn inside a piece name (``drawn_texts``, the reader's)."""
-    return text_types(piece.get("drawn_texts") or [])
+    """The types the texts drawn inside a piece name as the piece itself (``drawn_texts``, ``text_names``: only those
+    whose product range the piece's drawn outline fits)."""
+    return text_names(piece.get("drawn_texts") or [], _piece_size(piece), piece_signs(piece))[0]
+
+
+def piece_text_notes(piece: dict) -> list[dict]:
+    """The texts drawn inside a piece that name something on, over or in it (``text_names``' notes)."""
+    return text_names(piece.get("drawn_texts") or [], _piece_size(piece), piece_signs(piece))[1]
+
+
+def text_excludes(piece: dict, ftype: str) -> bool:
+    """True when the texts inside the piece rule ``ftype`` out: a text naming the piece itself names another type, or a
+    washer's or dishwasher's bay label keeps a sink or another appliance out of the bay (M1 / point 7 of the round 5a4
+    review). A heater hung over it, or a fixture word on a run, never does."""
+    names = piece_text_types(piece)
+    if names:
+        return ftype not in names
+    return any(n["kind"] == "bay_label" and ftype in BAY_EXCLUDES and ftype != n["names"]
+               for n in piece_text_notes(piece))
 
 
 QUESTION_ROOMS = ("bathroom", "shower", "wc", "toilet")     # the wet rooms whose pieces' parts add question choices
 
 
-def question_types(parts, texts, room_type: Optional[str]) -> list[str]:
-    """Round 5a4: the extra choices of a piece's AI question (``recognition.symbols.question_facts``): the types the
-    words written inside it name (a heater or boiler word: ``technical_equipment``; a bidet word names no schema type)
-    and, in a wet room, the fixture types a drawn part with a fixture sign fits (a cluster holding a basin's oval offers
-    the basin, which its outer size alone would not)."""
+TUB_SHAPE = (1.4, 1.8, 1.2)       # an outline at least this long, this elongated and at most this deep is a tub's
+
+
+def explains_parts(size) -> bool:
+    """True when an outline of ``size`` is itself a bath fixture whose shape explains the parts drawn inside it (a tub's
+    rounded end with its drain, a tray's corner): it fits a bathtub or a shower tray, or it is tub-shaped
+    (``TUB_SHAPE``: real06's 2.54 x 1.01 m tub with its 1.19 x 0.54 m end)."""
+    if not size:
+        return False
+    long_, short = _long_short(size)
+    if short <= 0:
+        return False
+    tub_like = long_ >= TUB_SHAPE[0] and long_ / short >= TUB_SHAPE[1] and short <= TUB_SHAPE[2]
+    return tub_like or fits_named("bathtub", long_, short) or fits_named("shower", long_, short)
+
+
+def question_types(parts, texts, room_type: Optional[str], size=None) -> list[str]:
+    """Round 5a4: the extra choices of a piece's AI question (``recognition.symbols.question_facts``) for an outline of
+    ``size`` (m): the type a word written inside it names when the outline fits that type (``text_names``: a heater or
+    boiler word gives ``technical_equipment`` only to an outline of at most 1.2 m, never to a 5.75 m counter run or a
+    2.00 x 1.73 m bathroom cluster; a bidet or dishwasher word names no schema type) and, in a wet room, the fixture
+    types a drawn part with a fixture sign fits (a cluster holding a basin's oval offers the basin), unless the outline
+    is itself a bath whose shape explains its parts (``explains_parts``: a tub's end is no basin)."""
     from wenart.recognition import schemas as RSC
 
     out: list[str] = []
-    for t in text_types(texts):
+    signs = {}
+    for p in parts or []:
+        if isinstance(p, dict):
+            signs.update({k: v for k, v in (p.get("signs") or {}).items() if v})
+    for t in text_names(texts, size, signs)[0]:
         choice = RSC.TECHNICAL_EQUIPMENT if t == "technical" else t
         if choice in RSC.SYMBOL_ANSWER_CHOICES and choice not in out:
             out.append(choice)
-    if str(room_type or "") not in QUESTION_ROOMS:
+    if str(room_type or "") not in QUESTION_ROOMS or explains_parts(size):
         return out
     for p in parts or []:
         signs = (p.get("signs") or {}) if isinstance(p, dict) else {}
         if not any(signs.get(k) for k in FIXTURE_SIGNS) or (signs.get("cross") and not signs.get("drain")):
             continue
         try:
-            long_, short = sorted((float(v) for v in p["size"][:2]), reverse=True)
+            long_, short = _long_short(p["size"])
         except (KeyError, TypeError, ValueError):
             continue
         if long_ < TILE_M:
@@ -190,6 +314,16 @@ def candidates(f: dict) -> list[dict]:
             outer.append((p, r))
             continue
         q, rq = host
+        if r.area < RIM_AREA * rq.area and any(p["signs"].get(k) for k in TRAY_SIGNS) \
+                and max(float(v) for v in p["size"][:2]) >= TILE_M:
+            # round 5a4 review (point 8): a much smaller inner outline with a tray's falls is the tray itself, the
+            # larger one a box round it and its neighbours (real14's 'Y.banyo': the 0.57 m tray inside a 1.05 x 0.81 m
+            # outline running over the wall band): it stays a candidate of its own and takes the box's drain (one drain,
+            # the falls run to it); the box keeps its other signs
+            if q["signs"].pop("drain", None):
+                p["signs"]["drain"] = True
+            outer.append((p, r))
+            continue
         q["signs"].update(p["signs"])
         ratio_p = float(p["size"][0]) / float(p["size"][1])
         ratio_q = float(q["size"][0]) / float(q["size"][1])
@@ -225,18 +359,38 @@ def _point(pos):
     return Point(float(pos[0]), float(pos[1]))
 
 
-def back_side(c: dict, room_poly) -> Optional[str]:
-    """Which sides of the candidate stand on a wall of the room: 'long', 'short', 'both' (a corner) or None."""
+def _ramp(d: float, lo: float, hi: float) -> float:
+    """1 for a distance at most ``lo``, 0 from ``hi``, linear between."""
+    return 1.0 if d <= lo else (0.0 if d >= hi else (hi - d) / (hi - lo))
+
+
+def wall_contact(c: dict, room_poly) -> tuple[float, float]:
+    """``(long, short)``: how much a long side and a short side of the candidate stand on a wall of the room, each 0..1
+    (round 5a4 review point 9: ramps, so a decision never flips on millimetres of a wall distance). The side nearer
+    its wall is the piece's back (``BACK_RAMP_M``: a WC's short side behind its cistern frame, a basin's long side); the
+    other side stands on a wall too only when it truly touches one (``CORNER_RAMP_M``: a tray in its corner), never
+    because a side wall runs 15 cm away (real09's wall-hung WCs)."""
     if room_poly is None:
-        return None
+        return 0.0, 0.0
     ring = room_poly.exterior
     pts = G.rotated_rectangle(tuple(c["center"][:2]), (float(c["size"][0]), float(c["size"][1])),
                               float(c["rotation_deg"]))
-    on = set()
+    d = [9.0, 9.0]
     for k in range(4):
         a, b = pts[k], pts[(k + 1) % 4]
-        if ring.distance(_point(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0))) <= BACK_REACH_M:
-            on.add("long" if k % 2 == 0 else "short")
+        d[k % 2] = min(d[k % 2], ring.distance(_point(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0))))
+    near = 0 if d[0] <= d[1] else 1
+    w = [0.0, 0.0]
+    w[near] = _ramp(d[near], *BACK_RAMP_M)
+    w[1 - near] = min(w[near], _ramp(d[1 - near], *CORNER_RAMP_M))
+    return w[0], w[1]
+
+
+def back_side(c: dict, room_poly) -> Optional[str]:
+    """Which sides of the candidate stand on a wall of the room (``wall_contact`` at least half): 'long', 'short',
+    'both' (a corner) or None."""
+    wl, ws = wall_contact(c, room_poly)
+    on = {s for s, w in (("long", wl), ("short", ws)) if w >= 0.5}
     if not on:
         return None
     return "both" if len(on) == 2 else on.pop()
@@ -268,10 +422,24 @@ def fits(ftype: str, long_: float, short: float) -> bool:
     if ftype == "washing_machine":
         return short >= 0.55 and long_ <= 0.66
     if ftype == "technical":
-        return long_ <= 1.2
+        return long_ <= 1.2 and short <= 0.65         # a wall-hung heater or boiler, or its cupboard, is shallow
+    if ftype == "dishwasher":
+        return 0.40 <= short and long_ <= 0.66
     if ftype == "cabinet":
         return short >= 0.25
     return True
+
+
+NAMED_TOLERANCE = 1.15           # a fixture or appliance a text names may be drawn this much off its product range
+
+
+def fits_named(ftype: str, long_: float, short: float) -> bool:
+    """The outline fits the type a text inside it names: the product range with the drawing tolerance
+    (``NAMED_TOLERANCE``, as the AI's choices); a heater or boiler is at most 1.2 m (``fits``), never more."""
+    if ftype in HUNG_EQUIPMENT:
+        return fits(ftype, long_, short)
+    k = NAMED_TOLERANCE
+    return any(fits(ftype, long_ * s, short * s) for s in (1.0, k, 1.0 / k))
 
 
 @dataclasses.dataclass
@@ -292,15 +460,18 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     sc: dict = {}
 
     def add(t: str, v: float, why: str) -> None:
-        if t in sc:
+        if t in sc and abs(v) > 1e-9:
             sc[t] += v
-            ev[t].append(f"{why} {v:+g}")
+            ev[t].append(f"{why} {round(v, 2):+g}")
 
-    named = text_types(c.get("texts") or [])
+    # a text names the candidate only when the candidate fits the type it names (M1 of the round 5a4 review); a heater
+    # word at a tub's end, a washer's bay label on a run, a fixture word on a cluster are notes, never its type
+    named, _notes = text_names(c.get("texts") or [], c["size"], c.get("signs"))
     if named:
         t = named[0]
+        word = next((x.get("text") for x in c.get("texts") or [] if text_types([x]) == [t]), None)
         sc = {t: TEXT_SCORE}
-        ev[t].append(f"the text {c['texts'][0].get('text')!r} inside it names a {t}")
+        ev.setdefault(t, []).append(f"the text {word!r} inside it names a {t}")
         return sc, ev
     for t in WET_TYPES:
         if t != "technical" and fits(t, long_, short):
@@ -320,8 +491,14 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
         sc["none"] = sc.get("none", 0.0) + 3.0
         ev["none"].append("a cross with no drain: a shaft or a void +3")
         return sc, ev
-    back = back_side(c, ctx.room_poly)
+    wl, ws = wall_contact(c, ctx.room_poly)
+    corner, long_only, short_only = wl * ws, wl * (1.0 - ws), ws * (1.0 - wl)
     wet_sign = drain or quad or diag or cross or curved
+    # a drain with fall lines (a diagonal, or an X falling to it) is a shower tray whatever its drawn size (round 5a4
+    # review M2: size never vetoes it; the seat takes the nearest real tray, drawn_footprint kept)
+    if drain and (diag or cross) and long_ >= TILE_M and "shower" not in sc:
+        sc["shower"] = 0.0
+        ev["shower"].append("a drain with fall lines: a tray whatever its drawn size (a misread size)")
     # shower tray
     if drain:
         add("shower", 2.0, "drain")
@@ -335,8 +512,7 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
         add("shower", 0.5, "about square")
     if c.get("rim"):
         add("shower", 0.5, "double rim")
-    if back == "both":
-        add("shower", 0.5, "in a corner")
+    add("shower", 0.5 * corner, "in a corner")
     # bathtub
     if "bathtub" in sc:
         add("bathtub", 1.5, "a tub's shape")
@@ -355,10 +531,8 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
             add("washbasin", 0.5, "its drain")
     elif drain:
         add("washbasin", 0.5, "a drain in a straight outline")
-    if back == "long":
-        add("washbasin", 1.0, "a long side on its wall")
-    elif back == "short":
-        add("washbasin", -1.0, "a short side on its wall")
+    add("washbasin", 1.0 * long_only, "a long side on its wall")
+    add("washbasin", -1.0 * short_only, "a short side on its wall")
     if 1.15 <= ratio <= 1.45:
         add("washbasin", 0.5, "wider than deep")
     elif ratio < 1.1:
@@ -367,11 +541,9 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     if curved:
         add("toilet", 1.5, "a rounded bowl")
         add("bidet", 0.5, "a rounded bowl")
-    if back == "short":
-        add("toilet", 1.5, "its short (cistern) side on its wall")
-        add("bidet", 0.5, "its short side on its wall")
-    elif back == "long":
-        add("toilet", -1.0, "a long side on its wall")
+    add("toilet", 1.5 * short_only, "its short (cistern) side on its wall")
+    add("bidet", 0.5 * short_only, "its short side on its wall")
+    add("toilet", -1.0 * long_only, "a long side on its wall")
     if ratio >= 1.6:
         add("toilet", 1.0, "an elongated bowl")
     if _cistern(c, ctx.room_poly):
@@ -381,8 +553,7 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     # washing machine
     if ratio <= 1.1:
         add("washing_machine", 2.0, "a square cabinet")
-        if back:
-            add("washing_machine", 0.5, "on a wall")
+        add("washing_machine", 0.5 * max(wl, ws), "on a wall")
         if drain and not curved:
             add("washing_machine", 0.5, "knob circles")
         if curved:
@@ -391,7 +562,8 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     if not wet_sign:
         add("cabinet", 1.0, "a plain rectangle")
     # a door tag inside it ('80/210'): the outline is a door's passage or swing, no fixture (round 5a4, point 5)
-    tag = next((t.get("text") for t in c.get("texts") or [] if isinstance(t, dict) and door_tag(t.get("text"))), None)
+    tag = next((t.get("text") for t in c.get("texts") or [] if isinstance(t, dict)
+                and door_tag(t.get("text"), (long_, short))), None)
     if tag is not None:
         for t in FIXTURE_TYPES:
             add(t, -DOOR_TAG_PENALTY, f"the door tag {tag!r} inside it")

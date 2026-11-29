@@ -457,6 +457,12 @@ def _furniture_dict(level_id: str, piece: FurnitureItem, piece_id: str, rooms: l
         out["type_method"] = piece.type_method
         out["type_candidates"] = list(piece.type_candidates)
         out["build"] = piece.details.get("build", True) is not False
+        from wenart.recognition import symbols as RS_
+        if piece.details.get("note") == RS_.TECHNICAL_NOTE and not out["build"]:
+            # round 5a4 review (point 3): both passes said technical equipment (a heater or boiler its word names): the
+            # reason reaches the building (report, scene manifest, Argus C4), and the outline stays an obstacle
+            out["not_built_reason"] = RS_.TECHNICAL_NOTE
+            out["equipment"] = "technical"
         if piece.details.get("front_assumed"):
             out["assumed"] = ["front_deg"]          # drawn front kept although both passes answered 'none' (review ingest-6)
         if piece.details.get("stair"):
@@ -3419,6 +3425,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     if cells:
         building.setdefault("level_inference", {})["wet_cells"] = cells
         build.warn("wet cells: " + "; ".join(x["reason"] for x in cells[:3]))
+    RDG.wet_room_checks(build)      # 29 Nov 2026 (round 5a4 review M2): one drawn basin is one basin; a shower room's tray
     if kit:
         building.setdefault("level_inference", {})["kitchen_context"] = kit
         build.warn(f"fixed equipment: {len(kit)} kitchen piece(s) out of a kitchen read again (R18): "

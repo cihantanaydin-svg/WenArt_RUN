@@ -3259,7 +3259,8 @@ def lost_spaces(before: dict, after: dict) -> list[str]:
 # --------------------------------------------------------------------------
 
 # door size tags ('K1-80/210', 'K:90/210', 'CK3 260/240', '80/210'): ``wenart.ingest.tag_grammar`` (27 Nov 2026, R09)
-DOOR_TAG_MIN_H_CM = 180          # a size tag this high names a door (= core_rules.DOOR_TAG_MIN_H_M)
+# a size tag this high names a door: the one definition of the reader's tag grammar (round 5a4 review, point 6)
+from wenart.ingest.tag_grammar import DOOR_HIGH_CM as DOOR_TAG_MIN_H_CM  # noqa: E402
 NOT_DRAWN_RULES = ("inferred_door", "lift_door", "cut_span_door", "wide_gap", "glazed_facade", "framed_window",
                    "basement_footprint", "gap_behind_furniture", "door_over_window", "inferred_window", "no_glass")
 WINDOW_RULES = ("framed_window", "glazed_facade", "door_over_window", "sliding_window", "window_block")

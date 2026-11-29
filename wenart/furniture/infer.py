@@ -1189,6 +1189,16 @@ def _seat_on_part(building: dict, room: dict, f: dict, ftype: str, part: dict, m
             if seated is not None and \
                     math.dist(seated["footprint"]["center"][:2], part["center"][:2]) <= WET_MOVE_MAX_M:
                 return seated
+        signs = part.get("signs") or {}
+        if ftype == "shower" and signs.get("drain") and (signs.get("diagonal") or signs.get("cross")):
+            # round 5a4 review (M2, point 8): a tray drawn with its drain and falls is built where it is drawn when no
+            # real tray seats on it (the room's outline, its fixtures, its door swings): left as drawn, a finding
+            return {"footprint": {"center": [round(float(v), 4) for v in part["center"][:2]],
+                                  "size": [round(float(v), 4) for v in part["size"][:2]],
+                                  "rotation_deg": round(float(part["rotation_deg"]), 3)},
+                    "front_deg": None, "as_drawn": True,
+                    "reason": f"no real tray seats on the drawn {part['size'][0]:.2f} x {part['size'][1]:.2f} m tray "
+                              f"(the room, its fixtures, its door swings): left as drawn (a finding)"}
         return None
     size = [round(float(got[1][0]), 4), round(float(got[1][1]), 4)]
     long_first = size if size[0] >= size[1] else [size[1], size[0]]
@@ -1872,11 +1882,12 @@ def text_vetoes(piece: dict, ftype: str) -> bool:
     """29 Nov 2026 (round 5a4; WET2-5's rule for every code path): a text drawn inside the piece (``drawn_texts``,
     ``wet_fixtures.TEXT_WORDS``: 'ELK.ŞOFBEN', 'LAVABO', 'KLOZET' ...) names a type other than ``ftype``: no code rule
     gives the piece ``ftype`` (real10's L-1 'Banyo': the water heater was typed a second washbasin by the group-member
-    rule and copied to its twin)."""
+    rule and copied to its twin). Round 5a4 review (M1): the text names the piece only when the piece fits the type it
+    names (``wet_fixtures.text_excludes``): a heater word at a tub's end or on a counter run is something hung over it
+    and vetoes nothing; a washer's or dishwasher's bay label keeps a sink or another appliance out of the bay."""
     from wenart.furniture import wet_fixtures as WF
 
-    named = WF.piece_text_types(piece)
-    return bool(named) and ftype not in named
+    return WF.text_excludes(piece, ftype)
 
 
 def type_by_code(building: dict, piece: dict) -> Optional[dict]:
