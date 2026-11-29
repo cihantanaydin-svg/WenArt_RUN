@@ -5445,6 +5445,49 @@ snapped to its own marks, the stair whose first numbers stand on a quarter-turn 
 and the gable wall stands only on walls, so the gable triangle over the terrace stays open (a build change; real17's
 street facade no longer has a gable there). No pod run.
 
+### Audit fix round 5a3 (28 Nov 2026)
+
+An independent check of round 5a2 (three lenses: wet, openings, rooms) found 6 major and 12 minor defects and 7 weak
+tests; this round fixes them on top of opus_branch_11 at 160b675b (5a2 and 5b2 merged). CPU only, no pod; lessons
+UL530-UL538 (UL468 / UL469 now 'process': served neither to the architect's prompt nor to its review). Tests: 15 new
+`test_5a3_*` tests in `tests/test_audit_round5a_20261127.py`, test_5a2_wet2 / wet4 corrected.
+
+| finding | fixed? | how |
+|---|---|---|
+| A1 (major) tub veto on the cluster's own outline | fixed | `infer.wet_cluster_members`: the drawn sub-outlines with their signs decide (`wet_parts`, `part_kind`: tray, tub, basin, WC; inner outlines of one fixture dropped); the cluster's own outline counts only when it has no drawn part. real17 L1-L3 'BANYO': the shower on the drawn 0.81 m quadrant tray (13.517, 8.970) |
+| A2 (major) the drawn basin left in the cluster | fixed | every classified part fills one role (bath, basin, WC) the room has no built piece for (drawn sanitary ware is built as drawn); the first member retypes the cluster, the others become pieces of their own (`extra_members`, `split_from`, the next free id, `drawn_footprint` = the part). The reader now keeps sub-outlines from 0.30 m (a basin's oval, a WC bowl) and marks rounded ones (`curved`). real10's main-run reading with the reader's new parts: the 14 'Duş' rooms get the shower on the drawn 0.75 m SE tray and the washbasin on the drawn 0.57 x 0.44 m oval on the west wall, and the solver adds nothing in r_L0_dus or r_L0_banyo (before: a second basin on the south wall); the 16 'Banyo' rooms a 1.55 x 0.70 m bathtub north-south on the drawn tub |
+| A3 (major) nothing in CPU-only readings | fixed | without a typed anchor a drawn tray or tub (with its signs) is the bath; such a cluster is never a rug (`wet_evidence` before the outline rule); the pipeline applies a wet-cluster proposal to a piece whose question waits, like a code type, and withdraws the question. real10's CPU reading: the 14 'Duş' get the shower on the tray and the toilet on its bowl (the basin follows in the same pass once the shower anchors the set; checked on that building), the 16 'Banyo' the bathtub; a basin and a WC bowl are classified by the side on the wall (a corner: the bowl's length) |
+| A4 (major) combined door-window layer | fixed | `openings.stroke_kind`: a stroke on a layer naming both kinds counts as 'both'; `block_says` skips a name of both kinds: a window block on 'KAPI-PENCERE' stays window evidence and is no door evidence |
+| A5 (major) facade_gap | fixed | the far side of an outer gap is the outside, a drawn balcony or terrace or a light well (`FACADE_SIDES`), never a void; the finding names the sides |
+| A6 (major) retype into any type | fixed | `retype_in_room` only into case or storage types (`RETYPE_TYPES`), never an anchor the room has: the 1.6 x 0.8 block a desk, the HOL's console a console table, the 0.6 m box a nightstand, a 0.25 m square for review, never a second bed |
+| B1 terminators, cross, tiny cells | fixed | a circle a straight stroke ends in is no drain; a cell's tray needs a drain or a quadrant (never a lone fall line, never with a cross) and a cell of at least 0.64 m² |
+| B2 order dependence | fixed | the trays are read first, then the vanities and their basins |
+| B3 small corner vanity / WC | fixed | a tray is at least 0.67 m both ways in the shower's range with strong signs, only in a bathroom or shower room |
+| B4 rule name | fixed | the cell tray is logged as `wet_cell_tray` |
+| B5 near tie, opposite case | fixed | the tag's own kind wins a near tie only within 0.5 m of the tag's width |
+| B6 light well drop | fixed | the drop list holds 'light_well' |
+| B7 glued 4-digit groups | fixed | both readings kept under the convention (the opening's width picks); a window code under 30 cm proves nothing |
+| B8 named faces | fixed | a 'named:' face (a word drawn in it) keeps its label as a drawn label |
+| B9 placeholder language | fixed | `wet_cells` keeps a reader placeholder, else the drawing's language ('Oda' / 'Room') |
+| B10 sense of role names | fixed | `sense_type` reads the role name and `room_subtype` (a light well, a shower cell) |
+| B11 broad excepts | fixed | narrowed to KeyError / TypeError / ValueError and logged |
+| B12 replaced lessons | fixed | UL468 / UL469 status 'process' |
+| weak tests | added | openings1 opposite (B5), openings2 light well (B6), openings3 combined layer through `block_content` (A4), openings4 mixed drawing (B7), openings7 balcony and void (A5), fix2 chosen types (A6), rooms2 shared halls, split landings and a named face (B8) |
+
+Left as is: real17 dus_2 with no shower (listed for the layout stage, round 5c).
+
+Gates (the round's code, 21d7152c, on opus_branch_11 at 160b675b):
+
+| gate | baseline | this round | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5 | every row identical to round 5a2; "GATE: holds" | yes |
+| regress set (34 projects) | 5b2's final log (its slab, step, section and outdoor-space lines; real10 L7 70 walls) with 5a2's real15 | every line identical (real15 L0 doors 23, windows 13 as in 5a2; real17 and synthetic-05 differ only by converter warnings); real12 timed out under the machine's load at 2400 s and was run again alone: identical | yes |
+| dataset bench (107 projects, 201 floors) | mean 76.37; F1 doors .819, windows .779 | mean 76.37; every project and every kind identical | yes |
+| new tests on 160b675b | - | 14 of the 15 new tests fail there; the rooms2 test pins the 5a2 roles of shared halls and split landings (the check's mutations M1 / M2) | yes |
+| `pytest -m "not gpu"` (three batches, the round 5b test file added) | 12 known failures | the 12 known only; both round test files pass (5a with its real06 / real07 / real15 / real17 readings) | yes |
+
+Files of round 5b3 touched: none (roof.py, typical_check.py, register.py, model_review.py, build.py, shell.py). No pod run.
+
 ### Audit fix round 5a2 (28 Nov 2026)
 
 A short second review of the round 5a fix-up kept 16 findings (1 critical) and listed 14 weak tests; this round carries
