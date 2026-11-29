@@ -51,8 +51,8 @@ TILE_M = 0.40                     # a part shorter than this both ways is a tile
 NEST_SHARE = 0.6                  # a part this share inside a larger one is its inner outline
 RIM_AREA = 0.5                    # ... a rim (double outline) when it covers this share of the outer one's area
 BACK_REACH_M = 0.15               # a side this close to the room's outline stands on its wall (half of the ramp)
-BACK_RAMP_M = (0.15, 0.25)        # the back: fully on its wall at most this close, not at all from this far
-CORNER_RAMP_M = (0.03, 0.10)      # the other side: on a wall too (a corner) only this close (``wall_contact``)
+FLUSH_RAMP_M = (0.09, 0.15)       # a long side standing on its wall: fully this close, not at all from this far
+NEAR_RAMP_M = (0.15, 0.25)        # a side at its wall with a gap (a cistern frame): fully / not at all (``wall_contact``)
 CONTEXT = (0.5, -0.5)             # a role the room misses / a role a built piece fills
 FIXTURE_SIGNS = ("drain", "quadrant", "diagonal", "cross", "curved")
 TRAY_SIGNS = ("diagonal", "quadrant", "cross")   # a tray's falls or its quarter-circle
@@ -364,14 +364,11 @@ def _ramp(d: float, lo: float, hi: float) -> float:
     return 1.0 if d <= lo else (0.0 if d >= hi else (hi - d) / (hi - lo))
 
 
-def wall_contact(c: dict, room_poly) -> tuple[float, float]:
-    """``(long, short)``: how much a long side and a short side of the candidate stand on a wall of the room, each 0..1
-    (round 5a4 review point 9: ramps, so a decision never flips on millimetres of a wall distance). The side nearer
-    its wall is the piece's back (``BACK_RAMP_M``: a WC's short side behind its cistern frame, a basin's long side); the
-    other side stands on a wall too only when it truly touches one (``CORNER_RAMP_M``: a tray in its corner), never
-    because a side wall runs 15 cm away (real09's wall-hung WCs)."""
+def side_distances(c: dict, room_poly) -> tuple[float, float]:
+    """``(long, short)``: the distance of the candidate's nearer long side and nearer short side to the room's outline
+    (9 m without a room)."""
     if room_poly is None:
-        return 0.0, 0.0
+        return 9.0, 9.0
     ring = room_poly.exterior
     pts = G.rotated_rectangle(tuple(c["center"][:2]), (float(c["size"][0]), float(c["size"][1])),
                               float(c["rotation_deg"]))
@@ -379,18 +376,24 @@ def wall_contact(c: dict, room_poly) -> tuple[float, float]:
     for k in range(4):
         a, b = pts[k], pts[(k + 1) % 4]
         d[k % 2] = min(d[k % 2], ring.distance(_point(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0))))
-    near = 0 if d[0] <= d[1] else 1
-    w = [0.0, 0.0]
-    w[near] = _ramp(d[near], *BACK_RAMP_M)
-    w[1 - near] = min(w[near], _ramp(d[1 - near], *CORNER_RAMP_M))
-    return w[0], w[1]
+    return d[0], d[1]
+
+
+def wall_contact(c: dict, room_poly) -> tuple[float, float, float]:
+    """``(flush_long, near_long, near_short)``, each 0..1 (round 5a4 review point 9: ramps, so a decision never flips
+    on millimetres of a wall distance): a long side standing on its wall (``FLUSH_RAMP_M``: a basin's back, a counter),
+    and a long or a short side at a wall with a gap (``NEAR_RAMP_M``: a WC's short side behind its cistern frame, a
+    tray in its corner). real09's wall-hung WC (its short side 0.13 m from the wall, a long side 0.15 m from a side
+    wall) and real10's 'Duş' WC (0.14 m and 0.12 m) both read as standing on their short side."""
+    dl, ds = side_distances(c, room_poly)
+    return _ramp(dl, *FLUSH_RAMP_M), _ramp(dl, *NEAR_RAMP_M), _ramp(ds, *NEAR_RAMP_M)
 
 
 def back_side(c: dict, room_poly) -> Optional[str]:
-    """Which sides of the candidate stand on a wall of the room (``wall_contact`` at least half): 'long', 'short',
-    'both' (a corner) or None."""
-    wl, ws = wall_contact(c, room_poly)
-    on = {s for s, w in (("long", wl), ("short", ws)) if w >= 0.5}
+    """Which sides of the candidate stand on a wall of the room (within ``BACK_REACH_M``): 'long', 'short', 'both' (a
+    corner) or None."""
+    dl, ds = side_distances(c, room_poly)
+    on = {s for s, d in (("long", dl), ("short", ds)) if d <= BACK_REACH_M}
     if not on:
         return None
     return "both" if len(on) == 2 else on.pop()
@@ -491,8 +494,10 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
         sc["none"] = sc.get("none", 0.0) + 3.0
         ev["none"].append("a cross with no drain: a shaft or a void +3")
         return sc, ev
-    wl, ws = wall_contact(c, ctx.room_poly)
-    corner, long_only, short_only = wl * ws, wl * (1.0 - ws), ws * (1.0 - wl)
+    flush_long, near_long, near_short = wall_contact(c, ctx.room_poly)
+    corner = min(near_long, near_short)                       # a tray in its corner
+    short_back = near_short * (1.0 - flush_long)              # standing on its short side (a WC's cistern side)
+    wl, ws = near_long, near_short
     wet_sign = drain or quad or diag or cross or curved
     # a drain with fall lines (a diagonal, or an X falling to it) is a shower tray whatever its drawn size (round 5a4
     # review M2: size never vetoes it; the seat takes the nearest real tray, drawn_footprint kept)
@@ -531,8 +536,8 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
             add("washbasin", 0.5, "its drain")
     elif drain:
         add("washbasin", 0.5, "a drain in a straight outline")
-    add("washbasin", 1.0 * long_only, "a long side on its wall")
-    add("washbasin", -1.0 * short_only, "a short side on its wall")
+    add("washbasin", 1.0 * flush_long, "a long side on its wall")
+    add("washbasin", -1.0 * short_back, "a short side on its wall")
     if 1.15 <= ratio <= 1.45:
         add("washbasin", 0.5, "wider than deep")
     elif ratio < 1.1:
@@ -541,9 +546,9 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     if curved:
         add("toilet", 1.5, "a rounded bowl")
         add("bidet", 0.5, "a rounded bowl")
-    add("toilet", 1.5 * short_only, "its short (cistern) side on its wall")
-    add("bidet", 0.5 * short_only, "its short side on its wall")
-    add("toilet", -1.0 * long_only, "a long side on its wall")
+    add("toilet", 1.5 * short_back, "its short (cistern) side on its wall")
+    add("bidet", 0.5 * short_back, "its short side on its wall")
+    add("toilet", -1.0 * flush_long, "a long side on its wall")
     if ratio >= 1.6:
         add("toilet", 1.0, "an elongated bowl")
     if _cistern(c, ctx.room_poly):

@@ -6034,6 +6034,16 @@
    "question": null
   },
   {
+   "id": "UL559",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 review): a word written inside an outline names the outline only when the outline fits the type the word names (a heater or boiler: a shallow box of at most 1.2 x 0.65 m with no fixture sign; a washer or dishwasher: its bay); a heater word at a tub's end, over a tray or a WC, or on a counter run is a note (mounted_over), never a veto, never 'technical'; a washer's or dishwasher's bay label keeps a sink out of the bay. A drain with fall lines decides a shower tray whatever its drawn size (the nearest real tray, else as drawn with a finding), and such an outline is never a basin. Wall contact ramps (the nearer side is the back), so no decision flips on millimetres; a question changes its hash only when its choices change.",
+   "lesson": "29 Nov 2026 (round 5a4 review): a word written inside an outline names the outline only when the outline fits the type the word names (a heater or boiler: a shallow box of at most 1.2 x 0.65 m with no fixture sign; a washer or dishwasher: its bay); a heater word at a tub's end, over a tray or a WC, or on a counter run is a note (mounted_over), never a veto, never 'technical'; a washer's or dishwasher's bay label keeps a sink out of the bay. A drain with fall lines decides a shower tray whatever its drawn size (the nearest real tray, else as drawn with a finding), and such an outline is never a basin. Wall contact ramps (the nearer side is the back), so no decision flips on millimetres; a question changes its hash only when its choices change.",
+   "question": null
+  },
+  {
    "id": "UL560",
    "date": "2026-11-29",
    "area": "other",

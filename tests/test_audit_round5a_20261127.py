@@ -2552,9 +2552,12 @@ CASES = [
     # point 3: technical equipment carries its reason, is explained and stays an obstacle
     ("p3 a technical_equipment piece: reason, explained, an obstacle", _technical_case, (True, True, False)),
 ] + [
-    # point 9: a wall distance never flips a decision on millimetres (real09's wall-hung WCs)
-    (f"p9 real09's WC bowl, a side wall {gap} m away: a toilet", (lambda gap=gap: _wc_ramp_case(gap)), "toilet")
-    for gap in (0.145, 0.150, 0.153, 0.160)
+    # point 9: a wall distance never flips a decision on millimetres (real09's wall-hung WCs): with a side wall 0.15 m
+    # away or more the bowl is the WC; a long side flush on a wall (at most 0.09 m) reads as a basin; between them the
+    # ramp leaves it to the AI, so the two types are always 6 cm apart, never 3 mm
+    ("p9 real09's WC bowl against a side wall 0.00 ... 0.20 m away", lambda: [
+        _wc_ramp_case(gap) for gap in (0.0, 0.09, 0.12, 0.145, 0.149, 0.150, 0.153, 0.160, 0.200)],
+     ["washbasin", "washbasin", None, None, None, "toilet", "toilet", "toilet", "toilet"]),
 ]
 
 
