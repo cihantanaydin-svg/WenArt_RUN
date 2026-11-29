@@ -227,6 +227,7 @@
         "cut_axis": {"enum": ["x", "y", null], "description": "Building axis the section width matches (the cut direction)"},
         "cut_at": {"type": ["number", "null"], "description": "Building coordinate of the cut on the other axis (from a cut line A-A on a plan), null when no cut line is drawn"},
         "flipped": {"type": ["boolean", "null"], "description": "true when the section's left end is the building's max end along cut_axis"},
+        "cut_line": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2, "maxItems": 2, "description": "28 Nov 2026 (round 5b4): the two ends of a straight cut line more than 1 degree off cut_axis (the roof's section judgement follows it)"},
         "datum": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/value"}], "description": "Absolute level of the ground floor (building z = 0), e.g. 43.00 from a level mark"},
         "levels": {"type": "array", "description": "One entry per base level; a variant group occupies one slot in the bottom-up mapping and its alternative levels copy the base level's values", "items": {"type": "object", "required": ["level_id"], "properties": {
           "level_id": {"type": "string"},

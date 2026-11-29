@@ -5984,3 +5984,143 @@ Gates on the final code (b8f5eeb5 and the vocabulary rework):
 | dataset bench (107 projects, 201 floors) | 5a / item 8: mean 76.37, doors .819, windows .779 | identical to item 8's report (every project and kind): mean 76.37, doors .819, windows .779 | yes |
 | tests | - | `test_audit_round5b_20261127.py` 74 and `test_audit_round5a_20261127.py` 53 pass; 22 of the 74 fail on b7e0b545 | yes |
 | `pytest -m "not gpu"` (three batches, m34's lists, both round test files) | 12 known failures | 12 failed, the 12 known (4 + 5 + 3); the register, sheets and section suites re-run on the final code: only the known failures | yes |
+
+### Audit fix round 5b3 (28 Nov 2026)
+
+An independent check of round 5b2 (merged with round 5a2 at 160b675b) found two major defects and eight minor ones.
+CPU only, no pod; lessons UL540-UL545. Tests: 89 in `tests/test_audit_round5b_20261127.py`.
+
+| finding | rule now | shown by |
+|---|---|---|
+| C1 (major; R07 g dropped a correct ridge mark when the section cut a narrower roof part) | a section judges a roof only when it cuts that roof: its half width at the eaves height (its run scaled to where its slope passes the drawn eaves) is the roof's own half width within 0.75 m or 15 % (`same_roof_part`); a section of another part gives no span and no ridge verdict; a mark that the written pitch already gives over the roof's own half width is confirmed; when the other part draws the written pitch and this roof's drawn heights give another pitch, the drawn heights are kept and listed ("the written pitch is another roof part's") | `r07g_otherpart`: case A builds 8.95 at 16.7 degrees with no conflict (a note only); case B builds 9.475 at 19.3 degrees (as before round 5b2) with the other-part listing; `r07g_misread3`/`-4` (the same roof, a section drawn with a 1.5 m overhang) still build 7.45 and call the marks wrong; test |
+| C2 (major; R22 left the removed stair's hole in the slab above) | the stair voids of removed or unbuilt stairs leave the slabs before the references are pruned | `r22_stairvoid_min`: sl_L1 has no opening; `r22_stairvoid` on real10 with the veto off: sv_L1_002 removed; the removal test checks the slab openings |
+| C3 (an outdoor space whose only door R22 removed vanished) | an element with geometry of its own is never removed for its id lists: it loses the removed ids and is listed (`level_inference.typical_references_lost`, a warning) | `r22_prune_outdoor`: both spaces stay, the balcony with no door, listed; test |
+| C4 (a dimension chain or hatch on a mixed-name layer stayed in the cut body) | a layer whose name has both an annotation word and a wall word is judged by its content (`layer_content`: DIMENSION entities or number texts: dimension, sure; HATCH entities, many short strokes or plain strokes: unsure, left out of the body unless the body then shrinks under half of the outline with them) | `vocab_probe` part 2: DIM_WALL, A-WALL-DIMS, OLCU_DUVAR, HATCH_BETON give the cut; part 1: walls on those layers give no cut; tests |
+| C5 (closed annotation lines of 4 m or more kept in the body) | the long-closed-line exception is gone; a HATCH entity on a layer that names no wall is a fill (sure); the half-outline test keeps a wall polyline on an unsure annotation layer | `closed_annot`: the paving boundary on TARAMA and the frames on DIMH or OLCU give the cut; tests |
+| C6 (the 'drawn heights win' conflict written before the fit, with a run to the first peak point) | a section's run is half its width (eaves end to eaves end); every R07 g verdict, the three pitch conflicts included, is listed after the section fit with the eaves, ridge and pitch built; R07 g notes survive the fit | `weak_r07g`: 24.9 degrees and ridge 7.55 with and without confidence, the listing names them; test |
+| C7 (M1 raised a false 'no stair' critical after the build re-planned a moved door's steps) | `door_steps.built(o, walls, rooms)` counts a plan made for another wall when `replan` fits it on the current wall, as the build does; M1 passes the rooms | `p5_replan_m1`: no M1 finding; test |
+| C8 (a blocked stair beside an arriving one was built as arriving, its treads into a solid ceiling) | the shaft is per stair: a blocked stair gets its own capped shaft and its own ceiling opening (`build_floors_ceilings` adds it to the slab's openings); its manifest entry says the shaft is capped, never that it arrives | `p10_manifest`: f_L0_1 capped, f_L0_1_void built, f_L0_2 arrives; test (manifest, shaft and the ceiling's area) |
+| C9 (the kept-part parapet was a stub with 0.5 m gaps) | only the stretches that run along a drawn parapet (parallel within 10 degrees, within 0.30 m, flat ends) are covered; the drawn ring's parapets are left to that rule | `p7_ring_all`: the kept parapet runs 4.9-7.1 m, meeting the recess parapets; test |
+| C10 (walls on 'SECTION' or 'KESIT_DUVAR' gave a false cut; predates round 5b2) | a layer whose name also names a wall is never a cut-line layer; a cut line's arms are short (2 m, a quarter of the line); a cut-layer that takes the outline under half when left out draws the walls (kept in the outline; unsure in the body test) | `vocab_probe`/`cutlayers`: no cut for walls on SECTION, KESIT_DUVAR, KESIT DUVAR, A-WALL-SECTION; walls on SECTION with a DIMH chain: the real cut; tests |
+| weak tests (4) | the removal test checks the slab openings; M1 after a successful re-plan; the blocked stair's manifest, shaft and ceiling; the other-part case of C1 | - |
+
+real15's 'one roof over several drawn roofs' rests on its plan mark (6.95 m) and the section's ridge (7.244 m) agreeing at
+0.294 m against the 0.30 m tolerance: fragile as a verdict. The tolerance is the size of a roof's build-up between a
+section's structural line and a plan's finished ridge (the same 0.30 m as the eaves-to-ceiling tolerance), not a
+measured value. The roof built does not depend on it: with 0.28 or 0.25 m the listing goes away (a note says the span is
+unknown) and the section fit still builds ridge 6.95 at 6.47 degrees.
+
+Effects on the readings (regress set, 34 projects, against round 5b2's final lines): 33 identical; real15 L0 doors 21 ->
+23 and windows 15 -> 13, round 5a2's intended change (merged at 160b675b). No R07 g, cut, R22, door-step, stair or
+parapet change on a regress project: the rules of this round fire only on cases the regress set does not hold (a section
+of another roof part, a mixed-name annotation layer, a removal, a moved stepped door, a blocked stair beside an arriving
+one, a kept recess).
+
+Gates on a8f216b9:
+
+| gate | before | now | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | round 5b2: overall 97.9, synthetic 97.5 | every row identical | yes |
+| regress set (34 projects) | round 5b2's final lines | 33 identical; real15 L0 doors and windows: round 5a2's intended change | yes |
+| sheet compare (22 projects) | item 8's dumps (round 5b2 was identical to them) | identical on every project | yes |
+| dataset bench (107 projects, 201 floors) | round 5b2: mean 76.37, doors .819, windows .779 | mean 76.37, doors .819, windows .779 (one invented window fewer in swiss-b16820, 76.30 -> 76.38: round 5a2's merged code gives it on 160b675b too) | yes |
+| tests | - | `test_audit_round5b_20261127.py` 89 and `test_audit_round5a_20261127.py` pass; 17 of the 89 fail on 160b675b | yes |
+| `pytest -m "not gpu"` (three batches, m34's lists, both round test files and round 4b's) | 12 known failures | 12 failed, the 12 known (4 + 5 + 3); batch 0 was stopped at its 2 h limit on the loaded machine and its last 1018 tests were run on their own (2 of the 4) | yes |
+
+### Audit fix round 5b4 (28 Nov 2026)
+
+An independent check of round 5b3 confirmed C2, C3, C5, C6's listings, C7, C8 and C9, and found that R07 g kept
+oscillating: each round fixed one roof shape and broke another (a hip cut along its ridge, uneven eaves, an L gable,
+the eaves at a section's lower end). R07 g's section-against-plan-mark judgement is now predict-and-compare, and the
+case table holds every case seen so far. CPU only, no pod; lessons UL546-UL549. Tests: 154 in
+`tests/test_audit_round5b_20261127.py` (31 fail on 888c9f99, 18 of them rows of the case table).
+
+| finding | rule now | shown by |
+|---|---|---|
+| R07 g (major; a wrong plan mark built again for sections of the same roof in other shapes) | the section is judged only through its registered cut line (`roof.cut_map`: the cut line's place across the axis, a skewed line's own direction, from `register.cut_line` via `heights.cut_line` and `roof.profile.cut`). The candidate roofs, each of uniform pitch over the outline (the eaves height plus the pitch times the distance to the nearest eaves edge; a gable's ends, the edges a drawn ridge line ends on, are no eaves), are cut along it: the roof plan's mark is the highest point, the written pitch from the drawn eaves, the section's own heights. Each is compared with the drawn eaves where the line enters the outline, the peak and each side's eaves-side rafter; the first that matches of mark, written, section wins and the others are listed (`section_judgement`). A section that is not registered, crosses no part of the roof or matches no candidate never calls the mark wrong (a note). The span the drawn heights are judged over is the matching section's roof part, else the roof's own half width where the outline fills its rectangle; the old same-part threshold and the other-part clause are gone; the compound-roof test uses each side's pitch to its first peak point (a hip cut along its ridge is no compound roof) | the case table (`test_r07g_case_table`, 56 rows): every c1 shape (L gable, hip along and across, skew 15/25/35, uneven eaves right and left, eaves at the lower end), r07g_otherpart A and B (inside, beside, not registered), misread3/misread4 (registered; not registered: 9.20 stays, 6.40 falls to the storey rule), weak_r07g, the dormer, r07g_listing_L (rectangle and L, gable and hip, with and without confidence), real06 (18.3 degrees, ridge 7.554, the "not one roof surface" note) and real15 (ridge 6.95 at 6.47 degrees with the multi-part listing), the last two from fixtures read on this code |
+| M2 (the 2 m arm cap lost real cut lines) | a cut line is told by its form: an open line properly crossing at least two lines of the plan (`register._crosses`; a wall meets others at its ends and T-junctions and crosses none), with its arms at the ends, whatever their length; walls on a section-named layer still give no cut. The arm cap is gone; the line's ends are kept | `c10_cutline`: identical to 160b675b on every case (lines and polyline, arrows or not, m and mm, arms 0.8-4.5 m); real06's cut line (its ends inside the plan's outline, which holds the terraces) is found again; test |
+| M3 (one number text made a mixed wall layer a dimension layer) | number texts count by their share of the layer's content (`layer_geometry`: at least 5 texts, 15 % of its items, 70 % numbers) | `c4_mixed_texts`: no cut on any of the furnished cases; test |
+| M4 (a second parapet beside a ring drawn 0.3-0.55 m inside the kept outline) | an edge stretch running parallel to a drawn parapet within 10 degrees and within the old band (0.30 m plus the parapet's thickness from the ring's outer face, flat ends) is already built; the recess sides (across) still get the kept parapet run on to them | `c9_double`: no parallel kept parapet within 1 m of a drawn one at 0.40 and 0.55 m; `p7_ring_all`: the kept piece meets the recess parapets' faces; test |
+| M5 (under a slab plan a blocked stair's cap sat inside the solid slab; its top string stood 5 cm over the floor upstairs) | under a slab plan a stair the reading found blocked (it does not stack with the plan above: `stair_access.blocked`, also on a level whose slab has no opening at all) stops under the ceiling as one stop (`shell.stair_under_slab`: rise = ceiling = cap, its top string under the ceiling): no ceiling opening, no shaft; its manifest entry says it stops under the slab; a stair that stacks keeps its storey's rise whoever plans it | `c8_poke`: the stair's highest point 2.795 m under the 2.8 m ceiling, no shaft, the ceiling cut only for the arriving stair's opening; test (replaces round 5b3's capped-shaft test) |
+
+The coordinator's probes run their sections without a cut line: there the new rule never calls a mark wrong. The
+plan's own storey rule still refuses a 6.40 mark that would put the eaves under a full storey's ceiling, while a
+9.20 mark is built, with a "drawn heights win" listing and a note that the section is not registered. The same
+shapes with their cut line registered are rows of the case table.
+
+Effects on the readings: none. The regress set (34 projects) gives round 5b3's final lines on every project; real06's
+cut line is found as before (its ends lie inside the plan's outline: it is told by the walls it crosses). An earlier
+draft of M5 that also stopped stairs on a slab with no drawn opening changed the risers of real06's and real10's
+stairs (the slab plan cuts a stair's own opening where none is drawn); it was replaced before the gates by the
+reading's own blocked verdict.
+
+Gates on 61072722 (the regress set, the score and the bench ran on 3cf6c291, the same code, 61072722 adds one test assertion; the sheet dumps on 41ceaede, whose sheets code is the same):
+
+| gate | before | now | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | round 5b3: overall 97.9, synthetic 97.5 | every row identical | yes |
+| regress set (34 projects) | round 5b3's final lines | identical on all 34 | yes |
+| sheet compare (22 projects) | item 8's dumps (rounds 5b2 and 5b3 identical to them) | identical on every project | yes |
+| dataset bench (107 projects, 201 floors) | round 5b3: mean 76.37, doors .819, windows .779 | identical to round 5b3's report (every project and kind) | yes |
+| tests | - | `test_audit_round5b_20261127.py` 154 and `test_audit_round5a_20261127.py` pass; 31 of the 154 fail on 888c9f99 | yes |
+| `pytest -m "not gpu"` (m34's three batches each run in two halves, both round test files and round 4b's) | 12 known failures | 12 failed, the 12 known (batch 0: 2 + 2, batch 1: 1 + 4, batch 2: 3 + 0) | yes |
+
+### Audit fix round 5b5 (29 Nov 2026)
+
+An independent check of round 5b4 found that R07 g's predict-and-compare judgement still built values that neither the
+roof plan's mark nor the section gives (D1-D3, D5), that the cut line test took walls with two grid lines, a grid line
+with its bubbles, a dimension line, a closed hatch boundary and a counter line for cuts (M2), and that the blocked
+stair's manifest still spoke of the level elevations and a shaft cap (M5). The coordinator decided R07 g: a section
+that disagrees with the plan's ridge mark never changes the built roof. CPU only, no pod; lessons UL560-UL565. Tests:
+308 in `tests/test_audit_round5b_20261127.py` (126 fail on 1f2dc335 by design, 55 of them rows of the case table).
+
+| finding | rule now | shown by |
+|---|---|---|
+| R07 g, D1 (critical: a section across a narrower wing at the main ridge height called the right mark 7.60 wrong and built 8.50) and D3 (major: on the L wing rows the judged model is not the built model) | the coordinator's decision: a section that disagrees with the plan's ridge mark never changes the built roof; the roof keeps the drawn mark and the drawn eaves. The judgement still runs where the section is registered and lists an open point for the architect and the user (`ridge_mark_open`: both heights, the candidate the section fits, the features the mark misses); two heights within 0.30 m agree. The section candidate is never carried beyond the section (only its own peak is reported). The independent storey rule stays (a mark whose eaves would sit under a full storey's ceiling with the written pitch is the wrong reading) | the case table (`test_r07g_case_table`, 92 rows): D1 builds 7.60 with no listing; the c1 rows, misread3/4 and the uneven rows keep the mark (9.20 is built with the open point; 6.40 falls to the storey rule, listed beside it); the reviewer's attack rows A (a hip cut 30 degrees skewed through x = 10, 4 and 2, with and without a hip ridge line), B2 (an L whose 8 m wing meets the 12 m main part's ridge, cut across either part), B3 (that wing on the west side as gable and hip, marks 7.60 and 7.00) and T (a cross wing): every built ridge is the mark or the storey rule's |
+| D2 (major: a hip cut 30 degrees skewed near its end built 7.667 at 18.75 degrees) | the span the drawn heights are judged over is the roof's own half width where the outline fills its rectangle (the roof the builder makes), never the section part's half width | D2 builds 7.45 at 16.7 degrees with no conflict |
+| D5 (minor: a mark 0.25 m off the section was called wrong) | the open point needs the section's peak more than 0.30 m off the mark | D5 rows: 7.60, 7.65, 7.70, 7.20 and 7.74 give no listing, 7.76 and 7.14 the open point; the mark is built in each (7.60 and 7.65 within the section tolerance) |
+| M2 (major: walls on 'SECTION' or 'KESIT' with two axis lines on 'AKS' made a cut, and so did the reviewer's lookalikes) | the strict cut line test (`register.cut_line_form`): an open line on a layer whose name holds no other drawing role (dimension, axis, hatch, furniture); no dimension line (two or more short strokes of the cut layers across its inside); no grid line (a bubble centred on it at an end, or a tick through an end, unless an arrowhead marks that end); not drawn on other lines; crossing at least two of the plan's lines (axis lines, dimensions and dimension or axis layers do not count) with both ends outside the walls' outline; a cut letter or an arrowhead (a triangle, or a filled hatch of a mark's size) within 1 m of both ends or of an arm's far end, a letter in a bubble without an arrowhead being a grid label. The cut's letter is the title's cut name when an end holds it, else one both ends hold, a cut-layer text first. The cut-line layer set is computed once per plan (round 5b3 recomputed it for every entity, about 74 million layer-name checks on real06's 8,594-entity plan) | `m2_walls_grid` and `m2_lookalikes` (also with every layer renamed 'KESIT', so the form alone decides): no cut on any case; `c10_cutline`: every real line found (arms 0.8-4.5 m, lines and polyline, m and mm); real06's cut line found as before, its letter now 'A' (round 5b4 took the position number '70' beside it); real15's B-B cut line found (below); tests |
+| M5 text (minor) | a stair that stops under the ceiling gives as its riser source the rise under the ceiling (the ceiling height less its top string) and its note names the ceiling, never the level elevations or a shaft cap | test |
+
+The strict test finds real15's B-B cut line: 'B' at both ends of the line on 'Z_kesit çizgisi' with filled arrows, the
+section titled 'B-B KESİTİ'. Round 5b4 skipped it because it took a grid label beside an end for the cut's letter.
+With the section registered, R07 g's "one roof over several drawn roofs" listing would have been dropped (it ran only
+for an unregistered section). Since the judgement never builds, that listing now runs whenever the judgement explains
+nothing: no registration, a cut line that crosses no part of the roof, or no candidate that fits (UL565; eight table
+rows). real15 is built as before.
+
+What R07 g notes now on the fresh readings (code 752ae934):
+- real06 (section r5, cut axis y at 8.20; ridge from the drawn roof lines, no roof plan mark): two notes and no listing.
+  First, the registered section matches none of the roof's candidates. The written-pitch candidate misses the far
+  eaves (6.57 m drawn, 6.00 m) and the peak (7.77 m drawn, 7.26 m); the section's own candidate misses both eaves.
+  Second, the written 18.3 degrees is not judged against the drawn heights, because the profile is not one roof
+  surface. No open point, since no plan mark is read. Built: eaves 6.00, ridge 7.554, 18.3 degrees (unchanged).
+- real17 (section r9, cut axis x at 11.96 from its cut marks): nothing. No pitch text is written: the 21.8 degrees
+  come from the section's own roof lines. There is no plan mark either. The section is followed within tolerance:
+  ridge 15.689 m built against 15.517 m drawn. Built: eaves 12.30, ridge 15.689, 21.8 degrees (unchanged).
+- real15 (section r5, now registered at y 15.62): a note that the section matches none of the candidates, and the
+  multi-part listing (the eaves-side rafters draw 15.3 and 17.2 degrees, the plan mark 6.95 m and the section's ridge
+  7.24 m agree). Built: eaves 5.78, ridge 6.95, 6.5 degrees (unchanged).
+
+Remaining (lesson UL561, for round 5c): on an L, a T or a multi-part outline the roof builder makes one roof over the
+outline's rectangle, so the judgement's own candidate surface is not the built model. The L wing row with a 6.40
+mark still builds 8.65 (the written pitch over the rectangle; no pitch from 5 degrees reaches the mark), as 888c9f99
+did, now with the open point listed. The judgement may act on the roof again only when it predicts with the builder's
+own geometry.
+
+Effects on the readings: real15's section is registered (regress `section r5: cut axis y at 15.62 flipped False`,
+before none; the sheets record one conflict fewer); every other line of the 34 projects, and every other sheet dump, is
+unchanged.
+
+Gates on 752ae934 (the regress set on 6c617fd3 and the five projects with a registered section again on 752ae934;
+the score and the sheet dumps on 6c617fd3, whose reading and sheets code is that of 752ae934; 752ae934 changes only
+R07 g's listing, which neither reads):
+
+| gate | before | now | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | round 5b4: overall 97.9, synthetic 97.5 | output identical to round 5b4's | yes |
+| regress set (34 projects) | round 5b4's final lines | 33 identical; real15 only its section line (the cut found); real06, real09, real10, real15 and real17 the same on 752ae934 | yes (a right new registration) |
+| sheet compare (22 projects) | item 8's dumps | 21 identical; real15 the cut (y 15.62, not flipped) and its warnings (one conflict fewer) | yes |
+| dataset bench (107 projects, 201 floors) | round 5b4: mean 76.37, doors .819, windows .779 | identical report (0 differences) | yes |
+| tests | - | `test_audit_round5b_20261127.py` 308 and `test_audit_round5a_20261127.py` pass; 126 of the 308 fail on 1f2dc335 | yes |
+| `pytest -m "not gpu"` (m34's three batches each run in two halves, both round test files and round 4b's) | 12 known failures | 12 failed, the 12 known (batch 0: 2 + 2, batch 1: 1 + 4, batch 2: 3 + 0) | yes |

@@ -923,6 +923,14 @@ def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optio
         # s runs from the building's min outer wall face along the axis: the core's frame already (no shift).
         profile = {"region_id": (heights.get("section_regions") or [None])[0], "cut_axis": axis,
                    "points": [[p[0], p[1]] for p in hroof["profile"]], "method": "vector"}
+        if heights.get("cut_at") is not None and axis in ("x", "y"):
+            # 28 Nov 2026 (round 5b4): the section registered to the plan by its cut line: where it cuts (the sheets
+            # frame less the shift across the axis; a skewed line's ends moved), for the roof's section judgement
+            k = 0 if axis == "y" else 1
+            profile["cut"] = {"at": round(float(heights["cut_at"]) - float(shift[k]), 4) + 0.0,
+                              "flipped": heights.get("flipped")}
+            if heights.get("cut_line"):
+                profile["cut"]["line"] = moved(heights["cut_line"], shift)
     # A ridge read from the section: its position along the cut axis is a profile s (no shift); its ends come from
     # the roof outline (the sheets frame: shifted).
     across = (0.0, shift[1]) if axis == "x" else (shift[0], 0.0) if axis == "y" else shift
@@ -1117,6 +1125,15 @@ EDGE_COVERED_M = 0.30              # a top-level wall this close to the edge alr
 EDGE_PARAPET_T_M = 0.20            # an inferred parapet's thickness (at most the outer walls')
 EDGE_SIMPLIFY_M = 0.05             # the edge's jogs from outer walls of different thickness are straightened this much
 EDGE_CORNER_MIN_M = 0.05           # a whole edge of the outline this short still gets its piece (the corners stay closed)
+EDGE_PARALLEL_DEG = 10.0           # 28 Nov 2026 (round 5b3, C9): a drawn parapet covers the edge pieces parallel to it
+
+
+def _parallel(e1, e2, tol_deg: float = EDGE_PARALLEL_DEG) -> bool:
+    """Two segments run parallel within ``tol_deg`` (pure)."""
+    a1 = math.atan2(e1[1][1] - e1[0][1], e1[1][0] - e1[0][0])
+    a2 = math.atan2(e2[1][1] - e2[0][1], e2[1][0] - e2[0][0])
+    d = abs(math.degrees(a1 - a2)) % 180.0
+    return min(d, 180.0 - d) <= tol_deg
 
 
 def _edge_parapets(b: dict, top: dict, height: float, source: str, ring: Optional[dict] = None) -> int:
@@ -1140,10 +1157,11 @@ def _edge_parapets(b: dict, top: dict, height: float, source: str, ring: Optiona
         n = _parapet_pieces(b, top, edge_ring, t_out, height, source, drawn=bool(ring.get("thickness")),
                             on_ring=True) if not edge_ring.is_empty else 0
         if ring.get("drawn_polygon") is not None:
+            # 28 Nov 2026 (round 5b3, C9: a band round the whole drawn ring also took 0.5 m off both ends of the kept
+            # edge, at the recess sides): only where the kept edge runs along a drawn parapet is it covered
             grown = ring["polygon"].buffer(-t_out / 2.0, join_style=2)
-            skip = drawn_poly.exterior.buffer(EDGE_COVERED_M + t_out)
             if not grown.is_empty:
-                n += _parapet_pieces(b, top, grown, t_out, height, source, start=n, skip=skip,
+                n += _parapet_pieces(b, top, grown, t_out, height, source, start=n, along=drawn_poly,
                                      why=f"the edge of the floor below's outline kept over "
                                          f"{', '.join(r for r, _a in ring.get('kept_below') or [])} (RING-1): inferred")
         return n
@@ -1171,23 +1189,36 @@ def _edge_parapets(b: dict, top: dict, height: float, source: str, ring: Optiona
 
 
 def _parapet_pieces(b: dict, top: dict, ring, t_out: float, height: float, source: str, drawn: bool = False,
-                    on_ring: bool = False, start: int = 0, skip=None, why: Optional[str] = None) -> int:
+                    on_ring: bool = False, start: int = 0, along=None, why: Optional[str] = None) -> int:
     """The parapet pieces of ``_edge_parapets`` along ``ring`` (its centre line), where no wall of the top level stands
     within ``EDGE_COVERED_M``. ``on_ring``: the line is the terrace's drawn edge ring (rule ``roof_terrace_ring``);
     ``drawn``: its thickness is drawn too (a double line: vector, verified), else the parapet stays inferred
-    (28 Nov 2026, fix-up GENERAL-6)."""
+    (28 Nov 2026, fix-up GENERAL-6). 28 Nov 2026 (round 5b3, C9): ``along``, the drawn ring's outer face: a piece of
+    ``ring`` running along one of its edges (parallel within ``EDGE_PARALLEL_DEG``, up to the edge's end) is already
+    built; a piece meeting it across (a recess side) runs on to it. 28 Nov 2026 (round 5b4, M4: a ring drawn 0.3-0.55 m
+    inside the kept outline got a second, inferred parapet 20 cm beside the drawn one): within the band the old rule
+    used, ``EDGE_COVERED_M`` plus the parapet's thickness from the outer face."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
     ring = max(getattr(ring, "geoms", [ring]), key=lambda g: g.area).simplify(EDGE_SIMPLIFY_M)
     own = [LineString([w["start"], w["end"]]) for w in b.get("walls") or []
-           if w["level_id"] == top["id"] and w["start"] != w["end"]]
-    covered = unary_union([ln.buffer(EDGE_COVERED_M) for ln in own] + ([skip] if skip is not None else [])) \
-        if own or skip is not None else None
+           if w["level_id"] == top["id"] and w["start"] != w["end"]
+           and not (along is not None and w.get("rule") == "roof_terrace_ring")]   # the drawn ring's: ``along``
+    covered = unary_union([ln.buffer(EDGE_COVERED_M) for ln in own]) if own else None
+    drawn_edges = []
+    if along is not None and not along.is_empty:
+        g = max(getattr(along, "geoms", [along]), key=lambda x: x.area).simplify(EDGE_SIMPLIFY_M)
+        q = list(g.exterior.coords)
+        drawn_edges = [(p0, p1) for p0, p1 in zip(q, q[1:]) if math.dist(p0, p1) > 1e-9]
     pts = list(ring.exterior.coords)
     n = start
     for a, c in zip(pts, pts[1:]):
         seg = LineString([a, c])
-        rest = seg.difference(covered) if covered is not None else seg
+        cov = covered
+        par = [LineString(e).buffer(EDGE_COVERED_M + t_out, cap_style=2) for e in drawn_edges if _parallel((a, c), e)]
+        if par:
+            cov = unary_union(par + ([cov] if cov is not None else []))
+        rest = seg.difference(cov) if cov is not None else seg
         whole = abs(rest.length - seg.length) < 1e-6
         for piece in getattr(rest, "geoms", [rest]):
             # a whole edge of the ring keeps the parapet closed round its corners; a stretch left between walls of the
