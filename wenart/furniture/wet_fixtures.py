@@ -56,6 +56,7 @@ NEAR_RAMP_M = (0.15, 0.25)        # a side at its wall with a gap (a cistern fra
 CONTEXT = (0.5, -0.5)             # a role the room misses / a role a built piece fills
 FIXTURE_SIGNS = ("drain", "quadrant", "diagonal", "cross", "curved")
 TRAY_SIGNS = ("diagonal", "quadrant", "cross")   # a tray's falls or its quarter-circle
+TRAY_OVERRIDE_MAX_M = 1.9         # a drain with falls decides a tray of any size up to this long (a tub is longer)
 
 # The drawing vocabulary of fixtures and equipment, matched on the text folded to ASCII lower case
 # (``building.fold_ascii``: 'İ', 'ı' and 'I' are all 'i'), with its punctuation read as spaces ('ELEK.ŞOH.', 'elek. şoh.'
@@ -298,38 +299,53 @@ def own_part(f: dict) -> dict:
             "signs": signs, "own": True}
 
 
-def candidates(f: dict) -> list[dict]:
-    """The piece's candidate outlines: its drawn sub-outlines, outer outlines only (an inner outline, ``NEST_SHARE``
-    inside a larger part, gives its signs to it and makes a double rim of a similar shape: ``rim``), and its own outline
-    unless a part carries a fixture sign (then the outline is a cluster's box) or a part is that outline; each with the
-    texts drawn inside it and its sibling parts (``siblings``)."""
-    parts = [dict(p, signs=dict(p.get("signs") or {})) for p in f.get("drawn_parts") or []
-             if isinstance(p, dict) and p.get("size") and min(float(v) for v in p["size"]) > 0]
-    parts.sort(key=lambda p: -float(p["size"][0]) * float(p["size"][1]))
-    outer: list[tuple[dict, object]] = []
-    for p in parts:
+def _outer_parts(raw: list, skip: set, drained=frozenset()) -> tuple[list[dict], set, set]:
+    """The outer drawn parts (``candidates``) without the parts of index ``skip`` (those of index ``drained`` with the
+    drain of the box they stood in), the indexes of the parts that turn out to be a box round a smaller inner tray (an
+    inner outline under ``RIM_AREA`` of it with a tray's sign) and of the trays that take its drain."""
+    parts = [(k, dict(p, signs=dict(p.get("signs") or {}, **({"drain": True} if k in drained else {}))))
+             for k, p in enumerate(raw) if k not in skip]
+    parts.sort(key=lambda kp: -float(kp[1]["size"][0]) * float(kp[1]["size"][1]))
+    outer: list[tuple[int, dict, object]] = []
+    boxes: set = set()
+    takes: set = set()
+    for k, p in parts:
         r = _rect(p)
-        host = next(((q, rq) for q, rq in outer if r.area > 0 and r.intersection(rq).area >= NEST_SHARE * r.area), None)
+        host = next(((j, q, rq) for j, q, rq in outer if r.area > 0
+                     and r.intersection(rq).area >= NEST_SHARE * r.area), None)
         if host is None:
-            outer.append((p, r))
+            outer.append((k, p, r))
             continue
-        q, rq = host
-        if r.area < RIM_AREA * rq.area and any(p["signs"].get(k) for k in TRAY_SIGNS) \
+        j, q, rq = host
+        if r.area < RIM_AREA * rq.area and any(p["signs"].get(s) for s in TRAY_SIGNS) \
                 and max(float(v) for v in p["size"][:2]) >= TILE_M:
-            # round 5a4 review (point 8): a much smaller inner outline with a tray's falls is the tray itself, the
-            # larger one a box round it and its neighbours (real14's 'Y.banyo': the 0.57 m tray inside a 1.05 x 0.81 m
-            # outline running over the wall band): it stays a candidate of its own and takes the box's drain (one drain,
-            # the falls run to it); the box keeps its other signs
-            if q["signs"].pop("drain", None):
-                p["signs"]["drain"] = True
-            outer.append((p, r))
+            boxes.add(j)
+            if q["signs"].get("drain"):
+                p["signs"]["drain"] = True          # one drain: the falls run to it
+                takes.add(k)
+            outer.append((k, p, r))
             continue
         q["signs"].update(p["signs"])
         ratio_p = float(p["size"][0]) / float(p["size"][1])
         ratio_q = float(q["size"][0]) / float(q["size"][1])
         if r.area >= RIM_AREA * rq.area and abs(ratio_p - ratio_q) <= 0.5:
             q["rim"] = True
-    out = [p for p, _r in outer]
+    return [p for _k, p, _r in outer], boxes, takes
+
+
+def candidates(f: dict) -> list[dict]:
+    """The piece's candidate outlines: its drawn sub-outlines, outer outlines only (an inner outline, ``NEST_SHARE``
+    inside a larger part, gives its signs to it and makes a double rim of a similar shape: ``rim``), and its own outline
+    unless a part carries a fixture sign (then the outline is a cluster's box) or a part is that outline; each with the
+    texts drawn inside it and its sibling parts (``siblings``)."""
+    raw = [p for p in f.get("drawn_parts") or []
+           if isinstance(p, dict) and p.get("size") and min(float(v) for v in p["size"]) > 0]
+    out, boxes, takes = _outer_parts(raw, set())
+    if boxes:
+        # round 5a4 review (point 8): a much smaller inner outline with a tray's falls is the tray itself, the larger
+        # outline round it a box round the tray and its neighbours (real14's 'Y.banyo': the 0.57 m tray inside a
+        # 1.05 x 0.81 m outline running over the wall band): the box is no candidate, the parts it held stand alone
+        out, _boxes, _takes = _outer_parts(raw, boxes, takes)
     own = own_part(f)
     same = next((p for p in out if math.dist(p["center"], own["center"]) <= 0.05
                  and abs(float(p["size"][0]) - own["size"][0]) <= 0.05
@@ -442,7 +458,8 @@ def fits_named(ftype: str, long_: float, short: float) -> bool:
     if ftype in HUNG_EQUIPMENT:
         return fits(ftype, long_, short)
     k = NAMED_TOLERANCE
-    return any(fits(ftype, long_ * s, short * s) for s in (1.0, k, 1.0 / k))
+    steps = (1.0, k, 1.0 / k)                         # each side on its own (real14's 0.65 x 0.5499 m washer bay)
+    return any(fits(ftype, max(long_ * a, short * b), min(long_ * a, short * b)) for a in steps for b in steps)
 
 
 @dataclasses.dataclass
@@ -501,7 +518,10 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     wet_sign = drain or quad or diag or cross or curved
     # a drain with fall lines (a diagonal, or an X falling to it) is a shower tray whatever its drawn size (round 5a4
     # review M2: size never vetoes it; the seat takes the nearest real tray, drawn_footprint kept)
-    if drain and (diag or cross) and long_ >= TILE_M and "shower" not in sc:
+    # (never a tub-sized outline: real15's 2.05 x 0.99 m tub with its drain and the diagonal of its bath screen)
+    if drain and (diag or cross) and TILE_M <= long_ <= TRAY_OVERRIDE_MAX_M and not (long_ >= TUB_SHAPE[0]
+                                                                                   and short <= 0.9) \
+            and "shower" not in sc:
         sc["shower"] = 0.0
         ev["shower"].append("a drain with fall lines: a tray whatever its drawn size (a misread size)")
     # shower tray

@@ -2547,6 +2547,16 @@ CASES = [
      ("shower", [0.75, 0.75], [0.75, 0.6244])),
     ("M2 the same leg with no sub-outline recorded: the nearest real tray (0.80 m)", lambda: _vanity_tray_case(True),
      ("shower", [0.8, 0.8], [0.75, 0.6244])),
+    ("M2 real15's 2.05 x 0.99 tub with its drain and its bath screen's diagonal is no tray", lambda: _members(_TB + [_x(
+        "f_x", c=(1.025, 0.495), size=(2.05, 0.9865), signs={"drain": True, "diagonal": True})]), []),
+    # point 8: a box round a much smaller inner tray (real14's 'Y.banyo': a 1.05 x 0.81 m outline with the drain round
+    # the 0.57 m tray with its falls and the basin's oval) is no candidate: the shower stands on the tray
+    ("p8 real14's 'Y.banyo' box round its 0.57 m tray: the shower on the tray", lambda: _seat_case(
+        _TB + [_x("f_x", c=(2.0, 0.5), size=(1.2, 1.05), signs={"drain": True},
+                  parts=[_wpart((2.197, 0.525), (1.05, 0.806), rot=90.0, drain=True),
+                         _wpart((2.315, 0.285), (0.57, 0.57), diagonal=True),
+                         _wpart((2.35, 0.8), (0.366, 0.301), curved=True, drain=True)])],
+        (2.315, 0.285), (0.57, 0.57)), ("shower", [0.8, 0.8], True)),
     ("M2 two basins of one drawn basin are one; the shower room's tray is listed", _two_basins_case,
      (True, False, ["shower_room_without_shower"])),
     # point 3: technical equipment carries its reason, is explained and stays an obstacle
