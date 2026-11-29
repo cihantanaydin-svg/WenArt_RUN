@@ -5450,7 +5450,9 @@ street facade no longer has a gable there). No pod run.
 An independent check of round 5a3 confirmed A1, A4, A5, A6, B1, B3-B10 and B12, but the wet rules kept oscillating
 (each round fixed one drawing style and broke another). This round rebuilds the wet-fixture typing as one
 evidence-scored classifier with a case table (the coordinator's required approach). CPU only, no pod; lessons
-UL550-UL555. Round 5a3 is not merged; this round is on top of it.
+UL550-UL558. Round 5a3 is not merged; this round is on top of it, with main at b66f5d10 (rounds 5b3, 5b4, 5b5) merged
+in (`architect_lessons.json`: the union of both sides by id). Commits: 842cded2 (the classifier), ca0218d2 (the merge),
+5289fb7a (the bench fix below), d78c634f (the fix-up after the read-only check: points 1, 2 and 5 below).
 
 The classifier (`wenart/furniture/wet_fixtures.py`): every candidate outline of a wet room's untyped piece (its drawn
 sub-outlines, outer ones only, an inner one giving its signs and a double rim; its own outline unless a part carries a
@@ -5460,38 +5462,136 @@ cabinet, not a fixture) from named evidence: a text or block name inside it (win
 size against the product ranges (a type whose range the size leaves is out; tile-, grate- and knob-sized outlines are
 never fixtures), the wall contact (long side, short side, corner) and the room's set (a missing role +0.5, a built one
 -0.5). It decides only when the best type scores 2.0 and leads the second by 1.5; the scores, the margin and the
-evidence go into the piece's evidence (`classifier`). Below the margin nothing is proposed, the piece stays untyped and
-its AI question is kept (the pipeline withdraws a question only for a decided wet member, as for the code types).
-Within a room a role a decided candidate takes is no option of the others (the larger margin first).
+evidence go into the piece's evidence (`classifier`) and its reason. Below the margin nothing is proposed, the piece
+stays untyped and its AI question is kept; the pipeline withdraws a question only for a decided wet member, as for the
+code types. Within a room a role a decided candidate takes is no option of the others (the larger margin first). A room
+with no typed anchor takes the bath first, and the bath its drawn tray or tub decided opens the basin and the WC in the
+same pass (fix-up point 1); a room with no bath to decide (a WC whose bowl is not typed yet) leaves its pieces to the
+AI; a type the room does not allow (a shower in a WC) is never proposed. A door tag written inside an outline
+('80/210') counts against every fixture type (fix-up point 5).
 
 | defect | fixed? | how |
 |---|---|---|
-| 1 (major) real10 L-1 'Banyo': the 'ELK.SOHBEN' heater a second washbasin | fixed | the reader records the words written inside each piece (`drawn_texts`, the smallest piece holding the text); `infer.type_by_code` (every code path: twin, level, block, name, zone, group member, wardrobe run) types nothing a text inside the piece contradicts (`text_vetoes`); the classifier reads the text first (`TEXT_WORDS`: heater, washer, bidet, WC, basin, tub, tray words). Fresh real10: r_L-1_banyo and r_L-1_oda_7 have one washbasin (on the drawn oval), the heater stays for the AI |
-| 2 (major) non-fixture outlines made a basin, the elongation rule both ways | fixed | rev5a4 a2_break: the counter's cabinet doors (with or without the basin's drain), the mirror, the tile and the 0.6 corner tile with a floor drain, the drain grate, the niche and the washing machine (rounded or with knobs) give nothing; the corner oval 0.60 x 0.40 and the corner WC bowls are below the margin (the AI decides); a bowl with its short side on the wall is a WC; the tray beside a bidet is the shower |
+| 1 (major) real10 L-1 'Banyo': the 'ELK.SOHBEN' heater a second washbasin | fixed | the reader records the words written inside each piece (`drawn_texts`, the smallest piece holding the text); `infer.type_by_code` (every code path: twin, level, block, name, zone, group member, wardrobe run) and the size inference type nothing a text inside the piece contradicts (`text_vetoes`); the classifier reads the text first (`TEXT_WORDS`: heater, washer, bidet, WC, basin, tub, tray words). Fresh real10: r_L-1_banyo and r_L-1_oda_7 have one washbasin (on the drawn oval), the heater stays untyped and its question is asked (it was withdrawn as a group member before) |
+| 2 (major) non-fixture outlines made a basin, the elongation rule both ways | fixed | rev5a4 a2_break: the counter's cabinet doors (with or without the basin's drain), the mirror, the tile and the 0.6 corner tile with a floor drain, the drain grate, the niche and the washing machine (rounded or with knobs) give nothing; the corner oval 0.60 x 0.40 and the corner WC bowls are below the margin (the AI decides); a bowl with its short side on the wall is a WC (all three sizes); the tray beside a bidet is the shower |
 | 3 (major) plain trays and tubs got nothing | fixed | rev5a4 a1_plain: a square with its drain, the same with no part, an X with its centre drain, a straight tub with its inner rim, the same with no part, a tray with its inner square: shower / bath as on base; b1: a fall line ending at its drain keeps the drain (a terminator is a circle at a stroke's end on another layer or a dimension layer) |
 | 4 (minor) B2: a washbasin inside the shower | fixed | a sink read inside a counter that is a shower tray is the tray's drain corner, not built, in both orders (test_5a3_b2_b3 corrected) |
+| bench swiss-b5664 (found by this round's first bench) | fixed in 5289fb7a | 70.75 -> 70.70 with 842cded2: a piece with any wet sign skipped the size inference (an X tray without a drain lost its shower), and a plain 1.80 x 0.61 m outline was decided a bathtub, so the gap behind it was read as a window. Now fixture evidence bars only the rug outline rule (the size inference stays, with the text veto), and a tub's shape weighs 1.5 (was 2.0): a plain outline shallower than 0.65 m is below the margin; two cases added; 70.75 again |
 
-The case table (`test_5a4_case_table`, 59 cases, all passing at once): rev5a4 a2_break (all 19), a1_plain (all 6),
-b1_fall_to_drain (4 and an X with no drain), probe_vanity (1)-(3b); rev5a3 probe_cluster (a)-(d), r10_shaft_cell; rev5a2
-wc1_washer / wc1_washer_any (through `infer_types`, the group member included), vanity_any, banyo_word; real parts
-(`tests/fixtures/wet_rooms_20261129.json`, from fresh readings with the wet rule's typing undone): real10 'Duş' (the
-shower on the tray, the basin on the west oval, the WC on its bowl), real10 'Banyo' (the 1.55 x 0.70 m tub), real10 L-1
-'Banyo' (one basin, the heater no basin), real10 'Lav.-w.c' (no shower or bath), real17 'Banyo' (the shower on the 0.81
-m tray), real15 r_L0_teknik_hacim (a 'Duş' with its shower).
+Fix-up after the read-only check (the coordinator's points 1, 2 and 5; points 3 and 4, real17's dus_2 face split and the
+pieces below the margin, go to round 5c and the AI):
 
-Fresh CPU readings with this code, room by room:
-
-| project | room (count) | wet pieces built |
+| point | fixed? | how |
 |---|---|---|
-| real10 | 'Duş' (14) | shower on the drawn 0.75 m tray, toilet on its bowl, washbasin on the west oval |
-| real10 | 'Banyo' L0-L6 (14) | bathtub 1.55 x 0.70 m north-south on the drawn tub, toilet, washbasin |
-| real10 | 'Banyo' L-1 (2: r_L-1_banyo, r_L-1_oda_7) | bathtub, toilet, one washbasin on the drawn oval; the 'ELK.SOHBEN' heater untyped for the AI |
-| real10 | 'Lav.-w.c' (16) | nothing typed by code (no anchor, no tray or tub: the AI types them) |
-| real17 | 'Banyo' (6) and 'Banyo Wc' (2) | shower, toilet, washbasin (L1-L3: the shower on the drawn 0.81 m quadrant tray) |
-| real17 | 'Duş' (3) | one 1.47 x 1.00 m box with no drawn part or sign: below the margin, the AI decides |
-| real17 | 'Duş' dus_2 (3) | empty: listed for the layout stage (round 5c) |
+| 1 a reading without answers asked the AI for basins and WCs the classifier decides | fixed | `infer.wet_cluster_members`: when every piece of the room waits for the AI no anchor is typed before the wet pass; the bath its drawn tray or tub decided now anchors the set in the same pass, the basin and the WC follow and their questions are withdrawn (a bath that finds no seat opens nothing; the members seated in the pass are fixtures for the next ones). The "no typed anchor" reason is the bath's only; the others say the bath decided in the pass anchors the set. real10's L0-L6 'Duş' and 'Banyo' in a reading without answers: shower / bathtub, basin and WC by code, their questions withdrawn, as in the `--no-ai` reading |
+| 1 questions of clusters | fixed | a piece's question also offers the fixture types its drawn parts fit in a wet room, and the type a word inside it names (`wet_fixtures.question_types`, `core._wet_question_types`, the facts' `named`): a cluster holding a basin's oval offers the basin; both passes naming such a part's type raise no size conflict (the answer stays the passes' candidate for the wet rules). Other questions and their hashes are unchanged |
+| 2 an AI answer the text inside the piece contradicts | fixed | `reading.ai_types_against_texts` after `piece_texts`: an `ai_two_pass` type `text_vetoes` rejects goes back to unknown, unbuilt, `drawn_type` kept, with a `type_disagreement` conflict (CLAUDE.md trust order: text > AI vision); `infer.ai_named_members` takes no AI name a text vetoes. A heater or boiler word offers the new answer `technical_equipment` (`recognition.schemas.SYMBOL_ANSWER_CHOICES`, a prompt hint; never in the full list): both passes agreeing leave no furniture, not built (`symbols.TECHNICAL_NOTE`; metric 2 counts it explained). real10's heater questions sym_L0_027, sym_L-1_027, sym_L-1_030 offer it |
+| 5 a box holding a door tag scored a bathtub | fixed | `wet_fixtures.door_tag` ('80/210': a width 50-250 cm and a height 180-300 cm): -2 for every fixture type, +2 for no fixture; real10's 'Lav.-w.c' f_L0_069 (1.71 x 0.90 m, '80/210'): bathtub 1.0 (was 3.0), nothing decided |
 
-GATES_TABLE
+The case table (`test_5a4_case_table`, 73 cases, all passing at once; with `test_5a4_the_classifier_decides_only_by_a_
+margin`, `test_5a4_a_text_inside_a_piece_vetoes_every_code_type` and the fix-up's
+`test_5a4_an_ai_type_the_text_inside_contradicts_goes_back_to_unknown`): rev5a4 a2_break (all 19), a1_plain (all 6),
+b1_fall_to_drain (4 and an X with no drain), probe_vanity (1)-(3b); rev5a3 probe_cluster (a)-(d), r10_shaft_cell; rev5a2
+wc1_washer / wc1_washer_any (through `infer_types`, the group member included), vanity_any, banyo_word; swiss-b5664 (the
+X tray with no drain, the plain 1.80 x 0.61 m outline); real parts (`tests/fixtures/wet_rooms_20261129.json`, from fresh
+readings with the wet rule's typing undone): real10 'Duş' (the shower on the tray, the basin on the west oval, the WC on
+its bowl), real10 'Banyo' (the 1.55 x 0.70 m tub), real10 L-1 'Banyo' (one basin, the heater no basin), real10
+'Lav.-w.c' (no shower or bath), real17 'Banyo' (the shower on the 0.81 m tray), real15 r_L0_teknik_hacim (a 'Duş' with
+its shower). On round 5a3's code (46a64c52, a clean worktree) 24 of the 61 cases fail (a2 1b, 3, 3b, 4, 6, 6b, 9, the
+0.53 m corner bowl and the 0.48 m wall bowl; a1 T1-T4; b1 all five; vanity (1) in both orders; cluster (a), (b), (b2);
+real10 L-1 'Banyo') and so do both classifier tests; the two swiss-b5664 cases pass there (they guard the regression of
+842cded2). The fix-up's 12 rows: every piece pending (one pass of `pipeline._infer_types` with every piece's
+question waiting) in real10 'Duş', 'Banyo', L-1 'Banyo' (tray or tub, basin and WC, their questions withdrawn; the
+heater, the tile and the outer oval keep theirs) and 'Lav.-w.c' (nothing, every question kept); probe_cluster (c2) a
+drawn basin oval inside the cluster becomes its extra member, (c3) without a tray part nothing opens the set (probe
+(c) draws no basin sub-outline: its basin is a typed piece of its own and stays out); the questions (the 'Duş'
+cluster offers the basin, 'ELK.SOHBEN' offers technical_equipment, a piece with neither keeps its choices); the door
+tag (the box with '80/210' no bathtub, the same box without it the bath, real10's f_L0_069).
+
+The earlier checks' probes, run again on this code (`rev5a4/probes/b1_fall_to_drain.py` calls 5a3's `part_kind`, which
+the classifier replaced: run as the same four drawings through `wet_fixtures.decide`):
+
+| probe | case | expected | round 5a3 (the check's output) | this round |
+|---|---|---|---|---|
+| a2_break | 1, 2, 5, 7 (cabinet doors, mirror, niche, a second WC symbol) | nothing | nothing | nothing |
+| a2_break | 1b, 3, 3b, 4, 6, 6b (door with the drain, tiles with a floor drain, grate, washer) | nothing | washbasin | nothing |
+| a2_break | 8 tray beside a bidet, WC typed | shower on the tray | shower | shower 0.90 m |
+| a2_break | 9 corner oval, a second basin, no WC typed | nothing (the AI) | toilet | nothing |
+| a2_break | 10 corner oval, basin missing | nothing (below the margin) | nothing | nothing |
+| a2_break | 11 corner WC bowls 0.48 / 0.55 / 0.53 m | nothing (below the margin) | -, -, toilet | nothing x3 |
+| a2_break | 11b bowls with the short side on the wall | toilet x3 | -, toilet, toilet | toilet x3 |
+| a1_plain | T1, T2, T4 (square + drain, X + centre drain, inner square + drain) | shower | nothing | shower |
+| a1_plain | T3 straight tub with its rim | bathtub | nothing | bathtub 1.70 x 0.75 |
+| a1_plain | T1', T3' (no part recorded) | shower, bathtub | shower, bathtub | shower, bathtub |
+| b1 fall to drain | fall line to the drain centre, X through it, 4 fall lines to it | the drain kept, shower | the drain lost, no tray | drain kept, shower |
+| b1 fall to drain | fall line to the drain's edge | shower | tray | shower |
+| r10_heater_basin | fresh real10, r_L-1_banyo and r_L-1_oda_7 | one washbasin each, the heater none | heater a second basin | f_L-1_060, f_L-1_063 basins; heaters untyped |
+| probe_vanity | (1) tray and sink, both orders | shower; the sink not built | sink built as a basin | shower; sink `build: false` |
+| probe_vanity | (2), (2b) corner vanity with drain and quarter front (bathroom, WC) | washbasin | washbasin | washbasin |
+| probe_vanity | (3), (3b) shaft X + pipe, box with a diagonal (storage) | nothing | nothing | nothing |
+| probe_cluster | (a) X + pipe circle 0.80 m in a wet room | shower (an X with a drain at tray size) | nothing | shower |
+| probe_cluster | (b), (b2) bare 0.80 / 0.70 m boxes | nothing | shower | nothing |
+| probe_cluster | (c) real17-like 1.95 x 0.81 m with the quadrant tray | shower on the 0.81 m tray | shower | shower on the tray |
+| probe_cluster | (d) 0.66 x 0.62 m part | nothing | nothing | nothing |
+| r10_shaft_cell | as read; the 0.72 m shaft piece | nothing | nothing | nothing |
+| wc1_washer_any | (a), (e), (e') bare tray box (with a washer) | shower | shower (wet rule and group member) | shower (group member; the wet rule gives a bare box nothing) |
+| wc1_washer_any | (b), (c), (d) washer, washer only, shaft box | nothing | nothing | nothing |
+| vanity_any | the AI-named counter in a wet room; the kitchen pieces | washbasin; kept | washbasin; kept | washbasin; kept |
+| banyo_word | 'BANYO', 'DUŞ', 'BATHROOM', 'BANYO / DUŞ' | the same in each | nothing in each | nothing in each |
+
+Fresh readings with the fix-up's code (d78c634f), room by room: the type is the CPU reading's (`--no-ai`, what the
+gates read), with its seat against the drawn part it was decided on and the classifier's score and margin; the AI
+question is from a reading without answers (a run's first reading, which writes the questions): withdrawn when code
+decided the piece, asked when not. Both readings give every piece the same type; a basin or WC the CPU reading types in
+the reading step is moved onto its wall by that step's wall-gap rule (up to 0.12 m), which the pipeline's pass has not.
+
+| project | room (count) | drawn piece | type (CPU reading) | seat against the drawn part | score / margin | AI question (reading without answers) |
+|---|---|---|---|---|---|---|
+| real10 | 'Duş' L0-L6 (14) | f_L0_057 0.75 x 0.75 m tray (drain, quadrant) | shower | on the tray, 0.00 m | 5.5 / 5.5 | sym_L0_035 withdrawn |
+| real10 | | f_L0_058 2.45 x 1.40 m cluster | washbasin 0.57 x 0.44 m | on the west oval (0.04 m onto its wall in the CPU reading) | 3.5 / 2.5 | sym_L0_036 withdrawn (was asked) |
+| real10 | | f_L0_059 0.58 x 0.36 m bowl | toilet | on the bowl (0.12 m onto its wall in the CPU reading) | 3.0 / 2.5 | sym_L0_037 withdrawn (was asked) |
+| real10 | 'Banyo' L0-L6 (14) | f_L0_050 2.30 x 2.00 m cluster | bathtub 1.55 x 0.70 m | on the drawn 1.55 x 0.59 m tub, 0.09 m (the product is deeper) | 4.5 / 4.5 | sym_L0_028 withdrawn |
+| real10 | | f_L0_063 2.00 x 1.70 m cluster | washbasin 0.52 x 0.40 m | on its oval, 0.00 m | 3.5 / 2.5 | sym_L0_041 withdrawn (was asked) |
+| real10 | | f_L0_077 0.72 x 0.36 m | toilet 0.58 x 0.36 m | on its bowl part, 0.00 m | 3.0 / 2.5 | sym_L0_055 withdrawn (was asked) |
+| real10 | | f_L0_064 0.57 x 0.44 m oval (the same basin's outer line) | untyped, not built | - | washbasin 2.5, bidet 2.0: margin 0.5 | sym_L0_042 asked |
+| real10 | | f_L0_049 0.50 x 0.25 m 'ELK.SOHBEN' | untyped (was tall_cabinet by size) | - | technical by the text (100) | sym_L0_027 asked, offers technical_equipment |
+| real10 | | f_L0_051 0.33 x 0.26 m; f_L0_080 0.41 x 0.29 m | untyped | - | tile size (none 3.0 / 2.0); no evidence (0 / 0) | sym_L0_029, sym_L0_058 asked |
+| real10 | 'Banyo' L-1 (2) | f_L-1_027, f_L-1_028 tubs | bathtub 1.55 x 0.70 m | on the drawn tub, 0.09 / 0.11 m | 4.5 / 4.5 | none asked for these pieces |
+| real10 | | f_L-1_059, f_L-1_062 bowls | toilet 0.72 x 0.36 m | 0.00 m | 4.5 / 3.0 | sym_L-1_028, sym_L-1_031 withdrawn |
+| real10 | | f_L-1_060, f_L-1_063 ovals | washbasin 0.57 x 0.45 m, one per room | 0.00 m (f_L-1_063 0.04 m onto its wall in the CPU reading) | 3.5 / 3.0 | sym_L-1_029, sym_L-1_032 withdrawn |
+| real10 | | f_L-1_058, f_L-1_061 0.65 x 0.60 m 'ELK.SOHBEN' heaters | untyped (5a3: a second washbasin by the group-member rule) | - | technical by the text (100) | sym_L-1_027, sym_L-1_030 asked (5a3: withdrawn), offer technical_equipment |
+| real10 | 'Lav.-w.c' (16) | f_L0_072 / f_L-1_067 0.84 x 0.52 m with a 0.57 x 0.44 m oval | untyped | - | washbasin 3.5 / 2.5; a WC with no typed anchor and no bath to decide | sym_L0_050, sym_L-1_036 asked |
+| real10 | | f_L0_069 1.71 x 0.90 m plain box holding the door tag '80/210' | untyped | - | no fixture 2.0, bathtub 1.0 (was 3.0): margin 1.0 | sym_L0_047 asked |
+| real17 | 'Banyo' L1-L3 (3) | f_L1_014 1.95 x 0.81 m cluster | shower 0.81 m | on the drawn quadrant tray, 0.00 m | 6.0 / 6.0 | sym_L1_005, sym_L3_005 withdrawn |
+| real17 | | f_L1_005 toilet, f_L1_037 washbasin | block name, group member | as drawn | - | none asked |
+| real17 | 'Banyo' banyo_2 L1-L3 (3), 'Banyo Wc' L4 (2) | toilet, washbasin, shower | block name, group member, same block | as drawn | - | none asked, or withdrawn (same_block) |
+| real17 | 'Duş' L1-L3 (3) | f_L1_015 1.47 x 1.00 m plain box, no part, no sign | untyped | - | shower 1.0, cabinet 1.0: margin 0 | sym_L1_006, sym_L3_006 asked |
+| real17 | 'Duş' dus_2 L1-L3 (3) | none | - | its tray lies in the 'WC' face beside it (f_L1_013: a 1.05 x 0.90 m part with a drain; its 1.00 x 0.90 m part holding the door tag is no fixture) | shower 3.5 / 3.5; not allowed in a WC | sym_L1_004, sym_L3_004 asked, offer shower, washbasin, toilet |
+| real17 | 'WC' L1-L3 (3) | f_L1_021 bowl part with a drain; f_L1_036 0.45 x 0.35 m oval | untyped | - | toilet 2.0 / 1.5; washbasin 3.5 / 2.5 (a WC with no typed anchor and no bath to decide) | sym_L1_012, sym_L1_027 asked, offer washbasin, toilet |
+
+In the reading without answers real10 writes 87 questions (95 before the fix-up): the basins and WCs of the 28 typical
+'Duş' and 'Banyo' rooms (both flats' sym_L0_033, 036, 037, 039-041, 055, 056) are withdrawn; real17 writes the same 76.
+
+Gates (the round's final code, d78c634f, with main at b66f5d10 merged; the coordinator's gate script):
+
+| gate | baseline | this round | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5 | every row identical to this round's first code (5289fb7a); "GATE: holds" | yes |
+| both round test files (5a with its real06 / real07 / real15 / real17 readings, 5b) | - | 469 passed | yes |
+| regress set (34 projects) | main b66f5d10's lines (round 5b5's final gate logs, real15's section line `cut axis y at 15.62 flipped False` included) | every line of the 34 projects identical, struct lines included; the round changes no regress line (the wet typing is not in them) | yes |
+| dataset bench (107 projects, 201 floors) | mean 76.37; F1 doors .819, windows .779 | mean 76.37; F1 doors .819, windows .779; every project identical to main's | yes |
+| `pytest -m "not gpu"` (three batches) | the 12 known failures | 4 + 5 + 3: the 12 known only (batch 0 from the script; batches 1 and 2 run beside it to save time) | yes |
+| the fix-up's 13 new tests on 5289fb7a | - | 10 fail there (the pending rows of 'Duş', 'Banyo', L-1 'Banyo', cluster (c2), the three question rows, the two door-tag rows, the text-over-AI test); the 'Lav.-w.c', (c3) and no-tag rows guard against over-reach and pass on both | yes |
+
+Left as is (the coordinator's points 3 and 4: round 5c and the AI): real17 dus_2 is empty and its drawn tray lies in the
+'WC' face beside it, where a shower is not allowed (the face split goes to the layout stage, round 5c); real17 'Duş'
+(L1-L3) is a plain 1.47 x 1.00 m box with no part or sign (margin 0); the 'WC' and 'Lav.-w.c' rooms have no bath to
+decide and no typed anchor before the AI, so their decided basins and WC bowls wait for its answers (their questions
+offer them). In a CPU reading the basin and the WC are typed in the reading step and moved onto their wall by its
+wall-gap rule (up to 0.12 m on real10); in a reading without answers the pipeline's pass seats them on the drawn part
+(the types are the same).
+
+Files of round 5b4 touched: none (roof.py, register.py, heights.py, to_building.py, shell.py). No pod run.
 
 ### Audit fix round 5a3 (28 Nov 2026)
 
