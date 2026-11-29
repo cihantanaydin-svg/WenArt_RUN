@@ -83,6 +83,7 @@ FRONT_SIDE_DEG: dict[str, float] = {"right": 0.0, "top": 90.0, "left": 180.0, "b
 # typed piece of these with no front is not an assumption worth a warning (core._apply_decision).
 FRONTLESS_TYPES: tuple[str, ...] = ("table_dining", "table_coffee", "side_table", "floor_lamp", "potted_plant")
 NOT_BUILT_NOTE = "drawn symbol, not built"
+TECHNICAL_NOTE = "technical equipment (a water heater or boiler the text inside it names): no furniture, not built"
 CONFLICT_RESOLUTION = "unresolved: the drawn footprint is kept as unknown, unverified"
 FRONT_CONFLICT_RESOLUTION = "the drawn front is kept (trust order: vector geometry > AI suggestions)"
 QUESTION_KINDS: tuple[str, ...] = ("vector", "raster")
@@ -192,6 +193,16 @@ def choices_for(size, table: Optional[dict] = None, shape: Optional[str] = None)
     return fitting + ["unknown", schemas.NOT_FURNITURE]
 
 
+def with_extra_choices(choices: list[str], extra: list[str]) -> list[str]:
+    """``choices`` with the ``extra`` types added (round 5a4, ``question_facts``): the furniture types in the schema's
+    order, then ``unknown`` and ``not_furniture``, then ``technical_equipment`` when it is one of them."""
+    tail = ("unknown", schemas.NOT_FURNITURE, schemas.TECHNICAL_EQUIPMENT)
+    body = {t for t in list(choices) + list(extra) if t not in tail}
+    out = [t for t in schemas.FURNITURE_TYPES if t in body]
+    return out + ["unknown", schemas.NOT_FURNITURE] + \
+        ([schemas.TECHNICAL_EQUIPMENT] if schemas.TECHNICAL_EQUIPMENT in list(choices) + list(extra) else [])
+
+
 def sides_mm(size) -> tuple[float, float]:
     """The footprint sides rounded to 1 mm: what the offered choices and the size veto of ``decide`` both test, so a
     type offered to the models is never vetoed by sub-millimetre noise (and the reverse)."""
@@ -223,6 +234,14 @@ def question_facts(candidate: dict, kind: str = "vector", table: Optional[dict] 
              "neighbours": None}
     if shape == "L":
         facts["shape"] = "L"                   # only when drawn: the facts (and hashes) of other items stay
+    named = [t for t in candidate.get("extra_choices") or [] if t in schemas.SYMBOL_ANSWER_CHOICES
+             and t not in facts["choices"]]
+    if named:
+        # round 5a4: the types the words written inside the piece name, or its drawn fixture parts fit (a cluster
+        # holding a basin's oval offers the basin; 'ELK.ŞOFBEN' the technical-equipment choice); only for such a piece,
+        # and only when they add a choice: a question whose choices stay keeps its facts and its hash (review point 5)
+        facts["choices"] = with_extra_choices(facts["choices"], named)
+        facts["named"] = list(named)
     if kind == "raster":
         return facts
     label = _clean_label(candidate.get("room_label"))
@@ -522,6 +541,11 @@ def decide(candidate: dict, answers: Optional[dict], size_table: dict, room_type
         result.update(build=False, note=NOT_BUILT_NOTE)
         warnings.append(f"{key}: both passes say not_furniture: kept as an obstacle, not built")
         return result
+    if len(passes) == 2 and types[0] == types[1] == schemas.TECHNICAL_EQUIPMENT:
+        # round 5a4: a water heater or boiler the word written inside it names (offered only to such a piece)
+        result.update(build=False, note=TECHNICAL_NOTE)
+        warnings.append(f"{key}: both passes say technical_equipment: {TECHNICAL_NOTE}")
+        return result
     # Fix round after P5 (module docstring), review: no bed-pillow front for a piece the passes call a seat
     candidate = _without_head_rule(candidate, passes, warnings)
     result["front"], disagreement = _front(candidate, passes, warnings)
@@ -538,6 +562,13 @@ def decide(candidate: dict, answers: Optional[dict], size_table: dict, room_type
     agreed = types[0]
     if agreed == "unknown":
         warnings.append(f"{key}: both passes say unknown: type left open")
+        return result
+    if not fits(size_table, agreed, sides_mm(size)) and agreed in (candidate.get("extra_choices") or []):
+        # round 5a4: a type a drawn fixture part of the piece fits (the basin's oval inside a cluster): not the whole
+        # footprint's type; kept as the passes' candidate for the wet-room rules, which seat it on its drawn part
+        w, d = (float(v) for v in size)
+        warnings.append(f"{key}: both passes say {agreed}: a drawn part of the {w:.2f} x {d:.2f} m piece, not the "
+                        "piece itself: left to the wet-room rules (its drawn part)")
         return result
     if not fits(size_table, agreed, sides_mm(size)):
         w, d = (float(v) for v in size)

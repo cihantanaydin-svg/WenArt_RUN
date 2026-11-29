@@ -212,7 +212,7 @@ def check_item(item: dict) -> None:
             choices = facts.get("choices")
             ok = facts.get("kind", "vector") in ("vector", "raster") and (
                 choices is None or (isinstance(choices, list) and bool(choices)
-                                    and all(c in schemas.SYMBOL_TYPE_CHOICES for c in choices)))
+                                    and all(c in schemas.SYMBOL_ANSWER_CHOICES for c in choices)))
         if not ok:
             raise ValueError(f"request {item['key']!r}: question facts must be a dict with kind vector|raster and "
                              f"choices from the symbol types (got {facts!r})")

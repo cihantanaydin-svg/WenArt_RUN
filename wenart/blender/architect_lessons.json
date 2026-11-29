@@ -5247,7 +5247,7 @@
    "id": "UL468",
    "date": "2026-11-28",
    "area": "furniture",
-   "status": "open",
+   "status": "process",
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it.",
    "lesson": "28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms L0-L6, 14 critical M7): an untyped drawn cluster in a wet room whose room misses its shower or bath is that member, seated in the part of the outline the room's typed fixtures leave free (inferred, drawn footprint kept); a kitchen counter in a bathroom is its vanity whatever typed it. (28 Nov 2026, round 5a2: replaced by UL471, UL472)",
@@ -5257,7 +5257,7 @@
    "id": "UL469",
    "date": "2026-11-28",
    "area": "furniture",
-   "status": "open",
+   "status": "process",
    "checks": [],
    "request": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits.",
    "lesson": "28 Nov 2026 (round 5a fix-up; real17's 1.9 m² 'DUŞ' rooms got a washbasin and no shower): in a bathroom set the bath role (the shower or the bath) is placed first where only one member fits. (28 Nov 2026, round 5a2: replaced by UL479)",
@@ -5754,6 +5754,96 @@
    "question": null
   },
   {
+   "id": "UL530",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5a3, A1; real17's 'BANYO'): the drawn sub-outlines of a wet room's cluster with their signs decide the member and its place (a quadrant tray with its drain is the shower even inside a tub-shaped cluster); the cluster's own outline counts only when it has no drawn part.",
+   "lesson": "28 Nov 2026 (audit fix round 5a3, A1; real17's 'BANYO'): the drawn sub-outlines of a wet room's cluster with their signs decide the member and its place (a quadrant tray with its drain is the shower even inside a tub-shaped cluster); the cluster's own outline counts only when it has no drawn part.",
+   "question": null
+  },
+  {
+   "id": "UL531",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A2; real10's 'Duş'): a cluster in a wet room that holds the drawn sub-outlines of several fixtures (tray, tub, basin oval or rectangle, WC bowl) gives each one as its own member on its drawn place; a drawn member fills its set role, so the layout adds no second one.",
+   "lesson": "28 Nov 2026 (round 5a3, A2; real10's 'Duş'): a cluster in a wet room that holds the drawn sub-outlines of several fixtures (tray, tub, basin oval or rectangle, WC bowl) gives each one as its own member on its drawn place; a drawn member fills its set role, so the layout adds no second one.",
+   "question": null
+  },
+  {
+   "id": "UL532",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A3): a wet room's cluster with a drawn tray or tub and their signs is never a rug; those parts type it by code, before the AI and without a typed anchor.",
+   "lesson": "28 Nov 2026 (round 5a3, A3): a wet room's cluster with a drawn tray or tub and their signs is never a rug; those parts type it by code, before the AI and without a typed anchor.",
+   "question": null
+  },
+  {
+   "id": "UL533",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A4): a layer that names both a door and a window ('KAPI-PENCERE') says nothing about an opening's kind: a block drawn on it is no door evidence.",
+   "lesson": "28 Nov 2026 (round 5a3, A4): a layer that names both a door and a window ('KAPI-PENCERE') says nothing about an opening's kind: a block drawn on it is no door evidence.",
+   "question": null
+  },
+  {
+   "id": "UL534",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A5 / B6): a window tag types a doorless gap whose other side is the outside, a drawn balcony or terrace or a light well; a gap between a room and a void inside the outline stays a passage; an upper storey's opening onto a light well is over a drop (never a door by its own evidence).",
+   "lesson": "28 Nov 2026 (round 5a3, A5 / B6): a window tag types a doorless gap whose other side is the outside, a drawn balcony or terrace or a light well; a gap between a room and a void inside the outline stays a passage; an upper storey's opening onto a light well is over a drop (never a door by its own evidence).",
+   "question": null
+  },
+  {
+   "id": "UL535",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, A6): drawn kitchen kit out of its context becomes a case or storage piece of the room (console, shoe cabinet, dresser, sideboard, desk, wardrobe, bookshelf, nightstand), never a bed, a seat or a lamp and never an anchor the room already has.",
+   "lesson": "28 Nov 2026 (round 5a3, A6): drawn kitchen kit out of its context becomes a case or storage piece of the room (console, shoe cabinet, dresser, sideboard, desk, wardrobe, bookshelf, nightstand), never a bed, a seat or a lamp and never an anchor the room already has.",
+   "question": null
+  },
+  {
+   "id": "UL536",
+   "date": "2026-11-28",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, B1-B4): a circle a straight stroke ends in is a terminator, never a drain; a shaft's cross, a lone fall line or a cell smaller than a shower never make a shower cell; the trays are read before the vanities (no order dependence); a tray is at least the shower's range and never in a WC.",
+   "lesson": "28 Nov 2026 (round 5a3, B1-B4): a circle a straight stroke ends in is a terminator, never a drain; a shaft's cross, a lone fall line or a cell smaller than a shower never make a shower cell; the trays are read before the vanities (no order dependence); a tray is at least the shower's range and never in a WC.",
+   "question": null
+  },
+  {
+   "id": "UL537",
+   "date": "2026-11-28",
+   "area": "openings",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, B5 / B7): the tag's own kind wins a near tie only within 0.5 m of the tag's width; a glued 4-digit group keeps both readings under the drawing's convention (the opening's width picks).",
+   "lesson": "28 Nov 2026 (round 5a3, B5 / B7): the tag's own kind wins a near tie only within 0.5 m of the tag's width; a glued 4-digit group keeps both readings under the drawing's convention (the opening's width picks).",
+   "question": null
+  },
+  {
+   "id": "UL538",
+   "date": "2026-11-28",
+   "area": "plan",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (round 5a3, B8-B10): a word drawn inside a face is its label, never a role name; a placeholder follows the drawing's language; a role name still types the face for the area sense (a light well, a shower cell).",
+   "lesson": "28 Nov 2026 (round 5a3, B8-B10): a word drawn inside a face is its label, never a role name; a placeholder follows the drawing's language; a role name still types the face for the area sense (a light well, a shower cell).",
+   "question": null
+  },
+  {
    "id": "UL540",
    "date": "2026-11-28",
    "area": "other",
@@ -5851,6 +5941,106 @@
    "checks": [],
    "request": "28 Nov 2026 (audit fix round 5b4): under a slab plan a stair with no opening over it (blocked, or a slab with no opening at all) stops under the ceiling as one stop: no ceiling opening, no shaft, its top string under the ceiling. A kept terrace edge running along a drawn parapet within 0.30 m plus the parapet's thickness from its outer face is already built (no second parapet beside it).",
    "lesson": "28 Nov 2026 (audit fix round 5b4): under a slab plan a stair with no opening over it (blocked, or a slab with no opening at all) stops under the ceiling as one stop: no ceiling opening, no shaft, its top string under the ceiling. A kept terrace edge running along a drawn parapet within 0.30 m plus the parapet's thickness from its outer face is already built (no second parapet beside it).",
+   "question": null
+  },
+  {
+   "id": "UL550",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5a4): wet-room fixtures are typed by one evidence-scored classifier (wenart.furniture.wet_fixtures), never by per-case rules: each candidate drawn part or untyped piece scores every type (tray, tub, basin, WC, bidet, washer, heater, cabinet, not a fixture) from named evidence and decides only when the best type leads the second by a margin, logged with its scores; below the margin the piece stays untyped and its AI question is kept.",
+   "lesson": "29 Nov 2026 (audit fix round 5a4): wet-room fixtures are typed by one evidence-scored classifier (wenart.furniture.wet_fixtures), never by per-case rules: each candidate drawn part or untyped piece scores every type (tray, tub, basin, WC, bidet, washer, heater, cabinet, not a fixture) from named evidence and decides only when the best type leads the second by a margin, logged with its scores; below the margin the piece stays untyped and its AI question is kept.",
+   "question": null
+  },
+  {
+   "id": "UL551",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, new defect 1; real10's L-1 'Banyo'): a text or block name inside a piece wins over its shape and keeps or decides its type in every code path (the group member, a twin's or a level's copy too): the box with 'ELK.ŞOFBEN' is a water heater, never a second washbasin.",
+   "lesson": "29 Nov 2026 (round 5a4, new defect 1; real10's L-1 'Banyo'): a text or block name inside a piece wins over its shape and keeps or decides its type in every code path (the group member, a twin's or a level's copy too): the box with 'ELK.ŞOFBEN' is a water heater, never a second washbasin.",
+   "question": null
+  },
+  {
+   "id": "UL552",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, new defect 2): tile-, grate- and knob-sized outlines are never fixtures; a straight cabinet door holding a drain, a mirror, a niche or a washing machine never fills a basin's role; a rounded bowl in a corner is a basin or a WC only with more evidence (a cistern at its wall end, its short side on the wall, the other role taken).",
+   "lesson": "29 Nov 2026 (round 5a4, new defect 2): tile-, grate- and knob-sized outlines are never fixtures; a straight cabinet door holding a drain, a mirror, a niche or a washing machine never fills a basin's role; a rounded bowl in a corner is a basin or a WC only with more evidence (a cistern at its wall end, its short side on the wall, the other role taken).",
+   "question": null
+  },
+  {
+   "id": "UL553",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, new defect 3): the common tray and tub drawings decide: a square with its drain, a tray with its inner square, an X falling to its drain (a tray in a wet room; an X with no drain or outside a wet room is a shaft), a straight tub with its inner rim; a fall line ending at its drain keeps the drain.",
+   "lesson": "29 Nov 2026 (round 5a4, new defect 3): the common tray and tub drawings decide: a square with its drain, a tray with its inner square, an X falling to its drain (a tray in a wet room; an X with no drain or outside a wet room is a shaft), a straight tub with its inner rim; a fall line ending at its drain keeps the drain.",
+   "question": null
+  },
+  {
+   "id": "UL554",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, B2): a sink read inside a counter that is a shower tray is the tray's drain corner, not built, whatever the order of the pieces.",
+   "lesson": "29 Nov 2026 (round 5a4, B2): a sink read inside a counter that is a shower tray is the tray's drain corner, not built, whatever the order of the pieces.",
+   "question": null
+  },
+  {
+   "id": "UL555",
+   "date": "2026-11-29",
+   "area": "process",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4): every wet-fixture case seen, positive and negative, lives in one parametrized case table with a fixture of real parts; a change to the rules passes the whole table at once.",
+   "lesson": "29 Nov 2026 (round 5a4): every wet-fixture case seen, positive and negative, lives in one parametrized case table with a fixture of real parts; a change to the rules passes the whole table at once.",
+   "question": null
+  },
+  {
+   "id": "UL556",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 fix-up, open point 1): in a reading without answers every drawn piece of a wet room waits for the AI, so no anchor is typed before the wet pass; the bath its drawn tray or tub decides anchors the set in the same pass and the basin and the WC the classifier decides follow, their questions withdrawn (a bath that finds no seat opens nothing). The same drawing is typed the same in a --no-ai reading and in a run.",
+   "lesson": "29 Nov 2026 (round 5a4 fix-up, open point 1): in a reading without answers every drawn piece of a wet room waits for the AI, so no anchor is typed before the wet pass; the bath its drawn tray or tub decides anchors the set in the same pass and the basin and the WC the classifier decides follow, their questions withdrawn (a bath that finds no seat opens nothing). The same drawing is typed the same in a --no-ai reading and in a run.",
+   "question": null
+  },
+  {
+   "id": "UL557",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 fix-up, point 2): a word written inside a piece outranks the AI passes (CLAUDE.md trust order: text > AI vision): an ai_two_pass type the text contradicts goes back to unknown with a type_disagreement conflict, and no AI-named rule types it again; a heater or boiler word gives its question the technical_equipment choice (no furniture when both passes agree); a cluster holding a fixture part offers that fixture's type, and a part's type both passes name raises no size conflict.",
+   "lesson": "29 Nov 2026 (round 5a4 fix-up, point 2): a word written inside a piece outranks the AI passes (CLAUDE.md trust order: text > AI vision): an ai_two_pass type the text contradicts goes back to unknown with a type_disagreement conflict, and no AI-named rule types it again; a heater or boiler word gives its question the technical_equipment choice (no furniture when both passes agree); a cluster holding a fixture part offers that fixture's type, and a part's type both passes name raises no size conflict.",
+   "question": null
+  },
+  {
+   "id": "UL558",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 fix-up, point 5): a door tag written inside an outline ('80/210') counts against every wet-fixture type: the outline is a door's passage or swing (real10's 'Lav.-w.c' box is no bathtub).",
+   "lesson": "29 Nov 2026 (round 5a4 fix-up, point 5): a door tag written inside an outline ('80/210') counts against every wet-fixture type: the outline is a door's passage or swing (real10's 'Lav.-w.c' box is no bathtub).",
+   "question": null
+  },
+  {
+   "id": "UL559",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 review): a word written inside an outline names the outline only when the outline fits the type the word names (a heater or boiler: a shallow box of at most 1.2 x 0.65 m with no fixture sign; a washer or dishwasher: its bay); a heater word at a tub's end, over a tray or a WC, or on a counter run is a note (mounted_over), never a veto, never 'technical'; a washer's or dishwasher's bay label keeps a sink out of the bay. A drain with fall lines decides a shower tray whatever its drawn size (the nearest real tray, else as drawn with a finding), and such an outline is never a basin. Wall contact ramps (the nearer side is the back), so no decision flips on millimetres; a question changes its hash only when its choices change.",
+   "lesson": "29 Nov 2026 (round 5a4 review): a word written inside an outline names the outline only when the outline fits the type the word names (a heater or boiler: a shallow box of at most 1.2 x 0.65 m with no fixture sign; a washer or dishwasher: its bay); a heater word at a tub's end, over a tray or a WC, or on a counter run is a note (mounted_over), never a veto, never 'technical'; a washer's or dishwasher's bay label keeps a sink out of the bay. A drain with fall lines decides a shower tray whatever its drawn size (the nearest real tray, else as drawn with a finding), and such an outline is never a basin. Wall contact ramps (the nearer side is the back), so no decision flips on millimetres; a question changes its hash only when its choices change.",
    "question": null
   },
   {

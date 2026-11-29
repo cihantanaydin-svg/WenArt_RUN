@@ -3095,8 +3095,10 @@ def _without_group(piece: dict) -> dict:
 def untyped_unbuilt(f: dict) -> bool:
     """26 Oct 2026 (module docstring, fix round of 26 Oct): a drawn piece the reading left untyped and unbuilt
     (``type`` unknown or empty, ``build: false``). It is in no render (CLAUDE.md: no untyped piece is built), so it is
-    no obstacle for the solver; the review list keeps it."""
-    return f.get("build") is False and str(f.get("type") or "unknown") == "unknown"
+    no obstacle for the solver; the review list keeps it. Round 5a4 review (point 3): a drawn heater or boiler both AI
+    passes called technical equipment (``equipment: technical``) stays an obstacle: nothing is placed on it."""
+    return f.get("build") is False and str(f.get("type") or "unknown") == "unknown" \
+        and f.get("equipment") != "technical"
 
 
 def _fixed_items(building: dict, room_id: str, fixed_ids: set, exclude=()) -> list[dict]:

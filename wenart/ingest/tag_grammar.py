@@ -45,6 +45,7 @@ TAG_RE = re.compile(r"^\s*(?:(?P<code>[A-Z]{1,3})(?P<gap>\s*)"
                     r"(?P<words>(?:\s+[A-Z][A-Z0-9 .'\-]*)?)\s*$")
 GLUED_MIN_W_CM = 30             # a glued 3-digit group reads as type number + width when its last two digits are this
 GLUED_MAX_W_CM = 600            # ... and as one width when it is at most this (every reading of a width: 30-600 cm)
+WINDOW_MIN_H_CM = 30            # 5a3 (B7): a window tag proving the convention is at least this high
 GLUED_MIN_W2_CM = 40            # 28 Nov 2026 (OPENINGS2-4): a glued 4-digit group reads K12 + 2-digit width only from
 #                                 this width ('P3130' is P3 + 130, never P31 + 30)
 TYPE_WORDS = ("TIP", "TYPE", "TYP", "TUR", "TURU")    # 'TİP A', 'TÜR B': a type note, it names no door or window
@@ -189,7 +190,9 @@ def _glued(run: str, coded: bool, glued: bool, convention: Optional[str]):
     one = int(run[1:]) if GLUED_MIN_W_CM <= int(run[1:]) <= GLUED_MAX_W_CM else None
     two = int(run[2:]) if GLUED_MIN_W2_CM <= int(run[2:]) <= GLUED_MAX_W_CM else None
     if one is not None and two is not None and one != two:
-        return run[:1], one, (two if convention != "type_number" else None)
+        # 5a3 (B7): both readings are type-number readings; the convention cannot choose between them (a drawing
+        # with 'K2100/210' and 'K1290/210': K12 + 90 or K1 + 290), the opening's width picks
+        return run[:1], one, two
     if one is not None:
         return run[:1], one, None
     if two is not None:
@@ -280,6 +283,8 @@ def glued_convention(texts) -> Optional[dict]:
             continue
         if code in DOOR_CODES and tag.h_cm < DOOR_HIGH_CM:
             continue                            # 'D1200/50' names no door: it proves nothing
+        if code in WINDOW_CODES and tag.h_cm < WINDOW_MIN_H_CM:
+            continue                            # 5a3 (B7): 'P2100/12' names no window
         out[code] = "type_number"
     return out or None
 

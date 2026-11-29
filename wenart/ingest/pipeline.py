@@ -457,6 +457,12 @@ def _furniture_dict(level_id: str, piece: FurnitureItem, piece_id: str, rooms: l
         out["type_method"] = piece.type_method
         out["type_candidates"] = list(piece.type_candidates)
         out["build"] = piece.details.get("build", True) is not False
+        from wenart.recognition import symbols as RS_
+        if piece.details.get("note") == RS_.TECHNICAL_NOTE and not out["build"]:
+            # round 5a4 review (point 3): both passes said technical equipment (a heater or boiler its word names): the
+            # reason reaches the building (report, scene manifest, Argus C4), and the outline stays an obstacle
+            out["not_built_reason"] = RS_.TECHNICAL_NOTE
+            out["equipment"] = "technical"
         if piece.details.get("front_assumed"):
             out["assumed"] = ["front_deg"]          # drawn front kept although both passes answered 'none' (review ingest-6)
         if piece.details.get("stair"):
@@ -2962,8 +2968,11 @@ def _infer_types(build: ProjectBuild) -> None:
     # The conflicts are written to the building at the end; the inference needs them now (a face that holds two room
     # names, real02's open kitchen with its living room, allows the types of both).
     view = dict(b, conflicts=list(b.get("conflicts") or []) + list(build.raw_conflicts))
+    # 28 Nov 2026 (round 5a3, A3): a wet room's drawn tray, tub, basin or WC sub-outline types its cluster by code
+    # (vector evidence) like the code types, its question withdrawn
+    by_code = INF.CODE_TYPE_METHODS + (INF.WET_CLUSTER_METHOD,)
     proposals = [p for p in INF.infer_types(view)
-                 if p["piece_id"] not in pending or p.get("type_method") in INF.CODE_TYPE_METHODS]
+                 if p["piece_id"] not in pending or p.get("type_method") in by_code]
     if not proposals:
         for reason in INF.missing_fronts(b):          # 28 Oct 2026: no typed piece is left without a front
             build.warn(reason)
@@ -2977,6 +2986,9 @@ def _infer_types(build: ProjectBuild) -> None:
     for p in proposals:
         if p.get("type_method") in INF.CODE_TYPE_METHODS:
             what = f"typed {p['type']} by code ({p['type_method']}, before any AI)"
+            coded.append(p["piece_id"])
+        elif p.get("type_method") == INF.WET_CLUSTER_METHOD and p["piece_id"] in pending:
+            what = f"typed {p['type']} by code (its drawn wet fixture, before any AI)"
             coded.append(p["piece_id"])
         else:
             what = "not built (rug or group outline)" if p.get("build") is False else f"inferred {p['type']}"
@@ -3413,6 +3425,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     if cells:
         building.setdefault("level_inference", {})["wet_cells"] = cells
         build.warn("wet cells: " + "; ".join(x["reason"] for x in cells[:3]))
+    RDG.wet_room_checks(build)      # 29 Nov 2026 (round 5a4 review M2): one drawn basin is one basin; a shower room's tray
     if kit:
         building.setdefault("level_inference", {})["kitchen_context"] = kit
         build.warn(f"fixed equipment: {len(kit)} kitchen piece(s) out of a kitchen read again (R18): "

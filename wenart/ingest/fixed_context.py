@@ -23,9 +23,12 @@ room's outline.
 from __future__ import annotations
 
 import copy
+import logging
 import math
 import re
 from typing import Optional
+
+log = logging.getLogger(__name__)
 
 KITCHEN_KIT = ("kitchen_counter", "stove", "sink_kitchen", "hood", "dishwasher", "kitchen_island")
 KITCHEN_PROOF = ("sink_kitchen", "stove", "oven", "cooktop")    # a run with one of these is a kitchen (any method)
@@ -100,17 +103,17 @@ def _against_wall(piece: dict, room: dict) -> bool:
                for s in (1, -1))
 
 
-def _label(f: dict, reason: str, changed: dict) -> None:
+def _label(f: dict, reason: str, changed: dict, rule: str = RULE) -> None:
     from wenart.furniture import infer as IF
 
     crop = IF._crop_of(f)
-    lab = {"by": "code", "rule": RULE, "reason": reason, "changed": changed}
+    lab = {"by": "code", "rule": rule, "reason": reason, "changed": changed}
     if crop:
         lab["crop"] = crop
     IF.merge_code_label(f, lab)
     ev = f.setdefault("evidence", [])
     if isinstance(ev, list):
-        ev.append({"file": "building.json", "method": "inferred", "confidence": 0.7, "rule": RULE, "note": reason})
+        ev.append({"file": "building.json", "method": "inferred", "confidence": 0.7, "rule": rule, "note": reason})
 
 
 def kitchen_context(b: dict) -> list[dict]:
@@ -179,21 +182,32 @@ def kitchen_context(b: dict) -> list[dict]:
 
 
 NEVER_RETYPE = KITCHEN_KIT + ("sink", "oven", "fridge", "cooktop", "tall_cabinet")
+# 28 Nov 2026 (round 5a3, A6): drawn kitchen kit out of its context is a case or storage piece of the room, never a bed,
+# a seat or a lamp, and never an anchor the room has already (CLAUDE.md: never a second anchor piece)
+RETYPE_TYPES = ("console_table", "shoe_cabinet", "dresser", "sideboard", "desk", "wardrobe", "bookshelf",
+                "display_cabinet", "tv_unit", "nightstand")
 
 
 def retype_in_room(b: dict, room: dict, f: dict) -> Optional[str]:
-    """The type of the room's allowed types (``plausibility.allowed_in``) whose size range fits the drawn piece and
-    whose real product lies nearest its size (no kitchen kit again), or None (pure)."""
+    """The case or storage type (``RETYPE_TYPES``) of the room's allowed types (``plausibility.allowed_in``) whose size
+    range fits the drawn piece and whose real product lies nearest its size, never an anchor type of the room that a
+    built piece there has already; None when none fits (pure)."""
     from wenart.furniture import infer as IF
     from wenart.furniture import plausibility as PL
+    from wenart.furniture import schemas
 
     size = [float(v) for v in (f.get("footprint") or {}).get("size") or [0, 0]]
     try:
         allowed = PL.allowed_in(b, room)
-    except Exception:  # noqa: BLE001 - a room the rules cannot read: no type
+    except (KeyError, TypeError, ValueError) as exc:
+        log.warning("retype_in_room: the room rules cannot read %s (%s): no type", room.get("id"), exc)
         return None
-    fits = [t for t in sorted(allowed) if t not in NEVER_RETYPE and t not in IF.SKIP_TYPES and t in PL._size_table()
-            and PL._fits(t, size) and IF._shape_ok(t, size)]
+    rtype = room.get("room_type") or ""
+    anchors = set(schemas.ANCHOR_TYPES.get(rtype, ())) | set(schemas.anchor_types(rtype, room.get("room_subtype")))
+    present = {g.get("type") for g in b.get("furniture") or [] if g.get("room_id") == room.get("id")
+               and g is not f and g.get("build") is not False}
+    fits = [t for t in RETYPE_TYPES if t in allowed and t not in NEVER_RETYPE and t in PL._size_table()
+            and PL._fits(t, size) and IF._shape_ok(t, size) and not (t in anchors and t in present)]
     if not fits:
         return None
     return min(fits, key=lambda t: (round(IF._product_distance(t, size), 6), t))
@@ -222,6 +236,8 @@ def _zone_left(b: dict, room: dict, gone: set) -> list[dict]:
 
 
 CELL_MAX_M2 = 3.5               # ``topology.CLOSET_M2``: a cell this small is read by its words, then by its fixtures
+CELL_MIN_M2 = 0.64              # 5a3 (B1): a shower cell holds at least the smallest shower product (0.80 x 0.80 m)
+CELL_RULE = "wet_cell_tray"     # 5a3 (B4): the rule that types a cell's tray (never logged as the kitchen context)
 CELL_COVER = 0.5                # an untyped drawn piece covering this share of a cell's floor ...
 TRAY_MIN_M = 0.7                # ... at least this both ways, with a drain or a tray's strokes, is the cell's shower
 CELL_FIXTURES = {"shower": "bathroom", "bathtub": "bathroom", "shower_tray": "bathroom", "toilet": "wc"}
@@ -234,6 +250,8 @@ def _cell_tray(b: dict, room: dict, cell) -> Optional[dict]:
     from wenart.furniture import placer
     from wenart.furniture import sizes as SZ
 
+    if cell.area < CELL_MIN_M2:
+        return None
     for f in b.get("furniture") or []:
         if f.get("room_id") != room.get("id") or not IF.untyped_drawn(f):
             continue
@@ -246,12 +264,16 @@ def _cell_tray(b: dict, room: dict, cell) -> Optional[dict]:
             continue
         if poly.intersection(cell).area < CELL_COVER * cell.area:
             continue
-        signs = dict(f.get("drawn_signs") or {})
-        if f.get("drain"):
-            signs["drain"] = True
+        # 5a3 (B1): the piece's own signs or a tray-sized sub-outline's, a drain or a quadrant (a fall line alone is no
+        # tray), never with a shaft's cross; a terminator circle is no drain (``symbols.fixture_signs``)
+        own = dict(f.get("drawn_signs") or {})
+        signs = own if IF.tray_signs(own, strong=False) else {}
         for part in f.get("drawn_parts") or []:
-            signs.update(part.get("signs") or {})
-        if not (signs.get("drain") or signs.get("quadrant") or signs.get("diagonal")):
+            ps = part.get("signs") or {}
+            if min(float(v) for v in part.get("size") or [0, 0]) >= TRAY_MIN_M and IF.tray_signs(ps, strong=False):
+                signs = dict(signs, **ps)
+        if not signs or own.get("cross") or any((part.get("signs") or {}).get("cross")
+                                                for part in f.get("drawn_parts") or []):
             continue
         drawn = [float(v) for v in f["footprint"]["size"]]
         reason = (f"{f['id']}: an untyped {drawn[0]:.2f} x {drawn[1]:.2f} m piece covering the cell {room['id']} "
@@ -267,9 +289,24 @@ def _cell_tray(b: dict, room: dict, cell) -> Optional[dict]:
                 f["footprint"] = dict(f["footprint"], size=[round(float(got[1][0]), 4), round(float(got[1][1]), 4)])
                 reason += (f"; the drawn size is outside the shower's ranges: the nearest real product inside it, "
                            f"{got[1][0]:.2f} x {got[1][1]:.2f} m, drawn_footprint kept")
-        _label(f, reason, {"type": "unknown", "build": False})
+        _label(f, reason, {"type": "unknown", "build": False}, rule=CELL_RULE)
         return f
     return None
+
+
+def _placeholder(b: dict, room: dict, before_label) -> str:
+    """5a3 (B9): the reader's placeholder for the cell: its own when it is one, the label it had when that was the
+    reader's placeholder, else the drawing's language ('Oda' for a Turkish drawing, 'Room' otherwise)."""
+    from wenart import building as B
+    from wenart.ingest import rooms as RMS
+
+    readers = (RMS.UNLABELLED_LABEL, "Room")
+    if room.get("label_placeholder") in readers:
+        return room["label_placeholder"]
+    if before_label in readers:
+        return before_label
+    turkish = any(B.is_turkish_label(str(r.get("label_raw") or "")) for r in b.get("rooms") or [] if r.get("label_raw"))
+    return RMS.UNLABELLED_LABEL if turkish else "Room"
 
 
 def wet_cells(b: dict) -> list[dict]:
@@ -310,8 +347,7 @@ def wet_cells(b: dict) -> list[dict]:
         room["room_type"] = rtype
         room["label"] = "Duş" if rtype == "bathroom" else "WC"
         room["label_role"] = True
-        if not room.get("label_placeholder") or room.get("label_placeholder") == before["label"]:
-            room["label_placeholder"] = "Oda"         # ROOMS2-2: the reader's placeholder, never a role name
+        room["label_placeholder"] = _placeholder(b, room, before["label"])   # ROOMS2-2 / B9: never a role name
         room["adjusted_by_ai"] = {"by": "code", "rule": "wet_cell_fixtures", "reason": why, "changed": before}
         out.append({"room": room["id"], "room_type": rtype, "reason": why})
     return out

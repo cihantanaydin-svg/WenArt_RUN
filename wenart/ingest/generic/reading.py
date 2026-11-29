@@ -236,6 +236,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from typing import Optional
 
 from shapely.geometry import LineString, Point, Polygon
@@ -1357,7 +1358,9 @@ def tie_break(build, items: dict, pending=(), deferred: Optional[set] = None) ->
             allowed[room["id"]] = PL.allowed_in(view, room) | set(
                 schemas.allowed_types(PR.room_kind(view, room), room.get("room_subtype")))
         size = [float(v) for v in p["footprint"]["size"]]
-        return t in allowed[room["id"]] and SZ.fits(t, size, 0.15) and INF._shape_ok(t, size)
+        # round 5a4 review (point 4): a word inside the piece that names it rules the other answer out
+        return t in allowed[room["id"]] and SZ.fits(t, size, 0.15) and INF._shape_ok(t, size) \
+            and not INF.text_vetoes(p, t)
 
     def misses_of(p: dict) -> dict:
         """``room_misses`` of the room of ``p`` now (the pieces this step typed count)."""
@@ -2920,33 +2923,116 @@ VANITY_STRONG = ("block_name", "name_text", "zone_label", "block")   # the drawi
 TRAY_NEAR_M = 0.3               # a tray's drawn outline round a counter leg read inside it: centres this close
 
 
-def _tray_like(f: dict) -> bool:
-    """28 Nov 2026 (round 5a2, WET2-1): a piece shaped and drawn like a shower tray: of the shower's size, never
-    bath-shaped, with its drain and its quadrant or diagonal (or both of those) drawn in it (``drawn_signs``)."""
-    from wenart.furniture import infer as IF
-
-    signs = f.get("drawn_signs") or {}
-    if not ((signs.get("drain") and (signs.get("quadrant") or signs.get("diagonal")))
-            or (signs.get("quadrant") and signs.get("diagonal"))):
-        return False
-    return IF._part_fits("shower", IF._footprint_part(f))
+TRAY_ROOMS = ("bathroom", "shower")   # 5a3 (B3): a WC's set holds no shower: a counter there is never its tray
 
 
-def _tray_outline(f: dict):
-    """The largest drawn sub-outline (``drawn_parts``) of a shower's size whose centre lies within ``TRAY_NEAR_M`` of
-    the piece's centre and that holds a tray's sign (a counter leg read inside a tray: real10's 0.75 x 0.62 m leg of
-    the 0.75 x 0.75 m tray), or None."""
-    from wenart.furniture import infer as IF
+def _tray(b: dict, f: dict, room: Optional[dict]):
+    """29 Nov 2026 (round 5a4; 5a2 WET2-1, 5a3 B3): the candidate outline of a counter that the wet-fixture classifier
+    decides is a shower tray (``wet_fixtures.decide``: its drain, quadrant or falls, its size in the shower's range,
+    the room's set, by a margin), in a bathroom or shower room (never a WC); its decision; or (None, None)."""
+    from wenart.furniture import wet_fixtures as WF
 
-    c = (f.get("footprint") or {}).get("center") or [0.0, 0.0]
+    if room is None or str(room.get("room_type") or "") not in TRAY_ROOMS:
+        return None, None
+    typed = [g for g in b.get("furniture") or [] if g.get("room_id") == room.get("id") and g is not f
+             and g.get("type") not in (None, "unknown")]
+    ctx = WF.room_context(b, room, typed)
     best = None
-    for part in f.get("drawn_parts") or []:
-        if not isinstance(part, dict) or not part.get("size") or not part.get("signs") \
-                or math.dist(part["center"][:2], c[:2]) > TRAY_NEAR_M or not IF._part_fits("shower", part):
+    centre = (f.get("footprint") or {}).get("center") or [0.0, 0.0]
+    for c in WF.candidates(f):
+        if math.dist(c["center"][:2], centre[:2]) > TRAY_NEAR_M:
+            continue                    # a tray outline is the counter's own, never a part far along a run
+        d = WF.decide(c, ctx)
+        if d.decided and d.type == "shower" and (best is None or d.margin > best[1].margin):
+            best = (c, d)
+    return best if best is not None else (None, None)
+
+
+def tray_evidence(f: dict) -> bool:
+    """Round 5a4 review (M2): the piece or one of its drawn sub-outlines carries a shower tray's strong evidence: a
+    drain with fall lines (a diagonal, or an X falling to it; ``wet_fixtures``), at least tile size."""
+    from wenart.furniture import wet_fixtures as WF
+
+    try:
+        own = rect(f).buffer(0.05)
+    except (KeyError, TypeError, ValueError):
+        return False
+    for c in WF.candidates(f):
+        s = c.get("signs") or {}
+        if s.get("drain") and (s.get("diagonal") or s.get("cross")) \
+                and max(float(v) for v in c["size"][:2]) >= WF.TILE_M and own.contains(Point(c["center"][:2])):
+            return True
+    return False
+
+
+SHOWER_ROOM_RE = re.compile(r"(?<![a-z])(?:dus|dusakabin|shower|dusche|douche)(?![a-z])")
+WET_CHECK_RULE = "reading.wet_room_check"
+BASIN_OVERLAP = 0.3             # two basins sharing this share of the smaller one's area are one drawn basin
+
+
+def wet_room_checks(build) -> list[str]:
+    """Round 5a4 review (M2): the wet rooms after their typing. A room never keeps two built washbasins made of one
+    drawn basin (their footprints share ``BASIN_OVERLAP`` of the smaller one): the one the classifier seated stays,
+    the other is not built (the same basin read twice). A room labelled a shower room ('Duş', 'Shower') whose drawn
+    tray (``tray_evidence``) is there must end with a shower: else a warning and a review entry
+    (``shower_room_without_shower``). Returns the ids changed or listed."""
+    from wenart import building as BLD
+
+    b = build.building
+    out: list[str] = []
+    for room in b.get("rooms") or []:
+        rid = room["id"]
+        mine = [f for f in b.get("furniture") or [] if f.get("room_id") == rid]
+        basins = [f for f in mine if f.get("type") == "washbasin" and f.get("build") is not False]
+        basins.sort(key=lambda f: (0 if any(isinstance(e, dict) and e.get("classifier")
+                                             for e in f.get("evidence") or []) else 1, str(f["id"])))
+        kept: list = []
+        for f in basins:
+            twin = next((k for k in kept if rect(k).intersection(rect(f)).area
+                         >= BASIN_OVERLAP * min(rect(k).area, rect(f).area)), None)
+            if twin is None:
+                kept.append(f)
+                continue
+            why = f"the drawn basin of {twin['id']} in {rid} read a second time: one drawn basin is one washbasin"
+            f.update(build=False, inferred_as="detail", replaced_by=twin["id"], not_built_reason=why)
+            f.setdefault("evidence", []).append(_ev(f, WET_CHECK_RULE, why, 0.8))
+            build.warn(f"{f['id']}: {why}")
+            out.append(f["id"])
+        # a tray built as drawn because no real tray seats there (point 8 of the review): a finding with how much of it
+        # lies outside the room's outline and in a door swing
+        try:
+            rpoly = Polygon(room["polygon"]).buffer(0)
+        except (KeyError, TypeError, ValueError):
+            rpoly = None
+        listed = {n.get("id") for n in b.get("needs_review") or [] if n.get("kind") == "fixture_as_drawn"}
+        for f in mine:
+            if f.get("build") is False or f["id"] in listed or not any(
+                    isinstance(e, dict) and "left as drawn (a finding)" in str(e.get("text") or e.get("reason") or "")
+                    for e in f.get("evidence") or []):
+                continue
+            seat = rect(f)
+            out_share = seat.difference(rpoly).area / seat.area if rpoly is not None and seat.area > 0 else 0.0
+            swing = max([seat.intersection(s).area / seat.area for s in swing_polys(b, room)] or [0.0])
+            why = (f"{f['id']}: the {f['type']} drawn in {rid} '{room.get('label')}' is built as drawn (no real "
+                   f"product seats there): {out_share:.0%} of it outside the room's outline, {swing:.0%} in a door swing")
+            build.warn(f"{why} (to review)")
+            b.setdefault("needs_review", []).append({"id": f["id"], "kind": "fixture_as_drawn", "reason": why,
+                                                     "room_id": rid, "level_id": room.get("level_id")})
+            out.append(f["id"])
+        label = " ".join(BLD.fold_ascii(str(room.get("label") or "")).lower().split())
+        if not SHOWER_ROOM_RE.search(label):
             continue
-        if best is None or part["size"][0] * part["size"][1] > best["size"][0] * best["size"][1]:
-            best = part
-    return best
+        trays = [f for f in mine if tray_evidence(f)]
+        if not trays or any(f.get("type") in ("shower", "shower_tray", "bathtub") and f.get("build") is not False
+                            for f in mine):
+            continue
+        why = (f"the shower room {rid} '{room.get('label')}' has a drawn tray ({', '.join(f['id'] for f in trays)}) "
+               f"and ends with no shower")
+        build.warn(f"{rid}: {why} (to review)")
+        b.setdefault("needs_review", []).append({"id": trays[0]["id"], "kind": "shower_room_without_shower",
+                                                 "reason": why, "room_id": rid, "level_id": room.get("level_id")})
+        out.append(rid)
+    return out
 
 
 def wet_room_vanities(build) -> list[str]:
@@ -2960,12 +3046,14 @@ def wet_room_vanities(build) -> list[str]:
     28 Nov 2026 (round 5a fix-up; real10's 'Duş' rooms): whatever typed the counter or the sink (the AI too): in a wet
     room it is the vanity and its basin; the pipeline asks again after the type inference (``pipeline``).
 
-    28 Nov 2026 (round 5a2): a counter of a shower tray's size with its drain and its quadrant or diagonal drawn in it
-    (``_tray_like``) is the room's shower tray, a shower (``TRAY_RULE``), when the room has no shower or bath yet
+    28 Nov 2026 (round 5a2; 5a4: the wet-fixture classifier decides, ``_tray``): a counter the classifier decides is a
+    shower tray is the room's shower, on its tray outline (``TRAY_RULE``), a sink inside it its drain corner (not
+    built), when the room has no shower or bath yet
     (WET2-1: real10's SE trays); a piece a block name or a name text types (``VANITY_STRONG``) keeps its type, with a
     conflict (a kitchen piece in a wet room's face: probably a misassigned face; WET2-5)."""
     b = build.building
     wet = {r["id"] for r in b.get("rooms") or [] if str(r.get("room_type") or "") in WET_ROOM_TYPES}
+    room_of = {r["id"]: r for r in b.get("rooms") or []}
     changed = []
     by_room: dict = {}
     for f in b.get("furniture") or []:
@@ -2988,34 +3076,85 @@ def wet_room_vanities(build) -> list[str]:
         has_bath = any(g.get("room_id") == rid and g.get("build") is not False
                        and g.get("type") in ("shower", "bathtub", "shower_tray") for g in b.get("furniture") or [])
         counters = [f for f in pieces if f["type"] == "kitchen_counter"]
-        for f in pieces:
-            if f["type"] == "kitchen_counter" and not has_bath and _tray_like(f):
+        # 5a3 (B2): the trays first, then the vanities and their basins (the result never depends on the pieces' order)
+        for f in counters:
+            tray, decision = _tray(b, f, room_of.get(rid)) if not has_bath else (None, None)
+            if tray is not None:
                 f.setdefault("drawn_type", f["type"])
-                signs = ", ".join(sorted(f.get("drawn_signs") or {}))
+                terms = "; ".join(decision.evidence.get("shower") or [])
                 why = (f"a {f['footprint']['size'][0]:.2f} x {f['footprint']['size'][1]:.2f} m piece read as a counter "
-                       f"in the wet room {rid} with a shower tray's strokes ({signs}): the room's shower tray, a shower")
+                       f"in the wet room {rid} is the room's shower tray (score {decision.score:.1f}, margin "
+                       f"{decision.margin:.1f}: {terms}), a shower")
                 changed_fields = {"type": f["drawn_type"]}
-                tray = _tray_outline(f)
-                if tray is not None:
-                    # the tray's own outline (a sub-outline of the shower's size round the piece's centre) is the
-                    # shower's footprint; a size outside the shower's ranges takes the nearest real product inside it
-                    got = IF.product_inside("shower", tray["size"])
-                    size = [round(float(v), 4) for v in (got[1] if got else tray["size"])]
-                    fp = {"center": [round(float(v), 4) for v in tray["center"][:2]], "size": size,
+                # the tray's outline (its own, or a sub-outline of the shower's size round the piece's centre) is the
+                # shower's place: its size when in the shower's ranges, else the nearest real tray inside it or seated
+                # on it within 0.5 m (round 5a4 review M2: a misread size takes a real product's, drawn_footprint kept);
+                # no seat: left as drawn
+                mates = [g for g in b.get("furniture") or [] if g.get("room_id") == rid and g is not f]
+                seat = IF._seat_on_part(b, room_of[rid], f, "shower", tray, mates)
+                if seat is not None:
+                    fp = {"center": [round(float(v), 4) for v in seat["footprint"]["center"][:2]],
+                          "size": [round(float(v), 4) for v in seat["footprint"]["size"]],
+                          "rotation_deg": round(float(seat["footprint"]["rotation_deg"]), 3)}
+                    if seat.get("front_deg") is not None:
+                        f["front_deg"] = seat["front_deg"]
+                else:
+                    fp = {"center": [round(float(v), 4) for v in tray["center"][:2]],
+                          "size": [round(float(v), 4) for v in tray["size"]],
                           "rotation_deg": round(float(tray["rotation_deg"]), 3)}
+                    why += "; no real tray seats there: left as drawn"
+                if not tray.get("own") or fp["size"] != [round(float(v), 4) for v in tray["size"]]:
                     if fp != f["footprint"]:
                         f.setdefault("drawn_footprint", dict(f["footprint"]))
                         changed_fields["footprint"] = dict(f["footprint"])
                         f["footprint"] = fp
-                        why += f"; on its drawn {tray['size'][0]:.2f} x {tray['size'][1]:.2f} m outline"
+                        why += (f"; on its drawn {tray['size'][0]:.2f} x {tray['size'][1]:.2f} m outline, the real "
+                                f"tray {fp['size'][0]:.2f} x {fp['size'][1]:.2f} m")
                 f["type"], f["type_method"] = "shower", "inferred"
                 IF.merge_code_label(f, {"by": "code", "rule": TRAY_RULE, "reason": why, "changed": changed_fields})
-                f.setdefault("evidence", []).append(_ev(f, TRAY_RULE, why, 0.75))
+                ev = _ev(f, TRAY_RULE, why, 0.75)
+                ev["classifier"] = decision.as_dict()
+                f.setdefault("evidence", []).append(ev)
                 build.warn(f"{f['id']}: {why}")
                 changed.append(f["id"])
                 has_bath = True
+        trays = [f for f in counters if f["type"] == "shower"]
+        for f in pieces:
+            if f["type"] == "shower":
+                continue
+            tray = next((t for t in trays if f["type"] == "sink_kitchen"
+                         and rect(t).buffer(0.05).contains(rect(f).centroid)), None)
+            if tray is not None:
+                # 5a4 (B2): a sink read inside a counter that is a shower tray is the tray's drain corner, not built
+                why = f"the drain corner of the shower tray {tray['id']} in the {rid} wet room, not a basin"
+                f.setdefault("drawn_type", f["type"])
+                f.update(build=False, inferred_as="detail", replaced_by=tray["id"], not_built_reason=why)
+                IF.merge_code_label(f, {"by": "code", "rule": TRAY_RULE, "reason": why,
+                                        "changed": {"type": f["drawn_type"], "build": True}})
+                f.setdefault("evidence", []).append(_ev(f, TRAY_RULE, why, 0.75))
+                build.warn(f"{f['id']}: {why}")
+                changed.append(f["id"])
+                continue
+            if tray_evidence(f):
+                # round 5a4 review (M2): an outline with a shower tray's drain and falls is never a basin; the room's
+                # shower stands (this outline read twice) or the classifier left the tray to the AI: not built
+                shower = next((g for g in b.get("furniture") or [] if g.get("room_id") == rid and g is not f
+                               and g.get("build") is not False and g.get("type") in ("shower", "shower_tray")), None)
+                why = (f"a {f['type'].replace('_', ' ')} read in the wet room {rid} with a shower tray's drain and fall "
+                       f"lines: " + (f"the outline of the shower {shower['id']} read again, not a basin" if shower
+                                     else "a tray's outline, never a basin (to review)"))
+                f.setdefault("drawn_type", f["type"])
+                f.update(build=False, inferred_as="detail", not_built_reason=why)
+                if shower is not None:
+                    f["replaced_by"] = shower["id"]
+                IF.merge_code_label(f, {"by": "code", "rule": TRAY_RULE, "reason": why,
+                                        "changed": {"type": f["drawn_type"], "build": True}})
+                f.setdefault("evidence", []).append(_ev(f, TRAY_RULE, why, 0.75))
+                build.warn(f"{f['id']}: {why}")
+                changed.append(f["id"])
                 continue
             host = next((c for c in counters if c is not f and c["type"] != "shower"     # a tray hosts no basin
+                         and c.get("build") is not False
                          and rect(c).buffer(0.05).contains(rect(f).centroid)), None) \
                 if f["type"] == "sink_kitchen" else None
             f.setdefault("drawn_type", f["type"])
@@ -3269,8 +3408,116 @@ def resolve_named_conflicts(build) -> int:
     return n
 
 
+PIECE_TEXT_ROLES = ("other",)      # 5a4: the texts a piece holds (never a room label, a dimension, a title or a scale)
+PIECE_TEXTS_MAX = 4
+
+
+def piece_texts(build, works: dict) -> int:
+    """29 Nov 2026 (round 5a4): every drawn piece records the texts written inside its footprint (``drawn_texts``:
+    ``{"id", "text", "pos"}``, the inventory's text rows of its level, role 'other' only; a text goes to the smallest
+    piece that holds it): a word inside a piece
+    ('ELK.ŞOFBEN', 'LAVABO', 'KLOZET') keeps or decides its type for every code rule (``infer.text_vetoes``,
+    ``wet_fixtures``). Returns the number of pieces given texts."""
+    from wenart.furniture import placer
+    from wenart.ingest import source_items as SI
+
+    b = build.building
+    by_level: dict = {}
+    for f in b.get("furniture") or []:
+        if f.get("source") == "from_documents" and f.get("footprint"):
+            by_level.setdefault(f.get("level_id"), []).append(f)
+    done: set = set()
+    for w in _works(build, works):
+        ex = getattr(w, "extraction", None)
+        record = getattr(w, "record", None)
+        if ex is None or record is None or not ex.transform_to_building:
+            continue
+        pieces = by_level.get(record.level_id) or []
+        if not pieces:
+            continue
+        polys = []
+        for f in pieces:
+            try:
+                polys.append((f, placer.drawn_piece(f).polygon().buffer(0.02)))
+            except (KeyError, TypeError, ValueError):
+                continue
+        for row in SI.text_rows(ex, "", list(ex.transform_to_building)):
+            if row.get("role") not in PIECE_TEXT_ROLES or not row.get("pos") or row.get("label_part"):
+                continue
+            from shapely.geometry import Point
+            pt = Point(float(row["pos"][0]), float(row["pos"][1]))
+            # the text belongs to the smallest piece holding it (a cluster drawn round the room holds its pieces' words)
+            holders = [(poly.area, f["id"], f) for f, poly in polys if poly.contains(pt)]
+            if not holders:
+                continue
+            f = min(holders, key=lambda h: (h[0], h[1]))[2]
+            key = (f["id"], row["id"])
+            if key in done:
+                continue
+            texts = f.setdefault("drawn_texts", [])
+            if len(texts) < PIECE_TEXTS_MAX:
+                texts.append({"id": row["id"], "text": row["text"],
+                              "pos": [round(float(row["pos"][0]), 4), round(float(row["pos"][1]), 4)]})
+            done.add(key)
+    # round 5a4 review (M1): a word inside a piece that the piece does not fit names something on, over or in it (a
+    # heater hung over a tub, a washer's bay in a counter run): recorded as a note, never the piece's type
+    for pid in sorted({k[0] for k in done}):
+        f = next(g for g in b["furniture"] if g["id"] == pid)
+        notes = text_notes(f)
+        if notes:
+            f["text_notes"] = notes
+    return len({k[0] for k in done})
+
+
+def text_notes(f: dict) -> list[dict]:
+    """The notes of the words written inside a piece (``wet_fixtures.piece_text_notes``: ``mounted_over``,
+    ``bay_label``, ``part_label``, each with the text id and the type it names)."""
+    from wenart.furniture import wet_fixtures as WF
+
+    return WF.piece_text_notes(f)
+
+
+TEXT_OVER_AI_RESOLUTION = ("the text drawn inside the piece outranks the AI passes (CLAUDE.md trust order: OCR and "
+                           "vector text > AI vision): the AI type is dropped, the piece is left untyped for the code "
+                           "rules, which read the text")
+
+
+def ai_types_against_texts(build) -> list[str]:
+    """29 Nov 2026 (audit fix round 5a4): a piece both AI passes typed (``ai_two_pass``) whose drawn texts name another
+    type (``infer.text_vetoes``: 'ELK.ŞOFBEN' in a piece the passes called a washbasin) goes back to unknown, unbuilt,
+    with ``drawn_type`` kept, a ``type_disagreement`` conflict and a warning; the code rules then read the text (a
+    fixture word types it, a heater word leaves no furniture). Returns the pieces changed."""
+    from wenart.furniture import infer as INF
+    from wenart.furniture import wet_fixtures as WF
+
+    changed = []
+    for f in build.building.get("furniture") or []:
+        if f.get("type_method") != "ai_two_pass" or f.get("type") in (None, "unknown"):
+            continue
+        if not INF.text_vetoes(f, f["type"]):
+            continue
+        words = ", ".join(repr(t.get("text")) for t in f.get("drawn_texts") or [] if WF.text_types([t.get("text")]))
+        named = ", ".join(WF.piece_text_types(f)) or "a " + " / ".join(
+            f"{n['names']} bay ({n['text']!r})" for n in WF.piece_text_notes(f) if n["kind"] == "bay_label")
+        reason = (f"{f['id']}: both AI passes typed it {f['type']}, but the text {words} written inside it names "
+                  f"{named}")
+        f["drawn_type"] = f.get("drawn_type") or f["type"]
+        f.update(type="unknown", type_method="none", status="unverified", build=False,
+                 not_built_reason=f"untyped: {reason} (the text outranks the AI)")
+        f.setdefault("evidence", []).append(_ev(f, TEXT_OVER_AI_RULE, reason, 0.9))
+        build.conflict("type_disagreement", [f["id"]], reason, TEXT_OVER_AI_RESOLUTION)
+        build.warn(f"{reason}: the AI type is dropped (text > AI vision); the code rules read the text")
+        changed.append(f["id"])
+    return changed
+
+
+TEXT_OVER_AI_RULE = "text_over_ai"
+
+
 def read_furniture(build, works: dict) -> None:
     b = build.building
+    piece_texts(build, works)           # 29 Nov 2026 (round 5a4): the words written inside each drawn piece
+    ai_types_against_texts(build)       # ... outrank an AI type they contradict (CLAUDE.md trust order)
     # 26 Oct 2026 (``furniture_texts``): the furniture names written as texts of the plan, for the code typing
     # (``infer.type_by_code`` method name_text, ``infer.name_text_retypes``) and the pipeline's named pieces
     b["furniture_texts"] = furniture_texts(build, works)

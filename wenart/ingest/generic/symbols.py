@@ -4970,25 +4970,48 @@ QUADRANT_SWEEP_DEG = (45.0, 135.0)   # a tray's rounded corner: an arc of about 
 QUADRANT_MIN_R_M = 0.35              # ... of this radius at least (a basin's or a bowl's arcs are smaller)
 DIAGONAL_MIN_SHARE = 0.4             # a tray's fall line: a straight stroke this share of the box's diagonal at least
 DIAGONAL_OFF_M = 0.04                # ... both ends this close to one diagonal of the piece's box
-PART_SIZE_M = (0.55, 2.10)           # a sub-outline this size (each side) can be a shower tray or a bath
-PARTS_MAX = 8
+PART_SIZE_M = (0.30, 2.10)           # a sub-outline this size (each side) can be a fixture: a basin or a WC bowl
+#                                      (28 Nov 2026, round 5a3, A2: real10's 0.45 x 0.60 m oval basin), a tray, a bath
+PARTS_MAX = 10
+TERMINATOR_OFF_M = 0.006             # a small circle centred this close to a straight stroke's end is its terminator
+CURVED_SHARE = 0.25                  # a sub-outline this share of whose boundary is drawn by arcs is 'curved'
 PART_SNAP_M = 0.002                  # stroke ends this close are one point when the sub-outlines are closed
 PARTS_SEGS_MAX = 400                 # a vision candidate of more strokes (a hatch, a plant) is not searched for parts
 
 
+def _dimension_layer(layer: str) -> bool:
+    from wenart.ingest.generic import layer_names as LN
+
+    return bool(LN.layer_roles(layer) & {"dimension", "annotation", "text"})
+
+
 def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
-    """``{"drain", "quadrant", "diagonal", "cross"}`` (only those present): a drain circle in ``area`` (a polygon), a
-    quadrant arc (``QUADRANT_SWEEP_DEG``, radius ``QUADRANT_MIN_R_M`` or more) in it, a straight stroke on one diagonal
-    of its rotated box (``DIAGONAL_MIN_SHARE``, ``DIAGONAL_OFF_M``); strokes on both diagonals are a 'cross' (a shaft's
-    or a void's symbol), no diagonal (pure)."""
+    """``{"drain", "quadrant", "diagonal", "cross"}`` (only those present): a drain circle in ``area`` (a polygon; not
+    a circle a straight stroke starts or ends in: a terminator), a quadrant arc (``QUADRANT_SWEEP_DEG``, radius
+    ``QUADRANT_MIN_R_M`` or more) in it, a straight stroke on one diagonal of its rotated box (``DIAGONAL_MIN_SHARE``,
+    ``DIAGONAL_OFF_M``); strokes on both diagonals are a 'cross' (a shaft's or a void's symbol), no diagonal (pure)."""
     out: dict = {}
     if area is None or area.is_empty:
         return out
     near = area.buffer(0.05)
+    ends = [(q, str(s.stroke.layer or "")) for s in segs if not s.curve and not s.dot and len(s.pts) >= 2
+            for q in (s.pts[0], s.pts[-1])]
+    layers: dict = {}
+    for s in segs:
+        layers[str(s.stroke.layer or "")] = layers.get(str(s.stroke.layer or ""), 0) + 1
+    main = max(layers, key=lambda k: (layers[k], k)) if layers else ""
     for s in segs:
         c = _full_circle(s)
-        if c is not None and DRAIN_RADIUS_M[0] <= c[1] <= DRAIN_RADIUS_M[1] and area.buffer(0.02).contains(Point(c[0])):
-            out["drain"] = True
+        if c is None or not DRAIN_RADIUS_M[0] <= c[1] <= DRAIN_RADIUS_M[1] or not area.buffer(0.02).contains(Point(c[0])):
+            continue
+        layer = str(s.stroke.layer or "")
+        # 28 Nov 2026 (round 5a3, B1; 5a4): a circle a straight stroke starts or ends in is that stroke's terminator (a
+        # dimension's tick, real10's L-1 shaft) when it is drawn on another layer than the piece's own strokes or on a
+        # dimension layer, never a drain; a tray's fall line ending at its drain (one layer) keeps the drain
+        tick = any(math.dist(c[0], q) <= max(TERMINATOR_OFF_M, 0.25 * c[1]) for q, _lay in ends)
+        if tick and (layer != main or _dimension_layer(layer)):
+            continue
+        out["drain"] = True
     corners = list(area.minimum_rotated_rectangle.exterior.coords)[:4]
     if len(corners) < 4:
         return out
@@ -5016,9 +5039,10 @@ def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
 
 
 def fixture_parts(segs: list[Seg]) -> list[dict]:
-    """The closed sub-outlines a cluster's strokes draw of a shower tray's or a bath's size (``PART_SIZE_M`` each
-    side; ``polygonize`` of its lines, a ring's outer boundary), largest first: ``{"center", "size": [long, short],
-    "rotation_deg" (the long side), "signs": fixture_signs}`` in page metres (pure)."""
+    """The closed sub-outlines a cluster's strokes draw of a fixture's size (``PART_SIZE_M`` each side: a basin, a WC
+    bowl, a tray, a bath; ``polygonize`` of its lines per layer, a ring's outer boundary), largest first: ``{"center",
+    "size": [long, short], "rotation_deg" (the long side), "signs": fixture_signs + 'curved'}`` in page metres
+    (pure)."""
     by_layer: dict = {}
     for s in segs:
         if not s.dot and s.geom is not None and s.geom.length > 0:
@@ -5054,11 +5078,24 @@ def fixture_parts(segs: list[Seg]) -> list[dict]:
         if any(math.dist((c.x, c.y), tuple(x["center"])) <= 0.05 and abs(x["size"][0] - long_) <= 0.05
                for x in out):
             continue
+        signs = fixture_signs(segs, f)
+        if _curved(segs, f):
+            signs["curved"] = True          # 5a3: a basin's oval, a WC's bowl, a tub's rounded ends
         out.append({"center": [round(c.x, 4), round(c.y, 4)], "size": [round(long_, 3), round(short, 3)],
-                    "rotation_deg": round(rot, 2), "signs": fixture_signs(segs, f)})
+                    "rotation_deg": round(rot, 2), "signs": signs})
         if len(out) >= PARTS_MAX:
             break
     return out
+
+
+def _curved(segs: list[Seg], face: Polygon) -> bool:
+    """At least ``CURVED_SHARE`` of the face's boundary is drawn by arcs (not full circles) (pure)."""
+    ring = face.exterior
+    if ring.length <= 0:
+        return False
+    on = sum(s.geom.length for s in segs if s.curve and not s.dot and _full_circle(s) is None
+             and s.geom is not None and ring.buffer(0.01).contains(s.geom))
+    return on >= CURVED_SHARE * ring.length
 
 
 def _leg_front(poly: Polygon, leg_polys: list, leg_fronts: list) -> Optional[float]:

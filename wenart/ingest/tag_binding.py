@@ -61,6 +61,9 @@ AT_GRADE_M = 0.60               # a storey whose floor stands this close to the 
 DOOR_MAX_W_M = 3.0              # a floor-level glazed opening this wide at most is a balcony's door (a tag saying door:
 #                                 any width, a garage or a glass wall)
 READER_RULES = ("size_tag", "size_tag_jamb", "size_tag_leaf_door", "own_door_tag", "door_tag", "framed_window")
+FACADE_SIDES = ("outside", "balcony", "light_well")   # 5a3 (A5): what lies beyond an outer wall's gap (never 'void')
+DROP_SIDES = ("outside", "void", "light_well", None)  # 5a3 (B6): a drop in front of an upper storey's opening
+OWN_KIND_OFF_M = 0.5            # 5a3 (B5): the tag's own kind wins a near tie only within this of the tag's width
 NEAR_TIE_M = 0.15               # 28 Nov 2026 (TAGS-3): openings this much farther than a tag's nearest are a near tie,
 #                                 where the width agreeing decides; a farther one never wins on its width
 WINDOW_HEAD_M = 2.2             # the generic reader's head rule (``core.WINDOW_HEAD_M``): a tagged window's head ...
@@ -392,8 +395,11 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             # 28 Nov 2026 (round 5a2, OPENINGS2-1): inside a near tie the opening of the tag's own kind comes before
             # the width; the width only breaks a tie between openings of one kind (a door read 0.55 m keeps its
             # 'K1 90/210' against the 0.90 m window beside it, the tag 0.6-0.7 m off the wall)
-            pairs += [(not (types[oid] == own and wd <= WIDTH_AGREE_M), d > dmin + NEAR_TIE_M, types[oid] != own,
-                       wd > WIDTH_AGREE_M, d, wd, i, oid) for d, wd, oid in mine]
+            # 5a3 (B5): ... only while its read width lies within ``OWN_KIND_OFF_M`` of the tag's (a 2.60 m sliding
+            # door read as a window keeps its 'CK3 260/240' against a 0.90 m swing door beside it)
+            pairs += [(not (types[oid] == own and wd <= WIDTH_AGREE_M), d > dmin + NEAR_TIE_M,
+                       not (types[oid] == own and wd <= OWN_KIND_OFF_M), wd > WIDTH_AGREE_M, d, wd, i, oid)
+                      for d, wd, oid in mine]
         by_id = {o["id"]: o for o in ops}
         for _kind, _far, _other, _off, d, _wd, i, oid in sorted(pairs):
             if i in used_t or oid in bound:
@@ -485,7 +491,7 @@ def _door_may(level, o: dict, tg: TG.SizeTag, at_grade: bool = False) -> Optiona
         return "a balcony or terrace"
     # 28 Nov 2026 (round 5a2, OPENINGS2-2): over a drop with no outdoor space (an upper storey, the outside or a void in
     # front) neither its own door evidence nor the next room makes a door: a French window at sill 0 with a guard
-    drop = not at_grade and any(k in ("outside", "void", None) for k in kinds or [None])
+    drop = not at_grade and any(k in DROP_SIDES for k in kinds or [None])     # 5a3 (B6): a light well too
     why = own_door_evidence(o) if not drop else None
     if why:
         return f"where {why} says door"
@@ -658,15 +664,18 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
     """What the bound tag ``tg`` sets on opening ``o`` (module docstring), in place; its record."""
     done, finding = [], None
     window_tag = tg.says_window or (not tg.says_door and tg.h_cm < DOOR_HIGH_CM)
-    # 28 Nov 2026 (round 5a2, OPENINGS2-7): a window tag types only a gap in an outer wall or a light well's wall (one
-    # side outside, a light well or a void); an interior passage keeps its type and its size, with a finding
+    # 28 Nov 2026 (round 5a2, OPENINGS2-7; 5a3, A5): a window tag types only a gap in an outer wall (one side a room,
+    # the other the outside, a drawn balcony or terrace, or a light well); an interior passage (two rooms, or a room and
+    # a void inside the outline) keeps its type and its size, with a finding
     gap_sides = _outside_kind(level, o) if o.get("type") == "opening" else []
-    facade_gap = gap_sides.count("room") == 1 and any(k in ("outside", "light_well", "void") for k in gap_sides)
+    facade_gap = gap_sides.count("room") == 1 and any(k in FACADE_SIDES for k in gap_sides)
     if o.get("type") == "opening" and window_tag and not facade_gap:
+        between = ("between two rooms" if gap_sides.count("room") == 2 else
+                   "inside the outline (" + ", ".join(str(k) for k in gap_sides) + ")")
         return {"opening": o["id"], "tag": tg.text, "set": [],
-                "finding": f"{o['id']} is a doorless passage between two rooms with the window size tag '{tg.text}' "
-                           f"at it: kept as a passage, its size as read (a window tag types only a gap in an outer or "
-                           f"a light well's wall)"}
+                "finding": f"{o['id']} is a doorless passage {between} with the window size tag '{tg.text}' at it: "
+                           f"kept as a passage, its size as read (a window tag types only a gap in an outer or a light "
+                           f"well's wall)"}
     o["size_tag"] = dict(tg.as_dict(), entity=t.get("entity"), distance=round(float(d), 3))
     w = float(o.get("width") or 0.0)
     if abs(w - tg.w) <= WIDTH_AGREE_M:

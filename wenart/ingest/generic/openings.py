@@ -697,13 +697,26 @@ def _arcs_in(items: list[_S]) -> list[tuple[_S, dict]]:
     return out
 
 
+def stroke_kind(layer) -> str:
+    """5a3 (A4): the kind a stroke's layer names for ``block_content``: 'door', 'window' or 'glass' when its name names
+    that kind alone, 'both' when it names a door and a window or glass ('KAPI-PENCERE': it says nothing about the kind,
+    as ``tag_binding.own_door_evidence``'s name rule), else its first role or 'other'."""
+    from wenart.ingest.generic import layer_names as LN
+
+    roles = LN.layer_roles(layer)
+    if "door" in roles and roles & {"window", "glass"}:
+        return "both"
+    for kind in ("door", "window", "glass"):
+        if kind in roles:
+            return kind
+    return LN.layer_role(layer) or "other"
+
+
 def block_content(g: Gap, index: StrokeIndex) -> Optional[dict]:
     """28 Nov 2026 (round 5a2, OPENINGS2-3; real15's sliding glass door block ASFWFGWG: 32 leaves on KAPI, 10 lines on
     pencere, read as a window by its lines): the block insert(s) a window gap's lines come from and what their strokes
-    in the gap are drawn on: ``{"block": name, "roles": {layer role: strokes}}`` (``layer_names.layer_role`` of each
-    stroke's layer), or None when the lines are no block's."""
-    from wenart.ingest.generic import layer_names as LN
-
+    in the gap are drawn on: ``{"block": name, "roles": {kind: strokes}}`` (``stroke_kind`` of each stroke's layer: a
+    layer naming both a door and a window counts as 'both'), or None when the lines are no block's."""
     lines = g.found.get("lines") or []
     handles = {str(it.st.id).split("/")[0] for it in lines if it.st.block and "/" in str(it.st.id)}
     if not handles:
@@ -714,7 +727,7 @@ def block_content(g: Gap, index: StrokeIndex) -> Optional[dict]:
     for it in zone:
         if str(it.st.id).split("/")[0] not in handles:
             continue
-        role = LN.layer_role(it.st.layer) or "other"
+        role = stroke_kind(it.st.layer)
         roles[role] = roles.get(role, 0) + 1
         name = str(it.st.block or "").split("/")[0]
         if name:

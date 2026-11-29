@@ -201,6 +201,7 @@ EXPLAINED_AS = ("rug", "detail", "column", "decor", "flue")
 # the not_built_reason of a detail inside a kitchen counter leg (wenart.ingest.generic.symbols, M11 split)
 EXPLAINED_REASONS = ("detail inside a kitchen counter leg",)
 NOT_FURNITURE = "not_furniture"
+TECHNICAL_EQUIPMENT = "technical_equipment"     # round 5a4 (recognition.schemas)
 # Room type -> the group set a furnished room of that type needs (``schemas.ROOM_SETS``, shared with the edit checks).
 ROOM_SETS: dict[str, tuple] = schemas.ROOM_SETS
 LAST_ROUND_CHECKS = ("F8", "S2", "G10", "LG")
@@ -545,6 +546,8 @@ def explained_not_furniture(piece: dict) -> Optional[str]:
     passes = [c for c in piece.get("type_candidates") or [] if isinstance(c, dict)]
     if len(passes) >= 2 and all(c.get("type") == NOT_FURNITURE for c in passes):
         return NOT_FURNITURE
+    if len(passes) >= 2 and all(c.get("type") == TECHNICAL_EQUIPMENT for c in passes):
+        return TECHNICAL_EQUIPMENT          # round 5a4: a water heater or boiler its text names, both passes agree
     reason = str(piece.get("not_built_reason") or "")
     if any(reason.startswith(r) for r in EXPLAINED_REASONS):
         return "detail"

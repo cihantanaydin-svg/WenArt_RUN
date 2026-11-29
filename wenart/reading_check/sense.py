@@ -342,12 +342,16 @@ def sense_type(room: dict, roof: bool = False) -> Optional[str]:
     type other, unknown, balcony, dining or prayer have none. ``roof``: the room stands on a roof terrace floor, where
     the lift's room above its last stop is its machine room (6 Nov 2026 calibration: real10's 13.3 m2 'Asansör
     Mahali' on the roof terrace is drawn so)."""
-    label = _label(room)
+    # 5a3 (B10): a role name is no label of the plan, but it is the reader's own word for the face's type (a light well,
+    # a shower cell): the type is judged by it, and by ``room_subtype``
+    label = str(room.get("label") or room.get("label_raw") or "") if room.get("label_role") else _label(room)
     if B.is_void_label(label):
         return None
     rtype = room.get("room_type")
     folded = _fold(label)
     word = next((t for t, rx in _SENSE_RE if rx.search(folded)), None)
+    if room.get("room_subtype") == "light_well":
+        word = "light_well"
     if rtype == "shaft":
         # 19 Nov 2026 (review A4, POD-A4-01): the reader's one machine-room test (``building.machine_room``, the room's
         # area), and the lift's room above its last stop on a roof floor

@@ -448,7 +448,9 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
                 if len(typed) > 2 and typed[2]:
                     # Milestone 11 (M8): a face the stair fills is named for it ("Merdiven"), not "Oda".
                     label = typed[2]
-                    role_label = True
+                    # 5a3 (B8): a name read from a word drawn inside the face ('named:' faces, topology.named_face_label)
+                    # is a text of the plan; only a name given by the face's role is a role name
+                    role_label = not str(reason or "").startswith("named:")
                 result.warnings.append(f"{level_id}: room at {face[0]} ({area:.2f} m²) has no label: {reason}")
             else:
                 result.warnings.append(f"{level_id}: room at {face[0]} ({area:.2f} m²) has no label")

@@ -3259,7 +3259,8 @@ def lost_spaces(before: dict, after: dict) -> list[str]:
 # --------------------------------------------------------------------------
 
 # door size tags ('K1-80/210', 'K:90/210', 'CK3 260/240', '80/210'): ``wenart.ingest.tag_grammar`` (27 Nov 2026, R09)
-DOOR_TAG_MIN_H_CM = 180          # a size tag this high names a door (= core_rules.DOOR_TAG_MIN_H_M)
+# a size tag this high names a door: the one definition of the reader's tag grammar (round 5a4 review, point 6)
+from wenart.ingest.tag_grammar import DOOR_HIGH_CM as DOOR_TAG_MIN_H_CM  # noqa: E402
 NOT_DRAWN_RULES = ("inferred_door", "lift_door", "cut_span_door", "wide_gap", "glazed_facade", "framed_window",
                    "basement_footprint", "gap_behind_furniture", "door_over_window", "inferred_window", "no_glass")
 WINDOW_RULES = ("framed_window", "glazed_facade", "door_over_window", "sliding_window", "window_block")
@@ -3392,6 +3393,8 @@ def block_says(e: dict) -> Optional[str]:
 
     for name in [str(e.get("layer") or "")] + str(e.get("block") or e.get("block_name") or "").split("/"):
         roles = LN.layer_roles(name) if name else set()
+        if "door" in roles and roles & {"window", "glass"}:
+            continue                    # 5a3 (A4): a name of both kinds ('KAPI-PENCERE') says nothing about the kind
         if "window" in roles or "glass" in roles:
             return "window"
         if "door" in roles:
