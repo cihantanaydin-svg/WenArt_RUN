@@ -339,7 +339,7 @@ def doors_on_floors(built: dict, floors: dict) -> tuple[list[dict], int]:
             out.append(_v("M1", "critical", o["id"], f"{o['id']} ({o.get('type')}) starts {bottom - max(zs):.2f} m over "
                           f"the floor of {', '.join(r['id'] for r in sides)}: the door is raised off its floor",
                           sides[0]["id"], bottom_z=round(bottom, 3), floors=[round(z, 3) for z in zs]))
-        elif len(zs) == 2 and abs(zs[0] - zs[1]) > STEP_MAX_M and not DS.built(o, walls):
+        elif len(zs) == 2 and abs(zs[0] - zs[1]) > STEP_MAX_M and not DS.built(o, walls, built.get("rooms") or []):
             # a door between two rooms whose floors differ by more than one step: half a metre of wall under the door
             # seen from the lower room (real06: the kitchen floor read 0.5 m up from a misread mark)
             low = sides[0] if zs[0] < zs[1] else sides[1]

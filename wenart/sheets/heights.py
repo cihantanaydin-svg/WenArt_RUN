@@ -426,6 +426,9 @@ def assumed(v: Optional[float], note: str) -> dict:
     return _value(v, "assumed", [], 0.0, note)
 
 
+CUT_SKEW_DEG = 1.0               # 28 Nov 2026 (round 5b4): a cut line this far off its axis keeps its ends (``cut_line``)
+
+
 def heights(section: Optional[SectionGeometry], levels: list[dict], reference_extent: Optional[tuple[float, float]],
             brief_values: dict, file_rel: Optional[str], conflict,
             cut: Optional[dict] = None) -> tuple[dict, list[str]]:
@@ -715,6 +718,15 @@ def heights(section: Optional[SectionGeometry], levels: list[dict], reference_ex
             roof["profile"] = [[round((x - x0) * s, 3) + 0.0, round(z(y), 3) + 0.0] for x, y in prof]
     if cut is not None:
         out["cut_at"], out["flipped"] = cut["at"], cut["flipped"]
+        # 28 Nov 2026 (round 5b4): a straight cut line more than CUT_SKEW_DEG off its axis keeps its two ends (the roof's
+        # section judgement follows it; ``roof.cut_map``)
+        line = cut.get("line")
+        if isinstance(line, list) and len(line) == 2 and not cut.get("jogged"):
+            dx, dy = line[1][0] - line[0][0], line[1][1] - line[0][1]
+            k = 0 if cut["axis"] == "x" else 1
+            n = math.hypot(dx, dy)
+            if n > 1e-9 and abs((dx, dy)[k]) / n < math.cos(math.radians(CUT_SKEW_DEG)):
+                out["cut_line"] = [list(line[0]), list(line[1])]
         if cut["flipped"]:
             for g in out["ground"]:
                 g["side"] = {"left": "right", "right": "left"}[g["side"]]

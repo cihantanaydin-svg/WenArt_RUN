@@ -2980,14 +2980,14 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
             continue
         plan = P.stair_plan(piece, rise, float(level["ceiling_height"]), cap, walls, source)
         # 28 Nov 2026 (round 5b2, SLABSOUT2-10): the slab's opening is per stair: a blocked stair (it does not stack
-        # with the plan above, no opening) is no arriving stair: it stops under the slab, its rail too, and says why
-        blk = SA.blocked(building, piece) if slab_void else None
+        # with the plan above, no opening) is no arriving stair: it stops under the slab, its rail too, and says why.
+        # 28 Nov 2026 (round 5b4, M5: under a slab plan its capped shaft sat inside the solid slab, the ceiling hole
+        # showed the slab's underside and its top string stood 5 cm over the floor upstairs): under a slab plan a stair
+        # the reading found blocked (it does not stack with the plan above: no opening over it) stops under the ceiling
+        # (``stair_under_slab``): no ceiling opening, no shaft, every part under the ceiling
+        blk = SA.blocked(building, piece) if (slab_void or building.get("slabs")) else None
         if blk:
-            plan["blocked"] = {"reason": blk.get("reason"), "level_above": blk.get("level_above")}
-            plan["warnings"].append(f"stair {piece.get('id')}: {blk.get('reason')}: no opening in the slab above, it "
-                                    f"stops under it (blocked)")
-            if capped_warning:
-                plan["warnings"].append(capped_warning)
+            plan = stair_under_slab(piece, level, walls, source, blk)
         elif warning:
             plan["warnings"].append(warning)
         if slab_void and not blk:
@@ -3004,6 +3004,31 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
                                                   f"drawn: assumed)"})
         out.append({"piece": piece, "plan": plan, "reason": None})
     return out
+
+
+def stair_under_slab(piece: dict, level: dict, walls: list[dict], source: str, blk: dict) -> dict:
+    """28 Nov 2026 (round 5b4, M5): the plan of a stair the slab above has no opening over (pure): it stops under the
+    ceiling, its top string (``stair_rails.STRING_UP_M`` over the last nosing) ``STAIR_UPPER_FLOOR_GAP`` under it:
+    rise = ceiling = cap, so no ceiling opening and no shaft; ``blocked`` carries the reason (assumed kind
+    ``stair_top``, a warning)."""
+    from wenart.blender import stair_rails as SR
+    ceiling = float(level["ceiling_height"])
+    top = ceiling - STAIR_UPPER_FLOOR_GAP - SR.STRING_UP_M
+    # 29 Nov 2026 (round 5b5, M5 text: the manifest still said the risers came from the level elevations and the stair
+    # stopped under a shaft cap): the risers share the rise under the ceiling, the last one stops under the ceiling
+    plan = P.stair_plan(piece, top, top, top, walls,
+                        f"stops under the ceiling (no opening in the slab above): the ceiling height {ceiling:.3f} m "
+                        f"less {ceiling - top:.3f} m for its top string (blocked)")
+    plan["notes"] = [(f"the last riser stops at {plan['top_limit']:.3f} m, its top string under the ceiling "
+                      f"({ceiling:.3f} m; no shaft)" if "under the shaft cap" in n and plan.get("top_limit") is not None
+                      else n) for n in plan["notes"]]
+    plan["blocked"] = {"reason": blk.get("reason"), "level_above": blk.get("level_above")}
+    plan["assumed"].append({"field": "rise_m", "kind": "stair_top", "value": round(top, 4),
+                            "reason": f"{blk.get('reason')}: the stair stops under the ceiling ({top:.2f} m above the "
+                                      f"floor); no ceiling opening and no shaft (blocked)"})
+    plan["warnings"].append(f"stair {piece.get('id')}: {blk.get('reason')}: no opening in the slab above, it stops "
+                            f"{top:.2f} m above the floor under the ceiling (blocked)")
+    return plan
 
 
 SHORT_RUN_RISER_M = 0.17           # 24 Nov 2026 (UL381): a riser of a short run of steps (0.15-0.19 m, the middle)
@@ -3545,6 +3570,10 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
             continue
         status = piece.get("status", "verified")
         unverified = status == "unverified"
+        # 28 Nov 2026 (round 5b3, C8: a blocked stair on a level whose slab above has another stair's opening was
+        # built as arriving through it, its treads into a solid ceiling): the shaft is per stair; 28 Nov 2026 (round
+        # 5b4, M5): a blocked stair stops under the ceiling (``stair_under_slab``: no opening, no shaft)
+        own_shaft = bool(shaft or plan.get("blocked"))
         room = stair_room(piece, rooms)
         slot, _wet = floor_style(room or {}, style)
         tread_slot, _metal, finish_why = stair_finishes(style, slot)     # 29 Oct 2026 (H8): the family's finishes
@@ -3561,7 +3590,7 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
         # 25 Oct 2026: the balustrade follows the style; 28 Oct 2026: the whole stair's design, one continuous
         # balustrade per open side (stair_guard_plan), and no spandrel panel over a floor opening
         stair_guard_plan(building, level, plan, dict(style, railing=dict(FIRE_STAIR_RAILING)) if fire else style,
-                         floor_voids, None if shaft else ceiling_voids)
+                         floor_voids, None if own_shaft else ceiling_voids)
         stair_under_plan(plan, level_walls, plan.get("floor_voids") or ())   # 27 Oct 2026: closed where low
         verts, faces, slots, parts = stair_mesh(plan, floor_z)
         name = f"furn_{piece['id']}"
@@ -3604,7 +3633,7 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
                             "parent": piece["id"], "kind": "stair_blocked"})
         shaft_name = f"{piece['id']}_void"
         for a in plan["assumed"]:
-            if not shaft and a["kind"] == "stair_void":
+            if not own_shaft and a["kind"] == "stair_void":
                 continue                    # the opening is the slab's (building JSON), not assumed here
             owner = shaft_name if a["kind"] == "stair_void" else name
             if owner == name:
@@ -3620,18 +3649,23 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
         manifest_objects.append(entry)
         summary["pieces"] += 1
         summary["ids"].append(piece["id"])
-        if not shaft:
+        if not own_shaft:
             entry["stair"]["arrives"] = "through the opening of the slab above (no shaft)"
+            continue
+        if plan.get("blocked"):
+            entry["stair"]["arrives"] = None
+            entry["stair"]["stops"] = (f"under the ceiling at {float(plan['rise_m']):.2f} m: the slab above has no "
+                                       f"opening over it (blocked; no ceiling opening, no shaft)")
             continue
         sv, sf = P.void_shaft(plan)
         if sf:
             cap_mat = slot_material(library, ceiling_style)
-            shaft = common.new_mesh_object(shaft_name, [(x, y, z + floor_z) for x, y, z in sv], sf,
-                                           collection=collection, wenart_id=shaft_name, kind="ceiling",
-                                           status="assumed", materials=[cap_mat])
+            shaft_ob = common.new_mesh_object(shaft_name, [(x, y, z + floor_z) for x, y, z in sv], sf,
+                                              collection=collection, wenart_id=shaft_name, kind="ceiling",
+                                              status="assumed", materials=[cap_mat])
             void = next((a for a in plan["assumed"] if a["kind"] == "stair_void"), {})
             manifest_objects.append({
-                "name": shaft.name, "wenart_id": shaft_name, "kind": "ceiling", "status": "assumed",
+                "name": shaft_ob.name, "wenart_id": shaft_name, "kind": "ceiling", "status": "assumed",
                 "level_id": level["id"], "element_id": piece["id"], "parent": piece["id"], "evidence": [],
                 "material": cap_mat.name, "textured": library.textured(cap_mat), "pass_index": None,
                 "room_type": None, "wet": False,

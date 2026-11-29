@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-11-28",
+ "updated": "2026-11-29",
  "lessons": [
   {
    "id": "UL01",
@@ -5751,6 +5751,166 @@
    "checks": [],
    "request": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
    "lesson": "28 Nov 2026 (audit fix round 5b2): a stair opening split round a closed room takes the room with its walls (0.15 m) and the pieces' shared edges hold no guard; a roof terrace ring's kept part gets parapets labelled inferred while the drawn ring (round its recess too) keeps its drawn parapets; the inner face of a double line is looked for among the whole layer by its mean offset; the reading check lists the upper-reach verdict and a covered finding; a section's ground lines are refused one by one, each on its own side.",
+   "question": null
+  },
+  {
+   "id": "UL540",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R07 g): a drawn section judges a roof only when it cuts that roof: its half width at the eaves height (its run scaled to where its slope passes the drawn eaves) is the roof's own half width within 0.75 m or 15 %; a section through another, narrower roof part never calls the roof plan's ridge mark wrong, and a mark the written pitch already gives over the roof's own half width is confirmed. When that other part draws the written pitch while this roof's drawn eaves and ridge give another pitch over its own half width, the text is the other part's: the drawn heights are kept and listed. A section's run is half its width (eaves end to eaves end).",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R07 g): a drawn section judges a roof only when it cuts that roof: its half width at the eaves height (its run scaled to where its slope passes the drawn eaves) is the roof's own half width within 0.75 m or 15 %; a section through another, narrower roof part never calls the roof plan's ridge mark wrong, and a mark the written pitch already gives over the roof's own half width is confirmed. When that other part draws the written pitch while this roof's drawn eaves and ridge give another pitch over its own half width, the text is the other part's: the drawn heights are kept and listed. A section's run is half its width (eaves end to eaves end).",
+   "question": null
+  },
+  {
+   "id": "UL541",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R07 g): every R07 g verdict (the drawn heights win, the written pitch wins, a ridge mark under a full storey's ceiling, several drawn roofs, a misread ridge mark) is listed after the section fit with the eaves, ridge and pitch actually built; the roof's notes on R07 g stay when it follows its section.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R07 g): every R07 g verdict (the drawn heights win, the written pitch wins, a ridge mark under a full storey's ceiling, several drawn roofs, a misread ridge mark) is listed after the section fit with the eaves, ridge and pitch actually built; the roof's notes on R07 g stay when it follows its section.",
+   "question": null
+  },
+  {
+   "id": "UL542",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R22): a removal takes the removed stair's opening out of the slab above before it prunes the references (a void that names no stair is a hole over nothing); an element with geometry of its own (an outdoor space whose only door went with the room) is never removed for its id lists: it stays as drawn, loses the removed ids and is listed (level_inference.typical_references_lost).",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R22): a removal takes the removed stair's opening out of the slab above before it prunes the references (a void that names no stair is a hole over nothing); an element with geometry of its own (an outdoor space whose only door went with the room) is never removed for its id lists: it stays as drawn, loses the removed ids and is listed (level_inference.typical_references_lost).",
+   "question": null
+  },
+  {
+   "id": "UL543",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, cut letters): a layer whose name has both an annotation word and a wall word ('DIM_WALL', 'OLCU_DUVAR', 'HATCH_BETON') is judged by its content: dimension entities or number texts make it a dimension layer; hatches or plain strokes leave it out of the building's body unless the body then shrinks under half of the outline with it (then it held the walls). A HATCH entity on a layer that names no wall is a fill, never a wall line; a long closed line on an annotation layer has no exception. Walls on a layer named for the section cut stay in the building, and a cut line's arms are short (2 m, a quarter of the line): a wall's end walls are no arms.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, cut letters): a layer whose name has both an annotation word and a wall word ('DIM_WALL', 'OLCU_DUVAR', 'HATCH_BETON') is judged by its content: dimension entities or number texts make it a dimension layer; hatches or plain strokes leave it out of the building's body unless the body then shrinks under half of the outline with it (then it held the walls). A HATCH entity on a layer that names no wall is a fill, never a wall line; a long closed line on an annotation layer has no exception. Walls on a layer named for the section cut stay in the building, and a cut line's arms are short (2 m, a quarter of the line): a wall's end walls are no arms.",
+   "question": null
+  },
+  {
+   "id": "UL544",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3): the model review's M1 asks what the build does: a door whose steps were planned for another wall counts as stepped when they fit again on its current wall between the same two rooms (door_steps.replan); a blocked stair gets its own ceiling opening and capped shaft even where the slab above has another stair's opening, and its manifest entry never says it arrives through the slab above.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3): the model review's M1 asks what the build does: a door whose steps were planned for another wall counts as stepped when they fit again on its current wall between the same two rooms (door_steps.replan); a blocked stair gets its own ceiling opening and capped shaft even where the slab above has another stair's opening, and its manifest entry never says it arrives through the slab above.",
+   "question": null
+  },
+  {
+   "id": "UL545",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b3, R23 ring): the kept part's parapet runs on to the drawn parapets it meets across (a recess side); only the stretches that run along a drawn parapet are already built.",
+   "lesson": "28 Nov 2026 (audit fix round 5b3, R23 ring): the kept part's parapet runs on to the drawn parapets it meets across (a recess side); only the stretches that run along a drawn parapet are already built.",
+   "question": null
+  },
+  {
+   "id": "UL546",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4, R07 g, predict and compare; no more threshold patches): a drawn section judges the roof plan's ridge mark only through its registered cut line: the candidate roofs (the mark is the highest point, the written pitch from the drawn eaves, the section's own heights), each a roof of uniform pitch over the outline (the eaves height plus the pitch times the distance to the nearest eaves edge; a gable's ends are no eaves), are cut along that line and compared with the drawn eaves where the line enters the outline, the peak and each side's eaves-side rafter; the first that matches of mark, written, section wins and the others are listed. Hip, L, T, uneven eaves, a skewed cut, a dormer and another wing fall out of the geometry, with no rule per shape.",
+   "lesson": "28 Nov 2026 (audit fix round 5b4, R07 g, predict and compare; no more threshold patches): a drawn section judges the roof plan's ridge mark only through its registered cut line: the candidate roofs (the mark is the highest point, the written pitch from the drawn eaves, the section's own heights), each a roof of uniform pitch over the outline (the eaves height plus the pitch times the distance to the nearest eaves edge; a gable's ends are no eaves), are cut along that line and compared with the drawn eaves where the line enters the outline, the peak and each side's eaves-side rafter; the first that matches of mark, written, section wins and the others are listed. Hip, L, T, uneven eaves, a skewed cut, a dormer and another wing fall out of the geometry, with no rule per shape.",
+   "question": null
+  },
+  {
+   "id": "UL547",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4, R07 g): a section that is not registered to the plan, whose cut line crosses no part of the roof or that matches no candidate never calls the ridge mark wrong; it is only listed. The span the drawn heights are judged over is the matching section's roof part (its half width at the drawn peak), else the roof's own half width where the outline fills its rectangle, else unknown; a profile that draws several roofs gives no span. Every later R07 g change runs against the case table (tests: test_r07g_case_table).",
+   "lesson": "28 Nov 2026 (audit fix round 5b4, R07 g): a section that is not registered to the plan, whose cut line crosses no part of the roof or that matches no candidate never calls the ridge mark wrong; it is only listed. The span the drawn heights are judged over is the matching section's roof part (its half width at the drawn peak), else the roof's own half width where the outline fills its rectangle, else unknown; a profile that draws several roofs gives no span. Every later R07 g change runs against the case table (tests: test_r07g_case_table).",
+   "question": null
+  },
+  {
+   "id": "UL548",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4, cut lines and layers): a section's cut line is told by its form, an open line crossing the building's outline with both ends outside it, never by the length of its arms; its two ends are kept (a skewed line is followed along its own direction). Number texts make a wall layer with a mixed name a dimension layer only by their share of its content (the reader's layer-role rule), never by one level mark.",
+   "lesson": "28 Nov 2026 (audit fix round 5b4, cut lines and layers): a section's cut line is told by its form, an open line crossing the building's outline with both ends outside it, never by the length of its arms; its two ends are kept (a skewed line is followed along its own direction). Number texts make a wall layer with a mixed name a dimension layer only by their share of its content (the reader's layer-role rule), never by one level mark.",
+   "question": null
+  },
+  {
+   "id": "UL549",
+   "date": "2026-11-28",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "28 Nov 2026 (audit fix round 5b4): under a slab plan a stair with no opening over it (blocked, or a slab with no opening at all) stops under the ceiling as one stop: no ceiling opening, no shaft, its top string under the ceiling. A kept terrace edge running along a drawn parapet within 0.30 m plus the parapet's thickness from its outer face is already built (no second parapet beside it).",
+   "lesson": "28 Nov 2026 (audit fix round 5b4): under a slab plan a stair with no opening over it (blocked, or a slab with no opening at all) stops under the ceiling as one stop: no ceiling opening, no shaft, its top string under the ceiling. A kept terrace edge running along a drawn parapet within 0.30 m plus the parapet's thickness from its outer face is already built (no second parapet beside it).",
+   "question": null
+  },
+  {
+   "id": "UL560",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5, the coordinator's R07 g decision): a drawn section that disagrees with the roof plan's ridge mark never changes the built roof: the roof keeps the drawn mark and the drawn eaves. The predict-and-compare judgement still runs where the section is registered and lists the conflict as an open point for the architect and the user (both heights, the candidate that fits and why the mark does not); two heights within 0.30 m agree. The section's own peak is never carried beyond the section, and the span the drawn heights are judged over is the roof's own half width (never the section part's). The independent storey rule stays: a ridge mark whose eaves (with the written pitch) would sit under a full storey's ceiling is the wrong reading.",
+   "lesson": "29 Nov 2026 (audit fix round 5b5, the coordinator's R07 g decision): a drawn section that disagrees with the roof plan's ridge mark never changes the built roof: the roof keeps the drawn mark and the drawn eaves. The predict-and-compare judgement still runs where the section is registered and lists the conflict as an open point for the architect and the user (both heights, the candidate that fits and why the mark does not); two heights within 0.30 m agree. The section's own peak is never carried beyond the section, and the span the drawn heights are judged over is the roof's own half width (never the section part's). The independent storey rule stays: a ridge mark whose eaves (with the written pitch) would sit under a full storey's ceiling is the wrong reading.",
+   "question": null
+  },
+  {
+   "id": "UL561",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5, lesson for round 5c): the section judgement may act on the built roof again only when it predicts with the roof builder's own geometry (the same function that builds the roof, L and multi-part roofs included), so the model judged is the model built; a candidate surface of its own (eaves plus pitch times the distance to the nearest eaves edge) judged an L wing the builder makes as one gable over the L's rectangle.",
+   "lesson": "29 Nov 2026 (audit fix round 5b5, lesson for round 5c): the section judgement may act on the built roof again only when it predicts with the roof builder's own geometry (the same function that builds the roof, L and multi-part roofs included), so the model judged is the model built; a candidate surface of its own (eaves plus pitch times the distance to the nearest eaves edge) judged an L wing the builder makes as one gable over the L's rectangle.",
+   "question": null
+  },
+  {
+   "id": "UL562",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5, M2): a section's cut line on a plan is an open line on a layer whose name holds no other drawing role (no dimension, axis, hatch or furniture word); no dimension line (two or more short strokes of the cut layers across its inside), no grid line (a bubble centred on it at an end, a tick through an end, unless an arrowhead marks that end), not drawn on other lines; it crosses the plan's lines (axis lines and dimensions do not count) with both ends outside the building drawn by the wall-named layers; and it carries a cut letter or an arrowhead at both ends. A letter in a bubble without an arrowhead is a grid label. Real cut lines with long arms stay found.",
+   "lesson": "29 Nov 2026 (audit fix round 5b5, M2): a section's cut line on a plan is an open line on a layer whose name holds no other drawing role (no dimension, axis, hatch or furniture word); no dimension line (two or more short strokes of the cut layers across its inside), no grid line (a bubble centred on it at an end, a tick through an end, unless an arrowhead marks that end), not drawn on other lines; it crosses the plan's lines (axis lines and dimensions do not count) with both ends outside the building drawn by the wall-named layers; and it carries a cut letter or an arrowhead at both ends. A letter in a bubble without an arrowhead is a grid label. Real cut lines with long arms stay found.",
+   "question": null
+  },
+  {
+   "id": "UL563",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5, M2): the cut's letter is the title's cut name when an end holds it, else a letter both ends hold, a letter on a cut-named layer before others, then the nearest; a position number ('70') near an end is not the cut's letter.",
+   "lesson": "29 Nov 2026 (audit fix round 5b5, M2): the cut's letter is the title's cut name when an end holds it, else a letter both ends hold, a letter on a cut-named layer before others, then the nearest; a position number ('70') near an end is not the cut's letter.",
+   "question": null
+  },
+  {
+   "id": "UL564",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5, M5 text): a stair that stops under the ceiling (no opening in the slab above) says so in its manifest: its riser source is the rise under the ceiling (never the level elevations) and its notes name the ceiling (never a shaft cap).",
+   "lesson": "29 Nov 2026 (audit fix round 5b5, M5 text): a stair that stops under the ceiling (no opening in the slab above) says so in its manifest: its riser source is the rise under the ceiling (never the level elevations) and its notes name the ceiling (never a shaft cap).",
+   "question": null
+  },
+  {
+   "id": "UL565",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5): the 'one roof over several drawn roofs' listing (the section's own eaves-side rafters draw the written pitch while the one roof built needs another) is written whenever the section judgement explains nothing (not registered, a cut line crossing no part of the roof, or no candidate fitting), so a cut line found later never drops it; the build is the same.",
+   "lesson": "29 Nov 2026 (audit fix round 5b5): the 'one roof over several drawn roofs' listing (the section's own eaves-side rafters draw the written pitch while the one roof built needs another) is written whenever the section judgement explains nothing (not registered, a cut line crossing no part of the roof, or no candidate fitting), so a cut line found later never drops it; the build is the same.",
    "question": null
   }
  ]

@@ -499,22 +499,8 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
                                                      "crop_box": crop_s})
             item["stairs"].append(f["id"])
             rec["stairs"].append({"level_id": cid, "stair": f["id"], "strokes": mine, "drawn": med, "reason": why})
-    # 28 Nov 2026 (round 5b2, ROOFSEC2-5): a removal leaves nothing that names what it removed, and a record of it
-    removed = []
-    for d in rec["dropped"] if act else []:
-        for kind, ids in (("room", [d["room"]]), ("furniture", d["furniture"]), ("opening", d["openings"]),
-                          ("wall", d["walls"])):
-            for i in ids:
-                removed.append({"id": i, "kind": kind, "level_id": d.get("level_id"), "removed_by": "R22",
-                                "rule": RULE, "room": d["room"], "reason": d.get("reason"),
-                                "crop": d.get("evidence", {}).get("crop_box"),
-                                "region_id": d.get("evidence", {}).get("region_id")})
-    if removed:
-        rec["references_pruned"] = prune_references(b, {r_["id"] for r_ in removed})
-        li = b.setdefault("level_inference", {})
-        li["typical_removed"] = [x for x in li.get("typical_removed") or [] if x.get("id") not in
-                                 {r_["id"] for r_ in removed}] + removed
-    # a stair not built here cuts no slab above it
+    # a stair not built here cuts no slab above it. 28 Nov 2026 (round 5b3, C2: the pruning below set each stair void's
+    # furniture_id to None first, and the removed stair's hole stayed in the slab above): before the references go
     gone = {f for d in rec["dropped"] for f in d["furniture"]} | {s_["stair"] for s_ in rec["stairs"]}
     rec["voids_removed"] = []
     for slab in (b.get("slabs") or []) if act else []:
@@ -526,19 +512,46 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
             else:
                 keep.append(o)
         slab["openings"] = keep
+    # 28 Nov 2026 (round 5b2, ROOFSEC2-5): a removal leaves nothing that names what it removed, and a record of it
+    removed = []
+    for d in rec["dropped"] if act else []:
+        for kind, ids in (("room", [d["room"]]), ("furniture", d["furniture"]), ("opening", d["openings"]),
+                          ("wall", d["walls"])):
+            for i in ids:
+                removed.append({"id": i, "kind": kind, "level_id": d.get("level_id"), "removed_by": "R22",
+                                "rule": RULE, "room": d["room"], "reason": d.get("reason"),
+                                "crop": d.get("evidence", {}).get("crop_box"),
+                                "region_id": d.get("evidence", {}).get("region_id")})
+    if removed:
+        lost: list = []
+        rec["references_pruned"] = prune_references(b, {r_["id"] for r_ in removed}, lost)
+        li = b.setdefault("level_inference", {})
+        li["typical_removed"] = [x for x in li.get("typical_removed") or [] if x.get("id") not in
+                                 {r_["id"] for r_ in removed}] + removed
+        if lost:
+            # 28 Nov 2026 (round 5b3, C3): an element that named a removed element (an outdoor space whose door went
+            # with the room) stays where it is drawn and says what it lost
+            for x in lost:
+                x.update(removed_by="R22", rule=RULE)
+            li["typical_references_lost"] = [x for x in li.get("typical_references_lost") or [] if x.get("id") not in
+                                             {y["id"] for y in lost}] + lost
+            rec["references_lost"] = lost
     return rec
 
 
-PRUNE_SKIP = ("typical_checks", "typical_removed", "warnings", "conflicts", "evidence")
+PRUNE_SKIP = ("typical_checks", "typical_removed", "typical_references_lost", "warnings", "conflicts", "evidence")
 LIST_ID_KEYS = ("element_ids", "ids", "members", "pieces", "rooms", "openings", "doors")
+ELEMENT_GEOMETRY_KEYS = ("polygon", "outline", "footprint", "center", "start", "points")
 
 
-def prune_references(b: dict, gone: set) -> int:
+def prune_references(b: dict, gone: set, lost: Optional[list] = None) -> int:
     """28 Nov 2026 (round 5b2, ROOFSEC2-5): every reference to the removed ids ``gone`` in the building JSON (in place;
     the removal records, warnings, conflicts and evidence left as they are): an entry that is one of them (its ``id``)
     goes; an id in a list of ids goes, and an entry whose id list held only removed ids goes (a review question, a stair
     link about them only); a single reference (``room_id``, ``merged_into``, ``same_as`` ...) becomes None. Returns the
-    number of references removed (pure apart from ``b``)."""
+    number of references removed (pure apart from ``b``). 28 Nov 2026 (round 5b3, C3: an outdoor space whose only door
+    went with a removed room vanished): an element with geometry of its own (``ELEMENT_GEOMETRY_KEYS``) is never removed
+    for its id lists; it only loses the removed ids, and ``lost`` gets ``{"id", "lost": {key: [ids]}}`` for it."""
     count = [0]
 
     def walk(node):
@@ -562,11 +575,16 @@ def prune_references(b: dict, gone: set) -> int:
                     if isinstance(v.get("id"), str) and v["id"] in gone:
                         count[0] += 1
                         continue
-                    lists = [v.get(k) for k in LIST_ID_KEYS if isinstance(v.get(k), list) and v.get(k)
-                             and all(isinstance(x, str) for x in v.get(k))]
-                    if lists and all(all(x in gone for x in ls) for ls in lists):
+                    keys = [k for k in LIST_ID_KEYS if isinstance(v.get(k), list) and v.get(k)
+                            and all(isinstance(x, str) for x in v.get(k))]
+                    element = any(v.get(g) is not None for g in ELEMENT_GEOMETRY_KEYS)
+                    if keys and not element and all(all(x in gone for x in v[k]) for k in keys):
                         count[0] += 1
                         continue
+                    hit = {k: [x for x in v[k] if x in gone] for k in keys}
+                    if element and lost is not None and any(hit.values()):
+                        lost.append({"id": v.get("id"), "lost": {k: ids for k, ids in hit.items() if ids},
+                                     "kept": "its own drawn geometry stays; the removed ids are gone from it"})
                 walk(v)
                 keep.append(v)
             node[:] = keep
@@ -608,6 +626,10 @@ def apply(build) -> dict:
     for v in rec.get("voids_removed") or []:
         build.warn(f"copied storeys: the opening {v['opening']} of {v['slab']} over the stair {v['stair']} is not cut "
                    f"(the stair is not built)")
+    for x in rec.get("references_lost") or []:
+        what = "; ".join(f"{k} {', '.join(ids)}" for k, ids in (x.get("lost") or {}).items())
+        build.warn(f"copied storeys: {x['id']} stays as drawn but lost {what}, removed with a room the section does not "
+                   f"draw (rule {RULE}; listed in level_inference.typical_references_lost)")
     for item in rec["checked"]:
         ids = [d["room"] for d in rec["dropped"] if d["level_id"] == item["level_id"]] + list(item["stairs"])
         if ids:

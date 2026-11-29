@@ -319,7 +319,10 @@
           "region_id": {"type": ["string", "null"]},
           "cut_axis": {"enum": ["x", "y", null]},
           "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[s, z]: s = building metres along cut_axis, z = building z of the top surface"},
-          "method": {"enum": ["vector", "raster", "assumed"]}
+          "method": {"enum": ["vector", "raster", "assumed"]},
+          "cut": {"type": ["object", "null"], "description": "28 Nov 2026 (round 5b4): the section registered to the plan by its cut line: at = building coordinate across cut_axis, line = the two ends of a skewed cut line, flipped", "properties": {
+            "at": {"type": "number"}, "flipped": {"type": ["boolean", "null"]},
+            "line": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2, "maxItems": 2}}}
         }},
         "outline": {"type": ["array", "null"], "items": {"$ref": "#/$defs/point"}, "description": "Eaves outline in plan (drawn on the top plan or the roof plan; else the walls + overhang, assumed)"},
         "break_line": {"type": ["array", "null"], "items": {"$ref": "#/$defs/point"}, "description": "Mansard / gambrel: the closed line where the slope changes"},
