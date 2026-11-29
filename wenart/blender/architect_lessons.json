@@ -6004,6 +6004,36 @@
    "question": null
   },
   {
+   "id": "UL556",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 fix-up, open point 1): in a reading without answers every drawn piece of a wet room waits for the AI, so no anchor is typed before the wet pass; the bath its drawn tray or tub decides anchors the set in the same pass and the basin and the WC the classifier decides follow, their questions withdrawn (a bath that finds no seat opens nothing). The same drawing is typed the same in a --no-ai reading and in a run.",
+   "lesson": "29 Nov 2026 (round 5a4 fix-up, open point 1): in a reading without answers every drawn piece of a wet room waits for the AI, so no anchor is typed before the wet pass; the bath its drawn tray or tub decides anchors the set in the same pass and the basin and the WC the classifier decides follow, their questions withdrawn (a bath that finds no seat opens nothing). The same drawing is typed the same in a --no-ai reading and in a run.",
+   "question": null
+  },
+  {
+   "id": "UL557",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 fix-up, point 2): a word written inside a piece outranks the AI passes (CLAUDE.md trust order: text > AI vision): an ai_two_pass type the text contradicts goes back to unknown with a type_disagreement conflict, and no AI-named rule types it again; a heater or boiler word gives its question the technical_equipment choice (no furniture when both passes agree); a cluster holding a fixture part offers that fixture's type, and a part's type both passes name raises no size conflict.",
+   "lesson": "29 Nov 2026 (round 5a4 fix-up, point 2): a word written inside a piece outranks the AI passes (CLAUDE.md trust order: text > AI vision): an ai_two_pass type the text contradicts goes back to unknown with a type_disagreement conflict, and no AI-named rule types it again; a heater or boiler word gives its question the technical_equipment choice (no furniture when both passes agree); a cluster holding a fixture part offers that fixture's type, and a part's type both passes name raises no size conflict.",
+   "question": null
+  },
+  {
+   "id": "UL558",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4 fix-up, point 5): a door tag written inside an outline ('80/210') counts against every wet-fixture type: the outline is a door's passage or swing (real10's 'Lav.-w.c' box is no bathtub).",
+   "lesson": "29 Nov 2026 (round 5a4 fix-up, point 5): a door tag written inside an outline ('80/210') counts against every wet-fixture type: the outline is a door's passage or swing (real10's 'Lav.-w.c' box is no bathtub).",
+   "question": null
+  },
+  {
    "id": "UL560",
    "date": "2026-11-29",
    "area": "other",

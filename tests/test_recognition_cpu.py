@@ -107,7 +107,10 @@ def test_m7_schema_enums_and_tasks():
     assert schemas.FRONT_CHOICES == ("top", "right", "bottom", "left", "none")
     assert set(schemas.M7_TASKS) == {"symbol_type", "room_label"}
     assert not set(schemas.M7_TASKS) & set(schemas.TASKS)
-    assert schemas.SYMBOL_TYPE["properties"]["type"]["enum"] == list(schemas.SYMBOL_TYPE_CHOICES)
+    # round 5a4 (29 Nov 2026): an answer may also be technical_equipment, offered only to a piece whose text names a
+    # water heater or boiler (never in the full list of choices)
+    assert schemas.SYMBOL_ANSWER_CHOICES == schemas.SYMBOL_TYPE_CHOICES + ("technical_equipment",)
+    assert schemas.SYMBOL_TYPE["properties"]["type"]["enum"] == list(schemas.SYMBOL_ANSWER_CHOICES)
 
 
 def test_m7_symbol_type_schema_is_strict():
@@ -254,7 +257,7 @@ def test_m7_symbol_type_schema_narrows_the_type_enum():
     assert {k: v for k, v in narrow["properties"].items() if k != "type"} == \
         {k: v for k, v in schemas.SYMBOL_TYPE["properties"].items() if k != "type"}
     assert schemas.symbol_type_schema() == schemas.symbol_type_schema(None) == schemas.SYMBOL_TYPE
-    assert schemas.SYMBOL_TYPE["properties"]["type"]["enum"] == list(schemas.SYMBOL_TYPE_CHOICES)    # untouched
+    assert schemas.SYMBOL_TYPE["properties"]["type"]["enum"] == list(schemas.SYMBOL_ANSWER_CHOICES)  # untouched
     import jsonschema
     good = {"type": "chair", "front": "top", "confidence": 0.7, "reason": "seat and back"}
     jsonschema.validate(good, narrow)

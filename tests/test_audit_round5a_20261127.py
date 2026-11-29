@@ -2114,6 +2114,68 @@ def _real_case(name):
     raise KeyError(name)
 
 
+def _pending_case(project, rooms):
+    """Open point 1 (round 5a4): a reading without answers, where every drawn piece of the room waits for its AI
+    question: one pass of the pipeline's inference (``pipeline._infer_types``) on the fixture's rooms. Returns (the
+    built wet types, the pieces whose question was withdrawn)."""
+    import json
+    from types import SimpleNamespace
+
+    from wenart.ingest import pipeline as PL
+    data = json.loads(WET_FIXTURE.read_text(encoding="utf-8"))[project]
+    b = {"rooms": [r for r in data["rooms"] if r["id"] in rooms], "openings": [], "walls": [], "levels": data["levels"],
+         "project": {}, "conflicts": [], "needs_review": [],
+         "furniture": [f for f in data["furniture"] if f.get("room_id") in rooms]}
+    keys = {f["id"]: f"sym_{f['id']}" for f in b["furniture"]}
+    report = {"questions": [{"key": k} for k in keys.values()], "pending": list(keys.values())}
+    items = [SimpleNamespace(details={"candidate_key": k}, element_id=pid) for pid, k in keys.items()]
+    work = SimpleNamespace(extraction=SimpleNamespace(report=report, furniture=items))
+    warns: list = []
+    build = SimpleNamespace(building=b, generic=[work], furniture_works=[], raw_conflicts=[], reading={},
+                            code_typed={}, code_typed_methods={}, warn=warns.append)
+    PL._infer_types(build)
+    built = sorted(f["type"] for f in build.building["furniture"] if f.get("build") is not False
+                   and f["type"] in ("shower", "bathtub", "washbasin", "toilet"))
+    asked = set(report["pending"])
+    return built, sorted(pid for pid, k in keys.items() if k not in asked)
+
+
+def _question_case(parts, texts, room_type, size):
+    """The question facts of a candidate with its drawn parts and the words inside it (``core._wet_question_types``
+    through ``wet_fixtures.question_types``): (offered by its size alone, the facts' choices)."""
+    from wenart.furniture import wet_fixtures as WF
+    from wenart.recognition import symbols as RS
+    cand = {"key": "k", "footprint": {"center": [0.0, 0.0], "size": list(size), "rotation_deg": 0.0},
+            "room_label": "Duş", "room_type": room_type}
+    extra = WF.question_types(parts, texts, room_type)
+    if extra:
+        cand["extra_choices"] = extra
+    return RS.choices_for(size), RS.question_facts(cand)["choices"]
+
+
+def _door_tag_case(texts):
+    """Point 5 (round 5a4): a plain 1.71 x 0.90 m box in a bathroom that misses its bath, with ``texts`` inside it:
+    the classifier's decided type (None below the margin) and its bathtub score."""
+    from wenart.furniture import wet_fixtures as WF
+    c = {"center": [0.855, 0.45], "size": [1.71, 0.9], "rotation_deg": 0.0, "signs": {}, "own": True,
+         "texts": [{"text": t} for t in texts]}
+    d = WF.decide(c, WF.Context(missing=frozenset({"bath", "basin", "wc"})))
+    return (d.type if d.decided else None), d.scores.get("bathtub")
+
+
+def _real_door_tag():
+    """real10 'Lav.-w.c' f_L0_069 (1.71 x 0.90 m with '80/210' inside): every candidate's bathtub score."""
+    import json
+
+    from wenart.furniture import wet_fixtures as WF
+    data = json.loads(WET_FIXTURE.read_text(encoding="utf-8"))["real10"]
+    room = next(r for r in data["rooms"] if r["id"] == "r_L0_lav_w_c")
+    piece = next(f for f in data["furniture"] if f["id"] == "f_L0_069")
+    ctx = WF.room_context({"rooms": [room]}, room, [])
+    return [(WF.decide(c, ctx).decided and WF.decide(c, ctx).type, (WF.decide(c, ctx).scores.get("bathtub") or 0) < 2)
+            for c in WF.candidates(piece)]
+
+
 _A2 = [_WC, _SHOWER]                 # a2_break: WC and shower typed, the basin missing
 _TB = [_WC, _BASIN]                  # WC and basin typed, the bath missing
 _SB = [_SHOWER_NE, _BASIN]           # shower and basin typed, the WC missing
@@ -2253,6 +2315,43 @@ CASES = [
      [("shower", [13.52, 8.97], [0.81, 0.81])]),
     ("real15 r_L0_teknik_hacim: a 'Duş' with its shower", lambda: _real_case("real15 cell"),
      ("Duş", "bathroom", ["shower"])),
+] + [
+    # round 5a4 fix-up, open point 1: every piece of the room waits for the AI (a reading without answers): the bath
+    # its drawn tray or tub decided anchors the set in the same pass; the basin and the WC follow; their questions go
+    ("pending real10 Duş: shower, basin and WC in one pass, their questions withdrawn",
+     lambda: _pending_case("real10", ["r_L0_dus"]),
+     (["shower", "toilet", "washbasin"], ["f_L0_057", "f_L0_058", "f_L0_059"])),
+    ("pending real10 Banyo: tub, basin and WC in one pass; the heater, the tile and the outer oval keep theirs",
+     lambda: _pending_case("real10", ["r_L0_banyo"]),
+     (["bathtub", "toilet", "washbasin"], ["f_L0_050", "f_L0_063", "f_L0_077"])),
+    ("pending real10 L-1 Banyo: one basin, the heater keeps its question",
+     lambda: _pending_case("real10", ["r_L-1_banyo"]),
+     (["bathtub", "toilet", "washbasin"], ["f_L-1_027", "f_L-1_059", "f_L-1_060"])),
+    ("pending real10 Lav.-w.c: no anchor, nothing typed, every question kept",
+     lambda: _pending_case("real10", ["r_L0_lav_w_c"]), ([], [])),
+    # probe_cluster (c) from the drawing: a basin drawn as a sub-outline of the cluster is its extra member; (c) above
+    # draws none (its basin is a piece of its own, typed), so its basin stays out
+    ("cluster-c2 the cluster with a drawn basin oval, nothing typed: the tray and the basin",
+     lambda: _members([_x("f_cl", c=(0.975, 0.405), size=(1.95, 0.81), signs={"drain": True, "quadrant": True},
+                          parts=[_wpart((1.545, 0.405), (0.81, 0.81), drain=True, quadrant=True),
+                                 _wpart((0.5, 0.175), (0.45, 0.35), curved=True)])]),
+     [("f_cl", "shower"), ("+new", "washbasin")]),
+    ("cluster-c3 the same with no tray part: nothing opens the set", lambda: _members([_x(
+        "f_cl", c=(0.975, 0.405), size=(1.95, 0.81), parts=[_wpart((0.5, 0.175), (0.45, 0.35), curved=True)])]), []),
+    # the questions: a cluster holding a basin's oval offers the basin; the heater's word offers technical equipment;
+    # a piece with neither keeps its choices
+    ("question: the 'Duş' cluster offers the basin its oval fits", lambda: tuple(
+        "washbasin" in ch for ch in _question_case([_wpart((0.3, 0.25), (0.57, 0.44), curved=True)], [], "bathroom",
+                                                   (2.45, 1.4))), (False, True)),
+    ("question: 'ELK.SOHBEN' offers technical_equipment", lambda: tuple(
+        "technical_equipment" in ch for ch in _question_case([], ["ELK.SOHBEN"], "bathroom", (0.65, 0.6))),
+     (False, True)),
+    ("question: no word, no part: the size's choices", lambda: (lambda a, b: a == b)(
+        *_question_case([], ["245"], "bathroom", (0.65, 0.6))), True),
+    # point 5: a door tag inside an outline counts against every fixture type
+    ("door tag: a plain 1.71 x 0.90 box with '80/210' is no bathtub", lambda: _door_tag_case(["80/210"]), (None, 1.0)),
+    ("door tag: the same box with no tag is the bath", lambda: _door_tag_case([]), ("bathtub", 3.0)),
+    ("door tag: real10 'Lav.-w.c' f_L0_069 scores no bathtub", _real_door_tag, [(False, True)]),
 ]
 
 
@@ -2298,3 +2397,62 @@ def test_5a4_a_text_inside_a_piece_vetoes_every_code_type():
     bare["furniture"][2].pop("drawn_texts")
     found = IF.type_by_code(bare, bare["furniture"][2])
     assert found is not None and found["type"] == "washbasin"           # the veto is what keeps it a heater
+
+
+def test_5a4_an_ai_type_the_text_inside_contradicts_goes_back_to_unknown():
+    """Round 5a4 fix-up (point 2, CLAUDE.md trust order: text > AI vision): both AI passes calling the 'ELK.SOHBEN'
+    box a washbasin give way to the text (unknown, unbuilt, a type_disagreement conflict, drawn_type kept), no AI-named
+    rule types it again; a piece whose text agrees keeps its AI type. Its question offers technical_equipment, the
+    schema takes that answer and two passes agreeing on it leave no furniture."""
+    import copy
+
+    from wenart.furniture import infer as IF
+    from wenart.furniture import wet_fixtures as WF
+    from wenart.ingest.generic import reading as RDG
+    from wenart.recognition import answers as A
+    from wenart.recognition import prompts as PR
+    from wenart.recognition import schemas as SC
+    from wenart.recognition import symbols as RS
+    cands = [{"type": "washbasin", "pass": 1, "model_key": "a", "confidence": 0.8, "reason": "a basin"},
+             {"type": "washbasin", "pass": 2, "model_key": "b", "confidence": 0.7, "reason": "a basin"}]
+    heater = _wpiece("f_L0_009", "washbasin", (0.33, 1.0), (0.65, 0.6), method="ai_two_pass", type_candidates=cands,
+                     drawn_texts=[{"id": "T1", "text": "ELK.SOHBEN", "pos": [0.33, 0.95]}])
+    basin = _wpiece("f_L0_010", "washbasin", (1.3, 1.95), (0.6, 0.45), method="ai_two_pass", type_candidates=cands,
+                    drawn_texts=[{"id": "T2", "text": "LAVABO", "pos": [1.3, 1.95]}])
+    b = {"rooms": [_wroom()], "furniture": [copy.deepcopy(_WC), copy.deepcopy(_SHOWER), heater, basin],
+         "openings": [], "walls": [], "levels": [{"id": "L0"}], "project": {}}
+    build = _Build(b)
+    assert RDG.ai_types_against_texts(build) == ["f_L0_009"]
+    h = b["furniture"][2]
+    assert (h["type"], h["type_method"], h["build"], h["drawn_type"]) == ("unknown", "none", False, "washbasin")
+    assert build.conflicts and build.conflicts[0][0] == "type_disagreement" and "ELK.SOHBEN" in build.conflicts[0][2]
+    assert b["furniture"][3]["type"] == "washbasin"                     # the text agrees: the AI type stands
+    b["furniture"].pop(3)
+    assert not [p for p in IF.ai_named_members(b) if p["piece_id"] == "f_L0_009"]   # no AI name types it again
+    assert not [p for p in IF.infer_types(b) if p["piece_id"] == "f_L0_009" and p.get("type") == "washbasin"]
+    # its question: the technical-equipment choice, a valid answer, no furniture when both passes agree
+    extra = WF.question_types([], ["ELK.SOHBEN"], "bathroom")
+    assert extra == [SC.TECHNICAL_EQUIPMENT]
+    cand = {"key": "sym_x", "footprint": {"center": [0.33, 1.0], "size": [0.65, 0.6], "rotation_deg": 0.0},
+            "room_label": "Banyo", "room_type": "bathroom", "extra_choices": extra}
+    facts = RS.question_facts(cand)
+    assert SC.TECHNICAL_EQUIPMENT in facts["choices"] and facts["named"] == extra
+    assert SC.TECHNICAL_EQUIPMENT in SC.symbol_type_schema(facts["choices"])["properties"]["type"]["enum"]
+    assert PR.TECHNICAL_EQUIPMENT_HINT in PR.symbol_type_prompt(facts)
+    A.check_item({"key": "sym_x", "task": "symbol_type", "images": ["a.png"], "input_sha256": "0" * 64,
+                  "question": facts})
+    plain = dict(cand)
+    plain.pop("extra_choices")
+    assert "named" not in RS.question_facts(plain) and SC.TECHNICAL_EQUIPMENT not in RS.question_facts(plain)["choices"]
+    answer = {"type": SC.TECHNICAL_EQUIPMENT, "front": "none", "confidence": 0.8, "reason": "ELK.SOHBEN written in it"}
+    keys = list(A.MODEL_KEYS)
+    got = RS.decide(dict(cand, element_id="f_L0_009"), {keys[0]: answer, keys[1]: answer}, RS.load_size_table(),
+                    "bathroom")
+    assert (got["type"], got["build"], got["conflict"], got["note"]) == ("unknown", False, None, RS.TECHNICAL_NOTE)
+    # a basin both passes name for a cluster that only holds it (an extra choice of a part): no size conflict
+    cl = {"key": "sym_c", "footprint": {"center": [0.0, 0.0], "size": [2.45, 1.4], "rotation_deg": 0.0},
+          "extra_choices": ["washbasin"]}
+    basin_ans = dict(answer, type="washbasin")
+    got = RS.decide(cl, {keys[0]: basin_ans, keys[1]: basin_ans}, RS.load_size_table(), "bathroom")
+    assert got["type"] == "unknown" and got["conflict"] is None and \
+        [c["type"] for c in got["type_candidates"]] == ["washbasin", "washbasin"]

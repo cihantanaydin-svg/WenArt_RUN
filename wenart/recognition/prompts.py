@@ -222,6 +222,11 @@ NOT_FURNITURE_HINT = (
     "lines that are not one piece of furniture or fixed equipment: wall pieces, door swings, window lines, "
     "dimension lines, hatching, text or a rug outline"
 )
+# 29 Nov 2026 (audit fix round 5a4): offered only when a word written inside the object names such equipment
+TECHNICAL_EQUIPMENT_HINT = (
+    "fixed technical equipment, no furniture: a water heater (ELK. ŞOFBEN, TERMOSİFON), a boiler (KOMBİ) or a meter, "
+    "usually a small box on a wall with its name written in it"
+)
 # Text label sent before each image of a symbol question (vlm_client.build_request ``labels``).
 SYMBOL_IMAGE_LABELS: tuple[str, str] = ("Image 1 (plan crop):", "Image 2 (the marked object alone):")
 
@@ -316,6 +321,8 @@ def symbol_type_prompt(facts: dict | None = None) -> str:
     hints = [f"- {name}: {SYMBOL_TYPE_HINTS[name]}" for name in choices if name in SYMBOL_TYPE_HINTS]
     if schemas.NOT_FURNITURE in choices:
         hints.append(f"- {schemas.NOT_FURNITURE}: {NOT_FURNITURE_HINT}")
+    if schemas.TECHNICAL_EQUIPMENT in choices:
+        hints.append(f"- {schemas.TECHNICAL_EQUIPMENT}: {TECHNICAL_EQUIPMENT_HINT}")
     fronts = ", ".join(f for f in schemas.FRONT_CHOICES if f != "none")
     parts = [SYMBOL_QUESTION, SYMBOL_IMAGES[kind]]
     lines = _fact_lines(facts)
@@ -325,6 +332,9 @@ def symbol_type_prompt(facts: dict | None = None) -> str:
     if facts.get("choices"):
         allowed += ("\nOnly the types whose usual size fits the drawn footprint (15 % tolerance) are offered, plus "
                     "unknown (furniture whose type you cannot tell) and not_furniture.")
+        if facts.get("named"):
+            allowed += (f" Also offered: {', '.join(facts['named'])}, which a word written inside the object names or "
+                        "one of its drawn parts fits.")
     parts += [
         f"{allowed}\nWhat the types look like from above:\n" + "\n".join(hints),
         SYMBOLS_ON_TOP,

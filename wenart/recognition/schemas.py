@@ -178,6 +178,11 @@ NOT_FURNITURE = "not_furniture"
 # The full list is offered to both passes (no room hint, §3.3): every furniture type of the building schema
 # (``unknown`` included: "furniture, type unclear" is an honest answer) plus "this is not a piece".
 SYMBOL_TYPE_CHOICES: tuple[str, ...] = FURNITURE_TYPES + (NOT_FURNITURE,)
+# 29 Nov 2026 (audit fix round 5a4): fixed technical equipment (a water heater, a boiler, a meter) that a word written
+# inside the piece names ('ELK.ŞOFBEN', 'KOMBİ'); offered only to such a piece's question (its ``extra_choices``,
+# ``wet_fixtures.question_types``), never in the full list; both passes agreeing on it: no furniture, not built
+TECHNICAL_EQUIPMENT = "technical_equipment"
+SYMBOL_ANSWER_CHOICES: tuple[str, ...] = SYMBOL_TYPE_CHOICES + (TECHNICAL_EQUIPMENT,)
 FRONT_CHOICES: tuple[str, ...] = ("top", "right", "bottom", "left", "none")
 REASON_MAX_CHARS = 160
 
@@ -188,7 +193,7 @@ SYMBOL_TYPE: dict[str, Any] = {
     "additionalProperties": False,
     "required": ["type", "front", "confidence", "reason"],
     "properties": {
-        "type": {"enum": list(SYMBOL_TYPE_CHOICES)},
+        "type": {"enum": list(SYMBOL_ANSWER_CHOICES)},
         "front": {
             "enum": list(FRONT_CHOICES),
             "description": "Side of the second image the object faces, or none",
@@ -259,11 +264,11 @@ def symbol_type_schema(choices=None) -> dict[str, Any]:
     if choices is None:
         return SYMBOL_TYPE
     wanted = list(choices)
-    unknown = [c for c in wanted if c not in SYMBOL_TYPE_CHOICES]
+    unknown = [c for c in wanted if c not in SYMBOL_ANSWER_CHOICES]
     if not wanted or unknown:
         raise ValueError(f"symbol_type choices must be a non-empty subset of the schema's types (got {wanted!r})")
     props = dict(SYMBOL_TYPE["properties"])
-    props["type"] = {"enum": [c for c in SYMBOL_TYPE_CHOICES if c in wanted]}
+    props["type"] = {"enum": [c for c in SYMBOL_ANSWER_CHOICES if c in wanted]}
     return dict(SYMBOL_TYPE, properties=props)
 
 

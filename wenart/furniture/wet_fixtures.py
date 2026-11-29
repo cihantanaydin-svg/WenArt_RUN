@@ -18,6 +18,8 @@ The evidence (``score``):
 - its size against the product ranges (``FITS``: a type whose range the size leaves is out); tile-, grate- and
   knob-sized parts (``TILE_M``) are never fixtures;
 - its wall contact (``back``: a long side on a wall, a short side, both in a corner);
+- a door tag written inside it ('80/210', ``door_tag``) counts against every fixture type: the outline is a door's
+  passage or swing (round 5a4, point 5: real10's 'Lav.-w.c' box with its door tag is no bathtub);
 - the room's set: a role it misses (bath, basin, WC) counts for the types that fill it, a role a built piece fills
   counts against them (``CONTEXT``); within one room a role a decided candidate takes is no option of the others
   (``decide_room``).
@@ -64,6 +66,20 @@ TEXT_WORDS = (
     ("shower", r"dus\s*teknesi|dusakabin|shower\s*tray|duschtasse|receveur"),
 )
 _TEXT_RE = [(t, re.compile(rf"(?<![a-z0-9])(?:{rx})(?![a-z0-9])")) for t, rx in TEXT_WORDS]
+# a door tag: width / height in cm ('80/210', '85 / 210'); inside a candidate it counts against every fixture type
+DOOR_TAG_RE = re.compile(r"^\s*(\d{2,3})\s*/\s*(\d{3})\s*$")
+DOOR_TAG_CM = ((50, 250), (180, 300))         # the widths and heights a door tag gives
+DOOR_TAG_PENALTY = 2.0
+FIXTURE_TYPES = ("shower", "bathtub", "washbasin", "toilet", "bidet", "washing_machine")
+
+
+def door_tag(text) -> bool:
+    """True for a door tag ('80/210': a width and a height in cm within ``DOOR_TAG_CM``)."""
+    m = DOOR_TAG_RE.match(str(text or ""))
+    if m is None:
+        return False
+    (w0, w1), (h0, h1) = DOOR_TAG_CM
+    return w0 <= int(m.group(1)) <= w1 and h0 <= int(m.group(2)) <= h1
 
 
 def _fold(text) -> str:
@@ -88,6 +104,39 @@ def text_types(texts) -> list[str]:
 def piece_text_types(piece: dict) -> list[str]:
     """The types the texts drawn inside a piece name (``drawn_texts``, the reader's)."""
     return text_types(piece.get("drawn_texts") or [])
+
+
+QUESTION_ROOMS = ("bathroom", "shower", "wc", "toilet")     # the wet rooms whose pieces' parts add question choices
+
+
+def question_types(parts, texts, room_type: Optional[str]) -> list[str]:
+    """Round 5a4: the extra choices of a piece's AI question (``recognition.symbols.question_facts``): the types the
+    words written inside it name (a heater or boiler word: ``technical_equipment``; a bidet word names no schema type)
+    and, in a wet room, the fixture types a drawn part with a fixture sign fits (a cluster holding a basin's oval offers
+    the basin, which its outer size alone would not)."""
+    from wenart.recognition import schemas as RSC
+
+    out: list[str] = []
+    for t in text_types(texts):
+        choice = RSC.TECHNICAL_EQUIPMENT if t == "technical" else t
+        if choice in RSC.SYMBOL_ANSWER_CHOICES and choice not in out:
+            out.append(choice)
+    if str(room_type or "") not in QUESTION_ROOMS:
+        return out
+    for p in parts or []:
+        signs = (p.get("signs") or {}) if isinstance(p, dict) else {}
+        if not any(signs.get(k) for k in FIXTURE_SIGNS) or (signs.get("cross") and not signs.get("drain")):
+            continue
+        try:
+            long_, short = sorted((float(v) for v in p["size"][:2]), reverse=True)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if long_ < TILE_M:
+            continue
+        for t in ("shower", "bathtub", "washbasin", "toilet"):
+            if fits(t, long_, short) and t not in out:
+                out.append(t)
+    return out
 
 
 @dataclasses.dataclass
@@ -341,6 +390,12 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     # cabinet: a plain rectangle
     if not wet_sign:
         add("cabinet", 1.0, "a plain rectangle")
+    # a door tag inside it ('80/210'): the outline is a door's passage or swing, no fixture (round 5a4, point 5)
+    tag = next((t.get("text") for t in c.get("texts") or [] if isinstance(t, dict) and door_tag(t.get("text"))), None)
+    if tag is not None:
+        for t in FIXTURE_TYPES:
+            add(t, -DOOR_TAG_PENALTY, f"the door tag {tag!r} inside it")
+        add("none", DOOR_TAG_PENALTY, f"the door tag {tag!r} inside it: a door's passage, no fixture")
     # the room's set
     for t in list(sc):
         role = ROLE_OF.get(t)

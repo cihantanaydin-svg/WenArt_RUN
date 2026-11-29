@@ -3341,9 +3341,46 @@ def piece_texts(build, works: dict) -> int:
     return len({k[0] for k in done})
 
 
+TEXT_OVER_AI_RESOLUTION = ("the text drawn inside the piece outranks the AI passes (CLAUDE.md trust order: OCR and "
+                           "vector text > AI vision): the AI type is dropped, the piece is left untyped for the code "
+                           "rules, which read the text")
+
+
+def ai_types_against_texts(build) -> list[str]:
+    """29 Nov 2026 (audit fix round 5a4): a piece both AI passes typed (``ai_two_pass``) whose drawn texts name another
+    type (``infer.text_vetoes``: 'ELK.ŞOFBEN' in a piece the passes called a washbasin) goes back to unknown, unbuilt,
+    with ``drawn_type`` kept, a ``type_disagreement`` conflict and a warning; the code rules then read the text (a
+    fixture word types it, a heater word leaves no furniture). Returns the pieces changed."""
+    from wenart.furniture import infer as INF
+    from wenart.furniture import wet_fixtures as WF
+
+    changed = []
+    for f in build.building.get("furniture") or []:
+        if f.get("type_method") != "ai_two_pass" or f.get("type") in (None, "unknown"):
+            continue
+        if not INF.text_vetoes(f, f["type"]):
+            continue
+        words = ", ".join(repr(t.get("text")) for t in f.get("drawn_texts") or [] if WF.text_types([t.get("text")]))
+        named = ", ".join(WF.piece_text_types(f))
+        reason = (f"{f['id']}: both AI passes typed it {f['type']}, but the text {words} written inside it names "
+                  f"{named}")
+        f["drawn_type"] = f.get("drawn_type") or f["type"]
+        f.update(type="unknown", type_method="none", status="unverified", build=False,
+                 not_built_reason=f"untyped: {reason} (the text outranks the AI)")
+        f.setdefault("evidence", []).append(_ev(f, TEXT_OVER_AI_RULE, reason, 0.9))
+        build.conflict("type_disagreement", [f["id"]], reason, TEXT_OVER_AI_RESOLUTION)
+        build.warn(f"{reason}: the AI type is dropped (text > AI vision); the code rules read the text")
+        changed.append(f["id"])
+    return changed
+
+
+TEXT_OVER_AI_RULE = "text_over_ai"
+
+
 def read_furniture(build, works: dict) -> None:
     b = build.building
     piece_texts(build, works)           # 29 Nov 2026 (round 5a4): the words written inside each drawn piece
+    ai_types_against_texts(build)       # ... outrank an AI type they contradict (CLAUDE.md trust order)
     # 26 Oct 2026 (``furniture_texts``): the furniture names written as texts of the plan, for the code typing
     # (``infer.type_by_code`` method name_text, ``infer.name_text_retypes``) and the pipeline's named pieces
     b["furniture_texts"] = furniture_texts(build, works)

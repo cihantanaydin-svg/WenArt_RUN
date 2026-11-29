@@ -569,6 +569,8 @@ def _ask_and_apply(ex: LevelExtraction, page: GenericPage, cands: list[dict], wa
         if raster_context is None:
             crop_cand.update(room_label=cand.get("room_label"), room_type=cand.get("room_type"),
                              room_index=cand.get("room_index"), neighbours=neighbours.get(cand["key"]))
+            if cand.get("extra_choices"):                # round 5a4 (``_wet_question_types``)
+                crop_cand["extra_choices"] = list(cand["extra_choices"])
         context = raster_context if raster_context is not None else _crop_context(crop_cand, wall_polys, others)
         crop_cand.pop("_ids")
         if rec_dir is not None:
@@ -601,7 +603,8 @@ def _ask_and_apply(ex: LevelExtraction, page: GenericPage, cands: list[dict], wa
             continue
         dc = {"key": cand["key"], "footprint": cand["footprint"], "strokes": cand["strokes"], "bbox": cand["bbox"],
               "file": page.file, "page": _evidence_page(page), "front_candidates": _front_values(cand),
-              "wall_fronts": list(cand.get("wall_fronts") or [])}
+              "wall_fronts": list(cand.get("wall_fronts") or []),
+              "extra_choices": list(cand.get("extra_choices") or [])}
         result = RS.decide(dc, got, table, cand.get("room_type"))
         assumed = _apply_decision(cand["item"], result, table)
         ex.warnings.extend(result.get("warnings") or [])
@@ -622,6 +625,44 @@ def _ask_and_apply(ex: LevelExtraction, page: GenericPage, cands: list[dict], wa
     if pending:
         ex.notes.append(f"{len(pending)} of {len(cands)} furniture candidates have no complete pair of answers"
                         + (" (--no-ai: they stay unknown, unverified)" if no_ai else ""))
+
+
+def _wet_question_types(cands: list[dict], texts, labels=()) -> None:
+    """29 Nov 2026 (audit fix round 5a4): ``cand["extra_choices"]`` for the candidates whose question needs more than
+    the types their size fits (``wet_fixtures.question_types``): the type a word written inside it names (the smallest
+    candidate holding the text, as ``reading.piece_texts``; 'ELK.ŞOFBEN' gives ``technical_equipment``) and, in a wet
+    room, the fixture types its drawn parts fit (a cluster holding a basin's oval offers the basin). A text that is a
+    room's label (``labels``: 'WC', 'Lav.-w.c') names no piece. Set only when there is one, so the other questions (and
+    their hashes) stay as they were."""
+    from wenart import geometry as G
+    from wenart.furniture import wet_fixtures as WF
+
+    polys = []
+    for cand in cands:
+        fp = cand.get("footprint") or {}
+        try:
+            poly = Polygon(G.rotated_rectangle(tuple(float(v) for v in fp["center"][:2]),
+                                               (float(fp["size"][0]), float(fp["size"][1])),
+                                               float(fp.get("rotation_deg") or 0.0))).buffer(0.02)
+        except (KeyError, TypeError, ValueError):
+            continue
+        polys.append((cand, poly))
+    words: dict[int, list[str]] = {}
+    named_rooms = {" ".join(str(x).casefold().split()) for x in labels or ()}
+    for t in texts or []:
+        text, box = getattr(t, "text", None), getattr(t, "box", None)
+        if not text or not box or not WF.text_types([text]) or " ".join(str(text).casefold().split()) in named_rooms:
+            continue
+        pt = Point((float(box[0]) + float(box[2])) / 2.0, (float(box[1]) + float(box[3])) / 2.0)
+        holders = [(poly.area, k) for k, (_c, poly) in enumerate(polys) if poly.contains(pt)]
+        if holders:
+            words.setdefault(min(holders)[1], []).append(str(text))
+    for k, (cand, _poly) in enumerate(polys):
+        item = cand.get("item")
+        parts = (getattr(item, "details", None) or {}).get("parts") if item is not None else None
+        extra = WF.question_types(parts, words.get(k) or [], cand.get("room_type"))
+        if extra:
+            cand["extra_choices"] = extra
 
 
 def _room_fields(cand: dict, rows: list[dict]) -> None:
@@ -4912,6 +4953,8 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
         cand["room_label"] = row["label"] if row else None
         cand["room_index"] = index
         cand["_ids"] = _expand_ids(cand["item"].evidence.get("entity"))
+    # 29 Nov 2026 (round 5a4): the choices a wet piece's words and drawn parts add (a room's label is no such word)
+    _wet_question_types(cands + extras, texts_m, [r["label"] for r in rows if r.get("label")])
     ex.report["gaps"] = gap_log
     ex.report["separators"] = sep_log
     ex.report["size_labels"] = _size_label_rows(rows)

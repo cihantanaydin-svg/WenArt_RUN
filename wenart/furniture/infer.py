@@ -1101,8 +1101,9 @@ def ai_named_members(building: dict) -> list[dict]:
                 if t in schemas.SIZE_OPTIONS:
                     named.setdefault(t, []).append(f"{who}'s reason names {t}")
         ignored = sorted(t for t in named if allowed is not None and t not in allowed)
+        # round 5a4: a text written inside the piece outranks the AI's names ('ELK.ŞOFBEN' is no washbasin)
         options = [t for t in named if t in wanted and t not in ignored
-                   and t not in taken.get(room["id"], set())]
+                   and t not in taken.get(room["id"], set()) and not text_vetoes(f, t)]
         ranked = sorted((r[0], t, r[1]) for t in options for r in [product_inside(t, f["footprint"]["size"])] if r)
         if not ranked or (len(ranked) > 1 and ranked[1][0] - ranked[0][0] < NM.PRODUCT_MARGIN):
             continue
@@ -1274,7 +1275,10 @@ def wet_cluster_members(building: dict, done: Optional[set] = None) -> list[dict
     taken is no option of the others, which are decided again), seated on its drawn place (its size when in the type's
     ranges, else the nearest real product, within ``WET_MOVE_MAX_M``). A piece holding several gives its first member to
     itself and the others as new pieces (``extra_members``). A room with no typed anchor (a reading before the AI) takes
-    the bath only (A3). Below the margin nothing is proposed: the piece stays untyped and its AI question is kept. Never
+    the bath first (A3); once the bath its drawn tray or tub decided is taken, the basin and the WC follow in the same
+    pass (round 5a4, open point 1: in a reading without answers every piece of the room waits for the AI, so no anchor
+    is typed before this pass; a bath that finds no seat opens nothing). Below the margin nothing is proposed: the piece
+    stays untyped and its AI question is kept. Never
     for a detail of another piece, nor one whose AI candidates name another type that fits. ``done``: pieces other rules
     typed already. Pure."""
     from wenart.furniture import wet_fixtures as WF
@@ -1317,6 +1321,7 @@ def wet_cluster_members(building: dict, done: Optional[set] = None) -> list[dict
             cands += [(f, c) for c in WF.candidates(f)]
         taken: dict[str, tuple[dict, dict, object]] = {}
         open_roles = {r for r in WF.ROLE_TYPES if r not in ctx.filled and (anchored or r == "bath")}
+        by_bath = False         # round 5a4 (open point 1): a bath decided in this pass anchors the room's set
         pending = list(cands)
         while pending:
             # a role another candidate took is no option of the rest (the larger margin first)
@@ -1325,26 +1330,43 @@ def wet_cluster_members(building: dict, done: Optional[set] = None) -> list[dict
             for f, c in pending:
                 d = WF.decide(c, ctx, exclude=exclude)
                 role = WF.ROLE_OF.get(d.type)
-                if d.decided and role in open_roles and role not in taken and d.type in allowed                         and (best is None or d.margin > best[2].margin + 1e-9):
+                if d.decided and role in open_roles and role not in taken and d.type in allowed \
+                        and (best is None or d.margin > best[2].margin + 1e-9):
                     best = (f, c, d)
             if best is None:
                 break
-            taken[WF.ROLE_OF[best[2].type]] = best
+            role = WF.ROLE_OF[best[2].type]
+            taken[role] = best
+            if role == "bath" and not anchored:
+                # every piece of the room waits for the AI (a reading without answers): the bath its drawn tray or tub
+                # decided anchors the set, so the basin and the WC the classifier decides follow in the same pass
+                by_bath = True
+                open_roles |= {r for r in WF.ROLE_TYPES if r not in ctx.filled}
             pending = [(g, x) for g, x in pending if x is not best[1]]
         members: dict[str, list[tuple[dict, dict]]] = {}
+        seated_roles: set[str] = set()
+        seated_now: list[dict] = []          # the members seated in this pass are fixtures for the next ones
         for role, (f, c, d) in taken.items():
-            mates = [g for g in mates_all if g["id"] != f["id"]]
+            mates = [g for g in mates_all if g["id"] != f["id"]] + seated_now
             seated = _seat_on_part(building, room, f, d.type, c, mates)
             if seated is None:
                 continue
-            members.setdefault(f["id"], []).append((c, {"decision": d, "seat": seated}))
+            seated_now.append({"id": f"{f['id']}:{role}", "type": d.type, "footprint": dict(seated["footprint"]),
+                               "build": True})
+            seated_roles.add(role)
+            members.setdefault(f["id"], []).append((c, {"decision": d, "seat": seated, "role": role}))
+        if by_bath and "bath" not in seated_roles:
+            # the bath that opened the set found no seat: the basin and the WC wait for the AI as before
+            members = {pid: kept for pid, ms in members.items()
+                       if (kept := [m for m in ms if m[1]["role"] == "bath"])}
         for f in pieces:
             got = members.get(f["id"])
             if not got:
                 continue
             got.sort(key=lambda x: -float(x[0]["size"][0]) * float(x[0]["size"][1]))
             crop = _crop_of(f)
-            props = [_wet_member(f, room, c, m["decision"], m["seat"], crop, anchored) for c, m in got]
+            props = [_wet_member(f, room, c, m["decision"], m["seat"], crop,
+                                 _anchor_note(m["role"], anchored, by_bath)) for c, m in got]
             first = props[0]
             prop = {"piece_id": f["id"], "type": first["type"], "type_method": WET_CLUSTER_METHOD,
                     "rule": WET_CLUSTER_RULE, "reason": first["reason"], "confidence": CONF_GROUP,
@@ -1356,8 +1378,20 @@ def wet_cluster_members(building: dict, done: Optional[set] = None) -> list[dict
     return out
 
 
-def _wet_member(f: dict, room: dict, c: dict, d, seat: dict, crop: Optional[str], anchored: bool) -> dict:
-    """One member of a wet room's piece: its reason (the classifier's scores and margin), evidence and seat."""
+def _anchor_note(role: str, anchored: bool, by_bath: bool) -> str:
+    """The reason's note on the room's anchor: only a bath decides in a room with no typed anchor; a basin or a WC
+    there follows the bath decided in the same pass (round 5a4, open point 1)."""
+    if anchored:
+        return ""
+    if role == "bath":
+        return "; the room has no typed anchor yet: a drawn tray or tub decides alone"
+    return ("; the room had no typed anchor: its bath, decided in this pass from its drawn tray or tub, anchors the set"
+            if by_bath else "")
+
+
+def _wet_member(f: dict, room: dict, c: dict, d, seat: dict, crop: Optional[str], note: str) -> dict:
+    """One member of a wet room's piece: its reason (the classifier's scores and margin, ``note`` on the room's
+    anchor), evidence and seat."""
     size = [float(v) for v in f["footprint"]["size"]]
     where = ("its own outline" if c.get("own") else
              f"the drawn {c['size'][0]:.2f} x {c['size'][1]:.2f} m sub-outline inside it")
@@ -1366,8 +1400,7 @@ def _wet_member(f: dict, room: dict, c: dict, d, seat: dict, crop: Optional[str]
               f"{room['id']} '{room.get('label') or ''}': {where} is a {d.type} (score {d.score:.1f}, margin "
               f"{d.margin:.1f} over the next type: {terms}), seated as drawn: {seat['reason']} (CLAUDE.md: drawn "
               f"sanitary ware keeps its type, place and footprint, within {WET_MOVE_MAX_M:g} m)"
-              + ("" if anchored else "; the room has no typed anchor yet: a drawn tray or tub decides alone")
-              + "; drawn_footprint kept" + (f"; plan crop {crop}" if crop else ""))
+              + note + "; drawn_footprint kept" + (f"; plan crop {crop}" if crop else ""))
     ev = _evidence(f, reason, CONF_GROUP)
     ev.update({"rule": WET_CLUSTER_RULE, "classifier": d.as_dict()})
     return {"type": d.type, "reason": reason, "evidence": ev, "footprint": dict(seat["footprint"]),
