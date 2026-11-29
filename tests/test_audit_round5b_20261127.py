@@ -2102,6 +2102,12 @@ R07G_CASES = [
         5.8, 6.95, COMPOUND, plan_mark=False, outline=o, rtype=rtype, confident=c,
         ridge_lines=[] if rtype == "hip" else None)), 6.95, None, (), ())
       for name, o in (("rect", None), ("L", L_OUTLINE)) for rtype in ("gable", "hip") for c in (False, True)],
+    # ... registered (round 5b5: real15's cut line is found now): a section that fits no candidate, or whose cut line
+    # crosses no part of this roof, keeps the listing; the build is the same
+    *[(f"compound {name} {rtype} cut {cut}", lambda o=o, rtype=rtype, cut=cut: (_roof_building(), _r07g_roof(
+        5.8, 6.95, COMPOUND, cut=cut, plan_mark=False, outline=o, rtype=rtype,
+        ridge_lines=[] if rtype == "hip" else None)), 6.95, None, ("one roof over several",), (OPEN,))
+      for name, o in (("rect", None), ("L", L_OUTLINE)) for rtype in ("gable", "hip") for cut in (10.0, 25.0)],
     # the real readings (their roof and the levels, walls and openings of the storey under it, read on this code):
     # real06's registered section draws several roofs (no span: a note); real15's section is not registered
     ("real06", lambda: _real_roof("real06"), 7.554, 18.3, ("its drawn profile is not one roof surface",),

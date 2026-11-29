@@ -1384,10 +1384,13 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
                 and abs(judge["section_peak"] - ridge) > RIDGE_MARKS_AGREE_M:
             r07g_open = {"kind": "ridge_mark_open", "mark": ridge, "pick": pick, "written": p_w,
                          "section_peak": judge["section_peak"], "misfit": (judge.get("misfit") or {}).get("mark")}
-        if judge is None:
+        if not fitted:
             # a section that is not registered to the plan: the section's own compound shape (eaves-side rafters that
             # draw the text, a peak over its own run that does not) or a ridge two sources agree on, with the one roof
-            # built needing another pitch: one roof over several drawn roofs (listed; the drawn heights stay)
+            # built needing another pitch: one roof over several drawn roofs (listed; the drawn heights stay). 29 Nov
+            # 2026 (round 5b5: the judgement never builds, and a registered section that no candidate explains, or
+            # whose cut line crosses no part of this roof, lost this listing once its cut line was found): also when
+            # the registered section fits no candidate
             several = (
                 (agree_slope and ev["side_pitches"] and not sec_agrees
                  and abs((p_d if p_d is not None else one_roof) - p_w) > PITCH_AGREE_DEG)

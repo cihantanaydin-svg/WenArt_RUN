@@ -5902,6 +5902,16 @@
    "request": "29 Nov 2026 (audit fix round 5b5, M5 text): a stair that stops under the ceiling (no opening in the slab above) says so in its manifest: its riser source is the rise under the ceiling (never the level elevations) and its notes name the ceiling (never a shaft cap).",
    "lesson": "29 Nov 2026 (audit fix round 5b5, M5 text): a stair that stops under the ceiling (no opening in the slab above) says so in its manifest: its riser source is the rise under the ceiling (never the level elevations) and its notes name the ceiling (never a shaft cap).",
    "question": null
+  },
+  {
+   "id": "UL565",
+   "date": "2026-11-29",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5b5): the 'one roof over several drawn roofs' listing (the section's own eaves-side rafters draw the written pitch while the one roof built needs another) is written whenever the section judgement explains nothing (not registered, a cut line crossing no part of the roof, or no candidate fitting), so a cut line found later never drops it; the build is the same.",
+   "lesson": "29 Nov 2026 (audit fix round 5b5): the 'one roof over several drawn roofs' listing (the section's own eaves-side rafters draw the written pitch while the one roof built needs another) is written whenever the section judgement explains nothing (not registered, a cut line crossing no part of the roof, or no candidate fitting), so a cut line found later never drops it; the build is the same.",
+   "question": null
   }
  ]
 }
