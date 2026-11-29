@@ -58,7 +58,7 @@ from wenart.ingest.generic import layer_names as LN
 from wenart.sheets import classify as SC
 from wenart.sheets import titles as TI
 from wenart.sheets import units_check as UC
-from wenart.sheets.model import box_union
+from wenart.sheets.model import box_union, point_box_distance
 
 SEGMENT_MIN_M = 0.5
 GROW_M = 0.75
@@ -145,6 +145,214 @@ def cut_line_entities(region) -> set:
 CUT_MIN_M = 1.0                  # the cut line itself is at least 1 m long
 CUT_CROSS_TOL_M = 0.05           # 28 Nov 2026 (round 5b4, M2): a crossing this far from both segments' ends ...
 CUT_CROSS_MIN = 2                # ... with at least this many lines of the plan: the line crosses the building
+# 29 Nov 2026 (round 5b5, M2: walls on a cut-named layer with two grid lines, a grid line with its bubbles, a dimension
+# line with its extension lines, a closed hatch boundary and a counter line made cut lines): the strict cut line test
+# (``cut_line_form``)
+CUT_LINE_ROLES = ("section", "text")   # the only drawing roles a cut line's layer name may hold
+CUT_END_ZONE = 0.02              # the share of the line's length at each end that holds its marks ...
+CUT_END_ZONE_M = 0.3             # ... at least this long
+CUT_DIM_SHARE = 0.5              # strokes of the cut-line layers shorter than this share of the line ...
+CUT_DIM_MIN = 2                  # ... at least this many running across its inside: a dimension's extension lines, ticks
+CUT_ACROSS_DEG = 30.0            # a stroke this far off the line's direction or more runs across it
+CUT_TICK_SIDE_M = 0.05           # a stroke through an end reaching this far to both sides of the line: a grid tick
+CUT_BUBBLE_ON_LINE = 0.25        # a bubble centred within this share of its size of the line at an end: the line's own
+CUT_COLLINEAR_M = 0.02           # a line lying on other drawn lines (within this, parallel within ...
+CUT_COLLINEAR_DEG = 3.0          # ... this) ...
+CUT_COLLINEAR_SHARE = 0.5        # ... for this share of its length is a wall or a grid line drawn twice
+
+
+def _ends(a, b, p) -> tuple:
+    """``(t, d)``: the point ``p`` along the segment ``a``-``b`` (0 at a, 1 at b; beyond them below 0 or over 1) and its
+    signed distance across it (pure)."""
+    ux, uy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(ux, uy)
+    if n <= 0:
+        return 0.0, 0.0
+    vx, vy = p[0] - a[0], p[1] - a[1]
+    return (vx * ux + vy * uy) / (n * n), (ux * vy - uy * vx) / n
+
+
+def _round_closed(st, mpu: float) -> Optional[tuple]:
+    """``(centre, size)`` of a closed round stroke of an axis bubble's size (``GRID_BUBBLE_M``): a circle, or a closed
+    polyline of eight corners or more in a square box (pure); None otherwise."""
+    if not getattr(st, "closed", False) or len(st.pts) < 8:
+        return None
+    x0, y0, x1, y1 = st.bbox()
+    size = max(x1 - x0, y1 - y0)
+    if size <= 0 or abs((x1 - x0) - (y1 - y0)) > 0.15 * size:
+        return None
+    return (((x0 + x1) / 2.0, (y0 + y1) / 2.0), size) if GRID_BUBBLE_M[0] <= size * mpu <= GRID_BUBBLE_M[1] else None
+
+
+def cut_line_form(region, mpu: float, a, b, st, ids: set, arms: list, title_name: Optional[str] = None) -> tuple:
+    """29 Nov 2026 (round 5b5, M2, the coordinator's strict cut line test): whether the segment ``a``-``b`` of stroke
+    ``st`` on the cut-line layers (``ids``; ``arms`` its arms' ``(far end, stroke id)``) is a section's cut line, by its
+    form (pure). Returns ``(None, letters)`` when it is (``letters`` ``{end: [(word, distance, on a cut layer)]}``), else
+    ``(why not, {})``. A cut line is
+    - an open line on a layer whose name holds no drawing role but the section's (``CUT_LINE_ROLES``: a dimension, axis,
+      hatch or furniture word says what the layer draws); a closed hatch boundary is none;
+    - no dimension line: fewer than ``CUT_DIM_MIN`` short strokes of the cut-line layers run across its inside (extension
+      lines, ticks);
+    - no grid line: no bubble centred on it at an end (``CUT_BUBBLE_ON_LINE``) and no tick through an end reaching both
+      sides, unless an arrowhead (a triangle or a filled hatch of a mark's size) marks that end;
+    - not drawn on other lines (``CUT_COLLINEAR_SHARE`` of it lying on parallel strokes of other layers: a wall or grid
+      line drawn twice);
+    - across the building: at least ``CUT_CROSS_MIN`` proper crossings with the plan's drawn lines (without the cut-line
+      layers, axis lines, dimensions and dimension or axis layers), both ends outside the building drawn by the
+      wall-named layers (else by those lines);
+    - marked at both ends: a letter (``CUT_MARK_RE``, or the title's cut name) or an arrowhead within
+      ``CUT_MARK_REACH_M`` of the end or of an arm's far end; a letter in a bubble without an arrowhead is a grid label.
+    """
+    from wenart.sheets import titles as T
+    length = math.dist(a, b)
+    pts = list(st.pts)
+    if getattr(st, "closed", False) or (len(pts) > 2 and math.dist(pts[0], pts[-1]) <= 1e-9):
+        return "a closed outline (a hatch boundary), not an open line", {}
+    roles = LN.layer_roles(st.layer or "") - set(CUT_LINE_ROLES)
+    if roles:
+        return f"its layer names another drawing role ({', '.join(sorted(roles))})", {}
+    zone = max(CUT_END_ZONE * length, CUT_END_ZONE_M / mpu) / length
+    tol = CUT_CROSS_TOL_M / mpu
+    reach = CUT_MARK_REACH_M / mpu
+    side = (CUT_MARK_SIDE_M[0] / mpu, CUT_MARK_SIDE_M[1] / mpu)
+    cos_across = math.cos(math.radians(CUT_ACROSS_DEG))
+    ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    fam = [(c, d, s) for e in region.ents if e.id in ids for c, d, s in UC.segments(e.strokes)
+           if not getattr(s, "closed", False) and (c, d) != (a, b) and (d, c) != (a, b)]
+    # dimension: short strokes of the cut-line layers running across the line's inside (touching or crossing it)
+    across_inside = set()
+    for c, d, s in fam:
+        m = math.dist(c, d)
+        if m <= 0 or m >= CUT_DIM_SHARE * length or abs(((d[0] - c[0]) * ux + (d[1] - c[1]) * uy) / m) > cos_across:
+            continue
+        (tc, dc), (td, dd) = _ends(a, b, c), _ends(a, b, d)
+        if dc * dd < 0 or min(abs(dc), abs(dd)) <= tol:
+            t = tc + (td - tc) * (abs(dc) / (abs(dc) + abs(dd))) if dc * dd < 0 else (tc if abs(dc) <= abs(dd) else td)
+            if zone <= t <= 1.0 - zone:
+                across_inside.add(s.id)
+    if len(across_inside) >= CUT_DIM_MIN:
+        return f"a dimension line ({len(across_inside)} extension lines or ticks across it)", {}
+    strokes = region.strokes()
+    closed = [s for s in strokes if getattr(s, "closed", False)]
+    near_segs = [(c, d, s) for c, d, s in UC.segments(strokes)
+                 if min(math.dist(c, q) for q in (a, b)) <= 2 * reach or min(math.dist(d, q) for q in (a, b)) <= 2 * reach]
+    arm_ends = {0: [a], 1: [b]}
+    for q, _sid in arms:
+        arm_ends[0 if _ends(a, b, q)[0] < 0.5 else 1].append(q)
+
+    def arrowhead(k: int) -> bool:
+        for p in arm_ends[k]:
+            if _triangles_near(p, near_segs, closed, reach, side):
+                return True
+            for e in region.ents:
+                if e.kind == "HATCH" and side[0] <= max(e.box[2] - e.box[0], e.box[3] - e.box[1]) <= side[1] \
+                        and point_box_distance(p, e.box) <= reach:
+                    return True
+        return False
+
+    heads = {k: arrowhead(k) for k in (0, 1)}
+    # grid: a bubble centred on the line at an end, a tick through an end reaching both sides
+    for k, p in ((0, a), (1, b)):
+        if heads[k]:
+            continue
+        for s in closed:
+            rc = _round_closed(s, mpu)
+            if rc is None:
+                continue
+            (t, dist), size = _ends(a, b, rc[0]), rc[1]
+            along = (-t if k == 0 else t - 1.0) * length
+            if abs(dist) <= CUT_BUBBLE_ON_LINE * size and -0.5 * size <= along <= 1.5 * size:
+                return "a grid line (a bubble centred on it at an end)", {}
+        for c, d, s in fam:
+            m = math.dist(c, d)
+            if m <= 0 or m >= CUT_DIM_SHARE * length or abs(((d[0] - c[0]) * ux + (d[1] - c[1]) * uy) / m) > cos_across:
+                continue
+            (tc, dc), (td, dd) = _ends(a, b, c), _ends(a, b, d)
+            if dc * dd < 0 and min(abs(dc), abs(dd)) * mpu >= CUT_TICK_SIDE_M:
+                t = tc + (td - tc) * (abs(dc) / (abs(dc) + abs(dd)))
+                if (k == 0 and abs(t) <= zone) or (k == 1 and abs(t - 1.0) <= zone):
+                    return "a grid line (a tick through an end)", {}
+    # drawn on other lines
+    others = [(c, d) for e in region.ents if e.id not in ids for c, d, _s in UC.segments(e.strokes)
+              if max(c[0], d[0]) >= min(a[0], b[0]) - tol and min(c[0], d[0]) <= max(a[0], b[0]) + tol
+              and max(c[1], d[1]) >= min(a[1], b[1]) - tol and min(c[1], d[1]) <= max(a[1], b[1]) + tol]
+    cos_par = math.cos(math.radians(CUT_COLLINEAR_DEG))
+    par = []
+    for c, d in others:
+        m = math.dist(c, d)
+        if m > 0 and abs(((d[0] - c[0]) * ux + (d[1] - c[1]) * uy) / m) >= cos_par:
+            par.append(LineString([c, d]))
+    if par:
+        n_s = 20
+        on = sum(1 for i in range(n_s) if any(
+            ln.distance(Point(a[0] + (b[0] - a[0]) * (i + 0.5) / n_s, a[1] + (b[1] - a[1]) * (i + 0.5) / n_s))
+            <= CUT_COLLINEAR_M / mpu for ln in par))
+        if on >= CUT_COLLINEAR_SHARE * n_s:
+            return "drawn on other lines (a wall or a grid line)", {}
+    # across the building
+    axes = axis_strokes(region)
+    names: dict = {}
+    for e in region.ents:
+        if e.layer not in names:
+            names[e.layer] = _name_roles(e.layer)
+    cross_ents = []
+    for e in region.ents:
+        if e.id in ids or e.dim is not None or e.kind == "DIMENSION":
+            continue
+        r_roles, wall = names[e.layer]
+        if r_roles & set(SURE_ANNOTATION_ROLES) and not wall:
+            continue
+        cross_ents.append(e)
+    n_cross = 0
+    for e in cross_ents:
+        for c, d, s in UC.segments(e.strokes):
+            if s.id in axes and not names[e.layer][1]:
+                continue
+            (tc, dc), (td, dd) = _ends(a, b, c), _ends(a, b, d)
+            m = math.dist(c, d)
+            if dc * dd >= 0 or m <= 2 * tol or min(abs(dc), abs(dd)) <= tol * abs(
+                    ((d[0] - c[0]) * uy - (d[1] - c[1]) * ux) / m):
+                continue
+            t = tc + (td - tc) * (abs(dc) / (abs(dc) + abs(dd)))
+            if tol / length <= t <= 1.0 - tol / length:
+                n_cross += 1
+    if n_cross < CUT_CROSS_MIN:
+        return f"crosses {n_cross} of the plan's lines (under {CUT_CROSS_MIN}): not across the building", {}
+    walls = {e.id for e in cross_ents if names[e.layer][1]}
+    body_ids = walls or {e.id for e in cross_ents}
+    poly = outline(region, mpu, {e.id for e in region.ents if e.id not in body_ids})
+    if poly is not None and not poly.is_empty and any(poly.contains(Point(q)) for q in (a, b)):
+        return "an end inside the building's outline", {}
+    # marked at both ends
+    letters: dict = {0: [], 1: []}
+    for t_ in region.texts:
+        word = T.fold(t_.text).strip()
+        if not (CUT_MARK_RE.match(word) or (title_name and word == title_name)):
+            continue
+        for k in (0, 1):
+            dmin = min(math.dist(t_.point, p) for p in arm_ends[k])
+            if dmin > reach:
+                continue
+            if not heads[k] and _in_bubble(t_.point, closed, mpu):
+                continue                                # a grid label
+            on_cut = bool(t_.layer and CUT_LAYER_RE.search(T.fold(t_.layer)))
+            letters[k].append((word, dmin * mpu, on_cut))
+    for k in (0, 1):
+        if not letters[k] and not heads[k]:
+            return f"no cut letter or arrowhead at its {'first' if k == 0 else 'second'} end", {}
+    return None, letters
+
+
+def _cut_letter(letters: dict, title_name: Optional[str]) -> Optional[str]:
+    """The cut's letter from the letters at its two ends (``cut_line_form``) (pure): the title's cut name when an end
+    holds it, else one both ends hold, a letter on a cut-named layer first, then the nearest; else the best of either
+    end."""
+    both = {w for w, _d, _c in letters.get(0, [])} & {w for w, _d, _c in letters.get(1, [])}
+    every = letters.get(0, []) + letters.get(1, [])
+    if title_name and any(w == title_name for w, _d, _c in every):
+        return title_name
+    pool = [x for x in every if x[0] in both] or every
+    return min(pool, key=lambda x: (not x[2], x[1]))[0] if pool else None
 
 
 def cut_line(plans: list, section) -> Optional[dict]:
@@ -153,7 +361,8 @@ def cut_line(plans: list, section) -> Optional[dict]:
     region, entities, letter}`` in the building frame: ``axis`` the building axis the section's width runs along (the
     cut line's direction), ``at`` the building coordinate of the line on the other axis, ``flipped`` True when the
     viewer's left (the section's left end) is the max end along ``axis``. A line whose letter does not appear in the
-    section's title is not used when the title names one; None when no plan draws a cut line."""
+    section's title is not used when the title names one; None when no plan draws a cut line. 29 Nov 2026 (round 5b5,
+    M2): the line must pass the strict cut line test (``cut_line_form``)."""
     from wenart.sheets import titles as T
     title = T.fold((section.title or {}).get("text") or "") if section is not None else ""
     named = re.match(r"^\s*([A-Z0-9]{1,2})\s*-\s*\1\b", title)
@@ -166,7 +375,8 @@ def cut_line(plans: list, section) -> Optional[dict]:
         # plan, never the section's cut line. 28 Nov 2026 (round 5b4, M2: a cap on the arms' length lost real cut lines
         # with 2.5-4.5 m arms): a cut line is told by its form: an open line that crosses the plan's walls (``_crosses``;
         # a wall meets other walls at its ends and at T-junctions, it crosses none), with its arms at the ends
-        ids = {e.id for e in r.ents if e.id in cut_line_entities(r) and not _wall_layer(e.layer)}
+        on_cut = cut_line_entities(r)          # round 5b5: once per plan (it was asked once per entity)
+        ids = {e.id for e in r.ents if e.id in on_cut and not _wall_layer(e.layer)}
         if not ids:
             continue
         segs = [(a, b, st) for e in r.ents if e.id in ids for a, b, st in UC.segments(e.strokes)]
@@ -187,14 +397,16 @@ def cut_line(plans: list, section) -> Optional[dict]:
                     vx, vy = q[0] - p[0], q[1] - p[1]
                     n = math.hypot(vx, vy)
                     if abs(vx / n * ux + vy / n * uy) <= 0.2:            # perpendicular to the cut line
-                        arms.append((vx / n, vy / n, other.id))
+                        arms.append((vx / n, vy / n, other.id, q))
         if not arms:
             continue
-        vx = sum(x for x, _, _ in arms) / len(arms)
-        vy = sum(y for _, y, _ in arms) / len(arms)
-        letters = [t for t in r.texts if len(T.fold(t.text).strip()) <= 2
-                   and min(math.dist(t.point, a), math.dist(t.point, b)) <= 0.1 * length]
-        letter = T.fold(letters[0].text).strip() if letters else None
+        why, found = cut_line_form(r, mpu, a, b, st, ids, [(q, i) for _x, _y, i, q in arms],
+                                   named.group(1) if named else None)
+        if why is not None:
+            continue
+        vx = sum(x for x, _, _, _ in arms) / len(arms)
+        vy = sum(y for _, y, _, _ in arms) / len(arms)
+        letter = _cut_letter(found, named.group(1) if named else None)
         if named and letter and letter != named.group(1):
             continue
         # Building frame: the linear part of the region's transform.
@@ -212,7 +424,7 @@ def cut_line(plans: list, section) -> Optional[dict]:
                 for q in (a, b)]
         return {"axis": axis, "at": round(at, 4) + 0.0, "flipped": bool(flipped),
                 "view": [round(bvx, 4) + 0.0, round(bvy, 4) + 0.0], "region": r.id,
-                "entities": sorted({st.id} | {i for _, _, i in arms}), "letter": letter, "line": line}
+                "entities": sorted({st.id} | {i for _, _, i, _ in arms}), "letter": letter, "line": line}
     # 27 Nov 2026 (audit fix round 4, R06): no cut line on a cut-line layer: the cut marks found by their geometry on
     # any layer (the same letter on both sides of the building, each with its triangle)
     return _cut_from_marks(plans, named.group(1) if named else None)

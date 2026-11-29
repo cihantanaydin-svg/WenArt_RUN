@@ -3014,7 +3014,14 @@ def stair_under_slab(piece: dict, level: dict, walls: list[dict], source: str, b
     from wenart.blender import stair_rails as SR
     ceiling = float(level["ceiling_height"])
     top = ceiling - STAIR_UPPER_FLOOR_GAP - SR.STRING_UP_M
-    plan = P.stair_plan(piece, top, top, top, walls, f"{source}; stops under the ceiling (no opening in the slab above)")
+    # 29 Nov 2026 (round 5b5, M5 text: the manifest still said the risers came from the level elevations and the stair
+    # stopped under a shaft cap): the risers share the rise under the ceiling, the last one stops under the ceiling
+    plan = P.stair_plan(piece, top, top, top, walls,
+                        f"stops under the ceiling (no opening in the slab above): the ceiling height {ceiling:.3f} m "
+                        f"less {ceiling - top:.3f} m for its top string (blocked)")
+    plan["notes"] = [(f"the last riser stops at {plan['top_limit']:.3f} m, its top string under the ceiling "
+                      f"({ceiling:.3f} m; no shaft)" if "under the shaft cap" in n and plan.get("top_limit") is not None
+                      else n) for n in plan["notes"]]
     plan["blocked"] = {"reason": blk.get("reason"), "level_above": blk.get("level_above")}
     plan["assumed"].append({"field": "rise_m", "kind": "stair_top", "value": round(top, 4),
                             "reason": f"{blk.get('reason')}: the stair stops under the ceiling ({top:.2f} m above the "
