@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-11-28",
+ "updated": "2026-11-29",
  "lessons": [
   {
    "id": "UL01",
@@ -5841,6 +5841,66 @@
    "checks": [],
    "request": "28 Nov 2026 (round 5a3, B8-B10): a word drawn inside a face is its label, never a role name; a placeholder follows the drawing's language; a role name still types the face for the area sense (a light well, a shower cell).",
    "lesson": "28 Nov 2026 (round 5a3, B8-B10): a word drawn inside a face is its label, never a role name; a placeholder follows the drawing's language; a role name still types the face for the area sense (a light well, a shower cell).",
+   "question": null
+  },
+  {
+   "id": "UL550",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (audit fix round 5a4): wet-room fixtures are typed by one evidence-scored classifier (wenart.furniture.wet_fixtures), never by per-case rules: each candidate drawn part or untyped piece scores every type (tray, tub, basin, WC, bidet, washer, heater, cabinet, not a fixture) from named evidence and decides only when the best type leads the second by a margin, logged with its scores; below the margin the piece stays untyped and its AI question is kept.",
+   "lesson": "29 Nov 2026 (audit fix round 5a4): wet-room fixtures are typed by one evidence-scored classifier (wenart.furniture.wet_fixtures), never by per-case rules: each candidate drawn part or untyped piece scores every type (tray, tub, basin, WC, bidet, washer, heater, cabinet, not a fixture) from named evidence and decides only when the best type leads the second by a margin, logged with its scores; below the margin the piece stays untyped and its AI question is kept.",
+   "question": null
+  },
+  {
+   "id": "UL551",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, new defect 1; real10's L-1 'Banyo'): a text or block name inside a piece wins over its shape and keeps or decides its type in every code path (the group member, a twin's or a level's copy too): the box with 'ELK.ŞOFBEN' is a water heater, never a second washbasin.",
+   "lesson": "29 Nov 2026 (round 5a4, new defect 1; real10's L-1 'Banyo'): a text or block name inside a piece wins over its shape and keeps or decides its type in every code path (the group member, a twin's or a level's copy too): the box with 'ELK.ŞOFBEN' is a water heater, never a second washbasin.",
+   "question": null
+  },
+  {
+   "id": "UL552",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, new defect 2): tile-, grate- and knob-sized outlines are never fixtures; a straight cabinet door holding a drain, a mirror, a niche or a washing machine never fills a basin's role; a rounded bowl in a corner is a basin or a WC only with more evidence (a cistern at its wall end, its short side on the wall, the other role taken).",
+   "lesson": "29 Nov 2026 (round 5a4, new defect 2): tile-, grate- and knob-sized outlines are never fixtures; a straight cabinet door holding a drain, a mirror, a niche or a washing machine never fills a basin's role; a rounded bowl in a corner is a basin or a WC only with more evidence (a cistern at its wall end, its short side on the wall, the other role taken).",
+   "question": null
+  },
+  {
+   "id": "UL553",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, new defect 3): the common tray and tub drawings decide: a square with its drain, a tray with its inner square, an X falling to its drain (a tray in a wet room; an X with no drain or outside a wet room is a shaft), a straight tub with its inner rim; a fall line ending at its drain keeps the drain.",
+   "lesson": "29 Nov 2026 (round 5a4, new defect 3): the common tray and tub drawings decide: a square with its drain, a tray with its inner square, an X falling to its drain (a tray in a wet room; an X with no drain or outside a wet room is a shaft), a straight tub with its inner rim; a fall line ending at its drain keeps the drain.",
+   "question": null
+  },
+  {
+   "id": "UL554",
+   "date": "2026-11-29",
+   "area": "furniture",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4, B2): a sink read inside a counter that is a shower tray is the tray's drain corner, not built, whatever the order of the pieces.",
+   "lesson": "29 Nov 2026 (round 5a4, B2): a sink read inside a counter that is a shower tray is the tray's drain corner, not built, whatever the order of the pieces.",
+   "question": null
+  },
+  {
+   "id": "UL555",
+   "date": "2026-11-29",
+   "area": "process",
+   "status": "open",
+   "checks": [],
+   "request": "29 Nov 2026 (round 5a4): every wet-fixture case seen, positive and negative, lives in one parametrized case table with a fixture of real parts; a change to the rules passes the whole table at once.",
+   "lesson": "29 Nov 2026 (round 5a4): every wet-fixture case seen, positive and negative, lives in one parametrized case table with a fixture of real parts; a change to the rules passes the whole table at once.",
    "question": null
   }
  ]

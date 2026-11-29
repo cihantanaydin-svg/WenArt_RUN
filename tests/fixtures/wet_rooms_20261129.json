@@ -1,0 +1,1849 @@
+{
+ "real10": {
+  "rooms": [
+   {
+    "id": "r_L-1_banyo",
+    "level_id": "L-1",
+    "label": "Banyo",
+    "label_raw": "banyo",
+    "room_type": "bathroom",
+    "polygon": [
+     [
+      6.9777,
+      10.4678
+     ],
+     [
+      8.6356,
+      10.4678
+     ],
+     [
+      8.6356,
+      11.54
+     ],
+     [
+      8.7956,
+      11.54
+     ],
+     [
+      8.7956,
+      10.44
+     ],
+     [
+      8.8657,
+      10.44
+     ],
+     [
+      8.8657,
+      10.4675
+     ],
+     [
+      8.8954,
+      10.4675
+     ],
+     [
+      8.8954,
+      10.47
+     ],
+     [
+      8.9904,
+      10.47
+     ],
+     [
+      8.9904,
+      10.4675
+     ],
+     [
+      10.3402,
+      10.4675
+     ],
+     [
+      10.3402,
+      10.47
+     ],
+     [
+      10.4352,
+      10.47
+     ],
+     [
+      10.4352,
+      10.4675
+     ],
+     [
+      10.6006,
+      10.4675
+     ],
+     [
+      10.6006,
+      10.44
+     ],
+     [
+      11.0357,
+      10.44
+     ],
+     [
+      11.0357,
+      12.41
+     ],
+     [
+      8.7656,
+      12.41
+     ],
+     [
+      8.7656,
+      12.34
+     ],
+     [
+      8.6656,
+      12.34
+     ],
+     [
+      8.6656,
+      12.41
+     ],
+     [
+      7.5896,
+      12.41
+     ],
+     [
+      7.5896,
+      12.44
+     ],
+     [
+      6.9777,
+      12.44
+     ]
+    ],
+    "area_computed": 7.735,
+    "area_label": null,
+    "has_documented_furniture": true,
+    "style_override": null,
+    "status": "verified",
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 1.0,
+      "layer": "TEXT",
+      "entity": "TEXT:151C18",
+      "text": "banyo",
+      "region_id": "r7"
+     },
+     {
+      "file": "real10.dwg",
+      "method": "derived",
+      "confidence": 1.0,
+      "entity": "derived-from:w_L-1_049,w_L-1_050,w_L-1_052,w_L-1_055,w_L-1_056,w_L-1_096,w_L-1_098,w_L-1_099,w_L-1_104,w_L-1_109,w_L-1_115,w_L-1_120",
+      "region_id": "r7"
+     }
+    ],
+    "room_subtype": null,
+    "twin_of": null,
+    "twin_transform": null,
+    "twin_residual_m": null,
+    "same_as": null,
+    "floor_offset_m": 0.0,
+    "floor_source": "level",
+    "floor_evidence": []
+   },
+   {
+    "id": "r_L0_lav_w_c",
+    "level_id": "L0",
+    "label": "Lav.-w.c",
+    "label_raw": "lav.-w.c",
+    "room_type": "wc",
+    "polygon": [
+     [
+      6.94,
+      8.671
+     ],
+     [
+      8.5846,
+      8.671
+     ],
+     [
+      8.5846,
+      9.5123
+     ],
+     [
+      7.94,
+      9.5123
+     ],
+     [
+      7.94,
+      10.3078
+     ],
+     [
+      6.97,
+      10.3078
+     ],
+     [
+      6.97,
+      9.54
+     ],
+     [
+      6.94,
+      9.54
+     ]
+    ],
+    "area_computed": 2.156,
+    "area_label": null,
+    "has_documented_furniture": true,
+    "style_override": null,
+    "status": "verified",
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 1.0,
+      "layer": "TEXT",
+      "entity": "TEXT:14FC69",
+      "text": "lav.-w.c",
+      "region_id": "r8"
+     },
+     {
+      "file": "real10.dwg",
+      "method": "derived",
+      "confidence": 1.0,
+      "entity": "derived-from:w_L0_035,w_L0_038,w_L0_051,w_L0_061,w_L0_139,w_L0_140,w_L0_148,w_L0_151,w_L0_153",
+      "region_id": "r8"
+     }
+    ],
+    "room_subtype": null,
+    "twin_of": null,
+    "twin_transform": null,
+    "twin_residual_m": null,
+    "same_as": null,
+    "floor_offset_m": 0.0,
+    "floor_source": "level",
+    "floor_evidence": []
+   },
+   {
+    "id": "r_L0_banyo",
+    "level_id": "L0",
+    "label": "Banyo",
+    "label_raw": "banyo",
+    "room_type": "bathroom",
+    "polygon": [
+     [
+      6.981,
+      10.4678
+     ],
+     [
+      8.636,
+      10.4678
+     ],
+     [
+      8.636,
+      11.54
+     ],
+     [
+      8.796,
+      11.54
+     ],
+     [
+      8.796,
+      10.44
+     ],
+     [
+      8.866,
+      10.44
+     ],
+     [
+      8.866,
+      10.47
+     ],
+     [
+      10.4355,
+      10.47
+     ],
+     [
+      10.4355,
+      10.44
+     ],
+     [
+      11.036,
+      10.44
+     ],
+     [
+      11.036,
+      12.412
+     ],
+     [
+      8.766,
+      12.412
+     ],
+     [
+      8.766,
+      12.34
+     ],
+     [
+      8.666,
+      12.34
+     ],
+     [
+      8.666,
+      12.412
+     ],
+     [
+      7.46,
+      12.412
+     ],
+     [
+      7.46,
+      12.41
+     ],
+     [
+      6.981,
+      12.41
+     ]
+    ],
+    "area_computed": 7.719,
+    "area_label": null,
+    "has_documented_furniture": true,
+    "style_override": null,
+    "status": "verified",
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 1.0,
+      "layer": "TEXT",
+      "entity": "TEXT:14E9DD",
+      "text": "banyo",
+      "region_id": "r8"
+     },
+     {
+      "file": "real10.dwg",
+      "method": "derived",
+      "confidence": 1.0,
+      "entity": "derived-from:w_L0_057,w_L0_058,w_L0_059,w_L0_061,w_L0_065,w_L0_068,w_L0_071,w_L0_138,w_L0_149,w_L0_150,w_L0_171,w_L0_177",
+      "region_id": "r8"
+     }
+    ],
+    "room_subtype": null,
+    "twin_of": null,
+    "twin_transform": null,
+    "twin_residual_m": null,
+    "same_as": null,
+    "floor_offset_m": 0.0,
+    "floor_source": "level",
+    "floor_evidence": []
+   },
+   {
+    "id": "r_L0_dus",
+    "level_id": "L0",
+    "label": "Duş",
+    "label_raw": "duş",
+    "room_type": "bathroom",
+    "polygon": [
+     [
+      7.6187,
+      12.572
+     ],
+     [
+      10.04,
+      12.572
+     ],
+     [
+      10.04,
+      12.73
+     ],
+     [
+      10.01,
+      12.73
+     ],
+     [
+      10.01,
+      13.9091
+     ],
+     [
+      7.6187,
+      13.9091
+     ]
+    ],
+    "area_computed": 3.202,
+    "area_label": null,
+    "has_documented_furniture": true,
+    "style_override": null,
+    "status": "verified",
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 1.0,
+      "layer": "TEXT",
+      "entity": "TEXT:14E9E0",
+      "text": "duş",
+      "region_id": "r8"
+     },
+     {
+      "file": "real10.dwg",
+      "method": "derived",
+      "confidence": 1.0,
+      "entity": "derived-from:w_L0_068,w_L0_087,w_L0_146,w_L0_164,w_L0_166,w_L0_168",
+      "region_id": "r8"
+     }
+    ],
+    "room_subtype": null,
+    "twin_of": null,
+    "twin_transform": null,
+    "twin_residual_m": null,
+    "same_as": null,
+    "floor_offset_m": 0.0,
+    "floor_source": "level",
+    "floor_evidence": []
+   }
+  ],
+  "furniture": [
+   {
+    "id": "f_L-1_027",
+    "level_id": "L-1",
+    "room_id": "r_L-1_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.018,
+      11.4395
+     ],
+     "size": [
+      4.095,
+      2.0
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 180.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       10.6846,
+       11.355
+      ],
+      "size": [
+       1.546,
+       0.59
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       10.6846,
+       11.263
+      ],
+      "size": [
+       1.122,
+       0.422
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "TEXT:150A61",
+      "text": "85/210",
+      "pos": [
+       7.321,
+       12.2
+      ]
+     },
+     {
+      "id": "TEXT:41F636",
+      "text": "17,5",
+      "pos": [
+       10.871,
+       12.025
+      ]
+     },
+     {
+      "id": "TEXT:41F803",
+      "text": "200",
+      "pos": [
+       8.271,
+       11.45
+      ]
+     },
+     {
+      "id": "TEXT:41F853",
+      "text": "200",
+      "pos": [
+       9.321,
+       11.45
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:151703-151719,ARC:151721,ARC:151726-151727,ARC:151729,AR",
+      "note": "fits no size-table type",
+      "region_id": "r7"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L-1_058",
+    "level_id": "L-1",
+    "room_id": "r_L-1_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      7.282,
+      10.7952
+     ],
+     "size": [
+      0.6514,
+      0.6
+     ],
+     "rotation_deg": 90.0
+    },
+    "front_deg": null,
+    "build": false,
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)",
+    "drawn_parts": [
+     {
+      "center": [
+       7.2817,
+       10.786
+      ],
+      "size": [
+       0.6,
+       0.6
+      ],
+      "rotation_deg": 0.0,
+      "signs": {}
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "TEXT:151C6C",
+      "text": "ELK.SOHBEN",
+      "pos": [
+       7.271,
+       10.6
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "LINE:1516BE,LINE:1516C0,LINE:1516C1,LINE:1516C2,LINE:1516C3,",
+      "region_id": "r7"
+     }
+    ],
+    "status": "unverified"
+   },
+   {
+    "id": "f_L-1_059",
+    "level_id": "L-1",
+    "room_id": "r_L-1_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.5557,
+      10.8473
+     ],
+     "size": [
+      0.7175,
+      0.36
+     ],
+     "rotation_deg": 90.0
+    },
+    "front_deg": 90.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       9.5556,
+       10.847
+      ],
+      "size": [
+       0.718,
+       0.36
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "drain": true,
+       "curved": true
+      }
+     }
+    ],
+    "drawn_signs": {
+     "drain": true
+    },
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:151700,LINE:151701-151702,ARC:1516D1,ARC:1516D4,ARC:1516",
+      "region_id": "r7"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L-1_060",
+    "level_id": "L-1",
+    "room_id": "r_L-1_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      8.028,
+      10.7479
+     ],
+     "size": [
+      0.575,
+      0.4431
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 97.77,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       8.0277,
+       10.7456
+      ],
+      "size": [
+       0.571,
+       0.448
+      ],
+      "rotation_deg": 7.77,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:1516A3,ARC:1516A4,ARC:1516A5,ARC:1516A6,ARC:1516A7,ARC:1",
+      "region_id": "r7"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_049",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      7.2769,
+      10.5944
+     ],
+     "size": [
+      0.5,
+      0.25
+     ],
+     "rotation_deg": 180.0
+    },
+    "front_deg": 90.0,
+    "build": false,
+    "drawn_texts": [
+     {
+      "id": "TEXT:150226",
+      "text": "ELK.SOHBEN",
+      "pos": [
+       7.301,
+       10.6
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "LINE:41B97C,LINE:41B97D,LINE:41B97E",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_050",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.9155,
+      11.4395
+     ],
+     "size": [
+      2.3,
+      2.0
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 180.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       10.685,
+       11.355
+      ],
+      "size": [
+       1.546,
+       0.59
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       10.685,
+       11.263
+      ],
+      "size": [
+       1.122,
+       0.422
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       10.685,
+       11.722
+      ],
+      "size": [
+       0.812,
+       0.59
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       10.686,
+       11.009
+      ],
+      "size": [
+       0.614,
+       0.42
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       10.685,
+       11.57
+      ],
+      "size": [
+       0.508,
+       0.422
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       10.685,
+       10.954
+      ],
+      "size": [
+       0.724,
+       0.492
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "TEXT:41EB15",
+      "text": "230",
+      "pos": [
+       9.926,
+       11.425
+      ]
+     },
+     {
+      "id": "TEXT:41EFDE",
+      "text": "200",
+      "pos": [
+       9.151,
+       11.45
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EE21,ARC:14EE22,ARC:14EE24,ARC:14EE25,ARC:14EE28,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_051",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.5557,
+      10.9908
+     ],
+     "size": [
+      0.3305,
+      0.26
+     ],
+     "rotation_deg": 90.0
+    },
+    "front_deg": null,
+    "build": false,
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)",
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EF9C,ARC:14EF9D,ARC:14EF9E,ARC:14EF9F,ARC:14EFA2,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified"
+   },
+   {
+    "id": "f_L0_057",
+    "level_id": "L0",
+    "room_id": "r_L0_dus",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.6263,
+      12.9523
+     ],
+     "size": [
+      0.75,
+      0.75
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 180.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       9.627,
+       12.953
+      ],
+      "size": [
+       0.75,
+       0.75
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "drain": true,
+       "diagonal": true
+      }
+     },
+     {
+      "center": [
+       9.626,
+       12.952
+      ],
+      "size": [
+       0.696,
+       0.696
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "drain": true,
+       "diagonal": true
+      }
+     }
+    ],
+    "drawn_signs": {
+     "drain": true,
+     "diagonal": true
+    },
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14F00B,ARC:14F00C,CIRCLE:14F005,LINE:14EFFF,LINE:14F000,",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_058",
+    "level_id": "L0",
+    "room_id": "r_L0_dus",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      8.8155,
+      13.2394
+     ],
+     "size": [
+      2.45,
+      1.4
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 0.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       7.899,
+       13.239
+      ],
+      "size": [
+       0.574,
+       0.442
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       7.898,
+       13.222
+      ],
+      "size": [
+       0.492,
+       0.396
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "TEXT:14F554",
+      "text": "80/210",
+      "pos": [
+       9.026,
+       13.575
+      ]
+     },
+     {
+      "id": "TEXT:41EA8D",
+      "text": "245",
+      "pos": [
+       8.626,
+       13.575
+      ]
+     },
+     {
+      "id": "TEXT:41EFD4",
+      "text": "140",
+      "pos": [
+       9.151,
+       13.25
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EF62,ARC:14EF63,ARC:14EF65,ARC:14EF66,ARC:14EF67,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_059",
+    "level_id": "L0",
+    "room_id": "r_L0_dus",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.5775,
+      13.6134
+     ],
+     "size": [
+      0.58,
+      0.36
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 180.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       9.578,
+       13.614
+      ],
+      "size": [
+       0.58,
+       0.36
+      ],
+      "rotation_deg": 0.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EFCF,ARC:14EFD2,ARC:14EFD9,ARC:14EFDB,ARC:14EFDD,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_063",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      7.818,
+      11.4395
+     ],
+     "size": [
+      2.0,
+      1.695
+     ],
+     "rotation_deg": 90.0
+    },
+    "front_deg": 85.76,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       7.282,
+       10.786
+      ],
+      "size": [
+       0.6,
+       0.6
+      ],
+      "rotation_deg": 0.0,
+      "signs": {}
+     },
+     {
+      "center": [
+       8.028,
+       10.746
+      ],
+      "size": [
+       0.523,
+       0.395
+      ],
+      "rotation_deg": 175.76,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "TEXT:14F552",
+      "text": "85/210",
+      "pos": [
+       7.351,
+       12.2
+      ]
+     },
+     {
+      "id": "TEXT:41EB0B",
+      "text": "172,5",
+      "pos": [
+       7.826,
+       11.425
+      ]
+     },
+     {
+      "id": "TEXT:41EF7A",
+      "text": "200",
+      "pos": [
+       8.151,
+       11.45
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EF46,ARC:14EF48,ARC:14EF49,ARC:14EF4C,ARC:14EF4D,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_064",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      8.0281,
+      10.7479
+     ],
+     "size": [
+      0.575,
+      0.4431
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": null,
+    "build": false,
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)",
+    "drawn_parts": [
+     {
+      "center": [
+       8.028,
+       10.748
+      ],
+      "size": [
+       0.576,
+       0.444
+      ],
+      "rotation_deg": 0.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EF45,ARC:14EF47,ARC:14EF4A,ARC:14EF4B,ARC:14EF4E,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified"
+   },
+   {
+    "id": "f_L0_069",
+    "level_id": "L0",
+    "room_id": "r_L0_lav_w_c",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      7.7605,
+      9.0895
+     ],
+     "size": [
+      1.71,
+      0.9
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": null,
+    "build": false,
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)",
+    "drawn_texts": [
+     {
+      "id": "TEXT:14F553",
+      "text": "80/210",
+      "pos": [
+       7.301,
+       8.85
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14F3D7,ARC:14F3D8,ARC:14F3D9,ARC:14F3DA,ARC:14F3DB,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified"
+   },
+   {
+    "id": "f_L0_072",
+    "level_id": "L0",
+    "room_id": "r_L0_lav_w_c",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      7.5709,
+      10.0495
+     ],
+     "size": [
+      0.8357,
+      0.52
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": null,
+    "build": false,
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)",
+    "drawn_parts": [
+     {
+      "center": [
+       7.441,
+       10.031
+      ],
+      "size": [
+       0.574,
+       0.442
+      ],
+      "rotation_deg": 0.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "TEXT:150275",
+      "text": "50",
+      "pos": [
+       7.801,
+       9.9
+      ]
+     },
+     {
+      "id": "TEXT:150276",
+      "text": "50",
+      "pos": [
+       7.801,
+       10.05
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "LINE:150274,ARC:14EF7F,ARC:14EF81,ARC:14EF86,ARC:14EF87,ARC:",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified"
+   },
+   {
+    "id": "f_L0_077",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      9.5557,
+      10.8473
+     ],
+     "size": [
+      0.7175,
+      0.36
+     ],
+     "rotation_deg": 90.0
+    },
+    "front_deg": 90.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       9.556,
+       10.916
+      ],
+      "size": [
+       0.58,
+       0.36
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:14EF9B,ARC:14EFA0,ARC:14EFA1,ARC:14EFAC,ARC:14EFAD,ARC:1",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L0_080",
+    "level_id": "L0",
+    "room_id": "r_L0_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      10.6408,
+      12.3794
+     ],
+     "size": [
+      0.4091,
+      0.2875
+     ],
+     "rotation_deg": 35.093
+    },
+    "front_deg": null,
+    "build": false,
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)",
+    "drawn_signs": {
+     "diagonal": true
+    },
+    "drawn_texts": [
+     {
+      "id": "TEXT:1501FB",
+      "text": "50",
+      "pos": [
+       10.576,
+       12.3
+      ]
+     },
+     {
+      "id": "TEXT:1501FD",
+      "text": "50",
+      "pos": [
+       10.726,
+       12.3
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real10.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "LINE:14EA1B,LINE:1501FC",
+      "region_id": "r8"
+     }
+    ],
+    "status": "unverified"
+   }
+  ],
+  "levels": [
+   {
+    "id": "L-2",
+    "elevation": -6.0
+   },
+   {
+    "id": "L-1",
+    "elevation": -3.0
+   },
+   {
+    "id": "L0",
+    "elevation": 0.0
+   },
+   {
+    "id": "L1",
+    "elevation": 3.0
+   },
+   {
+    "id": "L2",
+    "elevation": 6.0
+   },
+   {
+    "id": "L3",
+    "elevation": 9.0
+   },
+   {
+    "id": "L4",
+    "elevation": 12.0
+   },
+   {
+    "id": "L5",
+    "elevation": 15.0
+   },
+   {
+    "id": "L6",
+    "elevation": 18.0
+   },
+   {
+    "id": "L7",
+    "elevation": 21.0
+   }
+  ]
+ },
+ "real17": {
+  "rooms": [
+   {
+    "id": "r_L1_banyo",
+    "level_id": "L1",
+    "label": "Banyo",
+    "label_raw": "BANYO",
+    "room_type": "bathroom",
+    "polygon": [
+     [
+      11.7717,
+      8.5616
+     ],
+     [
+      13.093,
+      8.5616
+     ],
+     [
+      13.093,
+      8.5417
+     ],
+     [
+      13.9216,
+      8.5417
+     ],
+     [
+      13.9216,
+      10.0057
+     ],
+     [
+      11.9716,
+      10.0057
+     ],
+     [
+      11.9716,
+      9.3577
+     ],
+     [
+      11.7717,
+      9.3577
+     ]
+    ],
+    "area_computed": 2.992,
+    "area_label": 3.11,
+    "has_documented_furniture": true,
+    "style_override": null,
+    "status": "verified",
+    "evidence": [
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "confidence": 1.0,
+      "layer": "mahal",
+      "entity": "TEXT:BA69",
+      "text": "BANYO",
+      "region_id": "r5"
+     },
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "confidence": 1.0,
+      "layer": "alan",
+      "entity": "TEXT:BA6A",
+      "text": "a: 3.11 m2",
+      "region_id": "r5"
+     },
+     {
+      "file": "real17.dwg",
+      "method": "derived",
+      "confidence": 1.0,
+      "entity": "derived-from:w_L1_004,w_L1_005,w_L1_009,w_L1_047,w_L1_050,w_L1_054",
+      "region_id": "r5"
+     }
+    ],
+    "room_subtype": null,
+    "twin_of": null,
+    "twin_transform": null,
+    "twin_residual_m": null,
+    "same_as": null,
+    "floor_offset_m": 0.0,
+    "floor_source": "level",
+    "floor_evidence": []
+   }
+  ],
+  "furniture": [
+   {
+    "id": "f_L1_005",
+    "level_id": "L1",
+    "room_id": "r_L1_banyo",
+    "type": "toilet",
+    "type_method": "block_name",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      13.6439,
+      9.726
+     ],
+     "size": [
+      0.36,
+      0.5539
+     ],
+     "rotation_deg": 270.0
+    },
+    "front_deg": 180.0,
+    "build": true,
+    "evidence": [
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "HATCH:FEAE,INSERT:BA98/0,INSERT:BA98/1,INSERT:BA98/10,INSERT",
+      "block": "Klozet-3",
+      "region_id": "r5"
+     }
+    ],
+    "status": "verified"
+   },
+   {
+    "id": "f_L1_014",
+    "level_id": "L1",
+    "room_id": "r_L1_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      12.9458,
+      8.9693
+     ],
+     "size": [
+      1.95,
+      0.8115
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 180.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       13.5166,
+       8.9697
+      ],
+      "size": [
+       0.812,
+       0.81
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "drain": true,
+       "quadrant": true,
+       "curved": true
+      }
+     },
+     {
+      "center": [
+       13.5156,
+       8.9717
+      ],
+      "size": [
+       0.708,
+       0.708
+      ],
+      "rotation_deg": 0.0,
+      "signs": {
+       "drain": true,
+       "quadrant": true,
+       "curved": true
+      }
+     }
+    ],
+    "drawn_signs": {
+     "drain": true,
+     "quadrant": true
+    },
+    "evidence": [
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "HATCH:FEAE,INSERT:BA97/0:0,INSERT:BA97/0:1,INSERT:BA97/0:2,I",
+      "region_id": "r5"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   },
+   {
+    "id": "f_L1_037",
+    "level_id": "L1",
+    "room_id": "r_L1_banyo",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      12.3149,
+      8.7407
+     ],
+     "size": [
+      0.4495,
+      0.35
+     ],
+     "rotation_deg": 180.0
+    },
+    "front_deg": 90.0,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       12.3146,
+       8.7407
+      ],
+      "size": [
+       0.45,
+       0.35
+      ],
+      "rotation_deg": 0.0,
+      "signs": {
+       "curved": true
+      }
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "HATCH:FEAE,INSERT:BA99/0,INSERT:BA99/1,INSERT:BA99/10,INSERT",
+      "region_id": "r5"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   }
+  ],
+  "levels": [
+   {
+    "id": "L-1",
+    "elevation": -3.0
+   },
+   {
+    "id": "L0",
+    "elevation": 0.0
+   },
+   {
+    "id": "L1",
+    "elevation": 3.3
+   },
+   {
+    "id": "L2",
+    "elevation": 6.3
+   },
+   {
+    "id": "L3",
+    "elevation": 9.3
+   },
+   {
+    "id": "L4",
+    "elevation": 12.3
+   }
+  ]
+ },
+ "real15": {
+  "rooms": [
+   {
+    "id": "r_L0_teknik_hacim",
+    "level_id": "L0",
+    "label": "Teknik Hacim",
+    "label_raw": null,
+    "room_type": "technical",
+    "polygon": [
+     [
+      14.3145,
+      7.05
+     ],
+     [
+      15.65,
+      7.05
+     ],
+     [
+      15.65,
+      8.498
+     ],
+     [
+      14.5,
+      8.498
+     ],
+     [
+      14.5,
+      7.984
+     ],
+     [
+      14.3145,
+      7.984
+     ]
+    ],
+    "area_computed": 1.838,
+    "area_label": null,
+    "has_documented_furniture": true,
+    "style_override": null,
+    "status": "unverified",
+    "evidence": [
+     {
+      "file": "real15.dwg",
+      "method": "derived",
+      "confidence": 1.0,
+      "entity": "derived-from:w_L0_013,w_L0_017,w_L0_076,w_L0_081,w_L0_082",
+      "region_id": "r1"
+     }
+    ],
+    "label_role": true,
+    "label_placeholder": "Oda",
+    "room_subtype": null,
+    "twin_of": null,
+    "twin_transform": null,
+    "twin_residual_m": null,
+    "same_as": null,
+    "floor_offset_m": 0.0,
+    "floor_source": "level",
+    "floor_evidence": []
+   }
+  ],
+  "furniture": [
+   {
+    "id": "f_L0_071",
+    "level_id": "L0",
+    "room_id": "r_L0_teknik_hacim",
+    "type": "unknown",
+    "type_method": "none",
+    "source": "from_documents",
+    "footprint": {
+     "center": [
+      14.9809,
+      7.7955
+     ],
+     "size": [
+      1.46,
+      1.2689
+     ],
+     "rotation_deg": 90.0
+    },
+    "front_deg": null,
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       14.965,
+       7.771
+      ],
+      "size": [
+       1.346,
+       1.238
+      ],
+      "rotation_deg": 90.0,
+      "signs": {
+       "drain": true
+      }
+     }
+    ],
+    "drawn_signs": {
+     "drain": true
+    },
+    "drawn_texts": [
+     {
+      "id": "MTEXT:15C104",
+      "text": "E.ŞOFBEN",
+      "pos": [
+       14.638,
+       8.469
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real15.dwg",
+      "method": "vector",
+      "confidence": 0.9,
+      "entity": "ARC:15C10D,ARC:15C10F,ARC:15C114,ARC:15C115,ARC:15C118,ARC:1",
+      "region_id": "r1"
+     }
+    ],
+    "status": "unverified",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   }
+  ],
+  "levels": [
+   {
+    "id": "L0",
+    "elevation": 0.0
+   },
+   {
+    "id": "L1",
+    "elevation": 3.0
+   }
+  ]
+ }
+}

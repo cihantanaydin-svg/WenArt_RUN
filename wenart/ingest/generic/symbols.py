@@ -4979,6 +4979,12 @@ PART_SNAP_M = 0.002                  # stroke ends this close are one point when
 PARTS_SEGS_MAX = 400                 # a vision candidate of more strokes (a hatch, a plant) is not searched for parts
 
 
+def _dimension_layer(layer: str) -> bool:
+    from wenart.ingest.generic import layer_names as LN
+
+    return bool(LN.layer_roles(layer) & {"dimension", "annotation", "text"})
+
+
 def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
     """``{"drain", "quadrant", "diagonal", "cross"}`` (only those present): a drain circle in ``area`` (a polygon; not
     a circle a straight stroke starts or ends in: a terminator), a quadrant arc (``QUADRANT_SWEEP_DEG``, radius
@@ -4988,14 +4994,24 @@ def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
     if area is None or area.is_empty:
         return out
     near = area.buffer(0.05)
-    ends = [q for s in segs if not s.curve and not s.dot and len(s.pts) >= 2 for q in (s.pts[0], s.pts[-1])]
+    ends = [(q, str(s.stroke.layer or "")) for s in segs if not s.curve and not s.dot and len(s.pts) >= 2
+            for q in (s.pts[0], s.pts[-1])]
+    layers: dict = {}
+    for s in segs:
+        layers[str(s.stroke.layer or "")] = layers.get(str(s.stroke.layer or ""), 0) + 1
+    main = max(layers, key=lambda k: (layers[k], k)) if layers else ""
     for s in segs:
         c = _full_circle(s)
-        if c is not None and DRAIN_RADIUS_M[0] <= c[1] <= DRAIN_RADIUS_M[1] and area.buffer(0.02).contains(Point(c[0])) \
-                and not any(math.dist(c[0], q) <= max(TERMINATOR_OFF_M, 0.25 * c[1]) for q in ends):
-            # 28 Nov 2026 (round 5a3, B1): a circle a straight stroke starts or ends in is that stroke's terminator (a
-            # dimension's tick, real10's L-1 shaft), never a drain
-            out["drain"] = True
+        if c is None or not DRAIN_RADIUS_M[0] <= c[1] <= DRAIN_RADIUS_M[1] or not area.buffer(0.02).contains(Point(c[0])):
+            continue
+        layer = str(s.stroke.layer or "")
+        # 28 Nov 2026 (round 5a3, B1; 5a4): a circle a straight stroke starts or ends in is that stroke's terminator (a
+        # dimension's tick, real10's L-1 shaft) when it is drawn on another layer than the piece's own strokes or on a
+        # dimension layer, never a drain; a tray's fall line ending at its drain (one layer) keeps the drain
+        tick = any(math.dist(c[0], q) <= max(TERMINATOR_OFF_M, 0.25 * c[1]) for q, _lay in ends)
+        if tick and (layer != main or _dimension_layer(layer)):
+            continue
+        out["drain"] = True
     corners = list(area.minimum_rotated_rectangle.exterior.coords)[:4]
     if len(corners) < 4:
         return out
