@@ -128,6 +128,44 @@ def drop_inner_pieces(union):
     return keep[0] if len(keep) == 1 else unary_union(keep)
 
 
+def union_parts(union) -> list[Polygon]:
+    """The polygons of a wall union, largest filled outline first (one polygon: itself)."""
+    if union is None or union.is_empty:
+        return []
+    parts = [g for g in getattr(union, "geoms", [union]) if g.geom_type == "Polygon" and not g.is_empty]
+    return sorted(parts, key=lambda p: -Polygon(p.exterior).area)
+
+
+def parts_rings(parts: list[Polygon], label_points, label_fallback_points, result: "RoomResult",
+                level_id: str) -> list:
+    """The interior rings that become faces (round G1, R1): every ring of the largest part (as for a one-part union)
+    and every ring of another part that holds a room label (anchor or fallback point) in one of its rings: two blocks
+    drawn on one sheet, a detached wing; a part none of whose faces holds a label (a stray box of wall lines: a title
+    frame, a garden wall closing on itself) builds no room. Each other part's decision is a warning (logged)."""
+    if not parts:
+        return []
+    rings = list(parts[0].interiors)
+    if len(parts) == 1:
+        return rings
+    pts = [ShapelyPoint(q) for q in list(label_points or []) + list(label_fallback_points or []) if q is not None]
+    for k, part in enumerate(parts[1:], start=2):
+        own = list(part.interiors)
+        if not own:
+            continue
+        named = sum(1 for q in pts if any(Polygon(r).contains(q) for r in own))
+        x0, y0, x1, y1 = part.bounds
+        where = f"part {k} of {len(parts)} at ({(x0 + x1) / 2:.2f}, {(y0 + y1) / 2:.2f}) m"
+        if named:
+            rings.extend(own)
+            result.warnings.append(f"{level_id}: the wall union has {len(parts)} separate parts: the {len(own)} "
+                                   f"enclosed face(s) of {where} (room labels in them: {named}) are built as rooms "
+                                   f"(rule R1, round G1)")
+        else:
+            result.warnings.append(f"{level_id}: {where} encloses {len(own)} face(s) with no room label: no room built "
+                                   f"there (rule R1, round G1)")
+    return rings
+
+
 def closure_problem(walls: list[WallItem], union=None) -> Optional[str]:
     """Why the outer walls do not form one closed loop, or None when they do."""
     if not walls:
@@ -315,23 +353,27 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
     else:
         problem = None
     union = drop_inner_pieces(union)
+    # Round G1 (R1, 30 Nov 2026; the bench: two blocks on one sheet, a detached wing, built no room at all): a wall union
+    # of several parts builds the rooms of every part, never none; the level stays "not closed" (the warning above)
+    parts = union_parts(union)
     if problem is not None:
         result.closed = False
         result.warnings.append(f"{level_id}: {problem}")
-        if union.geom_type != "Polygon" or len(union.interiors) == 0:
+        if not any(len(p.interiors) for p in parts):
             return result
         # Loose ends: the rooms that are still enclosed are derived below so
         # the review report can show them; the level stays "not closed".
 
     polys = wall_polygons(walls)
-    exterior = union.exterior
+    exteriors = [p.exterior for p in parts]
     for i, poly in enumerate(polys):
-        if poly.distance(exterior) < TOUCH_M:
+        if any(poly.distance(ext) < TOUCH_M for ext in exteriors):
             walls[i].exterior = True
             result.exterior_walls.append(i)
 
+    rings = parts_rings(parts, label_points, label_fallback_points, result, level_id)
     faces = []
-    for ring in union.interiors:
+    for ring in rings:
         face = ring_to_polygon(ring)
         if Polygon(face).is_valid:
             faces.append(face)
@@ -351,7 +393,7 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
     faces = [f for f in faces if not (Polygon(f).buffer(-CAVITY_WIDTH_M / 2.0, join_style=2).is_empty
                                       and not any(Polygon(f).contains(q) for q in pts))]
     faces.sort(key=lambda poly: (poly[0][1], poly[0][0]))
-    outline = Polygon(exterior)
+    outline = unary_union([Polygon(ext) for ext in exteriors])
 
     def face_index_of(point) -> Optional[int]:
         if point is None:

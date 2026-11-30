@@ -200,3 +200,91 @@ def test_x1_align_finds_the_frame_the_openings_agree_on(seed):
     ol = out["per_level"]["L0"]
     for k in ("doors", "windows"):
         assert len(SC.match_kind(k, tl[k], ol[k])) == len(tl[k])
+
+
+# ========================================================================== item 1 (R1): rooms of every union part
+ROOM_WORDS = ("ODA", "SALON", "BANYO", "MUTFAK", "YATAK ODASI", "BEDROOM", "KITCHEN", "LIVING ROOM", "WC", "HOL")
+
+
+def _r1_case(seed):
+    """Walls (building metres), labels and their points of 1-3 blocks of rooms 0.05-5 m apart (outer faces), with
+    stray pieces (a garden wall, a column row, an unlabelled box: a title frame or a planter), turned and moved."""
+    from wenart.ingest.model import TextItem, WallItem
+    rnd = random.Random(seed)
+    ang = math.radians(rnd.uniform(0, 360))
+    origin = (rnd.uniform(-50, 50), rnd.uniform(-50, 50))
+    n_blocks = (1, 2, 2, 3)[seed % 4]
+    walls, labels, points, expect = [], [], [], []
+    x0 = 0.0
+    tk_out = round(rnd.uniform(0.15, 0.35), 3)
+
+    def wall(a, b, t):
+        walls.append(WallItem(start=_rot(a, ang, origin), end=_rot(b, ang, origin), thickness=t, box=[],
+                              entity=f"LINE:{len(walls)}", evidence={}))
+
+    for k in range(n_blocks):
+        cols, rows = rnd.randint(1, 3), rnd.randint(1, 2)
+        ws = [round(rnd.uniform(2.6, 5.0), 2) for _ in range(cols)]
+        hs = [round(rnd.uniform(2.6, 4.5), 2) for _ in range(rows)]
+        W, H = sum(ws), sum(hs)
+        y0 = rnd.uniform(-2, 2) if k else 0.0
+        tp = round(rnd.uniform(0.08, 0.15), 3)
+        for a, b in (((0, 0), (W, 0)), ((W, 0), (W, H)), ((W, H), (0, H)), ((0, H), (0, 0))):
+            wall((x0 + a[0], y0 + a[1]), (x0 + b[0], y0 + b[1]), tk_out)
+        xs = [sum(ws[:i]) for i in range(cols + 1)]
+        ys = [sum(hs[:j]) for j in range(rows + 1)]
+        for x in xs[1:-1]:
+            wall((x0 + x, y0), (x0 + x, y0 + H), tp)
+        for y in ys[1:-1]:
+            wall((x0, y0 + y), (x0 + W, y0 + y), tp)
+        for i in range(cols):
+            for j in range(rows):
+                c = (x0 + (xs[i] + xs[i + 1]) / 2 + rnd.uniform(-0.4, 0.4), y0 + (ys[j] + ys[j + 1]) / 2)
+                word = rnd.choice(ROOM_WORDS)
+                p = _rot(c, ang, origin)
+                labels.append(TextItem(text=word, start=p, box=[p[0], p[1], p[0] + 1, p[1] + 0.2], rotation_deg=0.0,
+                                       entity=f"TEXT:{len(labels)}", height=0.15, role="room_label"))
+                points.append(p)
+                expect.append(p)
+        gap = rnd.choice((0.05, 0.3, 1.0, 2.5, 5.0)) + tk_out
+        x0 += W + gap
+    stray = seed % 3
+    box_pts = []
+    if stray == 0:                                       # a garden wall: one free-standing line of wall
+        wall((-3.0, -2.0), (x0, -2.0), 0.2)
+    elif stray == 1:                                     # a column row: closed 0.3 m squares (no room fits)
+        for i in range(4):
+            cx = i * 3.0
+            sq = [(cx, -3), (cx + 0.3, -3), (cx + 0.3, -2.7), (cx, -2.7)]
+            for a in range(4):
+                wall(sq[a], sq[(a + 1) % 4], 0.05)
+    else:                                                # an unlabelled closed box: a title frame or a planter
+        bw, bh = rnd.uniform(1.5, 2.4), rnd.uniform(0.8, 1.6)
+        bx, by = rnd.uniform(0, 5), -bh - 3.0
+        sq = [(bx, by), (bx + bw, by), (bx + bw, by + bh), (bx, by + bh)]
+        for a in range(4):
+            wall(sq[a], sq[(a + 1) % 4], 0.1)
+        box_pts = [_rot((bx + bw / 2, by + bh / 2), ang, origin)]
+    return walls, labels, points, expect, box_pts, n_blocks
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_r1_every_union_part_builds_its_labelled_rooms(seed):
+    from shapely.geometry import Point, Polygon
+    from wenart.ingest import rooms as R
+
+    walls, labels, points, expect, box_pts, n_blocks = _r1_case(seed)
+    res = R.derive_rooms("L0", walls, labels, points, None, "plan.dxf")
+    polys = [Polygon(r["polygon"]) for r in res.rooms]
+    for p in expect:                                     # every labelled room built, named by its own label
+        holders = [k for k, poly in enumerate(polys) if poly.contains(Point(p))]
+        assert len(holders) == 1
+    assert len(res.rooms) == len(expect)                 # no room from the strays
+    for q in box_pts:
+        assert not any(poly.contains(Point(q)) for poly in polys)
+        assert any("no room label: no room built" in w for w in res.warnings)
+    parts = len(R.union_parts(R.drop_inner_pieces(R.wall_union(walls))))
+    if parts > 1:                                        # the level stays not closed (logged), rooms built anyway
+        assert res.closed is False
+        if n_blocks > 1:
+            assert any("rule R1" in w and "built as rooms" in w for w in res.warnings)
