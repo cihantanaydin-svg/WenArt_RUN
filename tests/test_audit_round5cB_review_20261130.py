@@ -402,9 +402,9 @@ def test_b5_generated_stair_wells(seed):
     kind, b, part, land, fw = _b5_case(seed)
     got = TB.stair_well_parts(b)
     voids = [o for o in b["slabs"][0]["openings"] if o.get("rule") == TB.WELL_RULE]
-    if kind in ("door", "open_side", "inner_window"):
+    if kind in ("door", "open_side"):
         assert got == [] and voids == [], (kind, got)
-    elif kind in ("well", "walled_side", "outer_window"):
+    elif kind in ("well", "walled_side", "inner_window", "outer_window"):
         assert len(voids) == 1 and voids[0]["area_m2"] >= TB.WELL_PART_MIN_M2, (kind, got)
     elif kind == "landing_short":
         assert voids == [] and len(got) == 1 and got[0]["rule"] == TB.WELL_LANDING_RULE, (kind, part, land, fw, got)

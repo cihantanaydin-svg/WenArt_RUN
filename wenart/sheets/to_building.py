@@ -563,7 +563,7 @@ WELL_PART_NARROW_M = 0.30     # ... and a part narrower than this all along is a
 WELL_WEAK_METHODS = ("ai_two_pass", "ai_one_pass", "ai", "inferred", "tie_break")   # types no drawing gave
 WELL_RULE = "stair_well_part"
 # the round's review (5): a part is reached through an open side too (an edge of this length it shares with another
-# room of the level, no wall standing on it), or through an inner opening of a passage's width (W2: kept a passage) ...
+# room of the level, no wall standing on it); a window, inner or not, reaches nothing (real10's kitchen windows) ...
 WELL_OPEN_EDGE_M = 0.6
 WELL_WALL_TOL_M = 0.03
 # ... and a strip beyond a half landing that makes the landing at most the flights' width (plus this) deep is the
@@ -683,7 +683,7 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
     beyond its turn, open over
     the floor below (an opening of the slab, kind ``void``, rule ``WELL_RULE``, listed). The rooms stay as read. Returns
     the parts opened (in place). The round's review (5): a part opening onto a neighbouring room with no wall on the
-    shared edge (``_open_side``), or reached through an inner window of a passage's width, is floor; a strip beyond a
+    shared edge (``_open_side``) is floor (a window, inner or not, lends light only); a strip beyond a
     half landing that the landing would fill at the flights' width is the landing read short: the landing and the
     stair's opening reach the end wall (``_extend_landing``, ``WELL_LANDING_RULE``); a well beside a landing carries a
     finding (``beside_landing``)."""
@@ -698,13 +698,10 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
             continue
         cut = unary_union(holes)
         walls_lv = [w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
-        exterior = {w["id"] for w in walls_lv if w.get("exterior")}
-        known = {w["id"] for w in walls_lv}
+        # a door or an unclassified gap (W2 builds an inner one as a passage) reaches a part; a window, inner or not,
+        # lends light only (real10's kitchen windows into the escape stair's well)
         doors = [Point(o["center"][:2]) for o in b.get("openings") or [] if o.get("level_id") == lid
-                 and o.get("center") is not None
-                 and (o.get("type") in opening_types
-                      or (o.get("type") == "window" and o.get("wall_id") in known
-                          and o.get("wall_id") not in exterior and float(o.get("width") or 0.0) >= WELL_OPEN_EDGE_M))]
+                 and o.get("center") is not None and o.get("type") in opening_types]
         wall_bands = unary_union([LineString([w["start"][:2], w["end"][:2]]).buffer(
             float(w.get("thickness") or 0.0) / 2.0 + WELL_WALL_TOL_M, cap_style=2) for w in walls_lv]) \
             if walls_lv else None
