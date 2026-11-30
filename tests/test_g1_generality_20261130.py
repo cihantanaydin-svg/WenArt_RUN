@@ -615,3 +615,153 @@ def test_d1_a_double_door_with_no_stem_stays_one_door(seed):
     assert len(doors) == 1
     c = _rot((doors[0].center[0] - origin[0], doors[0].center[1] - origin[1]), -ang)
     assert abs(c[0] - (g0 + g1) / 2.0) <= 0.06 and abs(doors[0].width - (g1 - g0)) <= 0.08
+
+
+# ====================================================== item 4 (W1): wall fill recognised by geometry, any layer name
+W1_FILL_LAYERS = ("TARAMA", "HATCH", "0", "A-HATCH", "tarama ıslak zemin", "12", "ÇATI TARAMA", "XYZ_7", "Z_tarama")
+W1_FACE_LAYERS = ("DUVAR", "A-WALL", "0", "duvar-kesim", "WALLS", "7")
+
+
+def _w1_case(seed):
+    """A DXF-like page (metres): a block of rooms whose walls are drawn as face lines and filled by hatches on a layer
+    whose name says nothing (or the opposite) of walls, one hatch per wall or the whole wall union as one hatch with
+    its rooms as islands, turned; room labels; distractor hatches (a wet floor's tiles, a counter band on a kitchen
+    layer, a room-sized floor pattern, insulation in the outer walls only). Must not fire: only the outer walls hatched,
+    no labels, or the bands off the drawn faces."""
+    from shapely.geometry import LineString, Polygon as SPoly
+    from shapely.ops import unary_union
+
+    import _real01_page as R
+    from wenart.ingest.generic.model import GenericPage, TextRun
+    rnd = random.Random(seed)
+    ang = math.radians(rnd.choice((0, 0, 90, rnd.uniform(0, 360))))
+    origin = (rnd.uniform(-40, 40), rnd.uniform(-40, 40))
+    kind = ("per_wall", "union", "per_wall", "outer_only", "union", "no_labels", "off_faces", "per_wall")[seed % 8]
+    cols, rows = rnd.randint(2, 3), rnd.randint(1, 2)
+    ws = [round(rnd.uniform(2.8, 5.0), 2) for _ in range(cols)]
+    hs = [round(rnd.uniform(2.8, 4.5), 2) for _ in range(rows)]
+    W, H = sum(ws), sum(hs)
+    to, ti = round(rnd.uniform(0.2, 0.4), 3), round(rnd.uniform(0.08, 0.15), 3)
+    xs = [sum(ws[:i]) for i in range(cols + 1)]
+    ys = [sum(hs[:j]) for j in range(rows + 1)]
+    segs = [((0, 0), (W, 0), to), ((W, 0), (W, H), to), ((W, H), (0, H), to), ((0, H), (0, 0), to)]
+    inner = [((x, 0), (x, H), ti) for x in xs[1:-1]] + [((0, y), (W, y), ti) for y in ys[1:-1]]
+    bands = [LineString([a, b]).buffer(t / 2.0, cap_style=2, join_style=2) for a, b, t in segs + inner]
+    union = unary_union(bands)
+    fill_layer = rnd.choice(W1_FILL_LAYERS)
+    face_layer = rnd.choice(W1_FACE_LAYERS)
+
+    def turn(pts):
+        return [_rot(p, ang, origin) for p in pts]
+
+    strokes = []
+    k = 0
+
+    def add(pts, layer, closed=True, hatch=None):
+        nonlocal k
+        k += 1
+        st = R.stroke(turn(pts), closed=closed)
+        st.layer = layer
+        if hatch is not None:
+            st.id = f"HATCH:{hatch}#{k}"
+        else:
+            st.id = f"LWPOLYLINE:{k}"
+        strokes.append(st)
+
+    for g in getattr(union, "geoms", [union]):          # the drawn wall faces: the union's outline, on the face layer
+        off = 0.25 if kind == "off_faces" else 0.0
+        add([(p[0] + off, p[1] + off) for p in list(g.exterior.coords)[:-1]], face_layer)
+        for r in g.interiors:
+            add([(p[0] + off, p[1] + off) for p in list(r.coords)[:-1]], face_layer)
+    hatch_ids = []
+    if kind == "union":
+        for g in getattr(union, "geoms", [union]):
+            hid = f"U{len(hatch_ids)}"
+            hatch_ids.append(hid)
+            add(list(g.exterior.coords)[:-1], fill_layer, hatch=hid)
+            for r in g.interiors:
+                add(list(r.coords)[:-1], fill_layer, hatch=hid)
+    else:
+        for n, (b, (a_, b_, t)) in enumerate(zip(bands, segs + inner)):
+            if kind == "outer_only" and n >= 4:
+                continue
+            hid = f"W{n}"
+            hatch_ids.append(hid)
+            add(list(b.exterior.coords)[:-1], fill_layer, hatch=hid)
+    # distractors on their own hatch entities
+    rx0, ry0 = xs[0] + to / 2, ys[0] + to / 2
+    rx1, ry1 = xs[1] - ti / 2, ys[1] - (ti / 2 if rows > 1 else to / 2)
+    add([(rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1)], rnd.choice(("tarama ıslak zemin", "FLOOR-PATTERN",
+                                                                     fill_layer)), hatch="WET")
+    cx0 = xs[-2] + ti / 2
+    add([(cx0, ry0), (cx0 + 2.4, ry0), (cx0 + 2.4, ry0 + 0.6), (cx0, ry0 + 0.6)], "MUTFAK TEZGAH", closed=True)
+    add([(cx0, ry0), (cx0 + 2.4, ry0), (cx0 + 2.4, ry0 + 0.6), (cx0, ry0 + 0.6)], fill_layer, hatch="COUNTER")
+    texts = []
+    if kind != "no_labels":
+        for i in range(cols):
+            for j in range(rows):
+                c = _rot(((xs[i] + xs[i + 1]) / 2 + 0.3, (ys[j] + ys[j + 1]) / 2), ang, origin)
+                word = rnd.choice(ROOM_WORDS)
+                texts.append(TextRun(id=f"TEXT:{i}{j}", text=word, box=(c[0], c[1], c[0] + 0.12 * len(word),
+                                                                         c[1] + 0.15), height=0.15))
+    page = GenericPage(file="plan.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0, size=(200.0, 200.0),
+                       strokes=strokes, texts=texts,
+                       wall_hint_layers=(face_layer,) if face_layer.upper() in ("DUVAR", "A-WALL", "WALLS",
+                                                                                "DUVAR-KESIM") else ())
+    material = SPoly([_rot(p, ang, origin) for p in union.exterior.coords]) if union.geom_type == "Polygon" else None
+    if material is not None:
+        from shapely.geometry import Polygon as P2
+        material = P2([_rot(p, ang, origin) for p in union.exterior.coords],
+                      [[_rot(p, ang, origin) for p in r.coords] for r in union.interiors])
+    return page, kind, material, fill_layer, face_layer
+
+
+@pytest.mark.parametrize("seed", range(64))
+def test_w1_wall_fill_is_read_by_its_geometry_whatever_its_layer(seed):
+    from shapely.geometry import Polygon as SPoly
+    from shapely.ops import unary_union
+
+    from wenart.ingest.generic import walls as W
+    page, kind, material, fill_layer, face_layer = _w1_case(seed)
+    if fill_layer.upper() in {n.upper() for n in page.wall_hint_layers}:
+        pytest.skip("the fill shares the wall layer: read as before (_dxf_hatches)")
+    prims = W.band_hatches(page, 1.0, set(), [])
+    if kind in ("outer_only", "no_labels", "off_faces") or len(W._labels_m(page, 1.0)) < 2:
+        assert prims == []                              # must not fire (one label parts no room: the face pairs decide)
+        return
+    assert prims, (kind, fill_layer, face_layer)
+    filled = []
+    for pr in prims:                                    # each primitive's paths filled even-odd (as the mask does)
+        area = None
+        for p in pr.polygons:
+            g = SPoly(p).buffer(0)
+            area = g if area is None else area.symmetric_difference(g)
+        filled.append(area)
+    got = unary_union(filled)
+    assert all(pr.kind == "dxf_hatch" and "rule W1" in (pr.note or "") for pr in prims)
+    assert not any(e in pr.entity for pr in prims for e in ("WET", "COUNTER"))      # no distractor taken
+    if material is not None:                            # exactly the wall bands
+        assert got.symmetric_difference(material).area <= 0.01 * material.area
+
+
+@pytest.mark.parametrize("seed", range(50))
+def test_w1_band_like_and_rooms_apart(seed):
+    """``band_like``: a band 5-60 cm wide passes, a room-sized area or a hairline does not; ``rooms_apart``: an outer
+    ring parts no labelled room from its neighbour, a ring with its partitions does."""
+    from shapely.geometry import LineString, box
+    from shapely.ops import unary_union
+
+    from wenart.ingest.generic import walls as W
+    rnd = random.Random(500 + seed)
+    t = rnd.uniform(0.06, 0.55)
+    L = rnd.uniform(1.0, 8.0)
+    band = LineString([(0, 0), (L, 0)]).buffer(t / 2, cap_style=2)
+    assert W.band_like(band) is None
+    assert W.band_like(box(0, 0, rnd.uniform(1.5, 6), rnd.uniform(1.5, 6))) is not None       # room-sized
+    assert W.band_like(LineString([(0, 0), (L, 0)]).buffer(0.01, cap_style=2)) is not None     # a 2 cm hairline
+    w, h = rnd.uniform(6, 12), rnd.uniform(5, 10)
+    ring = box(-0.15, -0.15, w + 0.15, h + 0.15).difference(box(0.15, 0.15, w - 0.15, h - 0.15))
+    anchors = [(w * 0.25, h / 2), (w * 0.75, h / 2)]
+    assert W.rooms_apart(anchors, [ring]) == 0
+    part = LineString([(w / 2, 0), (w / 2, h)]).buffer(0.06, cap_style=2)
+    assert W.rooms_apart(anchors, [unary_union([ring, part])]) == 2

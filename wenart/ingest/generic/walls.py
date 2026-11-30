@@ -244,6 +244,7 @@ def wall_primitives(page: GenericPage, units_to_m: float, dimension_ids: frozens
     used: set[str] = set()
     owners: dict = {}
     prims.extend(_dxf_hatches(page, s, used, owners))
+    prims.extend(band_hatches(page, s, used, prims))
     prims.extend(_ring_walls(page, s, used))
     prims.extend(_hatch_groups(page, s, used))
     prims.extend(_dark_fills(page, s, used, owners))
@@ -279,6 +280,204 @@ def _dxf_hatches(page: GenericPage, s: float, used: set, owners: Optional[dict] 
         used.update(st.id for st in strokes)
         out.append(WallPrim(kind="dxf_hatch", entity=base, stroke_ids=[st.id for st in strokes], method="vector",
                             confidence=DXF_HATCH_CONFIDENCE, polygons=polys))
+    return out
+
+
+# Round G1 (W1, 30 Nov 2026; the bench: 49 drawings put the wall hatch on a layer whose name says nothing of walls -
+# 'TARAMA', 'HATCH', a floor-hatch name - so the walls were rebuilt from face-line pairs, worse: walls .82 vs .88, doors
+# .87 vs .94): a DXF hatch is wall fill by its geometry, whatever its layer's name says
+BAND_WIDTH_M = (0.05, 0.60)      # a wall-fill band: its mean width (area / half its boundary) is a wall's ...
+BAND_ROOM_ERODE_M = 0.30         # ... eroded by half the widest wall, (almost) nothing of it is left: no room-sized area
+BAND_ROOM_SHARE = 0.05           # ... (at most this share of its area: a wet floor, a floor or roof pattern, a terrace)
+BAND_FACE_M = 0.02               # ... this share of its boundary runs within this of drawn lines (the wall faces) ...
+BAND_FACE_SHARE = 0.6
+BAND_NOT_ROLES = frozenset({"furniture", "sanitary", "stair", "door", "window", "glass", "dimension", "axis", "text",
+                            "site", "sill", "section"})   # ... and its layer names none of these
+BAND_CONFIDENCE = 0.9
+BAND_APART_SHARE = 0.5           # ... and part this share of the labelled rooms from their nearest labelled neighbour
+
+
+def rooms_apart(anchors: list, geoms: list) -> int:
+    """How many label anchors are parted from their nearest other anchor by wall material (the straight line between
+    them crosses one of ``geoms``): the partitions are drawn. Pure."""
+    from shapely.geometry import LineString
+
+    if len(anchors) < 2 or not geoms:
+        return 0
+    tree = STRtree(geoms)
+    n = 0
+    for i, a in enumerate(anchors):
+        j = min((k for k in range(len(anchors)) if k != i), key=lambda k: math.dist(a, anchors[k]))
+        seg = LineString([a, anchors[j]])
+        if any(geoms[int(k)].intersects(seg) for k in tree.query(seg)):
+            n += 1
+    return n
+
+
+BAND_TOUCH_M = 0.02              # a band touches other material within this ...
+BAND_ALONG_SHARE = 0.5           # ... along this share of its length: it stands against a wall
+
+
+def leaning_band(poly, others: list) -> bool:
+    """A bar-shaped band that stands against other wall material along ``BAND_ALONG_SHARE`` of its length with an end
+    touching nothing (a counter, a shelf or a cladding strip along a wall, running into a corner or not): no wall. A
+    wall's leaf beside another runs between the same junctions (both its ends touch): kept. Pure."""
+    from shapely.geometry import LineString, Point
+    from shapely.ops import unary_union
+
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon" or poly.area < 0.8 * rect.area:
+        return False                                    # not a plain bar (a corner, a T, a network): a wall
+    c = list(rect.exterior.coords)[:4]
+    sides = sorted(((c[i], c[(i + 1) % 4]) for i in range(4)), key=lambda e: math.dist(*e))
+    ends, long_side = sides[:2], sides[-1]
+    length = math.dist(*long_side)
+    if length <= 1e-9:
+        return False
+    near = [o for o in others if o.distance(poly) <= BAND_TOUCH_M]
+    if not near:
+        return False
+    material = unary_union(near)
+    contact = poly.buffer(BAND_TOUCH_M, join_style=2).intersection(material.buffer(BAND_TOUCH_M, join_style=2))
+    if contact.area / (2.0 * BAND_TOUCH_M) < BAND_ALONG_SHARE * length:
+        return False                                    # touching at its ends (junctions): a wall
+    # an end touches nothing when the material stays clear of its middle half (a wall it stands against may run past
+    # the end's corner, a junction covers the end)
+    free = []
+    for a, b in ends:
+        mid = LineString([(a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25),
+                          (a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75)])
+        free.append(mid.distance(material) > BAND_TOUCH_M)
+    return any(free)
+
+
+def _hatch_path(st: Stroke) -> bool:
+    """A boundary path of a DXF HATCH (the reader ids them '<entity>#<path>'), not filled by the reader (its layer names
+    no wall and it is no solid fill)."""
+    return "#" in st.id and st.fill is None and st.closed and len(st.pts) >= 3 and st.arc is None
+
+
+def band_polygon(strokes: list[Stroke], s: float):
+    """The area one hatch fills: its paths even-odd (an outer path less the islands inside it), metres."""
+    from shapely.ops import unary_union
+
+    polys = []
+    for st in strokes:
+        try:
+            p = Polygon(_scale_pts(st.pts, s)).buffer(0)
+        except (ValueError, TypeError):
+            continue
+        if not p.is_empty and p.area > 0:
+            polys.append(p)
+    if not polys:
+        return None
+    area = polys[0]
+    for p in polys[1:]:
+        area = area.symmetric_difference(p)
+    return unary_union([area]).buffer(0)
+
+
+def band_like(poly) -> Optional[str]:
+    """Why a hatch's area is no wall band (None: it is one): a mean width outside ``BAND_WIDTH_M`` or parts wider than
+    the widest wall (``BAND_ROOM_ERODE_M``: a room-sized area). Pure."""
+    if poly is None or poly.is_empty or poly.area <= 0:
+        return "empty"
+    boundary = poly.boundary.length
+    width = poly.area / (boundary / 2.0) if boundary > 0 else 0.0
+    if not BAND_WIDTH_M[0] <= width <= BAND_WIDTH_M[1]:
+        return f"mean width {width:.2f} m"
+    core = poly.buffer(-BAND_ROOM_ERODE_M, join_style=2)
+    if not core.is_empty and core.area > BAND_ROOM_SHARE * poly.area:
+        return f"room-sized ({core.area:.2f} m2 wider than {2 * BAND_ROOM_ERODE_M:.2f} m)"
+    return None
+
+
+def band_hatches(page: GenericPage, s: float, used: set, prims: list) -> list[WallPrim]:
+    """Round G1 (W1, 30 Nov 2026): wall fill recognised by geometry, whatever the layer is named. The hatches of a DXF
+    page that the reader did not fill (a layer whose name says nothing of walls; never a layer whose name says
+    furniture, sanitary ware, a stair, a door or window, notation) are wall fill when each is a band of wall width
+    (``band_like``: no room-sized area: a wet floor's tiles, a floor or roof pattern, a terrace finish stay out) whose
+    boundary runs on drawn lines (``BAND_FACE_SHARE`` within ``BAND_FACE_M``: the wall faces; lines on a layer whose
+    name says furniture, sanitary ware, a stair, a door or window do not count: a counter's outline), and when the bands of
+    one layer, with the wall primitives already found, close in ``LAYER_EXPLAINS`` of the labelled rooms (the
+    evidence the face-pair reader asks of a wall layer; a counter band alone closes in none) and part
+    ``BAND_APART_SHARE`` of them from their nearest labelled neighbour (``rooms_apart``: an outer ring alone, insulation
+    hatched in the outer walls, parts none). The layer name is never used either way. Each adopted layer is logged
+    (``WallPrim.note``, the wall reading's warnings)."""
+    if not str(getattr(page, "source_kind", "") or "").startswith("dxf"):
+        return []
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+    from wenart.ingest.generic import layer_names as LN
+
+    hint = {name.upper() for name in page.wall_hint_layers}
+    groups: dict[tuple, list[Stroke]] = {}
+    for st in page.strokes:
+        if st.id in used or not _hatch_path(st) or not st.layer or st.layer.upper() in hint:
+            continue
+        if LN.layer_roles(st.layer) & BAND_NOT_ROLES:
+            continue
+        groups.setdefault((st.layer, _entity_base(st.id)), []).append(st)
+    if not groups:
+        return []
+    labels = _labels_m(page, s)
+    if not labels:
+        return []
+    lines = []
+    for st in page.strokes:
+        if "#" in st.id or len(st.pts) < 2 or LN.layer_roles(st.layer) & (set(NOTATION_ROLES) | BAND_NOT_ROLES):
+            continue
+        pts = _scale_pts(st.pts, s)
+        if st.closed:
+            pts = pts + [pts[0]]
+        lines.extend(LineString([a, b]) for a, b in zip(pts, pts[1:]) if a != b)
+    tree = STRtree(lines) if lines else None
+    bands: dict[str, list] = {}
+    for (layer, base), strokes in groups.items():
+        poly = band_polygon(strokes, s)
+        if band_like(poly) is not None or tree is None:
+            continue
+        near = [lines[int(k)] for k in tree.query(poly.buffer(BAND_FACE_M))]
+        if not near:
+            continue
+        faces = unary_union([ln.buffer(BAND_FACE_M, cap_style=2) for ln in near])
+        edge = poly.boundary
+        if edge.length <= 0 or edge.intersection(faces).length < BAND_FACE_SHARE * edge.length:
+            continue
+        polys = [q for st in strokes for q in fill_polygons(st, s)]      # its paths, filled even-odd (as a hatch)
+        bands.setdefault(layer, []).append((base, strokes, polys, poly))
+    if not bands:
+        return []
+    anchors = [b.anchor for b in labels]
+    if len(anchors) < 2:
+        return []                                       # one label parts nothing: the face pairs decide
+    need = LAYER_EXPLAINS * len(labels)
+    base_geoms = _prim_geoms(prims)
+    out = []
+    for layer, items in sorted(bands.items(), key=lambda kv: -len(kv[1])):
+        solid = [g for g in base_geoms if g.geom_type == "Polygon"]
+        items = [it for it in items if not leaning_band(it[3], [o[3] for o in items if o is not it] + solid)]
+        if not items:
+            continue
+        geoms = base_geoms + [it[3] for it in items]
+        closed = sum(closed_in(anchors, geoms))
+        if closed < need:
+            continue
+        apart = rooms_apart(anchors, geoms)
+        if apart < BAND_APART_SHARE * len(anchors):
+            # an outer ring alone (insulation hatched in the outer walls, a facade band) closes every label in but
+            # parts no room from its neighbour: the partitions are not drawn by it
+            continue
+        widths = sorted({round(it[3].area / (it[3].boundary.length / 2.0), 2) for it in items})
+        note = (f"wall fill recognised by its geometry on layer '{layer}' (rule W1, round G1): {len(items)} hatch "
+                f"band(s) of wall width (mean widths {', '.join(f'{w:.2f}' for w in widths[:6])} m) on the drawn wall "
+                f"faces, closing in {closed} of {len(labels)} labelled rooms and parting {apart} of them from their "
+                f"nearest neighbour; the layer's name is not used")
+        for base, strokes, polys, _poly in items:
+            used.update(st.id for st in strokes)
+            out.append(WallPrim(kind="dxf_hatch", entity=base, stroke_ids=[st.id for st in strokes], method="vector",
+                                confidence=BAND_CONFIDENCE, polygons=polys, layer=layer, note=note))
+        base_geoms = geoms
     return out
 
 
@@ -2552,6 +2751,11 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     if face_notes:
         info["face_pairs"] = face_notes[0]
         info["warnings"].append(face_notes[0])
+    # round G1 (W1): the layers whose hatch was recognised as wall fill by its geometry, logged
+    band_notes = sorted({p.note for p in prims if p.kind == "dxf_hatch" and p.note})
+    if band_notes:
+        info["band_hatches"] = band_notes
+        info["warnings"].extend(band_notes)
     theta = _dominant_angle(segments, m, grid)
     info["dominant_deg"] = round(theta, 2)
     # 20 Nov 2026 (rule R35, ``angled_wall``): a face-pair wall drawn at an angle off the plan's axes is one wall at its
