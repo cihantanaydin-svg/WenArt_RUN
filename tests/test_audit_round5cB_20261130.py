@@ -256,7 +256,16 @@ def test_b3_a_drawn_thick_stretch_a_facade_and_a_reading_without_strokes_are_lef
     assert TW.merge_twin_walls(b, drawn_by_level={"L1": _drawn(FACES_A + [((-2.0, 15.5368), (10.85, 15.5368))])}) == []
     b = _over_house()
     assert TW.merge_twin_walls(b) == [] and len(b["walls"]) == 2                   # no strokes: no change
-    # a wall drawn filled: its hatch's boundary is its face (the bench's swiss-b1141: the truth's 0.265 m wall)
+    # no room stood on the false face (nothing cut short): left as read (the bench's swiss-b1141: the truth's 0.265 m
+    # wall beside an undrawn shaft, no room read there)
+    b = _over_house()
+    b["rooms"] = [r for r in b["rooms"] if r["id"] != "r_y"]
+    assert TW.merge_twin_walls(b, drawn_by_level={"L1": _drawn(FACES_A)}) == [] and len(b["walls"]) == 2
+    b = _over_house()
+    next(r for r in b["rooms"] if r["id"] == "r_y")["polygon"] = [[8.0519, 15.6], [9.2819, 15.6], [9.2819, 16.4122],
+                                                                   [8.0519, 16.4122]]
+    assert TW.merge_twin_walls(b, drawn_by_level={"L1": _drawn(FACES_A)}) == []     # a room off the face: the same
+    # a wall drawn filled: its hatch's boundary is its face
     from wenart.ingest.drawn_strokes import Drawn
     from wenart.ingest.generic.model import Stroke
     hatch = Stroke(id="HATCH:BD#0", kind="polyline", closed=True, layer="TARAMA",

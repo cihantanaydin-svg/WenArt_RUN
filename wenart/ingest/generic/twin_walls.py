@@ -43,12 +43,15 @@ BAND_FACE_TOL_M = 0.02
 # straight stroke of a non-notation layer along it (``FACE_TOL_M``) over ``FACE_DRAWN_SHARE`` of the stretch they share
 # (the openings on them left out). The thicker one then goes like any copy, and the rooms that stood on its false face
 # reach the kept wall's face. A real thick stretch (both faces drawn), a twin wall, a party wall and a cavity wall (no
-# overlap) are left as they are; without the drawing's strokes (a raster page) nothing changes.
+# overlap) are left as they are; without the drawing's strokes (a raster page) nothing changes. Only a copy that cut a
+# room short goes: a room's edge stands on its false face (``FACE_ROOM_EDGE_M``); with no room there nothing was cut
+# short and the wall stays as read (the bench's swiss-b1141: its 0.265 m wall beside an undrawn shaft, no room read).
 FACE_TOL_M = 0.03
 FACE_DRAWN_SHARE = 0.6
 FACE_BEYOND_M = 0.04          # a face this far or farther beyond the thinner wall's band is a face of its own
 FACE_ANGLE_DEG = 3.0
 FACE_WALL_MAX_M = 0.60        # a thicker 'wall' is no wall of the drawing's (walls.PAIR_WIDTH_M): left as it is
+FACE_ROOM_EDGE_M = 0.30       # a room's edge on the false face along this much of the stretch: the copy cut it short
 
 
 def _drawn(o: dict) -> bool:
@@ -239,10 +242,9 @@ def undrawn_face(dup: dict, keep: dict, drawn, openings: list = ()) -> Optional[
             "drawn_share": round(share, 3)}
 
 
-def _rooms_to_face(b: dict, keep: dict, info: dict) -> list:
-    """The rooms of ``keep``'s level that stood on the false face (``undrawn_face``) reach ``keep``'s face: each room's
-    polygon takes the strip between the two faces along the stretch its edge on the false face covers, when no other
-    room holds that strip (in place; the ids of the rooms changed)."""
+def _face_edges(b: dict, keep: dict, info: dict) -> list:
+    """``[(room, polygon, t from, t to)]``: the rooms of ``keep``'s level whose edge stands on the false face
+    (``undrawn_face``) along ``FACE_ROOM_EDGE_M`` or more of the stretch (pure)."""
     from shapely.geometry import LineString, Polygon
     ka = _axis(keep)
     (x0, y0), (ux, uy), _ = ka
@@ -250,18 +252,17 @@ def _rooms_to_face(b: dict, keep: dict, info: dict) -> list:
 
     def pt(t, o):
         return (x0 + ux * t + nx * o, y0 + uy * t + ny * o)
-    lo, hi = sorted((info["face"], info["keep_face"]))
     line = LineString([pt(info["t0"], info["face"]), pt(info["t1"], info["face"])])
-    rooms = [r for r in b.get("rooms") or [] if r.get("level_id") == keep.get("level_id")
-             and len(r.get("polygon") or []) >= 3]
-    changed = []
-    for r in rooms:
+    out = []
+    for r in b.get("rooms") or []:
+        if r.get("level_id") != keep.get("level_id") or len(r.get("polygon") or []) < 3:
+            continue
         try:
             poly = Polygon(r["polygon"]).buffer(0)
         except (ValueError, TypeError):
             continue
         edge = poly.boundary.intersection(line.buffer(FACE_TOL_M / 2.0, cap_style=2))
-        if edge.is_empty or edge.length < 0.3:
+        if edge.is_empty or edge.length < FACE_ROOM_EDGE_M:
             continue
         ts = []
         for g in getattr(edge, "geoms", [edge]):
@@ -271,8 +272,27 @@ def _rooms_to_face(b: dict, keep: dict, info: dict) -> list:
         if len(ts) < 2:
             continue
         a, c = max(min(ts), info["t0"]), min(max(ts), info["t1"])
-        if c - a < 0.3:
-            continue
+        if c - a >= FACE_ROOM_EDGE_M:
+            out.append((r, poly, a, c))
+    return out
+
+
+def _rooms_to_face(b: dict, keep: dict, info: dict) -> list:
+    """The rooms of ``keep``'s level that stood on the false face (``undrawn_face``) reach ``keep``'s face: each room's
+    polygon takes the strip between the two faces along the stretch its edge on the false face covers, when no other
+    room holds that strip (in place; the ids of the rooms changed)."""
+    from shapely.geometry import Polygon
+    ka = _axis(keep)
+    (x0, y0), (ux, uy), _ = ka
+    nx, ny = -uy, ux
+
+    def pt(t, o):
+        return (x0 + ux * t + nx * o, y0 + uy * t + ny * o)
+    lo, hi = sorted((info["face"], info["keep_face"]))
+    rooms = [r for r in b.get("rooms") or [] if r.get("level_id") == keep.get("level_id")
+             and len(r.get("polygon") or []) >= 3]
+    changed = []
+    for r, poly, a, c in _face_edges(b, keep, info):
         strip = Polygon([pt(a, lo), pt(c, lo), pt(c, hi), pt(a, hi)])
         if any(o is not r and Polygon(o["polygon"]).buffer(0).intersection(strip).area > 0.01 for o in rooms):
             continue
@@ -531,6 +551,8 @@ def merge_twin_walls(b: dict, warn: Callable[[str], None] = lambda _m: None,
                 info = undrawn_face(dup, keep, (drawn_by_level or {}).get(dup.get("level_id")), b.get("openings") or [])
                 if info is None:
                     continue                   # a thicker stretch the drawing draws, or no strokes to tell
+                if not _face_edges(b, keep, info):
+                    continue                   # no room stood on the false face: nothing cut short, left as read
                 false_face[dup["id"]] = info
             dropped[dup["id"]] = keep["id"]
     for d in walls:
