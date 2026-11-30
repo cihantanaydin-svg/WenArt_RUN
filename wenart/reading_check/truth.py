@@ -147,6 +147,7 @@ UNKNOWN_COMMIT = "unknown"
 ROUND = 3                                   # millimetres: enough for the matching tolerances, keeps the files small
 TRUTH_ID_PREFIX = "t_"                      # an accepted entry's id (informational: nothing joins on it)
 USER_ID_PREFIX = "u_"                       # an entry a record made: u_<record id>_<n>
+SCOPE_OFF = "scope_off"                     # an operation off the storeys a scope (truth scope) keeps: not replayed
 OPENING_TYPES = ("doors", "windows", "openings")
 OPS = ("add", "remove", "confirm", "retype")
 DUPLICATE_M = 0.01           # a second element of one kind this close to a removed one is the same element read twice
@@ -1426,6 +1427,10 @@ def build_truth(project: str, accepted: dict, records: Iterable[dict]) -> dict:
             continue
         replayed.append(rec["id"])
         for n, op in enumerate(record_ops(rec), 1):
+            if op.get(SCOPE_OFF):                    # off the record's storeys (truth scope): reported, not replayed
+                applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
+                                "level": op.get("level"), "state": SCOPE_OFF})
+                continue
             res = replay.apply(rec, op, n)
             (unmatched if res.get("state") == "unmatched" else applied).append(res)
     for lid, lv in (truth.get("per_level") or {}).items():
@@ -1807,6 +1812,7 @@ def wall_runs(ops: list) -> tuple[dict, dict]:
     wall the user could have meant. Returns ``({op number: the run's operation}, {op number: state})``: a run takes the
     number of its first piece, the other pieces and the joints are reported by state only."""
     walls = [(n, op) for n, op in enumerate(ops, 1) if isinstance(op, dict) and op.get("kind") == "wall"
+             and not op.get(SCOPE_OFF)
              and op.get("op") in ("add", "confirm")]
     runs, folded, used = {}, {}, set()
     for n, op in walls:
@@ -1902,6 +1908,10 @@ def build_sparse(project: str, records: Iterable[dict], anchors: Optional[dict] 
             replayed.append(rec["id"])
             runs, folded = wall_runs(ops)
             for n, op in enumerate(ops, 1):
+                if op.get(SCOPE_OFF):                        # off the record's storeys (truth scope): reported only
+                    applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
+                                    "level": op.get("level"), "state": SCOPE_OFF})
+                    continue
                 if n in folded:                              # a piece of a wall run, or a joint: reported, not replayed
                     applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
                                     "level": op.get("level"), "state": folded[n]})
@@ -2681,17 +2691,31 @@ def _reading_building(path) -> dict:
 MOVE_BY = "truth move"
 
 
+SCOPE_BY = "truth scope"     # 30 Nov 2026: a record's storeys narrowed by the user's answer (``scope``)
+
+
+def _id_level(rid) -> "Optional[str]":
+    """The level a reader id names (``r_L0_oda``: L0; ``w_L-1_003``: L-1), or None."""
+    import re as _re
+    m = _re.match(r"^[a-z]+_(L-?\d+[a-z]?)_", str(rid or ""))
+    return m.group(1) if m else None
+
+
 def moved_ops(rec: dict) -> list[dict]:
     """The geometry moves logged in a record's history by ``truth move`` (pure): ``[{date, old_numbers, new_numbers,
-    user_words}]``; only a move carrying the user's words and a date counts (the score gate excuses nothing else)."""
+    user_words}]``; only a move carrying the user's words and a date counts (the score gate excuses nothing else).
+    30 Nov 2026: a storey scope the user's answer narrowed (``truth scope``) counts the same way: its dropped operations
+    are the old numbers, judged by the gate only while every entry the record keeps holds (``score.moved_with_ok``)."""
     out = []
     for h in rec.get("history") or []:
-        if not isinstance(h, dict) or h.get("by") != MOVE_BY or not str(h.get("user_words") or "").strip():
+        if not isinstance(h, dict) or h.get("by") not in (MOVE_BY, SCOPE_BY) or \
+                not str(h.get("user_words") or "").strip():
             continue
         if not _is_date(h.get("date")):
             continue
         out.append({"date": h["date"], "old_numbers": [int(x["n"]) for x in h.get("old_ops") or []],
-                    "new_numbers": [int(n) for n in h.get("new_numbers") or []], "user_words": h["user_words"]})
+                    "new_numbers": [int(n) for n in h.get("new_numbers") or []], "user_words": h["user_words"],
+                    **({"by": SCOPE_BY} if h.get("by") == SCOPE_BY else {})})
     return out
 
 
@@ -2832,6 +2856,112 @@ def _move(args, *, corrections, truth_dir, accepted_dir, baseline_dir, projects_
                f"rebuilt -> {shown}")
 
 
+# --- truth scope: a record's storeys narrowed by the user's answer (30 Nov 2026) ------------------------------------
+def scope(args, *, corrections: Optional[Path] = None, truth_dir: Optional[Path] = None,
+          accepted_dir: Optional[Path] = None, baseline_dir: Optional[Path] = None,
+          projects_dir: Optional[Path] = None) -> tuple[int, str]:
+    """``truth scope``: ``(exit code, message)``. A record the machine placed on several storeys holds only on the
+    storeys the user's answer names (30 Nov 2026, real10 C0035, the user asked "Does your note also hold for the
+    ground floor?": "Upper floors only (L1-L6 keep the stair room and its door; on the ground floor the section
+    wins ...)"): ``--levels`` lists them. The record's operations on other storeys leave its truth action, its
+    ``storeys`` names the scope, and its own level and place move to the first storey of the scope when they stood
+    outside it (the same place: the storeys share the plan). The history keeps the old operations with their numbers,
+    the old level, the question (``--question``), the user's words (``--text``) and the reason (``--why``); the score
+    gate judges the record on its scope (``moved_ops``). Written only when every kept operation applies; a refusal is
+    an answer (exit code 2)."""
+    try:
+        return _scope(args, corrections=Path(corrections or CORRECTIONS_PATH), truth_dir=Path(truth_dir or TRUTH_DIR),
+                      accepted_dir=Path(accepted_dir or ACCEPTED_DIR), baseline_dir=Path(baseline_dir or BASELINE_DIR),
+                      projects_dir=Path(projects_dir or PROJECTS_DIR))
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, json.JSONDecodeError) as exc:
+        return 2, str(exc) if type(exc) is ValueError else f"{type(exc).__name__}: {exc}"
+
+
+def _scope(args, *, corrections, truth_dir, accepted_dir, baseline_dir, projects_dir) -> tuple[int, str]:
+    g = lambda k: getattr(args, k, None)                 # noqa: E731 - a namespace may lack the optional fields
+    project, rid = g("project"), g("correction")
+    levels = [x.strip() for x in str(g("levels") or "").split(",") if x.strip()]
+    if not (project and rid and levels):
+        return 2, "--project, --correction and --levels (the storeys the record holds on, comma separated) are needed"
+    words, why = str(g("text") or "").strip(), str(g("why") or "").strip()
+    if not words:
+        return 2, "a scope needs the user's words of the answer: --text \"...\""
+    if not why:
+        return 2, "a scope needs its reason: --why \"...\""
+    date = g("date") or today()
+    if not _is_date(date):
+        return 2, f"--date {date!r}: give the date as YYYY-MM-DD"
+    records = load_corrections(corrections)
+    rec = next((r for r in records if r.get("id") == rid), None)
+    if rec is None:
+        return 2, f"correction {rid}: no such record in the correction store"
+    if rec.get("project") != project:
+        return 2, f"correction {rid} is a record of {rec.get('project')}, not of {project}"
+    if rec.get("status") != "accepted" or rec.get("truth_role") == TRUTH_ROLE_BRIEF:
+        return 2, f"correction {rid} is no accepted revision of the user"
+    ops = record_ops(rec)
+    dropped = [n for n, o in enumerate(ops, 1) if o.get("level") not in levels]
+    kept = [n for n, o in enumerate(ops, 1) if o.get("level") in levels]
+    if not kept:
+        return 2, f"correction {rid} has no operation on {', '.join(levels)}: nothing would be left"
+    new_records = copy.deepcopy(records)
+    target = next(r for r in new_records if r.get("id") == rid)
+    act = target["truth_action"]
+    els = act["elements"] if isinstance(act.get("elements"), list) else [act]
+    # the round's review (6): every operation keeps its place and number (the entries of the storeys kept stay the
+    # same ids); the dropped ones are flagged off the scope and no longer replayed
+    els = [dict(e, **({SCOPE_OFF: True} if k + 1 in dropped else {})) for k, e in enumerate(els)]
+    target["truth_action"] = {"op": act.get("op"), "kind": act.get("kind"), "elements": els}
+    old_level, old_storeys = target.get("level"), target.get("storeys")
+    target["storeys"] = list(levels)
+    if old_level not in levels:
+        target["level"] = levels[0]
+    if str(target.get("place_note") or "").strip():
+        target["place_note"] = (f"{str(target['place_note']).rstrip()} ({date}: holds on {', '.join(levels)} only, by "
+                                f"the user's answer; the old storeys and operations are in the history)")
+    old_ids = {o.get("id") for n, o in enumerate(ops, 1) if n in dropped and o.get("id")}
+    old_reader = list(target.get("reader_ids") or [])
+    # the reader's ids as hints on the storeys kept: those it named there, then the kept operations' own
+    hints = [h for h in old_reader if h not in old_ids and _id_level(h) in (None, *levels)]
+    for n, o in enumerate(ops, 1):
+        h = o.get("id")
+        if n in kept and h and not is_truth_id(h) and h not in hints:
+            hints.append(h)
+    target["reader_ids"] = hints
+    entry = {"date": date, "by": SCOPE_BY, "user_words": words, "reason": why, "old_level": old_level,
+             "old_storeys": old_storeys, "storeys": list(levels),
+             "old_ops": [dict({"n": n}, **{k: v for k, v in ops[n - 1].items() if k not in ("polygon", "frame")})
+                         for n in dropped],
+             "new_numbers": [], "kept_numbers": kept, "old_reader_ids": old_reader}
+    if g("question"):
+        entry["question"] = str(g("question")).strip()
+    target.setdefault("history", []).append(entry)
+    lessons = _lesson_ids()
+    errors = correction_errors([target], lessons if lessons is not None else [target.get("lesson")],
+                               [x.name for x in projects_dir.iterdir() if x.is_dir()] if projects_dir.is_dir()
+                               else [project])
+    if errors:
+        return 2, "nothing written: the record would break the store's checks: " + "; ".join(errors)
+    acc, why_acc = accepted_of(project, accepted_dir=accepted_dir, baseline_dir=baseline_dir, projects_dir=projects_dir)
+    if acc is None and synthetic_truth_file(project, projects_dir) is not None:
+        return 2, why_acc
+    truth = build_truth(project, acc, new_records) if acc is not None else \
+        build_sparse(project, new_records, load_level_anchors().get(project))
+    bad = [x for x in truth["build_report"]["unmatched"] if x["record"] == rid]
+    if bad:
+        return 2, "nothing written: " + "; ".join(f"operation {x['n']} is unmatched: {x.get('why')}" for x in bad)
+    path = write_truth(project, truth, truth_dir)
+    sync_store(new_records, truth_dir=truth_dir, accepted_dir=accepted_dir, baseline_dir=baseline_dir,
+               projects_dir=projects_dir)
+    save_corrections(new_records, corrections)
+    try:
+        shown = path.relative_to(REPO)
+    except ValueError:
+        shown = path
+    return 0, (f"{project}: record {rid} holds on {', '.join(levels)} only: operations {dropped} on other storeys "
+               f"left its truth action ({len(kept)} kept); truth rebuilt -> {shown}")
+
+
 # --- levels the user excluded (21 Nov 2026) --------------------------------------------------------------------------
 def excluded_levels(records: Optional[Iterable[dict]] = None) -> dict:
     """``{project: {level id: record id}}``: the levels whose drawing the user said to ignore (an accepted brief input
@@ -2937,6 +3067,10 @@ def main(args) -> int:
     if action == "move":
         code, msg = move(args)
         print(f"reading truth move: {msg}" if code else msg)
+        return code
+    if action == "scope":
+        code, msg = scope(args)
+        print(f"reading truth scope: {msg}" if code else msg)
         return code
     if action == "exclude":
         code, msg = exclude_level(args)

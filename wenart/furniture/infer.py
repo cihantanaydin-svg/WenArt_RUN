@@ -1467,6 +1467,10 @@ def _apply_ai_member(item: dict, prop: dict) -> None:
     if item.get("build") is False and str(item.get("not_built_reason") or "").lower().startswith("untyped"):
         item["build"] = True
         item.pop("not_built_reason", None)
+    if prop.get("in_counter"):
+        # 30 Nov 2026 (B8 g): an appliance in a counter run's bay: typed, the run is built over it
+        item.update(build=False, in_counter=prop["in_counter"],
+                    not_built_reason=f"stands in the bay of {prop['in_counter']}: the counter run is built over it")
     if item.get("height") is None and schemas.HEIGHTS.get(prop["type"]) is not None:
         item["height"] = schemas.HEIGHTS[prop["type"]]
     if prop.get("footprint"):
@@ -1890,6 +1894,79 @@ def text_vetoes(piece: dict, ftype: str) -> bool:
     return WF.text_excludes(piece, ftype)
 
 
+TEXT_INSIDE_TYPES = ("washing_machine", "washbasin", "toilet", "bathtub", "shower")   # furniture types a word names
+TEXT_INSIDE_CONF = 0.9
+
+
+def _text_inside_type(building: dict, piece: dict) -> Optional[dict]:
+    """30 Nov 2026 (round 5c-B, B8 g; real14: 22 'Ç.M.' boxes left untyped): the one furniture type the words written
+    inside the untyped drawn ``piece`` name, when its drawn outline fits that type (``wet_fixtures.piece_text_types``:
+    the product range with the drawing tolerance; a word inside a bigger outline is a note, never a name). A box in a
+    counter run's bay keeps the run built over it: typed, not built on its own (``in_counter``). None otherwise (a
+    word naming no furniture type of the schema, a dishwasher or a boiler, stays the AI's or a note). Only a washing
+    machine or a dishwasher (``BAY_APPLIANCES``) is ever in a bay, and only in a kitchen counter run or island
+    (``BAY_HOSTS``): a basin in a cabinet, a WC over a rug stand on their own (the round's review, 4)."""
+    from wenart.furniture import wet_fixtures as WF
+
+    named = WF.piece_text_types(piece)
+    if len(named) != 1 or named[0] not in TEXT_INSIDE_TYPES:
+        return None
+    ftype = named[0]
+    word = next((t for t in piece.get("drawn_texts") or [] if isinstance(t, dict) and WF.text_types([t]) == [ftype]),
+                {})
+    size = [float(v) for v in piece["footprint"]["size"]]
+    text = (f"{ftype}: the word {word.get('text')!r} written inside it names a {ftype}, and its drawn outline "
+            f"{size[0]:.2f} x {size[1]:.2f} m fits one (within {WF.NAMED_TOLERANCE - 1:.0%})")
+    out = {"type": ftype, "method": NAME_TEXT_METHOD, "confidence": TEXT_INSIDE_CONF, "reason": text,
+           "evidence": {"file": ((piece.get("evidence") or [{}])[0] or {}).get("file", "documents"),
+                        "method": "vector", "confidence": TEXT_INSIDE_CONF, "entity": word.get("id"),
+                        "text": word.get("text"), "rule": "text_inside", "note": text}}
+    try:
+        poly = placer.drawn_piece(piece).polygon()
+    except (KeyError, TypeError, ValueError):
+        return out
+    if ftype not in BAY_APPLIANCES:
+        return out                     # a basin, a WC, a tub or a shower stands on its own, whatever is drawn round it
+    # the round's review (4): only a floor appliance in a kitchen counter run's (or island's) bay is built over
+    mates = [f for f in building.get("furniture") or [] if f.get("room_id") == piece.get("room_id")
+             and f["id"] != piece["id"] and f.get("type") in BAY_HOSTS]
+    host = _host_of(poly, mates)
+    if host is not None:
+        out.update(build=False, in_counter=host["id"],
+                   reason=text + f"; it stands in the bay of {host['id']} ({host.get('type')}), which is built over it")
+    return out
+
+
+BAY_APPLIANCES = ("washing_machine", "dishwasher")   # floor appliances a counter run's bay holds (no gap for them)
+BAY_HOSTS = ("kitchen_counter", "kitchen_island")
+
+
+def counter_bay_appliances(building: dict, warn=lambda _m: None) -> list[str]:
+    """30 Nov 2026 (round 5c-B, B8 g): a drawn floor appliance (``BAY_APPLIANCES``) standing in a built counter run's
+    bay (``DETAIL_INSIDE`` of its drawn outline inside the run's) keeps its type and is not built on its own: the run is
+    built over it (``modules.plan_kitchen_run`` makes no gap for it; built, it stood buried in the run, S2), whatever
+    typed it (the words inside it, a twin, another level, the size). Returns the ids (in place; ``in_counter``)."""
+    out = []
+    for f in building.get("furniture") or []:
+        if f.get("type") not in BAY_APPLIANCES or f.get("source") != "from_documents" or f.get("build") is False:
+            continue
+        try:
+            poly = placer.drawn_piece(f).polygon()
+        except (KeyError, TypeError, ValueError):
+            continue
+        mates = [g for g in building.get("furniture") or [] if g.get("level_id") == f.get("level_id")
+                 and g is not f and g.get("type") in BAY_HOSTS]
+        host = _host_of(poly, mates)
+        if host is None:
+            continue
+        f.update(build=False, in_counter=host["id"],
+                 not_built_reason=f"stands in the bay of {host['id']} ({host.get('type')}): the run is built over it")
+        out.append(f["id"])
+        warn(f"{f['id']}: a {f['type']} in the bay of {host['id']}: typed, not built on its own (the run is built "
+             f"over it)")
+    return out
+
+
 def type_by_code(building: dict, piece: dict) -> Optional[dict]:
     """``_type_by_code`` (below) unless a text drawn inside the piece names another type (``text_vetoes``, round 5a4:
     every code path, the copies of a twin or a level too): then code types nothing and the AI decides."""
@@ -1915,6 +1992,9 @@ def _type_by_code(building: dict, piece: dict) -> Optional[dict]:
     if found is not None:
         return found
     found = _same_block_type(building, piece)          # 26 Oct 2026: one block drawn again elsewhere, one type
+    if found is not None:
+        return found
+    found = _text_inside_type(building, piece)          # 30 Nov 2026 (round 5c-B, B8 g): the word written inside it
     if found is not None:
         return found
     # An outline drawn around other pieces (a rug, a zone, a counter run) or a part inside a typed piece is no
@@ -1981,6 +2061,10 @@ def _apply_code_type(item: dict, prop: dict, proposal: bool) -> None:
     if item.get("build") is False and str(item.get("not_built_reason") or "").lower().startswith("untyped"):
         item["build"] = True
         item.pop("not_built_reason", None)
+    if prop.get("in_counter"):
+        # 30 Nov 2026 (B8 g): an appliance in a counter run's bay: typed, the run is built over it
+        item.update(build=False, in_counter=prop["in_counter"],
+                    not_built_reason=f"stands in the bay of {prop['in_counter']}: the counter run is built over it")
     if item.get("height") is None and schemas.HEIGHTS.get(prop["type"]) is not None:
         item["height"] = schemas.HEIGHTS[prop["type"]]
     if proposal:

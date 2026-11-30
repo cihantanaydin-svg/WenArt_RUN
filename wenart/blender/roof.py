@@ -1474,6 +1474,36 @@ def parts_ceiling_clash(der: dict, roof: dict, building: dict) -> Optional[dict]
             "ridge": round(float(der.get("ridge_z") or 0.0), 3)}
 
 
+# 30 Nov 2026 (the round 5c-B review, follow-up a; the reading's ``roof.eaves_from_elevation``, ``sheets.elevation_data``:
+# real17's elevations print the attic's parapet at +13.00 = z 12.80, its section draws the eaves at 12.30): the build
+# takes the elevations' eaves only where the roof has no drawn eaves height (none, or an assumed one); where both are
+# drawn and differ by more than ``EAVES_ELEVATION_TOL_M`` the drawn eaves (plan or section) are kept and the conflict is
+# listed (the default: a section or a mark that disagrees only lists the conflict)
+EAVES_ELEVATION_TOL_M = 0.30
+
+
+def elevation_eaves(roof: dict) -> tuple[dict, Optional[dict]]:
+    """``(roof, note)``: the roof with the elevations' eaves where it has no drawn eaves height, and the listing
+    (``{"field", "value", "reason"}``) of what was done, or ``(roof, None)`` (pure; comment above)."""
+    ev = roof.get("eaves_from_elevation") if isinstance(roof, dict) else None
+    v = _value(ev)
+    if v is None:
+        return roof, None
+    drawn = _value(roof.get("eaves_height"))
+    if drawn is None or _is_assumed(roof.get("eaves_height")):
+        entry = {"value": round(v, 3), "method": "vector", "confidence": 0.8, "source": "elevation",
+                 "evidence": list(ev.get("evidence") or [])[:4],
+                 "note": f"the elevations' {ev.get('kind')} mark '{ev.get('mark')}' (roof.eaves_from_elevation)"}
+        text = (f"eaves {v:.3f} m from the elevations ({ev.get('kind')} '{ev.get('mark')}'): the roof had no drawn "
+                f"eaves height" + (f" (the assumed {drawn:.3f} m)" if drawn is not None else ""))
+        return dict(roof, eaves_height=entry), {"field": "eaves_from_elevation", "value": round(v, 3), "reason": text}
+    if abs(v - drawn) > EAVES_ELEVATION_TOL_M:
+        text = (f"conflict: the elevations print the eaves at {v:.3f} m ({ev.get('kind')} '{ev.get('mark')}'), the "
+                f"drawn eaves height is {drawn:.3f} m: the drawn value is kept (listed; roof.eaves_from_elevation)")
+        return roof, {"field": "conflict", "value": "eaves_from_elevation", "reason": text}
+    return roof, None
+
+
 def derive(roof: dict, building: dict) -> dict:
     """The derivation behind ``planes_for``: ``{"planes": [...], "equations": [(a, b, c)], "outline",
     "eaves_z", "ridge_z", "pitches", "assumed": [{"field", "value", "reason"}], "warnings", "notes",
@@ -1483,7 +1513,9 @@ def derive(roof: dict, building: dict) -> dict:
     the section fit, with the values actually built (``r07g_listing``). 28 Nov 2026 (round 5b3, C6): so is its pitch
     conflict (the drawn heights win, the written pitch wins, a ridge mark under the storey's ceiling). 29 Nov 2026
     (round 5b5): a registered section that disagrees with the ridge mark is listed beside it as an open point (both
-    heights, the candidate the section fits), never a change of the roof."""
+    heights, the candidate the section fits), never a change of the roof. 30 Nov 2026: the elevations' eaves
+    (``elevation_eaves``) where the roof has no drawn eaves height; a disagreement with a drawn one is listed."""
+    roof, eaves_note = elevation_eaves(roof)
     base = _derive(roof, building)
     refused = None
     if base.get("parts") and (base.get("_ctx") or {}).get("layout"):
@@ -1507,6 +1539,9 @@ def derive(roof: dict, building: dict) -> dict:
         value = {"multi_part": "multi_part_roof", "ridge_mark_open": "ridge_mark_open"}.get(r07g["kind"], "pitch")
         out["warnings"] = list(out.get("warnings") or []) + [text]
         out["assumed"] = list(out.get("assumed") or []) + [{"field": "conflict", "value": value, "reason": text}]
+    if eaves_note is not None:
+        out["warnings"] = list(out.get("warnings") or []) + [eaves_note["reason"]]
+        out["assumed"] = list(out.get("assumed") or []) + [eaves_note]
     return out
 
 

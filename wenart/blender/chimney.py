@@ -229,7 +229,7 @@ def _piece_words(f: dict) -> list[tuple[str, Optional[dict]]]:
 
 def drawn_sources(building: dict) -> list[dict]:
     """Every drawn fireplace, stove, flue or boiler room of the building (module docstring), most precise first:
-    ``{"id", "kind", "word", "text", "what": piece | symbol | text | zone | room, "level_id", "room_id", "center",
+    ``{"id", "kind", "word", "text", "what": piece | stack | symbol | text | zone | room, "level_id", "room_id", "center",
     "size", "rotation_deg", "front_deg", "evidence"}`` (pure)."""
     out: list[dict] = []
 
@@ -289,7 +289,17 @@ def drawn_sources(building: dict) -> list[dict]:
                     ev or [{"file": "documents", "method": "vector", "confidence": 0.8, "text": r.get(key)}],
                     ref=r.get("id"))
                 break
-    rank = {"piece": 0, "symbol": 1, "text": 2, "zone": 2, "room": 3}
+    # 30 Nov 2026 (the round 5c-B review, follow-up b): the flue stacks the plans draw (``building["flue_stacks"]``,
+    # the reading's ``generic.flues``: a box with a diagonal through the storeys, named by a flue word) are drawn flues
+    # at their plan position on their top storey; a shaft stack is no flue (an air, light or services shaft)
+    for s in building.get("flue_stacks") or []:
+        if not isinstance(s, dict) or s.get("kind") != "flue" or not s.get("center"):
+            continue
+        lv = list(s.get("levels") or [])
+        add(("flue", "flue stack"), "stack", f"drawn flue stack {s.get('id')}", lv[-1] if lv else None, None,
+            s["center"], list(s.get("evidence") or [])[:2], size=s.get("size"), rot=s.get("rotation_deg"),
+            ref=s.get("id"))
+    rank = {"piece": 0, "stack": 0, "symbol": 1, "text": 2, "zone": 2, "room": 3}
     return sorted(out, key=lambda s: (rank[s["what"]], KIND_ORDER.index(s["kind"]), str(s["id"])))
 
 

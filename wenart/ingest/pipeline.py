@@ -2731,6 +2731,23 @@ def _face_lines_by_level(build: ProjectBuild, attr: str = "face_lines_m") -> dic
     return out
 
 
+def _drawn_by_level(by_level: dict) -> dict:
+    """``{level id: Drawn}``: each level's drawn strokes in building metres (its best-ranked page with a transform and
+    the generic core's strokes; ``wenart.ingest.drawn_strokes``), for the rules that ask what the drawing draws."""
+    from wenart.ingest.drawn_strokes import Drawn
+    out = {}
+    for lid, works in (by_level or {}).items():
+        if not works:
+            continue
+        ex = sorted(works, key=lambda w: w.rank)[0].extraction
+        if getattr(ex, "transform_to_building", None) is None:
+            continue
+        drawn = Drawn.of(ex)
+        if drawn is not None:
+            out[lid] = drawn
+    return out
+
+
 def _open_passages(build: ProjectBuild) -> None:
     """4 Nov 2026 (UL327: a dressing room's doorless gap); 22 Nov 2026 (UL363, the general form: a doorless gap with
     nothing drawn in it in an inner partition): open passages up to the ceiling (``twins.open_passages``), for every
@@ -3398,7 +3415,9 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     # Milestone 12 (docs/milestone12.md §3, §4.1, contract §13.2): the level marks (track L), then the furniture
     # reading (track R), before the type inference.
     from wenart.ingest.generic import levels as LV, reading as RD, twin_walls as TW
-    TW.merge_twin_walls(building, build.warn)   # 29 Oct 2026: one wall read twice is one wall, its openings on it
+    # 29 Oct 2026: one wall read twice is one wall, its openings on it; 30 Nov 2026 (round 5c-B, B3): a thicker wall
+    # over a thinner one whose own face the drawing does not draw too (the level's drawn strokes decide)
+    TW.merge_twin_walls(building, build.warn, _drawn_by_level(by_level))
     from wenart.ingest.generic import double_leaf as DL
     DL.merge_double_leaves(building, build.warn)   # 22 Nov 2026 (C0086): a facade drawn as two leaves is one wall
     DL.facing_gaps(building, build.warn)           # ... and an empty gap outside it facing its opening is that opening
@@ -3426,6 +3445,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         building.setdefault("level_inference", {})["wet_cells"] = cells
         build.warn("wet cells: " + "; ".join(x["reason"] for x in cells[:3]))
     RDG.wet_room_checks(build)      # 29 Nov 2026 (round 5a4 review M2): one drawn basin is one basin; a shower room's tray
+    from wenart.furniture import infer as INFB   # 30 Nov 2026 (round 5c-B, B8 g): a washer in a counter run's bay is
+    INFB.counter_bay_appliances(building, build.warn)   # typed, not built on its own (the run is built over it)
     if kit:
         building.setdefault("level_inference", {})["kitchen_context"] = kit
         build.warn(f"fixed equipment: {len(kit)} kitchen piece(s) out of a kitchen read again (R18): "
@@ -3440,6 +3461,11 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         building.setdefault("level_inference", {})["room_names"] = named
     from wenart.sheets import typical_check as TCK   # 27 Nov 2026 (round 5b, R22): copied storeys against the section
     TCK.apply(build)
+    # 30 Nov 2026 (round 5c-B, B5): a floor part a stair's opening cuts off from every door and stair is the stair's well
+    from wenart.sheets import to_building as TBW
+    TBW.stair_well_parts(building, build.warn)
+    from wenart.sheets import elevation_data as ELD   # 30 Nov 2026 (round 5c-B, B4, R11): elevations as data: the
+    ELD.apply(build)                                  # copies' facade openings, the attic's eaves key (listed)
     # 28 Nov 2026 (round 5b fix-up): the upper floors past the walls under them are judged by R16's one rule inside the
     # levels model (``outdoor_checks.upper_reach``), not here
     masters =[sorted(ws, key=lambda w: w.rank)[0] for ws in by_level.values()]

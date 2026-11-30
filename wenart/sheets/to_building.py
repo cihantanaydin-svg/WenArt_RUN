@@ -20,7 +20,7 @@ import math
 import re
 from typing import Callable, Optional
 
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 
 from wenart import building as B
 from wenart import geometry as G
@@ -555,6 +555,242 @@ def void_openings(level_id: str, rooms: list[dict], voids: Optional[list[dict]] 
     return out
 
 
+WELL_PART_MIN_M2 = 0.5        # 30 Nov 2026 (round 5c-B, B5): a cut-off floor part this big or bigger is judged ...
+WELL_DOOR_REACH_M = 0.35      # ... a door (or a passage) of its level this close to it reaches it ...
+WELL_PART_MAX_M2 = 10.0       # ... and a part this big or smaller of a stair room is the stair's well (a larger one, a
+#                               terrace a roof stair cuts, real13 L4: 44.5 m2, is no well; the other rooms are not judged)
+WELL_PART_NARROW_M = 0.30     # ... and a part narrower than this all along is a sliver along a wall face, not judged
+WELL_WEAK_METHODS = ("ai_two_pass", "ai_one_pass", "ai", "inferred", "tie_break")   # types no drawing gave
+WELL_RULE = "stair_well_part"
+# the round's review (5): a part is reached through an open side too (an edge of this length it shares with another
+# room of the level, no wall standing on it); a window, inner or not, reaches nothing (real10's kitchen windows) ...
+WELL_OPEN_EDGE_M = 0.6
+WELL_WALL_TOL_M = 0.03
+# ... and a strip beyond a half landing that makes the landing at most the flights' width (plus this) deep is the
+# landing read short: the landing reaches the end wall (and the stair's opening with it), no hole beside it
+WELL_LANDING_TOL_M = 0.15
+WELL_LANDING_RULE = "stair_landing_to_end_wall"
+
+
+def _open_side(part, room: dict, rooms: list, level_id: str, wall_bands) -> Optional[str]:
+    """The id of another room of the level the floor part opens onto: an edge of ``WELL_OPEN_EDGE_M`` or more it shares
+    with that room (within ``WELL_WALL_TOL_M``) on which no wall stands (``wall_bands``: the level's walls, each its
+    thickness wide), or None (pure)."""
+    edge = part.boundary
+    for r2 in rooms:
+        if r2 is room or r2.get("level_id") != level_id or len(r2.get("polygon") or []) < 3:
+            continue
+        try:
+            p2 = Polygon(r2["polygon"]).buffer(0)
+        except (ValueError, TypeError):
+            continue
+        shared = edge.intersection(p2.buffer(WELL_WALL_TOL_M, join_style=2))
+        if shared.is_empty or shared.length < WELL_OPEN_EDGE_M:
+            continue
+        free = shared.difference(wall_bands) if wall_bands is not None else shared
+        if not free.is_empty and free.length >= WELL_OPEN_EDGE_M:
+            return r2.get("id")
+    return None
+
+
+def _landing_short(stair: Optional[dict], part) -> Optional[dict]:
+    """When the floor part lies beyond the half landing of ``stair`` (touching the landing's far side, within its width):
+    ``{"stair", "landing_m", "width_m", "depth_m" (the landing and the part together, along the stair), "extend": the
+    two together are at most the flights' width plus WELL_LANDING_TOL_M deep (the landing read short), "reason"}``;
+    None when the part lies elsewhere or the stair records no landing (pure)."""
+    st = (stair or {}).get("stair") or {}
+    land = (st.get("landing") or {}).get("polygon")
+    flights = st.get("flights") or []
+    if not land or len(land) < 3 or not flights:
+        return None
+    lp = Polygon(land).buffer(0)
+    if lp.is_empty or part.distance(lp) > 0.05:
+        return None
+    width = max(float(f.get("width") or 0.0) for f in flights)
+    # the stair's direction: across the landing's far side (its long side runs across the flights)
+    rect = lp.minimum_rotated_rectangle
+    pts = list(rect.exterior.coords)[:4]
+    e0, e1 = math.dist(pts[0], pts[1]), math.dist(pts[1], pts[2])
+    (ax, ay), (bx, by) = (pts[0], pts[1]) if e0 >= e1 else (pts[1], pts[2])
+    ln = math.hypot(bx - ax, by - ay) or 1e-9
+    ux, uy = (bx - ax) / ln, (by - ay) / ln                # along the landing (across the stair)
+    nx, ny = -uy, ux                                      # along the stair
+
+    def span(geom, ax_x, ax_y):
+        cs = [q for g in getattr(geom, "geoms", [geom]) for q in list(g.exterior.coords)]
+        vals = [q[0] * ax_x + q[1] * ax_y for q in cs]
+        return min(vals), max(vals)
+    la, lb = span(lp, ux, uy)
+    pa, pb = span(part, ux, uy)
+    within = pa >= la - 0.15 and pb <= lb + 0.15          # no wider than the landing: a strip beyond it
+    la_n, lb_n = span(lp, nx, ny)
+    pa_n, pb_n = span(part, nx, ny)
+    if not (pa_n >= lb_n - 0.05 or pb_n <= la_n + 0.05):
+        return None                                       # beside the landing's end, not beyond its far side
+    # measured from the flights' far ends (a landing polygon may begin a tread before them: real14)
+    ends = [float(p[0]) * nx + float(p[1]) * ny for f in flights for p in (f.get("start"), f.get("end")) if p]
+    if pa_n >= lb_n - 0.05:
+        f_end = min(max(ends), lb_n) if ends else la_n
+        landing, depth = lb_n - f_end, pb_n - f_end
+    else:
+        f_end = max(min(ends), la_n) if ends else lb_n
+        landing, depth = f_end - la_n, f_end - pa_n
+    extend = within and depth <= width + WELL_LANDING_TOL_M
+    reason = (f"{part.area:.2f} m2 beyond the half landing of {stair.get('id')} ({landing:.2f} m deep): with it "
+              f"{depth:.2f} m, {'at most' if extend else 'more than'} the flights' width ({width:.2f} m) "
+              f"{'+ ' + format(WELL_LANDING_TOL_M, '.2f') + ' m' if extend else ''}")
+    return {"stair": stair.get("id"), "landing_m": round(landing, 3), "width_m": round(width, 3),
+            "depth_m": round(depth, 3), "extend": extend, "reason": reason}
+
+
+def _extend_landing(stair: dict, slab: dict, part, got: dict, level_id: str, room: dict) -> None:
+    """The half landing of ``stair`` reaches the end wall over ``part`` (its polygon the rectangle of both, its depth
+    ``got["depth_m"]``, the drawn landing kept as ``drawn_landing``), and the stair's opening of ``slab`` with it (in
+    place; ``adjusted_by_ai`` by code, ``WELL_LANDING_RULE``)."""
+    from shapely.ops import unary_union
+    st = stair["stair"]
+    old = dict(st["landing"])
+    lp = Polygon(old["polygon"]).buffer(0)
+    both = unary_union([lp, part]).minimum_rotated_rectangle
+    st.setdefault("drawn_landing", old)
+    st["landing"] = dict(old, polygon=[[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in
+                                       list(both.exterior.coords)[:-1]], depth=got["depth_m"])
+    st["landing_assumed"] = True
+    why = (f"the half landing read {got['landing_m']:.2f} m deep leaves a {part.area:.2f} m2 strip to the end wall of "
+           f"{room['id']} on {level_id} that no door reaches: a half landing is at least the flights' width "
+           f"({got['width_m']:.2f} m), so it reaches the end wall ({got['depth_m']:.2f} m; rule {WELL_LANDING_RULE})")
+    stair.setdefault("adjustments", []).append({"by": "code", "rule": WELL_LANDING_RULE, "reason": why,
+                                                "changed": {"landing": old}})
+    for o in slab.get("openings") or []:
+        if o.get("kind") == "stair_void" and o.get("furniture_id") == stair.get("id") and len(o.get("polygon") or []) >= 3:
+            # the part was cut 0.01 m off the opening: closed across that seam
+            grown = unary_union([Polygon(o["polygon"]).buffer(0.015, join_style=2),
+                                 part.buffer(0.015, join_style=2)]).buffer(-0.015, join_style=2)
+            if grown.geom_type == "Polygon":
+                o.setdefault("drawn_polygon", o["polygon"])
+                o["polygon"] = [[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in
+                                list(grown.simplify(0.003).exterior.coords)[:-1]]
+                o["landing_extended"] = WELL_LANDING_RULE
+    got["reason"] = why
+
+
+def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
+    """30 Nov 2026 (round 5c-B, B5; real10's escape stair on L2-L6, the pod's M9 'critical': 5.69 m2 of each floor
+    south of the stair, between its turn and the facade, cut off by the stair's opening: the stair fills its room's
+    width, no door opens there, and section A-A draws no slab there on those storeys): a part of a stair room's floor
+    that a stair opening of its slab cuts off from every door and every stair of the level (``WELL_DOOR_REACH_M``;
+    ``WELL_PART_MIN_M2`` to ``WELL_PART_MAX_M2``; no built piece standing in it) is no floor: it is the stair's well
+    beyond its turn, open over
+    the floor below (an opening of the slab, kind ``void``, rule ``WELL_RULE``, listed). The rooms stay as read. Returns
+    the parts opened (in place). The round's review (5): a part opening onto a neighbouring room with no wall on the
+    shared edge (``_open_side``) is floor (a window, inner or not, lends light only); a strip beyond a
+    half landing that the landing would fill at the flights' width is the landing read short: the landing and the
+    stair's opening reach the end wall (``_extend_landing``, ``WELL_LANDING_RULE``); a well beside a landing carries a
+    finding (``beside_landing``)."""
+    from shapely.ops import unary_union
+    out = []
+    opening_types = ("door", "opening")
+    for slab in b.get("slabs") or []:
+        lid = slab.get("above_level_id")
+        holes = [Polygon(o["polygon"]).buffer(0) for o in slab.get("openings") or []
+                 if o.get("kind") == "stair_void" and len(o.get("polygon") or []) >= 3]
+        if not lid or not holes or slab.get("variants"):
+            continue
+        cut = unary_union(holes)
+        walls_lv = [w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
+        # a door or an unclassified gap (W2 builds an inner one as a passage) reaches a part; a window, inner or not,
+        # lends light only (real10's kitchen windows into the escape stair's well)
+        doors = [Point(o["center"][:2]) for o in b.get("openings") or [] if o.get("level_id") == lid
+                 and o.get("center") is not None and o.get("type") in opening_types]
+        wall_bands = unary_union([LineString([w["start"][:2], w["end"][:2]]).buffer(
+            float(w.get("thickness") or 0.0) / 2.0 + WELL_WALL_TOL_M, cap_style=2) for w in walls_lv]) \
+            if walls_lv else None
+        stair_by_id = {f.get("id"): f for f in b.get("furniture") or [] if f.get("type") == "stair"}
+        stairs = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
+                  and f.get("type") == "stair" and f.get("build") is not False]
+        # a piece the drawing types (its block, its word, a rule) stands on floor; a type only the AI or the size gave
+        # does not hold a part the geometry cuts off (CLAUDE.md trust order): it stands in the well and is not built
+        built = [f for f in b.get("furniture") or [] if f.get("level_id") == lid
+                 and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
+        pieces_on = [_footprint_poly(f) for f in built if f.get("type_method") not in WELL_WEAK_METHODS]
+        weak = [f for f in built if f.get("type_method") in WELL_WEAK_METHODS]
+        for r in b.get("rooms") or []:
+            if r.get("level_id") != lid or len(r.get("polygon") or []) < 3 or r.get("room_type") != "stair":
+                continue                           # only a stair's own room holds its well
+            rp = Polygon(r["polygon"]).buffer(0)
+            if rp.intersection(cut).area <= 0.05:
+                continue
+            # the connected parts the opening leaves (a part round the opening, with it as a hole, is one part; a strip
+            # narrower than a way along a wall face is no floor part)
+            rest = rp.difference(cut.buffer(0.01, join_style=2))
+            half = WELL_PART_NARROW_M / 2.0
+            rest = rest.buffer(-half, join_style=2).buffer(half, join_style=2).intersection(rp)   # strips cut off
+            parts = [g for g in getattr(rest, "geoms", [rest]) if g.geom_type == "Polygon" and not g.is_empty]
+            if len(parts) < 2:
+                continue
+            for part in parts:
+                if not WELL_PART_MIN_M2 <= part.area <= WELL_PART_MAX_M2:
+                    continue
+                if any(part.distance(d) <= WELL_DOOR_REACH_M for d in doors):
+                    continue
+                if _open_side(part, r, b.get("rooms") or [], lid, wall_bands) is not None:
+                    continue                       # it opens onto a neighbouring room, no wall between: floor
+                if any(part.intersection(s).area > 0.1 for s in stairs if s is not None and not s.is_empty):
+                    continue                       # a stair of the level stands in it (its start or its arrival)
+                if any(p_ is not None and part.intersection(p_).area > 0.05 for p_ in pieces_on):
+                    continue
+                ring = [[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in
+                        list(part.simplify(0.005).exterior.coords)[:-1]]
+                stair_ids = sorted({o.get("furniture_id") for o in slab.get("openings") or []
+                                    if o.get("kind") == "stair_void" and Polygon(o["polygon"]).buffer(0.02)
+                                    .intersects(part)})
+                beside = None
+                for sid in stair_ids:
+                    got = _landing_short(stair_by_id.get(sid), part)
+                    if got is not None and got.get("extend"):
+                        _extend_landing(stair_by_id[sid], slab, part, got, lid, r)
+                        out.append({"slab": slab["id"], "level_id": lid, "room": r["id"], "stair": sid,
+                                    "area_m2": round(part.area, 2), "landing_extended": got["depth_m"],
+                                    "rule": WELL_LANDING_RULE})
+                        warn(f"slab {slab['id']}: {got['reason']}")
+                        beside = "extended"
+                        break
+                    if got is not None:
+                        beside = got
+                if beside == "extended":
+                    continue
+                reason = (f"{part.area:.2f} m2 of {r['id']} ({r.get('label')}) on {lid} lie beyond the opening of "
+                          f"{', '.join(map(str, stair_ids)) or 'a stair'}: no door and no stair of {lid} reaches them, "
+                          f"so they are no floor: the stair's well beyond its turn, open over the floor below (rule "
+                          f"{WELL_RULE}; the room stays as read)")
+                if isinstance(beside, dict):
+                    # a hole beside a landing is never silent: a finding with the landing's depth
+                    reason += (f"; finding: it lies beside the half landing of {beside['stair']} "
+                               f"({beside['landing_m']:.2f} m deep, the flights {beside['width_m']:.2f} m wide), "
+                               f"{beside['depth_m']:.2f} m deep with it: deeper than a landing, so a well; check the "
+                               f"section")
+                o = {"id": f"sv_{slab['id'][3:]}_{len(slab.get('openings') or []) + 1:03d}", "kind": "void",
+                     "room_id": r["id"], "polygon": ring, "source": "derived", "rule": WELL_RULE, "reason": reason,
+                     "stairs": stair_ids, "area_m2": round(part.area, 3)}
+                slab.setdefault("openings", []).append(o)
+                gone = []
+                for f in weak:
+                    if part.intersection(_footprint_poly(f)).area > 0.5 * max(_footprint_poly(f).area, 1e-9):
+                        f.update(build=False, not_built_reason=f"stands in the stair's well {o['id']} (no floor there; "
+                                                               f"rule {WELL_RULE})")
+                        gone.append(f["id"])
+                if isinstance(beside, dict):
+                    o["beside_landing"] = beside["stair"]
+                out.append({"slab": slab["id"], "opening": o["id"], "level_id": lid, "room": r["id"],
+                            "area_m2": round(part.area, 2), "stairs": stair_ids,
+                            **({"pieces_not_built": gone} if gone else {}),
+                            **({"beside_landing": beside["stair"]} if isinstance(beside, dict) else {})})
+                warn(f"slab {slab['id']}: {reason}" + (f"; not built there: {', '.join(gone)}" if gone else ""))
+    if out:
+        b.setdefault("level_inference", {})["stair_well_parts"] = out
+    return out
+
+
 def _same_slab(a: dict, b: dict, furniture: list[dict]) -> bool:
     pa, pb = Polygon(a["outline"]), Polygon(b["outline"])
     if not pa.is_valid or not pb.is_valid or pa.hausdorff_distance(pb) > MATCH_M:
@@ -950,6 +1186,10 @@ def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optio
             "covering": (ex or {}).get("covering"), "covering_colour": None,
             "covering_source": (ex or {}).get("covering_source") if (ex or {}).get("covering") else None,
             "assumed": assumed, "evidence": list((ex or {}).get("evidence") or [])}
+    if (ex or {}).get("hip_ends"):
+        # 30 Nov 2026 (the round 5c-B review, follow-up c): the ends the roof plan draws hipped, for the build
+        roof["hip_ends"] = list(ex["hip_ends"])
+        roof["hip_ends_source"] = dict(ex.get("hip_ends_source") or {})
     if not ex:
         roof["assumed"].append("roof type (no roof plan, elevation or plan roof lines)")
     why_not = None
@@ -1521,10 +1761,17 @@ def facade_block(sheets: dict, walls: list[dict], warn, levels: Optional[list[di
         if check is None:
             warn(f"elevation {seen['region']} ({seen['side']}): its openings are not checked against the plans "
                  f"(the side needs the north arrow)")
-        elevations.append({"region_id": seen["region"], "title": seen.get("title"), "side": seen["side"],
-                           "view_bearing_deg": seen.get("view_bearing_deg"), "windows": seen["windows"],
-                           "doors": seen["doors"], "positions_m": list(seen.get("positions_m") or []),
-                           "plan_check": check})
+        entry = {"region_id": seen["region"], "title": seen.get("title"), "side": seen["side"],
+                 "view_bearing_deg": seen.get("view_bearing_deg"), "windows": seen["windows"],
+                 "doors": seen["doors"], "positions_m": list(seen.get("positions_m") or []),
+                 "plan_check": check}
+        if seen.get("marks") is not None:
+            # 30 Nov 2026 (round 5c-B, B4, R11): its level marks with what each marks (a storey's floor by its height),
+            # its openings in the frame the printed values give (the round's review, 2)
+            from wenart.sheets import elevation_data as ED
+            entry["positions_m"] = [dict(p) for p in entry["positions_m"]]
+            ED.calibrate_entry(entry, seen["marks"], levels)
+        elevations.append(entry)
     return {"faces": faces, "elevations": elevations,
             "evidence": [e for f in faces for e in f.get("evidence") or []]}
 
