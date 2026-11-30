@@ -37,6 +37,12 @@ def attic(rooms=None, walls=None, openings=None) -> dict:
             "openings": openings or [], "furniture": [], "decor": []}
 
 
+# 30 Nov 2026 (round 5c-A review, m5): a room people stay in needs a 1.80 m door (door_states.ROOM_DOOR_MIN_M); the
+# lowering and sliding mechanics below are shown between two halls, whose doors need MIN_CLEAR_M
+HALLS = [{"id": "ra", "level_id": "L1", "room_type": "hall", "polygon": [[-3, 0], [0, 0], [0, 6], [-3, 6]]},
+         {"id": "rb", "level_id": "L1", "room_type": "hall", "polygon": [[0, 0], [3, 0], [3, 6], [0, 6]]}]
+
+
 def door(y: float, height=2.1, assumed=True, wall="w1", x=0.0, **extra) -> dict:
     return dict({"id": f"d_{y:g}", "type": "door", "level_id": "L1", "wall_id": wall, "center": [x, y], "width": 0.8,
                  "height": height, "assumed": ["height"] if assumed else []}, **extra)
@@ -45,7 +51,7 @@ def door(y: float, height=2.1, assumed=True, wall="w1", x=0.0, **extra) -> dict:
 # ------------------------------------------------------------------------------------------------- doors (UL128)
 
 def test_a_door_under_the_slope_is_lowered_to_its_head_room():
-    b = attic(openings=[door(1.0), door(2.0)])
+    b = attic(rooms=copy.deepcopy(HALLS), openings=[door(1.0), door(2.0)])
     walls, level = {w["id"]: w for w in b["walls"]}, b["levels"][0]
     # its frame reaches y = 2.0 + 0.4 + 0.023: the plane there is 4.7885 m, 0.05 m under it, over the 3.0 m floor
     assert DS.head_room(b["openings"][1], walls["w1"], level) == pytest.approx(1.7385, abs=1e-4)
@@ -73,7 +79,7 @@ def test_the_role_sizes_never_raise_a_door_over_the_slope():
 
 
 def test_a_door_that_does_not_fit_slides_along_its_wall_or_is_a_finding():
-    b = attic(openings=[door(2.6)])
+    b = attic(rooms=copy.deepcopy(HALLS), openings=[door(2.6)])
     c = DS.plan_under_roof(b)[0]
     assert c["fits"] and c["moved_m"] == pytest.approx(-0.35) and c["height"] == pytest.approx(1.6135, abs=1e-4)
     DS.apply_under_roof(b)

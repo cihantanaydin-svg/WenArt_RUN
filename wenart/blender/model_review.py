@@ -662,6 +662,34 @@ def rooms_make_sense(built: dict, manifest: Optional[dict]) -> tuple[list[dict],
     return out, n
 
 
+def rooms_reached(built: dict) -> tuple[list[dict], int]:
+    """M7 (30 Nov 2026, round 5c-A, A5, lesson UL580; real17's attic L4, a level the reading added: r_L4_oda_2 and
+    r_L4_oda_5 had no door, opening or stair from the entrance, an open point of the architect's C1 that no finding
+    carried): every room the walk from the entrance (``architect.circulation``) does not reach is a finding of the model
+    as built (major; critical when a whole level of rooms is cut off), naming its level, so Argus and the inspector see
+    it. Open-air rooms (light wells, terraces) are no rooms a door must reach; a building with no entrance room is C1's
+    own point (no finding here). Pure."""
+    from wenart.blender import architect as AR
+
+    walk = AR.circulation(built)
+    if not walk["starts"]:
+        return [], 0
+    rooms = {r["id"]: r for r in built.get("rooms") or [] if r.get("id")}
+    cut = set(walk["levels_cut"])
+    out = []
+    for rid in walk["unreached"]:
+        r = rooms.get(rid) or {}
+        lid = r.get("level_id")
+        whole = str(lid) in cut
+        out.append(_v("M7", "critical" if whole else "major", rid,
+                      f"{rid} ({r.get('room_type') or r.get('type') or 'room'}, {lid}) cannot be reached from the "
+                      f"entrance ({', '.join(walk['starts'])}) through any door, opening or stair"
+                      + (f": no room of {lid} is reached (a door, a passage or a stair of that level was not read)"
+                         if whole else ""), rid, kind="no_sense", problem="unreachable", level_id=lid,
+                      whole_level=whole))
+    return out, len(walk["rooms"])
+
+
 # M13 (28 Oct 2026, user on real04's kitchen: "Kitchen design could have been a lot better this is terrible"; on
 # real06's: "What kind of a kitchen is this", "Why is this closing the window"): the kitchen as one designed kitchen.
 M13_TOP_TOL_M = 0.03            # an under-counter appliance's top this far off its run's worktop line is off the line
@@ -1373,7 +1401,12 @@ def review(built: dict, scene_manifest: Optional[dict] = None, prep: Optional[di
         checks["M2"] = checks["M6"] = checks["M14"] = checks["M20"] = {"status": "unavailable",
                                                                        "note": "no scene manifest"}
     got, n = rooms_make_sense(built, scene_manifest)
-    note("M7", got, n)
+    try:
+        got2, n2 = rooms_reached(built)               # 30 Nov 2026 (round 5c-A, A5): every room reached
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, AttributeError, IndexError) as exc:
+        got2, n2 = [], 0
+        checks["M7_reach"] = {"status": "error", "note": f"{type(exc).__name__}: {exc}"}
+    note("M7", got + got2, n + n2)
     try:
         if prep is None:
             from wenart.blender import build as B
@@ -1701,7 +1734,41 @@ def roof_crossings(built: dict, manifest: Optional[dict], roof_model: Optional[d
         v["owner"], v["fix"] = "build", "the dormer over the opening (dormers.py: planned in build.prepare, built " \
                                         "after the roof)"
         out.append(v)
+    out += roof_ceiling_findings(roof_model)
     return out, n
+
+
+def roof_ceiling_findings(roof_model: Optional[dict]) -> list[dict]:
+    """30 Nov 2026 (round 5c-A review, D2, lesson UL582): the roof's ceiling decisions as M31 findings, never silent: a
+    multi-part roof replaced by one roof because the level under it needs sloped ceilings (``parts_refused``,
+    critical: the roof's shape is not the outline's), and a flat ceiling left crossing the underside of a roof of parts
+    (``ceiling_clash``: critical when it sinks ``CEILING_CLASH_DEEP_M`` or more into the roof, else major) (pure)."""
+    from wenart.blender import roof as RF
+
+    out = []
+    rm = roof_model or {}
+    ref = rm.get("parts_refused")
+    if isinstance(ref, dict):
+        v = _v("M31", "critical", "roof", ref.get("reason") or "the multi-part roof is not built (parts_refused)", None,
+               kind="geometry", problem="roof_parts_refused", level_id=ref.get("level_id"), flat_m=ref.get("flat"),
+               underside_m=ref.get("underside"), parts=ref.get("parts"), parts_ridge_m=ref.get("ridge"),
+               built_ridge_m=ref.get("built_ridge"))
+        v["owner"], v["fix"] = "build", ("ceilings that follow a roof of parts (not built yet), or a drawn roof plan "
+                                         "with each part's own roof (review the one roof built over the outline)")
+        out.append(v)
+    clash = rm.get("ceiling_clash")
+    if isinstance(clash, dict):
+        flat, under = float(clash.get("flat") or 0.0), float(clash.get("underside") or 0.0)
+        depth = flat - under
+        sev = "critical" if depth >= RF.CEILING_CLASH_DEEP_M - 1e-9 else "major"
+        v = _v("M31", sev, "roof", f"the flat ceiling of {clash.get('level_id')} at {flat:.2f} m crosses the underside "
+               f"of the roof of parts ({under:.2f} m at its lowest over the rooms, {depth:.2f} m into it): its "
+               f"ceilings stay flat (sloped ceilings follow one convex roof only)", None,
+               kind="geometry", problem="flat_ceiling_through_roof", level_id=clash.get("level_id"),
+               flat_m=round(flat, 3), underside_m=round(under, 3), over_m=round(depth, 3))
+        v["owner"], v["fix"] = "build", "ceilings that follow a roof of parts (not built yet), or a lower ceiling height"
+        out.append(v)
+    return out
 
 
 M33_KINDS = {"flat_fabric": "taste", "faceted": "taste", "poor_model": "taste", "parts_apart": "detached",

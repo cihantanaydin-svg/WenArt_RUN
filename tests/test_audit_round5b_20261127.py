@@ -640,18 +640,21 @@ def test_r07g_drawn_heights_win_when_their_pitch_is_plausible():
     d = RF.derive(_roof(5.8, 7.8, 60.0), b)          # drawn 20.8 deg, written 31 deg: the drawn heights win
     assert d["eaves_z"] == pytest.approx(5.8) and d["ridge_z"] == pytest.approx(7.8, abs=0.01)
     assert any("drawn heights win" in w for w in d["warnings"])
-    # fix-up (SECTIONS-2): an L outline (it does not fill its rectangle) and no drawn profile: the span is unknown, the
-    # written pitch is not judged (no conflict, a note)
+    # fix-up (SECTIONS-2) and round 5c-A (A3 a, UL561): an L outline is built as one roof per part, so the roof's span is
+    # the builder's own (the wing's 5.5 m half width across the drawn ridge line at y 5): the written pitch is judged
+    # against the drawn heights there and the drawn heights win (20.0 degrees); before, the L was one roof over its
+    # rectangle and the span unknown
     dl = RF.derive(_roof_drawn(5.8, 7.8, 60.0, outline=L_OUTLINE), b)
-    assert not any("R07 g" in w for w in dl["warnings"]) and any("not judged" in n for n in dl["notes"])
-    assert dl["pitches"][0] == pytest.approx(30.96, abs=0.01)
+    assert any("drawn heights win" in w for w in dl["warnings"]) and dl.get("parts")
+    assert dl["pitches"][0] == pytest.approx(math.degrees(math.atan(2.0 / 5.5)), abs=0.01)
+    assert dl["ridge_z"] == pytest.approx(7.8, abs=0.01)
     # ... with the section's profile registered to the plan or not: the section's roof part never gives the span (round
-    # 5b5, D2: its half width at the peak paired with the mark made a false conflict); the span stays unknown, a note
+    # 5b5, D2); the builder's parts do (round 5c-A): the drawn heights win the same way, never the section's half width
     rp = _confident(_roof_drawn(5.8, 7.8, 60.0, profile=[[0, 5.8], [5.5, 7.8], [11, 5.8]], outline=L_OUTLINE))
     rp["profile"]["cut"] = {"at": 15.0, "flipped": False}
     for dp in (RF.derive(rp, b), RF.derive(dict(rp, profile={k: v for k, v in rp["profile"].items() if k != "cut"}), b)):
-        assert not any("drawn heights win" in w for w in dp["warnings"])
-        assert any("not judged" in n and "R07 g" in n for n in dp["notes"])
+        assert any("drawn heights win" in w for w in dp["warnings"])
+        assert dp["ridge_z"] == pytest.approx(7.8, abs=0.01)
 
 
 def _confident(r):
@@ -2001,12 +2004,14 @@ STOREY = "full storey"
 # a full storey's ceiling) or, on an L built on its rectangle, the written pitch's where no pitch reaches the mark; a
 # section more than 0.30 m off the mark is an open point, listed with both values, never a build change
 R07G_CASES = [
-    # c1 shapes: an L gable, the section across one 10 m wing of the same roof (the model builds an L on its rectangle:
-    # the 6.40 mark needs 3.6 degrees there, under the 5 degree floor, so the written pitch builds it, as before 5b4)
+    # c1 shapes: an L gable, the section across one 10 m wing of the same roof. Round 5c-A (A3 a, UL561, UL572): the
+    # model builds one roof per part of the L (each ridge over its own 5 m half width; it built one roof over the
+    # outline's rectangle, 8.65 m for the 6.40 mark): the 6.40 mark gives 6.8 degrees there, under the 10 a tiled roof
+    # needs, so the written pitch from the drawn eaves builds 7.30, the section's own peak
     *[(f"L wing mark {m}", lambda m=m: (_bld(20, 18), _r07g_roof(5.8, m, WING, cut=5.0, outline=L_WINGS,
                                                                    ridge_lines=L_WING_RIDGES)), ridge, None, want, never)
       for m, ridge, want, never in ((7.30, 7.30, (), (OPEN,)),
-                                    (6.40, 8.65, (OPEN, "the mark itself is not"), (KEPT,)),
+                                    (6.40, 7.30, (OPEN, "conflict"), (KEPT,)),
                                     (9.20, 9.20, (OPEN, KEPT), ()))],
     # a hip roof cut along its ridge (a trapezoid) and across it
     *[(f"hip along mark {m}", lambda m=m: (_bld(20, 10), _r07g_roof(5.8, m, HIP_LONG, cut=5.0, rtype="hip", axis="x")),

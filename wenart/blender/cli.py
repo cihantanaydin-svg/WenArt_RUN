@@ -294,26 +294,37 @@ def refresh_model_review(building, out, variant: str = BASE_VARIANT, brief=None,
     (``model_review.review`` on ``build.prepare`` of the same inputs and the new scene manifest). Blender's Python has
     no shapely: the checks that need it (the outdoor spaces M10, the stair walks M9, a piece over a window's sill)
     were missing from the review Blender wrote, and Argus reads this file. Never raises: a failure keeps Blender's
-    review and prints why."""
+    review and prints why. 30 Nov 2026 (round 5c-A, A1, lesson UL571): the plan is the one the build built and kept
+    beside the scene (``build.load_prep_for_review``, its fingerprint the manifest's); only without it the building is
+    planned again (the bare building in a structure run, as build.py plans it), and the review says which."""
     import json
 
     from wenart.blender import build as B
     from wenart.blender import model_review as MR
 
+    import time as _time
+
     out = Path(out)
+    t0 = _time.time()
     try:
         manifest = json.loads((out / "scene_manifest.json").read_text(encoding="utf-8"))
-        data = json.loads(Path(building).read_text(encoding="utf-8"))
-        prep = B.prepare(data, variant or BASE_VARIANT, brief, style_family=B.style_family_of(style))
+        # 30 Nov 2026 (round 5c-A, A1): the plan the build kept (build.save_prep_for_review), else planned again
+        prep, how = B.load_prep_for_review(out, manifest.get("build_fingerprint"))
+        if prep is None:
+            data = json.loads(Path(building).read_text(encoding="utf-8"))
+            if B.bare_build_flag():               # the structure run's bare building, as build.py plans it
+                data = B.bare_building(data)[0]
+            prep = B.prepare(data, variant or BASE_VARIANT, brief, style_family=B.style_family_of(style))
+            how = f"planned again: {how}"
         review = MR.review(prep["building"], manifest, prep)
     except Exception as exc:  # noqa: BLE001 - the review is a record; it never stops a build
         print(f"MODEL_REVIEW_REFRESH failed: {type(exc).__name__}: {exc}")
         return None
-    review["refreshed"] = "the pipeline's Python after the Blender build (every check)"
+    review["refreshed"] = f"the pipeline's Python after the Blender build (every check; {how})"
     (out / MR.REVIEW_JSON).write_text(json.dumps(review, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / MR.REVIEW_MD).write_text(MR.report_md(review, Path(building).parent.name), encoding="utf-8")
     print(f"MODEL_REVIEW_REFRESH {sum(1 for f in review['findings'] if f['severity'] == 'critical')} critical, "
-          f"{sum(1 for f in review['findings'] if f['severity'] == 'major')} major")
+          f"{sum(1 for f in review['findings'] if f['severity'] == 'major')} major in {_time.time() - t0:.1f} s ({how})")
     return review
 
 

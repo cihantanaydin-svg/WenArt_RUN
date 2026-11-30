@@ -394,6 +394,40 @@ in Milestone 2 (the RunPod base image provides CUDA 12.8.1).
 | Self-shutdown | the pod's start command runs `( sleep 7200; runpodctl pod stop $RUNPOD_POD_ID ) &` as a watchdog, and the job script calls `runpodctl pod stop $RUNPOD_POD_ID` at the end; both tested in Milestone 1 | rule: never rely on the session |
 | Prices | read live from `GET /v2/catalog/gpus` before every run; the runner refuses anything above $5.00/h (and, without your OK, a pod whose worst case is over $5) | the table above is from search snippets |
 
+**Before every pod (checklist, 30 Nov 2026, round 5c-A, lesson UL575):**
+
+1. The reading's self-check and its sheets for every project of the pod (`python -m wenart.reading_check check --out
+   <out> --sheets`), and the reading gates when the reading changed (`python -m wenart.reading_check score --gate`, the
+   regression set `python -m wenart.reading_check regress`).
+2. The local structure gate on this machine's CPU: `python -m wenart.audit.local_gate --projects
+   real06,real10,real15,real17` (default `--source fresh`: the reading with no AI answer, the platforms hook, the
+   style and the fit; `--source run --run runs/<job>`: an earlier run's furnished building with its decor answers and
+   the refit). Per project it plans the bare building as the build does (the architect, the site's platform check,
+   the model review of the planned model, Argus' conservation of the stages), then builds the scene in Blender 5.2.2
+   (the pod's version) with no textures and one preview sample, and runs Argus on it. Exit codes (round 5c-A review):
+   0 everything checked; 1 FAILED (a step failed: the pod is not started); 2 a wrong argument (no project, a
+   `--blender` that is no executable file); 3 INCOMPLETE (a project not found, or its build skipped because no Blender
+   was found; only an explicit `--no-blender` skips the build and still exits 0). The report (`local_gate.md` / `.json`
+   in `--out`, default `runs/local-gate-<stamp>`) lists what only the pod checks (the vision models' answers, textures
+   and assets, the GPU renders, the vision checks).
+3. Blender for the gate, installed once outside the repository (as `scripts/pod_setup.sh` does on the pod; Blender
+   stays an installed program, no GPL code enters the repository):
+   - download `https://download.blender.org/release/Blender5.2/blender-5.2.2-linux-x64.tar.xz` and check its sha256
+     `84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168` (`sha256sum -c`);
+   - unpack it trimmed (the CPU build needs no locales, static libraries, HIP kernels or Cycles' bundled GPU
+     libraries): `tar -xJf blender-5.2.2-linux-x64.tar.xz -C <tools> --wildcards --exclude='*/datafiles/locale/*'
+     --exclude='*.a' --exclude='*oneapi*' --exclude='*_device_hip*' --exclude='*/addons_core/cycles/lib/*'`, then put
+     back the one oneAPI library Blender links at start-up: `tar -xJf blender-5.2.2-linux-x64.tar.xz -C <tools>
+     blender-5.2.2-linux-x64/lib/libcycles_kernel_oneapi_aot.so` (without it `blender --version` fails); 914 MB
+     installed;
+   - shapely 2.1.2 into Blender's own Python (the build's prepare step needs it there; the kept plan records whether
+     it had it): `<tools>/blender-5.2.2-linux-x64/5.2/python/bin/python3.13 -m ensurepip --upgrade`, then the same
+     Python `-m pip install --no-deps --no-user --target <its purelib> shapely==2.1.2`; check it with `blender -b
+     --factory-startup --python-expr "import shapely; print(shapely.__version__)"`;
+   - `WENART_BLENDER=<tools>/blender-5.2.2-linux-x64/blender` (or `--blender` with that path). Without a Blender the gate
+     runs every step but the build and exits 3 (INCOMPLETE), unless `--no-blender` was given.
+4. The CPU tests (`pytest -m "not gpu"`), then the pod with `scripts/gpu_run.py`.
+
 **Measured on 1 Oct 2026 (Milestone 2):** the STANDARD Network Volume in EU-RO-1 writes small files at a few MB/s: a
 `pip install vllm` onto it ran for 55 minutes without finishing, while the same install takes 3 minutes on the pod's container
 disk. Rule from now on: venvs, build trees and the Hugging Face cache live on the container disk (`/opt/wenart`, rebuilt per pod,

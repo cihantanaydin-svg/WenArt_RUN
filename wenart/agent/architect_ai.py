@@ -193,23 +193,68 @@ _SEEDS: dict = {}
 
 
 SEED_PATH: Optional[Path] = None   # the project's seed file (build.SEED_FILE), set by answer_open / look / Argus
+# 30 Nov 2026 (round 5c-A, A6, lesson UL578): the style family the project's builds use (``build.style_family_of`` of
+# ``<project_out>/style.json``, set with the seed file): the AI architect plans with it, so the style rules W5, D7, D8
+# and D9 are raised in its plans as in the build and the build no longer raises what the plan could have avoided
+STYLE_FAMILY: Optional[str] = None
 
 
 def use_seed_file(project_out) -> None:
     """2 Nov 2026: the default searches of ``project_out``'s building are read from and kept in its seed file (the
     builds use the same file)."""
-    global SEED_PATH
     from wenart.blender import build as BU
 
-    SEED_PATH = Path(project_out) / BU.SEED_FILE
-    # 27 Nov 2026 (round 3b, item 1): the answer-free default chains of the replay gate, beside the building too
-    BU.RAISED_PATH = Path(project_out) / BU.RAISED_FILE
+    set_plan_context({"seed_path": str(Path(project_out) / BU.SEED_FILE),
+                      "style_family": BU.style_family_of(Path(project_out) / "style.json"),
+                      # 27 Nov 2026 (round 3b, item 1): the answer-free default chains of the replay gate, beside the
+                      # building too
+                      "raised_path": str(Path(project_out) / BU.RAISED_FILE)})
+
+
+# 30 Nov 2026 (round 5c-A review, D1, lesson UL576; the reviewer's spawn probe: the parent planned with "modern" and its
+# seed, a spawned check worker with no family and another seed key): what a plan of the AI architect depends on beyond
+# its arguments (the seed file, the style family, the replay gate's chain file) is one context; ``use_seed_file`` sets it
+# in this process and in the environment (``PLAN_CONTEXT_ENV``, inherited by every process this one starts), and the
+# parallel checks pass it to their spawned workers (``_par_init``), so a worker plans exactly as its parent.
+PLAN_CONTEXT_ENV = "WENART_ARCHITECT_PLAN_CONTEXT"
+
+
+def plan_context() -> dict:
+    """The plan context of this process: ``{"seed_path", "style_family", "raised_path"}`` (strings or None)."""
+    from wenart.blender import build as BU
+
+    return {"seed_path": str(SEED_PATH) if SEED_PATH is not None else None, "style_family": STYLE_FAMILY,
+            "raised_path": str(BU.RAISED_PATH) if BU.RAISED_PATH is not None else None}
+
+
+def set_plan_context(ctx: Optional[dict]) -> None:
+    """Sets the plan context (``plan_context``) in this process and in the environment its children inherit."""
+    import os
+
+    global SEED_PATH, STYLE_FAMILY
+    from wenart.blender import build as BU
+
+    ctx = dict(ctx or {})
+    SEED_PATH = Path(ctx["seed_path"]) if ctx.get("seed_path") else None
+    STYLE_FAMILY = ctx.get("style_family") or None
+    BU.RAISED_PATH = Path(ctx["raised_path"]) if ctx.get("raised_path") else None
+    os.environ[PLAN_CONTEXT_ENV] = json.dumps(plan_context())
+
+
+def _context_from_env() -> Optional[dict]:
+    import os
+
+    try:
+        ctx = json.loads(os.environ.get(PLAN_CONTEXT_ENV) or "null")
+    except ValueError:
+        return None
+    return ctx if isinstance(ctx, dict) else None
 
 
 def _seed_key(building: dict, brief: Optional[dict]) -> str:
     from wenart.blender import build as BU
 
-    return BU.seed_key(building, brief, "base")
+    return BU.seed_key(building, brief, "base", STYLE_FAMILY)
 
 
 def prep_of(building: dict, brief: Optional[dict], ai_answers: dict) -> dict:
@@ -237,7 +282,7 @@ def prep_of(building: dict, brief: Optional[dict], ai_answers: dict) -> dict:
     if seed is not None and not trial.get("architect_defaults"):
         trial["architect_defaults"] = copy.deepcopy(seed["defaults"])
         trial["architect_refused_defaults"] = copy.deepcopy(seed["refused"])
-    prep = BU.prepare(trial, "base", brief)
+    prep = BU.prepare(trial, "base", brief, style_family=STYLE_FAMILY)
     if seed is None:
         if len(_SEEDS) >= SEEDS_MAX:
             _SEEDS.pop(next(iter(_SEEDS)))
@@ -378,7 +423,12 @@ def check_workers() -> int:
 
 
 def _par_init(building: dict, brief, accepted: dict, candidates: dict, before: tuple, seeds: dict,
-              raised: Optional[dict] = None) -> None:
+              raised: Optional[dict] = None, context: Optional[dict] = None) -> None:
+    # round 5c-A review (D1): the parent's plan context (seed file, style family, chain file), else the one the parent
+    # left in the environment the spawned worker inherited
+    ctx = context if context is not None else _context_from_env()
+    if ctx is not None:
+        set_plan_context(ctx)
     _PAR.update(building=building, brief=brief, accepted=accepted, candidates=candidates, before=before)
     _SEEDS.update(seeds)
     if raised:                                   # 27 Nov 2026 (R02): the answer-free reviews (build.raised_review)
@@ -406,7 +456,7 @@ def _parallel_units(units: list, building: dict, brief, accepted: dict, candidat
     with ProcessPoolExecutor(max_workers=min(workers, len(units)), mp_context=mp.get_context("spawn"),
                              initializer=_par_init,
                              initargs=(building, brief, accepted, candidates, before, seeds,
-                                       dict(BU._RAISED))) as ex:
+                                       dict(BU._RAISED), plan_context())) as ex:
         for res in ex.map(_par_unit, units):
             out.update(res)
     return out
@@ -789,7 +839,7 @@ def raw_review(building: dict, brief: Optional[dict], ai_answers: dict, gate: Op
     trial[BU.AI_SESSION_KEY] = True                       # round 3b (item 7): as the AI architect's own plans
     if gate is not None:
         trial["architect_replay"] = gate
-    return BU.prepare_once(trial, "base", brief)["architect"]
+    return BU.prepare_once(trial, "base", brief, STYLE_FAMILY)["architect"]
 
 
 def _decided(raw: dict, defaults: dict, answered: set) -> list[dict]:

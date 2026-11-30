@@ -6272,3 +6272,170 @@ R07 g's listing, which neither reads):
 | dataset bench (107 projects, 201 floors) | round 5b4: mean 76.37, doors .819, windows .779 | identical report (0 differences) | yes |
 | tests | - | `test_audit_round5b_20261127.py` 308 and `test_audit_round5a_20261127.py` pass; 126 of the 308 fail on 1f2dc335 | yes |
 | `pytest -m "not gpu"` (m34's three batches each run in two halves, both round test files and round 4b's) | 12 known failures | 12 failed, the 12 known (batch 0: 2 + 2, batch 1: 1 + 4, batch 2: 3 + 0) | yes |
+
+### Audit fix round 5c-A (30 Nov 2026)
+
+The build side of round 5c (Milestone 14, structure), CPU only, no pod; lessons UL570-UL575 and UL577-UL580. Round 5c-B
+works on the reading side in parallel. Tests: `tests/test_audit_round5c_a_20261130.py` (15 tests, each fails on
+a21e4798: the import of a new name, a missing rule or the old value; and 10 tests of the round's review, below); two
+round 5b roof tests expect the multi-part roof now (A3 a).
+
+**A1, the speed of real10's structure build.** Measured first. On the last check pod (runs/20261127-214740-full) real10's
+build stage took 1,546 s: Blender's main 984 s (setup 666 s, about 650 s of it `build.prepare`: the replay gate's
+answer-free default chain, kept in `architect_raised.json` 5.8 min after the start, then the default search, kept in
+`architect_seed.json` 5.5 min later; then cameras 59 s, walls 63 s, exterior 28 s, previews 133 s, the rest 35 s) and
+about 540 s after it (Blender's own model review, then `cli.refresh_model_review`, which planned the building once more
+in the pipeline's Python: the chain again, no seed, and not the bare building of a structure run). The CPU profile of
+one default search here (26 plans): 4,045 stair plans were half of it (`parametric.stair_plan`, the same stairs with
+the same walls planned again by the shell, the stairs' walk check, the floor guards and the architect in every plan).
+real10's 317 stored answers (the AI's of 2 Nov) are all stale (unsigned), so the chain decided nothing.
+
+| change | rule | effect on real10 |
+|---|---|---|
+| the chain only when needed (UL570) | `build.replay_gate`: the answer-free default chain runs only when a stored answer passed the answer checks (with none it decides nothing; the gate is the same) | one default search (26 plans) less in Blender |
+| a stair plan once (UL570) | `parametric.stair_plan` is pure: a plan made once per process for the same piece, heights and walls, a deep copy to each caller | a plan 21.2 s -> 9.1 s here |
+| the plan for the review after the build (UL571) | Blender keeps the plan it built (`prep_for_review.pkl`, 6.5 MB, protocol 4, under the build's fingerprint); `cli.refresh_model_review` reads and deletes it, plans again only without it (then the bare building in a structure run) and says which | the two default searches after Blender gone; the review after the build reviews the plan that was built |
+| plans independent of each other (UL570) | `prepare_once` copies `openings_merged` and `openings_closed` too (the answers appended to the caller's lists in place) | real10's planned `openings_merged`: 131 (124 read + 7 merged), not 187 or 250 |
+
+Before and after (minutes; "pod" = runs/20261127-214740-full, "here" = this machine's 4 CPUs shared with round 5c-B,
+loaded 4-6; real10's `building_final.json` rebuilt here from the pod's furnished building with its decor answers and
+the refit, the pod's 317 stored answers beside it; the CPU numbers are `build.prepare` of the bare building as Blender
+runs it):
+
+| stage | pod before | here before (a21e4798) | here after | pod after (estimate) |
+|---|---|---|---|---|
+| planning (`build.prepare`) | 10.8 (chain 5.8 + search 5.5) | 17.9 (52 plans) | 3.9 (26 plans) | 2.3 |
+| Blender setup, the rest | 0.3 | - | 0.5 | 0.3 |
+| Blender phases (cameras, walls, exterior, previews, ...) | 5.3 | - | 12.4 (contended; one preview sample, no textures) | 5.3 |
+| after Blender's main (Blender's review, the review after the build) | 9.0 | 18+ (the same planning again) | 0.5 | 0.4 |
+| CLI before Blender | 0.3 | - | 0.1 | 0.3 |
+| build stage | 25.8 | - | 17.3 | 8.6 |
+
+The planned model is the same: `build.prepare` of real10 at a21e4798 (with the `openings_merged` copy, see below) and
+after this round give the same planned building, architect record, defaults (590), refused defaults, roof, site and
+slabs (the first 16 hex digits of the sha256 of their JSON: building 85161ff329cfe93e, architect 973d98319cf5db27,
+defaults 11acae9b4e4e2b6a, refused 255db5a49d91a191, roof 5ccdc0455d8bee8f, site 92c5ad134665cc95, slabs
+edfb46997ca61cd6; 1,071.6 s and 52 plans before, 236.1 s and 26 plans after), and the input building is the same file. Without the copy fix the two differ
+only in `openings_merged` (250 records at a21e4798, 187 after: duplicates of the same records, added again by every
+earlier plan of the process).
+
+New pod time estimate for real06, real10, real15 and real17 (structure profile): real10's build about 17 min shorter,
+the others' builds about 2 min shorter in all (their reviews after the build no longer plan again): the last check
+pod billed 109 min ($4.90, docs/gpu-log.md; about 130 min with the start and the worst case $5.80), this one about
+90 min billed (about $4.00 at $2.70/h; about 110 min and $4.90 worst case with the same margins). real10's whole structure run goes from
+48.7 to about 31.5 min; the rest of it is the reading (pipeline 4.0 + pipeline_final 4.1 min, round 5c-B's side), the
+furniture stages that the bare build does not use (layout 5.5, decor 0.7, refit 1.9 min: they may change the drawn
+fixed equipment, so they are not skipped without a proof) and the renders (3.2 min) and the expected-views stage
+(1.6 min).
+
+**A2, the local check before a pod.** `python -m wenart.audit.local_gate --projects real06,real10,real15,real17` (in
+the pod checklist, docs/plan.md §5; module docstring of `wenart/audit/local_gate.py`). Blender 5.2.2 LTS, the pod's
+version (`scripts/pod_setup.sh`), is installed here as a program from download.blender.org (reachable through the proxy,
+sha256 checked as the pod does) in /home/user/tools/blender-5.2.2-linux-x64, outside the repository: 914 MB without the
+GPU kernels, the locales and the static Python libraries, with shapely 2.1.2 in its Python as on the pod (the oneAPI
+kernel library stays: the binary links it). The run on this code (fresh readings with no AI answer, `--source fresh`;
+this machine shared with round 5c-B's jobs and this round's score and bench), 49.6 min, every step ok:
+
+| project | reading (sheets, pipeline) | plan (bare building) | Blender build | Argus | what the plan and the build say |
+|---|---|---|---|---|---|
+| real06 | 1.5 min | 0.1 min | 0.6 min | score 21.1 | 2 levels, 75 walls; hip roof of 5 parts; 2 platforms planned and built; review 0 critical / 36 major |
+| real10 | 7.4 min | 3.9 min (the plan 200 s) | 19.7 min (previews 10.6 at one sample here) | score 2.3 | 10 levels, 1,726 walls, 573 defaults; review 14 critical (8 kitchens with no run in a bare build without the recognition answers, 6 floor cuts of sv_L1-L6_002, the escape stair's landing) |
+| real15 | 5.3 min | 0.2 min | 2.8 min | score 6.3 | hip roof (its outline is no stepped outline: one roof); 9 platforms planned, 10 built (one added); win_L0_023 (a door) raised 0.25 m over the garage floor |
+| real17 | 1.9 min | 0.2 min | 4.7 min | score 3.7 | the gable over the attic terrace kept (w_L4_006 from 1.79 m to the roof); unreachable rooms listed (r_L4_oda_2, r_L4_oda_5, the L1-L3 showers r_L*_dus, two basement stores); no door through the roof |
+
+Only the pod checks: the recognition answers of the vision models, the layout's and the decor's AI answers (a structure
+run builds the bare building), the textures, HDRIs and vegetation models of the volume, the GPU renders (exterior views,
+the labelled top-down plans), the vision checks of the renders, and the pod's own environment (venv, Blender add-ons,
+watchdog, job scripts).
+
+A3, roofs (lessons UL572-UL574; the case table `test_r07g_case_table` passes, 92 rows):
+
+| item | rule now | shown by |
+|---|---|---|
+| (a) multi-part roofs | a gable over a clearly multi-part orthogonal outline (`roof.MULTI_PARTS`; after the review: every part but the largest stands out past it by a wing's depth, 2.5 m or a quarter of its width, and is at least 2.0 m wide; an attic under it keeps one roof, see the review below) is one pitched roof per part (`multi_part_layout`, `layout_parts`): each ridge over its own half width (a drawn ridge line votes for the one part it lies in most), an end a gable where the outline's edge is the part's own end, hipped where the outline runs on past it; the roof is the highest part (`parts_z`, the valleys where the parts meet), walls under it follow the part over them (`_parts_wall_cut`), a rectangle with small notches keeps the one roof. The R07 g pitch check now judges over the builder's own parts (UL561); a section that disagrees with the plan's ridge mark still never changes the built roof (the coordinator's decision of round 5b5) | case row "L wing mark 6.4": 7.30 (the section's own peak; was 8.65), the written pitch from the drawn eaves as the 6.40 mark gives 6.8 degrees, under a tiled roof's 10; the L's built ridges are the drawn ones (main ridge to x 15.5, the wing's from y 4.5, the hip at the corner); a T's cross wing dies into the main slope; two round 5b tests expect the drawn heights to win on the L (the span is the builder's parts now, not unknown) |
+| (b) the gable over a terrace at a roof end | `roof.parapet_cuts` / `gable_closure`: a parapet stretch of an outer wall whose roof underside rises along it (a gable end) stands again up to the roof from a lintel (at most 2.10 m over the terrace floor, at least 0.30 m under the lowest underside, never under the parapet); `shell.wall_pieces` builds it (`closures`), the manifest's assumed entries list it (`gable_closure`); an eaves wall or a hip end keeps its parapet | real17: on the pod's building_built, w_L4_006 along ro_001 at the south gable is closed from the parapet top 13.30 up to the underside (14.67); on this code's fresh reading (the local gate) it stands again from a lintel 1.79 m over the terrace floor up to the roof, the terrace open under it: the torn gable is closed; the eaves walls of ro_001 and ro_002 keep their parapets |
+| (c) real17's hips | the build side: `roof["hip_ends"]` (compass words of the ends the roof plan draws hipped) builds those ends hipped and the other end of the ridge a gable (`end_layout`) | test; real17's roof plan is not read (`roof_plan_outline.used` false: "no closed loop of its roof lines that two or more hip or valley lines end on"), so its roof stays a gable until the reading writes `hip_ends` (5c-B's side) |
+
+A4, site platforms (lesson UL577): `site.platform_check` in `site_plan`: every platform the building plans
+(`site.platforms`) is built (its id among the build's) or listed in the site's `not_built` (the scene manifest's
+`site.not_built`, which Argus' C6 reads as explained) with its reason: a stepped band its parent no longer needs on the
+build's ground (the bands the build made instead are named), a platform inside the building, a site area planned under
+other ids, or the build's own plan; the added and the moved platforms are listed (`site.platform_check` in the manifest,
+a site warning). `build_site` lists a planned platform with nothing to build. Argus' new conservation check C9 names the
+difference per project (major when a skipped platform has no reason, also a C3; minor when every one has its reason).
+real15's pod building (19 planned, 13 built by the build's own plan): 10 kept, the nine stepped bands at 1.1 m of the
+old +2.20 ground skipped ("a stepped band of os_L0_teras_1 (level 1.1): on the build's ground os_L0_teras_1 is
+stepped by no band, so this band is not needed"), the inferred forecourt and its two bands listed as added; nine
+platform entries in the site's `not_built`.
+
+A5, real17's attic (lessons UL579, UL580): `door_states.head_room` and `leaf_head` measure a door from its threshold
+(`door_floor_z`, as `shell.opening_vertical` builds it), so a door on a raised floor is lowered, slid or listed under
+the slope like any other door: real17's d_L4_001 (1.00 m up into the lift machine room; on the pod 3.10 m over the attic
+floor, through the roof) is lowered to its 1.62 m head room (the pod's building_built, `plan_under_roof`; after the
+review a finding too, `fits` false: it loses 0.48 m of its drawn 2.10 m, UL584); every room the walk from the entrance
+does not reach is a model-review finding (M7 `unreachable`, its level named, critical for a whole level cut off):
+r_L4_oda_2 and r_L4_oda_5. The eaves from the elevations' parapet marks wait for 5c-B's elevations data.
+
+A6, the AI architect's style family (lesson UL578): `architect_ai.use_seed_file` reads the style family of
+`<project_out>/style.json`; `prep_of` and `raw_review` plan with it, and `build.seed_key` carries the family (none keeps
+the old key), so a default search without the family never seeds a build with one. Test: the AI architect's plan of
+real04 raises D9 with the family and not without it.
+
+A further defect found by the before/after comparison (UL570): `prepare_once` shared the caller's `openings_merged` and
+`openings_closed` lists, and the architect's answers appended to them in place, so every plan of the same building in a
+process added its merged openings again (real10: 124 read, 187 after one default search, 250 after the build's two).
+The plan now works on its own copies; the planned building no longer depends on the plans made before it.
+
+Gates (this round's code, 1e2edf70; "main" = a21e4798):
+
+| gate | main | this round | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5 | overall 97.9, synthetic 97.5, "GATE: holds against 381016c0d787" | yes |
+| regress set (34 projects, real08 left out) | main's lines | every number the regress compares (`reading_check.regress.numbers`: the per-level counts and areas, the struct lines' floors, sections, roofs read and built, stairs, slabs and outdoor spaces) computed with main's code and with this round's on the same 34 readings: byte-identical; no file of `wenart/ingest`, `sheets`, `levels`, `recognition`, `reading_check` or `results/reading_*` changed, and the build modules the reading imports give the same values (`site`: only new functions and the build's own site plan changed; `parametric`: the same stair plans from the memo; `roof`: the same derivation on these readings), so every line is main's. No regress roof changes: none of the 34 readings has a multi-part gable outline or `hip_ends` | yes |
+| dataset bench (107 projects, 201 floors) | round 5b5: mean 76.37, doors .819, windows .779 | identical report (0 differences against round 5b5's JSON): mean 76.37, doors .819, windows .779 | yes |
+| new tests | - | `test_audit_round5c_a_20261130.py` 15 pass; all 15 fail on a21e4798; round 5b's roof tests pass with the two updated expectations | yes |
+| `pytest -m "not gpu"` (m34's three batches; batches 1 and 2 in halves after the 2 h background limit stopped a whole batch) | 12 known failures | 12 failed, the 12 known (batch 0: bath/shower locked check, m13 ingest crops, run_stages code list, streets flush entrance; batch 1: blender_look fingerprint, polish words, run_agent code list, sheets_real04 2; batch 2: generality (critic.py, critic_checks.py, ranker.py only), lessons 2); 3,336 + 1,668 + 1,960 + 1,426 + 1,593 passed; the code-list and generality failures print round 5a4's lists; round 4b, 5a, 5b and 5c-A's files: 537 passed | yes |
+
+Not done here:
+- A3 a: separate roofs at their own heights split by drawn gutter and valley lines (real15's five drawn roofs): the
+  reading does not write those lines (real15's roof-plan record has the eaves loop, 8 small roofs beside it and "6 hip
+  or valley lines end on it", no lines), and real15's eaves loop is no stepped outline (its 0.3 m pointed bays), so it
+  keeps one roof (ridge 6.95 from the mark, as before). Needs the reading to write the lines (round 5c-B's side).
+- A3 c: real17's roof plan is not read ("no closed loop of its roof lines that two or more hip or valley lines end
+  on"); the build builds `hip_ends` when the reading writes them.
+- A5: the attic's eaves from the elevations' parapet marks (round 5c-B's elevation data).
+- A1: the furniture stages of a structure run (layout, decor, refit, about 8 min of real10's run) are kept: the bare
+  build does not use their added pieces, but they may adjust the drawn fixed equipment, so skipping them needs a proof
+  first; the top-down previews of the build (2.2 min on the pod for real10) and the labelled top-down stage are kept.
+- Blender stays installed here (/home/user/tools/blender-5.2.2-linux-x64, 914 MB) for the local gate.
+
+**Review of round 5c-A (30 Nov 2026, on top of 666cada1; lessons UL576, UL581-UL584).** Five defects and seven minor
+points, each fixed as a rule for every project; each new test fails on 666cada1 (the real-chain test shows a rule of A1
+and passes there too).
+
+| point | fixed how | test (`tests/test_audit_round5c_a_20261130.py`) |
+|---|---|---|
+| D1 spawned check workers planned with no style family, seed or chain file | `architect_ai.plan_context()` / `set_plan_context()`: the seed file, the style family and the replay gate's chain file are one context; `use_seed_file` sets it in the process and in the environment (`WENART_ARCHITECT_PLAN_CONTEXT`); `_parallel_units` passes it in `initargs`, `_par_init` sets it (else reads the inherited environment) (UL576) | `test_review_d1_spawned_check_workers_plan_with_the_parents_context` (a real spawn pool) |
+| D2 an attic under a roof of parts got a flat ceiling through the roof | sloped ceilings follow one convex roof only, so an attic under a roof of parts, or any level whose flat ceiling would sink 0.30 m or more into it, keeps the one roof over the outline (`roof.parts_ceiling_clash`, `SINGLE_ROOF_KEY`; every later derivation of it too), recorded as `parts_refused` and a critical M31 finding (`model_review.roof_ceiling_findings`, `roof_parts_refused`); a flat ceiling left through a roof of parts (a stepped hip, a full storey's shallow clash) is an M31 finding too (`flat_ceiling_through_roof`, critical from 0.30 m) (UL582) | `test_review_d2_an_attic_under_an_l_keeps_one_roof_and_its_sloped_ceilings_with_a_critical_finding` |
+| D3 one drawn ridge line turned every part it half covered | `roof.ridge_votes`: a drawn ridge line votes for the one part it lies in most (at least half of it); a drawn ridge line that reaches an end of its part at the outline's edge makes that end a gable (`part_end_kind(..., ridge_reaches)`) (UL581) | `test_review_d3_a_drawn_ridge_line_sets_only_the_part_it_lies_in` |
+| D4 notches and recesses split the roof and removed drawn gables | the 90 % share test is gone: every part but the largest stands out past it by a wing's depth (`MULTI_PARTS`: 2.5 m, or a quarter of the largest part's width when more; `roof.wing_steps`), else one roof with its gable ends (UL581) | `test_review_d4_a_notch_or_a_recess_keeps_the_one_roof_and_its_drawn_gables` |
+| D5 the local gate said ok when it checked nothing | exit 3 INCOMPLETE when a project is not found or its build is skipped because no Blender was found (only `--no-blender` skips it with exit 0); exit 2 for no project or a `--blender` that is no executable file; the report says FAILED / INCOMPLETE / ok; docs/plan.md §5 now has the Blender install (URL, sha256, the trimmed unpack and the oneAPI library put back, 914 MB, shapely 2.1.2 into Blender's Python) (UL583) | `test_review_d5_m6_the_local_gate_never_says_ok_when_it_checked_nothing` |
+| m1 a gable closed where the terrace had cut the roof away | `roof.gable_closure` closes only where the roof still covers the verge just outside the wall's outer face (`_verge_covered`, the outside side from the level's outer wall outline), over that stretch only (`gable_t0`-`gable_t1`, used by `shell.build_walls`) (UL581) | `test_review_m1_m2_the_gable_closes_only_under_the_roof_and_leaves_no_slot` |
+| m2 a lintel 1-6 cm over the parapet left a slot | an open band under the lintel lower than 0.40 m (`GABLE_CLOSE["open_min_m"]`) is closed down to the parapet; a real loggia keeps its band | the same test |
+| m3 an 'other' roof built as parts listed no type assumption | the parts list `type: gable` ("built as gable roofs, one per part of the outline") | `test_review_m3_m7_an_other_roof_lists_its_gables_and_a_courtyard_slit_is_closed` |
+| m4 the kept plan did not say whether shapely planned it | `build.shapely_available()` recorded in `prep_for_review.pkl`; the review after the build plans again when its own Python differs or the record is missing (UL576) | `test_review_m4_the_kept_plan_records_shapely_and_is_planned_again_when_it_differs` |
+| m5 real17's drawn 2.10 m door cut to 1.62 m as "fits" | `door_states.usable_after`: a lowered or slid door fits only while a drawn door loses at most 0.20 m and no door falls under its rooms' minimum (`ROOM_DOOR_MIN_M`: 1.80 m for a room people stay in, else 1.60 m; the higher of its two rooms); else `fits` false, a warning and an M31 finding (`under_roof.door_problems` names the minimum). Two door tests of 30 Oct now show the lowering and sliding mechanics between two halls (a living room's door now needs 1.80 m) (UL584) | `test_review_m5_a_door_cut_far_below_its_drawn_height_or_its_rooms_minimum_is_a_finding` |
+| m6 the gate's error handler crashed without its logs folder | `Gate.step` makes `logs/` before the step runs | the D5 test |
+| m7 a courtyard drawn with a slit got hips at the slit | lines closer than 5 cm are one line before the outline is cut into parts (`MULTI_PARTS["slit_m"]`) | the m3/m7 test |
+| the real answer-free chain | a test runs `build.replay_gate` with the real chain on real04 (not patched): searched once, the user's answer it raises admitted, one it does not raise waiting, the unsigned machine answer stale as when the chain is skipped | `test_review_the_replay_gate_runs_the_real_answer_free_chain` |
+
+Review gates (this code; "main" = a21e4798):
+
+| gate | result | holds |
+|---|---|---|
+| `score --gate` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5, "GATE: holds against 381016c0d787" | yes |
+| round test files (4b, 5a, 5b, 5c-A) | 547 passed (the 537 of the round and the 10 review tests) | yes |
+| `pytest -m "not gpu"` (m34's batch 0, batches 1 and 2 in halves) | 12 failed, the 12 known, with the same failure lines as round 5c-A's run (the lessons' next-id test now names UL585); 3,336 + 1,670 + 1,960 + 1,429 + 1,593 passed. Batch 2a showed one more failure, the lessons' prompt test: the two lessons about how the pipeline works (UL576, UL583) carried the word 'process' into the AI architect's prompt; they are status `process` now and `tests/test_lessons.py` fails only its 2 known tests | yes |
+| local gate (fresh readings, Blender 5.2.2; real06 and real17) | 8.3 min, every step ok, exit 0: real06's hip roof of 5 parts, its review after the build 0 critical / 36 major as before; real17's gable closed over ro_001 (w_L4_006 from a lintel 1.79 m over the terrace floor, the 0.79 m band open to the facade kept, the whole stretch under the roof), and d_L4_001 now an M31 finding (`door_too_low`: 1.62 m, 0.48 m under its drawn 2.10 m) | yes |
+| A1's identical output on real06 against main (the reviewer's `cmp_probe.py`, the pod's 112 stored answers) | building, architect record, defaults (23), refused defaults, roof, site, slabs, stairs, warnings and assumed: the same hashes as main (building 2bea630ebf275eeb, architect e1403e3e10bf6c82, roof a43af359d72a442e); 3 plans instead of main's 6 | yes |
+| regress set, bench | not run: no reading code changed (no file of `wenart/ingest`, `sheets`, `levels`, `recognition`, `reading_check` or `results/reading_*`). The regress struct line's built roof comes from `roof.derive`, whose changes here act only on multi-part gable outlines (none among the 34 readings, round 5c-A's regress run); on the stored buildings (real01-04, real06, real10, real15, real17, real21, synthetic-01) the roofs of 666cada1's code and this one's are the same | - |

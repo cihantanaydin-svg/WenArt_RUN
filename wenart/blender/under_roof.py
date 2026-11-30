@@ -166,8 +166,10 @@ def door_problems(building: dict) -> list[dict]:
         rec = o.get("under_roof") if isinstance(o.get("under_roof"), dict) else None
         if o.get("type") != "door" or rec is None or rec.get("fits") is not False:
             continue
+        need = float(rec.get("min_m") or DS.MIN_CLEAR_M)      # round 5c-A review (m5): its rooms' minimum
         out.append({"target": o.get("id"), "severity": "major", "level_id": o.get("level_id"),
                     "message": f"door {o.get('id')} is only {float(rec.get('height') or 0.0):.2f} m high under the "
-                               f"sloped ceiling at its wall (a usable door needs {DS.MIN_CLEAR_M:.2f} m): it needs a "
-                               f"dormer or a raised roof ({rec.get('reason')})"})
+                               f"sloped ceiling at its wall (was {float(rec.get('was') or 0.0):.2f} m; a usable door "
+                               f"here needs {need:.2f} m and a drawn one keeps its height within "
+                               f"{DS.DRAWN_LOSS_MAX_M:.2f} m): it needs a dormer or a raised roof ({rec.get('reason')})"})
     return out
