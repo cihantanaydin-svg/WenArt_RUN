@@ -147,6 +147,7 @@ UNKNOWN_COMMIT = "unknown"
 ROUND = 3                                   # millimetres: enough for the matching tolerances, keeps the files small
 TRUTH_ID_PREFIX = "t_"                      # an accepted entry's id (informational: nothing joins on it)
 USER_ID_PREFIX = "u_"                       # an entry a record made: u_<record id>_<n>
+SCOPE_OFF = "scope_off"                     # an operation off the storeys a scope (truth scope) keeps: not replayed
 OPENING_TYPES = ("doors", "windows", "openings")
 OPS = ("add", "remove", "confirm", "retype")
 DUPLICATE_M = 0.01           # a second element of one kind this close to a removed one is the same element read twice
@@ -1426,6 +1427,8 @@ def build_truth(project: str, accepted: dict, records: Iterable[dict]) -> dict:
             continue
         replayed.append(rec["id"])
         for n, op in enumerate(record_ops(rec), 1):
+            if op.get(SCOPE_OFF):
+                continue                             # off the record's storeys (truth scope): its number stays
             res = replay.apply(rec, op, n)
             (unmatched if res.get("state") == "unmatched" else applied).append(res)
     for lid, lv in (truth.get("per_level") or {}).items():
@@ -1807,6 +1810,7 @@ def wall_runs(ops: list) -> tuple[dict, dict]:
     wall the user could have meant. Returns ``({op number: the run's operation}, {op number: state})``: a run takes the
     number of its first piece, the other pieces and the joints are reported by state only."""
     walls = [(n, op) for n, op in enumerate(ops, 1) if isinstance(op, dict) and op.get("kind") == "wall"
+             and not op.get(SCOPE_OFF)
              and op.get("op") in ("add", "confirm")]
     runs, folded, used = {}, {}, set()
     for n, op in walls:
@@ -1902,6 +1906,8 @@ def build_sparse(project: str, records: Iterable[dict], anchors: Optional[dict] 
             replayed.append(rec["id"])
             runs, folded = wall_runs(ops)
             for n, op in enumerate(ops, 1):
+                if op.get(SCOPE_OFF):
+                    continue                                 # off the record's storeys (truth scope): its number stays
                 if n in folded:                              # a piece of a wall run, or a joint: reported, not replayed
                     applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
                                     "level": op.get("level"), "state": folded[n]})
@@ -2684,6 +2690,13 @@ MOVE_BY = "truth move"
 SCOPE_BY = "truth scope"     # 30 Nov 2026: a record's storeys narrowed by the user's answer (``scope``)
 
 
+def _id_level(rid) -> "Optional[str]":
+    """The level a reader id names (``r_L0_oda``: L0; ``w_L-1_003``: L-1), or None."""
+    import re as _re
+    m = _re.match(r"^[a-z]+_(L-?\d+[a-z]?)_", str(rid or ""))
+    return m.group(1) if m else None
+
+
 def moved_ops(rec: dict) -> list[dict]:
     """The geometry moves logged in a record's history by ``truth move`` (pure): ``[{date, old_numbers, new_numbers,
     user_words}]``; only a move carrying the user's words and a date counts (the score gate excuses nothing else).
@@ -2697,7 +2710,8 @@ def moved_ops(rec: dict) -> list[dict]:
         if not _is_date(h.get("date")):
             continue
         out.append({"date": h["date"], "old_numbers": [int(x["n"]) for x in h.get("old_ops") or []],
-                    "new_numbers": [int(n) for n in h.get("new_numbers") or []], "user_words": h["user_words"]})
+                    "new_numbers": [int(n) for n in h.get("new_numbers") or []], "user_words": h["user_words"],
+                    "by": h.get("by")})
     return out
 
 
@@ -2890,8 +2904,10 @@ def _scope(args, *, corrections, truth_dir, accepted_dir, baseline_dir, projects
     target = next(r for r in new_records if r.get("id") == rid)
     act = target["truth_action"]
     els = act["elements"] if isinstance(act.get("elements"), list) else [act]
-    target["truth_action"] = {"op": act.get("op"), "kind": act.get("kind"),
-                              "elements": [e for k, e in enumerate(els) if k + 1 in kept]}
+    # the round's review (6): every operation keeps its place and number (the entries of the storeys kept stay the
+    # same ids); the dropped ones are flagged off the scope and no longer replayed
+    els = [dict(e, **({SCOPE_OFF: True} if k + 1 in dropped else {})) for k, e in enumerate(els)]
+    target["truth_action"] = {"op": act.get("op"), "kind": act.get("kind"), "elements": els}
     old_level, old_storeys = target.get("level"), target.get("storeys")
     target["storeys"] = list(levels)
     if old_level not in levels:
@@ -2900,12 +2916,13 @@ def _scope(args, *, corrections, truth_dir, accepted_dir, baseline_dir, projects
         target["place_note"] = (f"{str(target['place_note']).rstrip()} ({date}: holds on {', '.join(levels)} only, by "
                                 f"the user's answer; the old storeys and operations are in the history)")
     old_ids = {o.get("id") for n, o in enumerate(ops, 1) if n in dropped and o.get("id")}
-    target["reader_ids"] = [h for h in target.get("reader_ids") or [] if h not in old_ids]
+    old_reader = list(target.get("reader_ids") or [])
+    target["reader_ids"] = [h for h in old_reader if h not in old_ids and _id_level(h) in (None, *levels)]
     entry = {"date": date, "by": SCOPE_BY, "user_words": words, "reason": why, "old_level": old_level,
              "old_storeys": old_storeys, "storeys": list(levels),
              "old_ops": [dict({"n": n}, **{k: v for k, v in ops[n - 1].items() if k not in ("polygon", "frame")})
                          for n in dropped],
-             "new_numbers": [], "kept_numbers": kept}
+             "new_numbers": [], "kept_numbers": kept, "old_reader_ids": old_reader}
     if g("question"):
         entry["question"] = str(g("question")).strip()
     target.setdefault("history", []).append(entry)

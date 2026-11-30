@@ -6338,6 +6338,76 @@
    "request": "30 Nov 2026 (round 5c-B, B4, audit rule R11): the elevations are data: their level marks (what each marks from its word or its storey; relative marks calibrated to the storeys by their printed values) and their openings per facade with an evidence each go into the building JSON (`facade.elevations[].marks`, `positions_m[].evidence`); a copied storey's facade openings are checked against the elevation of that side (R22 3, listed by the trust order, nothing changed); when the section's eaves stand at the attic floor and two elevations print a mark at the facade's top line over it (or one names parapet or eaves), `roof.eaves_from_elevation` gives the build the attic's eaves (real17: +13.00, z 12.80; the section 12.30).",
    "lesson": "30 Nov 2026 (round 5c-B, B4, audit rule R11): the elevations are data: their level marks (what each marks from its word or its storey; relative marks calibrated to the storeys by their printed values) and their openings per facade with an evidence each go into the building JSON (`facade.elevations[].marks`, `positions_m[].evidence`); a copied storey's facade openings are checked against the elevation of that side (R22 3, listed by the trust order, nothing changed); when the section's eaves stand at the attic floor and two elevations print a mark at the facade's top line over it (or one names parapet or eaves), `roof.eaves_from_elevation` gives the build the attic's eaves (real17: +13.00, z 12.80; the section 12.30).",
    "question": null
+  },
+  {
+   "id": "UL593",
+   "date": "2026-11-30",
+   "area": "process",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (the user's standing rule, given with the round 5c-B review): fixes must be shown to hold on buildings we have not seen, not only on the project that showed the problem. Every rule a round touches gets a generated-variation test: a seeded parametric family of cases with known answers (at least 50 variations) covering the forms the rule will meet in other projects; the crafted probes of a review are the minimum, not the whole set; each test fails without its fix.",
+   "lesson": "30 Nov 2026 (the user's standing rule, given with the round 5c-B review): fixes must be shown to hold on buildings we have not seen, not only on the project that showed the problem. Every rule a round touches gets a generated-variation test: a seeded parametric family of cases with known answers (at least 50 variations) covering the forms the rule will meet in other projects; the crafted probes of a review are the minimum, not the whole set; each test fails without its fix.",
+   "question": null
+  },
+  {
+   "id": "UL594",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (round 5c-B review, 1; real19's and real17's lift-shaft walls drawn inside the lift block were folded): a wall over a wall goes only where its extra face is really undrawn. Any straight stroke along the face counts, plain or in a block, on any layer but a pure notation one (a stair, furniture or sanitary line stands against the face); a box lying in the band between the faces (a duct or a fixture against the wall) does not; collinear pieces with short gaps draw one line (dashes); a wall abutting the face leaves its band out of the share like an opening; and only the undrawn stretch goes: a drawn stretch of 0.30 m or more and any part beyond the thinner wall's ends stay thick (the bench's swiss-b2385). A fold census over every regress and bench reading is part of the gates.",
+   "lesson": "30 Nov 2026 (round 5c-B review, 1; real19's and real17's lift-shaft walls drawn inside the lift block were folded): a wall over a wall goes only where its extra face is really undrawn. Any straight stroke along the face counts, plain or in a block, on any layer but a pure notation one (a stair, furniture or sanitary line stands against the face); a box lying in the band between the faces (a duct or a fixture against the wall) does not; collinear pieces with short gaps draw one line (dashes); a wall abutting the face leaves its band out of the share like an opening; and only the undrawn stretch goes: a drawn stretch of 0.30 m or more and any part beyond the thinner wall's ends stay thick (the bench's swiss-b2385). A fold census over every regress and bench reading is part of the gates.",
+   "question": null
+  },
+  {
+   "id": "UL595",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (round 5c-B review, 2; real10's marks a storey off: '+26.50' became floor L7): the printed level marks may move the drawing's own mapping only by less than half a storey, must do at least as well as the drawn mapping (window heads at storey spacing never outvote the floor marks), count each printed value once, and take the offset nearest the drawn mapping on a tie; the elevation's openings move with its marks (one frame per elevation); a label stacked under or over a mark's value names it (real17's 'PARAPET' under '+13.00'; '(ÇATI ARASI PİYESİ)' is the attic's floor, not the roof).",
+   "lesson": "30 Nov 2026 (round 5c-B review, 2; real10's marks a storey off: '+26.50' became floor L7): the printed level marks may move the drawing's own mapping only by less than half a storey, must do at least as well as the drawn mapping (window heads at storey spacing never outvote the floor marks), count each printed value once, and take the offset nearest the drawn mapping on a tie; the elevation's openings move with its marks (one frame per elevation); a label stacked under or over a mark's value names it (real17's 'PARAPET' under '+13.00'; '(ÇATI ARASI PİYESİ)' is the attic's floor, not the roof).",
+   "question": null
+  },
+  {
+   "id": "UL596",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (round 5c-B review, 3; a kitchen unit, columns with an X and a wardrobe end became flues): a drawn flue or shaft stack needs a flue or shaft word on the box's own layer or written in or beside it, and the box's own strokes on no furniture, structure, sanitary, stair, door or window layer; a box divided into square cells with a diagonal in each is that many flues side by side (real14's twin 'baca' box, now through all twelve plans), and a cell read on its own inside it goes with it.",
+   "lesson": "30 Nov 2026 (round 5c-B review, 3; a kitchen unit, columns with an X and a wardrobe end became flues): a drawn flue or shaft stack needs a flue or shaft word on the box's own layer or written in or beside it, and the box's own strokes on no furniture, structure, sanitary, stair, door or window layer; a box divided into square cells with a diagonal in each is that many flues side by side (real14's twin 'baca' box, now through all twelve plans), and a cell read on its own inside it goes with it.",
+   "question": null
+  },
+  {
+   "id": "UL597",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (round 5c-B review, 5; real03 and real14: holes beside half landings read 0.6 m short, open through every storey): a floor part beyond a stair's opening is reached through an open side (an edge shared with another room, no wall on it) or an inner window of a passage's width as well as a door; a strip beyond a half landing that the landing fills at the flights' width is the landing read short: the landing and the stair's opening reach the end wall; a well beside a landing always carries a finding.",
+   "lesson": "30 Nov 2026 (round 5c-B review, 5; real03 and real14: holes beside half landings read 0.6 m short, open through every storey): a floor part beyond a stair's opening is reached through an open side (an edge shared with another room, no wall on it) or an inner window of a passage's width as well as a door; a strip beyond a half landing that the landing fills at the flights' width is the landing read short: the landing and the stair's opening reach the end wall; a well beside a landing always carries a finding.",
+   "question": null
+  },
+  {
+   "id": "UL598",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (round 5c-B review, 4 and 6): a word inside a box puts it in a bay only for a washing machine or a dishwasher inside a kitchen counter run or island (a basin in a cabinet, a WC over a rug stand on their own); a record narrowed by the user's answer keeps the numbers of the entries it keeps (truth scope flags the others off its scope, its reader ids of other storeys go to the history); a room the section removes keeps the windows on a wall it shares with a room that stays (real10 L0's kitchen windows).",
+   "lesson": "30 Nov 2026 (round 5c-B review, 4 and 6): a word inside a box puts it in a bay only for a washing machine or a dishwasher inside a kitchen counter run or island (a basin in a cabinet, a WC over a rug stand on their own); a record narrowed by the user's answer keeps the numbers of the entries it keeps (truth scope flags the others off its scope, its reader ids of other storeys go to the history); a room the section removes keeps the windows on a wall it shares with a room that stays (real10 L0's kitchen windows).",
+   "question": null
+  },
+  {
+   "id": "UL599",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "30 Nov 2026 (round 5c-B review, follow-ups): the build takes the elevations' attic eaves only where the roof has no drawn eaves height (a drawn one more than 0.30 m off is kept and the conflict listed); the chimney rule takes the drawn flue stacks as sources; the reading writes roof.hip_ends from a roof plan's hip lines (real17: the south end); Argus's U40 measures the structure reading's records (UL585, UL587, UL588, UL591, UL592).",
+   "lesson": "30 Nov 2026 (round 5c-B review, follow-ups): the build takes the elevations' attic eaves only where the roof has no drawn eaves height (a drawn one more than 0.30 m off is kept and the conflict listed); the chimney rule takes the drawn flue stacks as sources; the reading writes roof.hip_ends from a roof plan's hip lines (real17: the south end); Argus's U40 measures the structure reading's records (UL585, UL587, UL588, UL591, UL592).",
+   "question": null
   }
  ]
 }

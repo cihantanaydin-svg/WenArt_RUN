@@ -1903,7 +1903,9 @@ def _text_inside_type(building: dict, piece: dict) -> Optional[dict]:
     inside the untyped drawn ``piece`` name, when its drawn outline fits that type (``wet_fixtures.piece_text_types``:
     the product range with the drawing tolerance; a word inside a bigger outline is a note, never a name). A box in a
     counter run's bay keeps the run built over it: typed, not built on its own (``in_counter``). None otherwise (a
-    word naming no furniture type of the schema, a dishwasher or a boiler, stays the AI's or a note)."""
+    word naming no furniture type of the schema, a dishwasher or a boiler, stays the AI's or a note). Only a washing
+    machine or a dishwasher (``BAY_APPLIANCES``) is ever in a bay, and only in a kitchen counter run or island
+    (``BAY_HOSTS``): a basin in a cabinet, a WC over a rug stand on their own (the round's review, 4)."""
     from wenart.furniture import wet_fixtures as WF
 
     named = WF.piece_text_types(piece)
@@ -1923,8 +1925,11 @@ def _text_inside_type(building: dict, piece: dict) -> Optional[dict]:
         poly = placer.drawn_piece(piece).polygon()
     except (KeyError, TypeError, ValueError):
         return out
+    if ftype not in BAY_APPLIANCES:
+        return out                     # a basin, a WC, a tub or a shower stands on its own, whatever is drawn round it
+    # the round's review (4): only a floor appliance in a kitchen counter run's (or island's) bay is built over
     mates = [f for f in building.get("furniture") or [] if f.get("room_id") == piece.get("room_id")
-             and f["id"] != piece["id"]]
+             and f["id"] != piece["id"] and f.get("type") in BAY_HOSTS]
     host = _host_of(poly, mates)
     if host is not None:
         out.update(build=False, in_counter=host["id"],
@@ -1932,7 +1937,7 @@ def _text_inside_type(building: dict, piece: dict) -> Optional[dict]:
     return out
 
 
-BAY_APPLIANCES = ("washing_machine",)   # floor appliances a counter run's bay holds (the build makes no gap for them)
+BAY_APPLIANCES = ("washing_machine", "dishwasher")   # floor appliances a counter run's bay holds (no gap for them)
 BAY_HOSTS = ("kitchen_counter", "kitchen_island")
 
 

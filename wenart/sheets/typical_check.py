@@ -44,6 +44,7 @@ ABOVE_COVER_SHARE = 0.8      # the slab above the copy covers this share of the 
 BAND_Z_TOL_M = 0.20          # a band is a storey's floor when its top lies this close to the storey's floor
 WIDTH_TOL_M = 1.5            # the section's width and the building's extent at the cut agree within this (or 10 %)
 OPENING_REACH_M = 0.40       # an opening this close to a dropped room's outline is one of its walls'
+SHARED_WALL_REACH_M = 0.10   # a window's wall whose band, this much wider than the wall, reaches a room that stays
 STAIR_STROKES_MIN = 8        # the drawn storeys draw at least this many strokes where the stair is cut ...
 STAIR_EMPTY_SHARE = 0.2      # ... and the copy's storey at most this share of them: no stair drawn there
 RULE = "typical_vs_section"
@@ -279,7 +280,7 @@ def user_assertions(project: Optional[str], level_id: str, path=None) -> list:
             continue
         ta = r.get("truth_action") or {}
         els = [e for e in ta.get("elements") or [] if isinstance(e, dict) and e.get("op") != "remove"
-               and (e.get("level") or r.get("level")) == level_id]
+               and not e.get("scope_off") and (e.get("level") or r.get("level")) == level_id]
         pts, polys, items = [], [], []
         for e in els:
             if e.get("center"):
@@ -382,6 +383,32 @@ def _drop_room(b: dict, room: dict, slab: Optional[dict], reason: str, evidence:
     near_o = [o for o in b.get("openings") or [] if o.get("level_id") == lid and reach is not None
               and o.get("center") is not None and reach.contains(Point(o["center"][:2]))]
     kept_o = {o["id"]: _kept_opening(o, keep) for o in near_o if _kept_opening(o, keep)}
+    # the round's review (6): a window on a wall the room shares with a room that stays serves that room: the section
+    # contradicts the copied room, not the wall between (real10 L0: the kitchen's windows win_L0_031 / 032)
+    others = [(r["id"], _poly(r.get("polygon"))) for r in b.get("rooms") or []
+              if r.get("level_id") == lid and r["id"] != room["id"]]
+    walls_by = {w["id"]: w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")}
+    for o in near_o:
+        if o["id"] in kept_o or o.get("type") != "window":
+            continue
+        w = walls_by.get(o.get("wall_id"))
+        if w is not None and not w.get("exterior"):
+            # its inner wall's band (the wall the reading put it on), where the window stands, reaching a room that
+            # stays: a shared wall
+            from shapely.geometry import LineString
+            axis = LineString([w["start"][:2], w["end"][:2]])
+            t = axis.project(Point(o["center"][:2]))
+            half = float(o.get("width") or 0.0) / 2.0
+            piece = LineString([axis.interpolate(max(0.0, t - half)), axis.interpolate(min(axis.length, t + half))])
+            band = piece.buffer(float(w.get("thickness") or 0.0) / 2.0 + SHARED_WALL_REACH_M, cap_style=2)
+            mate = next((rid for rid, p2 in others if p2 is not None and p2.intersection(band).area > 0.01), None)
+        elif w is not None:
+            mate = None                                  # a facade window serves the room the section removes
+        else:
+            c = Point(o["center"][:2])
+            mate = next((rid for rid, p2 in others if p2 is not None and p2.distance(c) <= OPENING_REACH_M), None)
+        if mate is not None:
+            kept_o[o["id"]] = f"shared wall with {mate}"
     gone_o = [o["id"] for o in near_o if o["id"] not in kept_o]
     inner = poly.buffer(-0.05) if poly is not None else None
     gone_w = [w["id"] for w in b.get("walls") or [] if w.get("level_id") == lid and inner is not None
@@ -700,6 +727,10 @@ def apply(build) -> dict:
                        f"{what} otherwise, but the user's correction(s) {', '.join(map(str, v['corrections']))} assert "
                        f"it on this storey", "left as it is until the user decides which wins (rule " + RULE + ")")
     for k in rec.get("kept") or []:
+        if str(k.get("correction") or "").startswith("shared wall with "):
+            build.warn(f"copied storey {k['level_id']}: the window {k['opening']} stays on the {k['correction']} "
+                       f"(the section contradicts {k['room']}, not the wall between; rule {RULE})")
+            continue
         build.warn(f"copied storey {k['level_id']}: the window {k['opening']} on a wall of {k['room']} stays: the user's "
                    f"correction {k['correction']} asserts it (it lights the double-height space; rule {RULE})")
         build.conflict("other", [k["opening"], k["room"]],

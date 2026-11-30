@@ -208,12 +208,21 @@ def structure_5b(b: dict) -> dict:
                      if isinstance(f, dict) and f.get("stair_blocked"))
     # 30 Nov 2026 (round 5c-B, B5 / B6): the stair wells beyond a turn opened, the drawn flue and shaft stacks
     wells = sorted(f"{w.get('level_id')}:{w.get('room')}:{float(w.get('area_m2') or 0):.1f}"
-                   for w in li.get("stair_well_parts") or [] if isinstance(w, dict))
+                   + (f"(beside {w['beside_landing']})" if w.get("beside_landing") else "")
+                   for w in li.get("stair_well_parts") or [] if isinstance(w, dict) and not w.get("landing_extended"))
+    folds = sorted(f"{m.get('level_id')}:{m.get('id')}({float(m.get('thickness') or 0):.2f}->"
+                   f"{float((m.get('false_face') or {}).get('thickness_after') or 0):.2f},"
+                   f"{float((m.get('false_face') or {}).get('drawn_share') or 0):.0%})"
+                   for m in b.get("walls_merged") or [] if isinstance(m, dict) and m.get("false_face"))
+    landings = sorted(f"{w.get('level_id')}:{w.get('stair')}:{float(w.get('landing_extended') or 0):.2f}"
+                      for w in li.get("stair_well_parts") or [] if isinstance(w, dict) and w.get("landing_extended"))
     flues = sorted(f"{s_.get('kind')}@{','.join(s_.get('levels') or [])}({float((s_.get('center') or [0, 0])[0]):.2f},"
                    f"{float((s_.get('center') or [0, 0])[1]):.2f})" for s_ in b.get("flue_stacks") or []
                    if isinstance(s_, dict))
     return {"slabs": slabs, "door_steps": steps, "typical_checks": typical, "upper_support": upper,
             "stairs_blocked": blocked, **({"stair_wells": wells} if wells else {}),
+            **({"landings_extended": landings} if landings else {}),
+            **({"wall_folds": folds} if folds else {}),
             **({"flue_stacks": flues} if flues else {})}
 
 
@@ -303,6 +312,10 @@ def structure_lines(st: Optional[dict]) -> list[str]:
         out.append(f"upper outdoor spaces past the walls below: {', '.join(st['upper_support'])}")
     if st.get("stair_wells"):
         out.append(f"stair wells beyond the turn (open): {', '.join(st['stair_wells'])}")
+    if st.get("wall_folds"):
+        out.append(f"walls over walls folded (undrawn face): {', '.join(st['wall_folds'])}")
+    if st.get("landings_extended"):
+        out.append(f"half landings read short, to the end wall: {', '.join(st['landings_extended'])}")
     if st.get("flue_stacks"):
         out.append(f"drawn flue and shaft stacks: {', '.join(st['flue_stacks'])}")
     return out

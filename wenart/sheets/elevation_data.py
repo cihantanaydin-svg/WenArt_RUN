@@ -37,6 +37,8 @@ from statistics import median
 from typing import Optional
 
 MARK_WORDS = (
+    # the round's review (real17: '(ÇATI ARASI PİYESİ)' under '+12.50' is the attic's floor, not the roof)
+    ("floor", r"\bCATI\s+ARASI\b|\bCATI\s+KATI?\b|\bATTIC\b|\bDACHGESCHOSS\b|\bCOMBLES\b"),
     ("parapet", r"\bPARAPET\b|\bKORKULUK\s+DUVARI\b|\bATTIKA\b|\bACROTERE\b"),
     ("eaves", r"\bSACAK\b|\bSAÇAK\b|\bEAVES\b|\bTRAUFE\b|\bGOUTTIERE\b"),
     ("ridge", r"\bMAHYA\b|\bRIDGE\b|\bFIRST\b|\bFAITAGE\b|\bCOLMO\b"),
@@ -48,6 +50,8 @@ MARK_WORDS = (
 _WORD_RE = [(k, re.compile(rx)) for k, rx in MARK_WORDS]
 WORD_REACH_H = 12.0          # a word on the mark's line within this many text heights belongs to it
 WORD_LINE_H = 0.8            # ... on the same line: its baseline within this many text heights
+STACK_Y_H = 1.8              # a label written under (or over) the mark's value: its baseline this many heights away ...
+STACK_X_H = 4.0              # ... and its start this close along (real17: 'PARAPET' under '+13.00', 1.4 heights)
 FLOOR_TOL_M = 0.15           # a mark this close to a storey's floor marks that floor
 MATCH_M = 0.35               # an opening of the plan and one of the elevation this close along the facade are one
 CALIBRATE_SHARE = 0.6        # the drawn storey's openings that must match before the copy is judged
@@ -87,6 +91,22 @@ def _ev(region, entity, rule: str, text: Optional[str] = None) -> dict:
     return out
 
 
+def mark_labels(t, texts: list) -> list:
+    """The texts that may name what the mark ``t`` (its value text) marks, nearest first (pure): the words on its line
+    (``WORD_LINE_H``, within ``WORD_REACH_H`` text heights), then a label stacked under it (the usual way), then one
+    over it (``STACK_Y_H``, ``STACK_X_H``; another level mark's value is no label)."""
+    from wenart.sheets import units_check as UC
+    h = max(float(getattr(t, "height", 0.0) or 0.0), 1e-9)
+    px, py = t.point
+    beside = [o for o in texts if o is not t and abs(o.point[1] - py) <= WORD_LINE_H * h
+              and abs(o.point[0] - px) <= WORD_REACH_H * h]
+    beside.sort(key=lambda o: abs(o.point[0] - px))
+    stacked = [o for o in texts if o is not t and o not in beside and abs(o.point[0] - px) <= STACK_X_H * h
+               and WORD_LINE_H * h < abs(o.point[1] - py) <= STACK_Y_H * h and UC.mark_records([o]) == []]
+    stacked.sort(key=lambda o: (o.point[1] > py, abs(o.point[1] - py)))
+    return beside + stacked
+
+
 def marks(region, zmap: Optional[dict]) -> list[dict]:
     """The level marks the elevation ``region`` prints (module docstring), in building z when ``zmap`` is known."""
     from wenart.sheets import units_check as UC
@@ -98,11 +118,7 @@ def marks(region, zmap: Optional[dict]) -> list[dict]:
         mp = UC.mark_point(t, segs)
         if mp is None:
             continue
-        h = max(float(getattr(t, "height", 0.0) or 0.0), 1e-9)
-        px, py = t.point
-        beside = [o for o in texts if o is not t and abs(o.point[1] - py) <= WORD_LINE_H * h
-                  and abs(o.point[0] - px) <= WORD_REACH_H * h]
-        beside.sort(key=lambda o: abs(o.point[0] - px))
+        beside = mark_labels(t, texts)
         named = mark_kind([t.text] + [o.text for o in beside])
         z = round((mp[1] - zmap["y_ref"]) * mpu + zmap["z_ref"], 3) + 0.0 if zmap is not None and mpu else None
         word_ent = None
@@ -124,36 +140,104 @@ def marks(region, zmap: Optional[dict]) -> list[dict]:
     return out
 
 
+def storey_height(levels: list) -> float:
+    """The building's typical storey height: the median rise between consecutive storeys (3.0 m without two)."""
+    zs = sorted({round(float(lv.get("elevation") or 0.0), 3) for lv in levels or [] if not lv.get("base_level_id")})
+    rises = [b - a for a, b in zip(zs, zs[1:]) if b - a > 0.5]
+    return float(median(rises)) if rises else 3.0
+
+
+def calibration(mks: list, levels: list) -> Optional[dict]:
+    """The offset between the relative marks' printed values (at most ``ABS_MARK_M``) and building z (pure), or None:
+    ``{"offset", "hits", "drawn_offset", "shift"}``. Each printed value counts once (an elevation lists a mark twice).
+    The drawing's own mapping (``z`` of the marks: the median of z - value; 0 without one) is trusted to within half a
+    storey: only offsets nearer than that are tried (a window head, a parapet or a missing ±0.00 never shifts the floors
+    by a storey), and an offset must do at least as well as the drawn mapping: the printed values it puts on storey
+    floors, less the marks it takes off the floor they stand at in the drawn mapping (``FLOOR_TOL_M``), at least the
+    drawn mapping's own (window heads at storey spacing never outvote the floor marks). The offset putting the most
+    printed values on storey floors (``CALIBRATE_TOL_M``, at least ``CALIBRATE_MIN``) wins, the one nearest the drawn
+    mapping on a tie. ``shift``: what it adds to the drawn mapping's z."""
+    rel = [m for m in mks if isinstance(m.get("value"), (int, float)) and abs(float(m["value"])) <= ABS_MARK_M]
+    floors = [(lv["id"], float(lv.get("elevation") or 0.0)) for lv in levels or [] if not lv.get("base_level_id")]
+    if not rel or not floors:
+        return None
+    vals = sorted({round(float(m["value"]), 3) for m in rel})
+    drawn = [float(m["z"]) - float(m["value"]) for m in rel if m.get("z") is not None]
+    dmap = float(median(drawn)) if drawn else 0.0
+    half = storey_height(levels) / 2.0
+
+    def floor_at(z, tol):
+        lid, e = min(floors, key=lambda f: abs(f[1] - z))
+        return lid if abs(e - z) <= tol else None
+    anchored = {}
+    for m in rel:
+        if m.get("z") is not None:
+            lid = floor_at(float(m["z"]), FLOOR_TOL_M)
+            if lid is not None:
+                anchored[round(float(m["value"]), 3)] = lid
+    best = None
+    for d in sorted({round(e - v, 3) for _lid, e in floors for v in vals}):
+        if abs(d - dmap) >= half:
+            continue
+        hits = sum(1 for v in vals if floor_at(v + d, CALIBRATE_TOL_M) is not None)
+        if hits < CALIBRATE_MIN:
+            continue
+        lost = sum(1 for v, lid in anchored.items() if floor_at(v + d, FLOOR_TOL_M) != lid)
+        if hits - lost < len(anchored):
+            continue                                 # no better than the drawing's own mapping
+        key = (hits, -abs(d - dmap))
+        if best is None or key > best[0]:
+            best = (key, d)
+    if best is None:
+        return None
+    return {"offset": best[1], "hits": best[0][0], "drawn_offset": round(dmap, 3),
+            "shift": round(best[1] - dmap, 3) if drawn else None}
+
+
 def floor_marks(mks: list, levels: list) -> list:
     """The marks that name no part get the storey whose floor they stand at (``FLOOR_TOL_M``): kind ``floor`` with its
-    ``level_id`` (in place; returns ``mks``). The printed values of the relative marks (at most ``ABS_MARK_M``) are
-    calibrated to the storeys first: the offset that puts the most of them on a storey's floor (``CALIBRATE_TOL_M``, at
-    least ``CALIBRATE_MIN`` marks) gives every relative mark its z from its printed value (``z_method``; the drawn
+    ``level_id`` (in place; returns ``mks``). The printed values of the relative marks are calibrated to the storeys
+    first (``calibration``): the offset gives every relative mark its z from its printed value (``z_method``; the drawn
     position's z is kept as ``z_drawn``): a drawing's own mapping can be off by its plinth or by an absolute mark."""
     rel = [m for m in mks if isinstance(m.get("value"), (int, float)) and abs(float(m["value"])) <= ABS_MARK_M]
-    best = None
-    for lv in levels or []:
-        for m in rel:
-            d = round(float(lv.get("elevation") or 0.0) - float(m["value"]), 3)
-            hits = sum(1 for q in rel if any(abs(float(q["value"]) + d - float(x.get("elevation") or 0.0))
-                                              <= CALIBRATE_TOL_M for x in levels))
-            if best is None or hits > best[0] or (hits == best[0] and abs(d) < abs(best[1])):
-                best = (hits, d)
-    if best is not None and best[0] >= CALIBRATE_MIN:
+    cal = calibration(mks, levels)
+    if cal is not None:
         for m in rel:
             m["z_drawn"] = m.get("z")
-            m["z"] = round(float(m["value"]) + best[1], 3) + 0.0
-            m["z_method"] = f"printed value {best[1]:+.2f} m (the offset that puts {best[0]} marks on storey floors)"
+            m["z"] = round(float(m["value"]) + cal["offset"], 3) + 0.0
+            m["z_method"] = (f"printed value {cal['offset']:+.2f} m (the offset within half a storey of the drawing's "
+                             f"own mapping that puts {cal['hits']} printed values on storey floors)")
+    base = [lv for lv in levels or [] if not lv.get("base_level_id")] or list(levels or [])
     for m in mks:
         if m.get("z") is None:
             continue
-        lv = min(levels or [], key=lambda x: abs(float(x.get("elevation") or 0.0) - m["z"]), default=None)
+        lv = min(base, key=lambda x: abs(float(x.get("elevation") or 0.0) - m["z"]), default=None)
         near = lv is not None and abs(float(lv.get("elevation") or 0.0) - m["z"]) <= FLOOR_TOL_M
         if m.get("kind") in (None, "floor") and near:
             m.update(kind="floor", level_id=lv["id"])
         elif m.get("kind") is None:
             m["kind"] = "other"
     return mks
+
+
+def calibrate_entry(entry: dict, marks_seen: list, levels: list) -> dict:
+    """An elevation's entry of ``facade.elevations`` with its marks (``floor_marks``) and its openings in the same frame:
+    when the printed values move the drawing's own mapping (``calibration``'s shift), every opening position's sill and
+    head move with it (``sill_drawn`` / ``head_drawn`` kept, ``z_shift``), so one elevation never mixes two frames (in
+    place; returns ``entry``)."""
+    cal = calibration([dict(m) for m in marks_seen], levels)
+    entry["marks"] = floor_marks([dict(m) for m in marks_seen], levels)
+    shift = (cal or {}).get("shift")
+    if shift is not None and abs(float(shift)) > 0.005:
+        entry["z_shift"] = {"value": float(shift), "offset": cal["offset"], "drawn_offset": cal["drawn_offset"],
+                            "reason": f"the printed level marks put the drawing {float(shift):+.2f} m from its own "
+                                      f"mapping: its openings move with them"}
+        for p in entry.get("positions_m") or []:
+            for k in ("sill", "head"):
+                if p.get(k) is not None:
+                    p[f"{k}_drawn"] = p[k]
+                    p[k] = round(float(p[k]) + float(shift), 3) + 0.0
+    return entry
 
 
 def with_evidence(seen: dict, region) -> dict:

@@ -931,9 +931,14 @@ def falls(last: Optional[dict], new: dict, full: bool = False, withdrawn=(), mov
             for rid, (ids, mv) in sorted(ok.items(), key=lambda kv: TR._record_key(kv[0])):
                 held = (now_all[p].get("records") or {}).get(rid) or [0, 0]
                 if notes is not None:
-                    notes.append(f"{p}: {rid} moved with the user's OK on {mv['date']} (\"{mv['user_words']}\"): its "
-                                 f"old place no longer holds ({', '.join(ids)}), every entry at its new place holds "
-                                 f"({held[0]}/{held[1]})")
+                    if mv.get("by") == TR.SCOPE_BY:
+                        notes.append(f"{p}: {rid} scoped with the user's answer on {mv['date']} (\"{mv['user_words']}\"):"
+                                     f" its operations off the scope no longer hold ({', '.join(ids)}), every entry it "
+                                     f"keeps holds ({held[0]}/{held[1]})")
+                    else:
+                        notes.append(f"{p}: {rid} moved with the user's OK on {mv['date']} (\"{mv['user_words']}\"): "
+                                     f"its old place no longer holds ({', '.join(ids)}), every entry at its new place "
+                                     f"holds ({held[0]}/{held[1]})")
             lost = _fmt_lost({r: v for r, v in vs.items() if r not in ok})
             lost += [x for x in _fmt_lost({r: v for r, v in cur.items() if r not in ok}) if x not in lost]
             if lost:

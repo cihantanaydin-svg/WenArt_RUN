@@ -1,4 +1,4 @@
-"""Audit fix round 5c-B (30 Nov 2026, Milestone 14, structure reading; CPU only, no pod; lessons UL585-UL599).
+"""Audit fix round 5c-B (30 Nov 2026, Milestone 14, structure reading; CPU only, no pod; lessons UL585-UL592).
 
 B1 the user's answer on real10 C0035 ("Upper floors only"): the record's storey scope, the derived truth, R22 on L0.
 B2 the user's answer on W2 ("Keep as passage"): the default stays.
@@ -35,7 +35,12 @@ def test_b1_c0035_holds_on_l1_to_l6_only_with_the_users_answer_in_its_history():
     rec = _records()["C0035"]
     assert rec["storeys"] == ["L1", "L2", "L3", "L4", "L5", "L6"] and rec["level"] == "L1"
     ops = TR.record_ops(rec)
-    assert len(ops) == 24 and {o["level"] for o in ops} == {"L1", "L2", "L3", "L4", "L5", "L6"}
+    kept = [o for o in ops if not o.get(TR.SCOPE_OFF)]
+    assert len(kept) == 24 and {o["level"] for o in kept} == {"L1", "L2", "L3", "L4", "L5", "L6"}
+    # every operation keeps its place and number (the review, 6): the four L0 ones are flagged off the scope
+    assert [k for k, o in enumerate(ops, 1) if o.get(TR.SCOPE_OFF)] == [1, 2, 3, 4]
+    assert {o["level"] for o in ops if o.get(TR.SCOPE_OFF)} == {"L0"}
+    assert rec["reader_ids"] == [] and "r_L0_oda" in [x for h in rec["history"] for x in h.get("old_reader_ids") or []]
     h = [x for x in rec["history"] if x.get("by") == TR.SCOPE_BY]
     assert len(h) == 1 and h[0]["date"] == "2026-11-30" and h[0]["user_words"] == USER_B1
     assert h[0]["question"] == "Does your note also hold for the ground floor?" and h[0]["old_level"] == "L0"
@@ -54,6 +59,8 @@ def test_b1_the_derived_truth_holds_no_c0035_entry_on_l0():
             for e in v if isinstance(e, dict) and e.get("correction") == "C0035"]
     assert mine and {lid for lid, _e in mine} == {"L1", "L2", "L3", "L4", "L5", "L6"}
     assert len(mine) == 24
+    # the stable entry ids: the L1-L6 entries keep the numbers 5-28 they had before the scope
+    assert sorted(int(e["id"].rsplit("_", 1)[1]) for _lid, e in mine) == list(range(5, 29))
 
 
 def test_b1_on_l0_c0035_no_longer_holds_the_stretch_and_c0021_keeps_only_its_windows():
@@ -146,9 +153,15 @@ def test_b1_truth_scope_narrows_a_record_and_the_gate_judges_it_on_its_scope(tmp
     assert code == 0, msg
     new = json.loads(store.read_text(encoding="utf-8").splitlines()[0])
     assert new["storeys"] == ["L1", "L2"] and new["level"] == "L1"
-    assert [o["level"] for o in TR.record_ops(new)] == ["L1", "L2"]
+    assert [o["level"] for o in TR.record_ops(new) if not o.get(TR.SCOPE_OFF)] == ["L1", "L2"]
+    assert [o.get(TR.SCOPE_OFF) for o in TR.record_ops(new)] == [True, None, None]
+    built = json.loads((tmp_path / "truth" / "real10.json").read_text(encoding="utf-8"))
+    ids = sorted(e["id"] for lv in built["per_level"].values() for v in lv.values() if isinstance(v, list)
+                 for e in v if isinstance(e, dict) and e.get("correction") == "C1")
+    assert ids == ["u_C1_2", "u_C1_3"]                     # the kept operations keep their numbers
     mv = TR.moved_ops(new)
-    assert mv == [{"date": "2026-11-30", "old_numbers": [1], "new_numbers": [], "user_words": "upper floors only"}]
+    assert mv == [{"date": "2026-11-30", "old_numbers": [1], "new_numbers": [], "user_words": "upper floors only",
+                   "by": TR.SCOPE_BY}]
     # a scope that would leave nothing is refused, the store unchanged
     code, msg = TR.scope(SimpleNamespace(**dict(vars(args), levels="L5")), corrections=store,
                          truth_dir=tmp_path / "truth", accepted_dir=tmp_path / "acc", baseline_dir=tmp_path / "base",
@@ -229,11 +242,18 @@ FACES_A = [((0.6, 15.2527), (18.18, 15.2527)), ((0.6, 15.3927), (18.18, 15.3927)
 
 
 def test_b3_a_thicker_wall_over_a_thinner_one_whose_face_is_not_drawn_is_one_wall():
+    from wenart.ingest.drawn_strokes import Drawn
     from wenart.ingest.generic import twin_walls as TW
-    box_edge = [((8.24, 15.5515), (8.82, 15.5515), "duvar")]                  # a box's edge: 0.58 of 2.8 m
-    sofa = [((8.82, 15.514), (9.12, 15.514), "tefriş")]                       # a furniture line is no face
+    from wenart.ingest.generic.model import Stroke
+    # the X-crossed box block against the wall (y 15.38-15.5515, in the band between the faces): the copy's own source,
+    # no face (the round's review: a box lying in the band is a duct or a fixture drawn against the wall)
+    box = [Stroke(id=f"INSERT:BX/{k}", kind="line", pts=list(s), layer="duvar", block="BOX")
+           for k, s in enumerate((((8.24, 15.38), (8.82, 15.38)), ((8.82, 15.38), (8.82, 15.5515)),
+                                  ((8.82, 15.5515), (8.24, 15.5515)), ((8.24, 15.5515), (8.24, 15.38)),
+                                  ((8.24, 15.38), (8.82, 15.5515))))]
+    lines = _drawn(FACES_A)
     b = _over_house()
-    assert TW.merge_twin_walls(b, drawn_by_level={"L1": _drawn(FACES_A + box_edge + sofa)}) == ["w_B"]
+    assert TW.merge_twin_walls(b, drawn_by_level={"L1": Drawn(lines.strokes + box, lines.m6)}) == ["w_B"]
     assert [w["id"] for w in b["walls"]] == ["w_A"]
     m = b["walls_merged"][0]
     assert m["merged_into"] == "w_A" and "a wall built over another wall is one wall" in m["corrected_by_ai"]["reason"]
@@ -435,10 +455,10 @@ def _flue_piece(pid, lid, signs=None, ftype="unknown", c=(5.28, 9.15), size=(0.2
             "drawn_signs": {"diagonal": True} if signs is None else signs, "evidence": [{"entity": "LWPOLYLINE:1"}]}
 
 
-def _box_drawn(c=(5.28, 9.15), s=0.25, hatched=False):
+def _box_drawn(c=(5.28, 9.15), s=0.25, hatched=False, diagonal=True):
     x0, y0 = c[0] - s / 2, c[1] - s / 2
     lines = [((x0, y0), (x0 + s, y0)), ((x0 + s, y0), (x0 + s, y0 + s)), ((x0 + s, y0 + s), (x0, y0 + s)),
-             ((x0, y0 + s), (x0, y0)), ((x0, y0), (x0 + s, y0 + s))]
+             ((x0, y0 + s), (x0, y0))] + ([((x0, y0), (x0 + s, y0 + s))] if diagonal else [])
     if hatched:
         lines += [((x0 + 0.02 * k, y0 + 0.01), (x0 + 0.02 * k, y0 + s - 0.01)) for k in range(2, 12)]
     return _drawn(lines, layer="baca")
@@ -470,9 +490,11 @@ def test_b6_toilets_basins_columns_and_one_storey_never_become_flues():
               [_flue_piece("f_1", "L1", signs={"diagonal": True, "drain": True}),
                _flue_piece("f_2", "L2", signs={"diagonal": True, "drain": True})],
               [_flue_piece("f_1", "L1", signs={"curved": True, "diagonal": True}),
-               _flue_piece("f_2", "L2", signs={"curved": True, "diagonal": True})],
-              [_flue_piece("f_1", "L1", signs={}), _flue_piece("f_2", "L2", signs={})]):
+               _flue_piece("f_2", "L2", signs={"curved": True, "diagonal": True})]):
         assert FL.stacks(_flue_building(p), drawn, REGIONS) == []
+    # a plain box, no diagonal drawn
+    p = [_flue_piece("f_1", "L1", signs={}), _flue_piece("f_2", "L2", signs={})]
+    assert FL.stacks(_flue_building(p), {k: _box_drawn(diagonal=False) for k in drawn}, REGIONS) == []
     # real02's columns: a box hatched inside (many strokes), or on a structure layer
     p = [_flue_piece("f_1", "L1"), _flue_piece("f_2", "L2")]
     assert FL.stacks(_flue_building(p), {k: _box_drawn(hatched=True) for k in drawn}, REGIONS) == []

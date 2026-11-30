@@ -103,6 +103,11 @@ finding names its lesson in ``evidence.lesson`` and the fix Argus AI takes in ``
 - U39 (UL260-UL276, UL278, 2-3 Nov 2026, the reading lessons) the critical and major findings of the run's reading self-check
   (``reading_check/reading_check.json``: levels left out, floors that do not stack, areas, drawn walls not built, walls
   on no drawn line, labels outside the building), fixed by a reading rule and the regression set.
+- U40 (UL585, UL587, UL588, UL591, UL592, 30 Nov 2026, round 5c-B's reading lessons) the structure reading's own records
+  on the building (``reading_records``): a copied storey's stretch the section removes but a correction of the user
+  holds, a wall over a wall folded with no room on its false face, a stair well open beside a half landing, a flue
+  stack's piece built as furniture, the elevations' attic eaves against a drawn eaves height (listed). Kind
+  ``misread``.
 - U38 (UL153, 30 Oct 2026, photo P16: "salon inspiration") a living or dining room missing what its style family takes
   from P16 (``wenart.furniture.salon_details.review``, the model review's M34): a sofa group or a dining set with no
   rug under it, a dining print under half the table's length, loose pendants over the table where the scheme asks one
@@ -1112,10 +1117,65 @@ def soft_seats(building: Optional[dict], manifest: Optional[dict]) -> list[dict]
 CHECK_LESSONS["U36"] = ("UL131", "UL140", "UL167")   # 30 Oct 2026: soft seats as soft, well-made products (soft_seats)
 
 
+def reading_records(building: Optional[dict]) -> list[dict]:
+    """U40 (30 Nov 2026, the round 5c-B review, follow-up d; lessons UL585, UL587, UL588, UL591, UL592: the structure
+    reading's own records of round 5c-B, measured on the building): a copied storey's stretch the section removes but
+    a correction of the user holds (R22's veto: the user decides, UL585's question); a wall over a wall folded with no
+    room on its false face (UL587: only a copy that cut a room short goes); a stair well opened beside a half landing
+    (UL588: never a hole beside a landing silently); a flue stack whose pieces are still built (UL591); an attic's eaves
+    the elevations print against a drawn eaves height more than 0.30 m off (UL592, listed). Kind ``misread``."""
+    b = building or {}
+    li = b.get("level_inference") or {}
+    out = []
+
+    def add(sev, target, msg, lesson, fix, **ev):
+        out.append(K.finding(LINE, "U40", sev, target, msg, evidence=dict(ev, lesson=lesson), fix=fix, kind="misread"))
+    for v in (li.get("typical_checks") or {}).get("vetoed") or []:
+        what = "+".join(v.get("rooms") or v.get("stairs") or [])
+        add("minor", what or v.get("level_id"), f"{v.get('level_id')}: the section removes {what}, the user's "
+            f"correction(s) {', '.join(map(str, v.get('corrections') or []))} hold it: the user decides which wins",
+            "UL585", "ask the user (truth scope records the answer: python -m wenart.reading_check truth scope)",
+            level_id=v.get("level_id"))
+    for m in b.get("walls_merged") or []:
+        if isinstance(m, dict) and m.get("false_face") and not m.get("rooms_to_face"):
+            add("major", m.get("id"), f"{m.get('id')} ({m.get('level_id')}) folded as a wall over a wall with no room "
+                f"on its false face", "UL587", "rerun_stage ingest (twin_walls.merge_twin_walls)", level_id=m.get("level_id"))
+    for w in li.get("stair_well_parts") or []:
+        if isinstance(w, dict) and w.get("beside_landing"):
+            add("major", w.get("opening") or w.get("room"), f"{w.get('level_id')}: a stair well of "
+                f"{float(w.get('area_m2') or 0):.2f} m2 is open beside the half landing of {w['beside_landing']}: "
+                f"check the section (a landing read short or a real well)", "UL588",
+                "rerun_stage ingest (to_building.stair_well_parts) or the user's answer", level_id=w.get("level_id"))
+    stacks = {s.get("id") for s in b.get("flue_stacks") or [] if isinstance(s, dict)}
+    for f in b.get("furniture") or []:
+        if isinstance(f, dict) and f.get("flue_stack") in stacks and f.get("build") is not False:
+            add("major", f.get("id"), f"{f.get('id')} is a piece of the flue stack {f['flue_stack']} and is built as "
+                f"furniture", "UL591", "rerun_stage ingest (generic.flues.apply)", level_id=f.get("level_id"))
+    roof = b.get("roof") or {}
+    ee = roof.get("eaves_from_elevation") if isinstance(roof, dict) else None
+    drawn = (roof.get("eaves_height") or {}).get("value") if isinstance(roof.get("eaves_height"), dict) else None
+    if isinstance(ee, dict) and ee.get("value") is not None and drawn is not None \
+            and abs(float(ee["value"]) - float(drawn)) > 0.30:
+        add("minor", roof.get("over_level_id") or "roof", f"the elevations print the attic's eaves at "
+            f"{float(ee['value']):.2f} m ({ee.get('kind')} '{ee.get('mark')}'), the drawn eaves stand at "
+            f"{float(drawn):.2f} m: the drawn value is built, listed", "UL592",
+            "the architect or the user decides (roof.eaves_from_elevation)")
+    return out
+
+
+CHECK_LESSONS["U40"] = ("UL585", "UL587", "UL588", "UL591", "UL592")   # 30 Nov 2026: round 5c-B's reading records
+
+
 def run(inp) -> dict:
     """The line for ``report.LINE_MODULES``: the building as built (the scene's), else the final one; U39 reads the
-    run's reading self-check."""
+    run's reading self-check; U40 the structure reading's records (``reading_records``)."""
     out = audit(inp.stage("build") or inp.final, inp.manifest)
+    try:
+        got40 = reading_records(inp.stage("build") or inp.final)
+        out["findings"] += got40
+        out["checked"]["U40"] = len(got40)
+    except Exception as exc:  # noqa: BLE001
+        out["checked"]["U40"] = f"failed: {type(exc).__name__}: {exc}"[:200]
     try:
         got = reading_check(getattr(inp, "root", None), getattr(inp, "project", None))
         if got is None:

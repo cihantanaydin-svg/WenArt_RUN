@@ -982,6 +982,64 @@ def convex_corner_hips(poly, lines: list, tol: float) -> int:
     return count
 
 
+# 30 Nov 2026 (the round 5c-B review, follow-up c; real17: the roof plan draws two hip lines from the south corners to the
+# ridge's south end, the north end a gable, and the roof was built as a plain gable): the ends of a pitched roof the
+# roof plan draws hipped, ``roof["hip_ends"]`` (compass words, +Y north; ``wenart.blender.roof.end_layout`` builds
+# them): two diagonal lines (``HIP_ANGLE_DEG``) of a roof plan, each at least ``HIP_MIN_M`` long, meeting at one point
+# (``HIP_MEET_M``), whose far ends lie on one square line (an eaves edge, at least ``HIP_BASE_MIN_M`` long) at about half
+# its length from the meeting point (``HIP_RISE_SHARE``: equal pitches): that end is hipped, its compass word the
+# direction from the meeting point to the eaves edge. Slope arrows are too short; a valley meets no eaves edge so.
+HIP_ANGLE_DEG = (20.0, 70.0)
+HIP_MIN_M = 2.0
+HIP_MEET_M = 0.20
+HIP_BASE_MIN_M = 3.0
+HIP_SQUARE_TOL = 0.05        # the eaves edge's run across its direction, as a share of its length
+HIP_RISE_SHARE = (0.35, 0.70)
+
+
+def hip_ends_of(roof_plans: list) -> Optional[dict]:
+    """``{"names": [compass words], "region_id", "evidence", "note"}`` of the ends the first roof plan that draws any
+    draws hipped (module comment above), or None (pure)."""
+    for r in roof_plans or []:
+        mpu = getattr(r, "metres_per_unit", None)
+        if not mpu:
+            continue
+        segs = []
+        for a, b, st in UC.segments(r.strokes()):
+            ang = abs(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))) % 90.0
+            if HIP_ANGLE_DEG[0] <= ang <= HIP_ANGLE_DEG[1] and math.dist(a, b) * mpu >= HIP_MIN_M:
+                segs.append(((a[0] * mpu, a[1] * mpu), (b[0] * mpu, b[1] * mpu), st))
+        names, ev = [], []
+        for i, (a1, b1, s1) in enumerate(segs):
+            for a2, b2, s2 in segs[i + 1:]:
+                pair = next(((p, q1, q2) for p, q1 in ((a1, b1), (b1, a1)) for p2, q2 in ((a2, b2), (b2, a2))
+                             if math.dist(p, p2) <= HIP_MEET_M), None)
+                if pair is None:
+                    continue
+                apex, q1, q2 = pair
+                dx, dy = q2[0] - q1[0], q2[1] - q1[1]
+                base = math.hypot(dx, dy)
+                if base < HIP_BASE_MIN_M or min(abs(dx), abs(dy)) > HIP_SQUARE_TOL * base:
+                    continue
+                mid = ((q1[0] + q2[0]) / 2.0, (q1[1] + q2[1]) / 2.0)
+                rise = math.dist(apex, mid)
+                if not HIP_RISE_SHARE[0] * base <= rise <= HIP_RISE_SHARE[1] * base:
+                    continue
+                d = ((mid[0] - apex[0]) / max(rise, 1e-9), (mid[1] - apex[1]) / max(rise, 1e-9))
+                word = max((("east", (1.0, 0.0)), ("north", (0.0, 1.0)), ("west", (-1.0, 0.0)),
+                            ("south", (0.0, -1.0))), key=lambda kv: kv[1][0] * d[0] + kv[1][1] * d[1])[0]
+                if word not in names:
+                    names.append(word)
+                    ev += [{"file": getattr(r, "file", None) or "", "page": 1, "layer": getattr(s, "layer", None),
+                            "entity": getattr(s, "id", None), "method": "vector", "confidence": 0.85,
+                            "rule": "roof_plan_hip_line", "region_id": r.id} for s in (s1, s2)]
+        if names:
+            return {"names": sorted(names), "region_id": r.id, "evidence": ev,
+                    "note": f"the roof plan {r.id} draws hip lines from the corners to the ridge's "
+                            f"{', '.join(sorted(names))} end(s): hipped there, the other end(s) gables"}
+    return None
+
+
 def roof_plan_outline(region, cfg: dict = ROOF_PLAN) -> tuple[Optional[dict], str]:
     """The roofs a roof plan draws, in the region's own metres (``(x - x0, y - y0) * metres_per_unit`` from the
     region's geometry box corner; ``to_building.roof_outline_record`` registers them on the walls). Returns ``(record,
@@ -1682,6 +1740,14 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
         if cover is not None:
             roof["covering"], roof["covering_source"] = cover["covering"], cover["source"]
             roof["evidence"] = roof["evidence"] + cover["evidence"]
+    if roof is not None and roof_plans and roof.get("type") in ("gable", "hip"):
+        # 30 Nov 2026 (the round 5c-B review, follow-up c): the ends the roof plan draws hipped (``hip_ends_of``)
+        he = hip_ends_of(roof_plans)
+        if he is not None:
+            roof["hip_ends"] = he["names"]
+            roof["hip_ends_source"] = {"region_id": he["region_id"], "note": he["note"], "method": "vector"}
+            roof["evidence"] = roof["evidence"] + he["evidence"][:4]
+            warnings.append(f"roof: {he['note']} (roof.hip_ends)")
     if roof is not None and roof_plans:
         # 27 Oct 2026: the roofs the roof plan draws (``roof_plan_outline``), in the roof plan's own metres; the
         # building registers them on the top level's walls (``to_building.roof_outline_record``)

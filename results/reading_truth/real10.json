@@ -2461,7 +2461,7 @@
   "L1": {
    "rooms": [
     {
-     "id": "u_C0035_2",
+     "id": "u_C0035_6",
      "label": "Merdiven",
      "room_type": "stair",
      "centroid": [
@@ -2890,7 +2890,7 @@
      ]
     },
     {
-     "id": "u_C0035_4",
+     "id": "u_C0035_8",
      "type": "door",
      "center": [
       11.19,
@@ -3031,7 +3031,7 @@
      "removed_on": "2026-11-04"
     },
     {
-     "id": "u_C0035_3",
+     "id": "u_C0035_7",
      "type": "opening",
      "center": [
       11.19,
@@ -3061,7 +3061,7 @@
    "walls": [],
    "stairs": [
     {
-     "id": "u_C0035_1",
+     "id": "u_C0035_5",
      "center": [
       11.194,
       4.654
@@ -3098,7 +3098,7 @@
   "L2": {
    "rooms": [
     {
-     "id": "u_C0035_6",
+     "id": "u_C0035_10",
      "label": "Merdiven",
      "room_type": "stair",
      "centroid": [
@@ -3527,7 +3527,7 @@
      ]
     },
     {
-     "id": "u_C0035_8",
+     "id": "u_C0035_12",
      "type": "door",
      "center": [
       11.19,
@@ -3668,7 +3668,7 @@
      "removed_on": "2026-11-04"
     },
     {
-     "id": "u_C0035_7",
+     "id": "u_C0035_11",
      "type": "opening",
      "center": [
       11.19,
@@ -3698,7 +3698,7 @@
    "walls": [],
    "stairs": [
     {
-     "id": "u_C0035_5",
+     "id": "u_C0035_9",
      "center": [
       11.194,
       4.654
@@ -3735,7 +3735,7 @@
   "L3": {
    "rooms": [
     {
-     "id": "u_C0035_10",
+     "id": "u_C0035_14",
      "label": "Merdiven",
      "room_type": "stair",
      "centroid": [
@@ -4164,7 +4164,7 @@
      ]
     },
     {
-     "id": "u_C0035_12",
+     "id": "u_C0035_16",
      "type": "door",
      "center": [
       11.19,
@@ -4305,7 +4305,7 @@
      "removed_on": "2026-11-04"
     },
     {
-     "id": "u_C0035_11",
+     "id": "u_C0035_15",
      "type": "opening",
      "center": [
       11.19,
@@ -4335,7 +4335,7 @@
    "walls": [],
    "stairs": [
     {
-     "id": "u_C0035_9",
+     "id": "u_C0035_13",
      "center": [
       11.194,
       4.654
@@ -4372,7 +4372,7 @@
   "L4": {
    "rooms": [
     {
-     "id": "u_C0035_14",
+     "id": "u_C0035_18",
      "label": "Merdiven",
      "room_type": "stair",
      "centroid": [
@@ -4801,7 +4801,7 @@
      ]
     },
     {
-     "id": "u_C0035_16",
+     "id": "u_C0035_20",
      "type": "door",
      "center": [
       11.19,
@@ -4942,7 +4942,7 @@
      "removed_on": "2026-11-04"
     },
     {
-     "id": "u_C0035_15",
+     "id": "u_C0035_19",
      "type": "opening",
      "center": [
       11.19,
@@ -4972,7 +4972,7 @@
    "walls": [],
    "stairs": [
     {
-     "id": "u_C0035_13",
+     "id": "u_C0035_17",
      "center": [
       11.194,
       4.654
@@ -5009,7 +5009,7 @@
   "L5": {
    "rooms": [
     {
-     "id": "u_C0035_18",
+     "id": "u_C0035_22",
      "label": "Merdiven",
      "room_type": "stair",
      "centroid": [
@@ -5438,7 +5438,7 @@
      ]
     },
     {
-     "id": "u_C0035_20",
+     "id": "u_C0035_24",
      "type": "door",
      "center": [
       11.19,
@@ -5579,7 +5579,7 @@
      "removed_on": "2026-11-04"
     },
     {
-     "id": "u_C0035_19",
+     "id": "u_C0035_23",
      "type": "opening",
      "center": [
       11.19,
@@ -5609,7 +5609,7 @@
    "walls": [],
    "stairs": [
     {
-     "id": "u_C0035_17",
+     "id": "u_C0035_21",
      "center": [
       11.194,
       4.654
@@ -5646,7 +5646,7 @@
   "L6": {
    "rooms": [
     {
-     "id": "u_C0035_22",
+     "id": "u_C0035_26",
      "label": "Merdiven",
      "room_type": "stair",
      "centroid": [
@@ -6075,7 +6075,7 @@
      ]
     },
     {
-     "id": "u_C0035_24",
+     "id": "u_C0035_28",
      "type": "door",
      "center": [
       11.19,
@@ -6216,7 +6216,7 @@
      "removed_on": "2026-11-04"
     },
     {
-     "id": "u_C0035_23",
+     "id": "u_C0035_27",
      "type": "opening",
      "center": [
       11.19,
@@ -6246,7 +6246,7 @@
    "walls": [],
    "stairs": [
     {
-     "id": "u_C0035_21",
+     "id": "u_C0035_25",
      "center": [
       11.194,
       4.654
@@ -6840,58 +6840,10 @@
    },
    {
     "record": "C0035",
-    "n": 1,
-    "op": "add",
-    "kind": "stair",
-    "level": "L1",
-    "place": [
-     11.194,
-     4.654
-    ],
-    "state": "asserted"
-   },
-   {
-    "record": "C0035",
-    "n": 2,
-    "op": "add",
-    "kind": "room",
-    "level": "L1",
-    "place": [
-     11.183,
-     3.006
-    ],
-    "state": "asserted"
-   },
-   {
-    "record": "C0035",
-    "n": 3,
-    "op": "remove",
-    "kind": "opening",
-    "level": "L1",
-    "place": [
-     11.19,
-     6.29
-    ],
-    "state": "negated"
-   },
-   {
-    "record": "C0035",
-    "n": 4,
-    "op": "add",
-    "kind": "door",
-    "level": "L1",
-    "place": [
-     11.19,
-     6.29
-    ],
-    "state": "asserted"
-   },
-   {
-    "record": "C0035",
     "n": 5,
     "op": "add",
     "kind": "stair",
-    "level": "L2",
+    "level": "L1",
     "place": [
      11.194,
      4.654
@@ -6903,7 +6855,7 @@
     "n": 6,
     "op": "add",
     "kind": "room",
-    "level": "L2",
+    "level": "L1",
     "place": [
      11.183,
      3.006
@@ -6915,7 +6867,7 @@
     "n": 7,
     "op": "remove",
     "kind": "opening",
-    "level": "L2",
+    "level": "L1",
     "place": [
      11.19,
      6.29
@@ -6927,7 +6879,7 @@
     "n": 8,
     "op": "add",
     "kind": "door",
-    "level": "L2",
+    "level": "L1",
     "place": [
      11.19,
      6.29
@@ -6939,7 +6891,7 @@
     "n": 9,
     "op": "add",
     "kind": "stair",
-    "level": "L3",
+    "level": "L2",
     "place": [
      11.194,
      4.654
@@ -6951,7 +6903,7 @@
     "n": 10,
     "op": "add",
     "kind": "room",
-    "level": "L3",
+    "level": "L2",
     "place": [
      11.183,
      3.006
@@ -6963,7 +6915,7 @@
     "n": 11,
     "op": "remove",
     "kind": "opening",
-    "level": "L3",
+    "level": "L2",
     "place": [
      11.19,
      6.29
@@ -6975,7 +6927,7 @@
     "n": 12,
     "op": "add",
     "kind": "door",
-    "level": "L3",
+    "level": "L2",
     "place": [
      11.19,
      6.29
@@ -6987,7 +6939,7 @@
     "n": 13,
     "op": "add",
     "kind": "stair",
-    "level": "L4",
+    "level": "L3",
     "place": [
      11.194,
      4.654
@@ -6999,7 +6951,7 @@
     "n": 14,
     "op": "add",
     "kind": "room",
-    "level": "L4",
+    "level": "L3",
     "place": [
      11.183,
      3.006
@@ -7011,7 +6963,7 @@
     "n": 15,
     "op": "remove",
     "kind": "opening",
-    "level": "L4",
+    "level": "L3",
     "place": [
      11.19,
      6.29
@@ -7023,7 +6975,7 @@
     "n": 16,
     "op": "add",
     "kind": "door",
-    "level": "L4",
+    "level": "L3",
     "place": [
      11.19,
      6.29
@@ -7035,7 +6987,7 @@
     "n": 17,
     "op": "add",
     "kind": "stair",
-    "level": "L5",
+    "level": "L4",
     "place": [
      11.194,
      4.654
@@ -7047,7 +6999,7 @@
     "n": 18,
     "op": "add",
     "kind": "room",
-    "level": "L5",
+    "level": "L4",
     "place": [
      11.183,
      3.006
@@ -7059,7 +7011,7 @@
     "n": 19,
     "op": "remove",
     "kind": "opening",
-    "level": "L5",
+    "level": "L4",
     "place": [
      11.19,
      6.29
@@ -7071,7 +7023,7 @@
     "n": 20,
     "op": "add",
     "kind": "door",
-    "level": "L5",
+    "level": "L4",
     "place": [
      11.19,
      6.29
@@ -7083,7 +7035,7 @@
     "n": 21,
     "op": "add",
     "kind": "stair",
-    "level": "L6",
+    "level": "L5",
     "place": [
      11.194,
      4.654
@@ -7095,7 +7047,7 @@
     "n": 22,
     "op": "add",
     "kind": "room",
-    "level": "L6",
+    "level": "L5",
     "place": [
      11.183,
      3.006
@@ -7107,7 +7059,7 @@
     "n": 23,
     "op": "remove",
     "kind": "opening",
-    "level": "L6",
+    "level": "L5",
     "place": [
      11.19,
      6.29
@@ -7117,6 +7069,54 @@
    {
     "record": "C0035",
     "n": 24,
+    "op": "add",
+    "kind": "door",
+    "level": "L5",
+    "place": [
+     11.19,
+     6.29
+    ],
+    "state": "asserted"
+   },
+   {
+    "record": "C0035",
+    "n": 25,
+    "op": "add",
+    "kind": "stair",
+    "level": "L6",
+    "place": [
+     11.194,
+     4.654
+    ],
+    "state": "asserted"
+   },
+   {
+    "record": "C0035",
+    "n": 26,
+    "op": "add",
+    "kind": "room",
+    "level": "L6",
+    "place": [
+     11.183,
+     3.006
+    ],
+    "state": "asserted"
+   },
+   {
+    "record": "C0035",
+    "n": 27,
+    "op": "remove",
+    "kind": "opening",
+    "level": "L6",
+    "place": [
+     11.19,
+     6.29
+    ],
+    "state": "negated"
+   },
+   {
+    "record": "C0035",
+    "n": 28,
     "op": "add",
     "kind": "door",
     "level": "L6",

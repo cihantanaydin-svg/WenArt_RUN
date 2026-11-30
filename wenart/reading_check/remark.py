@@ -195,6 +195,8 @@ def truth_marks(rec: dict, truth: dict | None) -> list:
     if marks:
         return marks
     for op in TR.record_ops(rec):
+        if op.get(TR.SCOPE_OFF):
+            continue                       # off the record's storeys (truth scope)
         t = TR.KIND_TO_TYPE.get(op.get("kind"))
         if t is None or (lid is not None and op.get("level") not in (None, lid)):
             continue
