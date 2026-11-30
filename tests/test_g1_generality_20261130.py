@@ -135,3 +135,68 @@ def test_p1_storey_check_compares_the_guess_with_the_dataset():
     assert sc["guessed_summary"] == {"n": 2, "exact": 1, "within_1": 2, "mean_abs_error": 0.5, "mean_error": 0.5}
     assert sc["drawn_only_summary"]["mean_error"] == -2.5
     assert sc["every_summary"]["n"] == 3 and sc["with_floors"] == 3
+
+
+# ======================================================== item 0 (b): the level alignment refined by the openings (X1)
+def _x1_level(rnd):
+    """A truth level: a box with partitions, doors in the partitions, windows in the outer walls, a parapet strip off
+    one side (the reading misses it, so the min corners differ)."""
+    w, h = rnd.uniform(10, 22), rnd.uniform(8, 16)
+    t = round(rnd.uniform(0.2, 0.4), 3)
+    walls = [{"start": list(a), "end": list(b), "thickness": t} for a, b in
+             (((0, 0), (w, 0)), ((w, 0), (w, h)), ((w, h), (0, h)), ((0, h), (0, 0)))]
+    doors, windows = [], []
+    for k in range(rnd.randint(2, 4)):
+        x = round(w * (k + 1) / 5 + rnd.uniform(-0.5, 0.5), 3)
+        walls.append({"start": [x, 0], "end": [x, h], "thickness": 0.12})
+        for _ in range(rnd.randint(1, 2)):
+            doors.append({"center": [x, round(rnd.uniform(1, h - 1), 3)], "width": rnd.choice((0.8, 0.9, 1.0))})
+    for _ in range(rnd.randint(3, 8)):
+        side = rnd.choice(("s", "n", "e", "w"))
+        u = rnd.uniform(1, (w if side in "sn" else h) - 1)
+        c = {"s": [u, 0], "n": [u, h], "e": [w, u], "w": [0, u]}[side]
+        windows.append({"center": [round(c[0], 3), round(c[1], 3)], "width": rnd.choice((1.2, 1.4, 1.6))})
+    dx, dy = rnd.uniform(0.1, 0.4), rnd.uniform(0.1, 0.4)        # railings outside the west and south faces
+    paras = [{"start": [-t / 2 - dx, 1.0], "end": [-t / 2 - dx, h - 1.0], "thickness": 0.06, "parapet": True},
+             {"start": [1.0, -t / 2 - dy], "end": [w - 1.0, -t / 2 - dy], "thickness": 0.06, "parapet": True}]
+    return {"walls": walls + paras, "doors": doors, "windows": windows, "rooms": []}
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_x1_align_finds_the_frame_the_openings_agree_on(seed):
+    """The reading is the truth moved far (5-20 m: beyond the line shifts' reach) without the railings 0.1-0.4 m outside
+    two faces, so the min-corner move is off by them; the openings agree on the residual: the frame is found within
+    2 cm and every opening matches. Must not fire: a reading already on the frame, or openings scattered
+    at random (no bin holds 30 % of them) beside walls that already match."""
+    from wenart.datasets import bench as BE
+    from wenart.reading_check import score as SC
+
+    rnd = random.Random(seed)
+    tl = _x1_level(rnd)
+    truth = {"levels": [{"id": "L0"}], "per_level": {"L0": tl}}
+    kind = ("far", "far", "far", "on_frame", "scattered")[seed % 5]
+    if kind == "on_frame":
+        read = {"levels": [{"id": "L0"}], "per_level": {"L0": copy.deepcopy(tl)}}
+        out, moves = BE.align(truth, read)
+        assert moves == {}
+        return
+    big = (rnd.choice((-1, 1)) * rnd.uniform(5.5, 20), rnd.choice((-1, 1)) * rnd.uniform(5.5, 20))
+    res_ = (0.0, 0.0)               # the min-corner move is off by the railings the reading misses (0.1-0.4 m)
+    rl = copy.deepcopy(tl)
+    rl["walls"] = [w for w in rl["walls"] if not w.get("parapet")]
+    if kind == "scattered":
+        for o in rl["doors"] + rl["windows"]:
+            o["center"] = [o["center"][0] + rnd.uniform(-1.2, 1.2), o["center"][1] + rnd.uniform(-1.2, 1.2)]
+        read = {"levels": [{"id": "L0"}], "per_level": {"L0": rl}}
+        before = BE._matches(tl, rl)
+        out, moves = BE.align(truth, read)
+        assert BE._matches(tl, out["per_level"]["L0"]) >= before        # never worse than unmoved
+        return
+    moved = BE._shift_level(rl, -big[0] - res_[0], -big[1] - res_[1], 0.0)
+    read = {"levels": [{"id": "L0"}], "per_level": {"L0": moved}}
+    out, moves = BE.align(truth, read)
+    got = moves["L0"]["shift_m"]
+    assert abs(got[0] - (big[0] + res_[0])) <= 0.02 and abs(got[1] - (big[1] + res_[1])) <= 0.02
+    ol = out["per_level"]["L0"]
+    for k in ("doors", "windows"):
+        assert len(SC.match_kind(k, tl[k], ol[k])) == len(tl[k])

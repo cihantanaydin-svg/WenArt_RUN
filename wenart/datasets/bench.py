@@ -748,6 +748,46 @@ def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
     return [(sx, sy, rot) for (sx, sy), _n in votes.most_common(LINE_SHIFT_TOP)]
 
 
+OPENING_VOTE_REACH_M = 1.5    # align (round G1): a truth and a read opening this near after a coarse move vote ...
+OPENING_VOTE_BIN_M = 0.03     # ... for their offset, in bins this wide
+OPENING_VOTE_WIDTH_M = 0.10   # ... when they are of one kind and their widths agree within this
+OPENING_VOTE_MIN = 3          # a residual shift needs this many votes ...
+OPENING_VOTE_SHARE = 0.3      # ... and this share of the level's read doors and windows
+
+
+def _opening_shifts(tl: dict, rl: dict, base: tuple) -> list[tuple]:
+    """Round G1 (X1, 30 Nov 2026; the bench's swiss-b1167 L2: the min-corner move left the reading 0.26 / 0.20 m off,
+    12 elements matched where 119 match on the true frame; the line shifts reach only 5 m): the coarse move ``base``
+    refined by the openings. After it, every truth door or window and read one of the same kind and width (within
+    ``OPENING_VOTE_WIDTH_M``) within ``OPENING_VOTE_REACH_M`` vote for their offset; a bin holding
+    ``OPENING_VOTE_MIN`` votes and ``OPENING_VOTE_SHARE`` of the read openings gives the residual (the mean offset of
+    its votes): ``[(dx, dy, rot)]`` composed with ``base`` (``align`` still keeps the move matching most elements)."""
+    moved = _shift_level(rl, *base)
+    votes: dict = collections.defaultdict(list)
+    n_read = 0
+    for kind in ("doors", "windows"):
+        tt = [t for t in TR.positives(tl.get(kind) or []) if t.get("center")]
+        rr = [r for r in moved.get(kind) or [] if r.get("center")]
+        n_read += len(rr)
+        for t in tt:
+            for r in rr:
+                dx, dy = r["center"][0] - t["center"][0], r["center"][1] - t["center"][1]
+                if math.hypot(dx, dy) > OPENING_VOTE_REACH_M:
+                    continue
+                if t.get("width") and r.get("width") and \
+                        abs(float(t["width"]) - float(r["width"])) > OPENING_VOTE_WIDTH_M:
+                    continue
+                votes[(round(dx / OPENING_VOTE_BIN_M), round(dy / OPENING_VOTE_BIN_M))].append((dx, dy))
+    need = max(OPENING_VOTE_MIN, OPENING_VOTE_SHARE * n_read)
+    out = []
+    for _key, vs in sorted(votes.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:LINE_SHIFT_TOP]:
+        if len(vs) < need:
+            break
+        ex, ey = sum(v[0] for v in vs) / len(vs), sum(v[1] for v in vs) / len(vs)
+        out.append((round(base[0] + ex, 3), round(base[1] + ey, 3), base[2]))
+    return out
+
+
 def _matches(tl: dict, rl: dict) -> int:
     return sum(len(SC.match_kind(k, TR.positives(tl.get(k) or []), rl.get(k) or []))
                for k in ("walls", "doors", "windows"))
@@ -782,7 +822,15 @@ def align(truth: dict, read: dict) -> tuple[dict, dict]:
             elif rot:
                 cands.append((0.0, 0.0, rot))
             cands += _line_shifts(tl, rl, rot)
-        best = max(cands, key=lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1])))
+        rank = lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1]))  # noqa: E731
+        best = max(cands, key=rank)
+        # round G1 (X1): every coarse move refined by the openings; a refined move replaces the best coarse one only
+        # when it matches strictly more elements (never a nudge for a tie)
+        refined = [r for m in dict.fromkeys(cands) for r in _opening_shifts(tl, rl, m)]
+        if refined:
+            top = max(refined, key=rank)
+            if rank(top)[0] > rank(best)[0]:
+                best = top
         moved = math.hypot(best[0], best[1]) > 0.05 or abs(best[2]) > 0.5
         if moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl):
             out["per_level"][lid] = _shift_level(rl, *best)
