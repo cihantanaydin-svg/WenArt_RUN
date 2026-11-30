@@ -6408,6 +6408,16 @@
    "request": "30 Nov 2026 (round 5c-B review, follow-ups): the build takes the elevations' attic eaves only where the roof has no drawn eaves height (a drawn one more than 0.30 m off is kept and the conflict listed); the chimney rule takes the drawn flue stacks as sources; the reading writes roof.hip_ends from a roof plan's hip lines (real17: the south end); Argus's U40 measures the structure reading's records (UL585, UL587, UL588, UL591, UL592).",
    "lesson": "30 Nov 2026 (round 5c-B review, follow-ups): the build takes the elevations' attic eaves only where the roof has no drawn eaves height (a drawn one more than 0.30 m off is kept and the conflict listed); the chimney rule takes the drawn flue stacks as sources; the reading writes roof.hip_ends from a roof plan's hip lines (real17: the south end); Argus's U40 measures the structure reading's records (UL585, UL587, UL588, UL591, UL592).",
    "question": null
+  },
+  {
+   "id": "UL600",
+   "date": "2026-11-30",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "User, 30 Nov 2026: 'It feels like we are fixing one by one the unique problems I am hoping these fixis would be good for the projects you have not seen before for the future projects'. Every reading or build fix is a rule for buildings nobody has seen: find failures by cause across the whole bench (all buildings, not the projects that showed them), fix the cause, and ship only when the bench rises and the sealed set (scored by the main session, never shown to agents) does not fall. Rules the bench cannot measure (roofs, heights, wet rooms) are proven on generated variations with known answers (at least 50 seeded cases per rule), not only on the user's projects.",
+   "lesson": "User, 30 Nov 2026: 'It feels like we are fixing one by one the unique problems I am hoping these fixis would be good for the projects you have not seen before for the future projects'. Every reading or build fix is a rule for buildings nobody has seen: find failures by cause across the whole bench (all buildings, not the projects that showed them), fix the cause, and ship only when the bench rises and the sealed set (scored by the main session, never shown to agents) does not fall. Rules the bench cannot measure (roofs, heights, wet rooms) are proven on generated variations with known answers (at least 50 seeded cases per rule), not only on the user's projects.",
+   "question": null
   }
  ]
 }
