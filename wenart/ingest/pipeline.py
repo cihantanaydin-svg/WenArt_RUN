@@ -3445,6 +3445,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         building.setdefault("level_inference", {})["wet_cells"] = cells
         build.warn("wet cells: " + "; ".join(x["reason"] for x in cells[:3]))
     RDG.wet_room_checks(build)      # 29 Nov 2026 (round 5a4 review M2): one drawn basin is one basin; a shower room's tray
+    from wenart.furniture import infer as INFB   # 30 Nov 2026 (round 5c-B, B8 g): a washer in a counter run's bay is
+    INFB.counter_bay_appliances(building, build.warn)   # typed, not built on its own (the run is built over it)
     if kit:
         building.setdefault("level_inference", {})["kitchen_context"] = kit
         build.warn(f"fixed equipment: {len(kit)} kitchen piece(s) out of a kitchen read again (R18): "

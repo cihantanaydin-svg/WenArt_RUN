@@ -1932,6 +1932,36 @@ def _text_inside_type(building: dict, piece: dict) -> Optional[dict]:
     return out
 
 
+BAY_APPLIANCES = ("washing_machine",)   # floor appliances a counter run's bay holds (the build makes no gap for them)
+BAY_HOSTS = ("kitchen_counter", "kitchen_island")
+
+
+def counter_bay_appliances(building: dict, warn=lambda _m: None) -> list[str]:
+    """30 Nov 2026 (round 5c-B, B8 g): a drawn floor appliance (``BAY_APPLIANCES``) standing in a built counter run's
+    bay (``DETAIL_INSIDE`` of its drawn outline inside the run's) keeps its type and is not built on its own: the run is
+    built over it (``modules.plan_kitchen_run`` makes no gap for it; built, it stood buried in the run, S2), whatever
+    typed it (the words inside it, a twin, another level, the size). Returns the ids (in place; ``in_counter``)."""
+    out = []
+    for f in building.get("furniture") or []:
+        if f.get("type") not in BAY_APPLIANCES or f.get("source") != "from_documents" or f.get("build") is False:
+            continue
+        try:
+            poly = placer.drawn_piece(f).polygon()
+        except (KeyError, TypeError, ValueError):
+            continue
+        mates = [g for g in building.get("furniture") or [] if g.get("level_id") == f.get("level_id")
+                 and g is not f and g.get("type") in BAY_HOSTS]
+        host = _host_of(poly, mates)
+        if host is None:
+            continue
+        f.update(build=False, in_counter=host["id"],
+                 not_built_reason=f"stands in the bay of {host['id']} ({host.get('type')}): the run is built over it")
+        out.append(f["id"])
+        warn(f"{f['id']}: a {f['type']} in the bay of {host['id']}: typed, not built on its own (the run is built "
+             f"over it)")
+    return out
+
+
 def type_by_code(building: dict, piece: dict) -> Optional[dict]:
     """``_type_by_code`` (below) unless a text drawn inside the piece names another type (``text_vetoes``, round 5a4:
     every code path, the copies of a twin or a level too): then code types nothing and the AI decides."""

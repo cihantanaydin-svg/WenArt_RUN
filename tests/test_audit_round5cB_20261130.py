@@ -614,6 +614,22 @@ B8_CASES = [
 ]
 
 
+def test_b8_g_a_washer_in_a_counter_bay_is_typed_not_built_whatever_typed_it():
+    """B8 g: the copies of a typed washer (another level, a twin, the size) stand in the bay too: not built on their own
+    (the build makes no gap for a washer in a run: built, it stood buried in the counter)."""
+    from wenart.furniture import infer as IF
+    data = json.loads((ROOT / "tests" / "fixtures" / "wet_rooms_20261129.json").read_text(encoding="utf-8"))["real14"]
+    furn = copy.deepcopy(data["furniture"])
+    box = next(f for f in furn if f["id"] == "f_L1_066")
+    box.update(type="washing_machine", type_method="level", build=True)
+    box.pop("not_built_reason", None)
+    free = dict(copy.deepcopy(box), id="f_free", footprint={"center": [6.0, 3.0], "size": [0.6, 0.6], "rotation_deg": 0})
+    b = {"rooms": data["rooms"], "furniture": furn + [free]}
+    assert IF.counter_bay_appliances(b) == ["f_L1_066"]
+    assert box["build"] is False and box["in_counter"] == "f_L1_020" and box["type"] == "washing_machine"
+    assert free["build"] is True and "in_counter" not in free
+
+
 @pytest.mark.parametrize("name,run,want", B8_CASES, ids=[c[0] for c in B8_CASES])
 def test_b8_case_table(name, run, want):
     """Round 5c-B (B8): the round 5a4 review's risks (a)-(g), positive and negative, one classifier."""
