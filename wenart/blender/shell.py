@@ -922,6 +922,7 @@ def build_walls(building: dict, level: dict, collection, library, style: dict, m
         mid = G.segment_midpoint(start, end)
         angle = G.segment_angle_deg(start, end)
         parapets = []
+        closures = []
         # 27 Oct 2026: under a stepped hip roof each wall is cut by the part of the roof over it (roof.wall_cut's
         # wall_planes), stretch by stretch where the part over it changes along it (wall_spans); under any other roof
         # by the roof's underside
@@ -933,13 +934,19 @@ def build_walls(building: dict, level: dict, collection, library, style: dict, m
             # under a roof terrace the parapet height instead (roof.parapet_cuts).
             height, wall_assumed = float(roof_cut["top"]) + 0.5 - floor_z, {}
             parapets = trimmed_spans(wall, start, end, (roof_cut.get("parapets") or {}).get(wall["id"]) or [])
+            # 30 Nov 2026 (round 5c-A, A3 b): the gable over a terrace at a roof end (roof.gable_closure)
+            # (review m1: over the stretch whose verge the roof still covers, gable_t0-gable_t1)
+            closures = trimmed_spans(wall, start, end, [dict(c, z_top=c["gable_from"], t0=c.get("gable_t0", c["t0"]),
+                                                             t1=c.get("gable_t1", c["t1"])) for c in
+                                                        (roof_cut.get("parapets") or {}).get(wall["id"]) or []
+                                                        if c.get("gable_from") is not None])
         # Milestone 12 (track L): a wall beside a sunken room floor starts at that floor (no gap under the wall).
         drop = wall_base_drop(wall, rooms)
         wz = floor_z + drop
         height -= drop
         if parapets or part_spans:
             verts, faces = wall_pieces(start, end, float(wall["thickness"]), wz, height, wall_planes, parapets,
-                                       part_spans)
+                                       part_spans, closures)
         else:
             verts, faces = geom2d.box((mid[0], mid[1], wz + height / 2.0),
                                       (length, float(wall["thickness"]), height), angle)
@@ -1236,18 +1243,21 @@ def outside_roof(wall: dict, roof_cut: Optional[dict]) -> bool:
 
 
 def wall_pieces(start, end, thickness: float, floor_z: float, height: float, planes, parapets,
-                part_spans=()) -> tuple[list, list]:
+                part_spans=(), closures=()) -> tuple[list, list]:
     """``(verts, faces)`` of a wall under the roof with parapet stretches (pure): convex boxes along the
     centre line, each cut by the roof underside ``planes`` or, under a terrace, at its parapet top (never lowered
     by the roof planes: no roof is over a parapet). The pieces stand side by side in one mesh and touch: the end
     faces at each mark lie on each other, coincident and opposite, so the mesh is not one closed manifold and any
     boolean on it needs ``use_self`` (``build_walls``; without it the exact solver returned synthetic-07's
     ``w_L1_006`` empty, pod F2). 27 Oct 2026: ``part_spans`` (``plane_spans``) cut each stretch under a stepped hip
-    roof by the planes of the part over it."""
+    roof by the planes of the part over it. 30 Nov 2026 (round 5c-A, A3 b): ``closures`` ``[(s0, s1, z_from)]``, the
+    stretches of a parapet at a gable end (``roof.gable_closure``) where the wall stands again from ``z_from`` up to the
+    roof underside (the gable over the terrace)."""
     length = G.distance(start, end)
     angle = G.segment_angle_deg(start, end)
     marks = sorted({0.0, length} | {s for a, b, _ in parapets for s in (a, b)}
-                   | {s for a, b, _ in part_spans for s in (a, b) if 0.0 < s < length})
+                   | {s for a, b, _ in part_spans for s in (a, b) if 0.0 < s < length}
+                   | {s for a, b, _ in closures for s in (a, b) if 0.0 < s < length})
     parts = []
     for s0, s1 in zip(marks, marks[1:]):
         if s1 - s0 < 1e-6:
@@ -1259,6 +1269,13 @@ def wall_pieces(start, end, thickness: float, floor_z: float, height: float, pla
         verts, faces = geom2d.box((c[0], c[1], floor_z + height / 2.0), (s1 - s0, thickness, height), angle)
         cut = [(0.0, 0.0, top)] if top is not None else own
         parts.append(geom2d.clip_solid_below(verts, faces, cut))
+        z_from = next((z for a, b, z in closures if a - 1e-9 <= sm <= b + 1e-9), None) if top is not None else None
+        if z_from is not None and floor_z + height - z_from > 1e-3:
+            gv, gf = geom2d.box((c[0], c[1], (z_from + floor_z + height) / 2.0),
+                                (s1 - s0, thickness, floor_z + height - z_from), angle)
+            gv, gf = geom2d.clip_solid_below(gv, gf, own)
+            if gv:
+                parts.append((gv, gf))
     return geom2d.merge(parts)
 
 

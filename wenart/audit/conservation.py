@@ -20,6 +20,8 @@ the final one, the build's ``scene/building_built.json``) and the scene manifest
 
 - C7 a drawn piece left out as not a piece (a rug outline, a detail, a mark) although an AI pass named a furniture
   type that fits its size (``named_left_out``; 27 Oct 2026).
+- C9 the platforms the build re-planned (30 Nov 2026, round 5c-A, A4): the scene's platform list against the
+  building's ``site.platforms`` (skipped with or without a reason, added, at another level; ``platforms_replanned``).
 - C8 a piece built facing another way than its building says (``turned_in_build``; 29 Oct 2026, real06 run 100801:
   a dressing room wardrobe the fit had turned to its room, ``front_deg`` 180 on a footprint of rotation 90, was built
   with its back to the room; the build now turns every model by ``geometry.front_frame``).
@@ -364,6 +366,45 @@ def reasons(manifest: Optional[dict]) -> list[dict]:
             for reason, ids in sorted(groups.items(), key=lambda kv: -len(kv[1]))]
 
 
+def platforms_replanned(final: dict, manifest: Optional[dict]) -> list[dict]:
+    """C9 (30 Nov 2026, round 5c-A, A4, lesson UL577; the coordinator's real15 finding: the scene had 13 platforms, the
+    building JSON 19): the build plans the site's platforms again, so the scene's list may differ from the building's
+    ``site.platforms``. One finding per project names the difference: the planned platforms the scene does not build
+    (explained by the site's ``not_built``, else also a C3), the ones the build added and the kept ones at another
+    level (``site.platform_check`` of the scene manifest when the build wrote it). Major when a skipped platform has no
+    reason, else minor; none when the lists agree."""
+    m = manifest if isinstance(manifest, dict) else {}
+    site = m.get("site") if isinstance(m.get("site"), dict) else {}
+    if not site.get("built") or not isinstance(site.get("platforms"), list):
+        return []
+    planned = [str(p["id"]) for p in _items(final, ("site", "platforms")) if p.get("build") is not False]
+    built = {str(p.get("id")) for p in site.get("platforms") or [] if isinstance(p, dict) and p.get("id") is not None}
+    why = {str(n["id"]): str(n.get("reason") or "") for n in site.get("not_built") or []
+           if isinstance(n, dict) and n.get("id") is not None}
+    skipped = [p for p in planned if p not in built]
+    added = sorted(built - set(planned))
+    check = site.get("platform_check") if isinstance(site.get("platform_check"), dict) else {}
+    changed = [c for c in check.get("changed") or [] if isinstance(c, dict)]
+    if not skipped and not added and not changed:
+        return []
+    unexplained = [p for p in skipped if not why.get(p)]
+    parts = []
+    if skipped:
+        parts.append(f"{len(skipped)} planned not built ({len(skipped) - len(unexplained)} with a reason"
+                     + (f"; no reason: {', '.join(unexplained[:6])}" if unexplained else "") + ")")
+    if added:
+        parts.append(f"{len(added)} added by the build ({', '.join(added[:6])}{' ...' if len(added) > 6 else ''})")
+    if changed:
+        parts.append(f"{len(changed)} kept at another level ("
+                     + ", ".join(f"{c['id']} {c.get('z_planned')} -> {c.get('z_built')}" for c in changed[:4]) + ")")
+    return [K.finding("conservation", "C9", "major" if unexplained else "minor", "site.platforms",
+                      f"the build re-planned the site's platforms: {len(planned)} in the building, {len(built)} in the "
+                      f"scene; " + "; ".join(parts), owner="build",
+                      evidence={"planned": planned, "built": sorted(built), "skipped": skipped, "added": added,
+                                "changed": changed, "unexplained": unexplained,
+                                "reasons": {p: why[p] for p in skipped if why.get(p)}}, kind="lost")]
+
+
 def bare_left_out(findings: list[dict], stages: list[tuple[str, dict]]) -> list[dict]:
     """27 Nov 2026 (check pod 2smyy0ktv63y40: in a structure run Argus called the drawn movable pieces the bare build
     leaves out by design "missing after the build", 194 major findings on real10): in a bare build, a C1 into the build
@@ -399,13 +440,14 @@ def audit(stages: list[tuple[str, dict]], manifest: Optional[dict] = None, bare:
         findings += untyped(stages[-1][1])
         findings += named_left_out(stages[-1][1])
         findings += turned_in_build(stages[-1][1], manifest)
+        findings += platforms_replanned(stages[-1][1], manifest)
     findings += reasons(manifest)
     if bare:
         findings = bare_left_out(findings, stages)
     checked = {name: sum(len(_items(b, p)) for _c, p in COLLECTIONS) for name, b in stages}
     return {"findings": findings, "checked": checked,
             "counts": {c: sum(1 for f in findings if f["check"] == c) for c in ("C1", "C2", "C3", "C4", "C5", "C6",
-                                                                                 "C7", "C8")}}
+                                                                                 "C7", "C8", "C9")}}
 
 
 def load(project_out, files: tuple = STAGE_FILES) -> list[tuple[str, dict]]:
