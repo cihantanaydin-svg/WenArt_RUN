@@ -1710,7 +1710,146 @@
     "id": "L4",
     "elevation": 12.3
    }
-  ]
+  ],
+  "rooms_5cB": [
+   {
+    "id": "r_L1_wc_2",
+    "level_id": "L1",
+    "label": "WC",
+    "label_raw": "WC",
+    "room_type": "wc",
+    "polygon": [
+     [
+      13.1716,
+      19.2057
+     ],
+     [
+      15.2216,
+      19.2057
+     ],
+     [
+      15.2216,
+      20.2057
+     ],
+     [
+      13.1716,
+      20.2057
+     ]
+    ]
+   },
+   {
+    "id": "r_L1_dus_2",
+    "level_id": "L1",
+    "label": "Duş",
+    "label_raw": "DUŞ",
+    "room_type": "bathroom",
+    "polygon": [
+     [
+      14.0216,
+      20.9057
+     ],
+     [
+      14.2216,
+      20.9057
+     ],
+     [
+      14.2216,
+      20.8057
+     ],
+     [
+      14.3216,
+      20.8057
+     ],
+     [
+      14.3216,
+      20.3057
+     ],
+     [
+      15.2216,
+      20.3057
+     ],
+     [
+      15.2216,
+      21.9217
+     ],
+     [
+      14.9716,
+      21.9217
+     ],
+     [
+      14.9716,
+      22.0217
+     ],
+     [
+      14.0216,
+      22.0217
+     ]
+    ]
+   }
+  ],
+  "furniture_5cB": [
+   {
+    "build": true,
+    "evidence": [
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "entity": "INSERT:BA93/0,INSERT:BA93/1,INSERT:BA93/10,INSERT:BA93/11,INSERT:BA93/12,INSERT:BA93/13,INSERT:BA93/14,INSERT:BA93/15,INSERT:BA93/16,INSERT:BA93/17,INSERT:BA93/18,INSERT:BA93/19,INSERT:BA93/2,INSERT:BA93/20,INSERT:BA93/21,INSERT:BA93/3,INSERT:BA93/4,INSERT:BA93/5,INSERT:BA93/6,INSERT:BA93/7,INSERT:BA93/8,INSERT:BA93/9",
+      "block": "Hela-2"
+     }
+    ],
+    "footprint": {
+     "center": [
+      14.638,
+      19.6805
+     ],
+     "size": [
+      0.6223,
+      0.4699
+     ],
+     "rotation_deg": 180.0
+    },
+    "front_deg": 90.0,
+    "id": "f_L1_005",
+    "level_id": "L1",
+    "room_id": "r_L1_wc_2",
+    "source": "from_documents",
+    "status": "verified",
+    "type": "toilet",
+    "type_method": "block_name"
+   },
+   {
+    "build": true,
+    "evidence": [
+     {
+      "file": "real17.dwg",
+      "method": "vector",
+      "entity": "INSERT:BA94/0,INSERT:BA94/1,INSERT:BA94/10,INSERT:BA94/11,INSERT:BA94/12,INSERT:BA94/13,INSERT:BA94/14,INSERT:BA94/15,INSERT:BA94/16,INSERT:BA94/17,INSERT:BA94/18,INSERT:BA94/19,INSERT:BA94/2,INSERT:BA94/20,INSERT:BA94/21,INSERT:BA94/22,INSERT:BA94/23,INSERT:BA94/24,INSERT:BA94/3,INSERT:BA94/4,INSERT:BA94/5,INSERT:BA94/6,INSERT:BA94/7,INSERT:BA94/8,INSERT:BA94/9",
+      "block": "Lav-1"
+     }
+    ],
+    "footprint": {
+     "center": [
+      13.8636,
+      20.0303
+     ],
+     "size": [
+      0.4495,
+      0.35
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": 270.0,
+    "id": "f_L1_006",
+    "level_id": "L1",
+    "room_id": "r_L1_wc_2",
+    "source": "from_documents",
+    "status": "verified",
+    "type": "washbasin",
+    "type_method": "block_name"
+   }
+  ],
+  "note_5cB": "round 5c-B (B7): real17 L1 'WC' r_L1_wc_2 and 'Duş' r_L1_dus_2: the WC's squat toilet ('Hela-2') and basin ('Lav-1') blocks, typed once the floor hatch's boundary no longer joins them into one cluster; the 'Duş' draws no fixture (it stays empty, the AI furnishes it)"
  },
  "real15": {
   "rooms": [
@@ -1845,5 +1984,227 @@
     "elevation": 3.0
    }
   ]
+ },
+ "real14": {
+  "rooms": [
+   {
+    "id": "r_L1_mutfak",
+    "level_id": "L1",
+    "label": "Mutfak",
+    "label_raw": "MUTFAK",
+    "room_type": "kitchen",
+    "polygon": [
+     [
+      9.2416,
+      -0.9747
+     ],
+     [
+      9.2816,
+      -0.9747
+     ],
+     [
+      9.2816,
+      -1.0547
+     ],
+     [
+      9.4316,
+      -1.0547
+     ],
+     [
+      9.4316,
+      -1.1995
+     ],
+     [
+      12.7149,
+      -1.1995
+     ],
+     [
+      12.7149,
+      -1.0555
+     ],
+     [
+      13.2249,
+      -1.0555
+     ],
+     [
+      13.2249,
+      -1.1995
+     ],
+     [
+      13.402,
+      -1.1995
+     ],
+     [
+      13.402,
+      0.9305
+     ],
+     [
+      13.7019,
+      0.9305
+     ],
+     [
+      13.7019,
+      1.0805
+     ],
+     [
+      13.4219,
+      1.0805
+     ],
+     [
+      13.4219,
+      1.0605
+     ],
+     [
+      9.2416,
+      1.0605
+     ]
+    ]
+   }
+  ],
+  "furniture": [
+   {
+    "build": true,
+    "drawn_parts": [
+     {
+      "center": [
+       12.0659,
+       -0.8995
+      ],
+      "size": [
+       1.101,
+       0.51
+      ],
+      "rotation_deg": 179.48,
+      "signs": {
+       "drain": true
+      }
+     },
+     {
+      "center": [
+       10.5529,
+       -0.8985
+      ],
+      "size": [
+       0.643,
+       0.538
+      ],
+      "rotation_deg": 179.29,
+      "signs": {}
+     },
+     {
+      "center": [
+       11.1952,
+       -0.9055
+      ],
+      "size": [
+       0.643,
+       0.538
+      ],
+      "rotation_deg": 179.46,
+      "signs": {}
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "INSERT:12E08E/3",
+      "text": "H.KOMBİ.",
+      "pos": [
+       12.966,
+       -1.155
+      ]
+     }
+    ],
+    "drawn_signs": {
+     "drain": true
+    },
+    "evidence": [
+     {
+      "file": "real14.dwg",
+      "method": "vector",
+      "entity": "INSERT:C3BAC/10,INSERT:C3BAC/11,INSERT:C3BAC/12,INSERT:C3BAC/13,INSERT:C3BAC/14,INSERT:C3BAC/15,INSERT:C3BAC/16,INSERT:C3BAC/17,INSERT:C3BAC/18,INSERT:C3BAC/19,INSERT:C3BAC/20,INSERT:C3BAC/21,INSERT:C3BAC/22,INSERT:C3BAC/23,INSERT:C3BAC/24,INSERT:C3BAC/25,INSERT:C3BAC/26,INSERT:C3BAC/27,INSERT:C3BAC/28,INSERT:C3BAC/29,INSERT:C3BAC/30,INSERT:C3BAC/31,INSERT:C3BAC/32,INSERT:C3BAC/33,INSERT:C3BAC/34,INSERT:C3BAC/35,INSERT:C3BAC/36,INSERT:C3BAC/37,INSERT:C3BAC/38,INSERT:C3BAC/39,INSERT:C3BAC/40,INSERT:C3BAC/41,INSERT:C3BAC/42,INSERT:C3BAC/43,INSERT:C3BAC/44,INSERT:C3BAC/45,INSERT:C3BAC/46,INSERT:C3BAC/8,INSERT:C3BAC/9,INSERT:C3BAD/1,INSERT:C3BAE/1,LINE:12E46F"
+     }
+    ],
+    "footprint": {
+     "center": [
+      11.8249,
+      -0.901
+     ],
+     "size": [
+      3.1931,
+      0.5521
+     ],
+     "rotation_deg": 180.0
+    },
+    "front_deg": 90.0,
+    "id": "f_L1_020",
+    "level_id": "L1",
+    "room_id": "r_L1_mutfak",
+    "source": "from_documents",
+    "status": "unverified",
+    "type": "kitchen_counter",
+    "type_method": "rule"
+   },
+   {
+    "build": false,
+    "drawn_parts": [
+     {
+      "center": [
+       10.5529,
+       -0.8985
+      ],
+      "size": [
+       0.583,
+       0.478
+      ],
+      "rotation_deg": 179.21,
+      "signs": {}
+     }
+    ],
+    "drawn_texts": [
+     {
+      "id": "INSERT:C3BAE/2",
+      "text": "Ç.M.",
+      "pos": [
+       10.593,
+       -1.101
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "file": "real14.dwg",
+      "method": "vector",
+      "entity": "INSERT:C3BAE/0"
+     }
+    ],
+    "footprint": {
+     "center": [
+      10.5531,
+      -0.8984
+     ],
+     "size": [
+      0.5887,
+      0.4861
+     ],
+     "rotation_deg": 0.0
+    },
+    "front_deg": null,
+    "id": "f_L1_066",
+    "level_id": "L1",
+    "room_id": "r_L1_mutfak",
+    "source": "from_documents",
+    "status": "unverified",
+    "type": "unknown",
+    "type_method": "none",
+    "not_built_reason": "untyped (CLAUDE.md: no untyped piece is built)"
+   }
+  ],
+  "levels": [
+   {
+    "id": "L1",
+    "elevation": 3.0
+   }
+  ],
+  "note": "round 5c-B (B8 g): real14 L1 kitchen: the 3.19 x 0.55 m counter run f_L1_020 and the 0.59 x 0.49 m box f_L1_066 with 'Ç.M.' written inside it, in the run's bay (fresh reading of a21e4798)"
  }
 }

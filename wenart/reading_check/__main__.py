@@ -77,9 +77,12 @@ def main(argv=None) -> int:
                                      "(results/reading_accepted/; none now); `truth add` / `truth remove` record a "
                                      "user correction and rebuild; `truth move --correction C --reading DIR --id a,b "
                                      "--text ... --why ...` moves a record's machine-located geometry with the user's "
-                                     "OK (logged in the record); `truth exclude --project p --level L --text ...` keeps "
-                                     "the user's word that a level's drawing is ignored (a brief input)")
-    t.add_argument("action", choices=["accept", "build", "add", "remove", "move", "exclude"])
+                                     "OK (logged in the record); `truth scope --project p --correction C --levels "
+                                     "L1,L2 --question ... --text ... --why ...` narrows a record to the storeys the "
+                                     "user's answer names (30 Nov 2026; logged in the record); `truth exclude "
+                                     "--project p --level L --text ...` keeps the user's word that a level's drawing "
+                                     "is ignored (a brief input)")
+    t.add_argument("action", choices=["accept", "build", "add", "remove", "move", "scope", "exclude"])
     t.add_argument("--projects", default=None, help="accept/build: comma separated (build's default: every synthetic "
                                                     "project with a truth, every real project with an applicable "
                                                     "correction record; the full build also removes a real truth "
@@ -131,6 +134,8 @@ def main(argv=None) -> int:
                                                "reason")
     t.add_argument("--ops", default=None, help="move: the record's operation numbers to move (default: every "
                                                "operation of --kind on --level)")
+    t.add_argument("--levels", default=None, help="scope: the storeys the record holds on (comma separated)")
+    t.add_argument("--question", default=None, help="scope: the question the user answered")
     s = sub.add_parser("score", help="score the readings against the truth (results/reading_truth/)")
     s.add_argument("--projects", default=None, help="comma separated (default: every project with a truth file)")
     s.add_argument("--work", default=None, help="work folder for the readings (a reading already there is used again)")

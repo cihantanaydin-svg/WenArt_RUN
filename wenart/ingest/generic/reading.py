@@ -3544,6 +3544,13 @@ def read_furniture(build, works: dict) -> None:
     pending = _pending(build, works)
     symbols = move_symbols(build, items, works)
     log_overrides(build, items)
+    # 30 Nov 2026 (round 5c-B, B6, audit rule R29): a box with a diagonal at the same place on stacked plans is a flue
+    # or shaft stack, no furniture: recorded (``flue_stacks``) before any typing, its pieces' questions withdrawn
+    from wenart.ingest.generic import flues as FLU
+    flue_pieces = [p for s in FLU.apply(build, works) for p in s["pieces"]]
+    if flue_pieces:
+        withdraw_questions(build, works, items, flue_pieces, {p: "flue_stack" for p in flue_pieces})
+        pending = set(pending) - set(flue_pieces)
     # 26 Oct 2026 (module docstring): a room named only "Oda" takes the type its agreed drawn anchors name
     rooms_retyped = generic_rooms(build)
     # Build round 3 (K3): the open questions are held in every mode by the steps before the size inference (a block

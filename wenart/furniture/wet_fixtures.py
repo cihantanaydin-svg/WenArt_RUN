@@ -57,6 +57,21 @@ CONTEXT = (0.5, -0.5)             # a role the room misses / a role a built piec
 FIXTURE_SIGNS = ("drain", "quadrant", "diagonal", "cross", "curved")
 TRAY_SIGNS = ("diagonal", "quadrant", "cross")   # a tray's falls or its quarter-circle
 TRAY_OVERRIDE_MAX_M = 1.9         # a drain with falls decides a tray of any size up to this long (a tub is longer)
+# 30 Nov 2026 (round 5c-B, B8 a: the round 5a4 review's probe: a 0.45-0.60 m square with a drain and an X in a bathroom
+# became a shower): an X across a square smaller than any real tray (the shower's short side, ``fits``) is a floor drain
+# box or a washer drawn with an X, never a tray; the classifier then leaves it to the AI (``SMALL_X_NONE``)
+TRAY_MIN_SHORT_M = 0.67
+SMALL_X_NONE = 2.0
+# 30 Nov 2026 (B8 b: walk-in trays of 1.6-1.8 x 0.8-0.9 m with falls became bathtubs): fall lines that end at the drain
+# (the reader's sign ``falls``; an X falling to its drain) on a tub-long outline are a walk-in tray's falls, never a tub's
+# (a tub's drain takes no fall lines; a bath screen's diagonal does not end at the drain: real15's tub stays a tub)
+WALK_IN_FALLS = 2.0
+# 30 Nov 2026 (B8 e: a washer's or dishwasher's bay label vetoed a sink on an outline of any size): a bay label keeps a
+# sink or an appliance out of a bay-sized outline only (two appliances side by side at most: real14's 1.28 x 0.54 m
+# 'Ç.M.' + 'H.KOMBİ.' bay); on a longer run it is a note on the run (its sink stands elsewhere in it)
+BAY_MAX_M = (1.35, 0.70)
+FLOOR_TANK_M = (0.45, 0.90)       # B8 d: a floor boiler's or a hot-water tank's square box (each side)
+FLOOR_TANK_RATIO = 1.3            # ... about square
 
 # The drawing vocabulary of fixtures and equipment, matched on the text folded to ASCII lower case
 # (``building.fold_ascii``: 'İ', 'ı' and 'I' are all 'i'), with its punctuation read as spaces ('ELEK.ŞOH.', 'elek. şoh.'
@@ -67,7 +82,7 @@ TEXT_WORDS = (
     ("washing_machine", r"camasir(?:\s+mak\w*)?|w\s+m|washing\s+machine|waschmaschine|lave\s+linge"),
     ("dishwasher", r"bulasik(?:\s+mak\w*)?|dish\s*washer|geschirrspuler|lave\s+vaisselle"),
     ("bidet", r"bide|bidet"),
-    ("toilet", r"wc|w\s+c|klozet|alaturka|toilet|toilette"),
+    ("toilet", r"wc|w\s+c|klozet|alaturka|hela|toilet|toilette"),
     ("washbasin", r"lavabo|washbasin|wash\s+basin|waschbecken|lavandino"),
     ("bathtub", r"kuvet|kuveti|bathtub|bath\s+tub|badewanne|baignoire"),
     ("shower", r"dus\s+teknesi|dusakabin|shower\s+tray|duschtasse|receveur"),
@@ -145,6 +160,23 @@ def _long_short(size) -> tuple[float, float]:
     return max(a, b), min(a, b)
 
 
+# 30 Nov 2026 (round 5c-B, B8 d: a 0.7-0.8 m square floor boiler or hot-water tank with its word kept the word only as a
+# note): the words of floor-standing equipment (a boiler, a hot-water cylinder or tank), never a wall-hung heater's
+# ('şofben', 'kombi': real15's 0.89 x 0.87 m tray with 'E.ŞOFBEN' over it stays a tray)
+FLOOR_WORDS_RE = re.compile(r"(?<![a-z0-9])(?:kazan|boyler|sicak\s+su(?:\s+deposu)?|boiler|heizkessel|"
+                            r"chaudiere|ballon(?:\s+d\s+eau\s+chaude)?|hot\s+water\s+(?:tank|cylinder)|"
+                            r"water\s+heater)(?![a-z0-9])")
+
+
+def floor_tank(text, long_: float, short: float) -> bool:
+    """A floor boiler's or a hot-water tank's word (``FLOOR_WORDS_RE``) inside an about square box of its size
+    (``FLOOR_TANK_M``, ``FLOOR_TANK_RATIO``) names the box (pure)."""
+    raw = str((text.get("text") if isinstance(text, dict) else text) or "")
+    bare = " ".join(_PUNCT_RE.sub(" ", _fold(raw)).split())
+    return bool(FLOOR_WORDS_RE.search(bare)) and FLOOR_TANK_M[0] <= short and long_ <= FLOOR_TANK_M[1] \
+        and long_ <= FLOOR_TANK_RATIO * short
+
+
 def text_names(texts, size, signs=None) -> tuple[list[str], list[dict]]:
     """Round 5a4 review (M1): ``(names, notes)`` of the texts written inside an outline of ``size`` (m). A text names
     the outline itself only when the outline fits the type it names (``fits_named``: a heater or boiler at most 1.2 x
@@ -162,7 +194,8 @@ def text_names(texts, size, signs=None) -> tuple[list[str], list[dict]]:
         if not named:
             continue
         ftype = named[0]
-        if size and fits_named(ftype, long_, short) and not (fixture and ftype in HUNG_EQUIPMENT):
+        fits_it = size and (fits_named(ftype, long_, short) or (ftype in HUNG_EQUIPMENT and floor_tank(t, long_, short)))
+        if fits_it and not (fixture and ftype in HUNG_EQUIPMENT):
             if ftype not in names:
                 names.append(ftype)
             continue
@@ -205,6 +238,12 @@ def text_excludes(piece: dict, ftype: str) -> bool:
     names = piece_text_types(piece)
     if names:
         return ftype not in names
+    size = _piece_size(piece)
+    if not size:
+        return False
+    long_, short = _long_short(size)
+    if long_ > BAY_MAX_M[0] + 1e-9 or short > BAY_MAX_M[1] + 1e-9:
+        return False                       # B8 e: a run, not a bay: the label is a note on it
     return any(n["kind"] == "bay_label" and ftype in BAY_EXCLUDES and ftype != n["names"]
                for n in piece_text_notes(piece))
 
@@ -299,6 +338,12 @@ def own_part(f: dict) -> dict:
             "signs": signs, "own": True}
 
 
+def _tub_shaped(size) -> bool:
+    """An outline at least ``TUB_SHAPE`` long and elongated and at most that deep (pure)."""
+    long_, short = _long_short(size)
+    return short > 0 and long_ >= TUB_SHAPE[0] and long_ / short >= TUB_SHAPE[1] and short <= TUB_SHAPE[2]
+
+
 def _outer_parts(raw: list, skip: set, drained=frozenset()) -> tuple[list[dict], set, set]:
     """The outer drawn parts (``candidates``) without the parts of index ``skip`` (those of index ``drained`` with the
     drain of the box they stood in), the indexes of the parts that turn out to be a box round a smaller inner tray (an
@@ -317,8 +362,12 @@ def _outer_parts(raw: list, skip: set, drained=frozenset()) -> tuple[list[dict],
             outer.append((k, p, r))
             continue
         j, q, rq = host
+        # 30 Nov 2026 (round 5c-B, B8 c: a tub holding a 0.70 m square with a diagonal became a 0.70 m shower and no
+        # tub): a tub-shaped host with its own drain is the fixture itself; the square at its end (its shower end, its
+        # screen) gives its signs to it like any inner outline
+        tub_host = bool(q["signs"].get("drain")) and _tub_shaped(q["size"])
         if r.area < RIM_AREA * rq.area and any(p["signs"].get(s) for s in TRAY_SIGNS) \
-                and max(float(v) for v in p["size"][:2]) >= TILE_M:
+                and max(float(v) for v in p["size"][:2]) >= TILE_M and not tub_host:
             boxes.add(j)
             if q["signs"].get("drain"):
                 p["signs"]["drain"] = True          # one drain: the falls run to it
@@ -519,11 +568,25 @@ def score(c: dict, ctx: Context) -> tuple[dict, dict]:
     # a drain with fall lines (a diagonal, or an X falling to it) is a shower tray whatever its drawn size (round 5a4
     # review M2: size never vetoes it; the seat takes the nearest real tray, drawn_footprint kept)
     # (never a tub-sized outline: real15's 2.05 x 0.99 m tub with its drain and the diagonal of its bath screen)
+    # 30 Nov 2026 (B8 a): never an X on a square smaller than any tray (a floor drain box, a washer drawn with an X)
+    small_x = cross and drain and short < TRAY_MIN_SHORT_M
+    # 30 Nov 2026 (B8 b): fall lines ending at the drain (or an X falling to it) on a tub-long outline: a walk-in tray
+    tub_long = long_ >= TUB_SHAPE[0] and short <= 0.95
+    walk_in = drain and (bool(s.get("falls")) or cross) and tub_long and long_ <= TRAY_OVERRIDE_MAX_M
     if drain and (diag or cross) and TILE_M <= long_ <= TRAY_OVERRIDE_MAX_M and not (long_ >= TUB_SHAPE[0]
                                                                                    and short <= 0.9) \
-            and "shower" not in sc:
+            and "shower" not in sc and not small_x:
         sc["shower"] = 0.0
         ev["shower"].append("a drain with fall lines: a tray whatever its drawn size (a misread size)")
+    if walk_in and "shower" not in sc:
+        sc["shower"] = 0.0
+        ev["shower"].append("fall lines to its drain on a tub-long outline: a walk-in tray (a misread size)")
+    if small_x:
+        add("none", SMALL_X_NONE, "an X with a drain on a square smaller than any tray: a floor drain box or a washer "
+                                  "drawn with an X")
+    if walk_in:
+        add("shower", WALK_IN_FALLS, "its fall lines end at the drain (a walk-in tray)")
+        add("bathtub", -WALK_IN_FALLS, "fall lines to its drain: a tub's drain takes none")
     # shower tray
     if drain:
         add("shower", 2.0, "drain")

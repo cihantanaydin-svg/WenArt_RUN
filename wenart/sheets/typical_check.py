@@ -56,6 +56,13 @@ NEAR_FLOOR_SHARE = 0.5       # SECTIONS-6: a floor drawn at another height over 
 # 28 Nov 2026 (round 5b2, ROOFSEC2-4: an opening the user asserted 0.35 m off the room face was removed): the veto
 # reaches at least as far as the removal does (``OPENING_REACH_M``, and a little more)
 ASSERT_REACH_M = OPENING_REACH_M + 0.05   # a correction's place or element this close to a stretch's rooms vetoes it
+# 30 Nov 2026 (round 5c-B, B1; the user on real10 C0035: "Upper floors only (L1-L6 keep the stair room and its door; on
+# the ground floor the section wins ...)"; C0021 still asserts the facade window on the stair room's wall there): a
+# correction asserting only windows on a stretch's walls keeps those windows and does not hold the stretch; one that
+# asserts a room, a stair, a door, a passage or a piece there holds it whole (as before)
+WINDOW_KINDS = ("window",)
+PLACE_ON_ELEMENT_M = 0.05    # a record's place this close to one of its elements' centres names that element
+KEPT_WINDOW_M = 0.30         # an opening of the reading this close to a kept window's asserted centre is that window
 
 
 def _union(spans: list) -> list:
@@ -265,34 +272,82 @@ def user_assertions(project: Optional[str], level_id: str, path=None) -> list:
     for r in rows:
         if r.get("project") != project or r.get("status") != "accepted" or r.get("truth_role") == "brief_input":
             continue
+        # 30 Nov 2026 (round 5c-B, B1; the user on C0035: "Upper floors only"): a record whose storey scope the user
+        # narrowed (``storeys``) asserts nothing on another storey
+        scope = r.get("storeys")
+        if isinstance(scope, list) and scope and level_id not in scope:
+            continue
         ta = r.get("truth_action") or {}
         els = [e for e in ta.get("elements") or [] if isinstance(e, dict) and e.get("op") != "remove"
                and (e.get("level") or r.get("level")) == level_id]
-        pts, polys = [], []
-        if r.get("level") == level_id and isinstance(r.get("place"), dict) and r["place"].get("x") is not None:
-            pts.append((float(r["place"]["x"]), float(r["place"]["y"])))
+        pts, polys, items = [], [], []
         for e in els:
             if e.get("center"):
                 pts.append((float(e["center"][0]), float(e["center"][1])))
+                items.append({"kind": str(e.get("kind") or r.get("element_kind") or ""), "point": pts[-1]})
             if len(e.get("polygon") or []) >= 3:
                 polys.append(e["polygon"])
+                items.append({"kind": str(e.get("kind") or r.get("element_kind") or ""), "polygon": e["polygon"]})
+        if r.get("level") == level_id and isinstance(r.get("place"), dict) and r["place"].get("x") is not None:
+            p = (float(r["place"]["x"]), float(r["place"]["y"]))
+            pts.append(p)
+            # the record's place names the element it stands on (within ``PLACE_ON_ELEMENT_M``), else its own kind
+            on = next((it["kind"] for it in items if it.get("point") is not None
+                       and Point(it["point"]).distance(Point(p)) <= PLACE_ON_ELEMENT_M), None)
+            items.append({"kind": on or str(r.get("element_kind") or ""), "point": p})
         if pts or polys:
-            out.append({"id": r.get("id"), "points": pts, "polygons": polys,
+            out.append({"id": r.get("id"), "points": pts, "polygons": polys, "items": items,
                         "words": str(r.get("user_words") or "")[:120]})
     return out
 
 
+def _hits(a: dict, area, grown) -> list:
+    """The items of assertion ``a`` that stand on ``area`` (a point within ``ASSERT_REACH_M``, an outline touching it);
+    an assertion without items (an older caller's) counts each point and outline as an item of no kind."""
+    items = a.get("items")
+    if items is None:
+        items = [{"kind": "", "point": p} for p in a.get("points") or []] + \
+            [{"kind": "", "polygon": pg} for pg in a.get("polygons") or []]
+    out = []
+    for it in items:
+        if it.get("point") is not None and grown.contains(Point(it["point"])):
+            out.append(it)
+        elif it.get("polygon") is not None and (q := _poly(it["polygon"])) is not None and q.intersects(area):
+            out.append(it)
+    return out
+
+
 def _vetoed(assertions: list, area) -> list:
-    """The ids of the corrections whose points or outlines stand on ``area`` (within ``ASSERT_REACH_M``)."""
+    """The ids of the corrections whose points or outlines stand on ``area`` (within ``ASSERT_REACH_M``) and hold it
+    whole: anything but a window (30 Nov 2026, round 5c-B, B1: a correction that asserts only windows on the stretch's
+    walls keeps those windows, ``_kept_windows``; the section removes the rest)."""
     if area is None or area.is_empty:
         return []
     grown = area.buffer(ASSERT_REACH_M)
     hit = []
     for a in assertions:
-        if any(grown.contains(Point(p)) for p in a["points"]) or \
-                any((q := _poly(pg)) is not None and q.intersects(area) for pg in a["polygons"]):
+        on = _hits(a, area, grown)
+        if any(it.get("kind") not in WINDOW_KINDS for it in on):
             hit.append(a["id"])
     return hit
+
+
+def _kept_windows(assertions: list, area) -> dict:
+    """``{correction id: [(x, y), ...]}``: the windows a correction asserts on the walls of ``area`` when it asserts
+    nothing else there (30 Nov 2026, round 5c-B, B1: real10 C0021's machine-placed facade window o_L0_001 on the wall of
+    the stair room the section removes on L0). A window over a double-height space still lights it: the window and its
+    wall stay, the stretch's rooms, pieces and other openings go."""
+    if area is None or area.is_empty:
+        return {}
+    grown = area.buffer(ASSERT_REACH_M)
+    out: dict = {}
+    for a in assertions:
+        on = _hits(a, area, grown)
+        if on and all(it.get("kind") in WINDOW_KINDS for it in on):
+            pts = [tuple(it["point"]) for it in on if it.get("point") is not None]
+            if pts:
+                out[a["id"]] = pts
+    return out
 
 
 def _chord_share(room: Polygon, fr: Frame, u0: float, u1: float) -> float:
@@ -305,16 +360,29 @@ def _chord_share(room: Polygon, fr: Frame, u0: float, u1: float) -> float:
     return chord.intersection(fr.line(u0, u1).buffer(1e-6)).length / chord.length
 
 
-def _drop_room(b: dict, room: dict, slab: Optional[dict], reason: str, evidence: dict) -> dict:
-    """Removes ``room`` and what stands in it or on its walls (in place); its outline becomes a void of ``slab``."""
+def _kept_opening(o: dict, keep: Optional[dict]) -> Optional[str]:
+    """The correction that keeps opening ``o`` (a window or an unclassified gap at a window it asserts), or None."""
+    if not keep or o.get("type") not in ("window", "opening") or o.get("center") is None:
+        return None
+    c = Point(o["center"][:2])
+    return next((cid for cid, pts in sorted(keep.items()) if any(c.distance(Point(p)) <= KEPT_WINDOW_M for p in pts)),
+                None)
+
+
+def _drop_room(b: dict, room: dict, slab: Optional[dict], reason: str, evidence: dict,
+               keep: Optional[dict] = None) -> dict:
+    """Removes ``room`` and what stands in it or on its walls (in place); its outline becomes a void of ``slab``. The
+    windows ``keep`` names (``_kept_windows``: a correction of the user asserts them) stay on their walls."""
     lid = room["level_id"]
     poly = _poly(room.get("polygon"))
     gone_f = [f["id"] for f in b.get("furniture") or [] if f.get("level_id") == lid and (
         f.get("room_id") == room["id"] or (poly is not None and (f.get("footprint") or {}).get("center") is not None
                                            and poly.contains(Point(f["footprint"]["center"]))))]
     reach = poly.buffer(OPENING_REACH_M) if poly is not None else None
-    gone_o = [o["id"] for o in b.get("openings") or [] if o.get("level_id") == lid and reach is not None
+    near_o = [o for o in b.get("openings") or [] if o.get("level_id") == lid and reach is not None
               and o.get("center") is not None and reach.contains(Point(o["center"][:2]))]
+    kept_o = {o["id"]: _kept_opening(o, keep) for o in near_o if _kept_opening(o, keep)}
+    gone_o = [o["id"] for o in near_o if o["id"] not in kept_o]
     inner = poly.buffer(-0.05) if poly is not None else None
     gone_w = [w["id"] for w in b.get("walls") or [] if w.get("level_id") == lid and inner is not None
               and not inner.is_empty and w.get("start") and w.get("end")
@@ -336,7 +404,8 @@ def _drop_room(b: dict, room: dict, slab: Optional[dict], reason: str, evidence:
                     "entity": evidence.get("region_id"), "rule": RULE, "crop_box": evidence.get("crop_box")}
             slab.setdefault("openings", []).append(void)
     return {"room": room["id"], "label": room.get("label"), "furniture": gone_f, "openings": gone_o, "walls": gone_w,
-            "void": void["id"] if void else None, "void_m2": round(_poly(void["polygon"]).area, 2) if void else 0.0}
+            "void": void["id"] if void else None, "void_m2": round(_poly(void["polygon"]).area, 2) if void else 0.0,
+            "kept_openings": {k: v for k, v in sorted(kept_o.items())}}
 
 
 def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) -> dict:
@@ -416,7 +485,11 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
             if not hits:
                 continue
             area = unary_union([q for _r, q, _s in hits])
-            veto = _vetoed(user_assertions(project, cid), area)
+            asserted = user_assertions(project, cid)
+            veto = _vetoed(asserted, area)
+            keep = {} if veto else _kept_windows(asserted, area)
+            if keep:
+                entry["kept_by"] = sorted(keep)
             if veto:
                 held_area = area if held_area is None else held_area.union(area)
                 entry.update(used=False, vetoed_by=veto, rooms=[r_["id"] for r_, _q, _s in hits])
@@ -432,13 +505,16 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
                 evidence = {"region_id": ev.get("region_id"), "file": ev.get("file"), "rule": RULE,
                             "crop_box": crop, "method": "vector"}
                 if act:
-                    done = _drop_room(b, room, slab, reason, evidence)
+                    done = _drop_room(b, room, slab, reason, evidence, keep)
                 else:
                     done = {"room": room["id"], "label": room.get("label"), "furniture": [], "openings": [],
-                            "walls": [], "void": None, "void_m2": 0.0}
+                            "walls": [], "void": None, "void_m2": 0.0, "kept_openings": {}}
                 done.update(level_id=cid, share=round(share, 2), reason=reason, evidence=evidence)
                 entry["rooms"].append(room["id"])
                 rec["dropped"].append(done)
+                for oid, cid_ in (done.get("kept_openings") or {}).items():
+                    rec.setdefault("kept", []).append({"level_id": cid, "opening": oid, "correction": cid_,
+                                                       "room": room["id"]})
         # 2. stairs the section does not draw in the copy's storey
         sc = _storey_at(ev, float(c["elevation"]))
         group = [rid]
@@ -623,6 +699,13 @@ def apply(build) -> dict:
                        f"{next((c_['section'] for c_ in rec['checked'] if c_.get('section')), '')} draws "
                        f"{what} otherwise, but the user's correction(s) {', '.join(map(str, v['corrections']))} assert "
                        f"it on this storey", "left as it is until the user decides which wins (rule " + RULE + ")")
+    for k in rec.get("kept") or []:
+        build.warn(f"copied storey {k['level_id']}: the window {k['opening']} on a wall of {k['room']} stays: the user's "
+                   f"correction {k['correction']} asserts it (it lights the double-height space; rule {RULE})")
+        build.conflict("other", [k["opening"], k["room"]],
+                       f"{k['level_id']} copies another storey's plan; the section removes {k['room']}, but the user's "
+                       f"correction {k['correction']} asserts the window {k['opening']} on its wall",
+                       f"the room goes, the window and its wall stay (rule {RULE})")
     for v in rec.get("voids_removed") or []:
         build.warn(f"copied storeys: the opening {v['opening']} of {v['slab']} over the stair {v['stair']} is not cut "
                    f"(the stair is not built)")

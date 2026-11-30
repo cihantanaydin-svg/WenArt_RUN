@@ -36,6 +36,19 @@ RULE = "reading.twin_walls"
 # ones): a thinner wall whose two faces lie inside the band of thicker parallel walls (within ``BAND_FACE_TOL_M``) that
 # together cover ``OVERLAP_SHARE`` of its length is no wall of its own either
 BAND_FACE_TOL_M = 0.02
+# 30 Nov 2026 (round 5c-B, B3; real14 L1-L6: a 0.26 m 'wall' w_L1_039 paired from the 0.10 m wall's face line and the
+# far edge of an X-crossed box block drawn beside it lay over the drawn 0.14 m wall w_L1_037 along 2.8 m; the 'Y.banyo'
+# rooms began at its false face and their drawn trays stood 25 % outside them): a thicker wall lying over a thinner one
+# (``twin_of``) with one face beyond the thinner wall's band is one wall with it unless the drawing draws that face: a
+# straight stroke of a non-notation layer along it (``FACE_TOL_M``) over ``FACE_DRAWN_SHARE`` of the stretch they share
+# (the openings on them left out). The thicker one then goes like any copy, and the rooms that stood on its false face
+# reach the kept wall's face. A real thick stretch (both faces drawn), a twin wall, a party wall and a cavity wall (no
+# overlap) are left as they are; without the drawing's strokes (a raster page) nothing changes.
+FACE_TOL_M = 0.03
+FACE_DRAWN_SHARE = 0.6
+FACE_BEYOND_M = 0.04          # a face this far or farther beyond the thinner wall's band is a face of its own
+FACE_ANGLE_DEG = 3.0
+FACE_WALL_MAX_M = 0.60        # a thicker 'wall' is no wall of the drawing's (walls.PAIR_WIDTH_M): left as it is
 
 
 def _drawn(o: dict) -> bool:
@@ -111,6 +124,169 @@ def twin_of(a: dict, b: dict) -> bool:
     t0, t1 = sorted((_t(ax, b["start"]), _t(ax, b["end"])))
     overlap = min(ax[2], t1) - max(0.0, t0)
     return overlap >= OVERLAP_SHARE * min(ax[2], bx[2]) - 1e-6
+
+
+def _soff(axis: tuple, p) -> float:
+    (x0, y0), (ux, uy), _ = axis
+    return -(float(p[0]) - x0) * uy + (float(p[1]) - y0) * ux
+
+
+NO_FACE_ROLES = frozenset({"dimension", "axis", "text", "annotation", "hatch", "furniture", "sanitary", "stair",
+                           "door", "window", "glass"})
+
+
+def _no_face(layer) -> bool:
+    """A layer whose lines are never a wall's face (notation, hatch, furniture, sanitary, stair, door, window)."""
+    from wenart.ingest.generic import layer_names as LN
+    try:
+        return bool(LN.layer_roles(str(layer or "")) & NO_FACE_ROLES)
+    except Exception:  # noqa: BLE001 - an unknown layer name says nothing
+        return False
+
+
+def _face_spans(drawn, strip, ka: tuple, face: float, t0: float, t1: float) -> list:
+    """The spans along ``ka`` (``t``) that the drawing's straight strokes draw on the line at offset ``face`` within
+    ``strip``: every straight piece of a stroke (not block content, not on a ``NO_FACE_ROLES`` layer), parallel within
+    ``FACE_ANGLE_DEG`` and within ``FACE_TOL_M`` of the line, clipped to the strip (a long line passing through counts
+    where it passes)."""
+    from shapely.geometry import LineString as _LS
+    from wenart import geometry as _G
+    (ux, uy) = ka[1]
+    spans = []
+    for st in drawn._candidates(strip):
+        if getattr(st, "arc", None) or str(getattr(st, "id", "")).startswith("INSERT:") or getattr(st, "block", None):
+            continue
+        if _no_face(getattr(st, "layer", None)):
+            continue
+        pts = [_G.apply_affine(drawn.m6, p) for p in st.pts]
+        for a, c in zip(pts, pts[1:]):
+            length = math.dist(a, c)
+            if length < 0.05:
+                continue
+            if abs((c[0] - a[0]) * uy - (c[1] - a[1]) * ux) > math.sin(math.radians(FACE_ANGLE_DEG)) * length:
+                continue
+            piece = _LS([a, c]).intersection(strip)
+            if piece.is_empty:
+                continue
+            for g in getattr(piece, "geoms", [piece]):
+                cs = list(getattr(g, "coords", []))
+                if len(cs) < 2 or max(abs(_soff(ka, q) - face) for q in cs) > FACE_TOL_M:
+                    continue
+                lo, hi = sorted((_t(ka, cs[0]), _t(ka, cs[-1])))
+                lo, hi = max(lo, t0), min(hi, t1)
+                if hi > lo:
+                    spans.append((lo, hi))
+    return spans
+
+
+def undrawn_face(dup: dict, keep: dict, drawn, openings: list = ()) -> Optional[dict]:
+    """30 Nov 2026 (round 5c-B, B3; module constants ``FACE_*``): when the thicker wall ``dup`` lying over ``keep``
+    has exactly one face beyond ``keep``'s band and the drawing (``drawn``: ``wenart.ingest.drawn_strokes.Drawn`` of
+    the level) draws no wall line along that face over ``FACE_DRAWN_SHARE`` of the stretch they share, ``{"side",
+    "face", "keep_face", "t0", "t1", "drawn_share"}`` (offsets from ``keep``'s axis, metres; the stretch along it), else
+    None (pure)."""
+    if drawn is None:
+        return None
+    ka = _axis(keep)
+    if ka is None:
+        return None
+    tk, td = float(keep.get("thickness") or 0.0), float(dup.get("thickness") or 0.0)
+    if td > FACE_WALL_MAX_M:
+        return None                                  # no wall: a slab, a terrace band or a block read as one
+    if dup.get("exterior") or keep.get("exterior"):
+        return None                                  # a facade: its leaves are the double-leaf rules' (C0086, UL362)
+    od = (_soff(ka, dup["start"]) + _soff(ka, dup["end"])) / 2.0
+    hi_d, lo_d = od + td / 2.0, od - td / 2.0
+    up, down = hi_d > tk / 2.0 + FACE_BEYOND_M, lo_d < -tk / 2.0 - FACE_BEYOND_M
+    if up == down:                                   # no face beyond, or both: a band round the wall (plaster), left
+        return None
+    near_ok = (lo_d >= -tk / 2.0 - BAND_FACE_TOL_M) if up else (hi_d <= tk / 2.0 + BAND_FACE_TOL_M)
+    if not near_ok:
+        return None
+    face, keep_face = (hi_d, tk / 2.0) if up else (lo_d, -tk / 2.0)
+    t0, t1 = sorted((_t(ka, dup["start"]), _t(ka, dup["end"])))
+    t0, t1 = max(t0, 0.0), min(t1, ka[2])
+    if t1 - t0 < MIN_COPY_M:
+        return None
+    (x0, y0), (ux, uy), _ = ka
+    nx, ny = -uy, ux
+
+    def pt(t, o):
+        return (x0 + ux * t + nx * o, y0 + uy * t + ny * o)
+    from shapely.geometry import Polygon
+    strip = Polygon([pt(t0, face - FACE_TOL_M), pt(t1, face - FACE_TOL_M), pt(t1, face + FACE_TOL_M),
+                     pt(t0, face + FACE_TOL_M)])
+    spans = _face_spans(drawn, strip, ka, face, t0, t1)
+    covered, end = 0.0, None
+    for a, c in sorted(spans):
+        if end is None or a > end:
+            covered += c - a
+            end = c
+        elif c > end:
+            covered += c - end
+            end = c
+    gaps = 0.0
+    for o in openings or []:
+        if o.get("wall_id") in (dup.get("id"), keep.get("id")) and o.get("center") is not None:
+            tc, hw = _t(ka, o["center"]), float(o.get("width") or 0.0) / 2.0
+            gaps += max(0.0, min(t1, tc + hw) - max(t0, tc - hw))
+    share = covered / max(t1 - t0 - gaps, 1e-6)
+    if share >= FACE_DRAWN_SHARE:
+        return None
+    return {"side": 1 if up else -1, "face": face, "keep_face": keep_face, "t0": t0, "t1": t1,
+            "drawn_share": round(share, 3)}
+
+
+def _rooms_to_face(b: dict, keep: dict, info: dict) -> list:
+    """The rooms of ``keep``'s level that stood on the false face (``undrawn_face``) reach ``keep``'s face: each room's
+    polygon takes the strip between the two faces along the stretch its edge on the false face covers, when no other
+    room holds that strip (in place; the ids of the rooms changed)."""
+    from shapely.geometry import LineString, Polygon
+    ka = _axis(keep)
+    (x0, y0), (ux, uy), _ = ka
+    nx, ny = -uy, ux
+
+    def pt(t, o):
+        return (x0 + ux * t + nx * o, y0 + uy * t + ny * o)
+    lo, hi = sorted((info["face"], info["keep_face"]))
+    line = LineString([pt(info["t0"], info["face"]), pt(info["t1"], info["face"])])
+    rooms = [r for r in b.get("rooms") or [] if r.get("level_id") == keep.get("level_id")
+             and len(r.get("polygon") or []) >= 3]
+    changed = []
+    for r in rooms:
+        try:
+            poly = Polygon(r["polygon"]).buffer(0)
+        except (ValueError, TypeError):
+            continue
+        edge = poly.boundary.intersection(line.buffer(FACE_TOL_M / 2.0, cap_style=2))
+        if edge.is_empty or edge.length < 0.3:
+            continue
+        ts = []
+        for g in getattr(edge, "geoms", [edge]):
+            for q in getattr(g, "coords", []):
+                if abs(_soff(ka, q) - info["face"]) <= FACE_TOL_M:
+                    ts.append(_t(ka, q))
+        if len(ts) < 2:
+            continue
+        a, c = max(min(ts), info["t0"]), min(max(ts), info["t1"])
+        if c - a < 0.3:
+            continue
+        strip = Polygon([pt(a, lo), pt(c, lo), pt(c, hi), pt(a, hi)])
+        if any(o is not r and Polygon(o["polygon"]).buffer(0).intersection(strip).area > 0.01 for o in rooms):
+            continue
+        grown = poly.union(strip.buffer(0.001, join_style=2)).buffer(-0.001, join_style=2).simplify(0.002)
+        if grown.geom_type != "Polygon" or grown.area <= poly.area + 0.01:
+            continue
+        old = [list(p) for p in r["polygon"]]
+        r["polygon"] = [[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in list(grown.exterior.coords)[:-1]]
+        r.setdefault("corrected_by_ai", {"by": "code", "rule": RULE,
+                                         "reason": f"its edge stood on the false face of a wall read over "
+                                                   f"{keep['id']}: it reaches {keep['id']}'s face",
+                                         "changed": {"polygon": old}})
+        if isinstance(r.get("area"), (int, float)):
+            r["area"] = round(grown.area, 3)
+        changed.append(r["id"])
+    return changed
 
 
 def _rank(w: dict) -> tuple:
@@ -332,21 +508,28 @@ def in_band(d: dict, walls: list) -> list:
     return hosts if covered >= OVERLAP_SHARE * ad[2] - 1e-6 else []
 
 
-def merge_twin_walls(b: dict, warn: Callable[[str], None] = lambda _m: None) -> list[str]:
+def merge_twin_walls(b: dict, warn: Callable[[str], None] = lambda _m: None,
+                     drawn_by_level: Optional[dict] = None) -> list[str]:
     """Drop every wall read twice (mutates ``b``; module docstring) and every thinner wall inside the band of thicker
     collinear walls (``in_band``, R09-11: its openings go to the host wall they stand on). Returns the dropped wall
-    ids."""
+    ids. ``drawn_by_level`` (``{level id: Drawn}``, 30 Nov 2026, B3): a thicker wall over a thinner one whose own face
+    the drawing does not draw is a copy too (``undrawn_face``)."""
     walls = [w for w in b.get("walls") or [] if isinstance(w, dict) and w.get("id")]
     dropped: dict[str, str] = {}
     hosts_of: dict[str, list] = {}
+    false_face: dict[str, dict] = {}
     for i, a in enumerate(walls):
         for c in walls[i + 1:]:
             if a["id"] in dropped or c["id"] in dropped or not twin_of(a, c):
                 continue
             keep, dup = (a, c) if _rank(a) >= _rank(c) else (c, a)
-            if _axis(dup)[2] < MIN_COPY_M or \
-                    float(dup.get("thickness") or 0.0) > float(keep.get("thickness") or 0.0) + THICKER_TOL_M:
+            if _axis(dup)[2] < MIN_COPY_M:
                 continue                       # a column or a pier in the wall, not a copy of it
+            if float(dup.get("thickness") or 0.0) > float(keep.get("thickness") or 0.0) + THICKER_TOL_M:
+                info = undrawn_face(dup, keep, (drawn_by_level or {}).get(dup.get("level_id")), b.get("openings") or [])
+                if info is None:
+                    continue                   # a thicker stretch the drawing draws, or no strokes to tell
+                false_face[dup["id"]] = info
             dropped[dup["id"]] = keep["id"]
     for d in walls:
         if d["id"] in dropped:
@@ -373,6 +556,13 @@ def merge_twin_walls(b: dict, warn: Callable[[str], None] = lambda _m: None) -> 
             reason = (f"{dup_id} ({float(dup.get('thickness') or 0):.2f} m) lies with both faces inside the band of the "
                       f"thicker parallel wall(s) {', '.join(hosts_of[dup_id])}, which cover "
                       f"{OVERLAP_SHARE:.0%} or more of it: a line inside the wall read as a wall; {dup_id} is not built")
+        elif dup_id in false_face:
+            ff = false_face[dup_id]
+            reason = (f"{dup_id} ({float(dup.get('thickness') or 0):.2f} m) lies over {keep_id} "
+                      f"({float(keep.get('thickness') or 0):.2f} m) along {ff['t1'] - ff['t0']:.2f} m with one face "
+                      f"{abs(ff['face'] - ff['keep_face']):.2f} m beyond it that the drawing does not draw (a wall line "
+                      f"along {ff['drawn_share']:.0%} of it, under {FACE_DRAWN_SHARE:.0%}): a wall built over another "
+                      f"wall is one wall; {dup_id} is not built")
         else:
             reason = (f"{dup_id} lies in {keep_id} ({_off(ax, [(float(dup['start'][i]) + float(dup['end'][i])) / 2.0 for i in (0, 1)]):.3f} m "
                       f"apart, parallel, overlapping): one wall read twice; {dup_id} is not built")
@@ -437,9 +627,11 @@ def merge_twin_walls(b: dict, warn: Callable[[str], None] = lambda _m: None) -> 
             moved.append(o["id"])
         b["walls"] = [w for w in b["walls"] if w.get("id") != dup_id]
         _rename(b, dup_id, keep_id)
+        grown = _rooms_to_face(b, keep, false_face[dup_id]) if dup_id in false_face else []
         b.setdefault("walls_merged", []).append(dict(copy.deepcopy(dup), merged_into=keep_id, corrected_by_ai={
             "by": "code", "rule": RULE, "reason": reason, "evidence": list(dup.get("evidence") or [])
-            + list(keep.get("evidence") or [])}))
+            + list(keep.get("evidence") or [])}, **({"rooms_to_face": grown} if grown else {})))
         warn(f"{dup_id}: {reason}" + (f"; openings moved: {', '.join(moved)}" if moved else "")
-             + (f"; openings read twice, merged: {', '.join(merged)}" if merged else ""))
+             + (f"; openings read twice, merged: {', '.join(merged)}" if merged else "")
+             + (f"; rooms reaching {keep_id}'s face: {', '.join(grown)}" if grown else ""))
     return sorted(dropped)

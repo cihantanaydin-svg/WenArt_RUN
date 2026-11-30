@@ -555,6 +555,74 @@ def void_openings(level_id: str, rooms: list[dict], voids: Optional[list[dict]] 
     return out
 
 
+WELL_PART_MIN_M2 = 0.5        # 30 Nov 2026 (round 5c-B, B5): a cut-off floor part this big or bigger is judged ...
+WELL_DOOR_REACH_M = 0.35      # ... a door (or a passage) of its level this close to it reaches it ...
+WELL_RULE = "stair_well_part"
+
+
+def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
+    """30 Nov 2026 (round 5c-B, B5; real10's escape stair on L2-L6, the pod's M9 'critical': 5.69 m2 of each floor
+    south of the stair, between its turn and the facade, cut off by the stair's opening: the stair fills its room's
+    width, no door opens there, and section A-A draws no slab there on those storeys): a part of a level's floor that a
+    stair opening of its slab cuts off from every door and every stair of the level (``WELL_DOOR_REACH_M``; at least
+    ``WELL_PART_MIN_M2``; no built piece standing in it) is no floor: it is the stair's well beyond its turn, open over
+    the floor below (an opening of the slab, kind ``void``, rule ``WELL_RULE``, listed). The rooms stay as read. Returns
+    the parts opened (in place)."""
+    from shapely.ops import unary_union
+    out = []
+    opening_types = ("door", "opening")
+    for slab in b.get("slabs") or []:
+        lid = slab.get("above_level_id")
+        holes = [Polygon(o["polygon"]).buffer(0) for o in slab.get("openings") or []
+                 if o.get("kind") == "stair_void" and len(o.get("polygon") or []) >= 3]
+        if not lid or not holes or slab.get("variants"):
+            continue
+        cut = unary_union(holes)
+        doors = [Point(o["center"][:2]) for o in b.get("openings") or [] if o.get("level_id") == lid
+                 and o.get("type") in opening_types and o.get("center") is not None]
+        stairs = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
+                  and f.get("type") == "stair" and f.get("build") is not False]
+        pieces_on = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
+                     and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
+        for r in b.get("rooms") or []:
+            if r.get("level_id") != lid or len(r.get("polygon") or []) < 3:
+                continue
+            rp = Polygon(r["polygon"]).buffer(0)
+            if rp.intersection(cut).area <= 0.05:
+                continue
+            parts = _pieces(rp.difference(cut.buffer(0.01, join_style=2)))
+            if len(parts) < 2:
+                continue
+            for part in parts:
+                if part.area < WELL_PART_MIN_M2:
+                    continue
+                if any(part.distance(d) <= WELL_DOOR_REACH_M for d in doors):
+                    continue
+                if any(part.intersection(s).area > 0.1 for s in stairs if s is not None and not s.is_empty):
+                    continue                       # a stair of the level stands in it (its start or its arrival)
+                if any(p_ is not None and part.intersection(p_).area > 0.05 for p_ in pieces_on):
+                    continue
+                ring = [[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in
+                        list(part.simplify(0.005).exterior.coords)[:-1]]
+                stair_ids = sorted({o.get("furniture_id") for o in slab.get("openings") or []
+                                    if o.get("kind") == "stair_void" and Polygon(o["polygon"]).buffer(0.02)
+                                    .intersects(part)})
+                reason = (f"{part.area:.2f} m2 of {r['id']} ({r.get('label')}) on {lid} lie beyond the opening of "
+                          f"{', '.join(map(str, stair_ids)) or 'a stair'}: no door and no stair of {lid} reaches them, "
+                          f"so they are no floor: the stair's well beyond its turn, open over the floor below (rule "
+                          f"{WELL_RULE}; the room stays as read)")
+                o = {"id": f"sv_{slab['id'][3:]}_{len(slab.get('openings') or []) + 1:03d}", "kind": "void",
+                     "room_id": r["id"], "polygon": ring, "source": "derived", "rule": WELL_RULE, "reason": reason,
+                     "stairs": stair_ids, "area_m2": round(part.area, 3)}
+                slab.setdefault("openings", []).append(o)
+                out.append({"slab": slab["id"], "opening": o["id"], "level_id": lid, "room": r["id"],
+                            "area_m2": round(part.area, 2), "stairs": stair_ids})
+                warn(f"slab {slab['id']}: {reason}")
+    if out:
+        b.setdefault("level_inference", {})["stair_well_parts"] = out
+    return out
+
+
 def _same_slab(a: dict, b: dict, furniture: list[dict]) -> bool:
     pa, pb = Polygon(a["outline"]), Polygon(b["outline"])
     if not pa.is_valid or not pb.is_valid or pa.hausdorff_distance(pb) > MATCH_M:
@@ -1521,10 +1589,15 @@ def facade_block(sheets: dict, walls: list[dict], warn, levels: Optional[list[di
         if check is None:
             warn(f"elevation {seen['region']} ({seen['side']}): its openings are not checked against the plans "
                  f"(the side needs the north arrow)")
-        elevations.append({"region_id": seen["region"], "title": seen.get("title"), "side": seen["side"],
-                           "view_bearing_deg": seen.get("view_bearing_deg"), "windows": seen["windows"],
-                           "doors": seen["doors"], "positions_m": list(seen.get("positions_m") or []),
-                           "plan_check": check})
+        entry = {"region_id": seen["region"], "title": seen.get("title"), "side": seen["side"],
+                 "view_bearing_deg": seen.get("view_bearing_deg"), "windows": seen["windows"],
+                 "doors": seen["doors"], "positions_m": list(seen.get("positions_m") or []),
+                 "plan_check": check}
+        if seen.get("marks") is not None:
+            # 30 Nov 2026 (round 5c-B, B4, R11): its level marks with what each marks (a storey's floor by its height)
+            from wenart.sheets import elevation_data as ED
+            entry["marks"] = ED.floor_marks([dict(m) for m in seen["marks"]], levels)
+        elevations.append(entry)
     return {"faces": faces, "elevations": elevations,
             "evidence": [e for f in faces for e in f.get("evidence") or []]}
 

@@ -1014,6 +1014,9 @@ BLOCK_ABBREVIATIONS: tuple[tuple[str, str], ...] = (
     ("DUS TEKNE", "shower"), ("DUS TEKNESI", "shower"), ("DUSTEKNE", "shower"), ("SHOWER TRAY", "shower"),
     ("KLO", "toilet"), ("KLZ", "toilet"), ("KLOZ", "toilet"), ("KLOZET", "toilet"), ("ALAFRANGA", "toilet"),
     ("ALATURKA", "toilet"), ("WC", "toilet"),
+    # 30 Nov 2026 (round 5c-B, B7; real17's 'Hela-2' squat toilets in its 'WC' rooms): 'hela' (a toilet, 'hela taşı' the
+    # squat pan) is a toilet
+    ("HELA", "toilet"),
     ("LAV", "washbasin"), ("LVB", "washbasin"), ("LAVA", "washbasin"), ("LAVABO", "washbasin"),
     ("KUV", "bathtub"), ("KUVE", "bathtub"), ("KUVET", "bathtub"), ("KUVETI", "bathtub"), ("BANYO KUVET", "bathtub"),
     ("EVY", "sink_kitchen"), ("EVYE", "sink_kitchen"), ("EVIY", "sink_kitchen"), ("EVIYE", "sink_kitchen"),
@@ -1092,12 +1095,30 @@ def block_instance(st: Stroke) -> tuple[str, bool]:
     return f"{'/'.join(names[:i + 1])}|{'/'.join(parts[:i + 1])}", bool(keyed)
 
 
+HATCH_STUB_M = 0.15     # B7: a loose stroke this short a floor hatch's boundary caught with fixture blocks is a stub
+
+
+def _hatch_seg(s) -> bool:
+    """A segment of a plan-level HATCH boundary (``dxf_generic``: ``HATCH:<handle>#<k>``; not block content)."""
+    return str(getattr(s.stroke, "id", "") or "").startswith("HATCH:") and not getattr(s.stroke, "block", None)
+
+
 def split_composite(cl: Cluster, table: dict) -> list[tuple[Cluster, int]]:
     """Pieces of a cluster: ``[(cluster, n)]`` where ``n`` > 1 marks an unsplittable composite of n parts.
 
     A cluster drawn entirely by DXF block content splits by block instance first (one piece per INSERT of a
     furniture-named block: a WC's tank and bowl stay one piece, DINING-6 gives its table and each CHAIR); instances
     whose chain names no furniture go through the geometric split."""
+    # 30 Nov 2026 (round 5c-B, B7; real17's 'WC' rooms: the floor hatch's boundary drawn round the squat toilet and
+    # basin blocks joined them and the door block into one 2.07 x 1.0 m cluster, typed by nothing): a hatch boundary of
+    # the plan (no block content) in a cluster of block content is the floor's pattern area, no piece: the blocks split
+    # by instance as without it
+    blocks = [s for s in cl.segs if not _hatch_seg(s) and s.stroke.block]
+    stubs = [s for s in cl.segs if not _hatch_seg(s) and not s.stroke.block]
+    if blocks and any(_hatch_seg(s) for s in cl.segs) and \
+            all(s.geom is not None and s.geom.length <= HATCH_STUB_M for s in stubs) and \
+            any(_block_keyword(n) for s in blocks for n in str(s.stroke.block or "").split("/")):
+        cl = Cluster(blocks)              # the hatch boundary and the wall stubs it caught go (a wall's 6 cm end)
     if cl.segs and all(s.stroke.block for s in cl.segs):
         groups: dict[str, list[Seg]] = {}
         named: dict[str, bool] = {}
@@ -4970,6 +4991,8 @@ QUADRANT_SWEEP_DEG = (45.0, 135.0)   # a tray's rounded corner: an arc of about 
 QUADRANT_MIN_R_M = 0.35              # ... of this radius at least (a basin's or a bowl's arcs are smaller)
 DIAGONAL_MIN_SHARE = 0.4             # a tray's fall line: a straight stroke this share of the box's diagonal at least
 DIAGONAL_OFF_M = 0.04                # ... both ends this close to one diagonal of the piece's box
+FALLS_REACH_M = 0.06                 # 30 Nov 2026 (B8 b): a fall line's end this close to a drain's centre ends there ...
+FALLS_REACH_R = 1.5                  # ... (or this many of its radii): the sign ``falls``
 PART_SIZE_M = (0.30, 2.10)           # a sub-outline this size (each side) can be a fixture: a basin or a WC bowl
 #                                      (28 Nov 2026, round 5a3, A2: real10's 0.45 x 0.60 m oval basin), a tray, a bath
 PARTS_MAX = 10
@@ -4994,6 +5017,7 @@ def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
     if area is None or area.is_empty:
         return out
     near = area.buffer(0.05)
+    drains: list = []              # 30 Nov 2026 (round 5c-B, B8 b): the drains' centres, for the falls that end there
     ends = [(q, str(s.stroke.layer or "")) for s in segs if not s.curve and not s.dot and len(s.pts) >= 2
             for q in (s.pts[0], s.pts[-1])]
     layers: dict = {}
@@ -5012,12 +5036,14 @@ def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
         if tick and (layer != main or _dimension_layer(layer)):
             continue
         out["drain"] = True
+        drains.append((c[0], float(c[1])))
     corners = list(area.minimum_rotated_rectangle.exterior.coords)[:4]
     if len(corners) < 4:
         return out
     diag = max(math.dist(a, b) for a in corners for b in corners)
     diagonals = (LineString([corners[0], corners[2]]), LineString([corners[1], corners[3]]))
     on = set()
+    falls = False
     for s in segs:
         if s.dot or not near.contains(s.geom):
             continue
@@ -5031,10 +5057,21 @@ def fixture_signs(segs: list[Seg], area: Polygon) -> dict:
             for k, line in enumerate(diagonals):
                 if all(line.distance(Point(q)) <= DIAGONAL_OFF_M for q in s.pts):
                     on.add(k)
+                    # 30 Nov 2026 (B8 b): a fall line ends at the drain (a bath screen's line does not)
+                    if any(math.dist(q, dc) <= max(FALLS_REACH_M, FALLS_REACH_R * dr) for q in s.pts
+                           for dc, dr in drains):
+                        falls = True
     if len(on) == 1:
         out["diagonal"] = True
     elif len(on) == 2:
         out["cross"] = True          # both diagonals: a shaft's or a void's cross, never a tray
+        # an X whose crossing is the drain: the falls of a tray to its centre drain
+        cx = sum(p[0] for p in corners) / 4.0
+        cy = sum(p[1] for p in corners) / 4.0
+        if any(math.dist((cx, cy), dc) <= max(FALLS_REACH_M, FALLS_REACH_R * dr) for dc, dr in drains):
+            falls = True
+    if falls:
+        out["falls"] = True
     return out
 
 

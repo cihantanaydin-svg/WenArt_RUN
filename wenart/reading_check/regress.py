@@ -191,7 +191,10 @@ def structure_5b(b: dict) -> dict:
                "notes": len(tc.get("notes") or []), "acted": tc.get("acted", True),
                # 28 Nov 2026 (fix-up, SECTIONS-4): stretches the user's corrections hold
                "vetoed": sorted(f"{v.get('level_id')}:{'+'.join(v.get('rooms') or v.get('stairs') or [])}"
-                                f"({'+'.join(map(str, v.get('corrections') or []))})" for v in tc.get("vetoed") or [])} \
+                                f"({'+'.join(map(str, v.get('corrections') or []))})" for v in tc.get("vetoed") or []),
+               # 30 Nov 2026 (round 5c-B, B1): windows a correction asserts on a removed room's walls stay
+               "kept": sorted(f"{k_.get('level_id')}:{k_.get('opening')}({k_.get('correction')})"
+                              for k_ in tc.get("kept") or [])} \
         if tc else None
     # 28 Nov 2026 (fix-up): the one upper-reach rule writes its verdict on the space (or its refusal)
     site = b.get("site") if isinstance(b.get("site"), dict) else {}
@@ -203,8 +206,15 @@ def structure_5b(b: dict) -> dict:
     # 28 Nov 2026 (fix-up, SLABS-2): stairs the reading found blocked (the level above cannot be reached by them)
     blocked = sorted(f"{f.get('level_id')}:{f.get('id')}" for f in b.get("furniture") or []
                      if isinstance(f, dict) and f.get("stair_blocked"))
+    # 30 Nov 2026 (round 5c-B, B5 / B6): the stair wells beyond a turn opened, the drawn flue and shaft stacks
+    wells = sorted(f"{w.get('level_id')}:{w.get('room')}:{float(w.get('area_m2') or 0):.1f}"
+                   for w in li.get("stair_well_parts") or [] if isinstance(w, dict))
+    flues = sorted(f"{s_.get('kind')}@{','.join(s_.get('levels') or [])}({float((s_.get('center') or [0, 0])[0]):.2f},"
+                   f"{float((s_.get('center') or [0, 0])[1]):.2f})" for s_ in b.get("flue_stacks") or []
+                   if isinstance(s_, dict))
     return {"slabs": slabs, "door_steps": steps, "typical_checks": typical, "upper_support": upper,
-            "stairs_blocked": blocked}
+            "stairs_blocked": blocked, **({"stair_wells": wells} if wells else {}),
+            **({"flue_stacks": flues} if flues else {})}
 
 
 def _ridge_dir(d: dict) -> Optional[str]:
@@ -285,11 +295,16 @@ def structure_lines(st: Optional[dict]) -> list[str]:
         verb = ("dropped", "not built") if tc.get("acted", True) else ("to drop (listed)", "to leave out (listed)")
         out.append(f"copied storeys vs section: rooms {verb[0]} {','.join(tc.get('dropped') or []) or '-'}; stairs "
                    f"{verb[1]} {','.join(tc.get('stairs') or []) or '-'}; {tc.get('notes')} note(s)"
-                   + (f"; held by the user's corrections {','.join(tc['vetoed'])}" if tc.get("vetoed") else ""))
+                   + (f"; held by the user's corrections {','.join(tc['vetoed'])}" if tc.get("vetoed") else "")
+                   + (f"; kept by the user's corrections {','.join(tc['kept'])}" if tc.get("kept") else ""))
     if st.get("stairs_blocked"):
         out.append(f"stairs blocked (the level above cannot be reached): {', '.join(st['stairs_blocked'])}")
     if st.get("upper_support"):
         out.append(f"upper outdoor spaces past the walls below: {', '.join(st['upper_support'])}")
+    if st.get("stair_wells"):
+        out.append(f"stair wells beyond the turn (open): {', '.join(st['stair_wells'])}")
+    if st.get("flue_stacks"):
+        out.append(f"drawn flue and shaft stacks: {', '.join(st['flue_stacks'])}")
     return out
 
 

@@ -1813,6 +1813,14 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
         if zmap is not None and zmap.get("warning"):
             warnings.append(zmap["warning"])
         entries, seen = facade_of(r, zmap, north_deg, warnings)
+        # 30 Nov 2026 (round 5c-B, B4, audit rule R11): the elevation as data: its level marks (what each marks, in
+        # building z) and an evidence per opening it draws
+        from wenart.sheets import elevation_data as ED
+        try:
+            seen["marks"] = ED.marks(r, zmap)
+        except Exception as exc:  # noqa: BLE001 - listed: the elevation keeps its openings
+            warnings.append(f"elevation {r.id}: level marks not read ({type(exc).__name__}: {exc})")
+        ED.with_evidence(seen, r)
         out["facade"].extend(entries)
         out["openings_seen"].append(seen)
     return out
