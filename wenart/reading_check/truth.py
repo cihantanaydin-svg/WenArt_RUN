@@ -2711,7 +2711,7 @@ def moved_ops(rec: dict) -> list[dict]:
             continue
         out.append({"date": h["date"], "old_numbers": [int(x["n"]) for x in h.get("old_ops") or []],
                     "new_numbers": [int(n) for n in h.get("new_numbers") or []], "user_words": h["user_words"],
-                    "by": h.get("by")})
+                    **({"by": SCOPE_BY} if h.get("by") == SCOPE_BY else {})})
     return out
 
 
@@ -2917,7 +2917,13 @@ def _scope(args, *, corrections, truth_dir, accepted_dir, baseline_dir, projects
                                 f"the user's answer; the old storeys and operations are in the history)")
     old_ids = {o.get("id") for n, o in enumerate(ops, 1) if n in dropped and o.get("id")}
     old_reader = list(target.get("reader_ids") or [])
-    target["reader_ids"] = [h for h in old_reader if h not in old_ids and _id_level(h) in (None, *levels)]
+    # the reader's ids as hints on the storeys kept: those it named there, then the kept operations' own
+    hints = [h for h in old_reader if h not in old_ids and _id_level(h) in (None, *levels)]
+    for n, o in enumerate(ops, 1):
+        h = o.get("id")
+        if n in kept and h and not is_truth_id(h) and h not in hints:
+            hints.append(h)
+    target["reader_ids"] = hints
     entry = {"date": date, "by": SCOPE_BY, "user_words": words, "reason": why, "old_level": old_level,
              "old_storeys": old_storeys, "storeys": list(levels),
              "old_ops": [dict({"n": n}, **{k: v for k, v in ops[n - 1].items() if k not in ("polygon", "frame")})

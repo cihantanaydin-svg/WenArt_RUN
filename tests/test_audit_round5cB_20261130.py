@@ -40,7 +40,8 @@ def test_b1_c0035_holds_on_l1_to_l6_only_with_the_users_answer_in_its_history():
     # every operation keeps its place and number (the review, 6): the four L0 ones are flagged off the scope
     assert [k for k, o in enumerate(ops, 1) if o.get(TR.SCOPE_OFF)] == [1, 2, 3, 4]
     assert {o["level"] for o in ops if o.get(TR.SCOPE_OFF)} == {"L0"}
-    assert rec["reader_ids"] == [] and "r_L0_oda" in [x for h in rec["history"] for x in h.get("old_reader_ids") or []]
+    assert rec["reader_ids"] and {TR._id_level(h) for h in rec["reader_ids"]} <= {"L1", "L2", "L3", "L4", "L5", "L6"}
+    assert "r_L0_oda" in [x for h in rec["history"] for x in h.get("old_reader_ids") or []]
     h = [x for x in rec["history"] if x.get("by") == TR.SCOPE_BY]
     assert len(h) == 1 and h[0]["date"] == "2026-11-30" and h[0]["user_words"] == USER_B1
     assert h[0]["question"] == "Does your note also hold for the ground floor?" and h[0]["old_level"] == "L0"
