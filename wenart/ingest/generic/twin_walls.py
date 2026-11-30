@@ -131,8 +131,10 @@ def _soff(axis: tuple, p) -> float:
     return -(float(p[0]) - x0) * uy + (float(p[1]) - y0) * ux
 
 
-NO_FACE_ROLES = frozenset({"dimension", "axis", "text", "annotation", "hatch", "furniture", "sanitary", "stair",
-                           "door", "window", "glass"})
+# a hatch's boundary is a face (a wall drawn filled: the bench's Swiss drawings, swiss-b1141's 0.265 m wall w_L0_094; a
+# floor hatch's boundary is a room's outline): it counts
+NO_FACE_ROLES = frozenset({"dimension", "axis", "text", "annotation", "furniture", "sanitary", "stair", "door",
+                           "window", "glass"})
 
 
 def _no_face(layer) -> bool:

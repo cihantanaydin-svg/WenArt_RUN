@@ -256,6 +256,14 @@ def test_b3_a_drawn_thick_stretch_a_facade_and_a_reading_without_strokes_are_lef
     assert TW.merge_twin_walls(b, drawn_by_level={"L1": _drawn(FACES_A + [((-2.0, 15.5368), (10.85, 15.5368))])}) == []
     b = _over_house()
     assert TW.merge_twin_walls(b) == [] and len(b["walls"]) == 2                   # no strokes: no change
+    # a wall drawn filled: its hatch's boundary is its face (the bench's swiss-b1141: the truth's 0.265 m wall)
+    from wenart.ingest.drawn_strokes import Drawn
+    from wenart.ingest.generic.model import Stroke
+    hatch = Stroke(id="HATCH:BD#0", kind="polyline", closed=True, layer="TARAMA",
+                   pts=[(8.05, 15.2768), (10.85, 15.2768), (10.85, 15.5368), (8.05, 15.5368), (8.05, 15.2768)])
+    lines = _drawn(FACES_A)
+    b = _over_house()
+    assert TW.merge_twin_walls(b, drawn_by_level={"L1": Drawn(lines.strokes + [hatch], lines.m6)}) == []
     b = _over_house()
     for w in b["walls"]:
         w["exterior"] = True
