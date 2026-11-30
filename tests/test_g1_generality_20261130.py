@@ -531,7 +531,10 @@ def _d1_case(seed):
         frame = rnd.uniform(0.0, 0.06)
         r = (b - a) - frame
         swing = rnd.choice((1, -1))
-        if rnd.random() < 0.5:                               # hinged at the left jamb, closed leaf along +x
+        # (in line, two doors hinged at the outer jambs close onto the stem like a double door's leaves: a run gap the
+        # double-door rule reads as one door; the right one is hinged at the stem then)
+        stem_side = right == "line" and kind == "both" and part == "right"
+        if stem_side or (not (right == "line" and kind == "both" and part == "left") and rnd.random() < 0.5):
             hinge = (a + frame / 2.0, swing * (tb / 2.0 - 0.02))
             closed, opened = (1.0, 0.0), (0.0, float(swing))
         else:
@@ -567,14 +570,16 @@ def test_d1_doors_beside_a_t_junction_stem_are_read_on_their_wall(seed):
 
 
 def test_d1_stem_meets_band_geometry():
-    """``stem_meets_band``: a perpendicular wall ending inside the band or within 5 cm of a face from either side is a
-    stem; one crossing the band, one short of it by more, a short nub, or a wall of the band's own direction is not."""
+    """``stem_meets_band``: a perpendicular wall ending at a face or within 5 cm short of it, from either side, is a
+    stem; one reaching into the band (left to the old rules), crossing it, short of it by more, a short nub, or a wall
+    of the band's own direction is not."""
     from wenart.ingest.generic import openings as O
     p = O.Piece(0, "h", 0.0, 0.2, 0.0, 2.0, None)
     q = O.Piece(1, "v", 3.0, 0.15, -3.0, -0.12, None)
     lo, hi = -0.1, 0.1
     assert O.stem_meets_band(p, q, -3.0, -0.12, lo, hi)                 # from below, 2 cm short of the face
-    assert O.stem_meets_band(p, q, -3.0, 0.02, lo, hi)                  # ends inside the band
+    assert O.stem_meets_band(p, q, -3.0, -0.1, lo, hi)                  # at the face
+    assert not O.stem_meets_band(p, q, -3.0, 0.02, lo, hi)              # reaches into the band: the old rules
     assert O.stem_meets_band(p, q, 0.13, 3.0, lo, hi)                   # from above, 3 cm off the face
     assert not O.stem_meets_band(p, q, -3.0, -0.2, lo, hi)              # 10 cm short: no T-junction
     assert not O.stem_meets_band(p, q, -3.0, 3.0, lo, hi)               # crosses the band (a crossing, already a hit)

@@ -2817,10 +2817,6 @@ def _split(p: Piece, q: Piece, pieces: list[Piece]) -> list[tuple[float, float]]
         reach = min(w.b, hi) - max(w.a, lo)                 # how far it reaches into the band
         if reach >= 0.5 * p.t:
             cuts.append((max(w0, a), min(w1, b)))
-        elif stem_meets_band(p, w, w.a, w.b, lo, hi) and w0 - a >= GAP_MIN_M and b - w1 >= GAP_MIN_M:
-            # round G1 (D1): a T-junction's stem ending at the band (``stem_meets_band``) splits the gap too, when a
-            # door fits on both sides of it (a stem by a jamb closes no slit)
-            cuts.append((max(w0, a), min(w1, b)))
     subs = [(a, b)]
     for c0, c1 in sorted(cuts):
         nxt = []
@@ -2934,7 +2930,7 @@ def _crossed(p: Piece, q: Piece, pieces: list[Piece]) -> bool:
         w0, w1 = w.c - w.t / 2.0, w.c + w.t / 2.0
         if w1 <= a + GAP_IGNORE_M or w0 >= b - GAP_IGNORE_M:
             continue
-        if min(w.b, hi) - max(w.a, lo) >= 0.5 * p.t or stem_meets_band(p, w, w.a, w.b, lo, hi):
+        if min(w.b, hi) - max(w.a, lo) >= 0.5 * p.t:
             cutting.append(w)
     return bool(cutting) and all(w.a < lo - p.t and w.b > hi + p.t for w in cutting)
 
@@ -3388,19 +3384,21 @@ def _is_free(p: Piece, which: str, pieces: list[Piece]) -> bool:
 
 STEM_REACH_M = 0.05             # round G1 (D1): a perpendicular wall ending this near a band's face is a T-junction stem
 STEM_MIN_M = 0.30               # ... when it is at least this long (a wall, not a frame nub or a jamb mark)
+STEM_FACE_TOL_M = 0.005         # ... its end at most this far inside the band (at the face; deeper: the old rules hold)
 
 
 def stem_meets_band(p: Piece, q: Piece, c0: float, c1: float, lo: float, hi: float) -> bool:
-    """Round G1 (D1): ``q`` is a perpendicular wall (of ``p``'s band ``lo``-``hi``) that ends at the band: its extent
-    across the band (``c0``-``c1``) stops within ``STEM_REACH_M`` of a face or inside the band, it runs away from the
-    band for at least ``STEM_MIN_M`` and does not cross the band. A T-junction's stem: the wall of the band, missing
-    there (a gap), would meet it; the gap ends at the stem's face."""
+    """Round G1 (D1): ``q`` is a perpendicular wall (of ``p``'s band ``lo``-``hi``) that ends at the band's face: its
+    extent across the band (``c0``-``c1``) stops within ``STEM_REACH_M`` short of a face (or at it, within
+    ``STEM_FACE_TOL_M``) and it runs away from the band for at least ``STEM_MIN_M``. A T-junction's stem whose bar wall
+    is missing there (a gap); the gap ends at the stem's face. A stem reaching into the band is left to the rules as
+    they were (real15 L1, real10 L-1: such stems already split their gaps by the pier and wide-gap rules)."""
     if q.axis == p.axis or c1 - c0 < STEM_MIN_M or q.t < 0.05:
         return False
-    if c1 <= hi and lo - STEM_REACH_M <= c1:          # the stem comes from below and ends at the band
-        return c1 - c0 >= STEM_MIN_M and c0 < lo
-    if c0 >= lo and c0 <= hi + STEM_REACH_M:          # ... from above
-        return c1 > hi
+    if c0 < lo and lo - STEM_REACH_M <= c1 <= lo + STEM_FACE_TOL_M:       # from below, its end at the face
+        return True
+    if c1 > hi and hi - STEM_FACE_TOL_M <= c0 <= hi + STEM_REACH_M:       # from above
+        return True
     return False
 
 
