@@ -557,15 +557,18 @@ def void_openings(level_id: str, rooms: list[dict], voids: Optional[list[dict]] 
 
 WELL_PART_MIN_M2 = 0.5        # 30 Nov 2026 (round 5c-B, B5): a cut-off floor part this big or bigger is judged ...
 WELL_DOOR_REACH_M = 0.35      # ... a door (or a passage) of its level this close to it reaches it ...
+WELL_PART_MAX_M2 = 10.0       # ... and a part this big or smaller of a stair room is the stair's well (a larger one, a
+#                               terrace a roof stair cuts, real13 L4: 44.5 m2, is no well; the other rooms are not judged)
 WELL_RULE = "stair_well_part"
 
 
 def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
     """30 Nov 2026 (round 5c-B, B5; real10's escape stair on L2-L6, the pod's M9 'critical': 5.69 m2 of each floor
     south of the stair, between its turn and the facade, cut off by the stair's opening: the stair fills its room's
-    width, no door opens there, and section A-A draws no slab there on those storeys): a part of a level's floor that a
-    stair opening of its slab cuts off from every door and every stair of the level (``WELL_DOOR_REACH_M``; at least
-    ``WELL_PART_MIN_M2``; no built piece standing in it) is no floor: it is the stair's well beyond its turn, open over
+    width, no door opens there, and section A-A draws no slab there on those storeys): a part of a stair room's floor
+    that a stair opening of its slab cuts off from every door and every stair of the level (``WELL_DOOR_REACH_M``;
+    ``WELL_PART_MIN_M2`` to ``WELL_PART_MAX_M2``; no built piece standing in it) is no floor: it is the stair's well
+    beyond its turn, open over
     the floor below (an opening of the slab, kind ``void``, rule ``WELL_RULE``, listed). The rooms stay as read. Returns
     the parts opened (in place)."""
     from shapely.ops import unary_union
@@ -585,8 +588,8 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
         pieces_on = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
                      and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
         for r in b.get("rooms") or []:
-            if r.get("level_id") != lid or len(r.get("polygon") or []) < 3:
-                continue
+            if r.get("level_id") != lid or len(r.get("polygon") or []) < 3 or r.get("room_type") != "stair":
+                continue                           # only a stair's own room holds its well
             rp = Polygon(r["polygon"]).buffer(0)
             if rp.intersection(cut).area <= 0.05:
                 continue
@@ -594,7 +597,7 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
             if len(parts) < 2:
                 continue
             for part in parts:
-                if part.area < WELL_PART_MIN_M2:
+                if not WELL_PART_MIN_M2 <= part.area <= WELL_PART_MAX_M2:
                     continue
                 if any(part.distance(d) <= WELL_DOOR_REACH_M for d in doors):
                     continue

@@ -379,6 +379,14 @@ def test_b5_a_floor_part_the_stair_opening_cuts_off_is_the_stairs_well():
     assert max(p[1] for p in o["polygon"]) < 3.24 and b["level_inference"]["stair_well_parts"] == got
     assert {r["id"] for r in b["rooms"]} == {"r"}                               # the room stays as read
     assert TB.stair_well_parts(_well(door_south=True)) == []                    # a door reaches it: floor
+    # only a stair's own room holds its well: a terrace a roof stair cuts stays floor (real13 L4), and so does a part
+    # bigger than a well
+    terrace = _well()
+    terrace["rooms"][0].update(label="Teras", room_type="balcony")
+    assert TB.stair_well_parts(terrace) == []
+    big = _well()
+    big["rooms"][0]["polygon"] = _rect(9.9, -3.0, 12.45, 6.03)
+    assert TB.stair_well_parts(big) == []
 
 
 # ------------------------------------------------------------------------------------------- B6 drawn flues (R29)
