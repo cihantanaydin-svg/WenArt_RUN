@@ -2817,6 +2817,10 @@ def _split(p: Piece, q: Piece, pieces: list[Piece]) -> list[tuple[float, float]]
         reach = min(w.b, hi) - max(w.a, lo)                 # how far it reaches into the band
         if reach >= 0.5 * p.t:
             cuts.append((max(w0, a), min(w1, b)))
+        elif stem_meets_band(p, w, w.a, w.b, lo, hi) and w0 - a >= GAP_MIN_M and b - w1 >= GAP_MIN_M:
+            # round G1 (D1): a T-junction's stem ending at the band (``stem_meets_band``) splits the gap too, when a
+            # door fits on both sides of it (a stem by a jamb closes no slit)
+            cuts.append((max(w0, a), min(w1, b)))
     subs = [(a, b)]
     for c0, c1 in sorted(cuts):
         nxt = []
@@ -2930,7 +2934,7 @@ def _crossed(p: Piece, q: Piece, pieces: list[Piece]) -> bool:
         w0, w1 = w.c - w.t / 2.0, w.c + w.t / 2.0
         if w1 <= a + GAP_IGNORE_M or w0 >= b - GAP_IGNORE_M:
             continue
-        if min(w.b, hi) - max(w.a, lo) >= 0.5 * p.t:
+        if min(w.b, hi) - max(w.a, lo) >= 0.5 * p.t or stem_meets_band(p, w, w.a, w.b, lo, hi):
             cutting.append(w)
     return bool(cutting) and all(w.a < lo - p.t and w.b > hi + p.t for w in cutting)
 
@@ -3382,6 +3386,24 @@ def _is_free(p: Piece, which: str, pieces: list[Piece]) -> bool:
     return True
 
 
+STEM_REACH_M = 0.05             # round G1 (D1): a perpendicular wall ending this near a band's face is a T-junction stem
+STEM_MIN_M = 0.30               # ... when it is at least this long (a wall, not a frame nub or a jamb mark)
+
+
+def stem_meets_band(p: Piece, q: Piece, c0: float, c1: float, lo: float, hi: float) -> bool:
+    """Round G1 (D1): ``q`` is a perpendicular wall (of ``p``'s band ``lo``-``hi``) that ends at the band: its extent
+    across the band (``c0``-``c1``) stops within ``STEM_REACH_M`` of a face or inside the band, it runs away from the
+    band for at least ``STEM_MIN_M`` and does not cross the band. A T-junction's stem: the wall of the band, missing
+    there (a gap), would meet it; the gap ends at the stem's face."""
+    if q.axis == p.axis or c1 - c0 < STEM_MIN_M or q.t < 0.05:
+        return False
+    if c1 <= hi and lo - STEM_REACH_M <= c1:          # the stem comes from below and ends at the band
+        return c1 - c0 >= STEM_MIN_M and c0 < lo
+    if c0 >= lo and c0 <= hi + STEM_REACH_M:          # ... from above
+        return c1 > hi
+    return False
+
+
 def _cast(p: Piece, which: str, pieces: list[Piece], also: list = ()) -> Optional[tuple[Piece, float, float]]:
     """First wall face hit from a free end along the axis within GAP_MAX_M: (wall, gap a, gap b). ``also``: further
     targets (the caps: frames and nubs at wall ends, 4 Nov 2026)."""
@@ -3398,6 +3420,15 @@ def _cast(p: Piece, which: str, pieces: list[Piece], also: list = ()) -> Optiona
             spans.append((q, r[0], r[2], r[1], r[3]))
     for q, c0, c1, s0, s1 in spans:
         cover = min(c1, hi) - max(c0, lo)
+        if cover < 0.5 * p.t and stem_meets_band(p, q, c0, c1, lo, hi):
+            # round G1 (D1, 30 Nov 2026; the bench: 91 doors lost in end gaps measured past a T-junction): a
+            # perpendicular wall ending at the band (a T-junction's stem, its end within ``STEM_REACH_M`` of the band's
+            # face) closes the gap there: the gap is measured only up to its face, when a door fits that far
+            # (``GAP_MIN_M``); a stem nearer the free end closes nothing (swiss-b17021: a 10 cm slit closed a cell)
+            near_face = s0 if which == "end" else s1
+            if abs(near_face - (p.b if which == "end" else p.a)) < GAP_MIN_M:
+                continue
+            cover = p.t
         if 0.0 < cover < 0.5 * p.t:
             # 4 Nov 2026 (real10 L-1, user: "fix the antre and kitchen": the right kitchen's door jamb drawn as two stubs
             # side by side, 7 and 3 cm of the 16 cm wall, where its left twin's one stub covers 9 cm; the kitchen door
@@ -4117,6 +4148,30 @@ def _double_doors(doors: list, leaves: list, theta: float, ctx) -> list:
     return out
 
 
+def _chord_host(pieces: list[Piece], hinge: tuple, closed: tuple) -> Optional[Piece]:
+    """Round G1 (D1): the wall a door's closed chord (hinge to the arc's closed end) lies on: a piece of the chord's
+    direction whose band holds the chord's line (``BAND_SLACK_M``) and whose end lies within ``DOOR_FRAME_M`` of the chord's
+    span (the chord fills the gap at that wall's end); the nearest such piece, else None."""
+    dx, dy = closed[0] - hinge[0], closed[1] - hinge[1]
+    if math.hypot(dx, dy) < 0.3:
+        return None
+    axis = "h" if abs(dx) >= abs(dy) else "v"
+    if not _parallel(hinge, closed, axis, 0.0) and not _leaf_along(hinge, closed, axis):
+        return None
+    line = (hinge[1] + closed[1]) / 2.0 if axis == "h" else (hinge[0] + closed[0]) / 2.0
+    lo, hi = sorted((hinge[0], closed[0]) if axis == "h" else (hinge[1], closed[1]))
+    best = None
+    for p in pieces:
+        if p.axis != axis or abs(line - p.c) > p.t / 2.0 + BAND_SLACK_M:
+            continue
+        d = min(abs(p.b - lo), abs(p.a - hi))
+        if p.a - HINGE_M <= hi and lo <= p.b + HINGE_M:
+            d = 0.0                                     # the chord overlaps the piece's span
+        if d <= DOOR_FRAME_M and (best is None or d < best[0]):
+            best = (d, p)
+    return best[1] if best else None
+
+
 def _continuous_symbols(walls: list[WallItem], index: StrokeIndex, owned: set, theta: float, ctx: _Ctx,
                         existing: list[OpeningItem], inner_check: bool = False, outdoor=(), rooms=()
                         ) -> tuple[list[OpeningItem], list[OpeningItem]]:
@@ -4186,6 +4241,14 @@ def _continuous_symbols(walls: list[WallItem], index: StrokeIndex, owned: set, t
                  or _leaf_along(hinge_pt, closed_end, p.axis)]
         if along:
             host = along[0]
+        else:
+            # round G1 (D1, 30 Nov 2026; the bench: 49 doors read on the perpendicular wall of a T-junction, their gap
+            # left a doorless opening): the hinge sits at a junction but no wall holding it runs along the closed
+            # chord; the wall whose line the chord lies on (its band holding the chord, its end within ``DOOR_FRAME_M`` of
+            # the chord: the chord fills that wall's gap) hosts the door
+            chord_host = _chord_host(pieces, hinge_pt, closed_end)
+            if chord_host is not None:
+                host = chord_host
         w = math.dist(hinge_pt, closed_end)
         mid = ((hinge_pt[0] + closed_end[0]) / 2.0, (hinge_pt[1] + closed_end[1]) / 2.0)
         # Onto the host's centre line.
