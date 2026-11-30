@@ -662,6 +662,34 @@ def rooms_make_sense(built: dict, manifest: Optional[dict]) -> tuple[list[dict],
     return out, n
 
 
+def rooms_reached(built: dict) -> tuple[list[dict], int]:
+    """M7 (30 Nov 2026, round 5c-A, A5, lesson UL580; real17's attic L4, a level the reading added: r_L4_oda_2 and
+    r_L4_oda_5 had no door, opening or stair from the entrance, an open point of the architect's C1 that no finding
+    carried): every room the walk from the entrance (``architect.circulation``) does not reach is a finding of the model
+    as built (major; critical when a whole level of rooms is cut off), naming its level, so Argus and the inspector see
+    it. Open-air rooms (light wells, terraces) are no rooms a door must reach; a building with no entrance room is C1's
+    own point (no finding here). Pure."""
+    from wenart.blender import architect as AR
+
+    walk = AR.circulation(built)
+    if not walk["starts"]:
+        return [], 0
+    rooms = {r["id"]: r for r in built.get("rooms") or [] if r.get("id")}
+    cut = set(walk["levels_cut"])
+    out = []
+    for rid in walk["unreached"]:
+        r = rooms.get(rid) or {}
+        lid = r.get("level_id")
+        whole = str(lid) in cut
+        out.append(_v("M7", "critical" if whole else "major", rid,
+                      f"{rid} ({r.get('room_type') or r.get('type') or 'room'}, {lid}) cannot be reached from the "
+                      f"entrance ({', '.join(walk['starts'])}) through any door, opening or stair"
+                      + (f": no room of {lid} is reached (a door, a passage or a stair of that level was not read)"
+                         if whole else ""), rid, kind="no_sense", problem="unreachable", level_id=lid,
+                      whole_level=whole))
+    return out, len(walk["rooms"])
+
+
 # M13 (28 Oct 2026, user on real04's kitchen: "Kitchen design could have been a lot better this is terrible"; on
 # real06's: "What kind of a kitchen is this", "Why is this closing the window"): the kitchen as one designed kitchen.
 M13_TOP_TOL_M = 0.03            # an under-counter appliance's top this far off its run's worktop line is off the line
@@ -1373,7 +1401,12 @@ def review(built: dict, scene_manifest: Optional[dict] = None, prep: Optional[di
         checks["M2"] = checks["M6"] = checks["M14"] = checks["M20"] = {"status": "unavailable",
                                                                        "note": "no scene manifest"}
     got, n = rooms_make_sense(built, scene_manifest)
-    note("M7", got, n)
+    try:
+        got2, n2 = rooms_reached(built)               # 30 Nov 2026 (round 5c-A, A5): every room reached
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, AttributeError, IndexError) as exc:
+        got2, n2 = [], 0
+        checks["M7_reach"] = {"status": "error", "note": f"{type(exc).__name__}: {exc}"}
+    note("M7", got + got2, n + n2)
     try:
         if prep is None:
             from wenart.blender import build as B

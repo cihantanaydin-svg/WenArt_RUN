@@ -193,15 +193,20 @@ _SEEDS: dict = {}
 
 
 SEED_PATH: Optional[Path] = None   # the project's seed file (build.SEED_FILE), set by answer_open / look / Argus
+# 30 Nov 2026 (round 5c-A, A6, lesson UL578): the style family the project's builds use (``build.style_family_of`` of
+# ``<project_out>/style.json``, set with the seed file): the AI architect plans with it, so the style rules W5, D7, D8
+# and D9 are raised in its plans as in the build and the build no longer raises what the plan could have avoided
+STYLE_FAMILY: Optional[str] = None
 
 
 def use_seed_file(project_out) -> None:
     """2 Nov 2026: the default searches of ``project_out``'s building are read from and kept in its seed file (the
     builds use the same file)."""
-    global SEED_PATH
+    global SEED_PATH, STYLE_FAMILY
     from wenart.blender import build as BU
 
     SEED_PATH = Path(project_out) / BU.SEED_FILE
+    STYLE_FAMILY = BU.style_family_of(Path(project_out) / "style.json")
     # 27 Nov 2026 (round 3b, item 1): the answer-free default chains of the replay gate, beside the building too
     BU.RAISED_PATH = Path(project_out) / BU.RAISED_FILE
 
@@ -209,7 +214,7 @@ def use_seed_file(project_out) -> None:
 def _seed_key(building: dict, brief: Optional[dict]) -> str:
     from wenart.blender import build as BU
 
-    return BU.seed_key(building, brief, "base")
+    return BU.seed_key(building, brief, "base", STYLE_FAMILY)
 
 
 def prep_of(building: dict, brief: Optional[dict], ai_answers: dict) -> dict:
@@ -237,7 +242,7 @@ def prep_of(building: dict, brief: Optional[dict], ai_answers: dict) -> dict:
     if seed is not None and not trial.get("architect_defaults"):
         trial["architect_defaults"] = copy.deepcopy(seed["defaults"])
         trial["architect_refused_defaults"] = copy.deepcopy(seed["refused"])
-    prep = BU.prepare(trial, "base", brief)
+    prep = BU.prepare(trial, "base", brief, style_family=STYLE_FAMILY)
     if seed is None:
         if len(_SEEDS) >= SEEDS_MAX:
             _SEEDS.pop(next(iter(_SEEDS)))
@@ -789,7 +794,7 @@ def raw_review(building: dict, brief: Optional[dict], ai_answers: dict, gate: Op
     trial[BU.AI_SESSION_KEY] = True                       # round 3b (item 7): as the AI architect's own plans
     if gate is not None:
         trial["architect_replay"] = gate
-    return BU.prepare_once(trial, "base", brief)["architect"]
+    return BU.prepare_once(trial, "base", brief, STYLE_FAMILY)["architect"]
 
 
 def _decided(raw: dict, defaults: dict, answered: set) -> list[dict]:

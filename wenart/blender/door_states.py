@@ -617,7 +617,19 @@ def head_room(o: dict, wall: dict, level: dict, t: Optional[float] = None) -> Op
     raises = level.get("ceiling_dormers") or ()
     low = min(geom2d.raised_surface_z(planes, x, y, raises) for x, y in pts)
     sill = float(o.get("sill_height") or 0.0)
-    return round(low - float(level.get("elevation") or 0.0) - sill - ROOF_HEAD_GAP_M, 4)
+    return round(low - door_floor_z(o, level) - sill - ROOF_HEAD_GAP_M, 4)
+
+
+def door_floor_z(o: dict, level: dict) -> float:
+    """Where a door's frame starts (pure): its threshold (``threshold_z``: the higher room floor beside it, as
+    ``shell.opening_vertical`` builds it), else its level's floor. 30 Nov 2026 (round 5c-A, A5, lesson UL579; real17's
+    d_L4_001 into the lift machine room raised 1.00 m: its head room was measured from the attic floor, so the door was
+    not lowered and its 2.10 m frame stood 3.10 m over the attic floor, through the roof)."""
+    base = float(level.get("elevation") or 0.0)
+    if o.get("type") in ("door", "opening") and isinstance(o.get("threshold_z"), (int, float)) \
+            and not isinstance(o.get("threshold_z"), bool):
+        return float(o["threshold_z"])
+    return base
 
 
 def frame_corners(o: dict, wall: dict, t: Optional[float] = None) -> list[tuple[float, float]]:
@@ -968,7 +980,7 @@ def leaf_head(o: dict, level: Optional[dict]) -> Optional[dict]:
     planes = (level or {}).get("ceiling_planes")
     if not planes:
         return None
-    top = float(level.get("elevation") or 0.0) + float(o.get("sill_height") or 0.0) + door_height_of(o)
+    top = door_floor_z(o, level) + float(o.get("sill_height") or 0.0) + door_height_of(o)   # round 5c-A: threshold
     return {"planes": planes, "top": top, "raises": list(level.get("ceiling_dormers") or [])}
 
 

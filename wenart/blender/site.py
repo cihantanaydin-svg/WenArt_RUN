@@ -1066,6 +1066,63 @@ def _facade_extent(building: dict, me: dict, levels: Sequence[dict]) -> tuple[fl
     return lo - half, hi + half
 
 
+# 30 Nov 2026 (round 5c-A, A4, lesson UL577; the coordinator's real15 finding of 27 Nov: the scene had 13 platforms, the
+# building JSON 19, and the six planned ones the scene left out were recorded nowhere): the build plans the site's
+# platforms again (``platforms`` on the build's terrain: the doors' sides, the copies, the inferred forecourt), so its
+# list may differ from the building JSON's ``site.platforms`` (the pipeline_final hook). Every planned platform is built
+# (its id among the build's) or listed as skipped with its reason (the site's ``not_built``, which the scene manifest
+# carries and Argus reads); every platform the build adds is listed too, and a kept one whose level moved.
+PLATFORM_CHECK_RULE = "site.platform_check"
+PLATFORM_Z_TOL_M = 0.05            # a kept platform whose level moved more than this is listed as changed
+
+
+def platform_check(planned: Sequence[dict], built: Sequence[dict], keep_out: Sequence = ()) -> dict:
+    """``{"rule", "planned", "built", "kept", "skipped": [{"id", "kind", "platform_kind", "reason"}], "added": [{"id",
+    "platform_kind", "reason"}], "changed": [{"id", "z_planned", "z_built"}]}`` (pure; the section comment above):
+    ``planned`` the building JSON's ``site.platforms``, ``built`` the build's own (``site_plan``), ``keep_out`` the
+    building's ground outline and the copies' footprints. The reason of a skipped platform says what the build did
+    instead: a stepped band its parent no longer needs on the build's ground (or whose parent is not built), a
+    platform inside the building, a site area the build planned under other ids, else the build's own plan."""
+    planned = [p for p in planned or () if isinstance(p, dict) and p.get("id") is not None]
+    built = [p for p in built or () if isinstance(p, dict) and p.get("id") is not None]
+    by_id = {str(p["id"]): p for p in built}
+    planned_ids = {str(p["id"]) for p in planned}
+    keep = [geom2d.ccw(k) for k in keep_out or () if len(k or []) >= 3]
+    skipped, kept, changed = [], [], []
+    for p in planned:
+        pid = str(p["id"])
+        if pid in by_id:
+            kept.append(pid)
+            zb, zp = by_id[pid].get("z"), p.get("z")
+            if isinstance(zb, (int, float)) and isinstance(zp, (int, float)) and abs(zb - zp) > PLATFORM_Z_TOL_M:
+                changed.append({"id": pid, "z_planned": round(float(zp), 3), "z_built": round(float(zb), 3)})
+            continue
+        poly = [q[:2] for q in p.get("polygon") or [] if isinstance(q, (list, tuple)) and len(q) >= 2]
+        parent = p.get("parent")
+        if parent:
+            bands = sorted(q for q, b in by_id.items() if str(b.get("parent") or "") == str(parent))
+            if str(parent) in by_id:
+                why = (f"a stepped band of {parent} (level {p.get('z')}): on the build's ground {parent} is stepped "
+                       + (f"by {', '.join(bands)}" if bands else "by no band") + ", so this band is not needed")
+            else:
+                why = f"a stepped band of {parent}, which the build does not make: no band without its platform"
+        elif len(poly) >= 3 and any(G.point_in_polygon(G.polygon_centroid(poly), k) for k in keep):
+            why = "it lies inside the building's ground outline or a copy's footprint (no platform there)"
+        else:
+            same = sorted(q for q, b in by_id.items() if p.get("area_id") and b.get("area_id") == p.get("area_id")
+                          and q not in planned_ids)
+            why = (f"its site area {p.get('area_id')} is planned by the build as {', '.join(same)}" if same else
+                   "the build's site plan (its terrain with the doors' sides, the copies and the inferred site) makes "
+                   "no platform there")
+        skipped.append({"id": pid, "kind": "platform", "platform_kind": p.get("kind"),
+                        "reason": f"planned platform {pid} not built: {why} ({PLATFORM_CHECK_RULE})"})
+    added = [{"id": str(b["id"]), "platform_kind": b.get("kind"),
+              "reason": str(b.get("reason") or "planned by the build's site plan")}
+             for b in built if str(b["id"]) not in planned_ids]
+    return {"rule": PLATFORM_CHECK_RULE, "planned": len(planned), "built": len(built), "kept": kept,
+            "skipped": skipped, "added": added, "changed": changed}
+
+
 def wells_on_platforms(wells: Sequence[dict], pfs: Sequence[dict]) -> tuple[list[dict], list[dict]]:
     """``(wells, dropped)``: the light wells and front courts the site's flat platforms leave (pure; 24 Oct 2026,
     real04: a 1 m concrete well stood 0.75 m above the pool terrace beside the basement window, made against the
@@ -7372,6 +7429,23 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
                     a["platform_id"] = a["id"]
             for pf in pfs:
                 assumed.append({"field": f"platform:{pf['id']}", "value": pf["z"], "reason": pf["reason"]})
+    # 30 Nov 2026 (round 5c-A, A4): every platform the building JSON plans is built or listed as skipped with its reason
+    planned_pfs = [p for p in site.get("platforms") or [] if isinstance(p, dict) and p.get("id") is not None]
+    if mode == "full" and levers["platforms"]:
+        pcheck = platform_check(planned_pfs, pfs, [geom2d.ccw(outline)] + copy_holes if len(outline) >= 3
+                                else copy_holes)
+    else:
+        why = "brief site: ground (no platforms are built)" if mode != "full" else "the platforms lever is off"
+        pcheck = {"rule": PLATFORM_CHECK_RULE, "planned": len(planned_pfs), "built": 0, "kept": [], "added": [],
+                  "changed": [], "skipped": [{"id": str(p["id"]), "kind": "platform", "platform_kind": p.get("kind"),
+                                              "reason": f"planned platform {p['id']} not built: {why} "
+                                                        f"({PLATFORM_CHECK_RULE})"} for p in planned_pfs]}
+    not_built.extend(pcheck["skipped"])
+    if pcheck["skipped"] or pcheck["added"] or pcheck["changed"]:
+        warnings.append(f"site platforms: {pcheck['planned']} planned in the building, {pcheck['built']} planned by the "
+                        f"build: {len(pcheck['kept'])} kept, {len(pcheck['skipped'])} skipped, "
+                        f"{len(pcheck['added'])} added, {len(pcheck['changed'])} at another level "
+                        f"({PLATFORM_CHECK_RULE})")
     # 30 Oct 2026 (lesson UL162): the streets outside the plot (with_outside_roads, above)
     areas += roads["areas"]
     for a in list(roads["areas"]) + list(roads["links"]):
@@ -7466,7 +7540,7 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
             "not_built": not_built, "assumed": assumed, "warnings": warnings, "ground_is_grass": ground_is_grass,
             "inferred": inferred, "copy_holes": copy_holes, "pools": pools, "hedges": hedges, "platforms": pfs,
             "climate": climate, "levers": levers, "near_extent": near_extent, "species": species, "context": context,
-            "aprons": aprons, "glazing_runs": glazing_runs,
+            "aprons": aprons, "glazing_runs": glazing_runs, "platform_check": pcheck,
             # 30 Oct 2026 (lesson UL172): the fenced neighbouring plots (outside_roads)
             "neighbours": roads.get("neighbours") or [],
             # 2 Nov 2026: the neighbouring houses on them (neighbour_houses; site context, inferred)
@@ -7775,8 +7849,9 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
                          **({"kind": w["kind"], "inferred": True, "opening_ids": w["opening_ids"]}
                             if w.get("kind") == "front_court" else {})}
                         for w in plan["wells"]],
-        "plot_source": plan["plot_source"], "not_built": plan["not_built"], "warnings": plan["warnings"],
-        "levers": dict(levers), "climate": plan.get("climate"), "hedges": [], "platforms": [], "vegetation": []}
+        "plot_source": plan["plot_source"], "not_built": list(plan["not_built"]), "warnings": plan["warnings"],
+        "levers": dict(levers), "climate": plan.get("climate"), "hedges": [], "platforms": [], "vegetation": [],
+        "platform_check": plan.get("platform_check")}
 
     def entry(name, wid, kind, mat, status, extra):
         manifest_objects.append({"name": name, "wenart_id": wid, "kind": kind, "status": status, "level_id": None,
@@ -8087,6 +8162,12 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
                                         "source": "build", "assumed": True, "reason": OUTDOOR_SOFFIT_LOOK[2]})
             parts = platform_parts(dict(pf, balustrade=plan.get("balustrade")) if plan.get("balustrade") else pf,
                                    terrain)
+            if not any(q.get("verts") and q.get("faces") for q in parts):
+                # 30 Nov 2026 (round 5c-A, A4): a planned platform with nothing to build is listed, never dropped
+                summary["not_built"].append({"id": str(pf["id"]), "kind": "platform", "platform_kind": pf.get("kind"),
+                                             "reason": f"planned platform {pf['id']} not built: no part of it could be "
+                                                       f"made (platform_parts gave no mesh) ({PLATFORM_CHECK_RULE})"})
+                continue
             if any(q["part"] in ("roof", "beams", "posts", "fascia") for q in parts):
                 # 26 Oct 2026: a labelled outdoor space's cover in the house's look: the roof slab as the facade
                 # (the balcony slabs' render), the posts and beams as the window frames; 30 Oct 2026 (UL214): the

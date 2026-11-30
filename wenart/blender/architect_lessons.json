@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-11-29",
+ "updated": "2026-11-30",
  "lessons": [
   {
    "id": "UL01",
@@ -6101,6 +6101,106 @@
    "checks": [],
    "request": "29 Nov 2026 (audit fix round 5b5): the 'one roof over several drawn roofs' listing (the section's own eaves-side rafters draw the written pitch while the one roof built needs another) is written whenever the section judgement explains nothing (not registered, a cut line crossing no part of the roof, or no candidate fitting), so a cut line found later never drops it; the build is the same.",
    "lesson": "29 Nov 2026 (audit fix round 5b5): the 'one roof over several drawn roofs' listing (the section's own eaves-side rafters draw the written pitch while the one roof built needs another) is written whenever the section judgement explains nothing (not registered, a cut line crossing no part of the roof, or no candidate fitting), so a cut line found later never drops it; the build is the same.",
+   "question": null
+  },
+  {
+   "id": "UL570",
+   "date": "2026-11-30",
+   "area": "process",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): the build plans a building once per need: the answer-free default chain of the replay gate runs only when a stored answer passed the answer checks (with none it decides nothing), and a stair plan already made for the same piece, heights and walls is handed out again (a pure function, a deep copy); what is built stays the same (real10's structure build: the chain and 4,045 stair plans were most of its 26 minutes).",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): the build plans a building once per need: the answer-free default chain of the replay gate runs only when a stored answer passed the answer checks (with none it decides nothing), and a stair plan already made for the same piece, heights and walls is handed out again (a pure function, a deep copy); what is built stays the same (real10's structure build: the chain and 4,045 stair plans were most of its 26 minutes).",
+   "question": null
+  },
+  {
+   "id": "UL571",
+   "date": "2026-11-30",
+   "area": "process",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): the model review after the Blender build reads the plan the build built (kept beside the scene under the build's fingerprint), never a plan made again with other inputs (no seed, no stored chain, not the bare building of a structure run); it plans again only when that plan is missing, and says so.",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): the model review after the Blender build reads the plan the build built (kept beside the scene under the build's fingerprint), never a plan made again with other inputs (no seed, no stored chain, not the bare building of a structure run); it plans again only when that plan is missing, and says so.",
+   "question": null
+  },
+  {
+   "id": "UL572",
+   "date": "2026-11-30",
+   "area": "roof",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): a pitched roof over an L, a T or another clearly multi-part outline is one roof per part (each maximal rectangle with its ridge over its own half width, a drawn ridge line in the part deciding its direction), an end a gable where the outline's edge is the part's own end and hipped where the outline runs on past it; the roof is the highest part everywhere (valleys where the parts meet), never one roof over the outline's rectangle. The R07 g judgement then judges over the builder's own parts.",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): a pitched roof over an L, a T or another clearly multi-part outline is one roof per part (each maximal rectangle with its ridge over its own half width, a drawn ridge line in the part deciding its direction), an end a gable where the outline's edge is the part's own end and hipped where the outline runs on past it; the roof is the highest part everywhere (valleys where the parts meet), never one roof over the outline's rectangle. The R07 g judgement then judges over the builder's own parts.",
+   "question": null
+  },
+  {
+   "id": "UL573",
+   "date": "2026-11-30",
+   "area": "roof",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): a terrace cut into the roof at a gable end keeps the gable: the outer wall's parapet stretch under a rising roof underside stands again from a lintel (at most the head height, under the lowest underside) up to the roof, the terrace open to the facade under the lintel or closed down to the parapet where the roof is low; an eaves wall or a hip end keeps its parapet only.",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): a terrace cut into the roof at a gable end keeps the gable: the outer wall's parapet stretch under a rising roof underside stands again from a lintel (at most the head height, under the lowest underside) up to the roof, the terrace open to the facade under the lintel or closed down to the parapet where the roof is low; an eaves wall or a hip end keeps its parapet only.",
+   "question": null
+  },
+  {
+   "id": "UL574",
+   "date": "2026-11-30",
+   "area": "roof",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): a rectangular roof whose record names the ends the roof plan draws hipped (hip_ends) is built with those ends hipped and the other end of its ridge a gable (real17: hips to the west, east and south); the reading writes hip_ends from the roof plan's hip lines.",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): a rectangular roof whose record names the ends the roof plan draws hipped (hip_ends) is built with those ends hipped and the other end of its ridge a gable (real17: hips to the west, east and south); the reading writes hip_ends from the roof plan's hip lines.",
+   "question": null
+  },
+  {
+   "id": "UL575",
+   "date": "2026-11-30",
+   "area": "process",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): before a pod, the structure build runs here first (python -m wenart.audit.local_gate --projects ...): the reading with no AI answer (or a run's furnished building), the plan with the architect and the model review of the planned model, the Blender build in the pod's Blender version (5.2.2, installed as a program outside the repository) and Argus; a failed step stops the pod; what only the pod checks is listed.",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): before a pod, the structure build runs here first (python -m wenart.audit.local_gate --projects ...): the reading with no AI answer (or a run's furnished building), the plan with the architect and the model review of the planned model, the Blender build in the pod's Blender version (5.2.2, installed as a program outside the repository) and Argus; a failed step stops the pod; what only the pod checks is listed.",
+   "question": null
+  },
+  {
+   "id": "UL577",
+   "date": "2026-11-30",
+   "area": "site",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): every platform the building plans (site.platforms) is built or listed as skipped with its reason in the scene manifest (the site's not_built: a band its parent no longer needs on the build's ground, a platform inside the building, an area the build planned under other ids, or the build's own plan), the added and moved ones are listed too, and Argus names the difference (conservation C9).",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): every platform the building plans (site.platforms) is built or listed as skipped with its reason in the scene manifest (the site's not_built: a band its parent no longer needs on the build's ground, a platform inside the building, an area the build planned under other ids, or the build's own plan), the added and moved ones are listed too, and Argus names the difference (conservation C9).",
+   "question": null
+  },
+  {
+   "id": "UL578",
+   "date": "2026-11-30",
+   "area": "plan",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): the AI architect plans with the style family of the project's builds (style.json beside the building), and a default search seeds a build only for the same family, so the style rules W5, D7, D8 and D9 are raised in the plan as in the build.",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): the AI architect plans with the style family of the project's builds (style.json beside the building), and a default search seeds a build only for the same family, so the style rules W5, D7, D8 and D9 are raised in the plan as in the build.",
+   "question": null
+  },
+  {
+   "id": "UL579",
+   "date": "2026-11-30",
+   "area": "openings",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): a door's head room under a sloped ceiling is measured from where its frame starts (its threshold, the higher room floor beside it), so a door on a raised floor is lowered, slid or listed like any other door under the slope, never left through the roof (real17's d_L4_001 into the lift machine room).",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): a door's head room under a sloped ceiling is measured from where its frame starts (its threshold, the higher room floor beside it), so a door on a raised floor is lowered, slid or listed like any other door under the slope, never left through the roof (real17's d_L4_001 into the lift machine room).",
+   "question": null
+  },
+  {
+   "id": "UL580",
+   "date": "2026-11-30",
+   "area": "access",
+   "status": "built",
+   "checks": [],
+   "request": "30 Nov 2026 (audit fix round 5c-A): every room the walk from the entrance does not reach is a finding of the model review (M7, unreachable, its level named; critical when a whole level is cut off), not only an open point of the architect (real17's attic rooms r_L4_oda_2 and r_L4_oda_5).",
+   "lesson": "30 Nov 2026 (audit fix round 5c-A): every room the walk from the entrance does not reach is a finding of the model review (M7, unreachable, its level named; critical when a whole level is cut off), not only an open point of the architect (real17's attic rooms r_L4_oda_2 and r_L4_oda_5).",
    "question": null
   }
  ]

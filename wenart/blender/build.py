@@ -1671,7 +1671,14 @@ def replay_gate(building_all: dict, variant: str = "base", brief: dict | None = 
         gate = {"keys": keys, "admitted": dict(pending), "stale": stale, "waiting": {}, "targets": targets, "how": how,
                 "why": {"unsigned": unsigned, "unchecked": [], "not_raised": []}}
         return dict(building_all, architect_replay=gate), None
-    r0 = raised_review(building_all, variant, brief, style_family, keys)
+    # 30 Nov 2026 (round 5c-A, A1, lesson UL570; real10's structure build: 317 stored machine answers, every one stale
+    # (unsigned) or gone, yet the answer-free default chain ran a whole default search, about 5 min on the pod and once
+    # more in the review after the build): the chain decides only the answers that passed the answer checks
+    # (``pending``); with none it decides nothing, so it is not searched and the gate is the same
+    if not pending:
+        r0 = {"open": [], "rules": [], "defaults": {}}
+    else:
+        r0 = raised_review(building_all, variant, brief, style_family, keys)
     raised, rules = set(r0["open"]), set(r0["rules"])
 
     def rule_of(k: str) -> str:
@@ -1721,13 +1728,18 @@ SEED_DROP_KEYS = ("agent_overrides", "architect_defaults", "architect_refused_de
                   AI_SESSION_KEY)
 
 
-def seed_key(building_all: dict, brief: Optional[dict] = None, variant: str = "base") -> str:
+def seed_key(building_all: dict, brief: Optional[dict] = None, variant: str = "base",
+             style_family: Optional[str] = None) -> str:
     """The key of a building's default search (pure; 2 Nov 2026, user OK: "implement the optimizations 1-3"): its
-    content without the answers and the seed itself (``SEED_DROP_KEYS``), the brief and the variant."""
+    content without the answers and the seed itself (``SEED_DROP_KEYS``), the brief and the variant. 30 Nov 2026
+    (round 5c-A, A6, lesson UL578): and the style family the search ran with (the style rules W5, D7, D8 and D9 are
+    raised only with one), so a search without a family never seeds a build with one; no family keeps the old key."""
     h = hashlib.sha256(json.dumps({k: v for k, v in building_all.items() if k not in SEED_DROP_KEYS},
                                   sort_keys=True, default=str).encode("utf-8"))
     h.update(json.dumps(brief, sort_keys=True, default=str).encode("utf-8"))
     h.update(str(variant).encode("utf-8"))
+    if style_family:
+        h.update(f"|family:{style_family}".encode("utf-8"))
     return h.hexdigest()
 
 
@@ -1909,7 +1921,12 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
     # plan works on its own copies (the variant's lists share their items with the caller's building)
     import copy as _copy
     # 30 Oct 2026: and the site (UL202's walkways move a drawn plant out of the only way: site.decor)
-    vb = dict(vb, **{k: _copy.deepcopy(vb[k]) for k in ("rooms", "openings", "furniture", "decor", "site") if k in vb})
+    # 30 Nov 2026 (round 5c-A, A1, lesson UL570; real10: the answers' merged and closed openings are appended to
+    # ``openings_merged`` / ``openings_closed`` in place, lists the plan shared with its caller's building, so every
+    # earlier plan of the same building in the process added its records again: 124 read, 187 after one default search,
+    # 250 after two): the plan works on its own copies of those lists too, so a plan never depends on the plans before it
+    vb = dict(vb, **{k: _copy.deepcopy(vb[k]) for k in ("rooms", "openings", "furniture", "decor", "site",
+                                                       "openings_merged", "openings_closed") if k in vb})
     own = building_all if whole else dict(building_all, **{k: _copy.deepcopy(building_all[k])
                                                            for k in ("furniture", "decor", "site")
                                                            if k in building_all})
@@ -2292,17 +2309,19 @@ def main(argv: list[str]) -> int:
     # 27 Nov 2026 (round 3b, item 1): the replay gate's answer-free default chains are kept beside the building too
     global RAISED_PATH
     RAISED_PATH = Path(args.building).with_name(RAISED_FILE)
-    skey = seed_key(building_all, brief, args.variant)
+    skey = seed_key(building_all, brief, args.variant, style_family_of(args.style))
     seed = None if building_all.get("architect_defaults") else load_seed(seed_path, skey)
     building_prep = dict(building_all, architect_defaults=seed["defaults"],
                          architect_refused_defaults=seed.get("refused") or {}) if seed else building_all
     if seed:
         print(f"architect seed: {len(seed['defaults'])} default(s) from {seed_path.name}")
+    t_prep = time.time()
     try:
         prep = prepare(building_prep, args.variant, brief, style_family=style_family_of(args.style))
     except KeyError as exc:
         print(f"--variant {args.variant}: {exc}")
         return 2
+    print(f"PREPARE {time.time() - t_prep:.1f} s (the plan: the replay gate, the default search)")   # round 5c-A
     if seed is None and prep.get("architect_defaults") is not None:
         save_seed(seed_path, skey, prep.get("architect_defaults") or {}, prep.get("architect_refused_defaults") or {})
     building = prep["building"]
@@ -2723,6 +2742,12 @@ def main(argv: list[str]) -> int:
                 elif o["parapet_source"] != "drawn":
                     assumed.append({"object": ",".join(walls), "field": "parapet", "value": o["parapet_height"],
                                     "reason": reason, "parent": str(o.get("room_id") or o["id"]), "kind": "parapet"})
+                for w in walls:                       # 30 Nov 2026 (round 5c-A, A3 b): the gable kept over the terrace
+                    for c in parapets.get(w) or []:
+                        if c["opening_id"] == o["id"] and c.get("gable_from") is not None:
+                            assumed.append({"object": w, "field": "gable_closure", "value": c["gable_from"],
+                                            "reason": c["gable_reason"], "parent": str(o.get("room_id") or o["id"]),
+                                            "kind": "gable_closure"})
             from wenart.blender import details as DT
             terrace_railings(roof, building, over, parapets, roof_col, library, manifest_objects, assumed,
                              kind=DT.balustrade_kind(style))
@@ -3003,6 +3028,11 @@ def main(argv: list[str]) -> int:
     (out / BUILT_BUILDING).write_text(json.dumps(prep["building"], indent=1, ensure_ascii=False,
                                                  default=lambda v: sorted(v) if isinstance(v, set) else str(v)),
                                       encoding="utf-8")
+    if whole and not args.level:
+        # 30 Nov 2026 (round 5c-A, A1): the plan as built, for the review after the build (cli.refresh_model_review)
+        why = save_prep_for_review(out, prep, fingerprint)
+        if why:
+            print(f"PREP_FOR_REVIEW not kept ({why}): the review after the build plans again")
     (out / "scene_manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
     if prep.get("architect") is not None:          # 25 Oct 2026: the architect's review as the architect hands it over
         from wenart.blender import architect as AR
@@ -3016,11 +3046,13 @@ def main(argv: list[str]) -> int:
         # the same review each round, the inspector's report lists it
         from wenart.blender import model_review as MR
         try:
+            t_review = time.time()
             review = MR.review(prep["building"], manifest, prep)
             (out / MR.REVIEW_JSON).write_text(json.dumps(review, indent=1, ensure_ascii=False), encoding="utf-8")
             (out / MR.REVIEW_MD).write_text(MR.report_md(review, Path(args.building).parent.name), encoding="utf-8")
             print(f"MODEL_REVIEW {sum(1 for f in review['findings'] if f['severity'] == 'critical')} critical, "
-                  f"{sum(1 for f in review['findings'] if f['severity'] == 'major')} major")
+                  f"{sum(1 for f in review['findings'] if f['severity'] == 'major')} major in "
+                  f"{time.time() - t_review:.1f} s")
         except Exception as exc:  # noqa: BLE001 - the review is a record; it never stops a build
             warnings.append(f"model review failed: {type(exc).__name__}: {exc}")
     kinds = {}
@@ -3034,6 +3066,68 @@ def main(argv: list[str]) -> int:
 
 
 BUILT_BUILDING = "building_built.json"
+
+# 30 Nov 2026 (round 5c-A, A1, lesson UL571; real10's structure build on the pod: 1,546 s, of which about 560 s after
+# Blender's own build: ``cli.refresh_model_review`` planned the building once more in the pipeline's Python, with no
+# seed, no stored answer-free chain and not as the bare building of a structure run, so it reviewed another plan than
+# the one built): the build keeps the plan it built (the same ``prep`` its own model review reads, after the build's
+# door, decor and wall-item passes) beside the scene manifest, under the build's fingerprint; the review after the
+# build reads it and plans again only when it is missing, from another build or unreadable (said in the review). The
+# file is the review's input only: the refresh deletes it after reading it.
+PREP_FILE = "prep_for_review.pkl"
+PREP_PICKLE_PROTOCOL = 4                  # Blender's Python and the pipeline's may differ in their minor version
+
+
+def save_prep_for_review(out: Path, prep: dict, fingerprint: str) -> Optional[str]:
+    """Keeps ``prep`` (the plan as built) in ``out / PREP_FILE`` under ``fingerprint`` (atomic); None when kept, else
+    why not (the file is then absent). Never raises."""
+    import pickle
+
+    path = Path(out) / PREP_FILE
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "wb") as fh:
+            pickle.dump({"fingerprint": fingerprint, "prep": prep}, fh, protocol=PREP_PICKLE_PROTOCOL)
+        os.replace(tmp, path)
+        return None
+    except Exception as exc:  # noqa: BLE001 - only a shortcut for the review after the build
+        for p in (tmp, path):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        return f"{type(exc).__name__}: {exc}"
+
+
+def load_prep_for_review(out: Path, fingerprint: Optional[str], remove: bool = True) -> tuple[Optional[dict], str]:
+    """``(prep, how)``: the plan the build in ``out`` kept (``save_prep_for_review``) when its fingerprint is
+    ``fingerprint`` (the scene manifest's ``build_fingerprint``), else ``(None, why not)``. ``remove``: the file is
+    deleted after reading (whatever it held). Never raises."""
+    import pickle
+
+    path = Path(out) / PREP_FILE
+    if not path.is_file():
+        return None, f"no {PREP_FILE} beside the scene"
+    try:
+        with open(path, "rb") as fh:
+            rec = pickle.load(fh)
+    except Exception as exc:  # noqa: BLE001
+        rec, why = None, f"{PREP_FILE} unreadable ({type(exc).__name__}: {exc})"
+    else:
+        why = ""
+    finally:
+        if remove:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+    if rec is None:
+        return None, why
+    if not isinstance(rec, dict) or not isinstance(rec.get("prep"), dict):
+        return None, f"{PREP_FILE} holds no plan"
+    if not fingerprint or rec.get("fingerprint") != fingerprint:
+        return None, f"{PREP_FILE} is of another build (fingerprint {str(rec.get('fingerprint'))[:12]})"
+    return rec["prep"], "the plan the build built (its fingerprint)"
 
 
 def architect_compact(rec: dict | None) -> dict | None:

@@ -1622,8 +1622,46 @@ def _local_to_world2(p, center, rot) -> tuple[float, float]:
                                                                                      float(center[1])))
 
 
+# 30 Nov 2026 (round 5c-A, A1, lesson UL570; the CPU profile of real10's structure build: 4,045 stair plans in one default
+# search, half of its 1,320 s, the same stair with the same walls planned again by the shell, the stairs' walk check, the
+# floor guards and the architect in every one of its 26 plans): ``stair_plan`` is pure, so a plan already made for the
+# same piece, heights and walls is handed out again (a deep copy: a caller may change its plan). The key is the JSON of
+# every argument; anything that is not JSON is never cached.
+STAIR_PLAN_CACHE_MAX = 2048
+_STAIR_PLANS: dict = {}
+
+
+def _stair_plan_key(piece, rise, ceiling_height, cap_height, walls, rise_source) -> Optional[str]:
+    import hashlib
+    import json
+
+    try:
+        text = json.dumps([piece, rise, ceiling_height, cap_height, list(walls or ()), rise_source], sort_keys=True,
+                          allow_nan=True)
+    except (TypeError, ValueError):
+        return None
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def stair_plan(piece: dict, rise: float, ceiling_height: float | None = None, cap_height: float | None = None,
                walls: Sequence[dict] = (), rise_source: str = STAIR_RISER_SOURCE) -> dict:
+    """``_stair_plan`` (the docstring there), each plan made once per process for the same arguments (round 5c-A)."""
+    import copy
+
+    key = _stair_plan_key(piece, rise, ceiling_height, cap_height, walls, rise_source)
+    hit = _STAIR_PLANS.get(key) if key is not None else None
+    if hit is not None:
+        return copy.deepcopy(hit)
+    plan = _stair_plan(piece, rise, ceiling_height, cap_height, walls, rise_source)
+    if key is not None:
+        if len(_STAIR_PLANS) >= STAIR_PLAN_CACHE_MAX:
+            _STAIR_PLANS.pop(next(iter(_STAIR_PLANS)))
+        _STAIR_PLANS[key] = copy.deepcopy(plan)
+    return plan
+
+
+def _stair_plan(piece: dict, rise: float, ceiling_height: float | None = None, cap_height: float | None = None,
+                walls: Sequence[dict] = (), rise_source: str = STAIR_RISER_SOURCE) -> dict:
     """How a stair piece is built (pure; world XY, z above the level floor).
 
     ``rise`` = floor to the floor above (the caller: ceiling height + the
