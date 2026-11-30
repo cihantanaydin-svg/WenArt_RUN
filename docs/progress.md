@@ -6512,3 +6512,65 @@ Left as is:
   as area 'other', status 'open' (as rounds 5a4 and 5b); a U check for them in `CHECK_LESSONS` would measure them.
 
 Files of round 5c-A touched: none (wenart/blender/**, scripts/, wenart/audit/ unchanged); `architect_lessons.json` only in UL585-UL592. No pod run.
+
+#### Round 5c-B review fixes (30 Nov 2026)
+
+The coordinator's review of round 5c-B (2 blocking, 3 major, 1 moderate defect, minor points, follow-ups now that
+round 5c-A is in main) and the user's new standing rule of 30 Nov ("fixes must be shown to hold on buildings we have not
+seen"). Main merged first (round 5c-A, d6b9e088; `architect_lessons.json` the union by id; e5ca38e5). Every rule this
+round touched has a generated-variation test in `tests/test_audit_round5cB_review_20261130.py` (seeded parametric
+families of 50-88 cases with known answers, 967 cases; the review's crafted probes are among them): on e5ca38e5 (the
+round before the review fixes) every review family fails (641 cases), and on a21e4798 (main before the round) the
+families of the round's first rules fail too (B7 59, B8 trays and words 74; 834 in all). Lessons UL593 (the standing rule) to UL599.
+The first round's commit 3967221e says it fixed the bench's swiss-b1141 by counting a hatch's boundary as a face: it did
+not (that wall stayed folded until the room condition of a174ed32); the history is kept as it is.
+
+| defect | fixed how | test |
+|---|---|---|
+| 1 (blocking) B3 folded real lift-shaft walls (real19 7, real17 5) and probes | any straight stroke along the far face draws it, plain or in a block, on any layer but a pure notation one (a piece layer's line only when 0.5 m long: real14's tray lines do not); a box lying in the band between the faces is no face (real14's X-boxes); collinear pieces with gaps up to 0.25 m draw one line; a wall abutting the face leaves its band out of the share like an opening; only the undrawn stretch goes (the drawn stretch of 0.30 m or more and the part beyond the thinner wall stay thick, split as `<id>` / `<id>_f<n>`); an opening joins a kept stretch only between drawn runs; the room condition stays | `test_b3_generated_wall_over_wall` (88: copy, plain, block, piece layer, dashes, abutting, box in band, partial, no room, fixture lines, opening beside), `test_b3_the_reviews_probe_cases_never_fold` |
+| 2 (blocking) B4 real10's marks a storey off | `elevation_data.calibration`: the printed values move the drawing's own mapping by less than half a storey, and only when they do at least as well as it (the values on floors less the marks taken off the floor they stand at in the drawn mapping); each value counted once; the nearest offset on a tie; `calibrate_entry` moves the elevation's openings with its marks; `mark_labels` reads a label stacked under or over the value (real17: 'PARAPET' under '+13.00', 'MAHYA' under '+15.72'); '(ÇATI ARASI PİYESİ)' is the attic's floor | `test_b4_generated_marks_calibration` (80: storey heights, offsets, a missing ±0.00, a basement with no mark, window heads, parapet, a roof a storey up, duplicates, shuffled), `test_b4_generated_stacked_labels` (60), `test_b4_the_reviews_probe_cases` |
+| 3 (major) B6 a kitchen unit, columns and a wardrobe end became flues; real14 fs_003 on 3 storeys | the box's own strokes (`Drawn`) on no furniture, structure, sanitary, stair, door or window layer; a flue or shaft word on the box's layer or in or beside it (0.5 m) is required; a box of 2-4 square cells with a diagonal each is that many flues (`cells`); a cell read inside it goes with it. real14's twin box: f_*_083 is the 0.50 x 0.25 m two-cell box (each cell its own diagonal, so no `drawn_signs`), and its right cell was read as f_*_084 only on L1b, L3, L3b; now one two-cell stack on 11 plans (L4b's box is read otherwise) | `test_b6_generated_flue_stacks` (72), `test_b6_a_cell_read_inside_a_twin_box_goes_with_it` |
+| 4 (major) B8 (g) any larger piece was a host, for basins, WCs, tubs too | only a washing machine or a dishwasher inside a `kitchen_counter` / `kitchen_island` is in a bay (`infer._text_inside_type`) | `test_b8_generated_host_rule` (70) |
+| 5 (moderate) B5 a part opening onto a hall became a void; holes beside short landings | reached through an open side (an edge of 0.6 m shared with another room, no wall on it) as well as a door or a gap; a window, inner or not, lends light only (a first try counted inner windows: real10's kitchen windows then hid its escape-stair wells; 2f5c5749); a strip beyond a half landing that makes it at most the flights' width (+0.15 m) deep, measured from the flights' ends, is the landing read short: the landing and the stair's opening reach the end wall (`stair_landing_to_end_wall`, the drawn landing kept); a well beside a landing carries a finding (`beside_landing`, Argus U40) | `test_b5_generated_stair_wells` (64) |
+| 6 (minor) B1 ids, gate note, reader ids; R22 windows; docstring | `truth scope` keeps every operation in its place and flags the dropped ones off the scope (`scope_off`, never replayed): the kept entries keep their numbers (C0035: u_C0035_5-28) and the build report lists the dropped ones (state `scope_off`); the reader ids of other storeys go to the history and the kept operations' ids are the record's hints (a machine-placed record keeps hints); the gate note says "scoped"; C0035 re-scoped from main's record; R22 keeps a window on an inner wall shared with a room that stays (real10 L0: win_L0_031 / 032); the test docstring names UL585-UL592 | `test_b1_generated_scope_keeps_entry_numbers` (50), `test_r22_generated_dropped_room_keeps_shared_and_asserted_windows` (60), the B1 tests |
+| follow-up a | `roof.elevation_eaves`: the elevations' eaves only where the roof has no drawn eaves height (or an assumed one); a drawn one more than 0.30 m off is kept and the conflict listed (real17: 12.30 kept, 12.80 listed) | `test_followup_a_generated_elevation_eaves` (60) |
+| follow-up b | `chimney.drawn_sources` takes a flue stack (not a shaft) at its plan position on its top storey | `test_followup_b_generated_flue_stacks_as_chimney_sources` (60) |
+| follow-up c | `exterior.hip_ends_of`: two diagonal lines meeting at a point whose far ends lie on one square eaves edge at about half its length away: that end hipped; `roof.hip_ends` (real17: `["south"]`) | `test_followup_c_generated_hip_ends` (60) |
+| follow-up d | Argus U40 (`lessons.reading_records`, CHECK_LESSONS UL585, UL587, UL588, UL591, UL592) | `test_followup_d_generated_u40_reading_records` (60) |
+| the round's B7 and B8 (a, b, d, e) | unchanged rules, now with generated families | `test_b7_generated_hatch_round_fixture_blocks` (60), `test_b8_generated_trays_tubs_and_boxes` (60), `test_b8_generated_words_in_boxes` (60) |
+
+Fold census (B3, every reading of the 34 regress projects and the 107 bench projects, 81e7ca54; `census.py` over each
+reading's `walls_merged` with `false_face`): 25 folds in 5 projects, the other 136 projects none. Crops drawn and looked at for
+every project outside real14 (5 crops; the other 6 folds are storey copies of them).
+
+| project | folds | what they are (thickness before -> after, the drawn share of the far face) | verdict |
+|---|---|---|---|
+| real14 | 14 | L1-L6 / L1b-L6b: the 0.26 m copy over the 0.14 m wall beside the 'Y.banyo' rooms (0 %: the X-boxes lie in the band, the tray's 0.29 m inner lines are too short to draw a face), whole; L0 / L0b: the 0.29 m copy over the 0.24 m wall, its 0.50 m beyond the thinner wall's end (a column) stays | the B3 case, right |
+| real13 | 1 | L3 w_L3_026 (0.36 over 0.26, 26 %): the copy ran from column to column; the two column stretches (0.30 m deep KOLON, plaster to 0.23 m) stay 0.36 m, the 2.84 m of plain 0.20 m brick plus plaster between them folds into the 0.26 m wall | right (split) |
+| real18 | 3 | L1-L3 w_L*_027 (0.25 over 0.10, 50 %): the 0.65 m column stretch (Kolon, 0.25 m deep) stays; the 2.15 m beside it folds into the 0.10 m wall (the drawing draws 0.15 m there, so 5 cm closer than the copy's 15 cm) | right (split), 5 cm thin left |
+| swiss-b2385 | 5 | L0-L4 w_L*_039 (0.24 over 0.155, 0 %): nothing draws the far face (a door swing and a cabinet beside it); the truth's partly 0.24 m wall is not drawn, so nothing of it stays | as drawn (score 29.57 -> 29.61) |
+| swiss-b16820 | 2 | L1 w_L1_032 (0.27 over 0.17, 0 %: a thin box along the bathroom wall lies in the band) and w_L1_067 (0.345 over 0.19, 0 %: a 0.2 m box beside the stair lies in the band) | right (score 76.38 -> 76.40) |
+
+Gates on the merged code (81e7ca54 the review fixes; bc40f7eb reader hints of a scoped record; 2f5c5749 B5: a window reaches no well part; b53a1610 the build report lists off-scope operations):
+
+| gate | result | holds |
+|---|---|---|
+| `score --gate` against 381016c0 (never --update), b53a1610 | overall 97.9, synthetic 97.5 (gated); "real10: C0035 scoped with the user's answer on 2026-11-30 (...): its operations off the scope no longer hold (u_C0035_1), every entry it keeps holds (24/24)" | yes |
+| regress set (34 projects), 81e7ca54; real03, real10, real13, real14 and synthetic-37 again on 2f5c5749 | 27 identical to main (real19 too: its lift folds are gone); real03: 26 half landings to the end wall (no wells); real10: B1 (L0 r_L0_oda, its stair and door go, the kitchen windows win_L0_031 / 032 and C0021's o_L0_001 stay) and the L2-L6 escape-stair wells (5.9 m2) each with its finding beside the landing; real13: L3's split fold; real14: 14 folds, 5 landings to the end wall, 3 flue stacks; real15 and real17: stair ids renumbered only (real17 reads its marks, PARAPET, MAHYA and hip_ends south); real18: L1-L3's split folds. The other projects cannot change with 2f5c5749 (only stair rooms with a cut-off part, the first round's real03 / real10 / real14, can hold a well) | yes (each diff a rule of this round) |
+| fold census (above) | 25 folds in 5 of 141 projects; crops looked at for every project outside real14 | yes |
+| dataset bench (107 projects, 201 floors), 81e7ca54 | mean 76.37, doors .8186, windows .7792 (the same as main), walls F1 .7513 -> .7515; up: swiss-b16820 76.38 -> 76.40, swiss-b2385 29.57 -> 29.61; none down (2f5c5749 and b53a1610 change no element the bench scores) | yes |
+| round files (4b, 5a, 5b, 5c-A, 5c-B, the review's), b53a1610 | 1558 passed | yes |
+| `pytest -m "not gpu"`, three batches | batch 0 (bc40f7eb): the 4 known + `test_truth_derived_review` 15 (the store recomputed while b53a1610 was written: passes on b53a1610); batch 1: the 5 known; batch 2 (2f5c5749): the 3 known + `test_truth_derived` (fixed by b53a1610); every batch file touching a module this review changed again on b53a1610 (180 files): 4241 passed, the 2 known among them (bath_or_shower, blender_look) | yes: the 12 known |
+| local gate (`wenart.audit.local_gate --projects real10,real17`, Blender 5.2.2), 81e7ca54 | ok in 30.2 min, every step ok; real17's roof built with its hipped south end (`hip_ends`, 3 planes), the elevations' 12.80 eaves listed against the section's 12.30 (kept) | yes |
+| the new tests without their fix | 641 of the 967 generated cases fail on e5ca38e5, 834 on a21e4798 | yes |
+
+Left open:
+
+- swiss-b2385: the truth's partly 0.24 m wall is not drawn (0 % of the far face), so the whole copy goes; no rule can
+  keep an undrawn stretch.
+- real18 L1-L3: the folded stretch is drawn 0.15 m thick and the kept wall is 0.10 m (5 cm thin; the copy was 10 cm
+  thick).
+- real14: the twin flue stack misses L4b (its box is read as another piece there).
+- real10: no north arrow (R22 (3) does not run); its escape-stair wells stay open with their findings (the section draws
+  no slab there): the user may decide.
+- the review's probe case "a lift door the reader typed window" stays a well: a window reaches no part.
