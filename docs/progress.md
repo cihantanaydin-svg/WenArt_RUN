@@ -6320,8 +6320,9 @@ only in `openings_merged` (250 records at a21e4798, 187 after: duplicates of the
 earlier plan of the process).
 
 New pod time estimate for real06, real10, real15 and real17 (structure profile): real10's build about 17 min shorter,
-the others' builds about 2 min shorter in all (their reviews after the build no longer plan again): about 110 min
-instead of 130 (worst case at about $2.5/h: about $4.60 instead of $5.40-5.80). real10's whole structure run goes from
+the others' builds about 2 min shorter in all (their reviews after the build no longer plan again): the last check
+pod billed 109 min ($4.90, docs/gpu-log.md; about 130 min with the start and the worst case $5.80), this one about
+90 min billed (about $4.00 at $2.70/h; about 110 min and $4.90 worst case with the same margins). real10's whole structure run goes from
 48.7 to about 31.5 min; the rest of it is the reading (pipeline 4.0 + pipeline_final 4.1 min, round 5c-B's side), the
 furniture stages that the bare build does not use (layout 5.5, decor 0.7, refit 1.9 min: they may change the drawn
 fixed equipment, so they are not skipped without a proof) and the renders (3.2 min) and the expected-views stage
@@ -6384,4 +6385,25 @@ A further defect found by the before/after comparison (UL570): `prepare_once` sh
 process added its merged openings again (real10: 124 read, 187 after one default search, 250 after the build's two).
 The plan now works on its own copies; the planned building no longer depends on the plans made before it.
 
-GATES_PLACEHOLDER
+Gates (this round's code, 1e2edf70; "main" = a21e4798):
+
+| gate | main | this round | holds |
+|---|---|---|---|
+| `score --gate` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5 | overall 97.9, synthetic 97.5, "GATE: holds against 381016c0d787" | yes |
+| regress set (34 projects, real08 left out) | main's lines | every number the regress compares (`reading_check.regress.numbers`: the per-level counts and areas, the struct lines' floors, sections, roofs read and built, stairs, slabs and outdoor spaces) computed with main's code and with this round's on the same 34 readings: byte-identical; no file of `wenart/ingest`, `sheets`, `levels`, `recognition`, `reading_check` or `results/reading_*` changed, and the build modules the reading imports give the same values (`site`: only new functions and the build's own site plan changed; `parametric`: the same stair plans from the memo; `roof`: the same derivation on these readings), so every line is main's. No regress roof changes: none of the 34 readings has a multi-part gable outline or `hip_ends` | yes |
+| dataset bench (107 projects, 201 floors) | round 5b5: mean 76.37, doors .819, windows .779 | identical report (0 differences against round 5b5's JSON): mean 76.37, doors .819, windows .779 | yes |
+| new tests | - | `test_audit_round5c_a_20261130.py` 15 pass; all 15 fail on a21e4798; round 5b's roof tests pass with the two updated expectations | yes |
+| `pytest -m "not gpu"` (m34's three batches; batches 1 and 2 in halves after the 2 h background limit stopped a whole batch) | 12 known failures | 12 failed, the 12 known (batch 0: bath/shower locked check, m13 ingest crops, run_stages code list, streets flush entrance; batch 1: blender_look fingerprint, polish words, run_agent code list, sheets_real04 2; batch 2: generality (critic.py, critic_checks.py, ranker.py only), lessons 2); 3,336 + 1,668 + 1,960 + 1,426 + 1,593 passed; the code-list and generality failures print round 5a4's lists; round 4b, 5a, 5b and 5c-A's files: 537 passed | yes |
+
+Not done here:
+- A3 a: separate roofs at their own heights split by drawn gutter and valley lines (real15's five drawn roofs): the
+  reading does not write those lines (real15's roof-plan record has the eaves loop, 8 small roofs beside it and "6 hip
+  or valley lines end on it", no lines), and real15's eaves loop is no stepped outline (its 0.3 m pointed bays), so it
+  keeps one roof (ridge 6.95 from the mark, as before). Needs the reading to write the lines (round 5c-B's side).
+- A3 c: real17's roof plan is not read ("no closed loop of its roof lines that two or more hip or valley lines end
+  on"); the build builds `hip_ends` when the reading writes them.
+- A5: the attic's eaves from the elevations' parapet marks (round 5c-B's elevation data).
+- A1: the furniture stages of a structure run (layout, decor, refit, about 8 min of real10's run) are kept: the bare
+  build does not use their added pieces, but they may adjust the drawn fixed equipment, so skipping them needs a proof
+  first; the top-down previews of the build (2.2 min on the pod for real10) and the labelled top-down stage are kept.
+- Blender stays installed here (/home/user/tools/blender-5.2.2-linux-x64, 914 MB) for the local gate.
