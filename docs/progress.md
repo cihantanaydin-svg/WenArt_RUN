@@ -6574,3 +6574,45 @@ Left open:
 - real10: no north arrow (R22 (3) does not run); its escape-stair wells stay open with their findings (the section draws
   no slab there): the user may decide.
 - the review's probe case "a lift door the reader typed window" stays a well: a window reaches no part.
+
+## 30 Nov 2026, round 5c merged, sealed test set third checkpoint, generality round G1 (CPU only, no pod)
+
+Round 5c-B (reading side, review fixes 1-6 and follow-ups a-d) is merged on top of round 5c-A: 1e703bc7. The review's
+probes, run again on the fixed branch: a lift or shaft wall whose far face is drawn in a block, on a stair or furniture
+layer, as dashes or as a hatch edge is no longer folded; elevation marks land on their storeys (a missing ground mark,
+a named parapet and window heads included); columns, tall kitchen units and wardrobe ends are no longer flues; the bay
+rule takes only a machine inside a counter. The user's generality request is lesson UL600.
+
+The user (30 Nov): "It feels like we are fixing one by one the unique problems I am hoping these fixis would be good
+for the projects you have not seen before for the future projects". The plan the user approved: (1) score the sealed
+set after round 5c; (2) generality round G1: bench failures grouped by cause across all 107 buildings, a fix ships only
+when the bench rises and the sealed set does not fall; (3) generated variations with known answers for the build-stage
+rules the bench cannot measure (roofs, heights, wet rooms); (4) a cold-read measure on every new project (#16). The
+check pod (real06, real10, real15, real17) waits until after G1 (user, 30 Nov: "Wait until after G1").
+
+### Sealed test set, third checkpoint (30 Nov 2026; audit rounds 1-5b, 5a4, 5c-A and 5c-B; totals only)
+
+| | sealed before (df329b61, 24 Nov) | after 5c-A (d6b9e088) | after 5c (1e703bc7) | target |
+|---|---|---|---|---|
+| buildings scored / floors | 114 / 198 | 115 / 202 | 115 / 202 | |
+| mean | 75.42 | 75.70 | 75.70 | |
+| walls F1 | 0.686 | 0.692 | 0.692 | 0.90 |
+| doors F1 | 0.765 | 0.769 | 0.769 | 0.92 |
+| windows F1 | 0.727 | 0.733 | 0.733 | 0.90 |
+| rooms F1 | 0.721 | 0.728 | 0.728 | 0.90 |
+| stairs F1 | 0.763 | 0.763 | 0.763 | 0.90 |
+| levels F1 | 0.880 | 0.882 | 0.882 | |
+
+On the 110 buildings scored both times: 78.16 -> 78.36, 10 rise, 1 falls (-0.17), 99 identical; 5 more buildings are
+read (one failed before). 5c-B against 5c-A: 114 identical, 1 rises (+0.02). Reading: six days of fixes from the user's
+projects harmed no unseen building but barely moved general plan reading (most of them act on roofs, heights and wet
+rooms, which this score does not measure, or on cases rare elsewhere). This is the user's point, and the G1 baseline.
+
+Caveat on the measure: the bench and the sealed set are real Swiss Dwellings layouts redrawn by our converter in
+drafting styles sampled from the Turkish profile of the user's projects. They measure new building shapes well and new
+drafting habits only within that profile; real drawings of new architects are a harder test (the cold-read measure).
+
+G1 has started: one analysis agent groups every missed and invented element of the 107 bench buildings by the reader
+decision behind it (not by project), with counts, buildings, crops, code locations, a general fix, its risk on real
+drawings and a generated-variation test; converter and scoring artefacts are listed apart and are never "fixed" to
+raise the number.
