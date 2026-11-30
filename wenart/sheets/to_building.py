@@ -559,6 +559,8 @@ WELL_PART_MIN_M2 = 0.5        # 30 Nov 2026 (round 5c-B, B5): a cut-off floor pa
 WELL_DOOR_REACH_M = 0.35      # ... a door (or a passage) of its level this close to it reaches it ...
 WELL_PART_MAX_M2 = 10.0       # ... and a part this big or smaller of a stair room is the stair's well (a larger one, a
 #                               terrace a roof stair cuts, real13 L4: 44.5 m2, is no well; the other rooms are not judged)
+WELL_PART_NARROW_M = 0.30     # ... and a part narrower than this all along is a sliver along a wall face, not judged
+WELL_WEAK_METHODS = ("ai_two_pass", "ai_one_pass", "ai", "inferred", "tie_break")   # types no drawing gave
 WELL_RULE = "stair_well_part"
 
 
@@ -585,15 +587,24 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
                  and o.get("type") in opening_types and o.get("center") is not None]
         stairs = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
                   and f.get("type") == "stair" and f.get("build") is not False]
-        pieces_on = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
-                     and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
+        # a piece the drawing types (its block, its word, a rule) stands on floor; a type only the AI or the size gave
+        # does not hold a part the geometry cuts off (CLAUDE.md trust order): it stands in the well and is not built
+        built = [f for f in b.get("furniture") or [] if f.get("level_id") == lid
+                 and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
+        pieces_on = [_footprint_poly(f) for f in built if f.get("type_method") not in WELL_WEAK_METHODS]
+        weak = [f for f in built if f.get("type_method") in WELL_WEAK_METHODS]
         for r in b.get("rooms") or []:
             if r.get("level_id") != lid or len(r.get("polygon") or []) < 3 or r.get("room_type") != "stair":
                 continue                           # only a stair's own room holds its well
             rp = Polygon(r["polygon"]).buffer(0)
             if rp.intersection(cut).area <= 0.05:
                 continue
-            parts = _pieces(rp.difference(cut.buffer(0.01, join_style=2)))
+            # the connected parts the opening leaves (a part round the opening, with it as a hole, is one part; a strip
+            # narrower than a way along a wall face is no floor part)
+            rest = rp.difference(cut.buffer(0.01, join_style=2))
+            half = WELL_PART_NARROW_M / 2.0
+            rest = rest.buffer(-half, join_style=2).buffer(half, join_style=2).intersection(rp)   # strips cut off
+            parts = [g for g in getattr(rest, "geoms", [rest]) if g.geom_type == "Polygon" and not g.is_empty]
             if len(parts) < 2:
                 continue
             for part in parts:
@@ -618,9 +629,16 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
                      "room_id": r["id"], "polygon": ring, "source": "derived", "rule": WELL_RULE, "reason": reason,
                      "stairs": stair_ids, "area_m2": round(part.area, 3)}
                 slab.setdefault("openings", []).append(o)
+                gone = []
+                for f in weak:
+                    if part.intersection(_footprint_poly(f)).area > 0.5 * max(_footprint_poly(f).area, 1e-9):
+                        f.update(build=False, not_built_reason=f"stands in the stair's well {o['id']} (no floor there; "
+                                                               f"rule {WELL_RULE})")
+                        gone.append(f["id"])
                 out.append({"slab": slab["id"], "opening": o["id"], "level_id": lid, "room": r["id"],
-                            "area_m2": round(part.area, 2), "stairs": stair_ids})
-                warn(f"slab {slab['id']}: {reason}")
+                            "area_m2": round(part.area, 2), "stairs": stair_ids,
+                            **({"pieces_not_built": gone} if gone else {})})
+                warn(f"slab {slab['id']}: {reason}" + (f"; not built there: {', '.join(gone)}" if gone else ""))
     if out:
         b.setdefault("level_inference", {})["stair_well_parts"] = out
     return out

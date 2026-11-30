@@ -387,6 +387,27 @@ def test_b5_a_floor_part_the_stair_opening_cuts_off_is_the_stairs_well():
     big = _well()
     big["rooms"][0]["polygon"] = _rect(9.9, -3.0, 12.45, 6.03)
     assert TB.stair_well_parts(big) == []
+    # an AI type on a window's sill lines in the well (real10's 'console_table' f_L2_081) holds no floor: the well opens
+    # and the piece is not built; a piece the drawing types (its block) stands on floor
+    sill = {"id": "f_sill", "level_id": "L2", "type": "console_table", "type_method": "ai_two_pass", "build": True,
+            "footprint": {"center": [10.04, 1.30], "size": [1.97, 0.33], "rotation_deg": 90.0}}
+    b = _well()
+    b["furniture"].append(sill)
+    got = TB.stair_well_parts(b)
+    assert len(got) == 1 and got[0]["pieces_not_built"] == ["f_sill"] and sill["build"] is False
+    b = _well()
+    b["furniture"].append(dict(sill, type_method="block_name", build=True))
+    assert TB.stair_well_parts(b) == []
+    # synthetic-37: the opening stands in a wide stair room with a 5 cm sliver along two wall faces round it (a hole of
+    # the room): the room's wide west part joins the south part to the door, no part is cut off (the old split through
+    # the hole opened 2.1 m2); and a 5 cm strip alone is no way: there the part beyond is the well
+    hole = _well()
+    hole["rooms"][0]["polygon"] = _rect(7.0, 0.57, 12.45, 6.03)
+    hole["slabs"][0]["openings"][0]["polygon"] = _rect(9.95, 3.24, 12.40, 4.88)
+    assert TB.stair_well_parts(hole) == []
+    strip = _well()
+    strip["slabs"][0]["openings"][0]["polygon"] = _rect(9.95, 3.24, 12.40, 4.88)
+    assert len(TB.stair_well_parts(strip)) == 1
 
 
 # ------------------------------------------------------------------------------------------- B6 drawn flues (R29)
