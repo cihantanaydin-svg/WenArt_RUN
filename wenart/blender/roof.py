@@ -632,13 +632,21 @@ def hip_parts(outline: Sequence[Sequence[float]], u: Sequence[float], eaves: flo
 # where the outline runs on past a corner (the end meets the eaves of another part) or the end lies inside the
 # outline, the end is hipped down to the eaves, so no gable rises over a neighbour's eaves. The roof is the highest
 # part over every point (``parts_z``): the valleys where a wing meets the main part, the main roof over a narrower
-# wing's end. Only a clearly multi-part outline is split (``MULTI_PARTS``: the largest part covers under ``share`` of
-# the outline and every part is at least ``min_width_m`` wide); a rectangle with small notches keeps the one roof.
-# (Separate roofs split by drawn gutter or valley lines, each at its own height, wait for the reading to write those
-# lines; round 5c-A.)
+# wing's end. (Separate roofs split by drawn gutter or valley lines, each at its own height, wait for the reading to
+# write those lines; round 5c-A.)
+# Round 5c-A review (D4, D3, m7; lesson UL581; the reviewer's probes: a 2.5 x 1.2 m corner notch of an 11 x 9 m roof made
+# crossing gables, a 4 x 2 m entrance recess hipped the drawn west gable down from 7.45 to 5.95 m): only real wings
+# split the roof: every part other than the largest stands out past it by a wing's depth (``MULTI_PARTS``: 2.5 m, or a
+# quarter of the largest part's width when that is more) and is at least ``min_width_m`` wide; an outline with a
+# shallower step anywhere (a notch, a recess, a bay) keeps the one roof and its drawn gable ends. Slits narrower than
+# ``slit_m`` (a courtyard drawn as one loop) are closed before the outline is cut into its parts. A drawn ridge line
+# votes for the one part it lies in most (never for a part it only crosses), and a drawn ridge line that reaches an end
+# of its part at the outline's edge makes that end a gable (the drawing over the outline's turn).
 MULTI_PARTS = {
-    "share": 0.90,                # the largest maximal rectangle covers less of the outline than this
+    "wing_depth_m": 2.5,          # a wing stands out past the largest part at least this far ...
+    "wing_depth_share": 0.25,     # ... or this share of the largest part's width, when that is more
     "min_width_m": 2.0,           # every part at least this wide (a narrower one is a facade jog, not a wing)
+    "slit_m": 0.05,               # outline lines closer than this are one line (a slit is closed)
     "probe_m": 0.05,              # how far past an end's corner the outline is probed (gable or hip)
 }
 
@@ -647,11 +655,13 @@ def _probe_outside(poly, x: float, y: float) -> bool:
     return not G.point_in_polygon((x, y), poly)
 
 
-def part_end_kind(outline: Sequence[Sequence[float]], u: Sequence[float], frame: tuple, axis: str, end: int) -> str:
+def part_end_kind(outline: Sequence[Sequence[float]], u: Sequence[float], frame: tuple, axis: str, end: int,
+                  ridge_reaches: bool = False) -> str:
     """``gable`` or ``hip`` for one end of a part (pure; section comment above): ``frame`` ``(s0, s1, t0, t1)`` in the
     frame ``s = p . u``, ``t = p . v``; ``axis`` the part's ridge axis (``s`` or ``t``); ``end`` 0 (the low end) or 1.
     A gable when the outline's edge is the part's own end: just outside the end line is outside the outline along the
-    whole end, and just past each of its corners, inside the end line, too."""
+    whole end, and just past each of its corners, inside the end line, too; or (``ridge_reaches``: a drawn ridge line of
+    the part reaches this end) when the end lies on the outline's edge whatever the outline does past its corners."""
     v = (-u[1], u[0])
     s0, s1, t0, t1 = frame
     e = MULTI_PARTS["probe_m"]
@@ -667,39 +677,79 @@ def part_end_kind(outline: Sequence[Sequence[float]], u: Sequence[float], frame:
         tl, out = (t0, -1.0) if end == 0 else (t1, 1.0)
         samples = [xy(s0 + (s1 - s0) * k / 8.0, tl + out * e) for k in range(1, 8)]
         corners = [xy(s0 - e, tl - out * e), xy(s1 + e, tl - out * e)]
-    if all(_probe_outside(poly, *q) for q in samples) and all(_probe_outside(poly, *q) for q in corners):
+    if all(_probe_outside(poly, *q) for q in samples) and (
+            ridge_reaches or all(_probe_outside(poly, *q) for q in corners)):
         return "gable"
     return "hip"
 
 
-def _part_axis(frame: tuple, u: Sequence[float], ridge_lines: Sequence) -> str:
-    """The ridge axis of a part: the drawn ridge line that lies mostly in it (at least half of its length; the longest
-    such stretch, along ``u`` or square to it) decides, else its long side (``s`` on a tie)."""
+def _line_share(frame: tuple, u: Sequence[float], ln) -> float:
+    """The share of a drawn line's length that lies in the part ``frame`` (sampled; pure)."""
     v = (-u[1], u[0])
     s0, s1, t0, t1 = frame
-    best = None
+    (ax, ay), (bx, by) = ln[0][:2], ln[1][:2]
+    k = 40
+    inside = 0
+    for i in range(k + 1):
+        x, y = ax + (bx - ax) * i / k, ay + (by - ay) * i / k
+        s, t = x * u[0] + y * u[1], x * v[0] + y * v[1]
+        inside += s0 - 0.05 <= s <= s1 + 0.05 and t0 - 0.05 <= t <= t1 + 0.05
+    return inside / (k + 1)
+
+
+def ridge_votes(frames: Sequence[tuple], u: Sequence[float], ridge_lines: Sequence) -> dict:
+    """``{part index: [drawn ridge lines]}`` (pure; round 5c-A review, D3): each drawn ridge line (at least 1 m long)
+    votes for the one part it lies in most, and only when at least half of it lies there; a line that only crosses a
+    part (the main ridge drawn on to the far gable, through a wing's end) never sets that part's direction."""
+    out: dict = {}
     for ln in ridge_lines or ():
         if not (isinstance(ln, (list, tuple)) and len(ln) == 2):
             continue
         (ax, ay), (bx, by) = ln[0][:2], ln[1][:2]
+        if math.hypot(bx - ax, by - ay) < 1.0:
+            continue
+        shares = [(_line_share(f, u, ln), -k) for k, f in enumerate(frames)]
+        share, neg_k = max(shares)
+        if share >= 0.5:
+            out.setdefault(-neg_k, []).append(ln)
+    return out
+
+
+def _part_axis(frame: tuple, u: Sequence[float], ridge_lines: Sequence) -> str:
+    """The ridge axis of a part: the longest drawn ridge line voting for it (``ridge_votes``; along ``u`` or square to
+    it) decides, else its long side (``s`` on a tie)."""
+    s0, s1, t0, t1 = frame
+    best = None
+    for ln in ridge_lines or ():
+        (ax, ay), (bx, by) = ln[0][:2], ln[1][:2]
         n = math.hypot(bx - ax, by - ay)
-        if n < 1.0:
-            continue
-        k = 40
-        inside = 0
-        for i in range(k + 1):
-            x, y = ax + (bx - ax) * i / k, ay + (by - ay) * i / k
-            s, t = x * u[0] + y * u[1], x * v[0] + y * v[1]
-            inside += s0 - 0.05 <= s <= s1 + 0.05 and t0 - 0.05 <= t <= t1 + 0.05
-        share = inside / (k + 1)
-        if share < 0.5:
-            continue
         along = abs(((bx - ax) * u[0] + (by - ay) * u[1]) / n)
-        if best is None or share * n > best[0]:
-            best = (share * n, "s" if along >= math.sqrt(0.5) else "t")
+        if best is None or n > best[0]:
+            best = (n, "s" if along >= math.sqrt(0.5) else "t")
     if best is not None:
         return best[1]
     return "s" if (s1 - s0) >= (t1 - t0) - 1e-9 else "t"
+
+
+def _ridge_reaches(frame: tuple, u: Sequence[float], axis: str, end: int, lines: Sequence) -> bool:
+    """True when one of the part's drawn ridge lines (along its axis) ends within ``GABLE_END_TOL_M`` of the part's end
+    ``end`` (pure)."""
+    v = (-u[1], u[0])
+    s0, s1, t0, t1 = frame
+    edge = (s0 if end == 0 else s1) if axis == "s" else (t0 if end == 0 else t1)
+    d = u if axis == "s" else v
+    for ln in lines or ():
+        for q in ln:
+            if abs(q[0] * d[0] + q[1] * d[1] - edge) <= GABLE_END_TOL_M:
+                return True
+    return False
+
+
+def wing_steps(rects: Sequence[tuple], min_depth: Optional[float] = None) -> list[float]:
+    """How far each maximal rectangle but the largest (``rects[0]``) stands out past the largest (pure; round 5c-A
+    review, D4): the largest of its four reaches past the largest rectangle's sides."""
+    s0, s1, t0, t1 = rects[0]
+    return [max(r[1] - s1, s0 - r[0], r[3] - t1, t0 - r[2], 0.0) for r in rects[1:]]
 
 
 def multi_part_layout(outline: Sequence[Sequence[float]], u: Sequence[float], ridge_lines: Sequence = ()
@@ -709,19 +759,23 @@ def multi_part_layout(outline: Sequence[Sequence[float]], u: Sequence[float], ri
     ``u``, has more than ``HIP_PARTS["max_parts"]`` maximal rectangles, or is not clearly multi-part (``MULTI_PARTS``)."""
     if not orthogonal_outline(outline, u):
         return None
-    rects = maximal_rectangles(outline, u)
+    rects = maximal_rectangles(outline, u, snap=MULTI_PARTS["slit_m"])       # m7: slits closed
     if len(rects) < 2 or len(rects) > HIP_PARTS["max_parts"]:
-        return None
-    area = G.polygon_area(geom2d.clean_polygon(outline))
-    biggest = (rects[0][1] - rects[0][0]) * (rects[0][3] - rects[0][2])
-    if area <= 1e-6 or biggest >= MULTI_PARTS["share"] * area:
         return None
     if min(min(r[1] - r[0], r[3] - r[2]) for r in rects) < MULTI_PARTS["min_width_m"]:
         return None
+    main = rects[0]
+    depth = max(MULTI_PARTS["wing_depth_m"], MULTI_PARTS["wing_depth_share"] * min(main[1] - main[0], main[3] - main[2]))
+    if min(wing_steps(rects)) < depth - 1e-6:
+        return None                                  # D4: a shallow step (a notch, a recess, a bay): one roof
+    votes = ridge_votes(rects, u, ridge_lines)
     out = []
-    for frame in rects:
-        axis = _part_axis(frame, u, ridge_lines)
-        ends = tuple(part_end_kind(outline, u, frame, axis, k) for k in (0, 1))
+    for k, frame in enumerate(rects):
+        lines = votes.get(k) or []
+        axis = _part_axis(frame, u, lines)
+        along = [ln for ln in lines if _part_axis(frame, u, [ln]) == axis]
+        ends = tuple(part_end_kind(outline, u, frame, axis, e, _ridge_reaches(frame, u, axis, e, along))
+                     for e in (0, 1))
         out.append({"frame": tuple(float(x) for x in frame), "u": (float(u[0]), float(u[1])), "axis": axis,
                     "ends": ends})
     return out
@@ -1382,6 +1436,44 @@ def opening_eaves(building: dict, level: dict, overhang: float, tan_pitch: float
     return best[0], best[1]
 
 
+# 30 Nov 2026 (round 5c-A review, D2, lesson UL582; the reviewer's attic probe: an L-shaped attic under a two-part gable
+# roof got its flat ceiling at 5.50 m through a roof whose underside was 4.03 m, so its doors were not lowered and the
+# decor ran through the slope): the sloped ceilings of a level follow a convex roof only (``ceiling_planes``); an attic
+# whose flat ceiling would cross the underside of a multi-part roof, or any level whose flat ceiling would sink at
+# least ``CEILING_CLASH_DEEP_M`` into it, is covered by the one roof over the outline's rectangle instead (its sloped
+# ceilings, as before round 5c-A), and the roof records it (``parts_refused``, a critical finding of the model review:
+# M31), never silently. A shallower clash of a full storey keeps the parts and is a finding too (``ceiling_clash``).
+SINGLE_ROOF_KEY = "_single_roof"
+CEILING_CLASH_TOL_M = 0.05       # a flat ceiling this close under the roof underside does not cross it
+CEILING_CLASH_DEEP_M = 0.30      # a flat ceiling this far into the roof hits doors, lamps and decor: one roof
+
+
+def parts_ceiling_clash(der: dict, roof: dict, building: dict) -> Optional[dict]:
+    """``{"level_id", "flat", "underside", "attic", "parts", "ridge"}`` when the flat ceiling of the level under a
+    multi-part roof (``der``: a derivation with ``parts``) reaches over the parts' underside over its rooms' corners
+    (else its walls' ends) and the level is an attic or the clash is deep (section comment), else None (pure)."""
+    level = over_level(roof, building)
+    if level is None or level.get("ceiling_height") is None:
+        return None
+    flat = float(level.get("elevation") or 0.0) + float(level["ceiling_height"])
+    thickness = _value(roof.get("thickness")) or DEFAULTS["thickness"]
+    drop = max((float(thickness) * math.sqrt(1.0 + e[0] * e[0] + e[1] * e[1]) for e in der.get("equations") or []),
+               default=float(thickness))
+    pts = [tuple(p[:2]) for r in building.get("rooms") or [] if r.get("level_id") == level.get("id")
+           for p in r.get("polygon") or []]
+    if not pts:
+        pts = [tuple(w[k][:2]) for w in building.get("walls") or [] if w.get("level_id") == level.get("id")
+               for k in ("start", "end") if w.get(k)]
+    zs = [z for z in (parts_z(der["parts"], float(x), float(y), drop) for x, y in pts) if z is not None]
+    if not zs or min(zs) >= flat - CEILING_CLASH_TOL_M:
+        return None
+    if not attic_level(level) and min(zs) > flat - CEILING_CLASH_DEEP_M:
+        return None                                  # a full storey's shallow clash: the parts stay (ceiling_clash)
+    return {"level_id": level.get("id"), "flat": round(flat, 3), "underside": round(min(zs), 3),
+            "attic": attic_level(level), "parts": len(der["parts"]),
+            "ridge": round(float(der.get("ridge_z") or 0.0), 3)}
+
+
 def derive(roof: dict, building: dict) -> dict:
     """The derivation behind ``planes_for``: ``{"planes": [...], "equations": [(a, b, c)], "outline",
     "eaves_z", "ridge_z", "pitches", "assumed": [{"field", "value", "reason"}], "warnings", "notes",
@@ -1393,9 +1485,23 @@ def derive(roof: dict, building: dict) -> dict:
     (round 5b5): a registered section that disagrees with the ridge mark is listed beside it as an open point (both
     heights, the candidate the section fits), never a change of the roof."""
     base = _derive(roof, building)
+    refused = None
+    if base.get("parts") and (base.get("_ctx") or {}).get("layout"):
+        refused = parts_ceiling_clash(base, roof, building)
+        if refused is not None:
+            roof = dict(roof, **{SINGLE_ROOF_KEY: True})     # every derivation below (follow_section's too): one roof
+            base = _derive(roof, building)
     ctx = base.get("_ctx") or {}
     found = [x for x in (ctx.get("r07g_open"), ctx.get("r07g")) if x]
     out = follow_section(roof, building, base)
+    if refused is not None:
+        text = (f"the {refused['parts']}-part roof over the outline is not built: the level {refused['level_id']} under "
+                f"it needs a sloped ceiling (its flat ceiling at {refused['flat']:.2f} m would cross the parts' underside "
+                f"at {refused['underside']:.2f} m), which the build makes only under one roof: one roof over the "
+                f"outline's rectangle is built instead (ridge {out['ridge_z']:.2f} m, the parts' {refused['ridge']:.2f} "
+                f"m); review it (UL582)")
+        out["warnings"] = list(out.get("warnings") or []) + [text]
+        out["parts_refused"] = dict(refused, built_ridge=round(float(out["ridge_z"]), 3), reason=text)
     for r07g in found:
         text = r07g_listing(r07g, out)
         value = {"multi_part": "multi_part_roof", "ridge_mark_open": "ridge_mark_open"}.get(r07g["kind"], "pitch")
@@ -1495,7 +1601,8 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
     # but runs along two square axes is built as the hip roof of every eaves edge (``hip_parts``); its ridge rises over
     # the widest part of it (the largest square that fits), not over the enclosing rectangle
     axis_u = rect["u"]
-    multi = rtype in ("gable", "other") and rect["fill"] < 0.98      # round 5c-A (A3 a): a multi-part gable roof
+    # round 5c-A (A3 a): a multi-part gable roof; review D2: not where the level under it needs a sloped ceiling
+    multi = rtype in ("gable", "other") and rect["fill"] < 0.98 and not roof.get(SINGLE_ROOF_KEY)
     if ((rtype == "hip" and not overhang_used) or multi) and rect["fill"] < 0.98 \
             and not orthogonal_outline(outline, axis_u):
         # the smallest enclosing rectangle of an L may lie along its hull's diagonal: the longest edge gives the axes
@@ -1761,6 +1868,9 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
     elif layout:
         # 30 Nov 2026 (round 5c-A, A3 a): one pitched roof per part of the multi-part outline (gable or hipped ends)
         parts = layout_parts(layout, eaves, t1)
+        if rtype == "other":                         # review m3: the assumption is listed as for one roof
+            assumed.append({"field": "type", "value": "gable",
+                            "reason": "roof type 'other': built as gable roofs, one per part of the outline"})
     if parts:
         eqs, pieces = part_pieces(parts)
         faces = merged_faces(pieces)
@@ -1946,7 +2056,7 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
            "pitches": pitches or [p1], "assumed": assumed, "warnings": warnings, "notes": notes,
            "_ctx": {"fit": fit, "rect": rect, "rtype": rtype,
                     # a stepped hip roof has no ridge direction to turn: it follows its outline
-                    "ridge_source": "outline" if parts else axis0[5], "turned": turn,
+                    "ridge_source": "outline" if parts else axis0[5], "turned": turn, "layout": bool(layout),
                     "pitch": p2 if fit == "upper_pitch" else p1 if fit == "pitch" else None,
                     "why_fixed": None if fit else
                     "the mansard / gambrel tiers are the section's own slopes and heights"}}
@@ -2253,6 +2363,8 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
              # 26 Oct 2026: how the derived roof follows its drawn section (follow_section; drawn planes stay as drawn)
              "section_fit": der.get("section_fit") if source == "derived" else None,
              "follows_section": bool(der.get("follows_section")) if source == "derived" else False}
+    if der.get("parts_refused") and source == "derived":
+        model["parts_refused"] = der["parts_refused"]           # round 5c-A review (D2)
     if parts:
         model["parts"], model["faces"] = parts, der["faces"]
         low = _flat_ceiling_clash(model, building, level)
@@ -2260,6 +2372,10 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
             warnings.append(f"the flat ceiling of {level['id']} ({low[1]:.2f} m) reaches over the underside of the "
                             f"stepped roof ({low[0]:.2f} m at its outer walls): the attic ceilings stay flat under "
                             f"this roof (sloped ceilings follow a convex roof only)")
+            # round 5c-A review (D2): a finding of the model review (M31), never only a warning
+            if low[1] - low[0] >= CEILING_CLASH_TOL_M - 1e-9:
+                model["ceiling_clash"] = {"level_id": level["id"], "flat": round(low[1], 3),
+                                          "underside": round(low[0], 3)}
     if roof.get("kind") == "flat_cut":
         # Milestone 12 (docs/milestone12.md §3.4, U2): a single drawn ground floor ends with a flat roof slab and a
         # low parapet on its outer walls (inferred, "upper floors not drawn").
@@ -3064,6 +3180,18 @@ def segment_inside(a, b, polygon) -> list[tuple[float, float]]:
     return [(round(a0, 9), round(a1, 9)) for a0, a1 in joined]
 
 
+def _outer_walls_outline(walls) -> list:
+    """The outer outline of a level's outer walls (``geom2d.wall_outline``; [] when there is none)."""
+    ext = [w for w in walls if w.get("exterior") and w.get("start") and w.get("end")]
+    if not ext:
+        return []
+    try:
+        loop, _method = geom2d.wall_outline(ext)
+    except (KeyError, TypeError, ValueError):
+        return []
+    return [tuple(q[:2]) for q in loop] if len(loop) >= 3 else []
+
+
 def parapet_cuts(model: dict, building: dict, level: dict) -> dict[str, list[dict]]:
     """Where the walls under a roof terrace end at the parapet (pure; §1.6b row 13): per wall id the
     stretches of its centre line under a roof opening, ``{"t0", "t1", "z_top", "opening_id", "source"}`` (t
@@ -3073,6 +3201,7 @@ def parapet_cuts(model: dict, building: dict, level: dict) -> dict[str, list[dic
     floor_z = float(level["elevation"])
     walls = {w["id"]: w for w in building.get("walls") or [] if w.get("level_id") == level["id"]}
     out: dict[str, list[dict]] = {}
+    outer = None                                     # the level's outer wall outline, when a gable closure asks
     for o in model.get("openings") or []:
         ids = [i for i in o.get("parapet_wall_ids") or [] if i in walls]
         source = "parapet_wall_ids"
@@ -3108,7 +3237,9 @@ def parapet_cuts(model: dict, building: dict, level: dict) -> dict[str, list[dic
                 rec = {"t0": t0, "t1": t1, "z_top": floor_z + float(o["parapet_height"]), "opening_id": o["id"],
                        "source": source}
                 if o.get("kind") != "light_well":
-                    rec.update(gable_closure(model, w, t0, t1, floor_z, rec["z_top"]) or {})
+                    if outer is None:
+                        outer = _outer_walls_outline(walls.values())
+                    rec.update(gable_closure(model, w, t0, t1, floor_z, rec["z_top"], outer or None) or {})
                 out.setdefault(wid, []).append(rec)
     return out
 
@@ -3121,40 +3252,86 @@ def parapet_cuts(model: dict, building: dict, level: dict) -> dict[str, list[dic
 # ``lintel_m`` under the lowest underside along the stretch, never under the parapet top; between the parapet and the
 # lintel the terrace stays open to the facade (a loggia in the gable), and where the roof is too low for one the gable is
 # closed down to the parapet. An eaves wall (its underside level along it) or a hip end keeps its parapet only.
+# Round 5c-A review (m1, m2; lesson UL581): the gable is closed only where the roof is still there over the wall: just
+# outside its outer face (``probe_m``) the roof covers the verge (a terrace cut over the whole gable end, overhang and
+# all, leaves no roof to close up to: the parapet only); the closure covers that stretch of the wall only
+# (``gable_t0``-``gable_t1``). An opening between the parapet and the lintel lower than ``open_min_m`` is a slot, not a
+# loggia: the gable is closed down to the parapet.
 GABLE_CLOSE = {"head_m": 2.10,          # the lintel at most this high over the terrace floor (a door head)
                "lintel_m": 0.30,        # ... and at least this far under the lowest roof underside along the stretch
                "vary_m": 0.30,          # the roof underside rises at least this much along the stretch: a gable end
                "min_m": 0.20,           # a closure lower than this under the roof is not built
-               "step_m": 0.10}          # the underside is sampled this finely along the stretch
+               "step_m": 0.10,          # the underside is sampled this finely along the stretch
+               "probe_m": 0.05,         # the verge is probed this far outside the wall's outer face
+               "min_span_m": 0.30,      # a covered stretch shorter than this gets no closure
+               "open_min_m": 0.40}      # a band open to the facade lower than this is closed (no slot)
 
 
-def gable_closure(model: dict, wall: dict, t0: float, t1: float, floor_z: float, parapet_top: float) -> Optional[dict]:
-    """``{"gable_from", "gable_to", "gable_reason"}`` for the parapet stretch ``t0``-``t1`` of an outer ``wall`` at a
-    gable end of the roof (pure; section comment above), else None."""
+def _verge_covered(model: dict, wall: dict, t: float, outer: Optional[Sequence]) -> bool:
+    """True when the roof covers the verge just outside the outer face of ``wall`` at ``t`` along it (pure; m1): the
+    probe ``probe_m`` outside the face on the side outside ``outer`` (the level's outer wall outline; with none, or
+    when it does not tell the sides apart, either side's probe covered)."""
+    (x0, y0), (x1, y1) = wall["start"][:2], wall["end"][:2]
+    nx, ny = G.unit_normal_left((x0, y0), (x1, y1))
+    d = float(wall.get("thickness") or 0.2) / 2.0 + GABLE_CLOSE["probe_m"]
+    x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+    probes = [(x + nx * d, y + ny * d), (x - nx * d, y - ny * d)]
+    if outer:
+        out = [q for q in probes if not G.point_in_polygon(q, outer)]
+        if len(out) == 1:
+            probes = out
+    return any(covers(model, qx, qy) for qx, qy in probes)
+
+
+def gable_closure(model: dict, wall: dict, t0: float, t1: float, floor_z: float, parapet_top: float,
+                  outer: Optional[Sequence] = None) -> Optional[dict]:
+    """``{"gable_from", "gable_to", "gable_t0", "gable_t1", "gable_reason"}`` for the parapet stretch ``t0``-``t1``
+    of an outer ``wall`` at a gable end of the roof (pure; section comment above), else None. ``outer``: the level's
+    outer wall outline (which side of the wall is outside); the closure covers the longest run of the stretch over
+    which the roof still covers the verge (``gable_t0``-``gable_t1``)."""
     if not wall.get("exterior") or not model.get("equations"):
         return None
     (x0, y0), (x1, y1) = wall["start"][:2], wall["end"][:2]
     length = math.hypot(x1 - x0, y1 - y0)
     span = (t1 - t0) * length
-    if span < 0.3:
+    if span < GABLE_CLOSE["min_span_m"]:
         return None
     n = max(2, int(math.ceil(span / GABLE_CLOSE["step_m"])))
-    zs = []
+    runs, run = [], []
     for i in range(n + 1):
         t = t0 + (t1 - t0) * i / n
         x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
         try:
-            zs.append(underside_z(model, x, y))
+            z = underside_z(model, x, y) if _verge_covered(model, wall, t, outer) else None
         except (KeyError, TypeError, ValueError):
             return None
-    zs = [z for z in zs if z is not None]
+        if z is None:
+            if run:
+                runs.append(run)
+            run = []
+        else:
+            run.append((t, z))
+    if run:
+        runs.append(run)
+    if not runs:
+        return None
+    best = max(runs, key=lambda r: (r[-1][0] - r[0][0], -r[0][0]))
+    g0, g1 = best[0][0], best[-1][0]
+    if (g1 - g0) * length < GABLE_CLOSE["min_span_m"] - 1e-9:
+        return None
+    # the run reaches the stretch's own ends when its first or last sample does
+    g0 = t0 if best[0][0] <= t0 + 1e-9 else g0
+    g1 = t1 if best[-1][0] >= t1 - 1e-9 else g1
+    zs = [z for _t, z in best]
     if len(zs) < 2 or max(zs) - min(zs) < GABLE_CLOSE["vary_m"]:
         return None
     start = max(parapet_top, min(floor_z + GABLE_CLOSE["head_m"], min(zs) - GABLE_CLOSE["lintel_m"]))
+    if start - parapet_top < GABLE_CLOSE["open_min_m"]:
+        start = parapet_top                          # m2: a slot under the lintel is closed down to the parapet
     if max(zs) - start < GABLE_CLOSE["min_m"]:
         return None
     open_band = start - parapet_top > 1e-3
-    return {"gable_from": round(start, 4), "gable_to": round(max(zs), 4),
+    return {"gable_from": round(start, 4), "gable_to": round(max(zs), 4), "gable_t0": g0, "gable_t1": g1,
             "gable_reason": f"{wall['id']}: the roof's gable over the terrace is kept: the wall stands again from "
                             f"{start - floor_z:.2f} m over the terrace floor up to the roof's underside (up to "
                             f"{max(zs) - floor_z:.2f} m)" + (", the terrace open to the facade under it" if open_band

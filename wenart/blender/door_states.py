@@ -131,6 +131,15 @@ ROOF_SLIDE_MAX_M = 0.50           # a door that does not fit slides at most this
 ROOF_SLIDE_STEP_M = 0.05
 LEAF_HEAD_GAP_M = 0.01            # an open leaf stays this far under the sloped ceiling over it
 SLIDE_OPERATIONS: tuple[str, ...] = ("sliding", "pocket")
+# 30 Nov 2026 (round 5c-A review, m5, lesson UL584; real17's drawn 2.10 m door into the lift machine room was cut to
+# 1.62 m under the slope as "fits", no finding): a door lowered under the slope fits only when it stays usable: a drawn
+# door loses at most ``DRAWN_LOSS_MAX_M`` of its drawn height, and no door is lower than its rooms need
+# (``ROOM_DOOR_MIN_M``: the higher of its two rooms; a room people stay in, to sleep, live, cook, eat or work, 1.80 m;
+# a room passed through or visited briefly, a hall, a bathroom, a store, ``MIN_CLEAR_M``). Otherwise it is lowered all
+# the same (nothing crosses the roof) and is a finding (``fits`` False, M31): it needs a dormer, a raised roof or
+# another place (review).
+DRAWN_LOSS_MAX_M = 0.20
+ROOM_DOOR_MIN_M = {"bedroom": 1.80, "living": 1.80, "kitchen": 1.80, "dining": 1.80, "study": 1.80, "office": 1.80}
 
 
 def family_of(style) -> str:
@@ -670,6 +679,22 @@ def _slide_spots(o: dict, wall: dict, openings: Sequence[dict]) -> list[float]:
     return out
 
 
+def door_min_height(building: dict, o: dict, wall: dict, level: dict) -> float:
+    """The lowest height the door ``o`` stays usable at (pure; m5): the higher of its two rooms' minimums
+    (``ROOM_DOOR_MIN_M``, ``MIN_CLEAR_M`` for any other room or none)."""
+    rooms = _rooms(building, level["id"])
+    return max([ROOM_DOOR_MIN_M.get(_rtype(r), MIN_CLEAR_M) for r in sides(o, wall, rooms) if r] or [MIN_CLEAR_M])
+
+
+def usable_after(o: dict, was: float, new_h: float, drawn: bool, need: float) -> Optional[str]:
+    """Why a door lowered from ``was`` to ``new_h`` under the slope is no longer usable (m5), None when it is."""
+    if new_h < need - HEIGHT_TOL_M:
+        return f"{new_h:.2f} m is under the {need:.2f} m its rooms need"
+    if drawn and was - new_h > DRAWN_LOSS_MAX_M + HEIGHT_TOL_M:
+        return f"it loses {was - new_h:.2f} m of its drawn {was:.2f} m (more than {DRAWN_LOSS_MAX_M:.2f} m)"
+    return None
+
+
 def plan_under_roof(building: dict) -> list[dict]:
     """Every door of a level under a sloped ceiling whose opening reaches over its head room (pure; UL128, UL132,
     user: "Some frames coming out of the roof it needs fixing", "Door frame needs fixing"): ``[{"id", "height", "was",
@@ -677,7 +702,9 @@ def plan_under_roof(building: dict) -> list[dict]:
     leaves ``MIN_CLEAR_M``; else it slides along its wall (``_slide_spots``: at most ``ROOF_SLIDE_MAX_M``, the same
     rooms on both sides) to the nearest spot that does; else it is lowered to its head room all the same (``fits``
     False: a finding, it needs a dormer or a raised roof). A drawn height over the wall at the door is a clear
-    reading error (a door cannot be taller than its wall there): it is lowered too, ``drawn`` True."""
+    reading error (a door cannot be taller than its wall there): it is lowered too, ``drawn`` True. Round 5c-A review
+    (m5): a lowered or slid door that is no longer usable (``usable_after``: under its rooms' minimum, or a drawn door
+    more than ``DRAWN_LOSS_MAX_M`` lower) is ``fits`` False too, ``min_m`` its rooms' minimum."""
     walls, levels = _walls(building), _levels(building)
     openings = list(building.get("openings") or [])
     out = []
@@ -693,7 +720,9 @@ def plan_under_roof(building: dict) -> list[dict]:
             continue
         listed = set(o.get("assumed") or ()) if isinstance(o.get("assumed"), (list, tuple)) else set()
         drawn = o.get("height") is not None and "height" not in listed
-        rec = {"id": o["id"], "was": round(h, 4), "head_room": room, "center": None, "moved_m": 0.0, "drawn": drawn}
+        need = door_min_height(building, o, wall, level)
+        rec = {"id": o["id"], "was": round(h, 4), "head_room": room, "center": None, "moved_m": 0.0, "drawn": drawn,
+               "min_m": round(need, 4)}
         if room >= MIN_CLEAR_M - 1e-9:
             rec.update(height=round(room, 4), fits=True,
                        reason=f"its {h:.2f} m would reach over the sloped ceiling at its wall: lowered to its head "
@@ -721,6 +750,11 @@ def plan_under_roof(building: dict) -> list[dict]:
                                   f"needs a dormer or a raised roof (review)"
                                   + (f"; no dormer could be raised over it: {refused['reason']}"
                                      if refused.get("reason") else ""))
+        if rec["fits"]:
+            why = usable_after(o, h, float(rec["height"]), drawn, need)
+            if why is not None:                      # m5: lowered, but no longer a usable door: a finding
+                rec.update(fits=False, reason=f"{rec['reason']}; but {why}: it needs a dormer, a raised roof or another "
+                                              f"place (review, UL584)")
         out.append(rec)
     return out
 
@@ -953,7 +987,8 @@ def apply_under_roof(building: dict) -> tuple[list[dict], list[dict], list[str]]
         if c["center"] is not None:
             o.setdefault("drawn_center", list(o["center"]))
             o["center"] = list(c["center"])
-        o["under_roof"] = {k: c[k] for k in ("height", "was", "head_room", "moved_m", "fits", "drawn", "reason")}
+        o["under_roof"] = {k: c[k] for k in ("height", "was", "head_room", "moved_m", "fits", "drawn", "reason",
+                                             "min_m") if k in c}
         if isinstance(o.get("adjusted_by_ai"), dict):          # as D5 does: the first record stays, the rule is evidence
             ev = o.setdefault("evidence", [])
             if isinstance(ev, list):

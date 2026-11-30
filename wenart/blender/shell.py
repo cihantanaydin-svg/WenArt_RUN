@@ -935,7 +935,9 @@ def build_walls(building: dict, level: dict, collection, library, style: dict, m
             height, wall_assumed = float(roof_cut["top"]) + 0.5 - floor_z, {}
             parapets = trimmed_spans(wall, start, end, (roof_cut.get("parapets") or {}).get(wall["id"]) or [])
             # 30 Nov 2026 (round 5c-A, A3 b): the gable over a terrace at a roof end (roof.gable_closure)
-            closures = trimmed_spans(wall, start, end, [dict(c, z_top=c["gable_from"]) for c in
+            # (review m1: over the stretch whose verge the roof still covers, gable_t0-gable_t1)
+            closures = trimmed_spans(wall, start, end, [dict(c, z_top=c["gable_from"], t0=c.get("gable_t0", c["t0"]),
+                                                             t1=c.get("gable_t1", c["t1"])) for c in
                                                         (roof_cut.get("parapets") or {}).get(wall["id"]) or []
                                                         if c.get("gable_from") is not None])
         # Milestone 12 (track L): a wall beside a sunken room floor starts at that floor (no gap under the wall).

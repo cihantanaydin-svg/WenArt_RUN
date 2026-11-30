@@ -1734,7 +1734,41 @@ def roof_crossings(built: dict, manifest: Optional[dict], roof_model: Optional[d
         v["owner"], v["fix"] = "build", "the dormer over the opening (dormers.py: planned in build.prepare, built " \
                                         "after the roof)"
         out.append(v)
+    out += roof_ceiling_findings(roof_model)
     return out, n
+
+
+def roof_ceiling_findings(roof_model: Optional[dict]) -> list[dict]:
+    """30 Nov 2026 (round 5c-A review, D2, lesson UL582): the roof's ceiling decisions as M31 findings, never silent: a
+    multi-part roof replaced by one roof because the level under it needs sloped ceilings (``parts_refused``,
+    critical: the roof's shape is not the outline's), and a flat ceiling left crossing the underside of a roof of parts
+    (``ceiling_clash``: critical when it sinks ``CEILING_CLASH_DEEP_M`` or more into the roof, else major) (pure)."""
+    from wenart.blender import roof as RF
+
+    out = []
+    rm = roof_model or {}
+    ref = rm.get("parts_refused")
+    if isinstance(ref, dict):
+        v = _v("M31", "critical", "roof", ref.get("reason") or "the multi-part roof is not built (parts_refused)", None,
+               kind="geometry", problem="roof_parts_refused", level_id=ref.get("level_id"), flat_m=ref.get("flat"),
+               underside_m=ref.get("underside"), parts=ref.get("parts"), parts_ridge_m=ref.get("ridge"),
+               built_ridge_m=ref.get("built_ridge"))
+        v["owner"], v["fix"] = "build", ("ceilings that follow a roof of parts (not built yet), or a drawn roof plan "
+                                         "with each part's own roof (review the one roof built over the outline)")
+        out.append(v)
+    clash = rm.get("ceiling_clash")
+    if isinstance(clash, dict):
+        flat, under = float(clash.get("flat") or 0.0), float(clash.get("underside") or 0.0)
+        depth = flat - under
+        sev = "critical" if depth >= RF.CEILING_CLASH_DEEP_M - 1e-9 else "major"
+        v = _v("M31", sev, "roof", f"the flat ceiling of {clash.get('level_id')} at {flat:.2f} m crosses the underside "
+               f"of the roof of parts ({under:.2f} m at its lowest over the rooms, {depth:.2f} m into it): its "
+               f"ceilings stay flat (sloped ceilings follow one convex roof only)", None,
+               kind="geometry", problem="flat_ceiling_through_roof", level_id=clash.get("level_id"),
+               flat_m=round(flat, 3), underside_m=round(under, 3), over_m=round(depth, 3))
+        v["owner"], v["fix"] = "build", "ceilings that follow a roof of parts (not built yet), or a lower ceiling height"
+        out.append(v)
+    return out
 
 
 M33_KINDS = {"flat_fabric": "taste", "faceted": "taste", "poor_model": "taste", "parts_apart": "detached",

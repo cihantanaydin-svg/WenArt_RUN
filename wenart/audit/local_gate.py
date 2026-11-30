@@ -27,6 +27,12 @@ that fails stops that project and the command exits 1, so the pod is not started
 It writes ``local_gate.md`` and ``local_gate.json`` in ``--out`` (default ``runs/local-gate-<stamp>``, git-ignored):
 per project and step the status, the minutes and the counts, and the list of what only the pod checks
 (``POD_ONLY``). ``--keep`` keeps the readings' DWG conversions (deleted by default: disk).
+
+Exit codes (round 5c-A review, D5, lesson UL583: a typo'd project name or a wrong ``--blender`` path said "ok" with
+nothing checked): 0 every project read, planned, built and audited (the build and Argus left out only with an explicit
+``--no-blender``); 1 FAILED, a step failed; 2 a wrong argument (no project named, a ``--blender`` that is no executable
+file); 3 INCOMPLETE, nothing failed but a project was not checked (no ``projects/<p>``) or its build was skipped because
+no Blender was found.
 """
 from __future__ import annotations
 
@@ -55,6 +61,7 @@ POD_ONLY = (
     "the pod's own environment: its venv, its Blender add-ons (sapling), its watchdog and the job scripts",
 )
 STEP_TIMEOUT_S = 5400
+RC_OK, RC_FAILED, RC_ARGS, RC_INCOMPLETE = 0, 1, 2, 3
 
 
 def _now() -> float:
@@ -101,6 +108,7 @@ class Gate:
              ) -> bool:
         pdir = self.out / project
         log = pdir / "logs" / f"{name}.log"
+        log.parent.mkdir(parents=True, exist_ok=True)        # round 5c-A review (m6): before any step writes to it
         row = {"project": project, "step": name, "status": "ok", "seconds": 0.0, "note": "", "log": str(log)}
         t0 = _now()
         try:
@@ -122,10 +130,21 @@ class Gate:
         print(f"{project:8s} {name:14s} {row['status']:7s} {row['seconds']:7.1f}s {row['note'][:160]}", flush=True)
         return row["status"] == "ok"
 
-    def skip(self, project: str, name: str, why: str) -> None:
+    def skip(self, project: str, name: str, why: str, asked: bool = False) -> None:
+        """A step not run: ``asked`` when the command line asked for it (``--no-blender``), else the gate is
+        INCOMPLETE (``result``)."""
         self.rows.append({"project": project, "step": name, "status": "skipped", "seconds": 0.0, "note": why,
-                          "log": None})
+                          "log": None, "asked": bool(asked)})
         print(f"{project:8s} {name:14s} skipped {why}", flush=True)
+
+    def result(self) -> tuple[str, int]:
+        """``(word, exit code)``: FAILED (a step failed), INCOMPLETE (a step skipped that the command line did not
+        ask to skip, or no step at all), else ok (round 5c-A review, D5)."""
+        if any(r["status"] == "failed" for r in self.rows):
+            return "FAILED", RC_FAILED
+        if not self.rows or any(r["status"] == "skipped" and not r.get("asked") for r in self.rows):
+            return "INCOMPLETE", RC_INCOMPLETE
+        return "ok", RC_OK
 
     # ------------------------------------------------------------------------------------------------ inputs
     def fresh(self, project: str, pdir: Path) -> bool:
@@ -289,7 +308,9 @@ class Gate:
             note = str(r["note"]).replace("|", "/").replace("\n", " ")[:300]
             lines.append(f"| {r['project']} | {r['step']} | {r['status']} | {r['seconds'] / 60.0:.1f} | {note} |")
         failed = [r for r in self.rows if r["status"] == "failed"]
-        lines += ["", f"Result: {'FAILED' if failed else 'ok'} ({len(failed)} failed step(s)).", "",
+        skipped = [r for r in self.rows if r["status"] == "skipped" and not r.get("asked")]
+        word, _rc = self.result()
+        lines += ["", f"Result: {word} ({len(failed)} failed step(s), {len(skipped)} step(s) not checked).", "",
                   "Only the pod checks:", ""] + [f"- {p}" for p in POD_ONLY]
         md.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return md, js
@@ -307,6 +328,13 @@ def main(argv=None) -> int:
     ap.add_argument("--keep", action="store_true", help="keep the DWG conversions of the fresh readings")
     a = ap.parse_args(argv)
     projects = [p for p in a.projects.replace(",", " ").split() if p]
+    if not projects:
+        ap.error("--projects names no project")
+    if a.blender and not a.no_blender:
+        # round 5c-A review (D5): a wrong path is an error, never a silent fall-back to another Blender or to none
+        bp = Path(a.blender)
+        if not bp.is_file() or not os.access(bp, os.X_OK):
+            ap.error(f"--blender {a.blender}: not an executable file")
     out = Path(a.out) if a.out else REPO / "runs" / f"local-gate-{time.strftime('%Y%m%d-%H%M%S')}"
     out.mkdir(parents=True, exist_ok=True)
     blender = None
@@ -326,7 +354,7 @@ def main(argv=None) -> int:
         pdir = out / p
         pdir.mkdir(parents=True, exist_ok=True)
         if not (REPO / "projects" / p).is_dir():
-            gate.skip(p, "inputs", f"no projects/{p}")
+            gate.skip(p, "inputs", f"no projects/{p}: nothing checked")
             continue
         if a.source == "run":
             job = Path(a.run) if a.run else newest_run(p, REPO / "runs")
@@ -342,16 +370,20 @@ def main(argv=None) -> int:
         if not gate.plan(p, pdir).get("ok"):
             continue
         if blender is None:
-            gate.skip(p, "blender_build", "no Blender here: the scene is checked on the pod only")
+            if a.no_blender:
+                gate.skip(p, "blender_build", "--no-blender: the scene is checked on the pod only", asked=True)
+            else:
+                gate.skip(p, "blender_build", "no Blender found (--blender, $WENART_BLENDER, the install candidates, "
+                                              "PATH): the scene is not checked")
             continue
         if gate.build(p, pdir):
             gate.argus(p, pdir)
     meta = {"when": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "commit": commit, "projects": projects,
             "source": a.source, "blender": blender, "minutes": round((_now() - t0) / 60.0, 1)}
     md, js = gate.report(meta)
-    failed = [r for r in gate.rows if r["status"] == "failed"]
-    print(f"local gate: {'FAILED' if failed else 'ok'} in {meta['minutes']} min ({md})")
-    return 1 if failed else 0
+    word, rc = gate.result()
+    print(f"local gate: {word} in {meta['minutes']} min ({md})")
+    return rc
 
 
 if __name__ == "__main__":

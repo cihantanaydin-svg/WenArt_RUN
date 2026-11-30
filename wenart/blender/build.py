@@ -3078,6 +3078,17 @@ PREP_FILE = "prep_for_review.pkl"
 PREP_PICKLE_PROTOCOL = 4                  # Blender's Python and the pipeline's may differ in their minor version
 
 
+def shapely_available() -> bool:
+    """True when this Python plans with shapely. Round 5c-A review (m4, lesson UL576): several plan steps take another
+    route without shapely (light wells, unions), so a plan kept by a Blender without it is not the plan the pipeline's
+    Python would make: the kept plan records it and the review plans again when it differs."""
+    try:
+        import shapely  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def save_prep_for_review(out: Path, prep: dict, fingerprint: str) -> Optional[str]:
     """Keeps ``prep`` (the plan as built) in ``out / PREP_FILE`` under ``fingerprint`` (atomic); None when kept, else
     why not (the file is then absent). Never raises."""
@@ -3087,7 +3098,8 @@ def save_prep_for_review(out: Path, prep: dict, fingerprint: str) -> Optional[st
     tmp = path.with_name(path.name + ".tmp")
     try:
         with open(tmp, "wb") as fh:
-            pickle.dump({"fingerprint": fingerprint, "prep": prep}, fh, protocol=PREP_PICKLE_PROTOCOL)
+            pickle.dump({"fingerprint": fingerprint, "prep": prep, "shapely": shapely_available()}, fh,
+                        protocol=PREP_PICKLE_PROTOCOL)
         os.replace(tmp, path)
         return None
     except Exception as exc:  # noqa: BLE001 - only a shortcut for the review after the build
@@ -3127,6 +3139,11 @@ def load_prep_for_review(out: Path, fingerprint: Optional[str], remove: bool = T
         return None, f"{PREP_FILE} holds no plan"
     if not fingerprint or rec.get("fingerprint") != fingerprint:
         return None, f"{PREP_FILE} is of another build (fingerprint {str(rec.get('fingerprint'))[:12]})"
+    here = shapely_available()
+    if rec.get("shapely") is not here:
+        said = {True: "with shapely", False: "without shapely"}.get(rec.get("shapely"), "with no shapely record")
+        return None, (f"{PREP_FILE} was planned {said}, this review plans {'with' if here else 'without'} it: planned "
+                      f"again")
     return rec["prep"], "the plan the build built (its fingerprint)"
 
 

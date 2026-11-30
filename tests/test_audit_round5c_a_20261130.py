@@ -1,8 +1,10 @@
 """Audit fix round 5c-A (30 Nov 2026, Milestone 14, structure): the build stage's speed (A1), the local check before a
 pod (A2), multi-part roofs and the gable over a recessed terrace (A3), the site platforms the build re-plans (A4), the
-attic door under the slope and the unreachable rooms of a level (A5) and the AI architect's style family (A6).
+attic door under the slope and the unreachable rooms of a level (A5) and the AI architect's style family (A6); then
+the fixes of the round's review (D1-D5, m1-m7, at the end).
 
-Every test is a rule for every project (CPU only, synthetic cases where possible); each one fails on a21e4798."""
+Every test is a rule for every project (CPU only, synthetic cases where possible); each one of A1-A6 fails on a21e4798,
+each one of the review on 666cada1."""
 from __future__ import annotations
 
 import copy
@@ -135,10 +137,14 @@ def test_a6_the_ai_architect_plans_with_the_builds_style_family(tmp_path, monkey
     the build; without a style file the family stays unknown (as before)."""
     from wenart.agent import architect_ai as AI
 
+    from wenart.blender import build as B
+
     b = json.loads(REAL04.read_text(encoding="utf-8"))
     b["project"]["source_folder"] = "projects/no_such_project"
+    monkeypatch.setenv(AI.PLAN_CONTEXT_ENV, "null")             # round 5c-A review: use_seed_file sets the context
     monkeypatch.setattr(AI, "SEED_PATH", None)
     monkeypatch.setattr(AI, "STYLE_FAMILY", None, raising=False)
+    monkeypatch.setattr(B, "RAISED_PATH", None)
     AI.use_seed_file(tmp_path)                                  # no style.json: no family
     without = AI.raw_review(b, None, {})
     (tmp_path / "style.json").write_text(json.dumps({"family": "modern"}), encoding="utf-8")
@@ -208,7 +214,7 @@ def test_a3a_an_l_gable_is_one_roof_per_part_with_its_ridge_over_its_own_half_wi
 
 def test_a3a_a_t_and_a_rectangle_with_a_small_notch():
     """A3 a: a T (a cross wing on the main part) is two parts, the wing's end on the main part hipped; a rectangle with a
-    small notch (its largest part covers 90 % or more) keeps the one roof."""
+    small notch (a step shallower than a wing's depth, round 5c-A review D4) keeps the one roof."""
     from wenart.blender import roof as RF
 
     t_walls = [(0, 0), (20, 0), (20, 11), (14, 11), (14, 19), (6, 19), (6, 11), (0, 11)]
@@ -410,3 +416,282 @@ def test_a4_argus_sees_the_platforms_the_build_re_planned():
     assert C.platforms_replanned(final, same) == []
     counts = C.audit([("final", final)], explained)["counts"]
     assert counts["C9"] == 1
+
+
+# ================================================================================ the review of round 5c-A (30 Nov 2026)
+# Every test below fails on 666cada1 (the round before its review), except the real-chain test, which shows the A1 rule
+# on the answer-free default chain as built (not patched).
+
+def _ctx_unit(keys):
+    """A check unit run in a spawned worker of ``architect_ai._parallel_units``: the plan context the worker plans with."""
+    from wenart.agent import architect_ai as AI
+    from wenart.blender import build as BU
+
+    return {str(keys[0]): {"family": AI.STYLE_FAMILY, "seed": str(AI.SEED_PATH) if AI.SEED_PATH else None,
+                           "raised": str(BU.RAISED_PATH) if BU.RAISED_PATH else None,
+                           "key": AI._seed_key({"project": {"id": "x"}}, None)}}
+
+
+def test_review_d1_spawned_check_workers_plan_with_the_parents_context(tmp_path, monkeypatch):
+    """D1 (lesson UL576; the reviewer's spawn probe: the parent planned with "modern" and its seed, a spawned check worker
+    with no family and another seed key): the AI architect's parallel checks hand their spawned workers the parent's
+    plan context (style family, seed file, chain file); a worker started without it reads the one its parent left in the
+    environment. A real spawn pool."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+
+    from wenart.agent import architect_ai as AI
+    from wenart.blender import build as B
+
+    monkeypatch.setenv(AI.PLAN_CONTEXT_ENV, "null")
+    monkeypatch.setattr(AI, "SEED_PATH", None)
+    monkeypatch.setattr(AI, "STYLE_FAMILY", None, raising=False)
+    monkeypatch.setattr(B, "RAISED_PATH", None)
+    (tmp_path / "style.json").write_text(json.dumps({"family": "modern"}), encoding="utf-8")
+    AI.use_seed_file(tmp_path)
+    parent = {"family": "modern", "seed": str(tmp_path / B.SEED_FILE), "raised": str(tmp_path / B.RAISED_FILE),
+              "key": AI._seed_key({"project": {"id": "x"}}, None)}
+    monkeypatch.setattr(AI, "_par_unit", _ctx_unit)
+    got = AI._parallel_units([["u1"]], {"project": {"id": "x"}}, None, {}, {}, (), workers=1)
+    assert got["u1"] == parent
+    with ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn"), initializer=AI._par_init,
+                             initargs=({"project": {"id": "x"}}, None, {}, {}, (), {})) as ex:
+        assert list(ex.map(_ctx_unit, [["u2"]]))[0]["u2"] == parent
+
+
+L_EAVES_FULL = [[-0.5, -0.5], [20.5, -0.5], [20.5, 18.5], [9.5, 18.5], [9.5, 9.5], [-0.5, 9.5]]
+
+
+def _l_attic(kind="attic", rtype="gable"):
+    """The reviewer's attic probe: an L whose top level L1 (floor 3.00, flat ceiling 2.50 over it) lies under a 40 % roof
+    whose eaves stand 0.90 m over its floor, one room over the whole L."""
+    b = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "kind": "floor"},
+                    {"id": "L1", "elevation": 3.0, "ceiling_height": 2.5, "kind": kind}],
+         "walls": _ring("L0", L_WALLS) + _ring("L1", L_WALLS), "openings": [], "furniture": [],
+         "rooms": [{"id": "r1", "level_id": "L1", "room_type": "hall", "polygon": [list(p) for p in L_WALLS]}]}
+    roof = {"type": rtype, "over_level_id": "L1", "outline": [list(p) for p in L_EAVES_FULL],
+            "eaves_height": {"value": 3.9, "method": "vector"},
+            "pitches_deg": [{"value": math.degrees(math.atan(0.4)), "method": "vector"}]}
+    return b, roof
+
+
+def test_review_d2_an_attic_under_an_l_keeps_one_roof_and_its_sloped_ceilings_with_a_critical_finding():
+    """D2 (lesson UL582; the reviewer's attic probe: the L attic got a flat ceiling at 5.50 m through a roof underside at
+    4.03 m): sloped ceilings follow one convex roof only, so an attic under a roof of parts keeps the one roof over the
+    outline (its ceiling planes set), recorded as ``parts_refused`` and a critical M31 finding; a flat ceiling left
+    through a stepped hip roof is an M31 finding too; a full storey whose ceiling stays under the parts keeps them."""
+    from wenart.blender import model_review as MR
+    from wenart.blender import roof as RF
+
+    b, roof = _l_attic()
+    d = RF.derive(roof, b)
+    assert not d.get("parts") and d["parts_refused"]["level_id"] == "L1" and d["parts_refused"]["attic"]
+    assert d["parts_refused"]["underside"] < d["parts_refused"]["flat"] - 1.0
+    m = RF.roof_model(roof, b)
+    assert m["convex"] and m["parts_refused"] and RF.ceiling_planes(m, b["levels"][1])
+    found = MR.roof_ceiling_findings(m)
+    assert [(f["severity"], f["metrics"]["problem"]) for f in found] == [("critical", "roof_parts_refused")]
+    hip = RF.roof_model(dict(roof, type="hip"), b)                          # a stepped hip: its parts stay
+    assert hip.get("parts") and hip["ceiling_clash"]["level_id"] == "L1"
+    found = MR.roof_ceiling_findings(hip)
+    assert [(f["severity"], f["metrics"]["problem"]) for f in found] == [("critical", "flat_ceiling_through_roof")]
+    full, full_roof = _l_house()                                            # a full storey under the parts
+    assert RF.derive(full_roof, full).get("parts") and "parts_refused" not in RF.derive(full_roof, full)
+
+
+def test_review_d3_a_drawn_ridge_line_sets_only_the_part_it_lies_in():
+    """D3 (lesson UL581; the reviewer's ridge probe: the main ridge drawn on to the far gable half covered the wing, so it
+    turned the wing's ridge along the main and the roof rose to 8.65 m): a drawn ridge line votes for the one part it
+    lies in most; the wing keeps its own direction (7.45 m over its 5.5 m half width) and the end of the main the drawn
+    ridge reaches is a gable."""
+    from wenart.blender import roof as RF
+
+    b, roof = _l_house(L_EAVES_FULL)
+    roof["ridge_lines"] = [[[-0.5, 4.5], [20.5, 4.5]]]
+    d = RF.derive(roof, b)
+    parts = {("main" if p["frame"][1] - p["frame"][0] > 15 else "wing"): p for p in d["parts"]}
+    assert parts["wing"]["axis"] == "t" and d["ridge_z"] == pytest.approx(5.8 + 0.3 * 5.5, abs=0.01)
+    assert parts["main"]["axis"] == "s" and parts["main"]["ends"] == ["gable", "gable"]
+    frames = [p["frame"] for p in d["parts"]]
+    votes = RF.ridge_votes(frames, (1.0, 0.0), roof["ridge_lines"])
+    assert list(votes) == [frames.index(parts["main"]["frame"])]
+
+
+def test_review_d4_a_notch_or_a_recess_keeps_the_one_roof_and_its_drawn_gables():
+    """D4 (lesson UL581; the reviewer's probes: a 2.5 x 1.2 m corner notch made crossing gables, an entrance recess hipped
+    the drawn west gable from 7.45 down to 5.95 m): only a wing that stands out a wing's depth past the largest part
+    splits the roof; a notch or a recess keeps the one roof and its gable ends."""
+    from wenart.blender import roof as RF
+
+    notch_walls = [(0, 0), (10, 0), (10, 6.8), (7.5, 6.8), (7.5, 8), (0, 8)]
+    notch = [[-0.5, -0.5], [10.5, -0.5], [10.5, 7.3], [8.0, 7.3], [8.0, 8.5], [-0.5, 8.5]]
+    b, roof = _l_house(notch, notch_walls)
+    d = RF.derive(roof, b)
+    assert not d.get("parts") and d["ridge_z"] == pytest.approx(5.8 + 0.3 * 4.5, abs=0.01)
+    recess_walls = [(0, 0), (4, 0), (4, 2), (8, 2), (8, 0), (12, 0), (12, 10), (0, 10)]
+    recess = [[-0.5, -0.5], [4.5, -0.5], [4.5, 1.5], [7.5, 1.5], [7.5, -0.5], [12.5, -0.5], [12.5, 10.5], [-0.5, 10.5]]
+    b, roof = _l_house(recess, recess_walls)
+    m = RF.roof_model(roof, b)
+    assert not m.get("parts") and RF.top_z(m, 0.0, 5.0) == pytest.approx(5.8 + 0.3 * 5.5, abs=0.01)
+    rects = RF.maximal_rectangles(recess, (1.0, 0.0))
+    assert max(RF.wing_steps(rects)) < RF.MULTI_PARTS["wing_depth_m"]
+    b, roof = _l_house()                                                    # a real wing still splits
+    assert len(RF.derive(roof, b)["parts"]) == 2
+
+
+def test_review_m3_m7_an_other_roof_lists_its_gables_and_a_courtyard_slit_is_closed():
+    """m3: a roof of type 'other' built as parts lists its "built as gables" assumption. m7: a courtyard drawn as one
+    loop with a 1 cm slit is four wings, with no hip at the slit (the roof runs on over it)."""
+    from wenart.blender import roof as RF
+
+    b, roof = _l_house()
+    d = RF.derive(dict(roof, type="other"), b)
+    assert d.get("parts") and any(a["field"] == "type" and a["value"] == "gable" for a in d["assumed"])
+    ring = [(0, 0), (20, 0), (20, 20), (0, 20), (0, 10.005), (6, 10.005), (6, 14), (14, 14), (14, 6), (6, 6),
+            (6, 9.995), (0, 9.995)]
+    layout = RF.multi_part_layout(ring, (1.0, 0.0))
+    assert layout is not None and len(layout) == 4
+    b, roof = _l_house([list(p) for p in ring], ring)
+    m = RF.roof_model(roof, b)
+    assert len(m["parts"]) == 4
+    zs = [RF.top_z(m, 3.0, y) for y in (9.0, 10.0, 11.0)]
+    assert max(zs) - min(zs) < 0.01
+
+
+def test_review_m1_m2_the_gable_closes_only_under_the_roof_and_leaves_no_slot():
+    """m1 (lesson UL581): a gable over a terrace is closed only where the roof still covers the verge just outside the
+    wall (a terrace cut over the whole gable end, overhang and all, keeps its parapet only; one cut over part of it
+    gets the closure over the rest). m2: an opening under the lintel lower than 0.40 m is closed down to the parapet;
+    a real loggia (a high roof over a narrow terrace) keeps its open band."""
+    from wenart.blender import roof as RF
+
+    b, roof, walls = _terrace_gable_house()
+    level, wid = b["levels"][1], walls[0]["id"]
+
+    def cut(**over):
+        r = dict(roof, **{k: v for k, v in over.items() if k != "polygon"})
+        r["openings"] = [dict(roof["openings"][0], polygon=over["polygon"])]
+        return RF.parapet_cuts(RF.roof_model(r, b), b, level)[wid][0]
+
+    whole = cut(polygon=[[-0.6, -0.6], [10.6, -0.6], [10.6, 2.0], [-0.6, 2.0]])
+    assert whole.get("gable_from") is None
+    part = cut(polygon=[[-0.6, -0.6], [4.0, -0.6], [4.0, -0.1], [9.9, -0.1], [9.9, 2.0], [-0.6, 2.0]])
+    assert part["gable_from"] is not None and part["gable_t0"] == pytest.approx(0.40, abs=0.02)
+    assert part["gable_t1"] == pytest.approx(part["t1"])
+    for x0 in (3.6, 3.8, 3.9):
+        c = cut(polygon=[[x0, -0.1], [10 - x0, -0.1], [10 - x0, 2.0], [x0, 2.0]])
+        assert c["gable_from"] == pytest.approx(c["z_top"])
+    steep = cut(polygon=[[3.0, -0.1], [7.0, -0.1], [7.0, 2.0], [3.0, 2.0]],
+                pitches_deg=[{"value": 45.0, "method": "vector"}])
+    assert steep["gable_from"] - steep["z_top"] >= RF.GABLE_CLOSE["open_min_m"]
+
+
+def test_review_m4_the_kept_plan_records_shapely_and_is_planned_again_when_it_differs(tmp_path, monkeypatch):
+    """m4 (lesson UL576): the plan the build keeps records whether it was made with shapely; the review after the build
+    plans again when its own Python differs (or the record is missing)."""
+    import pickle
+
+    from wenart.blender import build as B
+
+    prep = {"building": {"levels": []}, "whole": False, "roof": None}
+    monkeypatch.setattr(B, "shapely_available", lambda: True)
+    B.save_prep_for_review(tmp_path, prep, "fp1")
+    monkeypatch.setattr(B, "shapely_available", lambda: False)
+    got, how = B.load_prep_for_review(tmp_path, "fp1")
+    assert got is None and "planned again" in how and "with shapely" in how
+    B.save_prep_for_review(tmp_path, prep, "fp1")
+    got, how = B.load_prep_for_review(tmp_path, "fp1")
+    assert got == prep
+    (tmp_path / B.PREP_FILE).write_bytes(pickle.dumps({"fingerprint": "fp1", "prep": prep}, protocol=4))
+    got, how = B.load_prep_for_review(tmp_path, "fp1")
+    assert got is None and "no shapely record" in how
+
+
+def _slope_door(x, drawn=True, rooms=("hall", "hall")):
+    """A wall along y at ``x`` under a ceiling falling along x (z = 6.0 - 0.5 x, flat at 5.5), a 2.10 m door on it
+    (drawn, or a default height) between two rooms of the given types; its head room is 2.925 - 0.5 x."""
+    door = {"id": "d1", "type": "door", "level_id": "L1", "wall_id": "w1", "center": [x, 2.0], "width": 0.8,
+            "height": 2.1, "assumed": [] if drawn else ["height"]}
+    return {"levels": [{"id": "L1", "elevation": 3.0, "ceiling_height": 2.5,
+                        "ceiling_planes": [[-0.5, 0.0, 6.0], [0.0, 0.0, 5.5]]}],
+            "walls": [{"id": "w1", "level_id": "L1", "start": [x, 0.0], "end": [x, 6.0], "thickness": 0.1}],
+            "rooms": [{"id": "ra", "level_id": "L1", "room_type": rooms[0],
+                       "polygon": [[x - 3, 0], [x, 0], [x, 6], [x - 3, 6]]},
+                      {"id": "rb", "level_id": "L1", "room_type": rooms[1],
+                       "polygon": [[x, 0], [x + 3, 0], [x + 3, 6], [x, 6]]}],
+            "openings": [door], "furniture": [], "decor": []}
+
+
+def test_review_m5_a_door_cut_far_below_its_drawn_height_or_its_rooms_minimum_is_a_finding():
+    """m5 (lesson UL584; real17's drawn 2.10 m door cut to 1.62 m as "fits", no finding): a door lowered under the slope
+    fits only while it stays usable: a drawn door loses at most 0.20 m, no door falls under its rooms' minimum (1.80 m
+    for a room people stay in); otherwise it is a finding (fits False, M31)."""
+    from wenart.blender import door_states as DS
+    from wenart.blender import under_roof as UR
+
+    def plan(b):
+        return {c["id"]: c for c in DS.plan_under_roof(b)}["d1"]
+
+    small = plan(_slope_door(2.0))                                          # 1.925 m: 0.175 m lower, a hall
+    assert small["fits"] and small["height"] == pytest.approx(1.925, abs=1e-3)
+    b = _slope_door(2.4)                                                    # 1.725 m: 0.375 m under its drawn 2.10
+    c = plan(b)
+    assert not c["fits"] and c["height"] == pytest.approx(1.725, abs=1e-3) and "loses 0.38 m" in c["reason"]
+    DS.apply_under_roof(b)
+    probs = UR.door_problems(b)
+    assert [p["target"] for p in probs] == ["d1"] and "1.60 m" in probs[0]["message"]
+    assert plan(_slope_door(2.4, drawn=False))["fits"]                      # a default height, two halls
+    lived = plan(_slope_door(2.4, drawn=False, rooms=("living", "hall")))
+    assert not lived["fits"] and lived["min_m"] == pytest.approx(1.80) and "1.80 m its rooms need" in lived["reason"]
+
+
+def test_review_d5_m6_the_local_gate_never_says_ok_when_it_checked_nothing(tmp_path, monkeypatch):
+    """D5 (lesson UL583): a typo'd project or a build skipped because no Blender was found make the gate INCOMPLETE (exit
+    3), a ``--blender`` that is no executable file is refused (exit 2), only an explicit ``--no-blender`` skips the build
+    and still exits 0. m6: a step that fails before its log exists is reported as failed, not a crash."""
+    from wenart.audit import local_gate as LG
+    from wenart.blender import cli as C
+
+    monkeypatch.delenv("WENART_BLENDER", raising=False)
+    rc = LG.main(["--projects", "no_such_project_x", "--out", str(tmp_path / "a"), "--no-blender"])
+    assert rc == LG.RC_INCOMPLETE and "INCOMPLETE" in (tmp_path / "a" / "local_gate.md").read_text(encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        LG.main(["--projects", "synthetic-01", "--out", str(tmp_path / "b"), "--blender", str(tmp_path / "nope")])
+    assert exc.value.code == LG.RC_ARGS and not (tmp_path / "b").exists()
+    monkeypatch.setattr(LG.Gate, "fresh", lambda self, p, pdir: True)
+    monkeypatch.setattr(LG.Gate, "plan", lambda self, p, pdir: {"ok": True})
+    monkeypatch.setattr(C, "find_blender", lambda: None)
+    assert LG.main(["--projects", "synthetic-01", "--out", str(tmp_path / "c")]) == LG.RC_INCOMPLETE
+    assert LG.main(["--projects", "synthetic-01", "--out", str(tmp_path / "d"), "--no-blender"]) == LG.RC_OK
+    gate = LG.Gate(tmp_path / "e", None, False)
+    assert gate.step("p", "x", fn=lambda log: 1 / 0) is False
+    assert gate.rows[-1]["status"] == "failed" and "ZeroDivisionError" in gate.rows[-1]["note"]
+
+
+def test_review_the_replay_gate_runs_the_real_answer_free_chain(monkeypatch):
+    """The A1 rule on the real answer-free default chain (not patched): with an answer that passed its checks the chain
+    is searched once; the user's answer whose question it raises is admitted, the user's answer whose question it does
+    not raise waits (not raised), and the machine answer without a signature is stale for the same reason as when the
+    chain is not searched (A1's first test)."""
+    from wenart.blender import build as B
+
+    b = json.loads(REAL04.read_text(encoding="utf-8"))
+    b["project"]["source_folder"] = "projects/no_such_project"
+    b.pop("agent_overrides", None)
+    monkeypatch.setattr(B, "RAISED_PATH", None)
+    monkeypatch.setattr(B, "_RAISED", {})
+    real, calls = B.raised_review, []
+    monkeypatch.setattr(B, "raised_review", lambda *a, **k: calls.append(1) or real(*a, **k))
+    user = {"choice": "move_window_to_outer_wall", "option": "move_window_to_outer_wall",
+            "params": {"room_id": "r_L0_yatak_odasi_4"}, "by": "user", "reason": "the user's answer"}
+    brief = {"architect_answers": {"W2:win_L0_005": user,
+                                   "W2:win_L0_001": {"choice": "keep", "by": "user", "reason": "the user's answer"},
+                                   "W2:win_L0_006": {"choice": "keep", "by": "ai", "reason": "old"}}}
+    gated, plan = B.replay_gate(b, "base", brief, None)
+    gate = gated["architect_replay"]
+    assert len(calls) == 1 and plan is not None
+    chain = next(iter(B._RAISED.values()))
+    assert "W2:win_L0_005" in chain["open"] and "W2:win_L0_001" not in chain["open"]
+    assert gate["admitted"] == {"W2:win_L0_005": "win_L0_005"}
+    assert gate["why"]["not_raised"] == ["W2:win_L0_001"] and gate["why"]["unsigned"] == ["W2:win_L0_006"]
+    assert "W2:win_L0_006" in gate["stale"] and "W2:win_L0_001" in gate["stale"]
