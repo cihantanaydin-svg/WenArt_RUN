@@ -288,3 +288,179 @@ def test_r1_every_union_part_builds_its_labelled_rooms(seed):
         assert res.closed is False
         if n_blocks > 1:
             assert any("rule R1" in w and "built as rooms" in w for w in res.warnings)
+
+
+# ========================================================================== item 2 (B1): the drawing unit and scale
+SCALED = {"m 1:50": 50.0, "m 1:100": 100.0, "m 1:20": 20.0, "m 1:200": 200.0}   # (0.5 m per unit: open, see G1)
+PLAIN = {"mm": 0.001, "cm": 0.01, "m": 1.0}
+
+
+def _checks(rnd, mpu, *, doors=0, door_fit=1.0, walls=0, texts=0, text_m=0.15, areas=0, dims=0, marks=0, dim_texts=0):
+    """The six unit checks (and the dimension-text check) of a drawing at ``mpu`` metres per unit, built from raw
+    samples the way ``units_check`` builds them (``_decide`` over the samples' fits)."""
+    import statistics
+
+    from wenart.sheets import units_check as UC
+    radii = [(rnd.uniform(0.7, 1.0) if rnd.random() < door_fit else rnd.uniform(0.2, 2.5)) / mpu for _ in range(doors)]
+    pairs = [(rnd.uniform(0.1, 0.4) if rnd.random() < 0.65 else rnd.choice((rnd.uniform(0.01, 0.06),
+                                                                            rnd.uniform(0.7, 3.0)))) / mpu
+             for _ in range(walls)]
+    hs = [max(0.01, rnd.gauss(text_m, 0.01)) / mpu for _ in range(texts)]
+    area_s = []
+    for _ in range(areas):
+        a = rnd.uniform(4, 30)
+        area_s.append(("room", round(a * rnd.uniform(0.92, 1.0), 2), a / (mpu * mpu)))
+    out = []
+    p = {u: sum(1 for _k, m2, ar in area_s if UC._in(m2 / (ar * f * f), UC.ROOM_AREA)) for u, f in UC.UNITS.items()}
+    out.append(UC._with_values(UC._decide("area_labels", p, len(area_s)), area_s))
+    mk = [mpu * rnd.uniform(0.98, 1.02) for _ in range(marks)]
+    p = {u: sum(1 for m in mk if UC._ratio_ok(m, f)) for u, f in UC.UNITS.items()}
+    out.append(UC._with_values(UC._decide("level_marks", p, len(mk)), mk))
+    p = {u: sum(1 for r in radii if UC._in(r * f, UC.DOOR_RADIUS_M)) for u, f in UC.UNITS.items()}
+    out.append(UC._with_values(UC._decide("door_widths", p, len(radii)), radii))
+    p = {u: sum(1 for d in pairs if UC._in(d * f, UC.WALL_M)) for u, f in UC.UNITS.items()}
+    out.append(UC._with_values(UC._decide("wall_thickness", p, len(pairs)), pairs))
+    if len(hs) < UC.MIN_SAMPLES["text_height"]:
+        out.append(UC.Check("text_height", None, None, len(hs), values=hs))
+    else:
+        med = statistics.median(hs)
+        fit = [u for u, f in UC.UNITS.items() if UC._in(med * f, UC.TEXT_HEIGHT_M)]
+        out.append(UC.Check("text_height", fit[0] if len(fit) == 1 else None, 1.0 if len(fit) == 1 else None,
+                            len(hs), values=hs))
+    # dimensions printing their own measurement as a bare whole number: the drawing's unit is the text's (cm or mm)
+    ratios = [mpu / (0.01 if mpu >= 0.01 else 0.001) for _ in range(dims)]
+    p = {u: sum(1 for m in ratios if any(UC._ratio_ok(m * k, f) for k in UC.BARE_INT_UNITS))
+         for u, f in UC.UNITS.items()}
+    out.append(UC._with_values(UC._decide("dimensions", p, len(ratios)), ratios))
+    dt = [mpu * rnd.uniform(0.995, 1.005) for _ in range(dim_texts)]
+    dimt = UC.Check("dimension_texts", None, None, len(dt), values=dt)
+    return out, dimt
+
+
+def _units(monkeypatch, checks, dimt, insunits, mpu, n_regions=2, side_m=None):
+    from types import SimpleNamespace
+
+    from wenart.sheets import units_check as UC
+    by = {c.check: c for c in checks}
+    monkeypatch.setattr(UC, "check_area_labels", lambda regs: by["area_labels"])
+    monkeypatch.setattr(UC, "check_level_marks", lambda regs: (by["level_marks"], None))
+    monkeypatch.setattr(UC, "check_door_widths", lambda regs: by["door_widths"])
+    monkeypatch.setattr(UC, "check_wall_thickness", lambda regs: by["wall_thickness"])
+    monkeypatch.setattr(UC, "check_text_height", lambda regs: by["text_height"])
+    monkeypatch.setattr(UC, "check_dimensions", lambda regs: by["dimensions"])
+    monkeypatch.setattr(UC, "check_dimension_texts", lambda regs: dimt)
+    side = (side_m or 20.0) / mpu
+    regs = [SimpleNamespace(geometry_box=(0, 0, side, side * 0.7), ents=[None] * 200, kind="drawing")
+            for _ in range(n_regions)]
+    return UC.check_units(insunits, regs, "plan.dxf")
+
+
+def _never_wrong(res, mpu):
+    if res.metres_per_unit is not None:
+        assert math.isclose(res.metres_per_unit, mpu, rel_tol=1e-9), (res.unit, res.metres_per_unit, mpu)
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_b1_a_weak_check_the_dimensions_contradict_does_not_veto(seed, monkeypatch):
+    """A cm or mm drawing whose dimensions print bare whole numbers (cm or mm): strong door swings and the wall pairs
+    agree on the unit; a weak check (the text height's median of 7-8 cm tags, a few area labels) says inch. It is set
+    aside. Not when the contradicting check is precise (level marks), or no physical check decides strongly."""
+    from wenart.sheets import units_check as UC
+    rnd = random.Random(seed)
+    unit = rnd.choice(("cm", "cm", "mm"))
+    mpu = PLAIN[unit]
+    kind = ("text", "areas", "few_doors", "precise_marks", "text")[seed % 5]
+    insunits = rnd.choice((0, 0, 4 if unit == "cm" else 5))
+    doors = rnd.randint(20, 70) if kind != "few_doors" else rnd.randint(3, 15)
+    tag_m = rnd.uniform(0.072, 0.079) * (1.0 if unit == "cm" else 0.1)     # a tag median the text check reads as inch
+    checks, dimt = _checks(rnd, mpu, doors=doors, walls=rnd.randint(200, 800), texts=rnd.randint(50, 300),
+                           text_m=tag_m if kind in ("text", "few_doors") else 0.15, dims=rnd.randint(4, 40))
+    if kind == "areas":                                   # a few area labels deciding inch (weak: < 20 samples)
+        n = rnd.randint(2, 6)
+        checks[0] = UC.Check("area_labels", "in", 0.5, n, shares={"in": 0.5}, values=[("room", 1.0, 1.0)] * n)
+    if kind == "precise_marks":                           # a level-mark check (precise) saying m: never set aside
+        checks[1] = UC.Check("level_marks", "m", 1.0, 3, shares={"m": 1.0}, values=[1.0] * 3)
+    res = _units(monkeypatch, checks, dimt, insunits, mpu)
+    _never_wrong(res, mpu)
+    said = " ".join(res.warnings + [res.conflict or ""])
+    if kind in ("text", "areas") and (kind == "areas" or checks[4].unit == "in"):
+        assert res.unit == unit and "set aside" in said
+    if kind in ("precise_marks", "few_doors"):
+        assert "set aside" not in said
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_b1_a_paper_scale_drawing_is_decided_by_three_physical_checks(seed, monkeypatch):
+    """A drawing scaled as a whole (1 unit = 20, 50 or 100 m; 0.5 m) with no dimension and no level mark: >= 20 door
+    swings decide the scale, the text height, the wall pairs or the drawing size agree. Never with too few doors or a
+    drawing no building's size at that scale."""
+    rnd = random.Random(seed)
+    unit = rnd.choice(tuple(SCALED))
+    mpu = SCALED[unit]
+    kind = ("ok", "ok", "few_doors", "ok", "wrong_size", "header_mm", "ok")[seed % 7]
+    insunits = 4 if kind == "header_mm" else rnd.choice((0, 0, 6))
+    doors = rnd.randint(3, 15) if kind == "few_doors" else rnd.randint(20, 60)
+    checks, dimt = _checks(rnd, mpu, doors=doors, walls=rnd.randint(150, 700), texts=rnd.randint(30, 300),
+                           text_m=rnd.uniform(0.09, 0.2), areas=rnd.randint(0, 6))
+    res = _units(monkeypatch, checks, dimt, insunits, mpu,
+                 side_m=2000.0 if kind == "wrong_size" else rnd.uniform(9, 45))
+    _never_wrong(res, mpu)
+    if kind in ("ok", "header_mm"):
+        from wenart.sheets import units_check as UC
+        if res.unit is None:                              # undecided only when the door swings do not decide it
+            assert UC._decide_scaled(checks[2], UC.scaled_units()) != unit
+        else:
+            assert res.unit == unit and res.scaled and res.scaled.get("by") == "physical_checks"
+    else:
+        assert res.metres_per_unit is None
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_b1_a_header_every_check_contradicts_is_never_kept(seed, monkeypatch):
+    """$INSUNITS names a unit that no check with samples fits (few or odd samples, so no unit is decided): the header is
+    not kept. A header the samples do not contradict is kept."""
+    from wenart.sheets import units_check as UC
+    rnd = random.Random(seed)
+    kind = ("contradicted", "contradicted", "kept", "contradicted", "kept_sparse")[seed % 5]
+    if kind == "contradicted":
+        mpu = rnd.choice((50.0, 100.0, 0.01, 20.0))
+        header = {50.0: 4, 100.0: 6, 0.01: 6, 20.0: 4}[mpu]
+        checks, dimt = _checks(rnd, mpu, doors=rnd.randint(3, 15), door_fit=0.3, walls=rnd.randint(25, 200),
+                               texts=rnd.randint(5, 50), text_m=rnd.uniform(0.7, 0.9))
+    else:
+        mpu = rnd.choice((0.01, 0.001))
+        header = 5 if mpu == 0.01 else 4
+        checks, dimt = _checks(rnd, mpu, doors=rnd.randint(0, 2),
+                               walls=rnd.randint(0, 4) if kind == "kept_sparse" else rnd.randint(30, 200),
+                               texts=rnd.randint(0, 2))
+    res = _units(monkeypatch, checks, dimt, header, mpu, side_m=rnd.uniform(10, 40))
+    hdr_mpu = UC.UNITS[UC.INSUNITS_NAME[header]]
+    if kind == "contradicted":
+        assert not math.isclose(hdr_mpu, mpu)
+        assert res.method != "dxf_insunits"
+        _never_wrong(res, mpu)
+    else:
+        assert res.metres_per_unit is not None and math.isclose(res.metres_per_unit, mpu)
+
+
+@pytest.mark.parametrize("seed", range(80))
+def test_b1_mixed_drawings_never_get_a_wrong_unit(seed, monkeypatch):
+    """Every family together, at random: plain and scaled units, headers right, wrong or absent, bare-number
+    dimensions or none, dimension texts, level marks, 0-60 doors, tags 7-25 cm: the chosen unit is the true one or
+    none (a wrong header is kept only when no check has samples enough to contradict it)."""
+    from wenart.sheets import units_check as UC
+    rnd = random.Random(1000 + seed)
+    unit = rnd.choice(tuple(PLAIN) + ("m 1:20", "m 1:50", "m 1:100"))      # the scales drawings use
+    mpu = {**PLAIN, **SCALED}[unit]
+    plain_hdr = UC.NAME_INSUNITS.get(unit) if unit in PLAIN else 6
+    insunits = rnd.choice((0, plain_hdr, rnd.choice((1, 4, 5, 6))))
+    checks, dimt = _checks(rnd, mpu, doors=rnd.randint(0, 60), door_fit=rnd.uniform(0.6, 1.0),
+                           walls=rnd.randint(0, 800), texts=rnd.randint(0, 300), text_m=rnd.uniform(0.07, 0.25),
+                           areas=rnd.randint(0, 8), dims=rnd.randint(0, 30) if unit in ("cm", "mm") else 0,
+                           marks=rnd.choice((0, 0, rnd.randint(1, 5))), dim_texts=rnd.choice((0, rnd.randint(2, 20))))
+    res = _units(monkeypatch, checks, dimt, insunits, mpu, side_m=rnd.uniform(8, 60))
+    hdr = UC.INSUNITS_NAME.get(insunits)
+    if res.method == "dxf_insunits" and hdr is not None and not math.isclose(UC.UNITS[hdr], mpu):
+        assert not UC.header_contradicted(checks, hdr)
+        return
+    _never_wrong(res, mpu)

@@ -26,6 +26,11 @@ agree on another unit and none supports the header, that unit is used (``unit_ch
 listed. When checks contradict the header without that agreement, the document needs review (``needs_review``). A
 header without a unit (``$INSUNITS`` 0) takes the agreed unit of >= 2 checks; otherwise the scale is left to the
 dimension texts of the generic core (M7).
+
+Round G1 (30 Nov 2026, B1: five bench drawings read nothing): a weak check deciding a unit the dimensions rule out is
+set aside (logged) when two physical checks agree on an allowed unit and one decides it strongly (``set_aside``); a
+paper-scale drawing with no dimension or level mark is decided by >= 3 agreeing physical checks, one of them strong
+(``scaled_by_physical``); a header that every check with samples contradicts is never kept (``header_contradicted``).
 """
 from __future__ import annotations
 
@@ -64,6 +69,10 @@ DRAWING_SCALES = (2, 5, 10, 20, 25, 50, 75, 100, 200, 250, 500, 1000)
 SCALED_BASES = ("m", "cm", "mm")
 PRECISE_CHECKS = ("level_marks", "dimensions", "dimension_texts")
 DIM_TEXT_TOL = 1.02                 # a dimension text fits a unit within 2 % (its drawn span is exact)
+# Round G1 (B1, 30 Nov 2026): the physical checks (sizes of drawn things) and their use without a precise check
+PHYSICAL_CHECKS = ("door_widths", "wall_thickness", "area_labels", "text_height")
+PHYSICAL_MIN = 3                    # a scaled unit from physical checks alone: this many fit it (drawing size counts)
+CONTRA_SHARE = 0.2                  # a check with at most this share of its samples fitting a unit contradicts it
 
 
 @dataclass
@@ -545,10 +554,58 @@ def _decide_scaled(check: Check, cands: dict[str, float]) -> Optional[str]:
     return None
 
 
-def scaled_unit(checks: list[Check]) -> Optional[tuple[str, float, list[Check]]]:
+def scaled_by_physical(checks: list[Check], drawings=None) -> Optional[tuple[str, float, list[Check]]]:
+    """Round G1 (B1, 30 Nov 2026; the bench: three paper-scale drawings, 1 unit = 50 m, read nothing: no dimension or
+    level mark to give a precise check): a scaled unit decided by the physical checks alone. A physical check with
+    ``STRONG_SAMPLES`` or more samples (door swings, wall pairs, area labels) decides one scaled candidate
+    (``_decide_scaled``: >= 50 % of its samples fit and every candidate outside the tolerance band has >= 0.3 less), no
+    other physical check decides another one, and >= ``PHYSICAL_MIN`` physical checks fit it in all (the deciding ones,
+    every other physical check with >= 50 % of its samples fitting, the text height's median, the median drawing
+    region's size: ``drawing_size_fit``); a physical check with ``STRONG_SAMPLES`` samples of which at most
+    ``CONTRA_SHARE`` fit vetoes it. (unit, metres per unit, supporting checks) or None."""
+    cands = scaled_units()
+    decided: dict[str, list[Check]] = {}
+    for c in checks:
+        if c.check in PHYSICAL_CHECKS and c.check != "text_height" and c.samples >= STRONG_SAMPLES:
+            unit = _decide_scaled(c, cands)
+            if unit is not None:
+                decided.setdefault(unit, []).append(c)
+    if len(decided) != 1:
+        return None
+    unit, support = next(iter(decided.items()))
+    mpu = cands[unit]
+    support = list(support)
+    for c in checks:
+        if c in support or c.check not in PHYSICAL_CHECKS or c.samples < MIN_SAMPLES.get(c.check, 1):
+            continue
+        share = share_at(c, mpu)
+        if share is None:
+            continue
+        if share >= DECIDE_SHARE:
+            support.append(c)
+        elif c.samples >= STRONG_SAMPLES and c.check != "text_height" and share <= CONTRA_SHARE:
+            return None                                 # a strong physical check contradicts it
+    fits = len(support)
+    if drawings is not None:
+        sides = [max(r.geometry_box[2] - r.geometry_box[0], r.geometry_box[3] - r.geometry_box[1]) for r in drawings
+                 if len(getattr(r, "ents", []) or []) >= DRAWING_MIN_ENTS]
+        if len(sides) >= 2:
+            if _in(statistics.median(sides) * mpu, DRAWING_SIDE_M):
+                fits += 1
+                support.append(Check("drawing_size", unit, 1.0, len(sides),
+                                     f"median drawing side {statistics.median(sides) * mpu:.1f} m"))
+            else:
+                return None                             # a drawing no building's size at that scale
+    if fits < PHYSICAL_MIN:
+        return None
+    return unit, mpu, support
+
+
+def scaled_unit(checks: list[Check], drawings=None) -> Optional[tuple[str, float, list[Check]]]:
     """A drawing scaled as a whole: the scaled unit that a precise check (level marks, dimensions, dimension texts)
     decides, with no precise check deciding another one, and that >= 2 checks support in all (the deciding ones plus
-    every other check with >= 50 % of its samples fitting). (unit, metres per unit, supporting checks) or None."""
+    every other check with >= 50 % of its samples fitting). (unit, metres per unit, supporting checks) or None. Round
+    G1: with no precise check deciding any scaled unit, the physical checks may decide one (``scaled_by_physical``)."""
     cands = scaled_units()
     decided: dict[str, list[Check]] = {}
     for c in checks:
@@ -556,6 +613,8 @@ def scaled_unit(checks: list[Check]) -> Optional[tuple[str, float, list[Check]]]
             unit = _decide_scaled(c, cands)
             if unit is not None:
                 decided.setdefault(unit, []).append(c)
+    if not decided:
+        return scaled_by_physical(checks, drawings)
     if len(decided) != 1:
         return None
     unit, support = next(iter(decided.items()))
@@ -575,20 +634,28 @@ def _use_scaled(result: UnitResult, drawings, file_rel: str) -> bool:
     """When no plain unit holds: try the scaled units (``scaled_unit``, with the dimension texts as one more check).
     Sets the result (``unit_check``, ``scaled`` marked inferred) and returns True when one is found."""
     checks = result.checks + [check_dimension_texts(drawings)]
-    found = scaled_unit(checks)
+    found = scaled_unit(checks, drawings)
     if found is None:
         return False
     unit, mpu, support = found
     base, n = unit.split(" 1:")
     for c in support:
-        c.unit, c.score = unit, share_at(c, mpu)
+        if c.check != "drawing_size":
+            c.unit, c.score = unit, share_at(c, mpu)
     result.checks = checks
     result.unit, result.metres_per_unit, result.method, result.review = unit, mpu, "unit_check", None
     result.scaled = {"unit": unit, "base": base, "scale": int(n), "inferred": True}
-    names = ", ".join(f"{c.check} {share_at(c, mpu):.0%}" for c in support)
+    names = ", ".join(f"{c.check} {(share_at(c, mpu) if c.check != 'drawing_size' else c.score) or 0:.0%}"
+                      for c in support)
+    physical = not any(c.check in PRECISE_CHECKS for c in support)
+    if physical:
+        # round G1 (B1): decided by the physical checks alone (no dimension or level mark): recorded as such
+        result.scaled["by"] = "physical_checks"
+        result.checks = checks + [c for c in support if c.check == "drawing_size"]
     header = INSUNITS_NAME.get(int(result.insunits)) if result.insunits is not None else None
     text = (f"the drawing is scaled: drawn in {base} at 1:{n} ({mpu:g} m per unit), inferred from {len(support)} "
-            f"agreeing checks ({names}); no plain unit fits")
+            f"agreeing checks ({names})" + (" with no dimension or level mark to measure (physical checks alone)"
+                                            if physical else "") + "; no plain unit fits")
     if header is not None:
         result.conflict = f"$INSUNITS {result.insunits} says {header}, but {text}: {mpu:g} m per unit used"
     else:
@@ -681,11 +748,13 @@ def dimension_unit(checks: list[Check]) -> Optional[tuple[str, list[Check], list
     if len(allowed) < 2:
         return None                                     # none, or one the check decides on its own
     alone: dict[str, list[Check]] = {}
+    ruled_out = []
     for c in checks:
         if c in dims or c.samples < MIN_SAMPLES.get(c.check, 1):
             continue
         if c.unit and c.unit not in allowed:
-            return None                                 # a check decides a unit the dimensions rule out
+            ruled_out.append(c)                         # a check decides a unit the dimensions rule out
+            continue
         fit = fitting_units(c) & allowed
         if len(fit) == 1:
             alone.setdefault(next(iter(fit)), []).append(c)
@@ -694,7 +763,52 @@ def dimension_unit(checks: list[Check]) -> Optional[tuple[str, list[Check], list
     unit, choosing = next(iter(alone.items()))
     if len(choosing) < 2 or not any(c.unit == unit for c in choosing):
         return None
+    if ruled_out and not set_aside(ruled_out, choosing, unit):
+        return None                                     # the sources disagree: no guess
     return unit, choosing, dims
+
+
+def weak_check(c: Check) -> bool:
+    """Round G1 (B1): a check too weak to veto: the text height (one median of every text, tags and titles alike), or
+    a non-precise check with fewer than ``STRONG_SAMPLES`` samples or less than ``STRONG_SHARE`` of them fitting its
+    unit. A precise check (level marks, dimensions, dimension texts) is never weak."""
+    if c.check in PRECISE_CHECKS:
+        return False
+    if c.check == "text_height":
+        return True
+    return c.samples < STRONG_SAMPLES or (c.shares or {}).get(c.unit, 0.0) < STRONG_SHARE
+
+
+def set_aside(ruled_out: list[Check], choosing: list[Check], unit: str) -> bool:
+    """Round G1 (B1, 30 Nov 2026; the bench's swiss-b3306 and b18207 read nothing: the door swings said cm from 69 and
+    28 swings, the wall pairs fit cm alone among the dimensions' cm and mm, but the text height's median (the 9 cm door
+    tags) or 4 area labels said inch, which the dimensions rule out): checks deciding a unit the dimensions rule out
+    are set aside (logged) when every one of them is weak (``weak_check``) and the choosing side has two or more
+    physical checks, one of them deciding ``unit`` strongly (``STRONG_SHARE`` of ``STRONG_SAMPLES`` or more samples)."""
+    physical = [c for c in choosing if c.check in PHYSICAL_CHECKS]
+    strong = [c for c in physical if c.unit == unit and c.check != "text_height" and c.samples >= STRONG_SAMPLES
+              and (c.shares or {}).get(unit, 0.0) >= STRONG_SHARE]
+    return len(physical) >= 2 and bool(strong) and all(weak_check(c) for c in ruled_out)
+
+
+def header_contradicted(checks: list[Check], header: str) -> list[Check]:
+    """Round G1 (B1): the checks contradicting a header unit when every check with samples does (each has at most
+    ``CONTRA_SHARE`` of its samples fitting it; the text height: its median fits no unit's range), at least two of them
+    and one with ``STRONG_SAMPLES`` or more samples, and no precise check (level marks, dimensions, dimension texts) has
+    samples; else []. With precise samples the header stays as before: the hard gate of round G1 (real08 and real12,
+    whose headers every check contradicts, are read at their dimension texts' scale; their unit decision must not
+    change)."""
+    sampled = [c for c in checks if c.samples >= MIN_SAMPLES.get(c.check, 1) and c.values]
+    if any(c.check in PRECISE_CHECKS for c in sampled):
+        return []
+    mpu = UNITS[header]
+    shares = [(c, share_at(c, mpu)) for c in sampled]
+    shares = [(c, s) for c, s in shares if s is not None]
+    if len(shares) < 2 or not any(c.samples >= STRONG_SAMPLES for c, _s in shares):
+        return []
+    if all(s <= CONTRA_SHARE for _c, s in shares):
+        return [c for c, _s in shares]
+    return []
 
 
 def dimension_disagreement(checks: list[Check]) -> Optional[str]:
@@ -725,10 +839,16 @@ def check_units(insunits: Optional[int], regions, file_rel: str) -> UnitResult:
         unit, choosing, dims = found
         result = UnitResult(insunits=insunits, metres_per_unit=UNITS[unit], method="unit_check", unit=unit,
                             checks=checks)
-        allowed = " or ".join(sorted(set.intersection(*(fitting_units(c) for c in dims)),
-                                     key=lambda u: UNITS[u]))
+        allowed_set = set.intersection(*(fitting_units(c) for c in dims))
+        allowed = " or ".join(sorted(allowed_set, key=lambda u: UNITS[u]))
         text = (f"the {dims[0].samples} dimension(s) print their lengths in {allowed} and "
                 f"{', '.join(c.check for c in choosing)} agree on {unit}")
+        aside = [c for c in checks if c not in dims and c.unit and c.unit not in allowed_set
+                 and c.samples >= MIN_SAMPLES.get(c.check, 1)]
+        if aside:
+            # round G1 (B1): the weak checks the dimensions contradict, set aside (never silently)
+            text += (" (set aside as weak checks the dimensions contradict: "
+                     + ", ".join(f"{c.check} says {c.unit} from {c.samples} sample(s)" for c in aside) + ")")
         if header is not None:
             result.conflict = f"$INSUNITS {insunits} says {header}, but {text}: {unit} used"
         else:
@@ -749,6 +869,17 @@ def check_units(insunits: Optional[int], regions, file_rel: str) -> UnitResult:
     if header is not None and not against:
         if not support:
             if _use_scaled(result, drawings, file_rel):
+                return result
+            contra = header_contradicted(checks, header)
+            if contra:
+                # round G1 (B1, 30 Nov 2026; the bench's swiss-b5490: $INSUNITS mm on a paper-scale drawing, every
+                # check failing at mm): a header that every check with samples contradicts is never kept
+                result.review = (f"{file_rel}: unit check: $INSUNITS {insunits} says {header}, but every check with "
+                                 f"samples contradicts it (" + ", ".join(
+                                     f"{c.check} {share_at(c, UNITS[header]):.0%} of {c.samples} fit {header}"
+                                     for c in contra) + "); no unit decided")
+                result.metres_per_unit, result.method, result.unit = None, "none", None
+                result.warnings.append(result.review)
                 return result
             result.warnings.append(f"{file_rel}: no unit check could decide (too few samples); $INSUNITS "
                                    f"{insunits} ({header}) used")
