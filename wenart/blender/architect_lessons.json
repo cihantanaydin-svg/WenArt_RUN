@@ -6106,11 +6106,9 @@
   {
    "id": "UL585",
    "date": "2026-11-30",
-   "area": "reading",
-   "status": "built",
-   "checks": [
-    "build"
-   ],
+   "area": "other",
+   "status": "open",
+   "checks": [],
    "request": "30 Nov 2026 (round 5c-B, B1; the user's answer on real10 C0035, asked \"Does your note also hold for the ground floor?\": \"Upper floors only (L1–L6 keep the stair room and its door; on the ground floor the section wins: the double-height hall is built and the copied stair room is removed there)\"): a correction the machine placed on several storeys holds only on the storeys the user's answer names (`truth scope`: the record's `storeys`, its operations off the scope leave its truth action, the history keeps the old ones, the question and the user's words; the score gate judges it on its scope). R22 (`sheets.typical_check`) then acts on real10's L0: the copied stair room r_L0_oda over the double-height hall goes with its stair, pieces and openings, its floor a void. A correction asserting only windows on a removed room's walls keeps those windows and no longer holds the stretch (C0021's machine-placed facade window o_L0_001 stays and lights the hall); one asserting a room, a stair, a door, a passage or a piece holds it whole, as before.",
    "lesson": "30 Nov 2026 (round 5c-B, B1; the user's answer on real10 C0035, asked \"Does your note also hold for the ground floor?\": \"Upper floors only (L1–L6 keep the stair room and its door; on the ground floor the section wins: the double-height hall is built and the copied stair room is removed there)\"): a correction the machine placed on several storeys holds only on the storeys the user's answer names (`truth scope`: the record's `storeys`, its operations off the scope leave its truth action, the history keeps the old ones, the question and the user's words; the score gate judges it on its scope). R22 (`sheets.typical_check`) then acts on real10's L0: the copied stair room r_L0_oda over the double-height hall goes with its stair, pieces and openings, its floor a void. A correction asserting only windows on a removed room's walls keeps those windows and no longer holds the stretch (C0021's machine-placed facade window o_L0_001 stays and lights the hall); one asserting a room, a stair, a door, a passage or a piece holds it whole, as before.",
    "question": null
@@ -6130,11 +6128,9 @@
   {
    "id": "UL587",
    "date": "2026-11-30",
-   "area": "reading",
-   "status": "built",
-   "checks": [
-    "build"
-   ],
+   "area": "other",
+   "status": "open",
+   "checks": [],
    "request": "30 Nov 2026 (round 5c-B, B3; real14 L1-L6: a 0.26 m 'wall' paired from the 0.10 m wall's face line and the far edge of a box block lay over the drawn 0.14 m wall and the 'Y.banyo' rooms began at its false face, their trays 25 % outside them): a wall built over another wall is one wall. A thicker wall lying over a thinner one with one face beyond the thinner wall's band is a copy unless the drawing draws that face (a straight stroke of a wall, plaster or unknown layer, not block content, along 60 % of the stretch they share, the openings left out; a long line passing through counts where it passes); the rooms that stood on the false face reach the kept wall's face. A drawn thick stretch, a facade (the double-leaf rules'), a twin, party or cavity wall (no overlap) and a reading without strokes are left as they are.",
    "lesson": "30 Nov 2026 (round 5c-B, B3; real14 L1-L6: a 0.26 m 'wall' paired from the 0.10 m wall's face line and the far edge of a box block lay over the drawn 0.14 m wall and the 'Y.banyo' rooms began at its false face, their trays 25 % outside them): a wall built over another wall is one wall. A thicker wall lying over a thinner one with one face beyond the thinner wall's band is a copy unless the drawing draws that face (a straight stroke of a wall, plaster or unknown layer, not block content, along 60 % of the stretch they share, the openings left out; a long line passing through counts where it passes); the rooms that stood on the false face reach the kept wall's face. A drawn thick stretch, a facade (the double-leaf rules'), a twin, party or cavity wall (no overlap) and a reading without strokes are left as they are.",
    "question": null
@@ -6142,11 +6138,9 @@
   {
    "id": "UL588",
    "date": "2026-11-30",
-   "area": "reading",
-   "status": "built",
-   "checks": [
-    "build"
-   ],
+   "area": "other",
+   "status": "open",
+   "checks": [],
    "request": "30 Nov 2026 (round 5c-B, B5; real10's escape stair on L2-L6, the pod's M9 'critical': 5.89 m2 of each floor south of the stair cut off by its opening): a part of a level's floor that a stair opening of its slab cuts off from every door and every stair of the level (at least 0.5 m2, no built piece in it) is no floor: it is the stair's well beyond its turn, open over the floor below (slab opening kind void, rule stair_well_part, listed); the rooms stay as read. real10's section draws no slab there on those storeys.",
    "lesson": "30 Nov 2026 (round 5c-B, B5; real10's escape stair on L2-L6, the pod's M9 'critical': 5.89 m2 of each floor south of the stair cut off by its opening): a part of a level's floor that a stair opening of its slab cuts off from every door and every stair of the level (at least 0.5 m2, no built piece in it) is no floor: it is the stair's well beyond its turn, open over the floor below (slab opening kind void, rule stair_well_part, listed); the rooms stay as read. real10's section draws no slab there on those storeys.",
    "question": null
@@ -6178,11 +6172,9 @@
   {
    "id": "UL591",
    "date": "2026-11-30",
-   "area": "reading",
-   "status": "built",
-   "checks": [
-    "build"
-   ],
+   "area": "other",
+   "status": "open",
+   "checks": [],
    "request": "30 Nov 2026 (round 5c-B, B6, audit rule R29): a box drawn with one diagonal (a flue) or both (a shaft) and nothing else in it, an untyped piece of a flue's or shaft's size (0.15-1.2 m), at the same place on plans of at least two drawings and two storey heights, is a flue or shaft stack, no furniture (`flue_stacks`, its pieces `not_furniture`, their questions withdrawn). Never a typed piece, a piece with a drain, a bowl or falls, a box hatched inside (a column), a piece on a structure layer, one drawing's copies or two plan parts of one storey (real06's toilets and basins, real02's columns). real14's 'baca' boxes on L1-L6 are its flues.",
    "lesson": "30 Nov 2026 (round 5c-B, B6, audit rule R29): a box drawn with one diagonal (a flue) or both (a shaft) and nothing else in it, an untyped piece of a flue's or shaft's size (0.15-1.2 m), at the same place on plans of at least two drawings and two storey heights, is a flue or shaft stack, no furniture (`flue_stacks`, its pieces `not_furniture`, their questions withdrawn). Never a typed piece, a piece with a drain, a bowl or falls, a box hatched inside (a column), a piece on a structure layer, one drawing's copies or two plan parts of one storey (real06's toilets and basins, real02's columns). real14's 'baca' boxes on L1-L6 are its flues.",
    "question": null
@@ -6190,11 +6182,9 @@
   {
    "id": "UL592",
    "date": "2026-11-30",
-   "area": "reading",
-   "status": "built",
-   "checks": [
-    "build"
-   ],
+   "area": "other",
+   "status": "open",
+   "checks": [],
    "request": "30 Nov 2026 (round 5c-B, B4, audit rule R11): the elevations are data: their level marks (what each marks from its word or its storey; relative marks calibrated to the storeys by their printed values) and their openings per facade with an evidence each go into the building JSON (`facade.elevations[].marks`, `positions_m[].evidence`); a copied storey's facade openings are checked against the elevation of that side (R22 3, listed by the trust order, nothing changed); when the section's eaves stand at the attic floor and two elevations print a mark at the facade's top line over it (or one names parapet or eaves), `roof.eaves_from_elevation` gives the build the attic's eaves (real17: +13.00, z 12.80; the section 12.30).",
    "lesson": "30 Nov 2026 (round 5c-B, B4, audit rule R11): the elevations are data: their level marks (what each marks from its word or its storey; relative marks calibrated to the storeys by their printed values) and their openings per facade with an evidence each go into the building JSON (`facade.elevations[].marks`, `positions_m[].evidence`); a copied storey's facade openings are checked against the elevation of that side (R22 3, listed by the trust order, nothing changed); when the section's eaves stand at the attic floor and two elevations print a mark at the facade's top line over it (or one names parapet or eaves), `roof.eaves_from_elevation` gives the build the attic's eaves (real17: +13.00, z 12.80; the section 12.30).",
    "question": null
