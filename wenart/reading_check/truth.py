@@ -1427,8 +1427,10 @@ def build_truth(project: str, accepted: dict, records: Iterable[dict]) -> dict:
             continue
         replayed.append(rec["id"])
         for n, op in enumerate(record_ops(rec), 1):
-            if op.get(SCOPE_OFF):
-                continue                             # off the record's storeys (truth scope): its number stays
+            if op.get(SCOPE_OFF):                    # off the record's storeys (truth scope): reported, not replayed
+                applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
+                                "level": op.get("level"), "state": SCOPE_OFF})
+                continue
             res = replay.apply(rec, op, n)
             (unmatched if res.get("state") == "unmatched" else applied).append(res)
     for lid, lv in (truth.get("per_level") or {}).items():
@@ -1906,8 +1908,10 @@ def build_sparse(project: str, records: Iterable[dict], anchors: Optional[dict] 
             replayed.append(rec["id"])
             runs, folded = wall_runs(ops)
             for n, op in enumerate(ops, 1):
-                if op.get(SCOPE_OFF):
-                    continue                                 # off the record's storeys (truth scope): its number stays
+                if op.get(SCOPE_OFF):                        # off the record's storeys (truth scope): reported only
+                    applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
+                                    "level": op.get("level"), "state": SCOPE_OFF})
+                    continue
                 if n in folded:                              # a piece of a wall run, or a joint: reported, not replayed
                     applied.append({"record": rec["id"], "n": n, "op": op.get("op"), "kind": op.get("kind"),
                                     "level": op.get("level"), "state": folded[n]})

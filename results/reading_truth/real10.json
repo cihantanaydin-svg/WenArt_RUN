@@ -6840,6 +6840,38 @@
    },
    {
     "record": "C0035",
+    "n": 1,
+    "op": "add",
+    "kind": "stair",
+    "level": "L0",
+    "state": "scope_off"
+   },
+   {
+    "record": "C0035",
+    "n": 2,
+    "op": "add",
+    "kind": "room",
+    "level": "L0",
+    "state": "scope_off"
+   },
+   {
+    "record": "C0035",
+    "n": 3,
+    "op": "remove",
+    "kind": "opening",
+    "level": "L0",
+    "state": "scope_off"
+   },
+   {
+    "record": "C0035",
+    "n": 4,
+    "op": "add",
+    "kind": "door",
+    "level": "L0",
+    "state": "scope_off"
+   },
+   {
+    "record": "C0035",
     "n": 5,
     "op": "add",
     "kind": "stair",
