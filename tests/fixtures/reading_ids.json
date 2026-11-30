@@ -1,5 +1,5 @@
 {
- "note": "The branch reading's elements (truth-shaped: kind, place, label, reader id) at the places of the user_correction entries of results/reading_truth/ (real06, real07, real10; the CPU reading of 6 Nov 2026 against the derived truth). Rebuilt from a fresh reading by tests/test_mirror_halves_20261105.py::test_user_corrected_elements_on_a_fresh_reading (slow).",
+ "note": "The branch reading's elements (truth-shaped: kind, place, label, reader id) at the places of the user_correction entries of results/reading_truth/ (real06, real07, real10; the CPU reading of 6 Nov 2026 against the derived truth). Rebuilt from a fresh reading by tests/test_mirror_halves_20261105.py::test_user_corrected_elements_on_a_fresh_reading (slow). 30 Nov 2026 (round 5c-B, B1): real10's three L0 rows of C0035 (the stair room r_L0_oda, its door d_L0_003, its stair f_L0_024) left out: the record holds on L1-L6 by the user's answer, and R22 removes the copied stair room on L0 as the section draws.",
  "projects": {
   "real06": [
    {
@@ -1096,130 +1096,6 @@
    {
     "level": "L0",
     "kind": "rooms",
-    "reader_id": "r_L0_oda",
-    "label": "Merdiven",
-    "centroid": [
-     11.183,
-     3.006
-    ],
-    "polygon": [
-     [
-      9.89,
-      0.74
-     ],
-     [
-      10.04,
-      0.74
-     ],
-     [
-      10.04,
-      0.57
-     ],
-     [
-      12.3,
-      0.57
-     ],
-     [
-      12.3,
-      0.78
-     ],
-     [
-      12.45,
-      0.78
-     ],
-     [
-      12.45,
-      1.744
-     ],
-     [
-      12.39,
-      1.744
-     ],
-     [
-      12.39,
-      2.28
-     ],
-     [
-      12.09,
-      2.28
-     ],
-     [
-      12.09,
-      2.59
-     ],
-     [
-      12.05,
-      2.59
-     ],
-     [
-      12.05,
-      4.09
-     ],
-     [
-      11.665,
-      4.09
-     ],
-     [
-      11.665,
-      4.729
-     ],
-     [
-      12.05,
-      4.729
-     ],
-     [
-      12.05,
-      6.03
-     ],
-     [
-      10.33,
-      6.03
-     ],
-     [
-      10.33,
-      4.729
-     ],
-     [
-      10.716,
-      4.729
-     ],
-     [
-      10.716,
-      4.09
-     ],
-     [
-      10.33,
-      4.09
-     ],
-     [
-      10.33,
-      2.59
-     ],
-     [
-      10.29,
-      2.59
-     ],
-     [
-      10.29,
-      2.28
-     ],
-     [
-      9.99,
-      2.28
-     ],
-     [
-      9.99,
-      1.79
-     ],
-     [
-      9.89,
-      1.79
-     ]
-    ]
-   },
-   {
-    "level": "L0",
-    "kind": "rooms",
     "reader_id": "r_L0_oda_5",
     "label": "Merdiven",
     "centroid": [
@@ -1361,17 +1237,6 @@
    {
     "level": "L0",
     "kind": "doors",
-    "reader_id": "d_L0_003",
-    "center": [
-     11.19,
-     6.29
-    ],
-    "width": 1.4,
-    "type": "door"
-   },
-   {
-    "level": "L0",
-    "kind": "doors",
     "reader_id": "d_L0_019",
     "center": [
      13.641,
@@ -1401,15 +1266,6 @@
     ],
     "width": 1.5,
     "type": "window"
-   },
-   {
-    "level": "L0",
-    "kind": "stairs",
-    "reader_id": "f_L0_024",
-    "center": [
-     11.197,
-     4.09
-    ]
    },
    {
     "level": "L0",
