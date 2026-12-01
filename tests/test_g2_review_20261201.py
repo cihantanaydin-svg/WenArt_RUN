@@ -936,3 +936,29 @@ def test_w4_invariant_added_after_the_ring_never_removes_and_records_its_faces()
     w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp3], walls + [bridge], [typed],
                                                walls + [bridge], [typed], set())
     assert n == 0 and o2 == [typed] and grp3["members"][0]["record"]["rule"] == "w4_refused"
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("length", (0.3, 0.45))
+def test_w4_invariant_a_wall_of_openings_never_swallows_its_jamb_walls(turn, length):
+    """Coordinator (a), b2294: a window between two short returns read as walls across its axis (0.3-0.45 m, a bay's
+    sides): the wall of openings touches each return (so the rooms close) but covers at most a sliver of it, so no later
+    pass drops the drawn return as wall material read twice."""
+    from wenart.ingest.generic import topology as TP
+    pl = P(turn[0], turn[1], (-2.0, 6.0))
+    t_lines, tw, L, H = 0.30, 0.2, 1.3, 3.0
+    pl.wall((-tw / 2, H + t_lines / 2 - length), (-tw / 2, H + t_lines / 2), tw)          # the returns
+    pl.wall((L + tw / 2, H + t_lines / 2 - length), (L + tw / 2, H + t_lines / 2), tw)
+    pl.wall((-tw / 2, 0.0), (-tw / 2, H + t_lines / 2 - length), 0.12)       # the side walls the returns stand on
+    pl.wall((L + tw / 2, 0.0), (L + tw / 2, H + t_lines / 2 - length), 0.12)
+    pl.wall((-tw, 0.0), (L + tw, 0.0), 0.2)
+    for y in (H - t_lines / 2, H, H + t_lines / 2):
+        pl.line((0.0, y), (L, y), "PENCERE")
+    walls, openings, w4 = _gaps(pl)
+    made = [w for w in walls if (w.evidence or {}).get("rule") == "w4_jamb_stubs"]
+    assert made and any(o.kind == "window" for o in openings), [e["note"] for e in w4]
+    poly = TP.wall_polygon(made[0])
+    for ret in pl.walls[:2]:
+        rp = TP.wall_polygon(ret)
+        share = poly.intersection(rp).area / rp.area
+        assert 0.0 < share <= 0.2, share

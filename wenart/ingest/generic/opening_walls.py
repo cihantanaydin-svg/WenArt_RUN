@@ -67,6 +67,7 @@ TREAD_REACH_M = 0.60            # ... within this beyond the band
 MATERIAL_ROLES = frozenset(("wall", "plaster", "structure"))   # closed outlines of these layers are jamb material ...
 MATERIAL_MIN_M2 = 0.005         # ... of at least this area
 ANCHOR_M = 0.05                 # one jamb is a wall piece read, or drawn material this close to one (else no stubs)
+JOIN_M = 0.01                   # a wall of openings reaches this far into a jamb that is a wall piece (it touches it)
 FACADE_RUN_M = 3.5              # a made span this near a refused symbol of its line (no wall between): a glazed facade
 FACADE_RUN_WHY = ("no wall material", "neither end is a wall", "no jamb shows", "the gap reader reads")
 PARALLEL_MIN_M = 0.05           # a wall piece more than this off the span's line (not its own line) ...
@@ -515,7 +516,6 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
     from wenart.ingest.generic import openings as O
     spans = _door_spans(index, owned) + _window_spans(index, owned)
     mats = materials(index, wall_strokes, theta) if spans else []
-    stubs: list[WallItem] = []
     log: list[dict] = []
     taken: list[dict] = []
     results: list[dict] = []
@@ -617,15 +617,20 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
             why = "the same place as another span already given stubs"
         if why is None:
             (pl, a0, a1), (ph, b0, b1) = jambs
-            p = O.Piece(k0 + len(stubs), axis, c, s["t"], a0, a1, pl.wall)
-            q = O.Piece(k0 + len(stubs) + 1, axis, c, s["t"], b0, b1, ph.wall)
+            p = O.Piece(k0, axis, c, s["t"], a0, a1, pl.wall)
+            q = O.Piece(k0 + 1, axis, c, s["t"], b0, b1, ph.wall)
             g = O.Gap("run", axis, c, s["t"], lo, hi, [p, q], run_len=b1 - a0)
             O.classify_gap(g, index, set(owned), None)
             want = s["kind"]
             if g.cls != want:
                 why = f"the gap reader reads a {g.cls or 'nothing'} between the stubs, not the {want} drawn"
             else:
-                made = [{"gap": g, "a0": a0, "b1": b1, "t": s["t"], "c": c, "jambs": (pl, ph)}]
+                # the wall from stub to stub: into drawn material (a pier outline: the stub is its wall) the whole
+                # stub; into a wall piece only to touch it (``JOIN_M``): a wall of openings never swallows the drawn
+                # wall it stands against (G2 coordinator, the W4 side effects: b2294's returns went as read twice)
+                f0 = a0 if getattr(pl, "axis", None) == "m" else min(lo, _along(pl, axis)[1]) - JOIN_M
+                t1 = b1 if getattr(ph, "axis", None) == "m" else max(hi, _along(ph, axis)[0]) + JOIN_M
+                made = [{"gap": g, "a0": f0, "b1": t1, "t": s["t"], "c": c, "jambs": (pl, ph)}]
                 taken.append(s)
         results.append({"s": s, "why": why, "made": made or [], "lo": lo, "hi": hi, "c": c, "axis": axis})
     # a facade of joinery the rule cannot close (a glazed facade: frames and mullions with no wall material between
