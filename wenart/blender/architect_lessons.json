@@ -6518,6 +6518,56 @@
    "request": "G1 review (1 Dec 2026): a reader rule is proven on look-alikes and with the right answer already present, not only on the case it was made for. Every rule's generated family holds the same input where the right reading already exists (walls found, rooms closed: the rule must add nothing) and the look-alikes of what it reads (a counter, a threshold, a tread or a section for a wall band; a second plan, an area table or a title block for a wing; the neighbouring scales for a scale), and its expected outcome is computed from the generator, never from the code under test. A score that rises for a wrong reading is a defect of the rule.",
    "lesson": "G1 review (1 Dec 2026): a reader rule is proven on look-alikes and with the right answer already present, not only on the case it was made for. Every rule's generated family holds the same input where the right reading already exists (walls found, rooms closed: the rule must add nothing) and the look-alikes of what it reads (a counter, a threshold, a tread or a section for a wall band; a second plan, an area table or a title block for a wing; the neighbouring scales for a scale), and its expected outcome is computed from the generator, never from the code under test. A score that rises for a wrong reading is a defect of the rule.",
    "question": null
+  },
+  {
+   "id": "UL611",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G2 (G2-0, R1 follow-ups; the G1 sealed checkpoint): a wall part that repeats the main part's outline or rooms and lies next to it is a twin flat of the same floor and is built: separated only by a party wall's joint (<= 0.30 m), by a stair core, lift, common hall or light well drawn or named in the ground between them (within 8 m), or mirrored or turned half a turn across the gap within the wing distance (its faces brought onto the main part's by the best move fit 0.2 better than a plain shifted copy). A plain copy shifted beside it with nothing between, a plan symmetric in itself and any repeat farther away stay refused and are asked about. A wing of a built wing is a wing. The main part is the part the other levels' footprints lie on in the registered building frame (half its area, 1.5 times any other part), else the largest; a level in its own frame gives no footprint. Every part decision is a wall_part record.",
+   "lesson": "Round G2 (G2-0, R1 follow-ups; the G1 sealed checkpoint): a wall part that repeats the main part's outline or rooms and lies next to it is a twin flat of the same floor and is built: separated only by a party wall's joint (<= 0.30 m), by a stair core, lift, common hall or light well drawn or named in the ground between them (within 8 m), or mirrored or turned half a turn across the gap within the wing distance (its faces brought onto the main part's by the best move fit 0.2 better than a plain shifted copy). A plain copy shifted beside it with nothing between, a plan symmetric in itself and any repeat farther away stay refused and are asked about. A wing of a built wing is a wing. The main part is the part the other levels' footprints lie on in the registered building frame (half its area, 1.5 times any other part), else the largest; a level in its own frame gives no footprint. Every part decision is a wall_part record.",
+   "question": null
+  },
+  {
+   "id": "UL612",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G2 (G2-1): the bench total gives a kind the building's truth does not hold (the bench never draws a doorless opening) a weight in proportion to its false reads, w x r / (r + 2N) with N the building's truth elements, never its full weight for one false read and nothing for none; a scorer change never lets a false read raise a total, and both measures use the same rule. The pooled per-kind F1 is unchanged by it.",
+   "lesson": "Round G2 (G2-1): the bench total gives a kind the building's truth does not hold (the bench never draws a doorless opening) a weight in proportion to its false reads, w x r / (r + 2N) with N the building's truth elements, never its full weight for one false read and nothing for none; a scorer change never lets a false read raise a total, and both measures use the same rule. The pooled per-kind F1 is unchanged by it.",
+   "question": null
+  },
+  {
+   "id": "UL613",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G2 (G2-2, W4): a drawn door (swing with its leaf) or window band (2-4 lines of a window or glass layer) standing between wall material at both ends with no wall piece on its axis is a wall made of openings: a jamb stub at each end reaches into the material (a wall piece of another line, or a pier, column or wall end drawn as a closed outline on a wall, plaster or structure layer) and the gap reader reads the symbol between them; one jamb must be a wall read or drawn material touching one (else the wall would stand alone and go to the site); refused when a wall of its axis is read there or ends at it, material is missing at an end, wall material runs beside it (a counter, a wardrobe front, a track), its lines are furniture, sanitary, stair, finish, hatch, notation or site lines or named for a railing, counter, cupboard, track, threshold, tread or radiator, five or more lines of one extent or lines beside the band (slats, treads), or the gap reader does not read the very symbol drawn. Every span considered is an opening_wall record.",
+   "lesson": "Round G2 (G2-2, W4): a drawn door (swing with its leaf) or window band (2-4 lines of a window or glass layer) standing between wall material at both ends with no wall piece on its axis is a wall made of openings: a jamb stub at each end reaches into the material (a wall piece of another line, or a pier, column or wall end drawn as a closed outline on a wall, plaster or structure layer) and the gap reader reads the symbol between them; one jamb must be a wall read or drawn material touching one (else the wall would stand alone and go to the site); refused when a wall of its axis is read there or ends at it, material is missing at an end, wall material runs beside it (a counter, a wardrobe front, a track), its lines are furniture, sanitary, stair, finish, hatch, notation or site lines or named for a railing, counter, cupboard, track, threshold, tread or radiator, five or more lines of one extent or lines beside the band (slats, treads), or the gap reader does not read the very symbol drawn. Every span considered is an opening_wall record.",
+   "question": null
+  },
+  {
+   "id": "UL614",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G2 (G2-3, W13/W14): the reader's last wall pass joins collinear pieces of one drawn wall (direction within 0.5 degrees, ends within 2 cm of each other's line, thickness within 1 cm, one layer and role) that touch, or whose stretch between them an opening read on their line or a crossing wall spans; never across a 1.1-3 cm step (the truth convention keeps those apart: recorded x5_step_kept), a real step, another layer, an empty stretch, an inferred or lined piece. Every join is a wall_join record and a page note.",
+   "lesson": "Round G2 (G2-3, W13/W14): the reader's last wall pass joins collinear pieces of one drawn wall (direction within 0.5 degrees, ends within 2 cm of each other's line, thickness within 1 cm, one layer and role) that touch, or whose stretch between them an opening read on their line or a crossing wall spans; never across a 1.1-3 cm step (the truth convention keeps those apart: recorded x5_step_kept), a real step, another layer, an empty stretch, an inferred or lined piece. Every join is a wall_join record and a page note.",
+   "question": null
+  },
+  {
+   "id": "UL615",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G2 (G2-4, W3): an empty run gap (nothing drawn) whose two ends lie on walls crossing the line (through-walls beyond both faces) is two walls and a passage, not one wall with a doorless opening; a separator candidate keeps the rooms on either side apart where their labels need it. An empty facade gap (nothing drawn in it, or a wide-gap bridge) is typed a window only on a level that draws no window with its own symbols; a gap with unreadable lines (real10's) is typed as before. A doorless opening between free wall ends, a drawn door, a window with its sill, an arch and T-junction ends keep their one wall.",
+   "lesson": "Round G2 (G2-4, W3): an empty run gap (nothing drawn) whose two ends lie on walls crossing the line (through-walls beyond both faces) is two walls and a passage, not one wall with a doorless opening; a separator candidate keeps the rooms on either side apart where their labels need it. An empty facade gap (nothing drawn in it, or a wide-gap bridge) is typed a window only on a level that draws no window with its own symbols; a gap with unreadable lines (real10's) is typed as before. A doorless opening between free wall ends, a drawn door, a window with its sill, an arch and T-junction ends keep their one wall.",
+   "question": null
   }
  ]
 }
