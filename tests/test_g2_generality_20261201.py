@@ -703,3 +703,144 @@ def test_g2_3_collinear_pieces_of_one_wall_are_joined(seed):
         assert [(w.start, w.end) for w in out] == [(w.start, w.end) for w in walls]
         if kind == "step_x5":
             assert [r["rule"] for r in log.fill_records] == ["x5_step_kept"]
+
+
+# ================================================================ G2-4: empty gaps bridged (W3)
+W3_KINDS = ("corridor", "corridor", "free_ends", "door", "window_sill", "arch", "t_ends", "one_crossing")
+
+
+def _w3_case(seed):
+    """A wall line (local x) in two pieces with a 0.9-2.4 m gap, turned, moved and mirrored: both gap ends on walls
+    crossing the line (a corridor running through it) with nothing drawn; and the look-alikes: a doorless opening
+    between free wall ends, a door drawn in the crossing gap, a window with its sill line, an arch (its lintel drawn
+    dashed in the gap), walls meeting the line from one side only (T-junctions), one crossing wall and a free end.
+    Expected from the generator: two walls and no opening for the corridor; one wall with its opening (door, window or
+    doorless opening) for the rest."""
+    rnd = random.Random(10300 + seed)
+    pl = _Plan(rnd)
+    kind = W3_KINDS[seed % len(W3_KINDS)]
+    t = round(rnd.uniform(0.12, 0.3), 3)
+    tc = round(rnd.uniform(0.12, 0.25), 3)
+    a = round(rnd.uniform(1.5, 3.0), 2)
+    gap = round(rnd.uniform(0.9, 2.4), 2)
+    b0 = a + gap
+    L = b0 + round(rnd.uniform(1.5, 3.0), 2)
+    pl.wall((-1.0, 0.0), (a, 0.0), t)
+    pl.wall((b0, 0.0), (L + 1.0, 0.0), t)
+    pl.wall((-1.0, -3.0), (-1.0, 3.0), 0.2)
+    pl.wall((L + 1.0, -3.0), (L + 1.0, 3.0), 0.2)
+    expect = "opening"
+    if kind in ("corridor", "door", "window_sill", "arch"):
+        pl.wall((a + tc / 2, -3.0), (a + tc / 2, 3.0), tc)        # the crossing walls: their faces are the gap ends
+        pl.wall((b0 - tc / 2, -3.0), (b0 - tc / 2, 3.0), tc)
+        expect = "two_walls" if kind == "corridor" else expect
+    elif kind == "t_ends":
+        pl.wall((a + tc / 2, -3.0), (a + tc / 2, -t / 2), tc)     # walls ending at the line from one side
+        pl.wall((b0 - tc / 2, -3.0), (b0 - tc / 2, -t / 2), tc)
+    elif kind == "one_crossing":
+        pl.wall((a + tc / 2, -3.0), (a + tc / 2, 3.0), tc)
+    lo, hi = (a + tc, b0 - tc) if kind in ("corridor", "door", "window_sill", "arch") else (a, b0)
+    if kind == "door":
+        pl.door((lo, 0.0), (hi, 0.0) if hi - lo <= 1.1 else (lo + 1.0, 0.0), rnd.choice(DOOR_LAYERS),
+                side=rnd.choice((1.0, -1.0)))
+        expect = "door"
+    elif kind == "window_sill":
+        pl.window(lo, hi, 0.0, t, 3, rnd.choice(WINDOW_LAYERS))
+        pl.line((lo, t / 2 + 0.05), (hi, t / 2 + 0.05), rnd.choice(("DENIZLIK", "SILL")))
+        expect = "window"
+    elif kind == "arch":
+        for k in range(int((hi - lo) / 0.2)):
+            x = lo + 0.05 + k * 0.2
+            pl.line((x, t / 2), (min(x + 0.1, hi - 0.02), t / 2), rnd.choice(("KEMER", "LENTO", "0")))
+        expect = "not_two"
+    return pl, kind, (a, b0, lo, hi, t), expect
+
+
+def _local_x(pl, q):
+    d = (q[0] - pl.o[0], q[1] - pl.o[1])
+    c, s = math.cos(-pl.ang), math.sin(-pl.ang)
+    loc = (d[0] * c - d[1] * s, d[0] * s + d[1] * c)
+    return (loc[0], -loc[1]) if pl.mirror else loc
+
+
+@pytest.mark.parametrize("seed", range(64))
+def test_g2_4_an_empty_gap_between_crossing_walls_is_two_walls(seed):
+    """G2-4 (W3 a): nothing drawn in a gap whose two ends lie on walls crossing the line: two walls, no doorless opening
+    across it, and a separator candidate in the log; a doorless opening between free ends, a door, a window with its
+    sill, an arch, T-junction ends and one crossing wall keep the one wall with their opening."""
+    from wenart.ingest.generic import openings as O
+
+    pl, kind, (a, b0, lo, hi, t), expect = _w3_case(seed)
+    walls, openings, log, owned = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                      wall_strokes=pl.wall_strokes)
+    line = []
+    for w in walls:
+        p0, p1 = _local_x(pl, w.start), _local_x(pl, w.end)
+        if abs(p0[1]) <= 0.03 and abs(p1[1]) <= 0.03:
+            line.append(sorted((p0[0], p1[0])))
+    across = [e for e in line if e[0] <= lo + 0.01 and e[1] >= hi - 0.01]
+    on_gap = [o for o in openings if not o.virtual and lo - 0.05 <= _local_x(pl, o.center)[0] <= hi + 0.05
+              and abs(_local_x(pl, o.center)[1]) <= 0.05]
+    corridor = [e for e in log if e.get("kind") == "corridor"]
+    if expect == "two_walls":
+        assert across == [] and on_gap == [], (kind, line, on_gap)
+        assert len(corridor) <= 1 and all("rule G2-4" in e["note"] for e in corridor)
+        if not corridor:                                 # the reader already keeps them apart (its runs differ)
+            orig = O._corridor_gap
+            try:
+                O._corridor_gap = lambda *a, **k: None
+                walls2, _o2, _l, _w = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                          wall_strokes=pl.wall_strokes)
+            finally:
+                O._corridor_gap = orig
+            assert [(w.start, w.end) for w in walls2] == [(w.start, w.end) for w in walls]
+    else:                                                # the rule changes nothing: as read with it switched off
+        assert corridor == [], (kind, corridor)
+        orig = O._corridor_gap
+        try:
+            O._corridor_gap = lambda *a, **k: None
+            walls2, openings2, _l, _o = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                            wall_strokes=pl.wall_strokes)
+        finally:
+            O._corridor_gap = orig
+        assert [(w.start, w.end) for w in walls2] == [(w.start, w.end) for w in walls]
+        assert [(o.kind, o.center) for o in openings2] == [(o.kind, o.center) for o in openings]
+        if expect in ("door", "window"):
+            assert any(o.kind == expect for o in on_gap), (kind, [(o.kind, o.width) for o in on_gap])
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_g2_4_an_empty_facade_gap_is_a_window_only_where_no_window_is_drawn(seed, monkeypatch):
+    """G2-4 (W3 b): an empty gap in an outside wall high over the ground with no balcony or terrace outside is typed a
+    window only on a level that draws no window of its own; on a level with a drawn window it stays an opening (a
+    note says why); a gap with unreadable lines in it (real10's) is typed as before; a level with no empty gap changes
+    nothing (the answer already present)."""
+    from wenart.levels import model as M
+    from wenart.blender import site as S
+
+    rnd = random.Random(10500 + seed)
+    drawn = seed % 4
+    sides = {"outside": [True, False], "normal": (0.0, 1.0), "centre": (0.0, 0.0), "half_t": 0.1,
+             "rooms": [None, {"id": "r1", "level_id": "L1", "room_type": "bedroom"}]}
+    monkeypatch.setattr(M, "opening_sides", lambda *a, **k: sides)
+    monkeypatch.setattr(M, "room_floor_z", lambda *a, **k: 3.0)
+    monkeypatch.setattr(M, "entrance_mark", lambda *a, **k: None)
+    monkeypatch.setattr(S, "ground_z", lambda *a, **k: 0.0)
+    gap = {"id": "o_L1_001", "type": "opening", "level_id": "L1", "wall_id": "w1", "center": [1.0, 0.0],
+           "width": round(rnd.uniform(0.6, 2.5), 2), "evidence": [{"method": "derived", "note": "empty gap"}]}
+    if drawn == 3:
+        gap["type_raw"] = "unclassified gap content"
+    ops = [gap] if drawn != 2 else []
+    if drawn in (1, 3):
+        ops.append({"id": "win_L1_001", "type": "window", "level_id": "L1", "wall_id": "w2", "center": [9.0, 0.0],
+                    "width": 1.2, "sill_height": 0.9, "height": 1.2,
+                    "evidence": [{"method": "vector", "entity": "LINE:1"}]})
+    b = {"openings": ops, "rooms": [sides["rooms"][1]]}
+    out = M.facade_gaps(b, [{"id": "L1"}], None, {}, [], {}, {"flush_max": 0.4})
+    if drawn in (0, 3):
+        assert gap["type"] == "window" and out and out[0]
+    elif drawn == 1:
+        assert gap["type"] == "opening" and not out
+        assert "rule G2-4" in gap["evidence"][0]["note"]
+    else:
+        assert out == [] and [o["type"] for o in ops] == []

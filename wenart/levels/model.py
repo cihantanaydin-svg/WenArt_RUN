@@ -1648,6 +1648,20 @@ def entrance_mark(b: dict, level_id: str, face, ow) -> Optional[dict]:
     return None
 
 
+def drawn_window_levels(b: dict) -> dict:
+    """Round G2 (G2-4, W3 b): ``{level id: n}``, the windows each level draws with symbols of its own (a window read from
+    its drawn lines: method vector, no inferred type, not typed from a gap). On such a level an empty facade gap is a
+    passage or an opening, never an undrawn window (``facade_gaps``); pure."""
+    out: dict = {}
+    for o in b.get("openings") or []:
+        ev = o.get("evidence") or [{}]
+        ev = ev[0] if isinstance(ev, list) and ev else (ev if isinstance(ev, dict) else {})
+        if o.get("type") == "window" and not o.get("virtual") and not o.get("type_inferred") \
+                and not o.get("drawn_type") and isinstance(ev, dict) and ev.get("method") == "vector":
+            out[o["level_id"]] = out.get(o["level_id"], 0) + 1
+    return out
+
+
 def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence[dict], tm: dict,
                 params: dict) -> list[dict]:
     """3 Nov 2026 (real10, user: "tell me what purple means", then "go ahead"): a gap in an outside wall whose lines no
@@ -1688,6 +1702,8 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
         if o.get("type") == "window" and o.get("sill_height") is not None and o.get("height") and outside(o):
             typical.setdefault(o["level_id"], []).append((float(o["sill_height"]), float(o["height"])))
     every = [x for v in typical.values() for x in v]
+    # Round G2 (G2-4, W3 b): a level that draws its windows leaves an empty facade gap as it is
+    drawn_windows = drawn_window_levels(b)
     out = []
     for o in b.get("openings") or []:
         # an unclear gap, or an empty one (nothing drawn in it: "possible undrawn door or window"; real10's facade gaps
@@ -1743,6 +1759,17 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
                 o["height"] = 2.1
             why = (f"a gap with unreadable lines in the outside wall {drop:.2f} m over the ground, the level mark "
                    f"{mk.get('raw')} ({mk['id']}) right outside it: an entrance door")
+        elif drop > float(params["flush_max"]) and drawn_windows.get(lv["id"]) \
+                and o.get("type_raw") != "unclassified gap content":
+            # Round G2 (G2-4, W3 b): never silent
+            o.setdefault("evidence", [])
+            note = (f"an empty gap in the outside wall (nothing drawn in it), {drop:.2f} m over the ground with no "
+                    f"balcony or terrace drawn: not typed a window, the level draws its {drawn_windows[lv['id']]} "
+                    f"window(s) with their own symbols (rule G2-4); a gap with unreadable lines is still typed")
+            if isinstance(o["evidence"], list) and o["evidence"] and isinstance(o["evidence"][0], dict):
+                o["evidence"][0]["note"] = ((o["evidence"][0].get("note") + "; ") if o["evidence"][0].get("note")
+                                            else "") + note
+            continue
         elif drop > float(params["flush_max"]):
             rows = sorted(typical.get(lv["id"]) or every)
             sill, height = rows[len(rows) // 2] if rows else FACADE_WINDOW

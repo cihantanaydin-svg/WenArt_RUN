@@ -2337,6 +2337,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
         ctx.rest_index = StrokeIndex([st for st in strokes_m if st.id not in notation] + list(wall_strokes), theta)
     owned: set[str] = set()
     gaps: list[Gap] = []
+    corridor_log: list[dict] = []                # round G2 (G2-4): the gaps read as passages between crossing walls
     merge_after: dict[int, set[int]] = {}        # run -> positions i where pieces i and i+1 join
     lined_after: dict[int, dict[int, dict]] = {}  # run -> position i -> the lining of the gap that splits it there
 
@@ -2415,6 +2416,20 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                     g.found = {"box_fronts": why, "split_reason": why}
                     g.cls = "open"
                 gaps.extend(found)
+                continue
+            # Round G2 (G2-4, W3 a): a gap with nothing drawn in it whose two ends lie on walls crossing the run (a
+            # corridor or hall running through the wall line) is two walls with a passage between them, never one wall
+            # with a doorless opening; a separator candidate keeps the rooms on either side apart (``topology``)
+            corridor = _corridor_gap(p, q, ends, index) if not raster and len(subs) == 1 and len(found) == 1 \
+                and _symbol_cls(found[0]) == "empty" else None
+            if corridor is not None:
+                g = found[0]
+                g.found = {"corridor": corridor, "split_reason": corridor}
+                g.cls = "open"
+                gaps.append(g)
+                a_pt, b_pt = g.point(g.a), g.point(g.b)
+                corridor_log.append({"kind": "corridor", "class": "empty", "width": round(g.width, 4),
+                                     "line": [_out(a_pt, theta), _out(b_pt, theta)], "note": corridor})
                 continue
             two_walls = q.a - p.b > GAP_MAX_M or _crossed(p, q, ends)
             if len(subs) > 1 and two_walls and any(_symbol_cls(g) in ("empty", "unclassified") for g in found):
@@ -2655,6 +2670,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     log.extend(ctx.dropped)
     log.extend(leaf_log)
     log.extend(w4_log)
+    log.extend(corridor_log)
     if decisions is not None:
         # 5 Nov 2026 (Milestone 14 R3): every gap's record gets the class after this function's own rules and the
         # ranker (``DecisionLog.finish_gaps``); the caller's rule takes the record over where it decided
@@ -2927,6 +2943,51 @@ def box_front(p: Piece, pieces: list[Piece]) -> Optional[tuple]:
             if ok == 2 and depth * length <= BOX_AREA_MAX_M2:
                 return side, depth, f"a {length:.2f} x {depth:.2f} m box behind the front"
     return None
+
+
+CROSSING_END_M = 0.02          # round G2 (G2-4): a gap end this close to a crossing wall's face (or inside its band)
+
+
+def _crossing_at(x: float, p: Piece, pieces: list[Piece]) -> Optional[Piece]:
+    """A wall of the other axis whose band holds the point ``x`` of p's line (within ``CROSSING_END_M``) and that runs
+    through p's band beyond both its faces by p's thickness (a crossing wall, not a wall end or a jamb nub)."""
+    lo, hi = p.c - p.t / 2.0, p.c + p.t / 2.0
+    for w in pieces:
+        if w.axis == p.axis:
+            continue
+        w0, w1 = w.c - w.t / 2.0, w.c + w.t / 2.0
+        if w0 - CROSSING_END_M <= x <= w1 + CROSSING_END_M and w.a < lo - p.t and w.b > hi + p.t:
+            return w
+    return None
+
+
+def _gap_symbols(p: Piece, q: Piece, index: "StrokeIndex") -> bool:
+    """A door or window symbol at the gap between p and q: a swing arc of a door's size hinged within its extent, or a
+    stroke of a door, window, glass or sill layer in its band (the cascade may call a narrower door's gap empty)."""
+    from wenart.ingest.generic import layer_names as LN
+    lo, hi = p.b, q.a
+    h = max(p.t, q.t) / 2.0 + BAND_SLACK_M
+    rect = (lo - 0.05, p.c - h, hi + 0.05, p.c + h) if p.axis == "h" else (p.c - h, lo - 0.05, p.c + h, hi + 0.05)
+    items = index.query(rect)
+    for it, arc in _arcs_in(items):
+        c = arc["center"]
+        along = c[0] if p.axis == "h" else c[1]
+        if lo - 0.1 <= along <= hi + 0.1 and DOOR_LIKE_RADIUS[0] <= arc["radius"] <= 1.5:
+            return True
+    return any(LN.layer_roles(it.st.layer) & {"door", "window", "glass", "sill"} for it in items)
+
+
+def _corridor_gap(p: Piece, q: Piece, pieces: list[Piece], index: Optional["StrokeIndex"] = None) -> Optional[str]:
+    """Round G2 (G2-4, W3 a): the reason the gap between p and q is a passage between two walls, when both its ends lie
+    on walls crossing the run (``_crossing_at``); else None (a doorless opening between free wall ends stays one)."""
+    a, b = _crossing_at(p.b, p, pieces), _crossing_at(q.a, q, pieces)
+    if a is None or b is None or a is b:
+        return None
+    if index is not None and _gap_symbols(p, q, index):
+        return None                                      # a door or window drawn at the gap: never a passage
+    return (f"nothing is drawn in the {q.a - p.b:.2f} m gap and both its ends lie on walls crossing the line "
+            f"({a.wall.entity}, {b.wall.entity}): a passage between two walls (a corridor or hall running through), "
+            f"not one wall with a doorless opening (rule G2-4)")
 
 
 def _crossed(p: Piece, q: Piece, pieces: list[Piece]) -> bool:
