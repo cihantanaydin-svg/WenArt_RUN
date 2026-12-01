@@ -503,7 +503,7 @@ def test_g2_2_a_wall_made_of_openings_is_built_between_its_jambs(seed):
 
 
 W4_LOOKALIKES = ("counter", "railing", "curtain", "wardrobe", "track", "slats", "read", "furniture_block",
-                 "inset_lines", "treads", "alone", "offaxis")
+                 "inset_lines", "treads", "alone", "offaxis", "glazed_run")
 
 
 def _w4_neg_case(seed):
@@ -574,6 +574,13 @@ def _w4_neg_case(seed):
         pl.wall((a + 0.06, H - tw / 2 - off - 0.3), (a + 0.06, H), 0.12)         # returns the frame lines stop at
         pl.wall((L - a - 0.06, H - tw / 2 - off - 0.3), (L - a - 0.06, H), 0.12)
         pl.window(a + 0.12, L - a - 0.12, H - tw / 2 - off, 0.12, 3, rnd.choice(WINDOW_LAYERS))
+    elif kind == "glazed_run":                           # a glazed facade: a window between a wall and a mullion box,
+        pl.walls.pop(2)                                  # then frames on the line with no material at their far end
+        w1 = round(rnd.uniform(0.8, 1.4), 2)
+        pl.box(w1, H - tw / 2, w1 + 0.06, H + tw / 2, rnd.choice(COLUMN_LAYERS))
+        pl.window(0.0, w1, H, tw, 3, rnd.choice(WINDOW_LAYERS))
+        x2 = w1 + 0.06 + rnd.uniform(0.3, 1.5)
+        pl.window(x2, x2 + rnd.uniform(0.6, 1.0), H, tw, 3, rnd.choice(WINDOW_LAYERS))
     elif kind == "alone":                                # a window between two drawn piers far from every wall read
         x0 = L + 4.0
         pl.box(x0 - 0.3, H + 3.0 - tw / 2, x0, H + 3.0 + tw / 2, rnd.choice(WALL_LAYERS), material=True)
@@ -590,7 +597,8 @@ def test_g2_2_no_stub_for_a_look_alike_or_a_wall_already_read(seed):
     """G2-2 (W4), UL610: counters, railings, a free curtain wall, wardrobe fronts, sliding tracks, slats, lines of a
     furniture block, two inset lines whose band nothing shows, a window between two drawn piers far from every wall read
     (its wall would stand alone and go to the site), a window drawn in front of its wall's gap (real17's French
-    windows) and a wall already read with its window never get stubs;
+    windows), a window of a glazed facade whose line goes on as frames with no material (synthetic-10) and a wall
+    already read with its window never get stubs;
     the wall already read reads as before (one wall, its window in the run gap)."""
     from wenart.ingest.generic import openings as O
 

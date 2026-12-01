@@ -54,6 +54,8 @@ TREAD_REACH_M = 0.60            # ... within this beyond the band
 MATERIAL_ROLES = frozenset(("wall", "plaster", "structure"))   # closed outlines of these layers are jamb material ...
 MATERIAL_MIN_M2 = 0.005         # ... of at least this area
 ANCHOR_M = 0.05                 # one jamb is a wall piece read, or drawn material this close to one (else no stubs)
+FACADE_RUN_M = 3.5              # a made span this near a refused symbol of its line (no wall between): a glazed facade
+FACADE_RUN_WHY = ("no wall material", "neither end is a wall", "no jamb shows", "the gap reader reads")
 PARALLEL_MIN_M = 0.05           # a wall piece more than this off the span's line (not its own line) ...
 PARALLEL_REACH_M = 0.30         # ... within half the two thicknesses plus this across ...
 PARALLEL_COVER = 0.5            # ... running on behind the span over this share of it (the symbol drawn in front of
@@ -361,6 +363,7 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
     stubs: list[WallItem] = []
     log: list[dict] = []
     taken: list[dict] = []
+    results: list[dict] = []
     k0 = len(walls)
     for s in spans:
         axis, c, lo, hi = s["axis"], s["c"], s["lo"], s["hi"]
@@ -481,6 +484,37 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
                     stubs.append(stub)
                     made.append(stub)
                 taken.append(s)
+        results.append({"s": s, "why": why, "made": made or [], "lo": lo, "hi": hi, "c": c, "axis": axis})
+    # a facade of joinery the rule cannot close (a glazed facade: frames and mullions with no wall material between
+    # them; synthetic-10): a span made beside another symbol of its line refused for want of material or of its band,
+    # with no wall piece of that line between them within ``FACADE_RUN_M``, is given up too, so the whole run stays
+    # for the glazed-facade reader (a stretch built alone left the rest to a wide-gap bridge that lost its door)
+    changed = True
+    while changed:
+        changed = False
+        for r in results:
+            if not r["made"]:
+                continue
+            for q in results:
+                if q is r or q["made"] or q["axis"] != r["axis"] or abs(q["c"] - r["c"]) > 0.05 \
+                        or not str(q["why"] or "").startswith(FACADE_RUN_WHY):
+                    continue
+                a0, a1 = (r["hi"], q["lo"]) if q["lo"] >= r["hi"] else (q["hi"], r["lo"])
+                if a1 - a0 > FACADE_RUN_M:
+                    continue
+                if any(p.axis == r["axis"] and abs(p.c - r["c"]) <= p.t / 2.0 + 0.02 and p.b > a0 + 0.05
+                       and p.a < a1 - 0.05 for p in pieces):
+                    continue                             # a wall piece of the line between them: two stretches
+                for st in r["made"]:
+                    stubs.remove(st)
+                r["made"] = []
+                r["why"] = (f"its line goes on {max(0.0, a1 - a0):.2f} m away as joinery the rule cannot close (a "
+                            f"{q['s']['kind']} with no stubs: {q['why']}): the whole run is left to the glazed-facade "
+                            f"reader")
+                changed = True
+                break
+    for r in results:
+        s, why, made, lo, hi, c, axis = r["s"], r["why"], r["made"], r["lo"], r["hi"], r["c"], r["axis"]
         mid = ((lo + hi) / 2.0, c) if axis == "h" else (c, (lo + hi) / 2.0)
         ends = [(lo, c), (hi, c)] if axis == "h" else [(c, lo), (c, hi)]
         entry = {"kind": "opening_wall", "symbol": s["kind"], "width": round(hi - lo, 4),
