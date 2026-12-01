@@ -262,3 +262,57 @@ def test_g2_0_level_footprints_only_for_registered_levels():
     assert sorted(build.level_footprints) == ["L0", "L2"]
     assert all(len(v) == 1 and v[0].area > 50 for v in build.level_footprints.values())
 
+
+# ================================================================ G2-1: the bench scorer's empty-kind weight
+def _kind_stats(rnd, truth_zero=("openings",)):
+    from wenart.reading_check import score as SC
+    out = {}
+    for kind in SC.WEIGHTS:
+        if kind in truth_zero:
+            continue
+        nt = rnd.randint(1, 80) if kind != "stairs" else rnd.randint(0, 2)
+        nm = rnd.randint(0, nt)
+        nr = nm + rnd.randint(0, 10) if nt else 0         # a kind with no truth and no read stays out
+        out[kind] = SC._stats(nt, nr, nm)
+    return out
+
+
+@pytest.mark.parametrize("seed", range(N))
+def test_g2_1_an_empty_kind_costs_in_proportion_to_its_false_reads(seed):
+    """G2-1: a kind the truth holds none of (the bench's doorless openings) costs nothing when nothing of it is read
+    (the answer already present: the old total), never raises the total, falls with every further false read about as
+    much as a false read among N truth elements, and approaches the old full penalty (weight w, F1 0) with many."""
+    from wenart.datasets import bench as BE
+    from wenart.reading_check import score as SC
+
+    rnd = random.Random(9700 + seed)
+    stats = _kind_stats(rnd)
+    n = rnd.randint(20, 600)
+    base = BE.bench_total(dict(stats), n)
+    assert base == SC.total(stats)                       # no kind without truth read: the old total exactly
+    prev = base
+    for r in (1, 2, 5, 20, 200, 10 ** 6):
+        st = dict(stats, openings=SC._stats(0, r, 0))
+        t = BE.bench_total(st, n)
+        assert t <= prev + 1e-9                           # monotone: never raises the total
+        prev = t
+        assert st["openings"]["empty_kind"] == {"false_reads": r, "truth_elements": n,
+                                                "weight_share": round(r / (r + 2.0 * n), 4)}
+        assert st["openings"]["f1"] == 0.0                # the kind's own numbers stay as they are
+    old = SC.total(dict(stats, openings=SC._stats(0, 10 ** 6, 0)))
+    assert abs(prev - old) < 0.011                        # many false reads: the old full penalty
+    one = BE.bench_total(dict(stats, openings=SC._stats(0, 1, 0)), n)
+    den = sum(w for k, w in SC.WEIGHTS.items() if k in stats and stats[k]["truth"])
+    # one false read costs at most the total times w / (2N) / den (the per-element bound), far below the old cliff
+    assert base - one <= base * SC.WEIGHTS["openings"] / (2.0 * n) / den + 0.011
+    if base > 0:
+        assert base - one < base - SC.total(dict(stats, openings=SC._stats(0, 1, 0)))
+
+
+def test_g2_1_truth_elements_counts_every_element_kind_once():
+    """G2-1: N counts the positives of every element kind on every truth level (absent entries left out)."""
+    from wenart.datasets import bench as BE
+    truth = {"levels": [{"id": "L0"}, {"id": "L1"}],
+             "per_level": {"L0": {"walls": [{}] * 5, "doors": [{}] * 2, "rooms": [{}, {"absent": True}]},
+                           "L1": {"windows": [{}] * 3, "openings": []}, "L9": {"walls": [{}] * 100}}}
+    assert BE.truth_elements(truth) == 5 + 2 + 1 + 3
