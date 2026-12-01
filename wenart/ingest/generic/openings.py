@@ -2928,7 +2928,7 @@ def w4_place_all(made: list[dict], walls: list, openings: list, owned: set, why_
             if bridge is not None:
                 for mm in m["members"]:
                     w4_refuse(mm, f"the {bridge.kind} {bridge.entity} that read its symbol on another wall closes a gap "
-                                  f"there: taking it over would open the rooms (b6316)" + why_tail)
+                                  "there: taking it over would open the rooms" + why_tail)
                 continue
             takeover = holders
         rest = [o for o in openings if not any(o is t for t in takeover)]

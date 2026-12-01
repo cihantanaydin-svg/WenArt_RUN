@@ -6946,116 +6946,151 @@ these mistakes" and "Forget about superficial fixes, focus on real structural pr
 follow-ups the G1 sealed checkpoint queued, the bench scorer's empty-kind cliff, the next three wall causes of the G1
 census (W4, W13/W14, W3) and, at the coordinator's request, G2-5 (a decided door over another opening, from today's
 real10 check pod). Every rule is general (no project, bench layer name or converter style in it), has a generated
-family with look-alikes and inputs where the answer is already present (UL610; `tests/test_g2_generality_20261201.py`,
-628 cases), logs every decision in the Milestone 14 decision log, was measured on the bench with the rule switched off
-and on, and was counted on the real drawings. Branch `worktree-agent-a1d88077c5a30755a` from d7b57494: 5b397996
-(G2-0), 9e396935 (G2-1), 26b2d48c (G2-2) with its follow-ups e0c2da36, 8c3d856d, a4a31626 and 0250692c, 682c1bba
-(G2-3), 28b14b8a (G2-4), f95acad0 (G2-3 and G2-4 follow-ups), 8cb0c323 (G2-5), 71824d1e and 1babc91e (lessons
-UL611-UL616), 633cc1a6 (a test that pinned synthetic-12's false facade window), and this section. The gates ran on
-0250692c, the last code commit.
+family with look-alikes and inputs where the answer is already present (UL610), logs every decision in the Milestone 14
+decision log, was measured on the bench and counted on the real drawings. The lead's review of f3a74622 ("merge after
+fixes", 11 items with probes) and the coordinator's sealed check of the same commit (three W4 failure classes) were fixed
+on the branch; the rules below are the final ones (lessons UL611-UL616 state them).
 
-#### The items
+Branch `worktree-agent-a1d88077c5a30755a` from d7b57494. First pass: 5b397996 (G2-0), 9e396935 (G2-1), 26b2d48c (G2-2)
+with e0c2da36, 8c3d856d, a4a31626 and 0250692c, 682c1bba (G2-3), 28b14b8a (G2-4), f95acad0, 8cb0c323 (G2-5), 71824d1e
+and 1babc91e (lessons), 633cc1a6, f3a74622. The review: 5257b72b (G2-0), 6a1934a3 (G2-1), 80a34577 (W4 bands, jamb
+tolerance, the pier between two spans), f7326ecc (W13/W14), ce7d9874 (W3 a and b, the entrance door 3 m up), 561fe0ad
+(G2-5), 124e4283 (the reviewer's probes as tests, lessons), d9932976 (the garage door the score gate asked for). The W4
+side effects: 2162a7a4, 0985121a, 7a8d3d27, 8fbe6c75, 9f0563da. The gates ran on 9f0563da, the last code commit, with
+the lessons of the final commit in the tree.
 
-| item | done or pulled | the rule now | evidence |
+Tests: `tests/test_g2_generality_20261201.py` (652 generated cases) and `tests/test_g2_review_20261201.py` (343: every
+probe of the review turned and mirrored, and the W4 invariants); on f3a74622's code 57 of the invariant cases fail.
+
+#### The rules now
+
+| item | the rule now | evidence |
+|---|---|---|
+| G2-0 (a) twin flats | a part repeating the main part's outline or rooms and lying next to it is a twin flat of the same floor and is built: only a party wall's joint between them (<= 0.30 m), a common core between them within 12 m with its faces landing on the neighbour's face by face (shifted, mirrored or turned, 0.6 of their area), or mirrored or turned half a turn within the wing distance (0.2 better than a plain shifted copy). A wing that repeats nothing is built within the wing distance or across a common core within 8 m. A common core is a stair drawn in the strip between the two parts' facing sides (one drawn with its size: its longer side 2 m or more; outside steps are shorter) or a label there naming a stair or stair hall, a floor hall, a lift or lift lobby, or a light well; an entrance (GİRİŞ, ENTRANCE), a void (GALERİ, BOŞLUK), a shaft, a garden or anything beside the strip is none. A plain copy beside it with nothing between, a symmetric plan and a repeat farther away stay refused and asked about | b6675's lower flat (mirrored, 1.6 m): rooms 7 -> 13 matched; probes G0-1..G0-8 |
+| G2-0 (b) the main part | the part the other levels' footprints lie on in the registered building frame (half its area, 1.5 times any other part) when it holds at least half the largest part's area; a smaller stacked part leaves the largest part the main one and its question says the other levels stack on it; a level in its own frame gives no footprint | probe G0-5 (a studio over a detached garage); real16 unchanged (no clear stack) |
+| G2-1 the empty-kind cliff | every bench total (project, drawn levels, unaligned, with the score's wall matching) enters a kind the building's truth does not hold at the weight w x r / (r + 2N); the gated synthetic score keeps its own formula (documented) | base re-scored 82.40 -> 87.72 all-in, 87.15 -> 92.72 drawn |
+| G2-2 W4 walls made of openings | a door swing with its leaf or a window band between wall material at both ends with no wall piece on its axis: the classifier reads the symbol between two jamb stubs. The band: the same line's wall beyond a jamb (a door's up to 25 cm behind its chord, away from the swing), for a door the step its wall's end draws in the material at a jamb face, else a jamb along the axis or the cut through a material outline; never a wall across the axis. A swing's chord on an outline's face or up to 5 cm off it stands against it. Refusals as before (look-alikes, a parallel wall holding the symbol, a glazed facade it cannot close unless pier outlines fill the stretch). The W4 invariants (below): the walls of openings change nothing but their own spans | see the two sections below |
+| G2-3 W13/W14 | collinear pieces of one wall (0.5 degrees, 2 cm, thickness within 1 cm, one layer and role) are joined when they touch, an opening on their line spans the stretch, or an X junction does (a wall past both faces, or one from each side); a T joins nothing; facets of a curved wall stay apart; never across a 1.1-3 cm step, another layer, an empty stretch, an inferred or lined piece or material read twice; grouped by line, one ordered pass per group; a joined wall carries every piece's rule | probes W13-1..W14-5; 2020 walls 52 s -> 0.4 s, 619 grid pieces 15 s -> 1.2 s, the rescan's result |
+| G2-4 W3 (a) | an empty run gap between two crossing walls, 0.6 m or more between their faces and not two legs of one drawn entity, is two walls and a passage; a door-size arc (0.4-1.5 times the gap's width) keeps it one wall | probes W3a-1..5, b637 |
+| G2-4 W3 (b) | an empty facade gap is typed a window unless its level draws its windows (drawn windows at least half of them and its empty facade gaps) and the room behind it is not a named room one lives in (living, bedroom, kitchen, dining, prayer, or a named room of no listed type: a study, an office, a shop); a hall, a stair or an unnamed face gets none; a garage's gap of 2 m or more at its floor, a few steps or less over the ground, is its vehicle door; a door tag makes a doorless outer gap the entrance only on an entrance storey or at grade | b1167 L1 (no entrance door 3 m up); synthetic-17 97.4 -> 99.4 (its strict xfail marks gone) |
+| G2-5 | a gap-to-door decision never makes a door over a stretch another opening of its wall line holds; the gap is merged_into the kept id (a string the audit follows), the overlap and reason in merged_detail; a merged opening covers nothing; an inferred window is named so; the self-check skips merged pairs | real10 replay: door overlaps 116 -> 28 |
+
+#### The review, item by item
+
+| item | what was wrong | what changed | evidence |
 |---|---|---|---|
-| G2-0 (a) twin flats | done | a part repeating the main part's outline or rooms and lying next to it is a twin flat of the same floor and is built: only a party wall's joint between them (<= 0.30 m), a stair, core, lift, common hall or light well drawn or named between them (within 8 m), or mirrored or turned half a turn across the gap within the wing distance (`rooms.mirror_of`: its faces, brought onto the main part's by the best move, cover 60 % and fit 0.2 better than the plain shifted copy). A plain copy beside it with nothing between (the G1 second-plan negative), a symmetric plan (mirror and copy alike) and a repeat farther away stay refused and asked about. A wing of a built wing is a wing. Every part a `wall_part` record | b6675's lower flat (a mirrored twin 1.6 m away): rooms 7 -> 13 matched, 90.82 -> 97.65; 132 twin cases (mirrored, turned, copied, symmetric; gaps 0.1-9 m; no core, a stair, core, hall, light well, lift or a garden label between); all G1 R1 negatives pass |
-| G2-0 (b) the main part | done | the part the other levels' footprints lie on in the registered building frame (half its area and 1.5 times any other part), else the largest; a level in its own frame gives no footprint | real16 (plot `g2/crops/real16_stack.png` in the session scratch): its levels are registered only loosely by the sheets stage (L1 by outline ICP, residual 5.6 m; L-1 by its lift shaft, residual 22.8 m); L1 lies on block 1 (213 m2) and L-1 on blocks 3 and 4 (113 and 167 m2): no clear stack, so the fallback (the largest part, block 1) holds and real16 reads as before; 60 cases (four equal blocks with the stack over one, two or none, or over an annex) |
-| G2-0 (c) the bench's refused parts | checked | b6675: twin flat (built). b2891 L3: the stair-and-lift block 2.6 m from a built wing: built, a wing of a wing (rooms +3 matched; its two lift rooms get the lift landing doors the pipeline infers, P2: doors read +2). b1141 (10.2 m), b2383 (7.4 m) and b2891 L0 (7.6 m, turned): nothing between, another building: still refused. b2975: its parts belong to a level read at the wrong scale (G1's L2/L3): unchanged | `wall_part` records |
-| G2-1 the empty-kind cliff | done | `bench.bench_total`: a kind the building's truth does not hold enters with F1 0 at the weight w x r / (r + 2N), r its false reads, N the building's truth elements of all element kinds (the same in both measures): nothing read costs nothing, one false read about w / 2N, no false read raises a total, many reach the old full penalty; the kind's own numbers stay; nothing else in the scorer changes (the gate's `score.total` is untouched) | 94 of 107 bench buildings carried the cliff (the truth never holds a doorless opening); the base re-scored 82.40 -> 87.72 all-in, 87.15 -> 92.72 drawn; the pooled per-kind F1 unchanged; 61 cases |
-| G2-2 W4 walls made of openings | done (four follow-ups) | `opening_walls.jamb_stubs` (gap reader, plan frame): a door swing with its leaf or a window band (2-4 lines of a window or glass layer) between wall material at both ends with no wall piece on its axis gets a jamb stub at each end (into a wall piece of another line, or a pier, column or wall end drawn as a closed outline on a wall, plaster or structure layer); the gap reader reads the symbol between them. One jamb must be a wall read or touch one (e0c2da36: b1256's lone stretches went to the site with their windows); a door takes the band a jamb shows, a door between walls running on is left (8c3d856d: b1074's door wall lay half a wall off); none beside a wall that runs behind the span or has a gap there (a4a31626: real17's French window in a bay); none out of a glazed facade it cannot close (0250692c: synthetic-10). Refused for a wall on its axis, a missing jamb, wall material beside it, furniture, stair, finish, hatch, notation, railing, counter, cupboard, track, threshold, tread and radiator lines, slats and treads, and any span the gap reader does not read as the symbol drawn. Every span considered is an `opening_wall` record | 64 positive cases and 64 look-alikes (counters, railings, a free curtain wall, wardrobe fronts, sliding tracks, slats, furniture-block lines, inset lines with no band, treads, a lone stretch, a window drawn off its wall, a glazed run, the wall already read); W4 walls with nothing read 272 -> 227, openings missed on them 482 -> 426 |
-| G2-3 W13/W14 pieces re-joined | done (small) | `wall_join.join_collinear` (the level's last wall pass): drawn walls on one axis (0.5 degrees, 2 cm), one thickness (1 cm), one layer and role, touching, or with an opening read on their line or a crossing wall spanning the stretch between them; never across a 1.1-3 cm step (the truth convention X5 keeps those apart: recorded `x5_step_kept`), a real step, another layer, an empty stretch, an inferred or lined piece, or a piece lying half inside another wall (f95acad0: real10 L-2's face pair inside the core wall) | 56 cases; the split census on the base: of 1123 split read walls only 79 are pieces of one axis and thickness beside the matched one, the rest inferred walls (wide-gap bridges, angled strips), steps over 1 cm or lines more than 2 cm apart, left alone on purpose; split read walls 1123 -> 1087 |
-| G2-4 W3 empty gaps | done (a, b); the terrace closure open | (a) an empty run gap whose two ends lie on walls crossing the line is two walls and a passage (record `open_crossing`), never with a door swing or a door, window, glass or sill line in its band; a separator candidate keeps the rooms on either side apart. (b) an empty facade gap (nothing drawn, or a wide-gap bridge) is typed a window only on a level that draws no window of its own or when a room label names the face behind it (f95acad0: synthetic-34's undrawn kitchen window); a gap with unreadable lines (real10's) is typed as before | 64 wall-line cases (the look-alikes read exactly as with the rule off) and 60 facade-gap cases; facade-gap windows on the bench 191 -> 86 (empty gaps 99 -> 4, wide-gap bridges 61 -> 50) |
-| G2-5 a decided door over another opening | done | `architect_actions.gap_covered`, checked first in `act_gap_to_door` (the O2 default and the AI's gap_to_door): a gap is refused and logged `merged_into` {id, overlap, reason} when another opening of its wall line (`door_spacing.covering`) covers part of its stretch and is to be kept: any door (drawn or decided), any drawn window, or a gap drawn more strongly (`door_spacing.strength`; of two alike the lower id). The reading self-check gets sense rule `openings_overlap` (unjudged in the trust file: its findings are info) | replay on the pod's real10 building (every gap made a door in turn): door overlaps 116 -> 28, the 28 left all doors the reading drew twice (listed by the self-check, not merged this round); o_L-1_002 and o_L-1_001 merged into o_L-1_005, o_L-1_005 into the drawn d_L-1_035, o_L0_014 into o_L0_013; drawn doors 241 before and after; 54 cases |
+| 1 W4 door band | the band came from the jambs' extent across the axis, so a wall across it gave its length: b18033 0.59/0.60 m (truth 0.145/0.19), b535 0.39 (0.145), b2440 0.31-0.36 (0.12), b16820's windows 7-20 cm too thick. The first version of this section called b2440's walls "parts of longer walls" and b18033's "not in the truth": wrong, they were these bad bands | the band rule above | probe W4-8 (y 2.00, 12 cm), W4-9; b18033 and b535 now 0.145 and 0.19 with their doors; b2440's doors left (their wall shows only beyond another door); W4 walls within 3 cm of the truth's thickness: 61 of 82 -> 19 of 24 |
+| 2 G2-0 core | any hall-typed label (GİRİŞ, ENTRANCE), a void (GALERİ) or outside steps anywhere in the joint hull counted | common-core evidence only, in the strip between the facing sides; a twin across a core matches face by face, up to 12 m | probes G0-1..G0-3, G0-6..G0-8; a label beside the strip and a 13 m hall stay refused |
+| 3 G2-0 stacked main | a small stacked annex became the main part and the house was dropped | promoted only at half the largest part's area; else a question | probe G0-5; the stack family's small and large annex |
+| 4 W4 jamb tolerance | the jamb point had to lie strictly inside the outline | within 5 cm, the reach measured through the outline's section | probe W4-6 (chord on the face, 1 cm outside) |
+| 5 W13 speed | a pairwise rescan after every join | grouped by line, one ordered pass per group | equal to the rescan on 24 generated levels |
+| 6 W3 a | 0.35 and 0.53 m slots were passages; b637's two legs of one hatch; the arc ratio read as metres | 0.6 m walkable; never one entity; both bounds a share of the gap | probes W3a-1..5 |
+| 7 W3 b | a gap left open became "the building's entrance door" 3.00 m up by its door tag (b1167 L1); any label kept the window (HOL, MERDİVEN) | the entrance only on an entrance storey or at grade; the window kept for named rooms one lives in; the drawn-window share; the garage door (synthetic-17 fell to 91.4 on the score gate without it) | b1167 doors read 40 -> 39; 8 + 7 + 4 cases |
+| 8 W13 T junction | a wall ending at the line joined the pieces beside it | only an X junction or an opening; curved facets stay | probes W14-5, W13-7 |
+| 9 W4 facade run | a pier outline did not separate two spans | pier outlines filling the stretch separate them | probe W4-7; synthetic-10 stays 97.3 |
+| 10 G2-5 | merged_into a dict; merged coverers counted; inferred windows called drawn | an id, merged_detail, skipped, named inferred | built_as follows it |
+| 11 G2-1 | total_unaligned and total_gate kept the cliff | every bench total uses bench_total | test |
 
-#### The bench (all 107 read fresh on 0250692c; the base 7df3ff02 readings re-scored with the G2-1 scorer)
+#### The W4 side effects (the coordinator's sealed check of f3a74622; all its falls lay in 26b2d48c..8c3d856d)
+
+| class | cause | invariant now | how it is held |
+|---|---|---|---|
+| (a) a stub changed the building far beyond its span (a wing of four labelled rooms dropped on every level) | the stubs were walls of the gap reader's runs and of every pass after it: one closed the outer ring early, the outline closure ran on the smaller ring and the outer ring's wide-gap bridges were never made | a wall of openings never reduces the labelled rooms built and never removes a wide-gap, outline or drawn wall | the walls of openings are put in only after the outline closure (`core.opening_walls_after`), each on its own: every ring and bridge pass sees the page as without W4; a wall is added touching a building wall and only touching the walls read across its ends (`openings.w4_trim`: never covering their material), or its openings take the place of the untyped gaps a wall read there holds between its jambs; it is taken out again when a room label leaves its face or two labelled faces become one |
+| (b) a refused attempt changed an opening's type | a stub on a line joined pieces of that line far beyond its span into one run, whose gaps were classified again, even when its own span was later given up | a span with no wall kept leaves every opening exactly as without W4; a kept one changes only its own span's opening | the stubs never enter the runs; the classifier reads only the span's own gap; `w4_place` takes over only the span's untyped gaps or an opening that read its very symbol on another wall and closes no gap there; a symbol read already beside its line (within half a metre) refuses it |
+| (c) stubs made small rooms; the tag was lost | runs and the W13 join kept the first piece's evidence; the faces a stub split were not recorded | the tag survives every pass; every face a wall of openings closes or splits is recorded | a wall of openings is its own wall item (rule w4_jamb_stubs); the W13 join carries every piece's rule (`joined_rules`, `opening_wall`); the record's `faces` and a page note |
+
+The bench check the coordinator asked for, W4 off against W4 on, element by element, on the 74 bench buildings where W4
+considered a span (the labelled rooms, every wall that is no W4 wall, every opening's type and width; judged against the
+truth): 6 buildings differ beyond their spans' own walls and openings. 6 labelled rooms are gained, every one towards the
+truth (b1664 BALKON and ORTAK TERAS, b1739 TERAS, ORTAK TERAS and BALKON, b1128 SALON + MUTFAK), none lost. Walls: two 3 cm
+nubs inside the walls of openings (b18033, b2294; no truth wall); b2294's corner block read as a 0.31 m piece across the
+facade, now inside the facade wall of openings that runs to the corner (the truth's inner wall below it stays read by
+its own piece); b2983 L2 a wall's end 11 cm shorter at a wall of openings' face (the same truth wall). Openings: 8 taken
+over by the span's own opening (an untyped gap or the same symbol read on another wall); one lift landing door the
+pipeline infers once b1128's new room exists (P2; the truth draws none). On b1128's four guessed copies the copies follow
+the drawn floor (its new room, its doors kept as doors instead of windows into the air). The final reading holds 28
+walls and 31 openings tagged w4_jamb_stubs (27 spans made, 759 refused); no made span lost its tag; 32 faces closed or
+split are recorded. Every W4 opening on a truth level matches a truth opening of its type (15 windows, 13 doors). On the
+way the check found and fixed: b6316's bathroom merged into the kitchen (a taken-over door had closed the bathroom's
+partition corner: 8fbe6c75), b16820's facade windows read twice on two lines (9f0563da), and drawn jamb walls swallowed
+by the stubs (0985121a, 7a8d3d27).
+
+#### The bench (all 107 read fresh on 9f0563da; the base readings re-scored with the same scorer)
 
 | kind | F1 all-in base -> G2 | F1 drawn levels base -> G2 |
 |---|---|---|
 | levels | .9195 -> .9195 | .9975 -> .9975 |
-| rooms | .8246 -> .8269 | .8976 -> .9038 |
-| walls | .8001 -> .7997 | .8819 -> .8887 |
-| doors | .8714 -> .8759 | .9291 -> .9363 |
-| windows | .8202 -> .8394 | .9080 -> .9308 |
+| rooms | .8246 -> .8268 | .8976 -> .9004 |
+| walls | .8000 -> .8013 | .8819 -> .8831 |
+| doors | .8714 -> .8711 | .9291 -> .9312 |
+| windows | .8202 -> .8401 | .9080 -> .9274 |
 | stairs | .7586 -> .7586 | .9565 -> .9565 |
-| walls, length-weighted | .898 -> .903 | |
-| room types (matched rooms) | .9821 -> .9813 | |
-| mean project total | 87.72 -> 88.40 | 92.72 -> 93.68 |
+| walls, length-weighted | .898 -> .899 | |
+| room types (matched rooms) | .9821 -> .9822 | |
+| mean project total | 87.72 -> 88.16 | 92.72 -> 93.19 |
 
-(Under the old scorer the base reads 82.40 / 87.15.) 57 projects rise, 48 are unchanged, 2 fall by 0.01 (b1167, W3b: a
-false facade window removed but its gap read as a door, doors read 39 -> 40; b2549, W13: a joined wall spans two truth
-walls, walls matched 113 -> 112). Orthogonal 89.51 -> 90.28, angled 83.32 -> 83.79. Storey check unchanged (10 guessed
+53 projects rise, 52 hold, 2 fall: b1128 (all-in -1.12, drawn +0.91: W4 builds its fourth SALON + MUTFAK; on its four
+guessed copies, which the truth does not hold, the doors stay doors, doors read 64 -> 86) and b2294 (-0.02: three
+unlabelled faces its three walls of openings close in deep bays, rooms read 9 -> 12 with all 9 truth rooms matched,
+windows 10 -> 13 matched). Orthogonal 89.51 -> 89.93, angled 83.32 -> 83.83. Storey check unchanged (10 guessed
 projects: exact 2, within one 7, mean error -0.1); no truth level left out.
 
-Walls all-in falls by .0004 (9827 matched of 13201 read against 9733 of 12953): the new walls are copied to the levels
-the type-default storey guess builds above a single drawn plan (P1), where every element counts as invented (walls read
-+248 all-in, +44 drawn). On the drawn levels walls rise .0068. This breaks UL601's "no kind falls" by .0004 in the
-all-in measure; it is the guessed copies, not a reader error, and it is left for the lead to judge.
+Doors all-in falls by .0003 and only by b1128's guessed copies: without b1128 doors all-in rises .8755 -> .8775 (3287
+of 3828 read -> 3298 of 3836), and on the drawn levels doors rise .9291 -> .9312. Walls all-in now rises (.8000 ->
+.8013): the -.0004 the lead accepted for the first version is gone. The doors fall is the same kind as that one (copies
+of a drawn plan the type-default guess builds, P1) and is left for the lead to judge.
 
-Each rule switched off on the buildings where it fired, then on (final code; the same scorer):
+W4 alone (W4 off against W4 on, the 74 buildings): all-in +0.144, drawn +0.172; rooms +.0002 / +.0007, walls +.0013 /
++.0012, doors -.0001 / +.0034 (the copies again), windows +.0051 / +.0045.
 
-| rule | buildings | mean total all-in / drawn | per kind (drawn levels) |
-|---|---|---|---|
-| W4 | 28 | +1.43 / +2.49 | rooms +.011, walls +.018, doors +.022, windows +.024 (all-in walls -.004: the guessed copies) |
-| W13/W14 | 11 | +0.001 / +0.001 | walls +.0004 |
-| W3 (a) | 5 | +0.45 / +0.45 | rooms +.015, walls +.006 |
-| W3 (b) | 41 | +0.56 / +0.59 | windows +.035, doors -.0004 |
-| G2-0 | 2 | b6675 +6.83, b2891 +0.68 (with W4 and W13 there) | rooms +6 and +3 matched |
-
-#### Per-kind falls (all-in F1 below the base by more than .005) and the rule behind each
+Per-kind falls (all-in F1 below the base by more than .005) and the rules behind each:
 
 | project | kind: F1 (counts) | rule | what changed |
 |---|---|---|---|
-| b1363 | rooms .967 -> .959 (read 62 -> 63) | W4 | a W4 wall closes a small face the truth does not list (walls .954 -> .979, windows up) |
-| b18033 | rooms .933 -> .903, walls .880 -> .852 | W4 | one more face and one wall the truth does not list; doors .828 -> .966 (+2 matched); total +1.25 |
-| b2294 | rooms 1.0 -> .900 (read 9 -> 11) | W4 | two small unlabelled faces ('Alan') closed behind windows set in deep bays; walls .871 -> .952, windows .80 -> 1.0; total +1.35 |
-| b2440 | walls .984 -> .973 (read 215 -> 220) | W4 | five W4 walls the truth lists as parts of longer walls; doors +4 matched; total +1.24 |
-| b6316 | rooms .970 -> .959 (matched 48 -> 47) | W4 | one face split differently; walls +3, doors +3 matched; total +0.90 |
-| b1167 | doors .874 -> .864 (read 39 -> 40) | W3 (b) | the false facade window gone, the gap read as a door; total -0.01 |
-| b2891 | doors .721 -> .705 (read 35 -> 37) | R1 (wing of a wing) | the newly built lift block's two inferred lift landing doors (P2); rooms +3 matched; total +0.68 |
+| b1128 | doors .533 -> .446 (read 64 -> 86) | W4 | the guessed copies' doors (above); drawn doors +1 matched |
+| b16820 | rooms .920 -> .902 (read 26 -> 27) | W4 | one face its wall of openings closes; windows +1 matched; total +0.15 |
+| b18033 | rooms .933 -> .903 (read 15 -> 16) | W4 | one face its door's wall closes; doors 12 -> 14 matched, walls +2; total +1.64 |
+| b2294 | rooms 1.0 -> .857 (read 9 -> 12) | W4 | the three bay faces (above); total -0.02 |
+| b2891 | doors .721 -> .705 (read 35 -> 37) | R1 (wing of a wing) | the lift block's two inferred landing doors (P2); rooms +3 matched; total +0.76 |
+| b3005 | walls .645 -> .635 (read 30 -> 31) | W4 | its wall of openings stands on no truth wall line (its window matched); windows +1 matched; total +1.53 |
 
-#### Real drawings and the regression set
+#### Real drawings, the regression set and the gates
 
-Firings on the real DXF and DWG projects of the regression set (real02-real21 but real05 and real08: real08, read on
-its own, did not finish within its hour and is not counted) and the 15 synthetic regression projects, from their
-decision records:
+Firings on the regression set (real01-real21 but real05 and real08, read with the gates; 15 synthetic projects), from
+their decision records: W4 7 walls of openings made (real03: the door between each fire stair 'Yangın Merdiveni' and its
+safety hall 'Güvenlik Holü', both stair blocks, on all 13 levels; real14: two windows on L0/L0b and one on L7), 210 spans
+refused; W13 3 joins (real06 1, real14 2) and 69 1-3 cm steps kept apart; W3 a 0; W3 b 12 (real07 L0: the hall HOL's
+2.31 m gap at grade; real11 L0-L4 as before; real14 L1-L6: the fire stair's 1.0 m outside gap); G2-0 on real16 as before
+(the largest part main, three far repeats refused); the garage door 0. W4 still fires on real drawings, so its bench gain
+is not the converter's style alone; W3 a never fires on a real drawing.
 
-| rule | real firings | where | regression change |
-|---|---|---|---|
-| G2-0 | real16: main part largest (no clear stack), three far repeats refused as before | real16 | none |
-| W4 | 17 walls made (real14 L0-L7: the bathroom windows onto the two air shafts and two on L7); 207 spans refused (no material at an end, the gap reader's reading) | real14 | real14: ids renumbered only (counts the same): the shaft between the WC and the lift, open to the bathroom before, is a closed face ('Hava Bacası') with the bathroom's 0.5 m window on its wall (crop `g2/crops/real14_L1.png`) |
-| W13/W14 | 3 joins (real06 1, real14 2); 91 1-3 cm steps kept apart | real06, real14 | none beyond real14's ids |
-| W3 (a) | 0 | - | none |
-| W3 (b) | 5 (real11 L0-L4: a 1.8 m empty facade gap of a face no label names, read as a closet, stays an opening instead of a typed window; the regression counts are taken before the facade typing) | real11 | none in the block; not judged by a truth |
-| G2-5 | (a decision-stage rule: not in the reading) | real10 replay above | none |
-
-W4 has firings on a real drawing (real14), so its bench gain is not the converter's style alone: its jamb material is
-any closed wall, plaster or column outline (the bench's walls are closed outlines on a wall layer by the converter;
-real drawings draw piers and columns that way too), its symbols are door swings and window-layer lines (the bench's
-window layers come from the Turkish profile). W3 (a) never fires on a real drawing: its bench gain (5 buildings) comes
-from corridors the converter draws through wall lines.
-
-Regression set (34 projects, real08 left out as in every round), diffed block by block against the G1 base logs: 33
-identical line for line (the 9 REGRESSED verdicts against old baselines as on the base: real03, 06, 07, 10, 12, 15,
-17, 19, 21), real14 changed only in ids (above).
-
-#### Gates (0250692c)
+Regression set (34 projects, real08 left out as in every round), diffed block by block against the G1 base logs: 31
+identical; real03 changed by W4 (L0 walls 133 -> 135, doors 30 -> 32 against the old baseline's counts: the two fire-stair
+doors in their walls, right on the drawing: the stair block draws each door between the stair and its safety hall); real07
+by W3 b (L0 windows 9 -> 8, openings 6 -> 7: the hall's 2.31 m empty gap at grade stays an opening, as the review asked
+for a HOL; it may well be the entrance, which the architect's question then decides); real14 by W3 b (the fire stair's
+1.0 m empty outside gap on L1-L6 stays an opening instead of a window, so the strip beyond its half landing is reached
+through it and the landing is no longer extended to the end wall: the stair voids of L2-L6 11.2 -> 9.7 m2; the stair and
+wall ids renumbered). The real14 change follows the review's rule (a stair gets no window from an empty gap); whether that
+gap is a window is the drawing's to say (nothing is drawn in it), listed for the lead.
 
 | gate | result | holds |
 |---|---|---|
-| `score --gate --fresh` against 381016c0 (never --update) | overall 97.9, synthetic (gated) 97.5, as on the base; one synthetic project moves: synthetic-12-mirrored-halves 87.2 -> 87.8 (W3 b: the mirrored half's undrawn entrance door was typed a window; it stays an opening now: the false window goes, the door is still missed); real06, 07, 09, 10, 15, 17 at 100. (On 1babc91e the gate fell on synthetic-10 97.3 -> 90.6: W4 inside a glazed facade; fixed by 0250692c) | yes |
-| regression set | 33 identical, real14 ids only | yes |
-| dataset bench, fresh, both measures, storey check | all-in 87.72 -> 88.40, drawn 92.72 -> 93.68; every kind rises or holds except walls all-in (-.0004, the guessed copies) | see above |
-| this round's tests and G1's | `tests/test_g2_generality_20261201.py` 628 cases with `tests/test_g1_generality_20261130.py` 866: 1494 pass | yes |
-| `pytest -m "not gpu"` (m34's three batches, in halves) | 13 failed in the six halves (2 + 2, 1 + 4, 3 + 1): the 12 known (batch 0: bath_or_shower locked check, m13_ingest crops, run_stages code list, streets_access flush entrance; batch 1: blender_look fingerprint, polish_parts words, run_agent code list, sheets_real04 x2; batch 2: test_generality x1 with its list of project names in pipeline code as on the base, test_lessons x2) and test_reading_ranker_20261105::test_synthetic_12_bare_door_gaps..., which pinned the false facade window on synthetic-12: updated in 633cc1a6 (the gap stays an opening and is the fourth undecided place; it passes) | yes, with 633cc1a6 |
+| `score --gate --fresh` against 381016c0 (never --update) | overall 97.9 -> 98.0, synthetic (gated) 97.5 -> 97.6; synthetic-12 87.2 -> 87.8 (its false facade window gone), synthetic-17 97.4 -> 99.4 (the garage door); real06, 07, 09, 10, 15, 17 at 100. On d9932976's parent the gate fell on synthetic-17 (97.36 -> 91.36: the garage gap left untyped): fixed by d9932976 | yes |
+| regression set (34 projects, real08 left out), block by block against the G1 base logs | 31 identical; real03 (W4, the fire-stair doors), real07 and real14 (W3 b, empty gaps of a hall and a stair left open) changed as above | yes, with the real14 landing for the lead |
+| dataset bench, fresh, both measures | all-in 87.72 -> 88.16, drawn 92.72 -> 93.19; every kind rises or holds but doors all-in (-.0003, b1128's guessed copies) | see above |
+| this round's tests and G1's | `tests/test_g2_generality_20261201.py` 652, `tests/test_g2_review_20261201.py` 343 and `tests/test_g1_generality_20261130.py` 866: 1861 pass; `tests/test_synthetic_failure_classes_20261104.py` passes with synthetic-17's marks gone | yes |
+| `pytest -m "not gpu"` (m34's three batches, in halves) | batch 0: 3336 passed, 4 failed; batch 1: 3631 passed, 5 failed, 24 xfailed; batch 2: 3019 passed, 3 failed, 1 xfailed. The 12 failures are the known ones, the same as on the G1 base: bath_or_shower's locked check, m13_ingest's crops, run_stages', blender_look's and run_agent's code lists, streets_access's flush entrance, polish_parts' prompt words, sheets_real04 x2, test_generality (other modules' project names), test_lessons x2 (lessons of other rounds) | yes |
+| the reviewer's probes (probe_g20, probe_w4, w4b, w4c, w4d, probe_w13, perf_w13, probe_w3a) | every probe ends in its expected result, turned and mirrored; W13-8: 619 grid pieces 1.2 s, 2020 walls 0.4 s | yes |
 
 #### Left open
 
-- W4: doors between walls that run on past them (no jamb shows the band), wide single-leaf swings (over 1.2 m, the
-  converter's), and stretches where the wall reader read no wall material nearby (b6708) stay as before: 227 W4 walls
-  with nothing read remain (272 before).
-- W3 (b): the terrace an empty facade gap closes into a room (b1074's 50.6 m2 face) still closes: the gap bridges the
-  room union in the reader; only the window typing is fixed.
-- W13/W14: the split pieces of inferred walls (wide-gap bridges, angled strips) and the 1.1-3 cm steps are left on
-  purpose (1087 split read walls remain).
-- G2-5: the doors the reading draws twice (real10's d_L*_025/026/027) are listed by the new self-check, not merged.
-- Walls all-in -.0004 from the guessed storey copies (P1).
+- W4: doors whose wall shows its band only beyond another opening (b2440) or between walls running on past them stay
+  as before; window walls of openings whose lines' spread differs from the wall (b2983 L1 0.43 against 0.225, b7365
+  0.165 against 0.20); b2294's bay faces and b3005's wall off its truth line. 759 spans refused.
+- The face match of a twin across a core counts faces of similar size (IoU 0.7): a different plan of similar rooms can
+  pass it (a first floor of a 3 x 4 m room grid across a stair label from a ground floor of a similar grid).
+- W3 (b): the terrace an empty facade gap closes into a room (b1074's 50.6 m2 face) still closes.
+- W13/W14: the split pieces of inferred walls and the 1.1-3 cm steps are left on purpose.
+- G2-5: the doors the reading draws twice (real10's d_L*_025/026/027) are listed by the self-check, not merged.
+- Doors all-in -.0003 from b1128's guessed storey copies (P1), for the lead.
