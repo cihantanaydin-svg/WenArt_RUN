@@ -3600,17 +3600,30 @@ def _on_face(d: float, h: float) -> bool:
 W4_ANCHOR_M = 0.05              # a wall made of openings touches a building wall within this
 
 
+def _labelled_faces(bwalls: list, b_openings: list, anchors: list) -> tuple[list, list]:
+    """``(faces, face of each label anchor or None)`` of the building walls (the faces rooms are made of)."""
+    faces = TP.faces(bwalls, b_openings)
+    where = []
+    for a in anchors:
+        pt = Point(a)
+        where.append(next((k for k, f in enumerate(faces) if f.contains(pt)), None))
+    return faces, where
+
+
 def opening_walls_after(ex, where: str, groups: list, walls2: list, openings: list, bwalls: list, b_openings: list,
-                        owned: set) -> tuple[list, list, list, list, int]:
+                        owned: set, anchors: list = ()) -> tuple[list, list, list, list, int]:
     """Round G2 (G2-2, W4; the coordinator's W4 side effects): the walls made of openings the gap reader found
     (``openings.gaps_and_openings``' ``w4_out``) put in after the page's outer ring and its bridges are decided (those
     passes saw the page as without them: a stub never closes the outer ring early, never keeps a wide-gap bridge, an
     outline closure or a drawn wall from being made elsewhere, and never changes another opening). A wall must touch a
     building wall (``W4_ANCHOR_M``) and its strokes must be free; then ``openings.w4_place``: added with its openings
     where no wall holds its spans, or its openings put in place of the untyped gaps a wall read there holds between its
-    jambs (a bridge's inferred gap, a run's wide gap over the piers and the symbol: that wall stays), else given up
-    (the log entries and records say why). Every face a wall added closes or splits is a note and its record's
-    ``faces`` (a room it makes, never silent). Returns ``(walls2, openings, bwalls, b_openings, added)`` (in place)."""
+    jambs (a bridge's inferred gap, a run's wide gap over the piers and the symbol: that wall stays) or of an opening
+    that read its symbol on another wall, else given up. Each wall is put in on its own and kept only when no room label
+    (``anchors``) leaves its face and no two labels in two faces come to share one (an opening taken over may have
+    closed a face: b6316's bathroom merged into the kitchen); else it is taken out again and given up (the log entries
+    and records say why). Every face a wall added closes or splits is a note and its record's ``faces`` (a room it
+    makes, never silent). Returns ``(walls2, openings, bwalls, b_openings, added)`` (in place)."""
     from wenart.ingest.generic import openings as O
     bpolys = [TP.wall_polygon(w) for w in bwalls]
     ready = []
@@ -3622,21 +3635,37 @@ def opening_walls_after(ex, where: str, groups: list, walls2: list, openings: li
         ready.append(grp)
     if not ready:
         return walls2, openings, bwalls, b_openings, 0
-    before = TP.faces(bwalls, b_openings)
-    n_walls = len(walls2)
-    done = O.w4_place_all(ready, walls2, openings, owned, " (made or read by the page's passes)", extra=(b_openings,))
-    for w in walls2[n_walls:]:
-        bwalls.append(w)
-    if not done:
-        return walls2, openings, bwalls, b_openings, 0
-    after = TP.faces(bwalls, b_openings)
+    anchors = list(anchors)
+    faces0, at0 = _labelled_faces(bwalls, b_openings, anchors)
+    done = []
+    for grp in ready:
+        snap = (list(walls2), list(openings), list(bwalls), list(b_openings), set(owned))
+        n_walls = len(walls2)
+        if not O.w4_place_all([grp], walls2, openings, owned, " (made or read by the page's passes)",
+                              extra=(b_openings,)):
+            continue
+        for w in walls2[n_walls:]:
+            bwalls.append(w)
+        faces1, at1 = _labelled_faces(bwalls, b_openings, anchors)
+        lost = [k for k, (a, b) in enumerate(zip(at0, at1)) if a is not None and b is None]
+        merged = len({f for f in at1 if f is not None}) < len({f for f in at0 if f is not None})
+        if lost or merged:
+            walls2[:], openings[:], bwalls[:], b_openings[:] = snap[0], snap[1], snap[2], snap[3]
+            owned.clear()
+            owned |= snap[4]
+            why = ("it would leave a room label out of every face" if lost else
+                   "it would put two room labels of two faces into one")
+            for m in grp["members"]:
+                O.w4_refuse(m, why + " (the labelled rooms built never fall)")
+            continue
+        before = faces0
+        faces0, at0 = faces1, at1
 
-    def known(f):
-        return any(abs(f.area - g.area) <= 0.01 and f.symmetric_difference(g).area <= 0.02 for g in before)
-    new = [f for f in after if f.area > 0.05 and not known(f)]
-    for grp in done:
+        def known(f):
+            return any(abs(f.area - g.area) <= 0.01 and f.symmetric_difference(g).area <= 0.02 for g in before)
         poly = TP.wall_polygon(grp["wall"]).buffer(0.02)
-        mine = [f for f in new if f.intersects(poly)] if grp["place"]["action"] == "add" else []
+        mine = [f for f in faces1 if f.area > 0.05 and not known(f) and f.intersects(poly)] \
+            if grp["place"]["action"] == "add" else []
         faces = [{"area_m2": round(f.area, 2), "at": [round(f.representative_point().x, 3),
                                                        round(f.representative_point().y, 3)]} for f in mine]
         for m in grp["members"]:
@@ -3649,6 +3678,7 @@ def opening_walls_after(ex, where: str, groups: list, walls2: list, openings: li
                             f"{len(faces)} face(s): " + ", ".join(f"{f['area_m2']:.2f} m2 at ({f['at'][0]:.2f}, "
                                                                   f"{f['at'][1]:.2f})" for f in faces)
                             + " (rule w4_jamb_stubs)")
+        done.append(grp)
     return walls2, openings, bwalls, b_openings, len(done)
 
 
@@ -4938,7 +4968,8 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
         walls2, openings = list(walls2), list(openings)
         bwalls, b_openings = list(bwalls), list(b_openings)
         walls2, openings, bwalls, b_openings, n_w4 = opening_walls_after(ex, where, w4_groups, walls2, openings,
-                                                                         bwalls, b_openings, owned)
+                                                                         bwalls, b_openings, owned,
+                                                                         anchors=[b.anchor for b in blocks])
         if n_w4:
             problem = TP.outer_loop_problem(bwalls, b_openings)
         w4 = [e for e in gap_log if e.get("kind") == "opening_wall" and e.get("made")]

@@ -2817,6 +2817,28 @@ def w4_walls_built(groups: list[dict], ctx: "_Ctx", exterior, owned: set) -> lis
     return out
 
 
+W4_BRIDGE_M2 = 0.005            # an opening whose gap rectangle reaches past the walls by this much closes a gap
+
+
+def _bridging(holders: list, walls: list):
+    """The first of ``holders`` whose gap rectangle on its host wall closes a gap between walls: a part of it past
+    every wall (``W4_BRIDGE_M2`` or more) that touches two walls (taking it over would open the faces it closes);
+    else None (pure). A rectangle reaching past a wall's free end into the open touches one wall: no gap."""
+    from wenart.ingest.generic import topology as TP
+    for o in holders:
+        poly = TP.opening_polygon(o, walls)
+        if poly is None:
+            continue
+        near = [TP.wall_polygon(w) for w in walls if TP.wall_polygon(w).intersects(poly.buffer(0.01))]
+        rest = poly.difference(unary_union(near)) if near else poly
+        for part in getattr(rest, "geoms", [rest]):
+            if part.is_empty or part.area < W4_BRIDGE_M2:
+                continue
+            if sum(1 for wp in near if wp.distance(part) <= 0.005) >= 2:
+                return o
+    return None
+
+
 def _stroke_ids(o) -> set:
     ev = o.evidence if isinstance(o.evidence, dict) else {}
     return {x.strip() for x in str(ev.get("entity") or "").split(",") if x.strip()} | {str(o.entity)}
@@ -2892,6 +2914,12 @@ def w4_place_all(made: list[dict], walls: list, openings: list, owned: set, why_
                     or len(holders) > len(m["openings"]):
                 for mm in m["members"]:
                     w4_refuse(mm, "its symbol's strokes are read as another opening" + why_tail)
+                continue
+            bridge = _bridging(holders, walls)
+            if bridge is not None:
+                for mm in m["members"]:
+                    w4_refuse(mm, f"the {bridge.kind} {bridge.entity} that read its symbol on another wall closes a gap "
+                                  f"there: taking it over would open the rooms (b6316)" + why_tail)
                 continue
             takeover = holders
         rest = [o for o in openings if not any(o is t for t in takeover)]

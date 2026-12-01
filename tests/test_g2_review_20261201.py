@@ -962,3 +962,61 @@ def test_w4_invariant_a_wall_of_openings_never_swallows_its_jamb_walls(turn, len
         rp = TP.wall_polygon(ret)
         share = poly.intersection(rp).area / rp.area
         assert 0.0 < share <= 0.2, share
+
+
+def test_w4_invariant_the_labelled_rooms_built_never_fall():
+    """Coordinator (a), b6316: a wall of openings that takes over an opening read on another wall (its very symbol)
+    would remove that opening; when it closed a face (the gap it bridged), two labelled rooms run into one: the wall is
+    taken out again and given up, the page as without it; the same wall with its symbol free is put in."""
+    from types import SimpleNamespace
+
+    from test_g2_generality_20261201 import _wall
+    from wenart.ingest.generic import core as CO
+    from wenart.ingest.model import OpeningItem
+    # the partition at x = 3 has a gap from 1.6 to 2.0 m that only the door read on it closes
+    walls = [_wall((0, 0), (6, 0), 0.2, 1), _wall((6, 0), (6, 3), 0.2, 2), _wall((6, 3), (0, 3), 0.2, 3),
+             _wall((0, 3), (0, 0), 0.2, 4), _wall((3, 0), (3, 1.6), 0.1, 5), _wall((3, 2.0), (3, 3), 0.1, 6)]
+    bridging = OpeningItem(kind="door", width=1.0, center=(3.0, 1.5), rotation_deg=90.0, box=[], entity="ARC:9",
+                           evidence={"entity": "ARC:9,LINE:9"})
+    anchors = [(1.5, 1.5), (3.8, 1.5)]
+    grp = _w4_group((4.5, 0.0), (4.5, 3.0), 0.1, "door", (4.5, 1.5), 0.9)
+    w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp], list(walls), [bridging],
+                                               list(walls), [bridging], {"ARC:9", "LINE:9"}, anchors=anchors)
+    assert n == 0 and o2 == [bridging] and bo == [bridging] and len(w2) == len(walls)
+    assert grp["members"][0]["record"]["rule"] == "w4_refused"
+    assert "closes a gap there" in grp["members"][0]["record"]["reason"]
+    free = _w4_group((4.5, 0.0), (4.5, 3.0), 0.1, "door", (4.5, 1.5), 0.9)
+    free["ids"] = free["members"][0]["ids"] = ["ARC:7", "LINE:7"]
+    free["openings"][0].evidence["entity"] = "ARC:7,LINE:7"
+    w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [free], list(walls), [bridging],
+                                               list(walls), [bridging], {"ARC:9", "LINE:9"}, anchors=anchors)
+    assert n == 1 and bridging in o2 and free["wall"] in w2
+
+
+def test_w4_invariant_a_placement_that_merges_labelled_rooms_is_taken_out(monkeypatch):
+    """Coordinator (a): whatever a placement does (here one that drops the opening closing a gap), when a room label
+    leaves its face or two labelled faces become one, the wall of openings is taken out again: every list as before,
+    its spans given up with the reason."""
+    from types import SimpleNamespace
+
+    from test_g2_generality_20261201 import _wall
+    from wenart.ingest.generic import core as CO
+    from wenart.ingest.generic import openings as O
+    from wenart.ingest.model import OpeningItem
+    walls = [_wall((0, 0), (6, 0), 0.2, 1), _wall((6, 0), (6, 3), 0.2, 2), _wall((6, 3), (0, 3), 0.2, 3),
+             _wall((0, 3), (0, 0), 0.2, 4), _wall((3, 0), (3, 1.6), 0.1, 5), _wall((3, 2.0), (3, 3), 0.1, 6)]
+    bridging = OpeningItem(kind="door", width=1.0, center=(3.0, 1.5), rotation_deg=90.0, box=[], entity="ARC:9",
+                           evidence={"entity": "ARC:9,LINE:9"})
+    real = O.w4_place_all
+
+    def dropping(made, walls_, openings_, owned_, why_tail="", extra=()):
+        done = real(made, walls_, openings_, owned_, why_tail, extra)
+        for lst in (openings_,) + tuple(extra):
+            lst[:] = [o for o in lst if o is not bridging]
+        return done
+    monkeypatch.setattr(O, "w4_place_all", dropping)
+    grp = _w4_group((4.5, 0.0), (4.5, 3.0), 0.1, "door", (4.5, 1.5), 0.9)
+    w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp], list(walls), [bridging],
+                                               list(walls), [bridging], set(), anchors=[(1.5, 1.5), (3.8, 1.5)])
+    assert n == 0 and o2 == [bridging] and bo == [bridging] and w2 == walls and bw == walls
+    assert "labelled rooms built never fall" in grp["members"][0]["record"]["reason"]
