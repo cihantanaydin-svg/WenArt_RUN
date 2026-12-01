@@ -6627,7 +6627,8 @@ variations with known answers (`tests/test_g1_generality_20261130.py`, 605 cases
 measures, and gated on the real projects. Three ship (R1, B1, W1); D1 raised the bench but was reverted after the
 regression set (below). Branch `worktree-agent-ad6b47ba23a968a47` from 016f1e90; commits 104ff8fc (0a), 9aab37f6
 (0b), b4692ec4 (R1), 054f23a2 (B1), 0cc54390 (W1); D1's b11e78af, 6b552717 and 3373a407 reverted in 1bf513a9; this
-section with the lessons UL601-UL609.
+section with the lessons UL601-UL609. The review fixes below (1 Dec 2026) change R1, B1, W1, the drawn-levels
+measure, the final bench and the gates; the numbers of this section are the pre-review ones.
 
 #### Item 0: the measure
 
@@ -6721,6 +6722,10 @@ below is gone on 1bf513a9 (the project reads as on 016f1e90):
 | real18 L-1 | its two '90/210' corridor doors moved from the walls their size tags placed them on to the stem wall (extended 0.9 m for each); the gaps they left opened rooms into each other: walls 63 -> 48, openings 5 -> 11 (4 virtual separators), the Antre (5.2 m2) merged, the Banyo-wc 4.4 -> 8.1 m2 | as before |
 | real09 L-1-L2 | the two doors at a corridor T-junction swap their size tags ('K:100/210' and 'K:90/210', the second 1.06 m from its span) and a 0.80 m door becomes 0.92 m; not judged (the user's truth holds no door there) | as before |
 
+(The revert commit 1bf513a9's message says real18 L-1 'moved doors off their walls': its two tagged doors moved
+onto the extended stem wall, as the table says; the message is not rewritten. UL607 states the same seven
+projects.)
+
 Its effect while it was in (the narrowed rule, 6b552717; the final pool with and without it): doors +.0070 all-in /
 +.0069 drawn levels (26 more doors matched, 3352 against 3326), rooms -.0018 / -.0019 (8 fewer matched), walls
 +.0005, windows +.0003 / +.0011, mean +0.14 in both measures; 12 projects higher with it (swiss-b5422 +4.65, b3005
@@ -6812,3 +6817,84 @@ W3 and W13/W14 grow because the scale-found, roomed and hatch-read buildings now
 - **Next causes** (census on the final readings): W4 short walls made mostly of openings (412 errors, 72 buildings), W2
   angled walls (458, 31), W3 empty gaps bridged (295, 62), W13/W14 pieces not re-joined (249, 55), D1 (125, 43),
   O2/W11 openings on thick or face-read walls (58, 15).
+
+### Generality round G1, review fixes (1 Dec 2026; builder, CPU only, no pod)
+
+An independent review of 2015b14f against 016f1e90 (probes in the session's scratch: w1_matrix, w1_pipeline,
+p_r1_parts, p_b1_scales, p_b1_dimtexts, p0a_hidden_level) found one blocking and three major defects; each is fixed in
+its own commit and turned into generated tests; every gate ran again on the final commit. Commits: c0202cf8 (B1),
+a99468dd (0a), 90079c75 (R1), adc54504 (W1), 7df3ff02 (bench floors), and this section with the lesson updates.
+
+| defect | fixed or pulled | the rule now | evidence |
+|---|---|---|---|
+| 1 W1 (blocking): adopted counters, wardrobes, thresholds, treads, planter and parapet strips, sections drawn beside, whenever the walls found before already closed the rooms (248 of 936 matrix cases; a whole reading lost 3.5 m2 of kitchen and bedroom and invented a wall and a window) | fixed (kept) | each band judged against all the other wall material: refused when mostly inside it, standing against it along a side, between two jambs, inside one room face parting none of its labels, standing alone (under 1 m, or longer with no wall on its axis within 3 m), or outside the building (what the labels see by rays plus the labelled wall parts closed over door gaps, within 1 m); each layer judged only on what it adds to the walls found before W1 (it must close 70 % of the labels they leave open and part half of the unparted ones), so the order does not matter; the finish role and counter, cupboard, threshold, skirting, tread and planter words refuse a layer (the name only refuses); every band a `wall_fill` record in the Milestone 14 decision log; the note states what the layer adds | matrix: 0 of 936 cases with a non-wall adoption, 0 of 2808 with the wall fill on TARAMA, HATCH or 0, the wall fill adopted in all 936 face-mode cases; w1_pipeline: every case reads as on 016f1e90 (rooms 22.18 / 45.07 / 22.18 m2, 6 walls, 4 windows); the 18 real DXFs: 0 W1 adoptions; 108 + 18 new test cases |
+| 2 R1 (major): every labelled part of a multi-part wall union built into the level (real16's four block ground floors, 140 rooms on one 116 m L0; synthetic-14's second plan, score 44.9 -> 54.3 for that merge; area-table cells; a title block's legend cell); a stray part's walls marked exterior; labels counted twice | fixed | another part's rooms only for a plausible wing: no floor, plan or table title of its own, no frame of lines <= 6 cm or grid of cells under 1 m, no repeat of the main part's outline (sides and area within 15 %) or room names, within max(1 m, 0.3 x the main part's shorter side); a part not built is a warning and a `needs_review` entry (`wall_part_not_built`) with a question for the architect; only built parts' walls are exterior; each label counted once | p_r1_parts: the second plan, the table and the title block build nothing (listed); the stray loop's walls no longer exterior; synthetic-14 44.9 (as on 016f1e90); real16 L0 one block of 35 rooms, the three repeated blocks listed; 60 + 1 new test cases (a wing within 1 m still builds) |
+| 3 B1 (major): the physical path read 1:25 as 1:20 and 1:250 as 1:200 (40 of 40 seeds) and decided past two disagreeing dimension texts | fixed | `_decide_scaled` refuses a tie and refuses when a candidate within twice the tolerance fits as well; the physical checks decide only a drawing with no precise sample at all (UL605) | p_b1_scales / p_b1_dimtexts: 1:25, 1:250, 1:20 and the texts case undecided, (25, 60) still 1:25; 22 real unit decisions replay unchanged; paper-scale test over seven scales with its expected outcome computed from the generator; 20 cases of disagreeing texts |
+| 4 the drawn-levels measure hid a drawn floor the reader missed (truth L1 dropped with the guessed copy L1: 100.0) | fixed | only guessed reading levels whose id is no truth level are left out; a copy over a drawn truth floor stays in both and is listed; the report states the truth levels left out (always 0) and the overlaps | p0a_hidden_level: 91.54 (the miss counts); 30 new cases; the bench has no overlap |
+| 5 the final bench reused 46 readings of 0cc54390 (the first D1) | fixed | all 107 read fresh on the final code | the table below |
+| 7 `bench floors` imported pandas (undeclared) | fixed | the csv module | the 107 floor counts identical to the stored ones |
+| 7 the D1 text: real18's doors, the project count | fixed | the G1 section and UL607 state seven projects (six clearly wrong, real09 not judged) and real18's doors moved onto the extended stem wall (the revert commit's message says "off their walls": not rewritten) | |
+
+#### The final bench (all 107 read fresh on 7df3ff02)
+
+| kind | F1 all-in 016f1e90 -> final | F1 drawn levels 016f1e90 -> final |
+|---|---|---|
+| levels | .8889 -> .9195 | .9666 -> .9975 |
+| rooms | .7782 -> .8246 | .8388 -> .8976 |
+| walls | .7615 -> .8000 | .8345 -> .8819 |
+| doors | .8227 -> .8714 | .8794 -> .9291 |
+| windows | .7858 -> .8202 | .8681 -> .9080 |
+| stairs | .7586 -> .7586 | .9565 -> .9565 |
+| walls, length-weighted | .861 -> .898 | |
+| room types (matched rooms) | .9804 -> .9821 | |
+| mean project total | 76.51 -> 82.40 | 81.10 -> 87.15 |
+
+(016f1e90's readings scored with the item-0 scorer, X1 included.) Storey count unchanged (10 guessed projects: exact 2,
+within one 7, mean error -0.1); truth levels left out 0, guessed copies over a drawn truth floor 0. 41 projects rise,
+64 are unchanged, 2 fall: swiss-b16738 (-0.07: rooms matched stay 42, three drawn rooms read as several, 45 -> 48 read)
+and swiss-b17068 (-0.08: its level alignment moved 3.5 m; walls missed 6 -> 15, invented 9 -> 3; one door more
+missed). Against the pre-review G1 bench (82.64 / 87.44) the narrower rules cost 0.24 / 0.29: R1 no longer builds the
+far or repeated parts of b6675 (-6.35), b1141 (-6.33), b2383 (-1.70) and b2891 (-1.01); the stricter W1 abstains or
+adopts less on b20 (-2.60), b6708 (-2.35), b3245, b17105, b6529 and b465 (-0.86 to -1.01) and a few more.
+
+#### Falls per kind (all-in F1 below 016f1e90's by more than .005) and the rule behind each
+
+Each falling project carries the mark of the rule that changed its reading (falls.py: W1 notes, R1 warnings, a changed
+unit); no fall carries B1's, and the scorer is the same on both sides. W1's bands themselves are walls (its matrix);
+the falls are what the existing rules make of hatch-read walls, and are documented, not fixed this round:
+
+| project | kind: F1 (counts) | rule | what changed (the scorer's error classes, base -> final) |
+|---|---|---|---|
+| b6563 | windows 1.000 -> .800 (read 4 -> 6, matched 4) | W1 ('tarama korıdor') | 2 windows invented: the south facade, read by the glazed-facade fallback before, is a hatch wall with its two windows now, and the level's alignment move (-0.3 m) is gone |
+| b208 | windows .971 -> .880 (matched 50 -> 44), rooms | W1 ('DERE_TARAMA') | windows: 4 invented, missed 2 -> 4, 2 read as doors, 2 as openings (the balcony front: a window between a pier block and a corner block, no wall piece along it: W4); walls better (thin walls missed 22 -> 10, invented 7 -> 3, splits 25 -> 14); rooms: balconies missed 0 -> 4, the living room 0 -> 2, merges 7 -> 2 |
+| b2212 | rooms .929 -> .846 (matched 13 -> 11) | W1 ('ÇATI TARAMA') | a balcony missed, one more merge, walls missed 1 -> 3, a parapet missed; its alignment gains a 0.3 m move |
+| b1118 | windows .909 -> .870 (read 10 -> 11) | W1 ('TARAMA') | 1 window invented, 2 missed now read as openings; alignment moved 0.84 m |
+| b1480 | windows 1.000 -> .969 (matched 32 -> 31) | W1 ('DERE_TARAMA') | the 3.25 m window '325/160' read 3.22 m at the wide-gap bridge next to it: 1 missed, 1 invented |
+| b16738 | rooms .966 -> .933 | W1 ('tarama') | rooms matched stay 42; three drawn rooms read as several (45 -> 48 read) |
+| b17068 | walls .838 -> .824, doors | W1 ('HATCH') | alignment moved 3.5 m; walls missed 6 -> 15, invented 9 -> 3; a door missed |
+| b2383 | windows .952 -> .895 | W1 and R1 (a part 7.4 m away not built) | 3 windows fewer matched |
+| b1141, b6675, b2891 | doors .976 -> .965; windows .968 -> .938; windows .808 -> .783 | R1 (parts not built: 10.2 m away; a repeated outline; 7.8 m away) | 1 door, 1 window and 3 windows more read (none fewer matched) |
+| b1363, b1128, b17055, b1737, b2385, b2417, b263, b2912, b465, b6708 | one kind each by .007-.027 (rooms, walls, doors or windows) | W1 | the same pattern: walls read from the hatch bands, a room split or merged, an opening re-typed |
+
+#### Gates (7df3ff02)
+
+| gate | before | now | holds |
+|---|---|---|---|
+| `score --gate --fresh` against 381016c0 (never --update) | 016f1e90: overall 97.9, synthetic (gated) 97.5 | overall 97.9, synthetic (gated) 97.5: every one of the 35 synthetic projects scores as on 016f1e90 (synthetic-14 44.9: the earlier rise was the merged reading); real06, 07, 09, 10, 15, 17 at 100 | yes (no fall; no rise) |
+| regress set (34 projects; real08 left out, as in every round) | 016f1e90's lines | 33 identical line for line (the 9 REGRESSED verdicts against the old baselines as on 016f1e90: real03, 06, 07, 10, 12, 15, 17, 19, 21); real16: L0 builds one block's 35 rooms (its "366 walls and no room closed" reason goes; the three repeated blocks listed in needs_review); no real reading carries a W1 note | yes |
+| dataset bench, all 107 read fresh, both measures, storey check | all-in 76.51, drawn levels 81.10 | all-in 82.40, drawn levels 87.15; every kind rises or holds in both; storey check unchanged; no truth level left out | yes |
+| this round's tests (`tests/test_g1_generality_20261130.py`) | - | 866 cases (605 of round G1, 261 of the review: the paper-scale family over seven scales, disagreeing texts, the hidden level, the wing family, the W1 look-alike matrix and the order cases); with the round files of 4b, 5a, 5b, 5c-A, 5c-B and the 5c-B review: 2424 pass | yes |
+| `pytest -m "not gpu"` (m34's three batches, each in two halves) | 12 known failures | 12 failed, the 12 known (batch 0: 2 + 2, batch 1: 1 + 4, batch 2: 3 + 0); `test_generality`'s list of project names as before | yes |
+| lesson tests on the final commit | - | the 14 test files that read the lessons: 454 pass, 2 fail, the 2 known of test_lessons.py (UL330's form; the next-id test pins an old id, now UL611); UL601, UL603, UL605, UL607 and UL608 rewritten to the reviewed rules, UL610 added (the review's lesson: look-alikes and the answer already present in every rule's generated family) | yes |
+
+#### Left open
+
+- R1: a part with another floor's title is not merged but not read as that floor (synthetic-14 stays 44.9); the main
+  part is the largest, not yet the one the floors above stack on (dropping the other parts' walls picked synthetic-14's
+  wrong plan and was withdrawn: their walls stay on the level, without rooms); a site boundary drawn around the plan
+  still swallows it (`drop_inner_pieces`, as on 016f1e90).
+- W1: a wall hatched as separate bars with a counter, a wardrobe, treads or a planter standing against one on a layer
+  that does not refuse it: the bar and the thing are both "along" each other; W1 adopts the rest or abstains and the
+  face pairs read the walls as before round G1 (never a wrong band). The falls above are the next causes (W4, W3,
+  the glazed facade on hatch walls).
+- D1 still waits (its five conditions above).
