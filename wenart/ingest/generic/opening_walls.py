@@ -10,8 +10,12 @@ and the opening is lost. ``jamb_stubs`` finds each such symbol and gives it a ja
 its axis reaching into the material it stands against; the gap reader then reads the gap between the two stubs like
 any other run gap (its door or window by the drawn symbol), and the run joins stub, opening and stub into one wall that
 hosts it. Neighbouring openings on one line share the material between them (a door, a pier, a window): one wall. A
-door's wall is the band one of its jambs shows (a pier, a column or a wall end of the wall's thickness: its swing is
-drawn at a face, so its own line is no axis); a door between walls that run on past it shows no band and is left.
+door's wall is the band its own line shows (its swing is drawn at a face, so its chord is no axis): the same line's wall
+beyond a jamb (a partition going on past the side wall the door stands against), else a jamb along the axis (a pier or
+wall end of its line) or the cut through a material outline at the end; never the length of a wall across the axis (G2
+review: b18033, b535, b2440 took a side wall piece's length as the band); a door between walls that run on past it
+shows no band and is left. A window keeps its lines' spread, or the band of the same line's wall beyond a jamb that
+holds them.
 
 The symbols: a door swing (an arc of a door's size and sweep on a layer a swing may be drawn on) with its leaf by the
 end-point rule (the closed side, hinge to the arc's other end, is the span), or a window band (two or more lines of a
@@ -24,7 +28,10 @@ window or glass layer along one axis, of one extent, the band 5-60 cm wide). A s
 - its lines are on no furniture, sanitary, stair, finish or hatch layer and in no furniture block, and no railing,
   counter or cupboard word names their layer; a window band is no run of treads or slats (no further lines of its
   extent beside the band, ``TREAD_LINES``);
-- the gap reader, asked first on the two stubs, reads the very symbol there (a door for a swing, a window for a band).
+- the gap reader, asked first on the two stubs, reads the very symbol there (a door for a swing, a window for a band);
+- its line does not go on within ``FACADE_RUN_M`` as joinery the rule cannot close (a glazed facade, synthetic-10) with
+  no wall piece and no pier outline filling the stretch between them (G2 review, probe W4-7: a pier drawn as an outline
+  separates two spans).
 
 Every span considered is an ``opening_wall`` record in the Milestone 14 decision log (its rule: the stubs made or the
 reason they were not), and every stub carries its rule and reason in its evidence. Why: G1 review lesson UL609 (b208's
@@ -124,6 +131,9 @@ def _door_spans(index, owned: set) -> list[dict]:
         span = _axis_span(hinge_pt, closed)
         if span is None:
             continue
+        mid = O._arc_mid(arc)                           # the side the leaf swings to (the room, not the wall)
+        off = (mid[1] if span["axis"] == "h" else mid[0]) - span["c"]
+        span["swing"] = 1 if off > 0.02 else -1 if off < -0.02 else 0
         span.update(kind="door", ids=ids, refused=why, strokes=[it.st, leaf.st],
                     note=f"a door swing of {r:.2f} m with its leaf ({it.st.layer})")
         out.append(span)
@@ -255,8 +265,10 @@ def materials(index, wall_strokes, theta: float) -> list[_Mat]:
 
 
 def _mat_jamb(span: dict, end: str, mats) -> Optional[tuple]:
-    """``(material, stub_from, stub_to)`` from drawn material (``materials``): a closed outline that holds the point
-    just past the span's end on its axis, not the span's middle, and reaches past the end by ``STUB_MIN_M``."""
+    """``(material, stub_from, stub_to)`` from drawn material (``materials``): a closed outline within ``JAMB_TOL_M``
+    of the point just past the span's end on its axis (a swing's chord drawn on the outline's face or just outside it,
+    G2 review), not holding the span's middle, and reaching past the end by ``STUB_MIN_M``; its section across the axis
+    there (the cut through the outline) is the stub's band (``rect()``)."""
     from shapely.geometry import LineString, Point
     axis, c = span["axis"], span["c"]
     x = span["lo"] if end == "lo" else span["hi"]
@@ -266,25 +278,28 @@ def _mat_jamb(span: dict, end: str, mats) -> Optional[tuple]:
     def pt(al, ac):
         return (al, ac) if axis == "h" else (ac, al)
     best = None
+    x3 = x + sgn * 0.03
     for m in mats:
-        if not m.poly.contains(Point(pt(x + sgn * 0.03, c))) or m.poly.contains(Point(pt(mid, c))):
+        if m.poly.distance(Point(pt(x3, c))) > JAMB_TOL_M or m.poly.contains(Point(pt(mid, c))):
             continue
-        line = LineString([pt(x, c), pt(x + sgn * STUB_REACH_M, c)]).intersection(m.poly)
+        # the section across the axis just past the end, then the reach measured on the line through it nearest the
+        # span's line (the span's line itself when it crosses the outline)
+        cut = LineString([pt(x3, c - BAND_T_M[1] - JAMB_TOL_M), pt(x3, c + BAND_T_M[1] + JAMB_TOL_M)]).intersection(m.poly)
+        sec = [g for g in getattr(cut, "geoms", [cut]) if not g.is_empty and g.length > 0
+               and g.distance(Point(pt(x3, c))) <= JAMB_TOL_M]
+        if not sec:
+            continue
+        b = min(sec, key=lambda g: g.distance(Point(pt(x3, c)))).bounds
+        c0, c1 = (b[1], b[3]) if axis == "h" else (b[0], b[2])
+        cc = min(max(c, c0 + min(0.005, (c1 - c0) / 2.0)), c1 - min(0.005, (c1 - c0) / 2.0))
+        line = LineString([pt(x, cc), pt(x + sgn * STUB_REACH_M, cc)]).intersection(m.poly)
         parts = [g for g in getattr(line, "geoms", [line]) if not g.is_empty and g.length > 0]
-        near = [g for g in parts if g.distance(Point(pt(x, c))) <= JAMB_TOL_M]
+        near = [g for g in parts if g.distance(Point(pt(x, cc))) <= JAMB_TOL_M]
         if not near:
             continue
         reach = max(g.length for g in near)
         if reach < STUB_MIN_M:
             continue
-        cut = LineString([pt(x + sgn * 0.03, c - BAND_T_M[1]), pt(x + sgn * 0.03, c + BAND_T_M[1])]).intersection(m.poly)
-        sec = [g for g in getattr(cut, "geoms", [cut]) if not g.is_empty and g.distance(Point(pt(x + sgn * 0.03, c)))
-               <= 1e-6]
-        if sec:
-            b = sec[0].bounds
-            c0, c1 = (b[1], b[3]) if axis == "h" else (b[0], b[2])
-        else:
-            c0, c1 = c - BAND_T_M[1], c + BAND_T_M[1]
         f, t = (x - reach, x) if end == "lo" else (x, x + reach)
         m._rect = (f, c0, t, c1) if axis == "h" else (c0, f, c1, t)
         if best is None or reach > best[2]:
@@ -321,6 +336,137 @@ def _jamb(span: dict, end: str, pieces, mats=()) -> Optional[tuple]:
         return _mat_jamb(span, end, mats) if mats else None
     p, reach = best
     return (p, x - reach, x) if end == "lo" else (p, x, x + reach)
+
+
+BEYOND_REACH_M = 0.25           # a door's chord drawn this far in front of its wall's face (on the swing's side)
+
+
+def _beyond(s: dict, jambs, pieces):
+    """The wall of the span's own line beyond one of its jambs (G2 review, probe W4-8): a piece along the axis whose band
+    holds the span's line (within ``JAMB_TOL_M`` of its faces; for a door, the band may lie up to ``BEYOND_REACH_M``
+    behind its chord on the wall's side, away from the swing: b2440's chords drawn in front of the wall) and that starts
+    inside the jamb, at its far side or farther on (within ``STUB_REACH_M``), on either side; the nearest such piece
+    whose band holds the line best, else None. A partition that goes on past the side wall a door stands against shows
+    the door wall's line and thickness."""
+    axis, c, lo, hi = s["axis"], s["c"], s["lo"], s["hi"]
+    swing = s.get("swing") or 0
+    best = None
+    for (j, _f, _t), end in ((jambs[0], "lo"), (jambs[1], "hi")):
+        if getattr(j, "axis", None) == "m":
+            b = j.poly.bounds
+            a0, a1 = (b[0], b[2]) if axis == "h" else (b[1], b[3])
+        else:
+            a0, a1 = _along(j, axis)
+        for p in pieces:
+            if p is jambs[0][0] or p is jambs[1][0] or p.axis != axis or p.b - p.a < STUB_MIN_M:
+                continue
+            if not (BAND_T_M[0] <= p.t <= BAND_T_M[1]):
+                continue
+            off = abs(p.c - c) - p.t / 2.0               # from the chord to the band's near face (<= 0: inside it)
+            behind = s["kind"] == "door" and swing and (p.c - c) * swing < 0
+            if off > (BEYOND_REACH_M if behind else JAMB_TOL_M):
+                continue
+            if end == "lo":
+                gap = a0 - p.b
+                ok = p.b <= lo + JAMB_TOL_M
+            else:
+                gap = p.a - a1
+                ok = p.a >= hi - JAMB_TOL_M
+            if not ok or gap > STUB_REACH_M:
+                continue
+            key = (max(off, 0.0), gap)
+            if best is None or key < best[0]:
+                best = (key, p)
+    return None if best is None else best[1]
+
+
+FACE_CUT_M = (0.005, 0.05)      # the cut through drawn material at the jamb face, and one a little deeper
+STEP_MIN_M = 0.02               # ... the face's section a step: narrower than the deeper one by at least this
+
+
+def _cuts(axis: str, c: float, x: float, mats) -> list[tuple[float, float]]:
+    """The sections ``(c0, c1)`` across the axis at ``x`` of every material outline (``materials``) near the line
+    ``c`` (each outline on its own, never merged)."""
+    from shapely.geometry import LineString
+    reach = BAND_T_M[1] + JAMB_TOL_M
+    seg = LineString([(x, c - reach), (x, c + reach)] if axis == "h" else [(c - reach, x), (c + reach, x)])
+    out = []
+    for m in mats:
+        g = m.poly.intersection(seg)
+        for q in getattr(g, "geoms", [g]):
+            if q.is_empty or q.length <= 0:
+                continue
+            b = q.bounds
+            out.append((b[1], b[3]) if axis == "h" else (b[0], b[2]))
+    return out
+
+
+def _face_step(s: dict, mats) -> Optional[tuple[float, float, float]]:
+    """``(width, c0, c1)``: the door wall's band drawn as a step of the material at a jamb face (G2 review: b18033,
+    b535): the section of a material outline ``FACE_CUT_M[0]`` past an end, of a wall's thickness (``BAND_T_M``),
+    lying against the chord's line on the wall's side (away from the swing: the leaf opens into the room) and narrower
+    by ``STEP_MIN_M`` than the material a little deeper in (the jamb itself: a pier or the wall the door meets); the
+    narrower of the two ends; None when no end shows one (the cut runs along a wall across the axis: its length is no
+    band)."""
+    axis, c = s["axis"], s["c"]
+    best = None
+    for end in ("lo", "hi"):
+        x = s["lo"] if end == "lo" else s["hi"]
+        sg = -1.0 if end == "lo" else 1.0
+        deep = _cuts(axis, c, x + sg * FACE_CUT_M[1], mats)
+        for c0, c1 in _cuts(axis, c, x + sg * FACE_CUT_M[0], mats):
+            w = c1 - c0
+            if not BAND_T_M[0] <= w <= BAND_T_M[1]:
+                continue
+            if abs(c0 - c) <= JAMB_TOL_M and c1 > c:
+                side = 1
+            elif abs(c1 - c) <= JAMB_TOL_M and c0 < c:
+                side = -1
+            elif c0 < c < c1:
+                side = 0
+            else:
+                continue
+            if side and s.get("swing") == side:
+                continue                                 # on the swing's side: the room the leaf opens into
+            if not any(d0 <= c0 + 0.005 and d1 >= c1 - 0.005 and d1 - d0 >= w + STEP_MIN_M for d0, d1 in deep):
+                continue                                 # no step: the cut runs along the jamb's own material
+            if best is None or w < best[0]:
+                best = (w, c0, c1)
+    return best
+
+
+def _sections(s: dict, jambs) -> list[tuple]:
+    """``(width, c0, c1)`` of the jambs that show the wall's band across the axis: a jamb piece along the span's axis
+    (a pier or a wall end of its line, its thickness) or drawn material (the cut through its outline at the end),
+    holding the span's line within ``JAMB_TOL_M``; never a piece across the axis (its length is no band: G2 review)."""
+    axis, c = s["axis"], s["c"]
+    out = []
+    for p, _f, _t in jambs:
+        if getattr(p, "axis", None) not in (axis, "m"):
+            continue
+        c0, c1 = _across(p, axis)
+        if BAND_T_M[0] <= c1 - c0 <= BAND_T_M[1] and c0 - JAMB_TOL_M <= c <= c1 + JAMB_TOL_M:
+            out.append((c1 - c0, c0, c1))
+    return out
+
+
+def _material_between(axis: str, c: float, a0: float, a1: float, mats) -> bool:
+    """Drawn wall material (a pier drawn as a closed outline, ``materials``) on the line ``c`` that separates two spans
+    of it, ``a0`` to ``a1`` between them: outlines crossing the line (within ``JAMB_TOL_M``) that fill that stretch,
+    short of ``JAMB_TOL_M`` at each end (a pier between two windows; posts with a door frame between them are joinery
+    of a glazed facade, not a pier) (pure)."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+    lo, hi = min(a0, a1), max(a0, a1)
+    if hi - lo <= 2 * JAMB_TOL_M:                        # the spans meet: material across the point between them
+        lo, hi = (lo + hi) / 2.0 - JAMB_TOL_M / 2.0, (lo + hi) / 2.0 + JAMB_TOL_M / 2.0
+        need = hi - lo
+    else:
+        need = hi - lo - 2 * JAMB_TOL_M
+    seg = LineString([(lo, c), (hi, c)] if axis == "h" else [(c, lo), (c, hi)])
+    cuts = [m.poly.buffer(JAMB_TOL_M / 5.0).intersection(seg) for m in mats if m.poly.distance(seg) <= JAMB_TOL_M]
+    cuts = [g for g in cuts if not g.is_empty]
+    return bool(cuts) and unary_union(cuts).length >= need - 1e-9
 
 
 def _anchored(j, pieces) -> bool:
@@ -389,23 +535,33 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
             else:
                 jambs = (jl, jh)
         if why is None:
-            # the band: the jambs' section across the axis (a pier, a column, a wall end of the stretch's thickness)
-            # holding the span's line; a door takes its line and width (its swing is drawn at a face, so its own line
-            # is no axis), and with no jamb showing it the door's wall is not known; a window keeps its lines' middle
-            # and takes the wider of the section and its lines' spread
-            secs = []
-            for p, _f, _t in jambs:
-                c0, c1 = _across(p, axis)
-                if BAND_T_M[0] <= c1 - c0 <= BAND_T_M[1] and c0 - 0.02 <= c <= c1 + 0.02:
-                    secs.append((c1 - c0, c0, c1))
+            # the band (G2 review): the wall of the span's own line beyond a jamb (a partition going on past the side
+            # wall a door stands against), else for a door the step its wall's end draws in the material at a jamb
+            # face (``_face_step``), else the jambs' section across the axis (a pier or a wall end of its line, the
+            # cut through a material outline) holding the span's line; never a piece across the axis, whose length
+            # is no band. A door takes that line and width (its swing is drawn at a face, so its own line is no axis),
+            # and with nothing showing it the door's wall is not known; a window takes the wall beyond when its lines
+            # lie in that wall's band, else keeps its lines' middle and takes the wider of the section and their spread
+            far = _beyond(s, jambs, pieces)
+            step = _face_step(s, mats) if s["t"] is None else None
+            secs = _sections(s, jambs)
             if s["t"] is None:
-                if not secs:
+                if far is not None:
+                    s["t"], s["c"] = far.t, far.c
+                    c = s["c"]
+                elif step is not None:                   # the door wall's own end drawn at the jamb face
+                    s["t"], s["c"] = step[0], (step[1] + step[2]) / 2.0
+                    c = s["c"]
+                elif not secs:
                     why = ("no jamb shows the wall's band (a door between walls running on past it): the wall's line "
                            "and thickness are not drawn")
                 else:
                     w_, c0, c1 = min(secs)
                     s["t"], s["c"] = w_, (c0 + c1) / 2.0
                     c = s["c"]
+            elif far is not None and abs(far.c - c) + s["t"] / 2.0 <= far.t / 2.0 + 0.02:
+                s["t"], s["c"] = far.t, far.c
+                c = s["c"]
             elif secs and min(secs)[0] >= s["t"] - 0.01:
                 s["t"] = min(secs)[0]
         if why is None:
@@ -505,6 +661,8 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
                 if any(p.axis == r["axis"] and abs(p.c - r["c"]) <= p.t / 2.0 + 0.02 and p.b > a0 + 0.05
                        and p.a < a1 - 0.05 for p in pieces):
                     continue                             # a wall piece of the line between them: two stretches
+                if _material_between(r["axis"], r["c"], a0, a1, mats):
+                    continue                             # a pier drawn as an outline between them (G2 review, W4-7)
                 for st in r["made"]:
                     stubs.remove(st)
                 r["made"] = []
