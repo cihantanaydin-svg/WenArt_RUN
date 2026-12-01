@@ -54,6 +54,12 @@ TREAD_REACH_M = 0.60            # ... within this beyond the band
 MATERIAL_ROLES = frozenset(("wall", "plaster", "structure"))   # closed outlines of these layers are jamb material ...
 MATERIAL_MIN_M2 = 0.005         # ... of at least this area
 ANCHOR_M = 0.05                 # one jamb is a wall piece read, or drawn material this close to one (else no stubs)
+PARALLEL_MIN_M = 0.05           # a wall piece more than this off the span's line (not its own line) ...
+PARALLEL_REACH_M = 0.30         # ... within half the two thicknesses plus this across ...
+PARALLEL_COVER = 0.5            # ... running on behind the span over this share of it (the symbol drawn in front of
+                                # it: real17's French window in a bay), or ...
+PARALLEL_ALONG_M = 0.60         # ... its pieces ending this near both ends of the span, leaving it open: that wall's
+                                # gap, whose opening the symbol is (drawn off the wall's line)
 REFUSE_ROLES = frozenset(("furniture", "sanitary", "stair", "finish", "hatch", "dimension", "axis", "text", "site"))
 REFUSE_WORDS = frozenset(("KORKULUK", "RAILING", "RAIL", "GUARD", "PARAPET", "TEZGAH", "COUNTER", "DOLAP", "GARDIROP",
                           "WARDROBE", "CUPBOARD", "CABINET", "RAY", "TRACK", "PERVAZ", "SKIRTING", "SUPURGELIK",
@@ -411,6 +417,31 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
                 beside += max(0.0, min(p.b, hi) - max(p.a, lo))
             if beside > ALONG_SHARE * (hi - lo):
                 why = f"wall material runs beside it over {beside:.2f} m: it stands along a wall (a counter, a front)"
+        if why is None:
+            # a wall read on a parallel line right beside the span (its pieces near it, not its own line): the symbol is
+            # that wall's opening drawn off its line (real17 L1: a French window's frame lines 0.28 m in front of the
+            # wall whose gap holds it), never a second wall
+            near = [p for p in pieces if p.axis == axis and p is not jambs[0][0] and p is not jambs[1][0]
+                    and PARALLEL_MIN_M < abs(p.c - c) <= (p.t + s["t"]) / 2.0 + PARALLEL_REACH_M
+                    and p.a <= hi + PARALLEL_ALONG_M and p.b >= lo - PARALLEL_ALONG_M]
+            lines: dict = {}                                 # the near pieces by line (centres within 3 cm)
+            for p in sorted(near, key=lambda q: q.c):
+                key = next((k for k in lines if abs(p.c - k) <= 0.03), p.c)
+                lines.setdefault(key, []).append(p)
+            for pc, ps in lines.items():
+                mid = (lo + hi) / 2.0
+                behind = sum(max(0.0, min(p.b, hi) - max(p.a, lo)) for p in ps)
+                open_there = not any(p.a <= mid <= p.b for p in ps)
+                before = any(lo - PARALLEL_ALONG_M <= p.b <= lo + JAMB_TOL_M for p in ps)
+                after = any(hi - JAMB_TOL_M <= p.a <= hi + PARALLEL_ALONG_M for p in ps)
+                if behind >= PARALLEL_COVER * (hi - lo):
+                    why = (f"a wall on a parallel line {abs(pc - c):.2f} m beside it runs on behind it: the symbol is "
+                           f"drawn in front of that wall (a bay, a frame), not a wall of its own")
+                    break
+                if open_there and before and after:
+                    why = (f"a wall on a parallel line {abs(pc - c):.2f} m beside it has a gap there: the symbol is "
+                           f"that wall's opening drawn off its line, not a wall of its own")
+                    break
         if why is None and s["kind"] == "window" and _tread_run(s, index):
             why = "further lines of its extent beside the band: treads, slats or a hatch"
         if why is None and any(t["axis"] == axis and abs(t["c"] - c) <= 0.05 and min(t["hi"], hi) - max(t["lo"], lo)

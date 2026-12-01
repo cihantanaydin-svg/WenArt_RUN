@@ -503,7 +503,7 @@ def test_g2_2_a_wall_made_of_openings_is_built_between_its_jambs(seed):
 
 
 W4_LOOKALIKES = ("counter", "railing", "curtain", "wardrobe", "track", "slats", "read", "furniture_block",
-                 "inset_lines", "treads", "alone")
+                 "inset_lines", "treads", "alone", "offaxis")
 
 
 def _w4_neg_case(seed):
@@ -565,6 +565,15 @@ def _w4_neg_case(seed):
         pl.walls.pop(2)
         for k in range(8):
             pl.line((0.0, H - 2.0 + 0.28 * k), (L, H - 2.0 + 0.28 * k), rnd.choice(("MERDIVEN", "STAIR", "PENCERE")))
+    elif kind == "offaxis":                              # a window's lines drawn 0.2-0.3 m in front of its wall's gap
+        pl.walls.pop(2)
+        a = round(rnd.uniform(0.3, 0.5), 2)
+        pl.wall((-tw, H), (a, H), tw)
+        pl.wall((L - a, H), (L + tw, H), tw)
+        off = rnd.uniform(0.2, 0.3)
+        pl.wall((a + 0.06, H - tw / 2 - off - 0.3), (a + 0.06, H), 0.12)         # returns the frame lines stop at
+        pl.wall((L - a - 0.06, H - tw / 2 - off - 0.3), (L - a - 0.06, H), 0.12)
+        pl.window(a + 0.12, L - a - 0.12, H - tw / 2 - off, 0.12, 3, rnd.choice(WINDOW_LAYERS))
     elif kind == "alone":                                # a window between two drawn piers far from every wall read
         x0 = L + 4.0
         pl.box(x0 - 0.3, H + 3.0 - tw / 2, x0, H + 3.0 + tw / 2, rnd.choice(WALL_LAYERS), material=True)
@@ -580,7 +589,8 @@ def _w4_neg_case(seed):
 def test_g2_2_no_stub_for_a_look_alike_or_a_wall_already_read(seed):
     """G2-2 (W4), UL610: counters, railings, a free curtain wall, wardrobe fronts, sliding tracks, slats, lines of a
     furniture block, two inset lines whose band nothing shows, a window between two drawn piers far from every wall read
-    (its wall would stand alone and go to the site) and a wall already read with its window never get stubs;
+    (its wall would stand alone and go to the site), a window drawn in front of its wall's gap (real17's French
+    windows) and a wall already read with its window never get stubs;
     the wall already read reads as before (one wall, its window in the run gap)."""
     from wenart.ingest.generic import openings as O
 
@@ -855,3 +865,4 @@ def test_g2_4_an_empty_facade_gap_is_a_window_only_where_no_window_is_drawn(seed
         assert "rule G2-4" in gap["evidence"][0]["note"]
     else:
         assert out == [] and [o["type"] for o in ops] == []
+
