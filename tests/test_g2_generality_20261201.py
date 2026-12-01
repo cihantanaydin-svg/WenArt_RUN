@@ -70,20 +70,22 @@ class _Sheet:
 
 
 TWIN_KINDS = ("mirror", "turned", "copy", "symmetric")
-CORE_KINDS = (None, "stair", "MERDİVEN", "KAT HOLÜ", "IŞIKLIK", "ASANSÖR", "BAHÇE")   # BAHÇE: no core (a look-alike)
+CORE_KINDS = (None, "stair", "MERDİVEN", "KAT HOLÜ", "IŞIKLIK", "ASANSÖR", "BAHÇE", "GİRİŞ", "GALERİ")
+NO_CORE = (None, "BAHÇE", "GİRİŞ", "GALERİ")   # no core: a garden, an entrance (the way to one door), a void
 
 
 def _twin_case(seed):
-    """A flat and its repeat beside it across a gap of 0.1-9 m (outer face to outer face): mirrored, turned half a turn,
-    a plain copy shifted beside it, or a flat symmetric in itself; with nothing between, a stair drawn between, a core,
-    hall, light well or lift label between, or a garden label (no core). Turned and moved; wall thickness noise. The
-    expected answer from the generator: a twin flat (built) when the gap is a party wall's joint (<= 0.30 m), a core
-    lies between (gap <= 8 m), or the repeat is a mirror or a half turn of an asymmetric flat within the wing distance
-    (max(1 m, 0.3 x the flat's shorter outline side)); otherwise not built and listed."""
+    """A flat and its repeat beside it across a gap of 0.1-13 m (outer face to outer face): mirrored, turned half a
+    turn, a plain copy shifted beside it, or a flat symmetric in itself; with nothing between, a stair drawn between, a
+    stair, floor hall, light well or lift label between, or a garden, entrance or void label (no core: G2 review).
+    Turned and moved; wall thickness noise. The expected answer from the generator: a twin flat (built) when the gap is a
+    party wall's joint (<= 0.30 m), a common core lies between (gap <= 12 m; every repeat here lands on the flat face by
+    face), or the repeat is a mirror or a half turn of an asymmetric flat within the wing distance (max(1 m, 0.3 x the
+    flat's shorter outline side)); otherwise not built and listed."""
     rnd = random.Random(9100 + seed)
     kind = TWIN_KINDS[seed % len(TWIN_KINDS)]
     core = CORE_KINDS[(seed // len(TWIN_KINDS)) % len(CORE_KINDS)]
-    gap = rnd.choice((0.1, 0.2, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.5, 7.5, 9.0))
+    gap = rnd.choice((0.1, 0.2, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.5, 7.5, 9.0, 11.5, 13.0))
     sh = _Sheet(math.radians(rnd.uniform(0, 360)), (rnd.uniform(-60, 60), rnd.uniform(-60, 60)))
     tk = round(rnd.uniform(0.18, 0.32), 3)
     tp = round(rnd.uniform(0.08, 0.14), 3)
@@ -111,7 +113,7 @@ def _twin_case(seed):
         sh.stair((mid, H / 2))
     elif core is not None:
         sh.label(core, (mid, H / 2))
-    is_core = core is not None and core != "BAHÇE" and gap <= 8.0
+    is_core = core not in NO_CORE and gap <= 12.0         # a twin matched face by face across a common core
     reach = max(1.0, 0.3 * (min(W, H) + tk))
     asym = kind in ("mirror", "turned")
     expect = gap <= 0.30 or is_core or (asym and gap <= reach)
@@ -198,7 +200,7 @@ def _blocks_case(seed):
     W, H = sum(ws), sum(hs)
     step = W + tk + rnd.uniform(6.0, 14.0)
     blocks = [sh.flat(k * step, 0.0, ws, hs, tk, tp) for k in range(4)]
-    mode = ("one", "one", "one", "two", "none", "small")[seed % 6]
+    mode = ("one", "one", "two", "none", "small", "large")[seed % 6]
     target = rnd.randrange(4)
     from shapely.geometry import Polygon
 
@@ -213,9 +215,16 @@ def _blocks_case(seed):
     elif mode == "two":                                  # over two blocks alike: no clear stack, the largest part
         stack = [foot(target), foot((target + 1) % 4)]
         expect = None
-    elif mode == "small":                                # over a small annex, not one of the blocks
+    elif mode == "small":                                # over a small annex (under half a block), not a block
         sh.flat(-step, 0.0, [3.0], [3.0], tk, tp, words=["DEPO"])
-        stack = [foot(-1, 0.0, 0.0, (3.0 + tk) / (W + tk))]
+        stack = [Polygon([sh.p(q) for q in ((-step - tk / 2, -tk / 2), (-step + 3.0 + tk / 2, -tk / 2),
+                                             (-step + 3.0 + tk / 2, 3.0 + tk / 2), (-step - tk / 2, 3.0 + tk / 2))])]
+        expect = "small"
+    elif mode == "large":                                # over an annex of over half a block's area
+        aw, ah = round(W * rnd.uniform(0.75, 0.9), 2), round(H * rnd.uniform(0.75, 0.9), 2)
+        sh.flat(-step, 0.0, [aw / 2, aw / 2], [ah], tk, tp, words=["GARAJ", "ATOLYE"])
+        stack = [Polygon([sh.p(q) for q in ((-step - tk / 2, -tk / 2), (-step + aw + tk / 2, -tk / 2),
+                                             (-step + aw + tk / 2, ah + tk / 2), (-step - tk / 2, ah + tk / 2))])]
         expect = "annex"
     else:
         stack = None
@@ -227,7 +236,9 @@ def _blocks_case(seed):
 def test_g2_0_the_main_part_is_the_one_the_other_levels_stack_on(seed):
     """G2-0 (b): of four equal blocks the main part is the one the other levels' footprint lies on (the levels
     registered to each other); with no clear stack (two blocks alike, or no other level) the largest part stays the
-    main one; a small annex the levels stack on becomes the main part. The far repeats are never built."""
+    main one; an annex of over half a block's area the levels stack on becomes the main part, a smaller one does not (G2
+    review, probe G0-5: a studio over a detached garage): the largest stays the main part and the architect is asked
+    about the annex, the question saying the levels stack on it. The far repeats are never built."""
     from wenart.ingest import rooms as R
 
     sh, blocks, stack, expect, info = _blocks_case(seed)
@@ -236,6 +247,11 @@ def test_g2_0_the_main_part_is_the_one_the_other_levels_stack_on(seed):
     first = res.part_decisions[0]
     if expect is None:
         assert first["rule"] == "r1_main_largest" and len(built) == 1, (info, built)
+    elif expect == "small":
+        assert first["rule"] == "r1_main_largest" and len(built) == 1, (info, built)
+        asked = [u for u in res.unbuilt_parts if "the other levels stack on it" in u["why"]]
+        assert len(asked) == 1 and "the other levels stack on it" in asked[0]["question"], res.unbuilt_parts
+        assert any("the architect is asked about part" in w for w in res.warnings)
     elif expect == "annex":
         assert first["rule"] == "r1_main_stacked" and built == [], (info, built)
     else:
@@ -966,6 +982,7 @@ def test_g2_5_a_gap_to_door_decision_never_makes_a_door_over_another_opening(see
         assert ok and gap["type"] == "door" and not gap.get("merged_into"), (kind, text)
     else:
         assert not ok and gap["type"] == "opening", (kind, text)
-        assert gap["merged_into"]["id"] == keep and "rule G2-5" in text
+        assert gap["merged_into"] == keep and "rule G2-5" in text      # an id, as every merge writes it
+        assert gap["merged_detail"]["overlap_m"] > 0 and "rule G2-5" in gap["merged_detail"]["reason"]
     for x, y in zip(before["openings"][1:], b["openings"][1:]):
         assert x == y                                    # the other openings (drawn doors among them) as they were
