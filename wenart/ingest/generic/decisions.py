@@ -32,6 +32,7 @@ from typing import Optional
 
 KIND_GAP = "gap_kind"
 KIND_WALL = "wall_or_notation"
+KIND_FILL = "wall_fill"           # G1 review (1 Dec 2026): a hatch band W1 considered (walls.band_hatches)
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -92,6 +93,15 @@ RULE_CONFIDENCE: dict[str, float] = {
                                    # (shorter than it is thick, or touching no wall piece): a wall end's cap line
     "layer_not_chosen": 0.70,      # a pair on a layer that lost the label contest to the chosen one
     "layer_not_chosen_undecided": 0.50,   # ... when no layer closed in enough labels to decide
+    # wall_fill: the hatch bands of walls.band_hatches (round G1, W1; G1 review 1 Dec 2026)
+    "w1_wall_fill": 0.80,          # a band of a layer that closes in and parts the rooms the walls found before left open
+    "w1_inside_material": 0.85,    # a band mostly inside other wall material (insulation, a column on a wall)
+    "w1_along_material": 0.80,     # a bar standing against other wall material (a counter, a cupboard, treads)
+    "w1_between_jambs": 0.80,      # a bar between two jambs, its long sides free (a threshold)
+    "w1_inside_one_room": 0.75,    # a bar inside one room face parting none of its labels (a tread, a shelf)
+    "w1_outside_outline": 0.85,    # a band outside the building (a section or roof plan beside it, a parapet strip)
+    "w1_layer_adds_too_little": 0.80,     # a band of a layer that closes or parts too little the walls left open
+    "w1_isolated_piece": 0.70,     # a piece under 1 m both ways touching no other material (a column, a stub)
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")
@@ -217,6 +227,7 @@ class DecisionLog:
     raster: bool = False                                  # a scan's traced lines (``gaps_and_openings`` sets it)
     gap_records: list = field(default_factory=list)       # [(record, gap)]
     wall_records: list = field(default_factory=list)      # [record]
+    fill_records: list = field(default_factory=list)      # [record] (G1 review: walls.band_hatches)
     wall_counts: list = field(default_factory=list)       # [{layer, rule, pairs, without_record}] (``count_wall``)
     _texts: list = field(default_factory=list)            # _Text, page metres
     _theta: float = 0.0
@@ -308,6 +319,14 @@ class DecisionLog:
         self.wall_records.append(record)
         return record
 
+    def add_fill(self, record: dict) -> dict:
+        """A hatch band W1 considered (G1 review, 1 Dec 2026): rule-decided, never the ranker's (no model for it)."""
+        record.setdefault("kind", KIND_FILL)
+        record.setdefault("level_id", self.level_id)
+        record.setdefault("decided_by", DECIDED_RULE)
+        self.fill_records.append(record)
+        return record
+
     def count_wall(self, layer: str, rule: str, n: int, left_out: int) -> None:
         """The pairs a layer's rule decided and how many of them have no record (``walls.PAIR_RECORD_CAP``)."""
         self.wall_counts.append({"layer": layer, "rule": rule, "pairs": n, "without_record": left_out})
@@ -315,7 +334,7 @@ class DecisionLog:
     def summary(self) -> dict:
         """What the level's records hold (the per-level file's ``summary``): counts per kind, rule and answer, the
         pairs left without a record, the ranker's decisions and the low-confidence places."""
-        out = summary([r for r, _g in self.gap_records] + self.wall_records)
+        out = summary([r for r, _g in self.gap_records] + self.wall_records + self.fill_records)
         out["wall_pairs_per_layer_rule"] = list(self.wall_counts)
         out["pairs_without_record"] = sum(c["without_record"] for c in self.wall_counts)
         return out
@@ -364,6 +383,17 @@ class DecisionLog:
                 rec["scores"], rec["margin"] = scores, margin
                 if by == RK.DECIDED_RANKER and answer != rec["rule_answer"]:
                     rec["ranker_advice"] = answer
+            out.append(rec)
+        for rec in self.fill_records:                    # G1 review: W1's bands, final answer off the built walls
+            pp = rec.pop("place_page", None)
+            line = rec.pop("line_page", None)
+            rec["place"] = [round(pp[0] - ox, ROUND), round(pp[1] - oy, ROUND)] if pp else None
+            if line:
+                a, b = ((line[0][0] - ox, line[0][1] - oy), (line[1][0] - ox, line[1][1] - oy))
+                rec["line"] = [[round(a[0], ROUND), round(a[1], ROUND)], [round(b[0], ROUND), round(b[1], ROUND)]]
+                rec["final_answer"] = "wall" if any(covers_segment(a, b, sg) for sg in segs) else "notation"
+            else:
+                rec["final_answer"] = "notation"
             out.append(rec)
         return out
 

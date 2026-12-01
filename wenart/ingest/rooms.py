@@ -78,6 +78,8 @@ class RoomResult:
     label_size_conflicts: list[tuple[str, dict]] = field(default_factory=list)
     # 6 Nov 2026 (reader target 5): small labels that named only their own sub-space of a larger face
     sub_space_labels: list[dict] = field(default_factory=list)
+    # G1 review (1 Dec 2026, R1): the parts of a multi-part wall union not built (no wing of the main part)
+    unbuilt_parts: list[dict] = field(default_factory=list)
 
 
 def wall_polygons(walls: list[WallItem]) -> list[Polygon]:
@@ -126,6 +128,146 @@ def drop_inner_pieces(union):
     keep = [p for k, p in enumerate(parts)
             if not any(j != k and filled[j].contains(p.representative_point()) for j in range(len(parts)))]
     return keep[0] if len(keep) == 1 else unary_union(keep)
+
+
+def union_parts(union) -> list[Polygon]:
+    """The polygons of a wall union, largest filled outline first (one polygon: itself)."""
+    if union is None or union.is_empty:
+        return []
+    parts = [g for g in getattr(union, "geoms", [union]) if g.geom_type == "Polygon" and not g.is_empty]
+    return sorted(parts, key=lambda p: -Polygon(p.exterior).area)
+
+
+# G1 review (1 Dec 2026, R1: the other parts of a wall union were built into the level whatever they were: real16's
+# four repeated block ground floors on one 116 m level, synthetic-14's second floor plan, an area table's cells, a title
+# block's legend cell): another part's rooms are built only when it is a plausible wing of the main part
+WING_GAP_MIN_M = 1.0             # a wing lies within this of the main part ...
+WING_GAP_SHARE = 0.3             # ... or within this share of the main part's shorter side
+REPEAT_TOL = 0.15                # a part whose outline sides and area are within 15 % of the main part's repeats it
+FRAME_WALL_M = 0.06              # a part drawn only with lines this thin is a frame, a table or a title block
+TABLE_CELL_M = 1.0               # a part whose every face is narrower than this is a grid of cells (a table)
+TABLE_WORDS = ("TABLO", "TABLOSU", "TABLE", "CETVEL", "CETVELI", "ANTET", "PAFTA", "PROJE", "PROJESI", "LEJANT",
+               "LEGEND")
+
+
+def _sides(poly) -> tuple[float, float]:
+    """(shorter, longer) side of a polygon's minimum rotated rectangle."""
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon":
+        return 0.0, 0.0
+    c = list(rect.exterior.coords)[:4]
+    a, b = LineString([c[0], c[1]]).length, LineString([c[1], c[2]]).length
+    return (min(a, b), max(a, b))
+
+
+def _title_word(text: str) -> Optional[str]:
+    """The floor, plan or table word a label carries (a part titled by it is another drawing), or None."""
+    from wenart.sheets import titles as TT
+    if not text:
+        return None
+    level = TT.level_of(text)
+    if level is not None:
+        return level.word
+    cls = TT.class_of(text)
+    if cls is not None:
+        return cls[1][0] if cls[1] else cls[0]
+    words = set(TT.fold(text).replace(".", " ").split())
+    hit = [w for w in TABLE_WORDS if w in words]
+    return hit[0] if hit else None
+
+
+def _fold_label(text: str) -> str:
+    return " ".join(B.fold_ascii(text or "").upper().split())
+
+
+def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback_points, walls, polys,
+                      result: "RoomResult", level_id: str) -> tuple[list, list[Polygon]]:
+    """``(rings, built parts)``: the interior rings that become faces and the parts they belong to. Every ring of the
+    main part (the largest filled outline); another part's rings only when it holds a room label and is a plausible
+    wing (G1 review): it carries no floor, plan or table title of its own (``_title_word``), is no frame of thin lines
+    (every wall <= ``FRAME_WALL_M``) and no grid of cells (every face narrower than ``TABLE_CELL_M``), does not repeat
+    the main part (outline sides and area within ``REPEAT_TOL``, or the same room names) and lies within
+    ``max(WING_GAP_MIN_M, WING_GAP_SHARE x the main part's shorter side)`` of it. A part that is not built is a warning
+    and an entry of ``result.unbuilt_parts`` with a question for the architect (another building, a variant, another
+    floor, a table); its walls are not marked exterior. A labelled part that is a wing is built (round G1, R1)."""
+    if not parts:
+        return [], []
+    main = parts[0]
+    rings = list(main.interiors)
+    built = [main]
+    if len(parts) == 1:
+        return rings, built
+    anchors = list(label_points or [])
+    fallbacks = list(label_fallback_points or [None] * len(anchors))
+
+    def labels_in(area_test) -> list[int]:
+        out = []
+        for k, q in enumerate(anchors):
+            f = fallbacks[k] if k < len(fallbacks) else None
+            if any(p is not None and area_test(ShapelyPoint(p)) for p in (q, f)):
+                out.append(k)                           # each label once (anchor or fallback)
+        return out
+
+    def names(idx) -> list[str]:
+        return sorted(_fold_label(labels[k].text) for k in idx if k < len(labels))
+
+    main_rings = [Polygon(r) for r in main.interiors]
+    main_names = names(labels_in(lambda pt: any(r.contains(pt) for r in main_rings)))
+    m_short, m_long = _sides(Polygon(main.exterior))
+    m_area = Polygon(main.exterior).area
+    reach = max(WING_GAP_MIN_M, WING_GAP_SHARE * m_short)
+    for k, part in enumerate(parts[1:], start=2):
+        own = list(part.interiors)
+        if not own:
+            continue
+        own_polys = [Polygon(r) for r in own]
+        named_idx = labels_in(lambda pt: any(r.contains(pt) for r in own_polys))
+        x0, y0, x1, y1 = part.bounds
+        where = f"part {k} of {len(parts)} at ({(x0 + x1) / 2:.2f}, {(y0 + y1) / 2:.2f}) m"
+        if not named_idx:
+            result.warnings.append(f"{level_id}: {where} encloses {len(own)} face(s) with no room label: no room built "
+                                   f"there (rule R1, round G1)")
+            continue
+        filled = Polygon(part.exterior)
+        in_part = labels_in(lambda pt: filled.contains(pt))
+        why = None
+        gap = part.distance(main)
+        p_short, p_long = _sides(filled)
+        titles = [w for w in (_title_word(labels[i].text) for i in in_part if i < len(labels)) if w]
+        part_names = names(named_idx)
+        member = [i for i, poly in enumerate(polys) if poly.intersects(part)]
+        if titles:
+            why = f"it carries its own title ('{titles[0]}'): another floor or drawing"
+        elif member and all(walls[i].thickness <= FRAME_WALL_M for i in member):
+            why = f"it is drawn only with lines of {FRAME_WALL_M * 100:.0f} cm or less: a frame, a table or a title block"
+        elif all(_sides(r)[0] < TABLE_CELL_M for r in own_polys):
+            why = f"every face is narrower than {TABLE_CELL_M:.1f} m: a grid of cells (a table)"
+        elif (m_area > 0 and abs(filled.area / m_area - 1.0) <= REPEAT_TOL and m_short > 0
+              and abs(p_short / m_short - 1.0) <= REPEAT_TOL and abs(p_long / m_long - 1.0) <= REPEAT_TOL):
+            why = (f"it repeats the main part's outline ({p_short:.1f} x {p_long:.1f} m against {m_short:.1f} x "
+                   f"{m_long:.1f} m): another building, a variant or another floor")
+        elif len(part_names) >= 2 and part_names == main_names:
+            why = "it repeats the main part's rooms: another building, a variant or another floor"
+        elif gap > reach:
+            why = (f"it lies {gap:.1f} m from the main part (a wing lies within {reach:.1f} m): another building or "
+                   f"drawing")
+        if why is None:
+            rings.extend(own)
+            built.append(part)
+            result.warnings.append(f"{level_id}: the wall union has {len(parts)} separate parts: the {len(own)} "
+                                   f"enclosed face(s) of {where} (room labels in them: {len(named_idx)}, "
+                                   f"{gap:.2f} m from the main part) are built as rooms: a wing (rule R1, round G1)")
+            continue
+        result.warnings.append(f"{level_id}: {where} with {len(named_idx)} room label(s) is not built on this level: "
+                               f"{why} (rule R1, G1 review)")
+        result.unbuilt_parts.append({
+            "level_id": level_id, "part": k, "parts": len(parts),
+            "center": [round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3)], "size": [round(p_short, 2), round(p_long, 2)],
+            "labels": part_names[:20], "why": why,
+            "question": (f"The drawing of {level_id} holds another wall part, {where} ({len(named_idx)} room labels: "
+                         f"{', '.join(part_names[:6])}), that was not built: {why}. Is it part of this floor, another "
+                         f"floor, another building or a variant?")})
+    return rings, built
 
 
 def closure_problem(walls: list[WallItem], union=None) -> Optional[str]:
@@ -315,23 +457,27 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
     else:
         problem = None
     union = drop_inner_pieces(union)
+    # Round G1 (R1, 30 Nov 2026; the bench: two blocks on one sheet, a detached wing, built no room at all): a wall union
+    # of several parts builds the rooms of every part, never none; the level stays "not closed" (the warning above)
+    parts = union_parts(union)
     if problem is not None:
         result.closed = False
         result.warnings.append(f"{level_id}: {problem}")
-        if union.geom_type != "Polygon" or len(union.interiors) == 0:
+        if not any(len(p.interiors) for p in parts):
             return result
         # Loose ends: the rooms that are still enclosed are derived below so
         # the review report can show them; the level stays "not closed".
 
     polys = wall_polygons(walls)
-    exterior = union.exterior
+    rings, built = union_parts_wings(parts, labels, label_points, label_fallback_points, walls, polys, result, level_id)
+    exteriors = [p.exterior for p in built]          # G1 review: only the parts built (never an unbuilt part's walls)
     for i, poly in enumerate(polys):
-        if poly.distance(exterior) < TOUCH_M:
+        if any(poly.distance(ext) < TOUCH_M for ext in exteriors):
             walls[i].exterior = True
             result.exterior_walls.append(i)
 
     faces = []
-    for ring in union.interiors:
+    for ring in rings:
         face = ring_to_polygon(ring)
         if Polygon(face).is_valid:
             faces.append(face)
@@ -351,7 +497,7 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
     faces = [f for f in faces if not (Polygon(f).buffer(-CAVITY_WIDTH_M / 2.0, join_style=2).is_empty
                                       and not any(Polygon(f).contains(q) for q in pts))]
     faces.sort(key=lambda poly: (poly[0][1], poly[0][0]))
-    outline = Polygon(exterior)
+    outline = unary_union([Polygon(ext) for ext in exteriors])
 
     def face_index_of(point) -> Optional[int]:
         if point is None:

@@ -12,7 +12,17 @@ What:
   projects; rooms also the share of matched rooms with the right type; levels by id), the mean project total
   (``reading_check.score.total``), the same where the drawing scale was read, per bench class (``orthogonal``,
   ``angled``: walls at an angle, user, 21 Nov 2026), and the error classes, most frequent first, each with an example
-  (``<out_stem>.json`` and ``.md``).
+  (``<out_stem>.json`` and ``.md``);
+- ``floors <geometries.csv> <bench_dir>``: the floor count of every bench building in the dataset, written to
+  ``<bench_dir>/building_floors.json`` (the only file it writes), for the report's storey-count check.
+
+Two measures, side by side everywhere (round G1, 30 Nov 2026): ``all-in`` (every level the reading builds, as before)
+and ``drawn levels`` (``drawn``): the levels built only as copies of the drawn plan by the storey count's type-default
+guess (``sheets/storeys.py`` rung 6, ``storey_inference.rule == "type_default"``: the user's real21 behaviour, which
+stays) and every element on them are left out of the reading, never of the truth (G1 review: a copy whose id is a
+truth level stays in both, listed). The bench truth holds only the floors the converter drew, so in the all-in
+measure every copy counts as invented. The guessed count itself is checked on its own
+against the building's floor count in the dataset (``storeys`` in the report).
 
 Why: a large real-geometry test bench for the reader (user OK, 21 Nov 2026); not part of the gated synthetic set.
 
@@ -120,6 +130,83 @@ def read_one(project_dir: Path, out: Path) -> None:
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     PL.run_project(Path(project_dir), out, no_ai=True)
+
+
+# --- the drawn-levels measure and the storey count (round G1, 30 Nov 2026) ------------------------------------------
+
+FLOORS_FILE = "building_floors.json"
+MEASURES = ("all", "drawn")
+MEASURE_NAMES = {"all": "all-in", "drawn": "drawn levels"}
+
+
+def guessed_storeys(building: dict) -> list[str]:
+    """The ids of the levels the reading built only as copies of the drawn plan by the storey count's type-default
+    guess (``storey_inference.rule == "type_default"``, written by ``ingest.completion._storeys``): the drawn-levels
+    measure leaves them out."""
+    return [lv["id"] for lv in building.get("levels") or []
+            if (lv.get("storey_inference") or {}).get("rule") == "type_default"]
+
+
+def drop_levels(d: dict, ids) -> dict:
+    """A truth-shaped dict without the levels ``ids`` and every element on them."""
+    ids = set(ids)
+    return dict(d, levels=[lv for lv in d.get("levels") or [] if lv.get("id") not in ids],
+                per_level={k: v for k, v in (d.get("per_level") or {}).items() if k not in ids})
+
+
+def storeys_record(building: dict, truth: dict) -> dict:
+    """What the reading says about the storey count (``level_inference.storeys``) next to the floors the truth draws:
+    ``count`` (the chosen count, None when no rung gave one), ``rule``, ``guess``, ``built`` (storey levels built),
+    ``guessed_levels`` (levels built by the type-default guess), ``truth_levels``."""
+    st = (building.get("level_inference") or {}).get("storeys") or {}
+    storeys = [lv for lv in building.get("levels") or [] if (lv.get("kind") or "floor") == "floor"
+               and (lv.get("variant") or "base") == "base"]
+    return {"count": st.get("count"), "rule": st.get("rule"), "guess": bool(st.get("guess")),
+            "drawn": len(st.get("drawn") or []), "built": len(storeys), "guessed_levels": len(guessed_storeys(building)),
+            "truth_levels": len(truth.get("levels") or [])}
+
+
+def floor_counts(csv_path: Path, building_ids: set, chunk_rows: int = 20000) -> dict:
+    """``{building_id: {"floors": n, "floor_ids": [...]}}``: the distinct floors of each building in the dataset CSV,
+    streamed row by row with the standard ``csv`` module, keeping only the two id columns (the CSV is about 790 MB;
+    G1 review: no pandas, which the project does not declare). ``chunk_rows`` is kept for the callers (unused)."""
+    import csv
+
+    seen: dict = collections.defaultdict(set)
+    want = {str(b) for b in building_ids}
+    with open(csv_path, newline="", encoding="utf-8") as fh:
+        rows = csv.reader(fh)
+        header = next(rows, None) or []
+        try:
+            ib, jf = header.index("building_id"), header.index("floor_id")
+        except ValueError:
+            return {}
+        for row in rows:
+            if len(row) > max(ib, jf):
+                bid = row[ib].strip()
+                if bid.endswith(".0"):
+                    bid = bid[:-2]
+                if bid in want:
+                    seen[bid].add(row[jf].strip())
+    return {b: {"floors": len(seen[b]), "floor_ids": sorted(seen[b], key=lambda x: int(float(x)))}
+            for b in sorted(want, key=int) if b in seen}
+
+
+def write_floors(csv_path: Path, bench_dir: Path) -> Path:
+    """``<bench_dir>/building_floors.json``: the dataset floor count of every bench building (its truth's
+    ``dataset.building_id``); nothing else is written."""
+    ids = set()
+    for p in sorted(Path(bench_dir).iterdir()):
+        f = p / "truth" / "reading_truth.json"
+        if f.is_file():
+            bid = (json.loads(f.read_text(encoding="utf-8")).get("dataset") or {}).get("building_id")
+            if bid is not None:
+                ids.add(str(bid))
+    out = Path(bench_dir) / FLOORS_FILE
+    data = {"source": Path(csv_path).name, "note": "distinct floor_id values per building_id in the dataset",
+            "buildings": floor_counts(Path(csv_path), ids)}
+    out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return out
 
 
 def _pairs_by_level(truth: dict, read: dict, kind: str) -> dict:
@@ -673,6 +760,46 @@ def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
     return [(sx, sy, rot) for (sx, sy), _n in votes.most_common(LINE_SHIFT_TOP)]
 
 
+OPENING_VOTE_REACH_M = 1.5    # align (round G1): a truth and a read opening this near after a coarse move vote ...
+OPENING_VOTE_BIN_M = 0.03     # ... for their offset, in bins this wide
+OPENING_VOTE_WIDTH_M = 0.10   # ... when they are of one kind and their widths agree within this
+OPENING_VOTE_MIN = 3          # a residual shift needs this many votes ...
+OPENING_VOTE_SHARE = 0.3      # ... and this share of the level's read doors and windows
+
+
+def _opening_shifts(tl: dict, rl: dict, base: tuple) -> list[tuple]:
+    """Round G1 (X1, 30 Nov 2026; the bench's swiss-b1167 L2: the min-corner move left the reading 0.26 / 0.20 m off,
+    12 elements matched where 119 match on the true frame; the line shifts reach only 5 m): the coarse move ``base``
+    refined by the openings. After it, every truth door or window and read one of the same kind and width (within
+    ``OPENING_VOTE_WIDTH_M``) within ``OPENING_VOTE_REACH_M`` vote for their offset; a bin holding
+    ``OPENING_VOTE_MIN`` votes and ``OPENING_VOTE_SHARE`` of the read openings gives the residual (the mean offset of
+    its votes): ``[(dx, dy, rot)]`` composed with ``base`` (``align`` still keeps the move matching most elements)."""
+    moved = _shift_level(rl, *base)
+    votes: dict = collections.defaultdict(list)
+    n_read = 0
+    for kind in ("doors", "windows"):
+        tt = [t for t in TR.positives(tl.get(kind) or []) if t.get("center")]
+        rr = [r for r in moved.get(kind) or [] if r.get("center")]
+        n_read += len(rr)
+        for t in tt:
+            for r in rr:
+                dx, dy = r["center"][0] - t["center"][0], r["center"][1] - t["center"][1]
+                if math.hypot(dx, dy) > OPENING_VOTE_REACH_M:
+                    continue
+                if t.get("width") and r.get("width") and \
+                        abs(float(t["width"]) - float(r["width"])) > OPENING_VOTE_WIDTH_M:
+                    continue
+                votes[(round(dx / OPENING_VOTE_BIN_M), round(dy / OPENING_VOTE_BIN_M))].append((dx, dy))
+    need = max(OPENING_VOTE_MIN, OPENING_VOTE_SHARE * n_read)
+    out = []
+    for _key, vs in sorted(votes.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:LINE_SHIFT_TOP]:
+        if len(vs) < need:
+            break
+        ex, ey = sum(v[0] for v in vs) / len(vs), sum(v[1] for v in vs) / len(vs)
+        out.append((round(base[0] + ex, 3), round(base[1] + ey, 3), base[2]))
+    return out
+
+
 def _matches(tl: dict, rl: dict) -> int:
     return sum(len(SC.match_kind(k, TR.positives(tl.get(k) or []), rl.get(k) or []))
                for k in ("walls", "doors", "windows"))
@@ -707,7 +834,15 @@ def align(truth: dict, read: dict) -> tuple[dict, dict]:
             elif rot:
                 cands.append((0.0, 0.0, rot))
             cands += _line_shifts(tl, rl, rot)
-        best = max(cands, key=lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1])))
+        rank = lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1]))  # noqa: E731
+        best = max(cands, key=rank)
+        # round G1 (X1): every coarse move refined by the openings; a refined move replaces the best coarse one only
+        # when it matches strictly more elements (never a nudge for a tie)
+        refined = [r for m in dict.fromkeys(cands) for r in _opening_shifts(tl, rl, m)]
+        if refined:
+            top = max(refined, key=rank)
+            if rank(top)[0] > rank(best)[0]:
+                best = top
         moved = math.hypot(best[0], best[1]) > 0.05 or abs(best[2]) > 0.5
         if moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl):
             out["per_level"][lid] = _shift_level(rl, *best)
@@ -839,7 +974,36 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
     for e in res["errors"]:
         e["bench_class"] = res["bench_class"]
     res["status"] = (b.get("project") or {}).get("status") or b.get("status")
+    res["drawn"] = drawn_measure(truth, read, b, material, res)
+    res["storeys"] = storeys_record(b, truth)
+    res["building_id"] = (truth.get("dataset") or {}).get("building_id")
     return res
+
+
+def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: dict) -> dict:
+    """The drawn-levels measure of one reading (the module docstring): the per-kind numbers and the total with the
+    levels of the type-default guess (``guessed_storeys``) whose ids are no truth level left out of the (aligned)
+    reading, scored as
+    the all-in numbers are (``score.match``, the bench's walls). ``left_out_levels``: the reading levels left out.
+    G1 review (1 Dec 2026, item 0a: a drawn floor the reader missed was hidden when the guess built a copy with its
+    id): a truth level is never left out; a guessed reading level whose id is a truth level stays in both and is listed
+    in ``guessed_truth_levels``; ``left_out_truth_levels`` is always empty (kept for the report)."""
+    guessed = guessed_storeys(building)
+    t_ids = {lv["id"] for lv in truth.get("levels") or []}
+    drop = [lid for lid in guessed if lid not in t_ids]
+    if drop:
+        r2 = drop_levels(read, drop)
+        d = SC.match(truth, r2, building)
+        d["walls"] = bench_wall_stats(truth, r2, material)[0]
+        d["total"] = SC.total({k: d[k] for k in SC.WEIGHTS if isinstance(d.get(k), dict)})
+    else:
+        d = res
+    out = {k: d[k] for k in (*KINDS, "openings") if isinstance(d.get(k), dict)}
+    out["total"] = d["total"]
+    out["left_out_levels"] = drop
+    out["guessed_truth_levels"] = [lid for lid in guessed if lid in t_ids]
+    out["left_out_truth_levels"] = []
+    return out
 
 
 def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = None) -> None:
@@ -868,7 +1032,15 @@ def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = 
 
 # --- the report -------------------------------------------------------------------------------------------------------
 
-def aggregate(results: dict) -> dict:
+def measured(res: dict, measure: str = "all") -> dict:
+    """The per-kind numbers and the total of one project's score in a measure (``MEASURES``): the all-in numbers, or
+    the drawn-levels ones (``res["drawn"]``; a score written before round G1 has none: its all-in numbers)."""
+    if measure == "drawn" and isinstance(res.get("drawn"), dict):
+        return res["drawn"]
+    return res
+
+
+def aggregate(results: dict, measure: str = "all") -> dict:
     sums = {k: [0, 0, 0] for k in KINDS}
     types = [0, 0]
     cover = {"truth_m": 0.0, "covered_m": 0.0, "read_m": 0.0, "on_truth_m": 0.0}
@@ -878,9 +1050,11 @@ def aggregate(results: dict) -> dict:
         if "error" in res:
             failed.append({"project": name, "error": res["error"]})
             continue
-        totals.append(res["total"])
+        m = measured(res, measure)
+        left_out = set(m.get("left_out_levels") or []) if measure == "drawn" else set()
+        totals.append(m["total"])
         for k in KINDS:
-            st = res.get(k) or {}
+            st = m.get(k) or {}
             sums[k][0] += st.get("truth", 0)
             sums[k][1] += st.get("read", 0)
             sums[k][2] += st.get("matched", 0)
@@ -889,6 +1063,8 @@ def aggregate(results: dict) -> dict:
         for k, v in (res.get("walls_coverage") or {}).items():
             cover[k] += v
         for e in res.get("errors") or []:
+            if e.get("level") in left_out:
+                continue
             errs[e["class"]] += 1
             if e["class"] not in examples or (examples[e["class"]].get("bench_class") == "angled"
                                               and e.get("bench_class") != "angled"):
@@ -897,10 +1073,82 @@ def aggregate(results: dict) -> dict:
     per_kind["room_types"] = {"matched": types[0], "right": types[1],
                               "share": round(types[1] / types[0], 4) if types[0] else None}
     per_kind["walls_coverage"] = _coverage_stats(cover)
-    return {"projects": len(results), "scored": len(totals), "failed": failed,
+    return {"projects": len(results), "scored": len(totals), "failed": failed, "measure": measure,
             "floors": sums["levels"][0], "mean_total": round(sum(totals) / len(totals), 2) if totals else None,
             "per_kind": per_kind,
             "error_classes": [{"class": c, "count": n, "example": examples[c]} for c, n in errs.most_common()]}
+
+
+def storey_check(results: dict, floors: dict) -> dict:
+    """The storey-count check (round G1): the count the type-default guess chose against the building's floor count in
+    the dataset (``floors``: ``building_floors.json``'s ``buildings``), next to what keeping only the drawn floors would
+    count; and every reading's storey count (the chosen count, else the storeys built) against the dataset."""
+    def summary(rows: list, key: str) -> dict:
+        errs_ = [r[key] - r["dataset_floors"] for r in rows]
+        n = len(errs_)
+        return {"n": n, "exact": sum(1 for e in errs_ if e == 0), "within_1": sum(1 for e in errs_ if abs(e) <= 1),
+                "mean_abs_error": round(sum(abs(e) for e in errs_) / n, 2) if n else None,
+                "mean_error": round(sum(errs_) / n, 2) if n else None}
+
+    guessed, every = [], []
+    for name, res in sorted(results.items()):
+        st = res.get("storeys")
+        bid = str(res.get("building_id") or "")
+        ds = (floors.get(bid) or {}).get("floors")
+        if not st or ds is None:
+            continue
+        count = st.get("count") or st.get("built")
+        every.append({"project": name, "count": count, "dataset_floors": ds, "truth_levels": st.get("truth_levels")})
+        if st.get("rule") == "type_default" and st.get("guessed_levels"):
+            guessed.append({"project": name, "guessed": st.get("count"), "drawn": st.get("drawn"),
+                            "truth_levels": st.get("truth_levels"), "dataset_floors": ds})
+    return {"guessed": guessed, "guessed_summary": summary(guessed, "guessed"),
+            "drawn_only_summary": summary(guessed, "drawn"), "every_summary": summary(every, "count"),
+            "with_floors": len(every)}
+
+
+def _measure_block(results: dict, measure: str) -> dict:
+    """``aggregate`` of one measure over every project, where the scale was read, and per bench class."""
+    agg = aggregate(results, measure)
+    ok = {n: r for n, r in results.items() if "error" not in r and not r.get("nothing_read")}
+    read = aggregate(ok, measure)
+    agg["scale_read"] = {k: read[k] for k in ("projects", "floors", "mean_total", "per_kind")}
+    classes = {c: aggregate({n: r for n, r in ok.items() if (r.get("bench_class") or "orthogonal") == c}, measure)
+               for c in ("orthogonal", "angled")}
+    agg["classes_scale_read"] = {c: {k: a[k] for k in ("projects", "floors", "mean_total", "per_kind")}
+                                 for c, a in classes.items()}
+    return agg
+
+
+def _kind_table(blk: dict) -> list[str]:
+    read, co, ca = blk["scale_read"], blk["classes_scale_read"]["orthogonal"], blk["classes_scale_read"]["angled"]
+    lines = ["| kind | truth | read | matched | recall | precision | F1 all | F1 scale read | F1 orthogonal | "
+             "F1 angled |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for k in KINDS:
+        s, s2 = blk["per_kind"][k], read["per_kind"][k]
+        lines.append(f"| {k} | {s['truth']} | {s['read']} | {s['matched']} | {s['recall']:.3f} | "
+                     f"{s['precision']:.3f} | {s['f1']:.3f} | {s2['f1']:.3f} | {co['per_kind'][k]['f1']:.3f} | "
+                     f"{ca['per_kind'][k]['f1']:.3f} |")
+    wc, wc2 = blk["per_kind"]["walls_coverage"], read["per_kind"]["walls_coverage"]
+    lines.append(f"| walls, length-weighted (m) | {wc['truth_m']:.0f} | {wc['read_m']:.0f} | {wc['covered_m']:.0f} | "
+                 f"{wc['recall']:.3f} | {wc['precision']:.3f} | {wc['f1']:.3f} | {wc2['f1']:.3f} | "
+                 f"{co['per_kind']['walls_coverage']['f1']:.3f} | {ca['per_kind']['walls_coverage']['f1']:.3f} |")
+    rt, rt2 = blk["per_kind"]["room_types"], read["per_kind"]["room_types"]
+    lines.append(f"| room types (of matched rooms) | {rt['matched']} | | {rt['right']} | | | {rt['share']} | "
+                 f"{rt2['share']} | {co['per_kind']['room_types']['share']} | {ca['per_kind']['room_types']['share']} |")
+    return lines
+
+
+def _f1(res: dict, measure: str, k: str) -> Optional[float]:
+    st = measured(res, measure).get(k)
+    return st.get("f1") if isinstance(st, dict) and (st.get("truth") or st.get("read")) else None
+
+
+def _pair(a, b, fmt="{:.3f}") -> str:
+    if a is None and b is None:
+        return "-"
+    fa = fmt.format(a) if a is not None else "-"
+    return fa if a == b else f"{fa} / {fmt.format(b) if b is not None else '-'}"
 
 
 def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
@@ -909,41 +1157,65 @@ def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
         f = p / "bench_score.json"
         if f.is_file():
             results[p.name] = json.loads(f.read_text(encoding="utf-8"))
-    agg = aggregate(results)
-    ok = {n: r for n, r in results.items() if "error" not in r and not r.get("nothing_read")}
-    read = aggregate(ok)
-    agg["scale_read"] = {k: read[k] for k in ("projects", "floors", "mean_total", "per_kind")}
-    classes = {c: aggregate({n: r for n, r in ok.items() if (r.get("bench_class") or "orthogonal") == c})
-               for c in ("orthogonal", "angled")}
-    agg["classes_scale_read"] = {c: {k: a[k] for k in ("projects", "floors", "mean_total", "per_kind")}
-                                 for c, a in classes.items()}
+    for name, res in results.items():                 # the building id of a score written before round G1
+        if "error" not in res and not res.get("building_id"):
+            t = Path(bench_dir) / name / "truth" / "reading_truth.json"
+            if t.is_file():
+                res["building_id"] = (json.loads(t.read_text(encoding="utf-8")).get("dataset") or {}).get("building_id")
+    agg = _measure_block(results, "all")
+    drawn = _measure_block(results, "drawn")
+    read = agg["scale_read"]
+    agg["drawn_levels"] = {k: drawn[k] for k in ("mean_total", "per_kind", "scale_read", "classes_scale_read",
+                                                 "error_classes")}
+    # G1 review (item 0a): the guessed copies over a drawn truth floor (kept in both measures) and the truth levels left
+    # out (none by construction), per project
+    for key in ("guessed_truth_levels", "left_out_truth_levels"):
+        agg["drawn_levels"][key] = {n: measured(r, "drawn").get(key) for n, r in sorted(results.items())
+                                    if "error" not in r and measured(r, "drawn").get(key)}
     agg["classes_all"] = {c: sum(1 for r in results.values() if (r.get("bench_class") or "orthogonal") == c)
                           for c in ("orthogonal", "angled")}
     agg["per_project"] = {n: (r.get("total") if "error" not in r else None) for n, r in results.items()}
+    agg["per_project_drawn"] = {n: (measured(r, "drawn").get("total") if "error" not in r else None)
+                                for n, r in results.items()}
+    agg["per_project_kinds"] = {n: {k: {m: _f1(r, m, k) for m in MEASURES} for k in KINDS}
+                                for n, r in results.items() if "error" not in r}
+    ff = Path(bench_dir) / FLOORS_FILE
+    floors = (json.loads(ff.read_text(encoding="utf-8")).get("buildings") or {}) if ff.is_file() else {}
+    agg["storeys"] = storey_check(results, floors)
+    agg["storeys"]["floors_file"] = FLOORS_FILE if ff.is_file() else None
     out_stem.parent.mkdir(parents=True, exist_ok=True)
     out_stem.with_suffix(".json").write_text(json.dumps(agg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    co, ca = classes["orthogonal"], classes["angled"]
+    co, ca = agg["classes_scale_read"]["orthogonal"], agg["classes_scale_read"]["angled"]
+    dco, dca = drawn["classes_scale_read"]["orthogonal"], drawn["classes_scale_read"]["angled"]
+    left = {n: measured(r, "drawn").get("left_out_levels") for n, r in results.items()
+            if "error" not in r and measured(r, "drawn").get("left_out_levels")}
     lines = ["# Dataset bench: Swiss Dwellings in a Turkish drafting style", "",
              f"{agg['projects']} projects ({agg['classes_all']['orthogonal']} orthogonal, {agg['classes_all']['angled']} "
              f"with angled walls), {agg['floors']} floors, {agg['scored']} scored, {len(agg['failed'])} failed. Mean "
              f"project total {agg['mean_total']} (all); where the drawing scale was read: {read['mean_total']} "
              f"({read['projects']} projects, {read['floors']} floors), orthogonal {co['mean_total']} ({co['projects']} "
              f"projects), angled {ca['mean_total']} ({ca['projects']} projects).", "",
-             "| kind | truth | read | matched | recall | precision | F1 all | F1 scale read | F1 orthogonal | "
-             "F1 angled |", "|---|---|---|---|---|---|---|---|---|---|"]
+             f"Two measures (round G1): **all-in** (every level the reading builds) and **drawn levels** (the "
+             f"{sum(len(v) for v in left.values())} levels of {len(left)} projects built only as copies by the storey "
+             f"count's type-default guess left out, with every element on them). Mean project total: all-in "
+             f"{agg['mean_total']}, drawn levels {drawn['mean_total']}; where the scale was read {read['mean_total']} / "
+             f"{drawn['scale_read']['mean_total']}; orthogonal {co['mean_total']} / {dco['mean_total']}; angled "
+             f"{ca['mean_total']} / {dca['mean_total']}. Truth levels left out: "
+             f"{sum(len(v) for v in agg['drawn_levels']['left_out_truth_levels'].values())} (never); guessed copies "
+             f"over a drawn truth floor, kept in both measures: "
+             f"{sum(len(v) for v in agg['drawn_levels']['guessed_truth_levels'].values())}"
+             + ("" if not agg["drawn_levels"]["guessed_truth_levels"] else
+                " (" + ", ".join(f"{n} {'/'.join(v)}" for n, v in agg["drawn_levels"]["guessed_truth_levels"].items())
+                + ")") + ".", "",
+             "| kind | F1 all-in | F1 drawn levels | difference | F1 scale read (all-in / drawn) | read all-in | "
+             "read drawn |", "|---|---|---|---|---|---|---|"]
     for k in KINDS:
-        s, s2 = agg["per_kind"][k], read["per_kind"][k]
-        lines.append(f"| {k} | {s['truth']} | {s['read']} | {s['matched']} | {s['recall']:.3f} | "
-                     f"{s['precision']:.3f} | {s['f1']:.3f} | {s2['f1']:.3f} | {co['per_kind'][k]['f1']:.3f} | "
-                     f"{ca['per_kind'][k]['f1']:.3f} |")
-    wc, wc2 = agg["per_kind"]["walls_coverage"], read["per_kind"]["walls_coverage"]
-    lines.append(f"| walls, length-weighted (m) | {wc['truth_m']:.0f} | {wc['read_m']:.0f} | {wc['covered_m']:.0f} | "
-                 f"{wc['recall']:.3f} | {wc['precision']:.3f} | {wc['f1']:.3f} | {wc2['f1']:.3f} | "
-                 f"{co['per_kind']['walls_coverage']['f1']:.3f} | {ca['per_kind']['walls_coverage']['f1']:.3f} |")
-    rt, rt2 = agg["per_kind"]["room_types"], read["per_kind"]["room_types"]
-    lines += [f"| room types (of matched rooms) | {rt['matched']} | | {rt['right']} | | | {rt['share']} | "
-              f"{rt2['share']} | {co['per_kind']['room_types']['share']} | {ca['per_kind']['room_types']['share']} |",
-              "", "The class columns count the projects whose drawing scale was read (a floor not read says "
+        a, d = agg["per_kind"][k], drawn["per_kind"][k]
+        lines.append(f"| {k} | {a['f1']:.3f} | {d['f1']:.3f} | {d['f1'] - a['f1']:+.3f} | "
+                     f"{read['per_kind'][k]['f1']:.3f} / {drawn['scale_read']['per_kind'][k]['f1']:.3f} | {a['read']} | "
+                     f"{d['read']} |")
+    lines += ["", "### All-in", ""] + _kind_table(agg) + ["", "### Drawn levels", ""] + _kind_table(drawn)
+    lines += ["", "The class columns count the projects whose drawing scale was read (a floor not read says "
               "nothing about walls at an angle). Walls are scored twice: one to one (the bench's own "
               "`bench_match_walls` and `wall_verdicts` since 23 Nov 2026: the longest overlap first, a match covers "
               "30 % of the truth wall, a thickness misread is one error, a block on the drawing's wall material and "
@@ -951,10 +1223,44 @@ def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
               "piece) and length-weighted (`wall_coverage`: the length of the truth's walls that read walls of the "
               "same thickness cover on their line, and of the read walls on truth walls; pieces that build the same "
               "solid count as the wall).", "",
-              "## Error classes", "", "| class | count | example |", "|---|---|---|"]
+              "## Error classes", "", "| class | count all-in | count drawn levels | example |", "|---|---|---|---|"]
+    dcount = {e["class"]: e["count"] for e in drawn["error_classes"]}
     for e in agg["error_classes"][:25]:
         ex = e["example"]
-        lines.append(f"| {e['class']} | {e['count']} | {ex['project']} {ex['level']}: {ex['example']} |")
+        lines.append(f"| {e['class']} | {e['count']} | {dcount.get(e['class'], 0)} | {ex['project']} {ex['level']}: "
+                     f"{ex['example']} |")
+    sc = agg["storeys"]
+    lines += ["", "## Storey count (the type-default guess against the dataset)", ""]
+    if not sc["floors_file"]:
+        lines.append(f"No `{FLOORS_FILE}` in the bench folder (`python -m wenart.datasets.bench floors "
+                     f"<geometries.csv> <bench_dir>` writes it).")
+    else:
+        gs, ds_, es = sc["guessed_summary"], sc["drawn_only_summary"], sc["every_summary"]
+        lines += [f"The storey count of a building whose documents give none is guessed from its type (5 storeys for "
+                  f"an apartment block with a lift, 3 without) and the drawn plan copied to the guessed storeys. "
+                  f"Checked against the floor count of the building in the dataset (`{FLOORS_FILE}`).", "",
+                  "| count | projects | exact | within 1 | mean abs error | mean error |", "|---|---|---|---|---|---|",
+                  f"| the guess | {gs['n']} | {gs['exact']} | {gs['within_1']} | {gs['mean_abs_error']} | "
+                  f"{gs['mean_error']} |",
+                  f"| the drawn floors only (no guess), same projects | {ds_['n']} | {ds_['exact']} | "
+                  f"{ds_['within_1']} | {ds_['mean_abs_error']} | {ds_['mean_error']} |",
+                  f"| every reading's count (all projects with a dataset count) | {es['n']} | {es['exact']} | "
+                  f"{es['within_1']} | {es['mean_abs_error']} | {es['mean_error']} |", "",
+                  "| project | floors drawn (truth) | guessed storeys | floors in the dataset | error |",
+                  "|---|---|---|---|---|"]
+        for g in sc["guessed"]:
+            lines.append(f"| {g['project']} | {g['truth_levels']} | {g['guessed']} | {g['dataset_floors']} | "
+                         f"{g['guessed'] - g['dataset_floors']:+d} |")
+    lines += ["", "## Per project (all-in / drawn levels where they differ)", "",
+              "| project | class | total | levels | rooms | walls | doors | windows | stairs |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for n, r in sorted(results.items()):
+        if "error" in r:
+            lines.append(f"| {n} | - | failed: {str(r['error'])[:60]} | | | | | | |")
+            continue
+        cells = [_pair(_f1(r, "all", k), _f1(r, "drawn", k)) for k in KINDS]
+        lines.append(f"| {n} | {r.get('bench_class') or 'orthogonal'} | "
+                     f"{_pair(r.get('total'), measured(r, 'drawn').get('total'), '{:.2f}')} | " + " | ".join(cells) + " |")
     out_stem.with_suffix(".md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return agg
 
@@ -996,7 +1302,11 @@ def main(argv: list[str]) -> int:
             dest.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     elif cmd == "report":
         agg = report(Path(argv[1]), Path(argv[2]), Path(argv[3]))
-        print(json.dumps({k: agg[k] for k in ("projects", "floors", "mean_total")}))
+        print(json.dumps({k: agg[k] for k in ("projects", "floors", "mean_total")}
+                         | {"mean_total_drawn_levels": agg["drawn_levels"]["mean_total"]}))
+    elif cmd == "floors":                               # round G1: the dataset floor counts, for the storey check
+        out = write_floors(Path(argv[1]), Path(argv[2]))
+        print(f"{out}: {len(json.loads(out.read_text(encoding='utf-8'))['buildings'])} buildings")
     else:
         print(__doc__)
         return 2
