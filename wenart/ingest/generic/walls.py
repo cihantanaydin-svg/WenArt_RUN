@@ -244,7 +244,7 @@ def wall_primitives(page: GenericPage, units_to_m: float, dimension_ids: frozens
     used: set[str] = set()
     owners: dict = {}
     prims.extend(_dxf_hatches(page, s, used, owners))
-    prims.extend(band_hatches(page, s, used, prims))
+    prims.extend(band_hatches(page, s, used, prims, decisions=decisions))
     prims.extend(_ring_walls(page, s, used))
     prims.extend(_hatch_groups(page, s, used))
     prims.extend(_dark_fills(page, s, used, owners))
@@ -285,70 +285,222 @@ def _dxf_hatches(page: GenericPage, s: float, used: set, owners: Optional[dict] 
 
 # Round G1 (W1, 30 Nov 2026; the bench: 49 drawings put the wall hatch on a layer whose name says nothing of walls -
 # 'TARAMA', 'HATCH', a floor-hatch name - so the walls were rebuilt from face-line pairs, worse: walls .82 vs .88, doors
-# .87 vs .94): a DXF hatch is wall fill by its geometry, whatever its layer's name says
+# .87 vs .94): a DXF hatch is wall fill by its geometry when its layer's name says nothing against it.
+# G1 review (1 Dec 2026, W1: with the walls already found, a counter, a wardrobe in a niche, door thresholds, stair
+# treads, a planter strip and a section drawn beside the plan were taken as walls, because a layer was judged on the walls
+# found before it plus its own bands, in the order of the band counts): each band is judged against all the other
+# material (``band_not_wall``) and each layer only on what it adds to the walls found before W1 (``band_hatches``).
 BAND_WIDTH_M = (0.05, 0.60)      # a wall-fill band: its mean width (area / half its boundary) is a wall's ...
 BAND_ROOM_ERODE_M = 0.30         # ... eroded by half the widest wall, (almost) nothing of it is left: no room-sized area
 BAND_ROOM_SHARE = 0.05           # ... (at most this share of its area: a wet floor, a floor or roof pattern, a terrace)
 BAND_FACE_M = 0.02               # ... this share of its boundary runs within this of drawn lines (the wall faces) ...
 BAND_FACE_SHARE = 0.6
 BAND_NOT_ROLES = frozenset({"furniture", "sanitary", "stair", "door", "window", "glass", "dimension", "axis", "text",
-                            "site", "sill", "section"})   # ... and its layer names none of these
+                            "site", "sill", "section", "finish"})   # ... and its layer names none of these roles ...
+BAND_NOT_WORDS = frozenset({     # ... nor a counter, a cupboard, a threshold, a skirting, a tread or a planter
+    "TEZGAH", "TEZGAHLAR", "DOLAP", "DOLAPLAR", "GARDROP", "VESTIYER", "ESIK", "ESIKLER", "SUPURGELIK", "BASAMAK",
+    "RIHTIM", "SAKSI", "CICEKLIK", "COUNTER", "COUNTERS", "COUNTERTOP", "WORKTOP", "CABINET", "CABINETS", "CUPBOARD",
+    "WARDROBE", "CLOSET", "THRESHOLD", "THRESHOLDS", "SKIRTING", "TREAD", "TREADS", "PLANTER", "PLANTERS"})
 BAND_CONFIDENCE = 0.9
 BAND_APART_SHARE = 0.5           # ... and part this share of the labelled rooms from their nearest labelled neighbour
+BAND_ALONG_M = 0.03              # a bar touches other material within this ...
+BAND_ALONG_SHARE = 0.5           # ... along this share of a long side: it stands against a wall (a counter, a cupboard,
+#                                  a planter on a facade, treads side by side): no wall
+BAND_INSIDE_SHARE = 0.5          # a band this much inside other material (insulation in a wall, a column on it): no wall
+BAND_JAMB_FREE = 0.2             # a bar whose long sides touch at most this share, and whose two ends run on into
+BAND_JAMB_PROBE_M = 0.5          # ... material along its axis for at least this (or 3 x its width): it fills the gap
+#                                  between two jambs (a threshold, a door's marble strip): no wall
+BAND_FACE_INSIDE_SHARE = 0.9     # a bar this much inside one face of the other material that parts none of the face's
+#                                  labels from another runs wall to wall inside one room (a tread, a shelf): no wall
+BAND_OUTSIDE_SHARE = 0.5         # a band this much outside the building (the labelled parts of the walls): no wall
+BAND_COPY_SHARE = 0.1            # two bands differing by at most this share of their area are copies of one hatch
+BAND_ISOLATED_MAX_M = 1.0        # a piece shorter than this both ways touching no other material: a column, a stub
+BAND_OPENING_MAX_M = 3.0         # a longer one touching nothing needs wall material on its axis within this of an end
+BAND_RULES = ("w1_wall_fill", "w1_inside_material", "w1_along_material", "w1_between_jambs", "w1_inside_one_room",
+              "w1_outside_outline", "w1_layer_adds_too_little", "w1_isolated_piece")
 
 
-def rooms_apart(anchors: list, geoms: list) -> int:
-    """How many label anchors are parted from their nearest other anchor by wall material (the straight line between
-    them crosses one of ``geoms``): the partitions are drawn. Pure."""
+def parted_flags(anchors: list, geoms: list) -> list[bool]:
+    """Per label anchor: parted from its nearest other anchor by wall material (the straight line between them crosses
+    one of ``geoms``). Pure."""
     from shapely.geometry import LineString
 
     if len(anchors) < 2 or not geoms:
-        return 0
+        return [False] * len(anchors)
     tree = STRtree(geoms)
-    n = 0
+    out = []
     for i, a in enumerate(anchors):
         j = min((k for k in range(len(anchors)) if k != i), key=lambda k: math.dist(a, anchors[k]))
         seg = LineString([a, anchors[j]])
-        if any(geoms[int(k)].intersects(seg) for k in tree.query(seg)):
-            n += 1
-    return n
+        out.append(any(geoms[int(k)].intersects(seg) for k in tree.query(seg)))
+    return out
 
 
-BAND_TOUCH_M = 0.02              # a band touches other material within this ...
-BAND_ALONG_SHARE = 0.5           # ... along this share of its length: it stands against a wall
+def rooms_apart(anchors: list, geoms: list) -> int:
+    """How many label anchors are parted from their nearest other anchor by wall material (``parted_flags``): the
+    partitions are drawn. Pure."""
+    return sum(parted_flags(anchors, geoms))
 
 
-def leaning_band(poly, others: list) -> bool:
-    """A bar-shaped band that stands against other wall material along ``BAND_ALONG_SHARE`` of its length with an end
-    touching nothing (a counter, a shelf or a cladding strip along a wall, running into a corner or not): no wall. A
-    wall's leaf beside another runs between the same junctions (both its ends touch): kept. Pure."""
-    from shapely.geometry import LineString, Point
-    from shapely.ops import unary_union
+def _bar(poly):
+    """``(centre, axis unit, length, width, long sides, short-side midpoints)`` of a bar-shaped band (it fills >= 80 %
+    of its minimum rotated rectangle), or None (a corner, a T, a network of walls)."""
+    from shapely.geometry import LineString
 
     rect = poly.minimum_rotated_rectangle
     if rect.geom_type != "Polygon" or poly.area < 0.8 * rect.area:
-        return False                                    # not a plain bar (a corner, a T, a network): a wall
+        return None
     c = list(rect.exterior.coords)[:4]
     sides = sorted(((c[i], c[(i + 1) % 4]) for i in range(4)), key=lambda e: math.dist(*e))
-    ends, long_side = sides[:2], sides[-1]
-    length = math.dist(*long_side)
-    if length <= 1e-9:
-        return False
-    near = [o for o in others if o.distance(poly) <= BAND_TOUCH_M]
-    if not near:
-        return False
-    material = unary_union(near)
-    contact = poly.buffer(BAND_TOUCH_M, join_style=2).intersection(material.buffer(BAND_TOUCH_M, join_style=2))
-    if contact.area / (2.0 * BAND_TOUCH_M) < BAND_ALONG_SHARE * length:
-        return False                                    # touching at its ends (junctions): a wall
-    # an end touches nothing when the material stays clear of its middle half (a wall it stands against may run past
-    # the end's corner, a junction covers the end)
-    free = []
-    for a, b in ends:
-        mid = LineString([(a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25),
-                          (a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75)])
-        free.append(mid.distance(material) > BAND_TOUCH_M)
-    return any(free)
+    width, length = math.dist(*sides[0]), math.dist(*sides[-1])
+    if length <= 1e-9 or width <= 1e-9:
+        return None
+    a, b = sides[-1]
+    axis = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+    cen = rect.centroid
+    mids = [((e[0][0] + e[1][0]) / 2.0, (e[0][1] + e[1][1]) / 2.0) for e in sides[:2]]
+    return (cen.x, cen.y), axis, length, width, [LineString(e) for e in sides[2:]], mids
+
+
+def band_not_wall(poly, others, labels: Optional[list] = None) -> Optional[str]:
+    """Why a band is no wall against ``others`` (the union of all the other wall material: the walls found before and
+    every other candidate band of any layer), or None. Pure. ``labels``: the label anchors (page metres), for the
+    one-room test. In order: inside other material (``BAND_INSIDE_SHARE``); a bar standing against other material
+    along a long side (``BAND_ALONG_SHARE`` within ``BAND_ALONG_M``: a counter, a cupboard, a planter on a facade, treads
+    side by side; a wall's leaf beside another too); a bar whose long sides are free and whose two ends run on into
+    material along its axis (``BAND_JAMB_PROBE_M``: a threshold between two jambs); a bar lying inside one face of the
+    other material that parts no two of the face's labels (a tread or a shelf from wall to wall in one room)."""
+    if poly is None or poly.is_empty or others is None or others.is_empty:
+        return None
+    if poly.intersection(others).area >= BAND_INSIDE_SHARE * poly.area:
+        return "w1_inside_material"
+    bar = _bar(poly)
+    if bar is None:
+        return None
+    (cx, cy), axis, length, width, longs, mids = bar
+    if poly.distance(others) > BAND_ALONG_M:
+        if length < BAND_ISOLATED_MAX_M:
+            return "w1_isolated_piece"                 # a column or a stub standing alone, in a room or an opening
+        # a longer bar touching nothing is a pier between two openings only when wall material lies on its axis beyond
+        # an end within an opening's width; else it stands free (a parapet or planter strip, a garden wall)
+        from shapely.geometry import LineString
+        ends_in_line = 0
+        for mx, my in mids:
+            d = math.hypot(mx - cx, my - cy)
+            if d > 1e-9:
+                ux, uy = (mx - cx) / d, (my - cy) / d
+                if LineString([(mx, my), (mx + ux * BAND_OPENING_MAX_M, my + uy * BAND_OPENING_MAX_M)]).intersects(
+                        others):
+                    ends_in_line += 1
+        if ends_in_line == 0:
+            return "w1_isolated_piece"
+    near = others.buffer(BAND_ALONG_M)
+    along = max(side.intersection(near).length / side.length for side in longs if side.length > 0)
+    if along >= BAND_ALONG_SHARE:
+        return "w1_along_material"
+    if along <= BAND_JAMB_FREE:
+        reach = max(BAND_JAMB_PROBE_M, 3.0 * width)
+        ends = 0
+        for mx, my in mids:
+            d = math.hypot(mx - cx, my - cy)
+            if d <= 1e-9:
+                continue
+            ux, uy = (mx - cx) / d, (my - cy) / d
+            if all(others.distance(Point(mx + ux * t, my + uy * t)) <= 0.01 for t in (0.5 * width, reach)):
+                ends += 1
+        if ends == 2:
+            return "w1_between_jambs"
+    if labels:
+        for g in getattr(others, "geoms", [others]):
+            if g.geom_type != "Polygon":
+                continue
+            for ring in g.interiors:
+                face = Polygon(ring)
+                if poly.intersection(face).area < BAND_FACE_INSIDE_SHARE * poly.area:
+                    continue
+                inside = [Point(p) for p in labels if face.contains(Point(p))]
+                pieces = face.difference(poly.buffer(0.01))
+                holders = [q for q in getattr(pieces, "geoms", [pieces]) if any(q.contains(p) for p in inside)]
+                if len(holders) < 2:
+                    return "w1_inside_one_room"
+    return None
+
+
+SEEN_RAYS = 72                   # the area the labels see: this many rays from each label to the first wall material
+SEEN_SMOOTH = 1                  # ... each ray no longer than the shortest of its neighbours on either side (5 deg)
+
+
+def seen_area(anchors: list, geoms: list, rays: int = SEEN_RAYS, reach: float = RAY_REACH_M):
+    """The area the label anchors see of ``geoms`` (G1 review, W1): from each anchor, ``rays`` rays to the first piece
+    of material within ``reach``; a ray that hits nothing (an opening) takes its neighbours' distance, so the area
+    closes across doors and windows; a label inside material or seeing nothing adds nothing. Pure."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    solid = [g for g in geoms if g is not None and not g.is_empty]
+    if not solid or not anchors:
+        return Polygon()
+    tree = STRtree(solid)
+    polys = []
+    for x, y in anchors:
+        origin = Point(x, y)
+        if any(solid[int(k)].contains(origin) for k in tree.query(origin)):
+            continue
+        dists: list[Optional[float]] = []
+        for k in range(rays):
+            t = 2.0 * math.pi * (k + 0.5) / rays
+            ray = LineString([(x, y), (x + reach * math.cos(t), y + reach * math.sin(t))])
+            best = None
+            for j in tree.query(ray):
+                hit = solid[int(j)].intersection(ray)
+                if not hit.is_empty:
+                    d = origin.distance(hit)
+                    best = d if best is None or d < best else best
+            dists.append(best)
+        known = [k for k, d in enumerate(dists) if d is not None]
+        if len(known) < 3:
+            continue
+        full = []
+        for k in range(rays):
+            d = dists[k]
+            if d is None:                               # an opening: its nearest neighbours' distance
+                d = min(dists[j] for j in known if min(abs(j - k), rays - abs(j - k))
+                        == min(min(abs(i - k), rays - abs(i - k)) for i in known))
+            full.append(d)
+        pts = []
+        for k in range(rays):                           # a narrow spike through an opening is cut back (the least of
+            d = min(full[(k + j) % rays] for j in range(-SEEN_SMOOTH, SEEN_SMOOTH + 1))   # its neighbours)
+            t = 2.0 * math.pi * (k + 0.5) / rays
+            pts.append((x + d * math.cos(t), y + d * math.sin(t)))
+        poly = Polygon(pts).buffer(0)
+        if not poly.is_empty:
+            polys.append(poly)
+    return unary_union(polys) if polys else Polygon()
+
+
+BUILDING_CLOSE_M = 0.5           # the walls' own enclosure: gaps up to twice this (doors) bridged
+BUILDING_MARGIN_M = 1.0          # a band is in the building within this of what the labels see (walls up to 0.6 m thick
+#                                  behind it, a room corner the seen area cuts)
+
+
+def building_area(anchors: list, geoms: list):
+    """The building as far as the walls and the labels tell (G1 review, W1): what the labels see (``seen_area``) and the
+    filled outline of every part of the walls (gaps up to 2 x ``BUILDING_CLOSE_M`` bridged) that holds a label (an
+    unlabelled room inside it too; a section or a roof plan drawn beside holds none). Pure."""
+    from shapely.ops import unary_union
+
+    solid = [g for g in geoms if g is not None and not g.is_empty]
+    if not solid:
+        return Polygon()
+    pieces = [seen_area(anchors, solid)]
+    closed = unary_union(solid).buffer(BUILDING_CLOSE_M, join_style=2).buffer(-BUILDING_CLOSE_M, join_style=2)
+    for g in getattr(closed, "geoms", [closed]):
+        if g.geom_type != "Polygon" or g.is_empty:
+            continue
+        filled = Polygon(g.exterior)
+        if any(filled.contains(Point(p)) for p in anchors):
+            pieces.append(filled)
+    return unary_union([p for p in pieces if not p.is_empty])
 
 
 def _hatch_path(st: Stroke) -> bool:
@@ -392,18 +544,47 @@ def band_like(poly) -> Optional[str]:
     return None
 
 
-def band_hatches(page: GenericPage, s: float, used: set, prims: list) -> list[WallPrim]:
-    """Round G1 (W1, 30 Nov 2026): wall fill recognised by geometry, whatever the layer is named. The hatches of a DXF
-    page that the reader did not fill (a layer whose name says nothing of walls; never a layer whose name says
-    furniture, sanitary ware, a stair, a door or window, notation) are wall fill when each is a band of wall width
-    (``band_like``: no room-sized area: a wet floor's tiles, a floor or roof pattern, a terrace finish stay out) whose
-    boundary runs on drawn lines (``BAND_FACE_SHARE`` within ``BAND_FACE_M``: the wall faces; lines on a layer whose
-    name says furniture, sanitary ware, a stair, a door or window do not count: a counter's outline), and when the bands of
-    one layer, with the wall primitives already found, close in ``LAYER_EXPLAINS`` of the labelled rooms (the
-    evidence the face-pair reader asks of a wall layer; a counter band alone closes in none) and part
-    ``BAND_APART_SHARE`` of them from their nearest labelled neighbour (``rooms_apart``: an outer ring alone, insulation
-    hatched in the outer walls, parts none). The layer name is never used either way. Each adopted layer is logged
-    (``WallPrim.note``, the wall reading's warnings)."""
+def band_layer_refused(layer: Optional[str]) -> bool:
+    """A layer whose name says it is no wall fill (``BAND_NOT_ROLES``, ``BAND_NOT_WORDS``): its hatches are never read
+    as walls. The name is used only this way (to refuse), never to adopt a layer."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return bool(LN.layer_roles(layer) & BAND_NOT_ROLES) or bool(LN._words(layer or "") & BAND_NOT_WORDS)
+
+
+def _record_band(decisions, layer: str, base: str, poly, rule: str, answer: str, features: dict) -> None:
+    """One ``wall_fill`` record per band considered (G1 review: W1's decisions in the Milestone 14 decision log)."""
+    if decisions is None or poly is None or poly.is_empty:
+        return
+    from wenart.ingest.generic import decisions as DEC
+
+    bar = _bar(poly)
+    c = poly.representative_point()
+    if bar is not None:
+        (cx, cy), (ux, uy), length, _w, _l, _m = bar
+        line = [[cx - ux * length / 2, cy - uy * length / 2], [cx + ux * length / 2, cy + uy * length / 2]]
+    else:
+        line = [[c.x, c.y], [c.x, c.y]]
+    decisions.add_fill({"kind": DEC.KIND_FILL, "id": base, "layer": layer, "rule": rule, "rule_answer": answer,
+                        "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
+                        "decided_by": DEC.DECIDED_RULE, "features": {k: DEC._num(v) for k, v in features.items()},
+                        "place_page": [round(c.x, 4), round(c.y, 4)], "line_page": line})
+
+
+def band_hatches(page: GenericPage, s: float, used: set, prims: list, decisions=None) -> list[WallPrim]:
+    """Round G1 (W1, 30 Nov 2026), G1 review (1 Dec 2026): wall fill recognised by geometry. The hatches of a DXF page
+    that the reader did not fill, on a layer whose name says nothing against it (``band_layer_refused``: the name only
+    refuses), are candidate bands when each is of wall width (``band_like``: no room-sized area) and its boundary runs
+    on drawn lines (``BAND_FACE_SHARE`` within ``BAND_FACE_M``: the wall faces; lines on refused layers do not count).
+    Each band is then judged against all the other material (``band_not_wall``: inside it, standing against it, between
+    two jambs, inside one room) and against the building (``BAND_OUTSIDE_SHARE`` outside the labelled parts of the walls
+    found before and its layer's bands: a section or a roof plan drawn beside, a parapet or a planter strip outside).
+    Each layer is judged only on what it adds to the wall primitives found before W1 (``prims``), never on another
+    layer's bands, so the order does not matter: it must close in ``LAYER_EXPLAINS`` of the labelled rooms those
+    walls leave open and of all the labelled rooms with them, and part ``BAND_APART_SHARE`` of the rooms those walls
+    leave unparted (and of all with them; an outer ring alone, insulation hatched in the outer walls, parts none).
+    With the walls already found closing every label in, a layer adds nothing and is not read. Every band considered is
+    a ``wall_fill`` decision record (``decisions``); each adopted layer is logged (``WallPrim.note``)."""
     if not str(getattr(page, "source_kind", "") or "").startswith("dxf"):
         return []
     from shapely.geometry import LineString
@@ -415,7 +596,7 @@ def band_hatches(page: GenericPage, s: float, used: set, prims: list) -> list[Wa
     for st in page.strokes:
         if st.id in used or not _hatch_path(st) or not st.layer or st.layer.upper() in hint:
             continue
-        if LN.layer_roles(st.layer) & BAND_NOT_ROLES:
+        if band_layer_refused(st.layer):
             continue
         groups.setdefault((st.layer, _entity_base(st.id)), []).append(st)
     if not groups:
@@ -425,14 +606,15 @@ def band_hatches(page: GenericPage, s: float, used: set, prims: list) -> list[Wa
         return []
     lines = []
     for st in page.strokes:
-        if "#" in st.id or len(st.pts) < 2 or LN.layer_roles(st.layer) & (set(NOTATION_ROLES) | BAND_NOT_ROLES):
+        if "#" in st.id or len(st.pts) < 2 or LN.layer_roles(st.layer) & set(NOTATION_ROLES) \
+                or band_layer_refused(st.layer):
             continue
         pts = _scale_pts(st.pts, s)
         if st.closed:
             pts = pts + [pts[0]]
         lines.extend(LineString([a, b]) for a, b in zip(pts, pts[1:]) if a != b)
     tree = STRtree(lines) if lines else None
-    bands: dict[str, list] = {}
+    cands: list[tuple] = []                              # (layer, base, strokes, polys, poly)
     for (layer, base), strokes in groups.items():
         poly = band_polygon(strokes, s)
         if band_like(poly) is not None or tree is None:
@@ -445,39 +627,74 @@ def band_hatches(page: GenericPage, s: float, used: set, prims: list) -> list[Wa
         if edge.length <= 0 or edge.intersection(faces).length < BAND_FACE_SHARE * edge.length:
             continue
         polys = [q for st in strokes for q in fill_polygons(st, s)]      # its paths, filled even-odd (as a hatch)
-        bands.setdefault(layer, []).append((base, strokes, polys, poly))
-    if not bands:
+        cands.append((layer, base, strokes, polys, poly))
+    if not cands:
         return []
     anchors = [b.anchor for b in labels]
     if len(anchors) < 2:
         return []                                       # one label parts nothing: the face pairs decide
     need = LAYER_EXPLAINS * len(labels)
     base_geoms = _prim_geoms(prims)
+    base_solid = [g for g in base_geoms if g.geom_type == "Polygon"]
+    base_closed = closed_in(anchors, base_geoms)
+    base_parted = parted_flags(anchors, base_geoms)
+    open_before = sum(1 for c in base_closed if not c)
+    unparted_before = sum(1 for p in base_parted if not p)
+    # each band against all the other material (the walls found before and every other candidate, any layer; a copy of
+    # the same hatch on another layer is no other material)
+    verdict: dict[int, Optional[str]] = {}
+    for k, cand in enumerate(cands):
+        poly = cand[4]
+        rest = [c[4] for j, c in enumerate(cands)
+                if j != k and c[4].symmetric_difference(poly).area > BAND_COPY_SHARE * max(poly.area, c[4].area)]
+        verdict[k] = band_not_wall(poly, unary_union(base_solid + rest), anchors)
+    by_layer: dict[str, list[int]] = {}
+    for k, cand in enumerate(cands):
+        by_layer.setdefault(cand[0], []).append(k)
     out = []
-    for layer, items in sorted(bands.items(), key=lambda kv: -len(kv[1])):
-        solid = [g for g in base_geoms if g.geom_type == "Polygon"]
-        items = [it for it in items if not leaning_band(it[3], [o[3] for o in items if o is not it] + solid)]
-        if not items:
+    for layer in sorted(by_layer):
+        idx = [k for k in by_layer[layer] if verdict[k] is None]
+        if idx:                                          # the building: what the labels see of the walls with the layer
+            outline = building_area(anchors, base_solid + [cands[k][4] for k in idx])
+            if not outline.is_empty:
+                outline = outline.buffer(BUILDING_MARGIN_M, join_style=2)
+                for k in idx:
+                    if cands[k][4].difference(outline).area >= BAND_OUTSIDE_SHARE * cands[k][4].area:
+                        verdict[k] = "w1_outside_outline"
+            idx = [k for k in idx if verdict[k] is None]
+        geoms = base_geoms + [cands[k][4] for k in idx]
+        closed = closed_in(anchors, geoms) if idx else base_closed
+        parted = parted_flags(anchors, geoms) if idx else base_parted
+        added_closed = sum(1 for c, b in zip(closed, base_closed) if c and not b)
+        added_parted = sum(1 for c, b in zip(parted, base_parted) if c and not b)
+        ok = (bool(idx) and open_before > 0 and added_closed >= LAYER_EXPLAINS * open_before
+              and sum(closed) >= need
+              and (unparted_before == 0 or added_parted >= BAND_APART_SHARE * unparted_before)
+              and sum(parted) >= BAND_APART_SHARE * len(anchors))
+        feats = {"labels": len(anchors), "closed_before": len(anchors) - open_before, "closed_with": sum(closed),
+                 "added_closed": added_closed, "parted_before": len(anchors) - unparted_before,
+                 "parted_with": sum(parted), "added_parted": added_parted, "layer_bands": len(by_layer[layer])}
+        for k in by_layer[layer]:
+            lyr, base, _st, _pl, poly = cands[k]
+            rule = verdict[k] or ("w1_wall_fill" if ok else "w1_layer_adds_too_little")
+            width = poly.area / (poly.boundary.length / 2.0) if poly.boundary.length > 0 else 0.0
+            _record_band(decisions, lyr, base, poly, rule, "wall" if rule == "w1_wall_fill" else "notation",
+                         dict(feats, width=width, area=poly.area))
+        if not ok:
             continue
-        geoms = base_geoms + [it[3] for it in items]
-        closed = sum(closed_in(anchors, geoms))
-        if closed < need:
-            continue
-        apart = rooms_apart(anchors, geoms)
-        if apart < BAND_APART_SHARE * len(anchors):
-            # an outer ring alone (insulation hatched in the outer walls, a facade band) closes every label in but
-            # parts no room from its neighbour: the partitions are not drawn by it
-            continue
-        widths = sorted({round(it[3].area / (it[3].boundary.length / 2.0), 2) for it in items})
-        note = (f"wall fill recognised by its geometry on layer '{layer}' (rule W1, round G1): {len(items)} hatch "
-                f"band(s) of wall width (mean widths {', '.join(f'{w:.2f}' for w in widths[:6])} m) on the drawn wall "
-                f"faces, closing in {closed} of {len(labels)} labelled rooms and parting {apart} of them from their "
-                f"nearest neighbour; the layer's name is not used")
-        for base, strokes, polys, _poly in items:
+        widths = sorted({round(cands[k][4].area / (cands[k][4].boundary.length / 2.0), 2) for k in idx})
+        refused = sum(1 for k in by_layer[layer] if verdict[k] is not None)
+        note = (f"wall fill recognised by its geometry on layer '{layer}' (rule W1, round G1; G1 review): {len(idx)} "
+                f"hatch band(s) of wall width (mean widths {', '.join(f'{w:.2f}' for w in widths[:6])} m) on the drawn "
+                f"wall faces, closing in {added_closed} labelled room(s) the walls found before it left open ({sum(closed)} "
+                f"of {len(labels)} with them) and parting {added_parted} more from their nearest neighbour; {refused} "
+                f"band(s) of the layer refused (inside or along other wall material, between jambs, inside one room, "
+                f"outside the building); the layer's name was only checked for words that refuse it")
+        for k in idx:
+            _lyr, base, strokes, polys, _poly = cands[k]
             used.update(st.id for st in strokes)
             out.append(WallPrim(kind="dxf_hatch", entity=base, stroke_ids=[st.id for st in strokes], method="vector",
                                 confidence=BAND_CONFIDENCE, polygons=polys, layer=layer, note=note))
-        base_geoms = geoms
     return out
 
 

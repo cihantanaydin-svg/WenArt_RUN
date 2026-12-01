@@ -875,3 +875,166 @@ def test_w1_band_like_and_rooms_apart(seed):
     assert W.rooms_apart(anchors, [ring]) == 0
     part = LineString([(w / 2, 0), (w / 2, h)]).buffer(0.06, cap_style=2)
     assert W.rooms_apart(anchors, [unary_union([ring, part])]) == 2
+
+
+W1N_KINDS = ("counter", "wardrobe", "thresholds", "treads", "planter", "coping", "section", "column_gap", "eave")
+
+
+def _w1n_case(seed, dist_layer=None):
+    """G1 review (1 Dec 2026, W1): a plan (metres, turned) whose walls have door and window gaps, with the walls either
+    found before W1 ('hint': the wall layer's hatch, passed as the primitives found before) or hatched on a layer whose
+    name says nothing ('face'), plus one kind of hatch that is no wall (``W1N_KINDS``: a counter and a wardrobe from wall
+    to wall, thresholds in the door gaps, stair treads, a planter strip on the facade, a parapet strip outside, a section
+    drawn beside, a column in a window gap, a roof plan's eave band) on the fill layer, on '0', 'HATCH' or on a layer
+    whose name refuses it. Returns (page, base prims, mode, kind, wall pieces, distractor polygons)."""
+    from shapely.geometry import LineString, box
+    from shapely.ops import unary_union
+
+    import _real01_page as RP
+    from wenart.ingest.generic import walls as W
+    from wenart.ingest.generic.model import GenericPage, TextRun
+    rnd = random.Random(900 + seed)
+    mode = ("hint", "face")[seed % 2]
+    kind = W1N_KINDS[(seed // 2) % len(W1N_KINDS)]
+    ang = math.radians(rnd.choice((0, 90, rnd.uniform(0, 360))))
+    origin = (rnd.uniform(-40, 40), rnd.uniform(-40, 40))
+    Wd, Hd = rnd.uniform(10, 14), rnd.uniform(7, 9)
+    to, ti = rnd.uniform(0.2, 0.3), rnd.uniform(0.1, 0.15)
+    px, py = rnd.uniform(4.5, Wd - 4.5), rnd.uniform(3.2, Hd - 3.2)
+    segs = [((0, 0), (Wd, 0), to), ((Wd, 0), (Wd, Hd), to), ((Wd, Hd), (0, Hd), to), ((0, Hd), (0, 0), to),
+            ((px, 0), (px, Hd), ti), ((px, py), (Wd, py), ti)]
+    doors = [box(px - ti, 1.0, px + ti, 1.9), box(px + 1.0, py - ti, px + 1.9, py + ti), box(1.5, -to, 2.5, to)]
+    wins = [box(-to, Hd / 2 - 0.75, to, Hd / 2 + 0.75), box(px + 1.0, Hd - to, px + 2.5, Hd + to),
+            box(px + 1.0, -to, px + 2.5, to)]
+    gaps = unary_union(doors + wins)
+    pieces = []
+    for a, b, t in segs:
+        g = LineString([a, b]).buffer(t / 2.0, cap_style=2, join_style=2).difference(gaps)
+        pieces.extend(q for q in getattr(g, "geoms", [g]) if q.area > 1e-4)
+    if kind == "counter":
+        dist = [box(px + ti / 2, to / 2, Wd - to / 2, to / 2 + 0.6)]
+    elif kind == "wardrobe":
+        dist = [box(px + ti / 2, py + ti / 2, Wd - to / 2, py + ti / 2 + 0.55)]
+    elif kind == "thresholds":
+        dist = [box(px - ti / 2, 1.0, px + ti / 2, 1.9), box(px + 1.0, py - ti / 2, px + 1.9, py + ti / 2),
+                box(1.5, -to / 2, 2.5, to / 2)]
+    elif kind == "treads":
+        dist = [box(to / 2, Hd - to / 2 - 0.3 * (i + 1), to / 2 + 1.2, Hd - to / 2 - 0.3 * (i + 1) + 0.28)
+                for i in range(6)]
+    elif kind == "planter":
+        dist = [box(-to / 2 - 0.5, -to / 2 - 0.5, px, -to / 2)]
+    elif kind == "coping":
+        dist = [box(px + 0.2, -to / 2 - 1.6, Wd, -to / 2 - 1.3)]
+    elif kind == "section":
+        x0 = Wd + 5.0
+        dist = [box(x0, 0, x0 + 0.25, 3.0), box(x0 + 6.0, 0, x0 + 6.25, 3.0), box(x0, 3.0, x0 + 6.25, 3.2),
+                box(x0 - 1.0, -0.4, x0 + 7.25, 0)]
+    elif kind == "column_gap":
+        dist = [box(-0.15, Hd / 2 - 0.15, 0.15, Hd / 2 + 0.15)]
+    else:
+        r = box(Wd + 5.0, Hd + 5.0, Wd + 18.0, Hd + 14.0)
+        dist = [r.difference(r.buffer(-0.5, join_style=2))]
+    fill_layer = rnd.choice(("TARAMA", "HATCH", "0", "Z_tarama"))
+    dist_layer = dist_layer or rnd.choice((fill_layer, "0", "HATCH", "TEZGAH", "MERMER"))
+
+    def turn(pts):
+        return [_rot(p, ang, origin) for p in pts]
+
+    strokes, k = [], [0]
+
+    def add(pts, layer, hatch=None):
+        k[0] += 1
+        st = RP.stroke(turn(pts), closed=True)
+        st.layer = layer
+        st.id = f"HATCH:{hatch}#{k[0]}" if hatch is not None else f"LWPOLYLINE:{k[0]}"
+        strokes.append(st)
+
+    for n, q in enumerate(pieces):
+        add(list(q.exterior.coords)[:-1], "DUVAR")
+        if mode == "face":
+            add(list(q.exterior.coords)[:-1], fill_layer, hatch=f"W{n}")
+    for n, q in enumerate(dist):
+        add(list(q.exterior.coords)[:-1], "0")
+        add(list(q.exterior.coords)[:-1], dist_layer, hatch=f"D{n}")
+        for r in q.interiors:
+            add(list(r.coords)[:-1], dist_layer, hatch=f"D{n}")
+    texts = []
+    for word, (x, y) in (("SALON", (px / 2, Hd / 2 + 0.6)), ("MUTFAK", ((px + Wd) / 2, py / 2 + 0.4)),
+                         ("YATAK ODASI", ((px + Wd) / 2, (py + Hd) / 2))):
+        c = _rot((x, y), ang, origin)
+        texts.append(TextRun(id=f"TEXT:{word}", text=word, box=(c[0], c[1], c[0] + 0.1 * len(word), c[1] + 0.15),
+                             height=0.15))
+    page = GenericPage(file="plan.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0, size=(200.0, 200.0),
+                       strokes=strokes, texts=texts, wall_hint_layers=("DUVAR",))
+    from shapely.geometry import Polygon as SPoly
+    tp = [SPoly(turn(list(q.exterior.coords)[:-1])) for q in pieces]
+    td = []
+    for q in dist:
+        td.append(SPoly(turn(list(q.exterior.coords)[:-1]), [turn(list(r.coords)[:-1]) for r in q.interiors]))
+    base = []
+    if mode == "hint":
+        base = [W.WallPrim(kind="dxf_hatch", entity=f"BASE:{n}", stroke_ids=[], method="vector", confidence=0.95,
+                           polygons=[[tuple(p) for p in list(q.exterior.coords)[:-1]]]) for n, q in enumerate(tp)]
+    return page, base, mode, kind, tp, td, dist_layer
+
+
+def _w1_adopted(prims):
+    from shapely.geometry import Polygon as SPoly
+    from shapely.ops import unary_union
+
+    out = []
+    for pr in prims:
+        area = None
+        for p in pr.polygons:
+            g = SPoly(p).buffer(0)
+            area = g if area is None else area.symmetric_difference(g)
+        out.append(area)
+    return out
+
+
+@pytest.mark.parametrize("seed", range(108))
+def test_w1_no_band_that_is_no_wall_is_adopted(seed):
+    """G1 review (1 Dec 2026, W1): with the walls found before W1, no hatch is adopted at all (a layer adds nothing);
+    with the walls hatched on an unnamed layer, the wall bands are adopted and the hatch that is no wall never is
+    (inside or along wall material, between two jambs, standing alone, outside the building), on whatever layer.
+    Every candidate band is a ``wall_fill`` decision record."""
+    from shapely.ops import unary_union
+
+    from wenart.ingest.generic import decisions as DEC
+    from wenart.ingest.generic import walls as W
+    page, base, mode, kind, pieces, dist, dist_layer = _w1n_case(seed)
+    log = DEC.DecisionLog(level_id="L0")
+    prims = W.band_hatches(page, 1.0, set(), base, decisions=log)
+    got = _w1_adopted(prims)
+    for d in dist:                                       # no distractor band adopted
+        assert not any(g.intersection(d).area > 0.5 * g.area for g in got), (mode, kind, dist_layer)
+    if mode == "hint":
+        assert prims == [], (kind, dist_layer)
+    else:
+        walls = unary_union(pieces)
+        for g in got:                                    # only wall pieces are ever adopted
+            assert g.intersection(walls).area >= 0.95 * g.area, (kind, dist_layer)
+        if kind in ("thresholds", "coping", "section", "column_gap", "eave") or dist_layer in ("TEZGAH", "MERMER"):
+            # nothing stands against a wall: the wall fill is adopted whole
+            assert got and unary_union(got).symmetric_difference(walls).area <= 0.02 * walls.area, (kind, dist_layer)
+        # (a counter, a wardrobe, treads or a planter standing against a wall bar on a layer that does not refuse it:
+        # that bar and the thing are both "along" each other and stay out; W1 then adopts the rest or abstains, and
+        # the face pairs read the walls as before round G1: never a wrong band)
+        assert all("rule W1" in pr.note and "only checked for words that refuse it" in pr.note for pr in prims)
+    assert all(r["kind"] == DEC.KIND_FILL and r["rule"] in W.BAND_RULES for r in log.fill_records)
+    for r in log.fill_records:
+        if r["id"].startswith("HATCH:D"):
+            assert r["rule_answer"] == "notation"
+
+
+@pytest.mark.parametrize("seed", range(18))
+def test_w1_the_order_of_the_layers_does_not_matter(seed):
+    """G1 review (1 Dec 2026, W1): each layer is judged on what it adds to the walls found before W1, never on another
+    layer's bands: renaming the distractor's layer (which changes the order the layers are taken in) changes nothing."""
+    from wenart.ingest.generic import walls as W
+    res = []
+    for name in ("0", "ZZZ_layer", "AAA_layer"):
+        page, base, mode, kind, pieces, dist, _l = _w1n_case(seed, dist_layer=name)
+        prims = W.band_hatches(page, 1.0, set(), base)
+        res.append(sorted(round(g.area, 4) for g in _w1_adopted(prims)))
+    assert res[0] == res[1] == res[2]
