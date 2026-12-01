@@ -4939,6 +4939,11 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     # well lines stood in its flights on every floor): a wall lying mostly in a stair's walking area is the stair's
     # drawing, not a wall (``_stair_line_walls``)
     bwalls = _stair_line_walls(bwalls, stairs, b_openings, ex.notes, where, strokes_m)
+    # Round G2 (G2-3, W13/W14): the level's last wall consolidation: collinear pieces of one drawn wall (one axis, one
+    # thickness, one layer) that touch, or whose stretch between them an opening on their line or a crossing wall
+    # spans, are one wall (``wall_join``); every join a page note and a decision record
+    from wenart.ingest.generic import wall_join as WJ
+    bwalls = WJ.join_collinear(bwalls, b_openings, ex.notes, where, decisions)
     from wenart.ingest.generic import facade as FC_
     # 12 Nov 2026 (review B-r03-hol): the labelled rooms' own outlines (their printed area matched) separate the names
     # the walls leave in one face

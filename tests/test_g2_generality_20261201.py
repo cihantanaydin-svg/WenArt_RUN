@@ -593,3 +593,113 @@ def test_g2_2_no_stub_for_a_look_alike_or_a_wall_already_read(seed):
         walls2, openings2, _l, _o = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
                                                         wall_strokes=pl.wall_strokes)
         assert [(w.start, w.end) for w in walls2] == [(w.start, w.end) for w in walls]
+
+
+# ================================================================ G2-3: collinear pieces of one wall joined (W13/W14)
+W13_KINDS = ("touch", "overlap", "opening", "crossing", "chain", "step_x5", "step_real", "nothing", "layer", "inferred",
+             "lined", "offset", "single")
+
+
+def _w13_case(seed):
+    """Two (or three) pieces on one wall line (local frame x along it), turned and moved: touching, overlapping, across
+    an opening read on their line, across a crossing wall, a chain of three; and the pieces that must stay apart: a
+    1.1-3 cm thickness step (the truth convention's split, X5), a real step over 3 cm, a stretch that holds nothing,
+    another layer, an inferred piece, a piece split on purpose (a lining), a 5 cm offset; and a single wall (the answer
+    already present). Expected joins from the generator: one wall for the first five kinds, the input for the rest."""
+    from wenart import building as B
+    from wenart.ingest.model import OpeningItem, WallItem
+    rnd = random.Random(10100 + seed)
+    kind = W13_KINDS[seed % len(W13_KINDS)]
+    ang = math.radians(rnd.uniform(0, 360))
+    o = (rnd.uniform(-40, 40), rnd.uniform(-40, 40))
+    t = round(rnd.uniform(0.1, 0.3), 3)
+    layer = rnd.choice(("DUVAR", "A-WALL", "duvar-kesim", None))
+
+    def wall(x0, x1, tt=t, lay=layer, y=0.0, method="vector", k=0):
+        ev = B.evidence("plan.dxf", method, 0.9, page=1, entity=f"W:{k}", layer=lay)
+        return WallItem(start=_rot((x0, y), ang, o), end=_rot((x1, y), ang, o), thickness=tt, box=[],
+                        entity=f"W:{k}", evidence=ev)
+    a = round(rnd.uniform(1.0, 3.0), 2)
+    gap = round(rnd.uniform(0.7, 1.6), 2)
+    b0 = a + gap
+    L2 = round(rnd.uniform(1.0, 3.0), 2)
+    noise = rnd.uniform(-0.004, 0.004)
+    walls, openings, expect = [], [], 1
+    if kind == "touch":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, t + noise, k=2)]
+    elif kind == "overlap":
+        walls = [wall(0.0, a + 0.1, k=1), wall(a - 0.05, a + L2, t + noise, k=2)]
+    elif kind == "opening":
+        walls = [wall(0.0, a, k=1), wall(b0, b0 + L2, t + noise, k=2)]
+        openings = [OpeningItem(kind=rnd.choice(("door", "window", "opening")), width=gap,
+                                center=_rot((a + gap / 2, 0.0), ang, o), rotation_deg=0.0, box=[], entity="O:1",
+                                evidence={})]
+    elif kind == "crossing":
+        tc = round(rnd.uniform(0.1, 0.25), 3)
+        walls = [wall(0.0, a, k=1), wall(a + tc, a + tc + L2, t + noise, k=2)]
+        cx = a + tc / 2
+        walls.append(WallItem(start=_rot((cx, -2.0), ang, o), end=_rot((cx, 2.0), ang, o), thickness=tc, box=[],
+                              entity="W:9", evidence=B.evidence("plan.dxf", "vector", 0.9, page=1, entity="W:9")))
+        expect = 2
+    elif kind == "chain":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, t + noise, k=2), wall(a + L2, a + 2 * L2, t - noise, k=3)]
+    elif kind == "step_x5":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, t + rnd.choice((-1, 1)) * rnd.uniform(0.012, 0.03), k=2)]
+        expect = 2
+    elif kind == "step_real":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, t + rnd.uniform(0.04, 0.1), k=2)]
+        expect = 2
+    elif kind == "nothing":
+        walls = [wall(0.0, a, k=1), wall(b0, b0 + L2, t + noise, k=2)]
+        expect = 2
+    elif kind == "layer":
+        walls = [wall(0.0, a, lay="DUVAR", k=1), wall(a, a + L2, lay=rnd.choice(("KOLON", "SIVA", "PERDE")), k=2)]
+        expect = 2
+    elif kind == "inferred":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, method="inferred", k=2)]
+        expect = 2
+    elif kind == "lined":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, k=2)]
+        walls[1].corrected_by_ai = {"by": "code", "rule": "lined_gap", "reason": "a thinner wall lines one face"}
+        expect = 2
+    elif kind == "offset":
+        walls = [wall(0.0, a, k=1), wall(a, a + L2, y=rnd.choice((-1, 1)) * rnd.uniform(0.04, 0.08), k=2)]
+        expect = 2
+    else:
+        walls = [wall(0.0, a + L2, k=1)]
+    return kind, walls, openings, expect, (ang, o, t)
+
+
+@pytest.mark.parametrize("seed", range(4 * len(W13_KINDS)))
+def test_g2_3_collinear_pieces_of_one_wall_are_joined(seed):
+    """G2-3 (W13/W14): touching, overlapping and chained pieces of one wall, and pieces across an opening read on their
+    line or a crossing wall, become one wall (the openings stay on its band, the crossing wall stays); a 1.1-3 cm step
+    (the truth's own split), a real step, an empty stretch, another layer, an inferred or lined piece and an offset line
+    stay apart; a single wall is left as it is. Every join and every 1-3 cm near miss is a decision record."""
+    from wenart.ingest.generic import decisions as DEC
+    from wenart.ingest.generic import wall_join as WJ
+
+    kind, walls, openings, expect, (ang, o, t) = _w13_case(seed)
+    log = DEC.DecisionLog("L0")
+    notes = []
+    out = WJ.join_collinear(walls, openings, notes, "L0", log)
+    assert len(out) == expect, (kind, [(w.start, w.end, w.thickness) for w in out])
+    joins = [r for r in log.fill_records if r["kind"] == "wall_join" and r["rule_answer"] == "wall"]
+    if kind in ("touch", "overlap", "opening", "crossing", "chain"):
+        assert joins and len(notes) == len(joins)
+        main = next(w for w in out if "W:1" in str(w.entity).split(","))
+        assert math.dist(main.start, main.end) >= max(math.dist(w.start, w.end) for w in walls if w.entity != "W:9")
+        for op in openings:                              # every opening stays on the joined wall's band
+            a, b = main.start, main.end
+            u = ((b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b))
+            d = abs(-(op.center[0] - a[0]) * u[1] + (op.center[1] - a[1]) * u[0])
+            s = (op.center[0] - a[0]) * u[0] + (op.center[1] - a[1]) * u[1]
+            assert d <= main.thickness / 2 and 0 <= s <= math.dist(a, b)
+        if kind == "crossing":
+            assert any(w.entity == "W:9" for w in out)   # the junction stays
+        assert "G2-3" in main.evidence["note"]
+    else:
+        assert joins == [] and notes == []
+        assert [(w.start, w.end) for w in out] == [(w.start, w.end) for w in walls]
+        if kind == "step_x5":
+            assert [r["rule"] for r in log.fill_records] == ["x5_step_kept"]

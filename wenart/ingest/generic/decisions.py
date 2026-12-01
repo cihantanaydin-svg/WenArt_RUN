@@ -35,6 +35,7 @@ KIND_WALL = "wall_or_notation"
 KIND_FILL = "wall_fill"           # G1 review (1 Dec 2026): a hatch band W1 considered (walls.band_hatches)
 KIND_PART = "wall_part"           # round G2 (G2-0): a part of a multi-part wall union (rooms.union_parts_wings)
 KIND_OPENING_WALL = "opening_wall"   # round G2 (G2-2): a wall made of openings (opening_walls.jamb_stubs)
+KIND_WALL_JOIN = "wall_join"         # round G2 (G2-3): collinear pieces of one wall joined (wall_join.join_collinear)
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -120,6 +121,11 @@ RULE_CONFIDENCE: dict[str, float] = {
     # opening_wall: a door swing or window band with no wall on its axis (opening_walls.jamb_stubs; round G2, G2-2)
     "w4_jamb_stubs": 0.70,         # wall material at both ends, nothing beside it, the gap reader reads the symbol
     "w4_refused": 0.70,            # one of the conditions fails (the record's reason): no stubs, no wall
+    # wall_join: collinear pieces of one wall (wall_join.join_collinear; round G2, G2-3)
+    "w13_join_touch": 0.85,        # one axis, one thickness (1 cm), one layer, touching: one wall
+    "w13_join_opening": 0.80,      # ... the stretch between them spanned by an opening read on their line
+    "w14_join_crossing": 0.75,     # ... the stretch between them filled by a crossing wall (a junction)
+    "x5_step_kept": 0.70,          # contiguous on one axis but a 1-3 cm thickness step: kept apart (two walls)
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")
