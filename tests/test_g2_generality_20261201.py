@@ -398,7 +398,7 @@ def _w4_case(seed):
     one of each; holding a door, a window, a door and a window with a pier between, or two windows with a pier between.
     Real proportions; thickness noise; turned, moved and mirrored; layer names vary. The expected answer from the
     generator: one wall on the stretch's axis (its band the windows' lines, or the jambs' thickness) covering every
-    opening, each opening read once on it."""
+    opening, each opening read once on it; a lone door between two side walls (no jamb shows its band): no stubs."""
     rnd = random.Random(9900 + seed)
     pl = _Plan(rnd)
     jambs = W4_JAMBS[seed % 4]
@@ -482,16 +482,18 @@ def test_g2_2_a_wall_made_of_openings_is_built_between_its_jambs(seed):
     pl, (x0, x1, H), opens, exp_t, info = _w4_case(seed)
     walls, openings, log, owned = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
                                                       wall_strokes=pl.wall_strokes)
+    if exp_t is None:                                    # a door between two walls running on: no jamb shows its band
+        made = [e for e in log if e.get("kind") == "opening_wall" and e.get("made")]
+        assert made == [] and any("no jamb shows the wall's band" in e["note"] for e in log
+                                  if e.get("kind") == "opening_wall"), info
+        return
     on = [(w, _on_axis(pl, w, H, x0, x1)) for w in walls]
     on = [(w, ext) for w, ext in on if ext is not None]
     assert on, (info, [e for e in log if e.get("kind") == "opening_wall"])
     cover = [w for w, ext in on if ext[0] <= x0 + 0.01 and ext[1] >= x1 - 0.01]
     assert len(cover) == 1, (info, [ext for _w, ext in on])
     w = cover[0]
-    if exp_t is not None:
-        assert abs(w.thickness - exp_t) <= 0.012, (info, w.thickness)
-    else:
-        assert abs(w.thickness - 0.20) <= 1e-6
+    assert abs(w.thickness - exp_t) <= 0.012, (info, w.thickness)
     for kind, xc, width in opens:
         c = pl.p((xc, H))
         hits = [o for o in openings if math.dist(o.center, c) <= 0.06]

@@ -9,7 +9,9 @@ lines and fill) finds no piece on that axis, the gap reader (which looks between
 and the opening is lost. ``jamb_stubs`` finds each such symbol and gives it a jamb stub at each end, a short piece of
 its axis reaching into the material it stands against; the gap reader then reads the gap between the two stubs like
 any other run gap (its door or window by the drawn symbol), and the run joins stub, opening and stub into one wall that
-hosts it. Neighbouring openings on one line share the material between them (a door, a pier, a window): one wall.
+hosts it. Neighbouring openings on one line share the material between them (a door, a pier, a window): one wall. A
+door's wall is the band one of its jambs shows (a pier, a column or a wall end of the wall's thickness: its swing is
+drawn at a face, so its own line is no axis); a door between walls that run on past it shows no band and is left.
 
 The symbols: a door swing (an arc of a door's size and sweep on a layer a swing may be drawn on) with its leaf by the
 end-point rule (the closed side, hinge to the arc's other end, is the span), or a window band (two or more lines of a
@@ -49,7 +51,6 @@ ALONG_REACH_M = 0.05            # ... beside: within this of the span's band
 WINDOW_LINES_MAX = 4            # a window band draws at most this many lines (frames and glass); more: slats, treads
 TREAD_LINES = 2                 # this many more lines of the band's extent just beside it: treads, slats, a hatch
 TREAD_REACH_M = 0.60            # ... within this beyond the band
-DOOR_T_DEFAULT_M = 0.20         # a door span's wall thickness when its jambs say nothing (else theirs)
 MATERIAL_ROLES = frozenset(("wall", "plaster", "structure"))   # closed outlines of these layers are jamb material ...
 MATERIAL_MIN_M2 = 0.005         # ... of at least this area
 ANCHOR_M = 0.05                 # one jamb is a wall piece read, or drawn material this close to one (else no stubs)
@@ -379,18 +380,25 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
             else:
                 jambs = (jl, jh)
         if why is None:
-            # the band: the jambs' section across the axis (a pier, a column, a wall end of the stretch's thickness);
-            # a door takes it (else ``DOOR_T_DEFAULT_M``), a window the wider of it and its lines' spread
-            ts = []
+            # the band: the jambs' section across the axis (a pier, a column, a wall end of the stretch's thickness)
+            # holding the span's line; a door takes its line and width (its swing is drawn at a face, so its own line
+            # is no axis), and with no jamb showing it the door's wall is not known; a window keeps its lines' middle
+            # and takes the wider of the section and its lines' spread
+            secs = []
             for p, _f, _t in jambs:
                 c0, c1 = _across(p, axis)
-                if BAND_T_M[0] <= c1 - c0 <= BAND_T_M[1]:
-                    ts.append(c1 - c0)
-            jt = min(ts) if ts else None
+                if BAND_T_M[0] <= c1 - c0 <= BAND_T_M[1] and c0 - 0.02 <= c <= c1 + 0.02:
+                    secs.append((c1 - c0, c0, c1))
             if s["t"] is None:
-                s["t"] = jt if jt is not None else DOOR_T_DEFAULT_M
-            elif jt is not None and jt >= s["t"] - 0.01:
-                s["t"] = jt
+                if not secs:
+                    why = ("no jamb shows the wall's band (a door between walls running on past it): the wall's line "
+                           "and thickness are not drawn")
+                else:
+                    w_, c0, c1 = min(secs)
+                    s["t"], s["c"] = w_, (c0 + c1) / 2.0
+                    c = s["c"]
+            elif secs and min(secs)[0] >= s["t"] - 0.01:
+                s["t"] = min(secs)[0]
         if why is None:
             half = s["t"] / 2.0
             beside = 0.0
