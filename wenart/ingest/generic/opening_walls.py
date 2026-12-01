@@ -52,6 +52,7 @@ TREAD_REACH_M = 0.60            # ... within this beyond the band
 DOOR_T_DEFAULT_M = 0.20         # a door span's wall thickness when its jambs say nothing (else theirs)
 MATERIAL_ROLES = frozenset(("wall", "plaster", "structure"))   # closed outlines of these layers are jamb material ...
 MATERIAL_MIN_M2 = 0.005         # ... of at least this area
+ANCHOR_M = 0.05                 # one jamb is a wall piece read, or drawn material this close to one (else no stubs)
 REFUSE_ROLES = frozenset(("furniture", "sanitary", "stair", "finish", "hatch", "dimension", "axis", "text", "site"))
 REFUSE_WORDS = frozenset(("KORKULUK", "RAILING", "RAIL", "GUARD", "PARAPET", "TEZGAH", "COUNTER", "DOLAP", "GARDIROP",
                           "WARDROBE", "CUPBOARD", "CABINET", "RAY", "TRACK", "PERVAZ", "SKIRTING", "SUPURGELIK",
@@ -313,6 +314,14 @@ def _jamb(span: dict, end: str, pieces, mats=()) -> Optional[tuple]:
     return (p, x - reach, x) if end == "lo" else (p, x, x + reach)
 
 
+def _anchored(j, pieces) -> bool:
+    """A jamb that ties the stretch to the walls read: a wall piece, or drawn material within ``ANCHOR_M`` of one."""
+    if getattr(j, "axis", None) != "m":
+        return True
+    from shapely.geometry import box as sbox
+    return any(j.poly.distance(sbox(*p.rect())) <= ANCHOR_M for p in pieces)
+
+
 def _tread_run(span: dict, index) -> bool:
     """Further lines of the band's extent beside it (``TREAD_LINES`` within ``TREAD_REACH_M``): treads, slats, a
     hatch, never one window."""
@@ -363,6 +372,10 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
             jl, jh = _jamb(s, "lo", pieces, mats), _jamb(s, "hi", pieces, mats)
             if jl is None or jh is None:
                 why = f"no wall material at its {'two ends' if jl is None and jh is None else 'other end'}"
+            elif not any(_anchored(j[0], pieces) for j in (jl, jh)):
+                # its wall would stand alone, apart from every wall read (the level's walls there are not read): it
+                # would go to the site and take the symbol's lines with it
+                why = "neither end is a wall read or drawn material touching one: its wall would stand alone"
             else:
                 jambs = (jl, jh)
         if why is None:

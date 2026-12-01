@@ -501,7 +501,7 @@ def test_g2_2_a_wall_made_of_openings_is_built_between_its_jambs(seed):
 
 
 W4_LOOKALIKES = ("counter", "railing", "curtain", "wardrobe", "track", "slats", "read", "furniture_block",
-                 "inset_lines", "treads")
+                 "inset_lines", "treads", "alone")
 
 
 def _w4_neg_case(seed):
@@ -563,6 +563,11 @@ def _w4_neg_case(seed):
         pl.walls.pop(2)
         for k in range(8):
             pl.line((0.0, H - 2.0 + 0.28 * k), (L, H - 2.0 + 0.28 * k), rnd.choice(("MERDIVEN", "STAIR", "PENCERE")))
+    elif kind == "alone":                                # a window between two drawn piers far from every wall read
+        x0 = L + 4.0
+        pl.box(x0 - 0.3, H + 3.0 - tw / 2, x0, H + 3.0 + tw / 2, rnd.choice(WALL_LAYERS), material=True)
+        pl.box(x0 + 1.4, H + 3.0 - tw / 2, x0 + 1.7, H + 3.0 + tw / 2, rnd.choice(COLUMN_LAYERS))
+        pl.window(x0, x0 + 1.4, H + 3.0, tw, 3, rnd.choice(WINDOW_LAYERS))
     else:                                                # two inset lines between two walls: the band is not shown
         pl.walls.pop(2)
         pl.window(0.0, L, H, tw, 2, rnd.choice(WINDOW_LAYERS))
@@ -572,7 +577,8 @@ def _w4_neg_case(seed):
 @pytest.mark.parametrize("seed", range(64))
 def test_g2_2_no_stub_for_a_look_alike_or_a_wall_already_read(seed):
     """G2-2 (W4), UL610: counters, railings, a free curtain wall, wardrobe fronts, sliding tracks, slats, lines of a
-    furniture block, two inset lines whose band nothing shows, and a wall already read with its window never get stubs;
+    furniture block, two inset lines whose band nothing shows, a window between two drawn piers far from every wall read
+    (its wall would stand alone and go to the site) and a wall already read with its window never get stubs;
     the wall already read reads as before (one wall, its window in the run gap)."""
     from wenart.ingest.generic import openings as O
 
