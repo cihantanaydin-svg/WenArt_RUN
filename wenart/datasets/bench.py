@@ -168,15 +168,26 @@ def storeys_record(building: dict, truth: dict) -> dict:
 
 def floor_counts(csv_path: Path, building_ids: set, chunk_rows: int = 20000) -> dict:
     """``{building_id: {"floors": n, "floor_ids": [...]}}``: the distinct floors of each building in the dataset CSV,
-    read in chunks of ``chunk_rows`` rows and only the two id columns (the CSV is about 790 MB)."""
-    import pandas as pd
+    streamed row by row with the standard ``csv`` module, keeping only the two id columns (the CSV is about 790 MB;
+    G1 review: no pandas, which the project does not declare). ``chunk_rows`` is kept for the callers (unused)."""
+    import csv
 
     seen: dict = collections.defaultdict(set)
     want = {str(b) for b in building_ids}
-    for chunk in pd.read_csv(csv_path, usecols=["building_id", "floor_id"], dtype=str, chunksize=chunk_rows):
-        chunk = chunk[chunk["building_id"].isin(want)]
-        for bid, fid in zip(chunk["building_id"], chunk["floor_id"]):
-            seen[bid].add(fid)
+    with open(csv_path, newline="", encoding="utf-8") as fh:
+        rows = csv.reader(fh)
+        header = next(rows, None) or []
+        try:
+            ib, jf = header.index("building_id"), header.index("floor_id")
+        except ValueError:
+            return {}
+        for row in rows:
+            if len(row) > max(ib, jf):
+                bid = row[ib].strip()
+                if bid.endswith(".0"):
+                    bid = bid[:-2]
+                if bid in want:
+                    seen[bid].add(row[jf].strip())
     return {b: {"floors": len(seen[b]), "floor_ids": sorted(seen[b], key=lambda x: int(float(x)))}
             for b in sorted(want, key=int) if b in seen}
 
