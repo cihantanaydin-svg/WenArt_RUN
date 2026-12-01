@@ -6898,3 +6898,43 @@ the falls are what the existing rules make of hatch-read walls, and are document
   face pairs read the walls as before round G1 (never a wrong band). The falls above are the next causes (W4, W3,
   the glazed facade on hatch walls).
 - D1 still waits (its five conditions above).
+
+### Sealed test set, fourth checkpoint (G1 merged, 1 Dec 2026; totals only)
+
+Scored by the main session only (115 unseen buildings, 202 floors). The base 1e703bc7 was re-scored with the final
+G1 scorer (drawn-levels measure that never drops a truth level, alignment by openings), so both columns use one scorer.
+The independent review (main session agent, probes in the session scratchpad `revg1/`) found four defects in the first
+G1 commit (W1 adopted counters, wardrobes, treads and thresholds once walls closed the rooms; R1 built other floors,
+blocks, area tables and title blocks; B1 read 1:25 as 1:20 and 1:250 as 1:200; the drawn measure could hide a missed
+floor). All four were fixed and verified with the reviewer's own probes on 88629d0a: W1 0 of 936 distractor cases
+(248 before), wall fill still adopted in all 312 cases where it should be, whole readings equal to 016f1e90; R1 builds
+none of the second plan, area table or title block; B1 gives no wrong scale in any probe; the hidden floor scores
+91.54 instead of 100. Regress: 33 of 34 projects identical to 016f1e90 line for line, real16 L0 builds one block
+(35 rooms) and asks the architect about the three repeated blocks.
+
+| Measure | Base 1e703bc7 | G1 first commit 2015b14f | G1 merged 88629d0a |
+|---|---|---|---|
+| Mean, all floors | 76.01 | 80.99 | 80.72 |
+| Mean, drawn floors only | 80.85 | 85.86 | 85.59 |
+| Mean, scale read (all floors) | 79.11 (110 bld) | 81.36 (114 bld) | 81.09 (114 bld) |
+| Orthogonal / angled (scale read) | 81.32 / 74.57 | 83.20 / 77.38 | 82.90 / 77.16 |
+
+| Kind (drawn floors) | Base | G1 merged |
+|---|---|---|
+| Levels | 0.972 | 0.995 |
+| Rooms | 0.835 | 0.878 |
+| Walls | 0.808 | 0.843 |
+| Doors | 0.867 | 0.909 |
+| Windows | 0.856 | 0.886 |
+| Stairs | 0.826 | 0.839 |
+
+- Per building: 37 up, 74 same, 4 down (-4.13, -0.97, -0.71, -0.50). The -4.13 is a scorer cliff: one extra opening on
+  a building with no drawn openings turns that kind from 1.0 to 0.0 while its walls rose. Storey count: every building
+  12 → 13 exact, 44 → 46 within one; the guessed copies are unchanged.
+- The rise on the unseen set (+4.7) is close to the bench rise (+5.9, 76.51 → 82.40): G1's rules carry to buildings no
+  agent saw. Both sets are drawn by our converter in the Turkish profile; other drafting styles stay untested (#16).
+- Queued for the next round (general items, no sealed detail passed on): R1's main part is the largest, not the part
+  the floors above stack on (real16's four equal blocks); a part that repeats the main part's outline but lies next
+  to it, as two mirrored flats of one floor do, is a twin flat of the same floor and must be built, not refused as
+  another building (the bench's refused parts b6675, b1141, b2383, b2891 are the cases to check); the scorer's
+  empty-kind cliff.
