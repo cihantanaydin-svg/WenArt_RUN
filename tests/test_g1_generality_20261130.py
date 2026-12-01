@@ -304,24 +304,191 @@ def _r1_case(seed):
 
 @pytest.mark.parametrize("seed", range(N))
 def test_r1_every_union_part_builds_its_labelled_rooms(seed):
+    """Blocks 0.05-5 m apart with strays: the main block's rooms are always built, never a stray's; another block is
+    built only when it is a wing of the main one (G1 review), never when it repeats it or lies far from it."""
     from shapely.geometry import Point, Polygon
     from wenart.ingest import rooms as R
 
     walls, labels, points, expect, box_pts, n_blocks = _r1_case(seed)
     res = R.derive_rooms("L0", walls, labels, points, None, "plan.dxf")
     polys = [Polygon(r["polygon"]) for r in res.rooms]
-    for p in expect:                                     # every labelled room built, named by its own label
-        holders = [k for k, poly in enumerate(polys) if poly.contains(Point(p))]
-        assert len(holders) == 1
-    assert len(res.rooms) == len(expect)                 # no room from the strays
+    for p in expect:                                     # a labelled room is built once at most, by its own label
+        assert len([k for k, poly in enumerate(polys) if poly.contains(Point(p))]) <= 1
+    assert len(res.rooms) <= len(expect)                 # no room from the strays
     for q in box_pts:
         assert not any(poly.contains(Point(q)) for poly in polys)
         assert any("no room label: no room built" in w for w in res.warnings)
+    built = sum(1 for p in expect if any(poly.contains(Point(p)) for poly in polys))
+    listed = sum(len(u["labels"]) for u in res.unbuilt_parts)
+    assert built + listed == len(expect)                 # every labelled room is built or listed for the architect
     parts = len(R.union_parts(R.drop_inner_pieces(R.wall_union(walls))))
-    if parts > 1:                                        # the level stays not closed (logged), rooms built anyway
+    if parts > 1:
         assert res.closed is False
-        if n_blocks > 1:
-            assert any("rule R1" in w and "built as rooms" in w for w in res.warnings)
+
+
+def _r1_block(walls, labels, points, x0, y0, ws, hs, tk_out, tp, words, ang, origin, extra_words=()):
+    """A block of rooms (columns ``ws``, rows ``hs``) at (x0, y0), turned by ``ang`` about ``origin``; returns its room
+    label points (building metres)."""
+    from wenart.ingest.model import TextItem, WallItem
+
+    def wall(a, b, t):
+        walls.append(WallItem(start=_rot(a, ang, origin), end=_rot(b, ang, origin), thickness=t, box=[],
+                              entity=f"LINE:{len(walls)}", evidence={}))
+
+    W, H = sum(ws), sum(hs)
+    for a, b in (((0, 0), (W, 0)), ((W, 0), (W, H)), ((W, H), (0, H)), ((0, H), (0, 0))):
+        wall((x0 + a[0], y0 + a[1]), (x0 + b[0], y0 + b[1]), tk_out)
+    xs = [sum(ws[:i]) for i in range(len(ws) + 1)]
+    ys = [sum(hs[:j]) for j in range(len(hs) + 1)]
+    for x in xs[1:-1]:
+        wall((x0 + x, y0), (x0 + x, y0 + H), tp)
+    for y in ys[1:-1]:
+        wall((x0, y0 + y), (x0 + W, y0 + y), tp)
+    out = []
+    k = 0
+    for i in range(len(ws)):
+        for j in range(len(hs)):
+            c = (x0 + (xs[i] + xs[i + 1]) / 2, y0 + (ys[j] + ys[j + 1]) / 2)
+            texts = [words[k % len(words)]] + (list(extra_words) if k == 0 else [])
+            for n, text in enumerate(texts):
+                p = _rot((c[0], c[1] - 0.4 * n), ang, origin)
+                labels.append(TextItem(text=text, start=p, box=[p[0], p[1], p[0] + 1, p[1] + 0.2], rotation_deg=0.0,
+                                       entity=f"TEXT:{len(labels)}", height=0.15, role="room_label"))
+                points.append(p)
+                if n == 0:
+                    out.append(p)
+            k += 1
+    return out
+
+
+R1_KINDS = ("wing", "second_plan", "titled_plan", "far_block", "table", "title_block")
+
+
+def _r1_part_case(seed):
+    """A main block of 4-6 rooms plus one more labelled wall part of the kind ``R1_KINDS[seed % 6]``: a wing within
+    1 m (smaller, other rooms: built), the same plan again 1-12 m away (another floor or building), a second plan with
+    other rooms and its own floor title, a different block far away, an area table (thin lines, narrow cells, room names
+    with areas), a title block ('MIMARI PROJE', 'ZEMIN KAT', 'WC'). Turned and moved."""
+    rnd = random.Random(700 + seed)
+    kind = R1_KINDS[seed % len(R1_KINDS)]
+    ang = math.radians(rnd.uniform(0, 360))
+    origin = (rnd.uniform(-50, 50), rnd.uniform(-50, 50))
+    walls, labels, points = [], [], []
+    tk_out = round(rnd.uniform(0.15, 0.35), 3)
+    tp = round(rnd.uniform(0.08, 0.15), 3)
+    ws = [round(rnd.uniform(3.0, 5.0), 2) for _ in range(rnd.randint(2, 3))]
+    hs = [round(rnd.uniform(3.0, 4.5), 2) for _ in range(2)]
+    W, H = sum(ws), sum(hs)
+    main = _r1_block(walls, labels, points, 0.0, 0.0, ws, hs, tk_out, tp,
+                     ["SALON", "MUTFAK", "YATAK ODASI", "BANYO", "HOL", "ODA"], ang, origin)
+    from wenart.ingest.model import WallItem
+
+    def line(a, b, t):
+        walls.append(WallItem(start=_rot(a, ang, origin), end=_rot(b, ang, origin), thickness=t, box=[],
+                              entity=f"LINE:{len(walls)}", evidence={}))
+
+    other = []
+    if kind == "wing":
+        gap = rnd.uniform(0.05, 0.9) + tk_out
+        other = _r1_block(walls, labels, points, W + gap, rnd.uniform(0, H - 3.0), [round(rnd.uniform(2.6, 3.4), 2)],
+                          [round(rnd.uniform(2.6, 3.0), 2)], tk_out, tp, [rnd.choice(("GARAJ", "DEPO", "KAZAN DAIRESI"))],
+                          ang, origin)
+    elif kind == "second_plan":
+        gap = rnd.uniform(1.0, 12.0) + tk_out
+        other = _r1_block(walls, labels, points, W + gap, 0.0, ws, hs, tk_out, tp,
+                          rnd.choice((["SALON", "MUTFAK", "YATAK ODASI", "BANYO", "HOL", "ODA"],
+                                      ["CALISMA ODASI", "EBEVEYN YATAK ODASI", "YATAK ODASI", "BANYO", "GIYINME", "WC"])),
+                          ang, origin)
+    elif kind == "titled_plan":
+        gap = rnd.uniform(0.3, 0.9) + tk_out
+        other = _r1_block(walls, labels, points, W + gap, 0.0, [round(rnd.uniform(2.6, 3.4), 2)] * 2,
+                          [round(rnd.uniform(2.6, 3.0), 2)], tk_out, tp, ["YATAK ODASI", "BANYO"], ang, origin,
+                          extra_words=(rnd.choice(("1. KAT PLANI", "NORMAL KAT PLANI", "BODRUM KAT", "CATI KATI")),))
+    elif kind == "far_block":
+        gap = max(1.0, 0.3 * min(W, H)) + rnd.uniform(1.0, 15.0) + tk_out
+        other = _r1_block(walls, labels, points, W + gap, 0.0, [round(rnd.uniform(2.6, 3.4), 2)],
+                          [round(rnd.uniform(2.6, 3.0), 2)], tk_out, tp, ["DEPO"], ang, origin)
+    elif kind == "table":
+        cols, rows = rnd.randint(2, 4), rnd.randint(3, 6)
+        cw, ch, t = rnd.uniform(2.0, 4.0), rnd.uniform(0.5, 0.9), rnd.uniform(0.02, 0.05)
+        y0 = -rnd.uniform(1.0, 4.0) - rows * ch
+        for j in range(rows + 1):
+            line((0.0, y0 + j * ch), (cols * cw, y0 + j * ch), t)
+        for i in range(cols + 1):
+            line((i * cw, y0), (i * cw, y0 + rows * ch), t)
+        from wenart.ingest.model import TextItem
+        for i in range(cols):
+            for j in range(rows):
+                p = _rot((i * cw + 0.3, y0 + (j + 0.5) * ch), ang, origin)
+                labels.append(TextItem(text=f"{rnd.choice(ROOM_WORDS)} {rnd.uniform(4, 30):.2f} m2", start=p,
+                                       box=[p[0], p[1], p[0] + 1, p[1] + 0.2], rotation_deg=0.0,
+                                       entity=f"TEXT:{len(labels)}", height=0.15, role="room_label"))
+                points.append(p)
+                other.append(p)
+    else:                                                # title block
+        bw, bh, t = rnd.uniform(3.0, 6.0), rnd.uniform(1.5, 3.0), rnd.uniform(0.02, 0.05)
+        bx, by = W + rnd.uniform(1.0, 4.0), -bh - rnd.uniform(1.0, 3.0)
+        sq = [(bx, by), (bx + bw, by), (bx + bw, by + bh), (bx, by + bh)]
+        for a in range(4):
+            line(sq[a], sq[(a + 1) % 4], t)
+        line((bx + bw / 2, by), (bx + bw / 2, by + bh), t)
+        from wenart.ingest.model import TextItem
+        for text, (x, y) in (("MIMARI PROJE", (bx + 0.2, by + bh * 0.7)), ("ZEMIN KAT", (bx + 0.2, by + bh * 0.3)),
+                             ("WC", (bx + bw * 0.75, by + bh / 2))):
+            p = _rot((x, y), ang, origin)
+            labels.append(TextItem(text=text, start=p, box=[p[0], p[1], p[0] + 1, p[1] + 0.2], rotation_deg=0.0,
+                                   entity=f"TEXT:{len(labels)}", height=0.15, role="room_label"))
+            points.append(p)
+            other.append(p)
+    return kind, walls, labels, points, main, other
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_r1_only_a_wing_of_the_main_part_is_built(seed):
+    """G1 review (1 Dec 2026, R1): a second wall part's rooms are built only when it is a wing of the main part. The
+    same plan again (synthetic-14's stacked plans, real16's repeated blocks), a plan with its own floor title, a block
+    far away, an area table and a title block are not built: listed with a question for the architect, their walls
+    not marked exterior. A wing within 1 m is built."""
+    from shapely.geometry import Point, Polygon
+    from wenart.ingest import rooms as R
+
+    kind, walls, labels, points, main, other = _r1_part_case(seed)
+    res = R.derive_rooms("L0", walls, labels, points, None, "plan.dxf")
+    polys = [Polygon(r["polygon"]) for r in res.rooms]
+    if kind == "second_plan" and not any(poly.contains(Point(main[0])) for poly in polys):
+        main, other = other, main                        # the same plan twice: either one is the main part
+    for p in main:                                       # the main part's rooms: always built
+        assert sum(1 for poly in polys if poly.contains(Point(p))) == 1
+    in_other = [p for p in other if any(poly.contains(Point(p)) for poly in polys)]
+    if kind == "wing":
+        assert len(in_other) == len(other) and not res.unbuilt_parts
+        assert any("a wing (rule R1" in w for w in res.warnings)
+    else:
+        assert in_other == [], kind
+        assert len(res.unbuilt_parts) == 1, (kind, res.warnings)
+        up = res.unbuilt_parts[0]
+        assert up["question"] and up["why"] and len(up["labels"]) >= 1
+        assert any("is not built on this level" in w for w in res.warnings)
+        assert len(res.rooms) == len(main)
+        outline = Polygon(R.union_parts(R.drop_inner_pieces(R.wall_union(walls)))[0].exterior)
+        for i in res.exterior_walls:                     # no unbuilt part's wall is exterior
+            w = walls[i]
+            mid = Point((w.start[0] + w.end[0]) / 2, (w.start[1] + w.end[1]) / 2)
+            assert outline.buffer(0.5).contains(mid)
+
+
+def test_r1_the_warning_counts_each_label_once():
+    """G1 review: the R1 warning counted a label's anchor and its fallback point both."""
+    from wenart.ingest import rooms as R
+
+    for seed in range(len(R1_KINDS)):
+        kind, walls, labels, points, main, other = _r1_part_case(seed)
+        if kind != "wing":
+            continue
+        fallbacks = [(p[0] + 0.05, p[1] + 0.05) for p in points]
+        res = R.derive_rooms("L0", walls, labels, points, fallbacks, "plan.dxf")
+        line = next(w for w in res.warnings if "a wing (rule R1" in w)
+        assert f"room labels in them: {len(other)}," in line
 
 
 # ========================================================================== item 2 (B1): the drawing unit and scale

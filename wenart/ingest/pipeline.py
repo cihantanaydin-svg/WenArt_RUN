@@ -685,6 +685,12 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
         result = R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids)
     for text in result.warnings:
         build.warn(text)
+    # G1 review (1 Dec 2026, R1): a wall part that is no wing of the main part (another building, a variant, another
+    # floor, a table) is not built; the architect is asked what it is
+    for up in getattr(result, "unbuilt_parts", None) or []:
+        bld.setdefault("needs_review", []).append({
+            "id": f"part_{level_id}_{up['part']}", "kind": "wall_part_not_built", "reason": up["question"],
+            "crop": None, "level_id": level_id, "center": up["center"], "size": up["size"], "labels": up["labels"]})
     # 5 Nov 2026 (review): a one-plan project (no region) is marked the same way, never stopped
     marked = build.failed_levels == FAILED_LEVELS_DEFAULT
     from wenart.ingest.generic.core import CLOSURE_CONFIDENCE, OUTLINE_CLOSURE_RULE
