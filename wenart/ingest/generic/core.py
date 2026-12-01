@@ -3597,6 +3597,61 @@ def _on_face(d: float, h: float) -> bool:
     return h - inner <= d <= h + FACE_THROUGH_TOL_M
 
 
+W4_ANCHOR_M = 0.05              # a wall made of openings touches a building wall within this
+
+
+def opening_walls_after(ex, where: str, groups: list, walls2: list, openings: list, bwalls: list, b_openings: list,
+                        owned: set) -> tuple[list, list, list, list, int]:
+    """Round G2 (G2-2, W4; the coordinator's W4 side effects): the walls made of openings the gap reader found
+    (``openings.gaps_and_openings``' ``w4_out``) put in after the page's outer ring and its bridges are decided (those
+    passes saw the page as without them: a stub never closes the outer ring early, never keeps a wide-gap bridge, an
+    outline closure or a drawn wall from being made elsewhere, and never changes another opening). A wall must touch a
+    building wall (``W4_ANCHOR_M``) and its strokes must be free; then ``openings.w4_place``: added with its openings
+    where no wall holds its spans, or its openings put in place of the untyped gaps a wall read there holds between its
+    jambs (a bridge's inferred gap, a run's wide gap over the piers and the symbol: that wall stays), else given up
+    (the log entries and records say why). Every face a wall added closes or splits is a note and its record's
+    ``faces`` (a room it makes, never silent). Returns ``(walls2, openings, bwalls, b_openings, added)`` (in place)."""
+    from wenart.ingest.generic import openings as O
+    bpolys = [TP.wall_polygon(w) for w in bwalls]
+    ready = []
+    for grp in groups:
+        if not any(TP.wall_polygon(grp["wall"]).distance(bp) <= W4_ANCHOR_M for bp in bpolys):
+            for m in grp["members"]:
+                O.w4_refuse(m, "it touches no wall of the building (its jambs went to the site or stand alone)")
+            continue
+        ready.append(grp)
+    if not ready:
+        return walls2, openings, bwalls, b_openings, 0
+    before = TP.faces(bwalls, b_openings)
+    n_walls = len(walls2)
+    done = O.w4_place_all(ready, walls2, openings, owned, " (made or read by the page's passes)", extra=(b_openings,))
+    for w in walls2[n_walls:]:
+        bwalls.append(w)
+    if not done:
+        return walls2, openings, bwalls, b_openings, 0
+    after = TP.faces(bwalls, b_openings)
+
+    def known(f):
+        return any(abs(f.area - g.area) <= 0.01 and f.symmetric_difference(g).area <= 0.02 for g in before)
+    new = [f for f in after if f.area > 0.05 and not known(f)]
+    for grp in done:
+        poly = TP.wall_polygon(grp["wall"]).buffer(0.02)
+        mine = [f for f in new if f.intersects(poly)] if grp["place"]["action"] == "add" else []
+        faces = [{"area_m2": round(f.area, 2), "at": [round(f.representative_point().x, 3),
+                                                       round(f.representative_point().y, 3)]} for f in mine]
+        for m in grp["members"]:
+            if m.get("record") is not None:
+                m["record"].setdefault("features", {})["faces_made"] = len(faces)
+                m["record"]["faces"] = faces
+                m["record"]["placed"] = grp["place"]["action"]
+        if faces:
+            ex.notes.append(f"{where}: the wall made of openings {grp['wall'].entity} closes or splits "
+                            f"{len(faces)} face(s): " + ", ".join(f"{f['area_m2']:.2f} m2 at ({f['at'][0]:.2f}, "
+                                                                  f"{f['at'][1]:.2f})" for f in faces)
+                            + " (rule w4_jamb_stubs)")
+    return walls2, openings, bwalls, b_openings, len(done)
+
+
 def _faces_through_gaps(ex, where: str, walls2: list, openings: list, strokes_m: list) -> tuple[list, list]:
     """12 Nov 2026 (review of the reader targets, real15 F2: the solid wall between the living room and the bathroom,
     drawn as two unbroken lines on its masonry and its plaster layer, became a 2.0 m gap holding the bath's block): an
@@ -4687,21 +4742,17 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             outdoor_points.append(at)
         elif B.room_type_for(t.text) not in NOT_LIVED_IN_TYPES:
             room_points.append(at)
+    w4_groups: list = []      # round G2 (W4): the walls made of openings, added after the outer ring (below)
     walls2, openings, gap_log, owned = O.gaps_and_openings(walls, non_wall, file_rel, page_no, units_to_m=s,
                                                            wall_strokes=[st for st in strokes_m
                                                                          if st.id in wall_strokes],
                                                            outdoor_points=outdoor_points, room_points=room_points,
                                                            decisions=decisions,
                                                            linetypes={st.id: st.linetype for st in page.strokes
-                                                                      if getattr(st, "linetype", None)})
+                                                                      if getattr(st, "linetype", None)},
+                                                           w4_out=w4_groups)
     walls2, openings = _faces_through_gaps(ex, where, walls2, openings, strokes_m)
     openings = _door_blocks_in_gaps(ex, where, walls2, openings, strokes_m, owned, texts_m, file_rel, page_no, s)
-    w4 = [e for e in gap_log if e.get("kind") == "opening_wall" and e.get("made")]
-    if w4:
-        # Round G2 (G2-2, W4): never silent (the stubs' evidence and the decision records hold each one)
-        ex.notes.append(f"{where}: {len(w4)} wall(s) made of openings built between their jambs (rule w4_jamb_stubs): "
-                        + "; ".join(f"{e['symbol']} {e['width']:.2f} m at ({e['center'][0]:.2f}, {e['center'][1]:.2f})"
-                                    for e in w4[:12]))
     for e in gap_log:
         if e.get("kind") == "wall_piece":
             # A door leaf fused to a wall face (the run's faces kept; also in the wall's evidence note) or a frame or
@@ -4881,6 +4932,21 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                                   owned=owned)
         if closed is not None:
             walls2, openings, bwalls, site, site_warnings, b_openings, problem = closed
+    if w4_groups:
+        # Round G2 (G2-2, W4; the coordinator's W4 side effects): the walls made of openings join the page only now,
+        # after every pass that decides the outer ring and its bridges saw it as without them
+        walls2, openings = list(walls2), list(openings)
+        bwalls, b_openings = list(bwalls), list(b_openings)
+        walls2, openings, bwalls, b_openings, n_w4 = opening_walls_after(ex, where, w4_groups, walls2, openings,
+                                                                         bwalls, b_openings, owned)
+        if n_w4:
+            problem = TP.outer_loop_problem(bwalls, b_openings)
+        w4 = [e for e in gap_log if e.get("kind") == "opening_wall" and e.get("made")]
+        if w4:
+            # never silent (the walls' evidence and the decision records hold each one)
+            ex.notes.append(f"{where}: {len(w4)} span(s) of walls made of openings built between their jambs (rule "
+                            f"w4_jamb_stubs): " + "; ".join(f"{e['symbol']} {e['width']:.2f} m at ({e['center'][0]:.2f}"
+                                                            f", {e['center'][1]:.2f})" for e in w4[:12]))
     for w in site_warnings:
         if w.startswith(TP.REVIEW_PREFIX):
             ex.review.append(f"{where}: {w[len(TP.REVIEW_PREFIX):]}")

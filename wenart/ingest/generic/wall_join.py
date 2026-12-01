@@ -244,6 +244,18 @@ def _joined(a_w, b_w, how: str):
     old = (a_w.evidence or {}).get("note")
     note = f"G2-3 (W13/W14): joined with the collinear piece {b_w.entity} ({how}): one wall"
     ev = dict(a_w.evidence or {}, entity=entity, note=(old + "; " if old else "") + note)
+    # G2 coordinator (the W4 side effects): every piece's rule survives the join (a wall made of openings keeps its
+    # rule tag w4_jamb_stubs whichever piece comes first)
+    rules = set()
+    for w in (a_w, b_w):
+        e = w.evidence or {}
+        rules |= {r for r in [e.get("rule")] + list(e.get("joined_rules") or []) if r}
+        if e.get("opening_wall"):
+            ev["opening_wall"] = e["opening_wall"]
+    if len(rules) > 1 or (rules and rules != {ev.get("rule")}):
+        ev["joined_rules"] = sorted(rules)
+    if "w4_jamb_stubs" in rules:
+        ev["opening_wall"] = "w4_jamb_stubs"
     box = [min(a_w.box[0], b_w.box[0]), min(a_w.box[1], b_w.box[1]), max(a_w.box[2], b_w.box[2]),
            max(a_w.box[3], b_w.box[3])] if len(a_w.box or []) == 4 and len(b_w.box or []) == 4 else list(a_w.box or [])
     return dataclasses.replace(a_w, start=start, end=end, thickness=t, entity=entity, evidence=ev, box=box,

@@ -323,7 +323,8 @@ def test_w4_8_a_doors_wall_takes_the_band_of_its_own_line_never_a_piece_across_i
     pl.wall((-tw, 2.0), (-3.0, 2.0), tp)
     pl.door((0.0, c_face), (0.9, c_face), "KAPI", side=-1.0)
     walls, openings, w4 = _gaps(pl)
-    assert [e["made"] for e in w4] == [True], [e["note"] for e in w4]
+    # made, or left because the gap reader reads the door already (the partition's end gap): never another band
+    assert len(w4) == 1 and (w4[0]["made"] or "read already" in w4[0]["note"]), [e["note"] for e in w4]
     door = [o for o in openings if o.kind == "door" and not o.virtual]
     assert len(door) == 1 and abs(pl.local(door[0].center)[1] - 2.0) <= 0.01
     host = []
@@ -768,3 +769,170 @@ def test_g2_1_every_bench_total_uses_the_empty_kind_weight(tmp_path, monkeypatch
     src = inspect.getsource(BN.score_one)
     assert src.count("bench_total(") >= 3 and 'SC.match(truth, raw, b)["total"]' not in src
     assert 'res["total_gate"] = res["total"]' not in src
+
+
+# ================================================================ W4 invariants (the coordinator's W4 side effects)
+def _frame_read(pl, w4):
+    from wenart.ingest.generic import openings as O
+    return O.gaps_and_openings_frame(pl.walls, pl.strokes, "plan.dxf", 1, wall_strokes=pl.wall_strokes,
+                                     opening_walls=w4)
+
+
+def _key_w(w):
+    return (tuple(w.start), tuple(w.end), round(float(w.thickness), 6))
+
+
+def _key_o(o):
+    return (o.kind, tuple(o.center), round(float(o.width), 6))
+
+
+def _w4_invariant(pl):
+    """W4 off against W4 on for one drawing: every wall read without W4 is read with it, unchanged; every opening read
+    without W4 is read with it unchanged, or was taken over by a W4 opening (listed in its ``replaces``); every new
+    opening is a W4 opening; with no W4 wall kept, everything is the same. Returns the W4 log."""
+    w_off, o_off, _l, _ = _frame_read(pl, False)
+    w_on, o_on, log, _ = _frame_read(pl, True)
+    on_w = {_key_w(w) for w in w_on}
+    assert all(_key_w(w) in on_w for w in w_off), "a wall read without W4 changed or went"
+    replaced = {r for o in o_on for r in (o.evidence or {}).get("replaces") or []}
+    on_o = {_key_o(o) for o in o_on}
+    for o in o_off:
+        assert _key_o(o) in on_o or str(o.entity) in replaced, ("an opening changed", o.kind, o.width, o.entity)
+    off_o = {_key_o(o) for o in o_off}
+    for o in o_on:
+        assert _key_o(o) in off_o or (o.evidence or {}).get("opening_wall") == "w4_jamb_stubs", ("a new opening", o)
+    w4 = [e for e in log if e.get("kind") == "opening_wall"]
+    if not any(e["made"] for e in w4):
+        assert [_key_w(w) for w in w_on] == [_key_w(w) for w in w_off]
+        assert [_key_o(o) for o in o_on] == [_key_o(o) for o in o_off]
+    off_w = {_key_w(x) for x in w_off}
+    for w in w_on:
+        if _key_w(w) not in off_w:
+            assert (w.evidence or {}).get("rule") == "w4_jamb_stubs"
+    return w4
+
+
+@pytest.mark.parametrize("seed", range(64))
+def test_w4_invariant_a_wall_of_openings_changes_nothing_but_its_own_span(seed):
+    """Coordinator (b), on every generated W4 drawing (walls of openings, look-alikes, the answer already present):
+    with W4 on, the walls and openings read without it stay exactly as they were (type, place, width); a span with no
+    wall kept changes nothing; the only changes are the W4 walls and their openings (in place of an untyped gap or of an
+    opening that read their very symbol on another wall)."""
+    from test_g2_generality_20261201 import _w4_case, _w4_neg_case
+    pl = _w4_case(seed)[0]
+    _w4_invariant(pl)
+    pl2 = _w4_neg_case(seed)[0]
+    _w4_invariant(pl2)
+
+
+def _line_goes_on(turn, kind):
+    """A facade line read in pieces with its own window in a run gap (left), then a span between two pier outlines
+    holding a window or a door (a wall of openings), then the facade going on (right): the stubs of the span once
+    joined the pieces of the line and changed their gaps' openings."""
+    pl = P(turn[0], turn[1], (4.0, -2.0))
+    t = 0.25
+    pl.wall((-7.0, 0.0), (-5.0, 0.0), t)
+    pl.wall((-3.6, 0.0), (-1.0, 0.0), t)
+    for y in (-t / 2, 0.0, t / 2):
+        pl.line((-5.0, y), (-3.6, y), "PENCERE")          # a window read in the run gap between two pieces
+    pl.box(-1.0, -t / 2, -0.5, t / 2, "DUVAR", material=True)
+    pl.box(1.3, -t / 2, 1.8, t / 2, "DUVAR", material=True)
+    if kind == "window":
+        for y in (-t / 2, 0.0, t / 2):
+            pl.line((-0.5, y), (1.3, y), "PENCERE")
+    else:
+        pl.door((-0.5, t / 2), (0.4, t / 2), "KAPI", side=1.0)
+    pl.wall((1.8, 0.0), (6.0, 0.0), t)
+    pl.wall((-7.0, 0.0), (-7.0, -5.0), t)
+    pl.wall((6.0, 0.0), (6.0, -5.0), t)
+    pl.wall((-7.0, -5.0), (6.0, -5.0), t)
+    return pl
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("kind", ("window", "door"))
+def test_w4_invariant_the_rest_of_the_line_keeps_its_openings(turn, kind):
+    """Coordinator (b): a span between two pier outlines on a facade line whose other window is read in a run gap: the
+    other window stays exactly as read without W4, whatever happens to the span."""
+    pl = _line_goes_on(turn, kind)
+    _w4_invariant(pl)
+    _w, o_on, _l, _ = _frame_read(pl, True)
+    left = [o for o in o_on if pl.local(o.center)[0] < -3.0]
+    assert len(left) == 1 and left[0].kind == "window" and abs(left[0].width - 1.4) <= 0.02
+
+
+@pytest.mark.parametrize("first", (True, False))
+def test_w4_invariant_the_rule_tag_survives_the_join(first):
+    """Coordinator (c): a wall made of openings joined by the level's last wall pass (W13) to a collinear wall of its
+    line keeps its rule tag, whichever piece comes first."""
+    from wenart import building as B
+    from wenart.ingest.generic import wall_join as WJ
+    from wenart.ingest.model import WallItem
+    ev_w4 = B.evidence("plan.dxf", "vector", 0.7, page=1, entity="w4:W:1", rule="w4_jamb_stubs")
+    ev_w4["layer"] = "DUVAR"
+    w4 = WallItem(start=(2.0, 0.0), end=(3.5, 0.0), thickness=0.2, box=[], entity="w4:W:1", evidence=ev_w4)
+    drawn = _wj_wall((0.0, 0.0), (2.0, 0.0), 0.2, 7)
+    walls = [w4, drawn] if first else [drawn, w4]
+    out = WJ.join_collinear(walls, [], [], "L0", None)
+    assert len(out) == 1
+    ev = out[0].evidence
+    assert ev.get("opening_wall") == "w4_jamb_stubs" or ev.get("rule") == "w4_jamb_stubs"
+    assert "w4_jamb_stubs" in (ev.get("joined_rules") or [ev.get("rule")])
+
+
+def _room_walls():
+    from test_g2_generality_20261201 import _wall
+    return [_wall((0, 0), (6, 0), 0.2, 1), _wall((6, 0), (6, 4), 0.2, 2), _wall((6, 4), (0, 4), 0.2, 3),
+            _wall((0, 4), (0, 0), 0.2, 4), _wall((3, 0), (3, 1.5), 0.1, 5)]
+
+
+def _w4_group(start, end, t, op_kind, op_center, op_width):
+    from wenart import building as B
+    from wenart.ingest.model import OpeningItem, WallItem
+    ev = B.evidence("plan.dxf", "vector", 0.7, page=1, entity="w4:W:5", rule="w4_jamb_stubs")
+    wall = WallItem(start=start, end=end, thickness=t, box=[], entity="w4:W:5", evidence=ev)
+    op = OpeningItem(kind=op_kind, width=op_width, center=op_center, rotation_deg=0.0, box=[], entity="ARC:9",
+                     evidence={"entity": "ARC:9,LINE:9", "opening_wall": "w4_jamb_stubs"})
+    rec = {"kind": "opening_wall", "rule": "w4_jamb_stubs", "features": {}}
+    entry = {"kind": "opening_wall", "made": True, "note": "stubs made"}
+    return {"wall": wall, "openings": [op], "ids": ["ARC:9", "LINE:9"],
+            "members": [{"gap": None, "ids": ["ARC:9", "LINE:9"], "entry": entry, "record": rec, "kind": op_kind}]}
+
+
+def test_w4_invariant_added_after_the_ring_never_removes_and_records_its_faces():
+    """Coordinator (a) and (c), the page step (``core.opening_walls_after``): a wall of openings put in after the outer
+    ring's passes keeps every wall and opening the passes made; it is added only touching a building wall; the faces it
+    splits are recorded; an untyped gap a wall read there holds between its jambs (a bridge's) is replaced by its
+    opening and that wall stays; a typed opening there refuses it."""
+    from types import SimpleNamespace
+
+    from test_g2_generality_20261201 import _wall
+    from wenart.ingest.generic import core as CO
+    from wenart.ingest.model import OpeningItem
+    ex = SimpleNamespace(notes=[])
+    walls = _room_walls()
+    grp = _w4_group((3.0, 1.5), (3.0, 4.0), 0.1, "door", (3.0, 2.3), 0.8)
+    w2, o2, bw, bo, n = CO.opening_walls_after(ex, "p1", [grp], list(walls), [], list(walls), [], set())
+    assert n == 1 and all(w in w2 for w in walls) and grp["wall"] in bw and len(o2) == 1
+    rec = grp["members"][0]["record"]
+    assert rec["features"]["faces_made"] == 2 and len(rec["faces"]) == 2
+    assert any("closes or splits" in t for t in ex.notes)
+    far = _w4_group((20.0, 1.5), (20.0, 4.0), 0.1, "door", (20.0, 2.3), 0.8)        # touching no building wall
+    _w, _o, _b, _bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [far], list(walls), [], list(walls),
+                                                [], set())
+    assert n == 0 and far["members"][0]["entry"]["made"] is False
+    assert far["members"][0]["record"]["rule"] == "w4_refused"
+    bridge = _wall((3.0, 1.5), (3.0, 4.0), 0.1, 9)
+    gap = OpeningItem(kind="opening", width=0.9, center=(3.0, 2.3), rotation_deg=90.0, box=[], entity="gap:W:9",
+                      evidence={"rule": "wide_gap"})
+    grp2 = _w4_group((3.0, 1.5), (3.0, 4.0), 0.1, "door", (3.0, 2.3), 0.8)
+    w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp2], walls + [bridge], [gap],
+                                               walls + [bridge], [gap], set())
+    assert n == 1 and bridge in w2 and grp2["wall"] not in w2 and [o.kind for o in o2] == ["door"]
+    assert [o.kind for o in bo] == ["door"] and o2[0].evidence["replaces"] == ["gap:W:9"]
+    typed = OpeningItem(kind="window", width=0.9, center=(3.0, 2.3), rotation_deg=90.0, box=[], entity="win:W:9",
+                        evidence={})
+    grp3 = _w4_group((3.0, 1.5), (3.0, 4.0), 0.1, "door", (3.0, 2.3), 0.8)
+    w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp3], walls + [bridge], [typed],
+                                               walls + [bridge], [typed], set())
+    assert n == 0 and o2 == [typed] and grp3["members"][0]["record"]["rule"] == "w4_refused"

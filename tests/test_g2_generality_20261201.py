@@ -514,8 +514,10 @@ def test_g2_2_a_wall_made_of_openings_is_built_between_its_jambs(seed):
         c = pl.p((xc, H))
         hits = [o for o in openings if math.dist(o.center, c) <= 0.06]
         assert len(hits) == 1 and hits[0].kind == kind and abs(hits[0].width - width) <= 0.03, (info, kind, hits)
-    made = [e for e in log if e.get("kind") == "opening_wall" and e.get("made")]
-    assert made and all(e["note"].startswith("stubs made") for e in made)
+    # every span is a wall of openings made, or left because the gap reader reads its symbol already (an end gap from
+    # a wall beyond its pier): the walls and openings above hold either way (the coordinator's W4 invariants)
+    w4 = [e for e in log if e.get("kind") == "opening_wall"]
+    assert w4 and all(e["note"].startswith("stubs made") or "read already" in e["note"] for e in w4), w4
 
 
 W4_LOOKALIKES = ("counter", "railing", "curtain", "wardrobe", "track", "slats", "read", "furniture_block",

@@ -7,9 +7,15 @@ between two piers, a window between a pier block and a corner, a partition holdi
 drawing shows the wall only as its jambs and the symbol between them, so the wall reader (which builds walls from wall
 lines and fill) finds no piece on that axis, the gap reader (which looks between pieces of one axis) never looks there,
 and the opening is lost. ``jamb_stubs`` finds each such symbol and gives it a jamb stub at each end, a short piece of
-its axis reaching into the material it stands against; the gap reader then reads the gap between the two stubs like
-any other run gap (its door or window by the drawn symbol), and the run joins stub, opening and stub into one wall that
-hosts it. Neighbouring openings on one line share the material between them (a door, a pier, a window): one wall. A
+its axis reaching into the material it stands against; the gap reader's classifier reads the gap between the two stubs
+like any other run gap (its door or window by the drawn symbol), and the wall from stub to stub hosts it. Neighbouring
+openings on one line share the material between them (a door, a pier, a window): one wall. The stubs never enter the
+gap reader's runs, and the walls are put in only after the page's outer ring and its bridges are decided
+(``openings.w4_place_all``, ``core.opening_walls_after``; the coordinator's W4 side effects on f3a74622: a stub joined to
+pieces of its line beyond the span changed their gaps' openings, and one closed an outer ring early so that a wing was
+dropped): a wall of openings is added where no wall holds its spans, or its openings replace the untyped gaps a wall
+read there holds between its jambs (or an opening that read its very symbol on another wall), and changes nothing
+else; its rule tag survives every later pass (the W13 join carries it), and every face it closes or splits is a note. A
 door's wall is the band its own line shows (its swing is drawn at a face, so its chord is no axis): the same line's wall
 beyond a jamb (a partition going on past the side wall the door stands against), else a jamb along the axis (a pier or
 wall end of its line) or the cut through a material outline at the end; never the length of a wall across the axis (G2
@@ -498,9 +504,12 @@ def _tread_run(span: dict, index) -> bool:
 
 
 def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_rel: str, page_no,
-               units_to_m: Optional[float] = None, decisions=None, wall_strokes=()) -> tuple[list[WallItem], list[dict]]:
-    """``(stubs, log)``: the jamb stubs of the walls made of openings (the module docstring) as wall items in page
-    metres, and one log entry per span considered. ``pieces`` and ``index`` are the gap reader's (aligned frame)."""
+               units_to_m: Optional[float] = None, decisions=None, wall_strokes=()) -> tuple[list[dict], list[dict]]:
+    """``(walls made, log)``: the walls made of openings (the module docstring), one per line of made spans, each
+    ``{"wall": WallItem (page metres, stub to stub), "members": [{"gap", "ids", "entry", "record", "kind"}]}`` (the
+    gap each opening is read from, its strokes, its log entry and decision record), and one log entry per span
+    considered. ``pieces`` and ``index`` are the gap reader's (aligned frame). The stubs never enter the gap reader's
+    runs (G2 coordinator: the W4 side effects)."""
     from wenart import building as B
     from wenart.ingest.generic import decisions as DEC
     from wenart.ingest.generic import openings as O
@@ -616,29 +625,7 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
             if g.cls != want:
                 why = f"the gap reader reads a {g.cls or 'nothing'} between the stubs, not the {want} drawn"
             else:
-                made = []
-                for (pp, f, t), end in ((jambs[0], "start"), (jambs[1], "end")):
-                    pa, pb = (f, c), (t, c)
-                    if axis == "v":
-                        pa, pb = (c, f), (c, t)
-                    sa, sb = O._rot(pa, theta), O._rot(pb, theta)
-                    corners = [O._rot(q2, theta) for q2 in (
-                        [(f, c - half), (t, c + half)] if axis == "h" else [(c - half, f), (c + half, t)])]
-                    box = [min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners),
-                           max(y for _, y in corners)]
-                    if units_to_m:
-                        box = [v / units_to_m for v in box]
-                    jw = pp.wall
-                    ev = B.evidence(file_rel, "vector", 0.7, page=page_no,
-                                    entity=",".join([str(jw.entity)] + list(s["ids"])), rule=RULE_MADE)
-                    ev["note"] = (f"G2-2 (W4): a jamb stub of a wall made of openings: {s['note']} spans "
-                                  f"{hi - lo:.2f} m between wall material at both ends ({pl.wall.entity}, "
-                                  f"{ph.wall.entity}) with no wall piece on its axis; the stub reaches "
-                                  f"{t - f:.2f} m into the material at its {end}")
-                    stub = WallItem(start=(round(sa[0], 4), round(sa[1], 4)), end=(round(sb[0], 4), round(sb[1], 4)),
-                                    thickness=round(s["t"], 4), box=box, entity=f"stub:{jw.entity}", evidence=ev)
-                    stubs.append(stub)
-                    made.append(stub)
+                made = [{"gap": g, "a0": a0, "b1": b1, "t": s["t"], "c": c, "jambs": (pl, ph)}]
                 taken.append(s)
         results.append({"s": s, "why": why, "made": made or [], "lo": lo, "hi": hi, "c": c, "axis": axis})
     # a facade of joinery the rule cannot close (a glazed facade: frames and mullions with no wall material between
@@ -663,14 +650,13 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
                     continue                             # a wall piece of the line between them: two stretches
                 if _material_between(r["axis"], r["c"], a0, a1, mats):
                     continue                             # a pier drawn as an outline between them (G2 review, W4-7)
-                for st in r["made"]:
-                    stubs.remove(st)
                 r["made"] = []
                 r["why"] = (f"its line goes on {max(0.0, a1 - a0):.2f} m away as joinery the rule cannot close (a "
                             f"{q['s']['kind']} with no stubs: {q['why']}): the whole run is left to the glazed-facade "
                             f"reader")
                 changed = True
                 break
+    cands: list[dict] = []
     for r in results:
         s, why, made, lo, hi, c, axis = r["s"], r["why"], r["made"], r["lo"], r["hi"], r["c"], r["axis"]
         mid = ((lo + hi) / 2.0, c) if axis == "h" else (c, (lo + hi) / 2.0)
@@ -679,16 +665,61 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
                  "center": [round(v, 4) for v in O._rot(mid, theta)], "strokes": list(s["ids"])[:8],
                  "made": bool(made), "note": (f"stubs made: {s['note']}" if made else f"no stubs: {why}")}
         log.append(entry)
+        rec = None
         if decisions is not None:
             pa, pb = O._rot(ends[0], theta), O._rot(ends[1], theta)
             rule = RULE_MADE if made else "w4_refused"
-            decisions.add_fill({"kind": DEC.KIND_OPENING_WALL, "id": f"w4_{len(log)}", "rule": rule,
-                                "rule_answer": "wall" if made else "notation",
-                                "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
-                                "decided_by": DEC.DECIDED_RULE, "reason": entry["note"],
-                                "features": {"width": DEC._num(hi - lo), "thickness": DEC._num(s["t"] or 0.0),
-                                             "door": s["kind"] == "door", "window": s["kind"] == "window",
-                                             "lines": len(s.get("offsets") or [])},
-                                "place_page": [round(v, 4) for v in O._rot(mid, theta)],
-                                "line_page": [[round(pa[0], 4), round(pa[1], 4)], [round(pb[0], 4), round(pb[1], 4)]]})
-    return stubs, log
+            rec = decisions.add_fill({"kind": DEC.KIND_OPENING_WALL, "id": f"w4_{len(log)}", "rule": rule,
+                                      "rule_answer": "wall" if made else "notation",
+                                      "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
+                                      "decided_by": DEC.DECIDED_RULE, "reason": entry["note"],
+                                      "features": {"width": DEC._num(hi - lo), "thickness": DEC._num(s["t"] or 0.0),
+                                                   "door": s["kind"] == "door", "window": s["kind"] == "window",
+                                                   "lines": len(s.get("offsets") or [])},
+                                      "place_page": [round(v, 4) for v in O._rot(mid, theta)],
+                                      "line_page": [[round(pa[0], 4), round(pa[1], 4)],
+                                                    [round(pb[0], 4), round(pb[1], 4)]]})
+        if made:
+            cands.append(dict(made[0], s=s, entry=entry, record=rec, axis=axis))
+    # G2 coordinator (the W4 side effects): the made spans are never stubs in the gap reader's runs (a stub joined to
+    # pieces of its line far beyond the span changed their gaps' openings); each line's made spans (a door and a window
+    # sharing a pier) are one wall from its first stub to its last, given back with the gap each opening is read from,
+    # for the caller to add after the outer ring's decisions (``openings.gaps_and_openings_frame``, ``w4_out``)
+    out: list[dict] = []
+    for cand in sorted(cands, key=lambda m: (m["axis"], m["a0"])):
+        grp = next((g for g in out if g["axis"] == cand["axis"] and abs(g["c"] - cand["c"]) <= 0.02
+                    and abs(g["t"] - cand["t"]) <= 0.02 and cand["a0"] <= g["b1"] + JAMB_TOL_M
+                    and cand["b1"] >= g["a0"] - JAMB_TOL_M), None)
+        if grp is not None:
+            grp["a0"], grp["b1"] = min(grp["a0"], cand["a0"]), max(grp["b1"], cand["b1"])
+            grp["t"] = max(grp["t"], cand["t"])
+            grp["members"].append(cand)
+            continue
+        out.append({"axis": cand["axis"], "c": cand["c"], "t": cand["t"], "a0": cand["a0"], "b1": cand["b1"],
+                    "members": [cand]})
+    groups = []
+    for grp in out:
+        axis, c, t, f, to = grp["axis"], grp["c"], grp["t"], grp["a0"], grp["b1"]
+        pa, pb = ((f, c), (to, c)) if axis == "h" else ((c, f), (c, to))
+        sa, sb = O._rot(pa, theta), O._rot(pb, theta)
+        half = t / 2.0
+        corners = [O._rot(q2, theta) for q2 in ([(f, c - half), (to, c + half)] if axis == "h"
+                                                 else [(c - half, f), (c + half, to)])]
+        box = [min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners),
+               max(y for _, y in corners)]
+        if units_to_m:
+            box = [v / units_to_m for v in box]
+        jambs = [str(j.wall.entity) for m in grp["members"] for j in m["jambs"]]
+        ids = [i for m in grp["members"] for i in m["s"]["ids"]]
+        ev = B.evidence(file_rel, "vector", 0.7, page=page_no, entity=",".join(list(dict.fromkeys(jambs)) + ids),
+                        rule=RULE_MADE)
+        ev["note"] = ("G2-2 (W4): a wall made of openings: " + "; ".join(
+            f"{m['s']['note']} spans {m['s']['hi'] - m['s']['lo']:.2f} m" for m in grp["members"])
+            + f", between wall material at both ends ({', '.join(dict.fromkeys(jambs))}) with no wall piece on its "
+              f"axis; its jamb stubs reach into that material (the wall {to - f:.2f} m from stub to stub)")
+        wall = WallItem(start=(round(sa[0], 4), round(sa[1], 4)), end=(round(sb[0], 4), round(sb[1], 4)),
+                        thickness=round(t, 4), box=box, entity="w4:" + ",".join(dict.fromkeys(jambs)), evidence=ev)
+        groups.append({"wall": wall, "members": [{"gap": m["gap"], "ids": list(m["s"]["ids"]), "entry": m["entry"],
+                                                  "record": m["record"], "kind": m["s"]["kind"]}
+                                                 for m in grp["members"]]})
+    return groups, log
