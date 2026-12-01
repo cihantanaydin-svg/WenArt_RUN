@@ -41,7 +41,10 @@ element kinds (``TR.ELEMENT_TYPES``: walls, doors, windows, rooms, stairs, openi
 measures, so ``N`` is too): each false read costs about ``w / 2N`` of the weight, as a false read costs among ``N``
 truth elements of a kind (F1 ``2N / (2N + 1)``); nothing read costs nothing; the weight never passes the kind's own, so
 no false read can raise the total, and many reach the old full penalty. The kind's own numbers (``f1`` 0.0) are
-unchanged; the record ``empty_kind`` holds ``r``, ``N`` and the weight share. Nothing else in the scorer changes.
+unchanged; the record ``empty_kind`` holds ``r``, ``N`` and the weight share. Every total the bench writes uses it: the
+project total, the drawn-levels total, the unaligned total (``total_unaligned``) and the total with the score's own wall
+matching (``total_gate``) (G2 review). The gated synthetic score (``reading_check.score.total``) is not the bench's and
+keeps its own formula. Nothing else in the scorer changes.
 """
 from __future__ import annotations
 
@@ -976,15 +979,19 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
     raw = TR.extract(b, project=name)
     read, shifts = align(truth, raw)
     res = SC.match(truth, read, b)
-    res["total_unaligned"] = SC.match(truth, raw, b)["total"]
+    n_truth = truth_elements(truth)
+    # G2 review: every bench total uses the bench's empty-kind weight (``bench_total``): the unaligned one and the
+    # gate's one (the score's wall matching) too; ``score.total`` itself (the gated synthetic score) is not changed
+    unaligned = SC.match(truth, raw, b)
+    res["total_unaligned"] = bench_total({k: unaligned[k] for k in SC.WEIGHTS if isinstance(unaligned.get(k), dict)},
+                                         n_truth)
     # 23 Nov 2026: walls by the bench's fair scoring (``wall_verdicts``), the total with them; the gate's numbers kept
     material = truth_material(Path(project_dir), truth)
     res["walls_gate"] = res["walls"]
-    res["total_gate"] = res["total"]
+    res["total_gate"] = bench_total({k: res[k] for k in SC.WEIGHTS if isinstance(res.get(k), dict)}, n_truth)
     res["walls"], verdicts = bench_wall_stats(truth, read, material)
     res["walls"]["skipped"] = {"truth": sum(len(v["truth_skip"]) for v in verdicts.values()),
                                "read": sum(len(v["read_skip"]) for v in verdicts.values())}
-    n_truth = truth_elements(truth)
     res["total"] = bench_total({k: res[k] for k in SC.WEIGHTS if isinstance(res.get(k), dict)}, n_truth)
     res["scorer"] = "bench_s3"                   # round G2 (G2-1): the empty-kind weight (``bench_total``)
     res["truth_elements"] = n_truth
