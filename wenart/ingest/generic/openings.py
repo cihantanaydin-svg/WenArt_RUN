@@ -2822,15 +2822,66 @@ def _stroke_ids(o) -> set:
     return {x.strip() for x in str(ev.get("entity") or "").split(",") if x.strip()} | {str(o.entity)}
 
 
+W4_JOIN_M = 0.01                # a wall of openings ends this far inside a wall read across its line at its end
+
+
+def w4_trim(wall: WallItem, ops: list, walls: list) -> WallItem:
+    """A wall made of openings with each end pulled back to touch (``W4_JOIN_M``) the first wall read across its line
+    that it runs into beyond its openings (a jamb read as a wall piece, from the same drawn material as the pier
+    outline its stub crossed): it never covers a drawn wall's material, so no later pass drops that wall as material
+    read twice (G2 coordinator, the W4 side effects); its openings stay within it (pure)."""
+    a, b = wall.start, wall.end
+    L = math.dist(a, b)
+    if L <= 1e-9 or not ops:
+        return wall
+    u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    proj = [(o.center[0] - a[0]) * u[0] + (o.center[1] - a[1]) * u[1] for o in ops]
+    first = min(p - o.width / 2.0 for p, o in zip(proj, ops))
+    last = max(p + o.width / 2.0 for p, o in zip(proj, ops))
+    band = LineString([a, b]).buffer(float(wall.thickness) / 2.0, cap_style=2)
+    lo, hi = 0.0, L
+    for w in walls:
+        if w is wall:
+            continue
+        Lw = math.dist(w.start, w.end)
+        if Lw <= 1e-9:
+            continue
+        v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+        if abs(v[0] * u[1] - v[1] * u[0]) < math.sin(math.radians(30.0)):
+            continue                                     # a wall along its line: the placement's business
+        inter = band.intersection(LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0, cap_style=2))
+        if inter.is_empty or inter.area <= 1e-6:
+            continue
+        ss = [(x - a[0]) * u[0] + (y - a[1]) * u[1] for x, y in inter.exterior.coords] \
+            if inter.geom_type == "Polygon" else \
+            [(x - a[0]) * u[0] + (y - a[1]) * u[1] for g in getattr(inter, "geoms", []) if g.geom_type == "Polygon"
+             for x, y in g.exterior.coords]
+        if not ss:
+            continue
+        s0, s1 = min(ss), max(ss)
+        if s1 <= first + 0.05 and s0 < first:            # the jamb face within 5 cm of the opening
+            lo = max(lo, s1 - W4_JOIN_M)
+        elif s0 >= last - 0.05 and s1 > last:
+            hi = min(hi, s0 + W4_JOIN_M)
+    lo, hi = min(lo, first), max(hi, last)
+    if lo <= 1e-6 and hi >= L - 1e-6:
+        return wall
+    start = (round(a[0] + u[0] * lo, 4), round(a[1] + u[1] * lo, 4))
+    end = (round(a[0] + u[0] * hi, 4), round(a[1] + u[1] * hi, 4))
+    return dataclasses.replace(wall, start=start, end=end)
+
+
 def w4_place_all(made: list[dict], walls: list, openings: list, owned: set, why_tail: str = "",
                  extra: tuple = ()) -> list[dict]:
     """Each wall made of openings placed (``w4_place``) and put in (``w4_apply``) beside ``walls`` and ``openings``,
     or given up with the reason (``w4_refuse``, ``why_tail`` appended); returns the ones put in, each with its
     ``place``. Its symbol's strokes may be held only by openings of the same kind that read that very symbol (on
     another wall: a door read on the side wall it stands against); those are taken over, one for one; strokes held by
-    anything else give the wall up."""
+    anything else give the wall up. Each wall is first pulled back to touch the walls read across its ends
+    (``w4_trim``)."""
     done = []
     for m in made:
+        m["wall"] = w4_trim(m["wall"], m["openings"], walls)
         ids = set(m["ids"])
         takeover = []
         if ids & owned:
