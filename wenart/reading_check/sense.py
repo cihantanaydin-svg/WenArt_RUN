@@ -2455,9 +2455,11 @@ def openings_overlap(building: dict) -> list:
     out, seen = [], set()
     walls = {w.get("id"): w for w in building.get("walls") or []}
     for o in building.get("openings") or []:
+        if o.get("merged_into"):
+            continue                                     # merged into the one kept: resolved and logged (G2-5)
         for p, ov in DS.covering(building, o, walls):
             key = tuple(sorted((str(o.get("id")), str(p.get("id")))))
-            if key in seen:
+            if key in seen or p.get("merged_into"):
                 continue
             seen.add(key)
             both = o.get("type") == "door" and p.get("type") == "door"

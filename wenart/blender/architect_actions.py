@@ -1400,9 +1400,14 @@ def gap_covered(plan: Plan, o: dict) -> Optional[dict]:
     from wenart.blender import door_spacing as DS
     mine = DS.strength(o)
     for p, ov in sorted(DS.covering(plan.b, o, plan.walls), key=lambda x: (-x[1], str(x[0].get("id")))):
-        if p.get("type") in ("door", "window"):
-            what = ("the drawn door" if DS.drawn_kind(p) == "door" else "the door a decision made") \
-                if p.get("type") == "door" else "the drawn window"
+        if p.get("merged_into"):
+            continue                                     # G2 review: an opening merged into another holds nothing
+        if p.get("type") == "door":
+            what = "the drawn door" if DS.drawn_kind(p) == "door" else "the door a decision made"
+        elif p.get("type") == "window":
+            # G2 review: a window typed from a gap (the facade rule, a decision) is inferred, not drawn
+            what = "the drawn window" if DS.drawn_kind(p) == "window" and not p.get("type_inferred") \
+                else "the window inferred there"
         elif (DS.strength(p), str(o.get("id"))) >= (mine, str(p.get("id"))):
             what = "the gap drawn as strongly or more"
         else:
@@ -1423,7 +1428,9 @@ def act_gap_to_door(plan: Plan, key: str, ans: dict, door_id: str):
     merged = gap_covered(plan, o)
     if merged is not None:
         # Round G2 (G2-5): never a door over a stretch another opening of the wall holds; the gap is logged as merged
-        o["merged_into"] = merged
+        # (G2 review: ``merged_into`` is the id kept, as every other merge writes it; the overlap and the reason beside)
+        o["merged_into"] = merged["id"]
+        o["merged_detail"] = {"overlap_m": merged["overlap_m"], "reason": merged["reason"], "rule": "G2-5"}
         return False, f"{door_id}: {merged['reason']}"
     rooms = _two_rooms(plan, o)
     if rooms is not None:
