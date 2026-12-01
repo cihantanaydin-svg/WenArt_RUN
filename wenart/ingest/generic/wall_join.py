@@ -128,7 +128,27 @@ def _pair(a_w, b_w, openings, walls) -> tuple[Optional[str], Optional[str]]:
         return None, None
     if not (_drawn(a_w) and _drawn(b_w)):
         return None, None
+    if _inside_other(a_w, (a_w, b_w), walls) or _inside_other(b_w, (a_w, b_w), walls):
+        return None, None                                # wall material read twice: the other passes fold it
     return how, None
+
+
+INSIDE_SHARE = 0.5              # a piece lying this share inside another wall's band is that wall read twice
+
+
+def _inside_other(w, pair, walls) -> bool:
+    """A piece lying ``INSIDE_SHARE`` or more inside the bands of the other walls (not the pair): wall material read
+    twice (a face pair inside a thicker wall, a nub in a crossing wall), never joined into a wall of its own."""
+    from shapely.ops import unary_union
+    from wenart.ingest.generic import topology as TP
+    poly = TP.wall_polygon(w)
+    if poly.is_empty or poly.area <= 0:
+        return False
+    others = [TP.wall_polygon(o) for o in walls if o is not pair[0] and o is not pair[1]
+              and TP.wall_polygon(o).intersects(poly)]
+    if not others:
+        return False
+    return unary_union(others).intersection(poly).area >= INSIDE_SHARE * poly.area
 
 
 def _joined(a_w, b_w, how: str):

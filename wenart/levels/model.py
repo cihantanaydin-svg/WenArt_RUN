@@ -1760,12 +1760,15 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
             why = (f"a gap with unreadable lines in the outside wall {drop:.2f} m over the ground, the level mark "
                    f"{mk.get('raw')} ({mk['id']}) right outside it: an entrance door")
         elif drop > float(params["flush_max"]) and drawn_windows.get(lv["id"]) \
-                and o.get("type_raw") != "unclassified gap content":
-            # Round G2 (G2-4, W3 b): never silent
+                and o.get("type_raw") != "unclassified gap content" and not room.get("label_raw"):
+            # Round G2 (G2-4, W3 b): an empty gap of a face no room label names (a hall, a stair core, an open court
+            # the gap closed) on a level that draws its windows is no undrawn window; a named room's empty gap is (a
+            # room one lives in is lit: synthetic-34's kitchen window); never silent
             o.setdefault("evidence", [])
-            note = (f"an empty gap in the outside wall (nothing drawn in it), {drop:.2f} m over the ground with no "
-                    f"balcony or terrace drawn: not typed a window, the level draws its {drawn_windows[lv['id']]} "
-                    f"window(s) with their own symbols (rule G2-4); a gap with unreadable lines is still typed")
+            note = (f"an empty gap in the outside wall (nothing drawn in it) of a face no room label names, {drop:.2f} m "
+                    f"over the ground with no balcony or terrace drawn: not typed a window, the level draws its "
+                    f"{drawn_windows[lv['id']]} window(s) with their own symbols (rule G2-4); a named room's gap and a "
+                    f"gap with unreadable lines are still typed")
             if isinstance(o["evidence"], list) and o["evidence"] and isinstance(o["evidence"][0], dict):
                 o["evidence"][0]["note"] = ((o["evidence"][0].get("note") + "; ") if o["evidence"][0].get("note")
                                             else "") + note

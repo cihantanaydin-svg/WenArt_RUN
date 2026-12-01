@@ -599,7 +599,7 @@ def test_g2_2_no_stub_for_a_look_alike_or_a_wall_already_read(seed):
 
 # ================================================================ G2-3: collinear pieces of one wall joined (W13/W14)
 W13_KINDS = ("touch", "overlap", "opening", "crossing", "chain", "step_x5", "step_real", "nothing", "layer", "inferred",
-             "lined", "offset", "single")
+             "lined", "offset", "single", "read_twice")
 
 
 def _w13_case(seed):
@@ -667,6 +667,10 @@ def _w13_case(seed):
     elif kind == "offset":
         walls = [wall(0.0, a, k=1), wall(a, a + L2, y=rnd.choice((-1, 1)) * rnd.uniform(0.04, 0.08), k=2)]
         expect = 2
+    elif kind == "read_twice":                           # two touching pieces inside a thicker wall's band
+        walls = [wall(0.0, a, tt=0.12, y=0.04, k=1), wall(a, a + L2, tt=0.12, y=0.04, k=2),
+                 wall(-0.2, a + L2 + 0.2, tt=0.32, k=3)]
+        expect = 3
     else:
         walls = [wall(0.0, a + L2, k=1)]
     return kind, walls, openings, expect, (ang, o, t)
@@ -677,7 +681,8 @@ def test_g2_3_collinear_pieces_of_one_wall_are_joined(seed):
     """G2-3 (W13/W14): touching, overlapping and chained pieces of one wall, and pieces across an opening read on their
     line or a crossing wall, become one wall (the openings stay on its band, the crossing wall stays); a 1.1-3 cm step
     (the truth's own split), a real step, an empty stretch, another layer, an inferred or lined piece and an offset line
-    stay apart; a single wall is left as it is. Every join and every 1-3 cm near miss is a decision record."""
+    stay apart, as do two pieces lying inside a thicker wall's band (material read twice); a single wall is left as it
+    is. Every join and every 1-3 cm near miss is a decision record."""
     from wenart.ingest.generic import decisions as DEC
     from wenart.ingest.generic import wall_join as WJ
 
@@ -814,16 +819,20 @@ def test_g2_4_an_empty_gap_between_crossing_walls_is_two_walls(seed):
 @pytest.mark.parametrize("seed", range(N))
 def test_g2_4_an_empty_facade_gap_is_a_window_only_where_no_window_is_drawn(seed, monkeypatch):
     """G2-4 (W3 b): an empty gap in an outside wall high over the ground with no balcony or terrace outside is typed a
-    window only on a level that draws no window of its own; on a level with a drawn window it stays an opening (a
-    note says why); a gap with unreadable lines in it (real10's) is typed as before; a level with no empty gap changes
-    nothing (the answer already present)."""
+    window only on a level that draws no window of its own or when a room label names the face behind it (a room one
+    lives in is lit: synthetic-34's kitchen); an unnamed face's gap (a hall, a court) on a level with a drawn window
+    stays an opening (a note says why); a gap with unreadable lines in it (real10's) is typed as before; a level with
+    no empty gap changes nothing (the answer already present)."""
     from wenart.levels import model as M
     from wenart.blender import site as S
 
     rnd = random.Random(10500 + seed)
     drawn = seed % 4
+    named = (seed // 4) % 2 == 1                         # the face behind the gap carries a room label
+    room = {"id": "r1", "level_id": "L1", "room_type": "bedroom" if named else "hall",
+            "label_raw": rnd.choice(("YATAK ODASI", "MUTFAK", "SALON")) if named else None}
     sides = {"outside": [True, False], "normal": (0.0, 1.0), "centre": (0.0, 0.0), "half_t": 0.1,
-             "rooms": [None, {"id": "r1", "level_id": "L1", "room_type": "bedroom"}]}
+             "rooms": [None, room]}
     monkeypatch.setattr(M, "opening_sides", lambda *a, **k: sides)
     monkeypatch.setattr(M, "room_floor_z", lambda *a, **k: 3.0)
     monkeypatch.setattr(M, "entrance_mark", lambda *a, **k: None)
@@ -839,7 +848,7 @@ def test_g2_4_an_empty_facade_gap_is_a_window_only_where_no_window_is_drawn(seed
                     "evidence": [{"method": "vector", "entity": "LINE:1"}]})
     b = {"openings": ops, "rooms": [sides["rooms"][1]]}
     out = M.facade_gaps(b, [{"id": "L1"}], None, {}, [], {}, {"flush_max": 0.4})
-    if drawn in (0, 3):
+    if drawn in (0, 3) or (drawn == 1 and named):
         assert gap["type"] == "window" and out and out[0]
     elif drawn == 1:
         assert gap["type"] == "opening" and not out
