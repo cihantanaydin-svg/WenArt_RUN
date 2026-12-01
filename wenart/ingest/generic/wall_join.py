@@ -6,17 +6,25 @@ What: ``join_collinear`` is the reader's last wall consolidation of a level (pag
 core): two drawn walls are one wall when they lie on one axis (direction within ``ANGLE_DEG``, each end within
 ``LATERAL_M`` of the other's line), have one thickness within ``THICKNESS_M``, carry the same layer (the same role),
 and are contiguous: they touch or overlap (within ``TOUCH_M``), or the stretch between them is spanned by an opening
-read on their line (a door, window or doorless opening covering ``OPENING_COVER`` of it) or filled by a wall crossing
-it (a junction). They are never joined across a thickness step (a real one over 3 cm, or the 1.1-3 cm steps the
-truth convention keeps apart: ``THICKNESS_M`` is 1 cm, the convention's own merge tolerance), across walls of other
-layers or roles, across a stretch that holds nothing (a passage, two walls on one line), or when either is inferred
-(a bridge, an outline closure, a glazed facade) or was split on purpose (a thinner wall lining one face:
-``corrected_by_ai``). The joined wall keeps the line, the extent of both, the openings on it (every one stays on its
-band) and every junction (a crossing wall still crosses it). Every join is a ``wall_join`` record in the Milestone 14
-decision log and a page note; a near miss kept apart by a 1-3 cm step is a record too.
+read on their line (a door, window or doorless opening covering ``OPENING_COVER`` of it) or crossed by a wall that runs
+on past both faces of their line (an X junction: one crossing wall, or two meeting it from either side; G2 review: a
+wall that only ends at their line, a T, is a corner or a party wall and joins nothing, probe W14-5). They are never
+joined across a thickness step (a real one over 3 cm, or the 1.1-3 cm steps the truth convention keeps apart:
+``THICKNESS_M`` is 1 cm, the convention's own merge tolerance), across walls of other layers or roles, across a stretch
+that holds nothing (a passage, two walls on one line), when either is inferred (a bridge, an outline closure, a glazed
+facade) or was split on purpose (a thinner wall lining one face: ``corrected_by_ai``), or when they are facets of a
+curved wall (``arc_facets``: a chain of pieces touching end to end, each turning the same way by
+``ARC_TURN_DEG``; G2 review, probe W13-7). The joined wall keeps the line, the extent of both, the openings on it
+(every one stays on its band) and every junction (a crossing wall still crosses it). Every join is a ``wall_join``
+record in the Milestone 14 decision log and a page note; a near miss kept apart by a 1-3 cm step is a record too.
+
+How (G2 review: the pairwise rescan took 52 s for 2020 walls): the walls are grouped by line first (pieces that may
+join: direction and offset within the tolerances, found through a spatial index), then each group is joined in one
+pass ordered along its line, repeated until no group changes; the checks look only at the walls and openings near the
+pair. The result is the pairwise rescan's (a test compares the two).
 
 Why: one drawn wall read as several walls is an extra wall in the reading and in the build; the gap reader joins the
-pieces of one run only across the gaps it classified, and later passes leave pieces that touch. How: pure geometry.
+pieces of one run only across the gaps it classified, and later passes leave pieces that touch. Pure geometry.
 """
 from __future__ import annotations
 
@@ -32,7 +40,10 @@ TOUCH_M = 0.005                 # touching or overlapping
 GAP_MAX_M = 3.0                 # the stretch between two pieces at most this (``openings.GAP_MAX_M``)
 OPENING_COVER = 0.9             # an opening on the line covering this share of the stretch spans it
 CROSS_ANGLE_DEG = 3.0           # a crossing wall within this of square to the axis ...
-CROSS_TOL_M = 0.02              # ... whose band covers the stretch within this
+CROSS_TOL_M = 0.02              # ... whose band covers the stretch within this ...
+CROSS_REACH_M = 0.05            # ... running on this far past a face of the line (both faces: an X, not a T)
+ARC_TURN_DEG = (0.05, 15.0)     # pieces touching end to end that turn the same way by this much: facets of a curve
+INSIDE_SHARE = 0.5              # a piece lying this share inside another wall's band is that wall read twice
 
 
 def _frame(w):
@@ -61,7 +72,8 @@ def _role(w) -> Optional[str]:
 
 def _spanned(a_w, b_w, frame, lo: float, hi: float, openings, walls) -> Optional[str]:
     """What spans the stretch ``lo``..``hi`` along ``frame`` between the two pieces: an opening read on the line, or a
-    wall crossing it (a junction); None for a stretch that holds nothing."""
+    junction crossing it (walls whose bands cover the stretch running on past both faces of the line: one crossing
+    wall, or one from each side); None for a stretch that holds nothing or only a wall ending at the line (a T)."""
     a, u, _L = frame
     half = max(a_w.thickness, b_w.thickness) / 2.0
     for o in openings:
@@ -71,6 +83,7 @@ def _spanned(a_w, b_w, frame, lo: float, hi: float, openings, walls) -> Optional
         if abs(d) <= half + 0.01 and lo - 0.05 <= s <= hi + 0.05:
             if min(hi, s + o.width / 2) - max(lo, s - o.width / 2) >= OPENING_COVER * (hi - lo):
                 return f"the {o.kind} read on their line ({o.width:.2f} m)"
+    below = above = None
     for w in walls:
         if w is a_w or w is b_w:
             continue
@@ -83,14 +96,26 @@ def _spanned(a_w, b_w, frame, lo: float, hi: float, openings, walls) -> Optional
         s0, d0 = _proj(a, u, w.start)
         s1, d1 = _proj(a, u, w.end)
         sc, th = (s0 + s1) / 2.0, w.thickness / 2.0
-        if sc - th <= lo + CROSS_TOL_M and sc + th >= hi - CROSS_TOL_M and min(d0, d1) <= half and max(d0, d1) >= -half:
-            return f"the wall {w.entity} crossing their line (a junction)"
+        if not (sc - th <= lo + CROSS_TOL_M and sc + th >= hi - CROSS_TOL_M):
+            continue
+        dlo, dhi = min(d0, d1), max(d0, d1)
+        if dlo > half or dhi < -half:
+            continue                                     # it does not reach the line
+        if dlo <= -half - CROSS_REACH_M:
+            below = below or w
+        if dhi >= half + CROSS_REACH_M:
+            above = above or w
+        if below is not None and above is not None:
+            if below is above:
+                return f"the wall {w.entity} crossing their line (a junction)"
+            return f"the walls {below.entity} and {above.entity} meeting their line from both sides (a junction)"
     return None
 
 
 def _pair(a_w, b_w, openings, walls) -> tuple[Optional[str], Optional[str]]:
     """``(how, kept)``: how two walls are one (None when they are not) and, for a near miss kept apart by a 1-3 cm
-    thickness step, the reason (the record)."""
+    thickness step, the reason (the record). ``walls`` and ``openings``: the ones that may span or hold the pair (all of
+    them, or those near it)."""
     fa, fb = _frame(a_w), _frame(b_w)
     if fa is None or fb is None:
         return None, None
@@ -133,9 +158,6 @@ def _pair(a_w, b_w, openings, walls) -> tuple[Optional[str], Optional[str]]:
     return how, None
 
 
-INSIDE_SHARE = 0.5              # a piece lying this share inside another wall's band is that wall read twice
-
-
 def _inside_other(w, pair, walls) -> bool:
     """A piece lying ``INSIDE_SHARE`` or more inside the bands of the other walls (not the pair): wall material read
     twice (a face pair inside a thicker wall, a nub in a crossing wall), never joined into a wall of its own."""
@@ -144,11 +166,67 @@ def _inside_other(w, pair, walls) -> bool:
     poly = TP.wall_polygon(w)
     if poly.is_empty or poly.area <= 0:
         return False
-    others = [TP.wall_polygon(o) for o in walls if o is not pair[0] and o is not pair[1]
-              and TP.wall_polygon(o).intersects(poly)]
+    others = []
+    for o in walls:
+        if o is pair[0] or o is pair[1]:
+            continue
+        op = TP.wall_polygon(o)
+        if op.intersects(poly):
+            others.append(op)
     if not others:
         return False
     return unary_union(others).intersection(poly).area >= INSIDE_SHARE * poly.area
+
+
+def _turn(a_w, b_w) -> Optional[float]:
+    """The signed turn in degrees from ``a_w`` to ``b_w`` where an end of one touches an end of the other (within
+    ``TOUCH_M``), walking from ``a_w`` into ``b_w``; None when no ends touch."""
+    for pa, qa in ((a_w.end, a_w.start), (a_w.start, a_w.end)):
+        for pb, qb in ((b_w.start, b_w.end), (b_w.end, b_w.start)):
+            if math.dist(pa, pb) <= TOUCH_M:
+                u = (pa[0] - qa[0], pa[1] - qa[1])
+                v = (qb[0] - pb[0], qb[1] - pb[1])
+                if math.hypot(*u) < 1e-9 or math.hypot(*v) < 1e-9:
+                    return None
+                return math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]))
+    return None
+
+
+def arc_facets(walls: list) -> set:
+    """The indices of the walls that are facets of a curved wall: a piece touching a neighbour at each end (end to
+    end), both turning the same way by ``ARC_TURN_DEG``, with those neighbours (pure; a spatial index on the ends)."""
+    from shapely.geometry import Point
+    from shapely.strtree import STRtree
+    if len(walls) < 3:
+        return set()
+    ends = []
+    owner = []
+    for k, w in enumerate(walls):
+        for p in (w.start, w.end):
+            ends.append(Point(p))
+            owner.append(k)
+    tree = STRtree(ends)
+    out = set()
+    for k, w in enumerate(walls):
+        sides = []
+        for p in (w.start, w.end):
+            hits = set()
+            for i in tree.query(Point(p).buffer(TOUCH_M)):
+                j = owner[int(i)]
+                if j != k and math.dist(p, (ends[int(i)].x, ends[int(i)].y)) <= TOUCH_M:
+                    hits.add(j)
+            sides.append(hits)
+        for j0 in sides[0]:
+            t0 = _turn(walls[j0], w)
+            if t0 is None or not (ARC_TURN_DEG[0] <= abs(t0) <= ARC_TURN_DEG[1]):
+                continue
+            for j1 in sides[1]:
+                if j1 == j0:
+                    continue
+                t1 = _turn(w, walls[j1])
+                if t1 is not None and ARC_TURN_DEG[0] <= abs(t1) <= ARC_TURN_DEG[1] and (t0 > 0) == (t1 > 0):
+                    out.update((j0, k, j1))
+    return out
 
 
 def _joined(a_w, b_w, how: str):
@@ -172,39 +250,164 @@ def _joined(a_w, b_w, how: str):
                                exterior=a_w.exterior or b_w.exterior)
 
 
+def _rule(how: str) -> str:
+    return "w13_join_opening" if "read on their line" in how else "w14_join_crossing" if "junction" in how \
+        else "w13_join_touch"
+
+
+class _Near:
+    """The walls and openings near a place: a spatial index over the original walls (each mapped to the wall it is
+    now part of) and over the openings' centres. A joined wall covers at most ``GAP_MAX_M`` between its pieces, so a
+    query padded by half of it reaches every wall whose band covers the place."""
+
+    def __init__(self, walls, openings):
+        from shapely.geometry import Point, box
+        from shapely.strtree import STRtree
+        self.box = box
+        self.cur = list(walls)                          # current wall of each original index (None: joined away)
+        self.root = list(range(len(walls)))             # the original index whose slot holds the joined wall
+        boxes = []
+        for w in walls:
+            xs, ys = (w.start[0], w.end[0]), (w.start[1], w.end[1])
+            h = w.thickness / 2.0
+            boxes.append(box(min(xs) - h, min(ys) - h, max(xs) + h, max(ys) + h))
+        self.tree = STRtree(boxes) if boxes else None
+        self.openings = [o for o in openings if not getattr(o, "virtual", False) and getattr(o, "center", None)]
+        self.otree = STRtree([Point(o.center) for o in self.openings]) if self.openings else None
+
+    def find(self, i: int) -> int:
+        while self.root[i] != i:
+            self.root[i] = self.root[self.root[i]]
+            i = self.root[i]
+        return i
+
+    def walls_near(self, bounds, pad: float = GAP_MAX_M / 2.0 + 0.1) -> list:
+        if self.tree is None:
+            return []
+        x0, y0, x1, y1 = bounds
+        seen, out = set(), []
+        for i in self.tree.query(self.box(x0 - pad, y0 - pad, x1 + pad, y1 + pad)):
+            r = self.find(int(i))
+            if r not in seen and self.cur[r] is not None:
+                seen.add(r)
+                out.append(self.cur[r])
+        return out
+
+    def openings_near(self, bounds, pad: float = 2.0) -> list:
+        if self.otree is None:
+            return []
+        x0, y0, x1, y1 = bounds
+        return [self.openings[int(i)] for i in self.otree.query(self.box(x0 - pad, y0 - pad, x1 + pad, y1 + pad))]
+
+
+def _bounds(*ws):
+    xs = [p[0] for w in ws for p in (w.start, w.end)]
+    ys = [p[1] for w in ws for p in (w.start, w.end)]
+    h = max(w.thickness for w in ws)
+    return (min(xs) - h, min(ys) - h, max(xs) + h, max(ys) + h)
+
+
+def _groups(walls: list, arcs: set) -> list[list[int]]:
+    """The indices of the walls that may join, grouped by line: pieces within ``GAP_MAX_M`` of each other whose
+    directions agree within twice ``ANGLE_DEG`` and whose ends lie within twice ``LATERAL_M`` of the other's line
+    (looser than ``_pair``: a joined wall's line moves a little), linked into groups (pure)."""
+    from shapely.geometry import box
+    from shapely.strtree import STRtree
+    n = len(walls)
+    root = list(range(n))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    frames = [_frame(w) for w in walls]
+    boxes = []
+    for w in walls:
+        xs, ys = (w.start[0], w.end[0]), (w.start[1], w.end[1])
+        boxes.append(box(min(xs) - GAP_MAX_M, min(ys) - GAP_MAX_M, max(xs) + GAP_MAX_M, max(ys) + GAP_MAX_M))
+    tree = STRtree(boxes) if boxes else None
+    cos_min = math.cos(math.radians(2 * ANGLE_DEG))
+    for i, w in enumerate(walls):
+        if frames[i] is None:
+            continue
+        a, u, _L = frames[i]
+        for j in tree.query(boxes[i]):
+            j = int(j)
+            if j <= i or frames[j] is None:
+                continue
+            v = frames[j][1]
+            if abs(u[0] * v[0] + u[1] * v[1]) < cos_min:
+                continue
+            o = walls[j]
+            if max(abs(_proj(a, u, o.start)[1]), abs(_proj(a, u, o.end)[1])) > 2 * LATERAL_M:
+                continue
+            root[find(j)] = find(i)
+    groups: dict[int, list[int]] = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    return [g for g in groups.values() if len(g) > 1]
+
+
 def join_collinear(walls: list, openings: list, notes: Optional[list] = None, where: str = "",
                    decisions=None) -> list:
     """The walls with every pair of collinear pieces of one wall joined (the module docstring), repeated until none
-    is left; one page note per join and one ``wall_join`` decision record per join and per near miss."""
-    from wenart.ingest.generic import decisions as DEC
-    out = list(walls)
+    is left; one page note per join and one ``wall_join`` decision record per join and per near miss. Each group of
+    pieces on one line is joined in one pass ordered along the line; the order of the walls is kept (a joined wall takes
+    the place of its first piece)."""
+    walls = list(walls)
+    if len(walls) < 2:
+        return walls
+    arcs = arc_facets(walls)
+    near = _Near(walls, openings)
+    groups = _groups(walls, arcs)
     kept_seen = set()
     changed = True
     while changed:
         changed = False
-        for i in range(len(out)):
-            for j in range(i + 1, len(out)):
-                how, kept = _pair(out[i], out[j], openings, out)
-                if how is None:
-                    key = (str(out[i].entity), str(out[j].entity))
-                    if kept and key not in kept_seen and decisions is not None:
-                        kept_seen.add(key)
-                        _record(decisions, out[i], out[j], "x5_step_kept", "notation", kept)
-                    continue
-                new = _joined(out[i], out[j], how)
-                if notes is not None:
-                    notes.append(f"{where}: walls {out[i].entity} and {out[j].entity} joined into one wall: {how} "
-                                 f"(rule w13_join, round G2)")
-                if decisions is not None:
-                    _record(decisions, out[i], out[j], "w13_join_opening" if "read on their line" in how else
-                            "w14_join_crossing" if "crossing" in how else "w13_join_touch", "wall", how)
-                out[i] = new
-                del out[j]
-                changed = True
-                break
-            if changed:
-                break
-    return out
+        for g in groups:
+            ids = sorted({near.find(i) for i in g if near.cur[near.find(i)] is not None})
+            if len(ids) < 2:
+                continue
+            a0, u0, _L = _frame(walls[g[0]])
+            ids.sort(key=lambda r: min(_proj(a0, u0, near.cur[r].start)[0], _proj(a0, u0, near.cur[r].end)[0]))
+            joined_any = True
+            while joined_any:                           # the group's pieces in order along the line, joined in a pass
+                joined_any = False
+                for x in range(len(ids)):
+                    for y in range(x + 1, len(ids)):
+                        i, j = ids[x], ids[y]
+                        wi, wj = near.cur[i], near.cur[j]
+                        if (i in arcs or j in arcs) and _turn(wi, wj) is not None \
+                                and abs(_turn(wi, wj)) >= ARC_TURN_DEG[0]:
+                            continue                     # facets of a curved wall stay apart
+                        bnd = _bounds(wi, wj)
+                        how, kept = _pair(wi, wj, near.openings_near(bnd), near.walls_near(bnd))
+                        if how is None:
+                            key = (str(wi.entity), str(wj.entity))
+                            if kept and key not in kept_seen and decisions is not None:
+                                kept_seen.add(key)
+                                _record(decisions, wi, wj, "x5_step_kept", "notation", kept)
+                            continue
+                        lo_, hi_ = (i, j) if i < j else (j, i)
+                        first, second = (wi, wj) if i < j else (wj, wi)
+                        new = _joined(first, second, how)
+                        if notes is not None:
+                            notes.append(f"{where}: walls {first.entity} and {second.entity} joined into one wall: "
+                                         f"{how} (rule w13_join, round G2)")
+                        if decisions is not None:
+                            _record(decisions, first, second, _rule(how), "wall", how)
+                        near.cur[lo_] = new
+                        near.cur[hi_] = None
+                        near.root[hi_] = lo_
+                        if i in arcs or j in arcs:
+                            arcs.add(lo_)
+                        ids = [r for r in ids if r != hi_]
+                        joined_any = changed = True
+                        break
+                    if joined_any:
+                        break
+    return [w for w in near.cur if w is not None]
 
 
 def _record(decisions, a_w, b_w, rule: str, answer: str, reason: str) -> None:
