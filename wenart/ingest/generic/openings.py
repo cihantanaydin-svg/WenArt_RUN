@@ -2702,6 +2702,7 @@ W4_COVER_SHARE = 0.5            # a wall along a W4 wall's line over this share 
 
 
 W4_FIT_M = 0.05                 # an untyped gap the W4 wall replaces lies within its stub-to-stub extent by this
+W4_BESIDE_M = 0.5               # an opening of its kind this far beyond its band, over its span, reads its symbol already
 
 
 def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
@@ -2753,6 +2754,14 @@ def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
             o_lo, o_hi = span(o.center, float(o.width or 0.0))
             if d <= float(wall.thickness) / 2.0 + 0.1 and min(hi, o_hi) - max(lo, o_lo) > 0.05:
                 on.append((o, o_lo, o_hi))
+            elif o.kind == op.kind and d <= float(wall.thickness) / 2.0 + W4_BESIDE_M \
+                    and min(hi, o_hi) - max(lo, o_lo) > 0.5 * min(hi - lo, o_hi - o_lo) \
+                    and abs(math.sin(math.radians(float(o.rotation_deg or 0.0))) * u[0]
+                            - math.cos(math.radians(float(o.rotation_deg or 0.0))) * u[1]) <= math.sin(math.radians(5)):
+                # the same symbol read already on a wall line just beside its own (b16820's facade windows on the
+                # inner face's line): a second reading would double the opening and the wall
+                return {"action": "refuse", "why": f"the {o.kind} {o.entity} reads its symbol {d:.2f} m beside its "
+                                                   f"line already"}
         for o, o_lo, o_hi in on:
             if o.kind != "opening":
                 return {"action": "refuse", "why": f"the {o.kind} {o.entity} is read on its {op.kind}'s stretch already"}

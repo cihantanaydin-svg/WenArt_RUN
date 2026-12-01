@@ -1045,3 +1045,27 @@ def test_w3b_a_garages_wide_gap_at_its_floor_is_its_door(monkeypatch, width, flo
     assert gap["type"] == expect, gap
     if expect == "door":
         assert "garage door" in gap["type_inferred"]["reason"] and gap["height"] == M.GARAGE_DOOR_HEIGHT_M
+
+
+@pytest.mark.parametrize("offset,expect", ((0.27, 0), (0.45, 0), (0.9, 1)))
+def test_w4_invariant_a_symbol_read_beside_its_line_is_never_read_twice(offset, expect):
+    """Coordinator (c), b16820: the facade windows were read on the inner face's line 0.27 m inside; a wall of openings
+    on the outer line would read each window a second time and double the facade (a sliver room behind it): a window
+    of its kind read over its span within half a metre beyond its band refuses it; one 0.9 m away (another wall) does
+    not."""
+    from types import SimpleNamespace
+
+    from test_g2_generality_20261201 import _wall
+    from wenart.ingest.generic import core as CO
+    from wenart.ingest.model import OpeningItem
+    walls = [_wall((0, 0), (6, 0), 0.2, 1), _wall((6, 0), (6, 4), 0.2, 2), _wall((6, 4), (4, 4), 0.2, 3),
+             _wall((2, 4), (0, 4), 0.2, 5), _wall((0, 4), (0, 0), 0.2, 4)]       # the facade open from 2 to 4 m
+    read = OpeningItem(kind="window", width=1.0, center=(3.0, 4.0 - offset), rotation_deg=0.0, box=[], entity="LINE:3",
+                       evidence={"entity": "LINE:3"})
+    grp = _w4_group((2.0, 4.0), (4.0, 4.0), 0.2, "window", (3.0, 4.0), 1.0)
+    grp["openings"][0].rotation_deg = 0.0
+    w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp], list(walls), [read],
+                                               list(walls), [read], set())
+    assert n == expect, grp["members"][0]["record"]
+    if not expect:
+        assert "beside its line already" in grp["members"][0]["record"]["reason"] and o2 == [read]
