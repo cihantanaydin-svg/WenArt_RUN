@@ -1020,3 +1020,28 @@ def test_w4_invariant_a_placement_that_merges_labelled_rooms_is_taken_out(monkey
                                                list(walls), [bridging], set(), anchors=[(1.5, 1.5), (3.8, 1.5)])
     assert n == 0 and o2 == [bridging] and bo == [bridging] and w2 == walls and bw == walls
     assert "labelled rooms built never fall" in grp["members"][0]["record"]["reason"]
+
+
+@pytest.mark.parametrize("width,floor,expect", ((3.4, 0.15, "door"), (2.4, 0.6, "door"), (1.2, 0.15, "window"),
+                                                (3.0, 3.0, "window")))
+def test_w3b_a_garages_wide_gap_at_its_floor_is_its_door(monkeypatch, width, floor, expect):
+    """G2 review (synthetic-17: once the window is kept for rooms one lives in, the garage's 3.4 m gap would stay an
+    untyped opening): a garage's gap of 2 m or more in the outside wall at its floor, a few steps or less over the
+    ground, is its vehicle door; a narrow garage gap and a gap 3 m up are typed as before (a window here: the level draws
+    no window of its own)."""
+    from wenart.blender import site as S
+    from wenart.levels import model as M
+    room = {"id": "r1", "level_id": "L0", "room_type": "garage", "label_raw": "GARAJ", "label": "Garaj"}
+    sides = {"outside": [True, False], "normal": (0.0, 1.0), "centre": (0.0, 0.0), "half_t": 0.1,
+             "rooms": [None, room]}
+    monkeypatch.setattr(M, "opening_sides", lambda *a, **k: sides)
+    monkeypatch.setattr(M, "room_floor_z", lambda *a, **k: floor)
+    monkeypatch.setattr(M, "entrance_mark", lambda *a, **k: None)
+    monkeypatch.setattr(S, "ground_z", lambda *a, **k: 0.0)
+    gap = {"id": "o_L0_001", "type": "opening", "level_id": "L0", "wall_id": "w1", "center": [1.0, 0.0],
+           "width": width, "evidence": [{"method": "derived", "rule": "wide_gap"}]}
+    b = {"openings": [gap], "rooms": [room]}
+    M.facade_gaps(b, [{"id": "L0"}], None, {}, [], {}, {"flush_max": 0.1})
+    assert gap["type"] == expect, gap
+    if expect == "door":
+        assert "garage door" in gap["type_inferred"]["reason"] and gap["height"] == M.GARAGE_DOOR_HEIGHT_M

@@ -1637,6 +1637,8 @@ def _open_air(room: Optional[dict]) -> bool:
 
 
 ENTRANCE_DROP_MAX_M = 1.2          # 24 Nov 2026: an entrance a few steps over the ground (marks decide the steps)
+GARAGE_DOOR_MIN_M = 2.0            # G2 review: a garage's gap this wide at its floor is its vehicle door ...
+GARAGE_DOOR_HEIGHT_M = 2.2         # ... this high when the drawing gives no height
 ENTRANCE_MARK_REACH_M = 1.0        # ... marked by a ground or threshold mark this close outside the gap's face
 
 
@@ -1780,6 +1782,16 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
                 o["height"] = 2.1
             why = (f"a gap with unreadable lines in the outside wall {drop:.2f} m over the ground, the level mark "
                    f"{mk.get('raw')} ({mk['id']}) right outside it: an entrance door")
+        elif drop <= ENTRANCE_DROP_MAX_M and room.get("room_type") == "garage" \
+                and float(o.get("width") or 0.0) >= GARAGE_DOOR_MIN_M:
+            # G2 review (synthetic-17: with the window kept for rooms one lives in, the garage's 3.4 m gap stayed an
+            # untyped opening; before it was a false window): a garage's wide gap in the outside wall at its floor, a
+            # few steps or less over the ground, is its vehicle door
+            o["drawn_type"], o["type"] = "opening", "door"
+            if o.get("height") is None:
+                o["height"] = GARAGE_DOOR_HEIGHT_M
+            why = (f"a {float(o.get('width') or 0.0):.2f} m gap in the outside wall of the garage {room['id']} at its "
+                   f"floor, {drop:.2f} m over the ground: its garage door")
         elif drop > float(params["flush_max"]) and draws_windows(lv["id"]) \
                 and o.get("type_raw") != UNCLEAR_GAP and not lived_in(room):
             # Round G2 (G2-4, W3 b): an empty gap of a room one does not live in (a hall, a stair core, an unnamed
