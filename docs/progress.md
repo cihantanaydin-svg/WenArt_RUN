@@ -6616,3 +6616,199 @@ G1 has started: one analysis agent groups every missed and invented element of t
 decision behind it (not by project), with counts, buildings, crops, code locations, a general fix, its risk on real
 drawings and a generated-variation test; converter and scoring artefacts are listed apart and are never "fixed" to
 raise the number.
+
+### Generality round G1 (30 Nov - 1 Dec 2026; builder, CPU only, no pod)
+
+The user (30 Nov, lesson UL600): fixes must hold on buildings nobody has seen. The cause analysis of round G1 grouped
+every missed and invented element of the 107-building dataset bench by the reader decision behind it; this round took
+the four causes it ranked first (R1, B1, D1, W1) and first made the measure fair to the storey guess (P1) and the
+level alignment (X1). Every rule is general (no project, layer name or converter style in it), proven on generated
+variations with known answers (`tests/test_g1_generality_20261130.py`, 605 cases), measured on the bench in two
+measures, and gated on the real projects. Three ship (R1, B1, W1); D1 raised the bench but was reverted after the
+regression set (below). Branch `worktree-agent-ad6b47ba23a968a47` from 016f1e90; commits 104ff8fc (0a), 9aab37f6
+(0b), b4692ec4 (R1), 054f23a2 (B1), 0cc54390 (W1); D1's b11e78af, 6b552717 and 3373a407 reverted in 1bf513a9; this
+section with the lessons UL601-UL609.
+
+#### Item 0: the measure
+
+- **Drawn levels beside all-in** (`wenart/datasets/bench.py`): the levels the type-default storey guess builds as copies
+  of the one drawn plan (`storey_inference.rule == "type_default"`, the user's real21 behaviour, unchanged) and every
+  element on them are left out of reading and truth in a second measure. Both measures everywhere: per project, per
+  kind, the mean and the report (`bench report`: a side-by-side table, the two full tables, error classes counted both
+  ways, a per-project table). 34 levels of 10 projects; no truth level is ever left out.
+- **Storey-count check**: `python -m wenart.datasets.bench floors <geometries.csv> <bench_dir>` writes
+  `building_floors.json` (distinct floor ids per building, the CSV read in chunks; it writes nothing else); the report
+  compares the guess with it:
+
+| storey count (10 guessed projects) | exact | within 1 | mean abs error | mean error |
+|---|---|---|---|---|
+| the type-default guess (5 with a lift, 3 without) | 2 | 7 | 1.3 | -0.1 |
+| the drawn floors only (no guess) | 0 | 1 | 3.5 | -3.5 |
+
+  The guess counts storeys far better than keeping the drawn floor (the buildings have 2-7 floors in the dataset);
+  only its copies are what the drawing-only truth calls invented.
+- **X1, the alignment** (`bench.align`): every coarse move is refined by the door and window pairs that agree on one
+  offset (3 cm bins, 3 votes and 30 % of the read openings), kept only when strictly more elements match. Proven on
+  overlay crops (b1167 L2: the min-corner move left the reading 0.26 / 0.20 m off the drawing; on the new move the
+  reading lies on the drawn walls; b2891: all four levels now share one move). Only b1167 (69.83 -> 83.08) and b2891
+  (75.98 -> 77.40) change.
+- Not changed (listed, as asked): X3 (a symbol in a gap the truth leaves open, 20), X4 (two overlapping collinear truth
+  walls, 24), X5 (the truth splits a wall at a 1.1-3 cm step, 138 walls), the converter's 4 cm walls (34), P2 (lift
+  landing doors inferred, 28 FP).
+
+Baseline (016f1e90's readings, the item-0 scorer):
+
+| kind | F1 all-in (0a only) | F1 all-in (0a + X1) | F1 drawn levels (0a + X1) |
+|---|---|---|---|
+| levels | .889 | .889 | .967 |
+| rooms | .778 | .778 | .839 |
+| walls | .751 | .761 | .835 |
+| doors | .819 | .823 | .879 |
+| windows | .779 | .786 | .868 |
+| stairs | .759 | .759 | .957 |
+| mean project total | 76.37 | 76.51 | 81.10 |
+
+(swiss-b2440, which crashed in the audit run, reads on 016f1e90: 107 of 107 scored.)
+
+#### Items 1-4: the reader
+
+| item | rule | generated cases (fail on the old code) | bench gain all-in | bench gain drawn levels |
+|---|---|---|---|---|
+| R1 (`rooms.py`) | a wall union of several parts builds the rooms of every part holding a labelled face; strays (no labelled face) build none; logged; the level stays "not closed" | 60 (60) | rooms +.005, doors +.003, windows -.007, mean +0.69 | rooms +.015, mean +0.76 |
+| B1 (`units_check.py`) | a weak check the dimensions contradict is set aside when two physical checks agree, one strongly; a paper-scale drawing with no precise check is decided by >= 3 agreeing physical checks; a header every sampled check contradicts is not kept when no precise check is drawn | 260 (102) | levels +.031, rooms +.029, walls +.028, doors +.031, windows +.028, mean +4.25 | the same (+.029-.032), mean +4.25 |
+| D1 (`openings.py`), **reverted** | a T-junction stem that stops at a band's face (or up to 5 cm short) ends a free end's end gap there, when a door fits; a swing hinged at a junction is hosted on the wall its closed chord lies on | 111 (18), removed with the rule | doors +.007, rooms -.002, walls +.0005, windows +.0003, mean +0.14 (narrowed rule, final pool) | doors +.007, rooms -.002, windows +.001, mean +0.14 |
+| W1 (`walls.py`) | wall fill by geometry: unfilled hatch bands of wall width on drawn non-furniture lines, not room-sized, not leaning on a wall with a free end, whose layer closes in 70 % of the labelled rooms and parts half of them from their neighbours; the layer name never used | 114 (114: new) | walls +.004, windows +.009, rooms +.006, doors +.002, mean +0.40 (16 face-mode projects) | walls +.011, windows +.011, rooms +.006, mean +0.42 |
+
+R1 and B1 are measured against the baseline, W1 against R1+B1+D1 on the affected projects, D1 as the final pool with
+and without it; each as the change of the 107-project pool. R1's window fall is the facade-gap window rule (W3b)
+meeting the newly roomed levels.
+
+B1's hard gate (unit decisions replayed on the captured check inputs of 142 documents, `units_capture.py` on 016f1e90
+and the new decision code): only the 5 bench drawings change (b3306, b18207 cm; b3245, b557, b5490 m 1:50, all their
+true units); the 34 regress projects and real08 keep theirs:
+
+| project | $INSUNITS | unit before -> after | same |
+|---|---|---|---|
+| real02, real04, real14, real18 | 4 | cm (unit_check) | yes |
+| real03, real16 | 5 | cm (header) | yes |
+| real06, real07, real11 | 0 | m 1:50 | yes |
+| real09, real10 | 4 | m 1:50 | yes |
+| real08 | 1 | in (header; every check contradicts it, level marks and dimension texts drawn: kept) | yes |
+| real12 | 4 | mm (header; every check contradicts it, level marks and dimension texts drawn: kept) | yes |
+| real13, real15, real17, real19, real20, real21 | 0 | cm (unit_check) | yes |
+| real01 | PDF | (not a CAD unit check) | yes |
+| synthetic-01, -03, -04, -05 (2 files) | 4 | mm (header) | yes |
+| synthetic-06 | 1 | in (header) | yes |
+| synthetic-07, -24, -25, -26, -28, -33, -34, -35, -36, -37 | 5 | cm (header) | yes |
+
+The first B1 version dropped real08's and real12's headers (every sampled check contradicts them); the gate caught it,
+and the rule now keeps a header whenever a precise check is drawn (those two read at their dimension texts' scale).
+
+#### D1 reverted: why, its effect while it was in, what it needs
+
+Why: the bench rose, but the regression set showed unintended changes on seven real projects that the rule's generated
+cases never covered (six clearly wrong, real09 not judged). On real drawings the doors at T-junctions are already
+placed by the swing pass and the size-tag pass; an end gap cut at the stem takes their gap first. Each change
+below is gone on 1bf513a9 (the project reads as on 016f1e90):
+
+| project, level | with D1 (6b552717) | on 1bf513a9 (as on 016f1e90) |
+|---|---|---|
+| real15 L1 | the two west-facade doors read in their stem-cut end gaps; the outer ring then closed through the east facade's window openings (four 1.2 m casements, piers too short to pair) and no wide-gap bridge was laid: 4.7 m of facade wall and the hall (28.6 m2) not built | the facade closed by the ring's bridges, the hall built |
+| real11 L0-L4 | the two '80/220' shower doors at the corridor T-junctions lost: the end gap cut at the stem is typed empty, so their size tags find no gap | placed by their size tags |
+| real13 L0-L2 | the gap opened at the stem took the door tag 'K3 80/210' and became a 0.80 m window (windows 13 -> 14 per floor) | a virtual separator between two rooms |
+| real14 L6 | a stem wall extended 0.95 m into the corridor; two doors left 0.55 m and 0.40 m off any wall, a 1.30 m gap unclassified; doors 37 -> 36 | the doors on their walls |
+| real17 L4 | one door read twice: its 0.90 m door cut to 0.74 m at the stem, and a 0.90 m sliding door added on the stem wall (extended to host it); doors 12 -> 13 | one door |
+| real18 L-1 | its two '90/210' corridor doors moved from the walls their size tags placed them on to the stem wall (extended 0.9 m for each); the gaps they left opened rooms into each other: walls 63 -> 48, openings 5 -> 11 (4 virtual separators), the Antre (5.2 m2) merged, the Banyo-wc 4.4 -> 8.1 m2 | as before |
+| real09 L-1-L2 | the two doors at a corridor T-junction swap their size tags ('K:100/210' and 'K:90/210', the second 1.06 m from its span) and a 0.80 m door becomes 0.92 m; not judged (the user's truth holds no door there) | as before |
+
+Its effect while it was in (the narrowed rule, 6b552717; the final pool with and without it): doors +.0070 all-in /
++.0069 drawn levels (26 more doors matched, 3352 against 3326), rooms -.0018 / -.0019 (8 fewer matched), walls
++.0005, windows +.0003 / +.0011, mean +0.14 in both measures; 12 projects higher with it (swiss-b5422 +4.65, b3005
++4.09, b5460 +1.74, b5664 +1.10, b208 +1.06), 4 lower (b1664 -0.46, b2549 -0.23, b1479 -0.17, b1583 -0.07). Cause
+census: D1 errors 189 in 54 buildings before G1, 84 in 37 with it, 125 in 43 without it (R1, B1 and W1 fix some door
+gaps on their own). The synthetic-16 counts test passed (strict XPASS: the corridor-end door no longer doubled), its
+geometry still off (the door measured 1.07 m to the stem's face for 0.90 m). Its first version (34 projects) gave doors
++.012 all-in / +.014 drawn; the run-gap split was withdrawn earlier (it broke real10's bathroom windows and merged
+real03's hall opening).
+
+What it needs before it can come back (the next round that takes it):
+
+1. **Order**: it runs after the swing and size-tag passes, only on a free end's gap that no swing, leaf or size tag has
+   claimed (real11's shower doors, real17's door, real18's tagged doors).
+2. **Typing**: a gap it opens is typed by the door evidence there; a size tag of door height (x/210, x/220) never makes it
+   a window (real13).
+3. **Hosting**: every door it moves stays on a wall band; a stem wall is not extended to host a door another wall
+   already holds (real14, real17, real18).
+4. **The outer ring**: a facade closed only by the outer ring's wide-gap bridges keeps them however its door gaps are
+   typed, or W4 (a wall made mostly of openings, built from its windows) comes first (real15).
+5. **Tests**: the regress patterns above become generated cases (a door a size tag already placed at the junction, a
+   sliding door's leaves, a door tag in the cut gap, a stem wall beside a hosted door, a ring closed only by bridges),
+   and the regression set runs before the bench decides.
+
+#### The final bench (1bf513a9; 61 projects re-read after the revert, the other 46 unchanged by every G1 rule)
+
+| kind | F1 all-in baseline -> final | F1 drawn levels baseline -> final |
+|---|---|---|
+| levels | .8889 -> .9195 | .9666 -> .9975 |
+| rooms | .7782 -> .8272 | .8388 -> .9029 |
+| walls | .7615 -> .8033 | .8345 -> .8853 |
+| doors | .8227 -> .8726 | .8794 -> .9307 |
+| windows | .7858 -> .8193 | .8681 -> .9100 |
+| stairs | .7586 -> .7586 | .9565 -> .9565 |
+| walls, length-weighted | .861 -> .901 | .861 -> .901 |
+| room types (matched rooms) | .9804 -> .9823 | |
+| mean project total | 76.51 -> 82.64 | 81.10 -> 87.44 |
+
+44 projects rise, 62 are unchanged, 1 falls: swiss-b16738 (-0.07, W1: the hatch walls split its 2.29 m passage into a
+0.90 m door, found by its swing and size tag, and a 1.24 m opening; doors .957 -> 1.000, one room fewer matched).
+Storey count (10 guessed projects): exact 2, within one 7, mean error -0.1 (unchanged).
+
+Cause census re-run on the final readings (the cause analysis's scripts, in the session's scratch): read-level errors
+4943 -> 3977.
+
+| cause | before (errors, buildings) | after |
+|---|---|---|
+| W1 | 891, 46 | 200, 9 |
+| R1 | 100, 5 | 21, 5 |
+| D1 (reverted) | 189, 54 | 125, 43 |
+| X1 | 507, 2 | 168, 2 |
+| W4 short walls of openings | 484, 71 | 412, 72 (walls FN 230, doors FN 77, rooms FN 57, windows FN 48) |
+| W2 angled walls | 455, 32 | 458, 31 (walls FN 270 / FP 87, windows FN 66, doors FN 35) |
+| W3 empty gaps bridged | 262, 57 | 295, 62 (walls FN 134, windows FP 81, rooms FP 78) |
+| W13 / W14 pieces not re-joined | 176, 34 | 249, 55 (walls FP 142 + 107) |
+| O2 / W11 openings off thick walls | 85, 14 | 58, 15 (windows FN 23 / FP 23) |
+
+W3 and W13/W14 grow because the scale-found, roomed and hatch-read buildings now meet them.
+
+#### Gates (1bf513a9)
+
+| gate | before | now | holds |
+|---|---|---|---|
+| `score --gate --fresh` against 381016c0 (never --update) | 016f1e90: overall 97.9, synthetic (gated) 97.5 | overall 98.1, synthetic (gated) 97.8; real06, real07, real09, real10, real15, real17 at 100; the 35 synthetic projects scored on 016f1e90 and 1bf513a9: only synthetic-14-elevation-title moves, 44.9 -> 54.3 (rooms 0.00 -> 0.50, R1: the rooms of both wall parts built) | yes |
+| regress set (34 projects; real08 left out, as in every round) | 016f1e90's lines | 33 identical line for line (the 9 REGRESSED verdicts against the old baselines as on 016f1e90: real03, 06, 07, 10, 12, 15, 17, 19, 21); real16 the intended R1 change (L0: rooms 0 -> 140, the "366 walls and no room closed" reason gone, doors 144 -> 147, windows 0 -> 4, openings 18 -> 6) | yes |
+| dataset bench (107 projects, 201 floors), both measures | all-in 76.51, drawn levels 81.10 | all-in 82.64, drawn levels 87.44; every kind rises or holds in both (table above); 44 up, 62 same, 1 down (b16738 -0.07) | yes |
+| this round's tests | - | `tests/test_g1_generality_20261130.py` 605 cases (D1's 111 left with it); with the round files of 4b, 5a, 5b, 5c-A, 5c-B and the 5c-B review: 2163 pass | yes |
+| `pytest -m "not gpu"` (m34's three batches, each in two halves) | 12 known failures | 12 failed, the 12 known (batch 0: 2 + 2, batch 1: 1 + 4, batch 2: 3 + 0); 1573 + 1763, 1668 + 1960 (27 xfailed), 1426 + 1593 passed; `test_generality`'s list of project names in pipeline code as before (G1 adds none); synthetic-16's tests strict xfail again | yes |
+| local gate (`wenart.audit.local_gate --projects real10,real17`, fresh readings, Blender 5.2.2) | 81e7ca54: ok in 30.2 min | ok in 45.8 min (on the loaded machine), every step ok, 0 not checked; review after the plan real10 8 critical / 235 major, real17 10 / 132; real17's roof with its hipped south end (`hip_ends: ['south']`) | yes |
+| lesson tests on the final commit (`test_lessons.py`, the lesson walk) | - | the 14 test files that read the lessons: 454 pass, 2 fail, the 2 known of `test_lessons.py` (UL330's form; the next-id test pins an old id, now UL610); the nine G1 lessons stored open, area other, so the lesson walk asks them | yes |
+
+#### Left open
+
+- **D1, the T-junction stem rule**: reverted; the five conditions above before it comes back. Its cause stays at 125
+  door errors in 43 bench buildings (93 missed, 32 invented).
+- **W1 and W4 on b208**: the balcony front's 2.45 m window stands between a 0.30 m pier block and the corner block; read
+  from hatch bands neither block is a wall piece along the facade (shorter than 1.5 x its 0.35 m thickness), the room
+  does not close and the glazed-facade fallback types the window a door (crop in the session's scratch). In face mode
+  the face lines ran through. On 1bf513a9 b208's windows fall .971 -> .880 while its walls rise .816 -> .890, doors .872
+  -> .899, rooms .898 -> .921 (total 87.10 -> 87.21). W4 is the next round's first item.
+- **b16738** (the bench's one fall, -0.07): W1's hatch walls split its 2.29 m passage into a door and a 1.24 m opening.
+- **swiss-b2212 and the angled pass**: a change in the first frame's walls can change the angled frames R35 reads a
+  second time (the first D1 version moved b2212's whole reading); every first-frame wall rule needs b2212 in its check.
+- **W1's counter risk**: a counter band hatched on the wall layer and running wall to wall (both ends touching) is not
+  told from a wall leaf; a free-ended one is (`leaning_band`). Not seen on real15 and real17 (the rule does not fire
+  there).
+- **Units at 0.5 m per unit** (a cm drawing at 1:50): within a factor 2 of metres, the broad checks and the old tie
+  break can take m; left out of the generated family (open).
+- **Next causes** (census on the final readings): W4 short walls made mostly of openings (412 errors, 72 buildings), W2
+  angled walls (458, 31), W3 empty gaps bridged (295, 62), W13/W14 pieces not re-joined (249, 55), D1 (125, 43),
+  O2/W11 openings on thick or face-read walls (58, 15).

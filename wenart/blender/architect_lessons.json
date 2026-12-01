@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-11-30",
+ "updated": "2026-12-01",
  "lessons": [
   {
    "id": "UL01",
@@ -6417,6 +6417,96 @@
    "checks": [],
    "request": "User, 30 Nov 2026: 'It feels like we are fixing one by one the unique problems I am hoping these fixis would be good for the projects you have not seen before for the future projects'. Every reading or build fix is a rule for buildings nobody has seen: find failures by cause across the whole bench (all buildings, not the projects that showed them), fix the cause, and ship only when the bench rises and the sealed set (scored by the main session, never shown to agents) does not fall. Rules the bench cannot measure (roofs, heights, wet rooms) are proven on generated variations with known answers (at least 50 seeded cases per rule), not only on the user's projects.",
    "lesson": "User, 30 Nov 2026: 'It feels like we are fixing one by one the unique problems I am hoping these fixis would be good for the projects you have not seen before for the future projects'. Every reading or build fix is a rule for buildings nobody has seen: find failures by cause across the whole bench (all buildings, not the projects that showed them), fix the cause, and ship only when the bench rises and the sealed set (scored by the main session, never shown to agents) does not fall. Rules the bench cannot measure (roofs, heights, wet rooms) are proven on generated variations with known answers (at least 50 seeded cases per rule), not only on the user's projects.",
+   "question": null
+  },
+  {
+   "id": "UL601",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1, 30 Nov 2026 (the bench by cause, UL600): bench numbers are always given in two measures side by side, all-in (every level the reading builds) and drawn levels (the levels the type-default storey guess builds as copies of the one drawn plan left out, with every element on them); the guessed storey count is checked on its own against the building's floor count in the dataset (building_floors.json). A reader change ships only when both measures rise and no kind falls.",
+   "lesson": "Round G1, 30 Nov 2026 (the bench by cause, UL600): bench numbers are always given in two measures side by side, all-in (every level the reading builds) and drawn levels (the levels the type-default storey guess builds as copies of the one drawn plan left out, with every element on them); the guessed storey count is checked on its own against the building's floor count in the dataset (building_floors.json). A reader change ships only when both measures rise and no kind falls.",
+   "question": null
+  },
+  {
+   "id": "UL602",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (X1): the bench lays each level on the truth by the move that matches most elements; every coarse move (none, min corner, first level, wall lines) is refined by the door and window pairs that agree on one offset, and replaces the coarse move only when strictly more elements match. A scorer change is proven with an overlay crop of truth and reading, never by the number alone.",
+   "lesson": "Round G1 (X1): the bench lays each level on the truth by the move that matches most elements; every coarse move (none, min corner, first level, wall lines) is refined by the door and window pairs that agree on one offset, and replaces the coarse move only when strictly more elements match. A scorer change is proven with an overlay crop of truth and reading, never by the number alone.",
+   "question": null
+  },
+  {
+   "id": "UL603",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (R1): a wall union of several parts (two blocks on one sheet, a detached wing, a stray garden wall) builds the rooms of every part that holds a labelled face; a stray piece never removes the rooms of the building; the level stays marked not closed and each part's decision is logged.",
+   "lesson": "Round G1 (R1): a wall union of several parts (two blocks on one sheet, a detached wing, a stray garden wall) builds the rooms of every part that holds a labelled face; a stray piece never removes the rooms of the building; the level stays marked not closed and each part's decision is logged.",
+   "question": null
+  },
+  {
+   "id": "UL604",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (B1): a weak unit check (the text height's median, a few area labels) never vetoes two agreeing physical checks when the dimensions rule its unit out; it is set aside and named in the record. A precise check (level marks, dimensions, dimension texts) is never set aside.",
+   "lesson": "Round G1 (B1): a weak unit check (the text height's median, a few area labels) never vetoes two agreeing physical checks when the dimensions rule its unit out; it is set aside and named in the record. A precise check (level marks, dimensions, dimension texts) is never set aside.",
+   "question": null
+  },
+  {
+   "id": "UL605",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (B1): a paper-scale drawing with no dimension or level mark is decided by at least three agreeing physical checks, the door swings deciding it among the scaled candidates with the usual margin; never with a strong contradicting check or a drawing no building's size at that scale. A $INSUNITS header every sampled check contradicts is not kept when no precise check is drawn.",
+   "lesson": "Round G1 (B1): a paper-scale drawing with no dimension or level mark is decided by at least three agreeing physical checks, the door swings deciding it among the scaled candidates with the usual margin; never with a strong contradicting check or a drawing no building's size at that scale. A $INSUNITS header every sampled check contradicts is not kept when no precise check is drawn.",
+   "question": null
+  },
+  {
+   "id": "UL606",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (B1, hard gate): before any unit or scale rule ships, the unit decision of every real project with a DWG or DXF is replayed on the captured check inputs and must stay the same (real08 and real12 keep their contradicted headers: their dimension texts set the scale); wrong scale is catastrophic.",
+   "lesson": "Round G1 (B1, hard gate): before any unit or scale rule ships, the unit decision of every real project with a DWG or DXF is replayed on the captured check inputs and must stay the same (real08 and real12 keep their contradicted headers: their dimension texts set the scale); wrong scale is catastrophic.",
+   "question": null
+  },
+  {
+   "id": "UL607",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (D1, reverted 1 Dec 2026): a bench gain does not ship a rule the regression set contradicts. The T-junction stem rule (a door's end gap measured only up to the face of a perpendicular wall ending at the band) raised the bench's doors by .007 in both measures, but changed six real projects in ways its 111 generated cases never covered, because on real drawings the doors at T-junctions are already placed by the swing and size-tag passes and the stem cut took their gaps first (real15 L1 lost 4.7 m of facade and its hall, real11 two tagged shower doors per floor, real13 typed a door tag a window, real14 L6 left two doors off their walls, real17 L4 read one door twice, real18 L-1 moved two tagged doors onto the stem wall and opened rooms into each other). It comes back only when it runs after the swing and size-tag passes on gaps they did not claim, types its gap by the door evidence there, keeps every door it moves on a wall band, leaves a facade closed only by the outer ring's bridges closed (or W4 comes first), and those six patterns are generated cases.",
+   "lesson": "Round G1 (D1, reverted 1 Dec 2026): a bench gain does not ship a rule the regression set contradicts. The T-junction stem rule (a door's end gap measured only up to the face of a perpendicular wall ending at the band) raised the bench's doors by .007 in both measures, but changed six real projects in ways its 111 generated cases never covered, because on real drawings the doors at T-junctions are already placed by the swing and size-tag passes and the stem cut took their gaps first (real15 L1 lost 4.7 m of facade and its hall, real11 two tagged shower doors per floor, real13 typed a door tag a window, real14 L6 left two doors off their walls, real17 L4 read one door twice, real18 L-1 moved two tagged doors onto the stem wall and opened rooms into each other). It comes back only when it runs after the swing and size-tag passes on gaps they did not claim, types its gap by the door evidence there, keeps every door it moves on a wall band, leaves a facade closed only by the outer ring's bridges closed (or W4 comes first), and those six patterns are generated cases.",
+   "question": null
+  },
+  {
+   "id": "UL608",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (W1): wall fill is recognised by its geometry, never by its layer's name (converters and offices put wall hatches on floor-hatch, roof-hatch and generic layers): hatch bands of wall width whose boundary runs on drawn non-furniture lines, whose layer closes in 70 % of the labelled rooms and parts half of them from their nearest neighbour. A room-sized hatch (wet floor, floor or roof pattern, terrace), a band leaning on a wall with a free end (a counter, a shelf), an outer ring alone (insulation) and a page with one label are not wall fill.",
+   "lesson": "Round G1 (W1): wall fill is recognised by its geometry, never by its layer's name (converters and offices put wall hatches on floor-hatch, roof-hatch and generic layers): hatch bands of wall width whose boundary runs on drawn non-furniture lines, whose layer closes in 70 % of the labelled rooms and parts half of them from their nearest neighbour. A room-sized hatch (wet floor, floor or roof pattern, terrace), a band leaning on a wall with a free end (a counter, a shelf), an outer ring alone (insulation) and a page with one label are not wall fill.",
+   "question": null
+  },
+  {
+   "id": "UL609",
+   "date": "2026-12-01",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G1 (W1 risk, b208): reading walls from hatch bands exposes the next cause W4: a balcony front whose window stands between a 30 cm pier block and a corner block has no wall piece along the facade, so the window is lost to the glazed-facade fallback. W4 (short walls made mostly of openings) is the next round's first item, with W2, W3, W13/W14 and O2/W11.",
+   "lesson": "Round G1 (W1 risk, b208): reading walls from hatch bands exposes the next cause W4: a balcony front whose window stands between a 30 cm pier block and a corner block has no wall piece along the facade, so the window is lost to the glazed-facade fallback. W4 (short walls made mostly of openings) is the next round's first item, with W2, W3, W13/W14 and O2/W11.",
    "question": null
   }
  ]
