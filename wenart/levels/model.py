@@ -1614,6 +1614,11 @@ def outside_doors(b: dict, levels: list, outline, outlines: dict) -> list[dict]:
 FACADE_GAP_WIDTH_M = (0.4, 4.0)     # 3 Nov 2026: the unreadable gaps of an outside wall the facade rule types
 FACADE_WINDOW = (0.9, 1.4)          # ... a window's sill and height when the level has no outside window to copy
 UNCLEAR_GAP = "unclassified gap content"
+# G2 review (W3 b): the rooms one lives in, lit by a window even where the drawing left its gap empty; a hall or a stair
+# (HOL, MERDİVEN) is not, nor a room of no type the drawing does not name
+HABITABLE_TYPES = ("living", "dining", "bedroom", "kitchen", "prayer")
+DRAWN_WINDOWS_SHARE = 0.5           # a level draws its windows: its drawn windows are at least this share of them and
+                                    # its empty facade gaps together (one window among many empty gaps: it does not)
 
 
 OPEN_AIR_ROOMS_RE = re.compile(r"(?<![a-z])(?:balcony|balkon|teras|terrace|loggia|lodjia|veranda|porch|deck|patio)")
@@ -1702,8 +1707,24 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
         if o.get("type") == "window" and o.get("sill_height") is not None and o.get("height") and outside(o):
             typical.setdefault(o["level_id"], []).append((float(o["sill_height"]), float(o["height"])))
     every = [x for v in typical.values() for x in v]
-    # Round G2 (G2-4, W3 b): a level that draws its windows leaves an empty facade gap as it is
+    # Round G2 (G2-4, W3 b): a level that draws its windows leaves an empty facade gap as it is (G2 review: a level
+    # draws them when its drawn windows are ``DRAWN_WINDOWS_SHARE`` of them and its empty facade gaps together)
     drawn_windows = drawn_window_levels(b)
+    empty_gaps: dict = {}
+    for o in b.get("openings") or []:
+        if o.get("type") == "opening" and not o.get("virtual") and not o.get("drawn_type") \
+                and o.get("type_raw") != UNCLEAR_GAP \
+                and FACADE_GAP_WIDTH_M[0] <= float(o.get("width") or 0.0) <= FACADE_GAP_WIDTH_M[1] and outside(o):
+            empty_gaps[o["level_id"]] = empty_gaps.get(o["level_id"], 0) + 1
+
+    def draws_windows(lid) -> bool:
+        n = drawn_windows.get(lid, 0)
+        return n > 0 and n >= DRAWN_WINDOWS_SHARE * (n + empty_gaps.get(lid, 0))
+
+    def lived_in(room) -> bool:
+        """A room the drawing names (its own label) of a type one lives in (``HABITABLE_TYPES``, or a named room of
+        no listed type: a study, an office, a shop)."""
+        return bool(room.get("label_raw")) and room.get("room_type") in HABITABLE_TYPES + ("other",)
     out = []
     for o in b.get("openings") or []:
         # an unclear gap, or an empty one (nothing drawn in it: "possible undrawn door or window"; real10's facade gaps
@@ -1759,16 +1780,19 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
                 o["height"] = 2.1
             why = (f"a gap with unreadable lines in the outside wall {drop:.2f} m over the ground, the level mark "
                    f"{mk.get('raw')} ({mk['id']}) right outside it: an entrance door")
-        elif drop > float(params["flush_max"]) and drawn_windows.get(lv["id"]) \
-                and o.get("type_raw") != "unclassified gap content" and not room.get("label_raw"):
-            # Round G2 (G2-4, W3 b): an empty gap of a face no room label names (a hall, a stair core, an open court
-            # the gap closed) on a level that draws its windows is no undrawn window; a named room's empty gap is (a
-            # room one lives in is lit: synthetic-34's kitchen window); never silent
+        elif drop > float(params["flush_max"]) and draws_windows(lv["id"]) \
+                and o.get("type_raw") != UNCLEAR_GAP and not lived_in(room):
+            # Round G2 (G2-4, W3 b): an empty gap of a room one does not live in (a hall, a stair core, an unnamed
+            # face, an open court the gap closed) on a level that draws its windows is no undrawn window; a named
+            # living room's, bedroom's, kitchen's or office's empty gap is (a room one lives in is lit: synthetic-34's
+            # kitchen window; G2 review: keyed on the room's type, HOL and MERDİVEN get none); never silent
             o.setdefault("evidence", [])
-            note = (f"an empty gap in the outside wall (nothing drawn in it) of a face no room label names, {drop:.2f} m "
-                    f"over the ground with no balcony or terrace drawn: not typed a window, the level draws its "
-                    f"{drawn_windows[lv['id']]} window(s) with their own symbols (rule G2-4); a named room's gap and a "
-                    f"gap with unreadable lines are still typed")
+            kind = room.get("room_type") or "unknown"
+            note = (f"an empty gap in the outside wall (nothing drawn in it) of a room one does not live in ({kind}), "
+                    f"{drop:.2f} m over the ground with no balcony or terrace drawn: not typed a window, the level "
+                    f"draws its {drawn_windows[lv['id']]} window(s) with their own symbols against "
+                    f"{empty_gaps.get(lv['id'], 0)} empty facade gap(s) (rule G2-4); a living room's, bedroom's or "
+                    f"kitchen's gap and a gap with unreadable lines are still typed")
             if isinstance(o["evidence"], list) and o["evidence"] and isinstance(o["evidence"][0], dict):
                 o["evidence"][0]["note"] = ((o["evidence"][0].get("note") + "; ") if o["evidence"][0].get("note")
                                             else "") + note

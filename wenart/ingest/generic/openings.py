@@ -2946,6 +2946,7 @@ def box_front(p: Piece, pieces: list[Piece]) -> Optional[tuple]:
 
 
 CROSSING_END_M = 0.02          # round G2 (G2-4): a gap end this close to a crossing wall's face (or inside its band)
+CORRIDOR_MIN_M = 0.60          # G2 review (probe W3a-2): a passage is walkable, at least this wide between the walls
 
 
 def _crossing_at(x: float, p: Piece, pieces: list[Piece]) -> Optional[Piece]:
@@ -2969,19 +2970,31 @@ def _gap_symbols(p: Piece, q: Piece, index: "StrokeIndex") -> bool:
     h = max(p.t, q.t) / 2.0 + BAND_SLACK_M
     rect = (lo - 0.05, p.c - h, hi + 0.05, p.c + h) if p.axis == "h" else (p.c - h, lo - 0.05, p.c + h, hi + 0.05)
     items = index.query(rect)
+    width = max(hi - lo, 1e-6)
     for it, arc in _arcs_in(items):
         c = arc["center"]
         along = c[0] if p.axis == "h" else c[1]
-        if lo - 0.1 <= along <= hi + 0.1 and DOOR_LIKE_RADIUS[0] <= arc["radius"] <= 1.5:
+        # G2 review: DOOR_LIKE_RADIUS is a share of the gap's width (as ``_door_like`` reads it), never metres
+        if lo - 0.1 <= along <= hi + 0.1 and DOOR_LIKE_RADIUS[0] * width <= arc["radius"] <= DOOR_LIKE_RADIUS[1] * width:
             return True
     return any(LN.layer_roles(it.st.layer) & {"door", "window", "glass", "sill"} for it in items)
 
 
 def _corridor_gap(p: Piece, q: Piece, pieces: list[Piece], index: Optional["StrokeIndex"] = None) -> Optional[str]:
     """Round G2 (G2-4, W3 a): the reason the gap between p and q is a passage between two walls, when both its ends lie
-    on walls crossing the run (``_crossing_at``); else None (a doorless opening between free wall ends stays one)."""
+    on walls crossing the run (``_crossing_at``); else None (a doorless opening between free wall ends stays one). G2
+    review: a passage is walkable (``CORRIDOR_MIN_M`` between the crossing walls' faces: a narrower slot is a shaft or a
+    joint, probe W3a-2), and two crossing pieces of one drawn entity (two legs of one hatch or outline, b637) are one
+    outline, not two walls."""
     a, b = _crossing_at(p.b, p, pieces), _crossing_at(q.a, q, pieces)
     if a is None or b is None or a is b:
+        return None
+    clear = (b.c - b.t / 2.0) - (a.c + a.t / 2.0)
+    if clear < CORRIDOR_MIN_M:
+        return None
+    ents_a = {e for e in str(a.wall.entity).split(",") if e}
+    ents_b = {e for e in str(b.wall.entity).split(",") if e}
+    if ents_a & ents_b:
         return None
     if index is not None and _gap_symbols(p, q, index):
         return None                                      # a door or window drawn at the gap: never a passage
