@@ -316,3 +316,274 @@ def test_g2_1_truth_elements_counts_every_element_kind_once():
              "per_level": {"L0": {"walls": [{}] * 5, "doors": [{}] * 2, "rooms": [{}, {"absent": True}]},
                            "L1": {"windows": [{}] * 3, "openings": []}, "L9": {"walls": [{}] * 100}}}
     assert BE.truth_elements(truth) == 5 + 2 + 1 + 3
+
+
+# ================================================================ G2-2: walls made mostly of openings (W4)
+_SID = {"n": 0}
+
+
+def _st(pts, layer, closed=False, kind=None, block=None, arc=None):
+    from wenart.ingest.generic.model import Stroke
+    _SID["n"] += 1
+    pts = [tuple(map(float, p)) for p in pts]
+    kind = kind or ("line" if len(pts) == 2 and not closed else "polyline")
+    return Stroke(id=f"g2s:{_SID['n']}", kind=kind, pts=pts, closed=closed, layer=layer, block=block, arc=arc)
+
+
+def _wall(a, b, t, k):
+    from wenart import building as B
+    from wenart.ingest.model import WallItem
+    return WallItem(start=tuple(a), end=tuple(b), thickness=t, box=[], entity=f"W:{k}",
+                    evidence=B.evidence("plan.dxf", "vector", 0.95, page=1, entity=f"W:{k}"))
+
+
+class _Plan:
+    """Walls and strokes in a local frame (x along the stretch, y across), turned by ``ang`` about ``o`` (and mirrored
+    across the x axis when ``mirror``) into page metres."""
+
+    def __init__(self, rnd):
+        self.ang = math.radians(rnd.choice((0.0, 0.0, 90.0, rnd.uniform(0, 360))))
+        self.o = (rnd.uniform(-30, 30), rnd.uniform(-30, 30))
+        self.mirror = rnd.random() < 0.3
+        self.walls, self.strokes, self.wall_strokes = [], [], []
+
+    def p(self, q):
+        q = (q[0], -q[1]) if self.mirror else q
+        return _rot(q, self.ang, self.o)
+
+    def wall(self, a, b, t):
+        self.walls.append(_wall(self.p(a), self.p(b), t, len(self.walls)))
+
+    def line(self, a, b, layer, block=None):
+        self.strokes.append(_st([self.p(a), self.p(b)], layer, block=block))
+        return self.strokes[-1]
+
+    def box(self, x0, y0, x1, y1, layer, material=False):
+        st = _st([self.p(q) for q in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))], layer, closed=True)
+        (self.wall_strokes if material else self.strokes).append(st)
+        return st
+
+    def door(self, hinge, closed_end, layer, block=None, side=1.0):
+        """A swing hinged at ``hinge`` whose closed leaf lies along x to ``closed_end`` (local), opened 90 degrees to
+        ``side`` (+y or -y), with its leaf line from the hinge to the arc's open end."""
+        r = abs(closed_end[0] - hinge[0])
+        sgn = 1.0 if closed_end[0] > hinge[0] else -1.0
+        pts = []
+        for i in range(25):
+            a = math.radians(90.0 * i / 24)
+            pts.append((hinge[0] + sgn * r * math.cos(a), hinge[1] + side * r * math.sin(a)))
+        self.strokes.append(_st([self.p(q) for q in pts], layer, kind="curve", block=block,
+                                arc={"center": self.p(hinge), "radius": r}))
+        tip = (hinge[0], hinge[1] + side * r)
+        self.line(hinge, tip, layer, block=block)
+
+    def window(self, x0, x1, c, t, n, layer):
+        """``n`` lines across the band (its two faces and glass between), or two glass lines inset (n = 2)."""
+        ys = [c - t / 4, c + t / 4] if n == 2 else [c - t / 2 + t * k / (n - 1) for k in range(n)]
+        for y in ys:
+            self.line((x0, y), (x1, y), layer)
+
+
+W4_JAMBS = ("walls", "piers", "columns", "mixed")
+W4_SYMBOLS = ("door", "window", "door+window", "window+window")
+DOOR_LAYERS = ("KAPI", "kapi", "A-DOOR", "DOORS", "0-KAPILAR")
+WINDOW_LAYERS = ("PENCERE", "DOGRAMA", "A-GLAZ", "WINDOW", "pencere-dograma")
+WALL_LAYERS = ("DUVAR", "A-WALL", "duvar-kesim")
+COLUMN_LAYERS = ("KOLON", "S-COLS", "BETONARME")
+
+
+def _w4_case(seed):
+    """A room whose top side (y = H, local frame) is a stretch made of openings between two pieces of material: the
+    side walls (the stretch ends at their faces), pier blocks or columns drawn as closed outlines (no wall piece), or
+    one of each; holding a door, a window, a door and a window with a pier between, or two windows with a pier between.
+    Real proportions; thickness noise; turned, moved and mirrored; layer names vary. The expected answer from the
+    generator: one wall on the stretch's axis (its band the windows' lines, or the jambs' thickness) covering every
+    opening, each opening read once on it."""
+    rnd = random.Random(9900 + seed)
+    pl = _Plan(rnd)
+    jambs = W4_JAMBS[seed % 4]
+    sym = W4_SYMBOLS[(seed // 4) % 4]
+    t = round(rnd.uniform(0.12, 0.32), 3)
+    H = round(rnd.uniform(3.0, 4.5), 2)
+    widths = {"door": [round(rnd.uniform(0.7, 1.0), 2)], "window": [round(rnd.uniform(0.8, 2.4), 2)],
+              "door+window": [round(rnd.uniform(0.8, 1.0), 2), round(rnd.uniform(1.0, 2.0), 2)],
+              "window+window": [round(rnd.uniform(0.9, 1.6), 2), round(rnd.uniform(0.9, 1.6), 2)]}[sym]
+    pier = round(rnd.uniform(0.25, 0.6), 2)
+    span = sum(widths) + pier * (len(widths) - 1)
+    wl, dl, cl = rnd.choice(WALL_LAYERS), rnd.choice(DOOR_LAYERS), rnd.choice(COLUMN_LAYERS)
+    x0 = 0.0
+    x1 = x0 + span
+    tw = round(rnd.uniform(0.15, 0.3), 3)                # the side walls and the bottom wall
+    left_kind = {"walls": "wall", "piers": "pier", "columns": "column", "mixed": "wall"}[jambs]
+    right_kind = {"walls": "wall", "piers": "pier", "columns": "column", "mixed": "pier"}[jambs]
+    exp_t = t
+    for side, kind in (("left", left_kind), ("right", right_kind)):
+        sx = x0 if side == "left" else x1
+        out = -1.0 if side == "left" else 1.0
+        if kind == "wall":                               # a side wall whose inner face is the stretch's end
+            cx = sx + out * tw / 2
+            pl.wall((cx, 0.0), (cx, H + t / 2), tw)
+        else:
+            d = round(rnd.uniform(0.25, 0.45), 2)
+            lo_, hi_ = sorted((sx, sx + out * d))
+            pl.box(lo_, H - t / 2, hi_, H + t / 2, cl if kind == "column" else wl, material=(kind == "pier"))
+            cx = sx + out * (d + tw / 2)
+            pl.wall((cx, 0.0), (cx, H + t / 2), tw)       # the wall beyond the pier, along the side
+            pl.wall((sx + out * d, H), (sx + out * (d + 1.0), H), t)   # the facade going on past the pier
+    pl.wall((x0 - tw, 0.0), (x1 + tw, 0.0), tw)
+    if left_kind != "wall" or right_kind != "wall":
+        exp_t = t
+    elif sym == "door":
+        exp_t = None                                     # a door between two walls: the default thickness
+    opens = []
+    x = x0
+    for k, w in enumerate(widths):
+        kind = sym.split("+")[k] if "+" in sym else sym
+        if kind == "door":
+            side = rnd.choice((1.0, -1.0))
+            hinge = (x, H) if rnd.random() < 0.5 else (x + w, H)
+            other = (x + w, H) if hinge[0] == x else (x, H)
+            pl.door(hinge, other, dl, block=rnd.choice((None, "KAPI90", "DOOR_SINGLE")), side=side)
+        else:                                            # two glass lines inset need a jamb that shows the band
+            walls_both = left_kind == "wall" and right_kind == "wall" and len(widths) == 1
+            pl.window(x, x + w, H, t, rnd.choice((3, 4) if walls_both else (2, 3, 4)), rnd.choice(WINDOW_LAYERS))
+        opens.append((kind, x + w / 2, w))
+        x += w
+        if k < len(widths) - 1:
+            pl.box(x, H - t / 2, x + pier, H + t / 2, cl if rnd.random() < 0.5 else wl,
+                   material=rnd.random() < 0.5)
+            x += pier
+    if sym in ("door", "door+window") and left_kind == "wall" and right_kind == "wall" and len(widths) == 1:
+        exp_t = None
+    return pl, (x0, x1, H), opens, exp_t, dict(jambs=jambs, sym=sym, t=t, widths=widths)
+
+
+def _on_axis(pl, w, H, x0, x1, tol=0.03):
+    """The wall's extent along the local stretch axis when it lies on it (both ends within ``tol`` of y = H)."""
+    inv = []
+    for q in (w.start, w.end):
+        d = (q[0] - pl.o[0], q[1] - pl.o[1])
+        c, s = math.cos(-pl.ang), math.sin(-pl.ang)
+        loc = (d[0] * c - d[1] * s, d[0] * s + d[1] * c)
+        loc = (loc[0], -loc[1]) if pl.mirror else loc
+        inv.append(loc)
+    if all(abs(p[1] - H) <= tol for p in inv):
+        return sorted(p[0] for p in inv)
+    return None
+
+
+@pytest.mark.parametrize("seed", range(64))
+def test_g2_2_a_wall_made_of_openings_is_built_between_its_jambs(seed):
+    """G2-2 (W4): a door, a window, a door and a window, or two windows between material at both ends (side walls,
+    pier blocks or columns drawn as outlines) with no wall piece on the stretch's axis: one wall on the axis covering
+    every opening, each opening read on it once; the stubs carry their rule and reason."""
+    from wenart.ingest.generic import openings as O
+
+    pl, (x0, x1, H), opens, exp_t, info = _w4_case(seed)
+    walls, openings, log, owned = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                      wall_strokes=pl.wall_strokes)
+    on = [(w, _on_axis(pl, w, H, x0, x1)) for w in walls]
+    on = [(w, ext) for w, ext in on if ext is not None]
+    assert on, (info, [e for e in log if e.get("kind") == "opening_wall"])
+    cover = [w for w, ext in on if ext[0] <= x0 + 0.01 and ext[1] >= x1 - 0.01]
+    assert len(cover) == 1, (info, [ext for _w, ext in on])
+    w = cover[0]
+    if exp_t is not None:
+        assert abs(w.thickness - exp_t) <= 0.012, (info, w.thickness)
+    else:
+        assert abs(w.thickness - 0.20) <= 1e-6
+    for kind, xc, width in opens:
+        c = pl.p((xc, H))
+        hits = [o for o in openings if math.dist(o.center, c) <= 0.06]
+        assert len(hits) == 1 and hits[0].kind == kind and abs(hits[0].width - width) <= 0.03, (info, kind, hits)
+    made = [e for e in log if e.get("kind") == "opening_wall" and e.get("made")]
+    assert made and all(e["note"].startswith("stubs made") for e in made)
+
+
+W4_LOOKALIKES = ("counter", "railing", "curtain", "wardrobe", "track", "slats", "read", "furniture_block",
+                 "inset_lines", "treads")
+
+
+def _w4_neg_case(seed):
+    """Look-alikes of a wall made of openings, and the answer already present: a kitchen counter (two lines on a
+    counter or furniture layer) between two walls against a wall; a railing on a railing layer between two wall ends; a
+    curtain wall of window lines with no material at its ends; a wardrobe front (doors on a furniture layer) against a
+    wall; a sliding door's track along a wall; slats (window-layer lines repeated beside the band, a brise-soleil); the
+    wall already read on the axis with its window in a run gap; window-layer lines inside a furniture block. Expected:
+    no stub; nothing changes on the axis but what the existing readers make (the run gap's window for 'read')."""
+    rnd = random.Random(9950 + seed)
+    pl = _Plan(rnd)
+    kind = W4_LOOKALIKES[seed % len(W4_LOOKALIKES)]
+    tw = round(rnd.uniform(0.15, 0.3), 3)
+    L = round(rnd.uniform(1.6, 2.8), 2)
+    H = round(rnd.uniform(3.0, 4.0), 2)
+    # a room: two side walls and a back wall at y = H (drawn and read)
+    pl.wall((-tw / 2, 0.0), (-tw / 2, H + tw / 2), tw)
+    pl.wall((L + tw / 2, 0.0), (L + tw / 2, H + tw / 2), tw)
+    pl.wall((-tw, H), (L + tw, H), tw)
+    pl.wall((-tw, 0.0), (L + tw, 0.0), tw)
+    y = H - tw / 2                                       # the back wall's inner face
+    if kind == "counter":
+        pl.line((0.0, y - 0.6), (L, y - 0.6), rnd.choice(("TEZGAH", "MUTFAK TEZGAH", "COUNTER", "TEFRIS")))
+        pl.line((0.0, y - 0.62), (L, y - 0.62), rnd.choice(("TEZGAH", "COUNTER", "PENCERE")))
+    elif kind == "railing":
+        pl.walls.pop(2)                                  # no back wall: a balcony's open side ...
+        pl.line((0.0, H - 0.03), (L, H - 0.03), rnd.choice(("KORKULUK", "RAILING", "A-RAIL")))
+        pl.line((0.0, H + 0.03), (L, H + 0.03), rnd.choice(("KORKULUK", "RAILING", "A-RAIL")))
+    elif kind == "curtain":
+        for k in range(3):                               # a glazing run standing free (no wall at either end)
+            pl.line((L + 3.0, H + 2.0 + 0.05 * k), (L + 5.5, H + 2.0 + 0.05 * k), rnd.choice(WINDOW_LAYERS))
+    elif kind == "wardrobe":
+        layer = rnd.choice(("DOLAP", "GARDIROP", "TEFRIS", "WARDROBE"))
+        d = 0.6
+        pl.line((0.0, y - d), (L, y - d), layer)
+        for k in range(2):
+            hx = k * L / 2
+            pl.door((hx, y - d), (hx + L / 2, y - d), layer, side=-1.0)
+    elif kind == "track":
+        layer = rnd.choice(("RAY", "SURGU RAY", "KAPI"))
+        pl.line((0.0, y - 0.03), (L, y - 0.03), layer)
+        pl.line((0.0, y - 0.06), (L, y - 0.06), layer)
+    elif kind == "slats":
+        pl.walls.pop(2)
+        for k in range(6):
+            pl.line((0.0, H - 0.3 + 0.12 * k), (L, H - 0.3 + 0.12 * k), rnd.choice(WINDOW_LAYERS))
+    elif kind == "read":
+        pl.walls.pop(2)
+        a = round(rnd.uniform(0.3, 0.6), 2)
+        pl.wall((-tw, H), (a, H), tw)
+        pl.wall((L - a, H), (L + tw, H), tw)
+        pl.window(a, L - a, H, tw, 3, rnd.choice(WINDOW_LAYERS))
+    elif kind == "furniture_block":
+        pl.walls.pop(2)
+        for k in range(3):
+            pl.line((0.0, H - tw / 2 + tw * k / 2), (L, H - tw / 2 + tw * k / 2), "PENCERE",
+                    block=rnd.choice(("YATAK 160", "GARDOLAP 2", "KOMODIN")))
+    elif kind == "treads":                               # a flight between the side walls: treads at 0.28 m
+        pl.walls.pop(2)
+        for k in range(8):
+            pl.line((0.0, H - 2.0 + 0.28 * k), (L, H - 2.0 + 0.28 * k), rnd.choice(("MERDIVEN", "STAIR", "PENCERE")))
+    else:                                                # two inset lines between two walls: the band is not shown
+        pl.walls.pop(2)
+        pl.window(0.0, L, H, tw, 2, rnd.choice(WINDOW_LAYERS))
+    return pl, kind, (L, H, tw)
+
+
+@pytest.mark.parametrize("seed", range(64))
+def test_g2_2_no_stub_for_a_look_alike_or_a_wall_already_read(seed):
+    """G2-2 (W4), UL610: counters, railings, a free curtain wall, wardrobe fronts, sliding tracks, slats, lines of a
+    furniture block, two inset lines whose band nothing shows, and a wall already read with its window never get stubs;
+    the wall already read reads as before (one wall, its window in the run gap)."""
+    from wenart.ingest.generic import openings as O
+
+    pl, kind, (L, H, tw) = _w4_neg_case(seed)
+    walls, openings, log, owned = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                      wall_strokes=pl.wall_strokes)
+    made = [e for e in log if e.get("kind") == "opening_wall" and e.get("made")]
+    assert made == [], (kind, made)
+    assert not any("w4_jamb_stubs" == (w.evidence or {}).get("rule") for w in walls)
+    if kind == "read":
+        assert [o.kind for o in openings] == ["window"]
+        walls2, openings2, _l, _o = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                        wall_strokes=pl.wall_strokes)
+        assert [(w.start, w.end) for w in walls2] == [(w.start, w.end) for w in walls]

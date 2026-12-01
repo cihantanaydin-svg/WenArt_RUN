@@ -4696,6 +4696,12 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                                                                       if getattr(st, "linetype", None)})
     walls2, openings = _faces_through_gaps(ex, where, walls2, openings, strokes_m)
     openings = _door_blocks_in_gaps(ex, where, walls2, openings, strokes_m, owned, texts_m, file_rel, page_no, s)
+    w4 = [e for e in gap_log if e.get("kind") == "opening_wall" and e.get("made")]
+    if w4:
+        # Round G2 (G2-2, W4): never silent (the stubs' evidence and the decision records hold each one)
+        ex.notes.append(f"{where}: {len(w4)} wall(s) made of openings built between their jambs (rule w4_jamb_stubs): "
+                        + "; ".join(f"{e['symbol']} {e['width']:.2f} m at ({e['center'][0]:.2f}, {e['center'][1]:.2f})"
+                                    for e in w4[:12]))
     for e in gap_log:
         if e.get("kind") == "wall_piece":
             # A door leaf fused to a wall face (the run's faces kept; also in the wall's evidence note) or a frame or

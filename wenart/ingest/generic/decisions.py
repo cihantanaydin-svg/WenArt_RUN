@@ -34,6 +34,7 @@ KIND_GAP = "gap_kind"
 KIND_WALL = "wall_or_notation"
 KIND_FILL = "wall_fill"           # G1 review (1 Dec 2026): a hatch band W1 considered (walls.band_hatches)
 KIND_PART = "wall_part"           # round G2 (G2-0): a part of a multi-part wall union (rooms.union_parts_wings)
+KIND_OPENING_WALL = "opening_wall"   # round G2 (G2-2): a wall made of openings (opening_walls.jamb_stubs)
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -116,6 +117,9 @@ RULE_CONFIDENCE: dict[str, float] = {
     "r1_frame": 0.90,              # a part drawn only with thin lines: a frame, a table or a title block
     "r1_table": 0.85,              # a part whose every face is narrower than a room: a grid of cells
     "r1_no_label": 0.80,           # a part enclosing faces with no room label: no room built there
+    # opening_wall: a door swing or window band with no wall on its axis (opening_walls.jamb_stubs; round G2, G2-2)
+    "w4_jamb_stubs": 0.70,         # wall material at both ends, nothing beside it, the gap reader reads the symbol
+    "w4_refused": 0.70,            # one of the conditions fails (the record's reason): no stubs, no wall
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")

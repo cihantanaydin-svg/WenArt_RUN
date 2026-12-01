@@ -2126,7 +2126,7 @@ def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: 
         free = [st for st in strokes_m if st.id not in owned]
         _pieces, others = pieces_of(out_walls, ang)
         w2, o2, l2, own2 = gaps_and_openings_frame(out_walls, free, file_rel, page_no, units_to_m, dimension_ids, (),
-                                                   outdoor_points, room_points, theta=ang)
+                                                   outdoor_points, room_points, theta=ang, opening_walls=False)
         # the pass returns its merged walls first, then the walls it did not take (``others``) in their order: the
         # wall indices of the earlier log entries move with them (only those walls were an earlier pass's pieces)
         n2 = len(w2) - len(others)
@@ -2264,7 +2264,8 @@ def _moved_entry(e: dict, moved: dict) -> dict:
 def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file_rel: str, page_no: int,
                             units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(),
                             outdoor_points=(), room_points=(), theta: Optional[float] = None, decisions=None,
-                            linetypes=None) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                            linetypes=None, opening_walls: bool = True
+                            ) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """Merge wall runs, find and classify gaps, extend free-end walls that host a drawn door or window.
 
     ``strokes_m`` are the page's strokes in page metres **without** the wall primitives (hatch lines, fills).
@@ -2300,6 +2301,16 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     notation = AX.notation_ids(strokes_m, dimension_ids)
     index = StrokeIndex([st for st in strokes_m if st.id not in notation], theta)
     raster = bool(strokes_m) and all(st.source == "raster" for st in strokes_m)
+    # Round G2 (G2-2, W4): a drawn door or window standing between wall material at both ends with no wall piece on its
+    # axis (a wall made mostly of openings) gets a jamb stub at each end; the run gaps below read it between them
+    w4_log: list[dict] = []
+    if opening_walls and not raster:
+        from wenart.ingest.generic import opening_walls as OW
+        stubs, w4_log = OW.jamb_stubs(walls, pieces, index, set(), theta, file_rel, page_no, units_to_m, decisions,
+                                      wall_strokes=wall_strokes)
+        if stubs:
+            walls = list(walls) + stubs
+            pieces, others = pieces_of(walls, theta)
     log = decisions
     if log is not None:
         log.raster = raster
@@ -2643,6 +2654,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                     "entity": o.entity})
     log.extend(ctx.dropped)
     log.extend(leaf_log)
+    log.extend(w4_log)
     if decisions is not None:
         # 5 Nov 2026 (Milestone 14 R3): every gap's record gets the class after this function's own rules and the
         # ranker (``DecisionLog.finish_gaps``); the caller's rule takes the record over where it decided

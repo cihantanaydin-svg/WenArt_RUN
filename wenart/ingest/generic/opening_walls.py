@@ -1,0 +1,450 @@
+"""Walls made mostly of openings (round G2, G2-2, 1 Dec 2026; the bench's cause W4: 272 walls of 71 buildings with
+nothing read, their doors and windows lost and the rooms behind them merged).
+
+What: a stretch of wall between two pieces of wall material (wall ends, piers, the walls it meets) that holds a drawn
+door or window across its whole width, with no wall piece read on its own axis: a balcony front of a door and a window
+between two piers, a window between a pier block and a corner, a partition holding one door between two junctions. The
+drawing shows the wall only as its jambs and the symbol between them, so the wall reader (which builds walls from wall
+lines and fill) finds no piece on that axis, the gap reader (which looks between pieces of one axis) never looks there,
+and the opening is lost. ``jamb_stubs`` finds each such symbol and gives it a jamb stub at each end, a short piece of
+its axis reaching into the material it stands against; the gap reader then reads the gap between the two stubs like
+any other run gap (its door or window by the drawn symbol), and the run joins stub, opening and stub into one wall that
+hosts it. Neighbouring openings on one line share the material between them (a door, a pier, a window): one wall.
+
+The symbols: a door swing (an arc of a door's size and sweep on a layer a swing may be drawn on) with its leaf by the
+end-point rule (the closed side, hinge to the arc's other end, is the span), or a window band (two or more lines of a
+window or glass layer along one axis, of one extent, the band 5-60 cm wide). A span is used only when:
+
+- no wall piece is read on its axis there, nor touches either end on its axis (the run and end gaps read those);
+- each end lies on wall material of another piece (within ``JAMB_TOL_M``), that material reaching past the end;
+- nothing stands along it: no wall piece runs beside the span over ``ALONG_SHARE`` of it (a counter, a wardrobe front,
+  a sliding track or a radiator against a wall stands along it; a wall made of openings has material only at its ends);
+- its lines are on no furniture, sanitary, stair, finish or hatch layer and in no furniture block, and no railing,
+  counter or cupboard word names their layer; a window band is no run of treads or slats (no further lines of its
+  extent beside the band, ``TREAD_LINES``);
+- the gap reader, asked first on the two stubs, reads the very symbol there (a door for a swing, a window for a band).
+
+Every span considered is an ``opening_wall`` record in the Milestone 14 decision log (its rule: the stubs made or the
+reason they were not), and every stub carries its rule and reason in its evidence. Why: G1 review lesson UL609 (b208's
+balcony front) and the bench's W4 cause. How: pure geometry in the gap reader's aligned frame.
+"""
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+from wenart.ingest.model import WallItem
+
+JAMB_TOL_M = 0.05               # a span's end lies this close to the wall material it stands against
+OWN_END_M = 0.10                # a piece of the span's own line ending this close to it: the run and end gaps read it
+STUB_REACH_M = 0.60             # a stub runs into that material up to this far (to its far side when nearer)
+STUB_MIN_M = 0.05               # ... and at least this far (material beyond the end)
+SPAN_MIN_M = 0.40               # a door or window span at least this wide ...
+SPAN_MAX_M = 3.0                # ... and at most this (``openings.GAP_MAX_M``)
+BAND_T_M = (0.05, 0.60)         # a window band (its lines' spread) of a wall's thickness
+LINE_END_M = 0.03               # the lines of one window band end within this of each other
+AXIS_TOL_DEG = 3.0              # a span along a plan axis within this
+ALONG_SHARE = 0.3               # wall material beside the span over this share of it: it stands along a wall
+ALONG_REACH_M = 0.05            # ... beside: within this of the span's band
+WINDOW_LINES_MAX = 4            # a window band draws at most this many lines (frames and glass); more: slats, treads
+TREAD_LINES = 2                 # this many more lines of the band's extent just beside it: treads, slats, a hatch
+TREAD_REACH_M = 0.60            # ... within this beyond the band
+DOOR_T_DEFAULT_M = 0.20         # a door span's wall thickness when its jambs say nothing (else theirs)
+MATERIAL_ROLES = frozenset(("wall", "plaster", "structure"))   # closed outlines of these layers are jamb material ...
+MATERIAL_MIN_M2 = 0.005         # ... of at least this area
+REFUSE_ROLES = frozenset(("furniture", "sanitary", "stair", "finish", "hatch", "dimension", "axis", "text", "site"))
+REFUSE_WORDS = frozenset(("KORKULUK", "RAILING", "RAIL", "GUARD", "PARAPET", "TEZGAH", "COUNTER", "DOLAP", "GARDIROP",
+                          "WARDROBE", "CUPBOARD", "CABINET", "RAY", "TRACK", "PERVAZ", "SKIRTING", "SUPURGELIK",
+                          "ESIK", "THRESHOLD", "BASAMAK", "TREAD", "RADYATOR", "RADIATOR", "PETEK"))
+RULE_MADE = "w4_jamb_stubs"
+
+
+def _layer_refused(st) -> Optional[str]:
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.ingest.generic import openings as O
+    roles = LN.layer_roles(getattr(st, "layer", None)) | ({LN.layer_role(st.layer)} if st.layer else set())
+    bad = roles & REFUSE_ROLES
+    if bad:
+        return f"layer '{st.layer}' ({sorted(bad)[0]})"
+    words = LN._words(st.layer or "") | {w for part in (st.block or "").split("/") for w in LN._words(part)}
+    hit = words & REFUSE_WORDS
+    if hit:
+        return f"'{sorted(hit)[0]}' in its layer or block"
+    if O.furniture_line(st):
+        return f"a line of the furniture block '{O.furniture_line(st)}'"
+    return None
+
+
+def _door_spans(index, owned: set) -> list[dict]:
+    """Door swings with their leaf (the end-point rule of ``openings._continuous_symbols``, or a thin shape leaf) as
+    spans ``{kind, axis, c, lo, hi, t, ids, note}`` in the aligned frame (closed side: hinge to the arc's other end)."""
+    from wenart.ingest.generic import openings as O
+    out = []
+    for it, arc in O._arcs_in(index.items):
+        if it.st.id in owned or not O.swing_layer_ok(it.st):
+            continue
+        r = arc["radius"]
+        lo_r = O.CONTINUOUS_RADIUS_M[0] if O._on_door_layer(it.st) else O.CONTINUOUS_RADIUS_ANY_M
+        if not (lo_r <= r <= O.CONTINUOUS_RADIUS_M[1] and O.SWEEP_DEG[0] <= arc["sweep"] <= O.SWEEP_DEG[1]):
+            continue
+        hinge = arc["center"]
+        found, best = None, None
+        for tip, other in ((arc["end"], arc["start"]), (arc["start"], arc["end"])):
+            tol = O.END_POINT_TOL_M
+            for leaf in index.query((tip[0] - tol, tip[1] - tol, tip[0] + tol, tip[1] + tol)):
+                if leaf is it or leaf.st.id in owned or len(leaf.pts) < 2:
+                    continue
+                for a, b in ((leaf.pts[0], leaf.pts[-1]), (leaf.pts[-1], leaf.pts[0])):
+                    if math.dist(a, tip) > tol:
+                        continue
+                    w = math.dist(b, a)
+                    if w <= 0 or abs(math.dist(b, other) - w) > 2 * tol:
+                        continue
+                    err = math.dist(b, hinge) + math.dist(a, tip) + abs(math.dist(b, other) - w)
+                    if best is None or err < best - 1e-9:
+                        best, found = err, (leaf, b, other, [it.st.id, leaf.st.id])
+        if found is None:
+            shape, ids = O._shape_leaf(it, arc, index, owned)
+            if shape:
+                found = (shape[0], shape[1], shape[3], [it.st.id] + list(ids))
+        if found is None:
+            continue
+        leaf, hinge_pt, closed, ids = found
+        why = _layer_refused(it.st) if not O._on_door_layer(it.st) else None
+        span = _axis_span(hinge_pt, closed)
+        if span is None:
+            continue
+        span.update(kind="door", ids=ids, refused=why, strokes=[it.st, leaf.st],
+                    note=f"a door swing of {r:.2f} m with its leaf ({it.st.layer})")
+        out.append(span)
+    # a double door: two swings whose closed sides meet on one line are one span
+    out.sort(key=lambda s: (s["axis"], round(s["c"], 2), s["lo"]))
+    merged = []
+    for s in out:
+        m = merged[-1] if merged else None
+        if m and m["axis"] == s["axis"] and abs(m["c"] - s["c"]) <= 0.03 and abs(s["lo"] - m["hi"]) <= JAMB_TOL_M \
+                and s["hi"] - m["lo"] <= SPAN_MAX_M:
+            m["hi"] = max(m["hi"], s["hi"])
+            m["ids"] = m["ids"] + s["ids"]
+            m["strokes"] = m["strokes"] + s["strokes"]
+            m["refused"] = m["refused"] or s["refused"]
+            m["note"] = "a double door: " + m["note"] + " and " + s["note"]
+            continue
+        merged.append(s)
+    return merged
+
+
+def _axis_span(p, q) -> Optional[dict]:
+    """A span from ``p`` to ``q`` (aligned frame) along a plan axis within ``AXIS_TOL_DEG``, else None."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    L = math.hypot(dx, dy)
+    if L < SPAN_MIN_M or L > SPAN_MAX_M:
+        return None
+    ang = math.degrees(math.atan2(dy, dx)) % 180.0
+    if min(ang, 180.0 - ang) <= AXIS_TOL_DEG:
+        lo, hi = sorted((p[0], q[0]))
+        return {"axis": "h", "c": (p[1] + q[1]) / 2.0, "lo": lo, "hi": hi, "t": None}
+    if abs(ang - 90.0) <= AXIS_TOL_DEG:
+        lo, hi = sorted((p[1], q[1]))
+        return {"axis": "v", "c": (p[0] + q[0]) / 2.0, "lo": lo, "hi": hi, "t": None}
+    return None
+
+
+def _window_spans(index, owned: set) -> list[dict]:
+    """Window bands: two or more lines of a window or glass layer along one axis whose ends agree within
+    ``LINE_END_M``, their offsets spread ``BAND_T_M`` (the band: its outer lines), as spans in the aligned frame."""
+    from wenart.ingest.generic import layer_names as LN
+    rows = []
+    for it in index.items:
+        st = it.st
+        if st.id in owned or getattr(st, "arc", None) or len(it.pts) < 2:
+            continue
+        if not (LN.layer_roles(st.layer) & {"window", "glass"}) or "door" in LN.layer_roles(st.layer):
+            continue
+        pts = list(it.pts) + ([it.pts[0]] if st.closed and len(it.pts) > 2 else [])
+        for a, b in zip(pts, pts[1:]):
+            span = _axis_span(a, b)
+            if span is not None:
+                rows.append((span["axis"], span["lo"], span["hi"], span["c"], st))
+    out = []
+    used = set()
+    rows.sort(key=lambda r: (r[0], r[1], r[2], r[3]))
+    for i, (axis, lo, hi, c, st) in enumerate(rows):
+        if i in used:
+            continue
+        group = [i]
+        for j in range(i + 1, len(rows)):
+            ax2, lo2, hi2, c2, _st2 = rows[j]
+            if ax2 != axis or lo2 > lo + LINE_END_M:
+                break
+            if j in used or abs(hi2 - hi) > LINE_END_M or abs(c2 - c) > BAND_T_M[1]:
+                continue
+            group.append(j)
+        offs = sorted({round(rows[k][3], 3) for k in group})
+        if len(offs) < 2 or not (BAND_T_M[0] <= offs[-1] - offs[0] <= BAND_T_M[1]):
+            continue
+        if len(offs) > WINDOW_LINES_MAX:                # five or more lines of one extent: slats, treads, a hatch
+            used.update(group)
+            continue
+        used.update(group)
+        strokes = list({id(rows[k][4]): rows[k][4] for k in group}.values())
+        why = next((w for w in (_layer_refused(s) for s in strokes) if w), None)
+        out.append({"kind": "window", "axis": axis, "c": (offs[0] + offs[-1]) / 2.0, "t": offs[-1] - offs[0],
+                    "lo": min(rows[k][1] for k in group), "hi": max(rows[k][2] for k in group),
+                    "ids": [s.id for s in strokes], "strokes": strokes, "refused": why, "offsets": offs,
+                    "note": f"a window band of {len(offs)} lines ({strokes[0].layer})"})
+    return out
+
+
+def _along(p, axis: str) -> tuple[float, float]:
+    """``(along lo, along hi)`` of a piece's rectangle on ``axis``."""
+    x0, y0, x1, y1 = p.rect()
+    return (x0, x1) if axis == "h" else (y0, y1)
+
+
+def _across(p, axis: str) -> tuple[float, float]:
+    x0, y0, x1, y1 = p.rect()
+    return (y0, y1) if axis == "h" else (x0, x1)
+
+
+class _Mat:
+    """Drawn wall material that is no wall piece (a pier block, a column, a wall end drawn as a closed outline on a
+    wall, plaster or structure layer), seen as the jamb a span stands against: ``rect()`` is the stub's stretch along
+    the axis by the material's section across it at the jamb."""
+
+    def __init__(self, st, poly):
+        self.st, self.poly = st, poly
+        self.wall = WallItem(start=(0.0, 0.0), end=(0.0, 0.0), thickness=0.0, box=[], entity=str(st.id),
+                             evidence={"layer": st.layer})
+        self.axis, self._rect = "m", (0.0, 0.0, 0.0, 0.0)
+
+    def rect(self):
+        return self._rect
+
+
+def materials(index, wall_strokes, theta: float) -> list[_Mat]:
+    """The closed outlines of wall, plaster and structure layers (the page's strokes and the wall primitives' strokes)
+    as polygons in the aligned frame: the jamb material a span may stand against when no wall piece is read there."""
+    from shapely.geometry import Polygon
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.ingest.generic import openings as O
+    out, seen = [], set()
+    items = [(it.st, it.pts) for it in index.items] + [(st, [O._rot(p, -theta) for p in st.pts])
+                                                       for st in wall_strokes or ()]
+    for st, pts in items:
+        if st.id in seen or not st.closed or len(pts) < 3 or not (LN.layer_roles(st.layer) & MATERIAL_ROLES):
+            continue
+        seen.add(st.id)
+        poly = Polygon(pts)
+        if not poly.is_valid:
+            poly = poly.buffer(0)
+        if poly.is_empty or poly.area < MATERIAL_MIN_M2:
+            continue
+        out.append(_Mat(st, poly))
+    return out
+
+
+def _mat_jamb(span: dict, end: str, mats) -> Optional[tuple]:
+    """``(material, stub_from, stub_to)`` from drawn material (``materials``): a closed outline that holds the point
+    just past the span's end on its axis, not the span's middle, and reaches past the end by ``STUB_MIN_M``."""
+    from shapely.geometry import LineString, Point
+    axis, c = span["axis"], span["c"]
+    x = span["lo"] if end == "lo" else span["hi"]
+    sgn = -1.0 if end == "lo" else 1.0
+    mid = (span["lo"] + span["hi"]) / 2.0
+
+    def pt(al, ac):
+        return (al, ac) if axis == "h" else (ac, al)
+    best = None
+    for m in mats:
+        if not m.poly.contains(Point(pt(x + sgn * 0.03, c))) or m.poly.contains(Point(pt(mid, c))):
+            continue
+        line = LineString([pt(x, c), pt(x + sgn * STUB_REACH_M, c)]).intersection(m.poly)
+        parts = [g for g in getattr(line, "geoms", [line]) if not g.is_empty and g.length > 0]
+        near = [g for g in parts if g.distance(Point(pt(x, c))) <= JAMB_TOL_M]
+        if not near:
+            continue
+        reach = max(g.length for g in near)
+        if reach < STUB_MIN_M:
+            continue
+        cut = LineString([pt(x + sgn * 0.03, c - BAND_T_M[1]), pt(x + sgn * 0.03, c + BAND_T_M[1])]).intersection(m.poly)
+        sec = [g for g in getattr(cut, "geoms", [cut]) if not g.is_empty and g.distance(Point(pt(x + sgn * 0.03, c)))
+               <= 1e-6]
+        if sec:
+            b = sec[0].bounds
+            c0, c1 = (b[1], b[3]) if axis == "h" else (b[0], b[2])
+        else:
+            c0, c1 = c - BAND_T_M[1], c + BAND_T_M[1]
+        f, t = (x - reach, x) if end == "lo" else (x, x + reach)
+        m._rect = (f, c0, t, c1) if axis == "h" else (c0, f, c1, t)
+        if best is None or reach > best[2]:
+            best = (m, (m, f, t), reach)
+    return None if best is None else best[1]
+
+
+def _jamb(span: dict, end: str, pieces, mats=()) -> Optional[tuple]:
+    """``(piece, stub_from, stub_to)``: the wall material of another axis line the span's ``end`` stands against (its
+    rectangle holds the end point within ``JAMB_TOL_M`` and reaches past it by ``STUB_MIN_M``), and the stub's extent
+    along the axis (from the span end into the material, up to ``STUB_REACH_M``); else drawn material that is no wall
+    piece (``_mat_jamb``)."""
+    axis, c = span["axis"], span["c"]
+    x = span["lo"] if end == "lo" else span["hi"]
+    best = None
+    for p in pieces:
+        if p.axis == axis and abs(p.c - c) <= max(p.t, span["t"] or 0.0) / 2.0 + 0.02:
+            continue                                    # a piece of the span's own line: not a jamb (see the caller)
+        a0, a1 = _along(p, axis)
+        c0, c1 = _across(p, axis)
+        if not (c0 - JAMB_TOL_M <= c <= c1 + JAMB_TOL_M):
+            continue
+        if end == "lo":
+            if not (a0 - JAMB_TOL_M <= x <= a1 + JAMB_TOL_M) or a0 > x - STUB_MIN_M:
+                continue
+            reach = x - max(a0, x - STUB_REACH_M)
+        else:
+            if not (a0 - JAMB_TOL_M <= x <= a1 + JAMB_TOL_M) or a1 < x + STUB_MIN_M:
+                continue
+            reach = min(a1, x + STUB_REACH_M) - x
+        if best is None or reach > best[1]:
+            best = (p, reach)
+    if best is None:
+        return _mat_jamb(span, end, mats) if mats else None
+    p, reach = best
+    return (p, x - reach, x) if end == "lo" else (p, x, x + reach)
+
+
+def _tread_run(span: dict, index) -> bool:
+    """Further lines of the band's extent beside it (``TREAD_LINES`` within ``TREAD_REACH_M``): treads, slats, a
+    hatch, never one window."""
+    axis, lo, hi = span["axis"], span["lo"], span["hi"]
+    half = (span["t"] or 0.0) / 2.0
+    c = span["c"]
+    rect = (lo - 0.05, c - half - TREAD_REACH_M, hi + 0.05, c + half + TREAD_REACH_M) if axis == "h" else \
+        (c - half - TREAD_REACH_M, lo - 0.05, c + half + TREAD_REACH_M, hi + 0.05)
+    offs = set()
+    for it in index.query(rect):
+        pts = list(it.pts)
+        for a, b in zip(pts, pts[1:]):
+            s = _axis_span(a, b)
+            if s is None or s["axis"] != axis or abs(s["lo"] - lo) > LINE_END_M or abs(s["hi"] - hi) > LINE_END_M:
+                continue
+            if abs(s["c"] - c) > half + 0.01:
+                offs.add(round(s["c"], 2))
+    return len(offs) >= TREAD_LINES
+
+
+def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_rel: str, page_no,
+               units_to_m: Optional[float] = None, decisions=None, wall_strokes=()) -> tuple[list[WallItem], list[dict]]:
+    """``(stubs, log)``: the jamb stubs of the walls made of openings (the module docstring) as wall items in page
+    metres, and one log entry per span considered. ``pieces`` and ``index`` are the gap reader's (aligned frame)."""
+    from wenart import building as B
+    from wenart.ingest.generic import decisions as DEC
+    from wenart.ingest.generic import openings as O
+    spans = _door_spans(index, owned) + _window_spans(index, owned)
+    mats = materials(index, wall_strokes, theta) if spans else []
+    stubs: list[WallItem] = []
+    log: list[dict] = []
+    taken: list[dict] = []
+    k0 = len(walls)
+    for s in spans:
+        axis, c, lo, hi = s["axis"], s["c"], s["lo"], s["hi"]
+        why, made = s.get("refused"), None
+        own = [p for p in pieces if p.axis == axis and abs(p.c - c) <= p.t / 2.0 + 0.02]
+        if why is None:
+            cover = sum(max(0.0, min(p.b, hi) - max(p.a, lo)) for p in own)
+            if cover > 0.5 * (hi - lo):
+                why = "a wall is read on its axis there (its gap reader reads it)"
+            elif any(p.a <= hi + OWN_END_M and p.b >= lo - OWN_END_M for p in own):
+                why = "a wall piece of its own axis ends at it (the run and end gaps read it)"
+        if why is not None and why.startswith("a wall"):
+            continue                                    # no candidate: a span on a wall read (no record)
+        jambs = None
+        if why is None:
+            jl, jh = _jamb(s, "lo", pieces, mats), _jamb(s, "hi", pieces, mats)
+            if jl is None or jh is None:
+                why = f"no wall material at its {'two ends' if jl is None and jh is None else 'other end'}"
+            else:
+                jambs = (jl, jh)
+        if why is None:
+            # the band: the jambs' section across the axis (a pier, a column, a wall end of the stretch's thickness);
+            # a door takes it (else ``DOOR_T_DEFAULT_M``), a window the wider of it and its lines' spread
+            ts = []
+            for p, _f, _t in jambs:
+                c0, c1 = _across(p, axis)
+                if BAND_T_M[0] <= c1 - c0 <= BAND_T_M[1]:
+                    ts.append(c1 - c0)
+            jt = min(ts) if ts else None
+            if s["t"] is None:
+                s["t"] = jt if jt is not None else DOOR_T_DEFAULT_M
+            elif jt is not None and jt >= s["t"] - 0.01:
+                s["t"] = jt
+        if why is None:
+            half = s["t"] / 2.0
+            beside = 0.0
+            for p in pieces:
+                if p is jambs[0][0] or p is jambs[1][0] or p.axis != axis:
+                    continue
+                c0, c1 = _across(p, axis)
+                if c1 < c - half - ALONG_REACH_M or c0 > c + half + ALONG_REACH_M:
+                    continue
+                beside += max(0.0, min(p.b, hi) - max(p.a, lo))
+            if beside > ALONG_SHARE * (hi - lo):
+                why = f"wall material runs beside it over {beside:.2f} m: it stands along a wall (a counter, a front)"
+        if why is None and s["kind"] == "window" and _tread_run(s, index):
+            why = "further lines of its extent beside the band: treads, slats or a hatch"
+        if why is None and any(t["axis"] == axis and abs(t["c"] - c) <= 0.05 and min(t["hi"], hi) - max(t["lo"], lo)
+                               > 0.5 * min(t["hi"] - t["lo"], hi - lo) for t in taken):
+            why = "the same place as another span already given stubs"
+        if why is None:
+            (pl, a0, a1), (ph, b0, b1) = jambs
+            p = O.Piece(k0 + len(stubs), axis, c, s["t"], a0, a1, pl.wall)
+            q = O.Piece(k0 + len(stubs) + 1, axis, c, s["t"], b0, b1, ph.wall)
+            g = O.Gap("run", axis, c, s["t"], lo, hi, [p, q], run_len=b1 - a0)
+            O.classify_gap(g, index, set(owned), None)
+            want = s["kind"]
+            if g.cls != want:
+                why = f"the gap reader reads a {g.cls or 'nothing'} between the stubs, not the {want} drawn"
+            else:
+                made = []
+                for (pp, f, t), end in ((jambs[0], "start"), (jambs[1], "end")):
+                    pa, pb = (f, c), (t, c)
+                    if axis == "v":
+                        pa, pb = (c, f), (c, t)
+                    sa, sb = O._rot(pa, theta), O._rot(pb, theta)
+                    corners = [O._rot(q2, theta) for q2 in (
+                        [(f, c - half), (t, c + half)] if axis == "h" else [(c - half, f), (c + half, t)])]
+                    box = [min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners),
+                           max(y for _, y in corners)]
+                    if units_to_m:
+                        box = [v / units_to_m for v in box]
+                    jw = pp.wall
+                    ev = B.evidence(file_rel, "vector", 0.7, page=page_no,
+                                    entity=",".join([str(jw.entity)] + list(s["ids"])), rule=RULE_MADE)
+                    ev["note"] = (f"G2-2 (W4): a jamb stub of a wall made of openings: {s['note']} spans "
+                                  f"{hi - lo:.2f} m between wall material at both ends ({pl.wall.entity}, "
+                                  f"{ph.wall.entity}) with no wall piece on its axis; the stub reaches "
+                                  f"{t - f:.2f} m into the material at its {end}")
+                    stub = WallItem(start=(round(sa[0], 4), round(sa[1], 4)), end=(round(sb[0], 4), round(sb[1], 4)),
+                                    thickness=round(s["t"], 4), box=box, entity=f"stub:{jw.entity}", evidence=ev)
+                    stubs.append(stub)
+                    made.append(stub)
+                taken.append(s)
+        mid = ((lo + hi) / 2.0, c) if axis == "h" else (c, (lo + hi) / 2.0)
+        ends = [(lo, c), (hi, c)] if axis == "h" else [(c, lo), (c, hi)]
+        entry = {"kind": "opening_wall", "symbol": s["kind"], "width": round(hi - lo, 4),
+                 "center": [round(v, 4) for v in O._rot(mid, theta)], "strokes": list(s["ids"])[:8],
+                 "made": bool(made), "note": (f"stubs made: {s['note']}" if made else f"no stubs: {why}")}
+        log.append(entry)
+        if decisions is not None:
+            pa, pb = O._rot(ends[0], theta), O._rot(ends[1], theta)
+            rule = RULE_MADE if made else "w4_refused"
+            decisions.add_fill({"kind": DEC.KIND_OPENING_WALL, "id": f"w4_{len(log)}", "rule": rule,
+                                "rule_answer": "wall" if made else "notation",
+                                "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
+                                "decided_by": DEC.DECIDED_RULE, "reason": entry["note"],
+                                "features": {"width": DEC._num(hi - lo), "thickness": DEC._num(s["t"] or 0.0),
+                                             "door": s["kind"] == "door", "window": s["kind"] == "window",
+                                             "lines": len(s.get("offsets") or [])},
+                                "place_page": [round(v, 4) for v in O._rot(mid, theta)],
+                                "line_page": [[round(pa[0], 4), round(pa[1], 4)], [round(pb[0], 4), round(pb[1], 4)]]})
+    return stubs, log
