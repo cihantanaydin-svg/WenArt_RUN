@@ -19,8 +19,9 @@ What:
 Two measures, side by side everywhere (round G1, 30 Nov 2026): ``all-in`` (every level the reading builds, as before)
 and ``drawn levels`` (``drawn``): the levels built only as copies of the drawn plan by the storey count's type-default
 guess (``sheets/storeys.py`` rung 6, ``storey_inference.rule == "type_default"``: the user's real21 behaviour, which
-stays) and every element on them are left out of the reading and the truth. The bench truth holds only the floors the
-converter drew, so in the all-in measure every copy counts as invented. The guessed count itself is checked on its own
+stays) and every element on them are left out of the reading, never of the truth (G1 review: a copy whose id is a
+truth level stays in both, listed). The bench truth holds only the floors the converter drew, so in the all-in
+measure every copy counts as invented. The guessed count itself is checked on its own
 against the building's floor count in the dataset (``storeys`` in the report).
 
 Why: a large real-geometry test bench for the reader (user OK, 21 Nov 2026); not part of the gated synthetic set.
@@ -970,22 +971,27 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
 
 def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: dict) -> dict:
     """The drawn-levels measure of one reading (the module docstring): the per-kind numbers and the total with the
-    levels of the type-default guess (``guessed_storeys``) left out of the (aligned) reading and the truth, scored as
-    the all-in numbers are (``score.match``, the bench's walls). ``left_out_levels``: the levels left out;
-    ``left_out_truth_levels``: of them, truth levels (a drawn floor the guess built over; none on the bench so far)."""
+    levels of the type-default guess (``guessed_storeys``) whose ids are no truth level left out of the (aligned)
+    reading, scored as
+    the all-in numbers are (``score.match``, the bench's walls). ``left_out_levels``: the reading levels left out.
+    G1 review (1 Dec 2026, item 0a: a drawn floor the reader missed was hidden when the guess built a copy with its
+    id): a truth level is never left out; a guessed reading level whose id is a truth level stays in both and is listed
+    in ``guessed_truth_levels``; ``left_out_truth_levels`` is always empty (kept for the report)."""
     guessed = guessed_storeys(building)
-    t_ids = [lv["id"] for lv in truth.get("levels") or []]
-    if guessed:
-        t2, r2 = drop_levels(truth, guessed), drop_levels(read, guessed)
-        d = SC.match(t2, r2, building)
-        d["walls"] = bench_wall_stats(t2, r2, material)[0]
+    t_ids = {lv["id"] for lv in truth.get("levels") or []}
+    drop = [lid for lid in guessed if lid not in t_ids]
+    if drop:
+        r2 = drop_levels(read, drop)
+        d = SC.match(truth, r2, building)
+        d["walls"] = bench_wall_stats(truth, r2, material)[0]
         d["total"] = SC.total({k: d[k] for k in SC.WEIGHTS if isinstance(d.get(k), dict)})
     else:
         d = res
     out = {k: d[k] for k in (*KINDS, "openings") if isinstance(d.get(k), dict)}
     out["total"] = d["total"]
-    out["left_out_levels"] = guessed
-    out["left_out_truth_levels"] = [lid for lid in guessed if lid in t_ids]
+    out["left_out_levels"] = drop
+    out["guessed_truth_levels"] = [lid for lid in guessed if lid in t_ids]
+    out["left_out_truth_levels"] = []
     return out
 
 
@@ -1150,6 +1156,11 @@ def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
     read = agg["scale_read"]
     agg["drawn_levels"] = {k: drawn[k] for k in ("mean_total", "per_kind", "scale_read", "classes_scale_read",
                                                  "error_classes")}
+    # G1 review (item 0a): the guessed copies over a drawn truth floor (kept in both measures) and the truth levels left
+    # out (none by construction), per project
+    for key in ("guessed_truth_levels", "left_out_truth_levels"):
+        agg["drawn_levels"][key] = {n: measured(r, "drawn").get(key) for n, r in sorted(results.items())
+                                    if "error" not in r and measured(r, "drawn").get(key)}
     agg["classes_all"] = {c: sum(1 for r in results.values() if (r.get("bench_class") or "orthogonal") == c)
                           for c in ("orthogonal", "angled")}
     agg["per_project"] = {n: (r.get("total") if "error" not in r else None) for n, r in results.items()}
@@ -1178,7 +1189,13 @@ def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
              f"count's type-default guess left out, with every element on them). Mean project total: all-in "
              f"{agg['mean_total']}, drawn levels {drawn['mean_total']}; where the scale was read {read['mean_total']} / "
              f"{drawn['scale_read']['mean_total']}; orthogonal {co['mean_total']} / {dco['mean_total']}; angled "
-             f"{ca['mean_total']} / {dca['mean_total']}.", "",
+             f"{ca['mean_total']} / {dca['mean_total']}. Truth levels left out: "
+             f"{sum(len(v) for v in agg['drawn_levels']['left_out_truth_levels'].values())} (never); guessed copies "
+             f"over a drawn truth floor, kept in both measures: "
+             f"{sum(len(v) for v in agg['drawn_levels']['guessed_truth_levels'].values())}"
+             + ("" if not agg["drawn_levels"]["guessed_truth_levels"] else
+                " (" + ", ".join(f"{n} {'/'.join(v)}" for n, v in agg["drawn_levels"]["guessed_truth_levels"].items())
+                + ")") + ".", "",
              "| kind | F1 all-in | F1 drawn levels | difference | F1 scale read (all-in / drawn) | read all-in | "
              "read drawn |", "|---|---|---|---|---|---|---|"]
     for k in KINDS:

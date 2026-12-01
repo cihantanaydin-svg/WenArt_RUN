@@ -91,6 +91,40 @@ def test_p1_drawn_levels_measure_leaves_out_only_the_guessed_copies(seed):
         assert d[k]["truth"] == res[k]["truth"]
 
 
+@pytest.mark.parametrize("seed", range(30))
+def test_p1_a_drawn_floor_the_reader_missed_is_never_hidden(seed):
+    """G1 review (1 Dec 2026, item 0a): the truth draws 2-3 floors, the reader read only L0 and the type-default guess
+    built copies L1..Ln over the drawn floors' ids. The drawn floors stay in the truth and their copies in the reading
+    (listed in ``guessed_truth_levels``); only copies past the truth's floors are left out; the miss counts (below
+    100), never hidden (it was 100.0)."""
+    from wenart.datasets import bench as BE
+    from wenart.reading_check import score as SC
+
+    rnd = random.Random(500 + seed)
+    n_drawn = rnd.choice((2, 3))
+    lids = [f"L{i}" for i in range(n_drawn)]
+    truth = {"levels": [{"id": lid} for lid in lids], "per_level": {lid: _level_elements(rnd, lid) for lid in lids}}
+    read = {"levels": [{"id": "L0"}], "per_level": {"L0": copy.deepcopy(truth["per_level"]["L0"])}}
+    building = {"levels": [{"id": "L0", "kind": "floor"}]}
+    n_copies = rnd.randint(n_drawn - 1, n_drawn + 2)
+    for k in range(1, n_copies + 1):
+        lid = f"L{k}"
+        read["levels"].append({"id": lid})
+        read["per_level"][lid] = copy.deepcopy(read["per_level"]["L0"])
+        building["levels"].append({"id": lid, "kind": "floor", "typical_of": "L0",
+                                   "storey_inference": {"inferred": True, "rule": "type_default", "guess": True}})
+    res = SC.match(truth, read, building)
+    res["walls"] = BE.bench_wall_stats(truth, read, {})[0]
+    res["total"] = SC.total({k: res[k] for k in SC.WEIGHTS if isinstance(res.get(k), dict)})
+    d = BE.drawn_measure(truth, read, building, {}, res)
+    over = [f"L{k}" for k in range(1, n_copies + 1) if k < n_drawn]
+    assert d["guessed_truth_levels"] == over and d["left_out_truth_levels"] == []
+    assert d["left_out_levels"] == [f"L{k}" for k in range(n_drawn, n_copies + 1)]
+    for k in ("walls", "doors", "windows", "rooms"):
+        assert d[k]["truth"] == res[k]["truth"]
+    assert d["levels"]["truth"] == n_drawn and d["total"] < 100.0
+
+
 # ========================================================================== item 0 (a): the dataset floor counts
 @pytest.mark.parametrize("seed", range(50))
 def test_p1_floor_counts_read_in_chunks(tmp_path, seed):
