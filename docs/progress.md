@@ -6938,3 +6938,40 @@ none of the second plan, area table or title block; B1 gives no wrong scale in a
   to it, as two mirrored flats of one floor do, is a twin flat of the same floor and must be built, not refused as
   another building (the bench's refused parts b6675, b1141, b2383, b2891 are the cases to check); the scorer's
   empty-kind cliff.
+
+### Structure check pod after round 5c and G1 (1 Dec 2026; pod 8ej7ris54nbhen, 102 min, $4.58)
+
+real06, real10, real15 and real17 on d7b57494 (round 5c and G1 merged), `RUN_PROFILE=structure`, exit 0, the pod
+stopped by the runner after the collect. The download stopped at the 450 MB result cap (14 of 15 parts; the missing
+part held only render previews of real06's door controls and real17's exterior previews).
+
+Argus run here on both pods with today's code and the same collected records (like for like; the 27 Nov pod's
+`agent/<p>/argus.*` were also written here):
+
+| Project | Score 27 Nov → 1 Dec | Critical | Major |
+|---|---|---|---|
+| real06 | 13.7 → 15.7 | 0 → 0 | 97 → 82 |
+| real10 | 2.0 → 2.6 | 27 → 2 | 664 → 573 |
+| real15 | 5.0 → 9.4 | 33 → 1 | 187 → 141 |
+| real17 | 3.7 → 4.7 | 17 → 16 | 361 → 265 |
+
+- real15: the 18 room names of the documents the model did not use are all used now (A1), the 9 terrace bands
+  planned and not built are built (C3, the 27 Nov item), the balconies are reached (M10/M15).
+- real10: the reading is the 27 Nov one but for one room fewer on L0 and the L7 drawn ring (R23); the fall of the
+  criticals is the build side (M1, M9 floor cut off by a slab opening, A1).
+- real17: the five rooms of L1 no door reaches (r_L1_dus and others, N1) stay; the rest of its criticals are unchanged.
+
+The pod's own Argus (with the records this pod wrote and the 27 Nov pod did not: real06's inspector and judge, the
+decor, agent and final stages of real10) reads lower (real06 5.4, real10 1.5). What it adds, queued (general items):
+
+- Copied storeys (round 5c, the typical floor's furniture linked to L1-L6): the build record names none of the copied
+  pieces, so conservation C1 lists 33-41 pieces per copied floor as lost after the build (222 on real10), and in the
+  final stage the stair room and the kitchen behind it on every copied floor are reached by nothing (N1, 12). Next:
+  the copy writes its pieces and its stairs into the build record; a floor that differs from the typical floor (real10
+  L0 has one room fewer than L1-L6) is not copied from it.
+- A drawn opening a decision turns into a door must not overlap another opening of its wall (M12, 8 on real10 L-1/L0:
+  O2 and AI.gap_to_door made doors over a door already there).
+- The checkers disagree on real06's d_L1_010 (a door 3.50 m over the ground with nothing in front of it): the
+  inspector's X3 finds it, model review M4 and the architect's E1 do not (consistency Y1).
+- real06's inspector, first full record: walkways and doors blocked by drawn furniture (G11, F7); furniture items, not
+  structure, kept for the furnished round.
