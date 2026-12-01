@@ -45,6 +45,7 @@ dwgblender-1: the strip left a 4 mm slit through floor and ceiling).
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -80,6 +81,8 @@ class RoomResult:
     sub_space_labels: list[dict] = field(default_factory=list)
     # G1 review (1 Dec 2026, R1): the parts of a multi-part wall union not built (no wing of the main part)
     unbuilt_parts: list[dict] = field(default_factory=list)
+    # Round G2 (G2-0): one ``wall_part`` decision record per part of a multi-part wall union (the decision log)
+    part_decisions: list[dict] = field(default_factory=list)
 
 
 def wall_polygons(walls: list[WallItem]) -> list[Polygon]:
@@ -180,21 +183,214 @@ def _fold_label(text: str) -> str:
     return " ".join(B.fold_ascii(text or "").upper().split())
 
 
+# Round G2 (G2-0, 1 Dec 2026; the G1 sealed checkpoint: "a part that repeats the main part's outline but lies next to
+# it, as two mirrored flats of one floor do, is a twin flat of the same floor"): the repeat refusal holds only for a part
+# that is not next to the building; the main part is the one the other levels stack on
+PARTY_JOINT_M = 0.30             # two parts this close are separated only by a party wall's joint (a double wall)
+CORE_GAP_MAX_M = 8.0             # two parts separated only by a stair core, a lift or a light well lie within this
+CORE_TYPES = ("stair", "shaft", "hall")   # a room label of these types in the gap is a core (a common hall included)
+MIRROR_MATCH = 0.6               # a part mirrors its neighbour when this share of its faces' area lands on the neighbour's
+MIRROR_FACE_IOU = 0.7            # ... each face on a face of the neighbour with at least this intersection over union
+MIRROR_MARGIN = 0.2              # ... and the mirror fits this share better than the plain shift (a copy beside it)
+STACK_MIN_SHARE = 0.5            # the stacked main part lies under or over the other levels for this share of its area
+STACK_MARGIN = 1.5               # ... and overlaps them this many times more than any other part (else the largest)
+
+
+def _reflect(geom, a, u):
+    """``geom`` mirrored across the line through ``a`` with unit direction ``u`` (pure)."""
+    from shapely import affinity
+    ang = math.degrees(math.atan2(u[1], u[0]))
+    g = affinity.rotate(geom, -ang, origin=a)
+    g = affinity.scale(g, 1.0, -1.0, origin=a)
+    return affinity.rotate(g, ang, origin=a)
+
+
+def _face_match(faces_a: list, faces_b: list) -> float:
+    """The share of ``faces_a``'s area that lands on a face of ``faces_b`` with an intersection over union of at least
+    ``MIRROR_FACE_IOU`` (pure)."""
+    total = sum(f.area for f in faces_a)
+    if total <= 0:
+        return 0.0
+    hit = 0.0
+    boxes = [g.bounds for g in faces_b]
+    for f in faces_a:
+        fx0, fy0, fx1, fy1 = f.bounds
+        for g, (gx0, gy0, gx1, gy1) in zip(faces_b, boxes):
+            if gx0 > fx1 or gx1 < fx0 or gy0 > fy1 or gy1 < fy0:
+                continue
+            inter = f.intersection(g).area
+            if inter > 0 and inter / max(f.union(g).area, 1e-9) >= MIRROR_FACE_IOU:
+                hit += f.area
+                break
+    return hit / total
+
+
+MATCH_SEEDS = 6                  # the part's largest faces whose centres seed the moves tried onto the main part's faces
+
+
+def _best_onto(faces: list, mine: list, first) -> float:
+    """The best ``_face_match`` of ``faces`` moved onto ``mine``: the move ``first`` (centre on centre) and every move
+    that lays one of the ``MATCH_SEEDS`` largest faces on a main face of about its size (area within 30 %)."""
+    from shapely import affinity
+    moves = {(round(first[0], 1), round(first[1], 1)): first}
+    for f in sorted(faces, key=lambda g: -g.area)[:MATCH_SEEDS]:
+        fc = f.centroid
+        for g in mine:
+            if 0.7 <= f.area / max(g.area, 1e-9) <= 1.0 / 0.7:
+                gc = g.centroid
+                d = (gc.x - fc.x, gc.y - fc.y)
+                moves.setdefault((round(d[0], 1), round(d[1], 1)), d)
+    best = 0.0
+    for d in moves.values():
+        best = max(best, _face_match([affinity.translate(f, d[0], d[1]) for f in faces], mine))
+        if best >= 0.999:
+            break
+    return best
+
+
+def mirror_of(main: Polygon, part: Polygon) -> Optional[str]:
+    """How ``part`` repeats ``main`` beside it: ``mirror`` (reflected across a line along one of the main part's sides,
+    then moved onto it: the twin flats around a core, also when one is slid along the other), ``turned`` (half a turn)
+    or None: the faces of the part brought onto the main part (the best move: centre on centre, or a large face on a
+    main face of its size) must cover ``MIRROR_MATCH`` of its face area and fit ``MIRROR_MARGIN`` better than the part
+    merely moved onto it unturned (pure). A plain copy shifted beside it (another drawing of the floor) and a plan
+    symmetric in itself (mirror and copy alike: it cannot be told) are None."""
+    from shapely import affinity
+    fa, fb = Polygon(main.exterior), Polygon(part.exterior)
+    ca, cb = fa.centroid, fb.centroid
+    mine = [Polygon(r) for r in main.interiors]
+    theirs = [Polygon(r) for r in part.interiors]
+    if not mine or not theirs:
+        return None
+    first = (ca.x - cb.x, ca.y - cb.y)
+    centre = (cb.x, cb.y)
+    shift = _best_onto(theirs, mine, first)
+    rect = fa.minimum_rotated_rectangle
+    c = list(rect.exterior.coords)[:3] if rect.geom_type == "Polygon" else []
+    dirs = []
+    for a, b in zip(c, c[1:]):
+        n = math.hypot(b[0] - a[0], b[1] - a[1])
+        if n > 1e-6:
+            dirs.append(((b[0] - a[0]) / n, (b[1] - a[1]) / n))
+    mirror = max((_best_onto([_reflect(f, centre, u) for f in theirs], mine, first) for u in dirs), default=0.0)
+    turned = _best_onto([affinity.rotate(f, 180.0, origin=centre) for f in theirs], mine, first)
+    best, how = max((mirror, "mirror"), (turned, "turned"))
+    if best >= MIRROR_MATCH and best >= shift + MIRROR_MARGIN:
+        return how
+    return None
+
+
+def _between(a: Polygon, b: Polygon, others=()):
+    """The ground between two wall parts: their joint hull less both filled outlines, within their gap (plus 0.5 m) of
+    each; None when another part lies in it (then they are not separated only by what lies between them)."""
+    fa, fb = Polygon(a.exterior), Polygon(b.exterior)
+    gap = a.distance(b)
+    region = unary_union([fa, fb]).convex_hull.difference(fa).difference(fb)
+    region = region.intersection(fa.buffer(gap + 0.5)).intersection(fb.buffer(gap + 0.5))
+    if region.is_empty:
+        return None
+    for o in others:
+        if o is a or o is b:
+            continue
+        if Polygon(o.exterior).intersection(region).area > 0.05 * max(region.area, 1e-9):
+            return None
+    return region
+
+
+def core_between(a: Polygon, b: Polygon, others, labels, anchors, fallbacks, stairs) -> Optional[str]:
+    """What separates two wall parts when it is a stair core, a lift or a light well: a stair drawn in the ground between
+    them (``stairs``: pieces with a ``center``), or a room label there typed a stair, a lift shaft or a hall (a common
+    hall; ``CORE_TYPES``) or naming a light well; None otherwise (pure)."""
+    region = _between(a, b, others)
+    if region is None:
+        return None
+    for st in stairs or ():
+        c = getattr(st, "center", None)
+        if c is not None and region.contains(ShapelyPoint(c[0], c[1])):
+            return "a stair drawn between them"
+    from wenart.ingest import completion as CM
+    for k, q in enumerate(anchors):
+        f = fallbacks[k] if k < len(fallbacks) else None
+        if not any(p is not None and region.contains(ShapelyPoint(p)) for p in (q, f)):
+            continue
+        text = labels[k].text if k < len(labels) else ""
+        if CM.LIGHT_WELL_RE.search(B.fold_ascii(text or "").lower()):
+            return f"a light well between them ('{text}')"
+        if B.room_type_for(text or "") in CORE_TYPES:
+            return f"a core between them ('{text}')"
+    return None
+
+
+def stacked_main(parts: list[Polygon], stack) -> tuple[int, Optional[dict]]:
+    """The index of the main part and the evidence: the part the other levels stack on (``stack``: their wall
+    footprints in this level's registered frame), when it lies under or over them for ``STACK_MIN_SHARE`` of its area
+    and overlaps them ``STACK_MARGIN`` times more than any other part; else the largest (index 0) with the reason."""
+    if len(parts) < 2 or not stack:
+        return 0, None
+    foot = unary_union([s for s in stack if s is not None and not s.is_empty])
+    if foot.is_empty:
+        return 0, None
+    over = [Polygon(p.exterior).intersection(foot).area for p in parts]
+    order = sorted(range(len(parts)), key=lambda k: -over[k])
+    best, second = order[0], order[1]
+    share = over[best] / max(Polygon(parts[best].exterior).area, 1e-9)
+    info = {"overlap_m2": [round(v, 2) for v in over], "best": best + 1, "share": round(share, 3)}
+    if not parts[best].interiors or share < STACK_MIN_SHARE or over[best] < STACK_MARGIN * over[second]:
+        info["why"] = (f"no part stacks clearly on the other levels (best part {best + 1}: {share:.0%} of its area, "
+                       f"{over[best]:.1f} m2 against {over[second]:.1f} m2): the largest part is the main one")
+        info["stacked"] = False
+        return 0, info
+    info["stacked"] = True
+    info["why"] = (f"part {best + 1} lies under or over the other levels for {share:.0%} of its area ({over[best]:.1f} "
+                   f"m2 against {over[second]:.1f} m2 for the next): the main part")
+    return best, info
+
+
+def _part_record(level_id: str, k: int, part: Polygon, rule: str, answer: str, features: dict) -> dict:
+    """One ``wall_part`` decision record (round G2: R1's decisions in the Milestone 14 decision log)."""
+    from wenart.ingest.generic import decisions as DEC
+    x0, y0, x1, y1 = part.bounds
+    return {"kind": DEC.KIND_PART, "id": f"part_{level_id}_{k}", "level_id": level_id, "rule": rule,
+            "rule_answer": answer, "rule_confidence": DEC.rule_confidence(rule), "final_answer": answer,
+            "decided_by": DEC.DECIDED_RULE, "features": {key: DEC._num(v) for key, v in features.items()},
+            "place": [round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4)]}
+
+
 def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback_points, walls, polys,
-                      result: "RoomResult", level_id: str) -> tuple[list, list[Polygon]]:
-    """``(rings, built parts)``: the interior rings that become faces and the parts they belong to. Every ring of the
-    main part (the largest filled outline); another part's rings only when it holds a room label and is a plausible
-    wing (G1 review): it carries no floor, plan or table title of its own (``_title_word``), is no frame of thin lines
-    (every wall <= ``FRAME_WALL_M``) and no grid of cells (every face narrower than ``TABLE_CELL_M``), does not repeat
-    the main part (outline sides and area within ``REPEAT_TOL``, or the same room names) and lies within
-    ``max(WING_GAP_MIN_M, WING_GAP_SHARE x the main part's shorter side)`` of it. A part that is not built is a warning
-    and an entry of ``result.unbuilt_parts`` with a question for the architect (another building, a variant, another
-    floor, a table); its walls are not marked exterior. A labelled part that is a wing is built (round G1, R1)."""
+                      result: "RoomResult", level_id: str, stairs=(), stack=None) -> tuple[list, list[Polygon]]:
+    """``(rings, built parts)``: the interior rings that become faces and the parts they belong to.
+
+    The main part: the part the other levels stack on (``stacked_main``, round G2), else the largest filled outline.
+    Another part's rings only when it holds a room label and lies next to the building (the main part and the parts
+    already built: a wing of a wing is a wing): within ``max(WING_GAP_MIN_M, WING_GAP_SHARE x the main part's shorter
+    side)`` of it, or separated from it only by a stair core, a lift or a light well (``core_between``, within
+    ``CORE_GAP_MAX_M``), and it carries no floor, plan or table title of its own (``_title_word``), is no frame of thin
+    lines (every wall <= ``FRAME_WALL_M``) and no grid of cells (every face narrower than ``TABLE_CELL_M``) (G1 review).
+    A part that repeats the main part (outline sides and area within ``REPEAT_TOL``, or the same room names) is a twin
+    flat of the same floor (round G2) when it is separated from its neighbour only by a party wall's joint (within
+    ``PARTY_JOINT_M``), a core or a light well, or mirrors it within the wing distance (``mirror_of``: the twin flats
+    around a core); a plain copy shifted beside it with nothing between (another drawing of the floor, a variant) and a
+    repeat farther away (another floor or building) are not built (G1 review). A part that is not built is a warning and
+    an entry of ``result.unbuilt_parts`` with a question for the architect; its walls are not marked exterior. Every
+    decision is a ``wall_part`` record of ``result.part_decisions`` (the Milestone 14 decision log)."""
     if not parts:
         return [], []
+    m_idx, stack_info = stacked_main(parts, stack)
+    if m_idx:
+        parts = [parts[m_idx]] + parts[:m_idx] + parts[m_idx + 1:]
     main = parts[0]
     rings = list(main.interiors)
     built = [main]
+    m_short, m_long = _sides(Polygon(main.exterior))
+    m_area = Polygon(main.exterior).area
+    reach = max(WING_GAP_MIN_M, WING_GAP_SHARE * m_short)
+    feats = {"parts": len(parts), "area_m2": m_area, "short_m": m_short, "long_m": m_long}
+    if stack_info is not None:
+        feats.update(stack_share=stack_info["share"], stack_overlap_m2=stack_info["overlap_m2"][m_idx])
+        result.warnings.append(f"{level_id}: main wall part: {stack_info['why']} (rule R1, round G2)")
+    if len(parts) > 1:
+        rule = "r1_main_stacked" if stack_info is not None and stack_info["stacked"] else "r1_main_largest"
+        result.part_decisions.append(_part_record(level_id, 1, main, rule, "main", feats))
     if len(parts) == 1:
         return rings, built
     anchors = list(label_points or [])
@@ -213,9 +409,7 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
 
     main_rings = [Polygon(r) for r in main.interiors]
     main_names = names(labels_in(lambda pt: any(r.contains(pt) for r in main_rings)))
-    m_short, m_long = _sides(Polygon(main.exterior))
-    m_area = Polygon(main.exterior).area
-    reach = max(WING_GAP_MIN_M, WING_GAP_SHARE * m_short)
+    pending: dict[int, dict] = {}
     for k, part in enumerate(parts[1:], start=2):
         own = list(part.interiors)
         if not own:
@@ -224,48 +418,115 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
         named_idx = labels_in(lambda pt: any(r.contains(pt) for r in own_polys))
         x0, y0, x1, y1 = part.bounds
         where = f"part {k} of {len(parts)} at ({(x0 + x1) / 2:.2f}, {(y0 + y1) / 2:.2f}) m"
+        filled = Polygon(part.exterior)
+        p_short, p_long = _sides(filled)
+        f = {"faces": len(own), "labels": len(named_idx), "area_m2": filled.area, "short_m": p_short,
+             "long_m": p_long, "gap_main_m": part.distance(main), "reach_m": reach}
         if not named_idx:
             result.warnings.append(f"{level_id}: {where} encloses {len(own)} face(s) with no room label: no room built "
                                    f"there (rule R1, round G1)")
+            result.part_decisions.append(_part_record(level_id, k, part, "r1_no_label", "not_built", f))
             continue
-        filled = Polygon(part.exterior)
         in_part = labels_in(lambda pt: filled.contains(pt))
-        why = None
-        gap = part.distance(main)
-        p_short, p_long = _sides(filled)
         titles = [w for w in (_title_word(labels[i].text) for i in in_part if i < len(labels)) if w]
         part_names = names(named_idx)
         member = [i for i, poly in enumerate(polys) if poly.intersects(part)]
-        if titles:
-            why = f"it carries its own title ('{titles[0]}'): another floor or drawing"
-        elif member and all(walls[i].thickness <= FRAME_WALL_M for i in member):
-            why = f"it is drawn only with lines of {FRAME_WALL_M * 100:.0f} cm or less: a frame, a table or a title block"
-        elif all(_sides(r)[0] < TABLE_CELL_M for r in own_polys):
-            why = f"every face is narrower than {TABLE_CELL_M:.1f} m: a grid of cells (a table)"
-        elif (m_area > 0 and abs(filled.area / m_area - 1.0) <= REPEAT_TOL and m_short > 0
-              and abs(p_short / m_short - 1.0) <= REPEAT_TOL and abs(p_long / m_long - 1.0) <= REPEAT_TOL):
-            why = (f"it repeats the main part's outline ({p_short:.1f} x {p_long:.1f} m against {m_short:.1f} x "
-                   f"{m_long:.1f} m): another building, a variant or another floor")
+        repeat = None
+        if (m_area > 0 and abs(filled.area / m_area - 1.0) <= REPEAT_TOL and m_short > 0
+                and abs(p_short / m_short - 1.0) <= REPEAT_TOL and abs(p_long / m_long - 1.0) <= REPEAT_TOL):
+            repeat = (f"it repeats the main part's outline ({p_short:.1f} x {p_long:.1f} m against {m_short:.1f} x "
+                      f"{m_long:.1f} m)")
         elif len(part_names) >= 2 and part_names == main_names:
-            why = "it repeats the main part's rooms: another building, a variant or another floor"
-        elif gap > reach:
-            why = (f"it lies {gap:.1f} m from the main part (a wing lies within {reach:.1f} m): another building or "
-                   f"drawing")
-        if why is None:
-            rings.extend(own)
-            built.append(part)
-            result.warnings.append(f"{level_id}: the wall union has {len(parts)} separate parts: the {len(own)} "
-                                   f"enclosed face(s) of {where} (room labels in them: {len(named_idx)}, "
-                                   f"{gap:.2f} m from the main part) are built as rooms: a wing (rule R1, round G1)")
+            repeat = "it repeats the main part's rooms"
+        final = None
+        if titles:
+            final = ("r1_title", f"it carries its own title ('{titles[0]}'): another floor or drawing")
+        elif member and all(walls[i].thickness <= FRAME_WALL_M for i in member):
+            final = ("r1_frame", f"it is drawn only with lines of {FRAME_WALL_M * 100:.0f} cm or less: a frame, a table "
+                                 f"or a title block")
+        elif all(_sides(r)[0] < TABLE_CELL_M for r in own_polys):
+            final = ("r1_table", f"every face is narrower than {TABLE_CELL_M:.1f} m: a grid of cells (a table)")
+        f["repeat"] = repeat is not None
+        pending[k] = {"part": part, "own": own, "named": named_idx, "names": part_names, "where": where,
+                      "size": (p_short, p_long), "repeat": repeat, "final": final, "features": f}
+    # the parts next to the building, nearest first, until none is added (a wing of a wing is a wing)
+    decided: dict[int, tuple] = {}
+    while True:
+        added = []
+        for k in sorted(pending, key=lambda j: min(pending[j]["part"].distance(b) for b in built)):
+            if k in decided:
+                continue
+            e = pending[k]
+            if e["final"] is not None:
+                decided[k] = (e["final"][0], e["final"][1], None)
+                continue
+            part = e["part"]
+            near = min(built, key=lambda b: part.distance(b))
+            gap = part.distance(near)
+            core = core_between(near, part, parts, labels, anchors, fallbacks, stairs) if gap <= CORE_GAP_MAX_M \
+                else None
+            mirror = mirror_of(near, part) if e["repeat"] and gap <= reach else None
+            e["features"].update(gap_m=gap, core=core is not None, mirror=mirror is not None)
+            if e["repeat"] is None:
+                if gap <= reach:
+                    decided[k] = ("r1_wing", f"{gap:.2f} m from the building", near)
+                elif core:
+                    decided[k] = ("r1_wing_across_core", f"{gap:.2f} m away, {core}", near)
+                else:
+                    continue
+            elif gap <= PARTY_JOINT_M:
+                decided[k] = ("r1_twin_flat", f"{e['repeat']}, {gap:.2f} m away: only a party wall's joint between "
+                                              f"them", near)
+            elif core:
+                decided[k] = ("r1_twin_flat", f"{e['repeat']}, {gap:.2f} m away, {core}", near)
+            elif mirror:
+                decided[k] = ("r1_twin_flat", f"{e['repeat']}, {'mirrored' if mirror == 'mirror' else 'turned half a '
+                                              f'turn'} {gap:.2f} m beside it", near)
+            else:
+                continue
+            added.append(k)
+        for k in added:
+            built.append(pending[k]["part"])
+        if not added:
+            break
+    for k, e in sorted(pending.items()):
+        part, where, f = e["part"], e["where"], e["features"]
+        rule, how, near = decided.get(k, (None, None, None))
+        if near is not None:
+            rings.extend(e["own"])
+            what = {"r1_wing": "a wing (rule R1, round G1)",
+                    "r1_wing_across_core": f"a wing across a core: {how} (rule R1, round G2)",
+                    "r1_twin_flat": f"a twin flat of the same floor: {how} (rule R1, round G2)"}[rule]
+            result.warnings.append(f"{level_id}: the wall union has {len(parts)} separate parts: the {len(e['own'])} "
+                                   f"enclosed face(s) of {where} (room labels in them: {len(e['named'])}, "
+                                   f"{f['gap_m']:.2f} m from the building) are built as rooms: {what}")
+            result.part_decisions.append(_part_record(level_id, k, part, rule, "built", f))
             continue
-        result.warnings.append(f"{level_id}: {where} with {len(named_idx)} room label(s) is not built on this level: "
+        if rule is None:                                 # not next to the building
+            gap = f.get("gap_m", f["gap_main_m"])
+            if e["repeat"] is not None and gap <= reach:
+                rule, why = "r1_copy_beside", (f"{e['repeat']}, shifted {gap:.1f} m beside it with nothing between "
+                                               f"(no mirror, no core, no party wall): another drawing of this floor or "
+                                               f"a variant")
+            elif e["repeat"] is not None:
+                rule, why = "r1_far_repeat", (f"{e['repeat']} {gap:.1f} m away (a twin flat lies within {reach:.1f} m "
+                                              f"or across a core): another building, a variant or another floor")
+            else:
+                rule, why = "r1_far", (f"it lies {gap:.1f} m from the building (a wing lies within {reach:.1f} m or "
+                                       f"across a core): another building or drawing")
+        else:
+            why = how
+        result.warnings.append(f"{level_id}: {where} with {len(e['named'])} room label(s) is not built on this level: "
                                f"{why} (rule R1, G1 review)")
+        result.part_decisions.append(_part_record(level_id, k, part, rule, "not_built", f))
+        x0, y0, x1, y1 = part.bounds
         result.unbuilt_parts.append({
             "level_id": level_id, "part": k, "parts": len(parts),
-            "center": [round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3)], "size": [round(p_short, 2), round(p_long, 2)],
-            "labels": part_names[:20], "why": why,
-            "question": (f"The drawing of {level_id} holds another wall part, {where} ({len(named_idx)} room labels: "
-                         f"{', '.join(part_names[:6])}), that was not built: {why}. Is it part of this floor, another "
+            "center": [round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3)],
+            "size": [round(e["size"][0], 2), round(e["size"][1], 2)],
+            "labels": e["names"][:20], "why": why,
+            "question": (f"The drawing of {level_id} holds another wall part, {where} ({len(e['named'])} room labels: "
+                         f"{', '.join(e['names'][:6])}), that was not built: {why}. Is it part of this floor, another "
                          f"floor, another building or a variant?")})
     return rings, built
 
@@ -417,7 +678,7 @@ def _area_min(kind: str) -> float:
 def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], label_points: list[tuple[float, float]],
                  label_fallback_points: Optional[list[tuple[float, float]]] = None,
                  file_rel: str = "", ids: Optional[B.IdCounter] = None, union=None, separators=(),
-                 unlabelled_label: str = UNLABELLED_LABEL, face_type=None, stairs=()) -> RoomResult:
+                 unlabelled_label: str = UNLABELLED_LABEL, face_type=None, stairs=(), stack=None) -> RoomResult:
     """Rooms of one level.
 
     ``label_points[i]`` is the anchor of ``labels[i]`` in building metres (the
@@ -432,6 +693,10 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
 
     6 Nov 2026 (Milestone 14 reader target 5): ``stairs`` (pieces with a ``center`` in building metres) let a small
     room's label give up a much larger face (``_sub_space``).
+
+    Round G2 (G2-0): ``stack`` (the other levels' wall footprints in this level's registered frame, or None when the
+    levels are not registered to each other) picks the main part of a multi-part wall union (``stacked_main``); the
+    stairs also tell a stair core between two parts (``core_between``).
     """
     result = RoomResult()
     ids = ids or B.IdCounter()
@@ -469,7 +734,8 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
         # the review report can show them; the level stays "not closed".
 
     polys = wall_polygons(walls)
-    rings, built = union_parts_wings(parts, labels, label_points, label_fallback_points, walls, polys, result, level_id)
+    rings, built = union_parts_wings(parts, labels, label_points, label_fallback_points, walls, polys, result, level_id,
+                                     stairs=stairs, stack=stack)
     exteriors = [p.exterior for p in built]          # G1 review: only the parts built (never an unbuilt part's walls)
     for i, poly in enumerate(polys):
         if any(poly.distance(ext) < TOUCH_M for ext in exteriors):

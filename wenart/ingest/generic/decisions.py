@@ -33,6 +33,7 @@ from typing import Optional
 KIND_GAP = "gap_kind"
 KIND_WALL = "wall_or_notation"
 KIND_FILL = "wall_fill"           # G1 review (1 Dec 2026): a hatch band W1 considered (walls.band_hatches)
+KIND_PART = "wall_part"           # round G2 (G2-0): a part of a multi-part wall union (rooms.union_parts_wings)
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -102,6 +103,19 @@ RULE_CONFIDENCE: dict[str, float] = {
     "w1_outside_outline": 0.85,    # a band outside the building (a section or roof plan beside it, a parapet strip)
     "w1_layer_adds_too_little": 0.80,     # a band of a layer that closes or parts too little the walls left open
     "w1_isolated_piece": 0.70,     # a piece under 1 m both ways touching no other material (a column, a stub)
+    # wall_part: the parts of a multi-part wall union (rooms.union_parts_wings; round G1 R1, G1 review, round G2)
+    "r1_main_largest": 0.70,       # the largest part is the main one (no other level stacks clearly on one part)
+    "r1_main_stacked": 0.85,       # the part the other levels stack on (registered frame) is the main one
+    "r1_wing": 0.75,               # a labelled part within the wing distance of the building, no repeat: a wing
+    "r1_wing_across_core": 0.70,   # a labelled part beyond the wing distance, only a stair core or light well between
+    "r1_twin_flat": 0.75,          # a repeat of the main part next to it (a party wall's joint, a core, or mirrored)
+    "r1_copy_beside": 0.60,        # a repeat shifted beside the main part with nothing between: another drawing
+    "r1_far_repeat": 0.80,         # a repeat farther than the wing distance, no core between: another floor or building
+    "r1_far": 0.75,                # a part farther than the wing distance, no core between: another building or drawing
+    "r1_title": 0.90,              # a part with its own floor, plan or table title: another drawing
+    "r1_frame": 0.90,              # a part drawn only with thin lines: a frame, a table or a title block
+    "r1_table": 0.85,              # a part whose every face is narrower than a room: a grid of cells
+    "r1_no_label": 0.80,           # a part enclosing faces with no room label: no room built there
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")

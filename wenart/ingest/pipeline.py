@@ -271,6 +271,10 @@ class ProjectBuild:
         # reading_check/decisions_<level>.json
         self.decisions: dict[str, list] = {}
         self.decision_summaries: dict[str, dict] = {}
+        # Round G2 (G2-0): level id -> the filled outlines of its wall union's parts, for the levels whose master page
+        # lands in the registered building frame (``LevelExtraction.report["frame_registered"]``): the other levels'
+        # footprints pick the main part of a multi-part wall union (``rooms.stacked_main``)
+        self.level_footprints: dict[str, list] = {}
 
     def warn(self, text: str) -> None:
         if text not in self.building["warnings"]:
@@ -637,10 +641,15 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
     # The separators go with the ready union so the faces they split are snapped back onto the separator line:
     # neighbouring rooms share it exactly (no 4 mm slit between their floors and ceilings, review dwgblender-1).
     # 6 Nov 2026 (reader target 5): the stairs let a small room's label give up a much larger face
+    # Round G2 (G2-0): the other registered levels' footprints pick the main part of a multi-part wall union; a level
+    # not registered to the others (its own frame) has none and keeps the largest part
+    stack = None
+    if level_id in build.level_footprints:
+        stack = [poly for lid, polys in build.level_footprints.items() if lid != level_id for poly in polys] or None
     result = R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids, union=union,
                             separators=ex.separators,
                             unlabelled_label=ex.report.get("unlabelled_label", R.UNLABELLED_LABEL),
-                            face_type=face_type, stairs=stairs)
+                            face_type=face_type, stairs=stairs, stack=stack)
     system = ex.units_system
     for room_id, check in result.label_size_conflicts:
         measured = check["measured"]
@@ -687,6 +696,9 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
         build.warn(text)
     # G1 review (1 Dec 2026, R1): a wall part that is no wing of the main part (another building, a variant, another
     # floor, a table) is not built; the architect is asked what it is
+    # Round G2 (G2-0): every part decision of a multi-part wall union in the Milestone 14 decision log
+    if getattr(result, "part_decisions", None):
+        build.decisions.setdefault(level_id, []).extend(result.part_decisions)
     for up in getattr(result, "unbuilt_parts", None) or []:
         bld.setdefault("needs_review", []).append({
             "id": f"part_{level_id}_{up['part']}", "kind": "wall_part_not_built", "reason": up["question"],
@@ -2140,6 +2152,20 @@ def _publish_crops(build: ProjectBuild, work: PageWork) -> int:
     return copied
 
 
+def _level_footprints(build: ProjectBuild, by_level: dict) -> None:
+    """Round G2 (G2-0): ``build.level_footprints``: for every level whose master page is a generic page in the
+    registered building frame (``report["frame_registered"]``), the filled outlines of its wall union's parts (building
+    metres). Levels in their own frames are left out: their footprints cannot be laid on each other."""
+    from shapely.geometry import Polygon
+    for level_id, works in by_level.items():
+        ex = sorted(works, key=lambda w: w.rank)[0].extraction
+        if ex.source_kind is None or not ex.walls or not (ex.report or {}).get("frame_registered"):
+            continue
+        parts = R.union_parts(R.drop_inner_pieces(R.wall_union(ex.walls)))
+        if parts:
+            build.level_footprints[level_id] = [Polygon(p.exterior) for p in parts]
+
+
 def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
                      build: Optional[ProjectBuild] = None, lead: bool = True) -> LevelExtraction:
     """A page for the generic core: the page the classifier already read, else read now by its adapter.
@@ -2231,6 +2257,10 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
                          and "chosen by evidence" in str(w.evidence.get("note") or "")})
         if chosen and record.file not in build.document_wall_layers:
             build.document_wall_layers[record.file] = chosen
+    if isinstance(ex.report, dict):
+        # Round G2 (G2-0): the level lands in the registered building frame (the sheets stage's transform used: the
+        # reference region's origin known, or another region's registered origin applied); else its own frame
+        ex.report["frame_registered"] = bool(record.region_id is not None and origin is not None)
     if crop_rel is not None and isinstance(ex.report, dict):
         ex.report["crop_dir"] = crop_rel
         for item in ex.furniture:
@@ -3407,6 +3437,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         rec = by_level[level_id][0].record
         return rec.level_order if rec.level_order is not None else 0
 
+    _level_footprints(build, by_level)
     for level_id in sorted(by_level, key=lambda lid: (level_order(lid), lid)):
         _assemble_level(build, level_id, by_level[level_id])
         level_rooms = [r for r in building["rooms"] if r["level_id"] == level_id]
