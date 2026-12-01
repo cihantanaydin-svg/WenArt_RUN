@@ -98,6 +98,8 @@ RULES = {
     "well_type": "a light well that is an air shaft by its size or its drawn word, or a room a word drawn in it names",
     "party_wall_openings": "a facade marked attached (a party wall) that carries windows or doors",
     "core_continuity": "a lift core that does not continue through the storeys",
+    # round G2 (G2-5, 1 Dec 2026): two openings read on one stretch of a wall
+    "openings_overlap": "two openings of one wall that cover the same stretch",
     "no_entrance": "a building without an entrance from outside",
     # 12 Nov 2026 (the architect's audit of 8 buildings): the common core
     "stair_missing": "a storey of a building of several flats or storeys with no stair rising from it",
@@ -2445,6 +2447,30 @@ def storey_stair_risers(building: dict) -> list:
     return out
 
 
+def openings_overlap(building: dict) -> list:
+    """Round G2 (G2-5; pure): two openings (doors, windows or gaps, not virtual) of one level on one wall line whose
+    stretches overlap by more than ``door_spacing.OVERLAP_TOL_M``: one stretch read twice (a door and a gap, two
+    gaps); a decision that makes the gap a door would put a door over the other. Major when both are doors."""
+    from wenart.blender import door_spacing as DS
+    out, seen = [], set()
+    walls = {w.get("id"): w for w in building.get("walls") or []}
+    for o in building.get("openings") or []:
+        for p, ov in DS.covering(building, o, walls):
+            key = tuple(sorted((str(o.get("id")), str(p.get("id")))))
+            if key in seen:
+                continue
+            seen.add(key)
+            both = o.get("type") == "door" and p.get("type") == "door"
+            c = ((float(o["center"][0]) + float(p["center"][0])) / 2.0,
+                 (float(o["center"][1]) + float(p["center"][1])) / 2.0)
+            out.append(_finding("openings_overlap", "major" if both else "minor", o.get("level_id"),
+                                f"the {o.get('type')} {o.get('id')} ({float(o.get('width') or 0):.2f} m) and the "
+                                f"{p.get('type')} {p.get('id')} ({float(p.get('width') or 0):.2f} m) of one wall cover "
+                                f"the same {ov:.2f} m: one stretch read twice (keep the drawn door, else the stronger "
+                                f"evidence)", c, [o.get("id"), p.get("id")], overlap_m=ov))
+    return out
+
+
 # --------------------------------------------------------------------------------------------------------- the run
 def run(building: dict, texts_by_level: Optional[dict] = None, trust: Optional[dict] = None,
         apply: bool = True) -> list:
@@ -2488,6 +2514,7 @@ def run(building: dict, texts_by_level: Optional[dict] = None, trust: Optional[d
     out += open_passage(building)                                                          # 22 Nov 2026 (UL363)
     out += unnamed_exit(building)                                                  # 22 Nov 2026 (UL365, C0089)
     out += storey_stair_risers(building)                                           # 23 Nov 2026 (stairs, UL376)
+    out += openings_overlap(building)                                              # round G2 (G2-5)
     return apply_trust(out, trust if trust is not None else load_trust()) if apply else out
 
 

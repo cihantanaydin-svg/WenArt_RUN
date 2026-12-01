@@ -229,6 +229,63 @@ def conflicts(building: dict, ids: Optional[set] = None) -> tuple[list[dict], in
     return out, len(doors)
 
 
+def _evidence_conf(o: dict) -> float:
+    ev = o.get("evidence") or []
+    ev = ev[0] if isinstance(ev, list) and ev else ev
+    try:
+        return float((ev or {}).get("confidence") or 0.0) if isinstance(ev, dict) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def strength(o: dict) -> tuple:
+    """Round G2 (G2-5): how strongly an opening is drawn, for keeping one of two that cover one stretch: a drawn door
+    (its drawn type a door: a swing, a leaf, a block, a tag) first, then any drawn window, then a decided door, then a
+    gap; within a rank the higher evidence confidence, then the wider (pure)."""
+    drawn = drawn_kind(o)
+    decided = made_by(o) is not None
+    rank = 3 if drawn == "door" and is_door(o) and not decided else 2 if drawn == "window" else \
+        1 if is_door(o) else 0
+    return (rank, round(_evidence_conf(o), 4), round(float(o.get("width") or 0.0), 4))
+
+
+def covering(building: dict, o: dict, walls: Optional[dict] = None) -> list[tuple[dict, float]]:
+    """Round G2 (G2-5; real10's check pod: two gaps of one wall both made doors by the architect's O2 default, 1.92 m
+    over each other, one also 1.45 m over a drawn door): ``[(other, overlap_m)]``, the other openings of ``o``'s level
+    (not virtual, a door, window or gap) on its wall line (parallel, centre lines within half their thicknesses plus
+    ``LINE_TOL_M``) whose stretch overlaps ``o``'s by more than ``OVERLAP_TOL_M`` (pure)."""
+    if walls is None:
+        walls = {w.get("id"): w for w in building.get("walls") or []}
+    w = walls.get(o.get("wall_id"))
+    if w is None or not o.get("center") or float(o.get("width") or 0.0) <= 0 or o.get("virtual"):
+        return []
+    a, u = _axis(w)
+    n = (-u[1], u[0])
+    ta = (float(o["center"][0]) - a[0]) * u[0] + (float(o["center"][1]) - a[1]) * u[1]
+    out = []
+    for p in building.get("openings") or []:
+        if p is o or p.get("id") == o.get("id") or p.get("virtual") or p.get("level_id") != o.get("level_id"):
+            continue
+        if p.get("type") not in ("door", "window", "opening") or not p.get("center"):
+            continue
+        wp = walls.get(p.get("wall_id"))
+        if wp is None:
+            continue
+        _a2, u2 = _axis(wp)
+        if abs(u[0] * u2[1] - u[1] * u2[0]) >= PARALLEL_SIN:
+            continue
+        c = (float(p["center"][0]), float(p["center"][1]))
+        off = abs((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1])
+        if off > (float(w.get("thickness") or 0.2) + float(wp.get("thickness") or 0.2)) / 2.0 + LINE_TOL_M:
+            continue
+        tb = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+        ov = (float(o.get("width") or 0.0) + float(p.get("width") or 0.0)) / 2.0 - abs(tb - ta)
+        ov = min(ov, float(o.get("width") or 0.0), float(p.get("width") or 0.0))
+        if ov > OVERLAP_TOL_M:
+            out.append((p, round(ov, 3)))
+    return out
+
+
 def joined_by(building: dict, room_ids, skip=()) -> list[str]:
     """The doors and doorways of ``building`` that join exactly the two rooms ``room_ids``, but those in ``skip``."""
     from wenart.blender import architect_actions as AA

@@ -1390,6 +1390,29 @@ def drop_entrance(building: dict, door_id: str, by: str) -> int:
     return len(gone)
 
 
+def gap_covered(plan: Plan, o: dict) -> Optional[dict]:
+    """Round G2 (G2-5; real10's check pod, model review M12: gaps of one wall made doors by the O2 default and by the
+    AI's gap_to_door over each other and over a drawn door): ``{"id", "overlap_m", "reason"}`` when another opening of
+    the gap's wall line covers its stretch (``door_spacing.covering``) and is the one to keep: any door (drawn, or one a
+    decision made), any drawn window, or a gap drawn at least as strongly (``door_spacing.strength``: its evidence's
+    confidence, then its width, then its id); else None (the gap may become a door; the weaker gap beside it is then
+    covered by a door and refused when its own decision comes)."""
+    from wenart.blender import door_spacing as DS
+    mine = DS.strength(o)
+    for p, ov in sorted(DS.covering(plan.b, o, plan.walls), key=lambda x: (-x[1], str(x[0].get("id")))):
+        if p.get("type") in ("door", "window"):
+            what = ("the drawn door" if DS.drawn_kind(p) == "door" else "the door a decision made") \
+                if p.get("type") == "door" else "the drawn window"
+        elif (DS.strength(p), str(o.get("id"))) >= (mine, str(p.get("id"))):
+            what = "the gap drawn as strongly or more"
+        else:
+            continue
+        return {"id": p.get("id"), "overlap_m": ov,
+                "reason": (f"{ov:.2f} m of its stretch is already held by {what} {p.get('id')} of the same wall: no door "
+                           f"over it, merged into {p.get('id')} (rule G2-5)")}
+    return None
+
+
 def act_gap_to_door(plan: Plan, key: str, ans: dict, door_id: str):
     """A bare gap in an outer wall at its floor onto the ground or a terrace: a glazed door (sliding from 1.40 m
     wide) the reading did not see (26 Oct 2026); the drawn type stays (``drawn_type``), ``corrected_by_ai``."""
@@ -1397,6 +1420,11 @@ def act_gap_to_door(plan: Plan, key: str, ans: dict, door_id: str):
     if o is None or o.get("type") != "opening" or o.get("virtual") or o.get("wall_id") not in plan.walls:
         return False, f"no gap {door_id} in a wall"
     width = float(o.get("width") or 0.0)
+    merged = gap_covered(plan, o)
+    if merged is not None:
+        # Round G2 (G2-5): never a door over a stretch another opening of the wall holds; the gap is logged as merged
+        o["merged_into"] = merged
+        return False, f"{door_id}: {merged['reason']}"
     rooms = _two_rooms(plan, o)
     if rooms is not None:
         # 27 Oct 2026 (user: "Not every opening inside the house requires a door or a window"; real06: the AI made the

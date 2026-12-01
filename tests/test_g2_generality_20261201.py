@@ -866,3 +866,98 @@ def test_g2_4_an_empty_facade_gap_is_a_window_only_where_no_window_is_drawn(seed
     else:
         assert out == [] and [o["type"] for o in ops] == []
 
+
+# ================================================================ G2-5: a decided door never over another opening
+G25_KINDS = ("drawn_door", "decided_door", "drawn_window", "gap_stronger", "gap_weaker", "gap_equal", "apart",
+             "other_line", "none")
+
+
+def _g25_case(seed):
+    """A wall (turned, moved) holding a gap and, by kind: a drawn door, a door a decision made, a drawn window or another
+    gap (stronger, weaker or as strong) overlapping its stretch by 0.05-1.5 m; the same opening 0.05-0.4 m apart (no
+    overlap); a door at the same place on a parallel wall 0.6-1.5 m away (another wall line); or nothing (the answer
+    already present). Expected from the generator: the gap is made a door only when nothing it overlaps is to be kept
+    (no door, no window, no gap drawn more strongly; of two gaps alike the lower id); otherwise refused and merged
+    into the one kept."""
+    rnd = random.Random(10700 + seed)
+    kind = G25_KINDS[seed % len(G25_KINDS)]
+    ang = math.radians(rnd.uniform(0, 360))
+    o = (rnd.uniform(-30, 30), rnd.uniform(-30, 30))
+    t = round(rnd.uniform(0.1, 0.3), 3)
+
+    def p(x, y=0.0):
+        return list(_rot((x, y), ang, o))
+    walls = [{"id": "w1", "level_id": "L0", "start": p(0.0), "end": p(9.0), "thickness": t, "height": 2.7}]
+    gw = round(rnd.uniform(0.8, 2.6), 2)
+    gx = 3.0
+    conf = round(rnd.uniform(0.3, 0.8), 2)
+    gap = {"id": "o_L0_001", "type": "opening", "level_id": "L0", "wall_id": "w1", "center": p(gx), "width": gw,
+           "evidence": [{"method": "derived", "confidence": conf}]}
+    ops = [gap]
+    ow = round(rnd.uniform(0.7, 1.6), 2)
+    ov = round(rnd.uniform(0.05, min(1.5, gw, ow) - 0.01), 3)
+    cx = gx + gw / 2 + ow / 2 - ov                       # the other's centre: ``ov`` of the two stretches overlap
+    keep = None
+    if kind == "drawn_door":
+        ops.append({"id": "d_L0_001", "type": "door", "level_id": "L0", "wall_id": "w1", "center": p(cx), "width": ow,
+                    "evidence": [{"method": "vector", "confidence": 0.95}]})
+        keep = "d_L0_001"
+    elif kind == "decided_door":
+        ops.append({"id": "o_L0_002", "type": "door", "drawn_type": "opening", "level_id": "L0", "wall_id": "w1",
+                    "center": p(cx), "width": ow, "evidence": [{"method": "derived", "confidence": 0.5}],
+                    "corrected_by_ai": {"by": "architect", "answer_key": "O2", "answer_by": "architect"}})
+        keep = "o_L0_002"
+    elif kind == "drawn_window":
+        ops.append({"id": "win_L0_001", "type": "window", "level_id": "L0", "wall_id": "w1", "center": p(cx),
+                    "width": ow, "evidence": [{"method": "vector", "confidence": 0.9}]})
+        keep = "win_L0_001"
+    elif kind.startswith("gap_"):
+        c2 = {"gap_stronger": conf + 0.1, "gap_weaker": conf - 0.1, "gap_equal": conf}[kind]
+        w2 = ow if kind != "gap_equal" else gw           # as strong and as wide: the lower id is kept (this gap)
+        if kind == "gap_equal":
+            cx = gx + gw - ov
+        ops.append({"id": "o_L0_002", "type": "opening", "level_id": "L0", "wall_id": "w1", "center": p(cx),
+                    "width": w2, "evidence": [{"method": "derived", "confidence": round(c2, 2)}]})
+        keep = None if kind in ("gap_weaker", "gap_equal") else "o_L0_002"
+    elif kind == "apart":
+        cx = gx + gw / 2 + ow / 2 + rnd.uniform(0.05, 0.4)
+        ops.append({"id": "d_L0_001", "type": "door", "level_id": "L0", "wall_id": "w1", "center": p(cx), "width": ow,
+                    "evidence": [{"method": "vector", "confidence": 0.95}]})
+    elif kind == "other_line":
+        off = rnd.uniform(0.6, 1.5)
+        walls.append({"id": "w2", "level_id": "L0", "start": p(0.0, off), "end": p(9.0, off), "thickness": t,
+                      "height": 2.7})
+        ops.append({"id": "d_L0_001", "type": "door", "level_id": "L0", "wall_id": "w2", "center": p(gx, off),
+                    "width": ow, "evidence": [{"method": "vector", "confidence": 0.95}]})
+    b = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}], "walls": walls, "openings": ops,
+         "rooms": []}
+    return kind, b, keep
+
+
+@pytest.mark.parametrize("seed", range(6 * len(G25_KINDS)))
+def test_g2_5_a_gap_to_door_decision_never_makes_a_door_over_another_opening(seed):
+    """G2-5 (real10's check pod, M12): a gap the architect's O2 default or the AI's gap_to_door would make a door is
+    refused, and logged merged into the opening kept, when another opening of its wall line covers part of its stretch
+    and is to be kept (a drawn or decided door, a drawn window, a gap drawn as strongly or more); a weaker gap beside it,
+    an opening apart, a door on a parallel wall and a wall with nothing else let it be a door; no drawn door changes;
+    the reading self-check (sense rule openings_overlap) lists every overlapping pair, and no other."""
+    import copy
+
+    from wenart.blender import architect_actions as AA
+    from wenart.reading_check import sense as SN
+
+    kind, b, keep = _g25_case(seed)
+    before = copy.deepcopy(b)
+    found = SN.openings_overlap(b)
+    overlapping = kind in ("drawn_door", "decided_door", "drawn_window", "gap_stronger", "gap_weaker", "gap_equal")
+    assert len(found) == (1 if overlapping else 0), (kind, found)
+    plan = AA.Plan(b)
+    ok, text = AA.act_gap_to_door(plan, "O2", {"by": "architect", "answer": "gap_to_door"}, "o_L0_001")
+    gap = b["openings"][0]
+    if keep is None:
+        assert ok and gap["type"] == "door" and not gap.get("merged_into"), (kind, text)
+    else:
+        assert not ok and gap["type"] == "opening", (kind, text)
+        assert gap["merged_into"]["id"] == keep and "rule G2-5" in text
+    for x, y in zip(before["openings"][1:], b["openings"][1:]):
+        assert x == y                                    # the other openings (drawn doors among them) as they were
