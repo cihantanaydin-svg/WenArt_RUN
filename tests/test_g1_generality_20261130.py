@@ -295,13 +295,14 @@ SCALED = {"m 1:50": 50.0, "m 1:100": 100.0, "m 1:20": 20.0, "m 1:200": 200.0}   
 PLAIN = {"mm": 0.001, "cm": 0.01, "m": 1.0}
 
 
-def _checks(rnd, mpu, *, doors=0, door_fit=1.0, walls=0, texts=0, text_m=0.15, areas=0, dims=0, marks=0, dim_texts=0):
+def _checks(rnd, mpu, *, doors=0, door_fit=1.0, walls=0, texts=0, text_m=0.15, areas=0, dims=0, marks=0, dim_texts=0,
+            door_m=(0.7, 1.0), dim_text_values=None):
     """The six unit checks (and the dimension-text check) of a drawing at ``mpu`` metres per unit, built from raw
     samples the way ``units_check`` builds them (``_decide`` over the samples' fits)."""
     import statistics
 
     from wenart.sheets import units_check as UC
-    radii = [(rnd.uniform(0.7, 1.0) if rnd.random() < door_fit else rnd.uniform(0.2, 2.5)) / mpu for _ in range(doors)]
+    radii = [(rnd.uniform(*door_m) if rnd.random() < door_fit else rnd.uniform(0.2, 2.5)) / mpu for _ in range(doors)]
     pairs = [(rnd.uniform(0.1, 0.4) if rnd.random() < 0.65 else rnd.choice((rnd.uniform(0.01, 0.06),
                                                                             rnd.uniform(0.7, 3.0)))) / mpu
              for _ in range(walls)]
@@ -333,6 +334,8 @@ def _checks(rnd, mpu, *, doors=0, door_fit=1.0, walls=0, texts=0, text_m=0.15, a
          for u, f in UC.UNITS.items()}
     out.append(UC._with_values(UC._decide("dimensions", p, len(ratios)), ratios))
     dt = [mpu * rnd.uniform(0.995, 1.005) for _ in range(dim_texts)]
+    if dim_text_values is not None:
+        dt = list(dim_text_values)
     dimt = UC.Check("dimension_texts", None, None, len(dt), values=dt)
     return out, dimt
 
@@ -389,30 +392,87 @@ def test_b1_a_weak_check_the_dimensions_contradict_does_not_veto(seed, monkeypat
         assert "set aside" not in said
 
 
-@pytest.mark.parametrize("seed", range(N))
+PAPER_SCALES = {"m 1:20": 20.0, "m 1:25": 25.0, "m 1:50": 50.0, "m 1:75": 75.0, "m 1:100": 100.0, "m 1:200": 200.0,
+                 "m 1:250": 250.0}
+DOOR_READ_M = (0.6, 1.2)          # a swing radius reads as a door leaf within this (the unit checks' door range)
+SCALE_TOL = 1.15                  # two scales within twice this ratio cannot be told apart by a physical check
+SHARE_SLACK = 0.15                # sampling noise: an expected share this close to a threshold may go either way
+
+
+def _door_share(lo: float, hi: float, mpu: float, v: float) -> float:
+    """The share of door leaves uniform in [lo, hi] m, drawn at ``mpu`` m per unit, that read as door leaves at ``v``
+    m per unit (computed from the generator, not from the code under test)."""
+    k = v / mpu
+    a, b = max(lo, DOOR_READ_M[0] / k), min(hi, DOOR_READ_M[1] / k)
+    return max(0.0, b - a) / (hi - lo)
+
+
+def _paper_expected(lo: float, hi: float, mpu: float) -> str:
+    """'decided', 'undecided' or 'either' for a paper-scale drawing whose door swings are the deciding check: decided
+    only when every rival scale closer than twice the tolerance clearly does not fit and every farther one fits clearly
+    less (by 0.3); undecided when a near rival clearly fits or a far one clearly fits nearly as well."""
+    from wenart.sheets import units_check as UC
+    near = 2 * math.log(SCALE_TOL)
+    verdict = "decided"
+    for v in UC.scaled_units().values():
+        if math.isclose(v, mpu):
+            continue
+        s = _door_share(lo, hi, mpu, v)
+        limit = 0.5 if abs(math.log(v / mpu)) <= near else 1.0 - 0.3
+        if s >= limit + SHARE_SLACK:
+            return "undecided"
+        if s > limit - SHARE_SLACK:
+            verdict = "either"
+    return verdict
+
+
+@pytest.mark.parametrize("seed", range(84))
 def test_b1_a_paper_scale_drawing_is_decided_by_three_physical_checks(seed, monkeypatch):
-    """A drawing scaled as a whole (1 unit = 20, 50 or 100 m; 0.5 m) with no dimension and no level mark: >= 20 door
-    swings decide the scale, the text height, the wall pairs or the drawing size agree. Never with too few doors or a
-    drawing no building's size at that scale."""
+    """A drawing scaled as a whole (1:20, 1:25, 1:50, 1:75, 1:100, 1:200, 1:250) with no dimension, no level mark and no
+    dimension text: >= 20 door swings (leaves of 0.75 m or more) decide the scale only when no rival scale fits them
+    too (``_paper_expected``, computed from the generator), and the text height, the wall pairs or the drawing size
+    agree. Never a wrong scale; never with too few doors or a drawing no building's size at that scale. G1 review (1 Dec
+    2026): 1:25 read 1:20 and 1:250 read 1:200 before."""
     rnd = random.Random(seed)
-    unit = rnd.choice(tuple(SCALED))
-    mpu = SCALED[unit]
-    kind = ("ok", "ok", "few_doors", "ok", "wrong_size", "header_mm", "ok")[seed % 7]
+    unit = tuple(PAPER_SCALES)[seed % len(PAPER_SCALES)]
+    mpu = PAPER_SCALES[unit]
+    kind = ("ok", "ok", "few_doors", "ok", "wrong_size", "header_mm", "ok")[(seed // len(PAPER_SCALES)) % 7]
     insunits = 4 if kind == "header_mm" else rnd.choice((0, 0, 6))
     doors = rnd.randint(3, 15) if kind == "few_doors" else rnd.randint(20, 60)
+    lo = rnd.uniform(0.75, 0.85)
+    hi = rnd.uniform(lo + 0.08, 1.0)
     checks, dimt = _checks(rnd, mpu, doors=doors, walls=rnd.randint(150, 700), texts=rnd.randint(30, 300),
-                           text_m=rnd.uniform(0.09, 0.2), areas=rnd.randint(0, 6))
+                           text_m=rnd.uniform(0.09, 0.2), areas=rnd.randint(0, 6), door_m=(lo, hi))
     res = _units(monkeypatch, checks, dimt, insunits, mpu,
                  side_m=2000.0 if kind == "wrong_size" else rnd.uniform(9, 45))
     _never_wrong(res, mpu)
     if kind in ("ok", "header_mm"):
-        from wenart.sheets import units_check as UC
-        if res.unit is None:                              # undecided only when the door swings do not decide it
-            assert UC._decide_scaled(checks[2], UC.scaled_units()) != unit
-        else:
-            assert res.unit == unit and res.scaled and res.scaled.get("by") == "physical_checks"
+        expected = _paper_expected(lo, hi, mpu)
+        if expected == "decided":
+            assert res.unit == unit and res.scaled and res.scaled.get("by") == "physical_checks", (unit, lo, hi)
+        elif expected == "undecided":
+            assert res.metres_per_unit is None, (unit, lo, hi, res.unit)
     else:
         assert res.metres_per_unit is None
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_b1_precise_samples_that_decide_nothing_leave_the_scale_open(seed, monkeypatch):
+    """G1 review (1 Dec 2026): a 1:25 or 1:250 drawing whose two dimension texts disagree (one fits the true scale, one
+    fits 1:50 or 1:500) decides nothing: the door swings never take over (they read 1:20 / 1:200 before). With the
+    second text fitting no scale the first decides the true scale."""
+    rnd = random.Random(300 + seed)
+    mpu = (25.0, 250.0)[seed % 2]
+    other = 2 * mpu if seed % 4 < 2 else 2.4 * mpu
+    checks, dimt = _checks(rnd, mpu, doors=rnd.randint(20, 60), walls=rnd.randint(150, 700),
+                           texts=rnd.randint(30, 300), text_m=rnd.uniform(0.09, 0.2), door_m=(0.75, 0.95),
+                           dim_text_values=(mpu, other))
+    res = _units(monkeypatch, checks, dimt, 0, mpu, side_m=rnd.uniform(9, 45) if mpu < 100 else rnd.uniform(60, 200))
+    _never_wrong(res, mpu)
+    if math.isclose(other, 2 * mpu):
+        assert res.metres_per_unit is None
+    else:
+        assert res.metres_per_unit is not None and math.isclose(res.metres_per_unit, mpu)
 
 
 @pytest.mark.parametrize("seed", range(N))

@@ -541,24 +541,36 @@ def share_at(check: Check, mpu: float) -> Optional[float]:
 
 
 def _decide_scaled(check: Check, cands: dict[str, float]) -> Optional[str]:
-    """A precise check's scaled unit: the candidate with the most fitting samples (>= 50 %) when every candidate
-    outside its tolerance has >= 0.3 less."""
+    """A check's scaled unit: the one candidate with the most fitting samples (>= 50 %) when every candidate outside
+    twice its tolerance has >= 0.3 less and no candidate within it fits too. G1 review (1 Dec 2026, B1: door swings fit
+    1:20 and 1:25 alike, 1:200 and 1:250 alike, and the first in the table won): two candidates the check cannot tell
+    apart that both fit, or a tie, decide nothing."""
     if check.samples < max(MIN_SAMPLES.get(check.check, 2), 2):
         return None
     shares = {u: share_at(check, v) or 0.0 for u, v in cands.items()}
-    best = max(cands, key=lambda u: shares[u])
+    top = max(shares.values())
+    best_of = [u for u in cands if shares[u] == top]
+    if top < DECIDE_SHARE or len(best_of) != 1:
+        return None                                     # nothing fits, or a tie (never the table's order)
+    best = best_of[0]
     tol = math.log(DIM_TEXT_TOL if check.check == "dimension_texts" else RATIO_TOL)
-    rivals = [shares[u] for u, v in cands.items() if abs(math.log(v / cands[best])) > 2 * tol]
-    if shares[best] >= DECIDE_SHARE and all(s <= shares[best] - DECIDE_MARGIN for s in rivals):
-        return best
-    return None
+    for u, v in cands.items():
+        if u == best:
+            continue
+        if abs(math.log(v / cands[best])) <= 2 * tol:
+            if shares[u] >= DECIDE_SHARE:
+                return None                             # a near candidate fits as well: the check cannot tell them
+        elif shares[u] > top - DECIDE_MARGIN:
+            return None
+    return best
 
 
 def scaled_by_physical(checks: list[Check], drawings=None) -> Optional[tuple[str, float, list[Check]]]:
     """Round G1 (B1, 30 Nov 2026; the bench: three paper-scale drawings, 1 unit = 50 m, read nothing: no dimension or
     level mark to give a precise check): a scaled unit decided by the physical checks alone. A physical check with
     ``STRONG_SAMPLES`` or more samples (door swings, wall pairs, area labels) decides one scaled candidate
-    (``_decide_scaled``: >= 50 % of its samples fit and every candidate outside the tolerance band has >= 0.3 less), no
+    (``_decide_scaled``: >= 50 % of its samples fit, every candidate outside the tolerance band has >= 0.3 less and
+    none inside it fits too), no
     other physical check decides another one, and >= ``PHYSICAL_MIN`` physical checks fit it in all (the deciding ones,
     every other physical check with >= 50 % of its samples fitting, the text height's median, the median drawing
     region's size: ``drawing_size_fit``); a physical check with ``STRONG_SAMPLES`` samples of which at most
@@ -614,6 +626,11 @@ def scaled_unit(checks: list[Check], drawings=None) -> Optional[tuple[str, float
             if unit is not None:
                 decided.setdefault(unit, []).append(c)
     if not decided:
+        # G1 review (1 Dec 2026, B1): the physical checks decide only a drawing with no precise sample at all (no level
+        # mark, no dimension, no dimension text: UL605); precise samples that decide nothing (two dimension texts that
+        # disagree) leave the drawing undecided, never to the door swings
+        if any(c.samples > 0 for c in checks if c.check in PRECISE_CHECKS):
+            return None
         return scaled_by_physical(checks, drawings)
     if len(decided) != 1:
         return None
