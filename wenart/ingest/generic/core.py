@@ -5145,11 +5145,11 @@ def _label_anchors(blocks: list) -> list:
     return [b.anchor for b in blocks or [] if not getattr(b, "exterior", False)]
 
 
-def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_ids, walls_of, read_rings, got: dict,
+def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_ids, base: tuple, read_rings, got: dict,
                      ex_got, dec_got) -> tuple:
     """Round G3 (W7, rule ``w7_thin_partition``, ``thin_walls``): ``(got, ex_got, dec_got)``, the level's reading with
-    the thin partitions the wall fill left out, or the reading as it was. The candidates are added to the wall
-    primitives and the level is read again; a candidate is kept only when the faces on its two sides are two labelled
+    the thin partitions the wall fill left out, or the reading as it was. The candidates join the walls read as walls of
+    their own (the walls read stay exactly as they are) and the level is read again; a candidate is kept only when the faces on its two sides are two labelled
     rooms (``thin_walls.judge``); with some refused the level is read once more with the rest; the reading with the
     partitions is kept only when it breaks nothing of the reading without them (``thin_walls.breaks``). Every candidate is
     a ``thin_wall`` decision record and the kept ones a page note."""
@@ -5160,17 +5160,24 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
         return got, ex_got, dec_got
     anchors = _label_anchors(got["blocks"])
     bands, refused = TW.candidates(page, s, prims, dim_ids)
+    for b in bands:                         # never across an opening the reading read on its line
+        if TW.across_opening(b, got["openings"]):
+            b.reason = "w7_across_opening"
+    refused += [b for b in bands if b.reason]
+    bands = [b for b in bands if not b.reason]
     chosen = None
     if bands:
         faces0 = TP.faces(got["bwalls"], got["b_openings"])
         trying = list(bands)
         for attempt in range(2):
-            m7, w7, i7, ws7, nw7 = walls_of(list(prims) + TW.prims_of(trying))
-            got7, ex7, dec7 = read_rings(w7, ws7, nw7, m7, i7)
+            m0, w0, i0, ws0, nw0 = base
+            ids = {i for b in trying for i in b.ids}
+            w7 = list(w0) + TW.wall_items(trying, page.file, _evidence_page(page), s)
+            got7, ex7, dec7 = read_rings(w7, set(ws0) | ids, [st for st in nw0 if st.id not in ids], m0, i0)
             faces7 = TP.faces(got7["bwalls"], got7["b_openings"])
             kept, out = TW.judge(trying, faces7, _label_anchors(got7["blocks"]))
             if len(kept) == len(trying):
-                why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"])
+                why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, trying)
                 if why is None:
                     chosen = (got7, ex7, dec7, kept)
                 else:
@@ -5557,7 +5564,8 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     # Round G3 (W7, rule ``w7_thin_partition``): thin partitions drawn as face lines the wall fill left out; the level
     # is read again with them and they are kept only where they part two labelled rooms (``thin_walls.judge``) and
     # break nothing the reading without them has (``thin_walls.breaks``)
-    got, ex_got, dec_got = _thin_partitions(where, page, s, prims, dim_stroke_ids, walls_of, read_rings, got, ex_got,
+    got, ex_got, dec_got = _thin_partitions(where, page, s, prims, dim_stroke_ids,
+                                            (mask, walls, wall_info, wall_strokes, non_wall), read_rings, got, ex_got,
                                             dec_got)
     ex.__dict__.update(ex_got.__dict__)
     decisions.__dict__.update(dec_got.__dict__)

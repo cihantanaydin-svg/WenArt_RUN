@@ -435,6 +435,36 @@ def test_w7_one_wide_stroke_counts_only_in_a_cad_drawing(turn, kind):
         [(b.kind, b.width) for b in bands]
 
 
+@pytest.mark.parametrize("change", ("none", "wall_far", "opening_far", "ring", "wall_near"))
+def test_w7_the_reading_with_partitions_changes_nothing_beyond_them(change):
+    """thin_walls.breaks (real13, real18, real19 in the first version: walls re-cut, a door read as a window and the
+    outer ring closed by inferred walls far from any partition): the reading with the partitions may differ from the
+    one without them only near them; a wall or an opening changed beyond them, or more of the outer ring closed by
+    inferred walls, refuses them."""
+    from types import SimpleNamespace as NS
+    from wenart.ingest.generic import thin_walls as TW
+    from wenart.ingest.model import WallItem
+
+    def wall(a, b, t=0.2, rule=None):
+        return WallItem(start=a, end=b, thickness=t, box=[], entity="w", evidence={"rule": rule} if rule else {})
+    base = [wall((0, 0), (10, 0)), wall((10, 0), (10, 8)), wall((10, 8), (0, 8)), wall((0, 8), (0, 0))]
+    band = TW.Band("DUVAR", (0.0, 1.0), (-1.0, 0.0), 0.1, 7.9, -5.05, -4.95, ["x"])        # a partition at x = 5
+    ops0 = [NS(kind="window", width=1.2, center=(2.0, 0.0))]
+    walls1, ops1 = list(base) + [wall((5, 0.1), (5, 7.9), 0.1)], list(ops0)
+    if change == "wall_far":
+        walls1[1] = wall((10, 0), (10, 7.5))
+    elif change == "opening_far":
+        ops1 = [NS(kind="door", width=1.2, center=(2.0, 0.0))]
+    elif change == "ring":
+        walls1.append(wall((10, 7.5), (10, 8), rule="outline_closure"))
+    elif change == "wall_near":
+        walls1.append(wall((5.2, 3.0), (5.4, 3.0), 0.1))
+    got0 = {"bwalls": base, "b_openings": ops0}
+    got1 = {"bwalls": walls1, "b_openings": ops1}
+    why = TW.breaks([], [], [], None, None, got0, got1, [band])
+    assert (why is None) == (change in ("none", "wall_near")), why
+
+
 @pytest.mark.parametrize("turn", W7_TURNS)
 def test_w7_one_label_parts_nothing(turn):
     """A page with one room label gives no candidate (a partition parts labelled rooms)."""
@@ -628,3 +658,36 @@ def test_t3_structure_type_reads_only_the_codes_type(monkeypatch):
     assert TW.structure_type({"type": "stair", "type_method": "rule"}) == "stair"
     monkeypatch.setenv("WENART_RULES_OFF", "g3_structure_without_vision")
     assert TW.structure_type({"type": "toilet", "type_method": "ai_two_pass"}) == "toilet"
+
+
+@pytest.mark.parametrize("deg", (0.0, 37.0, 90.0, 215.0, 271.0))
+@pytest.mark.parametrize("where", ("on_line", "on_line_flipped", "crossing", "far", "virtual", "narrow"))
+def test_w7_a_band_across_a_read_opening_is_no_partition(deg, where):
+    """real18 (first version): the frame, sill or leaf lines of a door between two labelled rooms paired into a thin
+    band across the door's gap; joined in, they moved two doors and re-cut two walls of that level. A band that holds
+    a door or window the reading read on its own line (either swing) is refused; one an opening only crosses, one far
+    from it, a virtual separator or a gap under 0.4 m is not."""
+    from types import SimpleNamespace as NS
+    from wenart.ingest.generic import thin_walls as TW
+    a = math.radians(deg)
+    u, n = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+    c = (5.0, 4.0)
+    sc, oc = u[0] * c[0] + u[1] * c[1], n[0] * c[0] + n[1] * c[1]
+    band = TW.Band("DUVAR", u, n, sc - 0.45, sc + 0.45, oc - 0.03, oc + 0.03, ["x"])
+
+    def at(s, o):
+        return (s * u[0] + o * n[0], s * u[1] + o * n[1])
+    rot, centre, width, virtual = deg, c, 0.9, False
+    if where == "on_line_flipped":
+        rot = deg + 180.0
+    elif where == "crossing":
+        rot = deg + 90.0
+    elif where == "far":
+        centre = at(sc, oc + 1.0)
+    elif where == "virtual":
+        virtual = True
+    elif where == "narrow":
+        width = 0.3
+    op = NS(kind="door", width=width, center=centre, rotation_deg=rot, virtual=virtual)
+    why = TW.across_opening(band, [op])
+    assert (why is not None) == (where in ("on_line", "on_line_flipped")), why

@@ -513,6 +513,59 @@ def prims_of(bands: list, file_note: str = "") -> list:
     return out
 
 
+def _rect_item(poly, file_rel: str, page_no, s: float, entity: str, layer: str, note: str, confidence: float):
+    """A wall item (page metres; box in page units) between the midpoints of the short sides of a polygon's minimum
+    rectangle, as thick as the rectangle is wide; None for a degenerate one."""
+    from wenart import building as B
+    from wenart.ingest.model import WallItem
+
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon":
+        return None
+    c = list(rect.exterior.coords)[:4]
+    sides = [(c[i], c[(i + 1) % 4]) for i in range(4)]
+    k = 0 if math.dist(*sides[0]) <= math.dist(*sides[1]) else 1      # sides k and k + 2 are the short ones
+    t = math.dist(*sides[k])
+    if t <= 1e-6:
+        return None
+    mid = [((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) for a, b in (sides[k], sides[k + 2])]
+    xs = [q[0] for q in c]
+    ys = [q[1] for q in c]
+    box = [round(min(xs) / s, 3), round(min(ys) / s, 3), round(max(xs) / s, 3), round(max(ys) / s, 3)]
+    ev = B.evidence(file_rel, "vector", confidence, page=page_no, entity=entity, layer=layer, rule=RULE)
+    ev["note"] = note
+    return WallItem(start=(round(mid[0][0], 4), round(mid[0][1], 4)), end=(round(mid[1][0], 4), round(mid[1][1], 4)),
+                    thickness=round(t, 4), box=box, entity=entity, evidence=ev)
+
+
+def wall_items(bands: list, file_rel: str, page_no, s: float) -> list:
+    """The candidates as wall items of their own (page metres), beside the walls read (which stay as they are): each
+    band from end to end with its drawn thickness, and each connector a short wall of the band's thickness."""
+    out = []
+    for b in bands:
+        (ax, ay), (bx, by) = b.line()
+        entity = "w7:" + "+".join(b.ids[:6])
+        note = (f"rule W7 (round G3): a thin partition drawn as {'one wide stroke' if b.kind == 'line' else 'two face lines'}"
+                f" {b.width:.2f} m apart on '{b.layer}', not filled, between walls (its ends: "
+                f"{', '.join(f'{k} {v}' for k, v in sorted(b.ends.items())) or '-'}), parting two labelled rooms")
+        from wenart import building as B
+        from wenart.ingest.model import WallItem
+        xs = [q[0] for q in b.rect().exterior.coords]
+        ys = [q[1] for q in b.rect().exterior.coords]
+        ev = B.evidence(file_rel, "vector", W7_CONFIDENCE, page=page_no, entity=entity, layer=b.layer, rule=RULE)
+        ev["note"] = note
+        out.append(WallItem(start=(round(ax, 4), round(ay, 4)), end=(round(bx, 4), round(by, 4)),
+                            thickness=round(b.width, 4),
+                            box=[round(min(xs) / s, 3), round(min(ys) / s, 3), round(max(xs) / s, 3),
+                                 round(max(ys) / s, 3)], entity=entity, evidence=ev))
+        for q in b.extra:
+            w = _rect_item(q, file_rel, page_no, s, entity + ":join", b.layer, note + "; the join to the wall beside its end",
+                           W7_CONFIDENCE)
+            if w is not None:
+                out.append(w)
+    return out
+
+
 def _face_of(pt, faces: list, tree) -> Optional[int]:
     p = Point(pt)
     for k in tree.query(p):
@@ -578,10 +631,37 @@ def record(decisions, b: Band, answer: str, rule: str, feats: Optional[dict] = N
                         "line_page": [[round(ax, 4), round(ay, 4)], [round(bx, 4), round(by, 4)]]})
 
 
-def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1) -> Optional[str]:
-    """Why the reading with the partitions (``faces1``, outer-ring ``problem1``) breaks the one without them
-    (``faces0``, ``problem0``), else None (pure): a room label leaves every face, the outer walls open, two labels of
-    two faces fall into one, or fewer faces hold labels. A partition only ever parts rooms."""
+W7_OPENING_REACH_M = 0.05        # a candidate whose band holds (within this) an opening the reading read on its line ...
+
+
+def across_opening(b: Band, openings: list) -> Optional[str]:
+    """Why ``b`` lies across an opening the reading without the partitions read on its line (a door's or window's frame,
+    sill or leaf lines across its gap: real18's door gaps between two labelled rooms), or None (pure)."""
+    rect = b.rect()
+    for o in openings or ():
+        if getattr(o, "virtual", False) or float(getattr(o, "width", 0.0) or 0.0) < 0.4:
+            continue
+        r = math.radians(float(getattr(o, "rotation_deg", 0.0) or 0.0))
+        if abs(math.cos(r) * b.u[0] + math.sin(r) * b.u[1]) < 0.95:
+            continue
+        if rect.distance(Point(o.center)) <= W7_OPENING_REACH_M:
+            return (f"it lies across the {o.kind} {float(o.width):.2f} m read at ({o.center[0]:.2f}, {o.center[1]:.2f}): "
+                    f"the lines of its frame, sill or leaf")
+    return None
+
+
+W7_ZONE_REACH_M = 0.6            # the reading with the partitions may differ from the one without them only this near them
+W7_BEYOND_M2 = 0.02              # ... beyond it the walls' material may differ by at most this (drawing rounding)
+W7_OPENING_SAME_M = 0.05         # ... and every opening stays (its kind, its centre within this)
+
+
+def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: Optional[dict] = None,
+           got1: Optional[dict] = None, bands: list = ()) -> Optional[str]:
+    """Why the reading with the partitions (``faces1``, outer-ring ``problem1``; ``got1``) breaks the one without them
+    (``faces0``, ``problem0``; ``got0``), else None (pure): a room label leaves every face, the outer walls open, two
+    labels of two faces fall into one, fewer faces hold labels, or (``got0``/``got1`` given) anything changes beyond
+    the partitions (``W7_ZONE_REACH_M`` around ``bands``): the walls' material by more than ``W7_BEYOND_M2``, an opening
+    (its kind and centre), or more of the outer ring closed by inferred walls. A partition only ever parts rooms."""
     def where(faces):
         if not faces:
             return [None] * len(anchors)
@@ -598,4 +678,30 @@ def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1) -> Opt
                 return "two labelled rooms would become one"
     if len({a for a in at1 if a is not None}) < len({a for a in at0 if a is not None}):
         return "fewer faces would hold a room label"
+    if got0 is None or got1 is None:
+        return None
+    from wenart.ingest.generic import topology as TP
+    zone = unary_union([b.polygon() for b in bands]).buffer(W7_ZONE_REACH_M) if bands else None
+
+    def material(walls):
+        g = unary_union([TP.wall_polygon(w) for w in walls]) if walls else Polygon()
+        return g.difference(zone) if zone is not None else g
+    m0, m1 = material(got0.get("bwalls") or []), material(got1.get("bwalls") or [])
+    diff = m0.symmetric_difference(m1).area
+    if diff > W7_BEYOND_M2:
+        return f"it would change the walls beyond the partitions ({diff:.2f} m2 of wall material)"
+
+    def outside(ops):
+        return [o for o in ops if zone is None or not zone.contains(Point(o.center))]
+    o0, o1 = outside(got0.get("b_openings") or []), outside(got1.get("b_openings") or [])
+    for xs, ys in ((o0, o1), (o1, o0)):
+        for o in xs:
+            if not any(q.kind == o.kind and math.dist(q.center, o.center) <= W7_OPENING_SAME_M for q in ys):
+                return (f"it would change an opening beyond the partitions ({o.kind} {float(o.width or 0.0):.2f} m at "
+                        f"({o.center[0]:.2f}, {o.center[1]:.2f}))")
+
+    def inferred_ring(walls):
+        return sum(1 for w in walls if isinstance(w.evidence, dict) and w.evidence.get("rule") == "outline_closure")
+    if inferred_ring(got1.get("bwalls") or []) > inferred_ring(got0.get("bwalls") or []):
+        return "it would need more inferred walls to close the outer ring"
     return None
