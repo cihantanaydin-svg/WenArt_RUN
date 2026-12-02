@@ -9,13 +9,19 @@ lines and fill) finds no piece on that axis, the gap reader (which looks between
 and the opening is lost. ``jamb_stubs`` finds each such symbol and gives it a jamb stub at each end, a short piece of
 its axis reaching into the material it stands against; the gap reader's classifier reads the gap between the two stubs
 like any other run gap (its door or window by the drawn symbol), and the wall from stub to stub hosts it. Neighbouring
-openings on one line share the material between them (a door, a pier, a window): one wall. The stubs never enter the
-gap reader's runs, and the walls are put in only after the page's outer ring and its bridges are decided
-(``openings.w4_place_all``, ``core.opening_walls_after``; the coordinator's W4 side effects on f3a74622: a stub joined to
-pieces of its line beyond the span changed their gaps' openings, and one closed an outer ring early so that a wing was
-dropped): a wall of openings is added where no wall holds its spans, or its openings replace the untyped gaps a wall
-read there holds between its jambs (or an opening that read its very symbol on another wall), and changes nothing
-else; its rule tag survives every later pass (the W13 join carries it), and every face it closes or splits is a note. A
+openings on one line share the material between them (a door, a pier, a window; G2 re-review: also two spans whose
+stretch between them is a drawn pier outline): one wall. The page is read twice where such walls are found
+(``core.extract``'s ``ring``; the coordinator's W4 side effects on f3a74622 and the G2 re-review: W4's main case, a
+facade of window, pier, window that the wide-gap bridge closed as one untyped gap). Early: the stubs (``stubs``: the
+wall less its openings' gaps) are pieces of the gap reader's runs, which then read their openings and the spans beside
+them on their line. Late: the stubs never enter the runs and the walls are put in only after the page's outer ring and
+its bridges are decided (``openings.w4_place_all``, ``core.opening_walls_after``): a wall of openings is added where no
+wall holds its spans and none along its line overlaps it, or its openings replace the untyped gaps a wall read there
+holds between its jambs (or an opening that read its very symbol on another wall). The early reading is kept only when,
+against the reading without W4, nothing changes beyond the spans and the runs they joined (``core.w4_early_check``:
+every wall, opening and face element by element; a part comes back from the site only when it closes a labelled room),
+else the late one; either way its rule tag survives every later pass (the W13 join carries it), every face it closes or
+splits is a note, and no face before it, labelled or not, loses its identity. A
 door's wall is the band its own line shows (its swing is drawn at a face, so its chord is no axis): the same line's wall
 beyond a jamb (a partition going on past the side wall the door stands against), else a jamb along the axis (a pier or
 wall end of its line) or the cut through a material outline at the end; never the length of a wall across the axis (G2
@@ -45,6 +51,7 @@ balcony front) and the bench's W4 cause. How: pure geometry in the gap reader's 
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Optional
 
@@ -345,13 +352,11 @@ def _jamb(span: dict, end: str, pieces, mats=()) -> Optional[tuple]:
     return (p, x - reach, x) if end == "lo" else (p, x, x + reach)
 
 
-BEYOND_REACH_M = 0.25           # a door's chord drawn this far in front of its wall's face (on the swing's side)
-
-
 def _beyond(s: dict, jambs, pieces):
     """The wall of the span's own line beyond one of its jambs (G2 review, probe W4-8): a piece along the axis whose band
-    holds the span's line (within ``JAMB_TOL_M`` of its faces; for a door, the band may lie up to ``BEYOND_REACH_M``
-    behind its chord on the wall's side, away from the swing: b2440's chords drawn in front of the wall) and that starts
+    holds the span's line (within ``JAMB_TOL_M`` of its faces; for a door, the band may lie behind its chord on the
+    wall's side, away from the swing, by up to its own thickness: a chord drawn on the wall's other face, b2440's chords
+    in front of the wall; G2 re-review: derived from the band, no fixed reach) and that starts
     inside the jamb, at its far side or farther on (within ``STUB_REACH_M``), on either side; the nearest such piece
     whose band holds the line best, else None. A partition that goes on past the side wall a door stands against shows
     the door wall's line and thickness."""
@@ -371,7 +376,7 @@ def _beyond(s: dict, jambs, pieces):
                 continue
             off = abs(p.c - c) - p.t / 2.0               # from the chord to the band's near face (<= 0: inside it)
             behind = s["kind"] == "door" and swing and (p.c - c) * swing < 0
-            if off > (BEYOND_REACH_M if behind else JAMB_TOL_M):
+            if off > (p.t if behind else JAMB_TOL_M):
                 continue
             if end == "lo":
                 gap = a0 - p.b
@@ -507,10 +512,11 @@ def _tread_run(span: dict, index) -> bool:
 def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_rel: str, page_no,
                units_to_m: Optional[float] = None, decisions=None, wall_strokes=()) -> tuple[list[dict], list[dict]]:
     """``(walls made, log)``: the walls made of openings (the module docstring), one per line of made spans, each
-    ``{"wall": WallItem (page metres, stub to stub), "members": [{"gap", "ids", "entry", "record", "kind"}]}`` (the
-    gap each opening is read from, its strokes, its log entry and decision record), and one log entry per span
-    considered. ``pieces`` and ``index`` are the gap reader's (aligned frame). The stubs never enter the gap reader's
-    runs (G2 coordinator: the W4 side effects)."""
+    ``{"wall": WallItem (page metres, stub to stub), "stubs": [WallItem], "members": [{"gap", "ids", "entry",
+    "record", "kind"}]}`` (the jamb stubs: the wall less its openings' gaps; the gap each opening is read from, its
+    strokes, its log entry and decision record), and one log entry per span considered. ``pieces`` and ``index`` are the
+    gap reader's (aligned frame). The stubs enter the gap reader's runs only in the page's early reading (G2
+    coordinator: the W4 side effects; G2 re-review: ``core.w4_early_check``)."""
     from wenart import building as B
     from wenart.ingest.generic import decisions as DEC
     from wenart.ingest.generic import openings as O
@@ -686,15 +692,21 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
                                                     [round(pb[0], 4), round(pb[1], 4)]]})
         if made:
             cands.append(dict(made[0], s=s, entry=entry, record=rec, axis=axis))
-    # G2 coordinator (the W4 side effects): the made spans are never stubs in the gap reader's runs (a stub joined to
-    # pieces of its line far beyond the span changed their gaps' openings); each line's made spans (a door and a window
-    # sharing a pier) are one wall from its first stub to its last, given back with the gap each opening is read from,
-    # for the caller to add after the outer ring's decisions (``openings.gaps_and_openings_frame``, ``w4_out``)
+    # G2 coordinator (the W4 side effects): each line's made spans (a door and a window sharing a pier) are one wall
+    # from its first stub to its last, given back with the gap each opening is read from and its stubs, for the caller
+    # to add after the outer ring's decisions (late) or to put in the gap reader's runs (early), the early reading kept
+    # only when it changes nothing beyond the spans (a stub joined to pieces of its line far beyond the span once
+    # changed their gaps' openings: ``openings.gaps_and_openings_frame``, ``w4_out``, ``core.w4_early_check``)
     out: list[dict] = []
     for cand in sorted(cands, key=lambda m: (m["axis"], m["a0"])):
+        # G2 re-review (swiss-b3005: two windows' walls ending inside the pier between them left it a 0.9 m gap of
+        # the runs): spans of one line whose stretch between them is drawn material (``_material_between``) are one
+        # wall too
         grp = next((g for g in out if g["axis"] == cand["axis"] and abs(g["c"] - cand["c"]) <= 0.02
-                    and abs(g["t"] - cand["t"]) <= 0.02 and cand["a0"] <= g["b1"] + JAMB_TOL_M
-                    and cand["b1"] >= g["a0"] - JAMB_TOL_M), None)
+                    and abs(g["t"] - cand["t"]) <= 0.02
+                    and ((cand["a0"] <= g["b1"] + JAMB_TOL_M and cand["b1"] >= g["a0"] - JAMB_TOL_M)
+                         or (cand["a0"] > g["b1"] and _material_between(cand["axis"], cand["c"], g["b1"], cand["a0"],
+                                                                         mats)))), None)
         if grp is not None:
             grp["a0"], grp["b1"] = min(grp["a0"], cand["a0"]), max(grp["b1"], cand["b1"])
             grp["t"] = max(grp["t"], cand["t"])
@@ -724,7 +736,17 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
               f"axis; its jamb stubs reach into that material (the wall {to - f:.2f} m from stub to stub)")
         wall = WallItem(start=(round(sa[0], 4), round(sa[1], 4)), end=(round(sb[0], 4), round(sb[1], 4)),
                         thickness=round(t, 4), box=box, entity="w4:" + ",".join(dict.fromkeys(jambs)), evidence=ev)
-        groups.append({"wall": wall, "members": [{"gap": m["gap"], "ids": list(m["s"]["ids"]), "entry": m["entry"],
-                                                  "record": m["record"], "kind": m["s"]["kind"]}
-                                                 for m in grp["members"]]})
+        stubs = []
+        cuts = sorted((m["gap"].a, m["gap"].b) for m in grp["members"])
+        pos = f
+        for ga, gb in cuts + [(to, to)]:
+            if ga - pos > 1e-4:
+                qa, qb = ((pos, c), (ga, c)) if axis == "h" else ((c, pos), (c, ga))
+                ra, rb = O._rot(qa, theta), O._rot(qb, theta)
+                stubs.append(dataclasses.replace(wall, start=(round(ra[0], 4), round(ra[1], 4)),
+                                                 end=(round(rb[0], 4), round(rb[1], 4)), evidence=dict(ev)))
+            pos = max(pos, gb)
+        groups.append({"wall": wall, "stubs": stubs,
+                       "members": [{"gap": m["gap"], "ids": list(m["s"]["ids"]), "entry": m["entry"],
+                                    "record": m["record"], "kind": m["s"]["kind"]} for m in grp["members"]]})
     return groups, log

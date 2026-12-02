@@ -1664,13 +1664,17 @@ def entrance_mark(b: dict, level_id: str, face, ow) -> Optional[dict]:
 def drawn_window_levels(b: dict) -> dict:
     """Round G2 (G2-4, W3 b): ``{level id: n}``, the windows each level draws with symbols of its own (a window read from
     its drawn lines: method vector, no inferred type, not typed from a gap). On such a level an empty facade gap is a
-    passage or an opening, never an undrawn window (``facade_gaps``); pure."""
+    passage or an opening, never an undrawn window (``facade_gaps``); pure. G2 coordinator (sealed class b2: a kept wall
+    of openings turned correct windows of the level into untyped openings): the windows of walls made of openings
+    (``opening_wall``) and those read beside them on their runs (``opening_wall_line``) are not counted, so the level's
+    decision is the one without W4."""
     out: dict = {}
     for o in b.get("openings") or []:
         ev = o.get("evidence") or [{}]
         ev = ev[0] if isinstance(ev, list) and ev else (ev if isinstance(ev, dict) else {})
         if o.get("type") == "window" and not o.get("virtual") and not o.get("type_inferred") \
-                and not o.get("drawn_type") and isinstance(ev, dict) and ev.get("method") == "vector":
+                and not o.get("drawn_type") and isinstance(ev, dict) and ev.get("method") == "vector" \
+                and not ev.get("opening_wall") and not ev.get("opening_wall_line"):
             out[o["level_id"]] = out.get(o["level_id"], 0) + 1
     return out
 

@@ -383,3 +383,252 @@ def test_g2_5_a_chain_of_covering_gaps_is_decided_alike_in_every_order(turn, gap
     final = {i: (t, m) for i, t, m in next(iter(finals))}
     assert final[ids[-1]] == ("opening", "win_L0_001")          # the last gap goes to the drawn window
     assert final[ids[-2]][0] == "door"                            # the gap before it keeps its door
+
+
+# ================================================================ G2-2 (W4): the early reading and its checks
+def _wl(a, b, t, k, entity=None, method="vector"):
+    from wenart import building as B
+    from wenart.ingest.model import WallItem
+    ent = entity or f"W:{k}"
+    return WallItem(start=tuple(a), end=tuple(b), thickness=t, box=[], entity=ent,
+                    evidence=B.evidence("plan.dxf", method, 0.9, page=1, entity=ent))
+
+
+def _op(kind, x, y, w, entity, rot=0.0):
+    from wenart.ingest.model import OpeningItem
+    return OpeningItem(kind=kind, width=w, center=(x, y), rotation_deg=rot, box=[], entity=entity,
+                       evidence={"entity": entity, "method": "inferred" if entity.startswith("inferred:") else "vector"})
+
+
+def _tw(f, walls):
+    import dataclasses
+    return [dataclasses.replace(w, start=f(w.start), end=f(w.end)) for w in walls]
+
+
+def _to(f, ops):
+    import dataclasses
+    return [dataclasses.replace(o, center=f(o.center)) for o in ops]
+
+
+def _house(f):
+    """A 10 x 7 m box: front at y 0 (its walls given by the case), sides and back, a partition at x 6."""
+    return [_wl(f((0, 0)), f((0, 7)), 0.25, 1), _wl(f((10, 0)), f((10, 7)), 0.25, 2),
+            _wl(f((0, 7)), f((10, 7)), 0.25, 3), _wl(f((6, 0)), f((6, 7)), 0.12, 4)]
+
+
+def _reading(walls, ops, anchors, problem=None):
+    return {"walls2": walls, "openings": ops, "bwalls": walls, "b_openings": ops, "problem": problem,
+            "anchors": anchors}
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_w4_the_early_reading_of_a_bridged_facade_is_kept(turn):
+    """G2 re-review (item 1, case 'facade'): the W4-off reading closed a facade of window, pier, window with a wide-gap
+    bridge holding one untyped 5.075 m gap; the early reading (the stubs in the runs) reads the run from the side wall to
+    the wall piece with its two drawn windows; nothing else changes: it is kept, and the face it splits is recorded."""
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest.generic import core as CO
+    f = _tf(turn, (20.0, 5.0))
+    house = _house(f)
+    piece = _wl(f((5.2, 0)), f((6.46, 0)), 0.25, 5)
+    right = _wl(f((6.46, 0)), f((10, 0)), 0.25, 6, entity="inferred:wide_gap:1", method="inferred")
+    base_bridge = _wl(f((0.125, 0)), f((5.2, 0)), 0.25, 7, entity="inferred:wide_gap:2", method="inferred")
+    w3 = _op("window", 8.23, 0.0, 3.54, "inferred:wide_gap:1")
+    base = _reading(house + [piece, right, base_bridge],
+                    _to(f, [w3, _op("opening", 2.66, 0.0, 5.075, "inferred:wide_gap:2")]), [f((3, 4)), f((8, 4))])
+    run = _wl(f((0.125, 0)), f((6.46, 0)), 0.25, 8, entity="W:5,w4:W:1")
+    early = _reading(house + [run, right],
+                     _to(f, [w3, _op("window", 1.26, 0.0, 2.275, "LINE:1"), _op("window", 4.0, 0.0, 2.4, "LINE:2")]),
+                     [f((3, 4)), f((8, 4))])
+    for o in early["openings"]:
+        o.rotation_deg = turn[0] * (-1 if turn[1] else 1)
+    g = _wl(f((0.0, 0)), f((2.685, 0)), 0.25, 9, entity="w4:W:1")
+    why, faces = CO.w4_early_check(base, early, [g])
+    assert why is None, why
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("change", ("window beside turns untyped", "drawn window far off lost", "wall far off added",
+                                    "faces merged", "building wall to the site", "part back, no label"))
+def test_w4_the_early_reading_is_refused_when_it_changes_anything_beyond_its_spans(turn, change):
+    """G2 re-review and the sealed classes: the early reading is refused when it turns a window beside its spans into
+    an untyped gap (b2), loses or changes a drawn opening beyond its spans or adds a wall there (b), merges two faces
+    of the W4-off reading (c2), sends a building wall to the site, or brings a part back from the site without closing
+    a labelled room (a)."""
+    import dataclasses
+
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest.generic import core as CO
+    f = _tf(turn, (20.0, 5.0))
+    house = _house(f)
+    front = _wl(f((0, 0)), f((10, 0)), 0.25, 5)
+    anchors = [f((3, 4)), f((8, 4))]
+    wb = _op("window", 8.0, 0.0, 1.4, "inferred:glazed_facade_window:1")
+    far = _op("window", 10.0, 3.5, 1.2, "LINE:7", rot=90.0)
+    base = _reading(house + [front], _to(f, [wb, far]), anchors)
+    e_walls, e_ops, e_b = list(house) + [front], _to(f, [wb, far]), None
+    if change == "window beside turns untyped":
+        e_ops = _to(f, [_op("opening", 8.0, 0.0, 1.4, "gap:W:5"), far])
+    elif change == "drawn window far off lost":
+        e_ops = _to(f, [wb])
+    elif change == "wall far off added":
+        e_walls = e_walls + [_wl(f((2, 3)), f((2, 7)), 0.12, 11)]
+    elif change == "faces merged":
+        e_walls = [w for w in e_walls if w.entity != "W:4"]
+    elif change == "building wall to the site":
+        e_b = [w for w in e_walls if w.entity != "W:3"]
+    early = _reading(e_walls, e_ops, anchors)
+    if e_b is not None:
+        early["bwalls"] = e_b
+    if change == "part back, no label":
+        shed = _wl(f((14, 2)), f((17, 2)), 0.2, 12)
+        base["walls2"] = base["walls2"] + [shed]
+        early = dict(early, walls2=early["walls2"] + [shed], bwalls=early["bwalls"] + [shed])
+    g = _wl(f((1.0, 0)), f((3.0, 0)), 0.25, 9, entity="w4:W:1")
+    why, _faces = CO.w4_early_check(base, early, [g])
+    assert why is not None, change
+    want = {"window beside turns untyped": ("untyped gap", "from no drawn door or window"),
+            "drawn window far off lost": ("LINE:7",), "wall far off added": ("adds", "without closing a labelled room"),
+            "faces merged": ("drops", "to the site", "merge"), "building wall to the site": ("to the site",),
+            "part back, no label": ("without closing a labelled room",)}[change]
+    assert any(w in why for w in want), why
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_w4_every_face_keeps_its_identity_labelled_or_not(turn):
+    """Sealed class c2: a change of the faces is refused when two faces of the W4-off reading become one or one is
+    lost, labelled or not; a face split by the wall of openings into labelled or room-size parts is the face it is meant
+    to close (allowed)."""
+    from shapely.geometry import box
+
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest.generic import core as CO
+    f = _tf(turn, (3.0, 3.0))
+
+    def bx(x0, y0, x1, y1):
+        from shapely.geometry import Polygon
+        return Polygon([f((x0, y0)), f((x1, y0)), f((x1, y1)), f((x0, y1))])
+    a, b = bx(0, 0, 4, 3), bx(4.1, 0, 8, 3)
+    near = bx(3.9, -1, 4.2, 4)
+    why, _m = CO._face_change([a, b], [None, None], [a.union(b).buffer(0)], [None, None], near)
+    assert why and "merge" in why
+    why, _m = CO._face_change([a, b], [None, None], [a], [None, None], near)
+    assert why and "lose" in why
+    left, right = bx(0, 0, 1.95, 3), bx(2.05, 0, 4, 3)
+    # a face holding two labels split between them (one each side), the other face untouched
+    why, made = CO._face_change([a, b], [0, 0, 1], [left, right, b], [0, 1, 2], bx(1.9, -1, 2.1, 4))
+    assert why is None and len(made) == 2, why
+    # the same split with one label: the unlabelled part is smaller than the drawing's smallest labelled room
+    why, _m = CO._face_change([a, b], [0, 1], [left, right, b], [0, 2], bx(1.9, -1, 2.1, 4))
+    assert why and ("unlabelled face" in why or "keep only" in why), why
+    assert box(0, 0, 1, 1)                                         # (shapely imported for the polygons)
+
+
+def test_w4_a_wall_of_openings_never_overlaps_a_wall_along_its_line():
+    """Sealed class c2 (a wall and a room lost): a wall made of openings added beside a wall read along its line over
+    part of its stretch would read that material twice: refused; one touching it at its end is added."""
+    from wenart.ingest.generic import openings as O
+    g = _wl((2.0, 0.0), (5.0, 0.0), 0.2, 9, entity="w4:W:1")
+    op = _op("door", 3.5, 0.0, 0.9, "ARC:1")
+    over = _wl((4.4, 0.0), (7.0, 0.0), 0.2, 2)
+    touch = _wl((5.0, 0.0), (7.0, 0.0), 0.2, 3)
+    got = O.w4_place(g, [op], [over], [])
+    assert got["action"] == "refuse" and "overlaps it" in got["why"], got
+    assert O.w4_place(g, [op], [touch], [])["action"] == "add"
+
+
+def test_w4_windows_of_walls_of_openings_never_move_a_level_s_window_count():
+    """Sealed class b2 (a kept wall of openings turned correct windows of the level into untyped openings): the windows
+    of walls made of openings and those read beside them on their runs are not counted among the windows a level
+    draws, so the level's decision on its empty facade gaps is the one without W4."""
+    from wenart.levels import model as M
+    ops = [{"id": f"w{k}", "type": "window", "level_id": "L0", "evidence": [dict({"method": "vector"}, **tag)]}
+           for k, tag in enumerate(({}, {"opening_wall": "w4_jamb_stubs"}, {"opening_wall_line": "w4_jamb_stubs"}))]
+    assert M.drawn_window_levels({"openings": ops}) == {"L0": 1}
+
+
+# ================================================================ G2-2 (W4) end to end: the reviewer's facade case
+def _facade_dxf(out, case, turn):
+    """The reviewer's hand-made plan (cm, origin +10 m), turned and mirrored: a house whose front facade is window,
+    pier, window, pier, window between the side walls with no wall piece on the front line ('facade'), or one window
+    and one long pier ('bay'); the second pier joins the partition at x 6 (a wall piece of the line)."""
+    import ezdxf
+    from shapely.geometry import LineString, box
+    from shapely.ops import unary_union
+    ang = math.radians(turn[0])
+
+    def P(x, y):
+        y = -y if turn[1] else y
+        X, Y = x * math.cos(ang) - y * math.sin(ang), x * math.sin(ang) + y * math.cos(ang)
+        return (X * 100.0 + 1000.0, Y * 100.0 + 1000.0)
+
+    def band(a, b, t):
+        return LineString([a, b]).buffer(t / 2.0, cap_style=2, join_style=2)
+    out.mkdir(parents=True, exist_ok=True)
+    doc = ezdxf.new("R2010")
+    for name in ("duvar", "kapi", "PENCERE", "Z_yazı", "alan", "pafta ismi", "kot_sgh"):
+        doc.layers.add(name)
+    msp = doc.modelspace()
+    W, H, to, tp = 10.0, 7.0, 0.25, 0.12
+    bands = [band((0.0, -to / 2), (0.0, H), to), band((W, -to / 2), (W, H), to), band((-to / 2, H), (W + to / 2, H), to),
+             band((6.0, 0.0), (6.0, H), tp)]
+    if case == "facade":
+        xs = [(to / 2, 2.4), (2.8, 5.2), (6.0 + tp / 2 + 0.4, W - to / 2)]
+        piers = [box(2.4, -to / 2, 2.8, to / 2), box(5.2, -to / 2, 6.0 + tp / 2 + 0.4, to / 2)]
+    else:
+        xs = [(to / 2, 3.2), (6.0 + tp / 2 + 0.4, W - to / 2)]
+        piers = [box(3.2, -to / 2, 6.0 + tp / 2 + 0.4, to / 2)]
+    union = unary_union(bands + piers)
+    for g in getattr(union, "geoms", [union]):
+        pts = [P(*p) for p in list(g.exterior.coords)[:-1]]
+        msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "duvar"})
+        h = msp.add_hatch(dxfattribs={"layer": "duvar"})
+        h.set_solid_fill()
+        h.paths.add_polyline_path(pts, is_closed=True)
+        for r in g.interiors:
+            msp.add_lwpolyline([P(*p) for p in list(r.coords)[:-1]], close=True, dxfattribs={"layer": "duvar"})
+    for x0, x1 in xs:
+        for y in (-to / 2, 0.0, to / 2):
+            msp.add_line(P(x0, y), P(x1, y), dxfattribs={"layer": "PENCERE"})
+    for text, (x, y) in (("SALON", (3.0, 4.5 if case == "facade" else 1.0)), ("YATAK ODASI", (8.0, 4.5))):
+        msp.add_text(text, dxfattribs={"layer": "Z_yazı", "height": 15, "insert": P(x, y)})
+        msp.add_text("20.00m2", dxfattribs={"layer": "alan", "height": 15, "insert": P(x, y - 0.25)})
+    msp.add_text("ZEMİN KAT PLANI", dxfattribs={"layer": "pafta ismi", "height": 25, "insert": P(4.0, -3.0)})
+    msp.add_text("ÖLÇEK:1/50", dxfattribs={"layer": "pafta ismi", "height": 15, "insert": P(4.0, -3.5)})
+    msp.add_text("±0.00", dxfattribs={"layer": "kot_sgh", "height": 17.5, "insert": P(3.0, 2.0)})
+    doc.saveas(out / "plan.dxf")
+    (out / "brief.yaml").write_text("style: Modern, oak floor, white walls, warm daylight\n")
+
+
+# the hand-made drawing's scale is read at these turns (at 30 degrees its 1/50 note and its few walls give no scale,
+# W4 or not: a limit of the scale reader on so small a drawing, left for the lead)
+E2E_TURNS = ((0.0, False), (5.0, True), (90.0, True), (180.0, False))
+
+
+@pytest.mark.parametrize("turn", E2E_TURNS)
+@pytest.mark.parametrize("case", ("facade", "bay"))
+def test_w4_end_to_end_a_facade_of_window_pier_window(tmp_path, turn, case):
+    """Probe cases/facade (G2 re-review, item 1: W4's main case): through the whole pipeline the facade of window, pier,
+    window between the side wall and the wall piece is read as its two windows of 2.275 m and 2.4 m (before the
+    re-review one untyped 5.075 m opening), the third window beside the partition stays the bridge's 3.415 m window,
+    and the W4 record says it was read in the gap reader's runs; the 'bay' case (one window, one long pier: no wall of
+    openings) reads as before (3.415 m and 3.075 m)."""
+    import json
+
+    from wenart.ingest import pipeline as PL
+    proj = tmp_path / case
+    _facade_dxf(proj, case, turn)
+    out = tmp_path / "out"
+    PL.run_project(proj, out, no_ai=True)
+    b = json.loads((out / "building.json").read_text())
+    widths = sorted(round(float(o["width"]), 2) for o in b["openings"] if o["type"] == "window")
+    untyped = [round(float(o["width"]), 2) for o in b["openings"] if o["type"] == "opening"]
+    if case == "facade":
+        assert len(widths) == 3 and all(abs(w - x) <= 0.01 for w, x in zip(widths, (2.275, 2.4, 3.415))), \
+            (widths, untyped)
+        assert 5.07 not in untyped and 5.08 not in untyped
+        recs = [r for f in sorted((out / "reading_check").glob("decisions_*.json"))
+                for r in json.loads(f.read_text())["records"] if r.get("kind") == "opening_wall"]
+        assert any(r.get("placed") == "in_runs" for r in recs), recs
+    else:
+        assert len(widths) == 2 and abs(widths[0] - 3.075) <= 0.01 and abs(widths[1] - 3.415) <= 0.01, widths

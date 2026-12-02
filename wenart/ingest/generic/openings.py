@@ -2108,8 +2108,8 @@ def angled_frames(walls: list[WallItem], theta: float) -> list[float]:
 
 def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: str, page_no: int,
                       units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(), outdoor_points=(),
-                      room_points=(), decisions=None, linetypes=None, w4_out: Optional[list] = None
-                      ) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                      room_points=(), decisions=None, linetypes=None, w4_out: Optional[list] = None,
+                      w4_mode: str = "late") -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """``gaps_and_openings_frame`` in the plan's dominant frame, then (20 Nov 2026, rule R35 ``angled_wall``) once in
     the frame of each wall direction off it (``angled_frames``): the runs, gaps, doors and windows of a wall drawn at
     an angle are read in its own frame, as the axis walls are in theirs (real20's angled hall doors were lost once
@@ -2119,7 +2119,7 @@ def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: 
 
     out_walls, openings, log, owned = gaps_and_openings_frame(
         walls, strokes_m, file_rel, page_no, units_to_m, dimension_ids, wall_strokes, outdoor_points, room_points,
-        decisions=decisions, linetypes=linetypes, w4_out=w4_out)
+        decisions=decisions, linetypes=linetypes, w4_out=w4_out, w4_mode=w4_mode)
     if not RG.active("angled_wall"):
         return out_walls, openings, log, owned
     for ang in angled_frames(out_walls, dominant_angle(out_walls)):
@@ -2264,8 +2264,8 @@ def _moved_entry(e: dict, moved: dict) -> dict:
 def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file_rel: str, page_no: int,
                             units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(),
                             outdoor_points=(), room_points=(), theta: Optional[float] = None, decisions=None,
-                            linetypes=None, opening_walls: bool = True, w4_out: Optional[list] = None
-                            ) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                            linetypes=None, opening_walls: bool = True, w4_out: Optional[list] = None,
+                            w4_mode: str = "late") -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """Merge wall runs, find and classify gaps, extend free-end walls that host a drawn door or window.
 
     ``strokes_m`` are the page's strokes in page metres **without** the wall primitives (hatch lines, fills).
@@ -2282,7 +2282,11 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     for ``passage_marks``'s dashed lintels. ``w4_out`` (round G2, the coordinator's W4 side effects): the walls made of
     openings (``opening_walls.jamb_stubs``, ``w4_walls_built``) are never part of this reader's runs; with a list they
     are appended to it for the caller to add after its own passes (the page's outer ring and bridges), else they are
-    added to the returned walls and openings at the end.
+    added to the returned walls and openings at the end. G2 re-review (W4's main case: a facade of window, pier, window
+    the wide-gap bridge closed as one untyped gap): ``w4_mode="early"`` puts each wall's jamb stubs (``stubs``: the wall
+    less its openings' gaps) into this reader's runs, so the runs read its openings and the spans beside them; the
+    groups go to ``w4_out`` marked ``injected`` (the caller keeps that reading only when it changes nothing beyond the
+    spans: ``core.w4_early_check``).
     """
     leaf_log: list[dict] = []
     leaves = leaf_walls(walls, wall_strokes, strokes_m)
@@ -2309,11 +2313,18 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     w4_log: list[dict] = []
     w4_groups: list[dict] = []
     if opening_walls and not raster:
-        # G2 coordinator (the W4 side effects): the stubs never enter this reader's runs; the walls made of openings
-        # and their openings are built after it (below) and handed to the caller apart (``w4_out``)
+        # G2 coordinator (the W4 side effects): by default the stubs never enter this reader's runs; the walls made of
+        # openings and their openings are built after it (below) and handed to the caller apart (``w4_out``); in the
+        # caller's early reading (``w4_mode="early"``, G2 re-review) the stubs are pieces of the runs
         from wenart.ingest.generic import opening_walls as OW
         w4_groups, w4_log = OW.jamb_stubs(walls, pieces, index, set(), theta, file_rel, page_no, units_to_m, decisions,
                                           wall_strokes=wall_strokes)
+        if w4_mode == "early" and w4_groups:
+            walls = list(walls) + [st for g in w4_groups for st in g["stubs"]]
+            pieces, others = pieces_of(walls, theta)
+            if w4_out is not None:
+                w4_out.extend(dict(g, injected=True) for g in w4_groups)
+            w4_groups = []
     log = decisions
     if log is not None:
         log.raster = raster
@@ -2702,7 +2713,21 @@ W4_COVER_SHARE = 0.5            # a wall along a W4 wall's line over this share 
 
 
 W4_FIT_M = 0.05                 # an untyped gap the W4 wall replaces lies within its stub-to-stub extent by this
-W4_BESIDE_M = 0.5               # an opening of its kind this far beyond its band, over its span, reads its symbol already
+
+
+def _host_t(o, walls: list, wall: WallItem) -> float:
+    """The thickness of the wall an opening is read on (the nearest wall along its direction whose band holds its
+    centre), else the wall of openings' own (pure)."""
+    from wenart.ingest.generic import topology as TP
+    pt = Point(o.center)
+    best = None
+    for w in walls:
+        if w is wall:
+            continue
+        d = TP.wall_polygon(w).distance(pt)
+        if d <= 0.02 and (best is None or d < best[0]):
+            best = (d, float(w.thickness))
+    return best[1] if best else float(wall.thickness)
 
 
 def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
@@ -2714,7 +2739,8 @@ def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
     across the piers and the symbol read as one wide gap, a bridge's inferred gap) lying within the wall's stub-to-stub
     extent (``W4_FIT_M``): those gaps become the drawn openings, on the wall read, and no wall is added; else
     ``{"action": "refuse", "why"}`` (a wall held solid there, a typed opening read there, a gap reaching past the
-    jambs, a wall holding only some spans) (pure)."""
+    jambs, a wall holding only some spans, an opening of its kind read over its span on a wall whose band touches its
+    own: ``_host_t``) (pure)."""
     a, b = wall.start, wall.end
     L = math.dist(a, b)
     if L <= 1e-9:
@@ -2754,12 +2780,13 @@ def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
             o_lo, o_hi = span(o.center, float(o.width or 0.0))
             if d <= float(wall.thickness) / 2.0 + 0.1 and min(hi, o_hi) - max(lo, o_lo) > 0.05:
                 on.append((o, o_lo, o_hi))
-            elif o.kind == op.kind and d <= float(wall.thickness) / 2.0 + W4_BESIDE_M \
+            elif o.kind == op.kind and d <= (float(wall.thickness) + _host_t(o, walls, wall)) / 2.0 + W4_FIT_M \
                     and min(hi, o_hi) - max(lo, o_lo) > 0.5 * min(hi - lo, o_hi - o_lo) \
                     and abs(math.sin(math.radians(float(o.rotation_deg or 0.0))) * u[0]
                             - math.cos(math.radians(float(o.rotation_deg or 0.0))) * u[1]) <= math.sin(math.radians(5)):
                 # the same symbol read already on a wall line just beside its own (b16820's facade windows on the
-                # inner face's line): a second reading would double the opening and the wall
+                # inner face's line): a second reading would double the opening and the wall; G2 re-review: beside
+                # means the two walls' bands touch (their half thicknesses and ``W4_FIT_M``), no fixed distance
                 return {"action": "refuse", "why": f"the {o.kind} {o.entity} reads its symbol {d:.2f} m beside its "
                                                    f"line already"}
         for o, o_lo, o_hi in on:
@@ -2781,6 +2808,30 @@ def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
         if len(replace) > len(ops):
             return {"action": "refuse", "why": f"{len(replace)} gaps read there for its {len(ops)} opening(s)"}
         return {"action": "replace", "replace": replace}
+    # G2 coordinator (sealed class c2: a wall and a room lost): a wall made of openings added beside a wall read along
+    # its line over part of its stretch reads that material twice (a later pass drops one of them and the rooms the
+    # dropped wall parted meet through its openings): refused
+    for w in walls:
+        if w is wall:
+            continue
+        Lw = math.dist(w.start, w.end)
+        if Lw <= 1e-9:
+            continue
+        v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+        if abs(v[0] * u[1] - v[1] * u[0]) > math.sin(math.radians(3.0)):
+            continue
+        d0 = -(w.start[0] - a[0]) * u[1] + (w.start[1] - a[1]) * u[0]
+        d1 = -(w.end[0] - a[0]) * u[1] + (w.end[1] - a[1]) * u[0]
+        if max(abs(d0), abs(d1)) > (float(w.thickness) + float(wall.thickness)) / 2.0 + 0.02:
+            continue
+        t0 = (w.start[0] - a[0]) * u[0] + (w.start[1] - a[1]) * u[1]
+        t1 = (w.end[0] - a[0]) * u[0] + (w.end[1] - a[1]) * u[1]
+        over = min(L, max(t0, t1)) - max(0.0, min(t0, t1))
+        if over > W4_JOIN_M + W4_FIT_M:
+            ev = w.evidence if isinstance(w.evidence, dict) else {}
+            return {"action": "refuse", "why": f"the wall {w.entity} ({ev.get('rule') or ev.get('method') or 'drawn'}) "
+                                               f"read along its line overlaps it by {over:.2f} m: its material would "
+                                               f"be read twice"}
     return {"action": "add"}
 
 

@@ -993,8 +993,11 @@ def test_w4_invariant_the_labelled_rooms_built_never_fall():
     free = _w4_group((4.5, 0.0), (4.5, 3.0), 0.1, "door", (4.5, 1.5), 0.9)
     free["ids"] = free["members"][0]["ids"] = ["ARC:7", "LINE:7"]
     free["openings"][0].evidence["entity"] = "ARC:7,LINE:7"
+    # (G2 re-review: the wall parts a room holding two labels, one each side; an unlabelled part smaller than the
+    # drawing's smallest labelled room would be a sliver and is undone)
     w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [free], list(walls), [bridging],
-                                               list(walls), [bridging], {"ARC:9", "LINE:9"}, anchors=anchors)
+                                               list(walls), [bridging], {"ARC:9", "LINE:9"},
+                                               anchors=anchors + [(5.25, 1.5)])
     assert n == 1 and bridging in o2 and free["wall"] in w2
 
 
@@ -1052,12 +1055,15 @@ def test_w3b_a_garages_wide_gap_at_its_floor_is_its_door(monkeypatch, width, flo
         assert "garage door" in gap["type_inferred"]["reason"] and gap["height"] == M.GARAGE_DOOR_HEIGHT_M
 
 
-@pytest.mark.parametrize("offset,expect", ((0.27, 0), (0.45, 0), (0.9, 1)))
-def test_w4_invariant_a_symbol_read_beside_its_line_is_never_read_twice(offset, expect):
+@pytest.mark.parametrize("offset,host_t,expect", ((0.27, 0.36, 0), (0.24, 0.2, 0), (0.15, 0.12, 0), (0.45, 0.2, 1),
+                                                  (0.9, 0.2, 1), (0.27, None, 1)))
+def test_w4_invariant_a_symbol_read_beside_its_line_is_never_read_twice(offset, host_t, expect):
     """Coordinator (c), b16820: the facade windows were read on the inner face's line 0.27 m inside; a wall of openings
     on the outer line would read each window a second time and double the facade (a sliver room behind it): a window
-    of its kind read over its span within half a metre beyond its band refuses it; one 0.9 m away (another wall) does
-    not."""
+    of its kind read over its span on a wall whose band touches the wall of openings' own refuses it (G2 re-review:
+    their half thicknesses and 5 cm, from the drawing, no fixed distance); one on a wall apart from it (0.45 m away
+    behind a 0.2 m wall, 0.9 m away) does not, nor one read on no wall 0.27 m away (the wall of openings' own band
+    alone)."""
     from types import SimpleNamespace
 
     from test_g2_generality_20261201 import _wall
@@ -1065,12 +1071,16 @@ def test_w4_invariant_a_symbol_read_beside_its_line_is_never_read_twice(offset, 
     from wenart.ingest.model import OpeningItem
     walls = [_wall((0, 0), (6, 0), 0.2, 1), _wall((6, 0), (6, 4), 0.2, 2), _wall((6, 4), (4, 4), 0.2, 3),
              _wall((2, 4), (0, 4), 0.2, 5), _wall((0, 4), (0, 0), 0.2, 4)]       # the facade open from 2 to 4 m
+    if host_t is not None:                               # the wall the window is read on, beside the facade line
+        walls.append(_wall((1.5, 4.0 - offset), (4.5, 4.0 - offset), host_t, 6))
     read = OpeningItem(kind="window", width=1.0, center=(3.0, 4.0 - offset), rotation_deg=0.0, box=[], entity="LINE:3",
                        evidence={"entity": "LINE:3"})
     grp = _w4_group((2.0, 4.0), (4.0, 4.0), 0.2, "window", (3.0, 4.0), 1.0)
     grp["openings"][0].rotation_deg = 0.0
     w2, o2, bw, bo, n = CO.opening_walls_after(SimpleNamespace(notes=[]), "p1", [grp], list(walls), [read],
                                                list(walls), [read], set())
-    assert n == expect, grp["members"][0]["record"]
     if not expect:
-        assert "beside its line already" in grp["members"][0]["record"]["reason"] and o2 == [read]
+        assert n == 0, grp["members"][0]["record"]
+        assert "already" in grp["members"][0]["record"]["reason"] and o2 == [read]   # beside it, or on its stretch
+    else:
+        assert "beside its line already" not in (grp["members"][0]["record"].get("reason") or "")
