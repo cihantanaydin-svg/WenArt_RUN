@@ -176,6 +176,21 @@ def test_t0_a_tie_nothing_breaks_is_asked(turn):
     assert res.unbuilt_parts and "which of them is this floor" in res.unbuilt_parts[0]["question"]
 
 
+@pytest.mark.parametrize("turn", ((0.0, False), (37.0, True), (90.0, False), (180.0, True), (251.0, False)))
+@pytest.mark.parametrize("n", (3, 5))
+def test_t0_of_blocks_alike_in_everything_the_middle_one_is_main(turn, n):
+    """real16 (four equal blocks, the same rooms): of parts alike in outline, labels, names and faces, the one nearest
+    the middle of them all is the main one, in every turn and mirror (an odd row has one); an even, symmetric row stays
+    a tie that is asked (test_t0_a_tie_nothing_breaks_is_asked)."""
+    sh = _MSheet(turn[0], turn[1], (3.0, -1.0))
+    ws, hs = [3.4, 3.6, 3.2], [3.8, 4.2]
+    blocks = [sh.flat(14.0 * k, 0.0, ws, hs, 0.25, 0.1) for k in range(n)]
+    res = _read(sh)
+    mid = blocks[n // 2]
+    assert len(_built(res, mid)) == len(mid), res.part_decisions[:2]
+    assert res.part_decisions[0]["features"].get("tie_margin", 0) > 0
+
+
 @pytest.mark.parametrize("reg,holds", (
     (None, True), ({"method": "reference", "residual_m": 0.0}, True), ({"method": "outline", "residual_m": 0.03}, True),
     ({"method": "outline", "residual_m": 5.63}, False), ({"method": "columns", "residual_m": 22.75}, False),

@@ -213,6 +213,7 @@ PART_TIE_SIDE_SHARE = 0.1        # ... and only parts of one outline tie: their 
                                  # of the mean wall thickness (2.5 cm for 25 cm walls) plus 0.2 %
 TIE_COVER_MARGIN = 0.1           # of tied parts, the other levels' footprints decide only by this share of the area more
 TIE_FACE_TOL_M2 = 0.05           # two face areas within this (plus 0.1 % of the face) are one area (the last key)
+TIE_CENTRE_SHARE = 0.05          # ... and the last: nearer the middle of the tied parts by this share of a part's short side
 # G2 review (1 Dec 2026, probes G0-1..G0-3): only a common core separates two parts: a stair hall, a floor hall, a lift
 # lobby or a light well named in the strip between their facing sides, or a stair drawn there; an entrance (GİRİŞ,
 # ENTRANCE: the outdoor way to one door), a void (GALERİ, BOŞLUK) or a shaft is no core, nor outside steps
@@ -512,27 +513,43 @@ def _faces_beat(fa: list, fb: list) -> int:
     return (len(fa) > len(fb)) - (len(fa) < len(fb))
 
 
-def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: dict) -> tuple:
+def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: dict, cents: Optional[dict] = None,
+                centre=None, short: float = 0.0) -> tuple:
     """``(winner, by, margin)`` of tied parts, each key deciding only with a real margin (a winner by margin, never a
-    tolerance comparator, so the answer is the same in every order and orientation): the other levels' footprints
-    (``TIE_COVER_MARGIN`` of the area more than every other), more room labels, the room names (sorted, folded: the
-    first in alphabetical order), the face areas (``_faces_beat`` against every other); ``(None, None, 0)`` when nothing
-    tells them apart (pure)."""
-    if any(cover.get(k, 0.0) for k in cands):
-        best = max(cands, key=lambda k: cover[k])
-        rest = max((cover[k] for k in cands if k != best), default=0.0)
+    tolerance comparator, so the answer is the same in every order and orientation), key by key on the parts the keys
+    before left at the top: the other levels' footprints (``TIE_COVER_MARGIN`` of the area more than every other; the
+    parts within it stay), the most room labels (those holding the most stay), the room names (sorted, folded: the
+    first in alphabetical order), the face areas (``_faces_beat`` against every other), then the part nearest the
+    middle of all the tied parts (``centre``, the mean of their centres ``cents``; ``TIE_CENTRE_SHARE`` of the parts'
+    shorter side ``short`` nearer than any other); ``(None, None, 0)`` when nothing tells the parts left apart (a
+    symmetric row: pure)."""
+    left = list(cands)
+    if any(cover.get(k, 0.0) for k in left):
+        best = max(left, key=lambda k: cover[k])
+        rest = max((cover[k] for k in left if k != best), default=0.0)
         if cover[best] - rest >= TIE_COVER_MARGIN:
             return best, "other levels", round(cover[best] - rest, 3)
-    best = max(cands, key=lambda k: len(labs[k]))
-    rest = max((len(labs[k]) for k in cands if k != best), default=0)
-    if len(labs[best]) > rest:
-        return best, "room labels", len(labs[best]) - rest
-    keys = sorted(cands, key=lambda k: names[k])
+        left = [k for k in left if cover[best] - cover[k] < TIE_COVER_MARGIN]
+    top = max(len(labs[k]) for k in left)
+    best = [k for k in left if len(labs[k]) == top]
+    if len(best) == 1:
+        return best[0], "room labels", top - max((len(labs[k]) for k in left if k != best[0]), default=0)
+    left = best
+    keys = sorted(left, key=lambda k: names[k])
     if names[keys[0]] != names[keys[1]]:
         return keys[0], "room names", 1
-    for k in cands:
-        if all(_faces_beat(faces[k], faces[j]) > 0 for j in cands if j != k):
+    left = [k for k in left if names[k] == names[keys[0]]]
+    for k in left:
+        if all(_faces_beat(faces[k], faces[j]) > 0 for j in left if j != k):
             return k, "face areas", 1
+    if centre is not None and len(left) > 1:
+        # alike in everything: the one nearest the middle of the tied parts (real16's four equal blocks, the two with
+        # the most labels 19.9 and 49.3 m from it), by ``TIE_CENTRE_SHARE`` of a part's shorter side at least
+        dist = {k: math.dist(cents[k], centre) for k in left}
+        best = min(left, key=lambda k: dist[k])
+        rest = min((dist[k] for k in left if k != best), default=math.inf)
+        if rest - dist[best] >= TIE_CENTRE_SHARE * short:
+            return best, "the middle of the tied parts", round(rest - dist[best], 3)
     return None, None, 0
 
 
@@ -558,11 +575,14 @@ def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=Non
         labs[k] = ring_labels(parts[k])
         names[k] = tuple(names_of(labs[k])) if names_of is not None else ()
         faces[k] = sorted((Polygon(r).area for r in parts[k].interiors), reverse=True)
+    cents = {k: (Polygon(parts[k].exterior).centroid.x, Polygon(parts[k].exterior).centroid.y) for k in group}
+    centre = (sum(c[0] for c in cents.values()) / len(group), sum(c[1] for c in cents.values()) / len(group))
+    short = min(_sides(Polygon(parts[k].exterior))[0] for k in group)
     head: list[int] = []
     left = list(group)
     first = None
     while len(left) > 1:
-        win, by, margin = _tie_winner(left, cover, labs, names, faces)
+        win, by, margin = _tie_winner(left, cover, labs, names, faces, cents, centre, short)
         if first is None:
             first = (by, margin)
         if win is None:
