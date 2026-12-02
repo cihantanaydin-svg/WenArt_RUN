@@ -717,8 +717,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
         # G3 (the tie rule's review): parts of one area; the main one by a key with a real margin, else a question
         feats.update(tie_parts=tie_info["tied"], tie_margin=tie_info["margin"])
         if tie_info.get("decided_by"):
-            result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area; the main one by "
-                                   f"its {tie_info['decided_by']} (margin {tie_info['margin']}) (rule R1, G3)")
+            result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area; the main one "
+                                   f"decided by {tie_info['decided_by']} (margin {tie_info['margin']}) (rule R1, G3)")
         else:
             tie_open = True
             result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area that nothing "
