@@ -213,6 +213,8 @@ PART_TIE_SIDE_SHARE = 0.1        # ... and only parts of one outline tie: their 
                                  # of the mean wall thickness (2.5 cm for 25 cm walls) plus 0.2 %
 TIE_COVER_MARGIN = 0.1           # of tied parts, the other levels' footprints decide only by this share of the area more
 TIE_FACE_TOL_M2 = 0.05           # two face areas within this (plus 0.1 % of the face) are one area (the last key)
+TIE_TITLE_M = 1.0               # G3 (real16, synthetic-14): of tied parts those within this (or TIE_TITLE_SHARE of the
+TIE_TITLE_SHARE = 0.25          # nearest distance) of the nearest one to the level's own title stay at the top
 TIE_CENTRE_SHARE = 0.05          # ... and the last: nearer the middle of the tied parts by this share of a part's short side
 # G2 review (1 Dec 2026, probes G0-1..G0-3): only a common core separates two parts: a stair hall, a floor hall, a lift
 # lobby or a light well named in the strip between their facing sides, or a stair drawn there; an entrance (GİRİŞ,
@@ -514,11 +516,14 @@ def _faces_beat(fa: list, fb: list) -> int:
 
 
 def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: dict, cents: Optional[dict] = None,
-                centre=None, short: float = 0.0) -> tuple:
+                centre=None, short: float = 0.0, tdist: Optional[dict] = None) -> tuple:
     """``(winner, by, margin)`` of tied parts, each key deciding only with a real margin (a winner by margin, never a
     tolerance comparator, so the answer is the same in every order and orientation), key by key on the parts the keys
     before left at the top: the other levels' footprints (``TIE_COVER_MARGIN`` of the area more than every other; the
-    parts within it stay), the most room labels (those holding the most stay), the room names (sorted, folded: the
+    parts within it stay), the level's own title (``tdist``, each part's distance to it: the parts within
+    ``TIE_TITLE_M`` or ``TIE_TITLE_SHARE`` of the nearest distance of the nearest one stay; a page that holds another
+    drawing beside the level's, real16's ground floors beside the normal floors, synthetic-14's plan titled by its
+    elevation under the titled ground floor), the most room labels (those holding the most stay), the room names (sorted, folded: the
     first in alphabetical order), the face areas (``_faces_beat`` against every other), then the part nearest the
     middle of all the tied parts (``centre``, the mean of their centres ``cents``; ``TIE_CENTRE_SHARE`` of the parts'
     shorter side ``short`` nearer than any other); ``(None, None, 0)`` when nothing tells the parts left apart (a
@@ -530,6 +535,13 @@ def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: d
         if cover[best] - rest >= TIE_COVER_MARGIN:
             return best, "other levels", round(cover[best] - rest, 3)
         left = [k for k in left if cover[best] - cover[k] < TIE_COVER_MARGIN]
+    if tdist:
+        best = min(left, key=lambda k: tdist[k])
+        reach = tdist[best] + max(TIE_TITLE_M, TIE_TITLE_SHARE * tdist[best])
+        near = [k for k in left if tdist[k] <= reach]
+        if len(near) == 1:
+            return best, "the level's title", round(min(tdist[k] for k in left if k != best) - tdist[best], 3)
+        left = near
     top = max(len(labs[k]) for k in left)
     best = [k for k in left if len(labs[k]) == top]
     if len(best) == 1:
@@ -553,13 +565,15 @@ def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: d
     return None, None, 0
 
 
-def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=None, info: Optional[dict] = None
-                     ) -> list[Polygon]:
+def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=None, info: Optional[dict] = None,
+                     title=None) -> list[Polygon]:
     """The parts (largest filled outline first) with the parts that tie with the largest in area (``tie_group``: one
     outline drawn twice, or equal blocks) ordered by what the drawing says, not by the rounding of the drawing's angle
     or the order the labels were read (G2 re-review, probe G0-9 turned by 37 degrees; G3, the tie rule's review: real16's
     four equal blocks gave another main block in each orientation): repeatedly the winner by margin of the tied parts
-    left (``_tie_winner``: the other levels' footprints ``stack``, the room labels, the room names, the face areas).
+    left (``_tie_winner``: the other levels' footprints ``stack``, the level's title ``title`` (a point in the parts'
+    frame, the centre of the title text the sheets stage gave the level's drawing), the room labels, the room names,
+    the face areas).
     When nothing tells the rest apart they keep the order they came in, and ``info`` says so (``margin`` 0): the
     architect is asked. ``ring_labels(part)`` gives the indices of the labels in the part's rings, ``names_of(indices)``
     their names. ``info`` (a dict) is filled with ``tied``, ``decided_by`` and ``margin`` of the head."""
@@ -581,11 +595,14 @@ def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=Non
     cents = {k: (Polygon(parts[k].exterior).centroid.x, Polygon(parts[k].exterior).centroid.y) for k in group}
     centre = (sum(c[0] for c in cents.values()) / len(group), sum(c[1] for c in cents.values()) / len(group))
     short = min(_sides(Polygon(parts[k].exterior))[0] for k in group)
+    tdist = None
+    if title is not None and RG.active("g3_tie_title"):
+        tdist = {k: Polygon(parts[k].exterior).distance(ShapelyPoint(title)) for k in group}
     head: list[int] = []
     left = list(group)
     first = None
     while len(left) > 1:
-        win, by, margin = _tie_winner(left, cover, labs, names, faces, cents, centre, short)
+        win, by, margin = _tie_winner(left, cover, labs, names, faces, cents, centre, short, tdist)
         if first is None:
             first = (by, margin)
         if win is None:
@@ -646,7 +663,8 @@ def _part_record(level_id: str, k: int, part: Polygon, rule: str, answer: str, f
 
 
 def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback_points, walls, polys,
-                      result: "RoomResult", level_id: str, stairs=(), stack=None) -> tuple[list, list[Polygon]]:
+                      result: "RoomResult", level_id: str, stairs=(), stack=None, title=None
+                      ) -> tuple[list, list[Polygon]]:
     """``(rings, built parts)``: the interior rings that become faces and the parts they belong to.
 
     The main part: the part the other levels stack on (``stacked_main``, round G2; only when it holds at least half the
@@ -687,7 +705,7 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     tie_info: dict = {}
     parts = tied_parts_order(parts, ring_labels, stack,
                              names_of=lambda idx: sorted(_fold_label(labels[k].text) for k in idx if k < len(labels)),
-                             info=tie_info)
+                             info=tie_info, title=title)
     m_idx, stack_info = stacked_main(parts, stack)
     if m_idx and not ring_labels(parts[m_idx]):
         # G2 re-review (probe G0-11): a stacked part with no room label is no building of its own to promote: the
@@ -1055,7 +1073,7 @@ def _area_min(kind: str) -> float:
 def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], label_points: list[tuple[float, float]],
                  label_fallback_points: Optional[list[tuple[float, float]]] = None,
                  file_rel: str = "", ids: Optional[B.IdCounter] = None, union=None, separators=(),
-                 unlabelled_label: str = UNLABELLED_LABEL, face_type=None, stairs=(), stack=None) -> RoomResult:
+                 unlabelled_label: str = UNLABELLED_LABEL, face_type=None, stairs=(), stack=None, title=None) -> RoomResult:
     """Rooms of one level.
 
     ``label_points[i]`` is the anchor of ``labels[i]`` in building metres (the
@@ -1112,7 +1130,7 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
 
     polys = wall_polygons(walls)
     rings, built = union_parts_wings(parts, labels, label_points, label_fallback_points, walls, polys, result, level_id,
-                                     stairs=stairs, stack=stack)
+                                     stairs=stairs, stack=stack, title=title)
     exteriors = [p.exterior for p in built]          # G1 review: only the parts built (never an unbuilt part's walls)
     for i, poly in enumerate(polys):
         if any(poly.distance(ext) < TOUCH_M for ext in exteriors):

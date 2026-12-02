@@ -654,10 +654,12 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
     stack = None
     if level_id in build.level_footprints:
         stack = [poly for lid, polys in build.level_footprints.items() if lid != level_id for poly in polys] or None
+    title_at = (ex.report or {}).get("level_title_at") if isinstance(ex.report, dict) else None
+    title = _to_building(ex, title_at) if title_at and ex.transform_to_building else None
     result = R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids, union=union,
                             separators=ex.separators,
                             unlabelled_label=ex.report.get("unlabelled_label", R.UNLABELLED_LABEL),
-                            face_type=face_type, stairs=stairs, stack=stack)
+                            face_type=face_type, stairs=stairs, stack=stack, title=title)
     system = ex.units_system
     for room_id, check in result.label_size_conflicts:
         measured = check["measured"]
@@ -2304,6 +2306,11 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         from wenart.ingest import rule_guards as RG
         ex.report["frame_registration_holds"] = bool(ex.report["frame_registered"] and (
             not RG.active("g3_stack_registered") or registration_holds(getattr(record, "region_registration", None))))
+        # G3 (the tie rule; real16's L0 page held the normal floors beside its ground floors): the centre of the level's
+        # title text (page units), the key that keeps the level's own drawing at the top of tied wall parts
+        tb = getattr(record, "region_title_box", None)
+        if tb:
+            ex.report["level_title_at"] = [(tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0]
     if crop_rel is not None and isinstance(ex.report, dict):
         ex.report["crop_dir"] = crop_rel
         for item in ex.furniture:

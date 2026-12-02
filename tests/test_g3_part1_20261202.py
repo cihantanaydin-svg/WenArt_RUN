@@ -709,3 +709,80 @@ def test_w7_a_band_across_a_read_opening_is_no_partition(deg, where):
     op = NS(kind="door", width=width, center=centre, rotation_deg=rot, virtual=virtual)
     why = TW.across_opening(band, [op], walls)
     assert (why is not None) == (where in ("on_line", "on_line_flipped", "threshold")), why
+
+
+def _turned_blocks(deg: float, mirror: bool, xs=(0.0, 30.0, 77.0, 107.0), w=14.0, h=30.0):
+    """Equal blocks along x (``xs`` their left sides), each with one room ring, turned by ``deg`` (mirrored first)
+    about the origin; returns the parts and a function that maps a point the same way."""
+    from shapely import affinity
+    parts = [box(x, 0, x + w, h).difference(box(x + 0.25, 0.25, x + w - 0.25, h - 0.25)) for x in xs]
+
+    def move(g):
+        if mirror:
+            g = affinity.scale(g, xfact=-1.0, yfact=1.0, origin=(0, 0))
+        return affinity.rotate(g, deg, origin=(0, 0))
+    return [move(p) for p in parts], (lambda q: tuple(move(Point(q)).coords[0]))
+
+
+@pytest.mark.parametrize("deg", (0.0, 37.0, 90.0, 180.0, 270.0))
+@pytest.mark.parametrize("mirror", (False, True))
+@pytest.mark.parametrize("order", ((0, 1, 2, 3), (3, 2, 1, 0), (2, 0, 3, 1)))
+@pytest.mark.parametrize("case", ("title_under_one", "title_between_two", "no_title", "switched_off"))
+def test_t0_the_level_title_keeps_its_own_drawing_at_the_top(deg, mirror, order, case, monkeypatch):
+    """real16 (its L0 page held the two normal-floor blocks beside its two ground-floor blocks, four equal blocks; the
+    middle key took a normal-floor block) and synthetic-14 (a plan titled only by its elevation under the titled ground
+    floor; the room names key took the upper floor): of tied parts those nearest the level's own title stay at the top.
+    Title 1 m under block 3: block 3 heads; centred under blocks 2 and 3: the labels decide between them (block 3, its
+    37 labels against 36); no title or the switch off: the keys after it (blocks 1 and 3 hold 37 labels, block 1 lies
+    nearer the middle of the row). Every order, turned and mirrored."""
+    from wenart.ingest import rooms as R
+    if case == "switched_off":
+        monkeypatch.setenv("WENART_RULES_OFF", "g3_tie_title")
+    parts, move = _turned_blocks(deg, mirror)
+    labs = {0: list(range(36)), 1: list(range(37)), 2: list(range(36)), 3: list(range(37))}
+    title = None
+    if case in ("title_under_one", "switched_off"):
+        title = move((114.0, -1.0))
+    elif case == "title_between_two":
+        title = move((99.0, -1.5))
+    ordered = [parts[k] for k in order]
+    info: dict = {}
+    out = R.tied_parts_order(ordered, lambda p: labs[next(k for k, q in enumerate(parts) if q is p)],
+                             names_of=lambda idx: ["ODA"] * len(idx), info=info, title=title)
+    head = next(k for k, q in enumerate(parts) if q is out[0])
+    if case == "title_under_one":
+        assert head == 3 and info["decided_by"] == "the level's title", (head, info)
+    elif case == "title_between_two":
+        assert head == 3 and info["decided_by"] == "room labels", (head, info)
+    else:
+        assert head == 1 and info["decided_by"] == "the middle of the tied parts", (head, info)
+
+
+def test_t0_the_level_title_reaches_the_rooms_from_the_region_record():
+    """The sheets region's title box becomes the record's ``region_title_box`` and the extraction's
+    ``level_title_at`` (its centre, page units), which the rooms read in the building frame."""
+    from wenart.ingest import classify as C
+    import inspect
+    src = inspect.getsource(C)
+    assert "region_title_box" in src
+    from wenart.ingest import pipeline as PL
+    assert "level_title_at" in inspect.getsource(PL._generic_rooms)
+
+
+@pytest.mark.parametrize("regions", ("one_titled", "two_titled", "untitled"))
+def test_t0_a_single_plan_page_takes_the_title_of_its_one_plan_read(regions):
+    """synthetic-14 (one page read whole: the titled ground floor and a plan titled only by its elevation): the title of
+    the page's one plan read is the level's title; two titled plans read, or none titled, give none (no guess)."""
+    from wenart.ingest import classify as C
+    rec = C.PageRecord(file="plan.dxf", page=1, format="dxf", kind="vector")
+    regs = [{"id": "r1", "file": "plan.dxf", "page": 1, "use": "read",
+             "title": {"text": "ZEMIN KAT PLANI", "box": [1360.0, 2450.0, 1840.0, 2500.0]}},
+            {"id": "r2", "file": "plan.dxf", "page": 1, "use": "ignored",
+             "title": {"text": "+3.00 KOTU KAT PLANI", "box": [1280.0, 850.0, 1920.0, 900.0]}}]
+    if regions == "two_titled":
+        regs[1]["use"] = "read"
+    elif regions == "untitled":
+        regs[0]["title"] = None
+    C.single_plan_units([rec], {"multi_region": False, "regions": regs, "documents": []})
+    want = [1360.0, 2450.0, 1840.0, 2500.0] if regions == "one_titled" else None
+    assert rec.region_title_box == want

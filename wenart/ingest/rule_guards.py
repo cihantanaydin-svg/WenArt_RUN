@@ -98,6 +98,8 @@ RULES = {
     # 2 Dec 2026 (round G3, part 1; the user: "Forget about superficial fixes ... focus on real structural problems")
     "g3_tie_rule": (("G3-TIE",), "of wall parts of one area and outline the main one is the winner by a real margin of "
                                  "the other levels, the room labels, the names, the faces and the middle (else asked)"),
+    "g3_tie_title": (("G3-TITLE",), "of wall parts of one area the ones nearest the level's own title stay at the top "
+                                    "(a page that holds another drawing beside the level's)"),
     "g3_stack_registered": (("G3-STACK",), "only levels whose registration holds lay their footprints on the others (the "
                                            "stack that picks the main wall part)"),
     "w7_thin_partition": (("G3-W7",), "a thin partition drawn as face lines without fill, between walls at both ends "

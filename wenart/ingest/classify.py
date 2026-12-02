@@ -148,6 +148,7 @@ class PageRecord:
     units_override: Optional[float] = None     # metres per unit of the unit check (DXF/DWG)
     typical_of: Optional[str] = None           # real10: a level a typical floor plan stands for (its base level id)
     region_registration: Optional[dict] = None  # G3 (tie rule review): the region's registration (sheets.json)
+    region_title_box: Optional[list] = None    # G3 (tie rule): the box of the region's title text (page units)
 
     @property
     def key(self) -> tuple:
@@ -756,6 +757,17 @@ def single_plan_units(records: list[PageRecord], sheets: dict) -> list[PageRecor
     no unit (``unit_check``): ``units_override`` and the scale name the agreeing checks. A header the checks confirm,
     and a document whose checks disagree (``needs_review``), keep the header path."""
     units = {d["file"]: d.get("units") or {} for d in sheets.get("documents") or []}
+    # G3 (the tie rule; synthetic-14: a plan titled only by its elevation drawn under the titled ground floor, both on
+    # the one page read): the title of the page's one plan read is the level's title (``region_title_box``)
+    titled: dict = {}
+    for r in sheets.get("regions") or []:
+        t = r.get("title")
+        if r.get("use") == "read" and isinstance(t, dict) and isinstance(t.get("box"), list) and len(t["box"]) == 4:
+            titled.setdefault((r["file"], r.get("page") or 1), []).append([float(v) for v in t["box"]])
+    for rec in records:
+        boxes = titled.get((rec.file, rec.page)) or []
+        if rec.kind == "vector" and len(boxes) == 1 and getattr(rec, "region_title_box", None) is None:
+            rec.region_title_box = boxes[0]
     for rec in records:
         u = units.get(rec.file) or {}
         if rec.kind != "vector" or rec.format not in ("dxf", "dwg") or rec.extractor == "synthetic" \
@@ -840,6 +852,10 @@ def _region_record(rec: PageRecord, r: dict, units: dict, base_of: dict) -> Page
     new.base_level_id = base_of.get(new.level_id)
     new.region_transform = r.get("transform_to_building")
     new.region_registration = dict(r["registration"]) if isinstance(r.get("registration"), dict) else None
+    title = r.get("title")
+    new.region_title_box = ([float(v) for v in title["box"]] if isinstance(title, dict) and isinstance(title.get("box"),
+                                                                                                     list)
+                            and len(title["box"]) == 4 else None)
     mpu = units.get("metres_per_unit")
     if rec.format in ("dxf", "dwg") and mpu:
         new.units_override = float(mpu)
