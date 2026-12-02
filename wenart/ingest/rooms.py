@@ -649,7 +649,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
                 e["features"].update(face_tight=tight, same_rooms=same)
             fit = bool(same) or (tight is not None and tight >= MIRROR_MATCH)
             how_fit = ("holding the same rooms" if same else
-                       f"its rooms landing on the neighbour's face by face ({(tight or 0.0):.0%} of their area)")
+                       f"its rooms landing on the neighbour's face by face "
+                       f"({(tight or 0.0):.0%} of their faces or of their area)")
             if e["repeat"] is None:
                 if gap <= reach:
                     decided[k] = ("r1_wing", f"{gap:.2f} m from the building", near)
@@ -665,7 +666,7 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
             elif core:                                   # G2 review: a twin across a core matches face by face
                 e["core_unmatched"] = (f"{e['repeat']}, {gap:.1f} m away across {core.split(' between')[0]}, but its "
                                        f"rooms do not land on the neighbour's face by face (best {(tight or 0.0):.0%} "
-                                       f"of their area at {TWIN_FACE_IOU:.0%} overlap, a twin flat "
+                                       f"of their faces or area at {TWIN_FACE_IOU:.0%} overlap, a twin flat "
                                        f"{MIRROR_MATCH:.0%}) and hold other names: another floor, drawing or variant")
                 continue
             elif mirror and fit:
@@ -674,8 +675,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
             elif mirror:
                 e["core_unmatched"] = (f"{e['repeat']}, {'mirrored' if mirror == 'mirror' else 'turned'} {gap:.1f} m "
                                        f"beside it, but its rooms do not land on the neighbour's face by face (best "
-                                       f"{(tight or 0.0):.0%} of their area at {TWIN_FACE_IOU:.0%} overlap) and hold "
-                                       f"other names: another floor, drawing or variant")
+                                       f"{(tight or 0.0):.0%} of their faces or area at {TWIN_FACE_IOU:.0%} overlap) "
+                                       f"and hold other names: another floor, drawing or variant")
                 continue
             else:
                 continue
