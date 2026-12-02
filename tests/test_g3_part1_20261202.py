@@ -367,6 +367,36 @@ def test_w7_look_alikes_are_no_candidates(turn, look):
 
 
 @pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("door", ("swing", "none", "small_arc", "far_arc"))
+@pytest.mark.parametrize("gap", (0.8, 0.95))
+def test_w7_a_partition_ending_at_a_door_is_a_candidate(turn, door, gap):
+    """A partition that stops at a door: wall material across its axis a door's width beyond its end and the door's
+    swing drawn in the gap (hinged at the band's end, its radius the gap): a candidate ending at the door; no swing, a
+    swing of half the gap or one hinged elsewhere: a free end."""
+    from wenart.ingest.generic.model import Stroke
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    y1 = H - to - gap                               # the band's end; the door gap from y1 to the outer wall's face
+    sh.pair((5.0, to), (5.0, y1), 0.10, "DUVAR")
+    sh.label("SALON", (2.5, 4.0))
+    sh.label("BANYO", (8.5, 4.0))
+    if door != "none":
+        r = gap if door in ("swing", "far_arc") else gap / 2
+        hinge = (5.0, y1) if door != "far_arc" else (5.0 + 1.5, y1)
+        pts = [(hinge[0] + r * math.cos(math.radians(a)), hinge[1] + r * math.sin(math.radians(a)))
+               for a in range(0, 91, 5)]
+        sh.k += 1
+        sh.strokes.append(Stroke(id=f"ARC:{sh.k}", kind="curve", pts=[sh.p(q) for q in pts], layer="KAPI",
+                                 arc={"center": sh.p(hinge), "radius": r}))
+    bands, refused = _w7_candidates(sh)
+    if door == "swing":
+        assert len(bands) == 1 and sorted(bands[0].ends.values()) == ["axis", "door"], \
+            [(b.reason, b.ends) for b in bands + refused]
+    else:
+        assert not bands and any(b.reason == "w7_free_end" for b in refused)
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
 def test_w7_one_label_parts_nothing(turn):
     """A page with one room label gives no candidate (a partition parts labelled rooms)."""
     sh = _W7Page(turn)

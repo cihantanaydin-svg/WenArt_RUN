@@ -47,6 +47,9 @@ W7_COVER_SHARE = 0.5            # a stretch this much inside the walls found bef
 W7_CROSS_SHARE = 0.8            # material met along the axis spans this share of the band's width
 W7_ZONE_M = 0.30                # the end zone of a band (for a wall beside its end)
 W7_RUNON_M = 0.30               # a face line running on past its partner by up to this carries the band on
+W7_DOOR_GAP_M = (0.55, 1.30)    # an end facing wall material this far along its axis, with a door's swing drawn in
+W7_DOOR_RADIUS = (0.75, 1.25)    # ... the gap (its radius this share of the gap, hinged at one of its ends): a door jamb
+W7_DOOR_HINGE_M = 0.15           # ... the swing's centre this close to the band's end or to the far jamb
 W7_SIDE_M = 0.08                # the judge looks this far beyond each long side
 W7_FACE_MIN_M2 = 0.5            # each side's face holds a label and is at least this large
 W7_SAMPLES = (0.2, 0.35, 0.5, 0.65, 0.8)
@@ -280,7 +283,12 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
                         "w1_inside_material": "w7_inside_material"}[why]
     refused.extend(b for b in bands if b.reason)
     bands = [b for b in bands if not b.reason]
-    bands, free = _join_ends(bands, material)
+    arcs = []
+    for st in page.strokes:
+        if st.arc is not None and st.arc.get("center") is not None and st.arc.get("radius"):
+            (cx, cy), r = st.arc["center"], float(st.arc["radius"])
+            arcs.append(((float(cx) * s, float(cy) * s), r * s))
+    bands, free = _join_ends(bands, material, arcs)
     refused.extend(free)
     for b in bands:
         if b.length < W7_MIN_LEN_M:
@@ -394,7 +402,42 @@ def _across(b: Band, side: int, others: list, lo_s: float, hi_s: float) -> Optio
     return (choice[0], Polygon([P(t0, lo), P(t1, lo), P(t1, hi), P(t0, hi)]))
 
 
-def _join_ends(bands: list, material) -> tuple[list, list]:
+def _door_end(b: Band, side: int, others: list, arcs: list) -> bool:
+    """Whether the end of ``b`` on ``side`` is a door's jamb: wall material (or another candidate) across its axis
+    ``W7_DOOR_GAP_M`` along it, and a door's swing drawn in that gap (an arc of ``W7_DOOR_RADIUS`` of the gap, its
+    centre within ``W7_DOOR_HINGE_M`` of the band's end or of the far jamb). A partition ending at a door is a wall."""
+    if not arcs:
+        return False
+    end = b.lo if side < 0 else b.hi
+    far = b.rect(end - W7_DOOR_GAP_M[1], end) if side < 0 else b.rect(end, end + W7_DOOR_GAP_M[1])
+    near = None
+    for g in others:
+        if not g.intersects(far):
+            continue
+        cut = g.intersection(far)
+        pts = [q for part in getattr(cut, "geoms", [cut]) if part.geom_type == "Polygon" for q in part.exterior.coords]
+        if not pts:
+            continue
+        ov = [q[0] * b.n[0] + q[1] * b.n[1] for q in pts]
+        if max(ov) - min(ov) < W7_CROSS_SHARE * b.width:
+            continue
+        sv = [q[0] * b.u[0] + q[1] * b.u[1] for q in pts]
+        d = (end - max(sv)) if side < 0 else (min(sv) - end)
+        if d >= 0 and (near is None or d < near):
+            near = d
+    if near is None or not (W7_DOOR_GAP_M[0] <= near <= W7_DOOR_GAP_M[1]):
+        return False
+    m = (b.o0 + b.o1) / 2.0
+    jambs = [b.point(end, m), b.point(end + side * near, m)]
+    for (cx, cy), r in arcs:
+        if not (W7_DOOR_RADIUS[0] * near <= r <= W7_DOOR_RADIUS[1] * near):
+            continue
+        if any(math.hypot(cx - jx, cy - jy) <= W7_DOOR_HINGE_M + b.width for jx, jy in jambs):
+            return True
+    return False
+
+
+def _join_ends(bands: list, material, arcs: list = ()) -> tuple[list, list]:
     """Every band's two ends met (``_end_hit``) against the walls found before and the other bands still standing, to a
     fixed point: a band with a free end is refused (``w7_free_end``); the others run on to what they meet (or take
     the connector). Returns ``(kept, refused)``."""
@@ -410,7 +453,7 @@ def _join_ends(bands: list, material) -> tuple[list, list]:
             others = parts + [p for j, p in enumerate(polys) if j != k and not alive[j].reason]
             peers = [q for j, q in enumerate(alive) if j != k and not q.reason]
             for side in (-1, 1):
-                if _end_hit(b, side, others, peers) is None:
+                if _end_hit(b, side, others, peers) is None and not _door_end(b, side, others, arcs):
                     b.reason = "w7_free_end"
                     changed = True
                     break
@@ -426,7 +469,8 @@ def _join_ends(bands: list, material) -> tuple[list, list]:
         lo, hi, extra, ends = b.lo, b.hi, [], {}
         for side in (-1, 1):
             hit = _end_hit(b, side, others, peers)
-            if hit is None:                 # (cannot happen after the loop above)
+            if hit is None:                 # a door's jamb (``_door_end``): the band stops at the door
+                ends["lo" if side < 0 else "hi"] = "door"
                 continue
             how, val = hit
             ends["lo" if side < 0 else "hi"] = how
