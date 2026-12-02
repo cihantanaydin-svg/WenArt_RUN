@@ -180,6 +180,7 @@ def test_t0_a_tie_nothing_breaks_is_asked(turn):
     (None, True), ({"method": "reference", "residual_m": 0.0}, True), ({"method": "outline", "residual_m": 0.03}, True),
     ({"method": "outline", "residual_m": 5.63}, False), ({"method": "columns", "residual_m": 22.75}, False),
     ({"method": "shaft", "residual_m": 0.4}, True), ({"method": "axis_grid", "residual_m": 0.2}, True),
+    ({"method": "shaft", "residual_m": 22.7539}, False),
     ({"method": "outline", "residual_m": None}, False)))
 def test_t0_only_levels_whose_registration_holds_stack(reg, holds):
     """real16's L1 (5.63 m) and L-1 (22.75 m) were laid on the ground floor though their registration failed: only the
@@ -402,3 +403,91 @@ def test_w7_the_judge_keeps_a_partition_only_between_two_labelled_rooms(turn, la
     anchors = [sh.p((2.5, 4.0))] + ([sh.p((8.5, 4.0))] if labels != "one_side" else [])
     kept, refused = TW.judge(bands, faces, anchors)
     assert (len(kept) == 1) == (labels == "both")
+
+
+# ================================================================ item 4: copied storeys (typical_copies)
+def _copied_building(n, ground_rooms=None, seed=0):
+    """A typical floor L0 and its copies L1..L(n-1) (``typical_of``), each with its rooms (names, areas) and pieces; the
+    ground floor's rooms ``ground_rooms`` when given (real10: one room fewer)."""
+    rnd = random.Random(seed)
+    rooms = [("SALON", 24.0), ("MUTFAK", 9.5), ("YATAK ODASI", 13.2), ("BANYO", 4.1), ("HOL", 6.0)]
+    levels = [{"id": "L0", "elevation": 0.0}] + [{"id": f"L{k}", "elevation": 3.0 * k, "typical_of": "L0"}
+                                                 for k in range(1, n)]
+    b = {"levels": levels, "rooms": [], "furniture": [], "decor": []}
+    for lv in levels:
+        lid = lv["id"]
+        mine = ground_rooms if (lid == "L0" and ground_rooms is not None) else rooms
+        for j, (name, area) in enumerate(mine):
+            b["rooms"].append({"id": f"r_{lid}_{j}", "level_id": lid, "label": name,
+                               "area_computed": round(area + rnd.uniform(-0.02, 0.02), 3)})
+        b["furniture"] += [
+            {"id": f"f_{lid}_001", "level_id": lid, "type": "toilet", "source": "from_documents", "room_id": f"r_{lid}_3"},
+            {"id": f"f_{lid}_002", "level_id": lid, "type": "stairs"},
+            {"id": f"f_{lid}_003", "level_id": lid, "type": "sofa", "source": "added_by_ai", "room_id": f"r_{lid}_0"}]
+        b["decor"].append({"id": f"dec_{lid}_001", "level_id": lid, "host_id": f"f_{lid}_003"})
+    return b
+
+
+@pytest.mark.parametrize("n", (3, 5, 7))
+@pytest.mark.parametrize("seed", range(3))
+def test_t4_a_ground_floor_with_other_rooms_is_not_the_copies_typical_floor(n, seed):
+    """real10: L0 (one room fewer) is no typical floor of L1..: L1 is (the lowest of the floors that agree), L2.. copy
+    it, L0 is furnished on its own; the answer computed from the rooms drawn."""
+    from wenart.blender import typical_copies as TC
+    ground = [("SALON", 24.0), ("MUTFAK", 9.5), ("YATAK ODASI", 13.2), ("HOL", 6.0)]       # no BANYO
+    b = _copied_building(n, ground_rooms=ground, seed=seed)
+    bases, own = TC.copy_bases(b)
+    assert bases == {f"L{k}": "L1" for k in range(2, n)}
+    assert set(own) == {"L0"} and "other rooms" in own["L0"]
+    recs = TC.furnish_typical_copies(b)
+    assert any(r["object"] == "level_L0" and r["value"] == "own" for r in recs)
+    assert not any(f.get("typical_copy_of", "").startswith("f_L0") for f in b["furniture"])
+
+
+@pytest.mark.parametrize("n", (3, 5, 7))
+@pytest.mark.parametrize("seed", range(3))
+def test_t4_floors_with_the_same_rooms_copy_their_typical_floor(n, seed):
+    """The answer already present: every floor has the typical floor's rooms (areas within 2 cm2 of noise): all copy
+    L0, as before G3."""
+    from wenart.blender import typical_copies as TC
+    b = _copied_building(n, seed=seed)
+    bases, own = TC.copy_bases(b)
+    assert bases == {f"L{k}": "L0" for k in range(1, n)} and own == {}
+
+
+@pytest.mark.parametrize("n", (3, 5, 7))
+def test_t4_the_build_record_names_every_piece_a_copy_left_out(n):
+    """real10's pod: conservation C1 listed the copied floors' pieces as lost after the build (222): the building as
+    built names each copy's left-out and copied pieces and its stairs (``typical_copies``), so C1 reads a record: no
+    critical or major C1 for the copies' furniture, every left-out id named."""
+    import copy
+    from wenart.audit import conservation as CV
+    from wenart.blender import typical_copies as TC
+    final = _copied_building(n)
+    built = copy.deepcopy(final)
+    TC.furnish_typical_copies(built)
+    rows = {r["object"]: r for r in built.get("typical_copies") or []}
+    assert set(rows) == {f"level_L{k}" for k in range(1, n)}
+    for k in range(1, n):
+        r = rows[f"level_L{k}"]
+        assert f"f_L{k}_002" in r["kept_stairs"]
+        gone = {f["id"] for f in final["furniture"] if f["level_id"] == f"L{k}"} - \
+            {f["id"] for f in built["furniture"] if f["level_id"] == f"L{k}"}
+        assert gone <= set(r["left_out"])
+    finds = CV.between("final", final, "build", built)
+    bad = [f for f in finds if f["check"] == "C1" and f["severity"] in ("critical", "major")
+           and (f.get("evidence") or {}).get("collection") in ("furniture", "decor")]
+    assert not bad, bad[:3]
+
+
+
+# ================================================================ item 5: W4 own band (staged)
+def test_t5_the_own_band_rule_is_staged_and_switchable(monkeypatch):
+    """Item 5 (w4_own_band): right on swiss-b6316 L0 (the door keeps its 6.5 cm wall, the 14.5 cm wall its drawn end),
+    refused on its L1 and L2 by the early W4 check (the door read on the cross wall moves into the span): staged, off
+    unless switched on, for the next round."""
+    from wenart.ingest import rule_guards as RG
+    monkeypatch.delenv("WENART_RULES_ON", raising=False)
+    assert not RG.active("w4_own_band")
+    monkeypatch.setenv("WENART_RULES_ON", "w4_own_band")
+    assert RG.active("w4_own_band")
