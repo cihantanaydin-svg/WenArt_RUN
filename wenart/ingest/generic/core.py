@@ -3863,7 +3863,18 @@ def _line_spans(ops: list, group_walls: list) -> set:
     return out
 
 
-def w4_early_check(base: dict, early: dict, group_walls: list) -> tuple[Optional[str], list]:
+def w4_late_lost(late_bwalls: list, early_bwalls: list) -> list:
+    """The walls of openings the late reading builds (building walls of rule ``w4_jamb_stubs``) along whose line no
+    building wall of the early reading runs over their stretch (``_on_line``): the early reading sent them to the site
+    with their part. G2 re-review (the element check, swiss-b3005: the east facade's walls of openings, built with
+    their windows by the late reading, went to the site with the early reading's part of the plan, their windows left
+    on no wall) (pure)."""
+    late = [w for w in late_bwalls if isinstance(w.evidence, dict) and (w.evidence.get("rule") == "w4_jamb_stubs"
+                                                                         or w.evidence.get("opening_wall"))]
+    return [w for w in late if not any(_on_line(x, w) for x in early_bwalls)]
+
+
+def w4_early_check(base: dict, early: dict, group_walls: list, late_bwalls: list = ()) -> tuple[Optional[str], list]:
     """``(why, faces)``: why the early reading of a page (the walls of openings' jamb stubs in the gap reader's runs)
     is refused against its W4-off reading (``base``: the late reading before the walls of openings were put in), else
     None, and the faces it made or split (``_face_change``). G2 re-review: the early reading recovers W4's main case
@@ -3875,8 +3886,12 @@ def w4_early_check(base: dict, early: dict, group_walls: list) -> tuple[Optional
     beyond its own bands) every new opening is a drawn door or window or one read there without W4
     (``W4_RUN_SAME_M``), and no drawn opening is lost unless the same symbol is read again as the same kind; a
     part comes back from the site only when more room labels then lie in faces (the walls and openings inside that
-    part's hull are its own); the outer ring closed without W4 stays closed; and the labelled faces pass
+    part's hull are its own); the outer ring closed without W4 stays closed; every wall of openings the late reading
+    builds (``late_bwalls``: its building walls) stays a building wall (``w4_late_lost``); and the labelled faces pass
     ``_face_change`` (pure)."""
+    for w in w4_late_lost(late_bwalls, early["bwalls"]):
+        return (f"it sends the wall of openings at ({(w.start[0] + w.end[0]) / 2.0:.2f}, "
+                f"{(w.start[1] + w.end[1]) / 2.0:.2f}) that the reading after the outer ring builds to the site"), []
     zone = w4_zone(group_walls, base["walls2"], early["walls2"])
     bands = unary_union([_band(g) for g in group_walls]) if group_walls else Polygon()
     anchors = base["anchors"]
@@ -3936,6 +3951,55 @@ def w4_early_check(base: dict, early: dict, group_walls: list) -> tuple[Optional
     if base["problem"] is None and early["problem"] is not None:
         return f"it opens the outer ring ({early['problem']})", []
     return _face_change(f0, at0, f1, at1, zone)
+
+
+def _on_a_wall(o, walls: list) -> bool:
+    """The centre of the opening ``o`` lies on one of ``walls``: within half its thickness plus ``W4_ZONE_M`` of its
+    centre segment, and along it within ``W4_ZONE_M`` of its ends (pure)."""
+    c = o.center
+    for w in walls:
+        a, b = w.start, w.end
+        L = math.dist(a, b)
+        if L <= 1e-9:
+            continue
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        s = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+        if -W4_ZONE_M <= s <= L + W4_ZONE_M and \
+                abs(-(c[0] - a[0]) * u[1] + (c[1] - a[1]) * u[0]) <= float(w.thickness) / 2.0 + W4_ZONE_M:
+            return True
+    return False
+
+
+def w4_lone_openings(base: dict, early: dict, group_walls: list) -> list:
+    """The openings the early reading adds (none of the W4-off reading's at that place: ``_same_opening``,
+    ``_rehosted``) on no wall of it (``_on_a_wall``). G2 re-review (the W4 off-against-on element check: swiss-b787's
+    18 windows of a glazed facade whose piers are no wall, b3005's and b2975's windows of a line whose spans were refused
+    as walls: windows on no wall, which the building can only put into another wall): an opening needs a wall; such
+    openings leave the early reading (pure)."""
+    ob = _real(base["openings"])
+    return [o for o in _real(early["openings"]) if not _same_opening(o, ob) and not _rehosted(o, ob, group_walls)
+            and not _on_a_wall(o, early["walls2"])]
+
+
+def w4_drop_lone(early: dict, lone: list, group_walls: list) -> None:
+    """Take the openings ``lone`` (``w4_lone_openings``) out of the early reading (its openings and the building's)
+    and count them on the decision record of the wall of openings whose line is nearest (``lone_openings``) (in
+    place)."""
+    drop = {id(o) for o in lone}
+    early["openings"] = [o for o in early["openings"] if id(o) not in drop]
+    early["b_openings"] = [o for o in early["b_openings"] if id(o) not in drop]
+    for o in lone:
+        best = min(early["w4_groups"], default=None,
+                   key=lambda g: LineString([g["wall"].start, g["wall"].end]).distance(Point(o.center)))
+        if best is None:
+            continue
+        for m in best["members"]:
+            rec = m.get("record")
+            if rec is not None and rec.get("rule") == "w4_jamb_stubs":
+                rec.setdefault("lone_openings", []).append(
+                    {"kind": o.kind, "width": round(float(o.width or 0.0), 3), "entity": str(o.entity),
+                     "at": [round(o.center[0], 3), round(o.center[1], 3)]})
+                break
 
 
 def w4_line_openings(base: dict, early: dict, group_walls: list) -> list:
@@ -5378,7 +5442,15 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
         ex_early, dec_early = _boxed(ex, decisions)
         early = ring("early", ex_early, dec_early, walls_early, wall_strokes, non_wall)
         ring_base = got["base"]
-        why, faces = w4_early_check(ring_base, early, [g["wall"] for g in early["w4_groups"]])
+        lone = w4_lone_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]])
+        if lone:
+            # G2 re-review (the element check): an opening the early reading reads on no wall leaves it
+            w4_drop_lone(early, lone, [g["wall"] for g in early["w4_groups"]])
+            ex_early.notes.append(f"{where}: {len(lone)} opening(s) the early reading of the walls made of openings "
+                                  f"read on no wall left out (an opening needs a wall): " + "; ".join(
+                                      f"{o.kind} {float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                                      f"{o.center[1]:.2f})" for o in lone[:12]))
+        why, faces = w4_early_check(ring_base, early, [g["wall"] for g in early["w4_groups"]], got["bwalls"])
         if why is None:
             got, ex_got, dec_got = early, ex_early, dec_early
             w4_early_records(early["w4_groups"], faces, None)

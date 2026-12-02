@@ -543,6 +543,61 @@ def test_w4_every_face_keeps_its_identity_labelled_or_not(turn):
     assert box(0, 0, 1, 1)                                         # (shapely imported for the polygons)
 
 
+@pytest.mark.parametrize("turn", TURNS)
+def test_w4_an_opening_the_early_reading_reads_on_no_wall_leaves_it(turn):
+    """G2 re-review (the W4 off-against-on element check: swiss-b787's glazed facade whose piers are no wall, b3005's and
+    b2975's window lines whose spans were refused as walls): an opening the early reading adds on no wall of it leaves
+    the early reading, counted on the nearest wall of openings' record; one in a wall stays, and so does one the W4-off
+    reading has at that place (on no wall without W4 too: not W4's)."""
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest.generic import core as CO
+    f = _tf(turn, (20.0, 5.0))
+    house = _house(f)
+    front = _wl(f((0, 0)), f((4, 0)), 0.25, 5)
+    anchors = [f((3, 4)), f((8, 4))]
+    old = _op("window", 9.0, 0.0, 0.6, "LINE:3")
+    base = _reading(house + [front], _to(f, [old]), anchors)
+    g = _wl(f((1.0, 0)), f((3.0, 0)), 0.25, 9, entity="w4:W:1")
+    mine = _op("window", 2.0, 0.0, 0.8, "framed:w4:W:1")
+    lone = [_op("window", x, 0.0, 0.6, f"framed:w4:W:1:{k}") for k, x in enumerate((5.0, 7.0, 8.0))]
+    early = _reading(house + [front], _to(f, [mine, old] + lone), anchors)
+    rec = {"rule": "w4_jamb_stubs"}
+    early["w4_groups"] = [{"wall": g, "members": [{"record": rec}]}]
+    got = CO.w4_lone_openings(base, early, [g])
+    assert sorted(o.entity for o in got) == [o.entity for o in lone], [o.entity for o in got]
+    CO.w4_drop_lone(early, got, [g])
+    assert [o.entity for o in early["openings"]] == ["framed:w4:W:1", "LINE:3"]
+    assert [o.entity for o in early["b_openings"]] == ["framed:w4:W:1", "LINE:3"]
+    assert len(rec["lone_openings"]) == 3 and {e["width"] for e in rec["lone_openings"]} == {0.6}
+    assert CO.w4_lone_openings(base, early, [g]) == []
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_w4_the_early_reading_never_sends_a_wall_the_late_reading_builds_to_the_site(turn):
+    """G2 re-review (the element check, swiss-b3005's east facade): a wall of openings the late reading builds stays a
+    building wall of the early one; sent to the site with its part of the plan, the early reading is refused (the late
+    one builds it with its windows); a building wall of the early reading along its line keeps it."""
+    from test_g2_review_20261201 import _tf
+    from wenart import building as B
+    from wenart.ingest.generic import core as CO
+    from wenart.ingest.model import WallItem
+    f = _tf(turn, (20.0, 5.0))
+    house = _house(f)
+    front = _wl(f((0, 0)), f((10, 0)), 0.25, 5)
+    anchors = [f((3, 4)), f((8, 4))]
+    base = _reading(house + [front], [], anchors)
+    early = _reading(house + [front], [], anchors)
+    late = WallItem(start=f((12.0, 2.0)), end=f((12.0, 3.0)), thickness=0.25, box=[], entity="w4:W:20",
+                    evidence=B.evidence("plan.dxf", "vector", 0.7, page=1, entity="W:20", rule="w4_jamb_stubs"))
+    g = _wl(f((1.0, 0)), f((3.0, 0)), 0.25, 9, entity="w4:W:1")
+    why, _faces = CO.w4_early_check(base, early, [g], house + [front, late])
+    assert why is not None and "to the site" in why and "wall of openings" in why, why
+    assert CO.w4_late_lost(house + [front, late], early["bwalls"]) == [late]
+    along = _wl(f((12.0, 1.5)), f((12.0, 4.0)), 0.25, 21, entity="W:21,w4:W:20")
+    assert CO.w4_late_lost(house + [front, late], early["bwalls"] + [along]) == []
+    assert CO.w4_late_lost(house + [front], early["bwalls"]) == []
+
+
 def test_w4_a_wall_of_openings_never_overlaps_a_wall_along_its_line():
     """Sealed class c2 (a wall and a room lost): a wall made of openings added beside a wall read along its line over
     part of its stretch would read that material twice: refused; one touching it at its end is added."""
