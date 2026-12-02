@@ -107,22 +107,32 @@ def test_g0_9_a_first_floor_of_a_similar_grid_is_no_twin(turn, between):
 
 
 @pytest.mark.parametrize("turn", TURNS + ((37.0, False), (37.0, True), (143.0, False)))
-@pytest.mark.parametrize("more_labels", ("equal", "second part"))
+@pytest.mark.parametrize("more_labels", ("equal", "second part", "floors above over the second part"))
 def test_g0_9_of_two_parts_of_one_area_the_same_one_is_main_turned_and_mirrored(turn, more_labels):
-    """G2 re-review (probe G0-9 turned by 37 degrees): of two parts with the same outline (10.2 x 8.0 m) the main one
-    does not follow the rounding of the drawing's angle: the part holding more room labels is the main one, of two
-    with as many the part whose label is read first; the other is not built (no twin), in every turn and mirror."""
+    """G2 re-review (probe G0-9 turned by 37 degrees; real16's four equal blocks): of two parts with the same outline
+    (10.2 x 8.0 m) the main one does not follow the rounding of the drawing's angle: the part the floors above cover
+    more is the main one (even when they cover it too little to be the stacked part: 45 % against 35 %), then the part
+    holding more room labels, then the one whose label is read first; the other is not built (no twin), in every turn
+    and mirror."""
     sh = _MSheet(turn[0], turn[1], (4.0, -2.0))
     ws, hs = [3.4, 3.6, 3.2], [3.8, 4.2]
     a = sh.flat(0.0, 0.0, ws, hs, 0.25, 0.1)
     W = sum(ws)
     words = ["YATAK ODASI", "BANYO", "ODA", "ODA", "YATAK ODASI", "BALKON"]
-    b = sh.flat(W + 0.25 + 4.0, 0.0, [3.1, 3.9, 3.2], [3.5, 4.5], 0.25, 0.1, words=words)
+    x1 = W + 0.25 + 4.0
+    b = sh.flat(x1, 0.0, [3.1, 3.9, 3.2], [3.5, 4.5], 0.25, 0.1, words=words)
+    stack = None
     if more_labels == "second part":
-        p = sh.label("DEPO", (W + 0.25 + 4.0 + 1.0, 0.8))       # a second label in the second part's first room
+        p = sh.label("DEPO", (x1 + 1.0, 0.8))                   # a second label in the second part's first room
         b.append(p)
+    elif more_labels == "floors above over the second part":
+        # the floors above: 35 % of the first part's outline and 45 % of the second's (no clear stack: 1.5 times)
+        h = 8.25
+        foot = [Polygon([sh.p(q) for q in ((x0, -0.125), (x0 + w, -0.125), (x0 + w, h - 0.125), (x0, h - 0.125))])
+                for x0, w in ((-0.125, 0.35 * 10.45), (x1 - 0.125 + 10.45 * 0.55, 0.45 * 10.45))]
+        stack = foot
     sh.label("MERDİVEN", (W + 0.25 + 2.0, 3.0))
-    res = _read(sh)
+    res = _read(sh, stack=stack)
     main, other = (a, b) if more_labels == "equal" else (b, a)
     assert len(_built(res, main)) == len(main) and not _built(res, other), res.part_decisions
     assert res.part_decisions[0]["final_answer"] == "main"
