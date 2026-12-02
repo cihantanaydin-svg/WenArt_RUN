@@ -5119,6 +5119,27 @@ def _size_label_rows(rows: list[dict]) -> list[dict]:
 # Entry point
 # --------------------------------------------------------------------------
 
+def _structure_ghosts(cands: list, replaced: dict, pre_vision: dict) -> list:
+    """G3 (item 3, rule ``g3_structure_without_vision``): the code's untyped drawn pieces that the vision answers had the
+    re-read replace by their parts, kept as they were drawn, not built and no furniture, for the room structure only
+    (a WC carved from its drawn outline exists with the answers as without them; ``twins.carve_sub_spaces``)."""
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("g3_structure_without_vision"):
+        return []
+    out = []
+    for c in cands:
+        ghost = pre_vision.get(c["key"])
+        if ghost is None or c["key"] not in replaced:
+            continue
+        ghost.details = dict(ghost.details, build=False, structure_only=True,
+                             not_furniture={"as": "drawn_outline", "by": "reread",
+                                            "reason": "the drawn outline the vision answers' re-read replaced by its "
+                                                      "parts: kept for the room structure only (G3, item 3)"})
+        out.append(ghost)
+    return out
+
+
 def _label_anchors(blocks: list) -> list:
     """The room-label anchors of a level's label blocks (exterior names left out), page metres."""
     return [b.anchor for b in blocks or [] if not getattr(b, "exterior", False)]
@@ -5723,6 +5744,10 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
         xs = [p[0] for p in st.pts]
         ys = [p[1] for p in st.pts]
         others.append(({st.id}, (min(xs), min(ys), max(xs), max(ys)), st.pts))
+    # G3 (item 3; real17's pod: the vision answers made the WC's drawn outline a toilet, the re-read split it into its
+    # toilet and basin, and the WC carved from that outline vanished): the code's own untyped pieces before the answers
+    pre_vision = {c["key"]: copy.deepcopy(c["item"]) for c in cands
+                  if c["item"].type in (None, "unknown") and c["item"].details.get("build") is not False}
     _ask_and_apply(ex, page, cands, wall_polys, others, answers, no_ai, Path(rec_dir) if rec_dir is not None else None,
                    level_id, raster=raster, evidence_only=evidence_only)
     # Milestone 12 (track R): candidates still unknown after their answers are re-read; the extra candidates (the
@@ -5772,6 +5797,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     for c in cands:
         furniture.extend(replaced.get(c["key"], [c["item"]]))
     furniture += loose + [c["item"] for c in extras]
+    furniture += _structure_ghosts(cands, replaced, pre_vision)
     for f in furniture:
         _shift_piece(f, sh)
     _shift_site(site, sh)

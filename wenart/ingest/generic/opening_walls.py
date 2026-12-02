@@ -394,6 +394,7 @@ def _beyond(s: dict, jambs, pieces):
 
 FACE_CUT_M = (0.005, 0.05)      # the cut through drawn material at the jamb face, and one a little deeper
 STEP_MIN_M = 0.02               # ... the face's section a step: narrower than the deeper one by at least this
+OWN_STEP_M = 0.04               # G3: a door wall's own end this much thinner than the wall beyond the jamb: a wall of its own
 
 
 def _cuts(axis: str, c: float, x: float, mats) -> list[tuple[float, float]]:
@@ -518,6 +519,7 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
     gap reader's (aligned frame). The stubs enter the gap reader's runs only in the page's early reading (G2
     coordinator: the W4 side effects; G2 re-review: ``core.w4_early_check``)."""
     from wenart import building as B
+    from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import decisions as DEC
     from wenart.ingest.generic import openings as O
     spans = _door_spans(index, owned) + _window_spans(index, owned)
@@ -561,7 +563,16 @@ def jamb_stubs(walls: list, pieces: list, index, owned: set, theta: float, file_
             step = _face_step(s, mats) if s["t"] is None else None
             secs = _sections(s, jambs)
             if s["t"] is None:
-                if far is not None:
+                own = (step is not None and far is not None and far.t - step[0] >= OWN_STEP_M
+                       and RG.active("w4_own_band"))
+                if own:
+                    # G3 (item 5; swiss-b6316 L0-L2): the door stands in a wall of its own, thinner than the wall of its
+                    # line beyond the jamb (a 6.5 cm partition set 3 cm off a 14.5 cm wall's line): it keeps the band
+                    # its own wall's end draws at the jamb, so the two stay apart, each with its drawn thickness and line
+                    s["t"], s["c"] = step[0], (step[1] + step[2]) / 2.0
+                    c = s["c"]
+                    s["own_band"] = True
+                elif far is not None:
                     s["t"], s["c"] = far.t, far.c
                     c = s["c"]
                 elif step is not None:                   # the door wall's own end drawn at the jamb face

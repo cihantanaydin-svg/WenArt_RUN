@@ -98,6 +98,8 @@ RULES = {
     # 2 Dec 2026 (round G3, part 1; the user: "Forget about superficial fixes ... focus on real structural problems")
     "w7_thin_partition": (("G3-W7",), "a thin partition drawn as face lines without fill, between walls at both ends "
                                       "and parting two labelled rooms, is a wall of its drawn thickness"),
+    "w4_own_band": (("G3-W4",), "a door of a wall made of openings drawn in a wall thinner than the wall of its line "
+                                "beyond the jamb keeps its own wall's band: the two are not joined"),
     "g3_enclosure_faces": (("G3-ENC",), "a small labelled room carved from its drawn outline (a WC, a shower, a storeroom) "
                                         "takes its sides from the storey's drawn wall faces where they are drawn"),
     "g3_structure_without_vision": (("G3-VIS",), "the rooms and walls of a level read the code's own furniture types: a "
@@ -118,7 +120,8 @@ RULES = {
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)
 STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "party_refuse", "party_eaves",
-          "margin_join", "party_guards"}
+          "margin_join", "party_guards",
+          "w4_own_band"}   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

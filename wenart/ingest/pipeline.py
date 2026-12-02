@@ -467,6 +467,11 @@ def _furniture_dict(level_id: str, piece: FurnitureItem, piece_id: str, rooms: l
             # reason reaches the building (report, scene manifest, Argus C4), and the outline stays an obstacle
             out["not_built_reason"] = RS_.TECHNICAL_NOTE
             out["equipment"] = "technical"
+        if piece.details.get("structure_only"):
+            # G3 (item 3): the code's drawn outline the vision answers' re-read replaced: room structure only
+            out["structure_only"] = True
+            out["not_built_reason"] = str((piece.details.get("not_furniture") or {}).get("reason") or "structure only")
+            out.setdefault("details", {})["not_furniture"] = dict(piece.details.get("not_furniture") or {})
         if piece.details.get("front_assumed"):
             out["assumed"] = ["front_deg"]          # drawn front kept although both passes answered 'none' (review ingest-6)
         if piece.details.get("stair"):
@@ -2155,18 +2160,29 @@ def _publish_crops(build: ProjectBuild, work: PageWork) -> int:
     return copied
 
 
+PLACED_RESIDUAL_MAX_M = 1.0      # G3: a level placed by its core, stairs or grid lies this close to the reference outline
+
+
 def registration_holds(reg: Optional[dict]) -> bool:
     """G3 (the tie rule's review, 2 Dec 2026): a region's registration holds when it is the reference, when its core,
-    stairs or grid placed it (``register.PLACED_METHODS``), or when its outline fit lies within the residual the sheets
-    stage accepts (``register.RESIDUAL_MAX_M``; beyond it the stage raises a ``registration_residual`` conflict and every
-    level is built as drawn). A record without registration (one plan) holds: there is nothing to lay it on (pure)."""
+    stairs or grid placed it (``register.PLACED_METHODS``) with its outline within ``PLACED_RESIDUAL_MAX_M`` of the
+    reference's, or when its outline fit lies within the residual the sheets stage accepts (``register.RESIDUAL_MAX_M``;
+    beyond it the stage raises a ``registration_residual`` conflict and every level is built as drawn). A record
+    without registration (one plan) holds: there is nothing to lay it on (pure)."""
     from wenart.sheets import register as RGS
     if not isinstance(reg, dict):
         return True
-    if reg.get("method") in RGS.PLACED_METHODS:
+    if reg.get("method") == "reference":
         return True
     res = reg.get("residual_m")
-    return res is not None and float(res) <= RGS.RESIDUAL_MAX_M
+    if res is None:
+        return False
+    if reg.get("method") in RGS.PLACED_METHODS:
+        # a level its core, stairs or grid placed may differ in outline (a smaller basement, an attic): its outline
+        # residual may be large, but not so large that the outline lies a block away (real16's L-1: its shaft fit on
+        # another block's lift, 22.75 m)
+        return float(res) <= PLACED_RESIDUAL_MAX_M
+    return float(res) <= RGS.RESIDUAL_MAX_M
 
 
 def _level_footprints(build: ProjectBuild, by_level: dict) -> None:
