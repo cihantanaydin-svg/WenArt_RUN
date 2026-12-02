@@ -5156,7 +5156,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import thin_walls as TW
 
-    if not RG.active(TW.RULE):
+    if not RG.active("w7_thin_partition"):
         return got, ex_got, dec_got
     anchors = _label_anchors(got["blocks"])
     bands, refused = TW.candidates(page, s, prims, dim_ids)
