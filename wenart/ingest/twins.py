@@ -42,6 +42,25 @@ TOL = 0.02
 OPENING_REACH = 0.35          # an opening belongs to a room when its centre is this close to the room's boundary
 
 
+# Round G3, part 1 (item 3, 2 Dec 2026; real17's pod: the vision answers typed the WC's drawn outline a toilet and the WC
+# vanished): the rooms and walls of a level never depend on the vision answers. A type the vision models gave
+# (``type_method`` one of these) types the piece and may name a room; every decision about walls and rooms reads the
+# code's own type (``structure_type``): the piece is untyped there.
+VISION_TYPE_METHODS = ("ai_two_pass", "ai_one_pass", "ai")
+
+
+def structure_type(f) -> Optional[str]:
+    """The type a structure decision reads for a drawn piece (a dict or a ``FurnitureItem``): its type, or ``unknown``
+    when only the vision models gave it (``VISION_TYPE_METHODS``). Pure."""
+    from wenart.ingest import rule_guards as RG
+    get = f.get if isinstance(f, dict) else (lambda k, d=None: getattr(f, k, d))
+    t = get("type")
+    if t not in (None, "unknown") and str(get("type_method") or "") in VISION_TYPE_METHODS \
+            and RG.active("g3_structure_without_vision"):
+        return "unknown"
+    return t
+
+
 def _poly(room: dict) -> Polygon:
     return Polygon(room["polygon"])
 
@@ -740,7 +759,7 @@ def carve_sub_spaces(rooms: list[dict], furniture: list[dict], walls: Optional[l
             at = Point(sp["anchor"][:2])
             lo, hi = LB.AREA_RANGES[sp["type"]][:2]
             for f in furniture:
-                if f.get("level_id") != r["level_id"] or f.get("type") not in (None, "unknown") \
+                if f.get("level_id") != r["level_id"] or structure_type(f) not in (None, "unknown") \
                         or not (f.get("footprint") or {}).get("size"):
                     continue
                 box = _stair_box(f)
@@ -771,8 +790,12 @@ def carve_sub_spaces(rooms: list[dict], furniture: list[dict], walls: Optional[l
                         continue
                     how = (f"its label '{sp['label']}' stands on the drawn car {f.get('id')} inside the drawn wall faces "
                            f"of its shaft")
-                new = _carve(r, part, rest, sp, how, rooms, walls,
-                             drawn=(faces or {}).get(r["level_id"]) if enc is not None else None,
+                # G3 (item 2: a labelled enclosure is closed by its drawn lines): every sub-space's sides stand on the
+                # storey's drawn wall faces where they are drawn (a WC's, a shower's or a storeroom's as a lift's)
+                from wenart.ingest import rule_guards as RG
+                drawn = _drawn_faces(faces, r["level_id"]) if (enc is not None or RG.active("g3_enclosure_faces")) \
+                    else None
+                new = _carve(r, part, rest, sp, how, rooms, walls, drawn=drawn,
                              whole=enc["polygon"] if cut is not None else None)
                 f["build"] = False
                 f.setdefault("details", {})["not_furniture"] = {
@@ -835,7 +858,14 @@ def _carve(r: dict, part, rest, sp: dict, how: str, rooms: list, walls: Optional
                                              f"wall; it stands between the drawn wall faces {t:.2f} m apart", wall_id=wid)
             if w is not None:
                 w["thickness"] = round(t, 3)
-                w["evidence"][0].update(method="derived", confidence=0.8, rule="shaft_wall_faces")
+                lift = sp.get("type") == "lift"
+                w["evidence"][0].update(method="derived", confidence=0.8,
+                                        rule="shaft_wall_faces" if lift else "enclosure_wall_faces")
+                if not lift:
+                    # G3 (item 2): the wall is the drawing's, between its two faces: not an inferred wall
+                    w["inferred"] = False
+                    w["evidence"][0]["note"] = (f"the side of {new['id']} '{new['label']}' towards {r['id']}: drawn as "
+                                                f"two wall faces {t:.2f} m apart (rule enclosure_wall_faces, G3)")
             continue
         shaft_wall(new, ln, walls, f"the side of {new['id']} '{new['label']}' towards {r['id']}: not read, inferred",
                    wall_id=wid)
@@ -844,6 +874,11 @@ def _carve(r: dict, part, rest, sp: dict, how: str, rooms: list, walls: Optional
 
 SHAFT_BAND_M = (0.08, 0.45)      # 19 Nov 2026 (review A4): a drawn outer face this far beyond a shaft's inner face ...
 SHAFT_BAND_COVER = 0.7           # ... along this share of the run makes the wall between them
+
+
+def _drawn_faces(faces: Optional[dict], level_id) -> Optional[list]:
+    """The storey's drawn wall faces ``[(a, b)]`` (``pipeline._face_lines_by_level``), or None (pure; G3 item 2)."""
+    return (faces or {}).get(level_id) if faces else None
 
 
 def _drawn_band(ln, part, lines: list):
@@ -930,7 +965,7 @@ def _shaft_parts(shaft: dict, part, furniture: list) -> None:
     """19 Nov 2026 (review A4, POD-A4-02): the untyped drawn pieces inside a lift shaft (the car, the counterweight, the
     rails) are parts of the shaft, not furniture (mutates)."""
     for f in furniture or ():
-        if f.get("level_id") != shaft.get("level_id") or f.get("type") not in (None, "unknown") \
+        if f.get("level_id") != shaft.get("level_id") or structure_type(f) not in (None, "unknown") \
                 or not (f.get("footprint") or {}).get("size"):
             continue
         box = _stair_box(f)

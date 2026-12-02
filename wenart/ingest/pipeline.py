@@ -608,7 +608,10 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
     blocks (docs/milestone7.md §2.7)."""
     from wenart.ingest.generic import topology as TP
 
-    stairs = [f for f in ex.furniture if f.type == "stair"]
+    from wenart.ingest import twins as TW
+    # G3 (item 3): the stairs the rooms are derived with are the code's (a stair only the vision answers typed changes
+    # no room: twins.structure_type)
+    stairs = [f for f in ex.furniture if TW.structure_type(f) == "stair"]
     real = [o for o in ex.openings if not o.virtual]
     union = TP.bridged_union(ex.walls, real, ex.separators)
 
