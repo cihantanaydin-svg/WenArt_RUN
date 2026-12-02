@@ -491,3 +491,71 @@ def test_t5_the_own_band_rule_is_staged_and_switchable(monkeypatch):
     assert not RG.active("w4_own_band")
     monkeypatch.setenv("WENART_RULES_ON", "w4_own_band")
     assert RG.active("w4_own_band")
+
+
+# ================================================================ items 2 and 3: enclosures, structure without vision
+def _carve_case(turn, piece_type, type_method, faces_drawn, t_face=0.10):
+    """A storeroom 8 x 6 m (local frame) with a WC label standing on a drawn 1.6 x 1.1 m outline in its corner (the
+    piece); the piece's type and how it was typed; the storey's drawn wall faces around the WC when ``faces_drawn``
+    (the inner face on the outline, the outer face ``t_face`` beyond it)."""
+    ang, mirror = math.radians(turn[0]), turn[1]
+
+    def P(x, y):
+        y = -y if mirror else y
+        return (round(10.0 + x * math.cos(ang) - y * math.sin(ang), 6), round(-4.0 + x * math.sin(ang) + y * math.cos(ang), 6))
+    room = {"id": "r_L0_depo", "level_id": "L0", "label": "Depo", "room_type": "storage",
+            "polygon": [list(P(*q)) for q in ((0, 0), (8, 0), (8, 6), (0, 6))],
+            "sub_spaces": [{"anchor": list(P(7.2, 5.45)), "type": "wc", "label": "WC"}]}
+    rot = turn[0] % 360.0                 # (a mirror keeps the rectangle's long side along the turned x axis)
+    piece = {"id": "f_L0_001", "level_id": "L0", "type": piece_type, "type_method": type_method,
+             "footprint": {"center": list(P(7.2, 5.45)), "size": [1.6, 1.1], "rotation_deg": rot}}
+    faces = None
+    if faces_drawn:
+        x0, y0 = 6.4, 4.9
+        segs = [((x0, y0), (8.0, y0)), ((x0, y0), (x0, 6.0)),
+                ((x0 - t_face, y0 - t_face), (8.0, y0 - t_face)), ((x0 - t_face, y0 - t_face), (x0 - t_face, 6.0))]
+        faces = {"L0": [(P(*a), P(*b)) for a, b in segs]}
+    return room, piece, faces
+
+
+@pytest.mark.parametrize("turn", ((0.0, False), (37.0, False), (90.0, True), (215.0, True)))
+@pytest.mark.parametrize("how", (("unknown", "none"), ("toilet", "ai_two_pass"), ("bathtub", "ai_two_pass"),
+                                 ("toilet", "block_name")))
+def test_t3_a_vision_typed_outline_still_carves_its_small_room(turn, how):
+    """Item 3 (real17's pod): the WC's drawn outline typed by the vision models (a toilet, a bathtub) still gives the WC
+    (structure_type reads it untyped); typed by code (a block name) it is a piece, no room (as before)."""
+    from wenart.ingest import twins as TW
+    room, piece, faces = _carve_case(turn, *how, faces_drawn=False)
+    rooms, walls = [room], []
+    TW.carve_sub_spaces(rooms, [piece], walls, faces)
+    carved = [r for r in rooms if r["id"] != "r_L0_depo"]
+    assert bool(carved) == (how[1] != "block_name"), (how, [r["id"] for r in rooms])
+
+
+@pytest.mark.parametrize("turn", ((0.0, False), (37.0, False), (90.0, True), (215.0, True)))
+@pytest.mark.parametrize("t_face", (0.10, 0.15))
+def test_t2_a_carved_enclosure_stands_on_its_drawn_faces(turn, t_face):
+    """Item 2: the WC's sides towards the storeroom stand between the drawn wall faces, of their drawn thickness, not
+    inferred; with no faces drawn they are inferred (0.10 m, as before)."""
+    from wenart.ingest import twins as TW
+    for drawn in (True, False):
+        room, piece, faces = _carve_case(turn, "unknown", "none", drawn, t_face)
+        rooms, walls = [room], []
+        TW.carve_sub_spaces(rooms, [piece], walls, faces)
+        assert len(rooms) == 2 and walls
+        if drawn:                   # its two sides towards the storeroom (a float sliver at the outer corner aside)
+            own = [w for w in walls if not w["inferred"]]
+            assert len(own) == 2, walls
+            assert all(abs(w["thickness"] - t_face) <= 0.005 and w["evidence"][0]["rule"] == "enclosure_wall_faces"
+                       for w in own)
+        else:
+            assert all(w["inferred"] and w["evidence"][0]["method"] == "inferred" for w in walls)
+
+
+def test_t3_structure_type_reads_only_the_codes_type(monkeypatch):
+    from wenart.ingest import twins as TW
+    assert TW.structure_type({"type": "toilet", "type_method": "ai_two_pass"}) == "unknown"
+    assert TW.structure_type({"type": "toilet", "type_method": "block_name"}) == "toilet"
+    assert TW.structure_type({"type": "stair", "type_method": "rule"}) == "stair"
+    monkeypatch.setenv("WENART_RULES_OFF", "g3_structure_without_vision")
+    assert TW.structure_type({"type": "toilet", "type_method": "ai_two_pass"}) == "toilet"
