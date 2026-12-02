@@ -7072,12 +7072,13 @@ for a HOL; it may well be the entrance, which the architect's question then deci
 1.0 m empty outside gap on L1-L6 stays an opening instead of a window, so the strip beyond its half landing is reached
 through it and the landing is no longer extended to the end wall: the stair voids of L2-L6 11.2 -> 9.7 m2; the stair and
 wall ids renumbered). The real14 change follows the review's rule (a stair gets no window from an empty gap); whether that
-gap is a window is the drawing's to say (nothing is drawn in it), listed for the lead.
+gap is a window is the drawing's to say (nothing is drawn in it): accepted for G2 by the coordinator (2 Dec 2026; the gap
+stays an opening, the thin double lines around the stair go to G3, W6 railings and W7 thin walls).
 
 | gate | result | holds |
 |---|---|---|
 | `score --gate --fresh` against 381016c0 (never --update) | overall 97.9 -> 98.0, synthetic (gated) 97.5 -> 97.6; synthetic-12 87.2 -> 87.8 (its false facade window gone), synthetic-17 97.4 -> 99.4 (the garage door); real06, 07, 09, 10, 15, 17 at 100. On d9932976's parent the gate fell on synthetic-17 (97.36 -> 91.36: the garage gap left untyped): fixed by d9932976 | yes |
-| regression set (34 projects, real08 left out), block by block against the G1 base logs | 31 identical; real03 (W4, the fire-stair doors), real07 and real14 (W3 b, empty gaps of a hall and a stair left open) changed as above | yes, with the real14 landing for the lead |
+| regression set (34 projects, real08 left out), block by block against the G1 base logs | 31 identical; real03 (W4, the fire-stair doors), real07 and real14 (W3 b, empty gaps of a hall and a stair left open) changed as above | yes (the real14 landing accepted for G2 by the coordinator, 2 Dec 2026) |
 | dataset bench, fresh, both measures | all-in 87.72 -> 88.16, drawn 92.72 -> 93.19; every kind rises or holds but doors all-in (-.0003, b1128's guessed copies) | see above |
 | this round's tests and G1's | `tests/test_g2_generality_20261201.py` 652, `tests/test_g2_review_20261201.py` 343 and `tests/test_g1_generality_20261130.py` 866: 1861 pass; `tests/test_synthetic_failure_classes_20261104.py` passes with synthetic-17's marks gone | yes |
 | `pytest -m "not gpu"` (m34's three batches, in halves) | batch 0: 3336 passed, 4 failed; batch 1: 3631 passed, 5 failed, 24 xfailed; batch 2: 3019 passed, 3 failed, 1 xfailed. The 12 failures are the known ones, the same as on the G1 base: bath_or_shower's locked check, m13_ingest's crops, run_stages', blender_look's and run_agent's code lists, streets_access's flush entrance, polish_parts' prompt words, sheets_real04 x2, test_generality (other modules' project names), test_lessons x2 (lessons of other rounds) | yes |
