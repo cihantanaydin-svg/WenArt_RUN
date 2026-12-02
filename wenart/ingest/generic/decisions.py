@@ -33,6 +33,9 @@ from typing import Optional
 KIND_GAP = "gap_kind"
 KIND_WALL = "wall_or_notation"
 KIND_FILL = "wall_fill"           # G1 review (1 Dec 2026): a hatch band W1 considered (walls.band_hatches)
+KIND_PART = "wall_part"           # round G2 (G2-0): a part of a multi-part wall union (rooms.union_parts_wings)
+KIND_OPENING_WALL = "opening_wall"   # round G2 (G2-2): a wall made of openings (opening_walls.jamb_stubs)
+KIND_WALL_JOIN = "wall_join"         # round G2 (G2-3): collinear pieces of one wall joined (wall_join.join_collinear)
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -62,6 +65,8 @@ RULE_CONFIDENCE: dict[str, float] = {
     "open_wide": 0.90,             # a gap over GAP_MAX_M: two walls, topology decides
     "open_lined": 0.80,            # a thinner wall runs along one face: columns on that wall, not one wall with gaps
     "open_split": 0.70,            # a split run gap whose part holds no symbol: two walls on one line (real02)
+    "open_crossing": 0.70,         # round G2 (G2-4): an empty gap whose two ends lie on walls crossing the run: two
+                                   # walls and a passage (a corridor or hall through the line), never one wall
     "open_box_fronts": 0.70,       # 24 Nov 2026: an empty gap between the fronts of two small boxes (ducts, shafts)
                                    # closed behind or ending with them: two walls on one line (openings.box_fronts_gap)
     "doorless": 0.50,              # nothing in the band and no door-like arc: a passage, or an undrawn door or window
@@ -102,6 +107,28 @@ RULE_CONFIDENCE: dict[str, float] = {
     "w1_outside_outline": 0.85,    # a band outside the building (a section or roof plan beside it, a parapet strip)
     "w1_layer_adds_too_little": 0.80,     # a band of a layer that closes or parts too little the walls left open
     "w1_isolated_piece": 0.70,     # a piece under 1 m both ways touching no other material (a column, a stub)
+    # wall_part: the parts of a multi-part wall union (rooms.union_parts_wings; round G1 R1, G1 review, round G2)
+    "r1_main_largest": 0.70,       # the largest part is the main one (no other level stacks clearly on one part)
+    "r1_main_stacked": 0.85,       # the part the other levels stack on (registered frame) is the main one
+    "r1_wing": 0.75,               # a labelled part within the wing distance of the building, no repeat: a wing
+    "r1_wing_across_core": 0.70,   # a labelled part beyond the wing distance, only a stair core or light well between
+    "r1_twin_flat": 0.75,          # a repeat of the main part next to it (a party wall's joint, a core, or mirrored)
+    "r1_largest_kept": 0.70,       # the largest part built beside the stacked main part (G2 re-review: never dropped)
+    "r1_copy_beside": 0.60,        # a repeat shifted beside the main part with nothing between: another drawing
+    "r1_far_repeat": 0.80,         # a repeat farther than the wing distance, no core between: another floor or building
+    "r1_far": 0.75,                # a part farther than the wing distance, no core between: another building or drawing
+    "r1_title": 0.90,              # a part with its own floor, plan or table title: another drawing
+    "r1_frame": 0.90,              # a part drawn only with thin lines: a frame, a table or a title block
+    "r1_table": 0.85,              # a part whose every face is narrower than a room: a grid of cells
+    "r1_no_label": 0.80,           # a part enclosing faces with no room label: no room built there
+    # opening_wall: a door swing or window band with no wall on its axis (opening_walls.jamb_stubs; round G2, G2-2)
+    "w4_jamb_stubs": 0.70,         # wall material at both ends, nothing beside it, the gap reader reads the symbol
+    "w4_refused": 0.70,            # one of the conditions fails (the record's reason): no stubs, no wall
+    # wall_join: collinear pieces of one wall (wall_join.join_collinear; round G2, G2-3)
+    "w13_join_touch": 0.85,        # one axis, one thickness (1 cm), one layer, touching: one wall
+    "w13_join_opening": 0.80,      # ... the stretch between them spanned by an opening read on their line
+    "w14_join_crossing": 0.75,     # ... the stretch between them filled by a crossing wall (a junction)
+    "x5_step_kept": 0.70,          # contiguous on one axis but a 1-3 cm thickness step: kept apart (two walls)
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")
@@ -469,6 +496,8 @@ def caller_rule(g) -> Optional[str]:
         return "open_lined"
     if found.get("box_fronts"):
         return "open_box_fronts"
+    if found.get("corridor"):
+        return "open_crossing"
     if found.get("split_reason"):
         return "open_split"
     if g.kind == "end" and g.cls in ("empty", "unclassified"):

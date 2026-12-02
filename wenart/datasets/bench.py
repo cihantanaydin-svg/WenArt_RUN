@@ -31,6 +31,20 @@ How: the truth is the converter's exact truth (``truth.synthetic_truth``), the m
 turned and moved onto the truth frame, on the longest wall direction); an error class is a missed or
 invented element of a kind, refined by what stands near it (a door read as a window, two rooms read as one, a thin wall
 or a parapet missed ...).
+
+The project total (round G2, G2-1, 1 Dec 2026: the empty-kind cliff): ``score.total`` gave a kind the truth holds none
+of on a building (the bench truth never holds a doorless opening) its full weight and F1 0 as soon as one element of it
+was read, so one false opening cost a building 6-7 points, more than all its real gains, and none cost nothing. The
+bench total (``bench_total``) keeps every kind with truth as before; a kind with no truth on the building and ``r``
+elements read enters with F1 0 and its weight scaled by ``r / (r + 2 N)``, ``N`` the building's truth elements of all
+element kinds (``TR.ELEMENT_TYPES``: walls, doors, windows, rooms, stairs, openings; the truth is the same in both
+measures, so ``N`` is too): each false read costs about ``w / 2N`` of the weight, as a false read costs among ``N``
+truth elements of a kind (F1 ``2N / (2N + 1)``); nothing read costs nothing; the weight never passes the kind's own, so
+no false read can raise the total, and many reach the old full penalty. The kind's own numbers (``f1`` 0.0) are
+unchanged; the record ``empty_kind`` holds ``r``, ``N`` and the weight share. Every total the bench writes uses it: the
+project total, the drawn-levels total, the unaligned total (``total_unaligned``) and the total with the score's own wall
+matching (``total_gate``) (G2 review). The gated synthetic score (``reading_check.score.total``) is not the bench's and
+keeps its own formula. Nothing else in the scorer changes.
 """
 from __future__ import annotations
 
@@ -925,6 +939,33 @@ def _coverage_stats(c: dict) -> dict:
             "f1": round(2 * rec * prec / (rec + prec), 4) if rec + prec else 0.0}
 
 
+def truth_elements(truth: dict) -> int:
+    """``N`` of ``bench_total``: the building's truth elements over every element kind (``TR.ELEMENT_TYPES``) and truth
+    level (positives only; pure)."""
+    return sum(len(TR.positives((((truth.get("per_level") or {}).get(lv["id"]) or {}).get(kind)) or []))
+               for lv in truth.get("levels") or [] for kind in TR.ELEMENT_TYPES)
+
+
+def bench_total(per_type: dict, n_truth: int) -> float:
+    """The bench's weighted project total on 0-100 (round G2, G2-1; the module docstring): ``score.total`` with a kind
+    the truth holds none of entered with F1 0 at the weight ``w x r / (r + 2 n_truth)`` (``r`` its elements read)
+    instead of ``w``; such a kind's stats get an ``empty_kind`` record. Pure apart from that record."""
+    num = den = 0.0
+    for kind, w in SC.WEIGHTS.items():
+        st = per_type.get(kind)
+        if not st or (not st.get("truth") and not st.get("read")):
+            continue
+        if st.get("truth"):
+            num += w * float(st["f1"])
+            den += w
+            continue
+        r = int(st["read"])
+        share = r / (r + 2.0 * max(int(n_truth), 0))
+        st["empty_kind"] = {"false_reads": r, "truth_elements": int(n_truth), "weight_share": round(share, 4)}
+        den += w * share
+    return round(100.0 * num / den, 2) if den else 0.0
+
+
 def score_one(project_dir: Path, read_dir: Path) -> dict:
     """The numbers of one reading against its truth: ``reading_check.score.match`` per kind after ``align`` (the
     unaligned total kept), the room types, the errors."""
@@ -938,16 +979,22 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
     raw = TR.extract(b, project=name)
     read, shifts = align(truth, raw)
     res = SC.match(truth, read, b)
-    res["total_unaligned"] = SC.match(truth, raw, b)["total"]
+    n_truth = truth_elements(truth)
+    # G2 review: every bench total uses the bench's empty-kind weight (``bench_total``): the unaligned one and the
+    # gate's one (the score's wall matching) too; ``score.total`` itself (the gated synthetic score) is not changed
+    unaligned = SC.match(truth, raw, b)
+    res["total_unaligned"] = bench_total({k: unaligned[k] for k in SC.WEIGHTS if isinstance(unaligned.get(k), dict)},
+                                         n_truth)
     # 23 Nov 2026: walls by the bench's fair scoring (``wall_verdicts``), the total with them; the gate's numbers kept
     material = truth_material(Path(project_dir), truth)
     res["walls_gate"] = res["walls"]
-    res["total_gate"] = res["total"]
+    res["total_gate"] = bench_total({k: res[k] for k in SC.WEIGHTS if isinstance(res.get(k), dict)}, n_truth)
     res["walls"], verdicts = bench_wall_stats(truth, read, material)
     res["walls"]["skipped"] = {"truth": sum(len(v["truth_skip"]) for v in verdicts.values()),
                                "read": sum(len(v["read_skip"]) for v in verdicts.values())}
-    res["total"] = SC.total({k: res[k] for k in SC.WEIGHTS if isinstance(res.get(k), dict)})
-    res["scorer"] = "bench_s2"
+    res["total"] = bench_total({k: res[k] for k in SC.WEIGHTS if isinstance(res.get(k), dict)}, n_truth)
+    res["scorer"] = "bench_s3"                   # round G2 (G2-1): the empty-kind weight (``bench_total``)
+    res["truth_elements"] = n_truth
     res["frame_moves"] = shifts
     res["walls_coverage"] = wall_coverage(truth, read)
     res["bench_class"] = (truth.get("dataset") or {}).get("bench_class") or "orthogonal"
@@ -995,7 +1042,7 @@ def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: 
         r2 = drop_levels(read, drop)
         d = SC.match(truth, r2, building)
         d["walls"] = bench_wall_stats(truth, r2, material)[0]
-        d["total"] = SC.total({k: d[k] for k in SC.WEIGHTS if isinstance(d.get(k), dict)})
+        d["total"] = bench_total({k: d[k] for k in SC.WEIGHTS if isinstance(d.get(k), dict)}, truth_elements(truth))
     else:
         d = res
     out = {k: d[k] for k in (*KINDS, "openings") if isinstance(d.get(k), dict)}

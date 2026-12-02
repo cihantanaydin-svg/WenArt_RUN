@@ -2108,8 +2108,8 @@ def angled_frames(walls: list[WallItem], theta: float) -> list[float]:
 
 def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: str, page_no: int,
                       units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(), outdoor_points=(),
-                      room_points=(), decisions=None, linetypes=None
-                      ) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                      room_points=(), decisions=None, linetypes=None, w4_out: Optional[list] = None,
+                      w4_mode: str = "late") -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """``gaps_and_openings_frame`` in the plan's dominant frame, then (20 Nov 2026, rule R35 ``angled_wall``) once in
     the frame of each wall direction off it (``angled_frames``): the runs, gaps, doors and windows of a wall drawn at
     an angle are read in its own frame, as the axis walls are in theirs (real20's angled hall doors were lost once
@@ -2119,14 +2119,14 @@ def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: 
 
     out_walls, openings, log, owned = gaps_and_openings_frame(
         walls, strokes_m, file_rel, page_no, units_to_m, dimension_ids, wall_strokes, outdoor_points, room_points,
-        decisions=decisions, linetypes=linetypes)
+        decisions=decisions, linetypes=linetypes, w4_out=w4_out, w4_mode=w4_mode)
     if not RG.active("angled_wall"):
         return out_walls, openings, log, owned
     for ang in angled_frames(out_walls, dominant_angle(out_walls)):
         free = [st for st in strokes_m if st.id not in owned]
         _pieces, others = pieces_of(out_walls, ang)
         w2, o2, l2, own2 = gaps_and_openings_frame(out_walls, free, file_rel, page_no, units_to_m, dimension_ids, (),
-                                                   outdoor_points, room_points, theta=ang)
+                                                   outdoor_points, room_points, theta=ang, opening_walls=False)
         # the pass returns its merged walls first, then the walls it did not take (``others``) in their order: the
         # wall indices of the earlier log entries move with them (only those walls were an earlier pass's pieces)
         n2 = len(w2) - len(others)
@@ -2264,7 +2264,8 @@ def _moved_entry(e: dict, moved: dict) -> dict:
 def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file_rel: str, page_no: int,
                             units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(),
                             outdoor_points=(), room_points=(), theta: Optional[float] = None, decisions=None,
-                            linetypes=None) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                            linetypes=None, opening_walls: bool = True, w4_out: Optional[list] = None,
+                            w4_mode: str = "late") -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """Merge wall runs, find and classify gaps, extend free-end walls that host a drawn door or window.
 
     ``strokes_m`` are the page's strokes in page metres **without** the wall primitives (hatch lines, fills).
@@ -2278,7 +2279,14 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     gap open by its width becomes a record in it (the gaps under ``GAP_MIN_M`` are cracks, not candidates, and stay
     out); only the pass in the plan's dominant frame records (an angled pass's gaps are in its own frame).
     ``linetypes`` (22 Nov 2026, UL363): ``{stroke id: DXF linetype}`` of the page (the strokes in metres carry none),
-    for ``passage_marks``'s dashed lintels.
+    for ``passage_marks``'s dashed lintels. ``w4_out`` (round G2, the coordinator's W4 side effects): the walls made of
+    openings (``opening_walls.jamb_stubs``, ``w4_walls_built``) are never part of this reader's runs; with a list they
+    are appended to it for the caller to add after its own passes (the page's outer ring and bridges), else they are
+    added to the returned walls and openings at the end. G2 re-review (W4's main case: a facade of window, pier, window
+    the wide-gap bridge closed as one untyped gap): ``w4_mode="early"`` puts each wall's jamb stubs (``stubs``: the wall
+    less its openings' gaps) into this reader's runs, so the runs read its openings and the spans beside them; the
+    groups go to ``w4_out`` marked ``injected`` (the caller keeps that reading only when it changes nothing beyond the
+    spans: ``core.w4_early_check``).
     """
     leaf_log: list[dict] = []
     leaves = leaf_walls(walls, wall_strokes, strokes_m)
@@ -2300,6 +2308,23 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     notation = AX.notation_ids(strokes_m, dimension_ids)
     index = StrokeIndex([st for st in strokes_m if st.id not in notation], theta)
     raster = bool(strokes_m) and all(st.source == "raster" for st in strokes_m)
+    # Round G2 (G2-2, W4): a drawn door or window standing between wall material at both ends with no wall piece on its
+    # axis (a wall made mostly of openings) gets a jamb stub at each end; the run gaps below read it between them
+    w4_log: list[dict] = []
+    w4_groups: list[dict] = []
+    if opening_walls and not raster:
+        # G2 coordinator (the W4 side effects): by default the stubs never enter this reader's runs; the walls made of
+        # openings and their openings are built after it (below) and handed to the caller apart (``w4_out``); in the
+        # caller's early reading (``w4_mode="early"``, G2 re-review) the stubs are pieces of the runs
+        from wenart.ingest.generic import opening_walls as OW
+        w4_groups, w4_log = OW.jamb_stubs(walls, pieces, index, set(), theta, file_rel, page_no, units_to_m, decisions,
+                                          wall_strokes=wall_strokes)
+        if w4_mode == "early" and w4_groups:
+            walls = list(walls) + [st for g in w4_groups for st in g["stubs"]]
+            pieces, others = pieces_of(walls, theta)
+            if w4_out is not None:
+                w4_out.extend(dict(g, injected=True) for g in w4_groups)
+            w4_groups = []
     log = decisions
     if log is not None:
         log.raster = raster
@@ -2326,6 +2351,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
         ctx.rest_index = StrokeIndex([st for st in strokes_m if st.id not in notation] + list(wall_strokes), theta)
     owned: set[str] = set()
     gaps: list[Gap] = []
+    corridor_log: list[dict] = []                # round G2 (G2-4): the gaps read as passages between crossing walls
     merge_after: dict[int, set[int]] = {}        # run -> positions i where pieces i and i+1 join
     lined_after: dict[int, dict[int, dict]] = {}  # run -> position i -> the lining of the gap that splits it there
 
@@ -2404,6 +2430,20 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                     g.found = {"box_fronts": why, "split_reason": why}
                     g.cls = "open"
                 gaps.extend(found)
+                continue
+            # Round G2 (G2-4, W3 a): a gap with nothing drawn in it whose two ends lie on walls crossing the run (a
+            # corridor or hall running through the wall line) is two walls with a passage between them, never one wall
+            # with a doorless opening; a separator candidate keeps the rooms on either side apart (``topology``)
+            corridor = _corridor_gap(p, q, ends, index) if not raster and len(subs) == 1 and len(found) == 1 \
+                and _symbol_cls(found[0]) == "empty" else None
+            if corridor is not None:
+                g = found[0]
+                g.found = {"corridor": corridor, "split_reason": corridor}
+                g.cls = "open"
+                gaps.append(g)
+                a_pt, b_pt = g.point(g.a), g.point(g.b)
+                corridor_log.append({"kind": "corridor", "class": "empty", "width": round(g.width, 4),
+                                     "line": [_out(a_pt, theta), _out(b_pt, theta)], "note": corridor})
                 continue
             two_walls = q.a - p.b > GAP_MAX_M or _crossed(p, q, ends)
             if len(subs) > 1 and two_walls and any(_symbol_cls(g) in ("empty", "unclassified") for g in found):
@@ -2643,11 +2683,356 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                     "entity": o.entity})
     log.extend(ctx.dropped)
     log.extend(leaf_log)
+    log.extend(w4_log)
+    log.extend(corridor_log)
     if decisions is not None:
         # 5 Nov 2026 (Milestone 14 R3): every gap's record gets the class after this function's own rules and the
         # ranker (``DecisionLog.finish_gaps``); the caller's rule takes the record over where it decided
         decisions.finish_gaps(gaps)
+    made = w4_walls_built(w4_groups, ctx, exterior, owned)
+    if w4_out is not None:
+        w4_out.extend(made)
+    else:                                                # a caller with no later passes: placed at once
+        w4_place_all(made, out_walls, openings, owned, " (as read by the gap reader)")
     return out_walls, openings, log, owned
+
+
+def w4_refuse(member: dict, why: str) -> None:
+    """A made span of a wall of openings given up after all (G2 coordinator): its log entry and decision record say so
+    (in place)."""
+    member["entry"]["made"] = False
+    member["entry"]["note"] = f"no stubs: {why}"
+    rec = member.get("record")
+    if rec is not None:
+        from wenart.ingest.generic import decisions as DEC
+        rec.update(rule="w4_refused", rule_answer="notation", rule_confidence=DEC.rule_confidence("w4_refused"),
+                   reason=f"no stubs: {why}")
+
+
+W4_COVER_SHARE = 0.5            # a wall along a W4 wall's line over this share of a span already holds that span
+
+
+W4_FIT_M = 0.05                 # an untyped gap the W4 wall replaces lies within its stub-to-stub extent by this
+
+
+def _host_t(o, walls: list, wall: WallItem) -> float:
+    """The thickness of the wall an opening is read on (the nearest wall along its direction whose band holds its
+    centre), else the wall of openings' own (pure)."""
+    from wenart.ingest.generic import topology as TP
+    pt = Point(o.center)
+    best = None
+    for w in walls:
+        if w is wall:
+            continue
+        d = TP.wall_polygon(w).distance(pt)
+        if d <= 0.02 and (best is None or d < best[0]):
+            best = (d, float(w.thickness))
+    return best[1] if best else float(wall.thickness)
+
+
+def _label_between(a, u, c, lo: float, hi: float, labels) -> bool:
+    """Whether a room label (``labels``) lies in the strip from the line through ``a`` along ``u`` to the parallel line
+    through ``c``, over ``lo``..``hi`` along it (pure)."""
+    n = (-u[1], u[0])
+    dc = (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1]
+    for q in labels:
+        s0 = (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1]
+        dq = (q[0] - a[0]) * n[0] + (q[1] - a[1]) * n[1]
+        if lo <= s0 <= hi and min(0.0, dc) <= dq <= max(0.0, dc):
+            return True
+    return False
+
+
+def w4_place(wall: WallItem, ops: list, walls: list, openings: list, room_m: Optional[float] = None,
+             labels: tuple = ()) -> dict:
+    """Where a wall made of openings (``wall``, its openings ``ops``, page metres) goes beside the ``walls`` and
+    ``openings`` already read (G2 coordinator: a W4 wall never doubles or changes what the readers made beyond its own
+    span): ``{"action": "add"}`` when no wall along its line (direction within 3 degrees, centre lines within half
+    their thicknesses plus 2 cm) holds any opening's span over ``W4_COVER_SHARE`` and no opening is read on them;
+    ``{"action": "replace", "replace": [openings]}`` when walls hold every span with only untyped gaps on them (a run
+    across the piers and the symbol read as one wide gap, a bridge's inferred gap) lying within the wall's stub-to-stub
+    extent (``W4_FIT_M``): those gaps become the drawn openings, on the wall read, and no wall is added; else
+    ``{"action": "refuse", "why"}`` (a wall held solid there, a typed opening read there, a gap reaching past the
+    jambs, a wall holding only some spans, an opening of its kind read over its span on a parallel wall beside it: the
+    strip between the two walls' bands holds no room label (``labels``, page metres) and is narrower than the drawing's
+    narrowest labelled room (``room_m``): no room lies between them, so both read one symbol (b16820's facade window
+    read on a wide-gap bridge 0.30 m inside); with no labelled room, their bands touch (``_host_t``, ``W4_FIT_M``))
+    (pure)."""
+    a, b = wall.start, wall.end
+    L = math.dist(a, b)
+    if L <= 1e-9:
+        return {"action": "refuse", "why": "a wall of no length"}
+    u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+
+    def span(c, w):
+        s0 = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+        return s0 - w / 2.0, s0 + w / 2.0
+    covered, replace = [], []
+    for op in ops:
+        lo, hi = span(op.center, op.width)
+        holder = None
+        for w in walls:
+            if w is wall:
+                continue
+            Lw = math.dist(w.start, w.end)
+            if Lw <= 1e-9:
+                continue
+            v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+            if abs(v[0] * u[1] - v[1] * u[0]) > math.sin(math.radians(3.0)):
+                continue
+            d0 = -(w.start[0] - a[0]) * u[1] + (w.start[1] - a[1]) * u[0]
+            d1 = -(w.end[0] - a[0]) * u[1] + (w.end[1] - a[1]) * u[0]
+            if max(abs(d0), abs(d1)) > (float(w.thickness) + float(wall.thickness)) / 2.0 + 0.02:
+                continue
+            t0 = (w.start[0] - a[0]) * u[0] + (w.start[1] - a[1]) * u[1]
+            t1 = (w.end[0] - a[0]) * u[0] + (w.end[1] - a[1]) * u[1]
+            if min(hi, max(t0, t1)) - max(lo, min(t0, t1)) > W4_COVER_SHARE * (hi - lo):
+                holder = w
+                break
+        on = []
+        for o in openings:
+            if getattr(o, "virtual", False) or not getattr(o, "center", None) or o in ops:
+                continue
+            d = abs(-(o.center[0] - a[0]) * u[1] + (o.center[1] - a[1]) * u[0])
+            o_lo, o_hi = span(o.center, float(o.width or 0.0))
+            if d <= float(wall.thickness) / 2.0 + 0.1 and min(hi, o_hi) - max(lo, o_lo) > 0.05:
+                on.append((o, o_lo, o_hi))
+            elif o.kind == op.kind and (d - (float(wall.thickness) + _host_t(o, walls, wall)) / 2.0
+                                        < (room_m if room_m is not None else W4_FIT_M + 1e-9)) \
+                    and min(hi, o_hi) - max(lo, o_lo) > 0.5 * min(hi - lo, o_hi - o_lo) \
+                    and not _label_between(a, u, o.center, max(lo, o_lo), min(hi, o_hi), labels) \
+                    and abs(math.sin(math.radians(float(o.rotation_deg or 0.0))) * u[0]
+                            - math.cos(math.radians(float(o.rotation_deg or 0.0))) * u[1]) <= math.sin(math.radians(5)):
+                # the same symbol read already on a wall line just beside its own (b16820's facade windows on the
+                # inner face's line, its L1 window on a wide-gap bridge 0.30 m inside): a second reading would double
+                # the opening and the wall; G2 re-review: beside means no room fits between the two walls' bands (the
+                # drawing's narrowest labelled room), or with no labelled room the bands touch: no fixed distance
+                return {"action": "refuse", "why": f"the {o.kind} {o.entity} reads its symbol {d:.2f} m beside its "
+                                                   f"line already"}
+        for o, o_lo, o_hi in on:
+            if o.kind != "opening":
+                return {"action": "refuse", "why": f"the {o.kind} {o.entity} is read on its {op.kind}'s stretch already"}
+            if o_lo < -W4_FIT_M or o_hi > L + W4_FIT_M:
+                return {"action": "refuse", "why": f"the gap {o.entity} read there reaches past its jambs"}
+        if holder is not None and not on:
+            ev = holder.evidence if isinstance(holder.evidence, dict) else {}
+            return {"action": "refuse", "why": f"the wall {holder.entity} ({ev.get('rule') or ev.get('method') or 'drawn'})"
+                                               f" read already holds its {op.kind}'s stretch with no opening there"}
+        if on and holder is None:
+            return {"action": "refuse", "why": "a gap read there stands on no wall of its line"}
+        covered.append(holder is not None)
+        replace += [o for o, _l, _h in on if o not in replace]
+    if any(covered) and not all(covered):
+        return {"action": "refuse", "why": "a wall read already holds some of its spans, not all"}
+    if all(covered) and covered:
+        if len(replace) > len(ops):
+            return {"action": "refuse", "why": f"{len(replace)} gaps read there for its {len(ops)} opening(s)"}
+        return {"action": "replace", "replace": replace}
+    # G2 coordinator (sealed class c2: a wall and a room lost): a wall made of openings added beside a wall read along
+    # its line over part of its stretch reads that material twice (a later pass drops one of them and the rooms the
+    # dropped wall parted meet through its openings): refused
+    for w in walls:
+        if w is wall:
+            continue
+        Lw = math.dist(w.start, w.end)
+        if Lw <= 1e-9:
+            continue
+        v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+        if abs(v[0] * u[1] - v[1] * u[0]) > math.sin(math.radians(3.0)):
+            continue
+        d0 = -(w.start[0] - a[0]) * u[1] + (w.start[1] - a[1]) * u[0]
+        d1 = -(w.end[0] - a[0]) * u[1] + (w.end[1] - a[1]) * u[0]
+        if max(abs(d0), abs(d1)) > (float(w.thickness) + float(wall.thickness)) / 2.0 + 0.02:
+            continue
+        t0 = (w.start[0] - a[0]) * u[0] + (w.start[1] - a[1]) * u[1]
+        t1 = (w.end[0] - a[0]) * u[0] + (w.end[1] - a[1]) * u[1]
+        over = min(L, max(t0, t1)) - max(0.0, min(t0, t1))
+        if over > W4_JOIN_M + W4_FIT_M:
+            ev = w.evidence if isinstance(w.evidence, dict) else {}
+            return {"action": "refuse", "why": f"the wall {w.entity} ({ev.get('rule') or ev.get('method') or 'drawn'}) "
+                                               f"read along its line overlaps it by {over:.2f} m: its material would "
+                                               f"be read twice"}
+    return {"action": "add"}
+
+
+def w4_apply(made: dict, place: dict, walls: list, openings: list, owned: set, extra: tuple = ()) -> None:
+    """A wall made of openings put in place (``w4_place``; in place): its wall added unless a wall read holds its
+    spans; its openings put in the slots of the openings it takes over (the untyped gaps it replaces, an opening that
+    read its very symbol on another wall), one each, the rest appended: no other opening's position moves; ``extra``
+    other opening lists (a page's building openings) get the same change."""
+    ops = list(made["openings"])
+    if place["action"] == "add":
+        walls.append(made["wall"])
+    gone = list(place.get("replace") or []) + list(place.get("takeover") or [])
+    for lst in (openings,) + tuple(extra):
+        k_op = 0
+        for k, o in enumerate(lst):
+            if any(o is g for g in gone) and k_op < len(ops):
+                lst[k] = ops[k_op]
+                k_op += 1
+        lst.extend(ops[k_op:])
+    if gone:
+        what = ", ".join(f"{g.kind} {g.entity}" for g in gone)
+        for op in ops:
+            op.evidence["replaces"] = [str(g.entity) for g in gone]
+            op.evidence["note"] = ((op.evidence.get("note") + "; ") if op.evidence.get("note") else "") + (
+                f"G2-2 (W4): read between the jambs of a wall made of openings, in place of {what} (the same stretch "
+                f"or the same symbol read as an untyped gap or on another wall)")
+    owned |= set(made["ids"])
+
+
+def w4_walls_built(groups: list[dict], ctx: "_Ctx", exterior, owned: set) -> list[dict]:
+    """The walls made of openings (``opening_walls.jamb_stubs``) with their openings, read from the gap between each
+    span's stubs as the run gaps are (``_opening``): ``[{"wall", "openings", "ids", "members"}]``, not yet placed
+    (``w4_place_all``)."""
+    out = []
+    for grp in groups:
+        ops = []
+        for m in grp["members"]:
+            item = _opening(m["gap"], ctx, exterior)
+            item.evidence["opening_wall"] = "w4_jamb_stubs"
+            ops.append(item)
+        out.append({"wall": grp["wall"], "openings": ops, "ids": [i for m in grp["members"] for i in m["ids"]],
+                    "members": grp["members"]})
+    return out
+
+
+W4_BRIDGE_M2 = 0.005            # an opening whose gap rectangle reaches past the walls by this much closes a gap
+
+
+def _bridging(holders: list, walls: list):
+    """The first of ``holders`` whose gap rectangle on its host wall closes a gap between walls: a part of it past
+    every wall (``W4_BRIDGE_M2`` or more) that touches two walls (taking it over would open the faces it closes);
+    else None (pure). A rectangle reaching past a wall's free end into the open touches one wall: no gap."""
+    from wenart.ingest.generic import topology as TP
+    for o in holders:
+        poly = TP.opening_polygon(o, walls)
+        if poly is None:
+            continue
+        near = [TP.wall_polygon(w) for w in walls if TP.wall_polygon(w).intersects(poly.buffer(0.01))]
+        rest = poly.difference(unary_union(near)) if near else poly
+        for part in getattr(rest, "geoms", [rest]):
+            if part.is_empty or part.area < W4_BRIDGE_M2:
+                continue
+            if sum(1 for wp in near if wp.distance(part) <= 0.005) >= 2:
+                return o
+    return None
+
+
+def _stroke_ids(o) -> set:
+    ev = o.evidence if isinstance(o.evidence, dict) else {}
+    return {x.strip() for x in str(ev.get("entity") or "").split(",") if x.strip()} | {str(o.entity)}
+
+
+W4_JOIN_M = 0.01                # a wall of openings ends this far inside a wall read across its line at its end
+
+
+def w4_trim(wall: WallItem, ops: list, walls: list) -> WallItem:
+    """A wall made of openings with each end pulled back to touch (``W4_JOIN_M``) the first wall read across its line
+    that it runs into beyond its openings (a jamb read as a wall piece, from the same drawn material as the pier
+    outline its stub crossed): it never covers a drawn wall's material, so no later pass drops that wall as material
+    read twice (G2 coordinator, the W4 side effects); its openings stay within it. G2 re-review (sealed class c2,
+    swiss-b2983 L2): likewise each end pulled back to touch a wall read along its line that covers that end beyond its
+    openings (the jamb's material read as a piece of the same line), so ``w4_place`` finds no material read twice
+    (pure)."""
+    a, b = wall.start, wall.end
+    L = math.dist(a, b)
+    if L <= 1e-9 or not ops:
+        return wall
+    u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    proj = [(o.center[0] - a[0]) * u[0] + (o.center[1] - a[1]) * u[1] for o in ops]
+    first = min(p - o.width / 2.0 for p, o in zip(proj, ops))
+    last = max(p + o.width / 2.0 for p, o in zip(proj, ops))
+    band = LineString([a, b]).buffer(float(wall.thickness) / 2.0, cap_style=2)
+    lo, hi = 0.0, L
+    for w in walls:
+        if w is wall:
+            continue
+        Lw = math.dist(w.start, w.end)
+        if Lw <= 1e-9:
+            continue
+        v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+        if abs(v[0] * u[1] - v[1] * u[0]) <= math.sin(math.radians(3.0)):
+            d0 = -(w.start[0] - a[0]) * u[1] + (w.start[1] - a[1]) * u[0]
+            d1 = -(w.end[0] - a[0]) * u[1] + (w.end[1] - a[1]) * u[0]
+            if max(abs(d0), abs(d1)) <= (float(w.thickness) + float(wall.thickness)) / 2.0 + 0.02:
+                t0 = (w.start[0] - a[0]) * u[0] + (w.start[1] - a[1]) * u[1]
+                t1 = (w.end[0] - a[0]) * u[0] + (w.end[1] - a[1]) * u[1]
+                s0, s1 = min(t0, t1), max(t0, t1)
+                if s0 < first and W4_JOIN_M < s1 <= first:  # along its line on its start's stub, short of its openings
+                    lo = max(lo, s1 - W4_JOIN_M)
+                elif last <= s0 < L - W4_JOIN_M and s1 > last:
+                    hi = min(hi, s0 + W4_JOIN_M)
+            continue
+        if abs(v[0] * u[1] - v[1] * u[0]) < math.sin(math.radians(30.0)):
+            continue                                     # a wall along its line: the placement's business
+        inter = band.intersection(LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0, cap_style=2))
+        if inter.is_empty or inter.area <= 1e-6:
+            continue
+        ss = [(x - a[0]) * u[0] + (y - a[1]) * u[1] for x, y in inter.exterior.coords] \
+            if inter.geom_type == "Polygon" else \
+            [(x - a[0]) * u[0] + (y - a[1]) * u[1] for g in getattr(inter, "geoms", []) if g.geom_type == "Polygon"
+             for x, y in g.exterior.coords]
+        if not ss:
+            continue
+        s0, s1 = min(ss), max(ss)
+        if s1 <= first + 0.05 and s0 < first:            # the jamb face within 5 cm of the opening
+            lo = max(lo, s1 - W4_JOIN_M)
+        elif s0 >= last - 0.05 and s1 > last:
+            hi = min(hi, s0 + W4_JOIN_M)
+    lo, hi = min(lo, first), max(hi, last)
+    if lo <= 1e-6 and hi >= L - 1e-6:
+        return wall
+    start = (round(a[0] + u[0] * lo, 4), round(a[1] + u[1] * lo, 4))
+    end = (round(a[0] + u[0] * hi, 4), round(a[1] + u[1] * hi, 4))
+    return dataclasses.replace(wall, start=start, end=end)
+
+
+def w4_place_all(made: list[dict], walls: list, openings: list, owned: set, why_tail: str = "",
+                 extra: tuple = (), room_m: Optional[float] = None, labels: tuple = ()) -> list[dict]:
+    """Each wall made of openings placed (``w4_place``) and put in (``w4_apply``) beside ``walls`` and ``openings``,
+    or given up with the reason (``w4_refuse``, ``why_tail`` appended); returns the ones put in, each with its
+    ``place``. Its symbol's strokes may be held only by openings of the same kind that read that very symbol (on
+    another wall: a door read on the side wall it stands against); those are taken over, one for one; strokes held by
+    anything else give the wall up. Each wall is first pulled back to touch the walls read across its ends
+    (``w4_trim``). ``room_m``, ``labels``: the width of the drawing's narrowest labelled room and the room labels'
+    points (``w4_place``'s beside test)."""
+    done = []
+    for m in made:
+        m["wall"] = w4_trim(m["wall"], m["openings"], walls)
+        ids = set(m["ids"])
+        takeover = []
+        if ids & owned:
+            holders = [o for o in openings if not getattr(o, "virtual", False) and _stroke_ids(o) & ids]
+            held = set().union(*(_stroke_ids(o) for o in holders)) if holders else set()
+            kinds = {mm["kind"] for mm in m["members"]}
+            if not holders or not (ids & owned) <= held or any(o.kind not in kinds for o in holders) \
+                    or len(holders) > len(m["openings"]):
+                for mm in m["members"]:
+                    w4_refuse(mm, "its symbol's strokes are read as another opening" + why_tail)
+                continue
+            bridge = _bridging(holders, walls)
+            if bridge is not None:
+                for mm in m["members"]:
+                    w4_refuse(mm, f"the {bridge.kind} {bridge.entity} that read its symbol on another wall closes a gap "
+                                  "there: taking it over would open the rooms" + why_tail)
+                continue
+            takeover = holders
+        rest = [o for o in openings if not any(o is t for t in takeover)]
+        place = w4_place(m["wall"], m["openings"], walls, rest, room_m, labels)
+        if place["action"] == "refuse":
+            for mm in m["members"]:
+                w4_refuse(mm, place["why"] + why_tail)
+            continue
+        if len(place.get("replace") or []) + len(takeover) > len(m["openings"]):
+            for mm in m["members"]:
+                w4_refuse(mm, "more openings read there than it holds" + why_tail)
+            continue
+        place["takeover"] = takeover
+        w4_apply(m, place, walls, openings, owned, extra)
+        m["place"] = place
+        done.append(m)
+    return done
 
 
 LEAF_WALL_MAX_M = LEAF_WIDTH_M + 0.02    # 6 Nov 2026: a door leaf read as a wall is at most this thick ...
@@ -2915,6 +3300,80 @@ def box_front(p: Piece, pieces: list[Piece]) -> Optional[tuple]:
             if ok == 2 and depth * length <= BOX_AREA_MAX_M2:
                 return side, depth, f"a {length:.2f} x {depth:.2f} m box behind the front"
     return None
+
+
+CROSSING_END_M = 0.02          # round G2 (G2-4): a gap end this close to a crossing wall's face (or inside its band)
+CORRIDOR_MIN_M = 0.60          # G2 review (probe W3a-2): a passage is walkable, at least this wide between the walls
+
+
+def _crossing_at(x: float, p: Piece, pieces: list[Piece]) -> Optional[Piece]:
+    """A wall of the other axis whose band holds the point ``x`` of p's line (within ``CROSSING_END_M``) and that runs
+    through p's band beyond both its faces by p's thickness (a crossing wall, not a wall end or a jamb nub)."""
+    lo, hi = p.c - p.t / 2.0, p.c + p.t / 2.0
+    for w in pieces:
+        if w.axis == p.axis:
+            continue
+        w0, w1 = w.c - w.t / 2.0, w.c + w.t / 2.0
+        if w0 - CROSSING_END_M <= x <= w1 + CROSSING_END_M and w.a < lo - p.t and w.b > hi + p.t:
+            return w
+    return None
+
+
+def _gap_symbols(p: Piece, q: Piece, index: "StrokeIndex") -> bool:
+    """A door or window symbol at the gap between p and q: a swing arc of a door's size hinged within its extent, or a
+    stroke of a door, window, glass or sill layer in its band (the cascade may call a narrower door's gap empty)."""
+    from wenart.ingest.generic import layer_names as LN
+    lo, hi = p.b, q.a
+    h = max(p.t, q.t) / 2.0 + BAND_SLACK_M
+    rect = (lo - 0.05, p.c - h, hi + 0.05, p.c + h) if p.axis == "h" else (p.c - h, lo - 0.05, p.c + h, hi + 0.05)
+    items = index.query(rect)
+    width = max(hi - lo, 1e-6)
+    for it, arc in _arcs_in(items):
+        c = arc["center"]
+        along = c[0] if p.axis == "h" else c[1]
+        # G2 review: DOOR_LIKE_RADIUS is a share of the gap's width (as ``_door_like`` reads it), never metres
+        if lo - 0.1 <= along <= hi + 0.1 and DOOR_LIKE_RADIUS[0] * width <= arc["radius"] <= DOOR_LIKE_RADIUS[1] * width:
+            return True
+    return any(LN.layer_roles(it.st.layer) & {"door", "window", "glass", "sill"} for it in items)
+
+
+LEG_JOIN_M = 0.02               # a wall joins two crossing walls when it reaches both their faces within this
+
+
+def _joined_legs(a: Piece, b: Piece, p: Piece, pieces: list[Piece]) -> Optional[Piece]:
+    """A wall piece parallel to the run, off its line on one side, that reaches from the crossing wall ``a``'s face to
+    ``b``'s, both reaching its line: material joining the two legs (a U, a closed outline: a niche, a duct or a hatch's
+    boundary, not two walls with a passage between them); else None (pure)."""
+    for w in pieces:
+        if w.axis != p.axis or abs(w.c - p.c) <= (w.t + p.t) / 2.0 + LEG_JOIN_M:
+            continue
+        if w.a > a.c + a.t / 2.0 + LEG_JOIN_M or w.b < b.c - b.t / 2.0 - LEG_JOIN_M:
+            continue
+        if all(leg.a - w.t / 2.0 - LEG_JOIN_M <= w.c <= leg.b + w.t / 2.0 + LEG_JOIN_M for leg in (a, b)):
+            return w
+    return None
+
+
+def _corridor_gap(p: Piece, q: Piece, pieces: list[Piece], index: Optional["StrokeIndex"] = None) -> Optional[str]:
+    """Round G2 (G2-4, W3 a): the reason the gap between p and q is a passage between two walls, when both its ends lie
+    on walls crossing the run (``_crossing_at``); else None (a doorless opening between free wall ends stays one). G2
+    review: a passage is walkable (``CORRIDOR_MIN_M`` between the crossing walls' faces: a narrower slot is a shaft or a
+    joint, probe W3a-2). G2 re-review (probe W3a-6: the walls of a drawing whose poche is one hatch with many loops
+    share one entity, so the entity said nothing): two crossing walls joined by material on one side of the gap
+    (``_joined_legs``: two legs of one outline, b637) are one outline, not two walls; the test is by geometry."""
+    a, b = _crossing_at(p.b, p, pieces), _crossing_at(q.a, q, pieces)
+    if a is None or b is None or a is b:
+        return None
+    clear = (b.c - b.t / 2.0) - (a.c + a.t / 2.0)
+    if clear < CORRIDOR_MIN_M:
+        return None
+    if _joined_legs(a, b, p, pieces) is not None:
+        return None
+    if index is not None and _gap_symbols(p, q, index):
+        return None                                      # a door or window drawn at the gap: never a passage
+    return (f"nothing is drawn in the {q.a - p.b:.2f} m gap and both its ends lie on walls crossing the line "
+            f"({a.wall.entity}, {b.wall.entity}): a passage between two walls (a corridor or hall running through), "
+            f"not one wall with a doorless opening (rule G2-4)")
 
 
 def _crossed(p: Piece, q: Piece, pieces: list[Piece]) -> bool:

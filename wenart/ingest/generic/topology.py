@@ -735,6 +735,12 @@ def _candidates(walls: list[WallItem], gap_log: list[dict]) -> list[dict]:
             line = [tuple(e["line"][0]), tuple(e["line"][1])]
             out.append({"kind": "end_to_wall", "line": line, "length": round(math.dist(*line), 4),
                         "walls": [e.get("free_wall"), e.get("hit_wall")]})
+        elif e.get("kind") == "corridor" and e.get("class") == "empty":
+            # round G2 (G2-4): a passage between two crossing walls on a wall's line parts the rooms on either side
+            # where their labels need it, as an empty end gap does
+            line = [tuple(e["line"][0]), tuple(e["line"][1])]
+            out.append({"kind": "end_to_wall", "line": line, "length": round(math.dist(*line), 4),
+                        "walls": [None, None]})
     ends = [e for e in gap_log if e.get("kind") == "free_end" and e.get("gap_class") in ("empty", "none")
             and not e.get("same_as_run_gap")]
     for i in range(len(ends)):

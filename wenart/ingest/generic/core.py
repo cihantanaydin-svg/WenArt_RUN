@@ -75,6 +75,7 @@ f_L-1b_041 / 042 built as kitchen islands, about 20 other pieces of P4a's code t
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
 import math
 import re
@@ -3597,6 +3598,535 @@ def _on_face(d: float, h: float) -> bool:
     return h - inner <= d <= h + FACE_THROUGH_TOL_M
 
 
+W4_ANCHOR_M = 0.05              # a wall made of openings touches a building wall within this
+
+
+def _labelled_faces(bwalls: list, b_openings: list, anchors: list) -> tuple[list, list]:
+    """``(faces, face of each label anchor or None)`` of the building walls (the faces rooms are made of)."""
+    faces = TP.faces(bwalls, b_openings)
+    where = []
+    for a in anchors:
+        pt = Point(a)
+        where.append(next((k for k, f in enumerate(faces) if f.contains(pt)), None))
+    return faces, where
+
+
+W4_LABELLED_SHARE = 0.5         # a labelled face keeps at least this share of its area under a label (G2 re-review)
+W4_FACE_MIN_M2 = 0.5            # every face of the reading without W4 this large keeps its identity (sealed class c2)
+W4_SAME_FACE_IOU = 0.9          # a face after a change is the same face as one before when they overlap this much
+
+
+def _where(geom) -> str:
+    p = geom.representative_point()
+    return f"({p.x:.2f}, {p.y:.2f})"
+
+
+def _narrow(face) -> float:
+    """The width of a face: twice the radius of the largest circle inside it (pure)."""
+    from shapely.ops import polylabel
+    try:
+        p = polylabel(face, tolerance=0.01)
+    except Exception:  # noqa: BLE001 - an odd ring: its representative point
+        p = face.representative_point()
+    return 2.0 * face.boundary.distance(p)
+
+
+def _room_width(faces: list, at: list) -> Optional[float]:
+    """The width (``_narrow``) of the drawing's narrowest labelled room, None with no labelled face (pure)."""
+    lab = sorted({f for f in at if f is not None})
+    return min(_narrow(faces[j]) for j in lab) if lab else None
+
+
+def _face_change(faces0: list, at0: list, faces1: list, at1: list, near) -> tuple[Optional[str], list]:
+    """``(why, made)``: why a change of the faces (before ``faces0`` with each room label's face index ``at0``; after
+    ``faces1``, ``at1``) breaks the labelled rooms, else None, and the faces it made or split that touch ``near`` (the
+    walls of openings: ``[(polygon, record dict)]``). G2 coordinator (the W4 side effects) and its re-review (probes
+    W4P-1/2, swiss-b2294): a room label leaves every face; two labelled faces become one; a labelled face keeps less
+    than ``W4_LABELLED_SHARE`` of its area under a label (the label moved into a sliver, the rest left unlabelled); or
+    an unlabelled face is made smaller or narrower (``_narrow``) than the drawing's smallest labelled room. G2
+    coordinator (sealed class c2: a room and a wall lost, the room unlabelled or merged): every face before of at least
+    ``W4_FACE_MIN_M2``, labelled or not, keeps its identity: never merged with another into one face, never lost (less
+    than half of it left in faces); a face split by the wall of openings is the face it is meant to close, its parts
+    labelled or of room size (pure)."""
+    if any(a is not None and b is None for a, b in zip(at0, at1)):
+        return "it would leave a room label out of every face", []
+    big = [k for k, f in enumerate(faces0) if f.area >= W4_FACE_MIN_M2]
+    for g in faces1:
+        gx0, gy0, gx1, gy1 = g.bounds
+        hits = []
+        for k in big:
+            f = faces0[k]
+            fx0, fy0, fx1, fy1 = f.bounds
+            if fx0 > gx1 or fx1 < gx0 or fy0 > gy1 or fy1 < gy0:
+                continue
+            if f.intersection(g).area >= 0.5 * f.area:
+                hits.append(k)
+        if len(hits) >= 2:
+            a0, a1 = faces0[hits[0]], faces0[hits[1]]
+            return (f"it would merge the faces of {a0.area:.1f} m2 at {_where(a0)} and {a1.area:.1f} m2 at "
+                    f"{_where(a1)} into one"), []
+    union1 = unary_union(faces1) if faces1 else Polygon()
+    for k in big:
+        f = faces0[k]
+        if f.intersection(union1).area < 0.5 * f.area:
+            return f"it would lose the face of {f.area:.1f} m2 at {_where(f)}", []
+    lab0 = sorted({f for f in at0 if f is not None})
+    lab1 = sorted({f for f in at1 if f is not None})
+    if len(lab1) < len(lab0):
+        return "it would put two room labels of two faces into one", []
+    under = unary_union([faces1[j] for j in lab1]) if lab1 else None
+    for j in lab0:
+        f = faces0[j]
+        kept = f.intersection(under).area if under is not None else 0.0
+        if kept < W4_LABELLED_SHARE * f.area:
+            return (f"its labelled face of {f.area:.1f} m2 would keep only {kept:.1f} m2 under a label (the label "
+                    f"in a sliver, the rest unlabelled)"), []
+
+    def same(f):
+        return any(f.intersection(g).area >= W4_SAME_FACE_IOU * max(f.union(g).area, 1e-9)
+                   for g in faces0 if g.intersects(f))
+    made = [(k, f) for k, f in enumerate(faces1) if f.area > 0.05 and f.intersects(near) and not same(f)]
+    if lab0:
+        small = min(faces0[j].area for j in lab0)
+        thin = min(_narrow(faces0[j]) for j in lab0)
+        for k, f in made:
+            if k in lab1:
+                continue
+            w = _narrow(f)
+            if f.area < small or w < thin:
+                return (f"it would make an unlabelled face of {f.area:.2f} m2, {w:.2f} m wide, smaller than the "
+                        f"drawing's smallest labelled room ({small:.2f} m2, {thin:.2f} m wide)"), []
+    out = []
+    for k, f in made:
+        q = f.representative_point()
+        out.append((f, {"area_m2": round(f.area, 2), "at": [round(q.x, 3), round(q.y, 3)],
+                        "labelled": k in lab1}))
+    return None, out
+
+
+def _boxed(ex, decisions):
+    """A copy of the level extraction and of its decision log that a reading of the page can write into (its lists
+    and dicts copied one level deep), so a second reading leaves the first one's state alone (G2 re-review)."""
+    box = copy.copy(ex)
+    for name, v in list(vars(box).items()):
+        if isinstance(v, list):
+            setattr(box, name, list(v))
+        elif isinstance(v, dict):
+            setattr(box, name, dict(v))
+    dec = copy.copy(decisions)
+    for name in ("gap_records", "wall_records", "fill_records", "wall_counts"):
+        setattr(dec, name, list(getattr(decisions, name)))
+    return box, dec
+
+
+W4_ZONE_M = 0.05                # the stretch of a wall of openings: its band and this much around and along it
+W4_SAME_M = 0.02                # beyond it the early and the W4-off readings' walls coincide within this ...
+W4_SAME_M2 = 0.01               # ... up to this much material
+W4_OPEN_SAME_M = 0.03           # ... and every opening keeps its kind, its width within W4_SAME_M and its place
+
+
+def _inferred_wall(w) -> bool:
+    ev = w.evidence if isinstance(w.evidence, dict) else {}
+    ent = str(w.entity)
+    return ev.get("method") == "inferred" or ent.startswith("inferred:") or ent.startswith("closure:")
+
+
+def _on_line(w, g) -> bool:
+    """``w`` lies along the line of the wall ``g`` (direction within 3 degrees, both ends within their half
+    thicknesses plus 2 cm of its centre line) and overlaps its stretch by more than ``W4_ZONE_M`` (pure)."""
+    a, b = g.start, g.end
+    L = math.dist(a, b)
+    Lw = math.dist(w.start, w.end)
+    if L <= 1e-9 or Lw <= 1e-9:
+        return False
+    u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+    if abs(u[0] * v[1] - u[1] * v[0]) > math.sin(math.radians(3.0)):
+        return False
+    tol = (float(g.thickness) + float(w.thickness)) / 2.0 + 0.02
+    d = [abs(-(p[0] - a[0]) * u[1] + (p[1] - a[1]) * u[0]) for p in (w.start, w.end)]
+    if max(d) > tol:
+        return False
+    s = sorted((p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1] for p in (w.start, w.end))
+    return min(s[1], L) - max(s[0], 0.0) > W4_ZONE_M
+
+
+def _band(g):
+    """A wall of openings' own stretch: its band, ``W4_ZONE_M`` around and along it (pure)."""
+    a, b = g.start, g.end
+    L = math.dist(a, b)
+    if L <= 1e-9:
+        return Polygon()
+    u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    e0 = (a[0] - u[0] * W4_ZONE_M, a[1] - u[1] * W4_ZONE_M)
+    e1 = (b[0] + u[0] * W4_ZONE_M, b[1] + u[1] * W4_ZONE_M)
+    return LineString([e0, e1]).buffer(float(g.thickness) / 2.0 + W4_ZONE_M, cap_style=2)
+
+
+def w4_zone(group_walls: list, base_walls: list, early_walls: list = ()):
+    """Where an early reading of the walls of openings may differ from the W4-off one (G2 re-review): each wall's band
+    (``_band``); the walls of the early reading on its line over its stretch (the runs its jamb stubs joined, their
+    whole length: the gap reader reads the spans beside it on that line from the drawing) and the W4-off reading's
+    walls on those runs' lines; and every inferred wall of the W4-off reading on its line over its stretch (a
+    wide-gap bridge, a glazed facade, a closure wall: the early reading reads that stretch from the drawn spans and
+    piers instead) (pure)."""
+    zones = []
+    for g in group_walls:
+        zones.append(_band(g))
+        runs = [w for w in early_walls if _on_line(w, g)]
+        zones += [TP.wall_polygon(w).buffer(W4_ZONE_M) for w in runs]
+        zones += [TP.wall_polygon(w).buffer(W4_ZONE_M) for w in base_walls
+                  if (_inferred_wall(w) and _on_line(w, g)) or any(_on_line(w, r) for r in runs)]
+    return unary_union(zones) if zones else Polygon()
+
+
+def _material(walls: list, zone):
+    polys = [TP.wall_polygon(w) for w in walls]
+    return (unary_union(polys) if polys else Polygon()).difference(zone)
+
+
+def _same_opening(o, others, tol: float = W4_OPEN_SAME_M) -> bool:
+    return any(q.kind == o.kind and abs(float(q.width or 0.0) - float(o.width or 0.0)) <= max(W4_SAME_M, tol / 2.0)
+               and math.dist(q.center, o.center) <= tol for q in others)
+
+
+def _inferred_opening(o) -> bool:
+    ev = o.evidence if isinstance(o.evidence, dict) else {}
+    return str(o.entity).startswith("inferred:") or ev.get("method") == "inferred"
+
+
+def _real(ops) -> list:
+    return [o for o in ops if not getattr(o, "virtual", False) and getattr(o, "center", None)]
+
+
+W4_RUN_SAME_M = 0.10            # on the runs a wall of openings joined, an opening read again within this is the same
+
+
+def _rehosted(o, others, group_walls) -> bool:
+    """``o`` is one of ``others`` moved only across its wall line onto the line of a wall of openings (the same kind
+    and width, along its wall within ``W4_OPEN_SAME_M``, across it within that wall's thickness): its host changed, not
+    the opening (b3005's framed windows on the facade line of the wall made of openings) (pure)."""
+    for q in others:
+        if q.kind != o.kind or abs(float(q.width or 0.0) - float(o.width or 0.0)) > W4_SAME_M:
+            continue
+        for g in group_walls:
+            a, b = g.start, g.end
+            L = math.dist(a, b)
+            if L <= 1e-9:
+                continue
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            d = (q.center[0] - o.center[0], q.center[1] - o.center[1])
+            if abs(d[0] * u[0] + d[1] * u[1]) > W4_OPEN_SAME_M or abs(-d[0] * u[1] + d[1] * u[0]) > float(g.thickness):
+                continue
+            off = [abs(-(p[0] - a[0]) * u[1] + (p[1] - a[1]) * u[0]) for p in (o.center, q.center)]
+            if min(off) <= float(g.thickness) / 2.0 + W4_SAME_M:
+                return True
+    return False
+
+
+def _line_spans(ops: list, group_walls: list) -> set:
+    """The ids of the drawn doors and windows of ``ops`` on the line of a wall of openings (centre within half its
+    thickness plus ``W4_SAME_M`` of that line, the same direction within 3 degrees), each within
+    ``opening_walls.FACADE_RUN_M`` along it of that wall or of another such opening: the other spans of its line (G2
+    re-review, b3005's framed windows along the facade beyond the wall made of openings) (pure)."""
+    from wenart.ingest.generic import opening_walls as OWL
+    out = set()
+    for g in group_walls:
+        a, b = g.start, g.end
+        L = math.dist(a, b)
+        if L <= 1e-9:
+            continue
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        on = []
+        for o in ops:
+            if o.kind not in ("door", "window") or _inferred_opening(o):
+                continue
+            ang = math.radians(float(o.rotation_deg or 0.0))
+            if abs(math.cos(ang) * u[1] - math.sin(ang) * u[0]) > math.sin(math.radians(3.0)):
+                continue
+            if abs(-(o.center[0] - a[0]) * u[1] + (o.center[1] - a[1]) * u[0]) > float(g.thickness) / 2.0 + W4_SAME_M:
+                continue
+            s0 = (o.center[0] - a[0]) * u[0] + (o.center[1] - a[1]) * u[1]
+            w = float(o.width or 0.0) / 2.0
+            on.append((s0 - w, s0 + w, id(o)))
+        reach = [(0.0, L)]
+        grown = True
+        while grown:
+            grown = False
+            for lo, hi, k in on:
+                if k in out:
+                    continue
+                if any(lo <= r1 + OWL.FACADE_RUN_M and hi >= r0 - OWL.FACADE_RUN_M for r0, r1 in reach):
+                    out.add(k)
+                    reach.append((lo, hi))
+                    grown = True
+    return out
+
+
+def w4_late_lost(late_bwalls: list, early_bwalls: list) -> list:
+    """The walls of openings the late reading builds (building walls of rule ``w4_jamb_stubs``) along whose line no
+    building wall of the early reading runs over their stretch (``_on_line``): the early reading sent them to the site
+    with their part. G2 re-review (the element check, swiss-b3005: the east facade's walls of openings, built with
+    their windows by the late reading, went to the site with the early reading's part of the plan, their windows left
+    on no wall) (pure)."""
+    late = [w for w in late_bwalls if isinstance(w.evidence, dict) and (w.evidence.get("rule") == "w4_jamb_stubs"
+                                                                         or w.evidence.get("opening_wall"))]
+    return [w for w in late if not any(_on_line(x, w) for x in early_bwalls)]
+
+
+def w4_early_check(base: dict, early: dict, group_walls: list, late_bwalls: list = ()) -> tuple[Optional[str], list]:
+    """``(why, faces)``: why the early reading of a page (the walls of openings' jamb stubs in the gap reader's runs)
+    is refused against its W4-off reading (``base``: the late reading before the walls of openings were put in), else
+    None, and the faces it made or split (``_face_change``). G2 re-review: the early reading recovers W4's main case
+    (a facade of window, pier, window that the wide-gap bridge closed as one untyped gap) and the coordinator's W4
+    side effects are checked element by element. Beyond ``w4_zone`` every wall (``W4_SAME_M``, ``W4_SAME_M2``) and
+    every opening (kind, width, place: ``W4_OPEN_SAME_M``) stays as without W4 and no building wall goes to the site;
+    (an opening only moved across onto its line is the same: ``_rehosted``; a drawn door or window added on its line
+    is one of its line's spans: ``_line_spans``); on the runs its stubs joined (the zone
+    beyond its own bands) every new opening is a drawn door or window or one read there without W4
+    (``W4_RUN_SAME_M``), and no drawn opening is lost unless the same symbol is read again as the same kind; a
+    part comes back from the site only when more room labels then lie in faces (the walls and openings inside that
+    part's hull are its own); the outer ring closed without W4 stays closed; every wall of openings the late reading
+    builds (``late_bwalls``: its building walls) stays a building wall (``w4_late_lost``); and the labelled faces pass
+    ``_face_change`` (pure)."""
+    for w in w4_late_lost(late_bwalls, early["bwalls"]):
+        return (f"it sends the wall of openings at ({(w.start[0] + w.end[0]) / 2.0:.2f}, "
+                f"{(w.start[1] + w.end[1]) / 2.0:.2f}) that the reading after the outer ring builds to the site"), []
+    zone = w4_zone(group_walls, base["walls2"], early["walls2"])
+    bands = unary_union([_band(g) for g in group_walls]) if group_walls else Polygon()
+    anchors = base["anchors"]
+    f0, at0 = _labelled_faces(base["bwalls"], base["b_openings"], anchors)
+    f1, at1 = _labelled_faces(early["bwalls"], early["b_openings"], anchors)
+    ab, bb = _material(base["bwalls"], zone), _material(early["bwalls"], zone)
+    lost = ab.difference(bb.buffer(W4_SAME_M))
+    if lost.area > W4_SAME_M2:
+        return f"it sends {lost.area:.2f} m2 of the building's walls to the site at {_where(lost)}", []
+    gained = bb.difference(ab.buffer(W4_SAME_M))
+    free = zone
+    if gained.area > W4_SAME_M2:
+        if sum(x is not None for x in at1) <= sum(x is not None for x in at0):
+            return (f"it brings {gained.area:.2f} m2 of walls back from the site at {_where(gained)} without closing "
+                    f"a labelled room"), []
+        free = unary_union([zone, gained.convex_hull.buffer(W4_ZONE_M)])
+    a, b = _material(base["walls2"], free), _material(early["walls2"], free)
+    for x, y, what in ((a, b, "drops"), (b, a, "adds")):
+        diff = x.difference(y.buffer(W4_SAME_M))
+        if diff.area > W4_SAME_M2:
+            return f"it {what} {diff.area:.2f} m2 of wall beyond its spans at {_where(diff)}", []
+    ob, oe = _real(base["openings"]), _real(early["openings"])
+    spans = _line_spans(oe, group_walls)
+    for mine, theirs, what in ((ob, oe, "changes or drops"), (oe, ob, "adds")):
+        for o in mine:
+            if what == "adds" and id(o) in spans:
+                continue
+            if not free.contains(Point(o.center)) and not _same_opening(o, theirs) \
+                    and not _rehosted(o, theirs, group_walls):
+                return (f"it {what} the {o.kind} {o.entity} ({float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                        f"{o.center[1]:.2f})) beyond its spans"), []
+    if free is zone:
+        for o in oe:
+            pt = Point(o.center)
+            if not zone.contains(pt) or bands.contains(pt) or _same_opening(o, ob, W4_RUN_SAME_M):
+                continue
+            if o.kind not in ("door", "window") or _inferred_opening(o):
+                return (f"it reads the {o.kind} {o.entity} ({float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                        f"{o.center[1]:.2f})) beside its spans from no drawn door or window"), []
+        ents = {(str(o.entity), o.kind) for o in oe}
+        for o in ob:
+            pt = Point(o.center)
+            if not zone.contains(pt) or bands.contains(pt) or o.kind == "opening":
+                continue
+            if _inferred_opening(o):
+                # G2 coordinator (sealed class b2: correct windows became untyped openings): an inferred door or
+                # window beside its spans may be read again from the drawing, never become an untyped gap
+                if any(q.kind in ("door", "window") and math.dist(q.center, o.center)
+                       <= max(W4_RUN_SAME_M, float(o.width or 0.0) / 2.0) for q in oe):
+                    continue
+                return (f"it turns the {o.kind} {o.entity} ({float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                        f"{o.center[1]:.2f})) beside its spans into an untyped gap"), []
+            if _same_opening(o, oe, W4_RUN_SAME_M) or (str(o.entity), o.kind) in ents:
+                continue
+            return (f"it loses the {o.kind} {o.entity} ({float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                    f"{o.center[1]:.2f})) beside its spans"), []
+    if base["problem"] is None and early["problem"] is not None:
+        return f"it opens the outer ring ({early['problem']})", []
+    return _face_change(f0, at0, f1, at1, zone)
+
+
+def _on_a_wall(o, walls: list) -> bool:
+    """The centre of the opening ``o`` lies on one of ``walls``: within half its thickness plus ``W4_ZONE_M`` of its
+    centre segment, and along it within ``W4_ZONE_M`` of its ends (pure)."""
+    c = o.center
+    for w in walls:
+        a, b = w.start, w.end
+        L = math.dist(a, b)
+        if L <= 1e-9:
+            continue
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        s = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+        if -W4_ZONE_M <= s <= L + W4_ZONE_M and \
+                abs(-(c[0] - a[0]) * u[1] + (c[1] - a[1]) * u[0]) <= float(w.thickness) / 2.0 + W4_ZONE_M:
+            return True
+    return False
+
+
+def w4_lone_openings(base: dict, early: dict, group_walls: list) -> list:
+    """The openings the early reading adds (none of the W4-off reading's at that place: ``_same_opening``,
+    ``_rehosted``) on no wall of it (``_on_a_wall``). G2 re-review (the W4 off-against-on element check: swiss-b787's
+    18 windows of a glazed facade whose piers are no wall, b3005's and b2975's windows of a line whose spans were refused
+    as walls: windows on no wall, which the building can only put into another wall): an opening needs a wall; such
+    openings leave the early reading (pure)."""
+    ob = _real(base["openings"])
+    return [o for o in _real(early["openings"]) if not _same_opening(o, ob) and not _rehosted(o, ob, group_walls)
+            and not _on_a_wall(o, early["walls2"])]
+
+
+def w4_drop_lone(early: dict, lone: list, group_walls: list) -> None:
+    """Take the openings ``lone`` (``w4_lone_openings``) out of the early reading (its openings and the building's)
+    and count them on the decision record of the wall of openings whose line is nearest (``lone_openings``) (in
+    place)."""
+    drop = {id(o) for o in lone}
+    early["openings"] = [o for o in early["openings"] if id(o) not in drop]
+    early["b_openings"] = [o for o in early["b_openings"] if id(o) not in drop]
+    for o in lone:
+        best = min(early["w4_groups"], default=None,
+                   key=lambda g: LineString([g["wall"].start, g["wall"].end]).distance(Point(o.center)))
+        if best is None:
+            continue
+        for m in best["members"]:
+            rec = m.get("record")
+            if rec is not None and rec.get("rule") == "w4_jamb_stubs":
+                rec.setdefault("lone_openings", []).append(
+                    {"kind": o.kind, "width": round(float(o.width or 0.0), 3), "entity": str(o.entity),
+                     "at": [round(o.center[0], 3), round(o.center[1], 3)]})
+                break
+
+
+def w4_line_openings(base: dict, early: dict, group_walls: list) -> list:
+    """The early reading's openings read beside the spans (on the runs the stubs joined or on the walls of openings'
+    lines: ``w4_zone``, ``_line_spans``, not in their own bands) that the W4-off reading has not: tagged
+    ``opening_wall_line`` so no level-wide count (a level that draws its windows) moves with them (pure)."""
+    zone = w4_zone(group_walls, base["walls2"], early["walls2"])
+    bands = unary_union([_band(g) for g in group_walls]) if group_walls else Polygon()
+    ob, oe = _real(base["openings"]), _real(early["openings"])
+    spans = _line_spans(oe, group_walls)
+    out = []
+    for o in oe:
+        pt = Point(o.center)
+        if bands.contains(pt) or _same_opening(o, ob, W4_RUN_SAME_M):
+            continue
+        if zone.contains(pt) or id(o) in spans:
+            out.append(o)
+    return out
+
+
+def w4_tag_early(groups: list, walls2: list, openings: list) -> None:
+    """The early reading's walls along a wall of openings (its line, overlapping its stretch: the runs its jamb stubs
+    joined, however short a stub) and the openings read between them carry the rule tag ``w4_jamb_stubs``
+    (``opening_wall``, ``joined_rules``) whatever run they were read in (the coordinator's W4 side effect c: the tag
+    survives every later pass; G2 re-review: a stub of 1 cm, swiss-b1415, lost it; in place)."""
+    for g in groups:
+        band = LineString([g["wall"].start, g["wall"].end]).buffer(float(g["wall"].thickness) / 2.0 + W4_ZONE_M,
+                                                                   cap_style=2)
+        for w in walls2:
+            if _on_line(w, g["wall"]):
+                ev = dict(w.evidence) if isinstance(w.evidence, dict) else {}
+                rules = {r for r in [ev.get("rule")] + list(ev.get("joined_rules") or []) if r}
+                ev["joined_rules"] = sorted(rules | {"w4_jamb_stubs"})
+                ev["opening_wall"] = "w4_jamb_stubs"
+                w.evidence = ev
+        for o in openings:
+            if getattr(o, "virtual", False) or not getattr(o, "center", None) or not band.contains(Point(o.center)):
+                continue
+            if isinstance(o.evidence, dict):
+                o.evidence["opening_wall"] = "w4_jamb_stubs"
+
+
+def w4_early_records(groups: list, faces: list, why: Optional[str]) -> None:
+    """The walls of openings' decision records say how they were read: in the gap reader's runs (``placed``
+    ``in_runs``, with the faces each closes or splits) or, the early reading refused, why (``early_reading``) (in
+    place)."""
+    for g in groups:
+        band = TP.wall_polygon(g["wall"]).buffer(0.02)
+        mine = [rec for poly, rec in faces if poly.intersects(band)]
+        for m in g["members"]:
+            rec = m.get("record")
+            if rec is None:
+                continue
+            if why is None:
+                if rec.get("rule") == "w4_jamb_stubs":
+                    rec["placed"] = "in_runs"
+                    rec.setdefault("features", {})["faces_made"] = len(mine)
+                    rec["faces"] = mine
+            else:
+                rec["early_reading"] = f"refused: read in the gap reader's runs {why}"
+
+
+def opening_walls_after(ex, where: str, groups: list, walls2: list, openings: list, bwalls: list, b_openings: list,
+                        owned: set, anchors: list = ()) -> tuple[list, list, list, list, int]:
+    """Round G2 (G2-2, W4; the coordinator's W4 side effects): the walls made of openings the gap reader found
+    (``openings.gaps_and_openings``' ``w4_out``) put in after the page's outer ring and its bridges are decided (those
+    passes saw the page as without them: a stub never closes the outer ring early, never keeps a wide-gap bridge, an
+    outline closure or a drawn wall from being made elsewhere, and never changes another opening). A wall must touch a
+    building wall (``W4_ANCHOR_M``) and its strokes must be free; then ``openings.w4_place``: added with its openings
+    where no wall holds its spans, or its openings put in place of the untyped gaps a wall read there holds between its
+    jambs (a bridge's inferred gap, a run's wide gap over the piers and the symbol: that wall stays) or of an opening
+    that read its symbol on another wall, else given up. Each wall is put in on its own and kept only when the faces
+    pass ``_face_change`` (no room label leaves its face, no two labelled faces come to share one: an opening taken
+    over may have closed a face, b6316's bathroom merged into the kitchen; G2 re-review: no label left in a sliver, no
+    unlabelled face smaller than the drawing's smallest labelled room, and every face before, labelled or not, keeps
+    its identity); else it is taken out again and given up (the log entries and records say why). Every face a wall
+    added closes or splits is a note and its record's ``faces`` (a room it makes, never silent). This is the late
+    reading; the page's early one (the stubs in the gap reader's runs, ``w4_early_check``) is kept where it changes
+    nothing beyond the spans. Returns ``(walls2, openings, bwalls, b_openings, added)`` (in place)."""
+    from wenart.ingest.generic import openings as O
+    bpolys = [TP.wall_polygon(w) for w in bwalls]
+    ready = []
+    for grp in groups:
+        if not any(TP.wall_polygon(grp["wall"]).distance(bp) <= W4_ANCHOR_M for bp in bpolys):
+            for m in grp["members"]:
+                O.w4_refuse(m, "it touches no wall of the building (its jambs went to the site or stand alone)")
+            continue
+        ready.append(grp)
+    if not ready:
+        return walls2, openings, bwalls, b_openings, 0
+    anchors = list(anchors)
+    faces0, at0 = _labelled_faces(bwalls, b_openings, anchors)
+    room_m = _room_width(faces0, at0)
+    done = []
+    for grp in ready:
+        snap = (list(walls2), list(openings), list(bwalls), list(b_openings), set(owned))
+        n_walls = len(walls2)
+        if not O.w4_place_all([grp], walls2, openings, owned, " (made or read by the page's passes)",
+                              extra=(b_openings,), room_m=room_m, labels=tuple(anchors)):
+            continue
+        for w in walls2[n_walls:]:
+            bwalls.append(w)
+        faces1, at1 = _labelled_faces(bwalls, b_openings, anchors)
+        why, made = _face_change(faces0, at0, faces1, at1, TP.wall_polygon(grp["wall"]).buffer(0.02))
+        if why is not None:
+            walls2[:], openings[:], bwalls[:], b_openings[:] = snap[0], snap[1], snap[2], snap[3]
+            owned.clear()
+            owned |= snap[4]
+            for m in grp["members"]:
+                O.w4_refuse(m, why + " (the labelled rooms built never fall)")
+            continue
+        faces0, at0 = faces1, at1
+        faces = [rec for _poly, rec in made] if grp["place"]["action"] == "add" else []
+        for m in grp["members"]:
+            if m.get("record") is not None:
+                m["record"].setdefault("features", {})["faces_made"] = len(faces)
+                m["record"]["faces"] = faces
+                m["record"]["placed"] = grp["place"]["action"]
+        if faces:
+            ex.notes.append(f"{where}: the wall made of openings {grp['wall'].entity} closes or splits "
+                            f"{len(faces)} face(s): " + ", ".join(f"{f['area_m2']:.2f} m2 at ({f['at'][0]:.2f}, "
+                                                                  f"{f['at'][1]:.2f})" for f in faces)
+                            + " (rule w4_jamb_stubs)")
+        done.append(grp)
+    return walls2, openings, bwalls, b_openings, len(done)
+
+
 def _faces_through_gaps(ex, where: str, walls2: list, openings: list, strokes_m: list) -> tuple[list, list]:
     """12 Nov 2026 (review of the reader targets, real15 F2: the solid wall between the living room and the bathroom,
     drawn as two unbroken lines on its masonry and its plaster layer, became a 2.0 m gap holding the bath's block): an
@@ -4687,194 +5217,266 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             outdoor_points.append(at)
         elif B.room_type_for(t.text) not in NOT_LIVED_IN_TYPES:
             room_points.append(at)
-    walls2, openings, gap_log, owned = O.gaps_and_openings(walls, non_wall, file_rel, page_no, units_to_m=s,
-                                                           wall_strokes=[st for st in strokes_m
-                                                                         if st.id in wall_strokes],
-                                                           outdoor_points=outdoor_points, room_points=room_points,
-                                                           decisions=decisions,
-                                                           linetypes={st.id: st.linetype for st in page.strokes
-                                                                      if getattr(st, "linetype", None)})
-    walls2, openings = _faces_through_gaps(ex, where, walls2, openings, strokes_m)
-    openings = _door_blocks_in_gaps(ex, where, walls2, openings, strokes_m, owned, texts_m, file_rel, page_no, s)
-    for e in gap_log:
-        if e.get("kind") == "wall_piece":
-            # A door leaf fused to a wall face (the run's faces kept; also in the wall's evidence note) or a frame or
-            # nub at a wall end (no wall end of its own): never silent (CLAUDE.md).
-            ex.notes.append(f"{where}: wall {e['wall']}: {e['note']}")
-    if is_raster:
-        joined = _close_raster_joints(walls2, RASTER_JOINT_PX * s)
-        if joined:
-            ex.notes.append(f"{where}: {len(joined)} raster wall ends moved onto the wall face they stop short of "
-                            f"by <= {RASTER_JOINT_PX:g} px: " + ", ".join(joined))
-    ex.report["wall_info"] = {k: v for k, v in wall_info.items() if k != "dropped_strokes"}
-    ex.report["mask"] = mask
-    ex.report["units_to_m"] = s
-    # 19 Nov 2026 (review A4, POD-A4-02 / A4FC-1: lift shafts from the drawn enclosure): the page's drawn wall faces
-    # (straight pieces on a wall, plaster or structure layer, page metres), kept on the extraction for the lift rules
-    # (``twins.drawn_enclosure``); not written anywhere
-    ex.face_lines_m = _face_lines(strokes_m)
-    ex.detail_lines_m = _detail_lines(strokes_m)
+    # G2 re-review (W4's main case, the coordinator's W4 side effects): the gap reader and every pass that decides the
+    # outer ring and its bridges run in ``ring``; where the gap reader makes walls of openings the page is read twice:
+    # late (the walls of openings put in after the ring, ``opening_walls_after``) and early (their jamb stubs in the
+    # gap reader's runs, which then read their openings and the spans beside them, as before G2's review); the early
+    # reading is kept only when it changes nothing beyond the spans (``w4_early_check``), else the late one
+    def ring(mode: str, ex, decisions, walls, wall_strokes, non_wall) -> dict:
+        w4_groups: list = []      # round G2 (W4): the walls made of openings (late: added after the ring)
+        walls2, openings, gap_log, owned = O.gaps_and_openings(walls, non_wall, file_rel, page_no, units_to_m=s,
+                                                               wall_strokes=[st for st in strokes_m
+                                                                             if st.id in wall_strokes],
+                                                               outdoor_points=outdoor_points, room_points=room_points,
+                                                               decisions=decisions,
+                                                               linetypes={st.id: st.linetype for st in page.strokes
+                                                                          if getattr(st, "linetype", None)},
+                                                               w4_out=w4_groups, w4_mode=mode)
+        walls2, openings = _faces_through_gaps(ex, where, walls2, openings, strokes_m)
+        openings = _door_blocks_in_gaps(ex, where, walls2, openings, strokes_m, owned, texts_m, file_rel, page_no, s)
+        for e in gap_log:
+            if e.get("kind") == "wall_piece":
+                # A door leaf fused to a wall face (the run's faces kept; also in the wall's evidence note) or a frame or
+                # nub at a wall end (no wall end of its own): never silent (CLAUDE.md).
+                ex.notes.append(f"{where}: wall {e['wall']}: {e['note']}")
+        if is_raster:
+            joined = _close_raster_joints(walls2, RASTER_JOINT_PX * s)
+            if joined:
+                ex.notes.append(f"{where}: {len(joined)} raster wall ends moved onto the wall face they stop short of "
+                                f"by <= {RASTER_JOINT_PX:g} px: " + ", ".join(joined))
+        ex.report["wall_info"] = {k: v for k, v in wall_info.items() if k != "dropped_strokes"}
+        ex.report["mask"] = mask
+        ex.report["units_to_m"] = s
+        # 19 Nov 2026 (review A4, POD-A4-02 / A4FC-1: lift shafts from the drawn enclosure): the page's drawn wall faces
+        # (straight pieces on a wall, plaster or structure layer, page metres), kept on the extraction for the lift rules
+        # (``twins.drawn_enclosure``); not written anywhere
+        ex.face_lines_m = _face_lines(strokes_m)
+        ex.detail_lines_m = _detail_lines(strokes_m)
 
-    # 4. Label blocks, plot and building. 6 Nov 2026 (target 4, real14): a room schedule (a list of room words under a
-    # header such as MAHAL, or outside every wall's hull) is no label (``labels.schedules``); never silent.
-    hull = unary_union([TP.wall_polygon(w) for w in walls2]).convex_hull if walls2 else None
-    found_schedules: list = []
-    blocks = LB.merge_label_blocks(texts_m, file_rel, page_no, hull=hull, schedules_out=found_schedules)
-    for sc_ in found_schedules:
-        ex.notes.append(f"{where}: a room schedule ({sc_['axis']}, {len(sc_['room_words'])} room words: "
-                        f"{', '.join(sc_['room_words'][:6])}{' ...' if len(sc_['room_words']) > 6 else ''}; "
-                        f"{sc_['why']}) is a list, not room labels")
-    if found_schedules:
-        ex.report["schedules"] = [{k: v for k, v in sc_.items() if k != "box"} | {"box_m": [round(v, 3) for v in
-                                                                                          sc_["box"]]}
-                                  for sc_ in found_schedules]
-    bwalls, site, site_warnings = TP.split_plot(walls2, openings, blocks, level_id=level_id)
-    site_idx = {o["index"] for o in site["openings"]}
-    b_openings = [o for k, o in enumerate(openings) if k not in site_idx]
-    problem = TP.outer_loop_problem(bwalls, b_openings)
-    if problem is not None and not is_raster:
-        # Milestone 11 (CLAUDE.md: open outer walls -> infer first): the drawn walls do not close, but the rooms may
-        # be drawn as labelled closed outlines: the walls are inferred along them (``outlines``).
-        inferred = _walls_from_outlines(ex, where, problem, non_wall, blocks, walls2, openings, owned, gap_log,
-                                        file_rel, page_no, s)
-        if inferred is not None:
-            walls2, openings, outline_ids = inferred
-            wall_strokes = wall_strokes | outline_ids
-            non_wall = [st for st in non_wall if st.id not in outline_ids]
-            bwalls, site, site_warnings = TP.split_plot(walls2, openings, blocks, level_id=level_id)
-            site_idx = {o["index"] for o in site["openings"]}
-            b_openings = [o for k, o in enumerate(openings) if k not in site_idx]
-            problem = TP.outer_loop_problem(bwalls, b_openings)
-    if (problem is not None or _unclosed(site_warnings)) and not is_raster:
-        # 2 Nov 2026 (real07: a sliding door, a garage door and an entrance without a symbol the openings reader
-        # knows): wide gaps between two free wall ends in the outer ring are inferred openings (``wide_gaps``)
-        bridged = _outer_gaps(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall)
-        if bridged is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = bridged
-    if (problem is not None or _unclosed(site_warnings)) and not is_raster:
-        # 4 Nov 2026 (real17 L0, user: "Those walls already drawed, all open ones needs to be walls"): a wall end
-        # stopping just short of a column or wall on its own line joins it (``_short_joins``)
-        joined = _short_joins(ex, where, walls2, openings, blocks, level_id, site_warnings, problem)
-        if joined is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = joined
-    if (problem is not None or _unclosed(site_warnings)) and not is_raster:
-        # 3 Nov 2026 (user: "go ahead with the glazed facades"; real09, real11, real13, real14): the facades of window
-        # and door frames are closed around the rooms still open (``facade``); the openings drawn across them are read
-        glazed = _glazed_facades(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall,
-                                 file_rel, page_no, s, owned, texts_m)
-        if glazed is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = glazed
-    if (problem is not None or _unclosed(site_warnings)) and not is_raster:
-        # 19 Nov 2026 (review A3, OA3-06: real18's north kitchen): a label in no closed face closed along its own drawn
-        # room outline (``_open_room_outlines``)
-        outlined = _open_room_outlines(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall,
-                                       file_rel, page_no, s, owned)
-        if outlined is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = outlined
-    if not is_raster:
-        # 3 Nov 2026 (real09, user: "wait a light well is not correct, there is not wall in the purple section"): an
-        # empty gap in an outer wall into a doorless recess is open air, not an opening (``_open_recesses``)
-        opened = _open_recesses(ex, where, walls2, openings, blocks, level_id)
-        if opened is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = opened
-        # 4 Nov 2026 (real10, user: "These 2 oda should not exist and that 2 area should be outside"): a recess reached
-        # through a chain of gaps (``_open_recess_chains``)
-        chained = _open_recess_chains(ex, where, walls2, openings, blocks, level_id, non_wall)
-        if chained is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = chained
-    if not is_raster:
-        # 3 Nov 2026 (user: "Most of these drawings are mirrored it can help to fix the issues"): the two mirrored
-        # halves of a plan check each other (``mirror``)
-        mirrored = _mirror_consistency(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, strokes_m)
-        if mirrored is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = mirrored
-    if not is_raster:
-        # 4 Nov 2026 (real17, user: "these sections could be full windows glass, check it"): a window size tag sets its
-        # window (``_window_tags``)
-        tag_outline = TP.building_outline(bwalls, b_openings) if bwalls else None
-        for keep_width in (False, True):
-            doored = _door_tags(ex, where, walls2, openings, texts_m, s, keep_width=keep_width, outline=tag_outline,
-                                strokes=non_wall)
-            if doored is None:
-                break
-            bw_d, site_d, sw_d = TP.split_plot(walls2, doored, blocks, level_id=level_id)
-            idx = {o["index"] for o in site_d["openings"]}
-            b_open_d = [o for j, o in enumerate(doored) if j not in idx]
-            prob_d = TP.outer_loop_problem(bw_d, b_open_d)
-            if _unclosed(sw_d) <= _unclosed(site_warnings) and (prob_d is None or problem is not None):
-                openings, bwalls, site, site_warnings, b_openings, problem = doored, bw_d, site_d, sw_d, b_open_d, prob_d
-                break
-            ex.notes.append(f"{where}: the doors of the size tags at their own widths would open the walls"
-                            + ("" if keep_width else ": they keep their gaps' widths"))
-        # 12 Nov 2026 (review B2 FC-06 / REG-3): every drawn door in a gap of its own wall takes its part of the gap, the
-        # rest read from the drawing (``openings.doors_in_gaps``)
-        trimmed = O.doors_in_gaps(walls2, openings, non_wall + [st for st in strokes_m if st.id in wall_strokes],
-                                  file_rel, page_no, units_to_m=s)
-        if trimmed is not None:
-            bw_g, site_g, sw_g = TP.split_plot(walls2, trimmed, blocks, level_id=level_id)
-            idx = {o["index"] for o in site_g["openings"]}
-            b_open_g = [o for j, o in enumerate(trimmed) if j not in idx]
-            prob_g = TP.outer_loop_problem(bw_g, b_open_g)
-            if _unclosed(sw_g) <= _unclosed(site_warnings) and (prob_g is None or problem is not None):
-                openings, bwalls, site, site_warnings, b_openings, problem = trimmed, bw_g, site_g, sw_g, b_open_g, \
-                    prob_g
-            else:
-                ex.notes.append(f"{where}: the doors' parts of the gaps they stand in left as read: the rests would "
-                                f"open the walls")
-        # 20 Nov 2026 (rule ``cut_span_door``, after the size tags took their own doors): a drawn door whose gap the
-        # wall's cut lines close is read as its door
-        spanned = doors_in_cut_spans(walls2, openings, strokes_m, texts_m, s)
-        if spanned is not None:
-            bw_c, site_c, sw_c = TP.split_plot(walls2, spanned, blocks, level_id=level_id)
-            idx = {o["index"] for o in site_c["openings"]}
-            b_open_c = [o for j, o in enumerate(spanned) if j not in idx]
-            prob_c = TP.outer_loop_problem(bw_c, b_open_c)
-            if _unclosed(sw_c) <= _unclosed(site_warnings) and (prob_c is None or problem is not None):
-                openings, bwalls, site, site_warnings, b_openings, problem = spanned, bw_c, site_c, sw_c, b_open_c, \
-                    prob_c
-            else:
-                ex.notes.append(f"{where}: the doors in the cut-line spans left out: they would open the walls")
-        tagged = _window_tags(ex, where, walls2, openings, texts_m, s, non_wall)
-        if tagged is not None:
-            bw_t, site_t, sw_t = TP.split_plot(walls2, tagged, blocks, level_id=level_id)
-            idx = {o["index"] for o in site_t["openings"]}
-            b_open_t = [o for j, o in enumerate(tagged) if j not in idx]
-            prob_t = TP.outer_loop_problem(bw_t, b_open_t)
-            if _unclosed(sw_t) <= _unclosed(site_warnings) and (prob_t is None or problem is not None):
-                openings, bwalls, site, site_warnings, b_openings, problem = tagged, bw_t, site_t, sw_t, b_open_t, prob_t
-            else:
-                ex.notes.append(f"{where}: the windows of the size tags left out: they would open the walls")
-        framed = _framed_windows(ex, where, walls2, openings, non_wall, texts_m, s)
-        if framed is not None:
-            bw_f, site_f, sw_f = TP.split_plot(walls2, framed, blocks, level_id=level_id)
-            idx = {o["index"] for o in site_f["openings"]}
-            b_open_f = [o for j, o in enumerate(framed) if j not in idx]
-            prob_f = TP.outer_loop_problem(bw_f, b_open_f)
-            if _unclosed(sw_f) <= _unclosed(site_warnings) and (prob_f is None or problem is not None):
-                openings, bwalls, site, site_warnings, b_openings, problem = framed, bw_f, site_f, sw_f, b_open_f, \
-                    prob_f
-            else:
-                ex.notes.append(f"{where}: the windows read from frame lines left out: they would open the walls")
-        # 13 Nov 2026 (review S1-03c: real03's 2.90 m window was built over its double entrance doors): a door keeps its
-        # stretch of a window read over it on the same wall line (``openings.windows_off_doors``)
-        cut, cut_notes = O.windows_off_doors(openings)
-        if cut_notes:
-            bw_w, site_w, sw_w = TP.split_plot(walls2, cut, blocks, level_id=level_id)
-            idx = {o["index"] for o in site_w["openings"]}
-            b_open_w = [o for j, o in enumerate(cut) if j not in idx]
-            prob_w = TP.outer_loop_problem(bw_w, b_open_w)
-            if _unclosed(sw_w) <= _unclosed(site_warnings) and (prob_w is None or problem is not None):
-                openings, bwalls, site, site_warnings, b_openings, problem = cut, bw_w, site_w, sw_w, b_open_w, prob_w
-                ex.notes.append(f"{where}: " + "; ".join(cut_notes))
-    if (problem is not None or _unclosed(site_warnings)) and not is_raster:
-        # 4 Nov 2026 (Milestone 14 R2, "never leave a level out; carry confidence instead"): the last pass bridges the
-        # gaps of the outer ring along the outline at confidence 0.3 (``_outline_closure``); what stays open marks the
-        # level low-confidence in the pipeline (failed_levels: build_marked) instead of leaving it out
-        closed = _outline_closure(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, bwalls,
-                                  b_openings, non_wall, SY._dimension_ids(dims), file_rel, page_no, units_to_m=s,
-                                  owned=owned)
-        if closed is not None:
-            walls2, openings, bwalls, site, site_warnings, b_openings, problem = closed
+        # 4. Label blocks, plot and building. 6 Nov 2026 (target 4, real14): a room schedule (a list of room words under a
+        # header such as MAHAL, or outside every wall's hull) is no label (``labels.schedules``); never silent.
+        hull = unary_union([TP.wall_polygon(w) for w in walls2]).convex_hull if walls2 else None
+        found_schedules: list = []
+        blocks = LB.merge_label_blocks(texts_m, file_rel, page_no, hull=hull, schedules_out=found_schedules)
+        for sc_ in found_schedules:
+            ex.notes.append(f"{where}: a room schedule ({sc_['axis']}, {len(sc_['room_words'])} room words: "
+                            f"{', '.join(sc_['room_words'][:6])}{' ...' if len(sc_['room_words']) > 6 else ''}; "
+                            f"{sc_['why']}) is a list, not room labels")
+        if found_schedules:
+            ex.report["schedules"] = [{k: v for k, v in sc_.items() if k != "box"} | {"box_m": [round(v, 3) for v in
+                                                                                              sc_["box"]]}
+                                      for sc_ in found_schedules]
+        bwalls, site, site_warnings = TP.split_plot(walls2, openings, blocks, level_id=level_id)
+        site_idx = {o["index"] for o in site["openings"]}
+        b_openings = [o for k, o in enumerate(openings) if k not in site_idx]
+        problem = TP.outer_loop_problem(bwalls, b_openings)
+        if problem is not None and not is_raster:
+            # Milestone 11 (CLAUDE.md: open outer walls -> infer first): the drawn walls do not close, but the rooms may
+            # be drawn as labelled closed outlines: the walls are inferred along them (``outlines``).
+            inferred = _walls_from_outlines(ex, where, problem, non_wall, blocks, walls2, openings, owned, gap_log,
+                                            file_rel, page_no, s)
+            if inferred is not None:
+                walls2, openings, outline_ids = inferred
+                wall_strokes = wall_strokes | outline_ids
+                non_wall = [st for st in non_wall if st.id not in outline_ids]
+                bwalls, site, site_warnings = TP.split_plot(walls2, openings, blocks, level_id=level_id)
+                site_idx = {o["index"] for o in site["openings"]}
+                b_openings = [o for k, o in enumerate(openings) if k not in site_idx]
+                problem = TP.outer_loop_problem(bwalls, b_openings)
+        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+            # 2 Nov 2026 (real07: a sliding door, a garage door and an entrance without a symbol the openings reader
+            # knows): wide gaps between two free wall ends in the outer ring are inferred openings (``wide_gaps``)
+            bridged = _outer_gaps(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall)
+            if bridged is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = bridged
+        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+            # 4 Nov 2026 (real17 L0, user: "Those walls already drawed, all open ones needs to be walls"): a wall end
+            # stopping just short of a column or wall on its own line joins it (``_short_joins``)
+            joined = _short_joins(ex, where, walls2, openings, blocks, level_id, site_warnings, problem)
+            if joined is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = joined
+        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+            # 3 Nov 2026 (user: "go ahead with the glazed facades"; real09, real11, real13, real14): the facades of window
+            # and door frames are closed around the rooms still open (``facade``); the openings drawn across them are read
+            glazed = _glazed_facades(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall,
+                                     file_rel, page_no, s, owned, texts_m)
+            if glazed is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = glazed
+        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+            # 19 Nov 2026 (review A3, OA3-06: real18's north kitchen): a label in no closed face closed along its own drawn
+            # room outline (``_open_room_outlines``)
+            outlined = _open_room_outlines(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall,
+                                           file_rel, page_no, s, owned)
+            if outlined is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = outlined
+        if not is_raster:
+            # 3 Nov 2026 (real09, user: "wait a light well is not correct, there is not wall in the purple section"): an
+            # empty gap in an outer wall into a doorless recess is open air, not an opening (``_open_recesses``)
+            opened = _open_recesses(ex, where, walls2, openings, blocks, level_id)
+            if opened is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = opened
+            # 4 Nov 2026 (real10, user: "These 2 oda should not exist and that 2 area should be outside"): a recess reached
+            # through a chain of gaps (``_open_recess_chains``)
+            chained = _open_recess_chains(ex, where, walls2, openings, blocks, level_id, non_wall)
+            if chained is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = chained
+        if not is_raster:
+            # 3 Nov 2026 (user: "Most of these drawings are mirrored it can help to fix the issues"): the two mirrored
+            # halves of a plan check each other (``mirror``)
+            mirrored = _mirror_consistency(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, strokes_m)
+            if mirrored is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = mirrored
+        if not is_raster:
+            # 4 Nov 2026 (real17, user: "these sections could be full windows glass, check it"): a window size tag sets its
+            # window (``_window_tags``)
+            tag_outline = TP.building_outline(bwalls, b_openings) if bwalls else None
+            for keep_width in (False, True):
+                doored = _door_tags(ex, where, walls2, openings, texts_m, s, keep_width=keep_width, outline=tag_outline,
+                                    strokes=non_wall)
+                if doored is None:
+                    break
+                bw_d, site_d, sw_d = TP.split_plot(walls2, doored, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_d["openings"]}
+                b_open_d = [o for j, o in enumerate(doored) if j not in idx]
+                prob_d = TP.outer_loop_problem(bw_d, b_open_d)
+                if _unclosed(sw_d) <= _unclosed(site_warnings) and (prob_d is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = doored, bw_d, site_d, sw_d, b_open_d, prob_d
+                    break
+                ex.notes.append(f"{where}: the doors of the size tags at their own widths would open the walls"
+                                + ("" if keep_width else ": they keep their gaps' widths"))
+            # 12 Nov 2026 (review B2 FC-06 / REG-3): every drawn door in a gap of its own wall takes its part of the gap, the
+            # rest read from the drawing (``openings.doors_in_gaps``)
+            trimmed = O.doors_in_gaps(walls2, openings, non_wall + [st for st in strokes_m if st.id in wall_strokes],
+                                      file_rel, page_no, units_to_m=s)
+            if trimmed is not None:
+                bw_g, site_g, sw_g = TP.split_plot(walls2, trimmed, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_g["openings"]}
+                b_open_g = [o for j, o in enumerate(trimmed) if j not in idx]
+                prob_g = TP.outer_loop_problem(bw_g, b_open_g)
+                if _unclosed(sw_g) <= _unclosed(site_warnings) and (prob_g is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = trimmed, bw_g, site_g, sw_g, b_open_g, \
+                        prob_g
+                else:
+                    ex.notes.append(f"{where}: the doors' parts of the gaps they stand in left as read: the rests would "
+                                    f"open the walls")
+            # 20 Nov 2026 (rule ``cut_span_door``, after the size tags took their own doors): a drawn door whose gap the
+            # wall's cut lines close is read as its door
+            spanned = doors_in_cut_spans(walls2, openings, strokes_m, texts_m, s)
+            if spanned is not None:
+                bw_c, site_c, sw_c = TP.split_plot(walls2, spanned, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_c["openings"]}
+                b_open_c = [o for j, o in enumerate(spanned) if j not in idx]
+                prob_c = TP.outer_loop_problem(bw_c, b_open_c)
+                if _unclosed(sw_c) <= _unclosed(site_warnings) and (prob_c is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = spanned, bw_c, site_c, sw_c, b_open_c, \
+                        prob_c
+                else:
+                    ex.notes.append(f"{where}: the doors in the cut-line spans left out: they would open the walls")
+            tagged = _window_tags(ex, where, walls2, openings, texts_m, s, non_wall)
+            if tagged is not None:
+                bw_t, site_t, sw_t = TP.split_plot(walls2, tagged, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_t["openings"]}
+                b_open_t = [o for j, o in enumerate(tagged) if j not in idx]
+                prob_t = TP.outer_loop_problem(bw_t, b_open_t)
+                if _unclosed(sw_t) <= _unclosed(site_warnings) and (prob_t is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = tagged, bw_t, site_t, sw_t, b_open_t, prob_t
+                else:
+                    ex.notes.append(f"{where}: the windows of the size tags left out: they would open the walls")
+            framed = _framed_windows(ex, where, walls2, openings, non_wall, texts_m, s)
+            if framed is not None:
+                bw_f, site_f, sw_f = TP.split_plot(walls2, framed, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_f["openings"]}
+                b_open_f = [o for j, o in enumerate(framed) if j not in idx]
+                prob_f = TP.outer_loop_problem(bw_f, b_open_f)
+                if _unclosed(sw_f) <= _unclosed(site_warnings) and (prob_f is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = framed, bw_f, site_f, sw_f, b_open_f, \
+                        prob_f
+                else:
+                    ex.notes.append(f"{where}: the windows read from frame lines left out: they would open the walls")
+            # 13 Nov 2026 (review S1-03c: real03's 2.90 m window was built over its double entrance doors): a door keeps its
+            # stretch of a window read over it on the same wall line (``openings.windows_off_doors``)
+            cut, cut_notes = O.windows_off_doors(openings)
+            if cut_notes:
+                bw_w, site_w, sw_w = TP.split_plot(walls2, cut, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_w["openings"]}
+                b_open_w = [o for j, o in enumerate(cut) if j not in idx]
+                prob_w = TP.outer_loop_problem(bw_w, b_open_w)
+                if _unclosed(sw_w) <= _unclosed(site_warnings) and (prob_w is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = cut, bw_w, site_w, sw_w, b_open_w, prob_w
+                    ex.notes.append(f"{where}: " + "; ".join(cut_notes))
+        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+            # 4 Nov 2026 (Milestone 14 R2, "never leave a level out; carry confidence instead"): the last pass bridges the
+            # gaps of the outer ring along the outline at confidence 0.3 (``_outline_closure``); what stays open marks the
+            # level low-confidence in the pipeline (failed_levels: build_marked) instead of leaving it out
+            closed = _outline_closure(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, bwalls,
+                                      b_openings, non_wall, SY._dimension_ids(dims), file_rel, page_no, units_to_m=s,
+                                      owned=owned)
+            if closed is not None:
+                walls2, openings, bwalls, site, site_warnings, b_openings, problem = closed
+        # the page as without walls of openings (the W4-off reading the early one is checked against)
+        base = {"walls2": list(walls2), "openings": list(openings), "bwalls": list(bwalls),
+                "b_openings": list(b_openings), "problem": problem, "anchors": [b.anchor for b in blocks]}
+        injected = [g for g in w4_groups if g.get("injected")]
+        if w4_groups and not injected:
+            # Round G2 (G2-2, W4; the coordinator's W4 side effects): the walls made of openings join the page only
+            # now, after every pass that decides the outer ring and its bridges saw it as without them
+            walls2, openings = list(walls2), list(openings)
+            bwalls, b_openings = list(bwalls), list(b_openings)
+            walls2, openings, bwalls, b_openings, n_w4 = opening_walls_after(ex, where, w4_groups, walls2, openings,
+                                                                             bwalls, b_openings, owned,
+                                                                             anchors=[b.anchor for b in blocks])
+            if n_w4:
+                problem = TP.outer_loop_problem(bwalls, b_openings)
+        if injected:
+            w4_tag_early(injected, walls2, openings)
+        return {"walls2": walls2, "openings": openings, "gap_log": gap_log, "owned": owned,
+                "wall_strokes": wall_strokes, "non_wall": non_wall, "blocks": blocks, "bwalls": bwalls, "site": site,
+                "site_warnings": site_warnings, "b_openings": b_openings, "problem": problem, "w4_groups": w4_groups,
+                "base": base}
+
+    walls_early = [dataclasses.replace(w, evidence=copy.deepcopy(w.evidence)) for w in walls]
+    ex_late, dec_late = _boxed(ex, decisions)
+    got = ring("late", ex_late, dec_late, walls, wall_strokes, non_wall)
+    ex_got, dec_got = ex_late, dec_late
+    if got["w4_groups"]:
+        ex_early, dec_early = _boxed(ex, decisions)
+        early = ring("early", ex_early, dec_early, walls_early, wall_strokes, non_wall)
+        ring_base = got["base"]
+        lone = w4_lone_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]])
+        if lone:
+            # G2 re-review (the element check): an opening the early reading reads on no wall leaves it
+            w4_drop_lone(early, lone, [g["wall"] for g in early["w4_groups"]])
+            ex_early.notes.append(f"{where}: {len(lone)} opening(s) the early reading of the walls made of openings "
+                                  f"read on no wall left out (an opening needs a wall): " + "; ".join(
+                                      f"{o.kind} {float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                                      f"{o.center[1]:.2f})" for o in lone[:12]))
+        why, faces = w4_early_check(ring_base, early, [g["wall"] for g in early["w4_groups"]], got["bwalls"])
+        if why is None:
+            got, ex_got, dec_got = early, ex_early, dec_early
+            w4_early_records(early["w4_groups"], faces, None)
+            for o in w4_line_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]]):
+                if isinstance(o.evidence, dict):
+                    o.evidence["opening_wall_line"] = "w4_jamb_stubs"
+            ex_got.notes.append(f"{where}: the walls made of openings read in the gap reader's runs (the early "
+                                f"reading changes nothing beyond their spans; rule w4_jamb_stubs)"
+                                + (f"; it closes or splits {len(faces)} face(s): " + ", ".join(
+                                    f"{f['area_m2']:.2f} m2 at ({f['at'][0]:.2f}, {f['at'][1]:.2f})" for _p, f in faces)
+                                   if faces else ""))
+        else:
+            w4_early_records(got["w4_groups"], [], why)
+            ex_got.notes.append(f"{where}: the walls made of openings put in after the outer ring: read in the gap "
+                                f"reader's runs {why} (rule w4_jamb_stubs)")
+    ex.__dict__.update(ex_got.__dict__)
+    decisions.__dict__.update(dec_got.__dict__)
+    walls2, openings, gap_log, owned = got["walls2"], got["openings"], got["gap_log"], got["owned"]
+    wall_strokes, non_wall, blocks, bwalls = got["wall_strokes"], got["non_wall"], got["blocks"], got["bwalls"]
+    site, site_warnings, b_openings, problem = got["site"], got["site_warnings"], got["b_openings"], got["problem"]
+    w4 = [e for e in gap_log if e.get("kind") == "opening_wall" and e.get("made")]
+    if w4:
+        # never silent (the walls' evidence and the decision records hold each one)
+        ex.notes.append(f"{where}: {len(w4)} span(s) of walls made of openings built between their jambs (rule "
+                        f"w4_jamb_stubs): " + "; ".join(f"{e['symbol']} {e['width']:.2f} m at ({e['center'][0]:.2f}"
+                                                        f", {e['center'][1]:.2f})" for e in w4[:12]))
     for w in site_warnings:
         if w.startswith(TP.REVIEW_PREFIX):
             ex.review.append(f"{where}: {w[len(TP.REVIEW_PREFIX):]}")
@@ -4933,6 +5535,11 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     # well lines stood in its flights on every floor): a wall lying mostly in a stair's walking area is the stair's
     # drawing, not a wall (``_stair_line_walls``)
     bwalls = _stair_line_walls(bwalls, stairs, b_openings, ex.notes, where, strokes_m)
+    # Round G2 (G2-3, W13/W14): the level's last wall consolidation: collinear pieces of one drawn wall (one axis, one
+    # thickness, one layer) that touch, or whose stretch between them an opening on their line or a crossing wall
+    # spans, are one wall (``wall_join``); every join a page note and a decision record
+    from wenart.ingest.generic import wall_join as WJ
+    bwalls = WJ.join_collinear(bwalls, b_openings, ex.notes, where, decisions)
     from wenart.ingest.generic import facade as FC_
     # 12 Nov 2026 (review B-r03-hol): the labelled rooms' own outlines (their printed area matched) separate the names
     # the walls leave in one face

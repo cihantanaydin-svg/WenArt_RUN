@@ -56,7 +56,7 @@ XFAIL_COUNTS = {
     "synthetic-12-mirrored-halves": _xfail("mirrored_halves", "UL276", "unswung door gaps are openings or a window"),
     "synthetic-14-elevation-title": _xfail("elevation_title", "UL271", "the two plans are read as one level"),
     "synthetic-16-open-recess": _xfail("open_recess", "UL313", "an opening doubles the corridor-end door"),
-    "synthetic-17-garage-lift": _xfail("garage_lift", "UL320", "the 3.4 m garage opening is read as a window"),
+    # synthetic-17-garage-lift reads right since 1 Dec 2026 (round G2 review: a garage's wide gap at its floor is its door)
 }
 # every drawn room and opening of synthetic-16 is read; the counts fail on what is extra or missing (synthetic-22 reads
 # right since 6 Nov 2026: its curved stair is read, stair_numbers.curved_stair_of; review B-X1: no entry for it here)
@@ -521,7 +521,6 @@ def test_16_open_recess_is_no_room(generated, read):
 
 # --- synthetic-17-garage-lift --------------------------------------------------------------------------------------
 
-@_xfail("garage_lift", "UL320", "the garage's 3.4 m opening is read as a window")
 def test_17_garage_has_its_wide_door(generated, read):
     b = read("synthetic-17-garage-lift")
     garage = [r for r in b["rooms"] if r["room_type"] == "garage"]

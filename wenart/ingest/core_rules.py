@@ -1335,6 +1335,12 @@ def size_tags(b: dict, texts_by_level: Optional[dict]) -> dict:
                 if any((e or {}).get("rule") == "wide_gap" for e in o.get("evidence") or []) or \
                         (not double and abs(tw - float(o.get("width") or 0)) > 0.2):
                     continue
+                # G2 review (b1167 L1: a facade gap left open 3.00 m over the ground became 'the building's entrance
+                # door'): an entrance door stands on a storey an entrance may be on (``entrance_storeys``: an entrance
+                # word in its core, or its floor near the ground) or at grade; a door tag on an upper storey with
+                # nothing to step onto names no entrance
+                if lid not in entrance_ids and not _at_grade(b, lv):
+                    continue
                 q = next((s[2] for s in sides if s[0] == "outside"), None)
                 if q is not None and lost_behind(lv, {"door_id": o["id"], "face": list(q), "outward": [0.0, 0.0]}):
                     continue

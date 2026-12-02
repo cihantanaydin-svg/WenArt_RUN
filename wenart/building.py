@@ -70,6 +70,9 @@ _TURKISH_ROOM_KEYWORDS = [
     ("koridor", "hall"),
     ("giris", "hall"),
     ("ruzgarlik", "hall"),       # real03: RÜZGARLIK (wind lobby at the entrance)
+    ("sahanlik", "hall"),        # G2 re-review (probe W3b-4): a stair landing is a hall, as the English 'landing' ...
+    ("sahanlig", "hall"),        # ... (KAT SAHANLIĞI) ...
+    ("lobi", "hall"),            # ... and a lobby (LOBİ) as 'lobby'
     ("merdiven", "stair"),       # real03: KAT / YANGIN MERDİVENİ (stair rooms are not furnished)
     ("saft", "shaft"),           # real03: ELEKTRİK / MEKANİK ŞAFT, HAVA BACASI (shafts are not furnished)
     ("baca", "shaft"),

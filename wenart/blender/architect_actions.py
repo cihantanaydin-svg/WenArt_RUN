@@ -1390,6 +1390,48 @@ def drop_entrance(building: dict, door_id: str, by: str) -> int:
     return len(gone)
 
 
+def gap_covered(plan: Plan, o: dict, _seen: frozenset = frozenset()) -> Optional[dict]:
+    """Round G2 (G2-5; real10's check pod, model review M12: gaps of one wall made doors by the O2 default and by the
+    AI's gap_to_door over each other and over a drawn door): ``{"id", "overlap_m", "reason"}`` when another opening of
+    the gap's wall line covers its stretch (``door_spacing.covering``) and is the one to keep: any door (drawn, or one a
+    decision made), any drawn window, or a gap drawn at least as strongly (``door_spacing.strength``: its evidence's
+    confidence, then its width, then its id); else None (the gap may become a door; the weaker gap beside it is then
+    covered by a door and refused when its own decision comes). G2 re-review (probe G2-5: gap A, a stronger gap B over
+    it, a drawn window W over B only: decided B then A, A became a door; decided A then B, A's stretch kept no door): a
+    gap covers only when it survives itself (the chain resolved: a gap another opening covers holds nothing), so the
+    answer never depends on the order the decisions come in."""
+    from wenart.blender import door_spacing as DS
+    mine = DS.strength(o)
+    seen = _seen | {str(o.get("id"))}
+
+    def rank(p) -> int:                  # drawn before decided, a door before a window, any of them before a gap
+        if p.get("type") == "door":
+            return 0 if DS.drawn_kind(p) == "door" else 2
+        if p.get("type") == "window":
+            return 1 if DS.drawn_kind(p) == "window" and not p.get("type_inferred") else 3
+        return 4
+    for p, ov in sorted(DS.covering(plan.b, o, plan.walls),
+                        key=lambda x: (-round(x[1], 3), rank(x[0]), str(x[0].get("id")))):
+        if p.get("merged_into") or str(p.get("id")) in seen:
+            continue                                     # G2 review: an opening merged into another holds nothing
+        if p.get("type") == "door":
+            what = "the drawn door" if DS.drawn_kind(p) == "door" else "the door a decision made"
+        elif p.get("type") == "window":
+            # G2 review: a window typed from a gap (the facade rule, a decision) is inferred, not drawn
+            what = "the drawn window" if DS.drawn_kind(p) == "window" and not p.get("type_inferred") \
+                else "the window inferred there"
+        elif (DS.strength(p), str(o.get("id"))) >= (mine, str(p.get("id"))):
+            if p.get("type") == "opening" and gap_covered(plan, p, seen) is not None:
+                continue                                 # that gap goes to another opening itself: it holds nothing
+            what = "the gap drawn as strongly or more"
+        else:
+            continue
+        return {"id": p.get("id"), "overlap_m": ov,
+                "reason": (f"{ov:.2f} m of its stretch is already held by {what} {p.get('id')} of the same wall: no door "
+                           f"over it, merged into {p.get('id')} (rule G2-5)")}
+    return None
+
+
 def act_gap_to_door(plan: Plan, key: str, ans: dict, door_id: str):
     """A bare gap in an outer wall at its floor onto the ground or a terrace: a glazed door (sliding from 1.40 m
     wide) the reading did not see (26 Oct 2026); the drawn type stays (``drawn_type``), ``corrected_by_ai``."""
@@ -1397,6 +1439,13 @@ def act_gap_to_door(plan: Plan, key: str, ans: dict, door_id: str):
     if o is None or o.get("type") != "opening" or o.get("virtual") or o.get("wall_id") not in plan.walls:
         return False, f"no gap {door_id} in a wall"
     width = float(o.get("width") or 0.0)
+    merged = gap_covered(plan, o)
+    if merged is not None:
+        # Round G2 (G2-5): never a door over a stretch another opening of the wall holds; the gap is logged as merged
+        # (G2 review: ``merged_into`` is the id kept, as every other merge writes it; the overlap and the reason beside)
+        o["merged_into"] = merged["id"]
+        o["merged_detail"] = {"overlap_m": merged["overlap_m"], "reason": merged["reason"], "rule": "G2-5"}
+        return False, f"{door_id}: {merged['reason']}"
     rooms = _two_rooms(plan, o)
     if rooms is not None:
         # 27 Oct 2026 (user: "Not every opening inside the house requires a door or a window"; real06: the AI made the

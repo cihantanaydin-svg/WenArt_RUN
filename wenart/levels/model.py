@@ -59,6 +59,8 @@ import re
 from typing import Optional, Sequence
 
 from wenart import geometry as G
+from wenart.ingest.twins import GARAGE_DOOR_H_M as GARAGE_DOOR_HEIGHT_M
+from wenart.ingest.twins import GARAGE_DOOR_MIN_M
 from wenart.levels import terrain as T
 
 # 28 Oct 2026: the pure rules live in wenart.levels.rules (the build reads them without the sheet pipeline)
@@ -1614,6 +1616,17 @@ def outside_doors(b: dict, levels: list, outline, outlines: dict) -> list[dict]:
 FACADE_GAP_WIDTH_M = (0.4, 4.0)     # 3 Nov 2026: the unreadable gaps of an outside wall the facade rule types
 FACADE_WINDOW = (0.9, 1.4)          # ... a window's sill and height when the level has no outside window to copy
 UNCLEAR_GAP = "unclassified gap content"
+# G2 review (W3 b): the rooms one lives in, lit by a window even where the drawing left its gap empty; a hall or a stair
+# (HOL, MERDİVEN) is not, nor a room of no type the drawing does not name
+HABITABLE_TYPES = ("living", "dining", "bedroom", "kitchen", "prayer")
+# G2 re-review (probe W3b-4): the named rooms of no listed type that are service rooms, not rooms one lives in (a
+# cloakroom, a laundry, an ironing or dressing room, a utility room, a scullery); folded lower case, Turkish at the
+# start of a word (inflected), English whole words
+SERVICE_ROOM_RE = re.compile(r"(?<![a-z])(?:vestiyer|camasir|utu\s*od|giyinme|gardirop|ankastre)|(?<![a-z])(?:laundry|"
+                             r"utility|cloak\s*room|cloakroom|cloaks|dressing|wardrobe|walk\s*in|mud\s*room|"
+                             r"scullery|ironing|linen)(?![a-z])")
+DRAWN_WINDOWS_SHARE = 0.5           # a level draws its windows: its drawn windows are at least this share of them and
+                                    # its empty facade gaps together (one window among many empty gaps: it does not)
 
 
 OPEN_AIR_ROOMS_RE = re.compile(r"(?<![a-z])(?:balcony|balkon|teras|terrace|loggia|lodjia|veranda|porch|deck|patio)")
@@ -1632,6 +1645,9 @@ def _open_air(room: Optional[dict]) -> bool:
 
 
 ENTRANCE_DROP_MAX_M = 1.2          # 24 Nov 2026: an entrance a few steps over the ground (marks decide the steps)
+# G2 review / re-review: a garage's gap at its floor as wide as a car passes is its vehicle door, of the height the
+# project gives a sectional door: the project's own vehicle door (``twins.GARAGE_DOOR_MIN_M``, ``GARAGE_DOOR_H_M``,
+# UL320 of 4 Nov 2026: real07's garage), not a threshold of one case (imported at the top)
 ENTRANCE_MARK_REACH_M = 1.0        # ... marked by a ground or threshold mark this close outside the gap's face
 
 
@@ -1646,6 +1662,24 @@ def entrance_mark(b: dict, level_id: str, face, ow) -> Optional[dict]:
         if (dx * dx + dy * dy) ** 0.5 <= ENTRANCE_MARK_REACH_M and dx * ow[0] + dy * ow[1] > -0.05:
             return m
     return None
+
+
+def drawn_window_levels(b: dict) -> dict:
+    """Round G2 (G2-4, W3 b): ``{level id: n}``, the windows each level draws with symbols of its own (a window read from
+    its drawn lines: method vector, no inferred type, not typed from a gap). On such a level an empty facade gap is a
+    passage or an opening, never an undrawn window (``facade_gaps``); pure. G2 coordinator (sealed class b2: a kept wall
+    of openings turned correct windows of the level into untyped openings): the windows of walls made of openings
+    (``opening_wall``) and those read beside them on their runs (``opening_wall_line``) are not counted, so the level's
+    decision is the one without W4."""
+    out: dict = {}
+    for o in b.get("openings") or []:
+        ev = o.get("evidence") or [{}]
+        ev = ev[0] if isinstance(ev, list) and ev else (ev if isinstance(ev, dict) else {})
+        if o.get("type") == "window" and not o.get("virtual") and not o.get("type_inferred") \
+                and not o.get("drawn_type") and isinstance(ev, dict) and ev.get("method") == "vector" \
+                and not ev.get("opening_wall") and not ev.get("opening_wall_line"):
+            out[o["level_id"]] = out.get(o["level_id"], 0) + 1
+    return out
 
 
 def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence[dict], tm: dict,
@@ -1688,6 +1722,42 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
         if o.get("type") == "window" and o.get("sill_height") is not None and o.get("height") and outside(o):
             typical.setdefault(o["level_id"], []).append((float(o["sill_height"]), float(o["height"])))
     every = [x for v in typical.values() for x in v]
+    # Round G2 (G2-4, W3 b): a level that draws its windows leaves an empty facade gap as it is (G2 review: a level
+    # draws them when its drawn windows are ``DRAWN_WINDOWS_SHARE`` of them and its empty facade gaps together)
+    drawn_windows = drawn_window_levels(b)
+    empty_gaps: dict = {}
+    for o in b.get("openings") or []:
+        if o.get("type") == "opening" and not o.get("virtual") and not o.get("drawn_type") \
+                and o.get("type_raw") != UNCLEAR_GAP \
+                and FACADE_GAP_WIDTH_M[0] <= float(o.get("width") or 0.0) <= FACADE_GAP_WIDTH_M[1] and outside(o):
+            empty_gaps[o["level_id"]] = empty_gaps.get(o["level_id"], 0) + 1
+
+    def draws_windows(lid) -> bool:
+        n = drawn_windows.get(lid, 0)
+        return n > 0 and n >= DRAWN_WINDOWS_SHARE * (n + empty_gaps.get(lid, 0))
+
+    def lived_in(room) -> bool:
+        """A room the drawing names (its own label) of a type one lives in (``HABITABLE_TYPES``, or a named room of
+        no listed type: a study, an office, a shop; G2 re-review: never a service room, ``SERVICE_ROOM_RE``; a landing
+        or a lobby is typed a hall)."""
+        if not room.get("label_raw") or room.get("room_type") not in HABITABLE_TYPES + ("other",):
+            return False
+        if room.get("room_type") == "other":
+            from wenart import building as B
+            if B.room_type_for(str(room.get("label_raw") or "")) not in HABITABLE_TYPES + ("other",):
+                return False             # its label names a hall (a landing, a lobby: SAHANLIK, LOBİ) or a stair
+            text = B.fold_ascii(f"{room.get('label_raw') or ''} {room.get('label') or ''}").lower()
+            return not SERVICE_ROOM_RE.search(text)
+        return True
+    # G2 re-review (probes W3b-1, W3b-3): a garage's vehicle door is made only when it has no door of
+    # ``GARAGE_DOOR_MIN_M`` or more yet, and only of its widest gap (``garage_doors``, below)
+    wide_door: set = set()
+    for x in b.get("openings") or []:
+        if x.get("type") == "door" and not x.get("virtual") and float(x.get("width") or 0.0) >= GARAGE_DOOR_MIN_M:
+            side = outside(x)
+            if side is not None and side[1] is not None:
+                wide_door.add(side[1].get("id"))
+    garage_gaps: dict = {}
     out = []
     for o in b.get("openings") or []:
         # an unclear gap, or an empty one (nothing drawn in it: "possible undrawn door or window"; real10's facade gaps
@@ -1743,6 +1813,30 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
                 o["height"] = 2.1
             why = (f"a gap with unreadable lines in the outside wall {drop:.2f} m over the ground, the level mark "
                    f"{mk.get('raw')} ({mk['id']}) right outside it: an entrance door")
+        elif drop <= ENTRANCE_DROP_MAX_M and room.get("room_type") == "garage" \
+                and float(o.get("width") or 0.0) >= GARAGE_DOOR_MIN_M:
+            # G2 review (synthetic-17: with the window kept for rooms one lives in, the garage's 3.4 m gap stayed an
+            # untyped opening; before it was a false window): a garage's wide gap in the outside wall at its floor, a
+            # few steps or less over the ground, is its vehicle door; decided per garage after this loop
+            garage_gaps.setdefault(room.get("id"), []).append((o, room, drop))
+            continue
+        elif drop > float(params["flush_max"]) and draws_windows(lv["id"]) \
+                and o.get("type_raw") != UNCLEAR_GAP and not lived_in(room):
+            # Round G2 (G2-4, W3 b): an empty gap of a room one does not live in (a hall, a stair core, an unnamed
+            # face, an open court the gap closed) on a level that draws its windows is no undrawn window; a named
+            # living room's, bedroom's, kitchen's or office's empty gap is (a room one lives in is lit: synthetic-34's
+            # kitchen window; G2 review: keyed on the room's type, HOL and MERDİVEN get none); never silent
+            o.setdefault("evidence", [])
+            kind = room.get("room_type") or "unknown"
+            note = (f"an empty gap in the outside wall (nothing drawn in it) of a room one does not live in ({kind}), "
+                    f"{drop:.2f} m over the ground with no balcony or terrace drawn: not typed a window, the level "
+                    f"draws its {drawn_windows[lv['id']]} window(s) with their own symbols against "
+                    f"{empty_gaps.get(lv['id'], 0)} empty facade gap(s) (rule G2-4); a living room's, bedroom's or "
+                    f"kitchen's gap and a gap with unreadable lines are still typed")
+            if isinstance(o["evidence"], list) and o["evidence"] and isinstance(o["evidence"][0], dict):
+                o["evidence"][0]["note"] = ((o["evidence"][0].get("note") + "; ") if o["evidence"][0].get("note")
+                                            else "") + note
+            continue
         elif drop > float(params["flush_max"]):
             rows = sorted(typical.get(lv["id"]) or every)
             sill, height = rows[len(rows) // 2] if rows else FACADE_WINDOW
@@ -1759,6 +1853,28 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
             continue
         o["type_inferred"] = {"method": "facade_gap", "reason": why}
         out.append({"item": f"opening {o['id']}", "value": o["type"], "reason": why})
+    for rid, cands in sorted(garage_gaps.items(), key=lambda kv: str(kv[0])):
+        cands = sorted(cands, key=lambda c: (-float(c[0].get("width") or 0.0), str(c[0].get("id"))))
+        for k, (o, room, drop) in enumerate(cands):
+            w = float(o.get("width") or 0.0)
+            if rid in wide_door or k > 0:
+                o.setdefault("evidence", [])
+                note = (f"a {w:.2f} m gap in the outside wall of the garage {rid} at its floor: left open, the garage "
+                        + ("has its vehicle door already" if rid in wide_door else
+                           f"takes its vehicle door at its widest gap {cands[0][0].get('id')}")
+                        + " (G2 re-review: one vehicle door per garage)")
+                if isinstance(o["evidence"], list) and o["evidence"] and isinstance(o["evidence"][0], dict):
+                    o["evidence"][0]["note"] = ((o["evidence"][0].get("note") + "; ") if o["evidence"][0].get("note")
+                                                else "") + note
+                continue
+            o["drawn_type"], o["type"] = "opening", "door"
+            if o.get("height") is None:
+                o["height"] = GARAGE_DOOR_HEIGHT_M
+            why = (f"a {w:.2f} m gap in the outside wall of the garage {rid} at its floor, {drop:.2f} m over the "
+                   f"ground, its widest and no door of {GARAGE_DOOR_MIN_M:.1f} m or more yet: its garage door")
+            o["type_inferred"] = {"method": "facade_gap", "reason": why}
+            out.append({"item": f"opening {o['id']}", "value": o["type"], "reason": why})
+            wide_door.add(rid)
     return out
 
 
