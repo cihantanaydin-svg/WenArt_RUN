@@ -112,10 +112,22 @@ def _spanned(a_w, b_w, frame, lo: float, hi: float, openings, walls) -> Optional
     return None
 
 
+def _key(w) -> tuple:
+    """A wall's order key (its end points sorted, its thickness): the pair test and the join read two walls in one
+    order whichever comes first (G2 re-review)."""
+    ends = sorted([(round(float(w.start[0]), 6), round(float(w.start[1]), 6)),
+                   (round(float(w.end[0]), 6), round(float(w.end[1]), 6))])
+    return (ends[0], ends[1], round(float(w.thickness), 6), str(w.entity))
+
+
 def _pair(a_w, b_w, openings, walls) -> tuple[Optional[str], Optional[str]]:
     """``(how, kept)``: how two walls are one (None when they are not) and, for a near miss kept apart by a 1-3 cm
     thickness step, the reason (the record). ``walls`` and ``openings``: the ones that may span or hold the pair (all of
-    them, or those near it)."""
+    them, or those near it). G2 re-review (swiss-b1060 L1: two angled pieces joined in one order and not in the other,
+    an end 2.85 cm off the first one's line): symmetric, as said: each end of each wall within ``LATERAL_M`` of the
+    other's line, and the two read in one order (``_key``) whichever is given first."""
+    if _key(b_w) < _key(a_w):
+        a_w, b_w = b_w, a_w
     fa, fb = _frame(a_w), _frame(b_w)
     if fa is None or fb is None:
         return None, None
@@ -126,6 +138,8 @@ def _pair(a_w, b_w, openings, walls) -> tuple[Optional[str], Optional[str]]:
     s0, d0 = _proj(a, u, b_w.start)
     s1, d1 = _proj(a, u, b_w.end)
     if max(abs(d0), abs(d1)) > LATERAL_M:
+        return None, None
+    if max(abs(_proj(fb[0], fb[1], p)[1]) for p in (a_w.start, a_w.end)) > LATERAL_M:
         return None, None
     blo, bhi = sorted((s0, s1))
     if blo >= La:
@@ -230,6 +244,8 @@ def arc_facets(walls: list) -> set:
 
 
 def _joined(a_w, b_w, how: str):
+    if _key(b_w) < _key(a_w):
+        a_w, b_w = b_w, a_w              # one joined wall whichever of the two is given first (G2 re-review)
     a, u, La = _frame(a_w)
     Lb = math.dist(b_w.start, b_w.end)
     ss = [0.0, La] + [_proj(a, u, b_w.start)[0], _proj(a, u, b_w.end)[0]]

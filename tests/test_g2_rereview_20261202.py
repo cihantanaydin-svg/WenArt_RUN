@@ -11,6 +11,7 @@ never from the code under test. Pure, CPU only.
 from __future__ import annotations
 
 import math
+import random
 from types import SimpleNamespace
 
 import pytest
@@ -277,3 +278,64 @@ def test_w3b_4_landing_and_lobby_labels_are_halls():
     from wenart import building as B
     assert B.room_type_for("SAHANLIK") == "hall" and B.room_type_for("LOBİ") == "hall"
     assert B.room_type_for("KAT SAHANLIĞI") == "hall" and B.room_type_for("Landing") == "hall"
+
+
+# ================================================================ G2-3 (W13): the pair test is symmetric
+B1060_L1 = (((54.519, 20.369), (54.906, 24.469), 0.245), ((54.921, 24.467), (55.211, 27.65), 0.245))
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_w13_the_pair_test_reads_two_walls_alike_in_either_order(turn):
+    """G2 re-review (swiss-b1060 L1: two angled pieces, an end 2.85 cm off the first one's line, joined in one order
+    and not in the other): ``_pair`` and ``_joined`` give one answer whichever wall comes first, and the grouped join
+    gives the pairwise rescan's walls (turned and mirrored about the level)."""
+    from test_g2_review_20261201 import _canon, _naive_join, _tf, _wj_wall
+    from wenart.ingest.generic import wall_join as WJ
+    f = _tf(turn, (-50.0, -20.0))
+    a, b = (_wj_wall(f(p), f(q), t, k) for k, (p, q, t) in enumerate(B1060_L1))
+    assert WJ._pair(a, b, [], [a, b]) == WJ._pair(b, a, [], [b, a])
+    for walls in ([a, b], [b, a]):
+        assert _canon(WJ.join_collinear(list(walls), [], [], "L1", None)) == _canon(_naive_join(list(walls), []))
+
+
+def _angled_case(seed):
+    """A level of lines whose pieces turn by up to 0.6 degrees and sit up to 3 cm off each other's line (the pair
+    test's limits: 0.5 degrees, 2 cm), touching, overlapping or with an opening between, turned and mirrored."""
+    from test_g2_review_20261201 import _tf, _wj_wall
+    from wenart.ingest.model import OpeningItem
+    rnd = random.Random(31000 + seed)
+    f = _tf((rnd.uniform(0, 360), rnd.random() < 0.5), (rnd.uniform(-50, 50), rnd.uniform(-50, 50)))
+    walls, openings, k = [], [], 0
+    for line in range(rnd.randint(2, 5)):
+        y, x, t = line * rnd.uniform(3.0, 5.0), 0.0, rnd.choice((0.12, 0.2, 0.25))
+        for _piece in range(rnd.randint(2, 6)):
+            L = rnd.uniform(0.8, 4.0)
+            ang = math.radians(rnd.uniform(-0.6, 0.6))
+            d0 = rnd.uniform(-0.03, 0.03)
+            p, q = (x, y + d0), (x + L * math.cos(ang), y + d0 + L * math.sin(ang))
+            walls.append(_wj_wall(f(p), f(q), t, k))
+            k += 1
+            x = q[0]
+            how = rnd.choice(("touch", "overlap", "opening", "empty"))
+            if how == "overlap":
+                x -= 0.04
+            elif how == "opening":
+                g = rnd.uniform(0.7, 1.6)
+                openings.append(OpeningItem(kind="door", width=g, center=f((x + g / 2, y)), rotation_deg=0.0, box=[],
+                                            entity=f"O:{k}", evidence={}))
+                x += g
+            elif how == "empty":
+                x += rnd.uniform(0.7, 2.0)
+    return walls, openings
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_w13_the_grouped_join_gives_the_pairwise_rescans_result_on_angled_lines(seed):
+    """G2 re-review (extend the equivalence beyond exactly straight lines): on levels of slightly angled, slightly
+    offset pieces the grouped join gives the pairwise rescan's walls, and so with the walls in reverse order."""
+    from test_g2_review_20261201 import _canon, _naive_join
+    from wenart.ingest.generic import wall_join as WJ
+    walls, openings = _angled_case(seed)
+    want = _canon(_naive_join(list(walls), openings))
+    assert _canon(WJ.join_collinear(list(walls), openings, [], "L0", None)) == want
+    assert _canon(WJ.join_collinear(list(reversed(walls)), openings, [], "L0", None)) == want
