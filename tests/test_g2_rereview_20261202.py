@@ -188,3 +188,92 @@ def test_w3a_6_a_corridor_is_a_passage_whatever_entity_its_walls_share(turn, ent
                                                         wall_strokes=pl.wall_strokes)
     assert [e for e in log if e.get("kind") == "corridor"], log
     assert [o for o in openings if not o.virtual] == []
+
+
+# ================================================================ G2-4 (W3 b)
+def _facade(monkeypatch, ops, rooms_by_wall, floor, turn, flush=0.1):
+    """``levels.model.facade_gaps`` on openings whose sides are given (the room inside each wall, the outside on the
+    other side, its normal turned by ``turn``: the rule reads no geometry beyond the sides) (probe harness W3b)."""
+    from wenart.blender import site as S
+    from wenart.levels import model as M
+    ang = math.radians(turn[0])
+    nrm = (math.cos(ang + math.pi / 2), math.sin(ang + math.pi / 2) * (-1.0 if turn[1] else 1.0))
+
+    def sides_of(b, o, rooms, outline):
+        return {"outside": [True, False], "normal": nrm, "centre": tuple(o["center"]), "half_t": 0.1,
+                "rooms": [None, rooms_by_wall[o["wall_id"]]]}
+    monkeypatch.setattr(M, "opening_sides", sides_of)
+    monkeypatch.setattr(M, "room_floor_z", lambda *a, **k: floor)
+    monkeypatch.setattr(M, "entrance_mark", lambda *a, **k: None)
+    monkeypatch.setattr(S, "ground_z", lambda *a, **k: 0.0)
+    b = {"openings": ops, "rooms": list({id(r): r for r in rooms_by_wall.values()}.values())}
+    M.facade_gaps(b, [{"id": "L0"}], None, {}, [], {}, {"flush_max": flush})
+    return {o["id"]: o["type"] for o in ops}
+
+
+def _gap(oid, wall, width, centre):
+    return {"id": oid, "type": "opening", "level_id": "L0", "wall_id": wall, "center": list(centre), "width": width,
+            "evidence": [{"method": "derived", "note": "empty gap"}]}
+
+
+def _wins(room_of, tag=None):
+    ops = [{"id": f"win_L0_{k}", "type": "window", "level_id": "L0", "wall_id": f"v{k}", "center": [50.0 + 3 * k, 0.0],
+            "width": 1.2, "sill_height": 0.9, "height": 1.2,
+            "evidence": [dict({"method": "vector", "entity": f"LINE:{k}"}, **(tag or {}))]} for k in range(3)]
+    return ops, {f"v{k}": room_of for k in range(3)}
+
+
+GARAGE = {"id": "r1", "level_id": "L0", "room_type": "garage", "label_raw": "GARAJ", "label": "Garaj"}
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_w3b_1_a_garage_with_its_vehicle_door_drawn_gets_no_second_one(monkeypatch, turn):
+    """Probe W3b-1: a garage whose 2.6 m vehicle door is drawn on its front: the 2.2 m empty gap in its side wall at its
+    floor stays an opening."""
+    door = {"id": "d_L0_001", "type": "door", "level_id": "L0", "wall_id": "front", "center": [2.0, 0.0],
+            "width": 2.6, "evidence": [{"method": "vector", "entity": "ARC:1"}]}
+    got = _facade(monkeypatch, [door, _gap("o_L0_001", "side", 2.2, (0.0, 3.0))],
+                  {"front": GARAGE, "side": GARAGE}, 0.0, turn)
+    assert got["o_L0_001"] == "opening" and got["d_L0_001"] == "door"
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_w3b_2_a_garage_s_only_wide_gap_is_its_vehicle_door(monkeypatch, turn):
+    """Probe W3b-2: a garage's only empty 2.4 m gap at its floor (the level draws its windows) is its vehicle door."""
+    wins, by = _wins(GARAGE)
+    got = _facade(monkeypatch, [_gap("o_L0_001", "front", 2.4, (2.0, 0.0))] + wins, {"front": GARAGE, **by}, 0.0,
+                  turn)
+    assert got["o_L0_001"] == "door"
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("widths", ((2.5, 2.5), (2.3, 2.8)))
+def test_w3b_3_a_garage_takes_one_vehicle_door_at_its_widest_gap(monkeypatch, turn, widths):
+    """Probe W3b-3: a garage with two empty gaps of 2 m or more at its floor (front and side) takes one vehicle door,
+    at its widest gap (of two alike the lower id); the other stays an opening."""
+    ops = [_gap("o_L0_001", "front", widths[0], (2.0, 0.0)), _gap("o_L0_002", "side", widths[1], (0.0, 3.0))]
+    got = _facade(monkeypatch, ops, {"front": GARAGE, "side": GARAGE}, 0.0, turn)
+    want = ("door", "opening") if widths[0] >= widths[1] else ("opening", "door")
+    assert (got["o_L0_001"], got["o_L0_002"]) == want, got
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("label,window", (("SAHANLIK", False), ("LOBİ", False), ("VESTİYER", False),
+                                          ("ÇAMAŞIRLIK", False), ("LAUNDRY", False), ("ÇALIŞMA ODASI", True),
+                                          ("OFİS", True)))
+def test_w3b_4_a_landing_lobby_or_service_room_gets_no_window(monkeypatch, turn, label, window):
+    """Probe W3b-4: on a level that draws its windows, the empty facade gap 3 m up of a stair landing (SAHANLIK) or a
+    lobby (LOBİ), typed other, gets no window, nor a cloakroom's (VESTİYER) or a laundry's (ÇAMAŞIRLIK, LAUNDRY); a
+    study's (ÇALIŞMA ODASI) or an office's, rooms one lives in, does."""
+    room = {"id": "r2", "level_id": "L0", "room_type": "other", "label_raw": label, "label": label.title()}
+    wins, by = _wins(room)
+    got = _facade(monkeypatch, [_gap("o_L0_001", "w", 1.0, (0.0, 3.0))] + wins, {"w": room, **by}, 3.0, turn,
+                  flush=0.4)
+    assert got["o_L0_001"] == ("window" if window else "opening"), got
+
+
+def test_w3b_4_landing_and_lobby_labels_are_halls():
+    """G2 re-review: SAHANLIK (a stair landing) and LOBİ (a lobby) are halls, as the English 'landing' and 'lobby'."""
+    from wenart import building as B
+    assert B.room_type_for("SAHANLIK") == "hall" and B.room_type_for("LOBİ") == "hall"
+    assert B.room_type_for("KAT SAHANLIĞI") == "hall" and B.room_type_for("Landing") == "hall"
