@@ -385,6 +385,25 @@ def test_g2_5_a_chain_of_covering_gaps_is_decided_alike_in_every_order(turn, gap
     assert final[ids[-2]][0] == "door"                            # the gap before it keeps its door
 
 
+# ================================================================ G2-0: core words in German and French
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("lab", ("TREPPENHAUS", "TREPPE", "AUFZUG", "FLUR", "CAGE D'ESCALIER", "ESCALIER", "ASCENSEUR",
+                                 "PALIER"))
+def test_g0_a_common_core_named_in_german_or_french(turn, lab):
+    """G2 re-review (item 9): mirrored twin flats across a common core named in German or French (a stair hall, a stair,
+    a lift, a floor hall or landing) are built, as across MERDİVEN or KAT HOLÜ (the label typing reads German and
+    French void and light-well words already)."""
+    from wenart.ingest import rooms as R
+    assert R.core_label(lab), lab
+    sh = _MSheet(turn[0], turn[1], (0.0, 0.0))
+    ws, hs = [3.0, 4.8], [3.6, 5.0]
+    a = sh.flat(0.0, 0.0, ws, hs, 0.25, 0.1)
+    b = sh.flat(sum(ws) + 0.25 + 3.0, 0.0, list(reversed(ws)), hs, 0.25, 0.1, words=_mirrored_words(2, 2))
+    sh.label(lab, (sum(ws) + 0.25 + 1.5, 4.0))
+    res = _read(sh)
+    assert len(_built(res, a)) == len(a) and len(_built(res, b)) == len(b), res.part_decisions
+
+
 # ================================================================ G2-2 (W4): the early reading and its checks
 def _wl(a, b, t, k, entity=None, method="vector"):
     from wenart import building as B

@@ -59,6 +59,8 @@ import re
 from typing import Optional, Sequence
 
 from wenart import geometry as G
+from wenart.ingest.twins import GARAGE_DOOR_H_M as GARAGE_DOOR_HEIGHT_M
+from wenart.ingest.twins import GARAGE_DOOR_MIN_M
 from wenart.levels import terrain as T
 
 # 28 Oct 2026: the pure rules live in wenart.levels.rules (the build reads them without the sheet pipeline)
@@ -1643,8 +1645,9 @@ def _open_air(room: Optional[dict]) -> bool:
 
 
 ENTRANCE_DROP_MAX_M = 1.2          # 24 Nov 2026: an entrance a few steps over the ground (marks decide the steps)
-GARAGE_DOOR_MIN_M = 2.0            # G2 review: a garage's gap this wide at its floor is its vehicle door ...
-GARAGE_DOOR_HEIGHT_M = 2.2         # ... this high when the drawing gives no height
+# G2 review / re-review: a garage's gap at its floor as wide as a car passes is its vehicle door, of the height the
+# project gives a sectional door: the project's own vehicle door (``twins.GARAGE_DOOR_MIN_M``, ``GARAGE_DOOR_H_M``,
+# UL320 of 4 Nov 2026: real07's garage), not a threshold of one case (imported at the top)
 ENTRANCE_MARK_REACH_M = 1.0        # ... marked by a ground or threshold mark this close outside the gap's face
 
 

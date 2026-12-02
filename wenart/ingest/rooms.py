@@ -208,6 +208,13 @@ CORE_HALL_RE = re.compile(r"(?<![a-z])(?:kat\s*hol|ortak\s*(?:hol|alan|koridor)|
                           r"asansor\s*(?:hol|onu|lobi)|sahanlik|floor\s*(?:hall|lobby|landing)|"
                           r"stair\s*(?:hall|lobby|core|case|well)|staircase|stairwell|lift\s*(?:hall|lobby|core)|"
                           r"elevator\s*(?:hall|lobby|core)|landing|common\s*(?:hall|area|corridor|core))")
+# G2 re-review: the common core's names in German and French too (the label typing reads their void and light-well
+# words already: LUFTRAUM, VIDE, LICHTHOF, COURETTE): a stair (TREPPE, TREPPENHAUS, ESCALIER, CAGE D'ESCALIER), a lift
+# (AUFZUG, ASCENSEUR), a floor hall or landing (FLUR, PALIER)
+CORE_WORDS_RE = (("a lift", re.compile(r"(?<![a-z])(?:aufzug|ascenseur)")),
+                 ("a common hall", re.compile(r"(?<![a-z])(?:treppenhaus|cage\s*d.?\s*escalier|palier|flur|"
+                                              r"etagenflur|hall\s*d.?\s*entree\s*commun)")),
+                 ("a stair", re.compile(r"(?<![a-z])(?:treppe|escalier)")))
 CORE_NOT_RE = re.compile(r"(?<![a-z])(?:giris|entrance|entry|antre|ruzgarlik|foyer|dis|outside|outdoor|exterior|"
                          r"external|galeri|bosluk|boslug|void|bahce|garden|teras|terrace|avlu|yard|otopark|parking)")
 
@@ -369,6 +376,9 @@ def core_label(text: str) -> Optional[str]:
         return "a lift"
     if CORE_HALL_RE.search(folded):
         return "a common hall"
+    for what, rx in CORE_WORDS_RE:
+        if rx.search(folded):
+            return what
     if B.room_type_for(text or "") == "stair":
         return "a stair"
     return None
