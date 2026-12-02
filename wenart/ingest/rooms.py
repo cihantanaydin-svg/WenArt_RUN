@@ -201,6 +201,7 @@ MIRROR_MARGIN = 0.2              # ... and the mirror fits this share better tha
 STACK_MIN_SHARE = 0.5            # the stacked main part lies under or over the other levels for this share of its area
 STACK_MARGIN = 1.5               # ... and overlaps them this many times more than any other part (else the largest)
 STACK_AREA_SHARE = 0.5           # ... and holds at least this share of the largest part's area (else the largest is main)
+PART_TIE_TOL = 1e-4              # two parts whose filled areas agree within this share have one area (a tie, not "largest")
 # G2 review (1 Dec 2026, probes G0-1..G0-3): only a common core separates two parts: a stair hall, a floor hall, a lift
 # lobby or a light well named in the strip between their facing sides, or a stair drawn there; an entrance (GİRİŞ,
 # ENTRANCE: the outdoor way to one door), a void (GALERİ, BOŞLUK) or a shaft is no core, nor outside steps
@@ -446,6 +447,26 @@ def core_between(a: Polygon, b: Polygon, others, labels, anchors, fallbacks, sta
     return None
 
 
+def tied_parts_order(parts: list[Polygon], ring_labels) -> list[Polygon]:
+    """The parts (largest filled outline first) with the parts that tie with the largest in area (within
+    ``PART_TIE_TOL``: one outline drawn twice, or two equal blocks) ordered by their room labels, not by the rounding of
+    the drawing's angle: the part holding more labels first, then the one holding the label read first (G2 re-review,
+    probe G0-9 turned by 37 degrees: the other of two equal parts became the largest and the main one).
+    ``ring_labels(part)`` gives the indices of the labels in the part's rings."""
+    if len(parts) < 2:
+        return parts
+    a0 = Polygon(parts[0].exterior).area
+    tie = [k for k, p in enumerate(parts) if abs(Polygon(p.exterior).area - a0) <= PART_TIE_TOL * max(a0, 1e-9)]
+    if len(tie) < 2:
+        return parts
+
+    def key(k):
+        labs = ring_labels(parts[k])
+        return (-len(labs), min(labs) if labs else len(parts) + 10 ** 9, k)
+    head = sorted(tie, key=key)
+    return [parts[k] for k in head] + [p for k, p in enumerate(parts) if k not in tie]
+
+
 def stacked_main(parts: list[Polygon], stack) -> tuple[int, Optional[dict]]:
     """The index of the main part and the evidence: the part the other levels stack on (``stack``: their wall
     footprints in this level's registered frame), when it lies under or over them for ``STACK_MIN_SHARE`` of its area
@@ -498,7 +519,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     """``(rings, built parts)``: the interior rings that become faces and the parts they belong to.
 
     The main part: the part the other levels stack on (``stacked_main``, round G2; only when it holds at least half the
-    largest part's area, G2 review), else the largest filled outline.
+    largest part's area, G2 review), else the largest filled outline (of parts with one area, the one holding more room
+    labels, then the one holding the label read first: ``tied_parts_order``, G2 re-review).
     Another part's rings only when it holds a room label and lies next to the building (the main part and the parts
     already built: a wing of a wing is a wing): within ``max(WING_GAP_MIN_M, WING_GAP_SHARE x the main part's shorter
     side)`` of it, or separated from it only by a common core (``core_between``: a stair, a floor hall, a lift or a
@@ -516,7 +538,6 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     ``result.part_decisions`` (the Milestone 14 decision log)."""
     if not parts:
         return [], []
-    m_idx, stack_info = stacked_main(parts, stack)
     anchors = list(label_points or [])
     fallbacks = list(label_fallback_points or [None] * len(anchors))
 
@@ -531,6 +552,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     def ring_labels(part) -> list[int]:
         own = [Polygon(r) for r in part.interiors]
         return labels_in(lambda pt: any(r.contains(pt) for r in own))
+    parts = tied_parts_order(parts, ring_labels)
+    m_idx, stack_info = stacked_main(parts, stack)
     if m_idx and not ring_labels(parts[m_idx]):
         # G2 re-review (probe G0-11): a stacked part with no room label is no building of its own to promote: the
         # largest part stays the main one and the architect is asked about the stacked one

@@ -106,6 +106,29 @@ def test_g0_9_a_first_floor_of_a_similar_grid_is_no_twin(turn, between):
     assert res.part_decisions[-1]["rule"] in ("r1_far_repeat", "r1_copy_beside"), res.part_decisions
 
 
+@pytest.mark.parametrize("turn", TURNS + ((37.0, False), (37.0, True), (143.0, False)))
+@pytest.mark.parametrize("more_labels", ("equal", "second part"))
+def test_g0_9_of_two_parts_of_one_area_the_same_one_is_main_turned_and_mirrored(turn, more_labels):
+    """G2 re-review (probe G0-9 turned by 37 degrees): of two parts with the same outline (10.2 x 8.0 m) the main one
+    does not follow the rounding of the drawing's angle: the part holding more room labels is the main one, of two
+    with as many the part whose label is read first; the other is not built (no twin), in every turn and mirror."""
+    sh = _MSheet(turn[0], turn[1], (4.0, -2.0))
+    ws, hs = [3.4, 3.6, 3.2], [3.8, 4.2]
+    a = sh.flat(0.0, 0.0, ws, hs, 0.25, 0.1)
+    W = sum(ws)
+    words = ["YATAK ODASI", "BANYO", "ODA", "ODA", "YATAK ODASI", "BALKON"]
+    b = sh.flat(W + 0.25 + 4.0, 0.0, [3.1, 3.9, 3.2], [3.5, 4.5], 0.25, 0.1, words=words)
+    if more_labels == "second part":
+        p = sh.label("DEPO", (W + 0.25 + 4.0 + 1.0, 0.8))       # a second label in the second part's first room
+        b.append(p)
+    sh.label("MERDİVEN", (W + 0.25 + 2.0, 3.0))
+    res = _read(sh)
+    main, other = (a, b) if more_labels == "equal" else (b, a)
+    assert len(_built(res, main)) == len(main) and not _built(res, other), res.part_decisions
+    assert res.part_decisions[0]["final_answer"] == "main"
+    assert res.part_decisions[-1]["final_answer"] == "not_built", res.part_decisions
+
+
 @pytest.mark.parametrize("turn", TURNS)
 @pytest.mark.parametrize("how", ("same grid mirrored", "same rooms, grid 0.3 m off"))
 def test_g0_9_a_twin_lands_tightly_or_holds_the_same_rooms(turn, how):

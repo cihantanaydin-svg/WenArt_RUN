@@ -470,7 +470,10 @@ def test_r1_only_a_wing_of_the_main_part_is_built(seed):
         assert up["question"] and up["why"] and len(up["labels"]) >= 1
         assert any("is not built on this level" in w for w in res.warnings)
         assert len(res.rooms) == len(main)
-        outline = Polygon(R.union_parts(R.drop_inner_pieces(R.wall_union(walls)))[0].exterior)
+        # the main part's outline: the part holding the main rooms (of the same plan twice, either one: G2 re-review,
+        # two parts of one area are ordered by their labels, not by the area's rounding)
+        outline = next(Polygon(p.exterior) for p in R.union_parts(R.drop_inner_pieces(R.wall_union(walls)))
+                       if Polygon(p.exterior).contains(Point(main[0])))
         for i in res.exterior_walls:                     # no unbuilt part's wall is exterior
             w = walls[i]
             mid = Point((w.start[0] + w.end[0]) / 2, (w.start[1] + w.end[1]) / 2)
