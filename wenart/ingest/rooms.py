@@ -203,6 +203,14 @@ STACK_MIN_SHARE = 0.5            # the stacked main part lies under or over the 
 STACK_MARGIN = 1.5               # ... and overlaps them this many times more than any other part (else the largest)
 STACK_AREA_SHARE = 0.5           # ... and holds at least this share of the largest part's area (else the largest is main)
 PART_TIE_TOL = 1e-4              # two parts whose filled areas agree within this share have one area (a tie, not "largest")
+# G3 (the tie rule's review, 2 Dec 2026): the reading's own precision: the wall corners are snapped to 1 mm and a turned
+# drawing's rounding moves an outline by a few mm, so the tie tolerance grows with the outline's length (5 mm along the
+# mean perimeter) and never reaches 0.5 % of the area: a real 1 % difference is never a tie
+PART_TIE_EDGE_M = 0.005
+PART_TIE_MAX = 0.005
+PART_TIE_SIDE_M = 0.02           # ... and only parts of one outline tie: their outline rectangles' sides within this
+TIE_COVER_MARGIN = 0.1           # of tied parts, the other levels' footprints decide only by this share of the area more
+TIE_FACE_TOL_M2 = 0.05           # two face areas within this (plus 0.1 % of the face) are one area (the last key)
 # G2 review (1 Dec 2026, probes G0-1..G0-3): only a common core separates two parts: a stair hall, a floor hall, a lift
 # lobby or a light well named in the strip between their facing sides, or a stair drawn there; an entrance (GİRİŞ,
 # ENTRANCE: the outdoor way to one door), a void (GALERİ, BOŞLUK) or a shaft is no core, nor outside steps
@@ -448,37 +456,112 @@ def core_between(a: Polygon, b: Polygon, others, labels, anchors, fallbacks, sta
     return None
 
 
-def tied_parts_order(parts: list[Polygon], ring_labels, stack=None) -> list[Polygon]:
-    """The parts (largest filled outline first) with the parts that tie with the largest in area (within
-    ``PART_TIE_TOL``: one outline drawn twice, or equal blocks) ordered by what the drawing says, not by the rounding of
-    the drawing's angle: the part the other levels' footprints (``stack``, as ``stacked_main`` reads them) cover more
-    first, then the part holding more room labels, then the one holding the label read first (G2 re-review, probe G0-9
-    turned by 37 degrees: the other of two equal parts became the largest and the main one; real16's four equal blocks,
-    the floors above lying most over one of them). ``ring_labels(part)`` gives the indices of the labels in the part's
-    rings."""
+def part_tie_tol(a: Polygon, b: Polygon) -> float:
+    """How far apart (m2) the filled areas of two parts may lie and still be one area (pure): ``PART_TIE_TOL`` of the
+    area or 5 mm along their mean outline (``PART_TIE_EDGE_M``), whichever is more, never more than ``PART_TIE_MAX`` of
+    the area (G3, the tie rule's review: real16 mirrored read its equal blocks 427.5995 and 427.5555 m2 apart, 1.03e-4)."""
+    fa, fb = Polygon(a.exterior), Polygon(b.exterior)
+    big = max(fa.area, fb.area)
+    perimeter = (fa.exterior.length + fb.exterior.length) / 2.0
+    return min(max(PART_TIE_TOL * big, PART_TIE_EDGE_M * perimeter), PART_TIE_MAX * big)
+
+
+def one_outline(a: Polygon, b: Polygon) -> bool:
+    """Whether two parts have one outline: the sides of their outline rectangles agree within ``PART_TIE_SIDE_M`` plus
+    0.2 % (pure; turned or mirrored alike). Two flats of different shapes whose areas happen to agree are no tie: the
+    larger is the larger."""
+    sa, sb = _sides(Polygon(a.exterior)), _sides(Polygon(b.exterior))
+    return all(abs(x - y) <= PART_TIE_SIDE_M + 0.002 * max(x, y) for x, y in zip(sa, sb))
+
+
+def tie_group(parts: list[Polygon]) -> list[int]:
+    """The indices of the parts that tie with the largest in area, by single linkage (each within ``part_tie_tol`` of
+    the next larger one of the group and of one outline with it, ``one_outline``), largest first (pure; G3: a tie set measured only against the first part changed
+    with the order rounding gave two near-equal parts)."""
     if len(parts) < 2:
-        return parts
-    a0 = Polygon(parts[0].exterior).area
-    tol = PART_TIE_TOL * max(a0, 1e-9)
-    tie = [k for k, p in enumerate(parts) if abs(Polygon(p.exterior).area - a0) <= tol]
-    if len(tie) < 2:
+        return list(range(len(parts)))
+    order = sorted(range(len(parts)), key=lambda k: -Polygon(parts[k].exterior).area)
+    group = [order[0]]
+    for k in order[1:]:
+        prev = group[-1]
+        if Polygon(parts[prev].exterior).area - Polygon(parts[k].exterior).area <= part_tie_tol(parts[prev], parts[k]) \
+                and one_outline(parts[prev], parts[k]):
+            group.append(k)
+        else:
+            break
+    return group
+
+
+def _faces_beat(fa: list, fb: list) -> int:
+    """+1 when the face areas ``fa`` (sorted, largest first) beat ``fb`` (the first face area that differs by more than
+    ``TIE_FACE_TOL_M2`` and 0.1 % is larger, or more faces), -1 when ``fb`` beats ``fa``, 0 when they are one (pure)."""
+    for x, y in zip(fa, fb):
+        if abs(x - y) > TIE_FACE_TOL_M2 + 1e-3 * max(x, y):
+            return 1 if x > y else -1
+    return (len(fa) > len(fb)) - (len(fa) < len(fb))
+
+
+def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: dict) -> tuple:
+    """``(winner, by, margin)`` of tied parts, each key deciding only with a real margin (a winner by margin, never a
+    tolerance comparator, so the answer is the same in every order and orientation): the other levels' footprints
+    (``TIE_COVER_MARGIN`` of the area more than every other), more room labels, the room names (sorted, folded: the
+    first in alphabetical order), the face areas (``_faces_beat`` against every other); ``(None, None, 0)`` when nothing
+    tells them apart (pure)."""
+    if any(cover.get(k, 0.0) for k in cands):
+        best = max(cands, key=lambda k: cover[k])
+        rest = max((cover[k] for k in cands if k != best), default=0.0)
+        if cover[best] - rest >= TIE_COVER_MARGIN:
+            return best, "other levels", round(cover[best] - rest, 3)
+    best = max(cands, key=lambda k: len(labs[k]))
+    rest = max((len(labs[k]) for k in cands if k != best), default=0)
+    if len(labs[best]) > rest:
+        return best, "room labels", len(labs[best]) - rest
+    keys = sorted(cands, key=lambda k: names[k])
+    if names[keys[0]] != names[keys[1]]:
+        return keys[0], "room names", 1
+    for k in cands:
+        if all(_faces_beat(faces[k], faces[j]) > 0 for j in cands if j != k):
+            return k, "face areas", 1
+    return None, None, 0
+
+
+def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=None, info: Optional[dict] = None
+                     ) -> list[Polygon]:
+    """The parts (largest filled outline first) with the parts that tie with the largest in area (``tie_group``: one
+    outline drawn twice, or equal blocks) ordered by what the drawing says, not by the rounding of the drawing's angle
+    or the order the labels were read (G2 re-review, probe G0-9 turned by 37 degrees; G3, the tie rule's review: real16's
+    four equal blocks gave another main block in each orientation): repeatedly the winner by margin of the tied parts
+    left (``_tie_winner``: the other levels' footprints ``stack``, the room labels, the room names, the face areas).
+    When nothing tells the rest apart they keep the order they came in, and ``info`` says so (``margin`` 0): the
+    architect is asked. ``ring_labels(part)`` gives the indices of the labels in the part's rings, ``names_of(indices)``
+    their names. ``info`` (a dict) is filled with ``tied``, ``decided_by`` and ``margin`` of the head."""
+    group = tie_group(parts)
+    if len(group) < 2:
         return parts
     foot = unary_union([s for s in stack or [] if s is not None and not s.is_empty]) if stack else None
-    over = {k: (Polygon(parts[k].exterior).intersection(foot).area if foot is not None and not foot.is_empty else 0.0)
-            for k in tie}
-    labs = {k: ring_labels(parts[k]) for k in tie}
-
-    def cmp(i, j):
-        if abs(over[i] - over[j]) > tol:
-            return -1 if over[i] > over[j] else 1
-        if len(labs[i]) != len(labs[j]):
-            return -1 if len(labs[i]) > len(labs[j]) else 1
-        fi, fj = (min(labs[i]) if labs[i] else math.inf), (min(labs[j]) if labs[j] else math.inf)
-        if fi != fj:
-            return -1 if fi < fj else 1
-        return -1 if i < j else (1 if i > j else 0)
-    head = sorted(tie, key=functools.cmp_to_key(cmp))
-    return [parts[k] for k in head] + [p for k, p in enumerate(parts) if k not in tie]
+    cover, labs, names, faces = {}, {}, {}, {}
+    for k in group:
+        filled = Polygon(parts[k].exterior)
+        cover[k] = (filled.intersection(foot).area / max(filled.area, 1e-9)
+                    if foot is not None and not foot.is_empty else 0.0)
+        labs[k] = ring_labels(parts[k])
+        names[k] = tuple(names_of(labs[k])) if names_of is not None else ()
+        faces[k] = sorted((Polygon(r).area for r in parts[k].interiors), reverse=True)
+    head: list[int] = []
+    left = list(group)
+    first = None
+    while len(left) > 1:
+        win, by, margin = _tie_winner(left, cover, labs, names, faces)
+        if first is None:
+            first = (by, margin)
+        if win is None:
+            break
+        head.append(win)
+        left.remove(win)
+    head += left
+    if info is not None:
+        info.update(tied=len(group), decided_by=first[0] if first else None, margin=first[1] if first else 0)
+    return [parts[k] for k in head] + [p for k, p in enumerate(parts) if k not in group]
 
 
 def stacked_main(parts: list[Polygon], stack) -> tuple[int, Optional[dict]]:
@@ -533,9 +616,9 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     """``(rings, built parts)``: the interior rings that become faces and the parts they belong to.
 
     The main part: the part the other levels stack on (``stacked_main``, round G2; only when it holds at least half the
-    largest part's area, G2 review), else the largest filled outline (of parts with one area, the one the other levels
-    cover more, then the one holding more room labels, then the one holding the label read first:
-    ``tied_parts_order``, G2 re-review).
+    largest part's area, G2 review), else the largest filled outline (of parts with one area, the winner by margin of
+    the other levels' footprints, the room labels, the room names and the face areas: ``tied_parts_order``, G2
+    re-review and G3; a tie nothing breaks is a question for the architect).
     Another part's rings only when it holds a room label and lies next to the building (the main part and the parts
     already built: a wing of a wing is a wing): within ``max(WING_GAP_MIN_M, WING_GAP_SHARE x the main part's shorter
     side)`` of it, or separated from it only by a common core (``core_between``: a stair, a floor hall, a lift or a
@@ -567,7 +650,10 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     def ring_labels(part) -> list[int]:
         own = [Polygon(r) for r in part.interiors]
         return labels_in(lambda pt: any(r.contains(pt) for r in own))
-    parts = tied_parts_order(parts, ring_labels, stack)
+    tie_info: dict = {}
+    parts = tied_parts_order(parts, ring_labels, stack,
+                             names_of=lambda idx: sorted(_fold_label(labels[k].text) for k in idx if k < len(labels)),
+                             info=tie_info)
     m_idx, stack_info = stacked_main(parts, stack)
     if m_idx and not ring_labels(parts[m_idx]):
         # G2 re-review (probe G0-11): a stacked part with no room label is no building of its own to promote: the
@@ -595,6 +681,18 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     if stack_info is not None:
         feats.update(stack_share=stack_info["share"], stack_overlap_m2=stack_info["overlap_m2"][m_idx])
         result.warnings.append(f"{level_id}: main wall part: {stack_info['why']} (rule R1, round G2)")
+    tie_open = False
+    if tie_info.get("tied") and not (stack_info is not None and stack_info.get("stacked")):
+        # G3 (the tie rule's review): parts of one area; the main one by a key with a real margin, else a question
+        feats.update(tie_parts=tie_info["tied"], tie_margin=tie_info["margin"])
+        if tie_info.get("decided_by"):
+            result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area; the main one by "
+                                   f"its {tie_info['decided_by']} (margin {tie_info['margin']}) (rule R1, G3)")
+        else:
+            tie_open = True
+            result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area that nothing "
+                                   f"tells apart (other levels, room labels, room names, face areas; margin 0): the "
+                                   f"first as read is the main one and the architect is asked (rule R1, G3)")
     if len(parts) > 1:
         rule = "r1_main_stacked" if stack_info is not None and stack_info["stacked"] else "r1_main_largest"
         result.part_decisions.append(_part_record(level_id, 1, main, rule, "main", feats))
@@ -758,6 +856,9 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
             f["stacked"] = True                          # G2 review: the small part the other levels stack on
             why = (f"{why}; the other levels stack on it ({stack_info['share']:.0%} of its area) but it holds only "
                    f"{stack_info['area_share']:.0%} of the largest part's area")
+        if tie_open and k <= tie_info["tied"]:
+            why = (f"{why}; it has the main part's area and nothing tells the two apart (the main part was taken as "
+                   f"read: which of them is this floor?)")
         result.warnings.append(f"{level_id}: {where} with {len(e['named'])} room label(s) is not built on this level: "
                                f"{why} (rule R1, G1 review)")
         result.part_decisions.append(_part_record(level_id, k, part, rule, "not_built", f))

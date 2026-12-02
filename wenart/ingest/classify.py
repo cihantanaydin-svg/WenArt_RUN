@@ -147,6 +147,7 @@ class PageRecord:
     region_transform: Optional[list] = None    # the registered transform_to_building of the region
     units_override: Optional[float] = None     # metres per unit of the unit check (DXF/DWG)
     typical_of: Optional[str] = None           # real10: a level a typical floor plan stands for (its base level id)
+    region_registration: Optional[dict] = None  # G3 (tie rule review): the region's registration (sheets.json)
 
     @property
     def key(self) -> tuple:
@@ -838,6 +839,7 @@ def _region_record(rec: PageRecord, r: dict, units: dict, base_of: dict) -> Page
     new.variant, new.variant_group, new.variant_slug = r.get("variant"), r.get("variant_group"), r.get("variant_slug")
     new.base_level_id = base_of.get(new.level_id)
     new.region_transform = r.get("transform_to_building")
+    new.region_registration = dict(r["registration"]) if isinstance(r.get("registration"), dict) else None
     mpu = units.get("metres_per_unit")
     if rec.format in ("dxf", "dwg") and mpu:
         new.units_override = float(mpu)
