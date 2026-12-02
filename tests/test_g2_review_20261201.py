@@ -92,7 +92,9 @@ def test_g0_2_outside_steps_are_no_core(turn, where):
     elif where == "short_steps_in_the_strip":
         sh.stairs.append(SimpleNamespace(center=sh.p((x + 0.6, 1.5)), size=(1.2, 1.0), type="stair"))
     else:
-        sh.stairs.append(SimpleNamespace(center=sh.p((x + 3.0, 1.5)), size=(1.2, 2.8), type="stair"))
+        sh.stairs.append(SimpleNamespace(center=sh.p((x + 3.0, 1.5)), size=(1.2, 2.8), type="stair",
+                                         details={"stair": {"flights": [{"start": sh.p((x + 3.0, 0.1)),
+                                                                         "end": sh.p((x + 3.0, 2.9)), "lines": 10}]}}))
     res = _read(sh)
     assert len(_built(res, a)) == len(a)
     assert (len(_built(res, b)) == len(b)) == (where == "a_flight_in_the_strip"), res.part_decisions

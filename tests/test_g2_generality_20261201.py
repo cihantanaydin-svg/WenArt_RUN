@@ -45,8 +45,13 @@ class _Sheet:
         self.points.append(p)
         return p
 
-    def stair(self, q):
-        self.stairs.append(SimpleNamespace(center=self.p(q), type="stair"))
+    def stair(self, q, run=2.8, risers=None):
+        """A storey's stair at ``q`` (G2 re-review: a core by its flight's run along its walking direction, here y,
+        or by its risers), or outside steps when ``run`` is short and ``risers`` few."""
+        flight = {"start": self.p((q[0], q[1] - run / 2)), "end": self.p((q[0], q[1] + run / 2)), "width": 1.1,
+                  "lines": risers or max(2, int(run / 0.28))}
+        self.stairs.append(SimpleNamespace(center=self.p(q), type="stair", size=(1.1, run),
+                                           details={"stair": {"flights": [flight]}}))
 
     def flat(self, x0, y0, ws, hs, tk_out, tp, words=FLAT_WORDS):
         """A flat of rooms (columns ``ws`` left to right, rows ``hs``) whose outer wall centre lines start at (x0, y0);
@@ -238,7 +243,9 @@ def test_g2_0_the_main_part_is_the_one_the_other_levels_stack_on(seed):
     registered to each other); with no clear stack (two blocks alike, or no other level) the largest part stays the
     main one; an annex of over half a block's area the levels stack on becomes the main part, a smaller one does not (G2
     review, probe G0-5: a studio over a detached garage): the largest stays the main part and the architect is asked
-    about the annex, the question saying the levels stack on it. The far repeats are never built."""
+    about the annex, the question saying the levels stack on it. G2 re-review (probe G0-11): a stack decision never
+    drops the largest part: with the annex main, the largest block is built beside it. The far repeats are never
+    built."""
     from wenart.ingest import rooms as R
 
     sh, blocks, stack, expect, info = _blocks_case(seed)
@@ -253,12 +260,14 @@ def test_g2_0_the_main_part_is_the_one_the_other_levels_stack_on(seed):
         assert len(asked) == 1 and "the other levels stack on it" in asked[0]["question"], res.unbuilt_parts
         assert any("the architect is asked about part" in w for w in res.warnings)
     elif expect == "annex":
-        assert first["rule"] == "r1_main_stacked" and built == [], (info, built)
+        assert first["rule"] == "r1_main_stacked" and len(built) == 1, (info, built)
+        assert [d["rule"] for d in res.part_decisions].count("r1_largest_kept") == 1
     else:
         assert first["rule"] == "r1_main_stacked" and built == [expect], (info, built, res.warnings)
-    assert all(d["rule"] in ("r1_far_repeat", "r1_far", "r1_main_largest", "r1_main_stacked")
+    assert all(d["rule"] in ("r1_far_repeat", "r1_far", "r1_main_largest", "r1_main_stacked", "r1_largest_kept")
                for d in res.part_decisions), [d["rule"] for d in res.part_decisions]
-    assert len(res.unbuilt_parts) == len(res.part_decisions) - 1
+    kept = [d["rule"] for d in res.part_decisions].count("r1_largest_kept")
+    assert len(res.unbuilt_parts) == len(res.part_decisions) - 1 - kept
 
 
 def test_g2_0_level_footprints_only_for_registered_levels():

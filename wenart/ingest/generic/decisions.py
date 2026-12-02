@@ -113,6 +113,7 @@ RULE_CONFIDENCE: dict[str, float] = {
     "r1_wing": 0.75,               # a labelled part within the wing distance of the building, no repeat: a wing
     "r1_wing_across_core": 0.70,   # a labelled part beyond the wing distance, only a stair core or light well between
     "r1_twin_flat": 0.75,          # a repeat of the main part next to it (a party wall's joint, a core, or mirrored)
+    "r1_largest_kept": 0.70,       # the largest part built beside the stacked main part (G2 re-review: never dropped)
     "r1_copy_beside": 0.60,        # a repeat shifted beside the main part with nothing between: another drawing
     "r1_far_repeat": 0.80,         # a repeat farther than the wing distance, no core between: another floor or building
     "r1_far": 0.75,                # a part farther than the wing distance, no core between: another building or drawing
