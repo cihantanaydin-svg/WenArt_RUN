@@ -559,8 +559,11 @@ def _w3_case(turn, gap, extra=None, t=0.2, tc=0.15, same_entity=False):
     pl.wall((b0 + 3.0, -3.0), (b0 + 3.0, 3.0), 0.2)
     pl.wall((a + tc / 2, -3.0), (a + tc / 2, 3.0), tc)
     pl.wall((b0 - tc / 2, -3.0), (b0 - tc / 2, 3.0), tc)
-    if same_entity:                                      # two legs of one drawn outline (a hatch's boundary)
+    if same_entity:                                      # two legs of one drawn outline (a hatch's boundary) ...
         pl.walls[-1].entity = pl.walls[-2].entity = "HATCH:7F"
+        # ... joined on one side of the gap (G2 re-review: the U is read by geometry, not by the entity)
+        pl.wall((a + tc, 2.0), (b0 - tc, 2.0), tc)
+        pl.walls[-1].entity = "HATCH:7F"
     if extra:
         extra(pl, a + tc, b0 - tc, t)
     from wenart.ingest.generic import openings as O
@@ -593,7 +596,7 @@ W3A_PROBES = {"W3a-1 a 1.2 m corridor through the wall line": (1.2, None, False,
               "W3a-3 a door shown by its open leaf on layer 0": (0.9, _leaf_only("0"), False, False),
               "W3a-4 a door shown by its open leaf on a door layer": (0.9, _leaf_only("KAPI"), False, False),
               "W3a-5 sliding leaves on layer 0 in the band": (1.6, _sliding("0"), False, False),
-              "b637 two crossing legs of one hatch": (1.2, None, True, False)}
+              "b637 two crossing legs of one hatch, joined on one side": (1.2, None, True, False)}
 
 
 @pytest.mark.parametrize("turn", TURNS)
@@ -601,7 +604,7 @@ W3A_PROBES = {"W3a-1 a 1.2 m corridor through the wall line": (1.2, None, False,
 def test_w3a_a_passage_is_walkable_and_between_two_walls(turn, name):
     """Probes W3a-1..W3a-5 and b637: an empty 1.2 m gap between two crossing walls is a passage; a 0.35 or 0.53 m slot
     (narrower than 0.6 m), a door shown by its open leaf (layer 0 or a door layer), sliding leaves in the band, and two
-    crossing pieces of one drawn entity (two legs of one hatch) are not."""
+    crossing pieces joined on one side of the gap (two legs of one hatch's outline) are not."""
     gap, extra, same, expect = W3A_PROBES[name]
     _ops, corridor = _w3_case(turn, gap, extra, same_entity=same)
     assert bool(corridor) == expect, (name, corridor)

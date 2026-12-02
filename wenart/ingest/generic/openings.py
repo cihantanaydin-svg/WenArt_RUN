@@ -3250,21 +3250,37 @@ def _gap_symbols(p: Piece, q: Piece, index: "StrokeIndex") -> bool:
     return any(LN.layer_roles(it.st.layer) & {"door", "window", "glass", "sill"} for it in items)
 
 
+LEG_JOIN_M = 0.02               # a wall joins two crossing walls when it reaches both their faces within this
+
+
+def _joined_legs(a: Piece, b: Piece, p: Piece, pieces: list[Piece]) -> Optional[Piece]:
+    """A wall piece parallel to the run, off its line on one side, that reaches from the crossing wall ``a``'s face to
+    ``b``'s, both reaching its line: material joining the two legs (a U, a closed outline: a niche, a duct or a hatch's
+    boundary, not two walls with a passage between them); else None (pure)."""
+    for w in pieces:
+        if w.axis != p.axis or abs(w.c - p.c) <= (w.t + p.t) / 2.0 + LEG_JOIN_M:
+            continue
+        if w.a > a.c + a.t / 2.0 + LEG_JOIN_M or w.b < b.c - b.t / 2.0 - LEG_JOIN_M:
+            continue
+        if all(leg.a - w.t / 2.0 - LEG_JOIN_M <= w.c <= leg.b + w.t / 2.0 + LEG_JOIN_M for leg in (a, b)):
+            return w
+    return None
+
+
 def _corridor_gap(p: Piece, q: Piece, pieces: list[Piece], index: Optional["StrokeIndex"] = None) -> Optional[str]:
     """Round G2 (G2-4, W3 a): the reason the gap between p and q is a passage between two walls, when both its ends lie
     on walls crossing the run (``_crossing_at``); else None (a doorless opening between free wall ends stays one). G2
     review: a passage is walkable (``CORRIDOR_MIN_M`` between the crossing walls' faces: a narrower slot is a shaft or a
-    joint, probe W3a-2), and two crossing pieces of one drawn entity (two legs of one hatch or outline, b637) are one
-    outline, not two walls."""
+    joint, probe W3a-2). G2 re-review (probe W3a-6: the walls of a drawing whose poche is one hatch with many loops
+    share one entity, so the entity said nothing): two crossing walls joined by material on one side of the gap
+    (``_joined_legs``: two legs of one outline, b637) are one outline, not two walls; the test is by geometry."""
     a, b = _crossing_at(p.b, p, pieces), _crossing_at(q.a, q, pieces)
     if a is None or b is None or a is b:
         return None
     clear = (b.c - b.t / 2.0) - (a.c + a.t / 2.0)
     if clear < CORRIDOR_MIN_M:
         return None
-    ents_a = {e for e in str(a.wall.entity).split(",") if e}
-    ents_b = {e for e in str(b.wall.entity).split(",") if e}
-    if ents_a & ents_b:
+    if _joined_legs(a, b, p, pieces) is not None:
         return None
     if index is not None and _gap_symbols(p, q, index):
         return None                                      # a door or window drawn at the gap: never a passage

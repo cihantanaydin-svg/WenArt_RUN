@@ -5,6 +5,8 @@ never from the code under test. Pure, CPU only.
 - G2-0: outside steps are no core however wide (a stair is a core by its risers, a flight's run or the walls around
   it); a first floor of a similar room grid is no twin (a twin lands face by face at 0.9 overlap or holds the same
   rooms); a stack decision never drops the largest part.
+- G2-4 (W3 a): a corridor between two crossing walls is a passage whatever entity the walls share (a drawing's poche
+  in one hatch); two walls joined on one side of the gap (a U) are one outline.
 """
 from __future__ import annotations
 
@@ -158,3 +160,31 @@ def test_g0_11_an_unlabelled_stacked_part_stays_a_question(turn):
     assert len(_built(res, a)) == len(a)
     assert res.part_decisions[0]["rule"] == "r1_main_largest", res.part_decisions
     assert any("holds no room label" in w for w in res.warnings), res.warnings
+
+
+# ================================================================ G2-4 (W3 a)
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("ents", ("distinct", "HATCH:1", "HATCH:1,LINE:7"))
+def test_w3a_6_a_corridor_is_a_passage_whatever_entity_its_walls_share(turn, ents):
+    """Probe W3a-6: a 1.2 m corridor between two crossing walls through a wall line is a passage when every wall of the
+    drawing is one hatch (entity HATCH:1, its many loops) or the crossing walls carry HATCH:1 with a line of their own:
+    the U test is by geometry, and nothing joins the two crossing walls."""
+    import dataclasses
+
+    from test_g2_review_20261201 import P
+    from wenart.ingest.generic import openings as O
+    pl = P(turn[0], turn[1], (2.0, 3.0))
+    a, tc, gap, t = 3.0, 0.15, 1.2, 0.2
+    b0 = a + tc + gap + tc
+    pl.wall((-1.0, 0.0), (a, 0.0), t)
+    pl.wall((b0, 0.0), (b0 + 3.0, 0.0), t)
+    pl.wall((-1.0, -3.0), (-1.0, 3.0), 0.2)
+    pl.wall((b0 + 3.0, -3.0), (b0 + 3.0, 3.0), 0.2)
+    pl.wall((a + tc / 2, -3.0), (a + tc / 2, 3.0), tc)
+    pl.wall((b0 - tc / 2, -3.0), (b0 - tc / 2, 3.0), tc)
+    if ents != "distinct":
+        pl.walls = [dataclasses.replace(w, entity=ents if k in (4, 5) else "HATCH:1") for k, w in enumerate(pl.walls)]
+    _walls, openings, log, _owned = O.gaps_and_openings(pl.walls, pl.strokes, "plan.dxf", 1,
+                                                        wall_strokes=pl.wall_strokes)
+    assert [e for e in log if e.get("kind") == "corridor"], log
+    assert [o for o in openings if not o.virtual] == []
