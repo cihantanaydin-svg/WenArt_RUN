@@ -1390,17 +1390,29 @@ def drop_entrance(building: dict, door_id: str, by: str) -> int:
     return len(gone)
 
 
-def gap_covered(plan: Plan, o: dict) -> Optional[dict]:
+def gap_covered(plan: Plan, o: dict, _seen: frozenset = frozenset()) -> Optional[dict]:
     """Round G2 (G2-5; real10's check pod, model review M12: gaps of one wall made doors by the O2 default and by the
     AI's gap_to_door over each other and over a drawn door): ``{"id", "overlap_m", "reason"}`` when another opening of
     the gap's wall line covers its stretch (``door_spacing.covering``) and is the one to keep: any door (drawn, or one a
     decision made), any drawn window, or a gap drawn at least as strongly (``door_spacing.strength``: its evidence's
     confidence, then its width, then its id); else None (the gap may become a door; the weaker gap beside it is then
-    covered by a door and refused when its own decision comes)."""
+    covered by a door and refused when its own decision comes). G2 re-review (probe G2-5: gap A, a stronger gap B over
+    it, a drawn window W over B only: decided B then A, A became a door; decided A then B, A's stretch kept no door): a
+    gap covers only when it survives itself (the chain resolved: a gap another opening covers holds nothing), so the
+    answer never depends on the order the decisions come in."""
     from wenart.blender import door_spacing as DS
     mine = DS.strength(o)
-    for p, ov in sorted(DS.covering(plan.b, o, plan.walls), key=lambda x: (-x[1], str(x[0].get("id")))):
-        if p.get("merged_into"):
+    seen = _seen | {str(o.get("id"))}
+
+    def rank(p) -> int:                  # drawn before decided, a door before a window, any of them before a gap
+        if p.get("type") == "door":
+            return 0 if DS.drawn_kind(p) == "door" else 2
+        if p.get("type") == "window":
+            return 1 if DS.drawn_kind(p) == "window" and not p.get("type_inferred") else 3
+        return 4
+    for p, ov in sorted(DS.covering(plan.b, o, plan.walls),
+                        key=lambda x: (-round(x[1], 3), rank(x[0]), str(x[0].get("id")))):
+        if p.get("merged_into") or str(p.get("id")) in seen:
             continue                                     # G2 review: an opening merged into another holds nothing
         if p.get("type") == "door":
             what = "the drawn door" if DS.drawn_kind(p) == "door" else "the door a decision made"
@@ -1409,6 +1421,8 @@ def gap_covered(plan: Plan, o: dict) -> Optional[dict]:
             what = "the drawn window" if DS.drawn_kind(p) == "window" and not p.get("type_inferred") \
                 else "the window inferred there"
         elif (DS.strength(p), str(o.get("id"))) >= (mine, str(p.get("id"))):
+            if p.get("type") == "opening" and gap_covered(plan, p, seen) is not None:
+                continue                                 # that gap goes to another opening itself: it holds nothing
             what = "the gap drawn as strongly or more"
         else:
             continue

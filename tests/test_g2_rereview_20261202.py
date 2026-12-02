@@ -339,3 +339,47 @@ def test_w13_the_grouped_join_gives_the_pairwise_rescans_result_on_angled_lines(
     want = _canon(_naive_join(list(walls), openings))
     assert _canon(WJ.join_collinear(list(walls), openings, [], "L0", None)) == want
     assert _canon(WJ.join_collinear(list(reversed(walls)), openings, [], "L0", None)) == want
+
+
+# ================================================================ G2-5: the answer never depends on the order
+def _chain_building(turn, gaps):
+    """One 12 m wall (turned and mirrored) holding untyped gaps of rising strength 1.2 m wide, each overlapping the next
+    by 0.2 m, and a drawn window overlapping only the last gap (probe G2-5's chain A -> B -> W, longer when asked)."""
+    from test_g2_review_20261201 import _tf
+    f = _tf(turn, (3.0, -4.0))
+    walls = [{"id": "w1", "level_id": "L0", "start": list(f((0.0, 0.0))), "end": list(f((12.0, 0.0))),
+              "thickness": 0.2, "height": 2.7}]
+    ops = []
+    for k in range(gaps):
+        ops.append({"id": f"o_L0_{k + 1:03d}", "type": "opening", "level_id": "L0", "wall_id": "w1",
+                    "center": list(f((2.0 + k * 1.0, 0.0))), "width": 1.2,
+                    "evidence": [{"method": "derived", "confidence": 0.5 + 0.1 * k}]})
+    ops.append({"id": "win_L0_001", "type": "window", "level_id": "L0", "wall_id": "w1",
+                "center": list(f((2.0 + gaps * 1.0, 0.0))), "width": 1.2,
+                "evidence": [{"method": "vector", "confidence": 0.95}]})
+    return {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}], "walls": walls, "openings": ops,
+            "rooms": []}
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("gaps", (2, 3))
+def test_g2_5_a_chain_of_covering_gaps_is_decided_alike_in_every_order(turn, gaps):
+    """Probe G2-5: a gap A, a stronger gap B over it and a drawn window W over B only (and a third gap in a longer
+    chain): whatever order the gap-to-door decisions come in, the gaps end with the same types and the same
+    ``merged_into``; a gap covered only by a gap that goes to another opening itself becomes a door (its stretch never
+    keeps no door because of a gap that is merged away)."""
+    import itertools
+
+    from wenart.blender import architect_actions as AA
+    ids = [f"o_L0_{k + 1:03d}" for k in range(gaps)]
+    finals = set()
+    for order in itertools.permutations(ids):
+        b = _chain_building(turn, gaps)
+        plan = AA.Plan(b)
+        for oid in order:
+            AA.act_gap_to_door(plan, "O2", {"by": "architect", "answer": "gap_to_door"}, oid)
+        finals.add(tuple(sorted((o["id"], o["type"], o.get("merged_into")) for o in b["openings"])))
+    assert len(finals) == 1, finals
+    final = {i: (t, m) for i, t, m in next(iter(finals))}
+    assert final[ids[-1]] == ("opening", "win_L0_001")          # the last gap goes to the drawn window
+    assert final[ids[-2]][0] == "door"                            # the gap before it keeps its door
