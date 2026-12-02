@@ -7368,3 +7368,47 @@ the tie rule that came after it (d652ae43, 2eaaf1dc) only orders parts of one ar
   frame is already wrong.
 - The rise on the unseen set (+0.41 all, +0.42 drawn) against the bench (+0.68 all, +0.96 drawn): G2's rules carry,
   with less effect on buildings no agent saw.
+
+### Handoff after G2 (2 Dec 2026): the cloud machine's disk failed
+
+The session's virtual disk began returning read errors (kernel I/O errors on `vda` from about 10:20 UTC; Python
+packages and some repository files unreadable). G2 was merged and pushed (91519c57) before anything else; the git
+objects were read back whole before the push. Work continues in a fresh session.
+
+Open from G2 (do these first in the new session):
+- The tie rule (d652ae43, 2eaaf1dc: of parts of one area, the one the floors above cover more is main) came after the
+  sealed read and after the reviewer's last pass: one short review of those two commits and the sealed re-read of
+  91519c57.
+- Rebuild the local test data first (both sets live only on the machine):
+  - Bench (107 buildings, 201 floors): `scripts/bench_rebuild.sh` (Zenodo record 7070952 `geometries.csv`, sha256
+    8b1e376c…a15; `pick` seed 20261121, 200 floors; `pick.json` sha256 76f38699…83cb). Re-read the base on the
+    rebuilt data before any comparison (the converter may have changed since 21 Nov).
+  - Sealed set (main session only; never shown to agents, no ids or geometry passed on): `pick(geometries.csv, 600,
+    seed=20261123)`, skipping every bench building, buildings taken in order until 200 floors (115 buildings, 202
+    floors; `sealed/pick.json` sha256 d4728f68…224b), converted with `bench convert` into `bench_data/sealed/projects`,
+    code at a detached worktree `/home/user/bench_base`. A different hash means `pick` changed: the set is then new
+    (still unseen) and its base is re-read on it.
+
+G3 queue (general rules, by failure cause across the bench; one builder at a time, a reviewer after it):
+1. W7 thin partitions are walls; a labelled enclosure (WC, storeroom) is closed by its drawn lines, not inferred; room
+   structure must not change with or without the vision answers (real17 L-1: two storerooms of 70 and 71 m2 split by a
+   thin double-line wall read as one of 148 m2; its two small WCs).
+2. Copied storeys: the copy writes its pieces and stairs into the build record (Argus C1 222 and N1 12 on real10); a
+   floor that differs from the typical floor is not copied from it (real10 L0 has one room fewer than L1-L6).
+3. W2 angled walls and O2/W11 thick walls (from G1).
+4. D1 redesign (its five conditions, from G1).
+5. W6 railings and thin double lines: decide wall, parapet or railing and type the gap from that (real14's open fire
+   stair on L1-L6: two thin lines 12 cm apart with a corner column; G2 keeps its 1.0 m gap as an opening).
+6. W4 leftovers: doors between walls that run on past them; single-leaf swings over 1.2 m; stretches with no wall
+   material nearby (227 W4 walls with nothing read); the sealed classes: a W4 join of two collinear thick walls through
+   a span that holds a thinner wall set off their line (the thin piece swallowed, its perpendicular walls re-snap);
+   the kept span still turning a few correct windows into openings; one correct room and wall still lost.
+7. W3b: an empty facade gap still closes an open terrace into a room (bench b1074).
+8. G2-5: merge the doors the reading draws twice (listed by `openings_overlap`; 28 on real10's pod building).
+9. Also open: real06 d_L1_010 (a door 3.50 m over the ground: the inspector's X3 finds it, model review M4 and the
+   architect's E1 do not); W13: the bench truth itself splits collinear same-thickness walls (b1060, b1747, b2549,
+   b3245), so check the truth convention before more join work; scorer: N counts walls, so a false element's cost
+   depends on how finely the truth splits walls.
+
+Later: #47 generated variation tests for build-stage rules; #16 cold-read measure (an unseen project folder from the
+user).
