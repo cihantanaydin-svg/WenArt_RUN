@@ -204,11 +204,13 @@ STACK_MARGIN = 1.5               # ... and overlaps them this many times more th
 STACK_AREA_SHARE = 0.5           # ... and holds at least this share of the largest part's area (else the largest is main)
 PART_TIE_TOL = 1e-4              # two parts whose filled areas agree within this share have one area (a tie, not "largest")
 # G3 (the tie rule's review, 2 Dec 2026): the reading's own precision: the wall corners are snapped to 1 mm and a turned
-# drawing's rounding moves an outline by a few mm, so the tie tolerance grows with the outline's length (5 mm along the
-# mean perimeter) and never reaches 0.5 % of the area: a real 1 % difference is never a tie
-PART_TIE_EDGE_M = 0.005
+# drawing's rounding moves an outline by a few mm, so the tie tolerance grows with the outline's length (along the mean
+# perimeter, a 50th of the parts' mean wall thickness: 5 mm for 25 cm walls, in the drawing's own measure whatever unit
+# the scale read) and never reaches 0.5 % of the area: a real 1 % difference is never a tie
+PART_TIE_EDGE_SHARE = 0.02
 PART_TIE_MAX = 0.005
-PART_TIE_SIDE_M = 0.02           # ... and only parts of one outline tie: their outline rectangles' sides within this
+PART_TIE_SIDE_SHARE = 0.1        # ... and only parts of one outline tie: their outline rectangles' sides within this share
+                                 # of the mean wall thickness (2.5 cm for 25 cm walls) plus 0.2 %
 TIE_COVER_MARGIN = 0.1           # of tied parts, the other levels' footprints decide only by this share of the area more
 TIE_FACE_TOL_M2 = 0.05           # two face areas within this (plus 0.1 % of the face) are one area (the last key)
 # G2 review (1 Dec 2026, probes G0-1..G0-3): only a common core separates two parts: a stair hall, a floor hall, a lift
@@ -456,22 +458,31 @@ def core_between(a: Polygon, b: Polygon, others, labels, anchors, fallbacks, sta
     return None
 
 
+def wall_band(part: Polygon) -> float:
+    """The mean thickness of a part's walls: its material's area over half its rings' length (pure)."""
+    rings = part.exterior.length + sum(r.length for r in part.interiors)
+    return 2.0 * part.area / rings if rings > 0 else 0.0
+
+
 def part_tie_tol(a: Polygon, b: Polygon) -> float:
-    """How far apart (m2) the filled areas of two parts may lie and still be one area (pure): ``PART_TIE_TOL`` of the
-    area or 5 mm along their mean outline (``PART_TIE_EDGE_M``), whichever is more, never more than ``PART_TIE_MAX`` of
-    the area (G3, the tie rule's review: real16 mirrored read its equal blocks 427.5995 and 427.5555 m2 apart, 1.03e-4)."""
+    """How far apart the filled areas of two parts may lie and still be one area (pure): ``PART_TIE_TOL`` of the area or
+    ``PART_TIE_EDGE_SHARE`` of their mean wall thickness along their mean outline, whichever is more, never more than
+    ``PART_TIE_MAX`` of the area (G3, the tie rule's review: real16 mirrored read its equal blocks 427.5995 and 427.5555
+    m2 apart, 1.03e-4; the reviewer's hand-made drawing, its scale misread, 3e-4)."""
     fa, fb = Polygon(a.exterior), Polygon(b.exterior)
     big = max(fa.area, fb.area)
     perimeter = (fa.exterior.length + fb.exterior.length) / 2.0
-    return min(max(PART_TIE_TOL * big, PART_TIE_EDGE_M * perimeter), PART_TIE_MAX * big)
+    edge = PART_TIE_EDGE_SHARE * (wall_band(a) + wall_band(b)) / 2.0
+    return min(max(PART_TIE_TOL * big, edge * perimeter), PART_TIE_MAX * big)
 
 
 def one_outline(a: Polygon, b: Polygon) -> bool:
-    """Whether two parts have one outline: the sides of their outline rectangles agree within ``PART_TIE_SIDE_M`` plus
-    0.2 % (pure; turned or mirrored alike). Two flats of different shapes whose areas happen to agree are no tie: the
-    larger is the larger."""
+    """Whether two parts have one outline: the sides of their outline rectangles agree within ``PART_TIE_SIDE_SHARE`` of
+    their mean wall thickness plus 0.2 % (pure; turned or mirrored alike). Two flats of different shapes whose areas
+    happen to agree are no tie: the larger is the larger."""
     sa, sb = _sides(Polygon(a.exterior)), _sides(Polygon(b.exterior))
-    return all(abs(x - y) <= PART_TIE_SIDE_M + 0.002 * max(x, y) for x, y in zip(sa, sb))
+    tol = PART_TIE_SIDE_SHARE * (wall_band(a) + wall_band(b)) / 2.0
+    return all(abs(x - y) <= tol + 0.002 * max(x, y) for x, y in zip(sa, sb))
 
 
 def tie_group(parts: list[Polygon]) -> list[int]:
