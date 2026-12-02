@@ -2730,7 +2730,21 @@ def _host_t(o, walls: list, wall: WallItem) -> float:
     return best[1] if best else float(wall.thickness)
 
 
-def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
+def _label_between(a, u, c, lo: float, hi: float, labels) -> bool:
+    """Whether a room label (``labels``) lies in the strip from the line through ``a`` along ``u`` to the parallel line
+    through ``c``, over ``lo``..``hi`` along it (pure)."""
+    n = (-u[1], u[0])
+    dc = (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1]
+    for q in labels:
+        s0 = (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1]
+        dq = (q[0] - a[0]) * n[0] + (q[1] - a[1]) * n[1]
+        if lo <= s0 <= hi and min(0.0, dc) <= dq <= max(0.0, dc):
+            return True
+    return False
+
+
+def w4_place(wall: WallItem, ops: list, walls: list, openings: list, room_m: Optional[float] = None,
+             labels: tuple = ()) -> dict:
     """Where a wall made of openings (``wall``, its openings ``ops``, page metres) goes beside the ``walls`` and
     ``openings`` already read (G2 coordinator: a W4 wall never doubles or changes what the readers made beyond its own
     span): ``{"action": "add"}`` when no wall along its line (direction within 3 degrees, centre lines within half
@@ -2739,8 +2753,11 @@ def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
     across the piers and the symbol read as one wide gap, a bridge's inferred gap) lying within the wall's stub-to-stub
     extent (``W4_FIT_M``): those gaps become the drawn openings, on the wall read, and no wall is added; else
     ``{"action": "refuse", "why"}`` (a wall held solid there, a typed opening read there, a gap reaching past the
-    jambs, a wall holding only some spans, an opening of its kind read over its span on a wall whose band touches its
-    own: ``_host_t``) (pure)."""
+    jambs, a wall holding only some spans, an opening of its kind read over its span on a parallel wall beside it: the
+    strip between the two walls' bands holds no room label (``labels``, page metres) and is narrower than the drawing's
+    narrowest labelled room (``room_m``): no room lies between them, so both read one symbol (b16820's facade window
+    read on a wide-gap bridge 0.30 m inside); with no labelled room, their bands touch (``_host_t``, ``W4_FIT_M``))
+    (pure)."""
     a, b = wall.start, wall.end
     L = math.dist(a, b)
     if L <= 1e-9:
@@ -2780,13 +2797,16 @@ def w4_place(wall: WallItem, ops: list, walls: list, openings: list) -> dict:
             o_lo, o_hi = span(o.center, float(o.width or 0.0))
             if d <= float(wall.thickness) / 2.0 + 0.1 and min(hi, o_hi) - max(lo, o_lo) > 0.05:
                 on.append((o, o_lo, o_hi))
-            elif o.kind == op.kind and d <= (float(wall.thickness) + _host_t(o, walls, wall)) / 2.0 + W4_FIT_M \
+            elif o.kind == op.kind and (d - (float(wall.thickness) + _host_t(o, walls, wall)) / 2.0
+                                        < (room_m if room_m is not None else W4_FIT_M + 1e-9)) \
                     and min(hi, o_hi) - max(lo, o_lo) > 0.5 * min(hi - lo, o_hi - o_lo) \
+                    and not _label_between(a, u, o.center, max(lo, o_lo), min(hi, o_hi), labels) \
                     and abs(math.sin(math.radians(float(o.rotation_deg or 0.0))) * u[0]
                             - math.cos(math.radians(float(o.rotation_deg or 0.0))) * u[1]) <= math.sin(math.radians(5)):
                 # the same symbol read already on a wall line just beside its own (b16820's facade windows on the
-                # inner face's line): a second reading would double the opening and the wall; G2 re-review: beside
-                # means the two walls' bands touch (their half thicknesses and ``W4_FIT_M``), no fixed distance
+                # inner face's line, its L1 window on a wide-gap bridge 0.30 m inside): a second reading would double
+                # the opening and the wall; G2 re-review: beside means no room fits between the two walls' bands (the
+                # drawing's narrowest labelled room), or with no labelled room the bands touch: no fixed distance
                 return {"action": "refuse", "why": f"the {o.kind} {o.entity} reads its symbol {d:.2f} m beside its "
                                                    f"line already"}
         for o, o_lo, o_hi in on:
@@ -2911,7 +2931,10 @@ def w4_trim(wall: WallItem, ops: list, walls: list) -> WallItem:
     """A wall made of openings with each end pulled back to touch (``W4_JOIN_M``) the first wall read across its line
     that it runs into beyond its openings (a jamb read as a wall piece, from the same drawn material as the pier
     outline its stub crossed): it never covers a drawn wall's material, so no later pass drops that wall as material
-    read twice (G2 coordinator, the W4 side effects); its openings stay within it (pure)."""
+    read twice (G2 coordinator, the W4 side effects); its openings stay within it. G2 re-review (sealed class c2,
+    swiss-b2983 L2): likewise each end pulled back to touch a wall read along its line that covers that end beyond its
+    openings (the jamb's material read as a piece of the same line), so ``w4_place`` finds no material read twice
+    (pure)."""
     a, b = wall.start, wall.end
     L = math.dist(a, b)
     if L <= 1e-9 or not ops:
@@ -2929,6 +2952,18 @@ def w4_trim(wall: WallItem, ops: list, walls: list) -> WallItem:
         if Lw <= 1e-9:
             continue
         v = ((w.end[0] - w.start[0]) / Lw, (w.end[1] - w.start[1]) / Lw)
+        if abs(v[0] * u[1] - v[1] * u[0]) <= math.sin(math.radians(3.0)):
+            d0 = -(w.start[0] - a[0]) * u[1] + (w.start[1] - a[1]) * u[0]
+            d1 = -(w.end[0] - a[0]) * u[1] + (w.end[1] - a[1]) * u[0]
+            if max(abs(d0), abs(d1)) <= (float(w.thickness) + float(wall.thickness)) / 2.0 + 0.02:
+                t0 = (w.start[0] - a[0]) * u[0] + (w.start[1] - a[1]) * u[1]
+                t1 = (w.end[0] - a[0]) * u[0] + (w.end[1] - a[1]) * u[1]
+                s0, s1 = min(t0, t1), max(t0, t1)
+                if s0 < first and W4_JOIN_M < s1 <= first:  # along its line on its start's stub, short of its openings
+                    lo = max(lo, s1 - W4_JOIN_M)
+                elif last <= s0 < L - W4_JOIN_M and s1 > last:
+                    hi = min(hi, s0 + W4_JOIN_M)
+            continue
         if abs(v[0] * u[1] - v[1] * u[0]) < math.sin(math.radians(30.0)):
             continue                                     # a wall along its line: the placement's business
         inter = band.intersection(LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0, cap_style=2))
@@ -2954,13 +2989,14 @@ def w4_trim(wall: WallItem, ops: list, walls: list) -> WallItem:
 
 
 def w4_place_all(made: list[dict], walls: list, openings: list, owned: set, why_tail: str = "",
-                 extra: tuple = ()) -> list[dict]:
+                 extra: tuple = (), room_m: Optional[float] = None, labels: tuple = ()) -> list[dict]:
     """Each wall made of openings placed (``w4_place``) and put in (``w4_apply``) beside ``walls`` and ``openings``,
     or given up with the reason (``w4_refuse``, ``why_tail`` appended); returns the ones put in, each with its
     ``place``. Its symbol's strokes may be held only by openings of the same kind that read that very symbol (on
     another wall: a door read on the side wall it stands against); those are taken over, one for one; strokes held by
     anything else give the wall up. Each wall is first pulled back to touch the walls read across its ends
-    (``w4_trim``)."""
+    (``w4_trim``). ``room_m``, ``labels``: the width of the drawing's narrowest labelled room and the room labels'
+    points (``w4_place``'s beside test)."""
     done = []
     for m in made:
         m["wall"] = w4_trim(m["wall"], m["openings"], walls)
@@ -2983,7 +3019,7 @@ def w4_place_all(made: list[dict], walls: list, openings: list, owned: set, why_
                 continue
             takeover = holders
         rest = [o for o in openings if not any(o is t for t in takeover)]
-        place = w4_place(m["wall"], m["openings"], walls, rest)
+        place = w4_place(m["wall"], m["openings"], walls, rest, room_m, labels)
         if place["action"] == "refuse":
             for mm in m["members"]:
                 w4_refuse(mm, place["why"] + why_tail)

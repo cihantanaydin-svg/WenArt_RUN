@@ -3631,6 +3631,12 @@ def _narrow(face) -> float:
     return 2.0 * face.boundary.distance(p)
 
 
+def _room_width(faces: list, at: list) -> Optional[float]:
+    """The width (``_narrow``) of the drawing's narrowest labelled room, None with no labelled face (pure)."""
+    lab = sorted({f for f in at if f is not None})
+    return min(_narrow(faces[j]) for j in lab) if lab else None
+
+
 def _face_change(faces0: list, at0: list, faces1: list, at1: list, near) -> tuple[Optional[str], list]:
     """``(why, made)``: why a change of the faces (before ``faces0`` with each room label's face index ``at0``; after
     ``faces1``, ``at1``) breaks the labelled rooms, else None, and the faces it made or split that touch ``near`` (the
@@ -3951,14 +3957,15 @@ def w4_line_openings(base: dict, early: dict, group_walls: list) -> list:
 
 
 def w4_tag_early(groups: list, walls2: list, openings: list) -> None:
-    """The early reading's walls along a jamb stub and the openings read between them carry the rule tag
-    ``w4_jamb_stubs`` (``opening_wall``, ``joined_rules``) whatever run they were read in (the coordinator's W4 side
-    effect c: the tag survives every later pass; in place)."""
+    """The early reading's walls along a wall of openings (its line, overlapping its stretch: the runs its jamb stubs
+    joined, however short a stub) and the openings read between them carry the rule tag ``w4_jamb_stubs``
+    (``opening_wall``, ``joined_rules``) whatever run they were read in (the coordinator's W4 side effect c: the tag
+    survives every later pass; G2 re-review: a stub of 1 cm, swiss-b1415, lost it; in place)."""
     for g in groups:
         band = LineString([g["wall"].start, g["wall"].end]).buffer(float(g["wall"].thickness) / 2.0 + W4_ZONE_M,
                                                                    cap_style=2)
         for w in walls2:
-            if any(_on_line(w, st) for st in g.get("stubs") or ()):
+            if _on_line(w, g["wall"]):
                 ev = dict(w.evidence) if isinstance(w.evidence, dict) else {}
                 rules = {r for r in [ev.get("rule")] + list(ev.get("joined_rules") or []) if r}
                 ev["joined_rules"] = sorted(rules | {"w4_jamb_stubs"})
@@ -4021,12 +4028,13 @@ def opening_walls_after(ex, where: str, groups: list, walls2: list, openings: li
         return walls2, openings, bwalls, b_openings, 0
     anchors = list(anchors)
     faces0, at0 = _labelled_faces(bwalls, b_openings, anchors)
+    room_m = _room_width(faces0, at0)
     done = []
     for grp in ready:
         snap = (list(walls2), list(openings), list(bwalls), list(b_openings), set(owned))
         n_walls = len(walls2)
         if not O.w4_place_all([grp], walls2, openings, owned, " (made or read by the page's passes)",
-                              extra=(b_openings,)):
+                              extra=(b_openings,), room_m=room_m, labels=tuple(anchors)):
             continue
         for w in walls2[n_walls:]:
             bwalls.append(w)

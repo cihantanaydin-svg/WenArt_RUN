@@ -1017,8 +1017,8 @@ def test_w4_invariant_a_placement_that_merges_labelled_rooms_is_taken_out(monkey
                            evidence={"entity": "ARC:9,LINE:9"})
     real = O.w4_place_all
 
-    def dropping(made, walls_, openings_, owned_, why_tail="", extra=()):
-        done = real(made, walls_, openings_, owned_, why_tail, extra)
+    def dropping(made, walls_, openings_, owned_, why_tail="", extra=(), **kw):
+        done = real(made, walls_, openings_, owned_, why_tail, extra, **kw)
         for lst in (openings_,) + tuple(extra):
             lst[:] = [o for o in lst if o is not bridging]
         return done

@@ -228,10 +228,10 @@ def _reflect(geom, a, u):
     return affinity.rotate(g, ang, origin=a)
 
 
-def _face_match(faces_a: list, faces_b: list, iou: float = MIRROR_FACE_IOU) -> float:
-    """The share of ``faces_a``'s area that lands on a face of ``faces_b`` with an intersection over union of at least
-    ``iou`` (``MIRROR_FACE_IOU``) (pure)."""
-    total = sum(f.area for f in faces_a)
+def _face_match(faces_a: list, faces_b: list, iou: float = MIRROR_FACE_IOU, count: bool = False) -> float:
+    """The share of ``faces_a``'s area (with ``count``: of its faces) that lands on a face of ``faces_b`` with an
+    intersection over union of at least ``iou`` (``MIRROR_FACE_IOU``) (pure)."""
+    total = float(len(faces_a)) if count else sum(f.area for f in faces_a)
     if total <= 0:
         return 0.0
     hit = 0.0
@@ -243,7 +243,7 @@ def _face_match(faces_a: list, faces_b: list, iou: float = MIRROR_FACE_IOU) -> f
                 continue
             inter = f.intersection(g).area
             if inter > 0 and inter / max(f.union(g).area, 1e-9) >= iou:
-                hit += f.area
+                hit += 1.0 if count else f.area
                 break
     return hit / total
 
@@ -251,9 +251,10 @@ def _face_match(faces_a: list, faces_b: list, iou: float = MIRROR_FACE_IOU) -> f
 MATCH_SEEDS = 6                  # the part's largest faces whose centres seed the moves tried onto the main part's faces
 
 
-def _best_onto(faces: list, mine: list, first, iou: float = MIRROR_FACE_IOU) -> float:
+def _best_onto(faces: list, mine: list, first, iou: float = MIRROR_FACE_IOU, count: bool = False) -> float:
     """The best ``_face_match`` of ``faces`` moved onto ``mine``: the move ``first`` (centre on centre) and every move
-    that lays one of the ``MATCH_SEEDS`` largest faces on a main face of about its size (area within 30 %)."""
+    that lays one of the ``MATCH_SEEDS`` largest faces on a main face of about its size (area within 30 %); with
+    ``count`` (``tight_share``) each move's share is the larger of its faces' and their area's."""
     from shapely import affinity
     moves = {(round(first[0], 1), round(first[1], 1)): first}
     for f in sorted(faces, key=lambda g: -g.area)[:MATCH_SEEDS]:
@@ -265,17 +266,19 @@ def _best_onto(faces: list, mine: list, first, iou: float = MIRROR_FACE_IOU) -> 
                 moves.setdefault((round(d[0], 1), round(d[1], 1)), d)
     best = 0.0
     for d in moves.values():
-        best = max(best, _face_match([affinity.translate(f, d[0], d[1]) for f in faces], mine, iou))
+        moved = [affinity.translate(f, d[0], d[1]) for f in faces]
+        best = max(best, _face_match(moved, mine, iou), _face_match(moved, mine, iou, True) if count else 0.0)
         if best >= 0.999:
             break
     return best
 
 
-def repeat_scores(main: Polygon, part: Polygon, iou: float = MIRROR_FACE_IOU) -> dict:
+def repeat_scores(main: Polygon, part: Polygon, iou: float = MIRROR_FACE_IOU, count: bool = False) -> dict:
     """How well ``part``'s faces land on ``main``'s faces (``_best_onto``): ``shift`` (moved unturned), ``mirror``
     (reflected across a line along one of the main part's sides, then moved: the twin flats around a core, also when one
     is slid along the other) and ``turned`` (half a turn), each the share of the part's face area matched, every face on
-    a face with an intersection over union of at least ``iou`` (pure); all 0 when either part encloses no face."""
+    a face with an intersection over union of at least ``iou`` (with ``count``: the larger of that and the share of its
+    faces) (pure); all 0 when either part encloses no face."""
     from shapely import affinity
     fa, fb = Polygon(main.exterior), Polygon(part.exterior)
     ca, cb = fa.centroid, fb.centroid
@@ -285,7 +288,7 @@ def repeat_scores(main: Polygon, part: Polygon, iou: float = MIRROR_FACE_IOU) ->
         return {"shift": 0.0, "mirror": 0.0, "turned": 0.0}
     first = (ca.x - cb.x, ca.y - cb.y)
     centre = (cb.x, cb.y)
-    shift = _best_onto(theirs, mine, first, iou)
+    shift = _best_onto(theirs, mine, first, iou, count)
     rect = fa.minimum_rotated_rectangle
     c = list(rect.exterior.coords)[:3] if rect.geom_type == "Polygon" else []
     dirs = []
@@ -293,8 +296,9 @@ def repeat_scores(main: Polygon, part: Polygon, iou: float = MIRROR_FACE_IOU) ->
         n = math.hypot(b[0] - a[0], b[1] - a[1])
         if n > 1e-6:
             dirs.append(((b[0] - a[0]) / n, (b[1] - a[1]) / n))
-    mirror = max((_best_onto([_reflect(f, centre, u) for f in theirs], mine, first, iou) for u in dirs), default=0.0)
-    turned = _best_onto([affinity.rotate(f, 180.0, origin=centre) for f in theirs], mine, first, iou)
+    mirror = max((_best_onto([_reflect(f, centre, u) for f in theirs], mine, first, iou, count) for u in dirs),
+                 default=0.0)
+    turned = _best_onto([affinity.rotate(f, 180.0, origin=centre) for f in theirs], mine, first, iou, count)
     return {"shift": shift, "mirror": mirror, "turned": turned}
 
 
@@ -634,12 +638,14 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
                 e["features"]["face_match"] = match
             # G2 re-review (probe G0-9: a first floor of a similar room grid, its partitions 0.3 m off, landed on the
             # ground floor's faces at 0.7 and was built as its twin): a twin lands face by face tightly
-            # (``TWIN_FACE_IOU``) or holds the same room names as its neighbour
+            # (``TWIN_FACE_IOU``) or holds the same room names as its neighbour; the share landing tightly is the
+            # larger of its faces' and their area's (swiss-b6675's mirrored flats: 6 of 7 faces at 0.99, but the open
+            # living room read with the kitchen in one flat and with the balcony in the other, 0.897: 42 % by area)
             tight = same = None
             if e["repeat"] and (core or mirror) and match is not None:
                 near_names = names(ring_labels(near))
                 same = len(e["names"]) >= 2 and e["names"] == near_names
-                tight = max(repeat_scores(near, part, TWIN_FACE_IOU).values())
+                tight = max(repeat_scores(near, part, TWIN_FACE_IOU, count=True).values())
                 e["features"].update(face_tight=tight, same_rooms=same)
             fit = bool(same) or (tight is not None and tight >= MIRROR_MATCH)
             how_fit = ("holding the same rooms" if same else

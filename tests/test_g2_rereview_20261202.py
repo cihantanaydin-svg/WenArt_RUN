@@ -566,6 +566,104 @@ def test_w4_windows_of_walls_of_openings_never_move_a_level_s_window_count():
     assert M.drawn_window_levels({"openings": ops}) == {"L0": 1}
 
 
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("case,room_m,label,expect", (
+    ("bridge 0.30 m inside", 1.03, False, "refuse"),             # swiss-b16820 L1: no room fits between
+    ("bridge 0.30 m inside, a label between", 1.03, True, "add"),
+    ("a window 1.5 m inside, rooms 1.2 m wide", 1.2, False, "add"),
+    ("a window 1.5 m inside, rooms 3.0 m wide", 3.0, False, "refuse"),
+    ("bridge 0.30 m inside, no labelled room", None, False, "add")))
+def test_w4_a_symbol_read_where_no_room_fits_beside_it_is_not_read_twice(turn, case, room_m, label, expect):
+    """G2 re-review (item 9, swiss-b16820 L1): the threshold 'beside its line' is derived from the drawing. A window of
+    its kind read over a wall of openings' span on a parallel wall is the same symbol when the strip between the two
+    walls' bands holds no room label and is narrower than the drawing's narrowest labelled room: the facade window
+    read on a wide-gap bridge 0.30 m inside refuses the wall of openings (else the window is read twice); a label
+    between, or a strip wider than the narrowest labelled room, keeps it; with no labelled room the bands must touch."""
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest.generic import openings as O
+    f = _tf(turn, (4.0, 2.0))
+    off = 0.30 if "0.30" in case else 1.5
+    t_host = 0.14 if "bridge" in case else 0.2
+    g = _wl(f((0.0, 0.0)), f((2.0, 0.0)), 0.236, 9, entity="w4:W:1")
+    rot = turn[0]                                        # the line's direction, mirrored or not
+    op = _op("window", *f((1.0, 0.0)), 0.75, "LINE:1", rot=rot)
+    host = _wl(f((-1.0, off)), f((3.0, off)), t_host, 2, entity="inferred:wide_gap:1", method="inferred")
+    read = _op("window", *f((1.0, off)), 0.75, "TEXT:1", rot=rot)
+    labels = (f((1.0, off / 2.0)),) if label else (f((1.0, off + 2.0)),)
+    got = O.w4_place(g, [op], [host], [read], room_m, labels)
+    if expect == "refuse":
+        assert got["action"] == "refuse" and "beside its line already" in got["why"], got
+    else:
+        assert got["action"] == "add", got
+
+
+@pytest.mark.parametrize("turn", TURNS)
+@pytest.mark.parametrize("reach", ("short of its door", "into its door"))
+def test_w4_a_wall_along_its_line_over_a_stub_trims_it(turn, reach):
+    """G2 re-review (sealed class c2, swiss-b2983 L2): a wall read along a wall of openings' line over one of its stubs
+    (the jamb's material read as a piece of the same line) pulls that end back to touch it, so the material is read
+    once and the opening is kept; one reaching into the opening's stretch refuses it."""
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest.generic import openings as O
+    f = _tf(turn, (-3.0, 5.0))
+    grp = _w4_group_at(f, (0.0, 0.0), (2.0, 0.0), 0.2, "door", (1.2, 0.0), 0.8)
+    x1 = 0.6 if reach == "short of its door" else 1.0
+    along = _wl(f((-2.0, 0.0)), f((x1, 0.0)), 0.2, 2, entity="LWPOLYLINE:1")
+    walls = [along]
+    done = O.w4_place_all([grp], walls, [], set())
+    if reach == "short of its door":
+        assert done and grp["wall"] in walls, grp["members"][0]["record"]
+        a, b = grp["wall"].start, grp["wall"].end
+        ends = sorted((math.dist(a, f((x1, 0.0))), math.dist(b, f((x1, 0.0)))))
+        assert ends[0] <= O.W4_JOIN_M + 1e-3 and abs(math.dist(a, b) - (2.0 - x1 + O.W4_JOIN_M)) <= 1e-3
+    else:
+        assert not done and "overlaps it" in grp["members"][0]["record"]["reason"]
+
+
+def _w4_group_at(f, start, end, t, kind, center, width):
+    from test_g2_review_20261201 import _w4_group
+    grp = _w4_group(f(start), f(end), t, kind, f(center), width)
+    return grp
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_g0_twin_flats_land_tightly_by_their_faces_when_one_room_is_read_open(turn):
+    """G2 re-review (swiss-b6675): mirrored twin flats slid 2 m along each other, every room landing exactly, but the
+    open living room read with the balcony in one flat and with the kitchen in the other (the balcony open); the
+    share landing tightly is the larger of the faces' and the area's, so the twin is found tightly (5 of 6 faces,
+    under half its area); a similar grid (G0-9) stays below it either way."""
+    from shapely import affinity
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    from test_g2_review_20261201 import _tf
+    from wenart.ingest import rooms as R
+    f = _tf(turn, (1.0, 1.0))
+
+    def flat(rooms, dy, sign):
+        faces = [Polygon([f((x0, dy + sign * y0)), f((x1, dy + sign * y0)), f((x1, dy + sign * y1)),
+                          f((x0, dy + sign * y1))]) for x0, y0, x1, y1 in rooms]
+        faces = [g if g.exterior.is_ccw else Polygon(list(g.exterior.coords)[::-1]) for g in faces]
+        outer = unary_union([g.buffer(0.1, join_style=2) for g in faces]).buffer(0.1, join_style=2)
+        return Polygon(outer.exterior, [list(g.exterior.coords) for g in faces])
+    living, kitchen, balcony = (2.0, 0.0, 9.0, 5.0), (9.0, 0.0, 11.0, 4.0), (0.0, 0.0, 2.0, 5.0)
+    rest = [(0.0, 5.2, 4.0, 8.0), (4.2, 5.2, 7.0, 8.0), (7.2, 5.2, 9.0, 8.0), (9.2, 5.2, 11.0, 8.0),
+            (11.2, 0.0, 12.0, 0.5)]
+    one = [(balcony[0], 0.0, living[2], 5.0), kitchen] + rest          # the balcony read with the living room
+    two = [living, (9.0, 0.0, 11.0, 5.0)] + rest                       # the kitchen with it, the balcony open
+    a = flat(one, 0.0, 1.0)
+    b = flat([(x0 + 2.0, y0, x1 + 2.0, y1) for x0, y0, x1, y1 in two], 20.0, -1.0)
+    by_area = max(R.repeat_scores(a, b, R.TWIN_FACE_IOU).values())
+    tight = max(R.repeat_scores(a, b, R.TWIN_FACE_IOU, count=True).values())
+    assert by_area < R.MIRROR_MATCH <= tight, (by_area, tight)
+    grid_a = flat([(0, 0, 3.4, 3.8), (3.4, 0, 7.0, 3.8), (7.0, 0, 10.2, 3.8), (0, 3.8, 3.4, 8.0), (3.4, 3.8, 7.0, 8.0),
+                   (7.0, 3.8, 10.2, 8.0)], 0.0, 1.0)
+    grid_b = flat([(0, 0, 3.1, 3.5), (3.1, 0, 7.0, 3.5), (7.0, 0, 10.2, 3.5), (0, 3.5, 3.1, 8.0), (3.1, 3.5, 7.0, 8.0),
+                   (7.0, 3.5, 10.2, 8.0)], 14.0, 1.0)
+    assert max(R.repeat_scores(grid_a, grid_b, R.TWIN_FACE_IOU, count=True).values()) < R.MIRROR_MATCH
+    assert box(0, 0, 1, 1) and affinity                              # (imported for the polygons)
+
+
 # ================================================================ G2-2 (W4) end to end: the reviewer's facade case
 def _facade_dxf(out, case, turn):
     """The reviewer's hand-made plan (cm, origin +10 m), turned and mirrored: a house whose front facade is window,
