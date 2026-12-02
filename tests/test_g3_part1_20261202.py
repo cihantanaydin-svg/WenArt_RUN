@@ -186,3 +186,219 @@ def test_t0_only_levels_whose_registration_holds_stack(reg, holds):
     reference, a level its core, stairs or grid placed, or an outline fit within the sheets stage's residual stack."""
     from wenart.ingest import pipeline as PL
     assert PL.registration_holds(reg) is holds
+
+
+# ================================================================ item 1: W7 thin partitions (thin_walls)
+W7_PART_LAYERS = ("DUVAR", "duvar-kesim", "BOLME", "0", "A-WALL-PRTN", "7")
+W7_TURNS = ((0.0, False), (37.0, False), (90.0, True), (143.0, True), (200.0, False), (311.0, True))
+
+
+class _W7Page:
+    """A DXF-like page (metres) turned by ``turn[0]`` degrees about ``origin`` and mirrored when ``turn[1]``: outer walls
+    as a wall-layer hatch, partitions and look-alikes as plain lines."""
+
+    def __init__(self, turn, origin=(30.0, -12.0)):
+        self.ang, self.mirror, self.origin = math.radians(turn[0]), turn[1], origin
+        self.strokes, self.texts, self.k = [], [], 0
+
+    def p(self, q):
+        x, y = q
+        y = -y if self.mirror else y
+        c, s = math.cos(self.ang), math.sin(self.ang)
+        return (self.origin[0] + x * c - y * s, self.origin[1] + x * s + y * c)
+
+    def add(self, pts, layer, closed=False, fill=None, sid=None):
+        from wenart.ingest.generic.model import Stroke
+        self.k += 1
+        pts = [self.p(q) for q in pts]
+        kind = "line" if len(pts) == 2 and not closed else "polyline"
+        self.strokes.append(Stroke(id=sid or f"LINE:{self.k}", kind=kind, pts=pts, closed=closed, fill=fill,
+                                   layer=layer))
+
+    def hatch(self, rings, layer="DUVAR"):
+        self.k += 1
+        base = f"HATCH:{self.k}"
+        for j, r in enumerate(rings):
+            self.add(r, layer, closed=True, fill=(0.2, 0.2, 0.2), sid=f"{base}#{j}")
+            self.add(r, layer, closed=True)                        # the drawn outline of the hatch
+
+    def pair(self, a, b, t, layer):
+        """Two face lines ``t`` apart along the centre line a-b."""
+        (ax, ay), (bx, by) = a, b
+        L = math.hypot(bx - ax, by - ay)
+        nx, ny = -(by - ay) / L * t / 2, (bx - ax) / L * t / 2
+        self.add([(ax + nx, ay + ny), (bx + nx, by + ny)], layer)
+        self.add([(ax - nx, ay - ny), (bx - nx, by - ny)], layer)
+
+    def label(self, word, q):
+        from wenart.ingest.generic.model import TextRun
+        c = self.p(q)
+        self.texts.append(TextRun(id=f"TEXT:{len(self.texts)}", text=word, box=(c[0], c[1], c[0] + 0.1 * len(word),
+                                                                                c[1] + 0.15), height=0.15))
+
+    def page(self):
+        from wenart.ingest.generic.model import GenericPage
+        return GenericPage(file="plan.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0,
+                           size=(300.0, 300.0), strokes=self.strokes, texts=self.texts, wall_hint_layers=("DUVAR",))
+
+
+def _w7_shell(sh, W=12.0, H=8.0, to=0.25):
+    """The outer walls as one hatched ring (outer faces at 0..W, 0..H)."""
+    sh.hatch([[(0, 0), (W, 0), (W, H), (0, H)], [(to, to), (W - to, to), (W - to, H - to), (to, H - to)]])
+    return W, H, to
+
+
+def _w7_candidates(sh):
+    from wenart.ingest.generic import thin_walls as TW
+    from wenart.ingest.generic import walls as W
+    page = sh.page()
+    prims = W.wall_primitives(page, 1.0)
+    return TW.candidates(page, 1.0, prims)
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("t", (0.05, 0.08, 0.10, 0.12, 0.20, 0.25))
+@pytest.mark.parametrize("layer", W7_PART_LAYERS)
+def test_w7_a_partition_between_walls_is_a_candidate(turn, t, layer):
+    """Probe W7-1 (real17 L-1, generated): a thin double line from wall to wall parting two labelled rooms, on any layer
+    whose name does not refuse it, unfilled, is one candidate of its drawn thickness meeting walls at both ends."""
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    sh.pair((5.0, to), (5.0, H - to), t, layer)
+    sh.label("DEPO", (2.5, 4.0))
+    sh.label("DEPO", (8.5, 4.0))
+    bands, refused = _w7_candidates(sh)
+    assert len(bands) == 1, [(b.width, b.length, b.reason) for b in refused]
+    b = bands[0]
+    assert abs(b.width - t) <= 0.002
+    assert b.length >= H - 2 * to - 1e-6
+    assert b.ends == {"lo": "axis", "hi": "axis"}
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("gap", (0.0, 0.07, 0.13, 0.19))
+def test_w7_a_drafting_gap_at_an_end_is_closed(turn, gap):
+    """Probe W7-2 (real17's WC walls stop 7-13 cm short of the outer wall's face): an end up to 20 cm short of a wall
+    runs on to it; 25 cm short is a free end."""
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    sh.pair((5.0, to + gap), (5.0, H - to), 0.10, "DUVAR")
+    sh.label("SALON", (2.5, 4.0))
+    sh.label("BANYO", (8.5, 4.0))
+    bands, refused = _w7_candidates(sh)
+    assert len(bands) == 1 and bands[0].length >= H - 2 * to - 1e-6
+    sh = _W7Page(turn)
+    _w7_shell(sh)
+    sh.pair((5.0, to + 0.25), (5.0, H - to), 0.10, "DUVAR")
+    sh.label("SALON", (2.5, 4.0))
+    sh.label("BANYO", (8.5, 4.0))
+    bands, refused = _w7_candidates(sh)
+    assert not bands and any(b.reason == "w7_free_end" for b in refused)
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("corner", ("open_square", "outer_lines"))
+def test_w7_an_enclosure_of_two_thin_walls_closes_its_corner(turn, corner):
+    """Probe W7-3 (real17's WCs): a WC in a corner of the outer walls closed by two thin walls whose corner square
+    neither pair draws (each pair stops at the other's face line) or that only the outer lines draw: both walls, the
+    corner square filled."""
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    x0, y1, t = W - to - 1.6, H - to - 1.1, 0.10        # the WC: x0..W-to, y1..H-to
+    sh.add([(x0 + t / 2, y1 - t / 2), (W - to, y1 - t / 2)], "DUVAR")      # bottom wall: lower and upper face
+    sh.add([(x0 + t / 2, y1 + t / 2), (W - to, y1 + t / 2)], "DUVAR")
+    sh.add([(x0 - t / 2, y1 + t / 2), (x0 - t / 2, H - to)], "duvar-kesim")   # left wall: outer and inner face
+    sh.add([(x0 + t / 2, y1 + t / 2), (x0 + t / 2, H - to)], "duvar-kesim")
+    if corner == "outer_lines":
+        sh.add([(x0 - t / 2, y1 - t / 2), (x0 + t / 2, y1 - t / 2)], "DUVAR")
+        sh.add([(x0 - t / 2, y1 - t / 2), (x0 - t / 2, y1 + t / 2)], "DUVAR")
+    sh.label("WC", (x0 + 0.8, y1 + 0.55))
+    sh.label("DEPO", (4.0, 3.0))
+    bands, refused = _w7_candidates(sh)
+    assert len(bands) == 2, [(b.width, b.length, b.reason) for b in refused]
+    from shapely.ops import unary_union
+    u = unary_union([b.polygon() for b in bands])
+    assert u.buffer(1e-6).contains(Point(sh.p((x0, y1)))), "the corner square is filled"
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("look", ("counter", "sliding_wardrobe", "shelf_along_wall", "railing_layer",
+                                  "furniture_layer", "free_end", "hatch_layer", "filled_already", "dimension_layer",
+                                  "dashed", "in_a_block"))
+def test_w7_look_alikes_are_no_candidates(turn, look):
+    """UL610 look-alikes: a counter (0.6 m), a wardrobe's sliding doors (3 cm), a shelf along a wall, a railing or
+    furniture layer, a half wall with a free end, a hatch layer's edges, a partition already filled (the answer
+    present), dimension lines, a dashed line, lines inside a block: no candidate."""
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    sh.label("SALON", (2.5, 4.0))
+    sh.label("YATAK ODASI", (8.5, 4.0))
+    x = 5.0
+    if look == "counter":
+        sh.pair((x, to), (x, H - to), 0.60, "0")
+    elif look == "sliding_wardrobe":
+        sh.pair((x, to), (x, H - to), 0.03, "0")
+    elif look == "shelf_along_wall":
+        sh.pair((2.0, to + 0.15), (4.0, to + 0.15), 0.30, "0")
+    elif look == "railing_layer":
+        sh.pair((x, to), (x, H - to), 0.06, "KORKULUK")
+    elif look == "furniture_layer":
+        sh.pair((x, to), (x, H - to), 0.10, "MOBILYA")
+    elif look == "free_end":
+        sh.pair((x, to), (x, H - to - 1.5), 0.10, "DUVAR")
+    elif look == "hatch_layer":
+        sh.pair((x, to), (x, H - to), 0.10, "TARAMA")
+    elif look == "filled_already":
+        sh.pair((x, to), (x, H - to), 0.10, "DUVAR")
+        sh.hatch([[(x - 0.05, to), (x + 0.05, to), (x + 0.05, H - to), (x - 0.05, H - to)]])
+    elif look == "dimension_layer":
+        sh.pair((x, to), (x, H - to), 0.10, "OLCU")
+    elif look == "dashed":
+        sh.pair((x, to), (x, H - to), 0.10, "DUVAR")
+        for st in sh.strokes[-2:]:
+            st.linetype = "HIDDEN"
+    elif look == "in_a_block":
+        sh.pair((x, to), (x, H - to), 0.10, "0")
+        for st in sh.strokes[-2:]:
+            st.block = "DOLAP_120"
+    bands, _refused = _w7_candidates(sh)
+    assert bands == [], [(b.layer, b.width, b.length) for b in bands]
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
+def test_w7_one_label_parts_nothing(turn):
+    """A page with one room label gives no candidate (a partition parts labelled rooms)."""
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    sh.pair((5.0, to), (5.0, H - to), 0.10, "DUVAR")
+    sh.label("DEPO", (2.5, 4.0))
+    bands, _r = _w7_candidates(sh)
+    assert bands == []
+
+
+def _faces_of_split(sh, xs, H, to, W):
+    """The faces of a building split at ``xs`` (page frame), for the judge."""
+    out = []
+    edges = [to] + list(xs) + [W - to]
+    for a, b in zip(edges, edges[1:]):
+        out.append(Polygon([sh.p(q) for q in ((a + 0.05, to), (b - 0.05, to), (b - 0.05, H - to), (a + 0.05, H - to))]))
+    return out
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("labels", ("both", "one_side", "same_face"))
+def test_w7_the_judge_keeps_a_partition_only_between_two_labelled_rooms(turn, labels):
+    """thin_walls.judge: kept when its two sides are two faces that each hold a room label; one side unlabelled (a
+    closet nobody named) or the same face on both sides (a line inside one room) refuses it."""
+    from wenart.ingest.generic import thin_walls as TW
+    sh = _W7Page(turn)
+    W, H, to = _w7_shell(sh)
+    sh.pair((5.0, to), (5.0, H - to), 0.10, "DUVAR")
+    sh.label("DEPO", (2.5, 4.0))
+    sh.label("DEPO", (8.5, 4.0))
+    bands, _r = _w7_candidates(sh)
+    assert len(bands) == 1
+    faces = _faces_of_split(sh, [] if labels == "same_face" else [5.0], H, to, W)
+    anchors = [sh.p((2.5, 4.0))] + ([sh.p((8.5, 4.0))] if labels != "one_side" else [])
+    kept, refused = TW.judge(bands, faces, anchors)
+    assert (len(kept) == 1) == (labels == "both")

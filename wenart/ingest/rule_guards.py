@@ -95,6 +95,13 @@ RULES = {
     "size_tag_door": (("A-R09",), "a size tag makes a window a glazed door onto a balcony or terrace, or where its "
                                   "own evidence says door"),
     "outdoor_unreached": (("A-R16",), "an outdoor space no door reaches is a finding (a probable balcony door named)"),
+    # 2 Dec 2026 (round G3, part 1; the user: "Forget about superficial fixes ... focus on real structural problems")
+    "w7_thin_partition": (("G3-W7",), "a thin partition drawn as face lines without fill, between walls at both ends "
+                                      "and parting two labelled rooms, is a wall of its drawn thickness"),
+    "g3_enclosure_faces": (("G3-ENC",), "a small labelled room carved from its drawn outline (a WC, a shower, a storeroom) "
+                                        "takes its sides from the storey's drawn wall faces where they are drawn"),
+    "g3_structure_without_vision": (("G3-VIS",), "the rooms and walls of a level read the code's own furniture types: a "
+                                                 "type only the vision answers gave changes no wall and no room"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),

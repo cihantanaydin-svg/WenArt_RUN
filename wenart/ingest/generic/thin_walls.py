@@ -1,0 +1,556 @@
+"""Round G3, part 1 (W7, 2 Dec 2026): thin partitions the wall fill left out are walls.
+
+What: a drawing whose walls are read from their fill (hatches, solid fills, closed outlines) can draw its partitions
+as two parallel face lines without any fill (real17 L-1: the wall between the two storerooms 'DEPO a:70.00m2' and
+'DEPO a:71.00m2', two lines 0.20 m apart on the wall layer, and the walls of its two WCs, two lines 0.10 m apart on
+the wall and wall-cut layers). The face-pair reader (``walls.face_pair_walls``) runs only when the fill closes too few
+labels, so such partitions were never read: one storeroom of 148 m2, its WCs from inferred walls or not at all.
+
+``candidates`` finds them by geometry on any layer whose name does not refuse it (``walls.band_layer_refused``, the
+notation roles, railing words): two parallel straight lines ``W7_WIDTH_M`` apart with nothing of their layer between
+them (the wall-named layers are paired together: a wall's two faces may lie on the wall layer and its cut layer), or one
+straight stroke drawn as wide as a wall; the stretch the walls found before do not already cover; not a stair's treads,
+edge or flight, not a band of side-by-side strokes (``walls._drop_*``), not standing along other wall material (a
+lining), not lying between two jambs on its own line (a threshold, a window frame); and both ends meeting wall material
+or another such partition within ``W7_END_M`` (along its axis: it runs on into it; else across: a drafting gap or a cap
+line to a wall beside its end, closed by a connector). Strokes inside blocks (unless on a wall layer) and dashed lines
+never count.
+
+``judge`` decides on the reading made with them: a candidate is kept only when the faces on its two sides are two
+different faces that each hold a room label (``W7_FACE_MIN_M2`` or more): it parts two labelled rooms. Everything else
+(a furniture outline, a shelf from wall to wall in one room, a wall of a closet nobody labelled) is left as drawn.
+
+Why: the user (2 Dec 2026, G3 queue): "W7 thin partitions are walls"; every rule general (UL600): the layer's name only
+refuses, the rooms on both sides decide.
+
+How: pure geometry (shapely), page metres; ``core.extract`` reads the level with the candidates and without them, keeps
+the reading with the candidates the judge keeps, and records every candidate (``decisions`` kind ``thin_wall``).
+"""
+from __future__ import annotations
+
+import dataclasses
+import math
+from dataclasses import dataclass, field
+from typing import Optional
+
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import nearest_points, unary_union
+from shapely.strtree import STRtree
+
+RULE = "w7_thin_partition"
+W7_WIDTH_M = (0.048, 0.30)      # two face lines this far apart (5 cm with 2 mm of drawing rounding, up to 30 cm)
+W7_LINE_WIDTH_M = (0.048, 0.30)  # ... or one straight stroke drawn this wide (a polyline width)
+W7_PIECE_MIN_M = 0.30           # an uncovered stretch of a pair this long or longer is a candidate
+W7_MIN_LEN_M = 0.50             # a candidate with its ends joined is at least this long
+W7_END_M = 0.20                 # an end meets wall material within this (along its axis or across: a drafting gap)
+W7_COVER_SHARE = 0.5            # a stretch this much inside the walls found before is read already
+W7_CROSS_SHARE = 0.8            # material met along the axis spans this share of the band's width
+W7_ZONE_M = 0.30                # the end zone of a band (for a wall beside its end)
+W7_RUNON_M = 0.30               # a face line running on past its partner by up to this carries the band on
+W7_SIDE_M = 0.08                # the judge looks this far beyond each long side
+W7_FACE_MIN_M2 = 0.5            # each side's face holds a label and is at least this large
+W7_SAMPLES = (0.2, 0.35, 0.5, 0.65, 0.8)
+W7_CONFIDENCE = 0.75
+W7_REFUSED_ROLES = frozenset({"furniture", "sanitary", "stair", "door", "window", "glass", "dimension", "axis",
+                              "text", "site", "sill", "section", "finish", "hatch"})   # a hatch's edges are no faces
+# W6 (railings and handrails) is the next part's item: a layer named for one is never read here
+RAIL_WORDS = frozenset({"KORKULUK", "KUPESTE", "TIRABZAN", "RAILING", "RAILINGS", "HANDRAIL", "HANDRAILS",
+                        "BALUSTRADE", "GELAENDER", "GELANDER", "GARDE-CORPS", "GARDECORPS", "BARANDILLA", "RINGHIERA"})
+
+
+@dataclass
+class Band:
+    """One candidate partition: a straight band in a direction frame (u along, n across; offsets o0 < o1), page
+    metres, with the strokes that draw it and the connectors that join its ends to wall material beside them."""
+    layer: str
+    u: tuple
+    n: tuple
+    lo: float
+    hi: float
+    o0: float
+    o1: float
+    ids: list
+    kind: str = "pair"                       # pair | line
+    extra: list = field(default_factory=list)
+    reason: Optional[str] = None
+    ends: dict = field(default_factory=dict)
+    run_lo: Optional[float] = None           # how far a face line runs on past the pair's ends
+    run_hi: Optional[float] = None
+
+    @property
+    def width(self) -> float:
+        return self.o1 - self.o0
+
+    @property
+    def length(self) -> float:
+        return self.hi - self.lo
+
+    def point(self, s: float, o: float) -> tuple:
+        return (s * self.u[0] + o * self.n[0], s * self.u[1] + o * self.n[1])
+
+    def rect(self, lo: Optional[float] = None, hi: Optional[float] = None) -> Polygon:
+        lo, hi = (self.lo if lo is None else lo), (self.hi if hi is None else hi)
+        return Polygon([self.point(lo, self.o0), self.point(hi, self.o0), self.point(hi, self.o1),
+                        self.point(lo, self.o1)])
+
+    def polygon(self):
+        g = self.rect()
+        if self.extra:
+            g = unary_union([g] + list(self.extra))
+        return g
+
+    def line(self) -> tuple:
+        m = (self.o0 + self.o1) / 2.0
+        return self.point(self.lo, m), self.point(self.hi, m)
+
+
+def material_of(prims: list) -> list:
+    """The wall material of the primitives found before: each primitive's paths filled even-odd (a hatch with its
+    islands, as the wall mask draws it), page metres (pure)."""
+    out = []
+    for pr in prims:
+        area = None
+        for poly in pr.polygons:
+            g = Polygon(poly).buffer(0)
+            if g.is_empty:
+                continue
+            area = g if area is None else area.symmetric_difference(g)
+        if area is not None and not area.is_empty:
+            out.extend(q for q in getattr(area, "geoms", [area]) if q.geom_type == "Polygon" and q.area > 1e-8)
+    return out
+
+
+def _refused_layer(layer: Optional[str]) -> bool:
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.ingest.generic import walls as W
+
+    if layer and layer.upper() in W.NEVER_PLOTTED_LAYERS:
+        return True
+    words = LN._words(layer or "")
+    return bool(LN.layer_roles(layer) & W7_REFUSED_ROLES) or W.band_layer_refused(layer) or bool(words & RAIL_WORDS)
+
+
+def _pairs(lines: list, layer: str, u: tuple, n: tuple) -> list:
+    """``walls._pairs_of`` with this rule's widths: two parallel face lines ``W7_WIDTH_M`` apart, no line of the group
+    between them, over their common stretch."""
+    from wenart.ingest.generic import walls as W
+
+    out = []
+    for i, a in enumerate(lines):
+        for j in range(i + 1, len(lines)):
+            b = lines[j]
+            d = b.off - a.off
+            if d > W7_WIDTH_M[1] + 1e-9:
+                break
+            if d < W7_WIDTH_M[0] - 1e-9:
+                continue
+            lo, hi = max(a.s0, b.s0), min(a.s1, b.s1)
+            if hi - lo < W.PAIR_MIN_M:
+                continue
+            between = [(c.s0, c.s1) for c in lines[i + 1:j]
+                       if a.off + W.PAIR_SAME_M < c.off < b.off - W.PAIR_SAME_M and c.s1 > lo and c.s0 < hi]
+            for x, y in W._subtract(lo, hi, between):
+                if y - x >= W.PAIR_MIN_M:
+                    out.append(W._Pair(layer, u, n, x, y, (a, b)))
+    return out
+
+
+def _skip_ids(page, prim_ids: set, dimension_ids) -> set:
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.ingest.generic import walls as W
+
+    skip = set(prim_ids)
+    # the dimension finder's strokes count only on a dimension layer (as for the face pairs: its "two parallel lines
+    # around a number" also takes a wall face beside a stair's tread numbers, real17 L-1)
+    dims = set(dimension_ids or ())
+    by_layer: dict = {}
+    for st in page.strokes:
+        by_layer.setdefault(W._layer_key(st), []).append(st.id)
+    for ids in by_layer.values():
+        hit = dims.intersection(ids)
+        if hit and len(hit) >= W.DIMENSION_LAYER_SHARE * len(ids):
+            skip |= hit
+    for st in page.strokes:
+        if st.id in skip:
+            continue
+        if _refused_layer(st.layer) or W.dashed_stroke(st) or (getattr(st, "block", None)
+                                                              and not LN.draws_walls(st.layer)):
+            skip.add(st.id)
+    return skip
+
+
+def _uncovered(band: Band, material) -> list:
+    """The stretches of ``band`` the material does not cover, each a band of its own (``W7_PIECE_MIN_M`` or longer and
+    filling its full width)."""
+    if material is None or material.is_empty:
+        return [band]
+    rect = band.rect()
+    if not rect.intersects(material):
+        return [band]
+    rest = rect.difference(material)
+    out = []
+    for g in getattr(rest, "geoms", [rest]):
+        if g.is_empty or g.geom_type != "Polygon":
+            continue
+        sv = [q[0] * band.u[0] + q[1] * band.u[1] for q in g.exterior.coords]
+        a, b = max(min(sv), band.lo), min(max(sv), band.hi)
+        if b - a < W7_PIECE_MIN_M or g.area < 0.8 * band.width * (b - a):
+            continue
+        out.append(dataclasses.replace(band, lo=a, hi=b, extra=[], ends={},
+                                       run_lo=band.run_lo if a <= band.lo + 1e-6 else a,
+                                       run_hi=band.run_hi if b >= band.hi - 1e-6 else b))
+    return out
+
+
+def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), labels=None) -> tuple[list, list]:
+    """``(bands, refused)``: the candidate partitions of a page (the module docstring) and the bands refused with their
+    reason (for the record). ``prims``: the wall primitives found before (``walls.wall_primitives``); ``labels``: the
+    room-label anchors (page metres; read from the page when None). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.ingest.generic import walls as W
+
+    if str(getattr(page, "source_kind", "") or "").startswith("raster") or getattr(page, "wall_mask", None) is not None:
+        return [], []
+    s = float(units_to_m)
+    geoms = material_of(prims)
+    if not geoms:
+        return [], []                       # no wall found before: nothing a partition could run between
+    if labels is None:
+        labels = [b.anchor for b in W._labels_m(page, s)]
+    if len(labels) < 2:
+        return [], []                       # a partition parts labelled rooms: one label parts nothing
+    material = unary_union(geoms)
+    prim_ids = {i for p in prims for i in p.stroke_ids}
+    skip = _skip_ids(page, prim_ids, dimension_ids)
+    by_layer = W._straight_pieces(page, s, skip)
+    layer_of = {st.id: W._layer_key(st) for st in page.strokes}
+    groups: dict = {}
+    for layer, pieces in by_layer.items():
+        key = "wall layers" if LN.draws_walls(layer) else layer
+        groups.setdefault(key, []).extend(pieces)
+    tread_like = [(a, b) for pcs in by_layer.values() for _sid, a, b in pcs if 0.1 <= math.dist(a, b) <= 2.0]
+    raw: list = []
+    for key, pieces in groups.items():
+        for u, n, group in W._direction_groups(pieces):
+            lines = W._merge_lines(group, u, n)
+            found = W._drop_tread_runs(_pairs(lines, key, u, n))
+            found = W._drop_wide_bands(found)
+            across = [(a, b) for a, b in tread_like
+                      if abs((b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1]) < 0.1 * math.dist(a, b)]
+            if any(p.width >= W.FLIGHT_PAIR_MIN_W for p in found):
+                found = W._drop_flight_pairs(found, [LineString([a, b]) for a, b in across])
+            if any(p.width <= W.STAIR_EDGE_MAX_W for p in found):
+                found, _edges = W._drop_stair_edge_pairs(found, across)
+            for p in found:
+                l0, l1 = p.lines
+                run_lo = max(min(l0.s0, l1.s0), p.lo - W7_RUNON_M)
+                run_hi = min(max(l0.s1, l1.s1), p.hi + W7_RUNON_M)
+                ids = p.ids()
+                named = "+".join(sorted({str(layer_of.get(i) or "-") for i in ids})) if key == "wall layers" else key
+                raw.append(Band(named, p.u, p.n, p.lo, p.hi, l0.off, l1.off, ids, run_lo=run_lo, run_hi=run_hi))
+    # one straight stroke drawn as wide as a wall (a polyline width)
+    for st in page.strokes:
+        if st.id in skip or st.arc is not None or st.fill is not None or len(st.pts) != 2:
+            continue
+        w = float(getattr(st, "width", 0.0) or 0.0) * s
+        if not (W7_LINE_WIDTH_M[0] <= w <= W7_LINE_WIDTH_M[1]):
+            continue
+        (ax, ay), (bx, by) = [(x * s, y * s) for x, y in st.pts]
+        L = math.hypot(bx - ax, by - ay)
+        if L < W7_PIECE_MIN_M:
+            continue
+        u = ((bx - ax) / L, (by - ay) / L)
+        n = (-u[1], u[0])
+        off = ax * n[0] + ay * n[1]
+        s0, s1 = sorted((ax * u[0] + ay * u[1], bx * u[0] + by * u[1]))
+        raw.append(Band(st.layer or "-", u, n, s0, s1, off - w / 2.0, off + w / 2.0, [st.id], kind="line"))
+    refused: list = []
+    bands: list = []
+    for b in raw:
+        if b.length < W7_PIECE_MIN_M:
+            continue
+        if b.rect().intersection(material).area >= W7_COVER_SHARE * b.rect().area:
+            continue                        # read already (the faces of a filled wall)
+        bands.extend(_uncovered(b, material))
+    bands = _dedupe(bands)
+    for b in bands:
+        why = W.band_not_wall(b.rect(), material, None)
+        if why in ("w1_along_material", "w1_between_jambs", "w1_inside_material"):
+            b.reason = {"w1_along_material": "w7_along_material", "w1_between_jambs": "w7_between_jambs",
+                        "w1_inside_material": "w7_inside_material"}[why]
+    refused.extend(b for b in bands if b.reason)
+    bands = [b for b in bands if not b.reason]
+    bands, free = _join_ends(bands, material)
+    refused.extend(free)
+    for b in bands:
+        if b.length < W7_MIN_LEN_M:
+            b.reason = "w7_short"
+    refused.extend(b for b in bands if b.reason)
+    return [b for b in bands if not b.reason], refused
+
+
+def _dedupe(bands: list) -> list:
+    """Of two candidates that lie mostly on each other (the same partition found on two layers), the longer."""
+    out: list = []
+    for b in sorted(bands, key=lambda q: -q.length * q.width):
+        r = b.rect()
+        if any(r.intersection(o.rect()).area >= 0.5 * r.area for o in out):
+            continue
+        out.append(b)
+    return out
+
+
+def _end_hit(b: Band, side: int, others: list, bands: list = ()) -> Optional[tuple]:
+    """How the end of ``b`` on ``side`` (-1 lo, +1 hi) meets wall material (``others``: polygons): ``("axis", s)`` it
+    runs on to ``s`` along its axis (into material, or to the far face of a perpendicular candidate of ``bands`` whose
+    line it meets within ``W7_END_M``: an L corner whose corner square neither pair draws); ``("across", connector)``
+    material beside its end within ``W7_END_M``; None."""
+    end = b.lo if side < 0 else b.hi
+    probe = b.rect(end - W7_END_M, end) if side < 0 else b.rect(end, end + W7_END_M)
+    best = None
+    for ob in bands:
+        if ob is b or abs(b.u[0] * ob.u[0] + b.u[1] * ob.u[1]) > 0.17:
+            continue                        # (the corner of two pairs about square to each other)
+        cut = probe.intersection(ob.rect(ob.lo - W7_END_M, ob.hi + W7_END_M))
+        if cut.is_empty or cut.area < 0.5 * b.width * ob.width:
+            continue
+        sv = [q[0] * b.u[0] + q[1] * b.u[1] for part in getattr(cut, "geoms", [cut]) if part.geom_type == "Polygon"
+              for q in part.exterior.coords]
+        if not sv:
+            continue
+        near, far = (max(sv), min(sv)) if side < 0 else (min(sv), max(sv))
+        if best is None or (near > best[0] if side < 0 else near < best[0]):
+            best = (near, far)
+    for g in others:
+        if not g.intersects(probe):
+            continue
+        cut = g.intersection(probe)
+        if cut.is_empty or cut.area <= 1e-6:
+            continue
+        pts = [q for part in getattr(cut, "geoms", [cut]) if part.geom_type == "Polygon"
+               for q in part.exterior.coords]
+        if not pts:
+            continue
+        ov = [q[0] * b.n[0] + q[1] * b.n[1] for q in pts]
+        if max(ov) - min(ov) < W7_CROSS_SHARE * b.width:
+            continue
+        sv = [q[0] * b.u[0] + q[1] * b.u[1] for q in pts]
+        near, far = (max(sv), min(sv)) if side < 0 else (min(sv), max(sv))
+        # into the material it meets: up to its far side when that lies within the probe (a partition's corner), else
+        # 2 cm in (a thick wall)
+        inner = end - W7_END_M if side < 0 else end + W7_END_M
+        to = far if abs(far - inner) > 1e-6 else near + side * 0.02
+        if best is None or (near > best[0] if side < 0 else near < best[0]):
+            best = (near, to)
+    if best is not None:
+        return ("axis", best[1])
+    hit = _across(b, side, others, b.lo, b.hi)
+    if hit is not None:
+        return ("across", hit[1])
+    # a face line running on past its partner (a corner or cap drawn by one line, real17 L-1's partition at the lift):
+    # the band runs on with it, then meets what lies beside that end
+    run = b.run_lo if side < 0 else b.run_hi
+    if run is not None and abs(run - end) > 1e-6:
+        hit = _across(b, side, others, run if side < 0 else b.lo, b.hi if side < 0 else run)
+        if hit is not None:
+            return ("runon", (run, hit[1]))
+    return None
+
+
+def _across(b: Band, side: int, others: list, lo_s: float, hi_s: float) -> Optional[tuple]:
+    """``(distance, connector or None)``: wall material beside the end zone of ``b`` (spanning ``lo_s``..``hi_s``) on
+    ``side`` within ``W7_END_M``, joined by a connector across the gap that spans what the two share; None."""
+    zl = min(W7_ZONE_M, (hi_s - lo_s) / 3.0)
+    zone = b.rect(lo_s, lo_s + zl) if side < 0 else b.rect(hi_s - zl, hi_s)
+    reach = zone.buffer(W7_END_M, join_style=2)
+    choice = None
+    for g in others:
+        if not g.intersects(reach):
+            continue
+        a, c = nearest_points(zone, g)
+        d = a.distance(c)
+        if d > W7_END_M:
+            continue
+        if d <= 1e-6:
+            return (0.0, None)
+        if choice is None or d < choice[0]:
+            choice = (d, (a, c, g))
+    if choice is None:
+        return None
+    a, c, g = choice[1]
+    dx, dy = (c.x - a.x) / choice[0], (c.y - a.y) / choice[0]
+    px, py = -dy, dx
+    za = [q[0] * px + q[1] * py for q in zone.exterior.coords]
+    ga = [q[0] * px + q[1] * py for q in (g.exterior.coords if g.geom_type == "Polygon" else
+                                          [q for part in getattr(g, "geoms", []) for q in part.exterior.coords])]
+    lo, hi = max(min(za), min(ga)), min(max(za), max(ga))
+    if hi - lo < 0.5 * min(b.width, max(za) - min(za)):
+        return None
+    t0 = a.x * dx + a.y * dy - 0.01
+    t1 = c.x * dx + c.y * dy + 0.01
+
+    def P(t, q):
+        return (t * dx + q * px, t * dy + q * py)
+    return (choice[0], Polygon([P(t0, lo), P(t1, lo), P(t1, hi), P(t0, hi)]))
+
+
+def _join_ends(bands: list, material) -> tuple[list, list]:
+    """Every band's two ends met (``_end_hit``) against the walls found before and the other bands still standing, to a
+    fixed point: a band with a free end is refused (``w7_free_end``); the others run on to what they meet (or take
+    the connector). Returns ``(kept, refused)``."""
+    parts = [g for g in getattr(material, "geoms", [material]) if g.geom_type == "Polygon"]
+    alive = list(bands)
+    refused: list = []
+    for _ in range(6):
+        polys = [b.rect() for b in alive]
+        changed = False
+        for k, b in enumerate(alive):
+            if b.reason:
+                continue
+            others = parts + [p for j, p in enumerate(polys) if j != k and not alive[j].reason]
+            peers = [q for j, q in enumerate(alive) if j != k and not q.reason]
+            for side in (-1, 1):
+                if _end_hit(b, side, others, peers) is None:
+                    b.reason = "w7_free_end"
+                    changed = True
+                    break
+        if not changed:
+            break
+        refused.extend(b for b in alive if b.reason)
+        alive = [b for b in alive if not b.reason]
+    out = []
+    polys = [b.rect() for b in alive]
+    for k, b in enumerate(alive):
+        others = parts + [p for j, p in enumerate(polys) if j != k]
+        peers = [q for j, q in enumerate(alive) if j != k]
+        lo, hi, extra, ends = b.lo, b.hi, [], {}
+        for side in (-1, 1):
+            hit = _end_hit(b, side, others, peers)
+            if hit is None:                 # (cannot happen after the loop above)
+                continue
+            how, val = hit
+            ends["lo" if side < 0 else "hi"] = how
+            if how == "runon":
+                run, val = val
+                if side < 0:
+                    lo = min(lo, run)
+                else:
+                    hi = max(hi, run)
+            if how == "axis":
+                if side < 0:
+                    lo = min(lo, val)
+                else:
+                    hi = max(hi, val)
+            elif val is not None:
+                extra.append(val)
+        out.append(dataclasses.replace(b, lo=lo, hi=hi, extra=extra, ends=ends))
+    return out, refused
+
+
+def prims_of(bands: list, file_note: str = "") -> list:
+    """The candidates as wall primitives (face-pair kind: their faces are snap targets) for the wall mask."""
+    from wenart.ingest.generic import walls as W
+
+    out = []
+    for b in bands:
+        g = b.polygon()
+        parts = [q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > 1e-8]
+        for q in parts:
+            ring = list(q.exterior.coords)
+            edges = [(ring[i], ring[i + 1]) for i in range(len(ring) - 1)]
+            note = (f"rule W7 (round G3): a thin partition drawn as {'one wide stroke' if b.kind == 'line' else 'two face lines'}"
+                    f" {b.width:.2f} m apart on '{b.layer}', not filled, between walls (its ends: "
+                    f"{', '.join(f'{k} {v}' for k, v in sorted(b.ends.items())) or '-'}), parting two labelled rooms"
+                    + (f"; {file_note}" if file_note else ""))
+            out.append(W.WallPrim(kind="face_pair", entity="w7:" + "+".join(b.ids[:6]), stroke_ids=list(b.ids),
+                                  method="vector", confidence=W7_CONFIDENCE, polygons=[ring[:-1]], layer=b.layer,
+                                  faces=edges, note=note))
+    return out
+
+
+def _face_of(pt, faces: list, tree) -> Optional[int]:
+    p = Point(pt)
+    for k in tree.query(p):
+        if faces[int(k)].contains(p):
+            return int(k)
+    return None
+
+
+def sides(b: Band, faces: list, anchors: list) -> list:
+    """Per sample along ``b``: ``(face on the o0 side, face on the o1 side)`` (indices into ``faces`` or None)."""
+    if not faces:
+        return []
+    tree = STRtree(faces)
+    out = []
+    for t in W7_SAMPLES:
+        sv = b.lo + t * (b.hi - b.lo)
+        out.append((_face_of(b.point(sv, b.o0 - W7_SIDE_M), faces, tree),
+                    _face_of(b.point(sv, b.o1 + W7_SIDE_M), faces, tree)))
+    return out
+
+
+def judge(bands: list, faces: list, anchors: list) -> tuple[list, list]:
+    """``(kept, refused)``: a band is kept when at some sample its two sides lie in two different faces that each hold
+    a room label and are ``W7_FACE_MIN_M2`` or larger (the reading made with the bands, ``faces`` its faces, ``anchors``
+    the room labels; pure). A refused band gets its reason."""
+    labelled: set = set()
+    if faces:
+        tree = STRtree(faces)
+        for a in anchors:
+            k = _face_of(a, faces, tree)
+            if k is not None:
+                labelled.add(k)
+    kept, refused = [], []
+    for b in bands:
+        ok = False
+        for f0, f1 in sides(b, faces, anchors):
+            if f0 is None or f1 is None or f0 == f1:
+                continue
+            if f0 in labelled and f1 in labelled and min(faces[f0].area, faces[f1].area) >= W7_FACE_MIN_M2:
+                ok = True
+                break
+        if ok:
+            kept.append(b)
+        else:
+            refused.append(dataclasses.replace(b, reason="w7_no_labelled_rooms_apart"))
+    return kept, refused
+
+
+def record(decisions, b: Band, answer: str, rule: str, feats: Optional[dict] = None) -> None:
+    """One ``thin_wall`` record per candidate considered (the Milestone 14 decision log)."""
+    if decisions is None:
+        return
+    from wenart.ingest.generic import decisions as DEC
+
+    (ax, ay), (bx, by) = b.line()
+    c = ((ax + bx) / 2.0, (ay + by) / 2.0)
+    f = {"width": b.width, "length": b.length, "kind_line": b.kind == "line", "connectors": len(b.extra)}
+    f.update(feats or {})
+    decisions.add_fill({"kind": DEC.KIND_THIN, "id": "w7:" + "+".join(b.ids[:6]), "layer": b.layer, "rule": rule,
+                        "rule_answer": answer, "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
+                        "decided_by": DEC.DECIDED_RULE, "features": {k: DEC._num(v) for k, v in f.items()},
+                        "place_page": [round(c[0], 4), round(c[1], 4)],
+                        "line_page": [[round(ax, 4), round(ay, 4)], [round(bx, 4), round(by, 4)]]})
+
+
+def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1) -> Optional[str]:
+    """Why the reading with the partitions (``faces1``, outer-ring ``problem1``) breaks the one without them
+    (``faces0``, ``problem0``), else None (pure): a room label leaves every face, the outer walls open, two labels of
+    two faces fall into one, or fewer faces hold labels. A partition only ever parts rooms."""
+    def where(faces):
+        if not faces:
+            return [None] * len(anchors)
+        tree = STRtree(faces)
+        return [_face_of(a, faces, tree) for a in anchors]
+    at0, at1 = where(faces0), where(faces1)
+    if any(a is not None and b is None for a, b in zip(at0, at1)):
+        return "a room label would leave every face"
+    if problem0 is None and problem1 is not None:
+        return f"the outer walls would open ({problem1})"
+    for i in range(len(anchors)):
+        for j in range(i + 1, len(anchors)):
+            if at0[i] is not None and at0[j] is not None and at0[i] != at0[j] and at1[i] == at1[j]:
+                return "two labelled rooms would become one"
+    if len({a for a in at1 if a is not None}) < len({a for a in at0 if a is not None}):
+        return "fewer faces would hold a room label"
+    return None
