@@ -177,9 +177,17 @@ def _skip_ids(page, prim_ids: set, dimension_ids) -> set:
         if st.id in skip:
             continue
         if _refused_layer(st.layer) or W.dashed_stroke(st) or (getattr(st, "block", None)
-                                                              and not LN.draws_walls(st.layer)):
+                                                              and not LN.draws_walls(st.layer)) or hatch_boundary(st):
             skip.add(st.id)
     return skip
+
+
+def hatch_boundary(st) -> bool:
+    """A boundary path of a DXF HATCH (the reader ids them ``HATCH:<handle>#<path>``): the edge of a fill, never a face
+    line without fill (real13: a threshold's and a floor's hatch outlines, 0.8 m strips across a door and a passage, were
+    paired into thin bands); whether that fill is wall material the wall reader has decided."""
+    sid = str(getattr(st, "id", "") or "")
+    return "#" in sid and sid.split(":", 1)[0].upper() == "HATCH"
 
 
 def _uncovered(band: Band, material) -> list:
@@ -631,12 +639,26 @@ def record(decisions, b: Band, answer: str, rule: str, feats: Optional[dict] = N
                         "line_page": [[round(ax, 4), round(ay, 4)], [round(bx, 4), round(by, 4)]]})
 
 
-W7_OPENING_REACH_M = 0.05        # a candidate whose band holds (within this) an opening the reading read on its line ...
+W7_OPENING_REACH_M = 0.05        # a candidate within this of the strip an opening's wall draws across its gap ...
+W7_OPENING_WALL_M = 0.20         # ... (that wall's thickness; this when no wall read passes the opening's centre)
 
 
-def across_opening(b: Band, openings: list) -> Optional[str]:
-    """Why ``b`` lies across an opening the reading without the partitions read on its line (a door's or window's frame,
-    sill or leaf lines across its gap: real18's door gaps between two labelled rooms), or None (pure)."""
+def _host_thickness(o, walls) -> float:
+    """The thickness of the thickest wall read whose centre line passes ``o``'s centre within its half thickness."""
+    c = Point(o.center)
+    best = 0.0
+    for w in walls or ():
+        t = float(getattr(w, "thickness", 0.0) or 0.0)
+        if t > best and LineString([w.start, w.end]).distance(c) <= t / 2.0 + 0.01:
+            best = t
+    return best or W7_OPENING_WALL_M
+
+
+def across_opening(b: Band, openings: list, walls: list = ()) -> Optional[str]:
+    """Why ``b`` lies across an opening the reading without the partitions read (a door's or window's frame, sill,
+    threshold or leaf lines across its gap: real18's door gaps between two labelled rooms, real13's threshold strip on
+    the room side of its wall), or None (pure): parallel to the opening's wall and within ``W7_OPENING_REACH_M`` of the
+    strip its wall (``walls``, the walls read) draws across the gap."""
     rect = b.rect()
     for o in openings or ():
         if getattr(o, "virtual", False) or float(getattr(o, "width", 0.0) or 0.0) < 0.4:
@@ -644,7 +666,8 @@ def across_opening(b: Band, openings: list) -> Optional[str]:
         r = math.radians(float(getattr(o, "rotation_deg", 0.0) or 0.0))
         if abs(math.cos(r) * b.u[0] + math.sin(r) * b.u[1]) < 0.95:
             continue
-        if rect.distance(Point(o.center)) <= W7_OPENING_REACH_M:
+        half = _host_thickness(o, walls) / 2.0
+        if rect.distance(Point(o.center)) <= W7_OPENING_REACH_M + half:
             return (f"it lies across the {o.kind} {float(o.width):.2f} m read at ({o.center[0]:.2f}, {o.center[1]:.2f}): "
                     f"the lines of its frame, sill or leaf")
     return None
@@ -661,7 +684,8 @@ def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: 
     (``faces0``, ``problem0``; ``got0``), else None (pure): a room label leaves every face, the outer walls open, two
     labels of two faces fall into one, fewer faces hold labels, or (``got0``/``got1`` given) anything changes beyond
     the partitions (``W7_ZONE_REACH_M`` around ``bands``): the walls' material by more than ``W7_BEYOND_M2``, an opening
-    (its kind and centre), or more of the outer ring closed by inferred walls. A partition only ever parts rooms."""
+    (its kind and centre), or more of the outer ring closed by inferred walls; and a door or window read without
+    them closed anywhere. A partition only ever parts rooms."""
     def where(faces):
         if not faces:
             return [None] * len(anchors)
@@ -693,7 +717,14 @@ def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: 
 
     def outside(ops):
         return [o for o in ops if zone is None or not zone.contains(Point(o.center))]
-    o0, o1 = outside(got0.get("b_openings") or []), outside(got1.get("b_openings") or [])
+    def real(ops):
+        return [o for o in ops if o.kind in ("door", "window") and not getattr(o, "virtual", False)]
+    all1 = got1.get("b_openings") or []
+    for o in real(got0.get("b_openings") or []):          # anywhere, also next to the partitions
+        if not any(q.kind == o.kind and math.dist(q.center, o.center) <= W7_OPENING_SAME_M for q in all1):
+            return (f"it would close the {o.kind} {float(o.width or 0.0):.2f} m read at "
+                    f"({o.center[0]:.2f}, {o.center[1]:.2f})")
+    o0, o1 = outside(got0.get("b_openings") or []), outside(all1)
     for xs, ys in ((o0, o1), (o1, o0)):
         for o in xs:
             if not any(q.kind == o.kind and math.dist(q.center, o.center) <= W7_OPENING_SAME_M for q in ys):

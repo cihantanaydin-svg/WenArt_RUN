@@ -5161,7 +5161,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     anchors = _label_anchors(got["blocks"])
     bands, refused = TW.candidates(page, s, prims, dim_ids)
     for b in bands:                         # never across an opening the reading read on its line
-        if TW.across_opening(b, got["openings"]):
+        if TW.across_opening(b, got["openings"], got["walls2"]):
             b.reason = "w7_across_opening"
     refused += [b for b in bands if b.reason]
     bands = [b for b in bands if not b.reason]
