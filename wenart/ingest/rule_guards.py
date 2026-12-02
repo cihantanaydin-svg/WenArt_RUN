@@ -96,6 +96,10 @@ RULES = {
                                   "own evidence says door"),
     "outdoor_unreached": (("A-R16",), "an outdoor space no door reaches is a finding (a probable balcony door named)"),
     # 2 Dec 2026 (round G3, part 1; the user: "Forget about superficial fixes ... focus on real structural problems")
+    "g3_tie_rule": (("G3-TIE",), "of wall parts of one area and outline the main one is the winner by a real margin of "
+                                 "the other levels, the room labels, the names, the faces and the middle (else asked)"),
+    "g3_stack_registered": (("G3-STACK",), "only levels whose registration holds lay their footprints on the others (the "
+                                           "stack that picks the main wall part)"),
     "w7_thin_partition": (("G3-W7",), "a thin partition drawn as face lines without fill, between walls at both ends "
                                       "and parting two labelled rooms, is a wall of its drawn thickness"),
     "w4_own_band": (("G3-W4",), "a door of a wall made of openings drawn in a wall thinner than the wall of its line "

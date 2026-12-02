@@ -2301,8 +2301,9 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         # G3 (the tie rule's review: real16's L1 and L-1 registered 5.63 m and 22.75 m off and still stacked): whether the
         # registration holds (the reference, a level placed by its core, stairs or grid, or an outline fit within the
         # residual the sheets stage accepts); only such levels lay their footprints on each other (``_level_footprints``)
-        ex.report["frame_registration_holds"] = bool(ex.report["frame_registered"]
-                                                     and registration_holds(getattr(record, "region_registration", None)))
+        from wenart.ingest import rule_guards as RG
+        ex.report["frame_registration_holds"] = bool(ex.report["frame_registered"] and (
+            not RG.active("g3_stack_registered") or registration_holds(getattr(record, "region_registration", None))))
     if crop_rel is not None and isinstance(ex.report, dict):
         ex.report["crop_dir"] = crop_rel
         for item in ex.furniture:

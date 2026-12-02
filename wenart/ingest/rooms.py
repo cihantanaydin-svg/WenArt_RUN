@@ -563,6 +563,9 @@ def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=Non
     When nothing tells the rest apart they keep the order they came in, and ``info`` says so (``margin`` 0): the
     architect is asked. ``ring_labels(part)`` gives the indices of the labels in the part's rings, ``names_of(indices)``
     their names. ``info`` (a dict) is filled with ``tied``, ``decided_by`` and ``margin`` of the head."""
+    from wenart.ingest import rule_guards as RG
+    if not RG.active("g3_tie_rule"):
+        return parts                        # (switched off: the largest as read, as before the tie rule)
     group = tie_group(parts)
     if len(group) < 2:
         return parts
