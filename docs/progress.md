@@ -7412,3 +7412,19 @@ G3 queue (general rules, by failure cause across the bench; one builder at a tim
 
 Later: #47 generated variation tests for build-stage rules; #16 cold-read measure (an unseen project folder from the
 user).
+
+### After the handoff (2 Dec 2026, fresh machine)
+
+- Test data rebuilt with `scripts/bench_rebuild.sh` steps and the sealed recipe: the three checksums match
+  (`geometries.csv`, bench `pick.json`, sealed `pick.json`), 107 and 115 buildings converted.
+- Sealed re-read on the rebuilt data (main session, totals only): base 88629d0a 85.57 / 90.73, G2 merged 91519c57
+  85.98 / 91.15, every kind and the per-building list exactly as on the old machine for 84ef1a2b. The tie rule
+  (d652ae43, 2eaaf1dc) changes nothing on the sealed set.
+- The tie rule's review (probes in the session scratchpad `revtie/`): not right yet. real16's four equal blocks still
+  give a different main block original, mirrored and turned 180 degrees; the tolerance is below the reader's noise,
+  the coverage comes from levels whose registration failed, the coverage key has no noise floor and is not
+  transitive, the last key (label read first) depends on orientation, the tie set is not single-linkage. Parts that
+  do not tie are unchanged (300 random levels, four synthetic projects end to end). Sent to G3 part 1 as item 0.
+- The fresh machine had no LibreDWG (DWG projects read as 0 levels). Installed in `~/.cache/wenart/libredwg/bin`; the
+  environment's setup script now builds it (the LibreDWG part of `scripts/cloud-setup.sh`, user OK of 2 Dec).
+  `results/reading_baseline/real16.json` has held 0 levels since it was made, so `regress` cannot see real16 changes.
