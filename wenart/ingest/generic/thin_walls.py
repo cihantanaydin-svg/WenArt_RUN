@@ -251,8 +251,9 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
                 ids = p.ids()
                 named = "+".join(sorted({str(layer_of.get(i) or "-") for i in ids})) if key == "wall layers" else key
                 raw.append(Band(named, p.u, p.n, p.lo, p.hi, l0.off, l1.off, ids, run_lo=run_lo, run_hi=run_hi))
-    # one straight stroke drawn as wide as a wall (a polyline width)
-    for st in page.strokes:
+    # one straight stroke drawn as wide as a wall (a CAD polyline's width, geometric; a PDF's line width is a pen's)
+    cad = str(getattr(page, "source_kind", "") or "").startswith("dxf")
+    for st in page.strokes if cad else ():
         if st.id in skip or st.arc is not None or st.fill is not None or len(st.pts) != 2:
             continue
         w = float(getattr(st, "width", 0.0) or 0.0) * s

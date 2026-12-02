@@ -412,6 +412,30 @@ def test_w7_a_partition_ending_at_a_door_is_a_candidate(turn, door, gap):
 
 
 @pytest.mark.parametrize("turn", W7_TURNS)
+@pytest.mark.parametrize("kind", ("dxf", "pdf"))
+def test_w7_one_wide_stroke_counts_only_in_a_cad_drawing(turn, kind):
+    """One straight stroke as wide as a partition (a CAD polyline's geometric width) between walls parting two labelled
+    rooms is a candidate; in a PDF a line's width is a pen's, never a wall."""
+    import dataclasses as DC
+    from wenart.ingest.generic import thin_walls as TW
+    from wenart.ingest.generic import walls as W
+    from wenart.ingest.generic.model import Stroke
+    sh = _W7Page(turn)
+    W_, H, to = _w7_shell(sh)
+    sh.k += 1
+    sh.strokes.append(Stroke(id=f"LWPOLYLINE:{sh.k}", kind="line", pts=[sh.p((5.0, to)), sh.p((5.0, H - to))],
+                             width=0.10, layer="BOLME"))
+    sh.label("SALON", (2.5, 4.0))
+    sh.label("BANYO", (8.5, 4.0))
+    page = sh.page()
+    if kind == "pdf":
+        page = DC.replace(page, source_kind="pdf", file="plan.pdf")
+    bands, _r = TW.candidates(page, 1.0, W.wall_primitives(page, 1.0))
+    assert (len(bands) == 1 and bands[0].kind == "line" and abs(bands[0].width - 0.10) <= 0.002) == (kind == "dxf"), \
+        [(b.kind, b.width) for b in bands]
+
+
+@pytest.mark.parametrize("turn", W7_TURNS)
 def test_w7_one_label_parts_nothing(turn):
     """A page with one room label gives no candidate (a partition parts labelled rooms)."""
     sh = _W7Page(turn)
