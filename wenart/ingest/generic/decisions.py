@@ -148,6 +148,7 @@ RULE_CONFIDENCE: dict[str, float] = {
     #                                their own with matching area texts or a door in the band's own gap): undecided,
     #                                not built (the ranker or the vision model decides later)
     "g4_counter_evidence": 0.80,   # round G4: a height or parapet text, a stair, posts, a fixture or a label beside it
+    "w7_read_budget": 0.50,        # round G4: not read in full: the level's reads with partitions are spent
     "g4_drafted": 0.75,            # round G4: drawn as the walls, joined, two plausible rooms each with its own access
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)

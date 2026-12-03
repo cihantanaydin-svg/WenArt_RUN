@@ -1115,6 +1115,9 @@ def counter_evidence(bands: list, page, s: float) -> None:
 
     if not bands:
         return
+    if RG.active("g4_thin_multiline"):
+        multi_line(bands)
+        symbol_block(bands, page, s)
     texts = []
     for t in page.texts or ():
         if low_height_text(t.text):
@@ -1137,6 +1140,8 @@ def counter_evidence(bands: list, page, s: float) -> None:
     tree_s = STRtree(stair) if stair else None
     tree_k = STRtree(short) if short else None
     for b in bands:
+        if b.counter:
+            continue
         r = b.rect()
         zone = r.buffer(G4_TEXT_REACH_M)
         if any(zone.contains(p) for p in texts):
@@ -1157,6 +1162,84 @@ def counter_evidence(bands: list, page, s: float) -> None:
                     n_in += 1
             if n_in >= G4_INSIDE_STROKES:
                 b.counter = "posts or balusters drawn inside it (a railing)"
+
+
+G4_SIDE_BY_SIDE_M = 0.30         # G4-MULTI: two bands sharing a face line, side by side over this much of their run
+G4_SYMBOL_BLOCK_M = 4.0          # G4-MULTI: a block instance this small (its extent) is a symbol, not the plan
+G4_ON_WALL_SHARE = 0.2           # G4-MULTI: a band this much inside a wall already read lies on it
+
+
+def multi_line(bands: list) -> None:
+    """Round G4 (G4-MULTI; the review of the regression set: real18's window blocks, three frame and glass lines
+    3.75 cm apart read as two bands, and real14 L7's duct, three lines 0.25 m apart): two candidate bands side by side
+    that share a face line (three or more parallel lines at a band's pitch) are a multi-line symbol (a window's frame
+    and glass, a sill, a track, a duct) or a finish, not a partition: both get the counter-evidence (pure apart from the
+    bands). Two pieces of one partition on one line (a T junction's split) share a line end to end, never side by
+    side."""
+    for i, a in enumerate(bands):
+        ia = set(a.ids)
+        for b in bands[i + 1:]:
+            if not ia.intersection(b.ids) or abs(a.u[0] * b.u[0] + a.u[1] * b.u[1]) < 0.995:
+                continue
+            ma = (a.o0 + a.o1) / 2.0
+            mb_pt = b.point((b.lo + b.hi) / 2.0, (b.o0 + b.o1) / 2.0)
+            mb = mb_pt[0] * a.n[0] + mb_pt[1] * a.n[1]
+            if abs(ma - mb) < 0.5 * min(a.width, b.width):
+                continue                     # on one line: pieces of one band
+            sb = sorted(q[0] * a.u[0] + q[1] * a.u[1] for q in (b.point(b.lo, b.o0), b.point(b.hi, b.o0)))
+            if min(a.hi, sb[1]) - max(a.lo, sb[0]) < G4_SIDE_BY_SIDE_M:
+                continue
+            why = "three or more parallel lines at a band's pitch (a window's frame and glass, a sill, a track or a duct)"
+            a.counter = a.counter or why
+            b.counter = b.counter or why
+
+
+def symbol_block(bands: list, page, s: float) -> None:
+    """Round G4 (G4-MULTI): a band drawn wholly inside one small block instance (its extent at most
+    ``G4_SYMBOL_BLOCK_M``: a window, door, fixture or furniture symbol; real18's 'P_X_D_2_15-120') is the symbol's
+    lines, not a partition (pure apart from the bands; page metres via ``s``)."""
+    from wenart.ingest.generic import walls as W
+
+    ext: dict = {}
+    for st in page.strokes:
+        sid = str(st.id)
+        if "/" not in sid or not st.pts:
+            continue
+        g = W._ring_group(sid)
+        xs = [p[0] * s for p in st.pts]
+        ys = [p[1] * s for p in st.pts]
+        e = ext.get(g)
+        ext[g] = (min(xs), min(ys), max(xs), max(ys)) if e is None else (
+            min(e[0], min(xs)), min(e[1], min(ys)), max(e[2], max(xs)), max(e[3], max(ys)))
+    for b in bands:
+        if b.counter:
+            continue
+        groups = {W._ring_group(str(i)) for i in b.ids}
+        if len(groups) != 1 or not all("/" in str(i) for i in b.ids):
+            continue
+        e = ext.get(next(iter(groups)))
+        if e is not None and math.hypot(e[2] - e[0], e[3] - e[1]) <= G4_SYMBOL_BLOCK_M:
+            b.counter = "drawn inside a small block (a window, door, fixture or furniture symbol)"
+
+
+def on_wall(b: Band, walls: list, own: str = "w7:") -> bool:
+    """Round G4 (G4-MULTI): ``b`` lies on a wall read (a built wall's body, parallel within 10 degrees, holds
+    ``G4_ON_WALL_SHARE`` of the band): the band is that wall's face lines or its finish (``walls``: WallItems; a W7
+    item of ``own`` entity is never its own obstacle; pure)."""
+    from wenart.ingest.generic import topology as TP
+
+    r = b.rect()
+    for w in walls or ():
+        if str(getattr(w, "entity", "") or "").startswith(own):
+            continue
+        (ax, ay), (bx, by) = w.start, w.end
+        L = math.hypot(bx - ax, by - ay)
+        if L < 1e-6 or abs(((bx - ax) * b.u[0] + (by - ay) * b.u[1]) / L) < math.cos(math.radians(10.0)):
+            continue
+        g = TP.wall_polygon(w)
+        if g.intersects(r) and g.intersection(r).area >= G4_ON_WALL_SHARE * r.area:
+            return True
+    return False
 
 
 def door_arcs(page, s: float) -> list:

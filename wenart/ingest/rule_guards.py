@@ -145,6 +145,9 @@ RULES = {
     "g4_thin_window": (("G4-WINDOW",), "a thin band's end facing wall material across a gap that holds a window's frame "
                                        "or glass lines along the band's line is joined, not free; the window closes the "
                                        "room"),
+    "g4_thin_multiline": (("G4-MULTI",), "a thin band beside another that shares its face line (three or more parallel "
+                                         "lines), drawn inside a small block, or lying on a wall already read is a "
+                                         "symbol's lines or a wall's face or finish, never a partition by G4"),
     "g4_thin_edge": (("G4-EDGE",), "a thin band drawn as the drawing's walls, joined at both ends, between a plausible "
                                    "room with its own access and the outside (a thin outer wall, a balcony's parapet) "
                                    "with no counter-evidence is a wall"),

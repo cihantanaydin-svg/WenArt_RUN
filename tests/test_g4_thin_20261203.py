@@ -26,7 +26,7 @@ TIDS = ["0m", "37mir_mm", "90cm", "211mir_m"]
 
 def make(out: Path, w: float = 0.10, layer: str = "DUVAR", deg: float = 0.0, mirror: bool = False, unit: str = "m",
          door: str = "", upper_door: bool = False, passage: float = 0.0, labels=(None, None), cue: str = "",
-         named: bool = True, whole_area: bool = False) -> Path:
+         named: bool = True, whole_area: bool = False, lines3: bool = False, window_block: bool = False) -> Path:
     """Write ``out/plan.dxf``; ``door``: "" | "single" | "double" (in the band's gap at x 3.0..3.9)."""
     k = {"m": 1.0, "cm": 100.0, "mm": 1000.0}[unit]
     ins = {"m": 6, "cm": 5, "mm": 4}[unit]
@@ -51,6 +51,8 @@ def make(out: Path, w: float = 0.10, layer: str = "DUVAR", deg: float = 0.0, mir
     mat = mat.difference(box(1.0, -0.1, 1.9, to + 0.01)).difference(box(xi - 0.01, 2.0, xi + ti + 0.01, 2.9))
     if upper_door:
         mat = mat.difference(box(4.0, H - to - 0.01, 4.9, H + 0.1))
+    if window_block:
+        mat = mat.difference(box(9.0, H - to - 0.01, 10.1, H + 0.1))
     for g in getattr(mat, "geoms", [mat]):
         pts = [P(*q) for q in list(g.exterior.coords)[:-1]]
         msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": L("DUVAR")})
@@ -76,8 +78,22 @@ def make(out: Path, w: float = 0.10, layer: str = "DUVAR", deg: float = 0.0, mir
         swing((4.0, H - to), 0.9, 270, 360, (4.0, H - to - 0.9))
     y, x0, x1 = 4.0, to, xi - passage
     spans = [(x0, 3.0), (3.9, x1)] if door else [(x0, x1)]
+    offs = (-w, 0.0, w) if lines3 else (-w / 2, w / 2)
+    if window_block:
+        # real18 form: a window symbol (frame and glass lines at a 3.75 cm pitch) drawn
+        # in a small block in a gap of the outer wall at x 9.0..10.1 of the top wall
+        blk = doc.blocks.new(name="SYM_1")
+        o = P(0.0, 0.0)
+
+        def Q(x, yy):
+            px, py = P(x, yy)
+            return (px - o[0], py - o[1])
+        for dy, a, b in ((-0.0375, 9.0, 10.1), (0.0, 9.0, 10.1), (0.0375, 9.0, 10.1)):
+            blk.add_line(Q(a, H - to / 2 + dy), Q(b, H - to / 2 + dy), dxfattribs={"layer": L(layer)})
+        msp.add_blockref("SYM_1", o, dxfattribs={"layer": L(layer)})
+        spans = []
     for a, b in spans:
-        for dy in (-w / 2, w / 2):
+        for dy in offs:
             msp.add_line(P(a, y + dy), P(b, y + dy), dxfattribs={"layer": L(layer)})
         for x in (a, b):                     # the jamb caps at a gap (none against the hatched walls)
             if to + 1e-6 < x < xi - 1e-6:
@@ -140,6 +156,11 @@ NOT_BUILT = {
     "split_labelled_room_own_doors": dict(upper_door=True, labels=("YATAK ODASI", None)),
     # the drawing measured the space whole: the area text matched without the band and no longer with it
     "whole_area_text_own_doors": dict(upper_door=True, labels=("YATAK ODASI 1", "YATAK ODASI 2"), whole_area=True),
+    # the review of the regression set (real18, real14 L7): three parallel lines at a band's pitch (a duct, a window's
+    # frame and glass) and a window symbol's lines inside a small block, both on the wall layer
+    "three_lines_own_access": dict(upper_door=True, lines3=True, w=0.10),
+    "three_lines_narrow_own_access": dict(upper_door=True, lines3=True, w=0.0375),
+    "window_block_lines": dict(upper_door=True, window_block=True, door="single"),
 }
 
 
@@ -234,3 +255,51 @@ def test_g4_edge_side_must_be_open_space():
     assert not TW._open_side(a, 0.5, False, [], {"bands": [a, b]})
     assert TW._open_side(a, 0.5, False, [], {"bands": [a]})
     assert TW._open_side(a, 0.5, True, [], {"bands": [a, b]})
+
+
+def test_g4_on_wall_is_counter_evidence():
+    """A band lying on a wall the reading built (its face lines or finish) is never a partition by G4."""
+    from wenart import building as B
+    from wenart.ingest.generic import thin_walls as TW
+    from wenart.ingest.model import WallItem
+
+    band = TW.Band("02", (1.0, 0.0), (0.0, 1.0), 8.0, 9.2, 12.42, 12.46, ["x/1", "x/2"])
+    ev = B.evidence("p.dxf", "inferred", 0.6, rule="room_outlines")
+    on = WallItem(start=(8.08, 12.49), end=(9.85, 12.49), thickness=0.12, box=[0, 0, 0, 0], entity="LW:1", evidence=ev)
+    off = WallItem(start=(8.08, 13.49), end=(9.85, 13.49), thickness=0.12, box=[0, 0, 0, 0], entity="LW:2", evidence=ev)
+    own = WallItem(start=(8.0, 12.44), end=(9.2, 12.44), thickness=0.04, box=[0, 0, 0, 0], entity="w7:x/1+x/2",
+                   evidence=ev)
+    assert TW.on_wall(band, [on]) and not TW.on_wall(band, [off]) and not TW.on_wall(band, [own])
+
+
+def test_g4_two_pieces_of_one_band_are_no_multi_line():
+    """Two pieces of one partition on one line (a T junction splits it; they share the continuous face line) keep
+    their evidence; two bands side by side sharing a line are a multi-line symbol."""
+    from wenart.ingest.generic import thin_walls as TW
+
+    a = TW.Band("D", (1.0, 0.0), (0.0, 1.0), 0.0, 2.0, 0.0, 0.1, ["L1", "L2"])
+    b = TW.Band("D", (1.0, 0.0), (0.0, 1.0), 2.1, 4.0, 0.0, 0.1, ["L1", "L3"])
+    TW.multi_line([a, b])
+    assert a.counter is None and b.counter is None
+    c = TW.Band("D", (1.0, 0.0), (0.0, 1.0), 0.0, 2.0, 0.1, 0.2, ["L2", "L4"])
+    TW.multi_line([a, c])
+    assert a.counter and c.counter
+
+
+def test_g4_symbol_block_lines_are_no_partition():
+    """A band drawn wholly inside one small block instance (a window, door or furniture symbol) is the symbol's lines;
+    a band of model-space lines or of the plan's large block is not affected."""
+    from types import SimpleNamespace
+
+    from wenart.ingest.generic import thin_walls as TW
+
+    def st(i, pts):
+        return SimpleNamespace(id=i, pts=pts)
+    page = SimpleNamespace(strokes=[st("INSERT:AA/1", [(0.0, 0.0), (1.1, 0.0)]), st("INSERT:AA/2", [(0.0, 0.0375), (1.1, 0.0375)]),
+                                    st("INSERT:PL/1", [(0.0, 5.0), (12.0, 5.0)]), st("INSERT:PL/2", [(0.0, 5.1), (12.0, 13.0)]),
+                                    st("LINE:1", [(0.0, 9.0), (3.0, 9.0)]), st("LINE:2", [(0.0, 9.1), (3.0, 9.1)])])
+    sym = TW.Band("02", (1.0, 0.0), (0.0, 1.0), 0.0, 1.1, 0.0, 0.0375, ["INSERT:AA/1", "INSERT:AA/2"])
+    plan = TW.Band("02", (1.0, 0.0), (0.0, 1.0), 0.0, 12.0, 5.0, 5.1, ["INSERT:PL/1", "INSERT:PL/2"])
+    msp = TW.Band("02", (1.0, 0.0), (0.0, 1.0), 0.0, 3.0, 9.0, 9.1, ["LINE:1", "LINE:2"])
+    TW.symbol_block([sym, plan, msp], page, 1.0)
+    assert sym.counter and plan.counter is None and msp.counter is None
