@@ -36,6 +36,7 @@ KIND_FILL = "wall_fill"           # G1 review (1 Dec 2026): a hatch band W1 cons
 KIND_PART = "wall_part"           # round G2 (G2-0): a part of a multi-part wall union (rooms.union_parts_wings)
 KIND_OPENING_WALL = "opening_wall"   # round G2 (G2-2): a wall made of openings (opening_walls.jamb_stubs)
 KIND_WALL_JOIN = "wall_join"         # round G2 (G2-3): collinear pieces of one wall joined (wall_join.join_collinear)
+KIND_THIN = "thin_wall"             # round G3 (W7): a thin partition the wall fill left out (thin_walls)
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -129,6 +130,23 @@ RULE_CONFIDENCE: dict[str, float] = {
     "w13_join_opening": 0.80,      # ... the stretch between them spanned by an opening read on their line
     "w14_join_crossing": 0.75,     # ... the stretch between them filled by a crossing wall (a junction)
     "x5_step_kept": 0.70,          # contiguous on one axis but a 1-3 cm thickness step: kept apart (two walls)
+    # thin_wall: a thin partition drawn as face lines without fill (thin_walls; round G3, W7)
+    "w7_thin_partition": 0.75,     # between walls at both ends, parting two labelled rooms: a wall
+    "w7_free_end": 0.70,           # an end meets no wall material within 20 cm: no partition
+    "w7_short": 0.70,              # shorter than 0.5 m with its ends joined
+    "w7_along_material": 0.75,     # standing along other wall material (a lining)
+    "w7_between_jambs": 0.75,      # between two jambs on its own line (a threshold, a window frame)
+    "w7_inside_material": 0.80,    # inside the walls read already
+    "w7_no_labelled_rooms_apart": 0.70,   # its two sides are not two labelled rooms
+    "w7_breaks_rooms": 0.75,       # the reading with it breaks the rooms of the reading without it
+    "w7_unstable": 0.60,           # the judge kept fewer each time it read the level again
+    "w7_across_opening": 0.80,     # across a door or window the reading read on its line (its frame, sill or leaf)
+    "w7_void_edge": 0.80,          # G3 fix round (F1): a void or gallery on one side: its edge is a railing
+    "w7_no_evidence": 0.75,        # ... two labelled faces apart, but no evidence a look-alike lacks (area texts, a door
+    #                                on its line, two rooms of their own, a wall layer)
+    "w7_undecided": 0.50,          # G3 second fix round: two labelled faces apart without strong evidence (two rooms of
+    #                                their own with matching area texts or a door in the band's own gap): undecided,
+    #                                not built (the ranker or the vision model decides later)
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")

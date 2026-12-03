@@ -252,6 +252,14 @@ PASSAGE_OPEN_TYPES = ("stair", "lift", "shaft", "light_well")   # gaps onto thes
 WALL_MASS_FACE_M2 = 0.6       # a face under this typed hall or unknown is no room
 
 
+
+def copy_levels(building: dict) -> set:
+    """The levels a check skips as copies of a typical floor: the one answer of the copies (``typical_copies.copy_of``;
+    G3 second fix round, C6: a floor with rooms of its own is checked, though the drawing calls it a typical floor's)."""
+    from wenart.blender import typical_copies as TC
+
+    return set(TC.copy_of(building or {}))
+
 def _finding(rule: str, severity: str, level: Optional[str], message: str, place=None,
              element_ids: Optional[list] = None, **extra) -> dict:
     out = {"check": CHECK, "name": NAME, "rule": rule, "severity": severity, "level_id": level, "message": message,
@@ -705,7 +713,7 @@ def unread_walls(building: dict, texts_by_level: Optional[dict] = None) -> list:
     site = building.get("site") or {}
     for lv in building.get("levels") or []:
         lid = lv["id"]
-        if lv.get("typical_of") and lv.get("typical_of") != lid:
+        if lid in copy_levels(building):
             continue
         labels = level_labels(building, lid, (texts_by_level or {}).get(lid))
         if len(labels) <= LABELS_MIN:
@@ -1454,7 +1462,7 @@ def no_windows(building: dict) -> list:
     out = []
     wins = [o for o in building.get("openings") or [] if o.get("type") == "window"]
     rec = ((building.get("level_inference") or {}).get("windows") or {}).get("levels") or {}
-    copies = {lv["id"] for lv in building.get("levels") or [] if lv.get("typical_of")}
+    copies = copy_levels(building)
     for lid, e in rec.items():
         d = e.get("drawing") or {}
         if lid in copies or not d.get("draws_windows") or e.get("windows_read"):
@@ -1494,7 +1502,7 @@ def room_without_window(building: dict, texts_by_level: Optional[dict] = None) -
     out = []
     for lv in building.get("levels") or []:
         # 6 Nov 2026 (user: "underground floors will have no window"): no finding below ground
-        if lv.get("typical_of") or not EX.level_ok(building, lv["id"])[0]:
+        if lv["id"] in copy_levels(building) or not EX.level_ok(building, lv["id"])[0]:
             continue
         if (facades is None or lv["id"] not in facades) and CP.below_ground(building, lv):
             continue
@@ -1628,7 +1636,7 @@ def light_well_room(building: dict, texts_by_level: Optional[dict] = None) -> li
 
     out = []
     for lv in building.get("levels") or []:
-        if lv.get("typical_of"):
+        if lv["id"] in copy_levels(building):
             continue
         lid = lv["id"]
         texts = [{"text": t["text"], "x": t["x"], "y": t["y"]} for t in (texts_by_level or {}).get(lid) or []]
@@ -1656,7 +1664,7 @@ def well_type(building: dict, texts_by_level: Optional[dict] = None) -> list:
 
     out = []
     for lv in building.get("levels") or []:
-        if lv.get("typical_of"):
+        if lv["id"] in copy_levels(building):
             continue
         lid = lv["id"]
         texts = [(t["text"], (t["x"], t["y"])) for t in (texts_by_level or {}).get(lid) or []]
@@ -1687,7 +1695,7 @@ def party_wall_openings(building: dict) -> list:
         party |= set(ids)
     if not party:
         return []
-    copies = {lv["id"] for lv in building.get("levels") or [] if lv.get("typical_of")}
+    copies = copy_levels(building)
     out = []
     for o in building.get("openings") or []:
         if o.get("wall_id") in party and o.get("type") in ("window", "door") and o.get("level_id") not in copies:
@@ -1808,7 +1816,7 @@ def lift_doors(building: dict) -> list:
     if not CR.flat_core(building):
         return out                         # a house's own lift opens where its plan says
     for lv in building.get("levels") or []:
-        if lv.get("typical_of"):
+        if lv["id"] in copy_levels(building):
             continue
         level = CP.Level(building, lv["id"])
         lifts = [r for r in level.rooms if CP.is_lift(r)]
@@ -1863,7 +1871,7 @@ def core_gap(building: dict) -> list:
     if not CR.flat_core(building):
         return out                         # a house's (or a house pair's) stair hall may be open to its rooms
     for lv in building.get("levels") or []:
-        if lv.get("typical_of"):
+        if lv["id"] in copy_levels(building):
             continue
         level = CP.Level(building, lv["id"])
         core = CR.core_rooms(building, level)
@@ -1897,7 +1905,7 @@ def core_door(building: dict) -> list:
     if not CR.flat_core(building):
         return out
     for lv in building.get("levels") or []:
-        if lv.get("typical_of"):
+        if lv["id"] in copy_levels(building):
             continue
         level = CP.Level(building, lv["id"])
         core = CR.core_rooms(building, level)
@@ -1925,7 +1933,7 @@ def exterior_between_rooms(building: dict) -> list:
     1 m by its faces (``exterior_spans``; the flag kept on a level that does not qualify, or a drawn flag the reading
     could not judge); a typical floor's copies left out."""
     out = []
-    copies = {lv["id"] for lv in building.get("levels") or [] if lv.get("typical_of")}
+    copies = copy_levels(building)
     for w in building.get("walls") or []:
         spans = w.get("exterior_spans")
         if not w.get("exterior") or not spans or w.get("level_id") in copies:
@@ -1951,7 +1959,7 @@ def window_on_interior(building: dict) -> list:
 
     out = []
     walls = {w["id"]: w for w in building.get("walls") or []}
-    copies = {lv["id"] for lv in building.get("levels") or [] if lv.get("typical_of")}
+    copies = copy_levels(building)
     levels: dict = {}
     per_level: dict = {}
     for o in building.get("openings") or []:
@@ -2391,7 +2399,7 @@ def unnamed_exit(building: dict) -> list:
     out = []
     ops = {o.get("id"): o for o in building.get("openings") or [] if o.get("id")}
     for lv in base_levels_by_height(building):
-        if lv.get("typical_of"):
+        if lv["id"] in copy_levels(building):
             continue
         lid = lv["id"]
         rooms = {r["id"]: r for r in _rooms_of(building, lid)}

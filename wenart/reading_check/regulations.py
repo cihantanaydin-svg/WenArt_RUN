@@ -188,7 +188,8 @@ class Context:
         self.b, self.limits = building, limits
         self.levels = {lv["id"]: lv for lv in building.get("levels") or []}
         self.base = SN._base_storeys(building)                       # alternatives out, typical copies in
-        self.room_levels = [lv for lv in self.base if not lv.get("typical_of")]
+        copies = SN.copy_levels(self.b)                # G3 second fix round (C6): the one answer of the copies
+        self.room_levels = [lv for lv in self.base if lv["id"] not in copies]
         self.types = {}
         for lv in self.base:
             roof = SN._is_roof(lv)

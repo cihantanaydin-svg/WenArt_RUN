@@ -246,6 +246,7 @@ from shapely.geometry import Point
 from wenart import geometry as G
 from wenart.furniture import groups as GR
 from wenart.furniture import placer, plausibility as PL, schemas
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 fix round, F3)
 
 log = logging.getLogger(__name__)
 
@@ -1131,7 +1132,8 @@ def ai_named_members(building: dict) -> list[dict]:
         ev.update({"rule": AI_MEMBER_RULE, "missing": wanted[ftype][:3],
                    "ai_reasons": [str(c.get("reason") or "") for c in cands if c.get("reason")][:2]})
         prop = {"piece_id": f["id"], "type": ftype, "type_method": AI_MEMBER_METHOD, "reason": reason,
-                "confidence": CONF_GROUP, "evidence": ev, "drawn_type": f.get("type"), "crop": crop}
+                "confidence": CONF_GROUP, "evidence": ev, "drawn_type": f.get("type"), "crop": crop,
+                "type_basis": ST.VISION_BASIS}     # G3 fix round (F3): named by the AI passes: no structure reads it
         if seated is not None:
             prop["footprint"] = dict(seated["footprint"])
             prop["front_deg"] = seated["front_deg"]
@@ -1461,6 +1463,8 @@ def _apply_ai_member(item: dict, prop: dict) -> None:
     kept, the plan crop)."""
     item["type"] = prop["type"]
     item["type_method"] = INFER_METHOD_VALUE
+    if prop.get("type_basis"):
+        item["type_basis"] = prop["type_basis"]
     item["inferred"] = True
     item["inferred_reason"] = prop["reason"]
     item.setdefault("evidence", []).append(dict(prop["evidence"]))
@@ -2032,6 +2036,7 @@ def code_types(building: dict) -> list[dict]:
     "type_method", "reason", "confidence", "evidence", ...}``; applied in rounds on a working copy so chains resolve
     (a twin of a piece typed by another level). The building is unchanged."""
     work = copy.deepcopy(building)
+    by_id = {f.get("id"): f for f in work.get("furniture") or []}
     out: list[dict] = []
     for _round in range(CODE_ROUNDS):
         found = 0
@@ -2042,6 +2047,9 @@ def code_types(building: dict) -> list[dict]:
             if prop is None:
                 continue
             prop = dict(prop, piece_id=f["id"], type_method=prop["method"])
+            src = by_id.get((prop.get("evidence") or {}).get("source_id"))
+            if src is not None and ST.from_vision(src):
+                prop["type_basis"] = ST.VISION_BASIS   # G3 fix round (F3): copied from a piece the vision answers typed
             _apply_code_type(f, prop, proposal=False)     # at once: a missing member is missing only once
             out.append(prop)
             found += 1
@@ -2055,6 +2063,8 @@ def _apply_code_type(item: dict, prop: dict, proposal: bool) -> None:
               "front_deg": item.get("front_deg"), "height": item.get("height")}
     item["type"] = prop["type"]
     item["type_method"] = prop["type_method"]
+    if prop.get("type_basis"):
+        item["type_basis"] = prop["type_basis"]
     item["inferred"] = True
     item["inferred_reason"] = prop["reason"]
     item.setdefault("evidence", []).append(dict(prop["evidence"]))
@@ -2215,6 +2225,8 @@ def infer_types(building: dict) -> list[dict]:
         partners = [o for t, o in others if t in schemas.orientation_rule(ftype)["partners"]]
         prop = {"piece_id": item["id"], "type": ftype, "reason": reason, "confidence": conf,
                 "evidence": _evidence(item, reason, conf)}
+        if len(fits) != 1:
+            prop["type_basis"] = ST.VISION_BASIS   # G3 fix round (F3): a single AI pass named it: no structure reads it
         if item.get("front_deg") is None:
             front = _front_for(ftype, piece, ring, partners)
             if front is not None:
@@ -2909,6 +2921,8 @@ def apply_inferences(building: dict, proposals: list[dict]) -> dict:
                 item["detail_of"] = prop["detail_of"]
             continue
         item["type"] = prop["type"]
+        if prop.get("type_basis"):
+            item["type_basis"] = prop["type_basis"]
         if prop.get("front_deg") is not None and item.get("front_deg") is None:
             set_front(item, float(prop["front_deg"]))
     return b

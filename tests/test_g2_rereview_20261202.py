@@ -106,34 +106,55 @@ def test_g0_9_a_first_floor_of_a_similar_grid_is_no_twin(turn, between):
     assert res.part_decisions[-1]["rule"] in ("r1_far_repeat", "r1_copy_beside"), res.part_decisions
 
 
-@pytest.mark.parametrize("turn", TURNS + ((37.0, False), (37.0, True), (143.0, False)))
-@pytest.mark.parametrize("more_labels", ("equal", "second part", "floors above over the second part"))
-def test_g0_9_of_two_parts_of_one_area_the_same_one_is_main_turned_and_mirrored(turn, more_labels):
-    """G2 re-review (probe G0-9 turned by 37 degrees; real16's four equal blocks): of two parts with the same outline
-    (10.2 x 8.0 m) the main one does not follow the rounding of the drawing's angle: the part the floors above cover
-    more is the main one (even when they cover it too little to be the stacked part: 45 % against 35 %), then the part
-    holding more room labels, then the one whose label is read first; the other is not built (no twin), in every turn
-    and mirror."""
+def _g0_9_case(turn, more_labels, scale=1.0):
+    """The G0-9 tie case (two parts of one outline, 10.2 x 8.0 m at scale 1), its labels in the pipeline's order
+    (``labels.merge_label_blocks``: top-down, then left-right in the drawing's frame; G3, the tie rule's review: the
+    test harness's creation order hid the orientation-dependent 'label read first'). Returns ``(sh, a, b, stack,
+    expected main, other)``; the expected main is computed from the generator: the other levels' footprints over a
+    part by 0.1 of its area more decide, then more room labels, then the room names (sorted: alphabetically first)."""
     sh = _MSheet(turn[0], turn[1], (4.0, -2.0))
-    ws, hs = [3.4, 3.6, 3.2], [3.8, 4.2]
+    ws, hs = [3.4 * scale, 3.6 * scale, 3.2 * scale], [3.8 * scale, 4.2 * scale]
     a = sh.flat(0.0, 0.0, ws, hs, 0.25, 0.1)
     W = sum(ws)
     words = ["YATAK ODASI", "BANYO", "ODA", "ODA", "YATAK ODASI", "BALKON"]
     x1 = W + 0.25 + 4.0
-    b = sh.flat(x1, 0.0, [3.1, 3.9, 3.2], [3.5, 4.5], 0.25, 0.1, words=words)
+    b = sh.flat(x1, 0.0, [3.1 * scale, 3.9 * scale, 3.2 * scale], [3.5 * scale, 4.5 * scale], 0.25, 0.1, words=words)
     stack = None
     if more_labels == "second part":
-        p = sh.label("DEPO", (x1 + 1.0, 0.8))                   # a second label in the second part's first room
+        p = sh.label("DEPO", (x1 + 1.0 * scale, 0.8 * scale))     # a second label in the second part's first room
         b.append(p)
-    elif more_labels == "floors above over the second part":
-        # the floors above: 35 % of the first part's outline and 45 % of the second's (no clear stack: 1.5 times)
-        h = 8.25
-        foot = [Polygon([sh.p(q) for q in ((x0, -0.125), (x0 + w, -0.125), (x0 + w, h - 0.125), (x0, h - 0.125))])
-                for x0, w in ((-0.125, 0.35 * 10.45), (x1 - 0.125 + 10.45 * 0.55, 0.45 * 10.45))]
-        stack = foot
-    sh.label("MERDİVEN", (W + 0.25 + 2.0, 3.0))
+    elif more_labels.startswith("other levels"):
+        # the other levels' footprints over 30 % of the first part's outline and 45 % of the second's (0.15 more: they
+        # decide) or 40 % and 45 % (0.05 more: they do not; the room names do)
+        first = 0.30 if more_labels == "other levels over the second part" else 0.40
+        h, w = 8.0 * scale + 0.25, W + 0.25
+        stack = [Polygon([sh.p(q) for q in ((x0, -0.125), (x0 + ww, -0.125), (x0 + ww, h - 0.125), (x0, h - 0.125))])
+                 for x0, ww in ((-0.125, first * w), (x1 - 0.125 + w * 0.55, 0.45 * w))]
+    sh.label("MERDİVEN", (W + 0.25 + 2.0, 3.0 * scale))
+    order = sorted(range(len(sh.labels)), key=lambda k: (-sh.points[k][1], sh.points[k][0]))
+    sh.labels = [sh.labels[k] for k in order]
+    sh.points = [sh.points[k] for k in order]
+    names_a = sorted(["SALON", "MUTFAK", "YATAK ODASI", "BANYO", "HOL", "ODA"])
+    names_b = sorted(words)
+    if more_labels in ("second part", "other levels over the second part"):
+        main, other = b, a
+    else:                                                       # equal labels: the room names (alphabetically first)
+        main, other = (a, b) if names_a < names_b else (b, a)
+    return sh, a, b, stack, main, other
+
+
+@pytest.mark.parametrize("turn", TURNS + ((37.0, False), (37.0, True), (143.0, False)))
+@pytest.mark.parametrize("more_labels", ("equal", "second part", "other levels over the second part",
+                                         "other levels, too little more"))
+def test_g0_9_of_two_parts_of_one_area_the_same_one_is_main_turned_and_mirrored(turn, more_labels):
+    """G2 re-review (probe G0-9 turned by 37 degrees) and G3 (the tie rule's review: real16's four equal blocks): of two
+    parts with the same outline (10.2 x 8.0 m) the main one does not follow the rounding of the drawing's angle nor the
+    order the labels are read: the part the other levels' footprints cover by 0.1 of its area more is the main one
+    (45 % against 30 %; 45 % against 40 % does not decide), then the part holding more room labels, then the room
+    names; the other is not built (no twin), in every turn and mirror. (The sweep of every whole degree at two sizes is
+    in tests/test_g3_part1_20261202.py.)"""
+    sh, a, b, stack, main, other = _g0_9_case(turn, more_labels)
     res = _read(sh, stack=stack)
-    main, other = (a, b) if more_labels == "equal" else (b, a)
     assert len(_built(res, main)) == len(main) and not _built(res, other), res.part_decisions
     assert res.part_decisions[0]["final_answer"] == "main"
     assert res.part_decisions[-1]["final_answer"] == "not_built", res.part_decisions

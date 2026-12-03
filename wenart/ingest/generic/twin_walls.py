@@ -23,6 +23,7 @@ from __future__ import annotations
 import copy
 import math
 from typing import Callable, Optional
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 ANGLE_DEG = 3.0
 OVERLAP_SHARE = 0.8
@@ -590,7 +591,7 @@ def stair_side_walls(b: dict, warn: Callable[[str], None] = lambda _m: None) -> 
     walls = b.get("walls") or []
     for f in b.get("furniture") or []:
         st = f.get("stair") or {}
-        if f.get("type") != "stair" or not st.get("flights"):
+        if not ST.is_stair(f) or not st.get("flights"):
             continue
         for fl in st["flights"]:
             try:

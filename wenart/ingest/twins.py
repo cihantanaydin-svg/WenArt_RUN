@@ -42,6 +42,12 @@ TOL = 0.02
 OPENING_REACH = 0.35          # an opening belongs to a room when its centre is this close to the room's boundary
 
 
+# Round G3, part 1 (item 3, 2 Dec 2026; real17's pod: the vision answers typed the WC's drawn outline a toilet and the WC
+# vanished): the rooms and walls of a level never depend on the vision answers; every structure decision reads the type
+# through ``structure_type`` (G3 fix round, F3: one module, ``wenart.ingest.structure_type``)
+from wenart.ingest.structure_type import VISION_TYPE_METHODS, is_stair, structure_type  # noqa: E402,F401
+
+
 def _poly(room: dict) -> Polygon:
     return Polygon(room["polygon"])
 
@@ -370,6 +376,8 @@ def apply_twin_copies(furniture: list[dict], copies: list[dict]) -> list[str]:
         f["front_deg"] = c["front_deg"]
         f["inferred"] = True
         f["inferred_reason"] = c["reason"]
+        from wenart.ingest import structure_type as ST    # G3 second fix round (S1): the twin's vision basis
+        ST.carry(f, [by_id.get(c.get("from_id"))])
         src = (f.get("evidence") or [{}])[0]
         ev = {"file": src.get("file") or "building.json", "method": "inferred", "confidence": 0.8,
               "rule": "ingest.twins", "text": c["reason"]}
@@ -415,7 +423,7 @@ def stair_cores(rooms: list[dict], furniture: list[dict]) -> list[str]:
     spot (within ``CORE_REACH_M``) on at least ``CORE_LEVELS`` levels is the building's stair core: it is named
     'Merdiven' ('Stair' on an English page), type ``stair``, ``label_inferred`` (method ``stair_core``). A family
     house's hall with its stair (two levels) stays a hall. Returns one line per room."""
-    stairs = [f for f in furniture if f.get("type") == "stair" and (f.get("footprint") or {}).get("center")]
+    stairs = [f for f in furniture if is_stair(f) and (f.get("footprint") or {}).get("center")]
     notes = []
     for r in rooms:
         if r.get("label_raw") or len(r.get("polygon") or []) < 3:
@@ -740,7 +748,7 @@ def carve_sub_spaces(rooms: list[dict], furniture: list[dict], walls: Optional[l
             at = Point(sp["anchor"][:2])
             lo, hi = LB.AREA_RANGES[sp["type"]][:2]
             for f in furniture:
-                if f.get("level_id") != r["level_id"] or f.get("type") not in (None, "unknown") \
+                if f.get("level_id") != r["level_id"] or structure_type(f) not in (None, "unknown") \
                         or not (f.get("footprint") or {}).get("size"):
                     continue
                 box = _stair_box(f)
@@ -771,8 +779,12 @@ def carve_sub_spaces(rooms: list[dict], furniture: list[dict], walls: Optional[l
                         continue
                     how = (f"its label '{sp['label']}' stands on the drawn car {f.get('id')} inside the drawn wall faces "
                            f"of its shaft")
-                new = _carve(r, part, rest, sp, how, rooms, walls,
-                             drawn=(faces or {}).get(r["level_id"]) if enc is not None else None,
+                # G3 (item 2: a labelled enclosure is closed by its drawn lines): every sub-space's sides stand on the
+                # storey's drawn wall faces where they are drawn (a WC's, a shower's or a storeroom's as a lift's)
+                from wenart.ingest import rule_guards as RG
+                drawn = _drawn_faces(faces, r["level_id"]) if (enc is not None or RG.active("g3_enclosure_faces")) \
+                    else None
+                new = _carve(r, part, rest, sp, how, rooms, walls, drawn=drawn,
                              whole=enc["polygon"] if cut is not None else None)
                 f["build"] = False
                 f.setdefault("details", {})["not_furniture"] = {
@@ -835,7 +847,14 @@ def _carve(r: dict, part, rest, sp: dict, how: str, rooms: list, walls: Optional
                                              f"wall; it stands between the drawn wall faces {t:.2f} m apart", wall_id=wid)
             if w is not None:
                 w["thickness"] = round(t, 3)
-                w["evidence"][0].update(method="derived", confidence=0.8, rule="shaft_wall_faces")
+                lift = sp.get("type") == "lift"
+                w["evidence"][0].update(method="derived", confidence=0.8,
+                                        rule="shaft_wall_faces" if lift else "enclosure_wall_faces")
+                if not lift:
+                    # G3 (item 2): the wall is the drawing's, between its two faces: not an inferred wall
+                    w["inferred"] = False
+                    w["evidence"][0]["note"] = (f"the side of {new['id']} '{new['label']}' towards {r['id']}: drawn as "
+                                                f"two wall faces {t:.2f} m apart (rule enclosure_wall_faces, G3)")
             continue
         shaft_wall(new, ln, walls, f"the side of {new['id']} '{new['label']}' towards {r['id']}: not read, inferred",
                    wall_id=wid)
@@ -844,6 +863,11 @@ def _carve(r: dict, part, rest, sp: dict, how: str, rooms: list, walls: Optional
 
 SHAFT_BAND_M = (0.08, 0.45)      # 19 Nov 2026 (review A4): a drawn outer face this far beyond a shaft's inner face ...
 SHAFT_BAND_COVER = 0.7           # ... along this share of the run makes the wall between them
+
+
+def _drawn_faces(faces: Optional[dict], level_id) -> Optional[list]:
+    """The storey's drawn wall faces ``[(a, b)]`` (``pipeline._face_lines_by_level``), or None (pure; G3 item 2)."""
+    return (faces or {}).get(level_id) if faces else None
 
 
 def _drawn_band(ln, part, lines: list):
@@ -930,7 +954,7 @@ def _shaft_parts(shaft: dict, part, furniture: list) -> None:
     """19 Nov 2026 (review A4, POD-A4-02): the untyped drawn pieces inside a lift shaft (the car, the counterweight, the
     rails) are parts of the shaft, not furniture (mutates)."""
     for f in furniture or ():
-        if f.get("level_id") != shaft.get("level_id") or f.get("type") not in (None, "unknown") \
+        if f.get("level_id") != shaft.get("level_id") or structure_type(f) not in (None, "unknown") \
                 or not (f.get("footprint") or {}).get("size"):
             continue
         box = _stair_box(f)
@@ -1148,7 +1172,7 @@ def split_core_landings(rooms: list[dict], openings: list[dict], furniture: list
     from wenart.sheets import register as RG
     from wenart.sheets import titles as TI
 
-    stairs = [f for f in furniture if f.get("type") == "stair" and (f.get("footprint") or {}).get("size")]
+    stairs = [f for f in furniture if is_stair(f) and (f.get("footprint") or {}).get("size")]
     notes = []
     # 12 Nov 2026: the cores holding a pending small room first, so the lift they give is there for the others to stack on
     for r in sorted(rooms, key=lambda x: not x.get("sub_spaces")):
@@ -1762,7 +1786,7 @@ def lift_doors(rooms: list[dict], openings: list[dict], walls: list[dict], furni
     deferred: list = []                       # shafts with no hall beside them (FC-02)
     faced: dict = {}                          # level -> the rooms a shaft's landing door faces
     stair_rooms = {r["id"] for r in rooms if len(r.get("polygon") or []) >= 3 and any(
-        f.get("type") == "stair" and f.get("level_id") == r.get("level_id") and (f.get("footprint") or {}).get("center")
+        is_stair(f) and f.get("level_id") == r.get("level_id") and (f.get("footprint") or {}).get("center")
         and _poly(r).contains(Point(f["footprint"]["center"][:2])) for f in furniture or ())}
     # the rooms beside several lift shafts: the lobby the core's lifts share (real21: both shafts' drawn door frames face
     # the stair hall west of them, each shaft also touching one flat-entrance strip)
@@ -1919,7 +1943,7 @@ def lift_doors(rooms: list[dict], openings: list[dict], walls: list[dict], furni
             deferred.append(s)
             continue
         # 19 Nov 2026 (review A3, POD-A3-02): one straight side of the shaft, the one with the most clear depth in front
-        blocks = [_stair_box(f) for f in furniture or () if f.get("type") == "stair" and f.get("level_id") == lv
+        blocks = [_stair_box(f) for f in furniture or () if is_stair(f) and f.get("level_id") == lv
                   and (f.get("footprint") or {}).get("center") and (f.get("footprint") or {}).get("size")]
         blocks += [_poly(x) for x in rooms if x is not s and x.get("level_id") == lv and x.get("room_type") == "shaft"
                    and len(x.get("polygon") or []) >= 3
@@ -2272,7 +2296,7 @@ def lift_cars(rooms: list[dict], symbols: list[dict], furniture: list[dict], ope
 
     notes = []
     outlines_all = [x for x in list(symbols or []) + list(furniture or []) if isinstance(x.get("footprint"), dict)
-                    and (x.get("kind") in ("other", "unknown") if "kind" in x else x.get("type") == "unknown")]
+                    and (x.get("kind") in ("other", "unknown") if "kind" in x else structure_type(x) == "unknown")]
     for r in list(rooms):
         label = r.get("label")
         if r.get("room_type") not in (None, "unknown", "hall", "other") or len(r.get("polygon") or []) < 3:
@@ -2486,7 +2510,7 @@ def fire_stairs(rooms: list[dict], openings: list[dict], furniture: list[dict]) 
     notes = []
     by_level: dict = {}
     for f in furniture:
-        if f.get("type") == "stair" and (f.get("footprint") or {}).get("center"):
+        if is_stair(f) and (f.get("footprint") or {}).get("center"):
             by_level.setdefault(f.get("level_id"), []).append(f)
     for lv, stairs in by_level.items():
         lrooms = [r for r in rooms if r.get("level_id") == lv and len(r.get("polygon") or []) >= 3]

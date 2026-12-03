@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import math
 from typing import Optional
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 FIT_TOL_M = 0.02             # a flight's plan may stand this far over its room's outline (a plaster layer)
 DRAWN_REACH_M = 0.5          # a drawn short run of steps this close to the door is its steps
@@ -165,7 +166,7 @@ def _obstacles(b: dict, o: dict, low: dict, foot, walls: dict) -> list:
                 if zone is not None and zone.intersection(foot).area > 0.02:
                     why.append(f"the approach of {x['id']}")
     for f in b.get("furniture") or []:
-        if f.get("level_id") != low.get("level_id") or f.get("type") != "stair":
+        if f.get("level_id") != low.get("level_id") or not ST.is_stair(f):
             continue
         fp = f.get("footprint") or {}
         try:
@@ -193,7 +194,7 @@ def _drawn_steps(b: dict, o: dict, rooms: tuple, wall: dict) -> Optional[dict]:
     ids = {r["id"] for r in rooms if r}
     lids = {r.get("level_id") for r in rooms if r}
     for f in b.get("furniture") or []:
-        if f.get("type") != "stair" or f.get("level_id") not in lids or f.get("build") is False:
+        if not ST.is_stair(f) or f.get("level_id") not in lids or f.get("build") is False:
             continue
         if f.get("room_id") and f.get("room_id") not in ids:
             continue

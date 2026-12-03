@@ -82,17 +82,114 @@ def kept_pieces(pieces: list) -> list:
         isinstance(p.get("asset"), dict) and p["asset"].get("built_in") in keep))]
 
 
-def unfurnished_copies(building: dict) -> dict[str, str]:
-    """``{copy level: typical floor}``: the copies left unfurnished (pure). User rule of 2 Nov 2026 ("for the buildings
-    with the same exact floors more than 3 floors, we can skip the furnishing of the each exact floors, only 1 example
-    floor furnishing would be enough"): when a typical floor and its copies are more than ``TYPICAL_FURNISH_EACH_MAX``
-    identical floors, only the typical floor is furnished; its copies keep their stairs and nothing else."""
+# Round G3, part 1 (item 4, 2 Dec 2026; real10's structure pod of 1 Dec: L0, the ground floor read from the typical plan,
+# has one room fewer than L1-L6, which were furnished as L0): a floor is furnished as the typical floor only when it has
+# the same rooms (``same_rooms``: as many, the same names, each area within ``SAME_ROOM_AREA`` of its twin's); when the
+# typical floor itself differs from the floors that copy it while they agree among themselves, the lowest of them is
+# their typical floor; a floor that differs from it is furnished on its own
+SAME_ROOM_AREA = (0.5, 0.03)     # m2 and share: two rooms of one name are one room within the larger of these
+
+
+def _room_rows(building: dict, level_id: str) -> list:
+    rows = []
+    for r in building.get("rooms") or []:
+        if isinstance(r, dict) and r.get("level_id") == level_id:
+            name = " ".join(str(r.get("label") or r.get("room_type") or "-").upper().split())
+            rows.append((name, float(r.get("area_computed") or r.get("area") or 0.0)))
+    return sorted(rows)
+
+
+def same_rooms(building: dict, a: str, b: str) -> bool:
+    """Whether the levels ``a`` and ``b`` have the same rooms (pure): as many, the same names, each area within
+    ``SAME_ROOM_AREA`` of the room of the same name and rank on the other level."""
+    ra, rb = _room_rows(building, a), _room_rows(building, b)
+    if len(ra) != len(rb) or [n for n, _ in ra] != [n for n, _ in rb]:
+        return False
+    return all(abs(x - y) <= max(SAME_ROOM_AREA[0], SAME_ROOM_AREA[1] * max(x, y)) for (_, x), (_, y) in zip(ra, rb))
+
+
+def copy_bases(building: dict) -> tuple[dict, dict]:
+    """``({copy level: the level it is furnished as}, {level: why it is not a copy})`` (pure): of the levels a
+    ``typical_of`` group holds (the typical floor and the levels that name it), the largest set of floors with the same
+    rooms (``same_rooms``; ties: the set whose lowest floor is lowest) is the typical floor (its lowest floor) and its
+    copies (G3 second fix round, C2: the majority of the identical floors, not the first floor that matches); every other
+    level of the group is furnished on its own (the reason says why). Switch ``g3_copy_same_rooms`` (the code's, the
+    environment's and the brief's ``rules_off``, C3): off, every level copies the floor its typical_of names."""
+    from wenart.ingest import rule_guards as RG
+
     levels = {lv["id"]: lv for lv in building.get("levels") or [] if isinstance(lv, dict) and lv.get("id")}
     groups: dict = {}
     for lid, lv in levels.items():
         base = lv.get("typical_of")
         if base and base in levels and base != lid:
             groups.setdefault(base, []).append(lid)
+    if not RG.active("g3_copy_same_rooms", building):
+        # (switched off: every level copies the floor its typical_of names, as before G3)
+        return {c: base for base, copies in groups.items() for c in copies}, {}
+    bases, refused = {}, {}
+    for base, copies in groups.items():
+        members = sorted([base] + copies, key=lambda m: (float(levels[m].get("elevation") or 0.0), m))
+        sets: list = []
+        for m in members:
+            for st in sets:
+                if same_rooms(building, st[0], m) and all(same_rooms(building, o, m) for o in st[1:]):
+                    st.append(m)
+                    break
+            else:
+                sets.append([m])
+        top = max(sets, key=lambda st: (len(st), -members.index(st[0])))
+        typical = top[0]
+        for m in members:
+            if m == typical:
+                continue
+            if m in top:
+                bases[m] = typical
+            else:
+                na, nb = len(_room_rows(building, m)), len(_room_rows(building, typical))
+                refused[m] = (f"{m} has other rooms than its typical floor {typical} ({na} rooms against {nb}, or other "
+                              f"names or areas; {len(top)} of {len(members)} floors of its group alike): furnished on "
+                              f"its own, not as a copy (G3, item 4)")
+    return bases, refused
+
+
+def copy_of(building: dict) -> dict[str, str]:
+    """``{copy level: the typical floor it copies}``: the one answer every reader of the typical floors uses (the
+    furnishing, the build's architect keys, the AI architect's floor looks and carried decisions, the levels Argus and
+    the forecast walk; G3 fix round, F6: they read ``typical_of``, so real10's L1-L6 were never looked at and L0's
+    decisions were carried to floors with other rooms). ``copy_bases``; pure."""
+    return copy_bases(building)[0]
+
+
+def looked_levels(building: dict) -> list[str]:
+    """The level ids an inspection walks: every level but a copy of a typical floor (``copy_of``; pure)."""
+    copies = copy_of(building)
+    return [lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)
+            and lv.get("id") not in copies]
+
+
+def _record_copies(building: dict, records: list) -> None:
+    """G3 (item 4; real10: Argus conservation C1 listed the 222 pieces of the copied floors as lost after the build): the
+    building as built names what each copy left out and what it took from its typical floor (``typical_copies``: one
+    entry per copy level with the ids), so the stage comparison sees a record, not a loss (in place)."""
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("g3_copy_same_rooms", building):
+        return                      # (switched off: nothing new is written, C4)
+    rows = [{k: v for k, v in r.items() if k in ("object", "value", "reason", "left_out", "copied", "kept_stairs",
+                                                 "kept_of_typical")}
+            for r in records]
+    if rows:
+        building["typical_copies"] = rows
+
+
+def unfurnished_copies(building: dict) -> dict[str, str]:
+    """``{copy level: typical floor}``: the copies left unfurnished (pure). User rule of 2 Nov 2026 ("for the buildings
+    with the same exact floors more than 3 floors, we can skip the furnishing of the each exact floors, only 1 example
+    floor furnishing would be enough"): when a typical floor and its copies are more than ``TYPICAL_FURNISH_EACH_MAX``
+    identical floors, only the typical floor is furnished; its copies keep their stairs and nothing else."""
+    groups: dict = {}
+    for c, base in copy_bases(building)[0].items():
+        groups.setdefault(base, []).append(c)
     return {c: base for base, copies in groups.items() if 1 + len(copies) > TYPICAL_FURNISH_EACH_MAX
             for c in copies}
 
@@ -111,15 +208,20 @@ def furnish_typical_copies(building: dict) -> list[dict]:
     as copies the build makes the typical floor's pieces once and the copies as linked duplicates (``main``), and the
     building as built says what was built."""
     levels = {lv["id"]: lv for lv in building.get("levels") or [] if isinstance(lv, dict) and lv.get("id")}
-    base_of = {lid: lv["typical_of"] for lid, lv in levels.items()
-               if lv.get("typical_of") and lv["typical_of"] in levels and lv["typical_of"] != lid}
+    from wenart.ingest import rule_guards as RG
+
+    noted = RG.active("g3_copy_same_rooms", building)     # (off: the records as before G3, C4)
+    base_of, own = copy_bases(building)
+    records = [{"object": f"level_{lid}", "field": "furnishing", "value": "own", "kind": "typical_copy",
+                "parent": f"level_{lid}", "reason": why} for lid, why in sorted(own.items())]
     if not base_of:
-        return []
+        _record_copies(building, records)
+        return records
     all_ids = {e["id"] for v in building.values() if isinstance(v, list) for e in v
                if isinstance(e, dict) and isinstance(e.get("id"), str)}
-    records = []
     bare = unfurnished_copies(building)
     for copy_id, base in sorted(base_of.items()):
+        before = _ids_on(building, copy_id)
         if copy_id in bare:
             base_pieces = [e for e in building.get("furniture") or [] if isinstance(e, dict)
                            and e.get("level_id") == base]
@@ -157,6 +259,8 @@ def furnish_typical_copies(building: dict) -> list[dict]:
                                        f"2026: more than {TYPICAL_FURNISH_EACH_MAX} identical floors, one example floor "
                                        f"furnished); its {counts['furniture']['was']} pieces and "
                                        f"{counts['decor']['was']} decor items are left out, {what}")})
+            if noted:
+                _note_ids(records[-1], building, copy_id, before)
             continue
         sources = {key: [e for e in building.get(key) or [] if isinstance(e, dict) and e.get("level_id") == base]
                    for key in TYPICAL_FURNISHED}
@@ -168,7 +272,28 @@ def furnish_typical_copies(building: dict) -> list[dict]:
                                    f"on it, {counts['decor']['now']} decor items for {counts['decor']['was']}; one "
                                    f"flat design per typical floor, the copies built as linked duplicates)"),
                         "counts": counts})
+        if noted:
+            _note_ids(records[-1], building, copy_id, before)
+    _record_copies(building, records)
     return records
+
+
+def _ids_on(building: dict, level_id: str) -> set:
+    return {e["id"] for key in TYPICAL_FURNISHED for e in building.get(key) or []
+            if isinstance(e, dict) and e.get("level_id") == level_id and isinstance(e.get("id"), str)}
+
+
+def _note_ids(record: dict, building: dict, level_id: str, before: set) -> None:
+    """The ids a copy level left out and took from its typical floor, and the stairs it kept (G3, item 4; in place)."""
+    after = _ids_on(building, level_id)
+    record["left_out"] = sorted(before - after)
+    # the pieces the copy took from its typical floor (their ids moved to the copy's level, so named by the source they
+    # copy: ``typical_copy_of``; C4: comparing ids alone found none)
+    record["copied"] = sorted(str(e["id"]) for key in TYPICAL_FURNISHED for e in building.get(key) or []
+                              if isinstance(e, dict) and e.get("level_id") == level_id and e.get("typical_copy_of"))
+    record["kept_stairs"] = sorted(e["id"] for e in building.get("furniture") or [] if isinstance(e, dict)
+                                   and e.get("level_id") == level_id and str(e.get("type") or "").lower() in STAIR_TYPES
+                                   and isinstance(e.get("id"), str))
 
 
 def _copy_items(building: dict, base: str, copy_id: str, levels: dict, all_ids: set, sources: dict) -> dict:

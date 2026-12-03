@@ -467,6 +467,11 @@ def _furniture_dict(level_id: str, piece: FurnitureItem, piece_id: str, rooms: l
             # reason reaches the building (report, scene manifest, Argus C4), and the outline stays an obstacle
             out["not_built_reason"] = RS_.TECHNICAL_NOTE
             out["equipment"] = "technical"
+        if piece.details.get("structure_only"):
+            # G3 (item 3): the code's drawn outline the vision answers' re-read replaced: room structure only
+            out["structure_only"] = True
+            out["not_built_reason"] = str((piece.details.get("not_furniture") or {}).get("reason") or "structure only")
+            out.setdefault("details", {})["not_furniture"] = dict(piece.details.get("not_furniture") or {})
         if piece.details.get("front_assumed"):
             out["assumed"] = ["front_deg"]          # drawn front kept although both passes answered 'none' (review ingest-6)
         if piece.details.get("stair"):
@@ -608,7 +613,10 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
     blocks (docs/milestone7.md §2.7)."""
     from wenart.ingest.generic import topology as TP
 
-    stairs = [f for f in ex.furniture if f.type == "stair"]
+    from wenart.ingest import twins as TW
+    # G3 (item 3): the stairs the rooms are derived with are the code's (a stair only the vision answers typed changes
+    # no room: twins.structure_type)
+    stairs = [f for f in ex.furniture if TW.structure_type(f) == "stair"]
     real = [o for o in ex.openings if not o.virtual]
     union = TP.bridged_union(ex.walls, real, ex.separators)
 
@@ -646,10 +654,12 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
     stack = None
     if level_id in build.level_footprints:
         stack = [poly for lid, polys in build.level_footprints.items() if lid != level_id for poly in polys] or None
+    title_at = (ex.report or {}).get("level_title_at") if isinstance(ex.report, dict) else None
+    title = _to_building(ex, title_at) if title_at and ex.transform_to_building else None
     result = R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids, union=union,
                             separators=ex.separators,
                             unlabelled_label=ex.report.get("unlabelled_label", R.UNLABELLED_LABEL),
-                            face_type=face_type, stairs=stairs, stack=stack)
+                            face_type=face_type, stairs=stairs, stack=stack, title=title)
     system = ex.units_system
     for room_id, check in result.label_size_conflicts:
         measured = check["measured"]
@@ -2152,14 +2162,43 @@ def _publish_crops(build: ProjectBuild, work: PageWork) -> int:
     return copied
 
 
+PLACED_RESIDUAL_MAX_M = 1.0      # G3: a level placed by its core, stairs or grid lies this close to the reference outline
+
+
+def registration_holds(reg: Optional[dict]) -> bool:
+    """G3 (the tie rule's review, 2 Dec 2026): a region's registration holds when it is the reference, when its core,
+    stairs or grid placed it (``register.PLACED_METHODS``) with its outline within ``PLACED_RESIDUAL_MAX_M`` of the
+    reference's, or when its outline fit lies within the residual the sheets stage accepts (``register.RESIDUAL_MAX_M``;
+    beyond it the stage raises a ``registration_residual`` conflict and every level is built as drawn). A record
+    without registration (one plan) holds: there is nothing to lay it on (pure)."""
+    from wenart.sheets import register as RGS
+    if not isinstance(reg, dict):
+        return True
+    if reg.get("method") == "reference":
+        return True
+    res = reg.get("residual_m")
+    if res is None:
+        return False
+    if reg.get("method") in RGS.PLACED_METHODS:
+        # a level its core, stairs or grid placed may differ in outline (a smaller basement, an attic): its outline
+        # residual may be large, but not so large that the outline lies a block away (real16's L-1: its shaft fit on
+        # another block's lift, 22.75 m)
+        return float(res) <= PLACED_RESIDUAL_MAX_M
+    return float(res) <= RGS.RESIDUAL_MAX_M
+
+
 def _level_footprints(build: ProjectBuild, by_level: dict) -> None:
     """Round G2 (G2-0): ``build.level_footprints``: for every level whose master page is a generic page in the
     registered building frame (``report["frame_registered"]``), the filled outlines of its wall union's parts (building
-    metres). Levels in their own frames are left out: their footprints cannot be laid on each other."""
+    metres). Levels in their own frames are left out: their footprints cannot be laid on each other. G3 (the tie rule's
+    review): so are levels whose registration does not hold (``report["frame_registration_holds"]``, real16's L1 5.63 m
+    and L-1 22.75 m off): a footprint laid in the wrong place says nothing of which part the other levels stack on."""
     from shapely.geometry import Polygon
     for level_id, works in by_level.items():
         ex = sorted(works, key=lambda w: w.rank)[0].extraction
-        if ex.source_kind is None or not ex.walls or not (ex.report or {}).get("frame_registered"):
+        rep = ex.report or {}
+        if ex.source_kind is None or not ex.walls or not rep.get("frame_registered") \
+                or not rep.get("frame_registration_holds", True):
             continue
         parts = R.union_parts(R.drop_inner_pieces(R.wall_union(ex.walls)))
         if parts:
@@ -2261,6 +2300,17 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         # Round G2 (G2-0): the level lands in the registered building frame (the sheets stage's transform used: the
         # reference region's origin known, or another region's registered origin applied); else its own frame
         ex.report["frame_registered"] = bool(record.region_id is not None and origin is not None)
+        # G3 (the tie rule's review: real16's L1 and L-1 registered 5.63 m and 22.75 m off and still stacked): whether the
+        # registration holds (the reference, a level placed by its core, stairs or grid, or an outline fit within the
+        # residual the sheets stage accepts); only such levels lay their footprints on each other (``_level_footprints``)
+        from wenart.ingest import rule_guards as RG
+        ex.report["frame_registration_holds"] = bool(ex.report["frame_registered"] and (
+            not RG.active("g3_stack_registered") or registration_holds(getattr(record, "region_registration", None))))
+        # G3 (the tie rule; real16's L0 page held the normal floors beside its ground floors): the centre of the level's
+        # title text (page units), the key that keeps the level's own drawing at the top of tied wall parts
+        tb = getattr(record, "region_title_box", None)
+        if tb:
+            ex.report["level_title_at"] = [(tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0]
     if crop_rel is not None and isinstance(ex.report, dict):
         ex.report["crop_dir"] = crop_rel
         for item in ex.furniture:

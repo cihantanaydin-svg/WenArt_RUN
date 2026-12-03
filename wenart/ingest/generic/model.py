@@ -33,6 +33,10 @@ class Stroke:
     # 2 Nov 2026 (real10: the grid's dash-dot lines were read as solid strokes): the DXF linetype, resolved (BYLAYER
     # -> the layer's, BYBLOCK -> the INSERT's); None for PDF and raster strokes (generic.axes)
     linetype: Optional[str] = None
+    # G3 fix rounds (F2, W7P-5): the dash pattern: a PDF path's dash array (the 'd' operator or an ExtGState /D), a DXF
+    # stroke's LTYPE pattern; None when drawn solid; read only by rule W7 so far (``thin_walls.dashed``); the other
+    # readers keep reading ``linetype`` (a follow-up)
+    dash: Optional[tuple] = None
 
     def bbox(self) -> tuple[float, float, float, float]:
         xs = [p[0] for p in self.pts]

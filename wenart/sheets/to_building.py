@@ -177,7 +177,8 @@ def _outline(union) -> Optional[list]:
 
 
 def _stairs(level_id: Optional[str], furniture: list[dict]) -> list[dict]:
-    return [f for f in furniture if level_id is not None and f["level_id"] == level_id and f["type"] == "stair"]
+    from wenart.ingest.structure_type import is_stair      # G3 fix round (F3): the structure type, never vision's
+    return [f for f in furniture if level_id is not None and f["level_id"] == level_id and is_stair(f)]
 
 
 def _footprint_poly(f: dict) -> Polygon:
@@ -221,7 +222,8 @@ def arrival_only(f: dict, below2_id: Optional[str], above_id: str, furniture: li
     # 24 Nov 2026 (real17's shop stair f_L0_001 held a flight of the core stair beside it: its box reached under the
     # core stair of L1 and the shop stair was taken for a stair up, with a hole and glass guards in L1's hall): the
     # parts of its box that other stairs of its own level cover are theirs
-    own_level = [g for g in furniture if g is not f and g.get("level_id") == f.get("level_id") and g.get("type") == "stair"]
+    from wenart.ingest.structure_type import is_stair
+    own_level = [g for g in furniture if g is not f and g.get("level_id") == f.get("level_id") and is_stair(g)]
     for g in own_level:
         gp = _footprint_poly(g)
         if gp.area > 0 and gp.intersection(fp).area < 0.5 * fp.area:
@@ -688,6 +690,8 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
     stair's opening reach the end wall (``_extend_landing``, ``WELL_LANDING_RULE``); a well beside a landing carries a
     finding (``beside_landing``)."""
     from shapely.ops import unary_union
+
+    from wenart.ingest import structure_type as ST     # G3 fix round (F3): the structure type, never vision's alone
     out = []
     opening_types = ("door", "opening")
     for slab in b.get("slabs") or []:
@@ -705,13 +709,13 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
         wall_bands = unary_union([LineString([w["start"][:2], w["end"][:2]]).buffer(
             float(w.get("thickness") or 0.0) / 2.0 + WELL_WALL_TOL_M, cap_style=2) for w in walls_lv]) \
             if walls_lv else None
-        stair_by_id = {f.get("id"): f for f in b.get("furniture") or [] if f.get("type") == "stair"}
+        stair_by_id = {f.get("id"): f for f in b.get("furniture") or [] if ST.is_stair(f)}
         stairs = [_footprint_poly(f) for f in b.get("furniture") or [] if f.get("level_id") == lid
-                  and f.get("type") == "stair" and f.get("build") is not False]
+                  and ST.is_stair(f) and f.get("build") is not False]
         # a piece the drawing types (its block, its word, a rule) stands on floor; a type only the AI or the size gave
         # does not hold a part the geometry cuts off (CLAUDE.md trust order): it stands in the well and is not built
         built = [f for f in b.get("furniture") or [] if f.get("level_id") == lid
-                 and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
+                 and not ST.is_stair(f) and f.get("type") != "unknown" and f.get("build") is not False]
         pieces_on = [_footprint_poly(f) for f in built if f.get("type_method") not in WELL_WEAK_METHODS]
         weak = [f for f in built if f.get("type_method") in WELL_WEAK_METHODS]
         for r in b.get("rooms") or []:

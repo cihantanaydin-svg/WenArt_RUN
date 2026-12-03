@@ -40,6 +40,7 @@ import math
 from typing import Callable, Optional
 
 from wenart import geometry as G
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 RULE = "reading.door_validity"
 SPAN_TOL_M = 0.05          # a door's centre may stand this far past its wall's end
@@ -461,7 +462,7 @@ def _stairs_of(b: dict, level_id: Optional[str]) -> list:
     out = []
     for f in b.get("furniture") or []:
         fp = f.get("footprint") if isinstance(f, dict) else None
-        if f.get("level_id") != level_id or f.get("type") not in STAIR_TYPES or not isinstance(fp, dict) \
+        if f.get("level_id") != level_id or ST.structure_type(f) not in STAIR_TYPES or not isinstance(fp, dict) \
                 or not fp.get("center") or not fp.get("size"):
             continue
         try:

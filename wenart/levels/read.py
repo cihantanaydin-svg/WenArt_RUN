@@ -33,6 +33,7 @@ from typing import Optional, Sequence
 from wenart import building as B
 from wenart import geometry as G
 from wenart.levels import marks as LM
+from wenart.ingest import structure_type as ST  # G3 fix round (F3): structure reads its type here
 
 SYMBOL_MAX_SIDE_M = 1.2           # a piece around a mark text this small (or smaller) is the mark's symbol
 SYMBOL_MAX_AREA_M2 = 0.6
@@ -413,7 +414,7 @@ def mark_symbols(building: dict, marks: list[dict]) -> list[dict]:
     pure (the caller moves them)."""
     out = []
     for f in building.get("furniture") or []:
-        if f.get("source") != "from_documents" or f.get("type") in ("stair", "kitchen_counter"):
+        if f.get("source") != "from_documents" or ST.structure_type(f) in ("stair", "kitchen_counter"):
             continue
         fp = f.get("footprint") or {}
         if not fp.get("center") or not fp.get("size"):

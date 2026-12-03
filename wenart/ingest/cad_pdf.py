@@ -240,7 +240,53 @@ def stroke_of(obj, index: int) -> Optional[Stroke]:
     fill = colour_rgb(obj.non_stroking_color) if getattr(obj, "fill", False) and len(distinct) >= 3 else None
     arc = arc_of(pts, dense) if bezier else None
     return Stroke(id=f"path:{index}", kind=kind, pts=pts, closed=closed and len(distinct) >= 3, colour=colour,
-                  fill=fill, width=float(getattr(obj, "linewidth", 0.0) or 0.0), arc=arc)
+                  fill=fill, width=float(getattr(obj, "linewidth", 0.0) or 0.0), arc=arc, dash=dash_of(obj))
+
+
+def _do_gs_dash(self, name) -> None:
+    """G3 second fix round (W7P-5): pdfminer leaves ``gs`` a TODO, so a dash pattern set through an ExtGState's /D was
+    read as solid; only /D is applied here (the dash the W7 rule reads), nothing else of the state."""
+    try:
+        from pdfminer.pdftypes import resolve1
+
+        states = resolve1((self.resources or {}).get("ExtGState") or {})
+        key = name.name if hasattr(name, "name") else str(name).lstrip("/")
+        st = resolve1(states.get(key)) if states else None
+        d = resolve1(st.get("D")) if isinstance(st, dict) else None
+        if isinstance(d, (list, tuple)) and len(d) >= 1:
+            arr = [float(resolve1(v)) for v in (resolve1(d[0]) or [])]
+            self.graphicstate.dash = (arr, float(resolve1(d[1])) if len(d) > 1 else 0.0)
+    except Exception:  # noqa: BLE001 - a malformed state: left as it was
+        return
+
+
+def _patch_gs() -> None:
+    from pdfminer.pdfinterp import PDFPageInterpreter
+
+    if getattr(PDFPageInterpreter.do_gs, "_wenart_dash", False):
+        return
+    _do_gs_dash._wenart_dash = True
+    PDFPageInterpreter.do_gs = _do_gs_dash
+
+
+_patch_gs()
+
+
+def dash_of(obj) -> Optional[tuple]:
+    """G3 fix round (F2): the dash array of a painted path (pdfminer's ``dashing_style`` ``(array, phase)``), or None
+    when it is drawn solid (an empty array or no positive length)."""
+    style = getattr(obj, "dashing_style", None)
+    if not style:
+        return None
+    try:
+        raw = style[0]
+        arr = (float(raw),) if isinstance(raw, (int, float)) else tuple(float(v) for v in (raw or ()))
+    except (TypeError, ValueError):
+        return None
+    if len(arr) % 2:                     # an odd-length array repeats: [6] is 6 on, 6 off
+        arr = arr + arr
+    # dashed only with a gap: [6 0] draws a solid line (W7P-8); a dot pattern [0 2] is dashed
+    return arr if any(arr[i] > 1e-9 for i in range(1, len(arr), 2)) else None
 
 
 def text_runs(chars: list[dict]) -> list[TextRun]:

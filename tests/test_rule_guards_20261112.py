@@ -46,12 +46,21 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += "".join((ROOT / "generic" / f).read_text(encoding="utf-8") for f in ("walls.py", "openings.py", "core.py"))
     # 28 Nov 2026 (audit fix round 5a fix-up, ENTRANCES-13): the round's own rule modules ask their keys
     src += "".join((ROOT / f).read_text(encoding="utf-8") for f in ("porches.py", "tag_binding.py", "outdoor_checks.py"))
-    asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z_]+)"', src))
+    # 2 Dec 2026 (round G3, part 1): the round's rules ask their keys in the reader's modules (W7, the enclosures, the
+    # structure without vision, the tie rule, the stack, the staged own-band W4 rule)
+    src += "".join((ROOT / f).read_text(encoding="utf-8") for f in ("twins.py", "rooms.py", "pipeline.py"))
+    src += (ROOT / "generic" / "opening_walls.py").read_text(encoding="utf-8")
+    # 3 Dec 2026 (G3 fix round): the structure type's one module and the copy rule's
+    src += (ROOT / "structure_type.py").read_text(encoding="utf-8")
+    src += (ROOT.parent / "blender" / "typical_copies.py").read_text(encoding="utf-8")
+    asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
     assert asked == set(RULES := RG.RULES), sorted(set(RULES) ^ asked)
-    # (the audit of 26 Nov 2026 numbers its rules apart: 'A-R08', 'A-R09', 'A-R16')
-    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d", i) for i in ids) and what for ids, what in RULES.values())
+    # (the audit of 26 Nov 2026 numbers its rules apart: 'A-R08', 'A-R09', 'A-R16'; round G3's rules carry their
+    # round's ids: 'G3-W7', 'G3-TIE' ...)
+    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d|G3-[A-Z0-9]+", i) for i in ids) and what
+               for ids, what in RULES.values())
 
 
 def test_a_guard_stops_one_change_and_says_why():

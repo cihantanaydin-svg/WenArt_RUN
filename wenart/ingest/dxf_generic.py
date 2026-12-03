@@ -545,6 +545,23 @@ class _Reader:
                 cache[key] = None
         return cache[key]
 
+    def _linetype_dash(self, name: str) -> Optional[tuple]:
+        """G3 second fix round (W7P-5): the dash pattern of a linetype by its LTYPE table entry (``(dash, gap, ...)``,
+        ezdxf's simplified pattern), None for a solid one (no gap) or an unknown name: a dashed line is known by its
+        pattern, whatever its name (VERDECKT, TIRETS, Overhead)."""
+        cache = self.__dict__.setdefault("_linetype_dashes", {})
+        key = str(name).upper()
+        if key not in cache:
+            dash = None
+            try:
+                pat = tuple(float(v) for v in self.doc.linetypes.get(name).simplified_line_pattern())
+                if any(pat[i] > 1e-9 for i in range(1, len(pat), 2)):
+                    dash = pat
+            except Exception:  # noqa: BLE001 - no LTYPE entry or no pattern: solid
+                dash = None
+            cache[key] = dash
+        return cache[key]
+
     def _entity(self, entity, eid: str, ref: Optional[_Ref]) -> None:
         kind = entity.dxftype()
         layer = self._effective_layer(entity, ref)
@@ -592,6 +609,8 @@ class _Reader:
             return
         if stroke.linetype is None:                     # 2 Nov 2026: the entity's resolved linetype (generic.axes)
             stroke.linetype = getattr(self, "_entity_linetype", None)
+        if stroke.dash is None and stroke.linetype:     # G3 second fix round (W7P-5): the linetype's own pattern
+            stroke.dash = self._linetype_dash(stroke.linetype)
         if self._clip is None:
             self.strokes.append(stroke)
             return

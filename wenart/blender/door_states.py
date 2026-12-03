@@ -80,6 +80,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from wenart import geometry as G
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 # --- D5: sizes -----------------------------------------------------------------------------------------------------
 # Typical joinery sizes (assumed: no drawing gives them): EU inside door sets 60-100 cm, entrance sets 90-120 cm.
@@ -337,7 +338,7 @@ def piece_polys(building: dict, level_id) -> list[tuple[str, str, list]]:
         fp = f.get("footprint") or {}
         if asset.get("method") == "none" or not fp.get("center") or not fp.get("size"):
             continue
-        if str(f.get("type")) in ("stair",):
+        if ST.is_stair(f):
             continue                                       # the stair is fixed equipment: the walls' checks own it
         poly = G.rotated_rectangle(fp["center"][:2], fp["size"][:2], float(fp.get("rotation_deg") or 0.0))
         out.append((str(f.get("id")), str(f.get("type")), [tuple(p) for p in poly]))

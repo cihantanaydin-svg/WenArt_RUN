@@ -27,6 +27,7 @@ from typing import Optional
 
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 RULE = "basement_footprint"
 MIN_ROOM_M2 = 4.0               # a piece of the footprint smaller than this is no room (a wall corner, a notch)
@@ -223,7 +224,7 @@ def apply(build, rec: dict, slab_default: float = 0.20) -> list:
                                           file)]))
         # the core's stairs: each rises from the basement to the ground floor
         for f in b.get("furniture") or []:
-            if f.get("level_id") != ground["id"] or f.get("type") != "stair" or f.get("room_id") not in core:
+            if f.get("level_id") != ground["id"] or not ST.is_stair(f) or f.get("room_id") not in core:
                 continue
             nid = _moved(f['id'], ground['id'], lid)
             st = dict(f.get("stair") or {})

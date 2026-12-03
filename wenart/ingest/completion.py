@@ -60,6 +60,7 @@ LIGHT_WELL_RE = re.compile(r"(?<![a-z])(?:aydinlik|isiklik|aydinlatma\s+boslugu|
 # open-air void through the storeys like a light well (no slab inside it, open at the roof), but its own subtype
 # (``air_shaft``): the regulations' limits for it are 0.60 m / 0.36 m2, a light well's 1.50 m / 4.50 m2
 from wenart.ingest.generic.topology import _AIR_SHAFT_PATTERN  # noqa: E402
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 fix round, F3: structure reads its type here)
 AIR_SHAFT_RE = re.compile(_AIR_SHAFT_PATTERN)
 LIFT_RE = re.compile(r"(?<![a-z])(?:asansor|lift|elevator|aufzug|ascenseur)")
 # R19 guards (the misfire hunters, 12 Nov 2026): a machine room (``wenart.ingest.lift_words.machine_room``, one test
@@ -1350,7 +1351,7 @@ def core_record(b: dict, texts_by_level: Optional[dict] = None) -> dict:
     for lv in storeys:
         lid = lv["id"]
         lifts[lid] = [r["id"] for r in b.get("rooms") or [] if r.get("level_id") == lid and is_lift(r)]
-        stairs[lid] = ([f["id"] for f in b.get("furniture") or [] if f.get("level_id") == lid and f.get("type") == "stair"]
+        stairs[lid] = ([f["id"] for f in b.get("furniture") or [] if f.get("level_id") == lid and ST.is_stair(f)]
                        + [r["id"] for r in b.get("rooms") or [] if r.get("level_id") == lid
                           and r.get("room_type") == "stair"])
     if not any(lifts.values()) and not any(stairs.values()):
@@ -1364,7 +1365,7 @@ def core_record(b: dict, texts_by_level: Optional[dict] = None) -> dict:
     rtype = str(roof.get("type") or "")
     pitched = rtype in PITCHED or (rtype not in ("", "flat") and rtype != "flat_cut")
     below_fps = [f["footprint"] for f in b.get("furniture") or [] if f.get("level_id") == below
-                 and f.get("type") == "stair" and f.get("footprint")]
+                 and ST.is_stair(f) and f.get("footprint")]
 
     def rising(f):
         """A stair on the top storey that rises from it: built upward, not the copy of the storey below's."""
@@ -1374,7 +1375,7 @@ def core_record(b: dict, texts_by_level: Optional[dict] = None) -> dict:
         if not fp.get("center"):
             return False
         return not any(math.dist(fp["center"][:2], g["center"][:2]) <= 0.5 for g in below_fps)
-    top_stairs = [f for f in b.get("furniture") or [] if f.get("level_id") == top and f.get("type") == "stair"]
+    top_stairs = [f for f in b.get("furniture") or [] if f.get("level_id") == top and ST.is_stair(f)]
     up = [f["id"] for f in top_stairs if rising(f)]
     used = [r["id"] for r in b.get("rooms") or [] if r.get("level_id") == top
             and str(r.get("room_type") or "") in ("roof_terrace", "terrace")] + \

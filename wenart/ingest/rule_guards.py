@@ -95,6 +95,24 @@ RULES = {
     "size_tag_door": (("A-R09",), "a size tag makes a window a glazed door onto a balcony or terrace, or where its "
                                   "own evidence says door"),
     "outdoor_unreached": (("A-R16",), "an outdoor space no door reaches is a finding (a probable balcony door named)"),
+    # 2 Dec 2026 (round G3, part 1; the user: "Forget about superficial fixes ... focus on real structural problems")
+    "g3_tie_rule": (("G3-TIE",), "of wall parts of one area and outline the main one is the winner by a real margin of "
+                                 "the other levels, the room labels, the names, the faces and the middle (else asked)"),
+    "g3_tie_title": (("G3-TITLE",), "of wall parts of one area the ones nearest the level's own title stay at the top "
+                                    "(a page that holds another drawing beside the level's)"),
+    "g3_stack_registered": (("G3-STACK",), "only levels whose registration holds lay their footprints on the others (the "
+                                           "stack that picks the main wall part)"),
+    "w7_thin_partition": (("G3-W7",), "a thin partition drawn as face lines without fill, between walls at both ends "
+                                      "and parting two labelled rooms, is a wall of its drawn thickness"),
+    "w4_own_band": (("G3-W4",), "a door of a wall made of openings drawn in a wall thinner than the wall of its line "
+                                "beyond the jamb keeps its own wall's band: the two are not joined"),
+    "g3_enclosure_faces": (("G3-ENC",), "a small labelled room carved from its drawn outline (a WC, a shower, a storeroom) "
+                                        "takes its sides from the storey's drawn wall faces where they are drawn"),
+    "g3_structure_without_vision": (("G3-VIS",), "the rooms and walls of a level read the code's own furniture types: a "
+                                                 "type only the vision answers gave changes no wall and no room"),
+    # 3 Dec 2026 (G3 fix round, F10: the copy rule had no switch)
+    "g3_copy_same_rooms": (("G3-COPY",), "a floor is a copy of its typical floor (furnished as it, looked at and walked "
+                                         "as it) only when both have the same rooms"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),
@@ -111,7 +129,8 @@ RULES = {
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)
 STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "party_refuse", "party_eaves",
-          "margin_join", "party_guards"}
+          "margin_join", "party_guards",
+          "w4_own_band"}   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

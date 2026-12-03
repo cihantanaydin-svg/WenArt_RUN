@@ -5119,6 +5119,176 @@ def _size_label_rows(rows: list[dict]) -> list[dict]:
 # Entry point
 # --------------------------------------------------------------------------
 
+def _structure_ghosts(cands: list, replaced: dict, pre_vision: dict) -> list:
+    """G3 (item 3, rule ``g3_structure_without_vision``): the code's untyped drawn pieces that the vision answers had the
+    re-read replace by their parts, kept as they were drawn, not built and no furniture, for the room structure only
+    (a WC carved from its drawn outline exists with the answers as without them; ``twins.carve_sub_spaces``)."""
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("g3_structure_without_vision"):
+        return []
+    out = []
+    for c in cands:
+        ghost = pre_vision.get(c["key"])
+        if ghost is None or c["key"] not in replaced:
+            continue
+        # G3 second fix round (C1): only an outline the re-read replaced by parts is kept for the structure; a piece the
+        # re-read typed as a whole (its block name, ``_m12_named``) stands where the outline stood: no duplicate
+        if _same_outline(ghost, replaced.get(c["key"]) or []):
+            continue
+        ghost.details = dict(ghost.details, build=False, structure_only=True,
+                             not_furniture={"as": "drawn_outline", "by": "reread",
+                                            "reason": "the drawn outline the vision answers' re-read replaced by its "
+                                                      "parts: kept for the room structure only (G3, item 3)"})
+        out.append(ghost)
+    return out
+
+
+def _same_outline(ghost, parts: list, share: float = 0.9) -> bool:
+    """Whether one of ``parts`` (furniture items) covers the ghost's footprint (intersection over union ``share`` or
+    more): the outline was typed as a whole, not split into parts (pure)."""
+    from shapely import affinity
+    from shapely.geometry import box as _box
+
+    def poly(it):
+        w, d = (float(v) for v in it.size)
+        g = _box(-w / 2.0, -d / 2.0, w / 2.0, d / 2.0)
+        g = affinity.rotate(g, float(it.rotation_deg or 0.0), origin=(0, 0))
+        return affinity.translate(g, float(it.center[0]), float(it.center[1]))
+    try:
+        g0 = poly(ghost)
+        for it in parts:
+            g1 = poly(it)
+            u = g0.union(g1).area
+            if u > 0 and g0.intersection(g1).area / u >= share:
+                return True
+    except Exception:  # noqa: BLE001 - a malformed footprint: kept as a ghost
+        return False
+    return False
+
+
+def _label_anchors(blocks: list) -> list:
+    """The room-label anchors of a level's label blocks (exterior names left out), page metres."""
+    return [b.anchor for b in blocks or [] if not getattr(b, "exterior", False)]
+
+
+W7_GROUP_TRIES = 4               # G3 fix round (F9): at most this many groups of partitions read one by one
+
+
+def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_ids, base: tuple, read_rings, got: dict,
+                     ex_got, dec_got) -> tuple:
+    """Round G3 (W7, rule ``w7_thin_partition``, ``thin_walls``): ``(got, ex_got, dec_got)``, the level's reading with
+    the thin partitions the wall fill left out, or the reading as it was.
+
+    G3 fix round (F1, F9): a cheap pre-judge first, on the faces of the walls read with the candidates added as walls of
+    their own (a door's gap at a band's jamb closed as its door will be): a candidate is kept only where it parts two
+    labelled faces with the evidence a look-alike lacks (``thin_walls.evidence``). Only the candidates that pass are
+    read in full (they join the walls read, which stay as they are); the judge runs again on that reading (a candidate
+    it refuses is left out and the rest read once more) and the reading is kept only when it breaks nothing of the
+    reading without them (``thin_walls.breaks``). When it breaks something, the candidates are read group by group
+    (connected partitions together, ``thin_walls.groups``, at most ``W7_GROUP_TRIES``): a group that breaks something is
+    refused alone. Every candidate is a ``thin_wall`` decision record and the kept ones a page note."""
+    from wenart.ingest import rule_guards as RG
+    from wenart.ingest.generic import thin_walls as TW
+
+    if not RG.active("w7_thin_partition"):
+        return got, ex_got, dec_got
+    anchors = _label_anchors(got["blocks"])
+    bands, refused = TW.candidates(page, s, prims, dim_ids)
+    for b in bands:                         # never across an opening the reading read on its line
+        if TW.across_opening(b, got["openings"], got["walls2"]):
+            b.reason = "w7_across_opening"
+    refused += [b for b in bands if b.reason]
+    bands = [b for b in bands if not b.reason]
+    chosen = None
+    page_no = _evidence_page(page)
+    if bands:
+        faces0 = TP.faces(got["bwalls"], got["b_openings"])
+        # the pre-judge: no level read
+        closers, marks = TW.door_closers(bands, page.file, page_no, s)
+        faces_p = TP.faces(list(got["bwalls"]) + TW.wall_items(bands, page.file, page_no, s) + closers,
+                           got["b_openings"])
+        passing, out = TW.judge_evidence(bands, faces_p, faces0, got["blocks"], got["b_openings"], got["bwalls"],
+                                         marks, prejudge=True)
+        refused += out
+
+        def attempt(trying: list) -> tuple:
+            """``(chosen or None, refused, why)``: the level read with ``trying``; the judge's refusals left out once."""
+            lost: list = []
+            for k in range(2):
+                m0, w0, i0, ws0, nw0 = base
+                ids = {i for b in trying for i in b.ids}
+                w7 = list(w0) + TW.wall_items(trying, page.file, page_no, s)
+                got7, ex7, dec7 = read_rings(w7, set(ws0) | ids, [st for st in nw0 if st.id not in ids], m0, i0)
+                faces7 = TP.faces(got7["bwalls"], got7["b_openings"])
+                kept, no = TW.judge_evidence(trying, faces7, faces0, got7["blocks"], got7["b_openings"],
+                                             got7["bwalls"])
+                if len(kept) == len(trying):
+                    why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, kept)
+                    if why is None:
+                        return (got7, ex7, dec7, kept), lost, None
+                    return None, lost + [dataclasses.replace(b, reason="w7_breaks_rooms") for b in kept], why
+                lost += no
+                trying = kept
+                if not trying:
+                    return None, lost, None
+            return None, lost + [dataclasses.replace(b, reason="w7_unstable") for b in trying], None
+
+        if passing:
+            chosen, lost, why = attempt(passing)
+            if chosen is None and why is not None:
+                parts = TW.groups(passing)
+                if len(parts) > 1:
+                    good, lost = [], []
+                    for g in parts[:W7_GROUP_TRIES]:
+                        c, l_, w_ = attempt(g)
+                        lost += l_
+                        if c is not None:
+                            good.append(c)
+                        elif w_ is not None:
+                            ex_got.notes.append(f"{where}: rule W7: {len(g)} thin partition(s) left out: {w_}")
+                    lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for g in parts[W7_GROUP_TRIES:]
+                             for b in g]
+                    if len(good) == 1:
+                        chosen = good[0]
+                    elif good:
+                        union = [b for c in good for b in c[3]]
+                        chosen, l_, w_ = attempt(union)
+                        if chosen is None:          # together they break something: the largest group alone
+                            chosen = max(good, key=lambda c: len(c[3]))
+                            kept_ids = {id(b) for b in chosen[3]}
+                            lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for c in good for b in c[3]
+                                     if c is not chosen and id(b) not in kept_ids]
+                else:
+                    ex_got.notes.append(f"{where}: rule W7: {len(passing)} thin partition(s) left out: {why}")
+            refused += lost
+    if chosen is not None:
+        got, ex_got, dec_got, kept = chosen
+        kept_ids = {tuple(b.ids) for b in kept}
+        refused = [b for b in refused if tuple(b.ids) not in kept_ids]
+        for b in kept:
+            TW.record(dec_got, b, "wall", TW.RULE)
+        ex_got.notes.append(f"{where}: rule W7 (round G3): {len(kept)} thin partition(s) drawn as face lines without "
+                            f"fill read as walls, each parting two labelled rooms with its evidence: " + "; ".join(
+                                f"{b.width:.2f} m on '{b.layer}', {b.length:.2f} m long ("
+                                + ", ".join(k[2:] for k, v in sorted((getattr(b, 'feats', None) or {}).items())
+                                            if k.startswith("e_") and v is True) + ")" for b in kept[:12]))
+    undecided = {tuple(b.ids) for b in refused if b.reason == "w7_undecided"}
+    if undecided:
+        # G3 second fix round: never silent; the bands are recorded (decided_by undecided) for the later decision
+        ex_got.notes.append(f"{where}: rule W7: {len(undecided)} thin band(s) part two labelled faces without strong "
+                            f"evidence (two rooms of their own with matching area texts or a door in the band's own "
+                            f"gap): undecided, not built")
+    seen: set = set()
+    for b in refused:
+        key = (tuple(b.ids), b.reason)
+        if key in seen:
+            continue
+        seen.add(key)
+        TW.record(dec_got, b, "notation", b.reason or "w7_no_labelled_rooms_apart")
+    return got, ex_got, dec_got
+
+
 def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai: bool = False,
             rec_dir: Optional[str | Path] = None, raster=None, evidence_only: bool = False,
             origin: Optional[tuple[float, float]] = None) -> LevelExtraction:
@@ -5192,13 +5362,18 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
 
     # 3. Walls and openings (G2's order, tests/_real01_page.py g2_chain).
     prims = W.wall_primitives(page, s, dim_stroke_ids, decisions=decisions)
-    mask = W.wall_mask(page, prims, s)
-    prim_ids = {i for p in prims for i in p.stroke_ids}
-    walls, wall_info = W.walls_from_mask(mask, [st for st in strokes_m if st.id not in prim_ids], file_rel, page_no,
-                                         units_to_m=s)
-    ex.warnings.extend(f"{where}: {w}" for w in wall_info.get("warnings", []))
-    wall_strokes = prim_ids - set(wall_info.get("dropped_strokes", []))
-    non_wall = [st for st in strokes_m if st.id not in wall_strokes]
+
+    def walls_of(prims_in: list) -> tuple:
+        """``(mask, walls, wall_info, wall_strokes, non_wall)`` of a set of wall primitives."""
+        mask_ = W.wall_mask(page, prims_in, s)
+        ids_ = {i for p in prims_in for i in p.stroke_ids}
+        walls_, info_ = W.walls_from_mask(mask_, [st for st in strokes_m if st.id not in ids_], file_rel, page_no,
+                                          units_to_m=s)
+        strokes_ = ids_ - set(info_.get("dropped_strokes", []))
+        return mask_, walls_, info_, strokes_, [st for st in strokes_m if st.id not in strokes_]
+
+    mask, walls, wall_info, wall_strokes, non_wall = walls_of(prims)
+    wall_warnings = list(wall_info.get("warnings", []))
     # (the dimension finder's strokes are not passed: its "two parallel lines around a number" also takes a window's
     # frame lines beside its size tag; the notation is read from the layers, UL296)
     # 6 Nov 2026: the wall primitives' strokes go along, so a door leaf the wall mask read as a thin wall goes back to
@@ -5222,7 +5397,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     # late (the walls of openings put in after the ring, ``opening_walls_after``) and early (their jamb stubs in the
     # gap reader's runs, which then read their openings and the spans beside them, as before G2's review); the early
     # reading is kept only when it changes nothing beyond the spans (``w4_early_check``), else the late one
-    def ring(mode: str, ex, decisions, walls, wall_strokes, non_wall) -> dict:
+    def ring(mode: str, ex, decisions, walls, wall_strokes, non_wall, mask=mask, wall_info=wall_info) -> dict:
         w4_groups: list = []      # round G2 (W4): the walls made of openings (late: added after the ring)
         walls2, openings, gap_log, owned = O.gaps_and_openings(walls, non_wall, file_rel, page_no, units_to_m=s,
                                                                wall_strokes=[st for st in strokes_m
@@ -5434,38 +5609,51 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                 "site_warnings": site_warnings, "b_openings": b_openings, "problem": problem, "w4_groups": w4_groups,
                 "base": base}
 
-    walls_early = [dataclasses.replace(w, evidence=copy.deepcopy(w.evidence)) for w in walls]
-    ex_late, dec_late = _boxed(ex, decisions)
-    got = ring("late", ex_late, dec_late, walls, wall_strokes, non_wall)
-    ex_got, dec_got = ex_late, dec_late
-    if got["w4_groups"]:
-        ex_early, dec_early = _boxed(ex, decisions)
-        early = ring("early", ex_early, dec_early, walls_early, wall_strokes, non_wall)
-        ring_base = got["base"]
-        lone = w4_lone_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]])
-        if lone:
-            # G2 re-review (the element check): an opening the early reading reads on no wall leaves it
-            w4_drop_lone(early, lone, [g["wall"] for g in early["w4_groups"]])
-            ex_early.notes.append(f"{where}: {len(lone)} opening(s) the early reading of the walls made of openings "
-                                  f"read on no wall left out (an opening needs a wall): " + "; ".join(
-                                      f"{o.kind} {float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
-                                      f"{o.center[1]:.2f})" for o in lone[:12]))
-        why, faces = w4_early_check(ring_base, early, [g["wall"] for g in early["w4_groups"]], got["bwalls"])
-        if why is None:
-            got, ex_got, dec_got = early, ex_early, dec_early
-            w4_early_records(early["w4_groups"], faces, None)
-            for o in w4_line_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]]):
-                if isinstance(o.evidence, dict):
-                    o.evidence["opening_wall_line"] = "w4_jamb_stubs"
-            ex_got.notes.append(f"{where}: the walls made of openings read in the gap reader's runs (the early "
-                                f"reading changes nothing beyond their spans; rule w4_jamb_stubs)"
-                                + (f"; it closes or splits {len(faces)} face(s): " + ", ".join(
-                                    f"{f['area_m2']:.2f} m2 at ({f['at'][0]:.2f}, {f['at'][1]:.2f})" for _p, f in faces)
-                                   if faces else ""))
-        else:
-            w4_early_records(got["w4_groups"], [], why)
-            ex_got.notes.append(f"{where}: the walls made of openings put in after the outer ring: read in the gap "
-                                f"reader's runs {why} (rule w4_jamb_stubs)")
+    def read_rings(walls_in, strokes_in, non_wall_in, mask_in, info_in) -> tuple:
+        """``(got, ex_got, dec_got)``: the level read from ``walls_in`` (the walls of openings late or early, G2), into
+        boxed copies of the extraction and its decision log."""
+        walls_early = [dataclasses.replace(w, evidence=copy.deepcopy(w.evidence)) for w in walls_in]
+        ex_late, dec_late = _boxed(ex, decisions)
+        got = ring("late", ex_late, dec_late, walls_in, strokes_in, non_wall_in, mask_in, info_in)
+        ex_got, dec_got = ex_late, dec_late
+        if got["w4_groups"]:
+            ex_early, dec_early = _boxed(ex, decisions)
+            early = ring("early", ex_early, dec_early, walls_early, strokes_in, non_wall_in, mask_in, info_in)
+            ring_base = got["base"]
+            lone = w4_lone_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]])
+            if lone:
+                # G2 re-review (the element check): an opening the early reading reads on no wall leaves it
+                w4_drop_lone(early, lone, [g["wall"] for g in early["w4_groups"]])
+                ex_early.notes.append(f"{where}: {len(lone)} opening(s) the early reading of the walls made of openings "
+                                      f"read on no wall left out (an opening needs a wall): " + "; ".join(
+                                          f"{o.kind} {float(o.width or 0.0):.2f} m at ({o.center[0]:.2f}, "
+                                          f"{o.center[1]:.2f})" for o in lone[:12]))
+            why, faces = w4_early_check(ring_base, early, [g["wall"] for g in early["w4_groups"]], got["bwalls"])
+            if why is None:
+                got, ex_got, dec_got = early, ex_early, dec_early
+                w4_early_records(early["w4_groups"], faces, None)
+                for o in w4_line_openings(ring_base, early, [g["wall"] for g in early["w4_groups"]]):
+                    if isinstance(o.evidence, dict):
+                        o.evidence["opening_wall_line"] = "w4_jamb_stubs"
+                ex_got.notes.append(f"{where}: the walls made of openings read in the gap reader's runs (the early "
+                                    f"reading changes nothing beyond their spans; rule w4_jamb_stubs)"
+                                    + (f"; it closes or splits {len(faces)} face(s): " + ", ".join(
+                                        f"{f['area_m2']:.2f} m2 at ({f['at'][0]:.2f}, {f['at'][1]:.2f})" for _p, f in faces)
+                                       if faces else ""))
+            else:
+                w4_early_records(got["w4_groups"], [], why)
+                ex_got.notes.append(f"{where}: the walls made of openings put in after the outer ring: read in the gap "
+                                    f"reader's runs {why} (rule w4_jamb_stubs)")
+        return got, ex_got, dec_got
+
+    ex.warnings.extend(f"{where}: {w}" for w in wall_warnings)
+    got, ex_got, dec_got = read_rings(walls, wall_strokes, non_wall, mask, wall_info)
+    # Round G3 (W7, rule ``w7_thin_partition``): thin partitions drawn as face lines the wall fill left out; the level
+    # is read again with them and they are kept only where they part two labelled rooms (``thin_walls.judge``) and
+    # break nothing the reading without them has (``thin_walls.breaks``)
+    got, ex_got, dec_got = _thin_partitions(where, page, s, prims, dim_stroke_ids,
+                                            (mask, walls, wall_info, wall_strokes, non_wall), read_rings, got, ex_got,
+                                            dec_got)
     ex.__dict__.update(ex_got.__dict__)
     decisions.__dict__.update(dec_got.__dict__)
     walls2, openings, gap_log, owned = got["walls2"], got["openings"], got["gap_log"], got["owned"]
@@ -5651,6 +5839,10 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
         xs = [p[0] for p in st.pts]
         ys = [p[1] for p in st.pts]
         others.append(({st.id}, (min(xs), min(ys), max(xs), max(ys)), st.pts))
+    # G3 (item 3; real17's pod: the vision answers made the WC's drawn outline a toilet, the re-read split it into its
+    # toilet and basin, and the WC carved from that outline vanished): the code's own untyped pieces before the answers
+    pre_vision = {c["key"]: copy.deepcopy(c["item"]) for c in cands
+                  if c["item"].type in (None, "unknown") and c["item"].details.get("build") is not False}
     _ask_and_apply(ex, page, cands, wall_polys, others, answers, no_ai, Path(rec_dir) if rec_dir is not None else None,
                    level_id, raster=raster, evidence_only=evidence_only)
     # Milestone 12 (track R): candidates still unknown after their answers are re-read; the extra candidates (the
@@ -5700,6 +5892,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     for c in cands:
         furniture.extend(replaced.get(c["key"], [c["item"]]))
     furniture += loose + [c["item"] for c in extras]
+    furniture += _structure_ghosts(cands, replaced, pre_vision)
     for f in furniture:
         _shift_piece(f, sh)
     _shift_site(site, sh)
