@@ -69,7 +69,44 @@ def plan_dirs(walls: list, building: Optional[dict] = None):
     theta = O.dominant_angle(walls)
     if not RG.active("angled_facades", building):
         return theta
-    return [theta] + [float(a) for a in O.angled_frames(walls, theta)]
+    out = _Dirs([theta] + [float(a) for a in O.angled_frames(walls, theta)])
+    for t in out[1:]:
+        out.walls[t] = [w for w in walls if math.dist(w.start, w.end) > 1e-9 and abs(
+            (math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) - t + 45.0) % 90.0 - 45.0)
+            <= AXIS_TOL_DEG]
+    return out
+
+
+class _Dirs(list):
+    """The plan's wall directions (``plan_dirs``) with the read walls of each direction off the plan's frame."""
+
+    def __init__(self, items):
+        super().__init__(items)
+        self.walls: dict = {}
+
+
+ANGLED_LINE_M = 0.5            # a frame line along a direction off the plan's frame lies this near the line of a wall of
+                               # that direction (its facade; a casement drawn open lies in a room)
+
+
+def _along_angled_wall(a, b, t: float, walls: list) -> bool:
+    """Round G3 (W2, ``angled_facades``): whether the frame line ``a``-``b`` runs along a read wall of the direction ``t``
+    (parallel to it, not across) with its middle within ``ANGLED_LINE_M`` of that wall's line and reaching the wall's
+    extent grown by ``LINK_M`` (a window between two pieces of an angled facade)."""
+    ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180.0
+    mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    for w in walls:
+        L = math.dist(w.start, w.end)
+        ux, uy = (w.end[0] - w.start[0]) / L, (w.end[1] - w.start[1]) / L
+        d = abs(ang - math.degrees(math.atan2(uy, ux)) % 180.0) % 180.0
+        if min(d, 180.0 - d) > AXIS_TOL_DEG:
+            continue                                       # across this wall: a jamb or a casement, not its facade
+        rx, ry = mid[0] - w.start[0], mid[1] - w.start[1]
+        off = abs(rx * uy - ry * ux)
+        ends = [(q[0] - w.start[0]) * ux + (q[1] - w.start[1]) * uy for q in (a, b)]
+        if off <= ANGLED_LINE_M + float(w.thickness) / 2.0 and min(ends) <= L + LINK_M and max(ends) >= -LINK_M:
+            return True
+    return False
 
 
 def _dirs(theta) -> list:
@@ -106,9 +143,12 @@ def joinery_lines(strokes: list, theta=None) -> list:
             continue                                       # a door leaf
         if theta is not None:
             ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
-            off = min(abs((ang - t + 45.0) % 90.0 - 45.0) for t in _dirs(theta))
-            if off > AXIS_TOL_DEG:
-                continue                                   # a leaf drawn open
+            dirs = _dirs(theta)
+            if abs((ang - dirs[0] + 45.0) % 90.0 - 45.0) > AXIS_TOL_DEG:
+                walls_of = getattr(theta, "walls", {})
+                if not any(abs((ang - t + 45.0) % 90.0 - 45.0) <= AXIS_TOL_DEG
+                           and _along_angled_wall(a, b, t, walls_of.get(t, [])) for t in dirs[1:]):
+                    continue                               # a leaf drawn open
         out.append(line)
     return out
 
