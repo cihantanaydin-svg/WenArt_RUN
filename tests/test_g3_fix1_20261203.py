@@ -37,9 +37,9 @@ def test_f1_a_real_partition_is_kept(tmp_path, case, transform):
     el, up, down, opts = G.PARTITIONS[case]
     dxf = G.make(tmp_path / case, el, up, down, opts, *transform)
     walls = G.w7_walls(dxf)
-    if case == "closed_kitchen_wall_layer" and not transform[3]:
-        # on layer '0' with everything else, a closed kitchen's wall with no door on it and no area texts is drawn
-        # exactly like a parapet between two zones of one open space (parapet_upper_door): refused, by design
+    if case == "closed_kitchen_wall_layer":
+        # a closed kitchen's wall with no door on it and no area texts is drawn exactly like a low wall between two zones
+        # of one open space (parapet_upper_door; the style bench's low walls on the wall layer): refused, by design
         assert walls == []
         return
     assert walls and all(abs(w.thickness - el[1]) <= 0.003 for w in walls)

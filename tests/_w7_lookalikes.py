@@ -47,6 +47,9 @@ LOOK_ALIKES = {
     "track_upper_door": (("pair", 0.06, "0"), "LIVING", "STUDY", {"upper_door": True}),
     "prht_upper_door": (("pair", 0.10, "A-WALL-PRHT"), "LIVING", "KITCHEN", {"upper_door": True}),
     "beam_upper_door": (("pair", 0.25, "S-BEAM"), "LIVING", "DINING", {"upper_door": True}),
+    # a low wall drawn on the wall layer, wall to wall, each zone with a door of its own (the style bench's low walls)
+    "low_wall_DUVAR_upper_door": (("pair", 0.12, "DUVAR"), "SALON", "MUTFAK", {"upper_door": True}),
+    "low_wall_A_WALL_upper_door": (("pair", 0.15, "A-WALL"), "LIVING", "DINING", {"upper_door": True}),
     # area texts that do not split: the open plan's one area on the upper label
     "parapet_area_whole": (("pair", 0.12, "0"), "SALON", "MUTFAK", {"areas": (57.40, None)}),
 }

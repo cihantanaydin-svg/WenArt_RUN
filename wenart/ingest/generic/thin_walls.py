@@ -24,7 +24,8 @@ G3 fix round (3 Dec 2026, the review's F1, F2, F7, F8): "a label on each side" i
 a beam, a railing round a void, a shower screen, a step, a curtain or sliding track, a floor strip, a wide bar and a
 partial-height wall all have one). ``evidence`` (``judge_evidence``) asks for evidence a look-alike lacks: the labels'
 area texts matching the new faces, a door on the band's own line, two rooms of their own that shared one face, or a wall
-layer (``wall_layer_of``); two zones of one open space need more; a void or gallery side refuses it; a layer named for a
+layer (``wall_layer_of``); two zones of one open space need the area texts or a door on the line; a void or gallery
+side refuses it; a layer named for a
 partial-height thing (``PARTIAL_HEIGHT_WORDS``) gives no candidate. A PDF's dash array counts as dashed (``dashed``),
 a block holding the plan's wall fill is the plan's (``_skip_ids``), and both width bounds have the same drafting slack
 (``_width_in``). ``core._thin_partitions`` pre-judges on the faces of the walls read plus the candidates before any
@@ -812,8 +813,8 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
     (d) ``door``: a door on the band's own line (in its gap or at its jamb; ``prejudge``: a door's jamb at its end);
     (e) ``rooms``: both sides rooms of their own (not zones of one open space) whose labels shared one face before;
     (c) ``layer``: drawn like the plan's walls (``wall_layer_of``).
-    Two zones of one open space (living, dining, kitchen, hall; a shower in its bathroom) need (a), (d), or (c) with
-    (b) ``reach``: each new face has its own door or opening. Pure."""
+    Two zones of one open space (living, dining, kitchen, hall; a shower in its bathroom) need (a) or (d) (``reach``,
+    each new face having its own door or opening, is recorded, not evidence). Pure."""
     feats: dict = {}
     if not faces1:
         return False, "w7_no_labelled_rooms_apart", feats
@@ -857,9 +858,13 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
         and any(unsplit.contains(Point(k.anchor)) for k in held[f1])
     e_layer = bool(b.wall_layer)
     e_reach = all(_openings_at(faces1[f], openings, walls, marks) for f in (f0, f1))
-    feats.update(e_area=e_area, e_door=e_door, e_rooms=e_rooms, e_layer=e_layer, e_reach=e_reach)
-    if r0 == r1 == "zone":
-        ok = e_area or e_door or (e_layer and e_reach)
+    zones = r0 == r1 == "zone"
+    feats.update(e_area=e_area, e_door=e_door, e_rooms=e_rooms, e_layer=e_layer, e_reach=e_reach, zone_pair=zones)
+    if zones:
+        # two zones of one open space: only the area texts or a door on the line (a wall layer and a door of each face's
+        # own is no evidence there: the bench's low walls drawn on the wall layer, wall to wall across a living room,
+        # had both; G3 fix round)
+        ok = e_area or e_door
     else:
         ok = e_area or e_door or e_rooms or e_layer
     return ok, (None if ok else "w7_no_evidence"), feats
