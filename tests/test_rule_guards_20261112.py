@@ -50,6 +50,9 @@ def test_every_rule_key_is_asked_by_its_rule():
     # structure without vision, the tie rule, the stack, the staged own-band W4 rule)
     src += "".join((ROOT / f).read_text(encoding="utf-8") for f in ("twins.py", "rooms.py", "pipeline.py"))
     src += (ROOT / "generic" / "opening_walls.py").read_text(encoding="utf-8")
+    # 3 Dec 2026 (G3 fix round): the structure type's one module and the copy rule's
+    src += (ROOT / "structure_type.py").read_text(encoding="utf-8")
+    src += (ROOT.parent / "blender" / "typical_copies.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()

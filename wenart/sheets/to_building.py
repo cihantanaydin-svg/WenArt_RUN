@@ -715,7 +715,7 @@ def stair_well_parts(b: dict, warn=lambda _m: None) -> list[dict]:
         # a piece the drawing types (its block, its word, a rule) stands on floor; a type only the AI or the size gave
         # does not hold a part the geometry cuts off (CLAUDE.md trust order): it stands in the well and is not built
         built = [f for f in b.get("furniture") or [] if f.get("level_id") == lid
-                 and ST.structure_type(f) not in ("stair", "unknown") and f.get("build") is not False]
+                 and f.get("type") not in ("stair", "unknown") and f.get("build") is not False]
         pieces_on = [_footprint_poly(f) for f in built if f.get("type_method") not in WELL_WEAK_METHODS]
         weak = [f for f in built if f.get("type_method") in WELL_WEAK_METHODS]
         for r in b.get("rooms") or []:
