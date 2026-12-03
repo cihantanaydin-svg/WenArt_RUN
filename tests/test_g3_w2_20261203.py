@@ -710,3 +710,127 @@ def test_angled_stubs_give_no_wide_gap_bridge():
         assert 4 not in WG.angled_stubs(frame + [long_, target])
     axis = [wall((0, 0), (10, 0), 0.2), wall((3.0, 3.0), (3.15, 3.0), 0.12)]
     assert WG.angled_stubs(axis) == set()
+
+
+def chamfer_door_scene(rng: random.Random, k: int, far: str = "angled", arc: str = "door"):
+    """An axis wall whose free end faces, across a door gap, the face of a wall at an angle (a chamfer ending at the
+    door line, as real10's kitchens), inside a room of axis walls; the plan turned and mirrored. ``far`` "axis" puts an
+    axis wall across the line there instead (the look-alike read before the rule); ``arc`` "door" draws the door's
+    swing hinged at a gap end, "none" nothing, "furniture" a small arc in the room beside the gap. Returns the page
+    walls, the strokes and the gap (centre and width, page metres), computed from the generator."""
+    from shapely.affinity import translate
+    from wenart.ingest.generic.model import Stroke
+    from wenart.ingest.model import WallItem
+    rho = [0.0, 37.0, rng.uniform(-90, 90)][k % 3]
+    mirror = bool((k // 3) % 2)
+    phi = [30.0, 45.0, 60.0, rng.uniform(20.0, 70.0)][k % 4]
+    t = rng.choice([0.10, 0.12, 0.16])
+    tc = rng.choice([0.10, 0.16, 0.20])
+    wd = rng.choice([0.8, 0.9, 1.0])
+    H = rng.uniform(3.0, 4.5)
+    # the chamfer's top end on the door line's band; it runs down and away from the gap at phi
+    top = (0.0, rng.uniform(-t / 4.0, t / 2.0))
+    d = (math.cos(math.radians(phi)), -math.sin(math.radians(phi)))
+    L1 = rng.uniform(0.6, 1.4)
+    bot = (top[0] + L1 * d[0], top[1] + L1 * d[1])
+    n = (-d[1] * tc / 2.0, d[0] * tc / 2.0)
+    ch_poly = Polygon([(top[0] + n[0], top[1] + n[1]), (bot[0] + n[0], bot[1] + n[1]), (bot[0] - n[0], bot[1] - n[1]),
+                       (top[0] - n[0], top[1] - n[1])])
+    if far == "angled":
+        xb = min(c[0] for c in ch_poly.intersection(LineString([(-5.0, 0.0), (5.0, 0.0)])).coords)
+    else:
+        xb = 0.0
+    xa = xb - wd
+    LA = rng.uniform(2.0, 3.5)
+    local = [((xa - LA, 0.0), (xa, 0.0), t),                      # the axis wall with the free end
+             ((xa - LA, 0.0), (xa - LA, -H), t),                  # the room's left wall
+             ((xa - LA, -H), (bot[0] + 1.0, -H), t)]              # the bottom wall
+    if far == "angled":
+        local += [(top, bot, tc), (bot, (bot[0], -H), tc)]
+    else:
+        local += [((xb + t / 2.0, 0.6), (xb + t / 2.0, -H), t)]   # an axis wall across the line, its face at xb
+
+    def tf(pt):
+        g = Point(pt)
+        if mirror:
+            g = scale(g, xfact=-1.0, yfact=1.0, origin=(0, 0))
+        g = translate(rotate(g, rho, origin=(0, 0)), 5.0, 4.0)
+        return (g.x, g.y)
+    walls = []
+    for j, (a, b, tt) in enumerate(local):
+        pa, pb = tf(a), tf(b)
+        xs, ys = [pa[0], pb[0]], [pa[1], pb[1]]
+        walls.append(WallItem(start=pa, end=pb, thickness=tt, box=[min(xs) - tt / 2, min(ys) - tt / 2,
+                                                                   max(xs) + tt / 2, max(ys) + tt / 2],
+                              entity=f"LINE:w{j}", evidence={}))
+    strokes = []
+    side = rng.choice([1.0, -1.0])
+    if arc == "door":
+        if rng.random() < 0.5:
+            hinge, a0, a1 = (xa, side * t / 2.0), 0.0, side * 90.0             # hinged at the axis wall's end
+        else:
+            hinge, a0, a1 = (xb, side * t / 2.0), 180.0, 180.0 - side * 90.0   # hinged at the angled face
+        pts = [(hinge[0] + wd * math.cos(math.radians(a0 + (a1 - a0) * i / 16)),
+                hinge[1] + wd * math.sin(math.radians(a0 + (a1 - a0) * i / 16))) for i in range(17)]
+        st = Stroke(id="ARC:door", kind="curve", pts=[tf(p) for p in pts], layer="KAPI")
+        st.arc = {"center": tf(hinge), "radius": wd, "start_deg": 0.0, "end_deg": 90.0}
+        strokes += [st, Stroke(id="LINE:leaf", kind="line", pts=[tf(hinge), tf(pts[-1])], layer="KAPI")]
+    elif arc == "furniture":
+        c = ((xa + xb) / 2.0, -0.6)
+        pts = [(c[0] + 0.25 * math.cos(math.radians(30 * i)), c[1] + 0.25 * math.sin(math.radians(30 * i)))
+               for i in range(13)]
+        strokes.append(Stroke(id="ARC:table", kind="curve", pts=[tf(p) for p in pts], layer="MOBILYA"))
+    return walls, strokes, tf(((xa + xb) / 2.0, 0.0)), wd
+
+
+def _doors_near(walls, strokes, centre, rule_on=True, reach=0.3):
+    from wenart.ingest.generic import openings as O
+    old = os.environ.get("WENART_RULES_OFF")
+    try:
+        if rule_on:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = "angled_end_hits"
+        out_walls, openings, _log, _owned = O.gaps_and_openings(walls, strokes, "plan.dxf", 1, units_to_m=1.0)
+    finally:
+        if old is None:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = old
+    return [o for o in openings if o.kind == "door" and math.dist(o.center, centre) <= reach], out_walls
+
+
+@pytest.mark.parametrize("k", range(N))
+def test_door_between_axis_end_and_angled_face_read(k):
+    """A door drawn between an axis wall's free end and the face of a wall at an angle (30/45/60 degrees and arbitrary,
+    the plan turned and mirrored) is read in its gap, the axis wall hosting it (rule angled_end_hits)."""
+    rng = random.Random(7300 + k)
+    walls, strokes, centre, wd = chamfer_door_scene(rng, k)
+    doors, out_walls = _doors_near(walls, strokes, centre)
+    assert len(doors) == 1, f"the door between the axis end and the angled face: {len(doors)} read"
+    assert math.dist(doors[0].center, centre) <= 0.06 and abs(doors[0].width - wd) <= 0.06
+    host = [w for w in out_walls if LineString([w.start, w.end]).distance(Point(doors[0].center)) <= 0.01]
+    assert host, "the door stands in its axis wall extended up to the angled face"
+
+
+@pytest.mark.parametrize("k", range(N // 2))
+def test_no_door_without_a_swing_at_an_angled_face(k):
+    """The same gap with nothing drawn in it, or with a furniture arc in the room beside it, gets no door, and the axis
+    wall is not extended across it (as before the rule)."""
+    rng = random.Random(7400 + k)
+    walls, strokes, centre, wd = chamfer_door_scene(rng, k, arc=["none", "furniture"][k % 2])
+    doors, out_walls = _doors_near(walls, strokes, centre)
+    assert not doors
+    assert not [w for w in out_walls if LineString([w.start, w.end]).distance(Point(centre)) <= 0.01]
+
+
+@pytest.mark.parametrize("k", range(N // 2))
+def test_door_at_an_axis_wall_face_unchanged(k):
+    """With an axis wall across the line in place of the angled one, the door is read as before: the same openings with
+    the rule on and off."""
+    rng = random.Random(7500 + k)
+    walls, strokes, centre, wd = chamfer_door_scene(rng, k, far="axis")
+    on, _ = _doors_near(walls, strokes, centre, True)
+    off, _ = _doors_near(walls, strokes, centre, False)
+    assert len(on) == 1 and len(off) == 1
+    assert math.dist(on[0].center, off[0].center) <= 1e-6 and abs(on[0].width - off[0].width) <= 1e-6

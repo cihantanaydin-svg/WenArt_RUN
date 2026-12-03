@@ -96,6 +96,9 @@ RULES = {
     "angled_end_gaps": (("R35",), "a wall piece at an angle shorter than a listed wall (0.30 m and 1.5 x its "
                                   "thickness: a junction's remnant) gives no direction: the angled pass extends no such "
                                   "piece to host a door and no wide-gap bridge runs from its end"),
+    "angled_end_hits": (("R35",), "an axis wall's free end cast along its line meets walls at an angle too: a door with "
+                                  "a drawn swing between it and an angled wall's face is hosted by the axis wall up to "
+                                  "that face"),
     "angled_facades": (("R35",), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
                                       "a link along such a direction is straight"),
