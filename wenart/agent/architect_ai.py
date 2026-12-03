@@ -1042,8 +1042,10 @@ def look(project_out, model, *, brief: Optional[dict] = None, building_name: str
     # 2 Nov 2026 (real10 run 20261102-063705-full: 9 floor looks, 75 min, 6 of them copies of the typical floor): a
     # copy of a typical floor is not looked at; the typical floor's accepted answers and decisions are carried out on
     # its copies (``typical_carry``), checked like every answer
-    copy_of = {lv.get("id"): lv.get("typical_of") for lv in base_prep["building"].get("levels") or []
-               if lv.get("typical_of") and lv.get("typical_of") in levels}
+    # G3 fix round (F6): the copies of the one answer (``typical_copies.copy_of``: the same rooms as their typical
+    # floor), never ``typical_of`` alone (real10's L0, one room fewer, had its decisions carried to L1-L6)
+    from wenart.blender import typical_copies as TC
+    copy_of = {c: base for c, base in TC.copy_of(base_prep["building"]).items() if c in levels and base in levels}
     skipped: list[str] = []
     for lv in levels:
         if lv in copy_of:

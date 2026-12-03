@@ -1365,7 +1365,7 @@ def core_record(b: dict, texts_by_level: Optional[dict] = None) -> dict:
     rtype = str(roof.get("type") or "")
     pitched = rtype in PITCHED or (rtype not in ("", "flat") and rtype != "flat_cut")
     below_fps = [f["footprint"] for f in b.get("furniture") or [] if f.get("level_id") == below
-                 and f.get("type") == "stair" and f.get("footprint")]
+                 and ST.is_stair(f) and f.get("footprint")]
 
     def rising(f):
         """A stair on the top storey that rises from it: built upward, not the copy of the storey below's."""
@@ -1375,7 +1375,7 @@ def core_record(b: dict, texts_by_level: Optional[dict] = None) -> dict:
         if not fp.get("center"):
             return False
         return not any(math.dist(fp["center"][:2], g["center"][:2]) <= 0.5 for g in below_fps)
-    top_stairs = [f for f in b.get("furniture") or [] if f.get("level_id") == top and f.get("type") == "stair"]
+    top_stairs = [f for f in b.get("furniture") or [] if f.get("level_id") == top and ST.is_stair(f)]
     up = [f["id"] for f in top_stairs if rising(f)]
     used = [r["id"] for r in b.get("rooms") or [] if r.get("level_id") == top
             and str(r.get("room_type") or "") in ("roof_terrace", "terrace")] + \

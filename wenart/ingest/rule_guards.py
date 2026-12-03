@@ -110,6 +110,9 @@ RULES = {
                                         "takes its sides from the storey's drawn wall faces where they are drawn"),
     "g3_structure_without_vision": (("G3-VIS",), "the rooms and walls of a level read the code's own furniture types: a "
                                                  "type only the vision answers gave changes no wall and no room"),
+    # 3 Dec 2026 (G3 fix round, F10: the copy rule had no switch)
+    "g3_copy_same_rooms": (("G3-COPY",), "a floor is a copy of its typical floor (furnished as it, looked at and walked "
+                                         "as it) only when both have the same rooms"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),

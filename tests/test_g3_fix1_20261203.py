@@ -266,3 +266,203 @@ def test_f9_groups_are_connected_bands():
     a, b, c = band(0, 0, 4, 0), band(4.05, 0, 4.05, 3), band(10, 0, 10, 3)
     parts = TW.groups([c, a, b])
     assert [len(g) for g in parts] == [2, 1] and parts[1][0] is c
+
+
+# ---------------------------------------------------------------------------------------------------------------- F3
+def _stair_core_case(vision: str):
+    """Three levels, one unnamed 6 x 4 m hall each, a drawn outline 2.6 x 1.2 m in the same corner on every level,
+    typed as ``vision`` says: untyped; by both vision passes; by the inference from one AI pass (type_basis vision); by
+    code copied from a vision-typed piece; by the drawing (block name)."""
+    rooms, furn, openings = [], [], []
+    for lid in ("L0", "L1", "L2"):
+        rooms.append({"id": f"r_{lid}_1", "level_id": lid, "label": "Hol", "room_type": "hall", "label_raw": None,
+                      "polygon": [[0, 0], [6, 0], [6, 4], [0, 4]], "area_computed": 24.0})
+        f = {"id": f"f_{lid}_1", "level_id": lid, "type": "unknown", "type_method": "none",
+             "footprint": {"center": [1.3, 0.6], "size": [2.6, 1.2], "rotation_deg": 0.0}}
+        if vision == "two_pass":
+            f.update(type="stair", type_method="ai_two_pass")
+        elif vision == "inferred_named":
+            f.update(type="stair", type_method="inferred", type_basis="vision")
+        elif vision == "copied":
+            f.update(type="stair", type_method="level", type_basis="vision")
+        elif vision == "drawn":
+            f.update(type="stair", type_method="block_name")
+        furn.append(f)
+        openings.append({"id": f"o_{lid}", "level_id": lid, "type": "door", "center": [6.0, 3.0], "virtual": False})
+    return rooms, furn, openings
+
+
+@pytest.mark.parametrize("vision", ["off", "two_pass", "inferred_named", "copied"])
+def test_f3_a_stair_only_the_vision_answers_typed_splits_no_room(vision):
+    from wenart.ingest import twins as TW
+
+    rooms, furn, openings = _stair_core_case(vision)
+    TW.stair_cores(rooms, furn)
+    TW.split_core_landings(rooms, openings, furn, [])
+    assert [(r["label"], r["area_computed"]) for r in rooms if r["level_id"] == "L0"] == [("Hol", 24.0)]
+
+
+def test_f3_a_drawn_stair_still_makes_its_core():
+    from wenart.ingest import twins as TW
+
+    rooms, furn, openings = _stair_core_case("drawn")
+    assert TW.stair_cores(rooms, furn)
+
+
+@pytest.mark.parametrize("piece,expect", [
+    ({"type": "stair", "type_method": "ai_two_pass"}, "unknown"),
+    ({"type": "stair", "type_method": "inferred", "type_basis": "vision"}, "unknown"),
+    ({"type": "stair", "type_method": "twin", "type_basis": "vision"}, "unknown"),
+    ({"type": "stair", "type_method": "inferred"}, "stair"),
+    ({"type": "stair", "type_method": "rule"}, "stair"),
+    ({"type": "toilet", "type_method": "block_name"}, "toilet")])
+def test_f3_structure_type(piece, expect, monkeypatch):
+    from wenart.ingest import rule_guards as RG
+    from wenart.ingest import structure_type as ST
+
+    assert ST.structure_type(piece) == expect
+    monkeypatch.setattr(RG, "OFF", set(RG.OFF) | {"g3_structure_without_vision"})
+    assert ST.structure_type(piece) == piece["type"]
+
+
+STRUCTURE_MODULES = ("wenart/ingest/twins.py", "wenart/sheets/to_building.py", "wenart/ingest/core_rules.py",
+                     "wenart/ingest/completion.py", "wenart/levels/model.py", "wenart/levels/read.py",
+                     "wenart/ingest/facades.py")
+
+
+@pytest.mark.parametrize("path", STRUCTURE_MODULES)
+def test_f3_structure_modules_read_the_stair_type_in_one_place(path):
+    """Every structure step reads a piece's stair type through ``wenart.ingest.structure_type`` (never ``f["type"]``)."""
+    import re
+
+    src = (Path(__file__).parent.parent / path).read_text(encoding="utf-8")
+    raw = re.findall(r"""(?:\.get\(\s*["']type["']\s*\)|\[\s*["']type["']\s*\])\s*(?:==|in)\s*\(?\s*["']stair""", src)
+    assert raw == [], raw
+
+
+def test_f3_the_inference_marks_a_type_one_ai_pass_named():
+    from wenart.furniture import infer as INF
+    from wenart.ingest import structure_type as ST
+
+    b = {"furniture": [{"id": "f1", "type": "stair", "type_method": "ai_two_pass", "level_id": "L0"},
+                       {"id": "f2", "type": "unknown", "level_id": "L1"}]}
+    prop = {"piece_id": "f2", "type": "stair", "type_method": "level", "reason": "r", "evidence": {"source_id": "f1"},
+            "type_basis": ST.VISION_BASIS}
+    INF._apply_code_type(b["furniture"][1], prop, proposal=False)
+    assert ST.structure_type(b["furniture"][1]) == "unknown" and b["furniture"][1]["type"] == "stair"
+
+
+# ---------------------------------------------------------------------------------------------------------------- F4
+def test_f4_the_same_drawing_in_two_languages_gets_the_same_main_part():
+    from test_g2_generality_20261201 import _built
+    from test_g2_review_20261201 import _MSheet, _read
+
+    TR = (["SALON", "MUTFAK", "YATAK ODASI", "BANYO", "ODA", "BALKON"],
+          ["OTURMA ODASI", "MUTFAK", "YATAK ODASI", "BANYO", "ODA", "BALKON"])
+    EN = (["LIVING ROOM", "KITCHEN", "BEDROOM", "BATHROOM", "ROOM", "BALCONY"],
+          ["SITTING ROOM", "KITCHEN", "BEDROOM", "BATHROOM", "ROOM", "BALCONY"])
+    ws, hs = [3.4, 3.6, 3.2], [3.8, 4.2]
+    got = {}
+    for lang, (wa, wb) in (("tr", TR), ("en", EN)):
+        for mirror in (False, True):
+            for deg in (0, 37, 90, 211):
+                sh = _MSheet(float(deg), mirror, (4.0, -2.0))
+                a = sh.flat(0.0, 0.0, ws, hs, 0.25, 0.1, words=wa)
+                sh.flat(sum(ws) + 0.25 + 4.0, 0.0, ws, hs, 0.25, 0.1, words=wb)
+                res = _read(sh)
+                got[(lang, mirror, deg)] = len(_built(res, a)) == len(a)
+                assert res.part_decisions[0]["features"].get("tie_undecided") is True
+                assert res.part_decisions[0]["features"].get("tie_margin") == 0
+    for mirror in (False, True):
+        for deg in (0, 37, 90, 211):
+            assert got[("tr", mirror, deg)] == got[("en", mirror, deg)]
+
+
+def test_f4_the_names_never_decide():
+    import inspect
+
+    from wenart.ingest import rooms as R
+
+    assert "room names" not in inspect.getsource(R._tie_winner).split('"""')[-1]
+
+
+# ---------------------------------------------------------------------------------------------------------------- F5
+@pytest.mark.parametrize("deg", [0.0, 37.0, 90.0, 211.0])
+def test_f5_the_tie_rule_off_is_the_g2_order(deg, monkeypatch):
+    from shapely import affinity
+    from shapely.geometry import box
+
+    from wenart.ingest import rooms as R
+
+    parts = [affinity.rotate(box(x, 0, x + 14, 30).difference(box(x + 0.25, 0.25, x + 13.75, 29.75)), deg,
+                             origin=(0, 0)) for x in (0.0, 30.0, 77.0, 107.0)]
+    labs = {0: [5, 6], 1: [1, 2, 3], 2: [0, 4, 7], 3: [8]}
+    ring = (lambda p: labs[next(k for k, q in enumerate(parts) if q is p)])
+    monkeypatch.setenv("WENART_RULES_OFF", "g3_tie_rule")
+    for order in ((0, 1, 2, 3), (3, 2, 1, 0), (2, 0, 3, 1)):
+        ordered = [parts[k] for k in order]
+        assert R.tied_parts_order(ordered, ring) == R._tied_parts_order_g2(ordered, ring)
+    # the G2 order: the most labels, then the label read first (block 2: labels 0, 4, 7 before block 1's 1, 2, 3)
+    assert R.tied_parts_order(parts, ring)[0] is parts[2]
+
+
+# ------------------------------------------------------------------------------------------------------- F6, F10
+def _copies_building(ground_differs=True):
+    rooms = []
+    for lid in ("L0", "L1", "L2", "L3", "L4"):
+        names = [("SALON", 25.0), ("MUTFAK", 10.0), ("YATAK ODASI", 14.0), ("BANYO", 5.0)]
+        if lid != "L0" or not ground_differs:
+            names.append(("DEPO", 3.0))
+        rooms += [{"id": f"r_{lid}_{k}", "level_id": lid, "label": n, "area_computed": a}
+                  for k, (n, a) in enumerate(names)]
+    levels = [{"id": "L0", "elevation": 0.0}] + [{"id": f"L{i}", "elevation": 3.0 * i, "typical_of": "L0"}
+                                                 for i in range(1, 5)]
+    furn = [{"id": f"f_{lid}_00{k}", "level_id": lid, "type": t, "footprint": {"center": [1 + k, 1], "size": [1, 1]}}
+            for lid in ("L0", "L1", "L2", "L3", "L4") for k, t in enumerate(("sofa", "bed_double", "stair"))]
+    return {"levels": levels, "rooms": rooms, "furniture": furn}
+
+
+def test_f6_every_reader_of_the_typical_floors_uses_one_answer():
+    from wenart.audit import argus_ai as A
+    from wenart.blender import build as BLD
+    from wenart.blender import typical_copies as TC
+    from wenart.run import forecast as FC
+
+    b = _copies_building()
+    assert TC.copy_of(b) == {"L2": "L1", "L3": "L1", "L4": "L1"}
+    assert [lv["id"] for lv in A.looked_levels(b)] == ["L0", "L1"]
+    assert FC.looked_levels(b) == ["L0", "L1"]
+    units = BLD.typical_units(b, ["k:L0", "k:L1", "k:L3"])
+    assert units["k:L0"] == ["k:L0"] and sorted(units["k:L1"]) == ["k:L1", "k:L3"]
+    same = _copies_building(ground_differs=False)
+    assert TC.copy_of(same) == {f"L{i}": "L0" for i in range(1, 5)}
+
+
+def test_f6_the_architect_reads_the_one_answer():
+    import inspect
+
+    from wenart.agent import architect_ai as AI
+
+    src = inspect.getsource(AI)
+    assert "TC.copy_of(base_prep[\"building\"])" in src
+    assert 'lv.get("typical_of") for lv in base_prep' not in src
+
+
+def test_f10_the_copy_rule_has_a_switch(monkeypatch):
+    from wenart.blender import typical_copies as TC
+    from wenart.ingest import rule_guards as RG
+
+    assert "g3_copy_same_rooms" in RG.RULES
+    b = _copies_building()
+    monkeypatch.setattr(RG, "OFF", set(RG.OFF) | {"g3_copy_same_rooms"})
+    assert TC.copy_of(b) == {f"L{i}": "L0" for i in range(1, 5)}
+
+
+def test_f10_a_floor_of_its_own_is_no_unfurnished_copy():
+    from wenart.blender import typical_copies as TC
+
+    b = _copies_building()
+    recs = TC.furnish_typical_copies(b)
+    own = [r for r in recs if r["value"] == "own"]
+    assert [r["object"] for r in own] == ["level_L0"]
+    assert "L0" not in TC.unfurnished_copies(b)

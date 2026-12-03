@@ -741,9 +741,10 @@ def looked_levels(building: dict) -> list[dict]:
     """The levels Argus walks (pure): every level but the copies of a typical floor (``typical_of``; 2 Nov 2026, real10
     run 20261102-063705-full: 6 of 9 floors were copies, each walked by the discovery, the visitor and the lessons:
     the same floor, its findings the typical floor's)."""
-    levels = [lv for lv in building.get("levels") or [] if isinstance(lv, dict)]
-    ids = {lv.get("id") for lv in levels}
-    return [lv for lv in levels if not (lv.get("typical_of") and lv.get("typical_of") in ids)]
+    from wenart.blender import typical_copies as TC     # G3 fix round (F6): the one answer of the copies
+
+    copies = TC.copy_of(building)
+    return [lv for lv in building.get("levels") or [] if isinstance(lv, dict) and lv.get("id") not in copies]
 
 
 def visitor_questions(building: dict, level_id: str) -> list[dict]:

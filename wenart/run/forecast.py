@@ -107,10 +107,11 @@ def scene_cameras(project: str, roots=None) -> Optional[int]:
 
 
 def looked_levels(building: dict) -> list[str]:
-    """The levels the AI architect's look and Argus walk: every level but a typical floor's copies (``typical_of``)."""
-    levels = [lv for lv in building.get("levels") or [] if isinstance(lv, dict)]
-    ids = {lv.get("id") for lv in levels}
-    return [lv.get("id") for lv in levels if not (lv.get("typical_of") and lv.get("typical_of") in ids)]
+    """The levels the AI architect's look and Argus walk: every level but a typical floor's copies
+    (``typical_copies.copy_of``, G3 fix round F6)."""
+    from wenart.blender import typical_copies as TC
+
+    return TC.looked_levels(building)
 
 
 def built_items(building: dict) -> int:
@@ -119,8 +120,7 @@ def built_items(building: dict) -> int:
     from wenart.blender import typical_copies as TC
 
     skip = set(TC.unfurnished_copies(building))
-    levels = {lv.get("id"): lv for lv in building.get("levels") or [] if isinstance(lv, dict)}
-    skip |= {lid for lid, lv in levels.items() if lv.get("typical_of") in levels}
+    skip |= set(TC.copy_of(building))          # G3 fix round (F6): the copies of the one answer
     return sum(1 for key in ("furniture", "decor") for e in building.get(key) or []
                if isinstance(e, dict) and e.get("level_id") not in skip and e.get("build") is not False)
 

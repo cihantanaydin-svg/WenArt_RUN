@@ -1808,8 +1808,8 @@ def typical_units(building: dict, keys) -> dict[str, list[str]]:
     typical floor itself (a level key); every other key is a unit of its own. ``{unit: [keys]}``, the keys sorted.
     Why: an apartment block's typical floor is read once and copied (real10: L1-L6 copies of L0); its open points come
     back on every copy, and the copies take the same decision as the floor they copy."""
-    base_of = {lv["id"]: lv["typical_of"] for lv in building.get("levels") or []
-               if isinstance(lv, dict) and lv.get("typical_of")}
+    from wenart.blender import typical_copies as TC     # G3 fix round (F6): the copies of the one answer
+    base_of = TC.copy_of(building)
     units: dict[str, list[str]] = {}
     spots: Optional[dict] = None
     for k in sorted(keys):
@@ -1954,6 +1954,8 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
         from wenart.blender.typical_copies import furnish_typical_copies
         for rec in furnish_typical_copies(vb):
             out["assumed"].append(rec)
+            if rec["value"] == "own":                   # G3 (item 4): a floor of its own rooms, furnished on its own
+                continue
             if rec["value"].startswith("as "):          # furnished as the typical floor: built as linked duplicates
                 out["typical_copies"][rec["object"][len("level_"):]] = rec["value"][len("as "):]
             else:                                       # left unfurnished (more than 3 identical floors)

@@ -113,12 +113,17 @@ def copy_bases(building: dict) -> tuple[dict, dict]:
     ``typical_of`` names another level, furnished as that floor when both have the same rooms (``same_rooms``); when the
     typical floor differs from every floor that copies it and two or more of them agree, the lowest of those is their
     typical floor; a floor with rooms of its own is furnished on its own (the reason says why)."""
+    from wenart.ingest import rule_guards as RG
+
     levels = {lv["id"]: lv for lv in building.get("levels") or [] if isinstance(lv, dict) and lv.get("id")}
     groups: dict = {}
     for lid, lv in levels.items():
         base = lv.get("typical_of")
         if base and base in levels and base != lid:
             groups.setdefault(base, []).append(lid)
+    if not RG.active("g3_copy_same_rooms"):
+        # (switched off: every level copies the floor its typical_of names, as before G3)
+        return {c: base for base, copies in groups.items() for c in copies}, {}
     bases, refused = {}, {}
     for base, copies in groups.items():
         members = sorted([base] + copies, key=lambda m: (float(levels[m].get("elevation") or 0.0), m))
@@ -138,6 +143,21 @@ def copy_bases(building: dict) -> tuple[dict, dict]:
                 refused[m] = (f"{m} has other rooms than its typical floor {typical} ({na} rooms against {nb}, or other "
                               f"names or areas): furnished on its own, not as a copy (G3, item 4)")
     return bases, refused
+
+
+def copy_of(building: dict) -> dict[str, str]:
+    """``{copy level: the typical floor it copies}``: the one answer every reader of the typical floors uses (the
+    furnishing, the build's architect keys, the AI architect's floor looks and carried decisions, the levels Argus and
+    the forecast walk; G3 fix round, F6: they read ``typical_of``, so real10's L1-L6 were never looked at and L0's
+    decisions were carried to floors with other rooms). ``copy_bases``; pure."""
+    return copy_bases(building)[0]
+
+
+def looked_levels(building: dict) -> list[str]:
+    """The level ids an inspection walks: every level but a copy of a typical floor (``copy_of``; pure)."""
+    copies = copy_of(building)
+    return [lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)
+            and lv.get("id") not in copies]
 
 
 def _record_copies(building: dict, records: list) -> None:
