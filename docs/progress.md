@@ -7571,8 +7571,8 @@ totals and per-kind numbers identical).**
 - The cwd trap: `python -m wenart.datasets.bench` imports the current folder's `wenart` before `PYTHONPATH` (the main
   session once scored with the main checkout's code). Every `bench_score.json` now carries `scorer_identity` (sha256 of
   `datasets/bench.py`, `reading_check/score.py` and `reading_check/truth.py`, their folder, the git commit and whether the
-  files differ from it); `report` prints it and warns when a folder mixes scorers. Run from the code's own folder or with
-  `python -P` (`PYTHONSAFEPATH=1`).
+  files differ from it); `report` prints it and warns when a folder mixes scorers. Run with `PYTHONSAFEPATH=1` (or
+  `python -P`) and `PYTHONPATH=<the code folder>` (third review: since then `run` starts its reader the same way).
 - The exact move needs six finite numbers of positive determinant; a broken transform is voted, and any scorer error is
   recorded for its project (`scorer_error`, scored again by the next rescore) instead of stopping a run or a rescore. The
   vote is also computed for an exactly laid level: `exact_inconsistent` (frame moves and errors) when it matches clearly
@@ -7587,6 +7587,28 @@ totals and per-kind numbers identical).**
   turned, 0 inconsistent, 0 of 200 at another elevation. **Open decision for the user:** should a stacking error and a
   wrong elevation enter the gated total? Today the per-level alignment forgives both; they are listed as error classes
   and in these report columns only.
+
+**Third review (same day; no style output and no score changes: 5 projects x 5 styles drawn by the old and the new
+tool with one hash seed, 100 of 100 files identical, the truth less its new `style_variant.source`; both default
+readings scored again, every project identical).**
+- Every file the tool writes, `manifest.json` and `building_floors.json` included, is refused when it is a symbolic link,
+  a hard-linked file or resolves outside the output folder (`--overwrite` lifts none of it), and is written through a
+  temporary file and `os.replace`; an earlier manifest is read only from a regular single-name file. The truth's
+  `drawing.file` must be a bare file name. Each project is drawn into `.<project>.partial-<pid>` and swapped in; a re-run
+  after a crash removes the tool's own leftovers and resumes without `--overwrite`. `--only` names that are no projects of
+  the bench are refused; the resolved source bench is stored in each truth's `style_variant` and in the manifest, and
+  compared before any merge; one seed rule for projects and manifest; strict arguments (exactly two folders, known flags;
+  a file as output folder is refused before anything is written).
+- `run` starts its reader with `python -P` and this code's folder first on `PYTHONPATH`; `read` writes
+  `reader_identity.json`, the score keeps it (`reader_identity`), and `report` warns when a reading was made by other code
+  than the code that scored it. The identity is computed once at import from the loaded sources: the scorer's files
+  (bench, score, truth, textfold, room_names, building, completion), the whole package's `tree_sha256`, ezdxf, shapely and
+  Python versions, the commit (none for an untracked copy); the warning counts scored results only (failures are stamped)
+  and flags unstamped or other-code scores; `report` prints it on stdout.
+- Report only: a level whose page transform exists but cannot be used is an error class (`page transform unusable`) and
+  a count beside the totals; on a tie the stacking reference is the move nearest the truth frame, and the two levels of a
+  two-level reading that disagree are `levels disagree`, neither blamed. Default readings: 10 levels stacked off, 6 in 3
+  two-level readings whose levels disagree (13 stacked off before), 0 unusable transforms.
 
 Left open: the outdoor-space crash on turned plans; look-alikes of other kinds (beams, tracks, floor strips) and a
 dashed variant; a railing round a void (the converter already turns a void's railings into parapet walls). Lesson UL630:
