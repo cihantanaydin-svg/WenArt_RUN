@@ -577,3 +577,71 @@ def test_short_chamfers_read_whole(k):
     walls, _info = read_walls(s, rule_on=True)
     low = [(p, round(coverage(p, walls, t_tol=0.03), 2)) for p in s.pieces("wing") if coverage(p, walls, t_tol=0.03) < 0.8]
     assert not low, f"chamfers not read whole: {low}"
+
+
+# ------------------------------------------------------------------------------------------------ door leaves drawn open
+def leaf_scene(rng: random.Random, rho: float, mirror: bool, open_deg: float):
+    """An orthogonal room with a door gap whose leaf is drawn open at ``open_deg`` as a thin band in the wall material
+    (a leaf on the wall layer), hinged at the gap's end, with its swing arc; a second door the same way."""
+    s = Scene(rho=rho, mirror=mirror)
+    W_, H_ = rng.uniform(6.0, 9.0), rng.uniform(4.5, 6.5)
+    to = rng.choice([0.2, 0.25])
+    wd = rng.choice([0.8, 0.9, 1.0])
+    g0 = rng.uniform(1.0, W_ - wd - 1.0)
+    s.wall((0, 0), (W_, 0), to, "main", gaps=[(g0, g0 + wd)])
+    s.wall((W_, 0), (W_, H_), to, "main")
+    s.wall((W_, H_), (0, H_), to, "main", gaps=[(1.0, 1.0 + wd)])
+    s.wall((0, H_), (0, 0), to, "main")
+    arcs = []
+    lt = rng.choice([0.05, 0.08, 0.1])
+    for hinge, base_ang, sweep_sign in (((g0 + wd, to / 2), 180.0, -1.0), ((W_ - 1.0, H_ - to / 2), 180.0, 1.0)):
+        a = math.radians(base_ang + sweep_sign * open_deg)
+        tip = (hinge[0] + wd * math.cos(a), hinge[1] + wd * math.sin(a))
+        s.wall(hinge, tip, lt, "leaf")
+        n = 12
+        pts = [(hinge[0] + wd * math.cos(math.radians(base_ang + sweep_sign * open_deg * i / n)),
+                hinge[1] + wd * math.sin(math.radians(base_ang + sweep_sign * open_deg * i / n))) for i in range(n + 1)]
+        arcs.append(pts)
+    return s, arcs
+
+
+def read_walls_arcs(scene: Scene, arcs, rule_on=True):
+    from wenart.ingest.generic import walls as W
+    from wenart.ingest.generic.model import Stroke
+    prims, strokes = scene.prims_and_strokes(True)
+    for j, pts in enumerate(arcs):
+        strokes.append(Stroke(id=f"arc{j}", kind="polyline", pts=[scene.tf_pt(p) for p in pts], layer="KAPI"))
+    old = os.environ.get("WENART_RULES_OFF")
+    try:
+        if rule_on:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = "angled_frames"
+        mask = W.wall_mask(None, prims, 1.0)
+        walls, info = W.walls_from_mask(mask, strokes, "plan.dxf", 1, units_to_m=1.0)
+    finally:
+        if old is None:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = old
+    return walls, info
+
+
+@pytest.mark.parametrize("k", range(N // 2))
+def test_door_leaf_drawn_open_is_no_angled_wall(k):
+    """A door leaf drawn open at an angle in the wall material, hinged at its swing's centre and as long as its radius,
+    is no wall of an angled frame (its material stays with the plan's frame, as without the rule)."""
+    rng = random.Random(9900 + k)
+    rho = [0.0, 37.0, rng.uniform(-90, 90)][k % 3]
+    s, arcs = leaf_scene(rng, rho, bool(k % 2), [30.0, 45.0, 60.0][k % 3])
+    on, _ = read_walls_arcs(s, arcs, True)
+    leaf_dirs = []
+    for w in s.walls:
+        if w["part"] == "leaf":
+            a, b = s.tf_pt(w["a"]), s.tf_pt(w["b"])
+            leaf_dirs.append((_dir(a, b), LineString([a, b])))
+    for w in on:
+        d = _dir(w.start, w.end)
+        for ld, line in leaf_dirs:
+            assert not (_dd(d, ld) <= 2.0 and line.distance(LineString([w.start, w.end]).interpolate(0.5, normalized=True))
+                        < 0.1 and math.dist(w.start, w.end) > 0.3), "a door leaf read as a wall at its angle"

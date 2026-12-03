@@ -3001,7 +3001,7 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     # Round G3 (W2, rule ``angled_frames``): the material along each drawn direction off the plan's frame decomposed in
     # its own frame; the R35 walls of that direction give way to its walls, its kept pixels leave the plan's mask
     f_walls, f_parts, f_dirs, f_notes = angled_frame_walls(m_all, index, grid, prims, segments, theta, file_rel,
-                                                           page_no, units_to_m)
+                                                           page_no, units_to_m, strokes=outline_strokes_m)
     if f_walls:
         for _phi, kept in f_parts:
             m &= ~kept
@@ -3016,6 +3016,18 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
                              f"({theta:.1f} deg), in place of {before - (len(angled) - len(f_walls))} R35 wall(s) of "
                              f"those directions (rule angled_frames, G3 W2)")
         info["notes"].extend(f_notes)
+    if angled:
+        # Round G3 (W2, rule ``angled_leaves``): a piece at an angle hinged at a door swing's centre and as long as its
+        # radius is the door's leaf drawn open (on a wall layer), never a wall (R35 read such leaves as angled walls)
+        from wenart.ingest import rule_guards as RG
+        if RG.active("angled_leaves"):
+            swings = door_swings(outline_strokes_m)
+            leafs = [(k, w) for k, w in angled if swings and open_leaf(w.start, w.end, w.thickness, swings)]
+            if leafs:
+                angled = [(k, w) for k, w in angled if all(w is not lw for _k, lw in leafs)]
+                info["angled_walls"] = len(angled)
+                info["notes"].append(f"{len(leafs)} piece(s) at an angle hinged at a door swing and as long as its "
+                                     f"radius are door leaves drawn open, not walls (rule angled_leaves, G3 W2)")
     rot_m, rot_index, rot_grid, to_page = (m, index, grid, None)
     if abs(theta) > 0.5:
         rot_m, rot_index, rot_grid, to_page = _rotate_frame(m, index, grid, -theta)
@@ -3513,7 +3525,8 @@ def _touching_other(all_rects: list, rects: list, dropped: list, other: np.ndarr
 
 def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, segments, prims: list[WallPrim],
                  file_rel: str, page_no: int, units_to_m: Optional[float],
-                 other: Optional[np.ndarray] = None, faces: Optional[list] = None) -> tuple[list, np.ndarray, list]:
+                 other: Optional[np.ndarray] = None, faces: Optional[list] = None,
+                 swings: Optional[list] = None) -> tuple[list, np.ndarray, list]:
     """The walls of the material ``m_f`` decomposed in the frame ``phi`` (deg): ``(walls, kept, notes)``, ``kept`` the
     page pixels of the components the frame's filter kept (the rest goes back to the plan's frame). A component with no
     elongated piece that touches ``other`` (the wall material of the other directions, page pixels) within
@@ -3560,10 +3573,14 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
         _close_face_joints(faced, max(JOINT_PX * rg.px, COLUMN_GAP_M))
     walls = []
     covered = np.zeros(m_f.shape, np.uint8)
+    leaves = 0
     for r in rects:
         w = _wall_item(r, prims, phi, file_rel, page_no, units_to_m)
         w.start = (round(w.start[0] + o[0], 4), round(w.start[1] + o[1], 4))
         w.end = (round(w.end[0] + o[0], 4), round(w.end[1] + o[1], 4))
+        if swings and open_leaf(w.start, w.end, w.thickness, swings):
+            leaves += 1                 # a door's leaf drawn open: its material stays with the plan's frame (as before)
+            continue
         k_ = (1.0 / units_to_m) if units_to_m else 1.0
         w.box = [round(w.box[0] + o[0] * k_, 3), round(w.box[1] + o[1] * k_, 3), round(w.box[2] + o[0] * k_, 3),
                  round(w.box[3] + o[1] * k_, 3)]
@@ -3579,12 +3596,50 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
     # the material the frame's walls hold (one pixel more, the strip's anti-aliased edge); the rest of the frame's
     # material goes back to the plan's frame
     kept = (cv2.dilate(covered, np.ones((3, 3), np.uint8)) > 0) & m_f
+    if leaves:
+        notes.append(f"frame {phi:.1f} deg: {leaves} piece(s) hinged at a door swing and as long as its radius are the "
+                     f"door's leaf drawn open, no wall")
     return walls, kept, notes
+
+
+def door_swings(strokes) -> list[dict]:
+    """The door swing arcs among the page's strokes (page metres): ``openings.arc_of`` of every arc or flattened curve,
+    a sweep of ``FRAME_LEAF_SWEEP_DEG``."""
+    from wenart.ingest.generic import openings as O
+
+    out = []
+    for st in strokes or []:
+        if st.kind not in ("arc", "curve", "polyline", "circle") or len(st.pts) < 4:
+            continue
+        if st.arc is None and st.kind == "polyline" and len(st.pts) < 8:
+            continue
+        arc = O.arc_of(st.pts)
+        if arc is not None and FRAME_LEAF_SWEEP_DEG[0] <= arc["sweep"] <= FRAME_LEAF_SWEEP_DEG[1]:
+            out.append(arc)
+    return out
+
+
+FRAME_LEAF_MAX_M = 0.12        # a piece of a frame this thin or thinner ...
+FRAME_LEAF_SWEEP_DEG = (25.0, 100.0)   # ... hinged at the centre of a door swing of this sweep, as long as its radius,
+                                       # is the door's leaf drawn open (on a wall layer), never a wall
+
+
+def open_leaf(start, end, thickness: float, swings: list[dict]) -> bool:
+    """Whether a wall piece is a door leaf drawn open: at most ``FRAME_LEAF_MAX_M`` thick, its length the radius of a
+    swing (``openings.LEAF_LENGTH``) hinged within ``openings.HINGE_M`` plus its thickness of one of its ends. Pure."""
+    from wenart.ingest.generic import openings as O
+
+    if float(thickness) > FRAME_LEAF_MAX_M:
+        return False
+    length = math.dist(start, end)
+    reach = O.HINGE_M + float(thickness)
+    return any(O.LEAF_LENGTH[0] * a["radius"] <= length <= O.LEAF_LENGTH[1] * a["radius"]
+               and min(math.dist(a["center"], start), math.dist(a["center"], end)) <= reach for a in swings)
 
 
 def angled_frame_walls(m0: np.ndarray, index: np.ndarray, grid: _Grid, prims: list[WallPrim], segments,
                        theta: float, file_rel: str, page_no: int, units_to_m: Optional[float],
-                       building: Optional[dict] = None) -> tuple[list, list[tuple], list[float], list[str]]:
+                       building: Optional[dict] = None, strokes=()) -> tuple[list, list[tuple], list[float], list[str]]:
     """Round G3 (W2, ``angled_frames``): ``(walls, [(frame, page pixels its walls cover)], frames, notes)`` of the wall
     material ``m0`` (the whole mask, before R35) along drawn directions off the plan's frame ``theta``; empty when the
     rule is off or the drawing holds no such direction. The caller removes each frame's covered pixels from the plan's
@@ -3598,6 +3653,7 @@ def angled_frame_walls(m0: np.ndarray, index: np.ndarray, grid: _Grid, prims: li
     if not frames:
         return [], [], [], []
     fams = [float(theta)] + frames
+    swings = door_swings(strokes)
     assign = frame_assign(m0, grid, edges, fams)
     walls: list = []
     parts: list = []
@@ -3608,7 +3664,7 @@ def angled_frame_walls(m0: np.ndarray, index: np.ndarray, grid: _Grid, prims: li
         if not m_f.any():
             continue
         ws, kept, ns = _frame_walls(m_f, index, grid, phi, segments, prims, file_rel, page_no, units_to_m,
-                                    other=m0 & ~m_f, faces=edges)
+                                    other=m0 & ~m_f, faces=edges, swings=swings)
         notes.extend(ns)
         if not ws:
             continue

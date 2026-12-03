@@ -87,6 +87,9 @@ RULES = {
                                      "of faces) is decomposed in that direction's own frame, as the plan's frame is: "
                                      "corner blocks, junctions, short piers and wall ends of a wing drawn at an angle "
                                      "are walls at its angle, not axis steps or dropped pieces"),
+    "angled_leaves": (("W2", "W2c"), "a piece at an angle hinged at a door swing's centre and as long as its radius is "
+                                     "the door's leaf drawn open on a wall layer, never a wall (R35 and the angled "
+                                     "frames)"),
     "angled_facades": (("W2", "W2b"), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
                                       "a link along such a direction is straight"),
