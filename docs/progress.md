@@ -7473,7 +7473,7 @@ withdrawn: two faults of the tool and one of the scorer changed them.
   lays a level by the exact move from the two drawing frames where both are known (the reading's
   `transform_to_building`, the truth's plan origin; checked on 5 readings: the transform agrees with the read walls and
   openings to 1 mm), else votes with line shifts up to the level's diagonal (was 5 m), wall cross-correlation peaks and
-  every level's move (two passes). A level stacked off the first one is listed (`level stacked off the first level`),
+  every level's move (two passes). A level stacked off the others is listed (`level stacked off the other levels`),
   as the per-level move always was; the exact move never undoes a misread scale or an element the reader misplaced on its
   page.
 
@@ -7484,18 +7484,21 @@ material = 8650b083, new = this branch):
 |---|---|---|---|---|---|---|---|
 | default, c618d6ef | old | 88.40 / 93.68 | 0.827 / 0.904 | 0.799 / 0.888 | 0.872 / 0.936 | 0.841 / 0.930 | |
 | | material | 88.40 / 93.68 | 0.827 / 0.904 | 0.799 / 0.887 | 0.872 / 0.936 | 0.841 / 0.930 | 2 (b20 -0.05, b5422 -0.10) |
-| | new | 88.39 / 93.67 | 0.827 / 0.905 | 0.800 / 0.890 | 0.872 / 0.935 | 0.839 / 0.928 | 15 |
+| | new | 88.39 / 93.67 | 0.827 / 0.905 | 0.800 / 0.890 | 0.872 / 0.935 | 0.839 / 0.928 | 24 at all, 15 by a step of 0.05 or more |
 | W2 (g3w2_f8) | old | 89.07 / 94.41 | 0.832 / 0.914 | 0.809 / 0.895 | 0.877 / 0.945 | 0.857 / 0.945 | |
 | | material | 89.06 / 94.40 | 0.832 / 0.914 | 0.809 / 0.895 | 0.877 / 0.945 | 0.857 / 0.945 | 2 (b20, b5422) |
-| | new | 89.07 / 94.41 | 0.833 / 0.915 | 0.810 / 0.896 | 0.877 / 0.945 | 0.856 / 0.944 | 10 |
+| | new | 89.07 / 94.41 | 0.833 / 0.915 | 0.810 / 0.896 | 0.877 / 0.945 | 0.856 / 0.944 | 21 at all, 10 by a step of 0.05 or more |
 
-Why they change: the material fix stops counting a block read inside a room closed by a wall ring as "on drawn wall
+Counted changes (second review, S6): a project changes at all when its all-in or drawn-levels total differs old -> new
+(24 on c618d6ef, 21 on W2); "a step of 0.05 or more" is the material step or the alignment step, in either measure, of
+0.05 points or more (15 and 10; by the net old -> new change of 0.05 or more: 13 and 10). Why they change: the material fix stops counting a block read inside a room closed by a wall ring as "on drawn wall
 material" (b20, b5422: one such block each, now an invented wall). The exact move replaces a voted one that was a few cm
 off and nudged to match a little more: b4858 -1.75 (two windows the reader placed beyond the centre tolerance, which the
 voted 8 cm nudge had brought in), b16820 -0.96 (two windows, the same), b154 -0.15, b534 +0.63 (its L2, never moved by the
 vote, now laid exactly: one more room), b1060 +0.25 (L1 was voted 11 cm off), b2974 +0.10 (three levels stacked
-0.96-1.30 m off the ground floor, listed as before). 42 levels are laid by an exact move on the default readings; 14 are
-listed as stacked off the first level.
+0.96-1.30 m off the ground floor, listed as before). All 200 levels of the default readings are laid by an exact move
+(42 of them moved more than 5 cm); 13 are listed as stacked off the move most levels share (14 against the first level,
+before the second review).
 
 Readings after the fix round: the reader of this branch (= c618d6ef) on every style, full 107 each, readings kept
 (`/home/user/bench_data/styles/work_<style>_c618d6ef`; layer0_nocolour on its first 34 projects only, stopped to report: identical to layer0 there, every number), new scorer everywhere (the default
@@ -7558,6 +7561,32 @@ alignment, not the reader, and its numbers carried the C1 artefact):
    or a free end (945): the bench's thin partitions end at door gaps and at other unfilled thin walls far more often
    than at hatched material.
 6. Colours do not matter to the reader: layer0_nocolour reads exactly as layer0 (34 projects).
+
+**Second review (same day; no score on the kept readings changes: both default readings scored again, every project's
+totals and per-kind numbers identical).**
+- Tool safety: a project folder is never written through a symbolic link, never where it resolves outside the output
+  folder or in or around any project of the source bench; an existing project folder or manifest is replaced only when it
+  is an earlier output of the same style and seed (else `--overwrite`); with `--only` the manifest keeps its other
+  entries; an output folder in or around the source bench is refused; an old folder is wiped loudly (no ignored errors).
+- The cwd trap: `python -m wenart.datasets.bench` imports the current folder's `wenart` before `PYTHONPATH` (the main
+  session once scored with the main checkout's code). Every `bench_score.json` now carries `scorer_identity` (sha256 of
+  `datasets/bench.py`, `reading_check/score.py` and `reading_check/truth.py`, their folder, the git commit and whether the
+  files differ from it); `report` prints it and warns when a folder mixes scorers. Run from the code's own folder or with
+  `python -P` (`PYTHONSAFEPATH=1`).
+- The exact move needs six finite numbers of positive determinant; a broken transform is voted, and any scorer error is
+  recorded for its project (`scorer_error`, scored again by the next rescore) instead of stopping a run or a rescore. The
+  vote is also computed for an exactly laid level: `exact_inconsistent` (frame moves and errors) when it matches clearly
+  more (3 elements and 10 % of the level's); none on the default readings.
+- Stacking: the reference is the move most levels share, not the first level's (13 levels stacked off on the default
+  readings, was 14); "frame offset" only for a level that itself moved.
+- Hatches: edge paths (lines, arcs, ellipses, splines) are flattened into the even-odd reading, in `truth_material` and in
+  the tool (the converter writes polyline paths only, so no stored score changes).
+- Report only, in no total (S1, S2, S7): `report` and the aggregate show the levels laid by the exact move and by the vote,
+  stacked off and turned against the reference, whose exact move the vote contradicts, and read at an elevation more than
+  0.05 m off the truth's (levels are matched by id only). Default readings: 200 levels, 200 exact, 13 stacked off, 0
+  turned, 0 inconsistent, 0 of 200 at another elevation. **Open decision for the user:** should a stacking error and a
+  wrong elevation enter the gated total? Today the per-level alignment forgives both; they are listed as error classes
+  and in these report columns only.
 
 Left open: the outdoor-space crash on turned plans; look-alikes of other kinds (beams, tracks, floor strips) and a
 dashed variant; a railing round a void (the converter already turns a void's railings into parapet walls). Lesson UL630:
