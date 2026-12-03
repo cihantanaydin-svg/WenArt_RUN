@@ -82,6 +82,11 @@ RULES = {
     # 20 Nov 2026 (real20's 16-degree street facade read as axis stubs; the user: "focus on real structural problems")
     "angled_wall": (("R35",), "a wall drawn at an angle off the plan's axes stays at its angle: its face pair is one "
                               "wall at that angle, and the gaps of its line are read in its own frame"),
+    # 3 Dec 2026 (round G3, W2 angled walls: the bench census, 886 errors in 38 of 107 buildings)
+    "angled_frames": (("W2", "W2a"), "the wall material along each drawn direction off the plan's frame (at least 1 m "
+                                     "of faces) is decomposed in that direction's own frame, as the plan's frame is: "
+                                     "corner blocks, junctions, short piers and wall ends of a wing drawn at an angle "
+                                     "are walls at its angle, not axis steps or dropped pieces"),
     # 20 Nov 2026 (real20's kitchen-to-balcony door: its gap closed by the wall's cut lines, a door block with no arc)
     "cut_span_door": (("R53",), "a door size tag or door block at a wall span framed by two jamb lines across the wall "
                                 "with door strokes inside is that door: the lines along it are the section edge"),
