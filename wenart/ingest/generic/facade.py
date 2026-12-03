@@ -56,10 +56,33 @@ SIMPLIFY_M = 0.06
 DEFAULT_T_M = 0.2
 
 
-def joinery_lines(strokes: list, theta: Optional[float] = None) -> list:
+def plan_dirs(walls: list, building: Optional[dict] = None):
+    """The wall directions the frames of a facade may run along (degrees): the plan's dominant direction, and (round G3,
+    W2, rule ``angled_facades``) every direction off it that the walls read hold at least ``openings.
+    ANGLED_FRAME_MIN_M`` of (``openings.angled_frames``: a wing or a bay drawn at an angle has its windows along its own
+    walls). None without walls; a float when the rule is off (as before)."""
+    from wenart.ingest import rule_guards as RG
+    from wenart.ingest.generic import openings as O
+
+    if not walls:
+        return None
+    theta = O.dominant_angle(walls)
+    if not RG.active("angled_facades", building):
+        return theta
+    return [theta] + [float(a) for a in O.angled_frames(walls, theta)]
+
+
+def _dirs(theta) -> list:
+    if theta is None:
+        return []
+    return [float(t) for t in theta] if isinstance(theta, (list, tuple)) else [float(theta)]
+
+
+def joinery_lines(strokes: list, theta=None) -> list:
     """The frame lines of the window, door and glass layers, page metres: no swing arcs, no door leaf (a straight
-    line from the end of a swing arc), and, given the plan's dominant wall direction ``theta`` (degrees), only lines
-    along it or across it within ``AXIS_TOL_DEG`` (a casement drawn open stands at an angle into the room)."""
+    line from the end of a swing arc), and, given the plan's dominant wall direction ``theta`` (degrees; or a list of
+    the plan's wall directions, ``plan_dirs``), only lines along or across one of them within ``AXIS_TOL_DEG`` (a
+    casement drawn open stands at an angle into the room)."""
     from wenart.ingest.generic import layer_names as LN
 
     joinery = [st for st in strokes or [] if LN.layer_role(getattr(st, "layer", None)) in JOINERY_ROLES]
@@ -83,7 +106,7 @@ def joinery_lines(strokes: list, theta: Optional[float] = None) -> list:
             continue                                       # a door leaf
         if theta is not None:
             ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
-            off = abs((ang - theta + 45.0) % 90.0 - 45.0)
+            off = min(abs((ang - t + 45.0) % 90.0 - 45.0) for t in _dirs(theta))
             if off > AXIS_TOL_DEG:
                 continue                                   # a leaf drawn open
         out.append(line)
@@ -219,7 +242,11 @@ def _axis_link(p1, p2, anchor, theta: Optional[float]):
     with its corner on the side away from the room (``anchor``): the facade turns a corner there."""
     if theta is None:
         return LineString([p1, p2])
-    t = math.radians(theta)
+    dirs = _dirs(theta)
+    ang = math.degrees(math.atan2(p2[1] - p1[1], p2[0] - p1[0]))
+    if any(abs((ang - d + 45.0) % 90.0 - 45.0) <= AXIS_TOL_DEG for d in dirs[1:]):
+        return LineString([p1, p2])                         # along or across a wall direction off the plan's (G3 W2)
+    t = math.radians(dirs[0])
     c, s = math.cos(t), math.sin(t)
     to = lambda p: (p[0] * c + p[1] * s, -p[0] * s + p[1] * c)          # noqa: E731 - into the walls' frame
     back = lambda q: (q[0] * c - q[1] * s, q[0] * s + q[1] * c)         # noqa: E731
@@ -283,7 +310,7 @@ def close_rooms(walls: list, strokes: list, anchors: list, snap: Optional[bool] 
     docstring); ``snap`` False: the frames' own bands only (``material``)."""
     from wenart.ingest.generic import openings as O
 
-    theta = O.dominant_angle(walls) if walls else None
+    theta = plan_dirs(walls)
     lines = joinery_lines(strokes, theta)
     pieces = material(walls, lines, snap=snap)
     faces: dict = {}
@@ -443,7 +470,7 @@ def frame_windows(new_walls: list, strokes: list, read: list, walls: list) -> li
 
     from wenart.ingest.generic import layer_names as LN
 
-    lines = joinery_lines(strokes, O.dominant_angle(walls) if walls else None)
+    lines = joinery_lines(strokes, plan_dirs(walls))
     swings = [(tuple(st.arc["center"]), float(st.arc["radius"])) for st in strokes or []
               if getattr(st, "arc", None) and LN.layer_role(getattr(st, "layer", None)) in JOINERY_ROLES
               and DOOR_RADIUS_M[0] <= float(st.arc["radius"]) <= DOOR_RADIUS_M[1]]

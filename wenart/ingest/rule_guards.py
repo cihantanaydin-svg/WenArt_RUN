@@ -87,6 +87,9 @@ RULES = {
                                      "of faces) is decomposed in that direction's own frame, as the plan's frame is: "
                                      "corner blocks, junctions, short piers and wall ends of a wing drawn at an angle "
                                      "are walls at its angle, not axis steps or dropped pieces"),
+    "angled_facades": (("W2", "W2b"), "the frame lines of a glazed facade may run along every wall direction the plan "
+                                      "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
+                                      "a link along such a direction is straight"),
     # 20 Nov 2026 (real20's kitchen-to-balcony door: its gap closed by the wall's cut lines, a door block with no arc)
     "cut_span_door": (("R53",), "a door size tag or door block at a wall span framed by two jamb lines across the wall "
                                 "with door strokes inside is that door: the lines along it are the section edge"),

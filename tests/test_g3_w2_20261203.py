@@ -399,3 +399,84 @@ def test_material_of_no_frame_stays_with_the_plan(k):
         return sorted(key(w) for w in walls if zone.contains(LineString([w.start, w.end]).interpolate(0.5,
                                                                                                        normalized=True)))
     assert inside(on) == inside(off_)
+
+
+# ------------------------------------------------------------------------------------------------ W2b angled facades
+def glazed_room(rng: random.Random, phi: float, rho: float, mirror: bool, casement: bool = False):
+    """A room turned by ``phi`` (and the plan by ``rho``, mirrored): three solid walls and a fourth side that is a run of
+    window frames (two parallel lines on a window layer) between two short wall stubs, wider than a gap the rays link;
+    beside it an axis block (the plan's frame). ``casement``: the frames are drawn open, at 30 deg to every wall."""
+    from wenart.ingest.generic.model import Stroke
+    from wenart.ingest.model import WallItem
+    tf = Scene(rho=rho, mirror=mirror)
+    W_, H_ = rng.uniform(3.5, 6.0), rng.uniform(3.0, 5.0)
+    t = rng.choice([0.2, 0.25, 0.3])
+    u = (math.cos(math.radians(phi)), math.sin(math.radians(phi)))
+    v = (-u[1], u[0])
+    o = (18.0, 1.0)
+
+    def P(x, y):
+        return tf.tf_pt((o[0] + u[0] * x + v[0] * y, o[1] + u[1] * x + v[1] * y))
+
+    walls = []
+
+    def wall(a, b, tt=t):
+        walls.append(WallItem(start=a, end=b, thickness=tt, box=[], entity=f"LINE:{len(walls)}", evidence={}))
+    stub = 0.4
+    wall(P(-t / 2, 0), P(W_ + t / 2, 0))
+    wall(P(W_, 0), P(W_, H_))
+    wall(P(0, H_), P(0, 0))
+    wall(P(W_ + t / 2, H_), P(W_ - stub, H_))
+    wall(P(stub, H_), P(-t / 2, H_))
+    for a, b in (((0, 0), (10, 0)), ((10, 0), (10, 8)), ((10, 8), (0, 8)), ((0, 8), (0, 0))):
+        wall(tf.tf_pt(a), tf.tf_pt(b), 0.25)                     # an axis block: the plan's frame
+    strokes = []
+    for k, dy in enumerate((-t / 4, t / 4)):
+        if casement:
+            a, b = (stub, H_ + dy), (stub + 1.2 * math.cos(math.radians(30)), H_ + dy - 1.2 * math.sin(math.radians(30)))
+        else:
+            a, b = (stub, H_ + dy), (W_ - stub, H_ + dy)
+        strokes.append(Stroke(id=f"f{k}", kind="line", pts=[P(*a), P(*b)], layer="PENCERE"))
+    anchor = P(W_ / 2, H_ / 2)
+    return walls, strokes, anchor, W_ * H_
+
+
+def _close(walls, strokes, anchor, rule_on):
+    from wenart.ingest.generic import facade as FC
+    old = os.environ.get("WENART_RULES_OFF")
+    try:
+        if rule_on:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = "angled_facades"
+        faces, _links = FC.close_rooms(walls, strokes, [anchor])
+    finally:
+        if old is None:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = old
+    return faces.get(0)
+
+
+@pytest.mark.parametrize("k", range(N))
+def test_glazed_facade_at_an_angle_closes(k):
+    """A room of a wing drawn at an angle whose facade is a run of window frames closes along its frames (the frames
+    run along the wing's walls); without the rule the frames counted as casements drawn open and the room stayed open."""
+    rng = random.Random(7000 + k)
+    phi = [30.0, 45.0, 60.0, rng.uniform(12.0, 78.0)][k % 4]
+    walls, strokes, anchor, area = glazed_room(rng, phi, [0.0, 37.0, rng.uniform(-180, 180)][k % 3], bool(k % 2))
+    face = _close(walls, strokes, anchor, True)
+    assert face is not None and abs(face.area - area) <= 0.25 * area
+    assert _close(walls, strokes, anchor, False) is None
+
+
+@pytest.mark.parametrize("k", range(N // 2))
+def test_casement_drawn_open_still_left_out(k):
+    """Frames drawn open at an angle to every wall direction of the plan are still no facade: the room stays open with the
+    rule on, as without it."""
+    rng = random.Random(8000 + k)
+    phi = [30.0, 45.0, 60.0, rng.uniform(12.0, 78.0)][k % 4]
+    walls, strokes, anchor, _area = glazed_room(rng, phi, [0.0, 37.0, rng.uniform(-180, 180)][k % 3], bool(k % 2),
+                                                casement=True)
+    assert _close(walls, strokes, anchor, True) is None
+    assert _close(walls, strokes, anchor, False) is None
