@@ -8059,3 +8059,153 @@ piece becomes the 0.43 m chamfer it is); no room changes.
   style measure: not reached.
 - Left for later rounds as told: walls 2-6 degrees off the frame, walls over 0.65 m, the main frame turned about the
   page origin, thickness on mostly-window facets.
+
+### Generality round G4: thin partitions drawn as unfilled lines (3 Dec 2026; builder, CPU only, no pod)
+
+The bench styles showed the largest general weakness of the reader: thin partitions drawn as two unfilled face lines
+(drywall, light partitions; many CAD offices never hatch them) are read 23 % of the time (90 % hatched). G3's rule W7
+decides such a band only on label evidence (both sides rooms of their own by the six-language vocabulary, with matching
+area texts or a door hinged in its own gap) and finds little. G4 (branch `g4_thin` from 4e9dfc66) widens the strong
+evidence with drafting facts that need no label and no language. Every rule is general, behind its own switch in
+`wenart/ingest/rule_guards.py` (`WENART_RULES_OFF`), and with every G4 key off the reading is 4e9dfc66's (by
+construction: each change branches on its key; `tests/test_g4_thin_20261203.py` checks it on the generated families).
+
+#### Census (scripts; the base reading of 4e9dfc66 on `thin_pairs`, 107 buildings, 3660 thin truth walls)
+
+The reader was run with a census patch (scratch, never committed) that records every loss before W7's candidates
+(strokes skipped, pairs dropped as treads or wide bands, pieces under 0.30 m, stretches covered by fill) and, on W7's own
+records, why an end is free (which side, a neighbour refused first, the gap along the band's line, a door swing near) and
+why a band parts no two labelled faces (a side outside every face, the same face on both sides, a side unlabelled). Each
+missed thin truth wall takes the cause of the records that cover most of it.
+
+| rank | cause (the reader decision that drops the wall) | thin walls | share | metres |
+|---|---|---|---|---|
+| - | read (base) | 852 | 23.3 % | 2306 |
+| 1 | no two faces apart: a side outside every face (300 of them balcony parapets; the rest bands in rooms the reading leaves open: a thin outer wall, an unread window) | 523 | 14.3 % | 1372 |
+| 2 | no candidate: the wall is not drawn as face lines (99 of them under 5 cm wide; others broken into pieces, or not drawn at all) | 471 | 12.9 % | 765 |
+| 3 | two labelled faces apart, no strong evidence (undecided: no matching area texts, no door in its own gap, or a zone on one side) | 271 | 7.4 % | 883 |
+| 4 | free end: nothing along its line within 2.5 m (a wall end in an open space; a free stub) | 242 | 6.6 % | 475 |
+| 5 | free end: a neighbour refused first (the cascade of the fixed point) | 233 | 6.4 % | 480 |
+| 6 | pieces under 0.30 m (jambs, short returns) | 201 | 5.5 % | 90 |
+| 7 | two faces apart, one or both unlabelled | 159 | 4.3 % | 221 |
+| 8 | the same face on both sides (the face leaks round the band: a neighbour missing, a gap not closed) | 144 | 3.9 % | 346 |
+| 9 | no candidate, a parapet (balcony edge) | 130 | 3.6 % | 272 |
+| 10 | strokes skipped (a refused layer, a dash pattern, a block, a dimension) | 104 | 2.8 % | 234 |
+| 11 | free end: a door-like gap of 1.3 m or less with a swing near, not recognised (two leaves, a hinge off the jamb) | 101 | 2.8 % | 276 |
+| 12 | free end: a gap over 1.3 m (a window, a wide opening) | 100 | 2.7 % | 234 |
+| 13 | other (short, along material, between jambs, across an opening, the reading breaks) | 129 | 3.5 % | 198 |
+
+Rooms merged on the base reading: 707 (default 130). G3's W7 builds 5 walls here (strong label evidence only).
+
+#### The rules (each a switch)
+
+| rule (switch) | what | evidence it needs | measured |
+|---|---|---|---|
+| G4-DRAFT (`g4_thin_drafted`) | a thin band is a wall when the two faces it parts (the walls read plus every candidate, door and passage gaps closed as their doors) are plausible rooms (1 m2 or more, 0.6 m wide) each reached through its own door or opening (one read on its edge, a gap at a band's end, or a door swing hinged on its edge) | drawn as the drawing's walls (every stroke on a layer that draws walls by its name or by what it holds; never layer '0' or a PDF's unnamed strokes), joined at both ends, no counter-evidence | the style tables |
+| G4-DOOR (`g4_thin_door`) | ... or when a door is hinged at its end or in its own gap: one leaf (0.75-1.25 of the gap, as W7) or two leaves (each 0.4 of the gap or more), both faces plausible | as G4-DRAFT | the style tables |
+| G4-PASS (`g4_thin_passage`) | an end facing wall material or another candidate across 0.6-1.3 m along the band's line is an open passage: joined, not free; the passage is closed as an opening when the bands are judged (no evidence by itself) | - | R2 of G3 |
+| G4-WINDOW (`g4_thin_window`) | an end facing material across 0.4-6 m whose gap holds two or more straight strokes along the band's line (within 5 degrees, inside its width) that span 60 % of it: a window of a thin outer wall or a glazed panel; joined, closed (no access) when the bands are judged | - | - |
+| G4-EDGE (`g4_thin_edge`) | a band with a plausible room with its own access on one side and no face on the other (the outside, or a space the reading leaves open: a thin outer wall, a balcony's parapet) is a wall on the same drafting evidence; the inner partitions are read first and each group of edges after them, so an edge that breaks the reading never takes the partitions with it | as G4-DRAFT | - |
+| G4-NARROW (`g4_thin_narrow`) | face lines 3.5-5 cm apart are candidates too (glass and board partitions; 181 of 3667 thin truth walls are 4 cm) | - | - |
+| the judge (with G4-DRAFT, -DOOR or -EDGE on) | no label is needed for a candidate (a level with fewer than two labels is read); the full read's judge closes the bands' door, passage and window gaps as the pre-judge does; the breaks check allows 0.005 m2 of wall material per metre of partition beyond the partitions (the joins' rounding), a door beside the partitions read again up to 0.75 of its width away, an opening beyond them up to 0.1 of its width; up to 8 groups are read one by one (4 before) | - | - |
+
+Counter-evidence (refuses a drafting decision; G3's refusals stay): a low wall's height or parapet text beside the band
+(`h=90`, `h:100`, `H=1.10`, `PARAPET`, in any language; a height under 1.8 m; door tags such as `K:90/210` and `h=210`
+are no low-wall texts), a stair drawn beside it (three strokes of a stair layer within 0.3 m), posts or balusters drawn
+inside it, a fixture outline along half of it that fills one side (a shower tray, a kitchen run), a void, stair, balcony
+or part of a room (a shower, a dressing room) named on one side, one labelled room split with no door between the parts.
+Two zones of one open space with no door between stay undecided (recorded with score and margin). Labels only refuse;
+the decision never needs one. A drawing with every entity on layer '0' and a PDF (no layers) give no drafting evidence:
+G4 does not fire there (left open: colour and lineweight as the walls').
+
+#### Proof on generated families
+
+| family set | drawings | walls built where none is right (false walls) | partitions built |
+|---|---|---|---|
+| `tests/test_g4_thin_20261203.py` (new): 6 partitions with drafting evidence only (one leaf, two leaves, own doors on two wall layers, 4 cm with a door, an open passage), 11 with counter-evidence or weak evidence (h=90, PARAPET h:100, a side without its own door, layer '0', a furniture layer, two zones, a shower, a stair, a balcony named, one labelled room split twice), four ways (0 deg m; 37 deg mirrored mm; 90 deg cm; 211 deg mirrored m) | 68 + layer-0, switch and record cases | 0 | 24 of 24 |
+| G3's W7 families (`tests/_w7_lookalikes.py`): 26 look-alikes, 8 strong partitions, 7 undecided partitions, four ways | 164 | 0 | strong 32 of 32 (as G3); undecided 26 of 28 stay undecided (as G3; the two kept are G3's text-frame case) |
+| the G3 review's precision families (`revfix/verify_w7prec`: language, wall layer, area texts, glass doors, dashes, blocks, bathrooms, stairs; DXF four ways and PDF) | 342 | 0 | - |
+| the first fix round's families (`revfix/w7rec`: look-alikes, doors, zones, languages) | 204 | 0 | - |
+| the first review's probes (`revg3`: 14 look-alikes and the real drywalls, four ways, with and without a door) | 80 | 0 | real drywalls 6 of 16 (G3 4: now also the wall-layer drywall with a door in its gap, named ways) |
+
+#### The style benches (107 each, readings kept)
+
+`thin_pairs`, 107 buildings, base 4e9dfc66 (`work_thin_pairs_g4_base`) against ff65acac (`work_thin_pairs_g4_ff65`), readings
+kept, no failure in either:
+
+| reading | mean total all-in / drawn | levels | rooms | walls | doors | windows | stairs | thin walls read | rooms merged | W7 + G4 kept / on truth / on a look-alike / on nothing |
+|---|---|---|---|---|---|---|---|---|---|---|
+| base | 81.74 / 86.52 | .919 / .998 | .675 / .736 | .671 / .737 | .756 / .806 | .847 / .934 | .759 / .957 | 852 of 3660 (23.3 %) | 707 | 137 / 136 / 0 / 1 |
+| G4 | 82.68 / 87.49 | .919 / .998 | .699 / .763 | .685 / .752 | .760 / .811 | .847 / .934 | .759 / .957 | 1107 of 3659 (30.3 %) | 636 | 458 / 455 / 0 / 3 |
+
+(per kind F1 all-in / drawn levels.) 50 buildings rise, 2 fall, 55 equal. The falls: b1363 -0.64 (11 more walls matched,
+3 parapets less missed, but two rooms split and two merged differently and 4 doors invented beside the new partitions:
+rooms matched 48 -> 47), b1167 -0.17 (one wall more matched, one truth room read as two). The kept walls by evidence:
+G4-EDGE 180, G4-DRAFT with a door 62, G4-DRAFT 55, G3's W7 18. Reading time: 29 -> 56 minutes on the first 61 buildings
+(the extra level reads of the groups and edges; b1985 113 -> 705 s, b1256 34 -> 222 s).
+
+The census after G4 (the same scripts): read 1107 (30.3 %); no candidate 480 + 79 parapets; a side outside every face 228
+(was 523); the same face on both sides 204 (was 144); pieces under 0.30 m 201; the reading with the partitions breaks
+something 172 (was 3: the walls beyond the partitions change, a label leaves every face, an opening moves); free ends
+~560 (was ~680); counter-evidence 174 (91 of them small cells that are no plausible rooms and split one labelled room);
+undecided 166.
+
+`lookalikes` (1209 non-wall lines with known answers): the run was paused after 28 buildings (325 look-alikes) to give the
+machine to the default bench; it resumes after it (`work_lookalikes_g4_ff65`). On those 28 against G3's reading
+(3b29bf0e, the last full one; the base 4e9dfc66 has no lookalikes reading): look-alikes read as walls 11 -> 11 (all
+low walls on the wall layer, 7 partial and 4 wall to wall, read by the older face-pair reader as before), **0 kept by
+W7 or G4 on a look-alike** (136 kept, 135 on truth walls, 1 on nothing), thin walls read 239 -> 310 of 877.
+
+The final commit's full `lookalikes` reading (`work_lookalikes_g4_6164`) follows the final `thin_pairs` reading
+(`work_thin_pairs_g4_6164`) on the machine (`scratchpad/g4/final_runs.sh`); not reached at this report.
+
+#### The default bench (107 buildings, 201 floors)
+
+Base: the main session's reading of 4e9dfc66 (`work_m_4e9dfc66`, 88.98 / 94.32). ff65acac (`work_g4_ff65`), the 26
+buildings whose base reading has W7 candidates past 'along material' first, then the others: **66 of 107 read at this
+report, every one with the same total in both measures** (and every kind; the 26 included). W7/G4 decided on 4 of them
+(b1747 and b2383: three G4-EDGE bands on lines the reading already covers, scores equal; b154 and b6708:
+counter-evidence, refused). The fix commit 61648fdf only refuses more. The rest of the default bench is running.
+
+#### Gates
+
+| gate | commit | result |
+|---|---|---|
+| `thin_pairs` (107, readings kept) | ff65acac | thin walls read 852 -> 1107 of 3660 (23.3 % -> 30.3 %), rooms merged 707 -> 636, every kind up or level, mean 81.74 -> 82.68 / 86.52 -> 87.49; 0 kept on a look-alike. **Below the target (70 %)** |
+| `thin_pairs` on the fix | 61648fdf | running (`work_thin_pairs_g4_6164`, `scratchpad/g4/thin_6164.log`) |
+| `lookalikes` | ff65acac | 28 of 107 buildings (paused for the default bench): look-alikes read as walls 11 -> 11 (G3's reading, same 28), 0 by W7/G4 |
+| `lookalikes` on the fix | 61648fdf | queued after the thin run (`work_lookalikes_g4_6164`) |
+| layer0, mm_turned | - | not run (G4 needs named wall layers: no decision on layer0; mm_turned left to the main session) |
+| default bench (UL601) | ff65acac | 66 of 107 read, all equal in both measures and every kind; running |
+| regression set (34) | ff65acac | real01-real13, real15 identical to 4e9dfc66 (walls, rooms, openings, furniture, levels); **real14 L7 wrong** (two duct bands split the lift machine room, below): fixed in 61648fdf, its re-read waits for the big lock; real16 onwards running; REGRESSED verdicts so far: real03, 06, 07, 10, 12 (known) |
+| `score --gate --fresh` | 61648fdf | queued behind the regression set (big lock), `scratchpad/g4/score_6164.log` |
+| tests: the new file, the round files (audit 4b-5c, G1, G2, G3), the bench files, rule guards | ff65acac | 5515 passed, 43 failed: 42 G3 candidate tests that expect a free end at a door gap or no candidate with one label (G4 changes both by design) and the rule-guard key check; fixed in 6f765781 (those G3 tests run G3's rule with the G4 keys off; the key check reads thin_walls; the id pattern takes G4 ids); on 61648fdf: the new file (88) and the rule-guard file pass; the full round batch is queued (`scratchpad/g4/pytest_6164.log`) |
+| W7 review families (342 + 204 + 80 drawings) and G3's test families (164) | ff65acac | 0 false walls; on 61648fdf G3's families again: 0 false walls, partitions as before |
+
+#### Regression changes
+
+- real01-real13, real15: identical to 4e9dfc66's reading (the main session's regression run of the merge).
+- real14 L7 (ff65acac): walls 106 -> 108, rooms 9 -> 11: two 0.25 m bands side by side on the duct below the air shaft
+  ('H.B 0.50x0.50') were built by G4-EDGE, each taking the other band for the outside, and split the lift machine room
+  ('ASANSÖR MAKN.DAİRESİ 19.50m2', read 19.1 m2 before) into 6.6 + 11.1 + 0.2 m2. Wrong on the drawing (the room is
+  measured whole). Two general rules fix it in 61648fdf: an edge's side without a face must be open space (no wall, no
+  other candidate band there), and a band whose room's area text matched without it and no longer with it is
+  counter-evidence for every G4 decision. The re-read of real14 on 61648fdf waits for the big lock.
+- real16 onwards: running.
+
+#### Left open
+
+- The target (70 % of thin walls) is not reached: 30 % on ff65acac. What stops the rest (census after G4): walls that are
+  no candidate at all (480 + 79 parapets: not drawn as face lines, under 3.5 cm, broken into pieces; 201 pieces under
+  0.30 m), bands whose reading with the partitions breaks something (172: walls beyond the partitions change by more
+  than the allowance, a label leaves every face, an opening moves), the same face on both sides (204) or a side in a
+  room the reading leaves open (228: rooms open to the outside through a window the reader misses in a glazed or thin
+  facade, e.g. b1985's wings, b1060's bedrooms), free ends (581, of them ~170 the cascade), undecided (166).
+- The largest single lever left is the outer ring: a facade whose windows are not read leaves whole wings out of the
+  faces, so no partition there can be judged (the window reader, not W7).
+- Cost: the extra level reads of the groups and edges double the reading time on thin_pairs (29 -> 56 min on 61
+  buildings; b1985 113 -> 705 s). A cap on the reads per level (or one read for all edges) is the next step.
+- PDFs and layer-0 drawings give no drafting evidence (no layer): colour and lineweight as the walls' are left open.
+- Free-standing wall ends (a wing wall, a stub) stay refused as free ends (look-alikes: partial low walls).
+- The census patch (`scratchpad/g4/g4patch.py`, scratch) could become a reader report (per band: the stage that
+  dropped it).
