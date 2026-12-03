@@ -1171,7 +1171,8 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
                    for n in sorted(common)}
         blocks[name] = {m: BN.aggregate(results, m) for m in BN.MEASURES}
     lines = [f"{len(common)} projects read in every one of: {', '.join(names)}"
-             + (f" (left out, not read or failed in one of them: {', '.join(failed)})" if failed else "") + ".", "",
+             + (f" (left out, not read or failed in one of them: {', '.join(failed)})" if 0 < len(failed) <= 10 else
+                f" ({len(failed)} left out, not read or failed in one of them)" if failed else "") + ".", "",
              "| style | measure | mean total | " + " | ".join(f"{k} R / P / F1" for k in BN.KINDS) + " |",
              "|---|---|---|" + "---|" * len(BN.KINDS)]
     for name in names:
