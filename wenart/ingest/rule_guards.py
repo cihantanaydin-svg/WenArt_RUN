@@ -142,6 +142,12 @@ RULES = {
     "g4_thin_passage": (("G4-PASS",), "a thin band's end facing wall material across an open passage (0.6 to 1.3 m along "
                                       "its line, nothing drawn in it) is joined, not free; the passage parts the rooms"),
     "g4_thin_narrow": (("G4-NARROW",), "two unfilled face lines 3.5 to 5 cm apart are a thin band candidate too"),
+    "g4_thin_window": (("G4-WINDOW",), "a thin band's end facing wall material across a gap that holds a window's frame "
+                                       "or glass lines along the band's line is joined, not free; the window closes the "
+                                       "room"),
+    "g4_thin_edge": (("G4-EDGE",), "a thin band drawn as the drawing's walls, joined at both ends, between a plausible "
+                                   "room with its own access and the outside (a thin outer wall, a balcony's parapet) "
+                                   "with no counter-evidence is a wall"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),

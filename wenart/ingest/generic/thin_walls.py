@@ -104,6 +104,9 @@ PARTIAL_COMPOUND_MIN = 5         # a listed word this long counts as the start o
 G4_NARROW_MIN_M = 0.035          # G4-NARROW: face lines this far apart are a band too (glass and board partitions)
 G4_DOOR_RADIUS = (0.4, 1.25)     # G4-DOOR: a swing this share of the gap (a leaf of a double door is about half)
 G4_PASSAGE_M = (0.6, 1.3)        # G4-PASS: an end facing material this far along its axis is an open passage
+G4_WINDOW_M = (0.4, 6.0)         # G4-WINDOW: ... or a window when its frame or glass lines run along the gap ...
+G4_WINDOW_ANGLE = 5.0            # ... (within this many degrees of the band's line) ...
+G4_WINDOW_COVER = 0.6            # ... over this share of it
 G4_FACE_M2 = 1.0                 # G4-DRAFT: each side's room at least this large ...
 G4_FACE_WIDTH_M = 0.6            # ... and this wide (twice its inscribed radius)
 G4_TEXT_REACH_M = 0.6            # a height text within this of the band is beside it
@@ -152,6 +155,7 @@ class Band:
     wall_layer: bool = False                 # every stroke on a wall or plaster layer (``wall_layer_of``)
     door_gaps: dict = field(default_factory=dict)   # side (lo | hi) -> the door's gap at that end (``_door_end``)
     passages: dict = field(default_factory=dict)    # round G4: side -> the open passage's gap at that end (``_passage_end``)
+    windows: dict = field(default_factory=dict)     # round G4: side -> the window's gap at that end (``_window_end``)
     counter: Optional[str] = None                   # round G4: the counter-evidence beside it (``counter_evidence``)
 
     @property
@@ -450,8 +454,9 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
         return [], []                       # no wall found before: nothing a partition could run between
     if labels is None:
         labels = [b.anchor for b in W._labels_m(page, s)]
-    if len(labels) < 2:
-        return [], []                       # a partition parts labelled rooms: one label parts nothing
+    if len(labels) < 2 and not (_g4("g4_thin_drafted") or _g4("g4_thin_door") or _g4("g4_thin_edge")):
+        return [], []                       # a partition parts labelled rooms: one label parts nothing (round G4:
+        #                                     drafting evidence needs no label)
     material = unary_union(geoms)
     prim_ids = {i for p in prims for i in p.stroke_ids}
     skip = _skip_ids(page, prim_ids, dimension_ids, s)
@@ -525,7 +530,8 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
         if st.arc is not None and st.arc.get("center") is not None and st.arc.get("radius"):
             (cx, cy), r = st.arc["center"], float(st.arc["radius"])
             arcs.append(((float(cx) * s, float(cy) * s), r * s))
-    bands, free = _join_ends(bands, material, arcs)
+    glass = glass_index(page, s, {i for b in bands for i in b.ids}) if _g4("g4_thin_window") and bands else None
+    bands, free = _join_ends(bands, material, arcs, glass)
     refused.extend(free)
     for b in bands:
         if b.length < W7_MIN_LEN_M:
@@ -704,7 +710,82 @@ def _passage_end(b: Band, side: int, others: list) -> Optional[float]:
     return near
 
 
-def _join_ends(bands: list, material, arcs: list = ()) -> tuple[list, list]:
+def _window_end(b: Band, side: int, others: list, glass) -> Optional[float]:
+    """Round G4 (G4-WINDOW): the window's gap when the end of ``b`` on ``side`` faces wall material (or another
+    candidate) across its axis ``G4_WINDOW_M`` along it and the gap holds the window's frame or glass lines: two or more
+    straight strokes along the band's line (within ``G4_WINDOW_ANGLE``), inside its width, that together span
+    ``G4_WINDOW_COVER`` of the gap (``glass``: an STRtree of the page's straight strokes, page metres, with ``.geoms``).
+    A thin outer wall's window, or a glazed panel of a partition: the end is joined. None otherwise."""
+    if glass is None:
+        return None
+    end = b.lo if side < 0 else b.hi
+    far = b.rect(end - G4_WINDOW_M[1], end) if side < 0 else b.rect(end, end + G4_WINDOW_M[1])
+    near = None
+    for g in others:
+        if not g.intersects(far):
+            continue
+        cut = g.intersection(far)
+        pts = [q for part in getattr(cut, "geoms", [cut]) if part.geom_type == "Polygon" for q in part.exterior.coords]
+        if not pts:
+            continue
+        ov = [q[0] * b.n[0] + q[1] * b.n[1] for q in pts]
+        if max(ov) - min(ov) < W7_CROSS_SHARE * b.width:
+            continue
+        sv = [q[0] * b.u[0] + q[1] * b.u[1] for q in pts]
+        d = (end - max(sv)) if side < 0 else (min(sv) - end)
+        if d >= -1e-6 and (near is None or d < near):
+            near = max(d, 0.0)
+    if near is None or not (G4_WINDOW_M[0] <= near <= G4_WINDOW_M[1]):
+        return None
+    lo, hi = (end - near, end) if side < 0 else (end, end + near)
+    strip = b.rect(lo, hi).buffer(0.02, join_style=2)
+    spans, n = [], 0
+    for k in glass.query(strip):
+        g = glass.geoms[int(k)]
+        (ax, ay), (bx, by) = g.coords[0], g.coords[-1]
+        L = math.hypot(bx - ax, by - ay)
+        if L < 0.05 or abs(((bx - ax) * b.n[0] + (by - ay) * b.n[1]) / L) > math.sin(math.radians(G4_WINDOW_ANGLE)):
+            continue
+        part = g.intersection(strip)
+        if part.is_empty or part.length < 0.8 * min(L, near):
+            continue
+        sv = [q[0] * b.u[0] + q[1] * b.u[1] for seg in getattr(part, "geoms", [part]) for q in seg.coords]
+        spans.append((max(min(sv), lo), min(max(sv), hi)))
+        n += 1
+    if n < 2:
+        return None
+    spans.sort()
+    cover, cur = 0.0, None
+    for a, c in spans:
+        if cur is None or a > cur[1]:
+            if cur is not None:
+                cover += cur[1] - cur[0]
+            cur = [a, c]
+        else:
+            cur[1] = max(cur[1], c)
+    cover += (cur[1] - cur[0]) if cur else 0.0
+    return near if cover >= G4_WINDOW_COVER * near else None
+
+
+def glass_index(page, s: float, skip_ids=frozenset()):
+    """Round G4: the page's straight strokes (pieces of lines and polylines, page metres) as an STRtree with the
+    pieces in ``.geoms`` (for ``_window_end``), or None."""
+    segs = []
+    for st in page.strokes:
+        if st.id in skip_ids or st.arc is not None or st.fill is not None or len(st.pts) < 2 or hatch_boundary(st):
+            continue
+        pts = [(x * s, y * s) for x, y in st.pts]
+        for a, b in zip(pts, pts[1:]):
+            if math.dist(a, b) >= 0.05:
+                segs.append(LineString([a, b]))
+    if not segs:
+        return None
+    tree = STRtree(segs)
+    tree.geoms = segs
+    return tree
+
+
+def _join_ends(bands: list, material, arcs: list = (), glass=None) -> tuple[list, list]:
     """Every band's two ends met (``_end_hit``) against the walls found before and the other bands still standing, to a
     fixed point: a band with a free end is refused (``w7_free_end``); the others run on to what they meet (or take
     the connector). Returns ``(kept, refused)``."""
@@ -722,7 +803,8 @@ def _join_ends(bands: list, material, arcs: list = ()) -> tuple[list, list]:
             peers = [q for j, q in enumerate(alive) if j != k and not q.reason]
             for side in (-1, 1):
                 if _end_hit(b, side, others, peers) is None and _door_end(b, side, others, arcs) is None \
-                        and not (passage and _passage_end(b, side, others) is not None):
+                        and not (passage and _passage_end(b, side, others) is not None) \
+                        and not (glass is not None and _window_end(b, side, others, glass) is not None):
                     b.reason = "w7_free_end"
                     changed = True
                     break
@@ -735,11 +817,17 @@ def _join_ends(bands: list, material, arcs: list = ()) -> tuple[list, list]:
     for k, b in enumerate(alive):
         others = parts + [p for j, p in enumerate(polys) if j != k]
         peers = [q for j, q in enumerate(alive) if j != k]
-        lo, hi, extra, ends, gaps, open_ = b.lo, b.hi, [], {}, {}, {}
+        lo, hi, extra, ends, gaps, open_, wins = b.lo, b.hi, [], {}, {}, {}, {}
         for side in (-1, 1):
             hit = _end_hit(b, side, others, peers)
             if hit is None:                 # a door's jamb (``_door_end``): the band stops at the door
                 door = _door_end(b, side, others, arcs)
+                if door is None and glass is not None:      # round G4: a window's jamb (``_window_end``)
+                    gap = _window_end(b, side, others, glass)
+                    if gap is not None:
+                        ends["lo" if side < 0 else "hi"] = "window"
+                        wins["lo" if side < 0 else "hi"] = gap
+                        continue
                 if door is None and passage:    # round G4: an open passage (``_passage_end``)
                     gap = _passage_end(b, side, others)
                     if gap is not None:
@@ -764,7 +852,8 @@ def _join_ends(bands: list, material, arcs: list = ()) -> tuple[list, list]:
                     hi = max(hi, val)
             elif val is not None:
                 extra.append(val)
-        out.append(dataclasses.replace(b, lo=lo, hi=hi, extra=extra, ends=ends, door_gaps=gaps, passages=open_))
+        out.append(dataclasses.replace(b, lo=lo, hi=hi, extra=extra, ends=ends, door_gaps=gaps, passages=open_,
+                                       windows=wins))
     return out, refused
 
 
@@ -1194,6 +1283,35 @@ def drafted(b: Band, f0: int, f1: int, faces1: list, faces0: list, held: dict, o
     return ok, (None if ok else ("g4_counter_evidence" if counter else "w7_undecided")), feats
 
 
+def drafted_edge(b: Band, f: int, faces1: list, held: dict, openings: list, walls: list, marks: list = (),
+                 extras: Optional[dict] = None) -> tuple[bool, Optional[str], dict]:
+    """Round G4 (G4-EDGE): ``(keep, reason, features)`` of a band with the face ``f`` of the reading with it on one side
+    and no face on the other (the outside, or a space the reading leaves open): a thin outer wall or a balcony's
+    parapet. Kept when drawn as the drawing's walls (``Band.wall_layer``), joined at both ends, the face a plausible room
+    (``_plausible``) with its own access (``_access``), and no counter-evidence (``Band.counter``; a void or stair named
+    in the face; a fixture filling it). Labels only refuse. Else undecided (``w7_undecided``). Pure."""
+    extras = extras or {}
+    arcs, fixtures = extras.get("arcs") or (), extras.get("fixtures") or ()
+    face = faces1[f]
+    role = _face_role(held[f]) if f in held else None
+    e_layer = bool(b.wall_layer)
+    plaus = _plausible(face)
+    access = _access(face, openings, walls, marks, arcs)
+    counter = b.counter
+    if counter is None and role in ("void", "stair"):
+        counter = f"a {role} named on its side"
+    if counter is None and fixtures and _fixture_fills(b, face, fixtures):
+        counter = "a fixture along it fills its side"
+    ok = e_layer and plaus and access and counter is None
+    feats = {"role_a": role or "-", "role_b": "outside", "e_layer": e_layer, "e_plausible": plaus, "e_access": access,
+             "e_counter": counter is not None, "e_edge": ok}
+    score = 0.9 if ok else (0.0 if counter else 0.2 + 0.2 * e_layer + 0.15 * plaus + 0.15 * access)
+    feats.update(score=round(score, 3), margin=round(abs(W7_MARGIN_TO_WALL - score), 3))
+    if counter:
+        feats["counter"] = counter
+    return ok, (None if ok else ("g4_counter_evidence" if counter else "w7_undecided")), feats
+
+
 def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, walls: list,
              marks: list = (), prejudge: bool = False, extras: Optional[dict] = None) -> tuple[bool, str, dict]:
     """``(keep, reason, features)`` of a band that parts two labelled faces of the reading with it (``faces1``;
@@ -1218,8 +1336,11 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
             held.setdefault(f, []).append(k)
     pick = None
     apart = None
+    edge = None
     g4 = _g4("g4_thin_drafted") or _g4("g4_thin_door")
     for t, (f0, f1) in zip(W7_SAMPLES, sides(b, faces1, [])):
+        if (f0 is None) != (f1 is None) and edge is None:
+            edge = f0 if f0 is not None else f1
         if f0 is None or f1 is None or f0 == f1:
             continue
         if apart is None:
@@ -1233,6 +1354,9 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
         if g4 and apart is not None:
             # round G4: two faces apart, not both labelled: drafting evidence decides (``drafted``)
             return drafted(b, apart[1], apart[2], faces1, faces0, held, openings, walls, marks, extras)
+        if edge is not None and _g4("g4_thin_edge"):
+            # round G4 (G4-EDGE): a room on one side, the outside on the other (``drafted_edge``)
+            return drafted_edge(b, edge, faces1, held, openings, walls, marks, extras)
         return False, "w7_no_labelled_rooms_apart", feats
     t, f0, f1 = pick
     r0, r1 = _face_role(held[f0]), _face_role(held[f1])
@@ -1299,11 +1423,15 @@ def door_closers(bands: list, file_rel: str, page_no, s: float) -> tuple[list, l
     m = None
     for b in bands:
         m = (b.o0 + b.o1) / 2.0
-        # round G4 (G4-PASS): an open passage at a band's end parts the rooms as a door does
-        for side, gap in list((b.door_gaps or {}).items()) + list((b.passages or {}).items()):
+        # round G4 (G4-PASS, G4-WINDOW): an open passage or a window at a band's end closes the room as a door does (a
+        # window is no access: no mark)
+        for side, gap, access in [(k, v, True) for k, v in (b.door_gaps or {}).items()] \
+                + [(k, v, True) for k, v in (b.passages or {}).items()] \
+                + [(k, v, False) for k, v in (b.windows or {}).items()]:
             end, sign = (b.lo, -1.0) if side == "lo" else (b.hi, 1.0)
             a, c = b.point(end, m), b.point(end + sign * float(gap), m)
-            marks.append(((a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0))
+            if access:
+                marks.append(((a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0))
             ev = B.evidence(file_rel, "vector", W7_CONFIDENCE, page=page_no, entity="w7:door", rule=RULE)
             walls.append(WallItem(start=(round(a[0], 4), round(a[1], 4)), end=(round(c[0], 4), round(c[1], 4)),
                                   thickness=round(b.width, 4), box=[0.0, 0.0, 0.0, 0.0], entity="w7:door", evidence=ev))
@@ -1325,7 +1453,8 @@ def groups(bands: list) -> list:
             i = parent[i]
         return i
     rects = [b.polygon() for b in bands]
-    gaps = [max(list((b.door_gaps or {}).values()) + list((b.passages or {}).values()), default=0.0) for b in bands]
+    gaps = [max(list((b.door_gaps or {}).values()) + list((b.passages or {}).values())
+                + list((b.windows or {}).values()), default=0.0) for b in bands]
     for i in range(n):
         for j in range(i + 1, n):
             # (two spans of one partition across the door hinged in its own gap are one group)
@@ -1396,6 +1525,8 @@ W7_ZONE_REACH_M = 0.6            # the reading with the partitions may differ fr
 W7_BEYOND_M2 = 0.02              # ... beyond it the walls' material may differ by at most this (drawing rounding)
 W7_OPENING_SAME_M = 0.05         # ... and every opening stays (its kind, its centre within this)
 G4_BEYOND_M2_PER_M = 0.005       # round G4: ... plus this per metre of partition read (the joins' rounding)
+G4_OPENING_MOVE = 0.75           # round G4: a door beside the partitions may move this share of its width
+G4_OPENING_NUDGE = 0.1           # round G4: ... and an opening beyond them this share
 
 
 def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: Optional[dict] = None,
@@ -1445,16 +1576,20 @@ def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: 
     all1 = got1.get("b_openings") or []
     g4 = _g4("g4_thin_drafted") or _g4("g4_thin_door")
     for o in real(got0.get("b_openings") or []):          # anywhere, also next to the partitions
-        # round G4: a door the partitions now hold is read on their line, its centre moved by up to half its width
-        same = max(W7_OPENING_SAME_M, 0.5 * float(o.width or 0.0)) if g4 and zone is not None \
-            and zone.contains(Point(o.center)) else W7_OPENING_SAME_M
+        # round G4: a door beside the partitions is read again on the gap they now draw: its centre moves by up to
+        # ``G4_OPENING_MOVE`` of its width
+        w = float(o.width or 0.0)
+        same = max(W7_OPENING_SAME_M, G4_OPENING_MOVE * w) if g4 and zone is not None \
+            and zone.buffer(w).contains(Point(o.center)) else W7_OPENING_SAME_M
         if not any(q.kind == o.kind and math.dist(q.center, o.center) <= same for q in all1):
             return (f"it would close the {o.kind} {float(o.width or 0.0):.2f} m read at "
                     f"({o.center[0]:.2f}, {o.center[1]:.2f})")
     o0, o1 = outside(got0.get("b_openings") or []), outside(all1)
     for xs, ys in ((o0, o1), (o1, o0)):
         for o in xs:
-            if not any(q.kind == o.kind and math.dist(q.center, o.center) <= W7_OPENING_SAME_M for q in ys):
+            # round G4: an opening beyond them may be read a little off where it was (``G4_OPENING_NUDGE``)
+            same = max(W7_OPENING_SAME_M, G4_OPENING_NUDGE * float(o.width or 0.0)) if g4 else W7_OPENING_SAME_M
+            if not any(q.kind == o.kind and math.dist(q.center, o.center) <= same for q in ys):
                 return (f"it would change an opening beyond the partitions ({o.kind} {float(o.width or 0.0):.2f} m at "
                         f"({o.center[0]:.2f}, {o.center[1]:.2f}))")
 
