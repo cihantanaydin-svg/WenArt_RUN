@@ -517,69 +517,98 @@ def _faces_beat(fa: list, fb: list) -> int:
 
 def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: dict, cents: Optional[dict] = None,
                 centre=None, short: float = 0.0, tdist: Optional[dict] = None) -> tuple:
-    """``(winner, by, margin)`` of tied parts, each key deciding only with a real margin (a winner by margin, never a
-    tolerance comparator, so the answer is the same in every order and orientation), key by key on the parts the keys
-    before left at the top: the other levels' footprints (``TIE_COVER_MARGIN`` of the area more than every other; the
-    parts within it stay), the level's own title (``tdist``, each part's distance to it: the parts within
-    ``TIE_TITLE_M`` or ``TIE_TITLE_SHARE`` of the nearest distance of the nearest one stay; a page that holds another
-    drawing beside the level's, real16's ground floors beside the normal floors, synthetic-14's plan titled by its
-    elevation under the titled ground floor), the most room labels (those holding the most stay), the room names (sorted, folded: the
-    first in alphabetical order), the face areas (``_faces_beat`` against every other), then the part nearest the
-    middle of all the tied parts (``centre``, the mean of their centres ``cents``; ``TIE_CENTRE_SHARE`` of the parts'
-    shorter side ``short`` nearer than any other); ``(None, None, 0)`` when nothing tells the parts left apart (a
-    symmetric row: pure)."""
+    """``(winner, by, margin, decided)`` of tied parts, key by key on the parts the keys before left at the top, each key
+    deciding only with a real margin (a winner by margin, never a tolerance comparator, so the answer is the same in
+    every order and orientation). Only real evidence decides (``decided`` True): the other levels' footprints
+    (``TIE_COVER_MARGIN`` of the area more than every other; the parts within it stay), the level's own title
+    (``tdist``, each part's distance to it: the parts within ``TIE_TITLE_M`` or ``TIE_TITLE_SHARE`` of the nearest
+    distance of the nearest one stay; a page that holds another drawing beside the level's, real16's ground floors beside
+    the normal floors, synthetic-14's plan titled by its elevation under the titled ground floor), the most room labels
+    (those holding the most stay). Past them the tie is undecided (``decided`` False, margin 0): a choice by geometry
+    alone, the same in every orientation and language, is built and reported as undecided: the part nearest the middle of
+    all the tied parts (``centre``, the mean of their centres ``cents``; ``TIE_CENTRE_SHARE`` of the parts' shorter side
+    ``short`` nearer than any other), then the face areas (``_faces_beat`` against every other); ``(None, None, 0,
+    False)`` when nothing tells them apart (a symmetric row). G3 fix round (F4): the room names never decide (they
+    depend on the drawing's language: 'SALON' and 'OTURMA ODASI' are one room). Pure."""
     left = list(cands)
     if any(cover.get(k, 0.0) for k in left):
         best = max(left, key=lambda k: cover[k])
         rest = max((cover[k] for k in left if k != best), default=0.0)
         if cover[best] - rest >= TIE_COVER_MARGIN:
-            return best, "other levels", round(cover[best] - rest, 3)
+            return best, "other levels", round(cover[best] - rest, 3), True
         left = [k for k in left if cover[best] - cover[k] < TIE_COVER_MARGIN]
     if tdist:
         best = min(left, key=lambda k: tdist[k])
         reach = tdist[best] + max(TIE_TITLE_M, TIE_TITLE_SHARE * tdist[best])
         near = [k for k in left if tdist[k] <= reach]
         if len(near) == 1:
-            return best, "the level's title", round(min(tdist[k] for k in left if k != best) - tdist[best], 3)
+            return best, "the level's title", round(min(tdist[k] for k in left if k != best) - tdist[best], 3), True
         left = near
     top = max(len(labs[k]) for k in left)
     best = [k for k in left if len(labs[k]) == top]
     if len(best) == 1:
-        return best[0], "room labels", top - max((len(labs[k]) for k in left if k != best[0]), default=0)
+        return best[0], "room labels", top - max((len(labs[k]) for k in left if k != best[0]), default=0), True
     left = best
-    keys = sorted(left, key=lambda k: names[k])
-    if names[keys[0]] != names[keys[1]]:
-        return keys[0], "room names", 1
-    left = [k for k in left if names[k] == names[keys[0]]]
-    for k in left:
-        if all(_faces_beat(faces[k], faces[j]) > 0 for j in left if j != k):
-            return k, "face areas", 1
     if centre is not None and len(left) > 1:
-        # alike in everything: the one nearest the middle of the tied parts (real16's four equal blocks, the two with
-        # the most labels 19.9 and 49.3 m from it), by ``TIE_CENTRE_SHARE`` of a part's shorter side at least
+        # alike in every key of evidence: the one nearest the middle of the tied parts (real16's four equal blocks), by
+        # ``TIE_CENTRE_SHARE`` of a part's shorter side at least; undecided
         dist = {k: math.dist(cents[k], centre) for k in left}
         best = min(left, key=lambda k: dist[k])
         rest = min((dist[k] for k in left if k != best), default=math.inf)
         if rest - dist[best] >= TIE_CENTRE_SHARE * short:
-            return best, "the middle of the tied parts", round(rest - dist[best], 3)
-    return None, None, 0
+            return best, "the middle of the tied parts", 0, False
+    for k in left:
+        if all(_faces_beat(faces[k], faces[j]) > 0 for j in left if j != k):
+            return k, "the face areas", 0, False
+    return None, None, 0, False
+
+
+def _tied_parts_order_g2(parts: list[Polygon], ring_labels, stack=None) -> list[Polygon]:
+    """The G2 order of tied parts (c618d6ef, G2 re-review), kept for the switch ``g3_tie_rule`` off (G3 fix round, F5:
+    a switch off restores the base behaviour exactly): the parts that tie with the largest in area within
+    ``PART_TIE_TOL``, the part the other levels' footprints cover more first, then the part holding more room labels,
+    then the one holding the label read first."""
+    if len(parts) < 2:
+        return parts
+    a0 = Polygon(parts[0].exterior).area
+    tol = PART_TIE_TOL * max(a0, 1e-9)
+    tie = [k for k, p in enumerate(parts) if abs(Polygon(p.exterior).area - a0) <= tol]
+    if len(tie) < 2:
+        return parts
+    foot = unary_union([s for s in stack or [] if s is not None and not s.is_empty]) if stack else None
+    over = {k: (Polygon(parts[k].exterior).intersection(foot).area if foot is not None and not foot.is_empty else 0.0)
+            for k in tie}
+    labs = {k: ring_labels(parts[k]) for k in tie}
+
+    def cmp(i, j):
+        if abs(over[i] - over[j]) > tol:
+            return -1 if over[i] > over[j] else 1
+        if len(labs[i]) != len(labs[j]):
+            return -1 if len(labs[i]) > len(labs[j]) else 1
+        fi, fj = (min(labs[i]) if labs[i] else math.inf), (min(labs[j]) if labs[j] else math.inf)
+        if fi != fj:
+            return -1 if fi < fj else 1
+        return -1 if i < j else (1 if i > j else 0)
+    head = sorted(tie, key=functools.cmp_to_key(cmp))
+    return [parts[k] for k in head] + [p for k, p in enumerate(parts) if k not in tie]
 
 
 def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=None, info: Optional[dict] = None,
                      title=None) -> list[Polygon]:
     """The parts (largest filled outline first) with the parts that tie with the largest in area (``tie_group``: one
-    outline drawn twice, or equal blocks) ordered by what the drawing says, not by the rounding of the drawing's angle
-    or the order the labels were read (G2 re-review, probe G0-9 turned by 37 degrees; G3, the tie rule's review: real16's
-    four equal blocks gave another main block in each orientation): repeatedly the winner by margin of the tied parts
-    left (``_tie_winner``: the other levels' footprints ``stack``, the level's title ``title`` (a point in the parts'
-    frame, the centre of the title text the sheets stage gave the level's drawing), the room labels, the room names,
-    the face areas).
-    When nothing tells the rest apart they keep the order they came in, and ``info`` says so (``margin`` 0): the
-    architect is asked. ``ring_labels(part)`` gives the indices of the labels in the part's rings, ``names_of(indices)``
-    their names. ``info`` (a dict) is filled with ``tied``, ``decided_by`` and ``margin`` of the head."""
+    outline drawn twice, or equal blocks) ordered by what the drawing says, not by the rounding of the drawing's angle,
+    the order the labels were read or their language (G2 re-review, probe G0-9 turned by 37 degrees; G3, the tie rule's
+    review: real16's four equal blocks gave another main block in each orientation): repeatedly the winner by margin of
+    the tied parts left (``_tie_winner``: the other levels' footprints ``stack``, the level's title ``title`` (a point in
+    the parts' frame, the centre of the title text the sheets stage gave the level's drawing), the room labels; past
+    them a choice by geometry alone, undecided).
+    ``info`` (a dict) gets ``tied``, ``decided_by`` (None when undecided), ``margin`` (0 when undecided) and ``chosen_by``
+    (the geometry key that chose an undecided head, or None): an undecided head is built and the architect is asked.
+    ``ring_labels(part)`` gives the indices of the labels in the part's rings; ``names_of`` is kept for the callers
+    (the names no longer decide). With ``g3_tie_rule`` off: the G2 order (``_tied_parts_order_g2``)."""
     from wenart.ingest import rule_guards as RG
     if not RG.active("g3_tie_rule"):
-        return parts                        # (switched off: the largest as read, as before the tie rule)
+        return _tied_parts_order_g2(parts, ring_labels, stack)
     group = tie_group(parts)
     if len(group) < 2:
         return parts
@@ -590,7 +619,7 @@ def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=Non
         cover[k] = (filled.intersection(foot).area / max(filled.area, 1e-9)
                     if foot is not None and not foot.is_empty else 0.0)
         labs[k] = ring_labels(parts[k])
-        names[k] = tuple(names_of(labs[k])) if names_of is not None else ()
+        names[k] = ()
         faces[k] = sorted((Polygon(r).area for r in parts[k].interiors), reverse=True)
     cents = {k: (Polygon(parts[k].exterior).centroid.x, Polygon(parts[k].exterior).centroid.y) for k in group}
     centre = (sum(c[0] for c in cents.values()) / len(group), sum(c[1] for c in cents.values()) / len(group))
@@ -602,16 +631,18 @@ def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=Non
     left = list(group)
     first = None
     while len(left) > 1:
-        win, by, margin = _tie_winner(left, cover, labs, names, faces, cents, centre, short, tdist)
+        win, by, margin, decided = _tie_winner(left, cover, labs, names, faces, cents, centre, short, tdist)
         if first is None:
-            first = (by, margin)
+            first = (by, margin, decided)
         if win is None:
             break
         head.append(win)
         left.remove(win)
     head += left
     if info is not None:
-        info.update(tied=len(group), decided_by=first[0] if first else None, margin=first[1] if first else 0)
+        decided = bool(first and first[2])
+        info.update(tied=len(group), decided_by=first[0] if decided else None, margin=first[1] if decided else 0,
+                    chosen_by=None if decided or not first else first[0])
     return [parts[k] for k in head] + [p for k, p in enumerate(parts) if k not in group]
 
 
@@ -736,15 +767,18 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     tie_open = False
     if tie_info.get("tied") and not (stack_info is not None and stack_info.get("stacked")):
         # G3 (the tie rule's review): parts of one area; the main one by a key with a real margin, else a question
-        feats.update(tie_parts=tie_info["tied"], tie_margin=tie_info["margin"])
+        feats.update(tie_parts=tie_info["tied"], tie_margin=tie_info["margin"],
+                     tie_undecided=not tie_info.get("decided_by"))
         if tie_info.get("decided_by"):
             result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area; the main one "
                                    f"decided by {tie_info['decided_by']} (margin {tie_info['margin']}) (rule R1, G3)")
         else:
             tie_open = True
-            result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area that nothing "
-                                   f"tells apart (other levels, room labels, room names, face areas; margin 0): the "
-                                   f"first as read is the main one and the architect is asked (rule R1, G3)")
+            chosen = (f"the one {tie_info['chosen_by']} chose" if tie_info.get("chosen_by") else
+                      "the first as read")
+            result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area that no evidence "
+                                   f"tells apart (other levels, the level's title, room labels; undecided, margin 0): "
+                                   f"{chosen} is built as the main one and the architect is asked (rule R1, G3)")
     if len(parts) > 1:
         rule = "r1_main_stacked" if stack_info is not None and stack_info["stacked"] else "r1_main_largest"
         result.part_decisions.append(_part_record(level_id, 1, main, rule, "main", feats))
@@ -909,8 +943,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
             why = (f"{why}; the other levels stack on it ({stack_info['share']:.0%} of its area) but it holds only "
                    f"{stack_info['area_share']:.0%} of the largest part's area")
         if tie_open and k <= tie_info["tied"]:
-            why = (f"{why}; it has the main part's area and nothing tells the two apart (the main part was taken as "
-                   f"read: which of them is this floor?)")
+            why = (f"{why}; it has the main part's area and no evidence tells the two apart (the main part was chosen "
+                   f"by {tie_info.get('chosen_by') or 'the order read'}, undecided: which of them is this floor?)")
         result.warnings.append(f"{level_id}: {where} with {len(e['named'])} room label(s) is not built on this level: "
                                f"{why} (rule R1, G1 review)")
         result.part_decisions.append(_part_record(level_id, k, part, rule, "not_built", f))

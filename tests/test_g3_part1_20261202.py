@@ -172,23 +172,26 @@ def test_t0_a_tie_nothing_breaks_is_asked(turn):
     sh.flat(16.0, 0.0, ws, hs, 0.25, 0.1)
     res = _read(sh)
     assert res.part_decisions[0]["features"].get("tie_margin") == 0
-    assert any("nothing tells apart" in w for w in res.warnings)
+    assert any("no evidence tells apart" in w and "undecided" in w for w in res.warnings)
     assert res.unbuilt_parts and "which of them is this floor" in res.unbuilt_parts[0]["question"]
 
 
 @pytest.mark.parametrize("turn", ((0.0, False), (37.0, True), (90.0, False), (180.0, True), (251.0, False)))
 @pytest.mark.parametrize("n", (3, 5))
 def test_t0_of_blocks_alike_in_everything_the_middle_one_is_main(turn, n):
-    """real16 (four equal blocks, the same rooms): of parts alike in outline, labels, names and faces, the one nearest
-    the middle of them all is the main one, in every turn and mirror (an odd row has one); an even, symmetric row stays
-    a tie that is asked (test_t0_a_tie_nothing_breaks_is_asked)."""
+    """real16 (four equal blocks, the same rooms): of parts alike in outline, labels and faces, the one nearest the
+    middle of them all is built as the main one, in every turn and mirror (an odd row has one); G3 fix round (F4): a
+    choice by geometry alone is undecided (margin 0, the architect asked); an even, symmetric row stays a tie that is
+    asked (test_t0_a_tie_nothing_breaks_is_asked)."""
     sh = _MSheet(turn[0], turn[1], (3.0, -1.0))
     ws, hs = [3.4, 3.6, 3.2], [3.8, 4.2]
     blocks = [sh.flat(14.0 * k, 0.0, ws, hs, 0.25, 0.1) for k in range(n)]
     res = _read(sh)
     mid = blocks[n // 2]
     assert len(_built(res, mid)) == len(mid), res.part_decisions[:2]
-    assert res.part_decisions[0]["features"].get("tie_margin", 0) > 0
+    assert res.part_decisions[0]["features"].get("tie_margin", 0) == 0
+    assert res.part_decisions[0]["features"].get("tie_undecided") is True
+    assert any("undecided" in w and "the middle of the tied parts" in w for w in res.warnings)
 
 
 @pytest.mark.parametrize("reg,holds", (
@@ -755,7 +758,9 @@ def test_t0_the_level_title_keeps_its_own_drawing_at_the_top(deg, mirror, order,
     elif case == "title_between_two":
         assert head == 3 and info["decided_by"] == "room labels", (head, info)
     else:
-        assert head == 1 and info["decided_by"] == "the middle of the tied parts", (head, info)
+        # G3 fix round (F4): past the evidence keys the choice by geometry alone is undecided (margin 0)
+        assert head == 1 and info["decided_by"] is None and info["chosen_by"] == "the middle of the tied parts" \
+            and info["margin"] == 0, (head, info)
 
 
 def test_t0_the_level_title_reaches_the_rooms_from_the_region_record():
