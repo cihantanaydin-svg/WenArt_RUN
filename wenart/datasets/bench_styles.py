@@ -961,8 +961,8 @@ def _read_aligned(project_dir: Path, read_dir: Path) -> Optional[tuple]:
     truth["dataset"], truth["style"], truth["drawing"] = (meta.get("dataset") or {}, meta.get("style") or {},
                                                           meta.get("drawing") or {})
     b = json.loads(bpath.read_text(encoding="utf-8"))
-    read, _moves = BN.align(truth, TR.extract(b, project=name))
-    return truth, meta, read, b
+    read, moves = BN.align(truth, TR.extract(b, project=name))
+    return truth, meta, read, b, moves
 
 
 def lookalike_hits(items: list, rr: list) -> list:
@@ -1003,7 +1003,7 @@ def measure_project(project_dir: Path, read_dir: Path) -> Optional[dict]:
     got = _read_aligned(project_dir, read_dir)
     if got is None:
         return None
-    truth, meta, read, _b = got
+    truth, meta, read, _b, moves = got
     material = BN.truth_material(Path(project_dir), truth)
     _stats, verdicts = BN.bench_wall_stats(truth, read, material)
     thin = {"truth": 0, "read": 0, "skipped": 0}
@@ -1032,7 +1032,69 @@ def measure_project(project_dir: Path, read_dir: Path) -> Optional[dict]:
             rec["read_as_wall"] += bool(hits)
             rec["walls"] += len(hits)
             rec["room_split"] += room_split_at(it, troom, rroom)
-    return {"thin_walls": thin, "lookalikes": la}
+    return {"thin_walls": thin, "lookalikes": la, "w7": w7_decisions(Path(read_dir), truth, meta, moves)}
+
+
+def _move(p, mv: Optional[dict]) -> list:
+    """A reading point moved onto the truth frame as ``bench.align`` moved its level (turn, then shift)."""
+    if not mv:
+        return [float(p[0]), float(p[1])]
+    c, s_ = math.cos(math.radians(mv["rot_deg"])), math.sin(math.radians(mv["rot_deg"]))
+    dx, dy = mv["shift_m"]
+    return [c * p[0] - s_ * p[1] - dx, s_ * p[0] + c * p[1] - dy]
+
+
+def _on_truth_wall(seg: dict, tt: list) -> bool:
+    """A segment (a W7 wall, truth frame) lies on a truth wall: within 3 degrees, its centre line within the truth
+    wall's half thickness plus 0.05 m, over half its length."""
+    from wenart.datasets import bench as BN
+    L = math.dist(seg["start"], seg["end"])
+    if L < 1e-6:
+        return False
+    for t in tt:
+        lent = dict(seg, thickness=t.get("thickness"))
+        if BN.covered_length(lent, [t]) >= 0.5 * L:
+            return True
+    return False
+
+
+def w7_decisions(read_dir: Path, truth: dict, meta: dict, moves: dict) -> dict:
+    """W7's own record (``decisions_<level>.json``, kind ``thin_wall``) of a reading: candidates by rule and answer, and
+    each kept one (answer ``wall``) moved onto the truth frame and judged: on a truth wall (a gain), on a look-alike (a
+    false wall of a known kind), or on neither (a false wall). Empty for a reader without W7."""
+    from wenart.reading_check import truth as TR
+
+    out = {"candidates": 0, "kept": 0, "kept_on_truth": 0, "kept_on_lookalike": 0, "kept_other": 0,
+           "kept_on_lookalike_by_kind": {}, "by_rule": {}}
+    for f in sorted((Path(read_dir) / "reading_check").glob("decisions_*.json")):
+        try:
+            recs = json.loads(f.read_text(encoding="utf-8")).get("records") or []
+        except (OSError, ValueError):
+            continue
+        for r in recs:
+            if r.get("kind") != "thin_wall":
+                continue
+            out["candidates"] += 1
+            key = f"{r.get('rule')}|{r.get('final_answer')}"
+            out["by_rule"][key] = out["by_rule"].get(key, 0) + 1
+            if r.get("final_answer") != "wall" or not r.get("line"):
+                continue
+            out["kept"] += 1
+            lid = r.get("level_id")
+            mv = (moves or {}).get(lid)
+            a, b = _move(r["line"][0], mv), _move(r["line"][1], mv)
+            seg = {"start": a, "end": b, "thickness": float((r.get("features") or {}).get("width") or 0.1)}
+            tt = TR.positives(((truth.get("per_level") or {}).get(lid) or {}).get("walls") or [])
+            items = (meta.get("lookalikes") or {}).get(lid) or []
+            if _on_truth_wall(seg, tt):
+                out["kept_on_truth"] += 1
+            elif items and any(lookalike_hits(items, [seg])[k] for k in range(len(items))):
+                out["kept_on_lookalike"] += 1
+                kinds = [it["kind"] for it, h in zip(items, lookalike_hits(items, [seg])) if h]
+                out["kept_on_lookalike_by_kind"][kinds[0]] = out["kept_on_lookalike_by_kind"].get(kinds[0], 0) + 1
+            else:
+                out["kept_other"] += 1
+    return out
 
 
 def room_split_at(item: dict, truth_rooms: list, read_rooms: list) -> bool:
@@ -1059,6 +1121,7 @@ def room_split_at(item: dict, truth_rooms: list, read_rooms: list) -> bool:
 def measure(style_dir: Path, work: Path) -> dict:
     """``measure_project`` over a style bench's readings, with the totals and the merged-room counts of the scores."""
     per, tot_thin = {}, {"truth": 0, "read": 0, "skipped": 0}
+    tot_w7: dict = {}
     tot_la: dict = {}
     merged = {"all": 0, "drawn": 0}
     for p in sorted(Path(work).iterdir()):
@@ -1077,13 +1140,20 @@ def measure(style_dir: Path, work: Path) -> dict:
         per[p.name] = m
         for k in tot_thin:
             tot_thin[k] += m["thin_walls"][k]
+        for k, v in (m.get("w7") or {}).items():
+            if isinstance(v, dict):
+                d = tot_w7.setdefault(k, {})
+                for k2, v2 in v.items():
+                    d[k2] = d.get(k2, 0) + v2
+            else:
+                tot_w7[k] = tot_w7.get(k, 0) + v
         for key, rec in m["lookalikes"].items():
             t = tot_la.setdefault(key, {"drawn": 0, "read_as_wall": 0, "walls": 0, "room_split": 0})
             for k in t:
                 t[k] += rec[k]
     tot_thin["recall"] = round(tot_thin["read"] / tot_thin["truth"], 4) if tot_thin["truth"] else None
     return {"projects": len(per), "thin_walls": tot_thin, "rooms_merged": merged, "lookalikes": dict(sorted(
-        tot_la.items())), "per_project": per}
+        tot_la.items())), "w7": tot_w7, "per_project": per}
 
 
 def compare(works: list, names: list, out_stem: Path) -> dict:

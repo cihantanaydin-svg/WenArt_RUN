@@ -278,6 +278,23 @@ def test_lookalike_hits_and_turned_lookalikes():
     assert abs(d[0] * uy - d[1] * ux) == pytest.approx(1.0, abs=1e-5)
 
 
+def test_w7_decisions_judged_in_the_truth_frame(tmp_path):
+    truth = {"per_level": {"L0": {"walls": [{"start": [0.0, 0.0], "end": [4.0, 0.0], "thickness": 0.1}]}}}
+    meta = {"lookalikes": {"L0": [{"kind": "low_wall", "band": {"start": [0.0, 3.0], "end": [2.0, 3.0],
+                                                                "width": 0.12}}]}}
+    rec = lambda line, ans: {"kind": "thin_wall", "rule": "r", "final_answer": ans, "level_id": "L0",  # noqa: E731
+                             "line": line, "features": {"width": 0.1}}
+    moves = {"L0": {"shift_m": [1.0, 0.0], "rot_deg": 0.0}}            # the reading sits 1 m right of the truth
+    (tmp_path / "reading_check").mkdir()
+    (tmp_path / "reading_check" / "decisions_L0.json").write_text(json.dumps({"records": [
+        rec([[1.5, 0.0], [4.5, 0.0]], "wall"), rec([[1.2, 3.0], [2.8, 3.0]], "wall"), rec([[1.0, 6.0], [3.0, 6.0]], "wall"),
+        rec([[1.0, 9.0], [3.0, 9.0]], "notation"), {"kind": "gap_kind"}]}), encoding="utf-8")
+    got = BS.w7_decisions(tmp_path, truth, meta, moves)
+    assert (got["candidates"], got["kept"], got["kept_on_truth"], got["kept_on_lookalike"], got["kept_other"]) == \
+        (4, 3, 1, 1, 1)
+    assert got["kept_on_lookalike_by_kind"] == {"low_wall": 1} and got["by_rule"] == {"r|wall": 3, "r|notation": 1}
+
+
 def test_room_split_at_a_lookalike():
     it = {"band": {"start": [2.0, 0.0], "end": [2.0, 4.0], "width": 0.15}}
     truth_rooms = [box(0, 0, 4, 4)]
