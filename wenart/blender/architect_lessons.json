@@ -6608,6 +6608,16 @@
    "request": "Round G3, part 2a (W2, rule angled_leaves, 3 Dec 2026; real10's regression-set check: door leaves drawn open at 45 degrees on the wall layer became walls of the 45-degree frame and three doors were lost): a piece at an angle at most 0.12 m thick, hinged within 8 cm plus its thickness of the centre of a door swing (sweep 25-100 degrees) and 0.85-1.05 times its radius long is the door's leaf drawn open, never a wall: in an angled frame its material stays with the plan's frame, and an R35 wall of that shape is dropped. Proven on doors with leaves drawn open at 30, 45 and 60 degrees, turned and mirrored.",
    "lesson": "Round G3, part 2a (W2, rule angled_leaves, 3 Dec 2026; real10's regression-set check: door leaves drawn open at 45 degrees on the wall layer became walls of the 45-degree frame and three doors were lost): a piece at an angle at most 0.12 m thick, hinged within 8 cm plus its thickness of the centre of a door swing (sweep 25-100 degrees) and 0.85-1.05 times its radius long is the door's leaf drawn open, never a wall: in an angled frame its material stays with the plan's frame, and an R35 wall of that shape is dropped. Proven on doors with leaves drawn open at 30, 45 and 60 degrees, turned and mirrored.",
    "question": null
+  },
+  {
+   "id": "UL626",
+   "date": "2026-12-03",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round G3, part 2a fix round (W2, rules angled_junctions and angled_end_gaps, 3 Dec 2026; the score gate lost real10's correction C0028 and the bench showed false angled pieces at junctions): wall material that no angled frame's faces bound on both sides, with a face of the plan's frame nearly as near (within 10 cm) as its nearest face, stays with the plan's frame (a junction or an axis wall's end is not cut into angled pieces); a wall piece at an angle shorter than a listed wall (0.30 m and 1.5 times its thickness: a junction's remnant) gives no direction: the angled pass of the gap reader extends no such piece to host a door, and no wide-gap bridge runs from its end (real10 L-1: a 6 cm piece at a chamfer ran 1 m across a room along a door's open leaf and the door in its own wall was lost; b20, b2549: such pieces' bridges crossed rooms and took doors). Two-sided strips may be 0.80 m apart.",
+   "lesson": "Round G3, part 2a fix round (W2, rules angled_junctions and angled_end_gaps, 3 Dec 2026; the score gate lost real10's correction C0028 and the bench showed false angled pieces at junctions): wall material that no angled frame's faces bound on both sides, with a face of the plan's frame nearly as near (within 10 cm) as its nearest face, stays with the plan's frame (a junction or an axis wall's end is not cut into angled pieces); a wall piece at an angle shorter than a listed wall (0.30 m and 1.5 times its thickness: a junction's remnant) gives no direction: the angled pass of the gap reader extends no such piece to host a door, and no wide-gap bridge runs from its end (real10 L-1: a 6 cm piece at a chamfer ran 1 m across a room along a door's open leaf and the door in its own wall was lost; b20, b2549: such pieces' bridges crossed rooms and took doors). Two-sided strips may be 0.80 m apart.",
+   "question": null
   }
  ]
 }
