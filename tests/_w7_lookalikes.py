@@ -52,6 +52,8 @@ LOOK_ALIKES = {
     "low_wall_A_WALL_upper_door": (("pair", 0.15, "A-WALL"), "LIVING", "DINING", {"upper_door": True}),
     # ... and with a room's label read into the face beyond it (the reading merged a balcony into the open plan)
     "low_wall_merged_face": (("pair", 0.12, "DUVAR"), "SALON", "MUTFAK", {"upper_door": True, "extra_down": "BALKON"}),
+    # the landing edge in front of a lift (a lift against a zone is no shaft wall evidence)
+    "landing_edge_lift_hall": (("pair", 0.05, "0"), "ASANSÖR", "KAT HOLÜ", {}),
     # area texts that do not split: the open plan's one area on the upper label
     "parapet_area_whole": (("pair", 0.12, "0"), "SALON", "MUTFAK", {"areas": (57.40, None)}),
 }
@@ -65,6 +67,7 @@ PARTITIONS = {      # kept in every way
     "storeroom_split_areas_0": (("pair", 0.20, "0"), "DEPO", "DEPO", {"areas": (27.40, 27.85)}),
     "bedrooms_areas_DUVAR": (("pair", 0.10, "DUVAR"), "YATAK ODASI", "ÇOCUK ODASI", {"areas": (27.65, 27.60)}),
     # German names are read as labels with their area texts (the label lexicon is TR/EN: R4); the roles are multilingual
+    "lift_shaft_wall_storeroom": (("pair", 0.20, "0"), "ASANSÖR KUYUSU", "DEPO", {}),
     "de_schlafzimmer_bad_door_areas": (("pair", 0.10, "0"), "SCHLAFZIMMER", "BAD",
                                        {"door_in_band": True, "areas": (27.65, 27.60)}),
 }

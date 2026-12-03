@@ -851,6 +851,9 @@ ROLE_WORDS = {
              "CUISINE", "ENTREE", "COULOIR", "DEGAGEMENT", "HALL", "COMEDOR", "COCINA", "PASILLO", "RECIBIDOR",
              "VESTIBULO", "ESTAR", "SOGGIORNO", "PRANZO", "CUCINA", "CORRIDOIO", "INGRESSO", "DISIMPEGNO", "OPEN PLAN",
              "OPEN SPACE", "ALANI", "AREA", "BOLUMU", "KOSE"),
+    # a lift or service shaft: enclosed by full-height walls by definition (a lift's void is its shaft, not a void)
+    "shaft": ("ASANSOR", "KUYU", "SAFT", "TESISAT BOSLUGU", "LIFT", "ELEVATOR", "SHAFT", "DUCT", "RISER",
+              "AUFZUG", "SCHACHT", "ASCENSEUR", "GAINE", "ASCENSOR", "ASCENSORE", "CAVEDIO"),
     "room": ("YATAK", "COCUK", "EBEVEYN", "BANYO", "WC", "LAVABO", "TUVALET", "DEPO", "KILER", "SIGINAK", "KAZAN",
              "TESISAT", "HIDROFOR", "GARAJ", "OTOPARK", "BEDROOM", "BED ROOM", "MASTER", "GUEST ROOM", "NURSERY",
              "BATHROOM", "BATH", "TOILET", "W.C", "POWDER", "STORE", "STOREROOM", "STORAGE", "BOX ROOM",
@@ -863,14 +866,14 @@ ROLE_WORDS = {
 # precedence when a label holds words of several roles: a void, a stair or a balcony is that, whatever room word it
 # also holds; a part of a room is a part; then a zone; a room word last (YATAK ODASI is a room, SALON + MUTFAK a zone,
 # EBEVEYN BANYOSU a room, DUS/WC a part: a shower)
-ROLE_ORDER = ("void", "stair", "balcony", "sub", "zone", "room")
+ROLE_ORDER = ("shaft", "void", "stair", "balcony", "sub", "zone", "room")
 SHORT_WHOLE = frozenset({"DEN", "TUB", "NIS", "BAD", "KOSE", "AREA", "DECK", "BATH", "STORE", "HALL"})   # whole words
 ZONE_TYPES = frozenset({"living", "dining", "kitchen", "hall"})    # (kept for the readers that import it)
 SHOWER_WORDS = frozenset({"dus", "shower"})
 W7_AREA_SHARE = 0.04             # a face matches its label's area text within this share ...
 W7_AREA_MIN_M2 = 0.25            # ... or this (drawing rounding)
 W7_REACH_M = 0.10                # an opening belongs to a face within this of its edge (beyond its wall's half thickness)
-W7_SCORE = {"area": 0.9, "door": 0.85, "rooms": 0.55, "layer": 0.45, "reach": 0.35}   # an undecided band's score
+W7_SCORE = {"area": 0.9, "door": 0.85, "shaft": 0.85, "rooms": 0.55, "layer": 0.45, "reach": 0.35}   # an undecided band's score
 W7_MARGIN_TO_WALL = 0.8          # ... and its margin: how far the score lies below a decision
 
 
@@ -906,6 +909,8 @@ def _face_role(blocks: list) -> str:
     roles = {label_role(b) for b in blocks}
     if roles == {"room"}:
         return "room"
+    if roles == {"shaft"}:
+        return "shaft"
     for r in ROLE_ORDER:
         if r in roles:
             return r
@@ -960,7 +965,8 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
         return False, "w7_no_labelled_rooms_apart", feats
     t, f0, f1 = pick
     r0, r1 = _face_role(held[f0]), _face_role(held[f1])
-    feats.update(role_a=r0, role_b=r1, rooms_pair=(r0 == r1 == "room"))
+    feats.update(role_a=r0, role_b=r1, rooms_pair=(r0 == r1 == "room"),
+                 shaft_side=("shaft" in (r0, r1) and {r0, r1} <= {"room", "shaft"}))
     if "void" in (r0, r1):
         return False, "w7_void_edge", feats
     sv = b.lo + t * (b.hi - b.lo)
@@ -981,10 +987,13 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
     e_layer = bool(b.wall_layer)
     e_reach = all(_openings_at(faces1[f], openings, walls, marks) for f in (f0, f1))
     feats.update(e_area=e_area, e_door=e_door, e_rooms=e_rooms, e_layer=e_layer, e_reach=e_reach)
-    ok = r0 == r1 == "room" and (e_area or e_door)
-    score = max([W7_SCORE[k] for k, v in (("area", e_area), ("door", e_door), ("rooms", e_rooms),
+    # (s) ``shaft``: a lift or service shaft against a room of its own (or another shaft): the shaft's own wall
+    e_shaft = bool(feats["shaft_side"])
+    feats["e_shaft"] = e_shaft
+    ok = (r0 == r1 == "room" and (e_area or e_door)) or e_shaft
+    score = max([W7_SCORE[k] for k, v in (("area", e_area), ("door", e_door), ("shaft", e_shaft), ("rooms", e_rooms),
                                           ("layer", e_layer), ("reach", e_reach)) if v] or [0.0])
-    if not r0 == r1 == "room":
+    if not (r0 == r1 == "room" or e_shaft):
         score = min(score, 0.5)
     feats.update(score=round(score, 3), margin=round(abs(W7_MARGIN_TO_WALL - score), 3))
     return ok, (None if ok else "w7_undecided"), feats
