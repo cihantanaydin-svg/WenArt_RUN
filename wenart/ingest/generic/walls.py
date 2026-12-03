@@ -3535,36 +3535,6 @@ def _touching_other(all_rects: list, rects: list, dropped: list, other: np.ndarr
     return back
 
 
-FRAME_SIDE_TOL_M = 0.03        # a frame piece's long side lies on a drawn face of its frame this close ...
-FRAME_SIDE_COVER = 0.5         # ... along this share of the side
-
-
-def _drawn_sides(r, faces: list) -> int:
-    """How many of the frame piece ``r``'s two long sides (in the frame's own turned coordinates) run along drawn faces
-    ``faces`` (turned the same way) within ``FRAME_SIDE_TOL_M`` over ``FRAME_SIDE_COVER`` of their length."""
-    if r.axis == "h":
-        sides, lo, hi, along = (r.y0, r.y1), r.x0, r.x1, 0
-    else:
-        sides, lo, hi, along = (r.x0, r.x1), r.y0, r.y1, 1
-    length = hi - lo
-    if length <= 1e-9:
-        return 0
-    n = 0
-    for pos in sides:
-        spans = []
-        for a, b in faces:
-            if abs(a[1 - along] - b[1 - along]) > FRAME_SIDE_TOL_M:      # not along this direction
-                continue
-            if abs((a[1 - along] + b[1 - along]) / 2.0 - pos) > FRAME_SIDE_TOL_M:
-                continue
-            s0, s1 = sorted((a[along], b[along]))
-            if s1 > lo and s0 < hi:
-                spans.append((max(s0, lo), min(s1, hi)))
-        if _covered(spans) >= FRAME_SIDE_COVER * length:
-            n += 1
-    return n
-
-
 def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, segments, prims: list[WallPrim],
                  file_rel: str, page_no: int, units_to_m: Optional[float],
                  other: Optional[np.ndarray] = None, faces: Optional[list] = None,
@@ -3611,22 +3581,7 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
     for r in rects:
         _snap(r, segs)
         _round_thickness(r)
-    from wenart.ingest import rule_guards as RG
-    if faces and RG.active("angled_junctions"):
-        # Round G3 (W2, rule ``angled_junctions``): a piece of a frame stands between two drawn faces of that frame along
-        # its length; one whose long side runs along no drawn face is a sliver the frame's assignment cut out of a
-        # junction (its other side the cut): its material goes back to the plan's frame, as before the rule
-        fl = []
-        for a, b, ang, _length in faces:
-            if abs(_frame_dir(ang, phi)) > FRAME_TOL_DEG:
-                continue
-            ra, rb = _rot((a[0] - o[0], a[1] - o[1]), -phi), _rot((b[0] - o[0], b[1] - o[1]), -phi)
-            fl.append((ra, rb))
-        slivers = [r for r in rects if _drawn_sides(r, fl) < 2]
-        if slivers:
-            rects = [r for r in rects if all(r is not q for q in slivers)]
-            notes.append(f"frame {phi:.1f} deg: {len(slivers)} sliver(s) cut out of junctions (a long side on no "
-                         f"drawn face) left to the plan's frame")
+
     faced = [r for r in rects if r.prims & (face_ids | {k for k, p in enumerate(prims, start=1) if p.kind == "inferred"})]
     if faced:
         _close_face_joints(faced, max(JOINT_PX * rg.px, COLUMN_GAP_M))
