@@ -381,7 +381,7 @@ def _footprint(w: dict):
 
 def truth_material(project_dir: Path, truth: dict) -> dict:
     """``{level id: shapely geometry}``: the wall material the bench drawing shows on each level, in the truth frame:
-    the HATCH entities of ``plan.dxf`` on the wall, hatch and column layers of the project's style (the converter
+    the HATCH entities of ``plan.dxf`` on the wall, hatch and column layers of the project's style (paths even-odd) (the converter
     hatches the union of every wall, parapet and column, listed or not, less the openings: ``swiss_convert.
     wall_prims``), moved by each plan's origin (``truth.drawing``). Empty when the drawing or its plans are missing."""
     from shapely.geometry import Point, Polygon, box
@@ -413,19 +413,18 @@ def truth_material(project_dir: Path, truth: dict) -> dict:
     for h in doc.modelspace().query("HATCH"):
         if want and h.dxf.layer not in want:
             continue
-        shells, holes = [], []
+        # 3 Dec 2026 (bench styles review, m0): the paths are read even-odd, as a CAD program fills them (a path
+        # inside another is a hole); the converter writes its hole paths with ezdxf's default EXTERNAL flag, so the flag
+        # made every room closed by a wall ring (shafts, closets, some living rooms) drawn wall material
+        geom = None
         for path_ in h.paths:
             verts = getattr(path_, "vertices", None)
             if not verts or len(verts) < 3:
                 continue
             poly = Polygon([(float(v[0]) / upm, float(v[1]) / upm) for v in verts]).buffer(0)
-            (shells if path_.path_type_flags & ezdxf.const.BOUNDARY_PATH_EXTERNAL else holes).append(poly)
-        if not shells:
-            continue
-        geom = unary_union(shells)
-        if holes:
-            geom = geom.difference(unary_union(holes))
-        if geom.is_empty:
+            if not poly.is_empty:
+                geom = poly if geom is None else geom.symmetric_difference(poly)
+        if geom is None or geom.is_empty:
             continue
         c = geom.representative_point()
         for lid, (ox, oy), frame in frames:

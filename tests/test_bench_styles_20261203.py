@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import shutil
+from pathlib import Path
 
 import ezdxf
 import pytest
@@ -308,14 +309,27 @@ def test_room_split_at_a_lookalike():
 
 # --- fix round (3 Dec 2026): C1, F2, M1, m1-m6, F3-F5 ------------------------------------------------------------
 
-GOLDEN = {"plan.dxf": "7638c04d1fd6d6faee327ec9073e766ead6a3965fde50b35999a94941b550d8d",
+GOLDEN = {"plan.dxf": "4b7370ba07f6d80597212f95e7600aee239777406e5a0007132058ae3f9f0e4b",
           "truth/reading_truth.json": "56a08dffbfa5e92a5c69f7b2532eff18e6a2c21b977707592f68243a2c08746a"}
 
 
+def _stable_sha(path) -> str:
+    """The sha256 of a file; for a DXF, its CLASSES section's lines sorted first: ezdxf writes the class records in an
+    order that follows Python's string hash seed (two orders seen), nothing a reader reads."""
+    text = Path(path).read_text(encoding="utf-8") if str(path).endswith(".dxf") else None
+    if text is None:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    i = text.find("\n  2\nCLASSES\n")
+    j = text.find("\n  0\nENDSEC", i + 1) if i >= 0 else -1
+    if i >= 0 and j > i:
+        text = text[:i] + "\n".join(sorted(text[i:j].split("\n"))) + text[j:]
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def test_default_conversion_golden(bench):
-    """m5: the converted test building is byte for byte as stored (a change to the converter fails here)."""
+    """m5: the converted test building is as stored (a change to the converter fails here)."""
     for f, sha in GOLDEN.items():
-        assert hashlib.sha256((bench["src"] / f).read_bytes()).hexdigest() == sha, f
+        assert _stable_sha(bench["src"] / f) == sha, f
 
 
 def _evenodd_hatch(doc, truth, lid="L0"):
@@ -357,6 +371,7 @@ def test_closed_shaft_stays_open_c1(bench):
     c = Point(shaft["centroid"])
     d0 = ezdxf.readfile(str(bench["src"] / "plan.dxf"))
     assert not _evenodd_hatch(d0, src).contains(c)
+    assert not BN.truth_material(bench["src"], src)["L0"].contains(c)    # the scorer reads it even-odd too (m0)
     for st in ("thin_pairs", "lookalikes", "mm_turned"):
         t = _truth(bench[st])
         doc = ezdxf.readfile(str(bench[st] / "plan.dxf"))
