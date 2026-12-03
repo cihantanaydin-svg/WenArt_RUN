@@ -480,3 +480,58 @@ def test_casement_drawn_open_still_left_out(k):
                                                 casement=True)
     assert _close(walls, strokes, anchor, True) is None
     assert _close(walls, strokes, anchor, False) is None
+
+
+# ------------------------------------------------------------------------------------------------ units (mm, cm, m)
+UNITS = (("mm", 0.001), ("cm", 0.01), ("m", 1.0))
+
+
+def read_page_walls(scene: Scene, unit_m: float, rule_on: bool = True):
+    """The scene drawn as a DXF-like page in drawing units (``unit_m`` metres per unit: hatch boundary strokes filled
+    on the wall layer, the wall outline on it too) and read through the wall primitives, the mask and the
+    decomposition, as the core reads a page."""
+    from wenart.ingest.generic import core as CO
+    from wenart.ingest.generic import walls as W
+    from wenart.ingest.generic.model import GenericPage, Stroke
+    mat = scene.material()
+    polys = [mat] if mat.geom_type == "Polygon" else list(mat.geoms)
+    strokes = []
+    k_ = 1.0 / unit_m
+    for k, p in enumerate(polys):
+        rings = [list(p.exterior.coords)[:-1]] + [list(r.coords)[:-1] for r in p.interiors]
+        for j, ring in enumerate(rings):
+            pts = [(x * k_, y * k_) for x, y in ring]
+            strokes.append(Stroke(id=f"ent:H{k}#{j}", kind="polyline", pts=pts, closed=True, fill=(0.5, 0.5, 0.5),
+                                  layer="DUVAR"))
+            strokes.append(Stroke(id=f"ent:O{k}_{j}", kind="polyline", pts=pts, closed=True, layer="DUVAR"))
+    page = GenericPage(file="plan.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=unit_m,
+                       size=(100.0 * k_, 100.0 * k_), strokes=strokes, wall_hint_layers=("DUVAR",))
+    old = os.environ.get("WENART_RULES_OFF")
+    try:
+        if rule_on:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = "angled_frames"
+        prims = W.wall_primitives(page, unit_m)
+        mask = W.wall_mask(page, prims, unit_m)
+        prim_ids = {i for p in prims for i in p.stroke_ids}
+        strokes_m, _texts = CO.to_metres(page, unit_m)
+        walls, info = W.walls_from_mask(mask, [st for st in strokes_m if st.id not in prim_ids], "plan.dxf", None,
+                                        units_to_m=unit_m)
+    finally:
+        if old is None:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = old
+    return walls, info
+
+
+@pytest.mark.parametrize("k,unit", [(k, u) for k in range(N // 3) for u in UNITS])
+def test_wing_in_drawing_units(k, unit):
+    """The wing family drawn in mm, cm and m and read from the page's own strokes: the same walls at their angle."""
+    name, unit_m = unit
+    c = _cases(N, 99)[k]
+    s = wing_scene(random.Random(9000 + k), c[1], c[2], c[3])
+    walls, _info = read_page_walls(s, unit_m)
+    low = [(p, round(coverage(p, walls), 2)) for p in s.pieces("wing") if coverage(p, walls) < 0.85]
+    assert not low, f"{name}: wing pieces not read at their angle: {low}"
