@@ -90,9 +90,9 @@ RULES = {
     "angled_leaves": (("R35",), "a piece at an angle hinged at a door swing's centre and as long as its radius is "
                                      "the door's leaf drawn open on a wall layer, never a wall (R35 and the angled "
                                      "frames)"),
-    "angled_remnants": (("R35",), "a piece of an angled frame shorter than a listed wall beside a longer piece of its "
-                                  "frame is a junction's remnant: its material is the plan's frame's too (the end of an "
-                                  "axis wall there stays, to host the openings of its line)"),
+    "angled_junctions": (("R35",), "wall material no angled frame's faces bound on both sides, with a face of the "
+                                   "plan's frame nearly as near as the nearest face (a junction, an axis wall's end), "
+                                   "stays with the plan's frame"),
     "angled_end_gaps": (("R35",), "a wall piece at an angle shorter than a listed wall (0.30 m and 1.5 x its "
                                   "thickness: a junction's remnant) gives no direction: the angled pass extends no such "
                                   "piece to host a door and no wide-gap bridge runs from its end"),

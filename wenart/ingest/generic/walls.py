@@ -3336,6 +3336,7 @@ def frame_edges(segments, prims: list[WallPrim]) -> list[tuple]:
     return out
 
 
+FRAME_JUNCTION_M = 0.10        # a junction pixel with a plan-frame face within this of its nearest face is the plan's
 FRAME_PAIR_MAX_M = 0.80        # two parallel faces of one frame up to this far apart bound its material (thick walls too)
 FRAME_PAIR_FILL = 0.8          # ... when the strip between them is wall material at this share of 3 x 3 samples
 FRAME_FACE_SHARE = 0.6         # a drawn line is a face of the wall material along this share of it ...
@@ -3457,6 +3458,7 @@ def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[fl
     sub = m[r0:r1, c0:c1]
     best = np.full(sub.shape, np.inf, np.float32)
     best_k = np.full(sub.shape, -1, np.int16)
+    d_main = None
     held = np.zeros(sub.shape, np.int16)          # how many frames bound the pixel on both sides
     held_k = np.full(sub.shape, -1, np.int16)
     for k, f in enumerate(frames):
@@ -3476,6 +3478,8 @@ def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[fl
         if not drawn:
             continue
         d = cv2.distanceTransform(img, cv2.DIST_L2, 3)
+        if k == 0:
+            d_main = d
         better = d < best
         best[better] = d[better]
         best_k[better] = k
@@ -3494,6 +3498,14 @@ def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[fl
     if drawn:
         d = cv2.distanceTransform(img, cv2.DIST_L2, 3)
         best_k[d < best] = 0
+    from wenart.ingest import rule_guards as RG
+    if RG.active("angled_junctions") and d_main is not None:
+        # Round G3 (W2, rule ``angled_junctions``): material no frame's faces bound on both sides (a junction, a wall's
+        # end) with a face of the plan's frame nearly as near as the nearest face stays with the plan's frame, as before
+        # the rule: a frame takes a junction only where its own faces surround it (an L corner of two angled walls), not
+        # the end of an axis wall it meets (b1256: a 0.385 m axis wall's end read as a 45-degree piece)
+        mixed = (held != 1) & (best_k > 0) & (d_main <= best + FRAME_JUNCTION_M / grid.px)
+        best_k[mixed] = 0
     one = held == 1
     best_k[one] = held_k[one]
     best_k[~sub] = -1
@@ -3564,26 +3576,7 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
         ro, _ri2, _rg2, _ = _rotate_frame(other, index, local, -phi)
         dropped = _touching_other(all_rects, rects, dropped, ro, rg)
     notes = [f"frame {phi:.1f} deg: {note}" for note, _region in dropped]
-    from wenart.ingest import rule_guards as RG
-    if RG.active("angled_remnants"):
-        # Round G3 (W2, rule ``angled_remnants``): a piece shorter than a listed wall (0.30 m and 1.5 x its thickness)
-        # beside a longer piece of its frame in one component is the remnant of a junction the nearest faces split (the
-        # end of an axis wall at a chamfer): its material goes back to the plan's frame, as before the rule (real10 L-1:
-        # the axis wall's end there hosts the doors of its line; b20, b2549: such remnants ran across rooms)
-        _n, lab = cv2.connectedComponents(rm.astype(np.uint8), connectivity=8)
-        comp_of = {}
-        for r in rects:
-            c0_, r0_ = rg.to_px(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))
-            comp_of[id(r)] = int(lab[min(max(r0_, 0), rg.rows - 1), min(max(c0_, 0), rg.cols - 1)])
-        short = lambda r: r.length < max(FRAME_REMNANT_M, FRAME_REMNANT_RATIO * r.thickness)   # noqa: E731
-        long_comps = {comp_of[id(r)] for r in rects if not short(r)}
-        remnants = [r for r in rects if short(r) and comp_of[id(r)] in long_comps and comp_of[id(r)] > 0]
-        if remnants:
-            notes.append(f"frame {phi:.1f} deg: {len(remnants)} junction remnant(s) shorter than a listed wall: their "
-                         f"material is the plan's frame's too")
-    else:
-        remnants = []
-    remnant_ids = {id(r) for r in remnants}
+
     segs = [(_rot((a[0] - o[0], a[1] - o[1]), -phi), _rot((b[0] - o[0], b[1] - o[1]), -phi)) for a, b in segments]
     for r in rects:
         _snap(r, segs)
@@ -3614,8 +3607,6 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
             ev["note"] = ((ev.get("note") + "; ") if ev.get("note") else "") + (
                 f"G3 W2 (angled_frames): decomposed in the frame of its own faces at {phi:.1f} deg")
         walls.append(w)
-        if id(r) in remnant_ids:
-            continue                    # a junction's remnant: its material stays in the plan's frame too
         corners = [_rot(q, phi) for q in ((r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1))]
         cv2.fillPoly(covered, [np.array([local.to_px_f(q) for q in corners], np.float64).round().astype(np.int32)], 1)
     # the material the frame's walls hold (one pixel more, the strip's anti-aliased edge); the rest of the frame's
@@ -3644,8 +3635,6 @@ def door_swings(strokes) -> list[dict]:
     return out
 
 
-FRAME_REMNANT_M = 0.30         # a frame piece shorter than this and than FRAME_REMNANT_RATIO x its thickness, beside a
-FRAME_REMNANT_RATIO = 1.5      # longer piece of its component, is a junction's remnant (the bench truth's listed sizes)
 FRAME_LEAF_MAX_M = 0.12        # a piece of a frame this thin or thinner ...
 FRAME_LEAF_SWEEP_DEG = (25.0, 100.0)   # ... hinged at the centre of a door swing of this sweep, as long as its radius,
                                        # is the door's leaf drawn open (on a wall layer), never a wall
