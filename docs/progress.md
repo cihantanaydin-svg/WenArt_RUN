@@ -7428,3 +7428,188 @@ user).
 - The fresh machine had no LibreDWG (DWG projects read as 0 levels). Installed in `~/.cache/wenart/libredwg/bin`; the
   environment's setup script now builds it (the LibreDWG part of `scripts/cloud-setup.sh`, user OK of 2 Dec).
   `results/reading_baseline/real16.json` has held 0 levels since it was made, so `regress` cannot see real16 changes.
+
+### Drawing-style variants of the bench (3 Dec 2026; builder, queue item #47, CPU only, no pod; fix round the same day)
+
+A measuring tool, not a reader change (`wenart/datasets/bench_styles.py`, `python -m wenart.datasets.bench styles
+<bench_dir> <out_dir> --style <s> [--seed N] [--restyle]`). The open bench draws every building one way (every wall
+hatched, its own layer names, the plan's own orientation), so rules that depend on drafting (W7: a thin partition drawn
+as two unfilled lines is a wall) never fire on it and their false walls cannot be counted. The tool redraws a bench
+directory from its own drawing and truth (no dataset file, no building id) into a complete bench directory that `run`,
+`rescore` and `report` read as they read a converted bench. It refuses an output on, in or around its source and a
+source that is already a style (`--restyle` to draw a style of a style); nothing is written then.
+
+| style | what changes | truth |
+|---|---|---|
+| `thin_pairs` | every truth wall of at most 0.12 m drawn as two unfilled face lines (LINEs on the wall layer, jamb lines at openings and free ends, joined to the thick outline they meet); thicker walls and columns outlined and hatched as before, rooms closed by a wall ring kept as hatch holes (3667 of 11519 truth walls; every building) | unchanged; the thin walls' material listed (`drawing.unfilled_material`) |
+| `layer0` | `thin_pairs` with every entity (blocks too) on layer "0", each keeping its colour (as a layer flatten or a PDF export does); no other layer in the table but the empty system layer "Defpoints" | unchanged; `style.layers` all "0" |
+| `layer0_nocolour` | `layer0` with the colours by layer, so all lost | as `layer0` |
+| `mm_turned` | `thin_pairs` in millimetres (`$INSUNITS` 4), mirrored and turned 37 degrees, texts turned but never mirrored, dimensions rebuilt with the source's texts, the turned plans laid side by side | every point mirrored and turned the same way, the first level's walls from the origin, plan origins moved (sheet = truth + origin still holds), turned stair corners kept |
+| `lookalikes` | `thin_pairs` plus 1209 non-wall lines with known answers: shower screens 533 (on the open side of a drawn tray or tub), kitchen counter fronts 403 (354 along the drawn kitchen run), low walls / shelves across rooms of 20 m2 or more 253 (117 wall to wall), stair railings 20; on the wall layer (609), layer "0" (294) or their own role's layer (306), by the seed; a low wall not on its own layer has a draftsman's height text beside it (`h=90`, `PARAPET h:100` ..., 199) | unchanged; the look-alikes listed per level (`lookalikes`): none is a wall |
+
+`measure` adds per reading: the thin truth walls read, the rooms merged, the look-alikes read as walls and the rooms split
+along them (by `kind|span|layer_class`), and W7's own records (decisions kind `thin_wall`) moved onto the truth frame (a
+kept one on a truth wall, on a look-alike, or on nothing); `compare` writes the per-kind table of several readings on
+the projects all of them read, with each reading's failures and its mean with a failure counted as 0. Tests:
+`tests/test_bench_styles_20261203.py` (17), `tests/test_bench_align_20261203.py` (5).
+
+**Fix round (independent review, same day).** The first numbers of this section (published before the review) are
+withdrawn: two faults of the tool and one of the scorer changed them.
+- C1 (critical): the converter writes a hatch's hole paths with ezdxf's default flags (`EXTERNAL`), and the tool read
+  holes by that flag, so every room closed by a wall ring was drawn as wall in all styles. Now a hatch's paths are read
+  even-odd. thin_pairs, 107 projects: truth rooms more than half under wall hatch 103 -> 0 (default 0), more than half in
+  the unfilled material 32 -> 0.
+- F2: face lines broken (crumbs of the thick part, never drawn, hid faces; a segment under 5 mm was dropped; at paper
+  scale the face line and the thick outline were rounded 5 mm apart). Thin truth walls of 0.5 m or more faced on less than
+  60 % of both sides 422 -> 10 of 3144 (the 10: walls almost wholly taken by an opening or a junction, 3 checked by
+  hand); open face-line ends 1056 -> 0; breaks of 2 cm or less 405 -> 0.
+- M1: `styles same same` wiped its source; now refused (and any output on, in or around a source project).
+- Minors: m1 the turn re-rounded 175 of 1371 dimension texts by 1 cm (now the source's text); m2 axis entities by the
+  building frame; m3 turned stair corners kept; m4 failures column; m5 tests (arc ends, dimension texts, a closed shaft, a
+  golden hash of the converted test building, its DXF class order left out: it follows Python's string hash seed); m6
+  measure by span, the low walls' wall guard; F3 the height text beside a low wall; F4 layer0 keeps colours
+  (`layer0_nocolour` added); F5 counters along the drawn kitchen run.
+- Scorer (separate commits, they change default scores): `truth_material` reads hatch paths even-odd too (m0); `align`
+  lays a level by the exact move from the two drawing frames where both are known (the reading's
+  `transform_to_building`, the truth's plan origin; checked on 5 readings: the transform agrees with the read walls and
+  openings to 1 mm), else votes with line shifts up to the level's diagonal (was 5 m), wall cross-correlation peaks and
+  every level's move (two passes). A level stacked off the others is listed (`level stacked off the other levels`),
+  as the per-level move always was; the exact move never undoes a misread scale or an element the reader misplaced on its
+  page.
+
+The kept default readings scored again (`/home/user/bench_data/styles/rescore/`, score files only; old = c094c92f,
+material = 8650b083, new = this branch):
+
+| readings (107) | scorer | mean total all-in / drawn | rooms F1 | walls F1 | doors F1 | windows F1 | projects that change |
+|---|---|---|---|---|---|---|---|
+| default, c618d6ef | old | 88.40 / 93.68 | 0.827 / 0.904 | 0.799 / 0.888 | 0.872 / 0.936 | 0.841 / 0.930 | |
+| | material | 88.40 / 93.68 | 0.827 / 0.904 | 0.799 / 0.887 | 0.872 / 0.936 | 0.841 / 0.930 | 2 (b20 -0.05, b5422 -0.10) |
+| | new | 88.39 / 93.67 | 0.827 / 0.905 | 0.800 / 0.890 | 0.872 / 0.935 | 0.839 / 0.928 | 24 at all, 15 by a step of 0.05 or more |
+| W2 (g3w2_f8) | old | 89.07 / 94.41 | 0.832 / 0.914 | 0.809 / 0.895 | 0.877 / 0.945 | 0.857 / 0.945 | |
+| | material | 89.06 / 94.40 | 0.832 / 0.914 | 0.809 / 0.895 | 0.877 / 0.945 | 0.857 / 0.945 | 2 (b20, b5422) |
+| | new | 89.07 / 94.41 | 0.833 / 0.915 | 0.810 / 0.896 | 0.877 / 0.945 | 0.856 / 0.944 | 21 at all, 10 by a step of 0.05 or more |
+
+Counted changes (second review, S6): a project changes at all when its all-in or drawn-levels total differs old -> new
+(24 on c618d6ef, 21 on W2); "a step of 0.05 or more" is the material step or the alignment step, in either measure, of
+0.05 points or more (15 and 10; by the net old -> new change of 0.05 or more: 13 and 10). Why they change: the material fix stops counting a block read inside a room closed by a wall ring as "on drawn wall
+material" (b20, b5422: one such block each, now an invented wall). The exact move replaces a voted one that was a few cm
+off and nudged to match a little more: b4858 -1.75 (two windows the reader placed beyond the centre tolerance, which the
+voted 8 cm nudge had brought in), b16820 -0.96 (two windows, the same), b154 -0.15, b534 +0.63 (its L2, never moved by the
+vote, now laid exactly: one more room), b1060 +0.25 (L1 was voted 11 cm off), b2974 +0.10 (three levels stacked
+0.96-1.30 m off the ground floor, listed as before). All 200 levels of the default readings are laid by an exact move
+(42 of them moved more than 5 cm); 13 are listed as stacked off the move most levels share (14 against the first level,
+before the second review).
+
+Readings after the fix round: the reader of this branch (= c618d6ef) on every style, full 107 each, readings kept
+(`/home/user/bench_data/styles/work_<style>_c618d6ef`; layer0_nocolour on its first 34 projects only, stopped to report: identical to layer0 there, every number), new scorer everywhere (the default
+is its kept reading scored again), extra numbers in `/home/user/bench_data/styles/measures/`. F1 all-in / drawn levels on
+the 104 projects every reading read; failures and the mean with a failure counted as 0 over all 107:
+
+| reading | mean total | failures | mean, failures as 0 | levels | rooms | walls | doors | windows | stairs |
+|---|---|---|---|---|---|---|---|---|---|
+| default | 88.27 / 93.70 | 0 | 88.39 / 93.67 | 0.917 / 0.997 | 0.827 / 0.907 | 0.799 / 0.891 | 0.871 / 0.936 | 0.837 / 0.928 | 0.759 / 0.957 |
+| thin_pairs | 80.97 / 85.84 | 0 | 80.99 / 85.72 | 0.917 / 0.997 | 0.668 / 0.726 | 0.664 / 0.734 | 0.758 / 0.806 | 0.831 / 0.922 | 0.759 / 0.957 |
+| lookalikes | 81.04 / 85.89 | 0 | 81.06 / 85.78 | 0.917 / 0.997 | 0.659 / 0.716 | 0.661 / 0.730 | 0.760 / 0.808 | 0.830 / 0.922 | 0.761 / 0.947 |
+| layer0 | 73.72 / 77.46 | 0 | 73.78 / 77.42 | 0.930 / 0.997 | 0.718 / 0.770 | 0.589 / 0.638 | 0.750 / 0.793 | 0.385 / 0.421 | 0.535 / 0.607 |
+| mm_turned | 80.86 / 85.69 | 3 | 78.60 / 83.29 | 0.919 / 1.000 | 0.666 / 0.724 | 0.660 / 0.738 | 0.752 / 0.800 | 0.834 / 0.923 | 0.732 / 0.929 |
+
+Thin truth walls (0.12 m or less) read and rooms merged (all 107; `measure`): default 3285 of 3646 (0.901), 130 merged;
+thin_pairs 848 of 3661 (0.232), 663; lookalikes 859 of 3661 (0.235), 669; layer0 1548 of 3656 (0.423), 405; mm_turned
+910 of 3505 on its 104 read projects (thin_pairs 845 of the same 3505), 657.
+
+Look-alikes read as walls by c618d6ef (1209 drawn): 34, and 12 rooms split along them. Low walls on the wall layer, with
+their height text: wall to wall 14 of 60 (9 rooms split), partial 17 of 73 (2); on layer "0" 0 of 66 (1 room split); on
+their own layer 0 of 54. Counter fronts 2 of 403, railings 1 of 20, shower screens 0 of 533. Against thin_pairs: rooms F1
+-0.008, walls -0.003, total +0.07.
+
+W7 (G3 part 1, a snapshot of commit 3b29bf0e, scored again with this branch's scorer) against c618d6ef:
+
+| reading (107) | mean total all-in / drawn | rooms F1 | walls F1 | thin truth walls read | rooms merged | look-alikes read as walls (rooms split) | W7 candidates / kept / on a truth wall / on a look-alike / on nothing |
+|---|---|---|---|---|---|---|---|
+| thin_pairs, c618d6ef | 80.99 / 85.72 | 0.668 | 0.662 | 848 of 3661 (0.232) | 663 | - | - |
+| thin_pairs, G3 | 81.17 / 85.90 | 0.673 | 0.664 | 885 of 3659 (0.242) | 638 | - | 2910 / 177 / 176 / 0 / 1 |
+| lookalikes, c618d6ef | 81.06 / 85.78 | 0.660 | 0.659 | 859 of 3661 (0.235) | 669 | 34 (12) | - |
+| lookalikes, G3 | 81.25 / 85.96 | 0.665 | 0.662 | 900 of 3659 (0.246) | 644 | 32 (12) | 3070 / 182 / 181 / 0 / 1 |
+
+W7's refusals on thin_pairs: w7_no_labelled_rooms_apart 1224, w7_free_end 945, w7_along_material 231 (a thin wall
+touching a thick one: a lining in the dataset), w7_breaks_rooms 178, w7_short 96, w7_no_evidence 30; kept by
+w7_thin_partition 54, w7_along_material 42, w7_free_end 35, w7_across_opening 20, w7_no_labelled_rooms_apart 14 (by
+core), w7_between_jambs 8, w7_short 4. No failure in either G3 reading.
+
+What the styles show about the reader (corrected: the first version's point 5 about mm_turned was the scorer's
+alignment, not the reader, and its numbers carried the C1 artefact):
+1. Unfilled thin walls are mostly not read: 23 % of them (90 % hatched); rooms merged 130 -> 663, rooms F1 -0.16, walls
+   -0.14, doors -0.12 (the doors of the walls not read); thin parapets missed 51 -> 664, balconies lost 54 -> 248. The
+   walls come from the fill; the face-pair reader does not take over while the fill closes the thick walls.
+2. Without layer names (layer0; colours kept) windows are hardly read (F1 0.83 -> 0.39: the window frames are found by
+   their layer, `core._frame_cover` counts only strokes of a window or glass layer) and stairs fall (0.76 -> 0.54); wall
+   precision falls (0.70 -> 0.53) while more thin walls are read (42 %) and fewer rooms merge (405), so rooms rise (0.67 ->
+   0.72).
+3. Millimetres, a mirror and a 37 degree turn change nothing measurable once the scorer lays the levels by their frames:
+   mm_turned 80.86 against thin_pairs 80.97 on the same 104 projects (rooms -0.002, walls -0.004, stairs -0.027), but
+   the reader crashes on 3 of 107 turned plans (b1060, b1074, b1739: `GEOSException: TopologyException: side location
+   conflict` in `levels/outdoor.py` `rectangle_space`, `rect.difference(building)`, from `outdoor_spaces` <-
+   `levels/model.py` `infer_levels` <- `ingest/generic/levels.py` `apply_levels`). The same crash hit b263 on the old
+   thin_pairs; on the regenerated thin_pairs b263 reads.
+4. Look-alikes: only low walls drawn as a pair on the wall layer become walls (31 of 133, with a height text beside each),
+   wall to wall or not; nothing on layer "0" or on its own layer, single lines (counter fronts, shower screens) almost
+   never.
+5. W7 (G3 part 1 at 3b29bf0e) is precise and finds little: on thin_pairs it keeps 177 of 2910 candidates, 176 on truth
+   walls (one on nothing), +37 thin walls read and 25 fewer merged rooms (rooms F1 +0.005, mean +0.18); on lookalikes it
+   keeps none on a look-alike (the first code, 4c2962c8, kept 2 on low walls): the 32 look-alikes read as walls with G3
+   are the reader's other wall rules' (34 with c618d6ef). Most candidates are refused for no labelled rooms apart (1224)
+   or a free end (945): the bench's thin partitions end at door gaps and at other unfilled thin walls far more often
+   than at hatched material.
+6. Colours do not matter to the reader: layer0_nocolour reads exactly as layer0 (34 projects).
+
+**Second review (same day; no score on the kept readings changes: both default readings scored again, every project's
+totals and per-kind numbers identical).**
+- Tool safety: a project folder is never written through a symbolic link, never where it resolves outside the output
+  folder or in or around any project of the source bench; an existing project folder or manifest is replaced only when it
+  is an earlier output of the same style and seed (else `--overwrite`); with `--only` the manifest keeps its other
+  entries; an output folder in or around the source bench is refused; an old folder is wiped loudly (no ignored errors).
+- The cwd trap: `python -m wenart.datasets.bench` imports the current folder's `wenart` before `PYTHONPATH` (the main
+  session once scored with the main checkout's code). Every `bench_score.json` now carries `scorer_identity` (sha256 of
+  `datasets/bench.py`, `reading_check/score.py` and `reading_check/truth.py`, their folder, the git commit and whether the
+  files differ from it); `report` prints it and warns when a folder mixes scorers. Run with `PYTHONSAFEPATH=1` (or
+  `python -P`) and `PYTHONPATH=<the code folder>` (third review: since then `run` starts its reader the same way).
+- The exact move needs six finite numbers of positive determinant; a broken transform is voted, and any scorer error is
+  recorded for its project (`scorer_error`, scored again by the next rescore) instead of stopping a run or a rescore. The
+  vote is also computed for an exactly laid level: `exact_inconsistent` (frame moves and errors) when it matches clearly
+  more (3 elements and 10 % of the level's); none on the default readings.
+- Stacking: the reference is the move most levels share, not the first level's (13 levels stacked off on the default
+  readings, was 14); "frame offset" only for a level that itself moved.
+- Hatches: edge paths (lines, arcs, ellipses, splines) are flattened into the even-odd reading, in `truth_material` and in
+  the tool (the converter writes polyline paths only, so no stored score changes).
+- Report only, in no total (S1, S2, S7): `report` and the aggregate show the levels laid by the exact move and by the vote,
+  stacked off and turned against the reference, whose exact move the vote contradicts, and read at an elevation more than
+  0.05 m off the truth's (levels are matched by id only). Default readings: 200 levels, 200 exact, 13 stacked off, 0
+  turned, 0 inconsistent, 0 of 200 at another elevation. **Open decision for the user:** should a stacking error and a
+  wrong elevation enter the gated total? Today the per-level alignment forgives both; they are listed as error classes
+  and in these report columns only.
+
+**Third review (same day; no style output and no score changes: 5 projects x 5 styles drawn by the old and the new
+tool with one hash seed, 100 of 100 files identical, the truth less its new `style_variant.source`; both default
+readings scored again, every project identical).**
+- Every file the tool writes, `manifest.json` and `building_floors.json` included, is refused when it is a symbolic link,
+  a hard-linked file or resolves outside the output folder (`--overwrite` lifts none of it), and is written through a
+  temporary file and `os.replace`; an earlier manifest is read only from a regular single-name file. The truth's
+  `drawing.file` must be a bare file name. Each project is drawn into `.<project>.partial-<pid>` and swapped in; a re-run
+  after a crash removes the tool's own leftovers and resumes without `--overwrite`. `--only` names that are no projects of
+  the bench are refused; the resolved source bench is stored in each truth's `style_variant` and in the manifest, and
+  compared before any merge; one seed rule for projects and manifest; strict arguments (exactly two folders, known flags;
+  a file as output folder is refused before anything is written).
+- `run` starts its reader with `python -P` and this code's folder first on `PYTHONPATH`; `read` writes
+  `reader_identity.json`, the score keeps it (`reader_identity`), and `report` warns when a reading was made by other code
+  than the code that scored it. The identity is computed once at import from the loaded sources: the scorer's files
+  (bench, score, truth, textfold, room_names, building, completion), the whole package's `tree_sha256`, ezdxf, shapely and
+  Python versions, the commit (none for an untracked copy); the warning counts scored results only (failures are stamped)
+  and flags unstamped or other-code scores; `report` prints it on stdout.
+- Report only: a level whose page transform exists but cannot be used is an error class (`page transform unusable`) and
+  a count beside the totals; on a tie the stacking reference is the move nearest the truth frame, and the two levels of a
+  two-level reading that disagree are `levels disagree`, neither blamed. Default readings: 10 levels stacked off, 6 in 3
+  two-level readings whose levels disagree (13 stacked off before), 0 unusable transforms.
+
+Left open: the outdoor-space crash on turned plans; look-alikes of other kinds (beams, tracks, floor strips) and a
+dashed variant; a railing round a void (the converter already turns a void's railings into parapet walls). Lesson UL630:
+a rule that depends on drafting is measured on these variants before it ships.

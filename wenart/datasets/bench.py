@@ -14,7 +14,10 @@ What:
   ``angled``: walls at an angle, user, 21 Nov 2026), and the error classes, most frequent first, each with an example
   (``<out_stem>.json`` and ``.md``);
 - ``floors <geometries.csv> <bench_dir>``: the floor count of every bench building in the dataset, written to
-  ``<bench_dir>/building_floors.json`` (the only file it writes), for the report's storey-count check.
+  ``<bench_dir>/building_floors.json`` (the only file it writes), for the report's storey-count check;
+- ``styles <bench_dir> <out_dir> --style thin_pairs|layer0|mm_turned|lookalikes [--seed N] [--only a,b]``: the bench
+  drawn in another drafting style, from the same truth (``wenart.datasets.bench_styles``, 3 Dec 2026); ``run``,
+  ``rescore`` and ``report`` read the result as they read a converted bench.
 
 Two measures, side by side everywhere (round G1, 30 Nov 2026): ``all-in`` (every level the reading builds, as before)
 and ``drawn levels`` (``drawn``): the levels built only as copies of the drawn plan by the storey count's type-default
@@ -45,6 +48,11 @@ unchanged; the record ``empty_kind`` holds ``r``, ``N`` and the weight share. Ev
 project total, the drawn-levels total, the unaligned total (``total_unaligned``) and the total with the score's own wall
 matching (``total_gate``) (G2 review). The gated synthetic score (``reading_check.score.total``) is not the bench's and
 keeps its own formula. Nothing else in the scorer changes.
+
+The code that scored (3 Dec 2026, bench styles second review): every score carries ``scorer_identity`` (the sha256 of
+``SCORER_FILES``, their folder, the git commit): ``python -m`` imports the current folder's ``wenart`` before
+``PYTHONPATH``, so run it with ``PYTHONSAFEPATH=1`` and ``PYTHONPATH=<code>`` (``run`` starts its reader so); ``report`` prints the identities and
+warns when a folder mixes them. ``frames`` (report only, in no total) records how each level was laid (``align``).
 """
 from __future__ import annotations
 
@@ -143,6 +151,7 @@ def read_one(project_dir: Path, out: Path) -> None:
 
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    (out / READER_IDENTITY_FILE).write_text(json.dumps(scorer_identity(), indent=1) + "\n", encoding="utf-8")
     PL.run_project(Path(project_dir), out, no_ai=True)
 
 
@@ -378,7 +387,7 @@ def _footprint(w: dict):
 
 def truth_material(project_dir: Path, truth: dict) -> dict:
     """``{level id: shapely geometry}``: the wall material the bench drawing shows on each level, in the truth frame:
-    the HATCH entities of ``plan.dxf`` on the wall, hatch and column layers of the project's style (the converter
+    the HATCH entities of ``plan.dxf`` on the wall, hatch and column layers of the project's style (paths even-odd) (the converter
     hatches the union of every wall, parapet and column, listed or not, less the openings: ``swiss_convert.
     wall_prims``), moved by each plan's origin (``truth.drawing``). Empty when the drawing or its plans are missing."""
     from shapely.geometry import Point, Polygon, box
@@ -410,25 +419,54 @@ def truth_material(project_dir: Path, truth: dict) -> dict:
     for h in doc.modelspace().query("HATCH"):
         if want and h.dxf.layer not in want:
             continue
-        shells, holes = [], []
-        for path_ in h.paths:
-            verts = getattr(path_, "vertices", None)
-            if not verts or len(verts) < 3:
-                continue
-            poly = Polygon([(float(v[0]) / upm, float(v[1]) / upm) for v in verts]).buffer(0)
-            (shells if path_.path_type_flags & ezdxf.const.BOUNDARY_PATH_EXTERNAL else holes).append(poly)
-        if not shells:
+        # 3 Dec 2026 (bench styles review, m0): the paths are read even-odd, as a CAD program fills them (a path
+        # inside another is a hole); the converter writes its hole paths with ezdxf's default EXTERNAL flag, so the flag
+        # made every room closed by a wall ring (shafts, closets, some living rooms) drawn wall material
+        geom = hatch_area(h, upm)
+        if geom is None or geom.is_empty:
             continue
-        geom = unary_union(shells)
-        if holes:
-            geom = geom.difference(unary_union(holes))
         c = geom.representative_point()
         for lid, (ox, oy), frame in frames:
             if frame.contains(Point(c.x - ox, c.y - oy)):
                 from shapely import affinity
                 parts[lid].append(affinity.translate(geom, -ox, -oy))
                 break
+    # a drawing-style variant (``bench_styles``) draws thin walls as unfilled face lines: their material, listed by the
+    # variant in the truth frame, is drawn wall material all the same (a converted bench has none of it)
+    for lid, recs in sorted((drawing.get("unfilled_material") or {}).items()):
+        for rec in recs:
+            g = Polygon(rec["shell"], rec.get("holes") or []).buffer(0)
+            if not g.is_empty:
+                parts[lid].append(g)
     return {lid: unary_union(g).buffer(0) for lid, g in parts.items()}
+
+
+def hatch_path_points(path_, upm: float) -> list:
+    """One hatch boundary path as points in drawing metres: a polyline path's vertices (bulges flattened), an edge
+    path's lines, arcs, ellipses and splines flattened (second review, S5; ``ezdxf.path``), to 1 mm."""
+    from ezdxf import path as EP
+
+    try:
+        pts = list(EP.from_hatch_boundary_path(path_).flattening(0.001 * upm))
+    except Exception:                                 # noqa: BLE001 - a path ezdxf cannot flatten: its plain vertices
+        pts = list(getattr(path_, "vertices", None) or [])
+    return [(float(v[0]) / upm, float(v[1]) / upm) for v in pts]
+
+
+def hatch_area(h, upm: float):
+    """A hatch's area in drawing metres, its paths read even-odd (a path inside another is a hole, as a CAD program
+    fills it; the flag is never asked), polyline and edge paths alike (``hatch_path_points``); None when empty."""
+    from shapely.geometry import Polygon
+
+    geom = None
+    for path_ in h.paths:
+        pts = hatch_path_points(path_, upm)
+        if len(pts) < 3:
+            continue
+        poly = Polygon(pts).buffer(0)
+        if not poly.is_empty:
+            geom = poly if geom is None else geom.symmetric_difference(poly)
+    return None if geom is None or geom.is_empty else geom
 
 
 def _on_material(w: dict, material) -> bool:
@@ -735,6 +773,18 @@ LINE_SHIFT_WALLS = 12         # align: the longest walls of each side whose line
 LINE_SHIFT_TOP = 6            # ... the shifts with the most votes are tried
 
 
+def _diagonal(tl: dict) -> float:
+    """The diagonal of a level's truth walls (metres), at least ``LINE_SHIFT_MIN_CAP_M``."""
+    pts = [q for w in TR.positives(tl.get("walls") or []) for q in (w.get("start"), w.get("end")) if q]
+    if not pts:
+        return LINE_SHIFT_MIN_CAP_M
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return max(LINE_SHIFT_MIN_CAP_M, math.hypot(max(xs) - min(xs), max(ys) - min(ys)))
+
+
+LINE_SHIFT_MIN_CAP_M = 5.0    # 3 Dec 2026 (bench styles review, F1): a line-shift vote may reach the level's diagonal
+
+
 def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
     """21 Nov 2026 (bench: four plans read right but scored 0, their min corners off by a parapet or a step): shifts that
     lay the reading's long wall lines on the truth's. Every pair of a truth wall and a read wall (after the turn) of
@@ -747,6 +797,7 @@ def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
 
     tt = longest(TR.positives(tl.get("walls") or []))
     rr = longest(_shift_level(rl, 0.0, 0.0, rot).get("walls") or [])
+    cap = _diagonal(tl)            # 3 Dec 2026 (F1): was 5 m, which left a turned plan missing a facade misaligned
     eqs = []
     for t in tt:
         lt = SC._dist(t["start"], t["end"])
@@ -769,7 +820,7 @@ def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
             if abs(det) < math.sin(math.radians(30.0)):
                 continue
             sx, sy = (ad * by - ay * bd) / det, (ax * bd - ad * bx) / det
-            if math.hypot(sx, sy) <= 5.0:
+            if math.hypot(sx, sy) <= cap:
                 votes[(round(sx / 0.02) * 0.02, round(sy / 0.02) * 0.02)] += 1
     return [(sx, sy, rot) for (sx, sy), _n in votes.most_common(LINE_SHIFT_TOP)]
 
@@ -819,52 +870,235 @@ def _matches(tl: dict, rl: dict) -> int:
                for k in ("walls", "doors", "windows"))
 
 
-def align(truth: dict, read: dict) -> tuple[dict, dict]:
-    """The reading with each level moved onto the truth frame by the turn and shift that match most walls, doors and
-    windows, and the moves ``{level: {"shift_m", "rot_deg"}}`` (only those over 5 cm or 0.5 degrees). Turns: none and
-    the one that lays the reading's longest wall on the truth's longest wall direction (a reader may straighten a
-    non-orthogonal plan on another wall); shifts: none, the walls' min-corner difference of the level after the turn,
-    the first level's move. The reader's frame is the min corner of the reference level's outer walls; a missed parapet
-    or a level registered elsewhere moves every element of it, which the per-element numbers should not count again
-    (``frame offset`` is its own error class)."""
-    out = dict(read, per_level=dict(read.get("per_level") or {}))
-    moves, first = {}, None
-    for lid, tl in (truth.get("per_level") or {}).items():
-        rl = out["per_level"].get(lid)
-        if not rl:
+XCORR_CELL_M = 0.2            # align (3 Dec 2026, F1): the wall cross-correlation's grid ...
+XCORR_STEP_M = 0.1            # ... and the spacing of the points sampled along each wall's centre line
+
+
+def _wall_points(rl: dict, walls_key: str = "walls") -> list:
+    pts = []
+    for w in rl.get(walls_key) or []:
+        a, b = w.get("start"), w.get("end")
+        if not a or not b:
             continue
-        rots = [0.0]
-        td, rd = _longest_dir(tl), _longest_dir(rl)
-        if td is not None and rd is not None:
-            d = (td - rd + 90.0) % 180.0 - 90.0
-            if abs(d) > 0.5:
-                rots.append(round(d, 3))
-        cands = [(0.0, 0.0, 0.0)] + ([first] if first else [])
-        tm = _wall_min(tl)
-        for rot in rots:
-            rm = _wall_min(_shift_level(rl, 0.0, 0.0, rot))
-            if tm and rm:
-                cands.append((rm[0] - tm[0], rm[1] - tm[1], rot))
-            elif rot:
-                cands.append((0.0, 0.0, rot))
-            cands += _line_shifts(tl, rl, rot)
-        rank = lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1]))  # noqa: E731
-        best = max(cands, key=rank)
-        # round G1 (X1): every coarse move refined by the openings; a refined move replaces the best coarse one only
-        # when it matches strictly more elements (never a nudge for a tie)
-        refined = [r for m in dict.fromkeys(cands) for r in _opening_shifts(tl, rl, m)]
-        if refined:
-            top = max(refined, key=rank)
-            if rank(top)[0] > rank(best)[0]:
-                best = top
+        L = SC._dist(a, b)
+        n = max(1, int(L / XCORR_STEP_M))
+        pts += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+    return pts
+
+
+def _xcorr_shifts(tl: dict, rl: dict, rot: float, top: int = 2) -> list[tuple]:
+    """3 Dec 2026 (bench styles review, F1): the coarse moves that lay the reading's wall material on the truth's
+    best, by a cross-correlation of the two wall-point grids (``XCORR_CELL_M``, a 3 x 3 blur), whatever the distance:
+    the ``top`` peaks as ``(dx, dy, rot)``, refined by the caller (openings, matching)."""
+    import numpy as np
+
+    tp = _wall_points({"walls": TR.positives(tl.get("walls") or [])})
+    rp = _wall_points(_shift_level(rl, 0.0, 0.0, rot))
+    if len(tp) < 10 or len(rp) < 10:
+        return []
+    xs = [p[0] for p in tp + rp]
+    ys = [p[1] for p in tp + rp]
+    x0, y0 = min(xs), min(ys)
+    nx = int((max(xs) - x0) / XCORR_CELL_M) + 3
+    ny = int((max(ys) - y0) / XCORR_CELL_M) + 3
+    shape = (2 * nx, 2 * ny)
+
+    def grid(pts):
+        g = np.zeros(shape)
+        for x, y in pts:
+            g[int((x - x0) / XCORR_CELL_M) + 1, int((y - y0) / XCORR_CELL_M) + 1] = 1.0
+        return g
+    a, b = grid(tp), grid(rp)
+    a = sum(np.roll(np.roll(a, i, 0), j, 1) for i in (-1, 0, 1) for j in (-1, 0, 1))   # blur: thickness, rounding
+    c = np.fft.irfft2(np.fft.rfft2(a) * np.conj(np.fft.rfft2(b)), s=shape)
+    out = []
+    for idx in np.argsort(c, axis=None)[::-1][:top * 9]:
+        i, j = np.unravel_index(idx, shape)
+        ki = i - shape[0] if i > shape[0] // 2 else i
+        kj = j - shape[1] if j > shape[1] // 2 else j
+        m = (round(-ki * XCORR_CELL_M, 3), round(-kj * XCORR_CELL_M, 3), rot)
+        if all(math.hypot(m[0] - q[0], m[1] - q[1]) > 2 * XCORR_CELL_M for q in out):
+            out.append(m)
+        if len(out) >= top:
+            break
+    return out
+
+
+def exact_moves(truth: dict, building: Optional[dict], unusable: Optional[list] = None) -> dict:
+    """3 Dec 2026 (bench styles review, F1): ``{level: (dx, dy, rot)}``, the move that lays a reading level on the
+    truth frame known from the two drawing frames, where both are known: the reading's page transform
+    (``documents[].pages[].transform_to_building``: building = M . page units + t) and the truth's plan origin (sheet
+    metres = truth + ``origin_m``). The reader's own origin is mapped into the truth frame and its turn undone; its
+    scale is never undone (a misread scale still costs), and its elements are compared where the reader put them on
+    its own page (a misread element still costs). None for a level without both, or with a transform that is not six
+    finite numbers of positive determinant (a mirrored or broken one: second review, S3)."""
+    drawing = (truth or {}).get("drawing") or {}
+    upm = float(drawing.get("units_per_metre") or 0.0)
+    origin = {lid: pl.get("origin_m") for pl in drawing.get("plans") or [] for lid in pl.get("levels") or []}
+    out = {}
+    if upm <= 0 or not building:
+        return out
+    for doc in building.get("documents") or []:
+        for pg in doc.get("pages") or []:
+            lid, tr = pg.get("level_id"), pg.get("transform_to_building")
+            if not lid or lid in out or lid not in origin or not origin[lid] or tr is None:
+                continue
+            if unusable is not None and lid not in unusable:
+                unusable.append(lid)                 # third review: a transform that exists but cannot be used
+            if not isinstance(tr, (list, tuple)) or len(tr) != 6:
+                continue
+            try:                                     # second review (S3): six finite numbers and det > 0, else none
+                a, b, c, d, e, f = (float(v) for v in tr)
+                ox, oy = float(origin[lid][0]), float(origin[lid][1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if not all(math.isfinite(v) for v in (a, b, c, d, e, f, ox, oy)):
+                continue
+            det = a * e - b * d
+            if not det > 1e-12:
+                continue
+            px, py = (-c * e + b * f) / det, (-a * f + d * c) / det          # the page point of the reader's origin
+            tx, ty = px / upm - ox, py / upm - oy
+            m = (round(-tx, 4), round(-ty, 4), round(-math.degrees(math.atan2(d, a)), 4))
+            if all(math.isfinite(v) for v in m):
+                out[lid] = m
+                if unusable is not None and lid in unusable:
+                    unusable.remove(lid)
+    return out
+
+
+STACK_TOL_M = 0.05            # a level whose exact move differs from the reference move by more is stacked off it
+INCONSISTENT_MIN = 3          # the exact move is flagged when the vote matches this many more elements ...
+INCONSISTENT_SHARE = 0.10     # ... and this share of the level's truth walls, doors and windows
+
+
+def _same_move(a: tuple, b: tuple) -> bool:
+    return math.hypot(a[0] - b[0], a[1] - b[1]) <= STACK_TOL_M and abs((a[2] - b[2] + 180.0) % 360.0 - 180.0) <= 0.5
+
+
+def reference_move(moves: dict, order: list) -> Optional[str]:
+    """Second and third review (S4, stack tie): the level whose move most levels share (within ``STACK_TOL_M`` and 0.5
+    degrees); of equal counts the move nearest the truth frame (zero), then the earliest level in ``order``. None
+    without moves, and when exactly two levels disagree (``levels_disagree``: neither is blamed)."""
+    lids = [lid for lid in order if lid in moves]
+    if not lids or levels_disagree(moves, order):
+        return None
+    return max(lids, key=lambda k: (sum(_same_move(moves[k], moves[j]) for j in lids),
+                                    -round(math.hypot(moves[k][0], moves[k][1]), 3), -lids.index(k)))
+
+
+def levels_disagree(moves: dict, order: list) -> list:
+    """The two levels of a two-level reading whose exact moves differ (third review: no reference to blame one by)."""
+    lids = [lid for lid in order if lid in moves]
+    return lids if len(lids) == 2 and not _same_move(moves[lids[0]], moves[lids[1]]) else []
+
+
+def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dict, dict]:
+    """The reading with each level moved onto the truth frame, and the moves ``{level: {"shift_m", "rot_deg",
+    "method"}}`` (only those over 5 cm or 0.5 degrees, or a level stacked off the first one).
+
+    3 Dec 2026 (bench styles review, F1): where the reading's page transform and the truth's plan origin are both known
+    (``exact_moves``), a level is laid by that exact move (``method`` ``exact``): the reader's own frame, so nothing
+    the reader misplaced on its page is forgiven. A level whose exact move differs from the reference move (the one most
+    levels share, ``reference_move``; second review S4) by more than ``STACK_TOL_M`` is stacked off it: its move is
+    listed with ``stacked_off_m`` (the error class ``level stacked off the other levels``), as the per-level move always
+    was (``frame offset``, now only for a level that itself moved). The vote is computed for an exactly laid level too:
+    when it matches clearly more (``INCONSISTENT_MIN``, ``INCONSISTENT_SHARE``) the level is flagged
+    ``exact_inconsistent`` (never moved by it). ``out["frames"]`` holds every level's method, move, stacking and turn
+    (report only, never in a total). Elsewhere (``method`` ``vote``) the
+    turn and shift that match most walls, doors and windows, from: none, the walls' min-corner difference after the
+    turn (none, or the one that lays the reading's longest wall on the truth's longest wall direction), the line-shift
+    votes up to the level's diagonal (was 5 m), the wall cross-correlation peaks, every other level's move (two
+    passes; was only the first level's, to the levels after it), each refined by the openings. The reader's frame is
+    the min corner of the reference level's outer walls; a missed parapet or a level registered elsewhere moves every
+    element of it, which the per-element numbers should not count again (``frame offset`` is its own error class)."""
+    out = dict(read, per_level=dict(read.get("per_level") or {}))
+    raw = dict(read.get("per_level") or {})
+    unusable: list = []
+    exact = exact_moves(truth, building, unusable)
+    t_levels = [lid for lid in (truth.get("per_level") or {}) if raw.get(lid)]
+    ref_lid = reference_move(exact, t_levels)
+    ref = exact[ref_lid] if ref_lid else None
+    disagree = levels_disagree(exact, t_levels)
+    chosen: dict = {}
+    for _pass in range(2):
+        for lid in t_levels:
+            if lid in exact:
+                chosen[lid] = (exact[lid], "exact")
+                continue
+            tl, rl = truth["per_level"][lid], raw[lid]
+            others = [m for k, (m, _how) in chosen.items() if k != lid]
+            chosen[lid] = (_vote_move(tl, rl, others), "vote")
+        if not any(how == "vote" for _m, how in chosen.values()):
+            break
+    moves, frames = {}, {}
+    for lid in t_levels:
+        best, how = chosen[lid]
+        tl, rl = truth["per_level"][lid], raw[lid]
         moved = math.hypot(best[0], best[1]) > 0.05 or abs(best[2]) > 0.5
-        if moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl):
-            out["per_level"][lid] = _shift_level(rl, *best)
-            moves[lid] = {"shift_m": [round(best[0], 3), round(best[1], 3)], "rot_deg": best[2]}
-            first = first or best
-        else:
-            first = first or (0.0, 0.0, 0.0)
+        stacked = turned = inconsistent = None
+        if how == "exact" and ref is not None and not _same_move(best, ref):
+            stacked = round(math.hypot(best[0] - ref[0], best[1] - ref[1]), 3)
+            dr = (best[2] - ref[2] + 180.0) % 360.0 - 180.0
+            turned = round(dr, 3) if abs(dr) > 0.5 else None
+        if how == "exact":                           # S3: the vote checks the exact move (never replaces it)
+            others = [exact[k] for k in t_levels if k in exact and k != lid]
+            vote = _vote_move(tl, rl, others)
+            m_exact, m_vote = _matches(tl, _shift_level(rl, *best)), _matches(tl, _shift_level(rl, *vote))
+            n = sum(len(TR.positives(tl.get(k) or [])) for k in ("walls", "doors", "windows"))
+            if m_vote - m_exact >= max(INCONSISTENT_MIN, INCONSISTENT_SHARE * n):
+                inconsistent = {"exact_matches": m_exact, "vote_matches": m_vote,
+                                "vote_move": [round(vote[0], 3), round(vote[1], 3), round(vote[2], 3)]}
+        frames[lid] = {"method": how, "move": [round(best[0], 3), round(best[1], 3), round(best[2], 3)],
+                       "stacked_off_m": stacked, "turned_deg": turned, "exact_inconsistent": inconsistent}
+        if how == "exact" or (moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl)):
+            if moved or how == "exact":
+                out["per_level"][lid] = _shift_level(rl, *best)
+            if moved or stacked is not None or inconsistent:
+                moves[lid] = {"shift_m": [round(best[0], 3), round(best[1], 3)], "rot_deg": round(best[2], 3),
+                              "method": how, "moved": moved}
+                if stacked is not None:
+                    moves[lid]["stacked_off_m"] = stacked
+                if inconsistent:
+                    moves[lid]["exact_inconsistent"] = inconsistent
+    out["frames"] = {"reference_level": ref_lid, "levels": frames, "levels_disagree": disagree,
+                     "transform_unusable": [lid for lid in t_levels if lid in unusable]}
     return out, moves
+
+
+def _vote_move(tl: dict, rl: dict, others: list) -> tuple:
+    """The voted move of one level (``align``): the candidate that matches most, refined by the openings."""
+    rots = [0.0]
+    td, rd = _longest_dir(tl), _longest_dir(rl)
+    if td is not None and rd is not None:
+        d = (td - rd + 90.0) % 180.0 - 90.0
+        if abs(d) > 0.5:
+            rots.append(round(d, 3))
+    cands = [(0.0, 0.0, 0.0)] + [tuple(m) for m in others]
+    tm = _wall_min(tl)
+    for rot in rots:
+        rm = _wall_min(_shift_level(rl, 0.0, 0.0, rot))
+        if tm and rm:
+            cands.append((rm[0] - tm[0], rm[1] - tm[1], rot))
+        elif rot:
+            cands.append((0.0, 0.0, rot))
+        lines = _line_shifts(tl, rl, rot)
+        cands += lines
+        for m in _xcorr_shifts(tl, rl, rot):        # a coarse peak (0.2 m grid) is only a base: a line shift near it
+            if any(math.hypot(m[0] - q[0], m[1] - q[1]) <= 2 * XCORR_CELL_M for q in lines):   # is the precise move
+                continue
+            fine = _opening_shifts(tl, rl, m)       # ... else its openings refine it, else it enters as it is
+            cands += fine or [m]
+    rank = lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1]))  # noqa: E731
+    best = max(cands, key=rank)
+    # round G1 (X1): every coarse move refined by the openings; a refined move replaces the best coarse one only
+    # when it matches strictly more elements (never a nudge for a tie)
+    refined = [r for m in dict.fromkeys(cands) for r in _opening_shifts(tl, rl, m)]
+    if refined:
+        top = max(refined, key=rank)
+        if rank(top)[0] > rank(best)[0]:
+            best = top
+    return best
 
 
 COVER_ANGLE_DEG = 3.0         # wall coverage: a wall covers another within this angle ...
@@ -977,7 +1211,7 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
     truth["drawing"] = meta.get("drawing") or {}
     b = json.loads((Path(read_dir) / "building.json").read_text(encoding="utf-8"))
     raw = TR.extract(b, project=name)
-    read, shifts = align(truth, raw)
+    read, shifts = align(truth, raw, b)
     res = SC.match(truth, read, b)
     n_truth = truth_elements(truth)
     # G2 review: every bench total uses the bench's empty-kind weight (``bench_total``): the unaligned one and the
@@ -1017,14 +1251,128 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
         res["errors"] = errors(name, truth, read, material, verdicts) + [
             {"class": "frame offset (a level read in another origin or turned)", "kind": "levels", "level": lid,
              "project": name, "example": f"shift {s['shift_m']} m, turn {s['rot_deg']} deg"}
-            for lid, s in shifts.items()]
+            for lid, s in shifts.items() if s.get("moved", True)] + [
+            {"class": "level stacked off the other levels (a misplaced level)", "kind": "levels", "level": lid,
+             "project": name, "example": f"{s['stacked_off_m']} m off the move most levels share"}
+            for lid, s in shifts.items() if s.get("stacked_off_m") is not None] + [
+            {"class": "exact move inconsistent (the vote matches clearly more)", "kind": "levels", "level": lid,
+             "project": name, "example": f"exact {s['exact_inconsistent']['exact_matches']} vs vote "
+                                         f"{s['exact_inconsistent']['vote_matches']} matched"}
+            for lid, s in shifts.items() if s.get("exact_inconsistent")] + [
+            {"class": "page transform unusable (a level's page transform exists but cannot be used)", "kind": "levels",
+             "level": lid, "project": name, "example": "laid by the vote"}
+            for lid in (read.get("frames") or {}).get("transform_unusable") or []] + [
+            {"class": "levels disagree (two levels whose frames differ)", "kind": "levels", "level": lid,
+             "project": name, "example": "neither level blamed"}
+            for lid in (read.get("frames") or {}).get("levels_disagree") or []]
     for e in res["errors"]:
         e["bench_class"] = res["bench_class"]
     res["status"] = (b.get("project") or {}).get("status") or b.get("status")
     res["drawn"] = drawn_measure(truth, read, b, material, res)
     res["storeys"] = storeys_record(b, truth)
     res["building_id"] = (truth.get("dataset") or {}).get("building_id")
+    res["frames"] = frames_record(truth, raw, read.get("frames"))      # report only, never in a total
+    res["scorer_identity"] = scorer_identity()
+    rid = Path(read_dir) / READER_IDENTITY_FILE
+    try:
+        res["reader_identity"] = json.loads(rid.read_text(encoding="utf-8")) if rid.is_file() else None
+    except (OSError, ValueError):
+        res["reader_identity"] = None
     return res
+
+
+ELEVATION_TOL_M = 0.05        # a read level whose elevation is further from its truth level's is off (report only)
+
+
+def frames_record(truth: dict, raw: dict, frames: Optional[dict]) -> dict:
+    """Second review (S1, S2, S7; report only, a later decision of the user whether any of it enters a total): how each
+    level was laid (by the exact move or the vote), the levels stacked off or turned against the reference move, the
+    levels whose exact move the vote contradicts, and the levels read at an elevation off the truth's (levels are
+    matched by id; ``ELEVATION_TOL_M``)."""
+    lv = (frames or {}).get("levels") or {}
+    out = {"levels": len(lv), "exact": sum(1 for f in lv.values() if f["method"] == "exact"),
+           "vote": sum(1 for f in lv.values() if f["method"] == "vote"),
+           "stacked_off": sorted(k for k, f in lv.items() if f.get("stacked_off_m") is not None),
+           "turned": sorted(k for k, f in lv.items() if f.get("turned_deg") is not None),
+           "exact_inconsistent": sorted(k for k, f in lv.items() if f.get("exact_inconsistent")),
+           "reference_level": (frames or {}).get("reference_level"), "elevation_off": [], "elevation_checked": 0,
+           "levels_disagree": list((frames or {}).get("levels_disagree") or []),
+           "transform_unusable": list((frames or {}).get("transform_unusable") or [])}
+    t_el = {l["id"]: l.get("elevation") for l in truth.get("levels") or []}
+    for l in raw.get("levels") or []:
+        te, re_ = t_el.get(l.get("id")), l.get("elevation")
+        if te is None or re_ is None:
+            continue
+        try:
+            d = float(re_) - float(te)
+        except (TypeError, ValueError):
+            continue
+        out["elevation_checked"] += 1
+        if abs(d) > ELEVATION_TOL_M:
+            out["elevation_off"].append({"level": l["id"], "read": float(re_), "truth": float(te)})
+    return out
+
+
+SCORER_FILES = ("datasets/bench.py", "reading_check/score.py", "reading_check/truth.py", "textfold.py",
+                "ingest/room_names.py", "building.py", "ingest/completion.py")   # every wenart module scoring imports
+
+
+def code_identity(pkg: Path, files: tuple = SCORER_FILES) -> dict:
+    """The identity of the ``wenart`` package folder ``pkg`` (third review): the sha256 of ``files`` (the scorer's
+    sources) and of every ``.py`` under ``pkg`` (``tree_sha256``: the reader's code too), the folder, the git commit
+    (None when the files are not tracked there: an untracked copy inside another repository), whether the files or the
+    tree differ from it, and the ezdxf, shapely and Python versions."""
+    import hashlib
+    import platform
+
+    pkg = Path(pkg).resolve()
+    sums = {f: hashlib.sha256((pkg / f).read_bytes()).hexdigest() for f in files if (pkg / f).is_file()}
+    combined = hashlib.sha256("".join(f"{k}:{v}\n" for k, v in sorted(sums.items())).encode()).hexdigest()
+    tree = hashlib.sha256()
+    for q in sorted(pkg.rglob("*.py")):
+        if "__pycache__" in q.parts:
+            continue
+        tree.update(str(q.relative_to(pkg)).encode() + b"\0" + hashlib.sha256(q.read_bytes()).digest())
+    commit = dirty = tree_dirty = None
+    try:
+        got = subprocess.run(["git", "-C", str(pkg), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
+        tracked = subprocess.run(["git", "-C", str(pkg), "ls-files", "--error-unmatch", "--"] +
+                                 [str(pkg / f) for f in sums], capture_output=True, timeout=10)
+        if got.returncode == 0 and tracked.returncode == 0:
+            commit = got.stdout.strip()
+            dirty = subprocess.run(["git", "-C", str(pkg), "diff", "--quiet", "HEAD", "--"] +
+                                   [str(pkg / f) for f in sums], capture_output=True, timeout=10).returncode != 0
+            tree_dirty = subprocess.run(["git", "-C", str(pkg), "diff", "--quiet", "HEAD", "--", str(pkg)],
+                                        capture_output=True, timeout=10).returncode != 0
+        elif got.returncode == 0:
+            dirty = tree_dirty = True                # inside a repository that does not track these files
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        import ezdxf
+        import shapely
+        versions = {"ezdxf": ezdxf.__version__, "shapely": shapely.__version__, "python": platform.python_version()}
+    except ImportError:
+        versions = {"python": platform.python_version()}
+    return {"sha256": combined[:16], "files": {k: v[:16] for k, v in sums.items()},
+            "tree_sha256": tree.hexdigest()[:16], "code_dir": str(pkg.parent), "commit": commit,
+            "files_differ_from_commit": dirty, "tree_differs_from_commit": tree_dirty, "versions": versions}
+
+
+try:                                                 # once, at import, from the sources this process loaded
+    _IDENTITY: dict = code_identity(Path(__file__).resolve().parents[1])
+except OSError:
+    _IDENTITY = {"sha256": "unknown"}
+
+
+def scorer_identity() -> dict:
+    """Second and third review (the cwd trap: ``python -m`` imports the current folder's code before ``PYTHONPATH``):
+    the code that scored, stamped in every ``bench_score.json``: ``code_identity`` of the loaded package, computed once
+    at import (a file edited later never changes it)."""
+    return dict(_IDENTITY)
+
+
+READER_IDENTITY_FILE = "reader_identity.json"
 
 
 def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: dict) -> dict:
@@ -1053,6 +1401,27 @@ def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: 
     return out
 
 
+def score_safe(project_dir: Path, read_dir: Path) -> dict:
+    """``score_one``, or a scorer error recorded for the project (``scorer_error``) instead of a crash of the run or
+    the rescore (second review, S3); the stamp of the code that tried."""
+    try:
+        return score_one(project_dir, read_dir)
+    except Exception as exc:                         # noqa: BLE001 - one project never stops a run or a rescore
+        return {"error": f"scorer error: {type(exc).__name__}: {str(exc)[-300:]}", "scorer_error": True,
+                "scorer_identity": scorer_identity()}
+
+
+def _reader_env() -> dict:
+    """The reader subprocess's environment: this code's folder first on ``PYTHONPATH`` (with ``-P`` the cwd is never
+    on the path)."""
+    import os
+    env = dict(os.environ)
+    code = str(Path(__file__).resolve().parents[2])
+    env["PYTHONPATH"] = code + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONSAFEPATH"] = "1"
+    return env
+
+
 def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = None) -> None:
     work.mkdir(parents=True, exist_ok=True)
     projects = sorted(p for p in Path(bench_dir).iterdir() if (p / "truth" / "reading_truth.json").is_file())
@@ -1063,13 +1432,14 @@ def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = 
         if (out / "bench_score.json").is_file():
             continue
         t0 = time.time()
-        try:
-            subprocess.run([sys.executable, "-m", "wenart.datasets.bench", "read", str(p), str(out)], check=True,
-                           timeout=timeout, capture_output=True)
-            res = score_one(p, out)
+        try:                                         # third review: the reader runs this process's code, never the cwd's
+            subprocess.run([sys.executable, "-P", "-m", "wenart.datasets.bench", "read", str(p), str(out)], check=True,
+                           timeout=timeout, capture_output=True, env=_reader_env())
         except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
             out.mkdir(parents=True, exist_ok=True)
-            res = {"error": f"{type(exc).__name__}: {str(exc)[-300:]}"}
+            res = {"error": f"{type(exc).__name__}: {str(exc)[-300:]}", "scorer_identity": scorer_identity()}
+        else:
+            res = score_safe(p, out)
         res["seconds"] = round(time.time() - t0, 1)
         for sub in ("debug", "sheets_debug"):
             shutil.rmtree(out / sub, ignore_errors=True)
@@ -1093,10 +1463,20 @@ def aggregate(results: dict, measure: str = "all") -> dict:
     cover = {"truth_m": 0.0, "covered_m": 0.0, "read_m": 0.0, "on_truth_m": 0.0}
     totals, errs, failed = [], collections.Counter(), []
     examples: dict = {}
+    frames = collections.Counter()
+    idents: collections.Counter = collections.Counter()
     for name, res in sorted(results.items()):
+        ident = (res.get("scorer_identity") or {}).get("sha256") or "unstamped"
+        idents[ident] += 1
         if "error" in res:
             failed.append({"project": name, "error": res["error"]})
             continue
+        fr = res.get("frames") or {}                  # second review (S1, S2, S7): report only, never in a total
+        for k in ("levels", "exact", "vote", "elevation_checked"):
+            frames[k] += int(fr.get(k) or 0)
+        for k in ("stacked_off", "turned", "exact_inconsistent", "elevation_off", "levels_disagree",
+                  "transform_unusable"):
+            frames[k] += len(fr.get(k) or [])
         m = measured(res, measure)
         left_out = set(m.get("left_out_levels") or []) if measure == "drawn" else set()
         totals.append(m["total"])
@@ -1122,7 +1502,7 @@ def aggregate(results: dict, measure: str = "all") -> dict:
     per_kind["walls_coverage"] = _coverage_stats(cover)
     return {"projects": len(results), "scored": len(totals), "failed": failed, "measure": measure,
             "floors": sums["levels"][0], "mean_total": round(sum(totals) / len(totals), 2) if totals else None,
-            "per_kind": per_kind,
+            "per_kind": per_kind, "frames": dict(frames), "scorer_identities": dict(idents),
             "error_classes": [{"class": c, "count": n, "example": examples[c]} for c, n in errs.most_common()]}
 
 
@@ -1198,6 +1578,48 @@ def _pair(a, b, fmt="{:.3f}") -> str:
     return fa if a == b else f"{fa} / {fmt.format(b) if b is not None else '-'}"
 
 
+def _frames_line(agg: dict) -> str:
+    """Second review (S1, S2, S7): how the levels were laid, next to the totals; report only (whether stacking and
+    elevation should enter the gated total is an open decision of the user)."""
+    f = agg.get("frames") or {}
+    return (f"Frames (report only, in no total): {f.get('levels', 0)} levels, {f.get('exact', 0)} laid by the exact move "
+            f"from the drawing frames, {f.get('vote', 0)} by the vote; {f.get('stacked_off', 0)} stacked off the move "
+            f"most levels share, {f.get('turned', 0)} turned against it, {f.get('levels_disagree', 0)} in two-level "
+            f"readings whose levels disagree, {f.get('exact_inconsistent', 0)} whose exact move the vote contradicts, "
+            f"{f.get('transform_unusable', 0)} whose page transform exists but cannot be used; "
+            f"{f.get('elevation_off', 0)} of {f.get('elevation_checked', 0)} levels read at an elevation more than "
+            f"{ELEVATION_TOL_M:g} m off the truth's.")
+
+
+def _identity_line(results: dict) -> str:
+    """The code that scored (``scorer_identity``), by its hash, over the scored results (a failure is stamped but never
+    counted); a warning when a scored result is unstamped or was scored by other code than this, and when a reading was
+    made by other code than the code that scored it (``reader_identity``: the whole package's ``tree_sha256``)."""
+    seen: dict = {}
+    other = unstamped = reader_diff = 0
+    for res in results.values():
+        if "error" in res:
+            continue
+        idt = res.get("scorer_identity") or {}
+        key = idt.get("sha256") or "unstamped"
+        unstamped += key == "unstamped"
+        other += key not in ("unstamped", _IDENTITY.get("sha256"))
+        rid = res.get("reader_identity") or {}
+        reader_diff += bool(rid) and rid.get("tree_sha256") != idt.get("tree_sha256")
+        seen.setdefault(key, {"n": 0, "commit": idt.get("commit"), "dirty": idt.get("files_differ_from_commit"),
+                              "dir": idt.get("code_dir")})["n"] += 1
+    parts = [f"{k} ({v['n']} projects; commit {str(v['commit'])[:8] if v['commit'] else '-'}"
+             f"{', files changed since' if v['dirty'] else ''}; {v['dir'] or '-'})" for k, v in sorted(seen.items())]
+    warn = []
+    if unstamped:
+        warn.append(f"{unstamped} scored results unstamped")
+    if other:
+        warn.append(f"{other} scored by other code than this ({_IDENTITY.get('sha256')})")
+    if reader_diff:
+        warn.append(f"{reader_diff} read by other code than the code that scored them")
+    return "Scored by: " + ("; ".join(parts) or "-") + "." + (" WARNING: " + "; ".join(warn) + "." if warn else "")
+
+
 def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
     results = {}
     for p in sorted(Path(work).iterdir()):
@@ -1254,6 +1676,7 @@ def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
              + ("" if not agg["drawn_levels"]["guessed_truth_levels"] else
                 " (" + ", ".join(f"{n} {'/'.join(v)}" for n, v in agg["drawn_levels"]["guessed_truth_levels"].items())
                 + ")") + ".", "",
+             _frames_line(agg), "", _identity_line(results), "",
              "| kind | F1 all-in | F1 drawn levels | difference | F1 scale read (all-in / drawn) | read all-in | "
              "read drawn |", "|---|---|---|---|---|---|---|"]
     for k in KINDS:
@@ -1328,6 +1751,9 @@ def main(argv: list[str]) -> int:
         print(f"{len(names)} projects")
     elif cmd == "read":
         read_one(Path(argv[1]), Path(argv[2]))
+    elif cmd == "styles":                               # 3 Dec 2026: drawing-style variants (``bench_styles``)
+        from wenart.datasets import bench_styles as BS
+        return BS.main(argv)
     elif cmd == "run":
         timeout = int(argv[argv.index("--timeout") + 1]) if "--timeout" in argv else 900
         only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
@@ -1338,17 +1764,22 @@ def main(argv: list[str]) -> int:
         for f in sorted(Path(argv[2]).glob("*/bench_score.json")):
             old = json.loads(f.read_text(encoding="utf-8"))
             dest = (out_dir / f.parent.name / "bench_score.json") if out_dir else f
-            if "error" in old or not (f.parent / "building.json").is_file():
+            if ("error" in old and not old.get("scorer_error")) or not (f.parent / "building.json").is_file():
                 if out_dir:                             # a failed reading stays failed in the new scores
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_text(json.dumps(old, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 continue
-            res = score_one(Path(argv[1]) / f.parent.name, f.parent)
+            res = score_safe(Path(argv[1]) / f.parent.name, f.parent)
             res["seconds"] = old.get("seconds")
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     elif cmd == "report":
         agg = report(Path(argv[1]), Path(argv[2]), Path(argv[3]))
+        print(_frames_line(agg))
+        results = {f.parent.name: json.loads(f.read_text(encoding="utf-8"))
+                   for f in sorted(Path(argv[2]).glob("*/bench_score.json"))}
+        print(f"This code: {scorer_identity()['sha256']} ({scorer_identity()['code_dir']}); scored {agg['scored']}, "
+              f"failed {len(agg['failed'])}. " + _identity_line(results))
         print(json.dumps({k: agg[k] for k in ("projects", "floors", "mean_total")}
                          | {"mean_total_drawn_levels": agg["drawn_levels"]["mean_total"]}))
     elif cmd == "floors":                               # round G1: the dataset floor counts, for the storey check
