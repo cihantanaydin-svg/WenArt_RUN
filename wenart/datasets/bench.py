@@ -422,12 +422,21 @@ def truth_material(project_dir: Path, truth: dict) -> dict:
         geom = unary_union(shells)
         if holes:
             geom = geom.difference(unary_union(holes))
+        if geom.is_empty:
+            continue
         c = geom.representative_point()
         for lid, (ox, oy), frame in frames:
             if frame.contains(Point(c.x - ox, c.y - oy)):
                 from shapely import affinity
                 parts[lid].append(affinity.translate(geom, -ox, -oy))
                 break
+    # a drawing-style variant (``bench_styles``) draws thin walls as unfilled face lines: their material, listed by the
+    # variant in the truth frame, is drawn wall material all the same (a converted bench has none of it)
+    for lid, recs in sorted((drawing.get("unfilled_material") or {}).items()):
+        for rec in recs:
+            g = Polygon(rec["shell"], rec.get("holes") or []).buffer(0)
+            if not g.is_empty:
+                parts[lid].append(g)
     return {lid: unary_union(g).buffer(0) for lid, g in parts.items()}
 
 
