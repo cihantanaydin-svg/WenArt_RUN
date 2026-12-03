@@ -30,8 +30,8 @@ the same truth (``style_variant`` in each truth names the style and its seed):
   A railing round a void is not drawn: the converter's truth already holds a void's railings as parapet walls.
 
 ``measure <style_dir> <work_dir> <out.json>`` reads the readings of a style bench (``bench run``): per project the thin
-truth walls read (``bench.wall_verdicts`` pairs), the rooms merged, and the look-alikes read as walls (by kind and
-layer class); ``compare <base_work> <style_work>... --names ... --out <stem>`` writes the per-style per-kind table of
+truth walls read (``bench.wall_verdicts`` pairs), the rooms merged, and the look-alikes read as walls and the rooms read
+split along them (by kind and layer class); ``compare <base_work> <style_work>... --names ... --out <stem>`` writes the per-style per-kind table of
 both measures against the base readings.
 
 Why: the open bench draws every building one way (every wall hatched, its own layer names, the plan's own orientation),
@@ -1020,14 +1020,40 @@ def measure_project(project_dir: Path, read_dir: Path) -> Optional[dict]:
             thin["read"] += i in paired
     la: dict = {}
     for lid, items in (meta.get("lookalikes") or {}).items():
-        rr = ((read.get("per_level") or {}).get(lid) or {}).get("walls") or []
+        rl = (read.get("per_level") or {}).get(lid) or {}
+        rr = rl.get("walls") or []
+        troom = [Polygon(r["polygon"]).buffer(0) for r in ((truth.get("per_level") or {}).get(lid) or {}).get("rooms")
+                 or [] if len(r.get("polygon") or []) >= 3]
+        rroom = [Polygon(r["polygon"]).buffer(0) for r in rl.get("rooms") or [] if len(r.get("polygon") or []) >= 3]
         for it, hits in zip(items, lookalike_hits(items, rr)):
             key = f"{it['kind']}|{it['layer_class']}"
-            rec = la.setdefault(key, {"drawn": 0, "read_as_wall": 0, "walls": 0})
+            rec = la.setdefault(key, {"drawn": 0, "read_as_wall": 0, "walls": 0, "room_split": 0})
             rec["drawn"] += 1
             rec["read_as_wall"] += bool(hits)
             rec["walls"] += len(hits)
+            rec["room_split"] += room_split_at(it, troom, rroom)
     return {"thin_walls": thin, "lookalikes": la}
+
+
+def room_split_at(item: dict, truth_rooms: list, read_rooms: list) -> bool:
+    """The truth room holding a look-alike is read as two or more rooms (each covering a fifth of it or more) whose
+    shared edge runs along the look-alike (within 0.25 m)."""
+    a, b = item["band"]["start"], item["band"]["end"]
+    mid = Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    tp = next((t for t in truth_rooms if t.buffer(0.02).contains(mid)), None)
+    if tp is None or tp.area <= 0:
+        return False
+    parts = [r for r in read_rooms if r.intersects(tp) and r.intersection(tp).area >= 0.2 * tp.area]
+    if len(parts) < 2:
+        return False
+    zone = LineString([a, b]).buffer(float(item["band"]["width"]) / 2 + 0.25, cap_style=2)
+    for i in range(len(parts)):
+        for j in range(i + 1, len(parts)):
+            edge = parts[i].boundary.intersection(parts[j].buffer(max(0.05, float(item["band"]["width"]) + 0.05)))
+            inside = edge.intersection(zone).length
+            if edge.length > 0 and inside >= 0.3 and inside >= 0.5 * edge.length:
+                return True
+    return False
 
 
 def measure(style_dir: Path, work: Path) -> dict:
@@ -1052,7 +1078,7 @@ def measure(style_dir: Path, work: Path) -> dict:
         for k in tot_thin:
             tot_thin[k] += m["thin_walls"][k]
         for key, rec in m["lookalikes"].items():
-            t = tot_la.setdefault(key, {"drawn": 0, "read_as_wall": 0, "walls": 0})
+            t = tot_la.setdefault(key, {"drawn": 0, "read_as_wall": 0, "walls": 0, "room_split": 0})
             for k in t:
                 t[k] += rec[k]
     tot_thin["recall"] = round(tot_thin["read"] / tot_thin["truth"], 4) if tot_thin["truth"] else None

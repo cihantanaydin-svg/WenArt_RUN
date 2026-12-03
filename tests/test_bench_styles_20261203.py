@@ -276,3 +276,11 @@ def test_lookalike_hits_and_turned_lookalikes():
     assert abs(d[0] * ux + d[1] * uy) == pytest.approx(3.0, abs=1e-5) or \
         abs(d[0] * ux + d[1] * uy) == pytest.approx(1.0, abs=1e-5)
     assert abs(d[0] * uy - d[1] * ux) == pytest.approx(1.0, abs=1e-5)
+
+
+def test_room_split_at_a_lookalike():
+    it = {"band": {"start": [2.0, 0.0], "end": [2.0, 4.0], "width": 0.15}}
+    truth_rooms = [box(0, 0, 4, 4)]
+    assert BS.room_split_at(it, truth_rooms, [box(0, 0, 2, 4), box(2, 0, 4, 4)])
+    assert not BS.room_split_at(it, truth_rooms, [box(0, 0, 4, 4)])
+    assert not BS.room_split_at(it, truth_rooms, [box(0, 0, 4, 1), box(0, 1, 4, 4)])   # split elsewhere
