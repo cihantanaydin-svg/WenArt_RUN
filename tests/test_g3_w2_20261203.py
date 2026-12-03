@@ -373,3 +373,29 @@ def test_frame_dirs_pure():
 def test_rule_switch_listed():
     from wenart.ingest import rule_guards as RG
     assert "angled_frames" in RG.RULES and "W2" in RG.RULES["angled_frames"][0]
+
+
+@pytest.mark.parametrize("k", range(N // 2))
+def test_material_of_no_frame_stays_with_the_plan(k):
+    """A wall a few degrees off the plan's frame (2-5 deg: no frame of its own, the gap reader would mix it with the
+    plan's walls) beside a wing at an angle reads exactly as without the rule: a frame never takes the material of a
+    direction it does not hold."""
+    rng = random.Random(6000 + k)
+    phi = [30.0, 45.0, 60.0, rng.uniform(15.0, 75.0)][k % 4]
+    s = wing_scene(rng, phi, [0.0, 37.0, rng.uniform(-90, 90)][k % 3], bool(k % 2))
+    off = rng.choice([2.0, 3.0, 4.0, 5.0]) * rng.choice([-1, 1])
+    L = rng.uniform(4.0, 7.0)
+    a = (0.0, -3.0)
+    b = (L * math.cos(math.radians(off)), -3.0 + L * math.sin(math.radians(off)))
+    s.wall(a, b, rng.choice([0.15, 0.2, 0.25]), "near")
+    on, _ = read_walls(s, rule_on=True)
+    off_, _ = read_walls(s, rule_on=False)
+    zone = Scene._rect(a, b, 0.3, 0.2)
+    zone = s._tf(zone)
+
+    def inside(walls):
+        key = lambda w: (round(w.start[0], 3), round(w.start[1], 3), round(w.end[0], 3), round(w.end[1], 3),
+                         round(float(w.thickness), 3))
+        return sorted(key(w) for w in walls if zone.contains(LineString([w.start, w.end]).interpolate(0.5,
+                                                                                                       normalized=True)))
+    assert inside(on) == inside(off_)

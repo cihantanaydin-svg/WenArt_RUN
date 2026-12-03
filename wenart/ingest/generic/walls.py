@@ -3460,6 +3460,21 @@ def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[fl
         better = d < best
         best[better] = d[better]
         best_k[better] = k
+    # material whose nearest face runs in no frame's direction (a wall a few degrees off the plan's frame, a curve's
+    # facet below the frame length) stays with the plan's frame (index 0), as before the rule: a frame never takes the
+    # material of a direction it does not hold
+    img = np.full(sub.shape, 255, np.uint8)
+    drawn = False
+    for a, b, ang, _length in edges:
+        if any(abs(_frame_dir(ang, f)) <= FRAME_TOL_DEG for f in frames):
+            continue
+        pa, pb = grid.to_px_f(a), grid.to_px_f(b)
+        cv2.line(img, (int(round(pa[0])) - c0, int(round(pa[1])) - r0), (int(round(pb[0])) - c0,
+                                                                          int(round(pb[1])) - r0), 0, 1)
+        drawn = True
+    if drawn:
+        d = cv2.distanceTransform(img, cv2.DIST_L2, 3)
+        best_k[d < best] = 0
     one = held == 1
     best_k[one] = held_k[one]
     best_k[~sub] = -1
