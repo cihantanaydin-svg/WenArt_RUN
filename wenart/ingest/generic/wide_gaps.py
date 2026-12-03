@@ -66,6 +66,28 @@ def _straight_on(w, u) -> bool:
     return L > 1e-9 and abs((x1 - x0) / L * u[1] - (y1 - y0) / L * u[0]) < 0.09
 
 
+def angled_stubs(walls: list) -> set:
+    """Round G3 (W2, rule ``angled_end_gaps``): the indices of the walls off the plan's frame (``openings.AXIS_TOL_DEG``)
+    shorter than a listed wall (``openings.STUB_HOST_MIN_M`` and ``STUB_HOST_RATIO`` x their thickness): a junction's
+    remnant, whose "direction" is no wall's (b20, b2549: such a piece's wide-gap bridge ran 1.9-2.2 m across a room and
+    took a door)."""
+    from wenart.ingest import rule_guards as RG
+    from wenart.ingest.generic import openings as O
+
+    if not walls or not RG.active("angled_end_gaps"):
+        return set()
+    theta = O.dominant_angle(walls)
+    out = set()
+    for k, w in enumerate(walls):
+        L = math.dist(tuple(w.start), tuple(w.end))
+        if L <= 1e-9 or L >= max(O.STUB_HOST_MIN_M, O.STUB_HOST_RATIO * float(w.thickness)):
+            continue
+        a = math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0]))
+        if abs((a - theta + 45.0) % 90.0 - 45.0) > O.AXIS_TOL_DEG:
+            out.add(k)
+    return out
+
+
 def bridges(walls: list) -> list[dict]:
     """The candidate bridges (the module docstring): ``{"wall": k, "start", "end", "width", "to": j}``. A bridge
     starts at a free wall end, or at a corner by running on along the wall past it, and ends at a free end of the
@@ -81,9 +103,12 @@ def bridges(walls: list) -> list[dict]:
         if not near:
             free.setdefault(k, []).append(p)
     out: list[dict] = []
+    stubs = angled_stubs(walls)
     ends.sort(key=lambda e: bool(e[3]))                    # free ends first: their bridge is the opening itself
     for k, p, (ux, uy), near in ends:
         t = float(walls[k].thickness)
+        if k in stubs:
+            continue                                       # a junction's remnant at an angle: no direction (G3 W2)
         if near and any(_straight_on(walls[i], (ux, uy)) for i in near):
             continue                                       # a joint in one wall run, not a corner
         far = (p[0] + ux * WIDE_GAP_M[1], p[1] + uy * WIDE_GAP_M[1])

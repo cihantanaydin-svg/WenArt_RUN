@@ -2078,6 +2078,70 @@ def _symbol_cls(g: Gap) -> str:
     return g.rule_cls if g.found.get("by_ranker") else g.cls
 
 
+STUB_HOST_MIN_M = 0.30          # G3 W2: a piece shorter than this and than STUB_HOST_RATIO x its thickness (the bench
+STUB_HOST_RATIO = 1.5           # truth's listed sizes) is a block: its "direction" says nothing
+
+
+def angled_targets(walls: list[WallItem], others: list[int], theta: float) -> list[tuple[int, Polygon]]:
+    """Round G3 (W2 fix round, rule ``angled_end_hits``): the walls at an angle to the frame ``theta`` (``others``) as
+    polygons in the aligned frame (their rectangles of their thickness), the faces a free end's cast may meet."""
+    out = []
+    for k in others:
+        w = walls[k]
+        t = float(w.thickness or 0.0)
+        s, e = _rot(w.start, -theta), _rot(w.end, -theta)
+        length = math.dist(s, e)
+        if t <= 0.0 or length < 1e-6:
+            continue
+        nx, ny = -(e[1] - s[1]) / length * t / 2.0, (e[0] - s[0]) / length * t / 2.0
+        out.append((k, Polygon([(s[0] + nx, s[1] + ny), (e[0] + nx, e[1] + ny), (e[0] - nx, e[1] - ny),
+                                (s[0] - nx, s[1] - ny)])))
+    return out
+
+
+def cast_angled(p: Piece, which: str, targets: list[tuple[int, Polygon]], walls: list[WallItem]
+                ) -> Optional[tuple[Piece, float, float]]:
+    """Round G3 (W2 fix round, rule ``angled_end_hits``): ``_cast`` against the walls at an angle (``angled_targets``):
+    the first one whose rectangle the free end's centre line meets within ``GAP_MAX_M``, covering at least half the
+    band of ``p``'s thickness there. Returns ``(hit, gap a, gap b)``: the hit is a stand-in piece across ``p``'s axis
+    at the point where the angled wall's face crosses ``p``'s centre line (the angled wall's index ``k``)."""
+    lo, hi = p.c - p.t / 2.0, p.c + p.t / 2.0
+    if which == "end":
+        s0, s1 = p.b - GAP_IGNORE_M, p.b + GAP_MAX_M
+    else:
+        s0, s1 = p.a - GAP_MAX_M, p.a + GAP_IGNORE_M
+    if p.axis == "h":
+        band, line = sbox(s0, lo, s1, hi), LineString([(s0, p.c), (s1, p.c)])
+    else:
+        band, line = sbox(lo, s0, hi, s1), LineString([(p.c, s0), (p.c, s1)])
+    best = None
+    for k, poly in targets:
+        if not poly.intersects(line):
+            continue
+        cut = poly.intersection(band)
+        if cut.is_empty:
+            continue
+        bx = cut.bounds
+        cover = (bx[3] - bx[1]) if p.axis == "h" else (bx[2] - bx[0])
+        if cover < 0.5 * p.t:
+            continue
+        hit = poly.intersection(line)
+        hb = hit.bounds
+        along = (hb[0], hb[2]) if p.axis == "h" else (hb[1], hb[3])
+        if which == "end":
+            d, face = along[0] - p.b, along[0]
+        else:
+            d, face = p.a - along[1], along[1]
+        if -GAP_IGNORE_M <= d <= GAP_MAX_M and (best is None or d < best[0]):
+            best = (d, k, face)
+    if best is None or best[0] <= GAP_IGNORE_M:
+        return None
+    d, k, face = best
+    t = float(walls[k].thickness)
+    perp = "v" if p.axis == "h" else "h"
+    c = face + t / 2.0 if which == "end" else face - t / 2.0
+    q = Piece(k, perp, c, t, lo, hi, walls[k])
+    return (q, p.b, face) if which == "end" else (q, face, p.a)
 ANGLED_FRAME_MIN_M = 0.6        # R35: a direction off the plan's frame with at least this much wall gets its own pass
 ANGLED_FRAME_BIN_DEG = 1.0      # ... walls within this angle (mod 90) are one direction
 OPENING_SAME_M = 0.3            # ... an opening of an angled pass this near an opening already read is that one
@@ -2119,14 +2183,16 @@ def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: 
 
     out_walls, openings, log, owned = gaps_and_openings_frame(
         walls, strokes_m, file_rel, page_no, units_to_m, dimension_ids, wall_strokes, outdoor_points, room_points,
-        decisions=decisions, linetypes=linetypes, w4_out=w4_out, w4_mode=w4_mode)
+        decisions=decisions, linetypes=linetypes, w4_out=w4_out, w4_mode=w4_mode,
+        angled_hits=RG.active("angled_end_hits"))
     if not RG.active("angled_wall"):
         return out_walls, openings, log, owned
     for ang in angled_frames(out_walls, dominant_angle(out_walls)):
         free = [st for st in strokes_m if st.id not in owned]
         _pieces, others = pieces_of(out_walls, ang)
         w2, o2, l2, own2 = gaps_and_openings_frame(out_walls, free, file_rel, page_no, units_to_m, dimension_ids, (),
-                                                   outdoor_points, room_points, theta=ang, opening_walls=False)
+                                                   outdoor_points, room_points, theta=ang, opening_walls=False,
+                                                   host_ends=not RG.active("angled_end_gaps"))
         # the pass returns its merged walls first, then the walls it did not take (``others``) in their order: the
         # wall indices of the earlier log entries move with them (only those walls were an earlier pass's pieces)
         n2 = len(w2) - len(others)
@@ -2265,7 +2331,8 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                             units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(),
                             outdoor_points=(), room_points=(), theta: Optional[float] = None, decisions=None,
                             linetypes=None, opening_walls: bool = True, w4_out: Optional[list] = None,
-                            w4_mode: str = "late") -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                            w4_mode: str = "late", host_ends: bool = True, angled_hits: bool = False
+                            ) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """Merge wall runs, find and classify gaps, extend free-end walls that host a drawn door or window.
 
     ``strokes_m`` are the page's strokes in page metres **without** the wall primitives (hatch lines, fills).
@@ -2470,6 +2537,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
 
     # (b): end gaps from free ends.
     end_log: list[dict] = []
+    targets = angled_targets(walls, others, theta) if angled_hits else []
     for p in ends:
         for which in ("start", "end"):
             corner = None
@@ -2485,6 +2553,19 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
             # real01's store door)
             others_caps = [c for c in cap_pieces if cap_of.get(c.k) != p.k]
             hit = _cast(p, which, ends, others_caps) if corner is None else _cast_from(p, which, ends, corner)
+            angled_hit = cast_angled(p, which, targets, walls) if corner is None and targets else None
+            if angled_hit is not None and (hit is None or angled_hit[2] - angled_hit[1] < hit[2] - hit[1]):
+                # Round G3 (W2 fix round, rule ``angled_end_hits``): a free end facing the end of a wall at an angle (a
+                # chamfer ending at the door line) with a door drawn between them: the axis wall hosts that door up to
+                # the angled wall's face, as it would up to an axis wall's (real10 L-1, C0028: the kitchen doors
+                # beside the 45-degree chamfers, read once the chamfers' ends were cut into axis steps). Only a door with a
+                # drawn swing (arc or open leaf), as at a buried corner; anything else is cast as before
+                trial = Gap("end", p.axis, p.c, p.t, angled_hit[1], angled_hit[2], [p, angled_hit[0]], free=(p, which),
+                            hit=angled_hit[0])
+                if trial.width >= GAP_MIN_M:
+                    _classify_gap_rules(trial, index, owned)
+                    if trial.cls == "door" and (trial.found.get("arcs") or trial.found.get("open_leaf")):
+                        hit = angled_hit
             if hit is None:
                 if corner is None:                  # a buried end is no free end: no separator candidate
                     end_log.append({"piece": p, "which": which, "gap": None})
@@ -2542,6 +2623,12 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
         if g.kind != "end" or g.cls not in ("door", "window", "closed"):
             continue
         p, which = g.free
+        if not host_ends and g.cls in ("door", "window") and \
+                (p.b - p.a) < max(STUB_HOST_MIN_M, STUB_HOST_RATIO * float(p.t)):
+            # Round G3 (W2, rule ``angled_end_gaps``): in an angled pass a piece shorter than a listed wall (a junction's
+            # remnant) gives no direction to host a door along (real10 L-1: a 6 cm piece at a chamfer ran 1 m across a
+            # room along a door's open leaf, and the door in its own wall was lost)
+            continue
         if which == "start":
             p.a = g.a
         else:

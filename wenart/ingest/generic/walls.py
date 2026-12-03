@@ -2975,6 +2975,7 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
         info["warnings"].extend(band_notes)
     theta = _dominant_angle(segments, m, grid)
     info["dominant_deg"] = round(theta, 2)
+    m_all = m.copy()                    # round G3 (W2): the whole material, for the decomposition per drawn direction
     # 20 Nov 2026 (rule R35, ``angled_wall``): a face-pair wall drawn at an angle off the plan's axes is one wall at its
     # angle; its pixels leave the mask, so the axis decomposition no longer cuts it into stubs along the axes
     angled = angled_face_walls(prims, theta, file_rel, page_no, units_to_m)
@@ -2997,6 +2998,36 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
         info["angled_walls"] = len(angled)
         info["notes"].append(f"{len(bands)} strip(s) of filled wall regions drawn at an angle off the plan's axes kept "
                              f"at their angle (R35)")
+    # Round G3 (W2, rule ``angled_frames``): the material along each drawn direction off the plan's frame decomposed in
+    # its own frame; the R35 walls of that direction give way to its walls, its kept pixels leave the plan's mask
+    f_walls, f_parts, f_dirs, f_notes = angled_frame_walls(m_all, index, grid, prims, segments, theta, file_rel,
+                                                           page_no, units_to_m, strokes=outline_strokes_m)
+    if f_walls:
+        for _phi, kept in f_parts:
+            m &= ~kept
+        before = len(angled)
+        angled = [(k, w) for k, w in angled
+                  if not any(abs(_frame_dir(_angle_mod180(w.start, w.end), phi)) <= FRAME_TOL_DEG for phi in f_dirs)]
+        angled = list(angled) + [(0, w) for w in f_walls]
+        info["angled_walls"] = len(angled)
+        info["angled_frames"] = [round(phi, 2) for phi in f_dirs]
+        info["notes"].append(f"{len(f_walls)} wall(s) decomposed in the frame of their own faces at "
+                             f"{', '.join(f'{phi:.1f}' for phi in f_dirs)} deg off the plan's frame "
+                             f"({theta:.1f} deg), in place of {before - (len(angled) - len(f_walls))} R35 wall(s) of "
+                             f"those directions (rule angled_frames, G3 W2)")
+        info["notes"].extend(f_notes)
+    if angled:
+        # Round G3 (W2, rule ``angled_leaves``): a piece at an angle hinged at a door swing's centre and as long as its
+        # radius is the door's leaf drawn open (on a wall layer), never a wall (R35 read such leaves as angled walls)
+        from wenart.ingest import rule_guards as RG
+        if RG.active("angled_leaves"):
+            swings = door_swings(outline_strokes_m)
+            leafs = [(k, w) for k, w in angled if swings and open_leaf(w.start, w.end, w.thickness, swings)]
+            if leafs:
+                angled = [(k, w) for k, w in angled if all(w is not lw for _k, lw in leafs)]
+                info["angled_walls"] = len(angled)
+                info["notes"].append(f"{len(leafs)} piece(s) at an angle hinged at a door swing and as long as its "
+                                     f"radius are door leaves drawn open, not walls (rule angled_leaves, G3 W2)")
     rot_m, rot_index, rot_grid, to_page = (m, index, grid, None)
     if abs(theta) > 0.5:
         rot_m, rot_index, rot_grid, to_page = _rotate_frame(m, index, grid, -theta)
@@ -3008,8 +3039,17 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
         claimed |= _rect_region(r, rot_grid)
     for r in rects:
         _refine_faces(r, rot_m, claimed, rot_grid)
+    all_rects = list(rects)
     rects, dropped_regions = _filter_components(rects, rot_m, rot_index, rot_grid, _primary_prims(prims),
                                                 {k for k, p in enumerate(prims, start=1) if p.kind in FACE_KINDS})
+    if f_walls and dropped_regions:
+        # Round G3 (W2): a short piece of the plan's frame between walls of other directions (a facet of a bay, the
+        # end of an axis wall at a wing) touches their material, not a kept wall of its own frame: it stays
+        other = np.zeros(m_all.shape, bool)
+        for _phi, kept in f_parts:
+            other |= kept
+        other_rot = _rotate_frame(other, index, grid, -theta)[0] if abs(theta) > 0.5 else other
+        dropped_regions = _touching_other(all_rects, rects, dropped_regions, other_rot, rot_grid)
     for note, region in dropped_regions:
         info["notes"].append(note)
         inside = set(np.unique(rot_index[region]).tolist()) - {0}
@@ -3253,6 +3293,422 @@ def angled_band_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
     return out
 
 
+# --- Round G3 (W2, rule ``angled_frames``): the wall material of each drawn direction decomposed in its own frame ---
+#
+# The bench census of G3 (W2, 886 angled-wall errors in 38 of 107 buildings on c618d6ef): R35 reads an angled wall only
+# where two parallel faces share a long span (a clean band); the corner blocks, the junctions, the short piers between
+# openings and the wall ends of a wing drawn at an angle went to the axis decomposition (stair steps) or were dropped as
+# components without an elongated part, the wing's rooms did not close, and every wall of the wing went to the site.
+# The rule: a drawn direction off the plan's frame is a frame of its own when the material's faces hold at least
+# ``FRAME_MIN_M`` of it, ``FRAME_MIN_OFF_DEG`` off the plan's frame and off every other frame; every pixel of the
+# material belongs to the one frame whose parallel faces bound it on both sides (``_pair_zone``), else to the frame of
+# its nearest face, and to the plan's frame when that face runs in no frame's direction (``frame_assign``); the material
+# of each frame is decomposed in that frame by the same decomposition, face refinement, component filter and face
+# snapping as the plan's frame, and its rectangles are walls at that angle; the R35 walls of that direction give way to
+# them. The material its walls do not cover goes back to the plan's frame (as before the rule), and a piece without an
+# elongated part that touches the material of another direction stays, in every frame (``_touching_other``).
+
+FRAME_MIN_M = 0.6              # a direction off the plan's frame with this much drawn face length is a frame of its own
+FRAME_TOL_DEG = 1.0            # a face within this angle (mod 90) of a frame belongs to it
+FRAME_EDGE_MIN_M = 0.05        # shorter face pieces say nothing about a direction
+FRAME_MIN_OFF_DEG = 6.0        # a frame lies this far off the plan's frame and off every other frame: the gap reader takes
+                               # the walls within its AXIS_TOL_DEG (3 deg) of a frame as that frame's pieces, so frames
+                               # closer than twice that would take each other's walls (a 16.5 m axis wall joined at -3 deg)
+FRAME_MARGIN_PX = 4            # the distance maps are computed on the material's box grown by this many pixels
+
+
+def _frame_dir(ang: float, ref: float) -> float:
+    """The signed difference of a direction (deg, any) from a frame ``ref`` modulo 90, in [-45, 45)."""
+    return (ang - ref + 45.0) % 90.0 - 45.0
+
+
+def frame_edges(segments, prims: list[WallPrim]) -> list[tuple]:
+    """``[(a, b, angle mod 180, length)]``: the drawn faces of the wall material (the outline strokes and face-pair faces
+    given as ``segments``, and the rings of the filled wall regions), page metres."""
+    out = []
+    rings = [ring for p in prims if p.kind in BAND_KINDS for ring in p.polygons]
+    pieces = list(segments) + [(ring[i], ring[(i + 1) % len(ring)]) for ring in rings for i in range(len(ring))]
+    for a, b in pieces:
+        length = math.dist(a, b)
+        if length < FRAME_EDGE_MIN_M:
+            continue
+        out.append((a, b, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180.0, length))
+    return out
+
+
+FRAME_JUNCTION_M = 0.10        # a junction pixel with a plan-frame face within this of its nearest face is the plan's
+FRAME_PAIR_MAX_M = 0.80        # two parallel faces of one frame up to this far apart bound its material (thick walls too)
+FRAME_PAIR_FILL = 0.8          # ... when the strip between them is wall material at this share of 3 x 3 samples
+FRAME_FACE_SHARE = 0.6         # a drawn line is a face of the wall material along this share of it ...
+FRAME_FACE_PX = 2.0            # ... the material on one side of it within this many pixels and not on the other
+
+
+def material_faces(edges: list[tuple], m: np.ndarray, grid: _Grid) -> list[tuple]:
+    """The drawn lines that are faces of the wall material ``m`` (wall on one side, none on the other, along
+    ``FRAME_FACE_SHARE`` of the line): furniture, notation, roof or hatch lines elsewhere on the page say nothing about
+    the walls' directions. Each kept line's length is weighed by its face share."""
+    out = []
+    rows, cols = m.shape
+    for a, b, ang, length in edges:
+        n = max(3, min(40, int(length / 0.05)))
+        nx, ny = -(b[1] - a[1]) / length, (b[0] - a[0]) / length
+        d = FRAME_FACE_PX * grid.px
+        hits = 0
+        for i in range(n):
+            t = (i + 0.5) / n
+            p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            side = []
+            for s in (1.0, -1.0):
+                c, r = grid.to_px((p[0] + s * nx * d, p[1] + s * ny * d))
+                side.append(0 <= r < rows and 0 <= c < cols and bool(m[r, c]))
+            hits += side[0] != side[1]
+        share = hits / n
+        if share >= FRAME_FACE_SHARE:
+            out.append((a, b, ang, length * share))
+    return out
+
+
+def angled_frame_dirs(edges: list[tuple], theta: float) -> list[float]:
+    """The directions (deg, in (-45, 45]) at least ``FRAME_MIN_OFF_DEG`` off the plan's frame ``theta`` and off each
+    other that the drawn faces hold at least ``FRAME_MIN_M`` of within ``FRAME_TOL_DEG``: each the length-weighted mean
+    of its faces, the longest first (of two directions closer than ``FRAME_MIN_OFF_DEG``, the longer). Pure."""
+    cand = [(e[2] % 90.0, e[3]) for e in edges if abs(_frame_dir(e[2], theta)) >= FRAME_MIN_OFF_DEG]
+    out: list[float] = []
+    while cand:
+        hist = np.zeros(180, np.float64)
+        for ang, w in cand:
+            hist[int(ang * 2.0) % 180] += w
+        wide = hist + np.roll(hist, 1) + np.roll(hist, -1)
+        peak = (int(np.argmax(wide)) + 0.5) / 2.0
+        near = [(_frame_dir(ang, peak), w) for ang, w in cand if abs(_frame_dir(ang, peak)) <= FRAME_TOL_DEG]
+        total = sum(w for _d, w in near)
+        if total < FRAME_MIN_M:
+            break
+        mean = peak + sum(d * w for d, w in near) / total
+        mean = (mean + 45.0) % 90.0 - 45.0
+        if mean <= -45.0:
+            mean += 90.0
+        if abs(_frame_dir(mean, theta)) < FRAME_MIN_OFF_DEG or \
+                any(abs(_frame_dir(mean, f)) < FRAME_MIN_OFF_DEG for f in out):
+            cand = [(ang, w) for ang, w in cand if abs(_frame_dir(ang, mean)) > FRAME_TOL_DEG]
+            continue
+        out.append(round(mean, 3))
+        cand = [(ang, w) for ang, w in cand if abs(_frame_dir(ang, mean)) >= FRAME_MIN_OFF_DEG]
+    return out
+
+
+def _pair_zone(edges: list[tuple], f: float, m: np.ndarray, grid: _Grid, r0: int, c0: int,
+               shape: tuple) -> np.ndarray:
+    """The pixels (of the box at ``r0``, ``c0`` of ``shape``) lying between two parallel faces of the frame ``f`` (either
+    of its two directions) a wall's thickness apart (``PAIR_WIDTH_M`` up to ``FRAME_PAIR_MAX_M``) over their common span, the
+    strip wall material across and along (``FRAME_PAIR_FILL``): the material that frame's faces bound on both sides."""
+    zone = np.zeros(shape, np.uint8)
+    rows, cols = m.shape
+    for o in (f, f + 90.0):
+        ux, uy = math.cos(math.radians(o)), math.sin(math.radians(o))
+        nx, ny = -uy, ux
+        faces = []
+        for a, b, ang, _length in edges:
+            d = abs(ang - o % 180.0) % 180.0
+            if min(d, 180.0 - d) > FRAME_TOL_DEG:
+                continue
+            off = ((a[0] + b[0]) / 2.0) * nx + ((a[1] + b[1]) / 2.0) * ny
+            s = sorted((a[0] * ux + a[1] * uy, b[0] * ux + b[1] * uy))
+            faces.append((off, s[0], s[1]))
+        faces.sort()
+        for i, (oi, si0, si1) in enumerate(faces):
+            for j in range(i + 1, len(faces)):
+                oj, sj0, sj1 = faces[j]
+                if oj - oi > FRAME_PAIR_MAX_M + 0.005:
+                    break
+                if oj - oi < PAIR_WIDTH_M[0] - 0.005:
+                    continue
+                lo, hi = max(si0, sj0), min(si1, sj1)
+                if hi - lo < 0.02:
+                    continue
+                inside = 0
+                for fs in (0.25, 0.5, 0.75):                # the strip is wall material across and along (not a room
+                    for fo in (0.25, 0.5, 0.75):            # whose middle a wall crosses)
+                        q_s, q_o = lo + (hi - lo) * fs, oi + (oj - oi) * fo
+                        c, r = grid.to_px((ux * q_s + nx * q_o, uy * q_s + ny * q_o))
+                        inside += bool(0 <= r < rows and 0 <= c < cols and m[r, c])
+                if inside < FRAME_PAIR_FILL * 9:
+                    continue
+                pts = []
+                for s_, o_ in ((lo, oi), (hi, oi), (hi, oj), (lo, oj)):
+                    p = grid.to_px_f((ux * s_ + nx * o_, uy * s_ + ny * o_))
+                    pts.append((p[0] - c0, p[1] - r0))
+                cv2.fillPoly(zone, [np.array(pts, np.float64).round().astype(np.int32)], 1)
+    return zone > 0
+
+
+def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[float]) -> np.ndarray:
+    """Per pixel of the mask the index into ``frames`` of the direction that holds it: the one frame whose faces bound
+    it on both sides (``_pair_zone``: a thick wall's end beside a wall of another direction stays its own), else, at a
+    junction held by several or by none, the direction whose drawn faces lie nearest (-1 off the mask and where no face
+    of any frame is drawn). Faces belong to the frame within ``FRAME_TOL_DEG`` (mod 90)."""
+    out = np.full(m.shape, -1, np.int16)
+    if not m.any() or not frames:
+        return out
+    rows_any, cols_any = np.nonzero(m)
+    r0 = max(0, int(rows_any.min()) - FRAME_MARGIN_PX)
+    r1 = min(m.shape[0], int(rows_any.max()) + FRAME_MARGIN_PX + 1)
+    c0 = max(0, int(cols_any.min()) - FRAME_MARGIN_PX)
+    c1 = min(m.shape[1], int(cols_any.max()) + FRAME_MARGIN_PX + 1)
+    sub = m[r0:r1, c0:c1]
+    best = np.full(sub.shape, np.inf, np.float32)
+    best_k = np.full(sub.shape, -1, np.int16)
+    d_main = None
+    held = np.zeros(sub.shape, np.int16)          # how many frames bound the pixel on both sides
+    held_k = np.full(sub.shape, -1, np.int16)
+    for k, f in enumerate(frames):
+        z = _pair_zone(edges, f, m, grid, r0, c0, sub.shape) & sub
+        held += z
+        held_k[z] = k
+    for k, f in enumerate(frames):
+        img = np.full(sub.shape, 255, np.uint8)
+        drawn = False
+        for a, b, ang, _length in edges:
+            if abs(_frame_dir(ang, f)) > FRAME_TOL_DEG:
+                continue
+            pa, pb = grid.to_px_f(a), grid.to_px_f(b)
+            cv2.line(img, (int(round(pa[0])) - c0, int(round(pa[1])) - r0), (int(round(pb[0])) - c0,
+                                                                              int(round(pb[1])) - r0), 0, 1)
+            drawn = True
+        if not drawn:
+            continue
+        d = cv2.distanceTransform(img, cv2.DIST_L2, 3)
+        if k == 0:
+            d_main = d
+        better = d < best
+        best[better] = d[better]
+        best_k[better] = k
+    # material whose nearest face runs in no frame's direction (a wall a few degrees off the plan's frame, a curve's
+    # facet below the frame length) stays with the plan's frame (index 0), as before the rule: a frame never takes the
+    # material of a direction it does not hold
+    img = np.full(sub.shape, 255, np.uint8)
+    drawn = False
+    for a, b, ang, _length in edges:
+        if any(abs(_frame_dir(ang, f)) <= FRAME_TOL_DEG for f in frames):
+            continue
+        pa, pb = grid.to_px_f(a), grid.to_px_f(b)
+        cv2.line(img, (int(round(pa[0])) - c0, int(round(pa[1])) - r0), (int(round(pb[0])) - c0,
+                                                                          int(round(pb[1])) - r0), 0, 1)
+        drawn = True
+    if drawn:
+        d = cv2.distanceTransform(img, cv2.DIST_L2, 3)
+        best_k[d < best] = 0
+    from wenart.ingest import rule_guards as RG
+    if RG.active("angled_junctions") and d_main is not None:
+        # Round G3 (W2, rule ``angled_junctions``): material no frame's faces bound on both sides (a junction, a wall's
+        # end) with a face of the plan's frame nearly as near as the nearest face stays with the plan's frame, as before
+        # the rule: a frame takes a junction only where its own faces surround it (an L corner of two angled walls), not
+        # the end of an axis wall it meets (b1256: a 0.385 m axis wall's end read as a 45-degree piece)
+        mixed = (held != 1) & (best_k > 0) & (d_main <= best + FRAME_JUNCTION_M / grid.px)
+        best_k[mixed] = 0
+    one = held == 1
+    best_k[one] = held_k[one]
+    best_k[~sub] = -1
+    out[r0:r1, c0:c1] = best_k
+    return out
+
+
+def _touching_other(all_rects: list, rects: list, dropped: list, other: np.ndarray, rg: _Grid) -> list:
+    """Round G3 (W2): a component the filter dropped for having no elongated piece stays when it touches ``other`` (the
+    wall material of the other drawn directions, in the same rotated grid) within ``TOUCH_FACE_M``, as a piece touching
+    a kept wall of its own direction stays: its rectangles go back into ``rects`` (in place); returns the dropped rest."""
+    k = max(1, int(math.ceil(TOUCH_FACE_M / rg.px)))
+    near = cv2.dilate(other.astype(np.uint8), np.ones((2 * k + 1, 2 * k + 1), np.uint8)) > 0
+    kept_ids = {id(r) for r in rects}
+    back = []
+    for note, region in dropped:
+        if "without an elongated" not in note or not (region & near).any():
+            back.append((note, region))
+            continue
+        for r in all_rects:
+            if id(r) in kept_ids or r.thickness < MIN_WALL_M - 1e-9:
+                continue
+            c0, r0 = rg.to_px(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))
+            if 0 <= r0 < rg.rows and 0 <= c0 < rg.cols and region[r0, c0]:
+                rects.append(r)
+                kept_ids.add(id(r))
+    return back
+
+
+def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, segments, prims: list[WallPrim],
+                 file_rel: str, page_no: int, units_to_m: Optional[float],
+                 other: Optional[np.ndarray] = None, faces: Optional[list] = None,
+                 swings: Optional[list] = None) -> tuple[list, np.ndarray, list]:
+    """The walls of the material ``m_f`` decomposed in the frame ``phi`` (deg): ``(walls, kept, notes)``, ``kept`` the
+    page pixels of the components the frame's filter kept (the rest goes back to the plan's frame). A component with no
+    elongated piece that touches ``other`` (the wall material of the other directions, page pixels) within
+    ``TOUCH_FACE_M`` stays, as a piece touching a kept wall stays in the plan's frame (a short pier of a bay or a wing
+    end meeting the wall of another direction)."""
+    # the frame is turned about the mask's own centre, not the page origin: a drawing in world coordinates (a DWG
+    # hundreds of km from its origin) would push the turned grid's offset past the image warp's fixed-point range
+    o = (grid.x0 + grid.cols * grid.px / 2.0, grid.y1 - grid.rows * grid.px / 2.0)
+    local = _Grid(grid.x0 - o[0], grid.y1 - o[1], grid.px, grid.rows, grid.cols)
+    rm, ri, rg, _ = _rotate_frame(m_f, index, local, -phi)
+    # the frame's own drawn faces bound its cells (a wall end the nearest faces cut raggedly at a junction gives the
+    # mask's edge histogram no line; a cell up to the next line elsewhere is mostly empty and the wall was lost)
+    cols, rows_ = [], []
+    for a, b, ang, _length in (faces or []):
+        if abs(_frame_dir(ang, phi)) > FRAME_TOL_DEG:
+            continue
+        pa = rg.to_px_f(_rot((a[0] - o[0], a[1] - o[1]), -phi))
+        pb = rg.to_px_f(_rot((b[0] - o[0], b[1] - o[1]), -phi))
+        if abs(pa[1] - pb[1]) <= abs(pa[0] - pb[0]):          # along the frame's x: a row line, its ends column lines
+            rows_.append((pa[1] + pb[1]) / 2.0)
+            cols += [pa[0], pb[0]]
+        else:
+            cols.append((pa[0] + pb[0]) / 2.0)
+            rows_ += [pa[1], pb[1]]
+    rects = _decompose(rm, ri, rg, faces=(cols, rows_) if faces else None)
+    claimed = np.zeros(rm.shape, bool)
+    for r in rects:
+        claimed |= _rect_region(r, rg)
+    for r in rects:
+        _refine_faces(r, rm, claimed, rg)
+    face_ids = frozenset(k for k, p in enumerate(prims, start=1) if p.kind in FACE_KINDS)
+    all_rects = list(rects)
+    rects, dropped = _filter_components(rects, rm, ri, rg, _primary_prims(prims), face_ids)
+    if dropped and other is not None and other.any():
+        ro, _ri2, _rg2, _ = _rotate_frame(other, index, local, -phi)
+        dropped = _touching_other(all_rects, rects, dropped, ro, rg)
+    notes = [f"frame {phi:.1f} deg: {note}" for note, _region in dropped]
+
+    segs = [(_rot((a[0] - o[0], a[1] - o[1]), -phi), _rot((b[0] - o[0], b[1] - o[1]), -phi)) for a, b in segments]
+    for r in rects:
+        _snap(r, segs)
+        _round_thickness(r)
+
+    faced = [r for r in rects if r.prims & (face_ids | {k for k, p in enumerate(prims, start=1) if p.kind == "inferred"})]
+    if faced:
+        _close_face_joints(faced, max(JOINT_PX * rg.px, COLUMN_GAP_M))
+    walls = []
+    covered = np.zeros(m_f.shape, np.uint8)
+    leaves = 0
+    for r in rects:
+        w = _wall_item(r, prims, phi, file_rel, page_no, units_to_m)
+        w.start = (round(w.start[0] + o[0], 4), round(w.start[1] + o[1], 4))
+        w.end = (round(w.end[0] + o[0], 4), round(w.end[1] + o[1], 4))
+        if swings and open_leaf(w.start, w.end, w.thickness, swings):
+            leaves += 1                 # a door's leaf drawn open: its material stays with the plan's frame (as before)
+            continue
+        if symbol_drawn(r, prims):
+            leaves += 1                 # material drawn with arcs or circles (a door symbol on the wall layer): no wall
+            continue
+        k_ = (1.0 / units_to_m) if units_to_m else 1.0
+        w.box = [round(w.box[0] + o[0] * k_, 3), round(w.box[1] + o[1] * k_, 3), round(w.box[2] + o[0] * k_, 3),
+                 round(w.box[3] + o[1] * k_, 3)]
+        if isinstance(w.evidence, dict) and w.evidence.get("pixel_box"):
+            w.evidence["pixel_box"] = list(w.box)
+        ev = w.evidence if isinstance(w.evidence, dict) else None
+        if ev is not None:
+            ev["note"] = ((ev.get("note") + "; ") if ev.get("note") else "") + (
+                f"G3 W2 (angled_frames): decomposed in the frame of its own faces at {phi:.1f} deg")
+        walls.append(w)
+        corners = [_rot(q, phi) for q in ((r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1))]
+        cv2.fillPoly(covered, [np.array([local.to_px_f(q) for q in corners], np.float64).round().astype(np.int32)], 1)
+    # the material the frame's walls hold (one pixel more, the strip's anti-aliased edge); the rest of the frame's
+    # material goes back to the plan's frame
+    kept = (cv2.dilate(covered, np.ones((3, 3), np.uint8)) > 0) & m_f
+    if leaves:
+        notes.append(f"frame {phi:.1f} deg: {leaves} piece(s) hinged at a door swing and as long as its radius are the "
+                     f"door's leaf drawn open, no wall")
+    return walls, kept, notes
+
+
+def door_swings(strokes) -> list[dict]:
+    """The door swing arcs among the page's strokes (page metres): ``openings.arc_of`` of every arc or flattened curve,
+    a sweep of ``FRAME_LEAF_SWEEP_DEG``."""
+    from wenart.ingest.generic import openings as O
+
+    out = []
+    for st in strokes or []:
+        if st.kind not in ("arc", "curve", "polyline", "circle") or len(st.pts) < 4:
+            continue
+        if st.arc is None and st.kind == "polyline" and len(st.pts) < 8:
+            continue
+        arc = O.arc_of(st.pts)
+        if arc is not None and FRAME_LEAF_SWEEP_DEG[0] <= arc["sweep"] <= FRAME_LEAF_SWEEP_DEG[1]:
+            out.append(arc)
+    return out
+
+
+FRAME_LEAF_MAX_M = 0.12        # a piece of a frame this thin or thinner ...
+FRAME_LEAF_SWEEP_DEG = (25.0, 100.0)   # ... hinged at the centre of a door swing of this sweep, as long as its radius,
+                                       # is the door's leaf drawn open (on a wall layer), never a wall
+
+
+SYMBOL_ENTITIES = ("ARC:", "CIRCLE:", "ELLIPSE:")
+
+
+def symbol_drawn(r, prims: list) -> bool:
+    """Whether a frame piece's material is drawn by face-line primitives that hold arcs or circles (a door's swing and
+    hinge marks drawn on the wall layer, read into the face pairs): a straight wall is drawn with straight faces
+    (real10's chamfered corridor corners: the doors' symbols became walls of the 45-degree frame). Rule
+    ``angled_leaves``."""
+    from wenart.ingest import rule_guards as RG
+
+    used = [prims[k - 1] for k in sorted(r.prims) if 0 < k <= len(prims)]
+    if not used or not RG.active("angled_leaves"):
+        return False
+    return all(p.kind in FACE_KINDS and any(str(i).upper().startswith(SYMBOL_ENTITIES) for i in p.stroke_ids)
+               for p in used)
+
+
+def open_leaf(start, end, thickness: float, swings: list[dict]) -> bool:
+    """Whether a wall piece is a door leaf drawn open: at most ``FRAME_LEAF_MAX_M`` thick, its length the radius of a
+    swing (``openings.LEAF_LENGTH``, plus the hinge reach: the piece read from the material may run into the jamb)
+    hinged within ``openings.HINGE_M`` plus its thickness of one of its ends. Pure."""
+    from wenart.ingest.generic import openings as O
+
+    if float(thickness) > FRAME_LEAF_MAX_M:
+        return False
+    length = math.dist(start, end)
+    reach = O.HINGE_M + float(thickness)
+    return any(O.LEAF_LENGTH[0] * a["radius"] <= length <= O.LEAF_LENGTH[1] * a["radius"] + reach
+               and min(math.dist(a["center"], start), math.dist(a["center"], end)) <= reach for a in swings)
+
+
+def angled_frame_walls(m0: np.ndarray, index: np.ndarray, grid: _Grid, prims: list[WallPrim], segments,
+                       theta: float, file_rel: str, page_no: int, units_to_m: Optional[float],
+                       building: Optional[dict] = None, strokes=()) -> tuple[list, list[tuple], list[float], list[str]]:
+    """Round G3 (W2, ``angled_frames``): ``(walls, [(frame, page pixels its walls cover)], frames, notes)`` of the wall
+    material ``m0`` (the whole mask, before R35) along drawn directions off the plan's frame ``theta``; empty when the
+    rule is off or the drawing holds no such direction. The caller removes each frame's covered pixels from the plan's
+    mask and the R35 walls of that frame."""
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("angled_frames", building):
+        return [], [], [], []
+    edges = material_faces(frame_edges(segments, prims), m0, grid)
+    frames = angled_frame_dirs(edges, theta)
+    if not frames:
+        return [], [], [], []
+    fams = [float(theta)] + frames
+    swings = door_swings(strokes)
+    assign = frame_assign(m0, grid, edges, fams)
+    walls: list = []
+    parts: list = []
+    notes: list = []
+    used: list = []
+    for k, phi in enumerate(frames, start=1):
+        m_f = m0 & (assign == k)
+        if not m_f.any():
+            continue
+        ws, kept, ns = _frame_walls(m_f, index, grid, phi, segments, prims, file_rel, page_no, units_to_m,
+                                    other=m0 & ~m_f, faces=edges, swings=swings)
+        notes.extend(ns)
+        if not ws:
+            continue
+        walls.extend(ws)
+        parts.append((phi, kept))
+        used.append(phi)
+    return walls, parts, used, notes
+
+
 ANGLED_JOIN_M = 0.35           # R35: a wall end this close (along its own line) to an angled wall's centre line runs on to it
 ANGLED_JOIN_MIN_DEG = 10.0     # ... when the two walls meet at this angle or more
 
@@ -3380,7 +3836,17 @@ def _rotate_frame(m: np.ndarray, index: np.ndarray, grid: _Grid, deg: float):
     return rm, ri, new, deg
 
 
-def _decompose(m: np.ndarray, index: np.ndarray, grid: _Grid) -> list[_Rect]:
+def _with_faces(lines: list[int], faces, size: int) -> list[int]:
+    """Round G3 (W2): the mask's grid lines with the drawn faces' lines (pixel positions) put in; a mask line within
+    ``EDGE_CLUSTER_PX`` of a face line gives way to it."""
+    fl = sorted({int(round(v)) for v in faces if 0 < round(v) < size})
+    if not fl:
+        return lines
+    keep = [v for v in lines if v in (0, size) or all(abs(v - f) > EDGE_CLUSTER_PX for f in fl)]
+    return sorted(set(keep + fl))
+
+
+def _decompose(m: np.ndarray, index: np.ndarray, grid: _Grid, faces: Optional[tuple] = None) -> list[_Rect]:
     """Axis rectangles covering the mask.
 
     The mask's edge positions are clustered into grid lines (within EDGE_CLUSTER_PX, so the 1-2 px jaggedness of a
@@ -3393,6 +3859,9 @@ def _decompose(m: np.ndarray, index: np.ndarray, grid: _Grid) -> list[_Rect]:
         return []
     xb = _grid_lines(m, axis=1)
     yb = _grid_lines(m, axis=0)
+    if faces is not None:               # (columns, rows) of the drawn faces: the cells end at the faces
+        xb = _with_faces(xb, faces[0], m.shape[1])
+        yb = _with_faces(yb, faces[1], m.shape[0])
     ii = cv2.integral(m.astype(np.uint8))                       # (rows+1, cols+1)
     nx, ny = len(xb) - 1, len(yb) - 1
     occ = np.zeros((ny, nx), bool)

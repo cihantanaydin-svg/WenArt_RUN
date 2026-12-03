@@ -4768,7 +4768,7 @@ def twin_evidence(face, twin_face, axis, texts_m: list, openings: list, strokes:
              and ring.distance(Point(tuple(o.center))) <= TWIN_DOOR_REACH_M]
     if doors:
         ev.append(f"{len(doors)} drawn door(s) on its outline")
-    theta = O.dominant_angle(walls) if walls else None
+    theta = FC.plan_dirs(walls)
     drawn = unary_union([TP.wall_polygon(w) for w in walls]).buffer(FC.ON_WALL_M) if walls else None
     band = ring.buffer(FC.BAND_M, cap_style=2, join_style=2)
     frames = 0.0
