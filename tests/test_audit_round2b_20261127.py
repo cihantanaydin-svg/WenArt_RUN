@@ -180,7 +180,16 @@ def test_g1_real10s_salon_door_stays_at_its_drawn_place(real10):
     assert {f"d_L{k}_028" for k in range(0, 7)} <= listed
     l1 = [o for o in (real10["openings"] + (real10.get("openings_not_built") or [])) if o.get("level_id") == "L-1"
           and o.get("type") == "door" and math.dist(o["center"][:2], (6.06, 6.48)) < 0.2]
-    assert l1 and all(o["id"] in listed for o in l1)
+    # 3 Dec 2026 (G3 W2 door fix round, rule angled_door_gaps): the better reading builds that door ('100/230') in its
+    # own 135-degree gap (the separator's place, 0.4 m from the straight reading), in a wall along that line
+    in_gap = [o for o in real10["openings"] if o.get("level_id") == "L-1" and o.get("type") == "door"
+              and math.dist(o["center"][:2], (6.11, 6.87)) < 0.1]
+    if in_gap:
+        host = next(w for w in real10["walls"] if w["id"] == in_gap[0]["wall_id"])
+        deg = math.degrees(math.atan2(host["end"][1] - host["start"][1], host["end"][0] - host["start"][0])) % 180.0
+        assert len(in_gap) == 1 and abs(deg - 135.0) <= 3.0 and abs(in_gap[0]["width"] - 1.0) <= 0.05 and not l1
+    else:
+        assert l1 and all(o["id"] in listed for o in l1)
     assert not any((o.get("corrected_by_ai") or {}).get("rule") == "reading.door_validity" for o in real10["openings"])
 
 
