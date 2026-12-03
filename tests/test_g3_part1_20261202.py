@@ -209,6 +209,7 @@ def test_t0_only_levels_whose_registration_holds_stack(reg, holds):
 
 # ================================================================ item 1: W7 thin partitions (thin_walls)
 W7_PART_LAYERS = ("DUVAR", "duvar-kesim", "BOLME", "0", "A-WALL-PRTN", "7")
+G4_KEYS = "g4_thin_drafted,g4_thin_door,g4_thin_passage,g4_thin_narrow,g4_thin_window,g4_thin_edge"   # round G4
 W7_TURNS = ((0.0, False), (37.0, False), (90.0, True), (143.0, True), (200.0, False), (311.0, True))
 
 
@@ -391,11 +392,13 @@ def test_w7_look_alikes_are_no_candidates(turn, look):
 @pytest.mark.parametrize("turn", W7_TURNS)
 @pytest.mark.parametrize("door", ("swing", "none", "small_arc", "far_arc"))
 @pytest.mark.parametrize("gap", (0.8, 0.95))
-def test_w7_a_partition_ending_at_a_door_is_a_candidate(turn, door, gap):
+def test_w7_a_partition_ending_at_a_door_is_a_candidate(turn, door, gap, monkeypatch):
     """A partition that stops at a door: wall material across its axis a door's width beyond its end and the door's
     swing drawn in the gap (hinged at the band's end, its radius the gap): a candidate ending at the door; no swing, a
-    swing of half the gap or one hinged elsewhere: a free end."""
+    swing of half the gap or one hinged elsewhere: a free end. (G3's rule alone: round G4's open passage and door of
+    two leaves are switched off here; ``tests/test_g4_thin_20261203.py`` holds them.)"""
     from wenart.ingest.generic.model import Stroke
+    monkeypatch.setenv("WENART_RULES_OFF", G4_KEYS)
     sh = _W7Page(turn)
     W, H, to = _w7_shell(sh)
     y1 = H - to - gap                               # the band's end; the door gap from y1 to the outer wall's face
@@ -478,8 +481,10 @@ def test_w7_the_reading_with_partitions_changes_nothing_beyond_them(change):
 
 
 @pytest.mark.parametrize("turn", W7_TURNS)
-def test_w7_one_label_parts_nothing(turn):
-    """A page with one room label gives no candidate (a partition parts labelled rooms)."""
+def test_w7_one_label_parts_nothing(turn, monkeypatch):
+    """A page with one room label gives no candidate (a partition parts labelled rooms; G3's rule alone: round G4's
+    drafting evidence needs no label)."""
+    monkeypatch.setenv("WENART_RULES_OFF", G4_KEYS)
     sh = _W7Page(turn)
     W, H, to = _w7_shell(sh)
     sh.pair((5.0, to), (5.0, H - to), 0.10, "DUVAR")

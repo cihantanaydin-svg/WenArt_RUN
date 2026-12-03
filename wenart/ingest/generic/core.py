@@ -5288,10 +5288,10 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                 chosen, lost = settle(inner)
                 for g in TW.groups(edges)[:tries]:
                     c, l_, w_ = attempt(list(chosen[3] if chosen is not None else []) + g)
+                    lost += l_                      # (a band the judge drops on the way is recorded either way)
                     if c is not None:
                         chosen = c
                     else:
-                        lost += l_
                         if w_ is not None:
                             ex_got.notes.append(f"{where}: rule W7: {len(g)} thin outer band(s) left out: {w_}")
                 lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for g in TW.groups(edges)[tries:] for b in g]

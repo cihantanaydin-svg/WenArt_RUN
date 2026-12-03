@@ -49,6 +49,8 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
+from wenart.ingest import rule_guards as RG
+
 RULE = "w7_thin_partition"
 W7_WIDTH_M = (0.05, 0.30)       # two face lines this far apart (5 to 30 cm) ...
 W7_LINE_WIDTH_M = (0.05, 0.30)  # ... or one straight stroke drawn this wide (a polyline width) ...
@@ -127,10 +129,6 @@ LOW_TEXT_WORDS = frozenset({"PARAPET", "PARAPETS", "BRUESTUNG", "BRUSTUNG", "ALL
                             "MI-HAUTEUR", "BAJO", "BASSO", "BANQUETTE"})
 
 
-def _g4(rule: str) -> bool:
-    from wenart.ingest import rule_guards as RG
-
-    return RG.active(rule)
 
 
 @dataclass
@@ -454,7 +452,7 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
         return [], []                       # no wall found before: nothing a partition could run between
     if labels is None:
         labels = [b.anchor for b in W._labels_m(page, s)]
-    if len(labels) < 2 and not (_g4("g4_thin_drafted") or _g4("g4_thin_door") or _g4("g4_thin_edge")):
+    if len(labels) < 2 and not (RG.active("g4_thin_drafted") or RG.active("g4_thin_door") or RG.active("g4_thin_edge")):
         return [], []                       # a partition parts labelled rooms: one label parts nothing (round G4:
         #                                     drafting evidence needs no label)
     material = unary_union(geoms)
@@ -469,7 +467,7 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
         key = "wall layers" if LN.draws_walls(layer) else layer
         groups.setdefault(key, []).extend(pieces)
     tread_like = [(a, b) for pcs in by_layer.values() for _sid, a, b in pcs if 0.1 <= math.dist(a, b) <= 2.0]
-    widths = (G4_NARROW_MIN_M, W7_WIDTH_M[1]) if _g4("g4_thin_narrow") else W7_WIDTH_M
+    widths = (G4_NARROW_MIN_M, W7_WIDTH_M[1]) if RG.active("g4_thin_narrow") else W7_WIDTH_M
     raw: list = []
     for key, pieces in groups.items():
         for u, n, group in W._direction_groups(pieces):
@@ -530,7 +528,7 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
         if st.arc is not None and st.arc.get("center") is not None and st.arc.get("radius"):
             (cx, cy), r = st.arc["center"], float(st.arc["radius"])
             arcs.append(((float(cx) * s, float(cy) * s), r * s))
-    glass = glass_index(page, s, {i for b in bands for i in b.ids}) if _g4("g4_thin_window") and bands else None
+    glass = glass_index(page, s, {i for b in bands for i in b.ids}) if RG.active("g4_thin_window") and bands else None
     bands, free = _join_ends(bands, material, arcs, glass)
     refused.extend(free)
     for b in bands:
@@ -674,7 +672,7 @@ def _door_end(b: Band, side: int, others: list, arcs: list) -> Optional[float]:
     m = (b.o0 + b.o1) / 2.0
     jambs = [b.point(end, m), b.point(end + side * near, m)]
     # round G4 (G4-DOOR): a door of two leaves (each swing about half the gap, hinged at the jambs) is a door too
-    lo_r = G4_DOOR_RADIUS[0] if _g4("g4_thin_door") else W7_DOOR_RADIUS[0]
+    lo_r = G4_DOOR_RADIUS[0] if RG.active("g4_thin_door") else W7_DOOR_RADIUS[0]
     for (cx, cy), r in arcs:
         if not (lo_r * near <= r <= W7_DOOR_RADIUS[1] * near):
             continue
@@ -790,7 +788,7 @@ def _join_ends(bands: list, material, arcs: list = (), glass=None) -> tuple[list
     fixed point: a band with a free end is refused (``w7_free_end``); the others run on to what they meet (or take
     the connector). Returns ``(kept, refused)``."""
     parts = [g for g in getattr(material, "geoms", [material]) if g.geom_type == "Polygon"]
-    passage = _g4("g4_thin_passage")
+    passage = RG.active("g4_thin_passage")
     alive = list(bands)
     refused: list = []
     for _ in range(6):
@@ -1270,8 +1268,8 @@ def drafted(b: Band, f0: int, f1: int, faces1: list, faces0: list, held: dict, o
                     counter = "it splits one labelled room with no door between the parts"
         if counter is None and fixtures and (_fixture_fills(b, fa, fixtures) or _fixture_fills(b, fb, fixtures)):
             counter = "a fixture along it fills one side (a screen or a counter front)"
-    draft_ok = _g4("g4_thin_drafted") and e_layer and plaus and access and counter is None and soft is None
-    door_ok = _g4("g4_thin_door") and e_layer and e_door and plaus and counter is None
+    draft_ok = RG.active("g4_thin_drafted") and e_layer and plaus and access and counter is None and soft is None
+    door_ok = RG.active("g4_thin_door") and e_layer and e_door and plaus and counter is None
     feats = {"role_a": roles[0] or "-", "role_b": roles[1] or "-", "e_layer": e_layer, "e_door": e_door,
              "e_plausible": plaus, "e_access": access, "e_counter": counter is not None,
              "e_draft": draft_ok, "e_door_draft": door_ok}
@@ -1337,7 +1335,7 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
     pick = None
     apart = None
     edge = None
-    g4 = _g4("g4_thin_drafted") or _g4("g4_thin_door")
+    g4 = RG.active("g4_thin_drafted") or RG.active("g4_thin_door")
     for t, (f0, f1) in zip(W7_SAMPLES, sides(b, faces1, [])):
         if (f0 is None) != (f1 is None) and edge is None:
             edge = f0 if f0 is not None else f1
@@ -1354,7 +1352,7 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
         if g4 and apart is not None:
             # round G4: two faces apart, not both labelled: drafting evidence decides (``drafted``)
             return drafted(b, apart[1], apart[2], faces1, faces0, held, openings, walls, marks, extras)
-        if edge is not None and _g4("g4_thin_edge"):
+        if edge is not None and RG.active("g4_thin_edge"):
             # round G4 (G4-EDGE): a room on one side, the outside on the other (``drafted_edge``)
             return drafted_edge(b, edge, faces1, held, openings, walls, marks, extras)
         return False, "w7_no_labelled_rooms_apart", feats
@@ -1565,7 +1563,7 @@ def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: 
     diff = m0.symmetric_difference(m1).area
     # round G4 (G4-DRAFT): the joins of many partitions move the walls they meet by drafting rounding; the allowance
     # grows with the partition length read (``G4_BEYOND_M2_PER_M``)
-    allow = W7_BEYOND_M2 + (G4_BEYOND_M2_PER_M * sum(b.length for b in bands) if _g4("g4_thin_drafted") else 0.0)
+    allow = W7_BEYOND_M2 + (G4_BEYOND_M2_PER_M * sum(b.length for b in bands) if RG.active("g4_thin_drafted") else 0.0)
     if diff > allow:
         return f"it would change the walls beyond the partitions ({diff:.2f} m2 of wall material)"
 
@@ -1574,7 +1572,7 @@ def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: 
     def real(ops):
         return [o for o in ops if o.kind in ("door", "window") and not getattr(o, "virtual", False)]
     all1 = got1.get("b_openings") or []
-    g4 = _g4("g4_thin_drafted") or _g4("g4_thin_door")
+    g4 = RG.active("g4_thin_drafted") or RG.active("g4_thin_door")
     for o in real(got0.get("b_openings") or []):          # anywhere, also next to the partitions
         # round G4: a door beside the partitions is read again on the gap they now draw: its centre moves by up to
         # ``G4_OPENING_MOVE`` of its width
