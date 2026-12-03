@@ -516,3 +516,78 @@ def test_compare_failures_column_m4(tmp_path):
     out = BS.compare([tmp_path / "a", tmp_path / "b"], ["a", "b"], tmp_path / "cmp")
     assert out["projects"] == ["p1"] and out["failures"]["b"]["failed"] == ["p2"]
     assert out["failures"]["a"]["mean_total_fail0"] == 70.0 and out["failures"]["b"]["mean_total_fail0"] == 45.0
+
+
+# --- second review (3 Dec 2026): the tool never writes through a link, over another bench or around its source --------
+
+def _tree(root):
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(root).rglob("*")
+            if p.is_file() and not p.is_symlink()}
+
+
+@pytest.fixture()
+def two_benches(bench, tmp_path):
+    """A source bench of two projects and another bench (an original, same project names) beside it."""
+    src = tmp_path / "src"
+    for name in ("swiss-b515151", "swiss-b515152"):
+        shutil.copytree(bench["src"], src / name)
+    (src / "manifest.json").write_text(json.dumps({"projects": [{"project": "swiss-b515151"},
+                                                                {"project": "swiss-b515152"}]}), encoding="utf-8")
+    other = tmp_path / "other"
+    shutil.copytree(src, other)
+    return src, other
+
+
+def test_a_symlinked_project_folder_is_refused(two_benches, tmp_path):
+    src, other = two_benches
+    before_src, before_other = _tree(src), _tree(other)
+    for target in (src / "swiss-b515152", other / "swiss-b515151"):   # a sibling source project, another bench's
+        out = tmp_path / f"out_{target.parent.name}"
+        out.mkdir()
+        (out / "swiss-b515151").symlink_to(target, target_is_directory=True)
+        with pytest.raises(BS.UnsafeTarget):
+            BS.style_bench(src, out, "thin_pairs")
+        with pytest.raises(BS.UnsafeTarget):
+            BS.style_project(src / "swiss-b515151", out / "swiss-b515151", "thin_pairs", out_dir=out)
+    assert _tree(src) == before_src and _tree(other) == before_other
+
+
+def test_a_non_empty_output_folder_is_refused_unless_overwrite(two_benches, tmp_path):
+    src, other = two_benches
+    before = _tree(other)
+    with pytest.raises(BS.UnsafeTarget):                 # another bench in the output folder
+        BS.style_bench(src, other, "thin_pairs")
+    assert _tree(other) == before
+    out = tmp_path / "out"
+    BS.style_bench(src, out, "thin_pairs")
+    BS.style_bench(src, out, "thin_pairs", only=["swiss-b515152"])     # a re-run of the same style is fine ...
+    man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert sorted(man["style_variant"]["counts"]) == ["swiss-b515151", "swiss-b515152"]   # ... and keeps the others
+    assert [e["project"] for e in man["projects"]] == ["swiss-b515151", "swiss-b515152"]
+    with pytest.raises(BS.UnsafeTarget):                 # two styles never mix in one folder
+        BS.style_bench(src, out, "mm_turned", only=["swiss-b515152"])
+    BS.style_bench(src, tmp_path / "la", "lookalikes", seed=1)
+    with pytest.raises(BS.UnsafeTarget):                 # nor two seeds
+        BS.style_bench(src, tmp_path / "la", "lookalikes", seed=2)
+    BS.style_bench(src, other, "thin_pairs", overwrite=True)           # replaced only when asked
+    assert BS.previous_output(other / "swiss-b515151", "thin_pairs", BS.DEFAULT_SEED)
+
+
+def test_an_output_folder_in_or_around_the_bench_is_refused(two_benches, tmp_path):
+    src, _other = two_benches
+    before = _tree(src)
+    for out in (src / "styled", tmp_path):
+        with pytest.raises(BS.UnsafeTarget):
+            BS.style_bench(src, out, "thin_pairs")
+    assert _tree(src) == before and not (src / "styled").exists()
+
+
+def test_the_wipe_fails_loudly(tmp_path):
+    d = tmp_path / "d"
+    (d / "x").mkdir(parents=True)
+    BS._wipe(d)
+    assert not d.exists()
+    link = tmp_path / "l"
+    link.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(BS.UnsafeTarget):
+        BS._wipe(link)

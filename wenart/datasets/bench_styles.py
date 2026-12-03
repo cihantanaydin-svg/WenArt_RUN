@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import random
 import shutil
 import sys
@@ -117,16 +118,8 @@ def _hatch_geom(h, upm: float):
     fills it), or None. Fix round C1 (3 Dec 2026): the converter writes its hole paths with ezdxf's default flags
     (``BOUNDARY_PATH_EXTERNAL``), so the flag never tells a hole from a shell; read by it, every room closed by a wall
     ring was drawn as wall."""
-    geom = None
-    for path_ in h.paths:
-        verts = getattr(path_, "vertices", None)
-        if not verts or len(verts) < 3:
-            continue
-        poly = Polygon([(float(v[0]) / upm, float(v[1]) / upm) for v in verts]).buffer(0)
-        if poly.is_empty:
-            continue
-        geom = poly if geom is None else geom.symmetric_difference(poly)
-    return None if geom is None or geom.is_empty else geom
+    from wenart.datasets import bench as BN      # one reading of a hatch for the tool and the scorer: even-odd,
+    return BN.hatch_area(h, upm)                 # polyline and edge paths alike (second review, S5)
 
 
 def _polys(geom) -> list:
@@ -991,15 +984,60 @@ def check_target(src: Path, dst: Path) -> None:
         raise UnsafeTarget(f"refused: {dst} is {src} or holds it or lies inside it")
 
 
-def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, restyle: bool = False) -> dict:
+def _variant_seed(style: str, seed: int) -> Optional[int]:
+    return seed if style == "lookalikes" else None
+
+
+def previous_output(dst: Path, style: str, seed: int) -> bool:
+    """``dst`` is a project this tool wrote before in ``style`` with ``seed`` (its truth's ``style_variant``)."""
+    try:
+        sv = json.loads((Path(dst) / FC.TRUTH_FILE).read_text(encoding="utf-8")).get("style_variant") or {}
+    except (OSError, ValueError):
+        return False
+    return sv.get("style") == style and sv.get("seed") == _variant_seed(style, seed) and \
+        sv.get("tool") == "wenart.datasets.bench_styles"
+
+
+def check_destination(dst: Path, out_dir: Path, sources: list, style: str, seed: int, overwrite: bool) -> None:
+    """Second review (M1): a project folder is written only where it is safe: never a symlink, never resolving outside
+    the output folder, never in or around ANY project of the source bench, and, when it exists, only a previous output
+    of the same style and seed (``overwrite`` replaces anything else)."""
+    dst, out_dir = Path(dst), Path(out_dir)
+    if os.path.islink(dst):
+        raise UnsafeTarget(f"refused: {dst} is a symbolic link (it would be written through)")
+    if os.path.lexists(dst) and out_dir.resolve() not in dst.resolve().parents:
+        raise UnsafeTarget(f"refused: {dst} resolves outside the output folder {out_dir}")
+    for q in sources:
+        if _inside(dst, q) or _inside(q, dst):
+            raise UnsafeTarget(f"refused: {dst} is, holds or lies inside the source project {q}")
+    if os.path.lexists(dst) and not overwrite and not previous_output(dst, style, seed):
+        raise UnsafeTarget(f"refused: {dst} exists and is not an earlier {style} output of seed {seed} "
+                           f"(--overwrite to replace it)")
+
+
+def _wipe(dst: Path) -> None:
+    """Remove an earlier output folder, loudly (never ``ignore_errors``: a folder that cannot be removed stops the
+    run); a symbolic link is never followed (refused before, unlinked here if one appeared)."""
+    dst = Path(dst)
+    if os.path.islink(dst):
+        raise UnsafeTarget(f"refused: {dst} is a symbolic link")
+    if dst.is_dir():
+        shutil.rmtree(dst)
+    elif os.path.lexists(dst):
+        dst.unlink()
+
+
+def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, restyle: bool = False,
+                  out_dir: Optional[Path] = None, sources: Optional[list] = None, overwrite: bool = False) -> dict:
     """One bench project ``src`` drawn in ``style`` into ``dst`` (``plan.dxf``, the truth, the brief, the attribution);
     returns the counts of what changed. Refused (``UnsafeTarget``, nothing written) when ``dst`` is, holds or lies
-    inside ``src``, and when the source is already a style variant (its truth has ``style_variant``) unless
-    ``restyle``."""
+    inside ``src``, when the source is already a style variant (its truth has ``style_variant``) unless ``restyle``,
+    and by ``check_destination`` (``out_dir`` default ``dst``'s parent, ``sources`` default ``[src]``)."""
     if style not in STYLES:
         raise ValueError(f"unknown style {style!r} (one of {', '.join(STYLES)})")
     src, dst = Path(src), Path(dst)
     check_target(src, dst)
+    check_destination(dst, Path(out_dir) if out_dir else dst.parent, sources or [src], style, seed, overwrite)
     tpath = src / FC.TRUTH_FILE
     truth = json.loads(tpath.read_text(encoding="utf-8"))
     if truth.get("style_variant") and not restyle:
@@ -1021,7 +1059,8 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
     if previous:
         truth["style_variant"]["restyled_from"] = previous
     check_target(src, dst)                           # never wipe a source (checked again just before the wipe)
-    shutil.rmtree(dst, ignore_errors=True)
+    check_destination(dst, Path(out_dir) if out_dir else dst.parent, sources or [src], style, seed, overwrite)
+    _wipe(dst)
     (dst / "truth").mkdir(parents=True, exist_ok=True)
     _save(doc, dst / dfile)
     (dst / FC.TRUTH_FILE).write_text(json.dumps(truth, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -1043,31 +1082,48 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
 
 
 def style_bench(bench_dir: Path, out_dir: Path, style: str, seed: int = DEFAULT_SEED,
-                only: Optional[list] = None, restyle: bool = False) -> dict:
-    """Every project of ``bench_dir`` drawn in ``style`` into ``out_dir``, with the manifest (``style_variant`` added)
-    and the floor counts copied; returns ``{project: counts}`` (a project that fails is listed with its error).
-    Refused before anything is written (``UnsafeTarget``) when ``out_dir`` is ``bench_dir``, or a project of either
-    would land on, in or around one of the other (fix round M1)."""
+                only: Optional[list] = None, restyle: bool = False, overwrite: bool = False) -> dict:
+    """Every project of ``bench_dir`` drawn in ``style`` into ``out_dir``, with the manifest (``style_variant`` added;
+    with ``only``, an earlier manifest of the same style and seed keeps its other entries) and the floor counts copied;
+    returns ``{project: counts}`` (a project that fails is listed with its error). Refused before anything is written
+    (``UnsafeTarget``) when ``out_dir`` is, lies in or holds ``bench_dir``, a project of either would land on, in or
+    around one of the other, a destination is a symlink or resolves outside ``out_dir`` or into any source project,
+    a destination or the manifest holds something else than an earlier output of the same style and seed (unless
+    ``overwrite``), or a source is already a style (unless ``restyle``)."""
     bench_dir, out_dir = Path(bench_dir), Path(out_dir)
     projects = sorted(q for q in bench_dir.iterdir() if (q / FC.TRUTH_FILE).is_file())
-    if Path(out_dir).resolve() == Path(bench_dir).resolve():
-        raise UnsafeTarget(f"refused: the output folder is the bench itself ({bench_dir})")
+    if _inside(out_dir, bench_dir) or _inside(bench_dir, out_dir):    # second review (M1-bench-level)
+        raise UnsafeTarget(f"refused: the output folder {out_dir} is, lies in or holds the bench {bench_dir}")
+    todo = [p for p in projects if not only or p.name in only]
     for p in projects:
         check_target(p, out_dir / p.name)
         if _inside(out_dir, p):
             raise UnsafeTarget(f"refused: the output folder lies inside the project {p}")
-        if not restyle and (only is None or p.name in only):
+    for p in todo:
+        check_destination(out_dir / p.name, out_dir, projects, style, seed, overwrite)
+        if not restyle:
             sv = json.loads((p / FC.TRUTH_FILE).read_text(encoding="utf-8")).get("style_variant")
             if sv:
                 raise UnsafeTarget(f"refused: {p} is already the style {sv.get('style')!r} (--restyle to draw a style "
                                    f"of a style)")
+    old_man = out_dir / "manifest.json"
+    earlier: dict = {}
+    if os.path.lexists(old_man):
+        try:
+            earlier = json.loads(old_man.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            earlier = {}
+        sv = earlier.get("style_variant") or {}
+        same = sv.get("style") == style and sv.get("seed") == seed
+        if not same and not overwrite:
+            raise UnsafeTarget(f"refused: {old_man} belongs to another bench or style (--overwrite to replace it)")
+        if not same:
+            earlier = {}
     out_dir.mkdir(parents=True, exist_ok=True)
     done = {}
-    for p in projects:
-        if only and p.name not in only:
-            continue
+    for p in todo:
         try:
-            done[p.name] = style_project(p, out_dir / p.name, style, seed, restyle)
+            done[p.name] = style_project(p, out_dir / p.name, style, seed, restyle, out_dir, projects, overwrite)
         except UnsafeTarget:
             raise
         except Exception as exc:                     # noqa: BLE001 - one bad project never stops the bench
@@ -1076,9 +1132,10 @@ def style_bench(bench_dir: Path, out_dir: Path, style: str, seed: int = DEFAULT_
     man = bench_dir / "manifest.json"
     if man.is_file():
         m = json.loads(man.read_text(encoding="utf-8"))
-        m["style_variant"] = {"style": style, "seed": seed, "source": str(bench_dir), "counts": done}
-        if only:
-            m["projects"] = [e for e in m.get("projects") or [] if e.get("project") in done]
+        counts = dict(((earlier.get("style_variant") or {}).get("counts") or {}) if only else {})
+        counts.update(done)                          # second review: --only keeps the other projects' entries
+        m["style_variant"] = {"style": style, "seed": seed, "source": str(bench_dir), "counts": counts}
+        m["projects"] = [e for e in m.get("projects") or [] if e.get("project") in counts]
         (out_dir / "manifest.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     ff = bench_dir / "building_floors.json"
     if ff.is_file():
@@ -1379,7 +1436,7 @@ def main(argv: list[str]) -> int:
         only = _arg(argv, "--only")
         try:
             done = style_bench(Path(argv[1]), Path(argv[2]), style, seed, only.split(",") if only else None,
-                               restyle="--restyle" in argv)
+                               restyle="--restyle" in argv, overwrite="--overwrite" in argv)
         except UnsafeTarget as exc:
             print(exc)
             return 2
