@@ -2191,6 +2191,15 @@ def _closes_along(h, e, theta: float, dirs) -> bool:
     return any(min((a - phi) % 90.0, 90.0 - (a - phi) % 90.0) <= FRAME_CLOSE_DEG for phi in dirs)
 
 
+def _misfit_entry(g: "Gap", theta: float, arcs: list[str]) -> dict:
+    """The log entry of a swing a plan-frame gap leaves to the angled frames (rule ``angled_door_misfit``; never
+    silent)."""
+    return {"kind": "misfit_swing", "class": "none", "rule": "angled_door_misfit", "gap_kind": g.kind,
+            "p0": _out(g.point(g.a), theta), "p1": _out(g.point(g.b), theta), "misfit_swing": list(arcs),
+            "note": "a door swing in this gap closes along a wall at an angle, not along the gap: left to the angled "
+                    "frame"}
+
+
 def misfit_swing(g: "Gap", theta: float, dirs) -> Optional[tuple[list[str], list[str]]]:
     """Round G3 (W2 door fix round, rule ``angled_door_gaps``): ``(arc ids, leaf ids)`` of the door swing read in the
     gap ``g`` (the frame ``theta``) when it does not close along the gap (``own_swing``) but each of its arcs closes
@@ -2259,7 +2268,7 @@ def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: 
     angled pass reads it, the page is read again with that swing read as before (kept, and listed downstream)."""
     from wenart.ingest import rule_guards as RG
 
-    door_gaps = RG.active("angled_door_gaps") and RG.active("angled_wall")
+    door_gaps = RG.active("angled_door_gaps") and RG.active("angled_wall") and RG.active("angled_door_misfit")
     dirs = angled_frames(walls, dominant_angle(walls)) if door_gaps and walls else []
     if not dirs:
         return _gaps_and_openings_passes(walls, strokes_m, file_rel, page_no, units_to_m, dimension_ids, wall_strokes,
@@ -2299,15 +2308,17 @@ def _gaps_and_openings_passes(walls, strokes_m, file_rel, page_no, units_to_m, d
     if not RG.active("angled_wall"):
         return out_walls, openings, log, owned
     door_gaps = RG.active("angled_door_gaps")
+    spans = door_gaps and RG.active("angled_door_spans")
+    hits = door_gaps and RG.active("angled_door_hits")
     for ang in angled_frames(out_walls, dominant_angle(out_walls)):
         free = [st for st in strokes_m if st.id not in owned]
         _pieces, others = pieces_of(out_walls, ang)
-        w4m: Optional[list] = [] if door_gaps else None
+        w4m: Optional[list] = [] if spans else None
         w2, o2, l2, own2 = gaps_and_openings_frame(out_walls, free, file_rel, page_no, units_to_m, dimension_ids, (),
-                                                   outdoor_points, room_points, theta=ang, opening_walls=door_gaps,
+                                                   outdoor_points, room_points, theta=ang, opening_walls=spans,
                                                    host_ends=not RG.active("angled_end_gaps"), door_gaps=door_gaps,
                                                    w4_out=w4m, w4_doors=True, w4_wall_strokes=wall_strokes,
-                                                   angled_hits=door_gaps)
+                                                   angled_hits=hits)
         # the pass returns its merged walls first, then the walls it did not take (``others``) in their order: the
         # wall indices of the earlier log entries move with them (only those walls were an earlier pass's pieces)
         n2 = len(w2) - len(others)
@@ -2339,8 +2350,14 @@ def _gaps_and_openings_passes(walls, strokes_m, file_rel, page_no, units_to_m, d
         for j, o in enumerate(o2):
             # ... and an opening of an angled pass fits within its angled wall (a symbol of the axis wall beside a short
             # angled piece is that wall's: real10's 0.8 m door swing beside a 0.47 m chamfer)
-            if j not in ends and j not in recess and _fits_angled_host(o, w2, ang) \
+            fits = j not in ends and j not in recess and _fits_angled_host(o, w2, ang)
+            if not fits and spans and j not in ends and j not in recess and o.kind == "door" \
+                    and getattr(o, "operation", None) in ("swing", "double") \
                     and all(math.dist(o.center, q.center) > OPENING_SAME_M for q in openings):
+                # Round G3 (W2 door fix round, rule ``angled_door_spans``): a door read by its own swing on the line of
+                # a wall of the frame too short to hold it: that wall extended over it up to the wall at its far end
+                fits = _extend_angled_host(o, w2, ang) is not None
+            if fits and all(math.dist(o.center, q.center) > OPENING_SAME_M for q in openings):
                 index[j] = len(openings)
                 openings = openings + [o]
         for e in l2:
@@ -2439,6 +2456,49 @@ def _fits_angled_host(o: OpeningItem, walls: list[WallItem], ang: float, tol: fl
         if across <= float(w.thickness) / 2.0 + 0.05 and half - tol <= along <= length - half + tol:
             return True
     return False
+
+
+JAMB_REACH_M = 0.06             # G3 W2 door fix round: a door's far end this close to a wall's rectangle stands against it
+
+
+def _extend_angled_host(o: OpeningItem, walls: list[WallItem], ang: float) -> Optional[int]:
+    """Round G3 (W2 door fix round, rule ``angled_door_spans``): a door an angled pass read by its own swing on the line
+    of a wall of the frame ``ang`` too short to hold it (a wall's angled end, a stub at the door's jamb): that wall
+    extended over the door's span when one of its ends lies at the span and the span's other end stands against a
+    wall (any direction, within ``JAMB_REACH_M``); the index of the wall extended (in place), else None."""
+    from wenart.ingest.generic import topology as TP
+    half = float(o.width) / 2.0
+    for k, w in enumerate(walls):
+        length = math.dist(w.start, w.end)
+        if length <= 1e-9:
+            continue
+        a = math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90.0
+        d = (a - ang) % 90.0
+        if min(d, 90.0 - d) > AXIS_TOL_DEG:
+            continue
+        ux, uy = (w.end[0] - w.start[0]) / length, (w.end[1] - w.start[1]) / length
+        rx, ry = o.center[0] - w.start[0], o.center[1] - w.start[1]
+        along, across = rx * ux + ry * uy, abs(-rx * uy + ry * ux)
+        if across > float(w.thickness) / 2.0 + 0.05:
+            continue
+        s0, s1 = along - half, along + half
+        if abs(s1) <= JAMB_REACH_M + 0.04 and s0 < 0.0:          # the wall starts at the span's far end: extend back
+            far, new = s0, "start"
+        elif abs(s0 - length) <= JAMB_REACH_M + 0.04 and s1 > length:
+            far, new = s1, "end"
+        else:
+            continue
+        tip = Point(w.start[0] + ux * far, w.start[1] + uy * far)
+        if not any(j != k and TP.wall_polygon(v).distance(tip) <= JAMB_REACH_M for j, v in enumerate(walls)):
+            continue
+        pt = (round(tip.x, 6), round(tip.y, 6))
+        ev = dict(w.evidence) if isinstance(w.evidence, dict) else {}
+        ev["note"] = ((ev.get("note") + "; ") if ev.get("note") else "") + \
+            "extended to host the drawn door at its angle (rule angled_door_spans)"
+        walls[k] = dataclasses.replace(w, start=pt if new == "start" else w.start, end=pt if new == "end" else w.end,
+                                       evidence=ev)
+        return k
+    return None
 
 
 def _moved_entry(e: dict, moved: dict) -> dict:
@@ -2547,6 +2607,8 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     if wall_strokes:
         ctx.rest_index = StrokeIndex([st for st in strokes_m if st.id not in notation] + list(wall_strokes), theta)
     owned: set[str] = set()
+    misfit_ids: set[str] = set()                 # G3 W2 door fix round (``angled_door_misfit``): swings left to the
+                                                 # angled frames
     gaps: list[Gap] = []
     corridor_log: list[dict] = []                # round G2 (G2-4): the gaps read as passages between crossing walls
     merge_after: dict[int, set[int]] = {}        # run -> positions i where pieces i and i+1 join
@@ -2588,7 +2650,18 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                 if pier is not None:
                     trial.update(pier["ids"])        # the pier's lines are wall material, never a leaf or furniture
                 if g.width >= GAP_MIN_M:
-                    classify_gap(g, index, trial, log)
+                    misfit = None
+                    if misfit_dirs:
+                        # Round G3 (W2 door fix round, rule ``angled_door_misfit``): as for the end gaps below
+                        probe = Gap(g.kind, g.axis, g.c, g.t, g.a, g.b, g.pieces, run_len=run_len)
+                        _classify_gap_rules(probe, index, trial)
+                        misfit = misfit_swing(probe, theta, misfit_dirs)
+                        if misfit is not None and set(misfit[0]) & set(keep_swings):
+                            misfit = None
+                    classify_gap(g, index, trial | set(misfit[0] + misfit[1]) if misfit else trial, log)
+                    if misfit:
+                        misfit_ids.update(misfit[0] + misfit[1])
+                        ctx.dropped.append(_misfit_entry(g, theta, misfit[0]))
                 if pier is not None:
                     g.found["pier"] = pier["note"]
                 # Fix round after P6b: wall material of other pieces fills the gap (real03's shear-wall core); a door
@@ -2606,6 +2679,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                 else:
                     _own(g, index, trial)
                 found.append(g)
+            trial.difference_update(misfit_ids)      # a swing left to the angled frame is owned by no gap here
             lining = _lining(run, p, q, runs, found)
             if lining is not None:
                 # Fix round after P6b: a thinner wall runs along one face through the gap (real03's shear walls on
@@ -2755,8 +2829,9 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                 if g.cls in ("door", "window") or g.found.get("faces"):
                     _own(g, index, owned)
                 if misfit:
-                    owned.difference_update(misfit[0] + misfit[1])
-                    g.found["misfit_swing"] = misfit[0]
+                    misfit_ids.update(misfit[0] + misfit[1])
+                    owned.difference_update(misfit_ids)
+                    ctx.dropped.append(_misfit_entry(g, theta, misfit[0]))
             gaps.append(g)
             end_log.append({"piece": p, "which": which, "gap": g})
 
@@ -2916,7 +2991,7 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
     # Continuous-wall symbols (synthetic convention, raster double-line walls).
     cont_doors, cont_windows = _continuous_symbols(out_walls, index, owned, theta, ctx, openings, inner_check=True,
                                                    outdoor=outdoor_points, rooms=room_points, misfit_dirs=misfit_dirs,
-                                                   keep_swings=keep_swings)
+                                                   keep_swings=keep_swings, closed_end_hosts=w4_doors and opening_walls)
     openings.extend(cont_doors)
     openings.extend(cont_windows)
     for o in cont_doors + cont_windows:
@@ -4508,11 +4583,6 @@ def _log_entry(g: Gap, theta: float, piece_out: dict) -> dict:
         entry["lining"] = {k: v for k, v in g.found["lining"].items() if k != "note"}
     if g.found.get("own_swing"):
         entry["own_swing"] = g.found["own_swing"]          # G3 W2 door fix round (``angled_door_gaps``)
-    if g.found.get("misfit_swing"):
-        # G3 W2 door fix round (``angled_door_gaps``): never silent
-        entry["misfit_swing"] = list(g.found["misfit_swing"])
-        entry["note"] = ((entry.get("note") + "; ") if entry.get("note") else "") + \
-            "a door swing here closes along a wall at an angle, not along this gap: left to the angled frame"
     # Fix round after P6b: the rule that decided a gap the old reading took for a window or an opening (the core lists
     # them in the page notes, ``core.gap_rule_notes``).
     rule = next((r for key, r in GAP_RULES if g.found.get(key)), None)
@@ -4826,7 +4896,8 @@ def _double_doors(doors: list, leaves: list, theta: float, ctx) -> list:
 
 def _continuous_symbols(walls: list[WallItem], index: StrokeIndex, owned: set, theta: float, ctx: _Ctx,
                         existing: list[OpeningItem], inner_check: bool = False, outdoor=(), rooms=(), misfit_dirs=(),
-                        keep_swings=frozenset()) -> tuple[list[OpeningItem], list[OpeningItem]]:
+                        keep_swings=frozenset(), closed_end_hosts: bool = False
+                        ) -> tuple[list[OpeningItem], list[OpeningItem]]:
     pieces, _ = pieces_of(walls, theta)
     doors: list[OpeningItem] = []
     # Doors: arc + leaf with the end-point rule, hinged in a wall band.
@@ -4891,6 +4962,13 @@ def _continuous_symbols(walls: list[WallItem], index: StrokeIndex, owned: set, t
         # such wall holding the hinge; the first wall holding it when none runs that way
         along = [p for p in hosts if _parallel(hinge_pt, closed_end, p.axis, 0.0)
                  or _leaf_along(hinge_pt, closed_end, p.axis)]
+        if not along and closed_end_hosts:
+            # Round G3 (W2 door fix round, rule ``angled_door_spans``): in an angled frame, a wall along the closed leaf
+            # at its closed end (the door hinged at a chamfer's corner, the wall's angled end at the other jamb)
+            along = [p for p in pieces if (_parallel(hinge_pt, closed_end, p.axis, 0.0)
+                                           or _leaf_along(hinge_pt, closed_end, p.axis))
+                     and p.rect()[0] - HINGE_M <= closed_end[0] <= p.rect()[2] + HINGE_M
+                     and p.rect()[1] - HINGE_M <= closed_end[1] <= p.rect()[3] + HINGE_M]
         if along:
             host = along[0]
         elif misfit_dirs and it.st.id not in keep_swings and _closes_along(hinge_pt, closed_end, theta, misfit_dirs):

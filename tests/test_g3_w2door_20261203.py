@@ -59,7 +59,7 @@ class DoorScene:
         self.C = (0.0, 0.0)                        # the corner: the chamfer meets the door's wall line (an L)
         self.J1 = _add(self.C, u, self.tc / 2.0)   # the jamb on the chamfer's side face
         self.J2 = _add(self.J1, u, self.wd)
-        lc = rng.uniform(0.5, 1.0)
+        lc = rng.uniform(0.7, 1.2)                 # a frame: at least 0.6 m of drawn faces
         down = _u(self.psi + 90.0)                 # the chamfer runs from the corner away, perpendicular to the door
         self.P1 = _add(self.C, down, lc)
         self.walls = [(self.P1, self.C, self.tc, "chamfer")]
