@@ -1162,13 +1162,16 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
     from wenart.datasets import bench as BN
 
     blocks = {}
-    have = [{p.name for p in Path(w).iterdir() if (p / "bench_score.json").is_file()} for w in works]
-    common = set.intersection(*have) if have else set()     # the projects every reading holds (a fair table)
+    have = [{p.name for p in Path(w).iterdir() if (p / "bench_score.json").is_file()
+             and "error" not in json.loads((p / "bench_score.json").read_text(encoding="utf-8"))} for w in works]
+    common = set.intersection(*have) if have else set()     # the projects every reading read (a fair table)
+    failed = sorted(set.union(*have) - common) if have else []
     for name, work in zip(names, works):
         results = {n: json.loads((Path(work) / n / "bench_score.json").read_text(encoding="utf-8"))
                    for n in sorted(common)}
         blocks[name] = {m: BN.aggregate(results, m) for m in BN.MEASURES}
-    lines = [f"{len(common)} projects read in every one of: {', '.join(names)}.", "",
+    lines = [f"{len(common)} projects read in every one of: {', '.join(names)}"
+             + (f" (left out, not read or failed in one of them: {', '.join(failed)})" if failed else "") + ".", "",
              "| style | measure | mean total | " + " | ".join(f"{k} R / P / F1" for k in BN.KINDS) + " |",
              "|---|---|---|" + "---|" * len(BN.KINDS)]
     for name in names:
@@ -1188,7 +1191,7 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
             cells = [f"{a['per_kind'][k]['f1'] - b0['per_kind'][k]['f1']:+.3f}" for k in BN.KINDS]
             dt = (a["mean_total"] or 0) - (b0["mean_total"] or 0)
             lines.append(f"| {name} | {BN.MEASURE_NAMES[m]} | {dt:+.2f} | " + " | ".join(cells) + " |")
-    out = {"projects": sorted(common)}
+    out = {"projects": sorted(common), "left_out": failed}
     out.update({n: {m: {"mean_total": blocks[n][m]["mean_total"], "scored": blocks[n][m]["scored"],
                    "per_kind": {k: blocks[n][m]["per_kind"][k] for k in BN.KINDS},
                    "error_classes": blocks[n][m]["error_classes"][:30]} for m in BN.MEASURES} for n in names})
