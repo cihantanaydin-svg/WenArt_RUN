@@ -7428,3 +7428,64 @@ user).
 - The fresh machine had no LibreDWG (DWG projects read as 0 levels). Installed in `~/.cache/wenart/libredwg/bin`; the
   environment's setup script now builds it (the LibreDWG part of `scripts/cloud-setup.sh`, user OK of 2 Dec).
   `results/reading_baseline/real16.json` has held 0 levels since it was made, so `regress` cannot see real16 changes.
+
+### Drawing-style variants of the bench (3 Dec 2026; builder, queue item #47, CPU only, no pod)
+
+A measuring tool, not a reader change (`wenart/datasets/bench_styles.py`, `python -m wenart.datasets.bench styles
+<bench_dir> <out_dir> --style <s> [--seed N]`). The open bench draws every building one way (every wall hatched, its own
+layer names, the plan's own orientation), so rules that depend on drafting (W7: a thin partition drawn as two unfilled
+lines is a wall) never fire on it and their false walls cannot be counted. The tool redraws a bench directory from its
+own drawing and truth (no dataset file, no building id) into a complete bench directory that `run`, `rescore` and
+`report` read as they read a converted bench:
+
+| style | what changes | truth |
+|---|---|---|
+| `thin_pairs` | every truth wall of at most 0.12 m drawn as two unfilled face lines (LINEs on the wall layer, jamb lines at openings and free ends); thicker walls and columns hatched as before (3667 of 11519 truth walls; every building) | unchanged; the thin walls' material listed (`drawing.unfilled_material`) |
+| `layer0` | `thin_pairs` with every entity (blocks too) on layer "0", no other layer in the table (blocks kept) | unchanged; `style.layers` all "0" |
+| `mm_turned` | `thin_pairs` in millimetres (`$INSUNITS` 4), mirrored and turned 37 degrees, texts turned but never mirrored, dimensions rebuilt, the turned plans laid side by side | every point mirrored and turned the same way, the first level's walls from the origin, plan origins moved (sheet = truth + origin still holds) |
+| `lookalikes` | `thin_pairs` plus 1211 non-wall lines with known answers: shower screens 533, kitchen counter fronts 403, low walls / shelves across large rooms 255 (118 wall to wall), stair railings 20; on the wall layer (611), layer "0" (294) or their own role's layer (306), by the seed | unchanged; the look-alikes listed per level (`lookalikes`): none is a wall |
+
+The bench scorer (`truth_material`) also counts a variant's unfilled thin-wall material as drawn wall material (rule
+"block on drawn wall material"; on thin_pairs read by c618d6ef: wall precision +0.006, nothing else); a converted bench
+has none, so its scores are unchanged (5 base readings scored again: identical). The default conversion is untouched: 5
+bench buildings converted again from `geometries.csv` are byte for byte the bench's files. `measure` adds per reading:
+the thin truth walls read, the rooms merged, the look-alikes read as walls and the rooms split along them, and W7's own
+records (decisions kind `thin_wall`) moved onto the truth frame (a kept one on a truth wall, on a look-alike, or on
+nothing); `compare` writes the per-kind table of several readings on the projects all of them read. Tests:
+`tests/test_bench_styles_20261203.py` (8: each style on a small generated building, the measures).
+
+Readings: the reader of this branch (= c618d6ef) and G3 part 1 (a snapshot of `g3_part1` at 4c2962c8, reader code as
+14c0bb6a). Scores in `/home/user/bench_data/styles/work_<style>_<reader>` (readings deleted once measured), the extra
+numbers in `/home/user/bench_data/styles/measures/`. F1 per kind, all-in / drawn levels, on the projects every reading
+of the table read:
+
+| reading (projects) | mean total | levels | rooms | walls | doors | windows | stairs |
+|---|---|---|---|---|---|---|---|
+| default, c618d6ef (106) | 88.95 / 93.73 | 0.928 / 0.998 | 0.833 / 0.905 | 0.817 / 0.889 | 0.879 / 0.937 | 0.855 / 0.929 | 0.819 / 0.954 |
+| thin_pairs, c618d6ef (106) | 80.22 / 84.30 | 0.928 / 0.998 | 0.676 / 0.722 | 0.647 / 0.694 | 0.757 / 0.796 | 0.829 / 0.901 | 0.800 / 0.935 |
+@@LOOKALIKES_ROWS@@
+
+The sample (every 8th project, 14; the rest was not read in time), all-in = drawn levels on it:
+
+| reading (14) | mean total | rooms | walls | doors | windows |
+|---|---|---|---|---|---|
+| default | 92.62 | 0.915 | 0.874 | 0.945 | 0.872 |
+| thin_pairs | 80.82 | 0.732 | 0.649 | 0.747 | 0.790 |
+| layer0 | 76.35 | 0.808 | 0.601 | 0.778 | 0.290 |
+| mm_turned | 78.47 | 0.714 | 0.629 | 0.704 | 0.862 |
+
+W7 (G3 part 1) against c618d6ef:
+
+| reading (projects) | mean total | rooms F1 | walls F1 | thin truth walls read | rooms merged | W7 candidates / kept / kept on a truth wall / on a look-alike / on nothing |
+|---|---|---|---|---|---|---|
+| thin_pairs, c618d6ef (105) | 80.13 / 84.25 | 0.675 | 0.647 | 953 of 3645 (0.261) | 635 | - |
+| thin_pairs, G3 (105) | 80.28 / 84.40 | 0.681 | 0.649 | 987 of 3645 (0.271) | 605 | 2242 / 111 / 111 / 0 / 0 |
+@@W7_LOOKALIKES_ROWS@@
+
+W7's refusals on thin_pairs: w7_free_end 967, w7_no_labelled_rooms_apart 669, w7_along_material 254 (a thin wall
+touching a thick one: a lining in the dataset), w7_breaks_rooms 162, w7_short 65; kept by w7_thin_partition 40,
+w7_free_end 33 (by core), w7_across_opening 15, w7_along_material 14, w7_between_jambs 6.
+
+What it shows about the reader:
+@@FINDINGS@@
+
