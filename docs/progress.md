@@ -7613,3 +7613,20 @@ readings scored again, every project identical).**
 Left open: the outdoor-space crash on turned plans; look-alikes of other kinds (beams, tracks, floor strips) and a
 dashed variant; a railing round a void (the converter already turns a void's railings into parapet walls). Lesson UL630:
 a rule that depends on drafting is measured on these variants before it ships.
+
+### Sealed test set under the new scorer (3 Dec 2026; main session, totals only)
+The bench-styles merge changes the default scorer (even-odd truth material, exact level moves, report-only frame columns). The
+main session rescored the kept sealed readings (115 buildings, 202 floors) with the merged scorer (identity 936980896a171514;
+the sealed readings are not re-read):
+
+| sealed readings | old scorer | new scorer |
+|---|---|---|
+| base 91519c57 | 85.98 / 91.15 | **86.07 / 91.38** |
+| G3 part 1, first fix round 3b29bf0e | 85.98 / 91.15 | 86.07 / 91.38 |
+
+20 sealed buildings change; the largest (+16.1) is a level 9.8 m off its truth frame that the old vote (5 m cap) could not lay.
+From now on the sealed checkpoints compare against 86.07 / 91.38 (all-in / drawn levels). A first rescore ran the main
+checkout's old scorer by mistake (`python -m` puts the current folder before PYTHONPATH); every bench and sealed run is now
+started from the code folder with `PYTHONSAFEPATH=1`, and each score carries the scorer's and the reader's code identity.
+The sealed set's drawing styles (thin_pairs, lookalikes, mm_turned) are generated (source hashes checked unchanged) and are
+being read with the base reader; their totals become the held-out style baselines.
