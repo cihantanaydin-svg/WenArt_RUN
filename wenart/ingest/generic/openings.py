@@ -2078,6 +2078,8 @@ def _symbol_cls(g: Gap) -> str:
     return g.rule_cls if g.found.get("by_ranker") else g.cls
 
 
+STUB_HOST_MIN_M = 0.30          # G3 W2: a piece shorter than this and than STUB_HOST_RATIO x its thickness (the bench
+STUB_HOST_RATIO = 1.5           # truth's listed sizes) is a block: its "direction" says nothing
 ANGLED_FRAME_MIN_M = 0.6        # R35: a direction off the plan's frame with at least this much wall gets its own pass
 ANGLED_FRAME_BIN_DEG = 1.0      # ... walls within this angle (mod 90) are one direction
 OPENING_SAME_M = 0.3            # ... an opening of an angled pass this near an opening already read is that one
@@ -2126,7 +2128,8 @@ def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: 
         free = [st for st in strokes_m if st.id not in owned]
         _pieces, others = pieces_of(out_walls, ang)
         w2, o2, l2, own2 = gaps_and_openings_frame(out_walls, free, file_rel, page_no, units_to_m, dimension_ids, (),
-                                                   outdoor_points, room_points, theta=ang, opening_walls=False)
+                                                   outdoor_points, room_points, theta=ang, opening_walls=False,
+                                                   host_ends=not RG.active("angled_end_gaps"))
         # the pass returns its merged walls first, then the walls it did not take (``others``) in their order: the
         # wall indices of the earlier log entries move with them (only those walls were an earlier pass's pieces)
         n2 = len(w2) - len(others)
@@ -2265,7 +2268,8 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
                             units_to_m: Optional[float] = None, dimension_ids=frozenset(), wall_strokes=(),
                             outdoor_points=(), room_points=(), theta: Optional[float] = None, decisions=None,
                             linetypes=None, opening_walls: bool = True, w4_out: Optional[list] = None,
-                            w4_mode: str = "late") -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
+                            w4_mode: str = "late", host_ends: bool = True
+                            ) -> tuple[list[WallItem], list[OpeningItem], list[dict], set[str]]:
     """Merge wall runs, find and classify gaps, extend free-end walls that host a drawn door or window.
 
     ``strokes_m`` are the page's strokes in page metres **without** the wall primitives (hatch lines, fills).
@@ -2542,6 +2546,12 @@ def gaps_and_openings_frame(walls: list[WallItem], strokes_m: list[Stroke], file
         if g.kind != "end" or g.cls not in ("door", "window", "closed"):
             continue
         p, which = g.free
+        if not host_ends and g.cls in ("door", "window") and \
+                (p.b - p.a) < max(STUB_HOST_MIN_M, STUB_HOST_RATIO * float(p.t)):
+            # Round G3 (W2, rule ``angled_end_gaps``): in an angled pass a piece shorter than a listed wall (a junction's
+            # remnant) gives no direction to host a door along (real10 L-1: a 6 cm piece at a chamfer ran 1 m across a
+            # room along a door's open leaf, and the door in its own wall was lost)
+            continue
         if which == "start":
             p.a = g.a
         else:
