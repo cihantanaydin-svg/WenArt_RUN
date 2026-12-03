@@ -3581,6 +3581,9 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
         if swings and open_leaf(w.start, w.end, w.thickness, swings):
             leaves += 1                 # a door's leaf drawn open: its material stays with the plan's frame (as before)
             continue
+        if symbol_drawn(r, prims):
+            leaves += 1                 # material drawn with arcs or circles (a door symbol on the wall layer): no wall
+            continue
         k_ = (1.0 / units_to_m) if units_to_m else 1.0
         w.box = [round(w.box[0] + o[0] * k_, 3), round(w.box[1] + o[1] * k_, 3), round(w.box[2] + o[0] * k_, 3),
                  round(w.box[3] + o[1] * k_, 3)]
@@ -3624,16 +3627,34 @@ FRAME_LEAF_SWEEP_DEG = (25.0, 100.0)   # ... hinged at the centre of a door swin
                                        # is the door's leaf drawn open (on a wall layer), never a wall
 
 
+SYMBOL_ENTITIES = ("ARC:", "CIRCLE:", "ELLIPSE:")
+
+
+def symbol_drawn(r, prims: list) -> bool:
+    """Whether a frame piece's material is drawn by face-line primitives that hold arcs or circles (a door's swing and
+    hinge marks drawn on the wall layer, read into the face pairs): a straight wall is drawn with straight faces
+    (real10's chamfered corridor corners: the doors' symbols became walls of the 45-degree frame). Rule
+    ``angled_leaves``."""
+    from wenart.ingest import rule_guards as RG
+
+    used = [prims[k - 1] for k in sorted(r.prims) if 0 < k <= len(prims)]
+    if not used or not RG.active("angled_leaves"):
+        return False
+    return all(p.kind in FACE_KINDS and any(str(i).upper().startswith(SYMBOL_ENTITIES) for i in p.stroke_ids)
+               for p in used)
+
+
 def open_leaf(start, end, thickness: float, swings: list[dict]) -> bool:
     """Whether a wall piece is a door leaf drawn open: at most ``FRAME_LEAF_MAX_M`` thick, its length the radius of a
-    swing (``openings.LEAF_LENGTH``) hinged within ``openings.HINGE_M`` plus its thickness of one of its ends. Pure."""
+    swing (``openings.LEAF_LENGTH``, plus the hinge reach: the piece read from the material may run into the jamb)
+    hinged within ``openings.HINGE_M`` plus its thickness of one of its ends. Pure."""
     from wenart.ingest.generic import openings as O
 
     if float(thickness) > FRAME_LEAF_MAX_M:
         return False
     length = math.dist(start, end)
     reach = O.HINGE_M + float(thickness)
-    return any(O.LEAF_LENGTH[0] * a["radius"] <= length <= O.LEAF_LENGTH[1] * a["radius"]
+    return any(O.LEAF_LENGTH[0] * a["radius"] <= length <= O.LEAF_LENGTH[1] * a["radius"] + reach
                and min(math.dist(a["center"], start), math.dist(a["center"], end)) <= reach for a in swings)
 
 
