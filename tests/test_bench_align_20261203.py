@@ -88,13 +88,14 @@ def test_exact_move_from_the_drawing_frames():
         assert moves[lid]["method"] == "exact" and "stacked_off_m" not in moves[lid]
 
 
-def test_a_misplaced_level_is_listed_as_stacked_off():
-    """The reader places the second level 0.8 m off the first: its exact move lists it (``stacked_off_m``, the error
-    class 'level stacked off the first level'); the elements of the level are compared in the reader's own frame."""
+def test_two_levels_that_disagree_blame_neither():
+    """The reader places the second of two levels 0.8 m off the first: with two levels there is no move most levels
+    share, so neither is listed as stacked off; both are 'levels disagree' (third review); each is compared in the
+    reader's own frame."""
     truth, read, building = _drawing_case(stack_off=0.8)
     out, moves = BE.align(truth, read, building)
-    assert "stacked_off_m" not in moves.get("L0", {})
-    assert abs(moves["L1"]["stacked_off_m"] - 0.8) < 1e-6
+    assert out["frames"]["levels_disagree"] == ["L0", "L1"] and out["frames"]["reference_level"] is None
+    assert all("stacked_off_m" not in m for m in moves.values())
     assert BE._matches(truth["per_level"]["L1"], out["per_level"]["L1"]) == \
         BE._matches(truth["per_level"]["L1"], truth["per_level"]["L1"])
 

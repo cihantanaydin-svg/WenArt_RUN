@@ -51,7 +51,7 @@ keeps its own formula. Nothing else in the scorer changes.
 
 The code that scored (3 Dec 2026, bench styles second review): every score carries ``scorer_identity`` (the sha256 of
 ``SCORER_FILES``, their folder, the git commit): ``python -m`` imports the current folder's ``wenart`` before
-``PYTHONPATH``, so run the bench from the code's own folder or with ``python -P``; ``report`` prints the identities and
+``PYTHONPATH``, so run it with ``PYTHONSAFEPATH=1`` and ``PYTHONPATH=<code>`` (``run`` starts its reader so); ``report`` prints the identities and
 warns when a folder mixes them. ``frames`` (report only, in no total) records how each level was laid (``align``).
 """
 from __future__ import annotations
@@ -151,6 +151,7 @@ def read_one(project_dir: Path, out: Path) -> None:
 
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    (out / READER_IDENTITY_FILE).write_text(json.dumps(scorer_identity(), indent=1) + "\n", encoding="utf-8")
     PL.run_project(Path(project_dir), out, no_ai=True)
 
 
@@ -923,7 +924,7 @@ def _xcorr_shifts(tl: dict, rl: dict, rot: float, top: int = 2) -> list[tuple]:
     return out
 
 
-def exact_moves(truth: dict, building: Optional[dict]) -> dict:
+def exact_moves(truth: dict, building: Optional[dict], unusable: Optional[list] = None) -> dict:
     """3 Dec 2026 (bench styles review, F1): ``{level: (dx, dy, rot)}``, the move that lays a reading level on the
     truth frame known from the two drawing frames, where both are known: the reading's page transform
     (``documents[].pages[].transform_to_building``: building = M . page units + t) and the truth's plan origin (sheet
@@ -940,8 +941,11 @@ def exact_moves(truth: dict, building: Optional[dict]) -> dict:
     for doc in building.get("documents") or []:
         for pg in doc.get("pages") or []:
             lid, tr = pg.get("level_id"), pg.get("transform_to_building")
-            if not lid or lid in out or lid not in origin or not origin[lid] or not isinstance(tr, (list, tuple)) \
-                    or len(tr) != 6:
+            if not lid or lid in out or lid not in origin or not origin[lid] or tr is None:
+                continue
+            if unusable is not None and lid not in unusable:
+                unusable.append(lid)                 # third review: a transform that exists but cannot be used
+            if not isinstance(tr, (list, tuple)) or len(tr) != 6:
                 continue
             try:                                     # second review (S3): six finite numbers and det > 0, else none
                 a, b, c, d, e, f = (float(v) for v in tr)
@@ -958,6 +962,8 @@ def exact_moves(truth: dict, building: Optional[dict]) -> dict:
             m = (round(-tx, 4), round(-ty, 4), round(-math.degrees(math.atan2(d, a)), 4))
             if all(math.isfinite(v) for v in m):
                 out[lid] = m
+                if unusable is not None and lid in unusable:
+                    unusable.remove(lid)
     return out
 
 
@@ -970,13 +976,21 @@ def _same_move(a: tuple, b: tuple) -> bool:
     return math.hypot(a[0] - b[0], a[1] - b[1]) <= STACK_TOL_M and abs((a[2] - b[2] + 180.0) % 360.0 - 180.0) <= 0.5
 
 
-def reference_move(moves: dict, order: list) -> Optional[tuple]:
-    """Second review (S4): the move most levels share (within ``STACK_TOL_M`` and 0.5 degrees); of equal counts the one
-    of the earliest level in ``order``. None without moves."""
+def reference_move(moves: dict, order: list) -> Optional[str]:
+    """Second and third review (S4, stack tie): the level whose move most levels share (within ``STACK_TOL_M`` and 0.5
+    degrees); of equal counts the move nearest the truth frame (zero), then the earliest level in ``order``. None
+    without moves, and when exactly two levels disagree (``levels_disagree``: neither is blamed)."""
     lids = [lid for lid in order if lid in moves]
-    if not lids:
+    if not lids or levels_disagree(moves, order):
         return None
-    return max(lids, key=lambda k: (sum(_same_move(moves[k], moves[j]) for j in lids), -lids.index(k)))
+    return max(lids, key=lambda k: (sum(_same_move(moves[k], moves[j]) for j in lids),
+                                    -round(math.hypot(moves[k][0], moves[k][1]), 3), -lids.index(k)))
+
+
+def levels_disagree(moves: dict, order: list) -> list:
+    """The two levels of a two-level reading whose exact moves differ (third review: no reference to blame one by)."""
+    lids = [lid for lid in order if lid in moves]
+    return lids if len(lids) == 2 and not _same_move(moves[lids[0]], moves[lids[1]]) else []
 
 
 def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dict, dict]:
@@ -1000,10 +1014,12 @@ def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dic
     element of it, which the per-element numbers should not count again (``frame offset`` is its own error class)."""
     out = dict(read, per_level=dict(read.get("per_level") or {}))
     raw = dict(read.get("per_level") or {})
-    exact = exact_moves(truth, building)
+    unusable: list = []
+    exact = exact_moves(truth, building, unusable)
     t_levels = [lid for lid in (truth.get("per_level") or {}) if raw.get(lid)]
     ref_lid = reference_move(exact, t_levels)
     ref = exact[ref_lid] if ref_lid else None
+    disagree = levels_disagree(exact, t_levels)
     chosen: dict = {}
     for _pass in range(2):
         for lid in t_levels:
@@ -1045,7 +1061,8 @@ def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dic
                     moves[lid]["stacked_off_m"] = stacked
                 if inconsistent:
                     moves[lid]["exact_inconsistent"] = inconsistent
-    out["frames"] = {"reference_level": ref_lid, "levels": frames}
+    out["frames"] = {"reference_level": ref_lid, "levels": frames, "levels_disagree": disagree,
+                     "transform_unusable": [lid for lid in t_levels if lid in unusable]}
     return out, moves
 
 
@@ -1241,7 +1258,13 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
             {"class": "exact move inconsistent (the vote matches clearly more)", "kind": "levels", "level": lid,
              "project": name, "example": f"exact {s['exact_inconsistent']['exact_matches']} vs vote "
                                          f"{s['exact_inconsistent']['vote_matches']} matched"}
-            for lid, s in shifts.items() if s.get("exact_inconsistent")]
+            for lid, s in shifts.items() if s.get("exact_inconsistent")] + [
+            {"class": "page transform unusable (a level's page transform exists but cannot be used)", "kind": "levels",
+             "level": lid, "project": name, "example": "laid by the vote"}
+            for lid in (read.get("frames") or {}).get("transform_unusable") or []] + [
+            {"class": "levels disagree (two levels whose frames differ)", "kind": "levels", "level": lid,
+             "project": name, "example": "neither level blamed"}
+            for lid in (read.get("frames") or {}).get("levels_disagree") or []]
     for e in res["errors"]:
         e["bench_class"] = res["bench_class"]
     res["status"] = (b.get("project") or {}).get("status") or b.get("status")
@@ -1250,6 +1273,11 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
     res["building_id"] = (truth.get("dataset") or {}).get("building_id")
     res["frames"] = frames_record(truth, raw, read.get("frames"))      # report only, never in a total
     res["scorer_identity"] = scorer_identity()
+    rid = Path(read_dir) / READER_IDENTITY_FILE
+    try:
+        res["reader_identity"] = json.loads(rid.read_text(encoding="utf-8")) if rid.is_file() else None
+    except (OSError, ValueError):
+        res["reader_identity"] = None
     return res
 
 
@@ -1267,7 +1295,9 @@ def frames_record(truth: dict, raw: dict, frames: Optional[dict]) -> dict:
            "stacked_off": sorted(k for k, f in lv.items() if f.get("stacked_off_m") is not None),
            "turned": sorted(k for k, f in lv.items() if f.get("turned_deg") is not None),
            "exact_inconsistent": sorted(k for k, f in lv.items() if f.get("exact_inconsistent")),
-           "reference_level": (frames or {}).get("reference_level"), "elevation_off": [], "elevation_checked": 0}
+           "reference_level": (frames or {}).get("reference_level"), "elevation_off": [], "elevation_checked": 0,
+           "levels_disagree": list((frames or {}).get("levels_disagree") or []),
+           "transform_unusable": list((frames or {}).get("transform_unusable") or [])}
     t_el = {l["id"]: l.get("elevation") for l in truth.get("levels") or []}
     for l in raw.get("levels") or []:
         te, re_ = t_el.get(l.get("id")), l.get("elevation")
@@ -1283,34 +1313,66 @@ def frames_record(truth: dict, raw: dict, frames: Optional[dict]) -> dict:
     return out
 
 
-SCORER_FILES = ("datasets/bench.py", "reading_check/score.py", "reading_check/truth.py")
-_IDENTITY: dict = {}
+SCORER_FILES = ("datasets/bench.py", "reading_check/score.py", "reading_check/truth.py", "textfold.py",
+                "ingest/room_names.py", "building.py", "ingest/completion.py")   # every wenart module scoring imports
+
+
+def code_identity(pkg: Path, files: tuple = SCORER_FILES) -> dict:
+    """The identity of the ``wenart`` package folder ``pkg`` (third review): the sha256 of ``files`` (the scorer's
+    sources) and of every ``.py`` under ``pkg`` (``tree_sha256``: the reader's code too), the folder, the git commit
+    (None when the files are not tracked there: an untracked copy inside another repository), whether the files or the
+    tree differ from it, and the ezdxf, shapely and Python versions."""
+    import hashlib
+    import platform
+
+    pkg = Path(pkg).resolve()
+    sums = {f: hashlib.sha256((pkg / f).read_bytes()).hexdigest() for f in files if (pkg / f).is_file()}
+    combined = hashlib.sha256("".join(f"{k}:{v}\n" for k, v in sorted(sums.items())).encode()).hexdigest()
+    tree = hashlib.sha256()
+    for q in sorted(pkg.rglob("*.py")):
+        if "__pycache__" in q.parts:
+            continue
+        tree.update(str(q.relative_to(pkg)).encode() + b"\0" + hashlib.sha256(q.read_bytes()).digest())
+    commit = dirty = tree_dirty = None
+    try:
+        got = subprocess.run(["git", "-C", str(pkg), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
+        tracked = subprocess.run(["git", "-C", str(pkg), "ls-files", "--error-unmatch", "--"] +
+                                 [str(pkg / f) for f in sums], capture_output=True, timeout=10)
+        if got.returncode == 0 and tracked.returncode == 0:
+            commit = got.stdout.strip()
+            dirty = subprocess.run(["git", "-C", str(pkg), "diff", "--quiet", "HEAD", "--"] +
+                                   [str(pkg / f) for f in sums], capture_output=True, timeout=10).returncode != 0
+            tree_dirty = subprocess.run(["git", "-C", str(pkg), "diff", "--quiet", "HEAD", "--", str(pkg)],
+                                        capture_output=True, timeout=10).returncode != 0
+        elif got.returncode == 0:
+            dirty = tree_dirty = True                # inside a repository that does not track these files
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        import ezdxf
+        import shapely
+        versions = {"ezdxf": ezdxf.__version__, "shapely": shapely.__version__, "python": platform.python_version()}
+    except ImportError:
+        versions = {"python": platform.python_version()}
+    return {"sha256": combined[:16], "files": {k: v[:16] for k, v in sums.items()},
+            "tree_sha256": tree.hexdigest()[:16], "code_dir": str(pkg.parent), "commit": commit,
+            "files_differ_from_commit": dirty, "tree_differs_from_commit": tree_dirty, "versions": versions}
+
+
+try:                                                 # once, at import, from the sources this process loaded
+    _IDENTITY: dict = code_identity(Path(__file__).resolve().parents[1])
+except OSError:
+    _IDENTITY = {"sha256": "unknown"}
 
 
 def scorer_identity() -> dict:
-    """Second review (the cwd trap: ``python -m`` imports the current folder's code before ``PYTHONPATH``): the code
-    that scored, stamped in every ``bench_score.json``: the sha256 of the scorer's source files (``SCORER_FILES``,
-    the bench and the score and truth modules it scores with), their folder, and the git commit with whether those files
-    differ from it, when git knows the folder."""
-    if _IDENTITY:
-        return dict(_IDENTITY)
-    import hashlib
-    root = Path(__file__).resolve().parents[1]
-    files = {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in SCORER_FILES if (root / f).is_file()}
-    combined = hashlib.sha256("".join(f"{k}:{v}\n" for k, v in sorted(files.items())).encode()).hexdigest()
-    commit = dirty = None
-    try:
-        got = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
-        if got.returncode == 0:
-            commit = got.stdout.strip()
-            diff = subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--"] +
-                                  [str(root / f) for f in files], capture_output=True, timeout=10)
-            dirty = diff.returncode != 0
-    except (OSError, subprocess.SubprocessError):
-        pass
-    _IDENTITY.update({"sha256": combined[:16], "files": {k: v[:16] for k, v in files.items()},
-                      "code_dir": str(root.parent), "commit": commit, "files_differ_from_commit": dirty})
+    """Second and third review (the cwd trap: ``python -m`` imports the current folder's code before ``PYTHONPATH``):
+    the code that scored, stamped in every ``bench_score.json``: ``code_identity`` of the loaded package, computed once
+    at import (a file edited later never changes it)."""
     return dict(_IDENTITY)
+
+
+READER_IDENTITY_FILE = "reader_identity.json"
 
 
 def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: dict) -> dict:
@@ -1349,6 +1411,17 @@ def score_safe(project_dir: Path, read_dir: Path) -> dict:
                 "scorer_identity": scorer_identity()}
 
 
+def _reader_env() -> dict:
+    """The reader subprocess's environment: this code's folder first on ``PYTHONPATH`` (with ``-P`` the cwd is never
+    on the path)."""
+    import os
+    env = dict(os.environ)
+    code = str(Path(__file__).resolve().parents[2])
+    env["PYTHONPATH"] = code + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONSAFEPATH"] = "1"
+    return env
+
+
 def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = None) -> None:
     work.mkdir(parents=True, exist_ok=True)
     projects = sorted(p for p in Path(bench_dir).iterdir() if (p / "truth" / "reading_truth.json").is_file())
@@ -1359,12 +1432,12 @@ def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = 
         if (out / "bench_score.json").is_file():
             continue
         t0 = time.time()
-        try:
-            subprocess.run([sys.executable, "-m", "wenart.datasets.bench", "read", str(p), str(out)], check=True,
-                           timeout=timeout, capture_output=True)
+        try:                                         # third review: the reader runs this process's code, never the cwd's
+            subprocess.run([sys.executable, "-P", "-m", "wenart.datasets.bench", "read", str(p), str(out)], check=True,
+                           timeout=timeout, capture_output=True, env=_reader_env())
         except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
             out.mkdir(parents=True, exist_ok=True)
-            res = {"error": f"{type(exc).__name__}: {str(exc)[-300:]}"}
+            res = {"error": f"{type(exc).__name__}: {str(exc)[-300:]}", "scorer_identity": scorer_identity()}
         else:
             res = score_safe(p, out)
         res["seconds"] = round(time.time() - t0, 1)
@@ -1401,7 +1474,8 @@ def aggregate(results: dict, measure: str = "all") -> dict:
         fr = res.get("frames") or {}                  # second review (S1, S2, S7): report only, never in a total
         for k in ("levels", "exact", "vote", "elevation_checked"):
             frames[k] += int(fr.get(k) or 0)
-        for k in ("stacked_off", "turned", "exact_inconsistent", "elevation_off"):
+        for k in ("stacked_off", "turned", "exact_inconsistent", "elevation_off", "levels_disagree",
+                  "transform_unusable"):
             frames[k] += len(fr.get(k) or [])
         m = measured(res, measure)
         left_out = set(m.get("left_out_levels") or []) if measure == "drawn" else set()
@@ -1510,24 +1584,40 @@ def _frames_line(agg: dict) -> str:
     f = agg.get("frames") or {}
     return (f"Frames (report only, in no total): {f.get('levels', 0)} levels, {f.get('exact', 0)} laid by the exact move "
             f"from the drawing frames, {f.get('vote', 0)} by the vote; {f.get('stacked_off', 0)} stacked off the move "
-            f"most levels share, {f.get('turned', 0)} turned against it, {f.get('exact_inconsistent', 0)} whose exact "
-            f"move the vote contradicts; {f.get('elevation_off', 0)} of {f.get('elevation_checked', 0)} levels read at "
-            f"an elevation more than {ELEVATION_TOL_M:g} m off the truth's.")
+            f"most levels share, {f.get('turned', 0)} turned against it, {f.get('levels_disagree', 0)} in two-level "
+            f"readings whose levels disagree, {f.get('exact_inconsistent', 0)} whose exact move the vote contradicts, "
+            f"{f.get('transform_unusable', 0)} whose page transform exists but cannot be used; "
+            f"{f.get('elevation_off', 0)} of {f.get('elevation_checked', 0)} levels read at an elevation more than "
+            f"{ELEVATION_TOL_M:g} m off the truth's.")
 
 
 def _identity_line(results: dict) -> str:
-    """The code that scored (``scorer_identity``), by its hash, with the projects scored by each; a warning when the
-    work folder mixes scorers or holds unstamped scores (scored before the stamp, or by another code)."""
+    """The code that scored (``scorer_identity``), by its hash, over the scored results (a failure is stamped but never
+    counted); a warning when a scored result is unstamped or was scored by other code than this, and when a reading was
+    made by other code than the code that scored it (``reader_identity``: the whole package's ``tree_sha256``)."""
     seen: dict = {}
+    other = unstamped = reader_diff = 0
     for res in results.values():
+        if "error" in res:
+            continue
         idt = res.get("scorer_identity") or {}
         key = idt.get("sha256") or "unstamped"
+        unstamped += key == "unstamped"
+        other += key not in ("unstamped", _IDENTITY.get("sha256"))
+        rid = res.get("reader_identity") or {}
+        reader_diff += bool(rid) and rid.get("tree_sha256") != idt.get("tree_sha256")
         seen.setdefault(key, {"n": 0, "commit": idt.get("commit"), "dirty": idt.get("files_differ_from_commit"),
                               "dir": idt.get("code_dir")})["n"] += 1
     parts = [f"{k} ({v['n']} projects; commit {str(v['commit'])[:8] if v['commit'] else '-'}"
              f"{', files changed since' if v['dirty'] else ''}; {v['dir'] or '-'})" for k, v in sorted(seen.items())]
-    warn = " WARNING: more than one scorer (or unstamped scores) in this folder." if len(seen) > 1 else ""
-    return "Scored by: " + "; ".join(parts) + "." + warn
+    warn = []
+    if unstamped:
+        warn.append(f"{unstamped} scored results unstamped")
+    if other:
+        warn.append(f"{other} scored by other code than this ({_IDENTITY.get('sha256')})")
+    if reader_diff:
+        warn.append(f"{reader_diff} read by other code than the code that scored them")
+    return "Scored by: " + ("; ".join(parts) or "-") + "." + (" WARNING: " + "; ".join(warn) + "." if warn else "")
 
 
 def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
@@ -1686,8 +1776,10 @@ def main(argv: list[str]) -> int:
     elif cmd == "report":
         agg = report(Path(argv[1]), Path(argv[2]), Path(argv[3]))
         print(_frames_line(agg))
-        print("Scorer: this code " + scorer_identity()["sha256"] + " (" + scorer_identity()["code_dir"] + "); " +
-              ", ".join(f"{k}: {v}" for k, v in sorted(agg.get("scorer_identities", {}).items())))
+        results = {f.parent.name: json.loads(f.read_text(encoding="utf-8"))
+                   for f in sorted(Path(argv[2]).glob("*/bench_score.json"))}
+        print(f"This code: {scorer_identity()['sha256']} ({scorer_identity()['code_dir']}); scored {agg['scored']}, "
+              f"failed {len(agg['failed'])}. " + _identity_line(results))
         print(json.dumps({k: agg[k] for k in ("projects", "floors", "mean_total")}
                          | {"mean_total_drawn_levels": agg["drawn_levels"]["mean_total"]}))
     elif cmd == "floors":                               # round G1: the dataset floor counts, for the storey check
