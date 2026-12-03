@@ -7428,3 +7428,134 @@ user).
 - The fresh machine had no LibreDWG (DWG projects read as 0 levels). Installed in `~/.cache/wenart/libredwg/bin`; the
   environment's setup script now builds it (the LibreDWG part of `scripts/cloud-setup.sh`, user OK of 2 Dec).
   `results/reading_baseline/real16.json` has held 0 levels since it was made, so `regress` cannot see real16 changes.
+
+### Generality round G3, part 2a: angled walls (3 Dec 2026; builder, CPU only, no pod)
+
+The G3 queue's item 3 (W2, angled walls: the largest cause left in the G1 census, 458 errors in 31 buildings). Every
+rule is general (no project, layer name or converter style in it), behind a switch in `wenart/ingest/rule_guards.py`
+(`WENART_RULES_OFF=angled_frames`, `angled_facades` or `angled_leaves`; `R35` switches off the whole angled-wall
+family), proven on generated families (`tests/test_g3_w2_20261203.py`, 502 cases) and measured on the bench in both
+measures. Branch `g3_w2` from 2c840236 (reader code of c618d6ef). Commits: c0f6e82b (W2a), 7cdcebec (its tests),
+f8366bee and 7b64c589 (W2a refined on the bench subset), 1df1e4a1 (W2b with its tests), 071f768d (units family),
+bd26c998 (W2a: cells at the frame's faces, frames turned about the material: real09), 3e342ee6 and 90c372b9 (W2c: door
+leaves and door symbols: real10), 859c58b1 (rule ids under R35, the R35 tests), 79717cd8 and 51756f3f (lessons UL617,
+UL618, UL619: their ids collide with G3 part 1's and want renumbering at the merge), 794a96ca (comments), and this
+section. The bench, the regression set and the round tests ran on 90c372b9; 04702822 (W2b: a frame line along an angled direction counts only along a read wall of it, real13) came after them and is checked on real13, b1256 and b1060 only (its bench run was still going when this was written).
+
+#### Census (c618d6ef readings of the 107-building bench)
+
+An angled truth wall is one off the level's main axes by more than 2 degrees (the bench's own `_off_axes`); 45
+buildings hold some, 38 have errors on them. The census counts, per building and level, the angled truth walls missed,
+read with another thickness or merged; the read walls at an angle that match none, and the axis steps along an angled
+truth wall; the doors and windows whose host truth wall is angled and that are not matched; and the truth rooms bounded
+by an angled wall (0.5 m of their boundary) that are not matched (scripts in the session's scratch `g3w2/census.py`).
+
+| error (count, buildings) | c618d6ef | 90c372b9 |
+|---|---|---|
+| angled walls missed, nothing read on their line | 207 (25) | 45 (18) |
+| angled walls missed, read as axis steps | 70 (20) | 24 (14) |
+| angled walls missed, read parallel but offset, in pieces or at another angle | 34 (10) | 50 (16) |
+| angled walls read with another thickness | 28 (9) | 40 (13) |
+| angled walls merged into a neighbour | 7 (5) | 8 (5) |
+| axis steps along angled walls (false walls) | 104 (20) | 68 (15) |
+| false walls at an angle: invented | 57 (11) | 168 (23) |
+| false walls at an angle: split (a piece on a drawn wall's line) | 55 (11) | 125 (21) |
+| doors on angled walls missed (their wall missed / read) | 72 (15) / 28 (7) | 35 (13) / 23 (9) |
+| windows on angled walls missed (their wall missed / read) | 96 (13) / 8 (3) | 39 (10) / 4 (3) |
+| rooms bounded by angled walls missed or merged | 120 (27) | 60 (25) |
+| **total** | **886 (38)** | **689 (38)** |
+| matched: angled walls / doors / windows / rooms on them | 496 / 79 / 77 / 279 | 669 / 121 / 138 / 339 |
+
+(The G1 census counted W2 narrower, 458 errors: walls missed and false, openings missed; here the rooms and the false
+walls at an angle count too.)
+
+Each missed angled wall was then followed through the reader (the wall decomposition, the gap reader, the outer-ring
+passes, the building's wall part; `g3w2/stage_census.py`, 29 buildings, 341 missed walls), which ranks the reader
+decisions behind them:
+
+| reader decision | missed walls | m | buildings |
+|---|---|---|---|
+| A: the wall decomposition read the material of an angled wall only where two parallel faces share a long span (R35's clean bands): corner blocks, junctions, short piers between openings and wall ends were not read (169), became axis steps (38) or were read for under half their length (35) | 242 | 555 | 28 |
+| C: read at its angle, then dropped with its wall part: the wing's rooms did not close (A), no room label lay in a closed face of the part, and `split_plot` sent every wall of it to the site | 64 | 194 | 6 |
+| T: read with another thickness | 28 | 29 | 9 |
+| B/D: lost in the gap reader or later | 7 | 15 | 6 |
+
+The doors, windows and rooms follow their walls (168 of the 204 missed openings stood on a missed wall). A second
+decision showed once the walls were read: E, the glazed-facade closing (`facade.joinery_lines`) kept only frame lines
+along or across the plan's dominant direction, so a wing or a bay at an angle whose facade is a run of windows never
+closed. The regression set showed a third: F, door leaves and door symbols drawn on the wall layer at 45 degrees (real10).
+
+#### The rules
+
+| rule | the rule | evidence |
+|---|---|---|
+| W2a `angled_frames` (causes A, C) | every drawn direction of the wall material is read in its own frame. A direction is a frame when the material's faces (drawn lines with wall on one side only: furniture, roof, notation and hatch lines elsewhere say nothing) hold at least 0.6 m of it and it lies at least 6 degrees off the plan's frame and off every other frame (the gap reader takes the walls within 3 degrees of a frame as its own: a 2.9-degree frame joined a 16.5 m axis wall at -3 degrees, b14870). Each pixel belongs to the one frame whose parallel faces bound it on both sides (up to 0.65 m apart, the strip 80 % material), else to the frame of its nearest face, and to the plan's frame when that face runs in no frame's direction (b1118: frames took the material of its 5-6 degree walls). Each frame's material is decomposed with the cells ending at the frame's own drawn faces (real09's chamfers were lost to ragged junction ends), refined, filtered and snapped like the plan's frame, turned about the material itself (a DWG in world coordinates); its walls replace the R35 strips of that direction; only the material its walls cover leaves the plan's mask; a piece with no elongated part touching the material of another direction stays (in every frame) | wing family (30/45/60 degrees and arbitrary, turned 0/37 degrees and arbitrary, mirrored): fails on c618d6ef's code in 44 of 60 cases, passes; units mm/cm/m through the page's own strokes: fails 51 of 60 without the rule, passes; world coordinates and corner chamfers pass; main blocks, orthogonal plans with angled look-alikes (roof hips, furniture diagonals, dimension ticks), clean bands, curved facets and walls 2-5 degrees off the plan's frame read as before |
+| W2b `angled_facades` (cause E) | the frame lines of a glazed facade may run along every wall direction the plan holds (the dominant one and each direction the read walls hold at least 0.6 m of), and the link of a facade gap along such a direction is straight; a casement drawn open at an angle to every wall direction is still no facade | 60 glazed rooms at angles close (none without the rule); 30 open casements stay out; b1256 (bays) 90.3 -> 95.4, b1060 (glazed wing) 86.0 -> 91.5 |
+| W2c `angled_leaves` (cause F) | a piece at an angle at most 0.12 m thick, hinged within 8 cm plus its thickness of a door swing's centre (sweep 25-100 degrees) and 0.85-1.05 times its radius long (plus the hinge reach) is the door's leaf drawn open: in a frame its material stays with the plan's frame, an R35 wall of that shape is dropped; a frame piece drawn by face lines that hold arcs or circles (a door's swing and hinge marks on the wall layer) is no wall | 30 doors with leaves drawn open at 30/45/60 degrees, turned and mirrored: no leaf becomes a wall (R35 read them as walls before) |
+
+#### Bench (107 buildings, 201 floors; c618d6ef's readings against 90c372b9's, both measures)
+
+| measure | c618d6ef | 90c372b9 |
+|---|---|---|
+| mean project total, all-in | 88.40 | 89.07 |
+| mean project total, drawn levels | 93.68 | 94.41 |
+| angled class (31 buildings), all-in / drawn | 84.01 / 89.21 | 86.21 / 91.60 |
+| orthogonal class (76), all-in / drawn | 90.19 / 95.50 | 90.23 / 95.55 |
+| the 45 buildings with angled truth walls, all-in / drawn | 86.89 / 91.62 | 88.44 / 93.31 |
+
+| kind (pooled F1) | all-in c618d6ef | all-in 90c372b9 | drawn c618d6ef | drawn 90c372b9 |
+|---|---|---|---|---|
+| levels | 0.9195 | 0.9195 | 0.9975 | 0.9975 |
+| rooms | 0.8265 | 0.8322 | 0.9042 | 0.9141 |
+| walls | 0.7988 | 0.8094 | 0.8876 | 0.8955 |
+| doors | 0.8723 | 0.8775 | 0.9358 | 0.9453 |
+| windows | 0.8411 | 0.8566 | 0.9297 | 0.9448 |
+| stairs | 0.7586 | 0.7586 | 0.9565 | 0.9565 |
+| walls, length-weighted | 0.903 | 0.911 | | |
+
+Both measures rise and no kind falls (UL601). 22 buildings rise (b1479 83.75 -> 93.99, b2857 78.89 -> 90.54, b4858
+84.61 -> 92.48, b1256 90.30 -> 95.38, b1060 85.96 -> 91.45), 73 are unchanged (no orthogonal building without angled
+walls changes), 12 fall:
+
+| building | all-in / drawn | the rule and the drawing |
+|---|---|---|
+| b16820 | -1.24 / -1.24 | W2a reads its angled walls; two L1 windows 0.30-0.31 m from their truth flip out of the match by 1 cm of alignment (they stand on the inner wall line in both readings) and a 0.6 m thick wall's end goes to an angled piece: mostly scorer noise, one wrong piece |
+| b2549 | -1.13 / -1.13 | W2a: a 1.85 m piece at 45 degrees across the entrance hall (on no drawn wall) splits the hall and takes a door: wrong |
+| b3005 | -0.73 / -0.73 | W2a: a 0.71 m thick wall (over the two-sided limit of 0.65 m) loses its material to the nearest angled faces and a bedroom opens; four windows come right: partly wrong |
+| b20 | -0.49 / -0.49 | W2a: a junction sliver at 45 degrees is extended 2.2 m across a door by a later pass: wrong |
+| b2383, b2485, b2486, b304, b3245, b154, b719, b6708 | -0.03 to -0.18 | junction pieces and short slivers at 45 degrees on no truth line, one invented door, one door read as an opening |
+
+The census after (above) shows where the gain is: 162 angled walls read that were missed, the doors, windows and rooms
+on them (173 more angled walls matched, 42 doors, 61 windows, 60 rooms), against more false pieces at an angle (the next cause).
+
+#### Gates
+
+| gate | result | holds |
+|---|---|---|
+| bench, both measures, no kind falls (UL601), 90c372b9 | all-in 88.40 -> 89.07, drawn 93.68 -> 94.41; rooms, walls, doors, windows rise in both, levels and stairs unchanged; 12 buildings fall (table above, four of them wrong pieces) | yes |
+| regression set (34 projects), 90c372b9 against c618d6ef's readings | identical: real01, real02, real03, real04, real06, real07, real11, real12 (the known REGRESSED verdicts of real03, 06, 07, 10, 12 as on c618d6ef). Changed: real09 (L2, L3: its 45-degree chamfers read at their angle as R35 did, junction slivers of 0.14-0.2 m added, L3 two 0.71 m vertical pieces at the chamfers' lower ends; rooms and openings unchanged: right but for the slivers); real10 (L-1: three doors at the chamfered corridor corners lost to diagonal walls of door-symbol material; L0-L7 the 45-degree chamfer read at its angle: wrong on L-1, see left open); real13 (L1 5 windows and L0/L2/L3 1 window lost, L4 17 walls: W2b counted the 45-degree casements as facade frames; fixed by 04702822, real13 then reads as c618d6ef but for the chamfers at their angle and one opening fewer on L-2 and L-3); real14 (frame walls at its angled parts on every level, two walls more per level: not yet looked at on the sheets). real15-real21 and the 15 synthetic projects: still running at the time of writing | no (real10 L-1) |
+| `score --gate --fresh` (never --update) | queued after the regression set under the big lock | not run yet |
+| tests | `tests/test_g3_w2_20261203.py` 502 cases pass; the round files (4b, 5a, 5b, 5c-A, 5c-B and its review, G1, G2 and its reviews) with `test_generic_walls`, `test_structure_rules_20261120`, `test_rule_guards_20261112`, `test_dataset_swiss_20261121`, `test_reading_critic_checks_20261120`, `test_facade_*`: 4347 passed on 859c58b1 (two R35 tests and the angled-warning test adapted: the frames also read the corner pieces and model the bar; the rule-guard test lists facade.py); on 90c372b9 and 04702822 the W2, walls, structure, rule-guard and facade files pass | yes |
+
+#### Left open
+
+- **real10 L-1 (regression set)**: at the two chamfered corridor corners the frame of 45 degrees still builds two
+  diagonal walls about 1.1 m long (0.10-0.11 m thick) from material that cites the doors' arcs and hinge circles (drawn on
+  the wall layer and read into the face pairs); three doors there become openings or are lost (27 -> 24 doors on L-1).
+  W2c did not catch them: the arc is a wall primitive's stroke (the swing list holds only non-wall strokes) and the
+  piece mixes primitives with and without arcs. Not right on the drawing; the next round should read the door symbols
+  out of the face-pair material before the frames (or let `symbol_drawn` take a piece most of whose material is drawn
+  with arcs). Until then `WENART_RULES_OFF=angled_frames` restores c618d6ef's reading of the project.
+- **False walls at an angle** (census: invented 57 -> 168, split 55 -> 125): junction pieces and short frame pieces
+  (46 under 0.5 m), the glazed-facade walls of W2b in short segments along a jagged face boundary (about 50), and wide-gap
+  bridges at angles (b2857); the next cause of W2. A collinear join of frame pieces and a frame-aware facade boundary.
+- **Thickness at angled walls** (28 -> 40): a facet whose material is mostly a window takes the frame's thickness.
+- **Walls 2-6 degrees off the plan's frame** stay in the plan's frame (34 missed walls in the census at 2-5 degrees): the
+  gap reader's pieces take every wall within 3 degrees of a frame (`openings.pieces_of`), so frames closer than 6 degrees
+  would mix; a frame-aware piece test comes first.
+- **Thick walls over 0.65 m** (b3005's 0.71 m wall) are bounded on both sides by no frame and go to the nearest face.
+- **The plan's own frame turned in world coordinates**: `_rotate_frame` turns the plan's frame about the page origin
+  too; a plan more than 0.5 degrees off the axes drawn far from its origin (a DWG in world coordinates) would hit the
+  image warp's range (not seen on the bench or the real projects; the angled frames turn about the material).
+- **Score gate and the rest of the regression set**: see the gates table (still running when this was written, under
+  the big lock, results in the session's scratch `g3w2/regress_f8.log`, `g3w2/score_f8.log`).
