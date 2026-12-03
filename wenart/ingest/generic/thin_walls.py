@@ -20,6 +20,16 @@ never count.
 different faces that each hold a room label (``W7_FACE_MIN_M2`` or more): it parts two labelled rooms. Everything else
 (a furniture outline, a shelf from wall to wall in one room, a wall of a closet nobody labelled) is left as drawn.
 
+G3 fix round (3 Dec 2026, the review's F1, F2, F7, F8): "a label on each side" is no evidence on its own (a low parapet,
+a beam, a railing round a void, a shower screen, a step, a curtain or sliding track, a floor strip, a wide bar and a
+partial-height wall all have one). ``evidence`` (``judge_evidence``) asks for evidence a look-alike lacks: the labels'
+area texts matching the new faces, a door on the band's own line, two rooms of their own that shared one face, or a wall
+layer (``wall_layer_of``); two zones of one open space need more; a void or gallery side refuses it; a layer named for a
+partial-height thing (``PARTIAL_HEIGHT_WORDS``) gives no candidate. A PDF's dash array counts as dashed (``dashed``),
+a block holding the plan's wall fill is the plan's (``_skip_ids``), and both width bounds have the same drafting slack
+(``_width_in``). ``core._thin_partitions`` pre-judges on the faces of the walls read plus the candidates before any
+level read (F9).
+
 Why: the user (2 Dec 2026, G3 queue): "W7 thin partitions are walls"; every rule general (UL600): the layer's name only
 refuses, the rooms on both sides decide.
 
