@@ -3287,11 +3287,14 @@ def angled_band_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
 # where two parallel faces share a long span (a clean band); the corner blocks, the junctions, the short piers between
 # openings and the wall ends of a wing drawn at an angle went to the axis decomposition (stair steps) or were dropped as
 # components without an elongated part, the wing's rooms did not close, and every wall of the wing went to the site.
-# The rule: every pixel of the wall material belongs to the drawn direction of its nearest face (the plan's frame or a
-# direction off it that the drawing's faces hold at least ``FRAME_MIN_M`` of); the material of each direction off the
-# plan's frame is decomposed in that direction's own frame by the same decomposition, face refinement, component filter
-# and face snapping as the plan's frame, and its rectangles are walls at that angle; the R35 walls of that direction
-# give way to them. What the frame's filter does not keep goes back to the plan's frame (as before the rule).
+# The rule: a drawn direction off the plan's frame is a frame of its own when the material's faces hold at least
+# ``FRAME_MIN_M`` of it, ``FRAME_MIN_OFF_DEG`` off the plan's frame and off every other frame; every pixel of the
+# material belongs to the one frame whose parallel faces bound it on both sides (``_pair_zone``), else to the frame of
+# its nearest face, and to the plan's frame when that face runs in no frame's direction (``frame_assign``); the material
+# of each frame is decomposed in that frame by the same decomposition, face refinement, component filter and face
+# snapping as the plan's frame, and its rectangles are walls at that angle; the R35 walls of that direction give way to
+# them. The material its walls do not cover goes back to the plan's frame (as before the rule), and a piece without an
+# elongated part that touches the material of another direction stays, in every frame (``_touching_other``).
 
 FRAME_MIN_M = 0.6              # a direction off the plan's frame with this much drawn face length is a frame of its own
 FRAME_TOL_DEG = 1.0            # a face within this angle (mod 90) of a frame belongs to it
@@ -3352,9 +3355,9 @@ def material_faces(edges: list[tuple], m: np.ndarray, grid: _Grid) -> list[tuple
 
 
 def angled_frame_dirs(edges: list[tuple], theta: float) -> list[float]:
-    """The directions (deg, in (-45, 45]) at least ``FRAME_MIN_OFF_DEG`` off the plan's frame ``theta`` (and off each other) that the drawn
-    faces hold at least ``FRAME_MIN_M`` of within ``FRAME_TOL_DEG``: each the length-weighted mean of its faces, the
-    longest first. Pure."""
+    """The directions (deg, in (-45, 45]) at least ``FRAME_MIN_OFF_DEG`` off the plan's frame ``theta`` and off each
+    other that the drawn faces hold at least ``FRAME_MIN_M`` of within ``FRAME_TOL_DEG``: each the length-weighted mean
+    of its faces, the longest first (of two directions closer than ``FRAME_MIN_OFF_DEG``, the longer). Pure."""
     cand = [(e[2] % 90.0, e[3]) for e in edges if abs(_frame_dir(e[2], theta)) >= FRAME_MIN_OFF_DEG]
     out: list[float] = []
     while cand:
@@ -3553,10 +3556,10 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
 def angled_frame_walls(m0: np.ndarray, index: np.ndarray, grid: _Grid, prims: list[WallPrim], segments,
                        theta: float, file_rel: str, page_no: int, units_to_m: Optional[float],
                        building: Optional[dict] = None) -> tuple[list, list[tuple], list[float], list[str]]:
-    """Round G3 (W2, ``angled_frames``): ``(walls, [(frame, kept page pixels)], frames, notes)`` of the wall material
-    ``m0`` (the whole mask, before R35) along drawn directions off the plan's frame ``theta``; empty when the rule is
-    off or the drawing holds no such direction. The caller removes each frame's kept pixels from the plan's mask and
-    the R35 walls of that frame."""
+    """Round G3 (W2, ``angled_frames``): ``(walls, [(frame, page pixels its walls cover)], frames, notes)`` of the wall
+    material ``m0`` (the whole mask, before R35) along drawn directions off the plan's frame ``theta``; empty when the
+    rule is off or the drawing holds no such direction. The caller removes each frame's covered pixels from the plan's
+    mask and the R35 walls of that frame."""
     from wenart.ingest import rule_guards as RG
 
     if not RG.active("angled_frames", building):
