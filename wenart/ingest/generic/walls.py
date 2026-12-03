@@ -3098,10 +3098,53 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
         if joined:
             info["notes"].append(f"{joined} wall end(s) run on to the angled wall they stopped short of by <= "
                                  f"{ANGLED_JOIN_M:.2f} m (R35)")
+    if f_walls:
+        # Round G3 (W2 door fix round, part B, rule ``angled_slivers``): a frame piece lying mostly inside other walls
+        # is a sliver of their material (a junction, a wall's end, a duplicate along a wall), never a wall of its own
+        from wenart.ingest import rule_guards as RG
+        if RG.active("angled_slivers"):
+            walls, slivers = drop_frame_slivers(walls)
+            if slivers:
+                info["notes"].append(f"{len(slivers)} piece(s) of the angled frames lying {SLIVER_SHARE:.0%} or more "
+                                     f"inside other walls (shorter than {SLIVER_MAX_M} m) are slivers of their "
+                                     f"material, not walls (rule angled_slivers, G3 W2)")
     info["thickness_classes"] = thickness_classes(walls)
     info["primitives"] = [p.describe() for p in prims]
     info["dropped_strokes"] = sorted(dropped)
     return walls, info
+
+
+SLIVER_SHARE = 0.6             # G3 W2 (angled_slivers): a frame piece with this share of its centre line inside other walls
+SLIVER_MAX_M = 1.5             # ... and shorter than this is a sliver of their material
+FRAME_NOTE = "G3 W2 (angled_frames)"
+
+
+def drop_frame_slivers(walls: list[WallItem]) -> tuple[list[WallItem], list[WallItem]]:
+    """Round G3 (W2 door fix round, part B, rule ``angled_slivers``; the bench census of false angled walls: of the
+    pieces the angled frames read, the most often false lie mostly inside walls read beside them, at a junction, a
+    wall's end or along a wall of their own line): ``(walls kept, slivers)``. A frame piece (``angled_frames``) shorter
+    than ``SLIVER_MAX_M`` whose centre line lies ``SLIVER_SHARE`` or more inside the rectangles of the other walls (any
+    direction; the slivers already taken out cover nothing) is a sliver; the shortest are looked at first. Pure."""
+    def rect(w):
+        return LineString([tuple(w.start), tuple(w.end)]).buffer(float(w.thickness) / 2.0, cap_style=2, join_style=2)
+
+    def is_frame(w):
+        ev = w.evidence if isinstance(w.evidence, dict) else {}
+        return FRAME_NOTE in str(ev.get("note") or "")
+    cand = sorted((k for k, w in enumerate(walls) if is_frame(w) and 1e-9 < math.dist(w.start, w.end) < SLIVER_MAX_M),
+                  key=lambda k: math.dist(walls[k].start, walls[k].end))
+    if not cand:
+        return walls, []
+    rects = [rect(w) for w in walls]
+    gone: set = set()
+    for k in cand:
+        line = LineString([tuple(walls[k].start), tuple(walls[k].end)])
+        near = [rects[j] for j in range(len(walls)) if j != k and j not in gone and rects[j].distance(line) < 0.01]
+        if not near:
+            continue
+        if line.intersection(unary_union(near)).length >= SLIVER_SHARE * line.length:
+            gone.add(k)
+    return [w for k, w in enumerate(walls) if k not in gone], [walls[k] for k in sorted(gone)]
 
 
 ANGLED_FILL_MIN = 0.9          # R35: a face-pair piece fills at least this share of its smallest rectangle (a clean band)
