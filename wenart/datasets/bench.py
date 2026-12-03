@@ -14,7 +14,10 @@ What:
   ``angled``: walls at an angle, user, 21 Nov 2026), and the error classes, most frequent first, each with an example
   (``<out_stem>.json`` and ``.md``);
 - ``floors <geometries.csv> <bench_dir>``: the floor count of every bench building in the dataset, written to
-  ``<bench_dir>/building_floors.json`` (the only file it writes), for the report's storey-count check.
+  ``<bench_dir>/building_floors.json`` (the only file it writes), for the report's storey-count check;
+- ``styles <bench_dir> <out_dir> --style thin_pairs|layer0|mm_turned|lookalikes [--seed N] [--only a,b]``: the bench
+  drawn in another drafting style, from the same truth (``wenart.datasets.bench_styles``, 3 Dec 2026); ``run``,
+  ``rescore`` and ``report`` read the result as they read a converted bench.
 
 Two measures, side by side everywhere (round G1, 30 Nov 2026): ``all-in`` (every level the reading builds, as before)
 and ``drawn levels`` (``drawn``): the levels built only as copies of the drawn plan by the storey count's type-default
@@ -1337,6 +1340,9 @@ def main(argv: list[str]) -> int:
         print(f"{len(names)} projects")
     elif cmd == "read":
         read_one(Path(argv[1]), Path(argv[2]))
+    elif cmd == "styles":                               # 3 Dec 2026: drawing-style variants (``bench_styles``)
+        from wenart.datasets import bench_styles as BS
+        return BS.main(argv)
     elif cmd == "run":
         timeout = int(argv[argv.index("--timeout") + 1]) if "--timeout" in argv else 900
         only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
