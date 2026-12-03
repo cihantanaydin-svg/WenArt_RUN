@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import shutil
 from pathlib import Path
 
@@ -591,3 +592,110 @@ def test_the_wipe_fails_loudly(tmp_path):
     link.symlink_to(tmp_path, target_is_directory=True)
     with pytest.raises(BS.UnsafeTarget):
         BS._wipe(link)
+
+
+# --- third review (3 Dec 2026): bench-level files, drawing paths, atomic projects, arguments -----------------------
+
+def _floors(src):
+    (src / "building_floors.json").write_text(json.dumps({"buildings": {}}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "building_floors.json"])
+@pytest.mark.parametrize("how", ["symlink", "hardlink"])
+def test_bench_level_files_never_written_through_links_f1(two_benches, tmp_path, name, how):
+    src, other = two_benches
+    _floors(src)
+    _floors(other)
+    out = tmp_path / "out"
+    out.mkdir()
+    target = other / name                            # another bench's file (or the source's own, below)
+    if how == "symlink":
+        (out / name).symlink_to(target)
+    else:
+        os.link(src / name, out / name)
+    before_src, before_other = _tree(src), _tree(other)
+    for overwrite in (False, True):
+        with pytest.raises(BS.UnsafeTarget):
+            BS.style_bench(src, out, "thin_pairs", overwrite=overwrite)
+    assert _tree(src) == before_src and _tree(other) == before_other
+    assert not (out / "swiss-b515151").exists()          # refused before anything is written
+
+
+def test_bench_level_files_written_atomically_f1(two_benches, tmp_path):
+    src, _other = two_benches
+    _floors(src)
+    out = tmp_path / "out"
+    BS.style_bench(src, out, "thin_pairs")
+    assert (out / "building_floors.json").read_bytes() == (src / "building_floors.json").read_bytes()
+    assert os.lstat(out / "manifest.json").st_nlink == 1
+    assert not [q for q in out.iterdir() if ".tmp-" in q.name or BS.LEFTOVER.match(q.name)]
+
+
+@pytest.mark.parametrize("bad", ["../plan.dxf", "/tmp/plan.dxf", "sub/plan.dxf", "..", "a\\\\b.dxf", ""])
+def test_the_drawing_file_is_a_bare_name_f3(bench, tmp_path, bad):
+    src = tmp_path / "b"
+    shutil.copytree(bench["src"], src / "swiss-b515151")
+    t = _truth(src / "swiss-b515151")
+    t["drawing"]["file"] = bad
+    (src / "swiss-b515151" / "truth" / "reading_truth.json").write_text(json.dumps(t), encoding="utf-8")
+    if bad == "":
+        BS.style_bench(src, tmp_path / "o", "thin_pairs")       # empty: the default plan.dxf
+        return
+    with pytest.raises(BS.UnsafeTarget):
+        BS.style_bench(src, tmp_path / "o", "thin_pairs")
+    assert not (tmp_path / "o" / "swiss-b515151").exists()
+
+
+def test_a_crashed_run_resumes_without_overwrite_f4(two_benches, tmp_path, monkeypatch):
+    src, _other = two_benches
+    out = tmp_path / "out"
+    real = BS._save
+    calls = {"n": 0}
+
+    def crash(doc, path):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise KeyboardInterrupt("killed")             # a kill in the second project's drawing
+        return real(doc, path)
+    monkeypatch.setattr(BS, "_save", crash)
+    with pytest.raises(KeyboardInterrupt):
+        BS.style_bench(src, out, "thin_pairs")
+    assert (out / "swiss-b515151" / "plan.dxf").is_file()            # the first project whole ...
+    assert not (out / "swiss-b515152").exists()                       # ... the second never half there
+    assert [q.name for q in out.iterdir() if BS.LEFTOVER.match(q.name)]
+    monkeypatch.setattr(BS, "_save", real)
+    BS.style_bench(src, out, "thin_pairs")                            # no --overwrite needed
+    assert (out / "swiss-b515152" / "plan.dxf").is_file()
+    assert not [q for q in out.iterdir() if BS.LEFTOVER.match(q.name)]
+
+
+def test_only_names_seeds_and_sources_f5_f6_f7(two_benches, tmp_path):
+    src, other = two_benches
+    with pytest.raises(BS.BadArguments):
+        BS.style_bench(src, tmp_path / "o", "thin_pairs", only=["swiss-b515151", "SWISS-B515152", "../x"])
+    assert not (tmp_path / "o").exists()
+    out = tmp_path / "out"
+    BS.style_bench(other, out, "thin_pairs")
+    with pytest.raises(BS.UnsafeTarget):                 # F6: the same names from another source never mix
+        BS.style_bench(src, out, "thin_pairs", only=["swiss-b515152"])
+    assert _truth(out / "swiss-b515151")["style_variant"]["source"] == str(other.resolve())
+    BS.style_bench(other, out, "thin_pairs", seed=5)     # F7: the seed means nothing to thin_pairs, nor to its manifest
+    man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert man["style_variant"]["seed"] is None and man["style_variant"]["source"] == str(other.resolve())
+
+
+def test_strict_command_line_f8(two_benches, tmp_path, capsys):
+    src, _other = two_benches
+    f = tmp_path / "a_file"
+    f.write_text("x")
+    cases = [["styles", str(src), str(tmp_path / "o"), str(tmp_path / "o2"), "--style", "thin_pairs"],
+             ["styles", str(src), "--style", "thin_pairs"],
+             ["styles", str(src), str(tmp_path / "o"), "--style", "thin_pairs", "--overwite"],
+             ["styles", str(src), str(tmp_path / "o"), "--style", "nope"],
+             ["styles", str(src), str(f), "--style", "thin_pairs"],
+             ["styles", str(src), str(tmp_path / "o"), "--style", "thin_pairs", "--only", "nope"]]
+    for argv in cases:
+        assert BS.main(argv) == 2, argv
+    assert f.read_text() == "x" and not (tmp_path / "o").exists() and not (tmp_path / "o2").exists()
+    assert "nope" in capsys.readouterr().out
+    assert BS.main(["styles", str(src), str(tmp_path / "ok"), "--style", "thin_pairs"]) == 0

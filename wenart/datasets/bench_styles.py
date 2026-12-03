@@ -51,7 +51,9 @@ import json
 import math
 import os
 import random
+import re
 import shutil
+import stat
 import sys
 from pathlib import Path
 from typing import Optional
@@ -988,17 +990,87 @@ def _variant_seed(style: str, seed: int) -> Optional[int]:
     return seed if style == "lookalikes" else None
 
 
-def previous_output(dst: Path, style: str, seed: int) -> bool:
-    """``dst`` is a project this tool wrote before in ``style`` with ``seed`` (its truth's ``style_variant``)."""
+def previous_output(dst: Path, style: str, seed: int, source: Optional[Path] = None) -> bool:
+    """``dst`` is a project this tool wrote before in ``style`` with ``seed`` (its truth's ``style_variant``), from the
+    source bench ``source`` when given (third review, F6: compared resolved)."""
     try:
         sv = json.loads((Path(dst) / FC.TRUTH_FILE).read_text(encoding="utf-8")).get("style_variant") or {}
     except (OSError, ValueError):
         return False
     return sv.get("style") == style and sv.get("seed") == _variant_seed(style, seed) and \
-        sv.get("tool") == "wenart.datasets.bench_styles"
+        sv.get("tool") == "wenart.datasets.bench_styles" and \
+        (source is None or sv.get("source") == str(Path(source).resolve()))
 
 
-def check_destination(dst: Path, out_dir: Path, sources: list, style: str, seed: int, overwrite: bool) -> None:
+class BadArguments(ValueError):
+    """A style run asked for something that is not there (third review, F5): nothing is written."""
+
+
+LEFTOVER = re.compile(r"^\.(?P<name>.+)\.(?:partial|old)-\d+$")
+
+
+def bare_file_name(name) -> str:
+    """Third review (F3): the truth's ``drawing.file`` is a bare file name (no folder, not absolute, no '..')."""
+    if not isinstance(name, str) or not name or name in (".", "..") or "/" in name or "\\" in name or "\0" in name \
+            or os.path.isabs(name):
+        raise UnsafeTarget(f"refused: the drawing file {name!r} is no bare file name")
+    return name
+
+
+def check_file_target(path: Path, out_dir: Path) -> None:
+    """Third review (F1): a file the tool writes is never a symbolic link, a hard-linked file (its other names would
+    change with it), anything but a regular file, or a path resolving outside the output folder; ``--overwrite`` lifts
+    none of this."""
+    path, out_dir = Path(path), Path(out_dir)
+    if out_dir.resolve() not in path.parent.resolve().parents and path.parent.resolve() != out_dir.resolve():
+        raise UnsafeTarget(f"refused: {path} lies outside the output folder {out_dir}")
+    if os.path.lexists(path):
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode):
+            raise UnsafeTarget(f"refused: {path} is a symbolic link (it would be written through)")
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+            raise UnsafeTarget(f"refused: {path} is not a regular file of one name (hard links: {st.st_nlink})")
+
+
+def atomic_write(path: Path, data: bytes, out_dir: Path) -> None:
+    """Write ``data`` to ``path`` through a temporary file in its folder and ``os.replace`` (a crash leaves the old
+    file or the new one, never half of one), after ``check_file_target``."""
+    path = Path(path)
+    check_file_target(path, out_dir)
+    tmp = path.parent / f".{path.name}.tmp-{os.getpid()}"
+    if os.path.lexists(tmp):
+        check_file_target(tmp, out_dir)
+        tmp.unlink()
+    with open(tmp, "xb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+
+
+def read_regular(path: Path) -> Optional[bytes]:
+    """The bytes of ``path`` when it is a regular file of one name, else None (never read through a link)."""
+    if not os.path.lexists(path):
+        return None
+    st = os.lstat(path)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+        return None
+    return Path(path).read_bytes()
+
+
+def clean_leftovers(out_dir: Path) -> list:
+    """Remove the tool's own leftovers of a crashed run (``.<project>.partial-<pid>`` and ``.<project>.old-<pid>``
+    folders, real folders only, never through a link), so a re-run resumes without ``--overwrite``."""
+    gone = []
+    if not Path(out_dir).is_dir():
+        return gone
+    for q in sorted(Path(out_dir).iterdir()):
+        if LEFTOVER.match(q.name) and not os.path.islink(q) and q.is_dir():
+            shutil.rmtree(q)
+            gone.append(q.name)
+    return gone
+
+
+def check_destination(dst: Path, out_dir: Path, sources: list, style: str, seed: int, overwrite: bool,
+                      source: Optional[Path] = None) -> None:
     """Second review (M1): a project folder is written only where it is safe: never a symlink, never resolving outside
     the output folder, never in or around ANY project of the source bench, and, when it exists, only a previous output
     of the same style and seed (``overwrite`` replaces anything else)."""
@@ -1010,9 +1082,9 @@ def check_destination(dst: Path, out_dir: Path, sources: list, style: str, seed:
     for q in sources:
         if _inside(dst, q) or _inside(q, dst):
             raise UnsafeTarget(f"refused: {dst} is, holds or lies inside the source project {q}")
-    if os.path.lexists(dst) and not overwrite and not previous_output(dst, style, seed):
-        raise UnsafeTarget(f"refused: {dst} exists and is not an earlier {style} output of seed {seed} "
-                           f"(--overwrite to replace it)")
+    if os.path.lexists(dst) and not overwrite and not previous_output(dst, style, seed, source):
+        raise UnsafeTarget(f"refused: {dst} exists and is not an earlier {style} output of seed {seed} from "
+                           f"{source or 'this source'} (--overwrite to replace it)")
 
 
 def _wipe(dst: Path) -> None:
@@ -1036,14 +1108,15 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
     if style not in STYLES:
         raise ValueError(f"unknown style {style!r} (one of {', '.join(STYLES)})")
     src, dst = Path(src), Path(dst)
+    out_root = Path(out_dir) if out_dir else dst.parent
     check_target(src, dst)
-    check_destination(dst, Path(out_dir) if out_dir else dst.parent, sources or [src], style, seed, overwrite)
+    check_destination(dst, out_root, sources or [src], style, seed, overwrite, src.parent)
     tpath = src / FC.TRUTH_FILE
     truth = json.loads(tpath.read_text(encoding="utf-8"))
     if truth.get("style_variant") and not restyle:
         raise UnsafeTarget(f"refused: {src} is already the style {truth['style_variant'].get('style')!r} "
                            f"(--restyle to draw a style of a style)")
-    dfile = (truth.get("drawing") or {}).get("file") or FC.DXF_FILE
+    dfile = bare_file_name((truth.get("drawing") or {}).get("file") or FC.DXF_FILE)
     doc = ezdxf.readfile(str(src / dfile))
     previous = truth.get("style_variant")
     counts = {"thin_pairs": apply_thin_pairs(doc, truth)}
@@ -1055,18 +1128,22 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
         counts["mm_turned"] = apply_turn(doc, truth)
     truth["style_variant"] = {"style": style, "seed": seed if style == "lookalikes" else None,
                               "thin_max_m": THIN_MAX_M, "turn_deg": TURN_DEG if style == "mm_turned" else None,
-                              "mirrored": style == "mm_turned", "tool": "wenart.datasets.bench_styles"}
+                              "mirrored": style == "mm_turned", "tool": "wenart.datasets.bench_styles",
+                              "source": str(src.parent.resolve())}
     if previous:
         truth["style_variant"]["restyled_from"] = previous
-    check_target(src, dst)                           # never wipe a source (checked again just before the wipe)
-    check_destination(dst, Path(out_dir) if out_dir else dst.parent, sources or [src], style, seed, overwrite)
-    _wipe(dst)
-    (dst / "truth").mkdir(parents=True, exist_ok=True)
-    _save(doc, dst / dfile)
-    (dst / FC.TRUTH_FILE).write_text(json.dumps(truth, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # third review (F4): drawn into a fresh hidden folder beside it, then swapped in (a crash leaves the tool's own
+    # leftovers, which the next run removes, never a half project)
+    out_root.mkdir(parents=True, exist_ok=True)
+    part = out_root / f".{dst.name}.partial-{os.getpid()}"
+    if os.path.lexists(part):
+        _wipe(part)
+    (part / "truth").mkdir(parents=True)
+    _save(doc, part / dfile)
+    (part / FC.TRUTH_FILE).write_text(json.dumps(truth, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for extra in ("brief.yaml",):
         if (src / extra).is_file():
-            shutil.copyfile(src / extra, dst / extra)
+            (part / extra).write_bytes((src / extra).read_bytes())
     att = src / "ATTRIBUTION.md"
     if att.is_file():
         text = att.read_text(encoding="utf-8").rstrip("\n")
@@ -1077,7 +1154,17 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
                     f"{TURN_DEG:g} degrees", "lookalikes": f", non-wall look-alike lines added (seed {seed})"}.get(style,
                                                                                                            "")
                  + ".\n")
-        (dst / "ATTRIBUTION.md").write_text(text, encoding="utf-8")
+        (part / "ATTRIBUTION.md").write_text(text, encoding="utf-8")
+    check_target(src, dst)                           # never a source (checked again just before the swap)
+    check_destination(dst, out_root, sources or [src], style, seed, overwrite, src.parent)
+    old = out_root / f".{dst.name}.old-{os.getpid()}"
+    if os.path.lexists(dst):
+        if os.path.lexists(old):
+            _wipe(old)
+        os.rename(dst, old)
+    os.replace(part, dst)
+    if os.path.lexists(old):
+        _wipe(old)
     return counts
 
 
@@ -1091,35 +1178,54 @@ def style_bench(bench_dir: Path, out_dir: Path, style: str, seed: int = DEFAULT_
     a destination or the manifest holds something else than an earlier output of the same style and seed (unless
     ``overwrite``), or a source is already a style (unless ``restyle``)."""
     bench_dir, out_dir = Path(bench_dir), Path(out_dir)
+    if not bench_dir.is_dir():
+        raise BadArguments(f"refused: the bench {bench_dir} is no folder")
+    if os.path.lexists(out_dir) and not out_dir.is_dir():
+        raise UnsafeTarget(f"refused: the output {out_dir} exists and is no folder")
     projects = sorted(q for q in bench_dir.iterdir() if (q / FC.TRUTH_FILE).is_file())
     if _inside(out_dir, bench_dir) or _inside(bench_dir, out_dir):    # second review (M1-bench-level)
         raise UnsafeTarget(f"refused: the output folder {out_dir} is, lies in or holds the bench {bench_dir}")
+    unknown = sorted(set(only or []) - {p.name for p in projects})
+    if unknown:                                      # third review (F5)
+        raise BadArguments(f"refused: --only names no project of the bench: {', '.join(unknown)}")
     todo = [p for p in projects if not only or p.name in only]
+    source = bench_dir.resolve()
     for p in projects:
         check_target(p, out_dir / p.name)
         if _inside(out_dir, p):
             raise UnsafeTarget(f"refused: the output folder lies inside the project {p}")
     for p in todo:
-        check_destination(out_dir / p.name, out_dir, projects, style, seed, overwrite)
+        check_destination(out_dir / p.name, out_dir, projects, style, seed, overwrite, source)
+        bare_file_name((json.loads((p / FC.TRUTH_FILE).read_text(encoding="utf-8")).get("drawing") or {}).get("file")
+                       or FC.DXF_FILE)
         if not restyle:
             sv = json.loads((p / FC.TRUTH_FILE).read_text(encoding="utf-8")).get("style_variant")
             if sv:
                 raise UnsafeTarget(f"refused: {p} is already the style {sv.get('style')!r} (--restyle to draw a style "
                                    f"of a style)")
     old_man = out_dir / "manifest.json"
+    for f, src_f in ((old_man, bench_dir / "manifest.json"), (out_dir / "building_floors.json",
+                                                              bench_dir / "building_floors.json")):
+        check_file_target(f, out_dir)                # third review (F1): no link, no hard link, never outside
+        if os.path.lexists(f) and os.path.lexists(src_f) and os.path.samefile(f, src_f):
+            raise UnsafeTarget(f"refused: {f} is the source's own {src_f.name}")
     earlier: dict = {}
     if os.path.lexists(old_man):
+        raw = read_regular(old_man)
         try:
-            earlier = json.loads(old_man.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            earlier = json.loads(raw.decode("utf-8")) if raw is not None else {}
+        except (UnicodeDecodeError, ValueError):
             earlier = {}
         sv = earlier.get("style_variant") or {}
-        same = sv.get("style") == style and sv.get("seed") == seed
+        same = sv.get("style") == style and sv.get("seed") == _variant_seed(style, seed) and \
+            sv.get("source") == str(source)          # third review (F6, F7): one seed rule, the resolved source
         if not same and not overwrite:
-            raise UnsafeTarget(f"refused: {old_man} belongs to another bench or style (--overwrite to replace it)")
+            raise UnsafeTarget(f"refused: {old_man} belongs to another bench, source, style or seed "
+                               f"(--overwrite to replace it)")
         if not same:
             earlier = {}
     out_dir.mkdir(parents=True, exist_ok=True)
+    clean_leftovers(out_dir)
     done = {}
     for p in todo:
         try:
@@ -1134,12 +1240,14 @@ def style_bench(bench_dir: Path, out_dir: Path, style: str, seed: int = DEFAULT_
         m = json.loads(man.read_text(encoding="utf-8"))
         counts = dict(((earlier.get("style_variant") or {}).get("counts") or {}) if only else {})
         counts.update(done)                          # second review: --only keeps the other projects' entries
-        m["style_variant"] = {"style": style, "seed": seed, "source": str(bench_dir), "counts": counts}
+        m["style_variant"] = {"style": style, "seed": _variant_seed(style, seed), "source": str(source),
+                              "counts": counts}
         m["projects"] = [e for e in m.get("projects") or [] if e.get("project") in counts]
-        (out_dir / "manifest.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        atomic_write(out_dir / "manifest.json", (json.dumps(m, ensure_ascii=False, indent=1) + "\n").encode("utf-8"),
+                     out_dir)
     ff = bench_dir / "building_floors.json"
     if ff.is_file():
-        shutil.copyfile(ff, out_dir / "building_floors.json")
+        atomic_write(out_dir / "building_floors.json", ff.read_bytes(), out_dir)
     return done
 
 
@@ -1428,16 +1536,24 @@ def main(argv: list[str]) -> int:
         return 2
     cmd = argv[0]
     if cmd == "styles":
-        style = _arg(argv, "--style")
-        if style not in STYLES:
-            print(f"--style one of {', '.join(STYLES)}")
-            return 2
-        seed = int(_arg(argv, "--seed", DEFAULT_SEED))
-        only = _arg(argv, "--only")
+        import argparse
+        ap = argparse.ArgumentParser(prog="python -m wenart.datasets.bench styles", allow_abbrev=False)
+        ap.add_argument("bench_dir", type=Path)
+        ap.add_argument("out_dir", type=Path)
+        ap.add_argument("--style", required=True, choices=STYLES)
+        ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
+        ap.add_argument("--only", default=None)
+        ap.add_argument("--restyle", action="store_true")
+        ap.add_argument("--overwrite", action="store_true")
         try:
-            done = style_bench(Path(argv[1]), Path(argv[2]), style, seed, only.split(",") if only else None,
-                               restyle="--restyle" in argv, overwrite="--overwrite" in argv)
-        except UnsafeTarget as exc:
+            a = ap.parse_args(argv[1:])              # third review (F8): exactly two folders, known flags only
+        except SystemExit as exc:
+            return int(exc.code or 0) if exc.code else 0
+        style, seed = a.style, a.seed
+        only = [n for n in (a.only or "").split(",") if n] if a.only is not None else None
+        try:
+            done = style_bench(a.bench_dir, a.out_dir, style, seed, only, restyle=a.restyle, overwrite=a.overwrite)
+        except (UnsafeTarget, BadArguments, OSError) as exc:
             print(exc)
             return 2
         bad = [n for n, c in done.items() if "error" in c]
