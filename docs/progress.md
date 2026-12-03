@@ -7516,8 +7516,10 @@ What it shows about the reader:
    (two more gain 0.7 and 2.8); two angled buildings lose 18 and 33 points (b1060, b5664: part of the plan not read
    when its two near wall directions are both oblique; b5664 9 of 36 walls matched), an orthogonal one at paper scale
    gains 15 (b787).
-6. Crashes: swiss-b263 does not read in thin_pairs with either reader (exit status 1 after about 2 min; its default
-   drawing reads); swiss-b1871 thin_pairs fails with G3 only (`GEOSException: TopologyException: Ring edge missing` in
+6. Crashes on invalid geometry: swiss-b263 does not read in thin_pairs with either reader (its default drawing reads):
+   `GEOSException: TopologyException: side location conflict` in `levels/outdoor.py` `rectangle_space`
+   (`rect.difference(building)`), from `outdoor_spaces` <- `levels/model.py` `infer_levels` <- `ingest/generic/levels.py`
+   `apply_levels`, after about 2 min; swiss-b1871 thin_pairs fails with G3 only (`GEOSException: TopologyException: Ring edge missing` in
    `facade.mirror_axis`, from `mirror.halves` <- `core._halves` <- `core._glazed_facades`, 10 s, reproducible).
 
 Left open: layer0 and mm_turned on the other 93 projects; lookalikes read by c618d6ef on the other 58; a railing round a
