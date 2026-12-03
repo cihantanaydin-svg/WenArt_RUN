@@ -48,6 +48,11 @@ unchanged; the record ``empty_kind`` holds ``r``, ``N`` and the weight share. Ev
 project total, the drawn-levels total, the unaligned total (``total_unaligned``) and the total with the score's own wall
 matching (``total_gate``) (G2 review). The gated synthetic score (``reading_check.score.total``) is not the bench's and
 keeps its own formula. Nothing else in the scorer changes.
+
+The code that scored (3 Dec 2026, bench styles second review): every score carries ``scorer_identity`` (the sha256 of
+``SCORER_FILES``, their folder, the git commit): ``python -m`` imports the current folder's ``wenart`` before
+``PYTHONPATH``, so run the bench from the code's own folder or with ``python -P``; ``report`` prints the identities and
+warns when a folder mixes them. ``frames`` (report only, in no total) records how each level was laid (``align``).
 """
 from __future__ import annotations
 
@@ -416,14 +421,7 @@ def truth_material(project_dir: Path, truth: dict) -> dict:
         # 3 Dec 2026 (bench styles review, m0): the paths are read even-odd, as a CAD program fills them (a path
         # inside another is a hole); the converter writes its hole paths with ezdxf's default EXTERNAL flag, so the flag
         # made every room closed by a wall ring (shafts, closets, some living rooms) drawn wall material
-        geom = None
-        for path_ in h.paths:
-            verts = getattr(path_, "vertices", None)
-            if not verts or len(verts) < 3:
-                continue
-            poly = Polygon([(float(v[0]) / upm, float(v[1]) / upm) for v in verts]).buffer(0)
-            if not poly.is_empty:
-                geom = poly if geom is None else geom.symmetric_difference(poly)
+        geom = hatch_area(h, upm)
         if geom is None or geom.is_empty:
             continue
         c = geom.representative_point()
@@ -440,6 +438,34 @@ def truth_material(project_dir: Path, truth: dict) -> dict:
             if not g.is_empty:
                 parts[lid].append(g)
     return {lid: unary_union(g).buffer(0) for lid, g in parts.items()}
+
+
+def hatch_path_points(path_, upm: float) -> list:
+    """One hatch boundary path as points in drawing metres: a polyline path's vertices (bulges flattened), an edge
+    path's lines, arcs, ellipses and splines flattened (second review, S5; ``ezdxf.path``), to 1 mm."""
+    from ezdxf import path as EP
+
+    try:
+        pts = list(EP.from_hatch_boundary_path(path_).flattening(0.001 * upm))
+    except Exception:                                 # noqa: BLE001 - a path ezdxf cannot flatten: its plain vertices
+        pts = list(getattr(path_, "vertices", None) or [])
+    return [(float(v[0]) / upm, float(v[1]) / upm) for v in pts]
+
+
+def hatch_area(h, upm: float):
+    """A hatch's area in drawing metres, its paths read even-odd (a path inside another is a hole, as a CAD program
+    fills it; the flag is never asked), polyline and edge paths alike (``hatch_path_points``); None when empty."""
+    from shapely.geometry import Polygon
+
+    geom = None
+    for path_ in h.paths:
+        pts = hatch_path_points(path_, upm)
+        if len(pts) < 3:
+            continue
+        poly = Polygon(pts).buffer(0)
+        if not poly.is_empty:
+            geom = poly if geom is None else geom.symmetric_difference(poly)
+    return None if geom is None or geom.is_empty else geom
 
 
 def _on_material(w: dict, material) -> bool:
@@ -903,7 +929,8 @@ def exact_moves(truth: dict, building: Optional[dict]) -> dict:
     (``documents[].pages[].transform_to_building``: building = M . page units + t) and the truth's plan origin (sheet
     metres = truth + ``origin_m``). The reader's own origin is mapped into the truth frame and its turn undone; its
     scale is never undone (a misread scale still costs), and its elements are compared where the reader put them on
-    its own page (a misread element still costs). None for a level without both, or with a mirrored transform."""
+    its own page (a misread element still costs). None for a level without both, or with a transform that is not six
+    finite numbers of positive determinant (a mirrored or broken one: second review, S3)."""
     drawing = (truth or {}).get("drawing") or {}
     upm = float(drawing.get("units_per_metre") or 0.0)
     origin = {lid: pl.get("origin_m") for pl in drawing.get("plans") or [] for lid in pl.get("levels") or []}
@@ -913,19 +940,43 @@ def exact_moves(truth: dict, building: Optional[dict]) -> dict:
     for doc in building.get("documents") or []:
         for pg in doc.get("pages") or []:
             lid, tr = pg.get("level_id"), pg.get("transform_to_building")
-            if not lid or lid in out or lid not in origin or not origin[lid] or not tr or len(tr) != 6:
+            if not lid or lid in out or lid not in origin or not origin[lid] or not isinstance(tr, (list, tuple)) \
+                    or len(tr) != 6:
                 continue
-            a, b, c, d, e, f = (float(v) for v in tr)
+            try:                                     # second review (S3): six finite numbers and det > 0, else none
+                a, b, c, d, e, f = (float(v) for v in tr)
+                ox, oy = float(origin[lid][0]), float(origin[lid][1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if not all(math.isfinite(v) for v in (a, b, c, d, e, f, ox, oy)):
+                continue
             det = a * e - b * d
-            if det <= 1e-12:
+            if not det > 1e-12:
                 continue
             px, py = (-c * e + b * f) / det, (-a * f + d * c) / det          # the page point of the reader's origin
-            tx, ty = px / upm - origin[lid][0], py / upm - origin[lid][1]
-            out[lid] = (round(-tx, 4), round(-ty, 4), round(-math.degrees(math.atan2(d, a)), 4))
+            tx, ty = px / upm - ox, py / upm - oy
+            m = (round(-tx, 4), round(-ty, 4), round(-math.degrees(math.atan2(d, a)), 4))
+            if all(math.isfinite(v) for v in m):
+                out[lid] = m
     return out
 
 
-STACK_TOL_M = 0.05            # a level whose exact move differs from the first level's by more is stacked off it
+STACK_TOL_M = 0.05            # a level whose exact move differs from the reference move by more is stacked off it
+INCONSISTENT_MIN = 3          # the exact move is flagged when the vote matches this many more elements ...
+INCONSISTENT_SHARE = 0.10     # ... and this share of the level's truth walls, doors and windows
+
+
+def _same_move(a: tuple, b: tuple) -> bool:
+    return math.hypot(a[0] - b[0], a[1] - b[1]) <= STACK_TOL_M and abs((a[2] - b[2] + 180.0) % 360.0 - 180.0) <= 0.5
+
+
+def reference_move(moves: dict, order: list) -> Optional[tuple]:
+    """Second review (S4): the move most levels share (within ``STACK_TOL_M`` and 0.5 degrees); of equal counts the one
+    of the earliest level in ``order``. None without moves."""
+    lids = [lid for lid in order if lid in moves]
+    if not lids:
+        return None
+    return max(lids, key=lambda k: (sum(_same_move(moves[k], moves[j]) for j in lids), -lids.index(k)))
 
 
 def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dict, dict]:
@@ -934,9 +985,13 @@ def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dic
 
     3 Dec 2026 (bench styles review, F1): where the reading's page transform and the truth's plan origin are both known
     (``exact_moves``), a level is laid by that exact move (``method`` ``exact``): the reader's own frame, so nothing
-    the reader misplaced on its page is forgiven. A level whose exact move differs from the first truth level's by more
-    than ``STACK_TOL_M`` is stacked off it: its move is listed with ``stacked_off_m`` (the error class ``level stacked
-    off the first level``), as the per-level move always was (``frame offset``). Elsewhere (``method`` ``vote``) the
+    the reader misplaced on its page is forgiven. A level whose exact move differs from the reference move (the one most
+    levels share, ``reference_move``; second review S4) by more than ``STACK_TOL_M`` is stacked off it: its move is
+    listed with ``stacked_off_m`` (the error class ``level stacked off the other levels``), as the per-level move always
+    was (``frame offset``, now only for a level that itself moved). The vote is computed for an exactly laid level too:
+    when it matches clearly more (``INCONSISTENT_MIN``, ``INCONSISTENT_SHARE``) the level is flagged
+    ``exact_inconsistent`` (never moved by it). ``out["frames"]`` holds every level's method, move, stacking and turn
+    (report only, never in a total). Elsewhere (``method`` ``vote``) the
     turn and shift that match most walls, doors and windows, from: none, the walls' min-corner difference after the
     turn (none, or the one that lays the reading's longest wall on the truth's longest wall direction), the line-shift
     votes up to the level's diagonal (was 5 m), the wall cross-correlation peaks, every other level's move (two
@@ -947,7 +1002,8 @@ def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dic
     raw = dict(read.get("per_level") or {})
     exact = exact_moves(truth, building)
     t_levels = [lid for lid in (truth.get("per_level") or {}) if raw.get(lid)]
-    ref = next((exact[lid] for lid in t_levels if lid in exact), None)
+    ref_lid = reference_move(exact, t_levels)
+    ref = exact[ref_lid] if ref_lid else None
     chosen: dict = {}
     for _pass in range(2):
         for lid in t_levels:
@@ -959,24 +1015,37 @@ def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dic
             chosen[lid] = (_vote_move(tl, rl, others), "vote")
         if not any(how == "vote" for _m, how in chosen.values()):
             break
-    moves = {}
+    moves, frames = {}, {}
     for lid in t_levels:
         best, how = chosen[lid]
         tl, rl = truth["per_level"][lid], raw[lid]
         moved = math.hypot(best[0], best[1]) > 0.05 or abs(best[2]) > 0.5
-        stacked = None
-        if how == "exact" and ref is not None:
-            off = math.hypot(best[0] - ref[0], best[1] - ref[1])
-            if off > STACK_TOL_M or abs(best[2] - ref[2]) > 0.5:
-                stacked = round(off, 3)
+        stacked = turned = inconsistent = None
+        if how == "exact" and ref is not None and not _same_move(best, ref):
+            stacked = round(math.hypot(best[0] - ref[0], best[1] - ref[1]), 3)
+            dr = (best[2] - ref[2] + 180.0) % 360.0 - 180.0
+            turned = round(dr, 3) if abs(dr) > 0.5 else None
+        if how == "exact":                           # S3: the vote checks the exact move (never replaces it)
+            others = [exact[k] for k in t_levels if k in exact and k != lid]
+            vote = _vote_move(tl, rl, others)
+            m_exact, m_vote = _matches(tl, _shift_level(rl, *best)), _matches(tl, _shift_level(rl, *vote))
+            n = sum(len(TR.positives(tl.get(k) or [])) for k in ("walls", "doors", "windows"))
+            if m_vote - m_exact >= max(INCONSISTENT_MIN, INCONSISTENT_SHARE * n):
+                inconsistent = {"exact_matches": m_exact, "vote_matches": m_vote,
+                                "vote_move": [round(vote[0], 3), round(vote[1], 3), round(vote[2], 3)]}
+        frames[lid] = {"method": how, "move": [round(best[0], 3), round(best[1], 3), round(best[2], 3)],
+                       "stacked_off_m": stacked, "turned_deg": turned, "exact_inconsistent": inconsistent}
         if how == "exact" or (moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl)):
             if moved or how == "exact":
                 out["per_level"][lid] = _shift_level(rl, *best)
-            if moved or stacked is not None:
+            if moved or stacked is not None or inconsistent:
                 moves[lid] = {"shift_m": [round(best[0], 3), round(best[1], 3)], "rot_deg": round(best[2], 3),
-                              "method": how}
+                              "method": how, "moved": moved}
                 if stacked is not None:
                     moves[lid]["stacked_off_m"] = stacked
+                if inconsistent:
+                    moves[lid]["exact_inconsistent"] = inconsistent
+    out["frames"] = {"reference_level": ref_lid, "levels": frames}
     return out, moves
 
 
@@ -1165,17 +1234,83 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
         res["errors"] = errors(name, truth, read, material, verdicts) + [
             {"class": "frame offset (a level read in another origin or turned)", "kind": "levels", "level": lid,
              "project": name, "example": f"shift {s['shift_m']} m, turn {s['rot_deg']} deg"}
-            for lid, s in shifts.items()] + [
-            {"class": "level stacked off the first level (a misplaced level)", "kind": "levels", "level": lid,
-             "project": name, "example": f"{s['stacked_off_m']} m off the first level's frame"}
-            for lid, s in shifts.items() if s.get("stacked_off_m") is not None]
+            for lid, s in shifts.items() if s.get("moved", True)] + [
+            {"class": "level stacked off the other levels (a misplaced level)", "kind": "levels", "level": lid,
+             "project": name, "example": f"{s['stacked_off_m']} m off the move most levels share"}
+            for lid, s in shifts.items() if s.get("stacked_off_m") is not None] + [
+            {"class": "exact move inconsistent (the vote matches clearly more)", "kind": "levels", "level": lid,
+             "project": name, "example": f"exact {s['exact_inconsistent']['exact_matches']} vs vote "
+                                         f"{s['exact_inconsistent']['vote_matches']} matched"}
+            for lid, s in shifts.items() if s.get("exact_inconsistent")]
     for e in res["errors"]:
         e["bench_class"] = res["bench_class"]
     res["status"] = (b.get("project") or {}).get("status") or b.get("status")
     res["drawn"] = drawn_measure(truth, read, b, material, res)
     res["storeys"] = storeys_record(b, truth)
     res["building_id"] = (truth.get("dataset") or {}).get("building_id")
+    res["frames"] = frames_record(truth, raw, read.get("frames"))      # report only, never in a total
+    res["scorer_identity"] = scorer_identity()
     return res
+
+
+ELEVATION_TOL_M = 0.05        # a read level whose elevation is further from its truth level's is off (report only)
+
+
+def frames_record(truth: dict, raw: dict, frames: Optional[dict]) -> dict:
+    """Second review (S1, S2, S7; report only, a later decision of the user whether any of it enters a total): how each
+    level was laid (by the exact move or the vote), the levels stacked off or turned against the reference move, the
+    levels whose exact move the vote contradicts, and the levels read at an elevation off the truth's (levels are
+    matched by id; ``ELEVATION_TOL_M``)."""
+    lv = (frames or {}).get("levels") or {}
+    out = {"levels": len(lv), "exact": sum(1 for f in lv.values() if f["method"] == "exact"),
+           "vote": sum(1 for f in lv.values() if f["method"] == "vote"),
+           "stacked_off": sorted(k for k, f in lv.items() if f.get("stacked_off_m") is not None),
+           "turned": sorted(k for k, f in lv.items() if f.get("turned_deg") is not None),
+           "exact_inconsistent": sorted(k for k, f in lv.items() if f.get("exact_inconsistent")),
+           "reference_level": (frames or {}).get("reference_level"), "elevation_off": [], "elevation_checked": 0}
+    t_el = {l["id"]: l.get("elevation") for l in truth.get("levels") or []}
+    for l in raw.get("levels") or []:
+        te, re_ = t_el.get(l.get("id")), l.get("elevation")
+        if te is None or re_ is None:
+            continue
+        try:
+            d = float(re_) - float(te)
+        except (TypeError, ValueError):
+            continue
+        out["elevation_checked"] += 1
+        if abs(d) > ELEVATION_TOL_M:
+            out["elevation_off"].append({"level": l["id"], "read": float(re_), "truth": float(te)})
+    return out
+
+
+SCORER_FILES = ("datasets/bench.py", "reading_check/score.py", "reading_check/truth.py")
+_IDENTITY: dict = {}
+
+
+def scorer_identity() -> dict:
+    """Second review (the cwd trap: ``python -m`` imports the current folder's code before ``PYTHONPATH``): the code
+    that scored, stamped in every ``bench_score.json``: the sha256 of the scorer's source files (``SCORER_FILES``,
+    the bench and the score and truth modules it scores with), their folder, and the git commit with whether those files
+    differ from it, when git knows the folder."""
+    if _IDENTITY:
+        return dict(_IDENTITY)
+    import hashlib
+    root = Path(__file__).resolve().parents[1]
+    files = {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in SCORER_FILES if (root / f).is_file()}
+    combined = hashlib.sha256("".join(f"{k}:{v}\n" for k, v in sorted(files.items())).encode()).hexdigest()
+    commit = dirty = None
+    try:
+        got = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
+        if got.returncode == 0:
+            commit = got.stdout.strip()
+            diff = subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--"] +
+                                  [str(root / f) for f in files], capture_output=True, timeout=10)
+            dirty = diff.returncode != 0
+    except (OSError, subprocess.SubprocessError):
+        pass
+    _IDENTITY.update({"sha256": combined[:16], "files": {k: v[:16] for k, v in files.items()},
+                      "code_dir": str(root.parent), "commit": commit, "files_differ_from_commit": dirty})
+    return dict(_IDENTITY)
 
 
 def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: dict) -> dict:
@@ -1204,6 +1339,16 @@ def drawn_measure(truth: dict, read: dict, building: dict, material: dict, res: 
     return out
 
 
+def score_safe(project_dir: Path, read_dir: Path) -> dict:
+    """``score_one``, or a scorer error recorded for the project (``scorer_error``) instead of a crash of the run or
+    the rescore (second review, S3); the stamp of the code that tried."""
+    try:
+        return score_one(project_dir, read_dir)
+    except Exception as exc:                         # noqa: BLE001 - one project never stops a run or a rescore
+        return {"error": f"scorer error: {type(exc).__name__}: {str(exc)[-300:]}", "scorer_error": True,
+                "scorer_identity": scorer_identity()}
+
+
 def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = None) -> None:
     work.mkdir(parents=True, exist_ok=True)
     projects = sorted(p for p in Path(bench_dir).iterdir() if (p / "truth" / "reading_truth.json").is_file())
@@ -1217,10 +1362,11 @@ def run(bench_dir: Path, work: Path, timeout: int = 900, only: Optional[list] = 
         try:
             subprocess.run([sys.executable, "-m", "wenart.datasets.bench", "read", str(p), str(out)], check=True,
                            timeout=timeout, capture_output=True)
-            res = score_one(p, out)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
             out.mkdir(parents=True, exist_ok=True)
             res = {"error": f"{type(exc).__name__}: {str(exc)[-300:]}"}
+        else:
+            res = score_safe(p, out)
         res["seconds"] = round(time.time() - t0, 1)
         for sub in ("debug", "sheets_debug"):
             shutil.rmtree(out / sub, ignore_errors=True)
@@ -1244,10 +1390,19 @@ def aggregate(results: dict, measure: str = "all") -> dict:
     cover = {"truth_m": 0.0, "covered_m": 0.0, "read_m": 0.0, "on_truth_m": 0.0}
     totals, errs, failed = [], collections.Counter(), []
     examples: dict = {}
+    frames = collections.Counter()
+    idents: collections.Counter = collections.Counter()
     for name, res in sorted(results.items()):
+        ident = (res.get("scorer_identity") or {}).get("sha256") or "unstamped"
+        idents[ident] += 1
         if "error" in res:
             failed.append({"project": name, "error": res["error"]})
             continue
+        fr = res.get("frames") or {}                  # second review (S1, S2, S7): report only, never in a total
+        for k in ("levels", "exact", "vote", "elevation_checked"):
+            frames[k] += int(fr.get(k) or 0)
+        for k in ("stacked_off", "turned", "exact_inconsistent", "elevation_off"):
+            frames[k] += len(fr.get(k) or [])
         m = measured(res, measure)
         left_out = set(m.get("left_out_levels") or []) if measure == "drawn" else set()
         totals.append(m["total"])
@@ -1273,7 +1428,7 @@ def aggregate(results: dict, measure: str = "all") -> dict:
     per_kind["walls_coverage"] = _coverage_stats(cover)
     return {"projects": len(results), "scored": len(totals), "failed": failed, "measure": measure,
             "floors": sums["levels"][0], "mean_total": round(sum(totals) / len(totals), 2) if totals else None,
-            "per_kind": per_kind,
+            "per_kind": per_kind, "frames": dict(frames), "scorer_identities": dict(idents),
             "error_classes": [{"class": c, "count": n, "example": examples[c]} for c, n in errs.most_common()]}
 
 
@@ -1349,6 +1504,32 @@ def _pair(a, b, fmt="{:.3f}") -> str:
     return fa if a == b else f"{fa} / {fmt.format(b) if b is not None else '-'}"
 
 
+def _frames_line(agg: dict) -> str:
+    """Second review (S1, S2, S7): how the levels were laid, next to the totals; report only (whether stacking and
+    elevation should enter the gated total is an open decision of the user)."""
+    f = agg.get("frames") or {}
+    return (f"Frames (report only, in no total): {f.get('levels', 0)} levels, {f.get('exact', 0)} laid by the exact move "
+            f"from the drawing frames, {f.get('vote', 0)} by the vote; {f.get('stacked_off', 0)} stacked off the move "
+            f"most levels share, {f.get('turned', 0)} turned against it, {f.get('exact_inconsistent', 0)} whose exact "
+            f"move the vote contradicts; {f.get('elevation_off', 0)} of {f.get('elevation_checked', 0)} levels read at "
+            f"an elevation more than {ELEVATION_TOL_M:g} m off the truth's.")
+
+
+def _identity_line(results: dict) -> str:
+    """The code that scored (``scorer_identity``), by its hash, with the projects scored by each; a warning when the
+    work folder mixes scorers or holds unstamped scores (scored before the stamp, or by another code)."""
+    seen: dict = {}
+    for res in results.values():
+        idt = res.get("scorer_identity") or {}
+        key = idt.get("sha256") or "unstamped"
+        seen.setdefault(key, {"n": 0, "commit": idt.get("commit"), "dirty": idt.get("files_differ_from_commit"),
+                              "dir": idt.get("code_dir")})["n"] += 1
+    parts = [f"{k} ({v['n']} projects; commit {str(v['commit'])[:8] if v['commit'] else '-'}"
+             f"{', files changed since' if v['dirty'] else ''}; {v['dir'] or '-'})" for k, v in sorted(seen.items())]
+    warn = " WARNING: more than one scorer (or unstamped scores) in this folder." if len(seen) > 1 else ""
+    return "Scored by: " + "; ".join(parts) + "." + warn
+
+
 def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
     results = {}
     for p in sorted(Path(work).iterdir()):
@@ -1405,6 +1586,7 @@ def report(bench_dir: Path, work: Path, out_stem: Path) -> dict:
              + ("" if not agg["drawn_levels"]["guessed_truth_levels"] else
                 " (" + ", ".join(f"{n} {'/'.join(v)}" for n, v in agg["drawn_levels"]["guessed_truth_levels"].items())
                 + ")") + ".", "",
+             _frames_line(agg), "", _identity_line(results), "",
              "| kind | F1 all-in | F1 drawn levels | difference | F1 scale read (all-in / drawn) | read all-in | "
              "read drawn |", "|---|---|---|---|---|---|---|"]
     for k in KINDS:
@@ -1492,17 +1674,20 @@ def main(argv: list[str]) -> int:
         for f in sorted(Path(argv[2]).glob("*/bench_score.json")):
             old = json.loads(f.read_text(encoding="utf-8"))
             dest = (out_dir / f.parent.name / "bench_score.json") if out_dir else f
-            if "error" in old or not (f.parent / "building.json").is_file():
+            if ("error" in old and not old.get("scorer_error")) or not (f.parent / "building.json").is_file():
                 if out_dir:                             # a failed reading stays failed in the new scores
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_text(json.dumps(old, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 continue
-            res = score_one(Path(argv[1]) / f.parent.name, f.parent)
+            res = score_safe(Path(argv[1]) / f.parent.name, f.parent)
             res["seconds"] = old.get("seconds")
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     elif cmd == "report":
         agg = report(Path(argv[1]), Path(argv[2]), Path(argv[3]))
+        print(_frames_line(agg))
+        print("Scorer: this code " + scorer_identity()["sha256"] + " (" + scorer_identity()["code_dir"] + "); " +
+              ", ".join(f"{k}: {v}" for k, v in sorted(agg.get("scorer_identities", {}).items())))
         print(json.dumps({k: agg[k] for k in ("projects", "floors", "mean_total")}
                          | {"mean_total_drawn_levels": agg["drawn_levels"]["mean_total"]}))
     elif cmd == "floors":                               # round G1: the dataset floor counts, for the storey check
