@@ -746,6 +746,18 @@ LINE_SHIFT_WALLS = 12         # align: the longest walls of each side whose line
 LINE_SHIFT_TOP = 6            # ... the shifts with the most votes are tried
 
 
+def _diagonal(tl: dict) -> float:
+    """The diagonal of a level's truth walls (metres), at least ``LINE_SHIFT_MIN_CAP_M``."""
+    pts = [q for w in TR.positives(tl.get("walls") or []) for q in (w.get("start"), w.get("end")) if q]
+    if not pts:
+        return LINE_SHIFT_MIN_CAP_M
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return max(LINE_SHIFT_MIN_CAP_M, math.hypot(max(xs) - min(xs), max(ys) - min(ys)))
+
+
+LINE_SHIFT_MIN_CAP_M = 5.0    # 3 Dec 2026 (bench styles review, F1): a line-shift vote may reach the level's diagonal
+
+
 def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
     """21 Nov 2026 (bench: four plans read right but scored 0, their min corners off by a parapet or a step): shifts that
     lay the reading's long wall lines on the truth's. Every pair of a truth wall and a read wall (after the turn) of
@@ -758,6 +770,7 @@ def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
 
     tt = longest(TR.positives(tl.get("walls") or []))
     rr = longest(_shift_level(rl, 0.0, 0.0, rot).get("walls") or [])
+    cap = _diagonal(tl)            # 3 Dec 2026 (F1): was 5 m, which left a turned plan missing a facade misaligned
     eqs = []
     for t in tt:
         lt = SC._dist(t["start"], t["end"])
@@ -780,7 +793,7 @@ def _line_shifts(tl: dict, rl: dict, rot: float) -> list[tuple]:
             if abs(det) < math.sin(math.radians(30.0)):
                 continue
             sx, sy = (ad * by - ay * bd) / det, (ax * bd - ad * bx) / det
-            if math.hypot(sx, sy) <= 5.0:
+            if math.hypot(sx, sy) <= cap:
                 votes[(round(sx / 0.02) * 0.02, round(sy / 0.02) * 0.02)] += 1
     return [(sx, sy, rot) for (sx, sy), _n in votes.most_common(LINE_SHIFT_TOP)]
 
@@ -830,52 +843,176 @@ def _matches(tl: dict, rl: dict) -> int:
                for k in ("walls", "doors", "windows"))
 
 
-def align(truth: dict, read: dict) -> tuple[dict, dict]:
-    """The reading with each level moved onto the truth frame by the turn and shift that match most walls, doors and
-    windows, and the moves ``{level: {"shift_m", "rot_deg"}}`` (only those over 5 cm or 0.5 degrees). Turns: none and
-    the one that lays the reading's longest wall on the truth's longest wall direction (a reader may straighten a
-    non-orthogonal plan on another wall); shifts: none, the walls' min-corner difference of the level after the turn,
-    the first level's move. The reader's frame is the min corner of the reference level's outer walls; a missed parapet
-    or a level registered elsewhere moves every element of it, which the per-element numbers should not count again
-    (``frame offset`` is its own error class)."""
-    out = dict(read, per_level=dict(read.get("per_level") or {}))
-    moves, first = {}, None
-    for lid, tl in (truth.get("per_level") or {}).items():
-        rl = out["per_level"].get(lid)
-        if not rl:
+XCORR_CELL_M = 0.2            # align (3 Dec 2026, F1): the wall cross-correlation's grid ...
+XCORR_STEP_M = 0.1            # ... and the spacing of the points sampled along each wall's centre line
+
+
+def _wall_points(rl: dict, walls_key: str = "walls") -> list:
+    pts = []
+    for w in rl.get(walls_key) or []:
+        a, b = w.get("start"), w.get("end")
+        if not a or not b:
             continue
-        rots = [0.0]
-        td, rd = _longest_dir(tl), _longest_dir(rl)
-        if td is not None and rd is not None:
-            d = (td - rd + 90.0) % 180.0 - 90.0
-            if abs(d) > 0.5:
-                rots.append(round(d, 3))
-        cands = [(0.0, 0.0, 0.0)] + ([first] if first else [])
-        tm = _wall_min(tl)
-        for rot in rots:
-            rm = _wall_min(_shift_level(rl, 0.0, 0.0, rot))
-            if tm and rm:
-                cands.append((rm[0] - tm[0], rm[1] - tm[1], rot))
-            elif rot:
-                cands.append((0.0, 0.0, rot))
-            cands += _line_shifts(tl, rl, rot)
-        rank = lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1]))  # noqa: E731
-        best = max(cands, key=rank)
-        # round G1 (X1): every coarse move refined by the openings; a refined move replaces the best coarse one only
-        # when it matches strictly more elements (never a nudge for a tie)
-        refined = [r for m in dict.fromkeys(cands) for r in _opening_shifts(tl, rl, m)]
-        if refined:
-            top = max(refined, key=rank)
-            if rank(top)[0] > rank(best)[0]:
-                best = top
+        L = SC._dist(a, b)
+        n = max(1, int(L / XCORR_STEP_M))
+        pts += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+    return pts
+
+
+def _xcorr_shifts(tl: dict, rl: dict, rot: float, top: int = 2) -> list[tuple]:
+    """3 Dec 2026 (bench styles review, F1): the coarse moves that lay the reading's wall material on the truth's
+    best, by a cross-correlation of the two wall-point grids (``XCORR_CELL_M``, a 3 x 3 blur), whatever the distance:
+    the ``top`` peaks as ``(dx, dy, rot)``, refined by the caller (openings, matching)."""
+    import numpy as np
+
+    tp = _wall_points({"walls": TR.positives(tl.get("walls") or [])})
+    rp = _wall_points(_shift_level(rl, 0.0, 0.0, rot))
+    if len(tp) < 10 or len(rp) < 10:
+        return []
+    xs = [p[0] for p in tp + rp]
+    ys = [p[1] for p in tp + rp]
+    x0, y0 = min(xs), min(ys)
+    nx = int((max(xs) - x0) / XCORR_CELL_M) + 3
+    ny = int((max(ys) - y0) / XCORR_CELL_M) + 3
+    shape = (2 * nx, 2 * ny)
+
+    def grid(pts):
+        g = np.zeros(shape)
+        for x, y in pts:
+            g[int((x - x0) / XCORR_CELL_M) + 1, int((y - y0) / XCORR_CELL_M) + 1] = 1.0
+        return g
+    a, b = grid(tp), grid(rp)
+    a = sum(np.roll(np.roll(a, i, 0), j, 1) for i in (-1, 0, 1) for j in (-1, 0, 1))   # blur: thickness, rounding
+    c = np.fft.irfft2(np.fft.rfft2(a) * np.conj(np.fft.rfft2(b)), s=shape)
+    out = []
+    for idx in np.argsort(c, axis=None)[::-1][:top * 9]:
+        i, j = np.unravel_index(idx, shape)
+        ki = i - shape[0] if i > shape[0] // 2 else i
+        kj = j - shape[1] if j > shape[1] // 2 else j
+        m = (round(-ki * XCORR_CELL_M, 3), round(-kj * XCORR_CELL_M, 3), rot)
+        if all(math.hypot(m[0] - q[0], m[1] - q[1]) > 2 * XCORR_CELL_M for q in out):
+            out.append(m)
+        if len(out) >= top:
+            break
+    return out
+
+
+def exact_moves(truth: dict, building: Optional[dict]) -> dict:
+    """3 Dec 2026 (bench styles review, F1): ``{level: (dx, dy, rot)}``, the move that lays a reading level on the
+    truth frame known from the two drawing frames, where both are known: the reading's page transform
+    (``documents[].pages[].transform_to_building``: building = M . page units + t) and the truth's plan origin (sheet
+    metres = truth + ``origin_m``). The reader's own origin is mapped into the truth frame and its turn undone; its
+    scale is never undone (a misread scale still costs), and its elements are compared where the reader put them on
+    its own page (a misread element still costs). None for a level without both, or with a mirrored transform."""
+    drawing = (truth or {}).get("drawing") or {}
+    upm = float(drawing.get("units_per_metre") or 0.0)
+    origin = {lid: pl.get("origin_m") for pl in drawing.get("plans") or [] for lid in pl.get("levels") or []}
+    out = {}
+    if upm <= 0 or not building:
+        return out
+    for doc in building.get("documents") or []:
+        for pg in doc.get("pages") or []:
+            lid, tr = pg.get("level_id"), pg.get("transform_to_building")
+            if not lid or lid in out or lid not in origin or not origin[lid] or not tr or len(tr) != 6:
+                continue
+            a, b, c, d, e, f = (float(v) for v in tr)
+            det = a * e - b * d
+            if det <= 1e-12:
+                continue
+            px, py = (-c * e + b * f) / det, (-a * f + d * c) / det          # the page point of the reader's origin
+            tx, ty = px / upm - origin[lid][0], py / upm - origin[lid][1]
+            out[lid] = (round(-tx, 4), round(-ty, 4), round(-math.degrees(math.atan2(d, a)), 4))
+    return out
+
+
+STACK_TOL_M = 0.05            # a level whose exact move differs from the first level's by more is stacked off it
+
+
+def align(truth: dict, read: dict, building: Optional[dict] = None) -> tuple[dict, dict]:
+    """The reading with each level moved onto the truth frame, and the moves ``{level: {"shift_m", "rot_deg",
+    "method"}}`` (only those over 5 cm or 0.5 degrees, or a level stacked off the first one).
+
+    3 Dec 2026 (bench styles review, F1): where the reading's page transform and the truth's plan origin are both known
+    (``exact_moves``), a level is laid by that exact move (``method`` ``exact``): the reader's own frame, so nothing
+    the reader misplaced on its page is forgiven. A level whose exact move differs from the first truth level's by more
+    than ``STACK_TOL_M`` is stacked off it: its move is listed with ``stacked_off_m`` (the error class ``level stacked
+    off the first level``), as the per-level move always was (``frame offset``). Elsewhere (``method`` ``vote``) the
+    turn and shift that match most walls, doors and windows, from: none, the walls' min-corner difference after the
+    turn (none, or the one that lays the reading's longest wall on the truth's longest wall direction), the line-shift
+    votes up to the level's diagonal (was 5 m), the wall cross-correlation peaks, every other level's move (two
+    passes; was only the first level's, to the levels after it), each refined by the openings. The reader's frame is
+    the min corner of the reference level's outer walls; a missed parapet or a level registered elsewhere moves every
+    element of it, which the per-element numbers should not count again (``frame offset`` is its own error class)."""
+    out = dict(read, per_level=dict(read.get("per_level") or {}))
+    raw = dict(read.get("per_level") or {})
+    exact = exact_moves(truth, building)
+    t_levels = [lid for lid in (truth.get("per_level") or {}) if raw.get(lid)]
+    ref = next((exact[lid] for lid in t_levels if lid in exact), None)
+    chosen: dict = {}
+    for _pass in range(2):
+        for lid in t_levels:
+            if lid in exact:
+                chosen[lid] = (exact[lid], "exact")
+                continue
+            tl, rl = truth["per_level"][lid], raw[lid]
+            others = [m for k, (m, _how) in chosen.items() if k != lid]
+            chosen[lid] = (_vote_move(tl, rl, others), "vote")
+        if not any(how == "vote" for _m, how in chosen.values()):
+            break
+    moves = {}
+    for lid in t_levels:
+        best, how = chosen[lid]
+        tl, rl = truth["per_level"][lid], raw[lid]
         moved = math.hypot(best[0], best[1]) > 0.05 or abs(best[2]) > 0.5
-        if moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl):
-            out["per_level"][lid] = _shift_level(rl, *best)
-            moves[lid] = {"shift_m": [round(best[0], 3), round(best[1], 3)], "rot_deg": best[2]}
-            first = first or best
-        else:
-            first = first or (0.0, 0.0, 0.0)
+        stacked = None
+        if how == "exact" and ref is not None:
+            off = math.hypot(best[0] - ref[0], best[1] - ref[1])
+            if off > STACK_TOL_M or abs(best[2] - ref[2]) > 0.5:
+                stacked = round(off, 3)
+        if how == "exact" or (moved and _matches(tl, _shift_level(rl, *best)) > _matches(tl, rl)):
+            if moved or how == "exact":
+                out["per_level"][lid] = _shift_level(rl, *best)
+            if moved or stacked is not None:
+                moves[lid] = {"shift_m": [round(best[0], 3), round(best[1], 3)], "rot_deg": round(best[2], 3),
+                              "method": how}
+                if stacked is not None:
+                    moves[lid]["stacked_off_m"] = stacked
     return out, moves
+
+
+def _vote_move(tl: dict, rl: dict, others: list) -> tuple:
+    """The voted move of one level (``align``): the candidate that matches most, refined by the openings."""
+    rots = [0.0]
+    td, rd = _longest_dir(tl), _longest_dir(rl)
+    if td is not None and rd is not None:
+        d = (td - rd + 90.0) % 180.0 - 90.0
+        if abs(d) > 0.5:
+            rots.append(round(d, 3))
+    cands = [(0.0, 0.0, 0.0)] + [tuple(m) for m in others]
+    tm = _wall_min(tl)
+    for rot in rots:
+        rm = _wall_min(_shift_level(rl, 0.0, 0.0, rot))
+        if tm and rm:
+            cands.append((rm[0] - tm[0], rm[1] - tm[1], rot))
+        elif rot:
+            cands.append((0.0, 0.0, rot))
+        lines = _line_shifts(tl, rl, rot)
+        cands += lines
+        for m in _xcorr_shifts(tl, rl, rot):        # a coarse peak (0.2 m grid) is only a base: a line shift near it
+            if any(math.hypot(m[0] - q[0], m[1] - q[1]) <= 2 * XCORR_CELL_M for q in lines):   # is the precise move
+                continue
+            fine = _opening_shifts(tl, rl, m)       # ... else its openings refine it, else it enters as it is
+            cands += fine or [m]
+    rank = lambda m: (_matches(tl, _shift_level(rl, *m)), -abs(m[2]), -math.hypot(m[0], m[1]))  # noqa: E731
+    best = max(cands, key=rank)
+    # round G1 (X1): every coarse move refined by the openings; a refined move replaces the best coarse one only
+    # when it matches strictly more elements (never a nudge for a tie)
+    refined = [r for m in dict.fromkeys(cands) for r in _opening_shifts(tl, rl, m)]
+    if refined:
+        top = max(refined, key=rank)
+        if rank(top)[0] > rank(best)[0]:
+            best = top
+    return best
 
 
 COVER_ANGLE_DEG = 3.0         # wall coverage: a wall covers another within this angle ...
@@ -988,7 +1125,7 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
     truth["drawing"] = meta.get("drawing") or {}
     b = json.loads((Path(read_dir) / "building.json").read_text(encoding="utf-8"))
     raw = TR.extract(b, project=name)
-    read, shifts = align(truth, raw)
+    read, shifts = align(truth, raw, b)
     res = SC.match(truth, read, b)
     n_truth = truth_elements(truth)
     # G2 review: every bench total uses the bench's empty-kind weight (``bench_total``): the unaligned one and the
@@ -1028,7 +1165,10 @@ def score_one(project_dir: Path, read_dir: Path) -> dict:
         res["errors"] = errors(name, truth, read, material, verdicts) + [
             {"class": "frame offset (a level read in another origin or turned)", "kind": "levels", "level": lid,
              "project": name, "example": f"shift {s['shift_m']} m, turn {s['rot_deg']} deg"}
-            for lid, s in shifts.items()]
+            for lid, s in shifts.items()] + [
+            {"class": "level stacked off the first level (a misplaced level)", "kind": "levels", "level": lid,
+             "project": name, "example": f"{s['stacked_off_m']} m off the first level's frame"}
+            for lid, s in shifts.items() if s.get("stacked_off_m") is not None]
     for e in res["errors"]:
         e["bench_class"] = res["bench_class"]
     res["status"] = (b.get("project") or {}).get("status") or b.get("status")

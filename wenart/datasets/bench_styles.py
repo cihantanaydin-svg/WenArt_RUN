@@ -1080,7 +1080,7 @@ def _read_aligned(project_dir: Path, read_dir: Path) -> Optional[tuple]:
     truth["dataset"], truth["style"], truth["drawing"] = (meta.get("dataset") or {}, meta.get("style") or {},
                                                           meta.get("drawing") or {})
     b = json.loads(bpath.read_text(encoding="utf-8"))
-    read, moves = BN.align(truth, TR.extract(b, project=name))
+    read, moves = BN.align(truth, TR.extract(b, project=name), b)
     return truth, meta, read, b, moves
 
 
