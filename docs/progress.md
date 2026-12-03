@@ -7498,7 +7498,7 @@ vote, now laid exactly: one more room), b1060 +0.25 (L1 was voted 11 cm off), b2
 listed as stacked off the first level.
 
 Readings after the fix round: the reader of this branch (= c618d6ef) on every style, full 107 each, readings kept
-(`/home/user/bench_data/styles/work_<style>_c618d6ef`; layer0_nocolour @@NOCOLOUR@@), new scorer everywhere (the default
+(`/home/user/bench_data/styles/work_<style>_c618d6ef`; layer0_nocolour on its first 34 projects only, stopped to report: identical to layer0 there, every number), new scorer everywhere (the default
 is its kept reading scored again), extra numbers in `/home/user/bench_data/styles/measures/`. F1 all-in / drawn levels on
 the 104 projects every reading read; failures and the mean with a failure counted as 0 over all 107:
 
@@ -7521,7 +7521,17 @@ their own layer 0 of 54. Counter fronts 2 of 403, railings 1 of 20, shower scree
 
 W7 (G3 part 1, a snapshot of commit 3b29bf0e, scored again with this branch's scorer) against c618d6ef:
 
-@@W7_TABLE@@
+| reading (107) | mean total all-in / drawn | rooms F1 | walls F1 | thin truth walls read | rooms merged | look-alikes read as walls (rooms split) | W7 candidates / kept / on a truth wall / on a look-alike / on nothing |
+|---|---|---|---|---|---|---|---|
+| thin_pairs, c618d6ef | 80.99 / 85.72 | 0.668 | 0.662 | 848 of 3661 (0.232) | 663 | - | - |
+| thin_pairs, G3 | 81.17 / 85.90 | 0.673 | 0.664 | 885 of 3659 (0.242) | 638 | - | 2910 / 177 / 176 / 0 / 1 |
+| lookalikes, c618d6ef | 81.06 / 85.78 | 0.660 | 0.659 | 859 of 3661 (0.235) | 669 | 34 (12) | - |
+| lookalikes, G3 | 81.25 / 85.96 | 0.665 | 0.662 | 900 of 3659 (0.246) | 644 | 32 (12) | 3070 / 182 / 181 / 0 / 1 |
+
+W7's refusals on thin_pairs: w7_no_labelled_rooms_apart 1224, w7_free_end 945, w7_along_material 231 (a thin wall
+touching a thick one: a lining in the dataset), w7_breaks_rooms 178, w7_short 96, w7_no_evidence 30; kept by
+w7_thin_partition 54, w7_along_material 42, w7_free_end 35, w7_across_opening 20, w7_no_labelled_rooms_apart 14 (by
+core), w7_between_jambs 8, w7_short 4. No failure in either G3 reading.
 
 What the styles show about the reader (corrected: the first version's point 5 about mm_turned was the scorer's
 alignment, not the reader, and its numbers carried the C1 artefact):
@@ -7541,7 +7551,13 @@ alignment, not the reader, and its numbers carried the C1 artefact):
 4. Look-alikes: only low walls drawn as a pair on the wall layer become walls (31 of 133, with a height text beside each),
    wall to wall or not; nothing on layer "0" or on its own layer, single lines (counter fronts, shower screens) almost
    never.
-@@W7_FINDING@@
+5. W7 (G3 part 1 at 3b29bf0e) is precise and finds little: on thin_pairs it keeps 177 of 2910 candidates, 176 on truth
+   walls (one on nothing), +37 thin walls read and 25 fewer merged rooms (rooms F1 +0.005, mean +0.18); on lookalikes it
+   keeps none on a look-alike (the first code, 4c2962c8, kept 2 on low walls): the 32 look-alikes read as walls with G3
+   are the reader's other wall rules' (34 with c618d6ef). Most candidates are refused for no labelled rooms apart (1224)
+   or a free end (945): the bench's thin partitions end at door gaps and at other unfilled thin walls far more often
+   than at hatched material.
+6. Colours do not matter to the reader: layer0_nocolour reads exactly as layer0 (34 projects).
 
 Left open: the outdoor-space crash on turned plans; look-alikes of other kinds (beams, tracks, floor strips) and a
 dashed variant; a railing round a void (the converter already turns a void's railings into parapet walls). Lesson UL630:
