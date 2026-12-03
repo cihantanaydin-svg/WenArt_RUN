@@ -358,11 +358,16 @@ def test_curved_facets_not_worse(k):
 # ------------------------------------------------------------------------------------------------ pure helpers
 def test_frame_dirs_pure():
     from wenart.ingest.generic import walls as W
-    e = [((0, 0), (5, 0), 0.0, 5.0), ((0, 0), (0, 4), 90.0, 4.0), ((0, 0), (1, 1), 45.0, 0.6), ((0, 0), (1, 1), 135.0, 0.6)]
+    e = [((0, 0), (5, 0), 0.0, 5.0), ((0, 0), (0, 4), 90.0, 4.0), ((0, 0), (1, 1), 45.0, 0.4), ((0, 0), (1, 1), 135.0, 0.4)]
     assert W.angled_frame_dirs(e, 0.0) == [45.0]
-    assert W.angled_frame_dirs(e[:3], 0.0) == []            # 0.6 m of faces is no frame
-    e2 = e + [((0, 0), (1, 0), 2.0, 3.0)]                   # 2 degrees off: within ANGLED_DEG, no frame
-    assert W.angled_frame_dirs(e2, 0.0) == [45.0]
+    assert W.angled_frame_dirs(e[:3], 0.0) == []            # 0.4 m of faces is no frame (FRAME_MIN_M)
+    for off in (2.0, 3.0, 5.0):                             # near the plan's frame: the gap reader would mix them
+        e2 = e + [((0, 0), (1, 0), off, 3.0)]
+        assert W.angled_frame_dirs(e2, 0.0) == [45.0]
+    e3 = e + [((0, 0), (1, 0), 49.0, 3.0)]                  # two directions 4 deg apart: only the stronger is a frame
+    assert W.angled_frame_dirs(e3, 0.0) == [-41.0]                 # 49 deg is the frame -41 (mod 90)
+    e4 = e + [((0, 0), (1, 0), 7.0, 3.0)]                   # 7 deg off: a frame of its own
+    assert sorted(W.angled_frame_dirs(e4, 0.0)) == [7.0, 45.0]
 
 
 def test_rule_switch_listed():

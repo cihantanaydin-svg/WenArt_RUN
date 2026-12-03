@@ -3027,8 +3027,17 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
         claimed |= _rect_region(r, rot_grid)
     for r in rects:
         _refine_faces(r, rot_m, claimed, rot_grid)
+    all_rects = list(rects)
     rects, dropped_regions = _filter_components(rects, rot_m, rot_index, rot_grid, _primary_prims(prims),
                                                 {k for k, p in enumerate(prims, start=1) if p.kind in FACE_KINDS})
+    if f_walls and dropped_regions:
+        # Round G3 (W2): a short piece of the plan's frame between walls of other directions (a facet of a bay, the
+        # end of an axis wall at a wing) touches their material, not a kept wall of its own frame: it stays
+        other = np.zeros(m_all.shape, bool)
+        for _phi, kept in f_parts:
+            other |= kept
+        other_rot = _rotate_frame(other, index, grid, -theta)[0] if abs(theta) > 0.5 else other
+        dropped_regions = _touching_other(all_rects, rects, dropped_regions, other_rot, rot_grid)
     for note, region in dropped_regions:
         info["notes"].append(note)
         inside = set(np.unique(rot_index[region]).tolist()) - {0}
@@ -3284,9 +3293,12 @@ def angled_band_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
 # and face snapping as the plan's frame, and its rectangles are walls at that angle; the R35 walls of that direction
 # give way to them. What the frame's filter does not keep goes back to the plan's frame (as before the rule).
 
-FRAME_MIN_M = 1.0              # a direction off the plan's frame with this much drawn face length is a frame of its own
+FRAME_MIN_M = 0.6              # a direction off the plan's frame with this much drawn face length is a frame of its own
 FRAME_TOL_DEG = 1.0            # a face within this angle (mod 90) of a frame belongs to it
 FRAME_EDGE_MIN_M = 0.05        # shorter face pieces say nothing about a direction
+FRAME_MIN_OFF_DEG = 6.0        # a frame lies this far off the plan's frame and off every other frame: the gap reader takes
+                               # the walls within its AXIS_TOL_DEG (3 deg) of a frame as that frame's pieces, so frames
+                               # closer than twice that would take each other's walls (a 16.5 m axis wall joined at -3 deg)
 FRAME_MARGIN_PX = 4            # the distance maps are computed on the material's box grown by this many pixels
 
 
@@ -3309,6 +3321,7 @@ def frame_edges(segments, prims: list[WallPrim]) -> list[tuple]:
     return out
 
 
+FRAME_PAIR_MAX_M = 1.0         # two parallel faces of one frame up to this far apart bound its material (thick walls too)
 FRAME_FACE_SHARE = 0.6         # a drawn line is a face of the wall material along this share of it ...
 FRAME_FACE_PX = 2.0            # ... the material on one side of it within this many pixels and not on the other
 
@@ -3339,10 +3352,10 @@ def material_faces(edges: list[tuple], m: np.ndarray, grid: _Grid) -> list[tuple
 
 
 def angled_frame_dirs(edges: list[tuple], theta: float) -> list[float]:
-    """The directions (deg, in (-45, 45]) off the plan's frame ``theta`` by more than ``ANGLED_DEG`` that the drawn
+    """The directions (deg, in (-45, 45]) at least ``FRAME_MIN_OFF_DEG`` off the plan's frame ``theta`` (and off each other) that the drawn
     faces hold at least ``FRAME_MIN_M`` of within ``FRAME_TOL_DEG``: each the length-weighted mean of its faces, the
     longest first. Pure."""
-    cand = [(e[2] % 90.0, e[3]) for e in edges if abs(_frame_dir(e[2], theta)) > ANGLED_DEG]
+    cand = [(e[2] % 90.0, e[3]) for e in edges if abs(_frame_dir(e[2], theta)) >= FRAME_MIN_OFF_DEG]
     out: list[float] = []
     while cand:
         hist = np.zeros(180, np.float64)
@@ -3358,14 +3371,62 @@ def angled_frame_dirs(edges: list[tuple], theta: float) -> list[float]:
         mean = (mean + 45.0) % 90.0 - 45.0
         if mean <= -45.0:
             mean += 90.0
+        if abs(_frame_dir(mean, theta)) < FRAME_MIN_OFF_DEG or \
+                any(abs(_frame_dir(mean, f)) < FRAME_MIN_OFF_DEG for f in out):
+            cand = [(ang, w) for ang, w in cand if abs(_frame_dir(ang, mean)) > FRAME_TOL_DEG]
+            continue
         out.append(round(mean, 3))
-        cand = [(ang, w) for ang, w in cand if abs(_frame_dir(ang, mean)) > 2.0 * FRAME_TOL_DEG]
+        cand = [(ang, w) for ang, w in cand if abs(_frame_dir(ang, mean)) >= FRAME_MIN_OFF_DEG]
     return out
 
 
+def _pair_zone(edges: list[tuple], f: float, m: np.ndarray, grid: _Grid, r0: int, c0: int,
+               shape: tuple) -> np.ndarray:
+    """The pixels (of the box at ``r0``, ``c0`` of ``shape``) lying between two parallel faces of the frame ``f`` (either
+    of its two directions) a wall's thickness apart (``PAIR_WIDTH_M`` up to ``FRAME_PAIR_MAX_M``) over their common span, with wall material in
+    the middle of the strip: the material that frame's faces bound on both sides."""
+    zone = np.zeros(shape, np.uint8)
+    rows, cols = m.shape
+    for o in (f, f + 90.0):
+        ux, uy = math.cos(math.radians(o)), math.sin(math.radians(o))
+        nx, ny = -uy, ux
+        faces = []
+        for a, b, ang, _length in edges:
+            d = abs(ang - o % 180.0) % 180.0
+            if min(d, 180.0 - d) > FRAME_TOL_DEG:
+                continue
+            off = ((a[0] + b[0]) / 2.0) * nx + ((a[1] + b[1]) / 2.0) * ny
+            s = sorted((a[0] * ux + a[1] * uy, b[0] * ux + b[1] * uy))
+            faces.append((off, s[0], s[1]))
+        faces.sort()
+        for i, (oi, si0, si1) in enumerate(faces):
+            for j in range(i + 1, len(faces)):
+                oj, sj0, sj1 = faces[j]
+                if oj - oi > FRAME_PAIR_MAX_M + 0.005:
+                    break
+                if oj - oi < PAIR_WIDTH_M[0] - 0.005:
+                    continue
+                lo, hi = max(si0, sj0), min(si1, sj1)
+                if hi - lo < 0.02:
+                    continue
+                mid = ((lo + hi) / 2.0, (oi + oj) / 2.0)
+                q = (ux * mid[0] + nx * mid[1], uy * mid[0] + ny * mid[1])
+                c, r = grid.to_px(q)
+                if not (0 <= r < rows and 0 <= c < cols and m[r, c]):
+                    continue
+                pts = []
+                for s_, o_ in ((lo, oi), (hi, oi), (hi, oj), (lo, oj)):
+                    p = grid.to_px_f((ux * s_ + nx * o_, uy * s_ + ny * o_))
+                    pts.append((p[0] - c0, p[1] - r0))
+                cv2.fillPoly(zone, [np.array(pts, np.float64).round().astype(np.int32)], 1)
+    return zone > 0
+
+
 def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[float]) -> np.ndarray:
-    """Per pixel of the mask the index into ``frames`` of the direction whose drawn faces lie nearest (-1 off the mask
-    and where no face of any frame is drawn). Faces belong to the frame within ``FRAME_TOL_DEG`` (mod 90)."""
+    """Per pixel of the mask the index into ``frames`` of the direction that holds it: the one frame whose faces bound
+    it on both sides (``_pair_zone``: a thick wall's end beside a wall of another direction stays its own), else, at a
+    junction held by several or by none, the direction whose drawn faces lie nearest (-1 off the mask and where no face
+    of any frame is drawn). Faces belong to the frame within ``FRAME_TOL_DEG`` (mod 90)."""
     out = np.full(m.shape, -1, np.int16)
     if not m.any() or not frames:
         return out
@@ -3377,6 +3438,12 @@ def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[fl
     sub = m[r0:r1, c0:c1]
     best = np.full(sub.shape, np.inf, np.float32)
     best_k = np.full(sub.shape, -1, np.int16)
+    held = np.zeros(sub.shape, np.int16)          # how many frames bound the pixel on both sides
+    held_k = np.full(sub.shape, -1, np.int16)
+    for k, f in enumerate(frames):
+        z = _pair_zone(edges, f, m, grid, r0, c0, sub.shape) & sub
+        held += z
+        held_k[z] = k
     for k, f in enumerate(frames):
         img = np.full(sub.shape, 255, np.uint8)
         drawn = False
@@ -3393,15 +3460,43 @@ def frame_assign(m: np.ndarray, grid: _Grid, edges: list[tuple], frames: list[fl
         better = d < best
         best[better] = d[better]
         best_k[better] = k
+    one = held == 1
+    best_k[one] = held_k[one]
     best_k[~sub] = -1
     out[r0:r1, c0:c1] = best_k
     return out
 
 
+def _touching_other(all_rects: list, rects: list, dropped: list, other: np.ndarray, rg: _Grid) -> list:
+    """Round G3 (W2): a component the filter dropped for having no elongated piece stays when it touches ``other`` (the
+    wall material of the other drawn directions, in the same rotated grid) within ``TOUCH_FACE_M``, as a piece touching
+    a kept wall of its own direction stays: its rectangles go back into ``rects`` (in place); returns the dropped rest."""
+    k = max(1, int(math.ceil(TOUCH_FACE_M / rg.px)))
+    near = cv2.dilate(other.astype(np.uint8), np.ones((2 * k + 1, 2 * k + 1), np.uint8)) > 0
+    kept_ids = {id(r) for r in rects}
+    back = []
+    for note, region in dropped:
+        if "without an elongated" not in note or not (region & near).any():
+            back.append((note, region))
+            continue
+        for r in all_rects:
+            if id(r) in kept_ids or r.thickness < MIN_WALL_M - 1e-9:
+                continue
+            c0, r0 = rg.to_px(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))
+            if 0 <= r0 < rg.rows and 0 <= c0 < rg.cols and region[r0, c0]:
+                rects.append(r)
+                kept_ids.add(id(r))
+    return back
+
+
 def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, segments, prims: list[WallPrim],
-                 file_rel: str, page_no: int, units_to_m: Optional[float]) -> tuple[list, np.ndarray, list]:
+                 file_rel: str, page_no: int, units_to_m: Optional[float],
+                 other: Optional[np.ndarray] = None) -> tuple[list, np.ndarray, list]:
     """The walls of the material ``m_f`` decomposed in the frame ``phi`` (deg): ``(walls, kept, notes)``, ``kept`` the
-    page pixels of the components the frame's filter kept (the rest goes back to the plan's frame)."""
+    page pixels of the components the frame's filter kept (the rest goes back to the plan's frame). A component with no
+    elongated piece that touches ``other`` (the wall material of the other directions, page pixels) within
+    ``TOUCH_FACE_M`` stays, as a piece touching a kept wall stays in the plan's frame (a short pier of a bay or a wing
+    end meeting the wall of another direction)."""
     rm, ri, rg, _ = _rotate_frame(m_f, index, grid, -phi)
     rects = _decompose(rm, ri, rg)
     claimed = np.zeros(rm.shape, bool)
@@ -3410,7 +3505,11 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
     for r in rects:
         _refine_faces(r, rm, claimed, rg)
     face_ids = frozenset(k for k, p in enumerate(prims, start=1) if p.kind in FACE_KINDS)
+    all_rects = list(rects)
     rects, dropped = _filter_components(rects, rm, ri, rg, _primary_prims(prims), face_ids)
+    if dropped and other is not None and other.any():
+        ro, _ri2, _rg2, _ = _rotate_frame(other, index, grid, -phi)
+        dropped = _touching_other(all_rects, rects, dropped, ro, rg)
     notes = [f"frame {phi:.1f} deg: {note}" for note, _region in dropped]
     segs = [(_rot(a, -phi), _rot(b, -phi)) for a, b in segments]
     for r in rects:
@@ -3420,8 +3519,7 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
     if faced:
         _close_face_joints(faced, max(JOINT_PX * rg.px, COLUMN_GAP_M))
     walls = []
-    n, lab = cv2.connectedComponents(m_f.astype(np.uint8), connectivity=8)
-    keep_lab: set = set()
+    covered = np.zeros(m_f.shape, np.uint8)
     for r in rects:
         w = _wall_item(r, prims, phi, file_rel, page_no, units_to_m)
         ev = w.evidence if isinstance(w.evidence, dict) else None
@@ -3429,11 +3527,11 @@ def _frame_walls(m_f: np.ndarray, index: np.ndarray, grid: _Grid, phi: float, se
             ev["note"] = ((ev.get("note") + "; ") if ev.get("note") else "") + (
                 f"G3 W2 (angled_frames): decomposed in the frame of its own faces at {phi:.1f} deg")
         walls.append(w)
-        c = _rot(((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0), phi)
-        col, row = grid.to_px(c)
-        if 0 <= row < grid.rows and 0 <= col < grid.cols and lab[row, col] > 0:
-            keep_lab.add(int(lab[row, col]))
-    kept = np.isin(lab, list(keep_lab)) if keep_lab else np.zeros(m_f.shape, bool)
+        corners = [_rot(q, phi) for q in ((r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1))]
+        cv2.fillPoly(covered, [np.array([grid.to_px_f(q) for q in corners], np.float64).round().astype(np.int32)], 1)
+    # the material the frame's walls hold (one pixel more, the strip's anti-aliased edge); the rest of the frame's
+    # material goes back to the plan's frame
+    kept = (cv2.dilate(covered, np.ones((3, 3), np.uint8)) > 0) & m_f
     return walls, kept, notes
 
 
@@ -3462,7 +3560,8 @@ def angled_frame_walls(m0: np.ndarray, index: np.ndarray, grid: _Grid, prims: li
         m_f = m0 & (assign == k)
         if not m_f.any():
             continue
-        ws, kept, ns = _frame_walls(m_f, index, grid, phi, segments, prims, file_rel, page_no, units_to_m)
+        ws, kept, ns = _frame_walls(m_f, index, grid, phi, segments, prims, file_rel, page_no, units_to_m,
+                                    other=m0 & ~m_f)
         notes.extend(ns)
         if not ws:
             continue
