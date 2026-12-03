@@ -1268,6 +1268,8 @@ def drafted(b: Band, f0: int, f1: int, faces1: list, faces0: list, held: dict, o
                     counter = "it splits one labelled room with no door between the parts"
         if counter is None and fixtures and (_fixture_fills(b, fa, fixtures) or _fixture_fills(b, fb, fixtures)):
             counter = "a fixture along it fills one side (a screen or a counter front)"
+        if counter is None and _area_broken(b, [f0, f1], faces1, faces0, held):
+            counter = "it breaks a room whose area text matched without it"
     draft_ok = RG.active("g4_thin_drafted") and e_layer and plaus and access and counter is None and soft is None
     door_ok = RG.active("g4_thin_door") and e_layer and e_door and plaus and counter is None
     feats = {"role_a": roles[0] or "-", "role_b": roles[1] or "-", "e_layer": e_layer, "e_door": e_door,
@@ -1281,8 +1283,42 @@ def drafted(b: Band, f0: int, f1: int, faces1: list, faces0: list, held: dict, o
     return ok, (None if ok else ("g4_counter_evidence" if counter else "w7_undecided")), feats
 
 
+def _open_side(b: Band, t: float, low: bool, walls: list, extras: Optional[dict]) -> bool:
+    """Round G4 (G4-EDGE, review of the regression set: real14 L7, two bands side by side each saw the other as 'no
+    face'): the side of ``b`` without a face (the o0 side when ``low``) at sample ``t`` is open space: not inside a wall
+    read nor inside another candidate band (pure)."""
+    from wenart.ingest.generic import topology as TP
+
+    sv = b.lo + t * (b.hi - b.lo)
+    p = Point(b.point(sv, b.o0 - W7_SIDE_M) if low else b.point(sv, b.o1 + W7_SIDE_M))
+    for o in (extras or {}).get("bands") or ():
+        if o is not b and tuple(o.ids) != tuple(b.ids) and o.rect().buffer(0.02).contains(p):
+            return False
+    return not any(TP.wall_polygon(w).buffer(0.02).contains(p) for w in walls or ())
+
+
+def _area_broken(b: Band, new_faces: list, faces1: list, faces0: list, held: dict) -> bool:
+    """Round G4 (review of the regression set: real14 L7's machine room, 'ASANSÖR MAKN.DAİRESİ 19.50m2', split by two
+    duct bands): a label whose area text matched the face it stood in without the band, and matches no longer the face
+    it stands in with it: the band breaks a room the drawing measured whole (pure)."""
+    if not faces0:
+        return False
+    m = (b.o0 + b.o1) / 2.0
+    k = _face_of(b.point((b.lo + b.hi) / 2.0, m), faces0, STRtree(faces0))
+    if k is None:
+        return False
+    for f, labels in held.items():
+        for x in labels:
+            a = getattr(x, "area_m2", None)
+            if not a or not faces0[k].contains(Point(x.anchor)):
+                continue
+            if _area_match(faces0[k].area, a) and not _area_match(faces1[f].area, a):
+                return True
+    return False
+
+
 def drafted_edge(b: Band, f: int, faces1: list, held: dict, openings: list, walls: list, marks: list = (),
-                 extras: Optional[dict] = None) -> tuple[bool, Optional[str], dict]:
+                 extras: Optional[dict] = None, faces0: list = ()) -> tuple[bool, Optional[str], dict]:
     """Round G4 (G4-EDGE): ``(keep, reason, features)`` of a band with the face ``f`` of the reading with it on one side
     and no face on the other (the outside, or a space the reading leaves open): a thin outer wall or a balcony's
     parapet. Kept when drawn as the drawing's walls (``Band.wall_layer``), joined at both ends, the face a plausible room
@@ -1300,6 +1336,8 @@ def drafted_edge(b: Band, f: int, faces1: list, held: dict, openings: list, wall
         counter = f"a {role} named on its side"
     if counter is None and fixtures and _fixture_fills(b, face, fixtures):
         counter = "a fixture along it fills its side"
+    if counter is None and _area_broken(b, [f], faces1, faces0, held):
+        counter = "it breaks a room whose area text matched without it"
     ok = e_layer and plaus and access and counter is None
     feats = {"role_a": role or "-", "role_b": "outside", "e_layer": e_layer, "e_plausible": plaus, "e_access": access,
              "e_counter": counter is not None, "e_edge": ok}
@@ -1337,7 +1375,7 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
     edge = None
     g4 = RG.active("g4_thin_drafted") or RG.active("g4_thin_door")
     for t, (f0, f1) in zip(W7_SAMPLES, sides(b, faces1, [])):
-        if (f0 is None) != (f1 is None) and edge is None:
+        if (f0 is None) != (f1 is None) and edge is None and _open_side(b, t, f0 is None, walls, extras):
             edge = f0 if f0 is not None else f1
         if f0 is None or f1 is None or f0 == f1:
             continue
@@ -1354,7 +1392,7 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
             return drafted(b, apart[1], apart[2], faces1, faces0, held, openings, walls, marks, extras)
         if edge is not None and RG.active("g4_thin_edge"):
             # round G4 (G4-EDGE): a room on one side, the outside on the other (``drafted_edge``)
-            return drafted_edge(b, edge, faces1, held, openings, walls, marks, extras)
+            return drafted_edge(b, edge, faces1, held, openings, walls, marks, extras, faces0)
         return False, "w7_no_labelled_rooms_apart", feats
     t, f0, f1 = pick
     r0, r1 = _face_role(held[f0]), _face_role(held[f1])

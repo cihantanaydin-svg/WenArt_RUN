@@ -26,7 +26,7 @@ TIDS = ["0m", "37mir_mm", "90cm", "211mir_m"]
 
 def make(out: Path, w: float = 0.10, layer: str = "DUVAR", deg: float = 0.0, mirror: bool = False, unit: str = "m",
          door: str = "", upper_door: bool = False, passage: float = 0.0, labels=(None, None), cue: str = "",
-         named: bool = True) -> Path:
+         named: bool = True, whole_area: bool = False) -> Path:
     """Write ``out/plan.dxf``; ``door``: "" | "single" | "double" (in the band's gap at x 3.0..3.9)."""
     k = {"m": 1.0, "cm": 100.0, "mm": 1000.0}[unit]
     ins = {"m": 6, "cm": 5, "mm": 4}[unit]
@@ -87,9 +87,13 @@ def make(out: Path, w: float = 0.10, layer: str = "DUVAR", deg: float = 0.0, mir
     elif door == "double":
         swing((3.0, y), 0.45, 0, 90, (3.0, y + 0.45))
         swing((3.9, y), 0.45, 90, 180, (3.9, y + 0.45))
-    for text, (tx, ty) in ((labels[0], (3.0, 6.0)), (labels[1], (3.0, 2.0))):
+    for j, (text, (tx, ty)) in enumerate(((labels[0], (3.0, 6.0)), (labels[1], (3.0, 2.0)))):
         if text:
             msp.add_text(text, dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(tx, ty)})
+            if whole_area and j == 0:          # the area text of the whole left space, upright under the name
+                lx, ly = P(tx, ty)
+                msp.add_text(f"{(xi - to) * (H - 2 * to):.2f} m2", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k,
+                                                                             "insert": (lx, ly - 0.3 * k)})
     if cue:
         msp.add_text(cue, dxfattribs={"layer": L("YAZI"), "height": 0.09 * k, "insert": P(5.5, y + w / 2 + 0.1)})
     msp.add_text("YATAK ODASI", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(9.8, 4.0)})
@@ -134,6 +138,8 @@ NOT_BUILT = {
     "balcony_named_own_access": dict(upper_door=True, labels=("BALKON", "SALON")),
     "split_labelled_room": dict(labels=("SALON", None)),                   # one labelled room split, no door between
     "split_labelled_room_own_doors": dict(upper_door=True, labels=("YATAK ODASI", None)),
+    # the drawing measured the space whole: the area text matched without the band and no longer with it
+    "whole_area_text_own_doors": dict(upper_door=True, labels=("YATAK ODASI 1", "YATAK ODASI 2"), whole_area=True),
 }
 
 
@@ -216,3 +222,15 @@ def test_g4_review_lookalikes_stay_unbuilt(tmp_path):
         for t in LK.TRANSFORMS[:2]:
             walls = LK.w7_walls(LK.make(tmp_path / f"{fam}_{int(t[0])}", el, up, down, opts, *t))
             assert walls == [], fam
+
+
+def test_g4_edge_side_must_be_open_space():
+    """Two bands side by side (a duct or a wall drawn with a middle line): each one's 'no face' side is the other band,
+    not the outside (real14 L7 in the regression set): no edge evidence."""
+    from wenart.ingest.generic import thin_walls as TW
+
+    a = TW.Band("DUVAR", (0.0, 1.0), (-1.0, 0.0), 0.0, 1.2, 0.0, 0.25, ["a1", "a2"])
+    b = TW.Band("DUVAR", (0.0, 1.0), (-1.0, 0.0), 0.0, 1.2, 0.25, 0.5, ["b1", "b2"])
+    assert not TW._open_side(a, 0.5, False, [], {"bands": [a, b]})
+    assert TW._open_side(a, 0.5, False, [], {"bands": [a]})
+    assert TW._open_side(a, 0.5, True, [], {"bands": [a, b]})

@@ -5207,7 +5207,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     if bands and (RG.active("g4_thin_drafted") or RG.active("g4_thin_door") or RG.active("g4_thin_edge")):
         # round G4: the drafting evidence and counter-evidence of the page (``thin_walls.drafted``)
         TW.counter_evidence(bands, page, s)
-        extras = {"arcs": TW.door_arcs(page, s), "fixtures": TW.fixture_outlines(page, s)}
+        extras = {"arcs": TW.door_arcs(page, s), "fixtures": TW.fixture_outlines(page, s), "bands": list(bands)}
     if bands:
         faces0 = TP.faces(got["bwalls"], got["b_openings"])
         # the pre-judge: no level read
