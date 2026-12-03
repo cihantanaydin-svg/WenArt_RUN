@@ -7438,8 +7438,8 @@ family), proven on generated families (`tests/test_g3_w2_20261203.py`, 502 cases
 measures. Branch `g3_w2` from 2c840236 (reader code of c618d6ef). Commits: c0f6e82b (W2a), 7cdcebec (its tests),
 f8366bee and 7b64c589 (W2a refined on the bench subset), 1df1e4a1 (W2b with its tests), 071f768d (units family),
 bd26c998 (W2a: cells at the frame's faces, frames turned about the material: real09), 3e342ee6 and 90c372b9 (W2c: door
-leaves and door symbols: real10), 859c58b1 (rule ids under R35, the R35 tests), 79717cd8 and 51756f3f (lessons UL617,
-UL618, UL619: their ids collide with G3 part 1's and want renumbering at the merge), 794a96ca (comments), and this
+leaves and door symbols: real10), 859c58b1 (rule ids under R35, the R35 tests), 79717cd8 and 51756f3f (lessons, now UL623,
+UL624, UL625: G3 part 1 keeps UL617-UL622), 794a96ca (comments), and this
 section. The bench, the regression set and the round tests ran on 90c372b9; 04702822 (W2b: a frame line along an angled direction counts only along a read wall of it, real13) came after them and is checked on real13, b1256 and b1060 only (its bench run was still going when this was written).
 
 #### Census (c618d6ef readings of the 107-building bench)
