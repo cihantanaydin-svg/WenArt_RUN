@@ -50,6 +50,8 @@ LOOK_ALIKES = {
     # a low wall drawn on the wall layer, wall to wall, each zone with a door of its own (the style bench's low walls)
     "low_wall_DUVAR_upper_door": (("pair", 0.12, "DUVAR"), "SALON", "MUTFAK", {"upper_door": True}),
     "low_wall_A_WALL_upper_door": (("pair", 0.15, "A-WALL"), "LIVING", "DINING", {"upper_door": True}),
+    # ... and with a room's label read into the face beyond it (the reading merged a balcony into the open plan)
+    "low_wall_merged_face": (("pair", 0.12, "DUVAR"), "SALON", "MUTFAK", {"upper_door": True, "extra_down": "BALKON"}),
     # area texts that do not split: the open plan's one area on the upper label
     "parapet_area_whole": (("pair", 0.12, "0"), "SALON", "MUTFAK", {"areas": (57.40, None)}),
 }
@@ -138,6 +140,8 @@ def make(out: Path, element, up: str, down: str, opts: dict, deg: float = 0.0, m
         if area is not None:
             msp.add_text(f"{area:.2f} m2", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k,
                                                        "insert": P(tx, ty - 0.3)})
+    if opts.get("extra_down"):
+        msp.add_text(opts["extra_down"], dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(6.0, 1.2)})
     if opts.get("second_split"):
         for tx in (9.0, 11.0):
             msp.add_text("DEPO", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(tx, 4.0)})

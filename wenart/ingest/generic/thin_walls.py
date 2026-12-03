@@ -766,10 +766,14 @@ def label_role(block) -> str:
 
 
 def _face_role(blocks: list) -> str:
+    """A face's role: ``void`` when it holds a void's label, ``zone`` when it holds the label of a zone of an open space
+    (a face holding a living room's or a kitchen's label is part of an open space, whatever else the reading merged
+    into it: the style bench's low wall between a living room and a face holding a kitchen, a balcony and a bathroom),
+    else ``room`` (pure)."""
     roles = {label_role(b) for b in blocks}
     if "void" in roles:
         return "void"
-    return "zone" if roles == {"zone"} else "room"
+    return "zone" if "zone" in roles else "room"
 
 
 def _area_match(area: float, text_m2: Optional[float]) -> bool:
