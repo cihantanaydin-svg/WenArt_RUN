@@ -39,6 +39,7 @@ from typing import Optional
 from shapely.geometry import LineString, Point
 
 from wenart.ingest import completion as CP
+from wenart.ingest import structure_type as ST  # G3 fix round (F3): structure reads its type here
 
 EDGE_MIN_M = 0.5
 MARGIN_M = 3.0
@@ -342,7 +343,7 @@ def internal_party(b: dict) -> list:
                 c = (ops.get(oid) or {}).get("center")
                 if c:
                     sides[side_of(c[0], c[1])]["door"] = True
-        stairs = [f for f in b.get("furniture") or [] if f.get("type") == "stair" and f.get("footprint")]
+        stairs = [f for f in b.get("furniture") or [] if ST.is_stair(f) and f.get("footprint")]
         for f in stairs:
             corners = CR._rect(f["footprint"]).exterior.coords
             ss = {side_of(x, y) for x, y in corners}

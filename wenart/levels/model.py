@@ -66,6 +66,7 @@ from wenart.levels import terrain as T
 # 28 Oct 2026: the pure rules live in wenart.levels.rules (the build reads them without the sheet pipeline)
 from wenart.levels.rules import (BUILTIN_PARAMS, _brief_values, _default_params,  # noqa: F401
                                  drive_for, level_params, ramp_for, steps_for)
+from wenart.ingest import structure_type as ST  # G3 fix round (F3): structure reads its type here
 
 GROUND_KINDS = ("ground_natural", "ground_finished", "slope_top")
 # the keys of ``level_inference`` the levels model writes (13 Nov 2026): every other key is kept on a run again
@@ -333,7 +334,7 @@ def storey_stairs(b: dict, level_id: str) -> list[tuple[dict, tuple[float, float
     mismatch; a formula that fits the storey below and not the one above is the flight down) (pure)."""
     out = []
     for f in b.get("furniture") or []:
-        if f.get("type") == "stair" and f.get("level_id") == level_id:
+        if ST.is_stair(f) and f.get("level_id") == level_id:
             rng = stair_formula_range(f) if not formula_goes_down(b, f) else None
             rng = rng or stair_rise_range(stair_lines(f))
             if rng is not None:
@@ -408,7 +409,7 @@ def _stair_formulas(b: dict, conflicts: list, warnings: list) -> None:
     top = levels[-1]["id"] if levels else None
     ctx_box: dict = {}
     for f in b.get("furniture") or []:
-        rec = stair_formula(f) if f.get("type") == "stair" else None
+        rec = stair_formula(f) if ST.is_stair(f) else None
         if rec is None or f.get("level_id") not in by_id:
             continue
         data = stair_record(f)
@@ -445,7 +446,7 @@ def _stair_formulas(b: dict, conflicts: list, warnings: list) -> None:
                               "resolution": "listed (R24): the drawn stair is kept"})
         here = _stair_centre(f)
         arriving = below is not None and here is not None and any(
-            g.get("type") == "stair" and g.get("level_id") == below["id"] and _stair_centre(g) is not None
+            ST.is_stair(g) and g.get("level_id") == below["id"] and _stair_centre(g) is not None
             and math.dist(_stair_centre(g), here) <= ARRIVING_STAIR_M for g in b.get("furniture") or [])
         if f["level_id"] == top and rise >= STOREY_MIN_M and not arriving:
             what = (f"stair {f['id']} on the top level {top} climbs a full storey ({rec.get('text')}: {rise:.2f} m): "

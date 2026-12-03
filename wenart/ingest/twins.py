@@ -43,22 +43,9 @@ OPENING_REACH = 0.35          # an opening belongs to a room when its centre is 
 
 
 # Round G3, part 1 (item 3, 2 Dec 2026; real17's pod: the vision answers typed the WC's drawn outline a toilet and the WC
-# vanished): the rooms and walls of a level never depend on the vision answers. A type the vision models gave
-# (``type_method`` one of these) types the piece and may name a room; every decision about walls and rooms reads the
-# code's own type (``structure_type``): the piece is untyped there.
-VISION_TYPE_METHODS = ("ai_two_pass", "ai_one_pass", "ai")
-
-
-def structure_type(f) -> Optional[str]:
-    """The type a structure decision reads for a drawn piece (a dict or a ``FurnitureItem``): its type, or ``unknown``
-    when only the vision models gave it (``VISION_TYPE_METHODS``). Pure."""
-    from wenart.ingest import rule_guards as RG
-    get = f.get if isinstance(f, dict) else (lambda k, d=None: getattr(f, k, d))
-    t = get("type")
-    if t not in (None, "unknown") and str(get("type_method") or "") in VISION_TYPE_METHODS \
-            and RG.active("g3_structure_without_vision"):
-        return "unknown"
-    return t
+# vanished): the rooms and walls of a level never depend on the vision answers; every structure decision reads the type
+# through ``structure_type`` (G3 fix round, F3: one module, ``wenart.ingest.structure_type``)
+from wenart.ingest.structure_type import VISION_TYPE_METHODS, is_stair, structure_type  # noqa: E402,F401
 
 
 def _poly(room: dict) -> Polygon:
@@ -434,7 +421,7 @@ def stair_cores(rooms: list[dict], furniture: list[dict]) -> list[str]:
     spot (within ``CORE_REACH_M``) on at least ``CORE_LEVELS`` levels is the building's stair core: it is named
     'Merdiven' ('Stair' on an English page), type ``stair``, ``label_inferred`` (method ``stair_core``). A family
     house's hall with its stair (two levels) stays a hall. Returns one line per room."""
-    stairs = [f for f in furniture if f.get("type") == "stair" and (f.get("footprint") or {}).get("center")]
+    stairs = [f for f in furniture if is_stair(f) and (f.get("footprint") or {}).get("center")]
     notes = []
     for r in rooms:
         if r.get("label_raw") or len(r.get("polygon") or []) < 3:
@@ -1183,7 +1170,7 @@ def split_core_landings(rooms: list[dict], openings: list[dict], furniture: list
     from wenart.sheets import register as RG
     from wenart.sheets import titles as TI
 
-    stairs = [f for f in furniture if f.get("type") == "stair" and (f.get("footprint") or {}).get("size")]
+    stairs = [f for f in furniture if is_stair(f) and (f.get("footprint") or {}).get("size")]
     notes = []
     # 12 Nov 2026: the cores holding a pending small room first, so the lift they give is there for the others to stack on
     for r in sorted(rooms, key=lambda x: not x.get("sub_spaces")):
@@ -1797,7 +1784,7 @@ def lift_doors(rooms: list[dict], openings: list[dict], walls: list[dict], furni
     deferred: list = []                       # shafts with no hall beside them (FC-02)
     faced: dict = {}                          # level -> the rooms a shaft's landing door faces
     stair_rooms = {r["id"] for r in rooms if len(r.get("polygon") or []) >= 3 and any(
-        f.get("type") == "stair" and f.get("level_id") == r.get("level_id") and (f.get("footprint") or {}).get("center")
+        is_stair(f) and f.get("level_id") == r.get("level_id") and (f.get("footprint") or {}).get("center")
         and _poly(r).contains(Point(f["footprint"]["center"][:2])) for f in furniture or ())}
     # the rooms beside several lift shafts: the lobby the core's lifts share (real21: both shafts' drawn door frames face
     # the stair hall west of them, each shaft also touching one flat-entrance strip)
@@ -1954,7 +1941,7 @@ def lift_doors(rooms: list[dict], openings: list[dict], walls: list[dict], furni
             deferred.append(s)
             continue
         # 19 Nov 2026 (review A3, POD-A3-02): one straight side of the shaft, the one with the most clear depth in front
-        blocks = [_stair_box(f) for f in furniture or () if f.get("type") == "stair" and f.get("level_id") == lv
+        blocks = [_stair_box(f) for f in furniture or () if is_stair(f) and f.get("level_id") == lv
                   and (f.get("footprint") or {}).get("center") and (f.get("footprint") or {}).get("size")]
         blocks += [_poly(x) for x in rooms if x is not s and x.get("level_id") == lv and x.get("room_type") == "shaft"
                    and len(x.get("polygon") or []) >= 3
@@ -2307,7 +2294,7 @@ def lift_cars(rooms: list[dict], symbols: list[dict], furniture: list[dict], ope
 
     notes = []
     outlines_all = [x for x in list(symbols or []) + list(furniture or []) if isinstance(x.get("footprint"), dict)
-                    and (x.get("kind") in ("other", "unknown") if "kind" in x else x.get("type") == "unknown")]
+                    and (x.get("kind") in ("other", "unknown") if "kind" in x else structure_type(x) == "unknown")]
     for r in list(rooms):
         label = r.get("label")
         if r.get("room_type") not in (None, "unknown", "hall", "other") or len(r.get("polygon") or []) < 3:
@@ -2521,7 +2508,7 @@ def fire_stairs(rooms: list[dict], openings: list[dict], furniture: list[dict]) 
     notes = []
     by_level: dict = {}
     for f in furniture:
-        if f.get("type") == "stair" and (f.get("footprint") or {}).get("center"):
+        if is_stair(f) and (f.get("footprint") or {}).get("center"):
             by_level.setdefault(f.get("level_id"), []).append(f)
     for lv, stairs in by_level.items():
         lrooms = [r for r in rooms if r.get("level_id") == lv and len(r.get("polygon") or []) >= 3]

@@ -66,6 +66,7 @@ from wenart import geometry as G
 from wenart.ingest import completion as CP
 from wenart.ingest import rule_guards as RG
 from wenart.ingest.generic import layer_names as _LN
+from wenart.ingest import structure_type as ST  # G3 fix round (F3): structure reads its type here
 
 # a flat's rooms (a storage room, a shelter or a laundry may be the building's own, reached from the core)
 PRIVATE = ("bedroom", "living", "kitchen", "bathroom", "wc", "shower", "toilet", "dining", "office", "study")
@@ -170,7 +171,8 @@ def needs_stair(b: dict) -> bool:
 
 
 def stairs_on(b: dict, lid: str) -> list:
-    return ([f for f in b.get("furniture") or [] if f.get("level_id") == lid and f.get("type") == "stair"]
+    from wenart.ingest.structure_type import is_stair     # G3 fix round (F3)
+    return ([f for f in b.get("furniture") or [] if f.get("level_id") == lid and is_stair(f)]
             + [r for r in b.get("rooms") or [] if r.get("level_id") == lid and r.get("room_type") == "stair"])
 
 
@@ -462,7 +464,7 @@ def infer_stairs(b: dict, next_id, texts_by_level: dict, strokes_by_level: Optio
             continue
         level = CP.Level(b, lid, texts_by_level.get(lid))
         box, candidate = _stair_box(b, level, (strokes_by_level or {}).get(lid) or [], texts_by_level.get(lid) or [])
-        base = [f for f in b.get("furniture") or [] if lv.get("typical_of") and f.get("type") == "stair"
+        base = [f for f in b.get("furniture") or [] if lv.get("typical_of") and ST.is_stair(f)
                 and f.get("level_id") == lv["typical_of"]]
         if base and box is None:
             # a copy of a typical floor takes its floor's stair (drawn or inferred), at the same place
@@ -655,7 +657,7 @@ def core_rooms(b: dict, level: "CP.Level") -> set:
     below = _storey_below(b, level.lid)
     for f in b.get("furniture") or []:
         # the room holding a core stair, and the hall a stair of the storey below arrives in
-        if f.get("level_id") in (level.lid, below) and f.get("type") == "stair" and f.get("footprint"):
+        if f.get("level_id") in (level.lid, below) and ST.is_stair(f) and f.get("footprint"):
             r = level.room_at(tuple(f["footprint"]["center"]))
             if r is None:
                 continue
