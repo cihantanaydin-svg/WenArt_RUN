@@ -5145,14 +5145,22 @@ def _label_anchors(blocks: list) -> list:
     return [b.anchor for b in blocks or [] if not getattr(b, "exterior", False)]
 
 
+W7_GROUP_TRIES = 4               # G3 fix round (F9): at most this many groups of partitions read one by one
+
+
 def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_ids, base: tuple, read_rings, got: dict,
                      ex_got, dec_got) -> tuple:
     """Round G3 (W7, rule ``w7_thin_partition``, ``thin_walls``): ``(got, ex_got, dec_got)``, the level's reading with
-    the thin partitions the wall fill left out, or the reading as it was. The candidates join the walls read as walls of
-    their own (the walls read stay exactly as they are) and the level is read again; a candidate is kept only when the faces on its two sides are two labelled
-    rooms (``thin_walls.judge``); with some refused the level is read once more with the rest; the reading with the
-    partitions is kept only when it breaks nothing of the reading without them (``thin_walls.breaks``). Every candidate is
-    a ``thin_wall`` decision record and the kept ones a page note."""
+    the thin partitions the wall fill left out, or the reading as it was.
+
+    G3 fix round (F1, F9): a cheap pre-judge first, on the faces of the walls read with the candidates added as walls of
+    their own (a door's gap at a band's jamb closed as its door will be): a candidate is kept only where it parts two
+    labelled faces with the evidence a look-alike lacks (``thin_walls.evidence``). Only the candidates that pass are
+    read in full (they join the walls read, which stay as they are); the judge runs again on that reading (a candidate
+    it refuses is left out and the rest read once more) and the reading is kept only when it breaks nothing of the
+    reading without them (``thin_walls.breaks``). When it breaks something, the candidates are read group by group
+    (connected partitions together, ``thin_walls.groups``, at most ``W7_GROUP_TRIES``): a group that breaks something is
+    refused alone. Every candidate is a ``thin_wall`` decision record and the kept ones a page note."""
     from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import thin_walls as TW
 
@@ -5166,38 +5174,86 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     refused += [b for b in bands if b.reason]
     bands = [b for b in bands if not b.reason]
     chosen = None
+    page_no = _evidence_page(page)
     if bands:
         faces0 = TP.faces(got["bwalls"], got["b_openings"])
-        trying = list(bands)
-        for attempt in range(2):
-            m0, w0, i0, ws0, nw0 = base
-            ids = {i for b in trying for i in b.ids}
-            w7 = list(w0) + TW.wall_items(trying, page.file, _evidence_page(page), s)
-            got7, ex7, dec7 = read_rings(w7, set(ws0) | ids, [st for st in nw0 if st.id not in ids], m0, i0)
-            faces7 = TP.faces(got7["bwalls"], got7["b_openings"])
-            kept, out = TW.judge(trying, faces7, _label_anchors(got7["blocks"]))
-            if len(kept) == len(trying):
-                why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, trying)
-                if why is None:
-                    chosen = (got7, ex7, dec7, kept)
+        # the pre-judge: no level read
+        closers, marks = TW.door_closers(bands, page.file, page_no, s)
+        faces_p = TP.faces(list(got["bwalls"]) + TW.wall_items(bands, page.file, page_no, s) + closers,
+                           got["b_openings"])
+        passing, out = TW.judge_evidence(bands, faces_p, faces0, got["blocks"], got["b_openings"], got["bwalls"],
+                                         marks, prejudge=True)
+        refused += out
+
+        def attempt(trying: list) -> tuple:
+            """``(chosen or None, refused, why)``: the level read with ``trying``; the judge's refusals left out once."""
+            lost: list = []
+            for k in range(2):
+                m0, w0, i0, ws0, nw0 = base
+                ids = {i for b in trying for i in b.ids}
+                w7 = list(w0) + TW.wall_items(trying, page.file, page_no, s)
+                got7, ex7, dec7 = read_rings(w7, set(ws0) | ids, [st for st in nw0 if st.id not in ids], m0, i0)
+                faces7 = TP.faces(got7["bwalls"], got7["b_openings"])
+                kept, no = TW.judge_evidence(trying, faces7, faces0, got7["blocks"], got7["b_openings"],
+                                             got7["bwalls"])
+                if len(kept) == len(trying):
+                    why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, kept)
+                    if why is None:
+                        return (got7, ex7, dec7, kept), lost, None
+                    return None, lost + [dataclasses.replace(b, reason="w7_breaks_rooms") for b in kept], why
+                lost += no
+                trying = kept
+                if not trying:
+                    return None, lost, None
+            return None, lost + [dataclasses.replace(b, reason="w7_unstable") for b in trying], None
+
+        if passing:
+            chosen, lost, why = attempt(passing)
+            if chosen is None and why is not None:
+                parts = TW.groups(passing)
+                if len(parts) > 1:
+                    good, lost = [], []
+                    for g in parts[:W7_GROUP_TRIES]:
+                        c, l_, w_ = attempt(g)
+                        lost += l_
+                        if c is not None:
+                            good.append(c)
+                        elif w_ is not None:
+                            ex_got.notes.append(f"{where}: rule W7: {len(g)} thin partition(s) left out: {w_}")
+                    lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for g in parts[W7_GROUP_TRIES:]
+                             for b in g]
+                    if len(good) == 1:
+                        chosen = good[0]
+                    elif good:
+                        union = [b for c in good for b in c[3]]
+                        chosen, l_, w_ = attempt(union)
+                        if chosen is None:          # together they break something: the largest group alone
+                            chosen = max(good, key=lambda c: len(c[3]))
+                            kept_ids = {id(b) for b in chosen[3]}
+                            lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for c in good for b in c[3]
+                                     if c is not chosen and id(b) not in kept_ids]
                 else:
-                    refused += [dataclasses.replace(b, reason="w7_breaks_rooms") for b in kept]
-                    ex_got.notes.append(f"{where}: rule W7: {len(kept)} thin partition(s) left out: {why}")
-                break
-            refused += out
-            trying = kept
-            if not trying:
-                break
-            if attempt == 1:
-                refused += [dataclasses.replace(b, reason="w7_unstable") for b in trying]
+                    ex_got.notes.append(f"{where}: rule W7: {len(passing)} thin partition(s) left out: {why}")
+            elif chosen is None and lost:
+                pass
+            refused += lost
     if chosen is not None:
         got, ex_got, dec_got, kept = chosen
+        kept_ids = {tuple(b.ids) for b in kept}
+        refused = [b for b in refused if tuple(b.ids) not in kept_ids]
         for b in kept:
             TW.record(dec_got, b, "wall", TW.RULE)
         ex_got.notes.append(f"{where}: rule W7 (round G3): {len(kept)} thin partition(s) drawn as face lines without "
-                            f"fill read as walls, each parting two labelled rooms: " + "; ".join(
-                                f"{b.width:.2f} m on '{b.layer}', {b.length:.2f} m long" for b in kept[:12]))
+                            f"fill read as walls, each parting two labelled rooms with its evidence: " + "; ".join(
+                                f"{b.width:.2f} m on '{b.layer}', {b.length:.2f} m long ("
+                                + ", ".join(k[2:] for k, v in sorted((getattr(b, 'feats', None) or {}).items())
+                                            if k.startswith("e_") and v is True) + ")" for b in kept[:12]))
+    seen: set = set()
     for b in refused:
+        key = (tuple(b.ids), b.reason)
+        if key in seen:
+            continue
+        seen.add(key)
         TW.record(dec_got, b, "notation", b.reason or "w7_no_labelled_rooms_apart")
     return got, ex_got, dec_got
 

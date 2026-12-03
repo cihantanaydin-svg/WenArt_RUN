@@ -240,7 +240,20 @@ def stroke_of(obj, index: int) -> Optional[Stroke]:
     fill = colour_rgb(obj.non_stroking_color) if getattr(obj, "fill", False) and len(distinct) >= 3 else None
     arc = arc_of(pts, dense) if bezier else None
     return Stroke(id=f"path:{index}", kind=kind, pts=pts, closed=closed and len(distinct) >= 3, colour=colour,
-                  fill=fill, width=float(getattr(obj, "linewidth", 0.0) or 0.0), arc=arc)
+                  fill=fill, width=float(getattr(obj, "linewidth", 0.0) or 0.0), arc=arc, dash=dash_of(obj))
+
+
+def dash_of(obj) -> Optional[tuple]:
+    """G3 fix round (F2): the dash array of a painted path (pdfminer's ``dashing_style`` ``(array, phase)``), or None
+    when it is drawn solid (an empty array or no positive length)."""
+    style = getattr(obj, "dashing_style", None)
+    if not style:
+        return None
+    try:
+        arr = tuple(float(v) for v in (style[0] or ()))
+    except (TypeError, ValueError):
+        return None
+    return arr if any(v > 0 for v in arr) else None
 
 
 def text_runs(chars: list[dict]) -> list[TextRun]:

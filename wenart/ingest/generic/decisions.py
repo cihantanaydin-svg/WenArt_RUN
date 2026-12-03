@@ -141,6 +141,9 @@ RULE_CONFIDENCE: dict[str, float] = {
     "w7_breaks_rooms": 0.75,       # the reading with it breaks the rooms of the reading without it
     "w7_unstable": 0.60,           # the judge kept fewer each time it read the level again
     "w7_across_opening": 0.80,     # across a door or window the reading read on its line (its frame, sill or leaf)
+    "w7_void_edge": 0.80,          # G3 fix round (F1): a void or gallery on one side: its edge is a railing
+    "w7_no_evidence": 0.75,        # ... two labelled faces apart, but no evidence a look-alike lacks (area texts, a door
+    #                                on its line, two rooms of their own, a wall layer)
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")
