@@ -62,7 +62,7 @@ from shapely.ops import linemerge, unary_union
 
 from wenart.synthetic import failure_classes as FC
 
-STYLES = ("thin_pairs", "layer0", "mm_turned", "lookalikes")
+STYLES = ("thin_pairs", "layer0", "mm_turned", "lookalikes", "layer0_nocolour")
 THIN_MAX_M = 0.12             # a truth wall this thick or thinner is drawn as two unfilled face lines
 TURN_DEG = 37.0               # mm_turned: the turn (counter-clockwise, after the mirror x -> -x)
 MM_PER_M = 1000.0
@@ -113,18 +113,20 @@ def _level_of(geom, frames: list) -> Optional[tuple]:
 
 
 def _hatch_geom(h, upm: float):
-    """A hatch's area in drawing metres (external paths less the holes), or None."""
-    shells, holes = [], []
+    """A hatch's area in drawing metres, its paths read even-odd (a path inside another is a hole, as a CAD program
+    fills it), or None. Fix round C1 (3 Dec 2026): the converter writes its hole paths with ezdxf's default flags
+    (``BOUNDARY_PATH_EXTERNAL``), so the flag never tells a hole from a shell; read by it, every room closed by a wall
+    ring was drawn as wall."""
+    geom = None
     for path_ in h.paths:
         verts = getattr(path_, "vertices", None)
         if not verts or len(verts) < 3:
             continue
         poly = Polygon([(float(v[0]) / upm, float(v[1]) / upm) for v in verts]).buffer(0)
-        (shells if path_.path_type_flags & ezdxf.const.BOUNDARY_PATH_EXTERNAL else holes).append(poly)
-    if not shells:
-        return None
-    geom = unary_union(shells)
-    return geom.difference(unary_union(holes)) if holes else geom
+        if poly.is_empty:
+            continue
+        geom = poly if geom is None else geom.symmetric_difference(poly)
+    return None if geom is None or geom.is_empty else geom
 
 
 def _polys(geom) -> list:
@@ -176,7 +178,12 @@ def split_thin(body, thick_walls: list, thin_walls: list, reg: float) -> tuple:
     thick = thick.buffer(-reg, join_style=2).buffer(reg, join_style=2).intersection(body)   # no notches, no slivers
     thin = body.difference(thick)
     thin = thin.buffer(-reg, join_style=2).buffer(reg, join_style=2).intersection(body)
-    thick = body.difference(thin)
+    thick = body.difference(thin).buffer(0)
+    crumbs = [q for q in _polys(thick) if q.area < MIN_PIECE_M2]
+    if crumbs or (not thick.is_empty and thick.geom_type not in ("Polygon", "MultiPolygon")):
+        kept = [q for q in _polys(thick) if q.area >= MIN_PIECE_M2]       # fix round F2: a crumb (never drawn) is
+        thick = unary_union(kept) if kept else Polygon()                   # thin, so it hides no face line
+        thin = body.difference(thick)
     return thick.buffer(0), thin.buffer(0)
 
 
@@ -198,13 +205,30 @@ def face_lines(thin, thick) -> list:
     chains = [merged] if merged.geom_type == "LineString" else list(getattr(merged, "geoms", []))
     out = []
     for ch in chains:
-        ch = ch.simplify(0.0005)
-        cs = list(ch.coords)
-        for a, b in zip(cs, cs[1:]):
-            if math.dist(a, b) >= MIN_SEG_M:
-                out.append(((a[0], a[1]), (b[0], b[1])))
+        kept = _joined_vertices(list(ch.simplify(0.0005).coords))
+        out += [((a[0], a[1]), (b[0], b[1])) for a, b in zip(kept, kept[1:])]
     return sorted(out, key=lambda s: (round(min(s[0][1], s[1][1]), 4), round(min(s[0][0], s[1][0]), 4),
                                       round(max(s[0][1], s[1][1]), 4), round(max(s[0][0], s[1][0]), 4)))
+
+
+def _joined_vertices(cs: list) -> list:
+    """A chain's vertices with every vertex closer than ``MIN_SEG_M`` to the one kept before dropped (the last vertex
+    kept instead of the one before it), so a short jog never breaks the chain (fix round F2); [] for a chain shorter
+    than ``MIN_SEG_M``."""
+    if len(cs) < 2:
+        return []
+    kept = [cs[0]]
+    for q in cs[1:-1]:
+        if math.dist(kept[-1], q) >= MIN_SEG_M:
+            kept.append(q)
+    last = cs[-1]
+    if math.dist(kept[-1], last) < MIN_SEG_M:
+        if len(kept) == 1:
+            return []
+        kept[-1] = last
+    else:
+        kept.append(last)
+    return kept
 
 
 def _ring_out(ring) -> list:
@@ -317,15 +341,25 @@ def apply_thin_pairs(doc, truth: dict) -> dict:
     return counts
 
 
-def apply_layer0(doc, truth: dict) -> dict:
-    """``layer0``: every entity of the model space and of every block on layer "0"; no other layer left."""
+def apply_layer0(doc, truth: dict, keep_colour: bool = True) -> dict:
+    """``layer0``: every entity of the model space and of every block on layer "0"; no other layer left ("Defpoints",
+    the DXF writer's system layer for dimensions, may stay, empty). ``keep_colour`` (fix round F4): an entity coloured
+    by its layer keeps that colour, written on the entity, as a layer flatten or a PDF export keeps it
+    (``layer0_nocolour``: colours by layer, so all lost)."""
+    colours = {lay.dxf.name: lay.color for lay in doc.layers}
     n = 0
-    for e in doc.modelspace():
+
+    def relayer(e):
+        if keep_colour and e.dxf.get("color", 256) == 256:
+            e.dxf.color = abs(int(colours.get(e.dxf.layer, 7))) or 7
         e.dxf.layer = "0"
+
+    for e in doc.modelspace():
+        relayer(e)
         n += 1
     for blk in doc.blocks:
         for e in blk:
-            e.dxf.layer = "0"
+            relayer(e)
             n += 1
     for name in [lay.dxf.name for lay in doc.layers if lay.dxf.name != "0"]:
         doc.layers.discard(name)
@@ -425,10 +459,14 @@ def apply_turn(doc, truth: dict, turn: float = TURN_DEG) -> dict:
         ang = _dir_deg(float(d.dxf.get("angle", 0.0)), turn) % 360.0
         layer, style = d.dxf.layer, d.dxf.get("dimstyle", "EZDXF")
         bname = d.dxf.get("geometry")
+        text = d.dxf.get("text", "<>") or "<>"
+        if text == "<>" and bname and bname in doc.blocks:    # fix round m1: the source's own rendered text (a
+            got = [e.plain_text() for e in doc.blocks[bname] if e.dxftype() == "MTEXT"]   # turn never re-rounds it)
+            text = got[0] if got else text
         msp.delete_entity(d)
         if bname and bname in doc.blocks:
             doc.blocks.delete_block(bname, safe=False)
-        msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=round(ang, 6), dimstyle=style, override=new_ov,
+        msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=round(ang, 6), text=text, dimstyle=style, override=new_ov,
                            dxfattribs={"layer": layer}).render()
         n["dimensions"] += 1
     doc.header["$INSUNITS"] = 4
@@ -464,18 +502,16 @@ def _rep_point(e) -> tuple:
 
 
 def turned_layout(truth: dict, turn: float = TURN_DEG) -> tuple:
-    """``(sheets, offsets)``: each plan's frame on the sheet (drawing metres, before the turn; ``_frames`` united per
-    plan) and the move (new metres) that lays the turned plans side by side, ``PLAN_GAP_M`` apart, from x = 0 in plan
+    """``(sheets, offsets)``: each plan's frame on the sheet (drawing metres, before the turn: the building frame, every
+    level's ``_frames`` united, at the plan's origin) and the move (new metres) that lays the turned plans side by side, ``PLAN_GAP_M`` apart, from x = 0 in plan
     order (turned in place their frames would overlap, and the scorer finds a hatch's level by its frame)."""
     q = _turn(turn)
-    fr = {lid: affinity.translate(b, o[0], o[1]) for lid, o, b in _frames(truth)}
+    frames = _frames(truth)
+    building = unary_union([b for _lid, _o, b in frames]).envelope if frames else box(-1.0, -1.0, 1.0, 1.0)
     sheets, offsets, cursor = [], [], 0.0
     for pl in (truth.get("drawing") or {}).get("plans") or []:
-        parts = [fr[lid] for lid in pl.get("levels") or [] if lid in fr]
-        if not parts:
-            o = pl["origin_m"]
-            parts = [box(o[0] - 1.0, o[1] - 1.0, o[0] + 1.0, o[1] + 1.0)]
-        sheet = unary_union(parts).envelope
+        o = pl["origin_m"]            # fix round m2: all plans share one building frame (the axis grid spans it)
+        sheet = affinity.translate(building, o[0], o[1])
         sheets.append(sheet)
         grown = sheet.buffer(PLAN_MARGIN_M, join_style=2)
         pts = [q(p) for p in grown.exterior.coords]
@@ -526,8 +562,10 @@ def turn_truth(truth: dict, turn: float = TURN_DEG, offsets: Optional[list] = No
             if s.get("box"):
                 (x0, y0), (x1, y1) = s["box"]
                 pts = [mv(p) for p in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+                s["corners"] = pts                   # fix round m3: the turned footprint itself ...
                 s["box"] = [[min(p[0] for p in pts), min(p[1] for p in pts)],
                             [max(p[0] for p in pts), max(p[1] for p in pts)]]
+                s["box_is_envelope"] = True          # ... and box only its envelope
     drawing = truth.setdefault("drawing", {})
     for k, pl in enumerate(drawing.get("plans") or []):
         o = q(pl["origin_m"])
@@ -633,8 +671,10 @@ def _ring_edges(poly) -> list:
     return [(cs[i], cs[(i + 1) % len(cs)]) for i in range(len(cs))]
 
 
-def _counters(tl: dict, rng: random.Random) -> list:
-    """A kitchen counter front line ``COUNTER_DEPTH_M`` from the longest free wall of each kitchen."""
+def _counters(tl: dict, rng: random.Random, fixtures: Optional[list] = None) -> list:
+    """A kitchen counter front line ``COUNTER_DEPTH_M`` from a free wall of each kitchen: the wall with the most drawn
+    kitchen fixtures (furniture outlines, ``drawn_fixtures``) within 1 m when the room has any (fix round F5), else the
+    longest."""
     doors = _doors(tl)
     out = []
     for r in tl.get("rooms") or []:
@@ -643,6 +683,7 @@ def _counters(tl: dict, rng: random.Random) -> list:
         poly = Polygon(r["polygon"]).buffer(0)
         if poly.geom_type != "Polygon":
             continue
+        fx = [f for f in fixtures or [] if poly.contains(f.representative_point())]
         best = None
         for a, b in _ring_edges(poly):
             L = math.dist(a, b)
@@ -658,17 +699,20 @@ def _counters(tl: dict, rng: random.Random) -> list:
                                                                        a[1] + uy * (run + 0.02))])
             if not poly.buffer(0.005).contains(ln) or _near_door(strip, doors, 0.6) or _near_door(ln, doors, 0.9):
                 continue
-            if best is None or run > best[0] + 1e-9:
-                best = (run, ca, cb)
+            near = strip.buffer(1.0, cap_style=2)
+            on = round(sum(f.intersection(near).area for f in fx), 4)
+            if best is None or (on, round(run, 6)) > (best[0], round(best[1], 6)):
+                best = (on, run, ca, cb)
         if best:
-            out.append({"kind": "counter", "band": (best[1], best[2], 0.0), "lines": [(best[1], best[2])]})
+            out.append({"kind": "counter", "band": (best[2], best[3], 0.0), "lines": [(best[2], best[3])],
+                        "by_fixtures": best[0] > 0})
     return out
 
 
 def _low_walls(tl: dict, rng: random.Random) -> list:
     """A low parapet or shelf pair across the middle of each large room (``LOW_WALL_MIN_M2``), wall to wall or stopping
     short with a cap."""
-    doors = _doors(tl)
+    doors, walls = _doors(tl), _walls_u(tl)
     out = []
     for r in tl.get("rooms") or []:
         if (r.get("room_type") or "other") in ("balcony", "hall", "stair", "shaft") or len(r.get("polygon") or []) < 3:
@@ -700,6 +744,8 @@ def _low_walls(tl: dict, rng: random.Random) -> list:
         band = LineString([a, b]).buffer(width / 2, cap_style=2)
         if band.difference(poly.buffer(0.01, join_style=2)).area > 0.02 * band.area or _near_door(band, doors, 0.8):
             continue
+        if band.intersection(walls).area > 0.01 * band.area:
+            continue                                 # fix round m6: never over a truth wall
         if any(band.intersects(box(*s_["box"][0], *s_["box"][1]).buffer(0.3)) for s_ in tl.get("stairs") or []
                if s_.get("box")):
             continue                                 # never across a stair
@@ -789,35 +835,40 @@ def _screens(tl: dict, rng: random.Random, fixtures: Optional[list] = None) -> l
     return out
 
 
-def place_lookalikes(truth: dict, seed: int, fixtures: Optional[dict] = None) -> dict:
+def place_lookalikes(truth: dict, seed: int, fixtures: Optional[dict] = None, kitchen: Optional[dict] = None) -> dict:
     """``{level id: [item]}``: the look-alikes of each level (truth frame), each with its layer class; deterministic in
-    the truth, the seed and the drawn fixtures (``{level id: [Polygon]}``, ``drawn_fixtures``)."""
+    the truth, the seed and the drawn fixtures (``{level id: [Polygon]}``, ``drawn_fixtures``: sanitary ones for the
+    shower screens, furniture ones for the counters)."""
     out = {}
-    fixtures = fixtures or {}
+    fixtures, kitchen = fixtures or {}, kitchen or {}
     name = truth.get("project") or ""
     for lv in truth.get("levels") or []:
         lid = lv["id"]
         tl = (truth.get("per_level") or {}).get(lid) or {}
         rng = random.Random(f"{seed}:{name}:{lid}")
-        items = _railings(tl, rng) + _counters(tl, rng) + _low_walls(tl, rng) + _screens(tl, rng, fixtures.get(lid))
+        items = _railings(tl, rng) + _counters(tl, rng, kitchen.get(lid)) + _low_walls(tl, rng) + \
+            _screens(tl, rng, fixtures.get(lid))
         recs = []
         for k, it in enumerate(items):
             a, b, width = it["band"]
             rec = {"id": f"la_{lid}_{k + 1:03d}", "kind": it["kind"], "layer_class": rng.choice(LOOKALIKE_LAYERS),
                    "band": {"start": FC.rp(a), "end": FC.rp(b), "width": round(width, 4)},
                    "lines": [[FC.rp(p), FC.rp(q)] for p, q in it["lines"]]}
-            if it.get("span"):
-                rec["span"] = it["span"]
+            for key in ("span", "by_fixtures"):
+                if key in it:
+                    rec[key] = it[key]
+            if rec["kind"] == "low_wall" and rec["layer_class"] != "own":     # fix round F3: the draftsman's cue
+                rec["cue"] = random.Random(f"{seed}:{name}:{lid}:cue:{k}").choice(LOW_WALL_CUES)
             recs.append(rec)
         if recs:
             out[lid] = recs
     return out
 
 
-def drawn_fixtures(doc, truth: dict) -> dict:
-    """``{level id: [Polygon]}``: the closed outlines on the drawing's sanitary layer (trays, tubs, basins ...), truth
-    frame (where a shower screen may stand)."""
-    lay = _layers(truth).get("sanitary")
+def drawn_fixtures(doc, truth: dict, role: str = "sanitary") -> dict:
+    """``{level id: [Polygon]}``: the closed outlines on the drawing's layer of ``role`` (sanitary: trays, tubs, basins,
+    where a shower screen may stand; furniture: the kitchen runs, where a counter front stands), truth frame."""
+    lay = _layers(truth).get(role)
     if not lay:
         return {}
     upm, frames = _upm(truth), _frames(truth)
@@ -835,12 +886,34 @@ def drawn_fixtures(doc, truth: dict) -> dict:
     return out
 
 
+LOW_WALL_CUES = ("h=90", "h=100", "PARAPET h=90", "PARAPET h:100")
+
+
+def _draw_cue(msp, truth: dict, rec: dict, origin: tuple, upm: float, layer: str) -> None:
+    """A low wall's height text (fix round F3), beside the pair at its middle, along it, as a draftsman notes a wall
+    that stops short of the ceiling; its place goes in the record (``cue_at``)."""
+    from ezdxf.enums import TextEntityAlignment
+
+    a, b, width = rec["band"]["start"], rec["band"]["end"], float(rec["band"]["width"])
+    L = math.dist(a, b)
+    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    hh = float(((truth.get("style") or {}).get("heights") or {}).get("door_tag") or 0.09)
+    off = width / 2 + 0.06 + hh / 2
+    at = ((a[0] + b[0]) / 2 - uy * off, (a[1] + b[1]) / 2 + ux * off)
+    ang = math.degrees(math.atan2(uy, ux)) % 180.0
+    ang = ang - 180.0 if ang > 90.0 + 1e-9 else ang
+    rec["cue_at"] = FC.rp(at)
+    e = msp.add_text(rec["cue"], height=round(hh * upm, 4), rotation=round(ang, 3), dxfattribs={"layer": layer})
+    e.set_placement((round((origin[0] + at[0]) * upm, 4), round((origin[1] + at[1]) * upm, 4)),
+                    align=TextEntityAlignment.MIDDLE_CENTER)
+
+
 def apply_lookalikes(doc, truth: dict, seed: int) -> dict:
     """``lookalikes``: the look-alikes drawn (LINE entities) and listed in the truth (``lookalikes``)."""
     upm = _upm(truth)
     origin = {lid: pl["origin_m"] for pl in (truth.get("drawing") or {}).get("plans") or []
               for lid in pl.get("levels") or []}
-    items = place_lookalikes(truth, seed, drawn_fixtures(doc, truth))
+    items = place_lookalikes(truth, seed, drawn_fixtures(doc, truth), drawn_fixtures(doc, truth, "furniture"))
     msp = doc.modelspace()
     counts: dict = {}
     for lid, recs in items.items():
@@ -859,6 +932,8 @@ def apply_lookalikes(doc, truth: dict, seed: int) -> dict:
             for p, q in rec["lines"]:
                 msp.add_line((round((ox + p[0]) * upm, 4), round((oy + p[1]) * upm, 4)),
                              (round((ox + q[0]) * upm, 4), round((oy + q[1]) * upm, 4)), dxfattribs={"layer": layer})
+            if rec.get("cue"):
+                _draw_cue(msp, truth, rec, (ox, oy), upm, "0" if cls == "zero" else _role_layer(truth, "text"))
             key = f"{rec['kind']}|{cls}"
             counts[key] = counts.get(key, 0) + 1
     truth["lookalikes"] = items
@@ -877,19 +952,43 @@ def _save(doc, path: Path) -> None:
         setattr(ezdxf.options, FC._FIXED_META_OPTION, previous)
 
 
-def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED) -> dict:
+class UnsafeTarget(ValueError):
+    """A style run that would write over its own source (fix round M1): nothing is written."""
+
+
+def _inside(a: Path, b: Path) -> bool:
+    """``a`` is ``b`` or lies inside it (resolved paths)."""
+    a, b = Path(a).resolve(), Path(b).resolve()
+    return a == b or b in a.parents
+
+
+def check_target(src: Path, dst: Path) -> None:
+    """Fix round M1: a project is never written onto its source, into it, or around it (the destination is wiped
+    first)."""
+    if _inside(dst, src) or _inside(src, dst):
+        raise UnsafeTarget(f"refused: {dst} is {src} or holds it or lies inside it")
+
+
+def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, restyle: bool = False) -> dict:
     """One bench project ``src`` drawn in ``style`` into ``dst`` (``plan.dxf``, the truth, the brief, the attribution);
-    returns the counts of what changed."""
+    returns the counts of what changed. Refused (``UnsafeTarget``, nothing written) when ``dst`` is, holds or lies
+    inside ``src``, and when the source is already a style variant (its truth has ``style_variant``) unless
+    ``restyle``."""
     if style not in STYLES:
         raise ValueError(f"unknown style {style!r} (one of {', '.join(STYLES)})")
     src, dst = Path(src), Path(dst)
+    check_target(src, dst)
     tpath = src / FC.TRUTH_FILE
     truth = json.loads(tpath.read_text(encoding="utf-8"))
+    if truth.get("style_variant") and not restyle:
+        raise UnsafeTarget(f"refused: {src} is already the style {truth['style_variant'].get('style')!r} "
+                           f"(--restyle to draw a style of a style)")
     dfile = (truth.get("drawing") or {}).get("file") or FC.DXF_FILE
     doc = ezdxf.readfile(str(src / dfile))
+    previous = truth.get("style_variant")
     counts = {"thin_pairs": apply_thin_pairs(doc, truth)}
-    if style == "layer0":
-        counts["layer0"] = apply_layer0(doc, truth)
+    if style in ("layer0", "layer0_nocolour"):
+        counts[style] = apply_layer0(doc, truth, keep_colour=style == "layer0")
     elif style == "lookalikes":
         counts["lookalikes"] = apply_lookalikes(doc, truth, seed)
     elif style == "mm_turned":
@@ -897,6 +996,9 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED) ->
     truth["style_variant"] = {"style": style, "seed": seed if style == "lookalikes" else None,
                               "thin_max_m": THIN_MAX_M, "turn_deg": TURN_DEG if style == "mm_turned" else None,
                               "mirrored": style == "mm_turned", "tool": "wenart.datasets.bench_styles"}
+    if previous:
+        truth["style_variant"]["restyled_from"] = previous
+    check_target(src, dst)                           # never wipe a source (checked again just before the wipe)
     shutil.rmtree(dst, ignore_errors=True)
     (dst / "truth").mkdir(parents=True, exist_ok=True)
     _save(doc, dst / dfile)
@@ -909,7 +1011,8 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED) ->
         text = att.read_text(encoding="utf-8").rstrip("\n")
         text += (f"\n- Drawing style variant `{style}` (wenart.datasets.bench_styles): walls of at most "
                  f"{THIN_MAX_M:g} m drawn as two unfilled lines"
-                 + {"layer0": ", every entity on layer 0", "mm_turned": f", millimetres, mirrored and turned "
+                 + {"layer0": ", every entity on layer 0 (colours kept)",
+                    "layer0_nocolour": ", every entity on layer 0 (colours by layer, lost)", "mm_turned": f", millimetres, mirrored and turned "
                     f"{TURN_DEG:g} degrees", "lookalikes": f", non-wall look-alike lines added (seed {seed})"}.get(style,
                                                                                                            "")
                  + ".\n")
@@ -918,17 +1021,33 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED) ->
 
 
 def style_bench(bench_dir: Path, out_dir: Path, style: str, seed: int = DEFAULT_SEED,
-                only: Optional[list] = None) -> dict:
+                only: Optional[list] = None, restyle: bool = False) -> dict:
     """Every project of ``bench_dir`` drawn in ``style`` into ``out_dir``, with the manifest (``style_variant`` added)
-    and the floor counts copied; returns ``{project: counts}`` (a project that fails is listed with its error)."""
+    and the floor counts copied; returns ``{project: counts}`` (a project that fails is listed with its error).
+    Refused before anything is written (``UnsafeTarget``) when ``out_dir`` is ``bench_dir``, or a project of either
+    would land on, in or around one of the other (fix round M1)."""
     bench_dir, out_dir = Path(bench_dir), Path(out_dir)
+    projects = sorted(q for q in bench_dir.iterdir() if (q / FC.TRUTH_FILE).is_file())
+    if Path(out_dir).resolve() == Path(bench_dir).resolve():
+        raise UnsafeTarget(f"refused: the output folder is the bench itself ({bench_dir})")
+    for p in projects:
+        check_target(p, out_dir / p.name)
+        if _inside(out_dir, p):
+            raise UnsafeTarget(f"refused: the output folder lies inside the project {p}")
+        if not restyle and (only is None or p.name in only):
+            sv = json.loads((p / FC.TRUTH_FILE).read_text(encoding="utf-8")).get("style_variant")
+            if sv:
+                raise UnsafeTarget(f"refused: {p} is already the style {sv.get('style')!r} (--restyle to draw a style "
+                                   f"of a style)")
     out_dir.mkdir(parents=True, exist_ok=True)
     done = {}
-    for p in sorted(q for q in bench_dir.iterdir() if (q / FC.TRUTH_FILE).is_file()):
+    for p in projects:
         if only and p.name not in only:
             continue
         try:
-            done[p.name] = style_project(p, out_dir / p.name, style, seed)
+            done[p.name] = style_project(p, out_dir / p.name, style, seed, restyle)
+        except UnsafeTarget:
+            raise
         except Exception as exc:                     # noqa: BLE001 - one bad project never stops the bench
             done[p.name] = {"error": f"{type(exc).__name__}: {exc}"}
         print(f"{p.name}: {json.dumps(done[p.name], sort_keys=True)}", flush=True)
@@ -996,7 +1115,7 @@ def lookalike_hits(items: list, rr: list) -> list:
 
 def measure_project(project_dir: Path, read_dir: Path) -> Optional[dict]:
     """One style project's extra numbers: thin truth walls read (bench pairs), rooms merged (bench errors), look-alikes
-    read as walls (by kind and layer class)."""
+    read as walls (by ``kind|span|layer_class``; span ``-`` for a kind without one)."""
     from wenart.datasets import bench as BN
     from wenart.reading_check import truth as TR
 
@@ -1026,7 +1145,7 @@ def measure_project(project_dir: Path, read_dir: Path) -> Optional[dict]:
                  or [] if len(r.get("polygon") or []) >= 3]
         rroom = [Polygon(r["polygon"]).buffer(0) for r in rl.get("rooms") or [] if len(r.get("polygon") or []) >= 3]
         for it, hits in zip(items, lookalike_hits(items, rr)):
-            key = f"{it['kind']}|{it['layer_class']}"
+            key = f"{it['kind']}|{it.get('span') or '-'}|{it['layer_class']}"     # fix round m6: by span too
             rec = la.setdefault(key, {"drawn": 0, "read_as_wall": 0, "walls": 0, "room_split": 0})
             rec["drawn"] += 1
             rec["read_as_wall"] += bool(hits)
@@ -1183,6 +1302,23 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
                 s = a["per_kind"][k]
                 cells.append(f"{s['recall']:.3f} / {s['precision']:.3f} / {s['f1']:.3f}")
             lines.append(f"| {name} | {BN.MEASURE_NAMES[m]} | {a['mean_total']} | " + " | ".join(cells) + " |")
+    # fix round m4: the failures of each reading, and its mean with a failure counted as 0 (a crash a style causes is a
+    # loss), over the projects every reading attempted
+    tried = [{p.name for p in Path(w).iterdir() if (p / "bench_score.json").is_file()} for w in works]
+    attempted = sorted(set.intersection(*tried)) if tried else []
+    fails = {}
+    lines += ["", f"Failures ({len(attempted)} projects every reading attempted; a failure counted as 0 in the second "
+              "mean):", "", "| style | failures | mean total, failures as 0 (all-in / drawn levels) |", "|---|---|---|"]
+    for name, work in zip(names, works):
+        res = {n: json.loads((Path(work) / n / "bench_score.json").read_text(encoding="utf-8")) for n in attempted}
+        bad = [n for n, r in res.items() if "error" in r]
+        fails[name] = bad
+        m0 = [0.0 if "error" in r else float(r.get("total") or 0.0) for r in res.values()]
+        m1 = [0.0 if "error" in r else float((BN.measured(r, "drawn") or {}).get("total") or 0.0) for r in res.values()]
+        mean = (lambda v: round(sum(v) / len(v), 2) if v else None)
+        lines.append(f"| {name} | {len(bad)}{' (' + ', '.join(bad) + ')' if 0 < len(bad) <= 6 else ''} | "
+                     f"{mean(m0)} / {mean(m1)} |")
+        fails[name] = {"failed": bad, "mean_total_fail0": mean(m0), "mean_total_drawn_fail0": mean(m1)}
     base = names[0]
     lines += ["", "F1 change against the base (" + base + "):", "",
               "| style | measure | mean total | " + " | ".join(BN.KINDS) + " |", "|---|---|---|" + "---|" * len(BN.KINDS)]
@@ -1192,7 +1328,7 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
             cells = [f"{a['per_kind'][k]['f1'] - b0['per_kind'][k]['f1']:+.3f}" for k in BN.KINDS]
             dt = (a["mean_total"] or 0) - (b0["mean_total"] or 0)
             lines.append(f"| {name} | {BN.MEASURE_NAMES[m]} | {dt:+.2f} | " + " | ".join(cells) + " |")
-    out = {"projects": sorted(common), "left_out": failed}
+    out = {"projects": sorted(common), "left_out": failed, "attempted": attempted, "failures": fails}
     out.update({n: {m: {"mean_total": blocks[n][m]["mean_total"], "scored": blocks[n][m]["scored"],
                    "per_kind": {k: blocks[n][m]["per_kind"][k] for k in BN.KINDS},
                    "error_classes": blocks[n][m]["error_classes"][:30]} for m in BN.MEASURES} for n in names})
@@ -1219,7 +1355,12 @@ def main(argv: list[str]) -> int:
             return 2
         seed = int(_arg(argv, "--seed", DEFAULT_SEED))
         only = _arg(argv, "--only")
-        done = style_bench(Path(argv[1]), Path(argv[2]), style, seed, only.split(",") if only else None)
+        try:
+            done = style_bench(Path(argv[1]), Path(argv[2]), style, seed, only.split(",") if only else None,
+                               restyle="--restyle" in argv)
+        except UnsafeTarget as exc:
+            print(exc)
+            return 2
         bad = [n for n, c in done.items() if "error" in c]
         print(f"{len(done) - len(bad)} projects drawn in {style}, {len(bad)} failed {bad}")
         return 1 if bad else 0

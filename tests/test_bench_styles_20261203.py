@@ -35,7 +35,8 @@ def _row(sub, etype, poly, floor, area_id="", unit="u1"):
 def _floor_rows(floor: str) -> list:
     t = 0.25
     walls = [box(0, 0, 10, t), box(0, 7 - t, 10, 7), box(0, 0, t, 7), box(10 - t, 0, 10, 7),
-             box(5.95, t, 6.05, 7 - t), box(6.05, 3.45, 10 - t, 3.55)]
+             box(5.95, t, 6.05, 7 - t), box(6.05, 3.45, 10 - t, 3.55),
+             box(1.25, t, 1.35, 1.35), box(t, 1.25, 1.25, 1.35)]          # a shaft closed on all sides (fix round C1)
     rows = [_row("WALL", "separator", w, floor) for w in walls]
     rows += [_row("DOOR", "opening", box(5.95, 1.0, 6.05, 1.9), floor),
              _row("DOOR", "opening", box(5.95, 4.5, 6.05, 5.4), floor),
@@ -44,7 +45,9 @@ def _floor_rows(floor: str) -> list:
              _row("LIVING_ROOM", "area", box(t, t, 5.95, 7 - t), floor, "1"),
              _row("KITCHEN", "area", box(6.05, t, 10 - t, 3.45), floor, "2"),
              _row("BATHROOM", "area", box(6.05, 3.55, 10 - t, 7 - t), floor, "3"),
+             _row("SHAFT", "area", box(t, t, 1.25, 1.25), floor, "4"),
              _row("BATHTUB", "feature", box(8.0, 5.95, 9.7, 6.7), floor),
+             _row("KITCHEN", "feature", box(9.15, 0.3, 9.7, 3.4), floor),   # the kitchen run, along the east wall
              _row("STAIRS", "feature", box(t, 4.0, 1.25, 6.7), floor)]
     return rows
 
@@ -112,7 +115,7 @@ def test_thin_pairs_counts_and_lines(bench):
     assert dst["per_level"] == src["per_level"] and dst["levels"] == src["levels"]
     assert dst["style_variant"]["style"] == "thin_pairs"
     thin = _thin(src)
-    assert len(thin) == 2 and all(w["thickness"] == pytest.approx(0.10) for w in thin)
+    assert len(thin) == 4 and all(w["thickness"] == pytest.approx(0.10) for w in thin)
     assert len(src["per_level"]["L0"]["walls"]) - len(thin) == 4
     doc0, doc = ezdxf.readfile(str(bench["src"] / "plan.dxf")), ezdxf.readfile(str(bench["thin_pairs"] / "plan.dxf"))
     assert not doc.audit().has_errors
@@ -190,8 +193,8 @@ def test_mm_turned_truth_follows_the_drawing(bench):
             assert min(abs(_angle(w1) - want), 180.0 - abs(_angle(w1) - want)) < 0.01
         for r0, r1 in zip(a["rooms"], b["rooms"]):
             assert Polygon(r1["polygon"]).area == pytest.approx(Polygon(r0["polygon"]).area, rel=1e-4)
-        c0 = [r["centroid"] for r in a["rooms"]]
-        c1 = [r["centroid"] for r in b["rooms"]]
+        c0 = [r["centroid"] for r in a["rooms"]][:3]
+        c1 = [r["centroid"] for r in b["rooms"]][:3]
         assert _orient(*c0) * _orient(*c1) < 0                          # the plan is mirrored
     # the first level's walls start at the origin again
     rects = unary_union([BS.wall_rect(w) for w in dst["per_level"]["L0"]["walls"]])
@@ -301,3 +304,200 @@ def test_room_split_at_a_lookalike():
     assert BS.room_split_at(it, truth_rooms, [box(0, 0, 2, 4), box(2, 0, 4, 4)])
     assert not BS.room_split_at(it, truth_rooms, [box(0, 0, 4, 4)])
     assert not BS.room_split_at(it, truth_rooms, [box(0, 0, 4, 1), box(0, 1, 4, 4)])   # split elsewhere
+
+
+# --- fix round (3 Dec 2026): C1, F2, M1, m1-m6, F3-F5 ------------------------------------------------------------
+
+GOLDEN = {"plan.dxf": "7638c04d1fd6d6faee327ec9073e766ead6a3965fde50b35999a94941b550d8d",
+          "truth/reading_truth.json": "56a08dffbfa5e92a5c69f7b2532eff18e6a2c21b977707592f68243a2c08746a"}
+
+
+def test_default_conversion_golden(bench):
+    """m5: the converted test building is byte for byte as stored (a change to the converter fails here)."""
+    for f, sha in GOLDEN.items():
+        assert hashlib.sha256((bench["src"] / f).read_bytes()).hexdigest() == sha, f
+
+
+def _evenodd_hatch(doc, truth, lid="L0"):
+    upm = truth["drawing"]["units_per_metre"]
+    lay = truth["style"]["layers"]
+    want = {lay.get("wall"), lay.get("hatch")}
+    pl = next(p for p in truth["drawing"]["plans"] if lid in p["levels"])
+    out = []
+    for h in doc.modelspace().query("HATCH"):
+        if h.dxf.layer not in want:
+            continue
+        g = Polygon()
+        for path_ in h.paths:
+            g = g.symmetric_difference(Polygon([(v[0] / upm, v[1] / upm) for v in path_.vertices]).buffer(0))
+        out.append(affinity.translate(g, -pl["origin_m"][0], -pl["origin_m"][1]))
+    return unary_union(out)
+
+
+def _wall_segments(doc, truth, lid="L0"):
+    lay = truth["style"]["layers"]["wall"]
+    segs = []
+    for e in doc.modelspace():
+        if e.dxf.layer != lay:
+            continue
+        if e.dxftype() == "LINE":
+            segs.append((_to_truth(truth, e.dxf.start, lid), _to_truth(truth, e.dxf.end, lid)))
+        elif e.dxftype() == "LWPOLYLINE":
+            pts = [_to_truth(truth, q, lid) for q in e.get_points("xy")]
+            if e.closed:
+                pts.append(pts[0])
+            segs += list(zip(pts, pts[1:]))
+    return segs
+
+
+def test_closed_shaft_stays_open_c1(bench):
+    """C1: a room closed by a wall ring (the shaft) is a hole of the wall hatch in every style, as in the default."""
+    src = _truth(bench["src"])
+    shaft = next(r for r in src["per_level"]["L0"]["rooms"] if r["room_type"] == "shaft")
+    c = Point(shaft["centroid"])
+    d0 = ezdxf.readfile(str(bench["src"] / "plan.dxf"))
+    assert not _evenodd_hatch(d0, src).contains(c)
+    for st in ("thin_pairs", "lookalikes", "mm_turned"):
+        t = _truth(bench[st])
+        doc = ezdxf.readfile(str(bench[st] / "plan.dxf"))
+        cc = Point(next(r for r in t["per_level"]["L0"]["rooms"] if r["room_type"] == "shaft")["centroid"])
+        assert not _evenodd_hatch(doc, t).contains(cc), st
+        um = unary_union([BS._rec_poly(r) for r in t["drawing"]["unfilled_material"]["L0"]])
+        assert not um.contains(cc), st
+    # BS._hatch_geom reads the default drawing's holed hatch even-odd (its hole paths carry the EXTERNAL flag)
+    geoms = [BS._hatch_geom(h, src["drawing"]["units_per_metre"]) for h in d0.modelspace().query("HATCH")]
+    assert any(g is not None and any(len(p.interiors) for p in BS._polys(g)) for g in geoms)
+
+
+def test_every_thin_wall_faced_and_joined_f2(bench):
+    """F2: every thin truth wall of 0.5 m or more has both face lines (less its openings and junctions), every
+    face-line end meets another wall line (no break), no face line is shorter than MIN_SEG_M."""
+    t = _truth(bench["thin_pairs"])
+    doc = ezdxf.readfile(str(bench["thin_pairs"] / "plan.dxf"))
+    segs = _wall_segments(doc, t)
+    lines = [(_to_truth(t, e.dxf.start), _to_truth(t, e.dxf.end)) for e in doc.modelspace().query("LINE")
+             if e.dxf.layer == t["style"]["layers"]["wall"]]
+    tl = t["per_level"]["L0"]
+    ops = [(o["center"], o["width"]) for k in ("doors", "windows") for o in tl[k]]
+    for w in _thin(t):
+        axis = LineString([w["start"], w["end"]])
+        if axis.length < 0.5:
+            continue
+        band = axis.buffer(w["thickness"] / 2 + 0.01, cap_style=2)
+        ux, uy = (w["end"][0] - w["start"][0]) / axis.length, (w["end"][1] - w["start"][1]) / axis.length
+        cov = sum(LineString([a, b]).intersection(band).length for a, b in segs if math.dist(a, b) > 1e-9 and
+                  abs((b[0] - a[0]) * uy - (b[1] - a[1]) * ux) / math.dist(a, b) < 0.01)
+        gaps = sum(wd for c, wd in ops if axis.distance(Point(c)) < w["thickness"])
+        assert cov >= 0.9 * 2 * (axis.length - gaps - 0.4), (w, cov)     # 0.2 m at each end for the junctions
+    geoms = [LineString(s) for s in segs if math.dist(*s) > 1e-9]
+    for a, b in lines:
+        assert math.dist(a, b) >= BS.MIN_SEG_M
+        for p in (a, b):
+            assert sum(1 for g in geoms if g.distance(Point(p)) < 1e-4) >= 2, p     # itself and one more
+
+
+def test_joined_vertices_drop_a_vertex_not_a_segment():
+    assert BS._joined_vertices([(0, 0), (1, 0), (1.003, 0), (2, 0)]) == [(0, 0), (1, 0), (2, 0)]
+    assert BS._joined_vertices([(0, 0), (1, 0), (1.002, 0.0)]) == [(0, 0), (1.002, 0.0)]
+    assert BS._joined_vertices([(0, 0), (0.001, 0)]) == []
+
+
+def test_source_never_overwritten_m1(bench, tmp_path):
+    src_bench = bench["src"].parent
+    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in src_bench.rglob("*") if p.is_file()}
+    with pytest.raises(BS.UnsafeTarget):
+        BS.style_bench(src_bench, src_bench, "mm_turned")
+    with pytest.raises(BS.UnsafeTarget):
+        BS.style_bench(src_bench, bench["src"] / "x", "mm_turned")
+    with pytest.raises(BS.UnsafeTarget):
+        BS.style_project(bench["src"], bench["src"], "thin_pairs")
+    with pytest.raises(BS.UnsafeTarget):                 # a style of a style needs restyle
+        BS.style_bench(bench["thin_pairs"].parent, tmp_path / "again", "mm_turned")
+    assert not (tmp_path / "again" / "swiss-b515151").exists()
+    after = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in src_bench.rglob("*") if p.is_file()}
+    assert after == before
+    got = BS.style_project(bench["thin_pairs"], tmp_path / "re" / "p", "thin_pairs", restyle=True)
+    assert got["thin_pairs"]
+    assert _truth(tmp_path / "re" / "p")["style_variant"]["restyled_from"]["style"] == "thin_pairs"
+
+
+def _arc_ends(doc, upm):
+    out = []
+    for e in doc.modelspace().query("ARC"):
+        c, r = e.dxf.center, e.dxf.radius
+        for a in (e.dxf.start_angle, e.dxf.end_angle):
+            out.append(((c[0] + r * math.cos(math.radians(a))) / upm, (c[1] + r * math.sin(math.radians(a))) / upm))
+    return out
+
+
+def test_mm_turned_arcs_dimension_texts_and_stairs_m1_m3_m5(bench):
+    tp, mm = _truth(bench["thin_pairs"]), _truth(bench["mm_turned"])
+    d0 = ezdxf.readfile(str(bench["thin_pairs"] / "plan.dxf"))
+    d1 = ezdxf.readfile(str(bench["mm_turned"] / "plan.dxf"))
+    q = BS._turn(BS.TURN_DEG)
+    sheets, offsets = BS.turned_layout(tp)
+    want = []
+    for p in _arc_ends(d0, tp["drawing"]["units_per_metre"]):
+        k = min(range(len(sheets)), key=lambda i: sheets[i].distance(Point(p)))
+        x, y = q(p)
+        want.append((x + offsets[k][0], y + offsets[k][1]))
+    got = _arc_ends(d1, mm["drawing"]["units_per_metre"])
+    assert len(got) == len(want) > 0
+    for p in want:                                       # each arc end lands where the mirrored, turned one does
+        assert min(math.dist(p, g) for g in got) < 0.002
+
+    def texts(doc):
+        return sorted(e.plain_text() for d in doc.modelspace().query("DIMENSION")
+                      for e in doc.blocks[d.dxf.geometry] if e.dxftype() == "MTEXT")
+    assert texts(d0) and texts(d1) == texts(d0)
+    for s in mm["per_level"]["L0"]["stairs"]:          # m3: the turned footprint is kept
+        assert len(s["corners"]) == 4 and s["box_is_envelope"]
+
+
+def test_layer0_keeps_colours_f4(bench):
+    tp = ezdxf.readfile(str(bench["thin_pairs"] / "plan.dxf"))
+    lay_col = {lay.dxf.name: lay.color for lay in tp.layers}
+    want = sorted(e.dxf.get("color", 256) if e.dxf.get("color", 256) != 256 else abs(lay_col.get(e.dxf.layer, 7))
+                  for e in tp.modelspace())
+    l0 = ezdxf.readfile(str(bench["layer0"] / "plan.dxf"))
+    nc = ezdxf.readfile(str(bench["layer0_nocolour"] / "plan.dxf"))
+    assert sorted(e.dxf.get("color", 256) for e in l0.modelspace()) == want
+    assert len({e.dxf.get("color", 256) for e in l0.modelspace()}) > 2
+    assert all(e.dxf.layer == "0" for e in nc.modelspace())
+    assert {e.dxf.get("color", 256) for e in nc.modelspace() if e.dxftype() != "HATCH"} <= {256, 7}
+
+
+def test_lookalike_cues_counters_and_low_wall_guard_f3_f5_m6(bench):
+    t = _truth(bench["lookalikes"])
+    doc = ezdxf.readfile(str(bench["lookalikes"] / "plan.dxf"))
+    texts = {e.dxf.text for e in doc.modelspace().query("TEXT")}
+    for items in t["lookalikes"].values():
+        for it in items:
+            if it["kind"] == "low_wall":
+                assert ("cue" in it) == (it["layer_class"] != "own")
+                if "cue" in it:
+                    assert it["cue"] in BS.LOW_WALL_CUES and it["cue"] in texts
+            if it["kind"] == "counter":                # along the drawn kitchen run (east wall, x = 9.75 - 0.6)
+                assert it["by_fixtures"]
+                assert it["band"]["start"][0] == pytest.approx(9.15, abs=0.05)
+                assert it["band"]["end"][0] == pytest.approx(9.15, abs=0.05)
+    walls = unary_union([BS.wall_rect(w) for w in t["per_level"]["L0"]["walls"]])
+    for it in t["lookalikes"]["L0"]:
+        if it["kind"] == "low_wall":
+            band = LineString([it["band"]["start"], it["band"]["end"]]).buffer(it["band"]["width"] / 2, cap_style=2)
+            assert band.intersection(walls).area <= 0.01 * band.area
+
+
+def test_compare_failures_column_m4(tmp_path):
+    for w, scores in (("a", {"p1": 80.0, "p2": 60.0}), ("b", {"p1": 90.0, "p2": None})):
+        for n, tot in scores.items():
+            d = tmp_path / w / n
+            d.mkdir(parents=True)
+            res = {"error": "crash"} if tot is None else {
+                "total": tot, "room_types": {"matched": 0, "right": 0},
+                **{k: {"truth": 1, "read": 1, "matched": 1} for k in ("levels", "rooms", "walls", "doors", "windows",
+                                                                     "stairs")}}
+            (d / "bench_score.json").write_text(json.dumps(res), encoding="utf-8")
+    out = BS.compare([tmp_path / "a", tmp_path / "b"], ["a", "b"], tmp_path / "cmp")
+    assert out["projects"] == ["p1"] and out["failures"]["b"]["failed"] == ["p2"]
+    assert out["failures"]["a"]["mean_total_fail0"] == 70.0 and out["failures"]["b"]["mean_total_fail0"] == 45.0
