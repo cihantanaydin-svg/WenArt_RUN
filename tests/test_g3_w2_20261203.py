@@ -546,7 +546,10 @@ def test_wing_in_world_coordinates(k):
     s = wing_scene(random.Random(9500 + k), c[1], c[2], c[3])
     s.shift = (476980.0 + 13.0 * k, -71570.0 - 7.0 * k)
     walls, _info = read_walls(s, rule_on=True)
-    low = [(p, round(coverage(p, walls), 2)) for p in s.pieces("wing") if coverage(p, walls) < 0.8]
+    # a wing within 10 degrees of the plan's frame meets the block in a long wedge: up to 30 % of its first wall goes to
+    # the junction there (with the rules off as well)
+    shallow = abs((c[1] + 45.0) % 90.0 - 45.0) < 10.0
+    low = [(p, round(coverage(p, walls), 2)) for p in s.pieces("wing") if coverage(p, walls) < (0.7 if shallow else 0.8)]
     assert not low, f"wing pieces not read at their angle: {low}"
 
 
@@ -645,3 +648,60 @@ def test_door_leaf_drawn_open_is_no_angled_wall(k):
         for ld, line in leaf_dirs:
             assert not (_dd(d, ld) <= 2.0 and line.distance(LineString([w.start, w.end]).interpolate(0.5, normalized=True))
                         < 0.1 and math.dist(w.start, w.end) > 0.3), "a door leaf read as a wall at its angle"
+
+
+# ------------------------------------------------------------------------------------------------ fix round (3 Dec 2026)
+@pytest.mark.parametrize("k,phi,rho,mirror,outline", _cases(N, 4242))
+def test_no_stray_angled_pieces_at_junctions(k, phi, rho, mirror, outline):
+    """A read wall at the wing's angle lies on a wing wall's line (within 6 cm): the junctions where the wing meets the
+    block, and the block's wall ends, give no stray angled pieces (rule angled_junctions)."""
+    rng = random.Random(4242 + k)
+    s = wing_scene(rng, phi, rho, mirror)
+    walls, _info = read_walls(s, rule_on=True, outline=outline)
+    sign = -1.0 if mirror else 1.0
+    wing_dirs = [(rho + sign * phi) % 180, (rho + sign * phi + 90.0) % 180]
+    lines = []
+    for w in s.walls:
+        if w["part"] == "wing":
+            a, b = s.tf_pt(w["a"]), s.tf_pt(w["b"])
+            lines.append((a, b))
+    stray = []
+    for w in walls:
+        if min(_dd(_dir(w.start, w.end), d) for d in wing_dirs) > 3.0 or math.dist(w.start, w.end) < 0.30:
+            continue
+        ok = False
+        for a, b in lines:
+            L = math.dist(a, b)
+            ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+            offs = [abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux) for q in (w.start, w.end)]
+            if max(offs) <= 0.06:
+                ok = True
+                break
+        if not ok:
+            stray.append(((round(w.start[0], 2), round(w.start[1], 2)), (round(w.end[0], 2), round(w.end[1], 2)),
+                          w.thickness))
+    assert not stray, f"angled pieces on no wing wall line: {stray}"
+
+
+def test_angled_stubs_give_no_wide_gap_bridge():
+    """A wall piece at an angle shorter than a listed wall (a junction's remnant) starts no wide-gap bridge; an axis
+    stub of the same size still does, and so does a long angled wall (rule angled_end_gaps)."""
+    from wenart.ingest.generic import wide_gaps as WG
+    from wenart.ingest.model import WallItem
+
+    def wall(a, b, t):
+        return WallItem(start=a, end=b, thickness=t, box=[], entity="L", evidence={})
+    for ang in (30.0, 45.0, 60.0):
+        u = (math.cos(math.radians(ang)), math.sin(math.radians(ang)))
+        frame = [wall((0, 0), (10, 0), 0.2), wall((10, 0), (10, 8), 0.2), wall((10, 8), (0, 8), 0.2),
+                 wall((0, 8), (0, 0), 0.2)]
+        stub = wall((3.0, 3.0), (3.0 + 0.15 * u[0], 3.0 + 0.15 * u[1]), 0.12)
+        target = wall((3.0 + 2.0 * u[0] - 1.0 * u[1], 3.0 + 2.0 * u[1] + 1.0 * u[0]),
+                      (3.0 + 2.0 * u[0] + 0.0, 3.0 + 2.0 * u[1]), 0.12)
+        walls = frame + [stub, target]
+        assert 4 in WG.angled_stubs(walls)
+        assert not [b for b in WG.bridges(walls) if b["wall"] == 4]
+        long_ = wall((3.0 - 1.5 * u[0], 3.0 - 1.5 * u[1]), (3.0 + 0.15 * u[0], 3.0 + 0.15 * u[1]), 0.12)
+        assert 4 not in WG.angled_stubs(frame + [long_, target])
+    axis = [wall((0, 0), (10, 0), 0.2), wall((3.0, 3.0), (3.15, 3.0), 0.12)]
+    assert WG.angled_stubs(axis) == set()
