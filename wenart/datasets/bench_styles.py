@@ -187,14 +187,15 @@ def split_thin(body, thick_walls: list, thin_walls: list, reg: float) -> tuple:
     return thick.buffer(0), thin.buffer(0)
 
 
-def face_lines(thin, thick) -> list:
+def face_lines(thin, thick, per_m: float = 1.0) -> list:
     """The unfilled lines of the thin part: its boundary less what it shares with the thick part (the thick outline
-    draws that), merged and cut into straight segments ``[(p, q)]`` (truth frame)."""
+    draws that), merged and cut into straight segments ``[(p, q)]``, in the geometry's own unit (``per_m`` units a
+    metre: the tolerances follow)."""
     if thin.is_empty:
         return []
     lines = thin.boundary
     if not thick.is_empty:
-        lines = lines.difference(thick.buffer(1e-5, join_style=2))
+        lines = lines.difference(thick.buffer(1e-5 * per_m, join_style=2))
     if lines.is_empty:
         return []
     if lines.geom_type == "LineString":
@@ -205,13 +206,13 @@ def face_lines(thin, thick) -> list:
     chains = [merged] if merged.geom_type == "LineString" else list(getattr(merged, "geoms", []))
     out = []
     for ch in chains:
-        kept = _joined_vertices(list(ch.simplify(0.0005).coords))
+        kept = _joined_vertices(list(ch.simplify(0.0005 * per_m).coords), MIN_SEG_M * per_m)
         out += [((a[0], a[1]), (b[0], b[1])) for a, b in zip(kept, kept[1:])]
     return sorted(out, key=lambda s: (round(min(s[0][1], s[1][1]), 4), round(min(s[0][0], s[1][0]), 4),
                                       round(max(s[0][1], s[1][1]), 4), round(max(s[0][0], s[1][0]), 4)))
 
 
-def _joined_vertices(cs: list) -> list:
+def _joined_vertices(cs: list, min_seg: float = MIN_SEG_M) -> list:
     """A chain's vertices with every vertex closer than ``MIN_SEG_M`` to the one kept before dropped (the last vertex
     kept instead of the one before it), so a short jog never breaks the chain (fix round F2); [] for a chain shorter
     than ``MIN_SEG_M``."""
@@ -219,10 +220,10 @@ def _joined_vertices(cs: list) -> list:
         return []
     kept = [cs[0]]
     for q in cs[1:-1]:
-        if math.dist(kept[-1], q) >= MIN_SEG_M:
+        if math.dist(kept[-1], q) >= min_seg:
             kept.append(q)
     last = cs[-1]
-    if math.dist(kept[-1], last) < MIN_SEG_M:
+    if math.dist(kept[-1], last) < min_seg:
         if len(kept) == 1:
             return []
         kept[-1] = last
@@ -308,14 +309,19 @@ def apply_thin_pairs(doc, truth: dict) -> dict:
     for e in hatches + outlines:
         msp.delete_entity(e)
     for lid, (ox, oy), thick, thin, props in redraw:
-        def pt(q, o=(ox, oy)):
-            return (round((o[0] + q[0]) * upm, 4), round((o[1] + q[1]) * upm, 4))
+        # fix round F2: both parts snapped to the drawing's own grid (four decimals of its unit: 5 mm at paper scale)
+        # before their lines are taken, so a face line ends exactly on the thick outline it meets
+        thick_u, thin_u = (_to_units(g, (ox, oy), upm) for g in (thick, thin))
+        thin_u = thin_u.difference(thick_u) if not thick_u.is_empty else thin_u
 
-        for p in _sorted_polys(thick):
-            if p.area < MIN_PIECE_M2:
+        def pt(q):
+            return (round(q[0], 4), round(q[1], 4))
+
+        for p in _sorted_polys(thick_u):
+            if p.area < MIN_PIECE_M2 * upm * upm:
                 continue                         # a rounding crumb, no wall
             ext = [pt(q) for q in _ring_out(p.exterior)]
-            if Polygon(ext).buffer(0).area <= 0:
+            if len(ext) < 3 or Polygon(ext).buffer(0).area <= 0:
                 continue
             holes = [[pt(q) for q in _ring_out(r)] for r in p.interiors]
             holes = [r for r in holes if len(r) >= 3 and Polygon(r).buffer(0).area > 0]
@@ -331,14 +337,30 @@ def apply_thin_pairs(doc, truth: dict) -> dict:
             for r in holes:
                 hh.paths.add_polyline_path(r, is_closed=True)
             out_thick.append(p)
-        for a, b in face_lines(thin, thick):
-            msp.add_line(pt(a), pt(b), dxfattribs={"layer": wall_layer})
-            counts["face_lines"] += 1
+        for a, b in face_lines(thin_u, thick_u, upm):
+            if pt(a) != pt(b):
+                msp.add_line(pt(a), pt(b), dxfattribs={"layer": wall_layer})
+                counts["face_lines"] += 1
         out_thin.append(thin)
     drawing = truth.setdefault("drawing", {})
     drawing["unfilled_material"] = {lid: [_poly_rec(p) for p in _sorted_polys(unary_union(ps))]
                                     for lid, ps in sorted(unfilled.items())}
     return counts
+
+
+def _to_units(geom, origin: tuple, upm: float):
+    """A truth-frame geometry on the sheet in drawing units, snapped to the drawing's grid (1e-4 of its unit)."""
+    import shapely
+
+    if geom.is_empty:
+        return geom
+    g = affinity.scale(affinity.translate(geom, origin[0], origin[1]), upm, upm, origin=(0.0, 0.0))
+    for cand in (g, g.buffer(0)):
+        try:
+            return shapely.set_precision(cand, 1e-4)
+        except shapely.errors.GEOSException:
+            continue
+    return shapely.set_precision(g, 1e-4, mode="pointwise").buffer(0)   # rounded vertex by vertex, then repaired
 
 
 def apply_layer0(doc, truth: dict, keep_colour: bool = True) -> dict:
