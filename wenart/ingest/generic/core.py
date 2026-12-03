@@ -5246,6 +5246,12 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                                 f"{b.width:.2f} m on '{b.layer}', {b.length:.2f} m long ("
                                 + ", ".join(k[2:] for k, v in sorted((getattr(b, 'feats', None) or {}).items())
                                             if k.startswith("e_") and v is True) + ")" for b in kept[:12]))
+    undecided = {tuple(b.ids) for b in refused if b.reason == "w7_undecided"}
+    if undecided:
+        # G3 second fix round: never silent; the bands are recorded (decided_by undecided) for the later decision
+        ex_got.notes.append(f"{where}: rule W7: {len(undecided)} thin band(s) part two labelled faces without strong "
+                            f"evidence (two rooms of their own with matching area texts or a door in the band's own "
+                            f"gap): undecided, not built")
     seen: set = set()
     for b in refused:
         key = (tuple(b.ids), b.reason)

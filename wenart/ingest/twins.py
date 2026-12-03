@@ -376,6 +376,8 @@ def apply_twin_copies(furniture: list[dict], copies: list[dict]) -> list[str]:
         f["front_deg"] = c["front_deg"]
         f["inferred"] = True
         f["inferred_reason"] = c["reason"]
+        from wenart.ingest import structure_type as ST    # G3 second fix round (S1): the twin's vision basis
+        ST.carry(f, [by_id.get(c.get("from_id"))])
         src = (f.get("evidence") or [{}])[0]
         ev = {"file": src.get("file") or "building.json", "method": "inferred", "confidence": 0.8,
               "rule": "ingest.twins", "text": c["reason"]}

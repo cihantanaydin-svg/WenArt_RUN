@@ -52,6 +52,7 @@ import math
 from typing import Optional
 
 from wenart import geometry as G
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 WALK_CLEAR_M = 0.80             # a visitor walks where the floor is at least this wide
 ARRIVAL_DEPTH_M = 0.90          # the floor beyond the last riser (and before the first) a visitor steps onto
@@ -815,7 +816,7 @@ def upper_match(building: dict, piece: dict) -> Optional[dict]:
         ours = drawn
     fr = _frame(ours)
     for t in building.get("furniture") or []:
-        if t is piece or t.get("type") != "stair" or t.get("level_id") != up["id"]:
+        if t is piece or not ST.is_stair(t) or t.get("level_id") != up["id"]:
             continue
         if t.get("inferred") or (t.get("adjusted_by_ai") or {}).get("rule") == "stair_missing":
             continue        # 20 Nov 2026 (pre-pod review R21-02): an inferred or copied stair is no drawn evidence
@@ -917,7 +918,7 @@ def read_across_levels(building: dict) -> list[dict]:
     and the upper plan's stair joins its evidence. Returns ``[{"stair", "reason"}]``."""
     out = []
     for piece in building.get("furniture") or []:
-        if piece.get("type") != "stair" or not isinstance(piece.get("stair"), dict):
+        if not ST.is_stair(piece) or not isinstance(piece.get("stair"), dict):
             continue
         new = upper_reading(building, piece)
         if new is None:
@@ -1190,7 +1191,7 @@ def run_extension(building: dict, piece: dict, plan: dict, target_riser: float, 
     # every piece standing on the floor counts here (the layout is done when the architect asks): a run never ends in
     # a sofa; a wall-hung piece (``mount_bottom_m``) leaves the floor free
     pieces = _union([_rect_of(p.get("footprint") or {}) for p in building.get("furniture") or []
-                     if p.get("level_id") == level["id"] and p.get("type") != "stair" and p.get("build") is not False
+                     if p.get("level_id") == level["id"] and not ST.is_stair(p) and p.get("build") is not False
                      and not p.get("mount_bottom_m")])
     if pieces is not None:
         free = free.difference(pieces)
@@ -1489,7 +1490,7 @@ def _planned_cached(building: dict, level: dict, up: dict) -> list:
                           lv.get("base_level_id"), lv.get("kind")] for lv in building.get("levels") or []),
         "walls": [[w.get("id"), w.get("start"), w.get("end"), w.get("thickness"), w.get("height")]
                   for w in building.get("walls") or [] if w.get("level_id") == level["id"]],
-        "pieces": [p for p in building.get("furniture") or [] if p.get("type") in SHELL_TYPES
+        "pieces": [p for p in building.get("furniture") or [] if ST.structure_type(p) in SHELL_TYPES
                    and (p.get("level_id") == level["id"] or p.get("level_id") in below)],
         "slabs": [s for s in building.get("slabs") or [] if isinstance(s, dict)
                   and (s.get("above_level_id") in lids or s.get("below_level_id") in lids)],

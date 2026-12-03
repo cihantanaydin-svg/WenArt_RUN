@@ -144,6 +144,9 @@ RULE_CONFIDENCE: dict[str, float] = {
     "w7_void_edge": 0.80,          # G3 fix round (F1): a void or gallery on one side: its edge is a railing
     "w7_no_evidence": 0.75,        # ... two labelled faces apart, but no evidence a look-alike lacks (area texts, a door
     #                                on its line, two rooms of their own, a wall layer)
+    "w7_undecided": 0.50,          # G3 second fix round: two labelled faces apart without strong evidence (two rooms of
+    #                                their own with matching area texts or a door in the band's own gap): undecided,
+    #                                not built (the ranker or the vision model decides later)
 }
 # a door or window size tag: ``wenart.ingest.tag_grammar.parse`` (27 Nov 2026, R09: one parser for the pipeline)
 LABEL_RE = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşü]{3,}")

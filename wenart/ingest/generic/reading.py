@@ -628,7 +628,7 @@ def copies(build, items: dict, pending=(), typed_from: Optional[dict] = None) ->
             if not _same_size(f, typed[0], 0.02):
                 continue
             _set_type(build, f, ftype, f"drawn by the same block entities as {mates} (typed {ftype}): the same "
-                      "piece in another insert of the block", confidence=0.8)
+                      "piece in another insert of the block", confidence=0.8, sources=typed)
             if typed_from is not None:
                 typed_from[f["id"]] = sorted(t["id"] for t in typed)
             changed += 1
@@ -642,8 +642,9 @@ def copies(build, items: dict, pending=(), typed_from: Optional[dict] = None) ->
 # --------------------------------------------------------------------------
 
 def _set_type(build, f: dict, ftype: str, reason: str, front: Optional[float] = None,
-              confidence: float = 0.75) -> None:
+              confidence: float = 0.75, sources=()) -> None:
     from wenart.furniture import infer as INF
+    from wenart.ingest import structure_type as ST
 
     # Typed from its neighbours: an inference (CLAUDE.md), so the piece keeps its ``status`` and carries ``inferred``
     # with its reason (listed in the report). Fix round after P4b: an untyped piece's ``type_method`` becomes
@@ -655,6 +656,7 @@ def _set_type(build, f: dict, ftype: str, reason: str, front: Optional[float] = 
     f["inferred"] = True
     f["inferred_reason"] = reason
     f.setdefault("evidence", []).append(_ev(f, CONTEXT_RULE, reason, confidence))
+    ST.carry(f, sources)          # G3 second fix round (S1): a type copied from the vision answers stays theirs
     if front is not None:
         INF.set_front(f, front)
     build.warn(f"{f['id']}: {old} -> {ftype} by context: {reason}")
@@ -1526,6 +1528,7 @@ def _tie_type(build, f: dict, ftype: str, why: str, items: dict, raw: list, fits
               + (f"; plan crop {crop}" if crop else ""))
     f["type"] = ftype
     f["type_method"] = INFER_METHOD
+    f["type_basis"] = "vision"                  # G3 second fix round (S1): a pick between the AI passes' answers
     f["inferred"] = True
     f["inferred_reason"] = reason
     if f.get("build") is False:

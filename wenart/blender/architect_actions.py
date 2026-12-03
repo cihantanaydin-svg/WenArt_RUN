@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Optional
 
 from wenart import geometry as G
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ANSWERS_FILE = "architect_answers.json"
@@ -1016,7 +1017,7 @@ def _piece(plan: Plan, piece_id: str) -> Optional[dict]:
 def act_stair_winders(plan: Plan, key: str, ans: dict, piece_id: str, count="auto"):
     """A U stair's half landing as winders (``count`` "auto": as many as comfortable risers need; 0: as drawn)."""
     f = _piece(plan, piece_id)
-    if f is None or str(f.get("type")) != "stair":
+    if f is None or not ST.is_stair(f):
         return False, f"no stair {piece_id}"
     data = f.get("stair") if isinstance(f.get("stair"), dict) else (f.get("details") or {}).get("stair")
     if not isinstance(data, dict):
@@ -1097,7 +1098,7 @@ def act_stair_run(plan: Plan, key: str, ans: dict, piece_id: str, count="auto"):
     from wenart.blender import shell
     from wenart.blender import stair_access as SA
     f = _piece(plan, piece_id)
-    if f is None or str(f.get("type")) != "stair":
+    if f is None or not ST.is_stair(f):
         return False, f"no stair {piece_id}"
     data = f.get("stair") if isinstance(f.get("stair"), dict) else None
     if not isinstance(data, dict):
@@ -1129,7 +1130,7 @@ def act_flip_stair(plan: Plan, key: str, ans: dict, piece_id: str):
     (an arrow, a break line, riser text or the plan of the level above) or no other reading leads in."""
     from wenart.blender import stair_access as SA
     f = _piece(plan, piece_id)
-    if f is None or str(f.get("type")) != "stair":
+    if f is None or not ST.is_stair(f):
         return False, f"no stair {piece_id}"
     try:
         ok, text = SA.flip(plan.b, f, why=f"the answer to {key}")
@@ -3185,7 +3186,7 @@ def stamp_signatures(building: dict, questions: list) -> None:
 # --------------------------------------------------------------------------
 
 def _stair_piece(f: dict) -> bool:
-    return str(f.get("type") or "").lower() in ("stair", "stairs", "staircase")
+    return ST.structure_type(f) in ("stair", "stairs", "staircase")
 
 
 def walk_signature(building: dict) -> tuple:

@@ -560,6 +560,12 @@ def _tie_winner(cands: list[int], cover: dict, labs: dict, names: dict, faces: d
     for k in left:
         if all(_faces_beat(faces[k], faces[j]) > 0 for j in left if j != k):
             return k, "the face areas", 0, False
+    # G3 second fix round (S5): the last key, the same in every turn and mirror and in every language: the part holding
+    # the label read first in the file (G2's last key); undecided
+    firsts = {k: min(labs[k]) for k in left if labs[k]}
+    if firsts:
+        best = min(firsts, key=lambda k: firsts[k])
+        return best, "the label read first", 0, False
     return None, None, 0, False
 
 
@@ -603,7 +609,8 @@ def tied_parts_order(parts: list[Polygon], ring_labels, stack=None, names_of=Non
     the parts' frame, the centre of the title text the sheets stage gave the level's drawing), the room labels; past
     them a choice by geometry alone, undecided).
     ``info`` (a dict) gets ``tied``, ``decided_by`` (None when undecided), ``margin`` (0 when undecided) and ``chosen_by``
-    (the geometry key that chose an undecided head, or None): an undecided head is built and the architect is asked.
+    (the geometry key that chose an undecided head, or None): an undecided head is built and recorded undecided (no
+    architect question exists for it; a tied part with room labels is listed for review).
     ``ring_labels(part)`` gives the indices of the labels in the part's rings; ``names_of`` is kept for the callers
     (the names no longer decide). With ``g3_tie_rule`` off: the G2 order (``_tied_parts_order_g2``)."""
     from wenart.ingest import rule_guards as RG
@@ -776,9 +783,12 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
             tie_open = True
             chosen = (f"the one {tie_info['chosen_by']} chose" if tie_info.get("chosen_by") else
                       "the first as read")
+            # G3 second fix round (S4): the warning says what happens: no architect question exists for it; the tied
+            # parts not built carry a review entry (needs_review, wall_part_not_built) when they hold room labels
             result.warnings.append(f"{level_id}: main wall part: {tie_info['tied']} parts of one area that no evidence "
                                    f"tells apart (other levels, the level's title, room labels; undecided, margin 0): "
-                                   f"{chosen} is built as the main one and the architect is asked (rule R1, G3)")
+                                   f"{chosen} is built as the main one; the decision record says undecided and a tied "
+                                   f"part with room labels is listed for review (rule R1, G3)")
     if len(parts) > 1:
         rule = "r1_main_stacked" if stack_info is not None and stack_info["stacked"] else "r1_main_largest"
         result.part_decisions.append(_part_record(level_id, 1, main, rule, "main", feats))

@@ -148,6 +148,7 @@ from typing import Optional
 from wenart import geometry as G
 from wenart.blender import details as D
 from wenart.blender import geom2d
+from wenart.ingest import structure_type as ST_  # noqa: E402  (G3 second fix round, S3: the structure type)
 from wenart.blender import parametric as P
 
 DEFAULTS = {
@@ -2935,6 +2936,8 @@ STAIR_ARRIVAL_SHARE = 0.5
 # Milestone 10: a stair on the top level with less room than this under the roof (two of the lowest risers) is
 # not built (a warning, needs review).
 STAIR_MIN_RISE_M = 2 * P.STAIR_RISER_RANGE[0]
+STAIR_VISION_ONLY_REASON = ("a stair only the vision answers typed: the structure reads its drawn outline as untyped "
+                            "(no slab opening in the reading), so no stair is built (G3, structure without vision)")
 
 
 def stair_rise(building: dict, level: dict) -> tuple[float, float, str, str | None]:
@@ -2983,11 +2986,17 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
     top_of_whole = whole_building(building) and is_top_level(building, level)
     from wenart.blender import stair_access as SA
     out = []
+    from wenart.ingest import structure_type as ST
     for piece in building.get("furniture") or []:
         if piece.get("level_id") != level["id"] or piece.get("type") not in P.SHELL_TYPES:
             continue
         if piece.get("build", True) is False:
             out.append({"piece": piece, "plan": None, "reason": STAIR_NOT_BUILT_REASON})
+            continue
+        if ST.structure_type(piece) not in P.SHELL_TYPES:
+            # G3 second fix round (S2): a stair only the vision answers typed is no stair of the structure (the reading
+            # cut no slab opening for it): the build plans none and cuts none either
+            out.append({"piece": piece, "plan": None, "reason": STAIR_VISION_ONLY_REASON})
             continue
         if short_run(piece):
             out.append(short_run_stair(level, piece, walls))      # 24 Nov 2026: 2-3 risers, never a storey's stair
@@ -3144,7 +3153,7 @@ def stair_arrival(building: dict, level: dict, piece: dict) -> dict | None:
     below = {lv["id"] for lv in levels if abs(float(lv["elevation"]) - zb) <= 1e-6}
     best = None
     for q in building.get("furniture") or []:
-        if q.get("type") not in P.SHELL_TYPES or q.get("level_id") not in below or q.get("build", True) is False:
+        if ST_.structure_type(q) not in P.SHELL_TYPES or q.get("level_id") not in below or q.get("build", True) is False:
             continue
         theirs = _footprint_polygon(q)
         if not theirs:

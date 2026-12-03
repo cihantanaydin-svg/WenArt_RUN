@@ -43,3 +43,11 @@ def structure_type(f) -> Optional[str]:
 
 def is_stair(f) -> bool:
     return structure_type(f) == "stair"
+
+
+def carry(dst, sources) -> None:
+    """G3 second fix round (S1): a rule that copies a type from other pieces (a mirror twin, another insert of the same
+    block, another level) carries the vision basis: when any source's type rests on the vision answers, so does the
+    copy's (``type_basis: vision``; in place, dicts only)."""
+    if isinstance(dst, dict) and any(from_vision(s) for s in sources or () if s is not None):
+        dst["type_basis"] = VISION_BASIS

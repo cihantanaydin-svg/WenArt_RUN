@@ -36,6 +36,7 @@ from typing import Optional
 
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 GAP_MIN_M = 2.0              # a missing slab stretch shorter than this is a stair well, a duct or a drawing gap
 SLAB_PIECE_MIN_M = 0.6       # a line piece shorter than this on a band's line is a lintel, an edge or a canopy, no slab
@@ -554,7 +555,7 @@ def check(b: dict, sheets: dict, shift: tuple = (0.0, 0.0), act: bool = True) ->
         if sc is None or not drawn_storeys:
             continue
         for f in b.get("furniture") or []:
-            if f.get("level_id") != cid or f.get("type") != "stair" or f.get("build") is False:
+            if f.get("level_id") != cid or not ST.is_stair(f) or f.get("build") is False:
                 continue
             fp = f.get("footprint") or {}
             try:

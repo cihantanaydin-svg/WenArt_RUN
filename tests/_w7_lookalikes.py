@@ -55,15 +55,28 @@ LOOK_ALIKES = {
     # area texts that do not split: the open plan's one area on the upper label
     "parapet_area_whole": (("pair", 0.12, "0"), "SALON", "MUTFAK", {"areas": (57.40, None)}),
 }
-PARTITIONS = {
+# G3 second fix round: code builds a partition only between two rooms of their own with strong evidence (matching area
+# texts or a door hinged in its own gap); the others are undecided (recorded, not built)
+PARTITIONS = {      # kept in every way
+    "drywall_two_bedrooms_door_0": (("pair", 0.10, "0"), "YATAK ODASI 1", "YATAK ODASI 2", {"door_in_band": True}),
+    "drywall_bedroom_bath_door_DUVAR": (("pair", 0.10, "DUVAR"), "BEDROOM", "BATHROOM", {"door_in_band": True}),
+    "wc_bath_door_0": (("pair", 0.10, "0"), "WC", "BANYO", {"door_in_band": True}),
+    "storeroom_split_door_A1": (("pair", 0.15, "A1"), "DEPO", "DEPO", {"door_in_band": True}),
+    "storeroom_split_areas_0": (("pair", 0.20, "0"), "DEPO", "DEPO", {"areas": (27.40, 27.85)}),
+    "bedrooms_areas_DUVAR": (("pair", 0.10, "DUVAR"), "YATAK ODASI", "ÇOCUK ODASI", {"areas": (27.65, 27.60)}),
+    # German names are read as labels with their area texts (the label lexicon is TR/EN: R4); the roles are multilingual
+    "de_schlafzimmer_bad_door_areas": (("pair", 0.10, "0"), "SCHLAFZIMMER", "BAD",
+                                       {"door_in_band": True, "areas": (27.65, 27.60)}),
+}
+UNDECIDED = {       # a real partition, but its evidence is not strong: recorded as undecided, not built
     "drywall_two_bedrooms_0": (("pair", 0.10, "0"), "YATAK ODASI 1", "YATAK ODASI 2", {}),
     "drywall_bedroom_study_DUVAR": (("pair", 0.10, "DUVAR"), "BEDROOM", "STUDY", {}),
     "drywall_door_0": (("pair", 0.10, "0"), "YATAK ODASI", "SALON", {"door_in_band": True}),
     "wc_partition_door_0": (("pair", 0.10, "0"), "WC", "HOL", {"door_in_band": True}),
     "closed_kitchen_door_0": (("pair", 0.12, "0"), "MUTFAK", "SALON", {"door_in_band": True}),
     "closed_kitchen_wall_layer": (("pair", 0.12, "A-WALL"), "KITCHEN", "LIVING", {"upper_door": True}),
-    "storeroom_split_areas_0": (("pair", 0.20, "0"), "DEPO", "DEPO", {"areas": (27.40, 27.85)}),
-    "storeroom_split_door_A1": (("pair", 0.15, "A1"), "DEPO", "HOL", {"door_in_band": True}),
+    "storeroom_split_areas_text_frame": (("pair", 0.20, "0"), "DEPO", "DEPO",
+                                         {"areas": (27.40, 27.85), "text_frame": True}),
 }
 
 
@@ -136,15 +149,31 @@ def make(out: Path, element, up: str, down: str, opts: dict, deg: float = 0.0, m
             msp.add_line(P(10.0 + dx, to), P(10.0 + dx, H - to), dxfattribs={"layer": L(layer)})
     areas = opts.get("areas") or (None, None)
     for text, area, (tx, ty) in ((up, areas[0], (3.0, 6.0)), (down, areas[1], (3.0, 2.0))):
-        msp.add_text(text, dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(tx, ty)})
+        lx, ly = P(tx, ty)
+        if opts.get("text_frame"):
+            # each text turned with the plan, the area line under the name in the text's own frame (G3 second fix round,
+            # R5; the label reader's attachment in turned drawings is next round's item R3)
+            rot = deg if not mirror else -deg
+            msp.add_text(text, dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": (lx, ly), "rotation": rot})
+            if area is not None:
+                a = math.radians(rot)
+                ax, ay = lx + 0.3 * k * math.sin(a), ly - 0.3 * k * math.cos(a)
+                msp.add_text(f"{area:.2f} m2", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": (ax, ay),
+                                                           "rotation": rot})
+            continue
+        msp.add_text(text, dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": (lx, ly)})
         if area is not None:
+            # upright, under the name on the sheet (G3 second fix round, R5: the area text is attached in every way)
             msp.add_text(f"{area:.2f} m2", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k,
-                                                       "insert": P(tx, ty - 0.3)})
+                                                       "insert": (lx, ly - 0.3 * k)})
     if opts.get("extra_down"):
         msp.add_text(opts["extra_down"], dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(6.0, 1.2)})
     if opts.get("second_split"):
-        for tx in (9.0, 11.0):
-            msp.add_text("DEPO", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(tx, 4.0)})
+        for tx, a in ((9.0, 14.25), (11.0, 12.75)):
+            lx, ly = P(tx, 4.0)
+            msp.add_text("DEPO", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": (lx, ly)})
+            msp.add_text(f"{a:.2f} m2", dxfattribs={"layer": L("YAZI"), "height": 0.15 * k,
+                                                    "insert": (lx, ly - 0.3 * k)})
     else:
         msp.add_text("YATAK ODASI" if "YATAK" not in up else "BANYO",
                      dxfattribs={"layer": L("YAZI"), "height": 0.15 * k, "insert": P(9.8, 4.0)})
@@ -156,10 +185,17 @@ def make(out: Path, element, up: str, down: str, opts: dict, deg: float = 0.0, m
     return out / "plan.dxf"
 
 
-def w7_walls(dxf: Path) -> list:
-    """The walls rule W7 built on the generated drawing (``core.extract``, no AI)."""
+def w7_read(dxf: Path) -> tuple:
+    """``(walls rule W7 built, W7 decision records)`` of the generated drawing (``core.extract``, no AI)."""
     from wenart.ingest import dxf_generic as DG
     from wenart.ingest.generic import core
 
     ex = core.extract(DG.read_page(dxf, "plan.dxf"), "L0", "plan.dxf", no_ai=True)
-    return [w for w in ex.walls if isinstance(w.evidence, dict) and w.evidence.get("rule") == "w7_thin_partition"]
+    walls = [w for w in ex.walls if isinstance(w.evidence, dict) and w.evidence.get("rule") == "w7_thin_partition"]
+    recs = [r for r in (ex.report.get("decisions") or []) if r.get("kind") == "thin_wall"]
+    return walls, recs
+
+
+def w7_walls(dxf: Path) -> list:
+    """The walls rule W7 built on the generated drawing (``core.extract``, no AI)."""
+    return w7_read(dxf)[0]

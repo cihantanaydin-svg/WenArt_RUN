@@ -90,7 +90,15 @@ PARTIAL_HEIGHT_WORDS = frozenset({
     "FLOR", "FLOOR", "ZEMIN", "DOSEME", "PATT", "PATTERN",
     "PRHT", "OVHD", "OVERHEAD", "ABOVE", "UST", "HIDDEN", "GIZLI", "LOW", "HALF",
     # Turkish inflected forms (PERDE RAYI: the curtain's track)
-    "KIRISI", "HATILI", "PARAPETI", "PARMAKLIGI", "KORKULUGU", "TAVANI", "RAYI", "STORU"})
+    "KIRISI", "HATILI", "PARAPETI", "PARMAKLIGI", "KORKULUGU", "TAVANI", "RAYI", "STORU",
+    # G3 second fix round (W7P-2): low, half and partial walls in TR/DE/FR/ES/IT; demolition; movable; the AIA status
+    # modifiers that are no wall to build (demolish, temporary, future, move, relocate, not in contract, abandoned)
+    "ALCAK", "YARIM", "BASIK", "HALBHOHE", "HALBHOCH", "NIEDRIG", "BRUESTUNGSHOHE", "BAS", "BASSE", "MI-HAUTEUR",
+    "MIHAUTEUR", "BAJO", "BAJA", "MEDIA", "BASSO", "BASSA", "MEZZA", "PARTIAL", "PART", "LOWWALL",
+    "DEMO", "DEMOLITION", "DEMOLISH", "DEMOLISHED", "YIKIM", "YIKILACAK", "SOKULECEK", "ABBRUCH", "ABRISS", "DEMOLIR",
+    "DEMOLER", "DEMOLIZIONE", "DEMOLIRE", "TEMP", "TEMPORARY", "GECICI", "FUTR", "FUTURE", "MOVE", "MOVABLE",
+    "MOBILE", "MOBIL", "HAREKETLI", "SEYYAR", "RELO", "NICN", "ABND", "SLIDING", "SURGU", "FOLDING", "KATLANIR"})
+PARTIAL_COMPOUND_MIN = 5         # a listed word this long counts as the start or the end of a compound token
 
 
 @dataclass
@@ -163,7 +171,13 @@ def partial_height_layer(layer: Optional[str]) -> bool:
     from wenart.ingest.generic import layer_names as LN
 
     words = LN._words(layer or "")
-    return bool(words & (PARTIAL_HEIGHT_WORDS | RAIL_WORDS))
+    vocab = PARTIAL_HEIGHT_WORDS | RAIL_WORDS
+    if words & vocab:
+        return True
+    # compounds (ALCAKDUVAR, HALBHOHEWAND, DUVARYIKIM): a listed word of PARTIAL_COMPOUND_MIN letters or more at the
+    # start or the end of a longer token
+    return any(len(t) > len(w) and (t.startswith(w) or t.endswith(w)) for t in words for w in vocab
+               if len(w) >= PARTIAL_COMPOUND_MIN)
 
 
 def _refused_layer(layer: Optional[str]) -> bool:
@@ -245,7 +259,71 @@ def _pairs(lines: list, layer: str, u: tuple, n: tuple) -> list:
     return out
 
 
-def _skip_ids(page, prim_ids: set, dimension_ids) -> set:
+DASH_RUN_MIN = 4                 # G3 second fix round (W7P-5): this many collinear pieces ...
+DASH_PIECE_MAX_M = 1.5           # ... each this long at most ...
+DASH_GAP_M = (0.01, 0.6)         # ... with gaps this wide ...
+DASH_GAP_SPREAD = 0.3            # ... all within this share of their median: one dashed line drawn as separate dashes
+DASH_ANGLE_DEG = 0.5
+DASH_OFFSET_M = 0.003
+
+
+def dash_runs(page, s: float, skip: set = frozenset()) -> set:
+    """The ids of straight strokes that are the dashes of one dashed line drawn as separate pieces (an exploded linetype,
+    a plotter's PDF, a PDF converted to DWG): ``DASH_RUN_MIN`` or more collinear pieces of at most ``DASH_PIECE_MAX_M``
+    in a row with regular gaps (``DASH_GAP_M``, ``DASH_GAP_SPREAD``). Pure; page metres via ``s``."""
+    items = []
+    for st in page.strokes:
+        if st.id in skip or st.arc is not None or st.fill is not None or len(st.pts) != 2:
+            continue
+        (ax, ay), (bx, by) = [(x * s, y * s) for x, y in st.pts]
+        L = math.hypot(bx - ax, by - ay)
+        if L < 1e-4 or L > DASH_PIECE_MAX_M:
+            continue
+        ang = math.degrees(math.atan2(by - ay, bx - ax)) % 180.0
+        items.append((ang, st.id, (ax, ay), (bx, by)))
+    items.sort()
+    groups, cur = [], []
+    for it in items:
+        if cur and it[0] - cur[-1][0] > DASH_ANGLE_DEG:
+            groups.append(cur)
+            cur = []
+        cur.append(it)
+    if cur:
+        groups.append(cur)
+    if len(groups) > 1 and groups[0][0][0] < DASH_ANGLE_DEG and groups[-1][-1][0] > 180.0 - DASH_ANGLE_DEG:
+        groups[0] = groups.pop() + groups[0]      # the directions near 0 and near 180 degrees are one
+    out: set = set()
+    for g in groups:
+        a = math.radians(g[len(g) // 2][0])
+        u, n = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+        rows = sorted(((p[0] * n[0] + p[1] * n[1], min(p[0] * u[0] + p[1] * u[1], q[0] * u[0] + q[1] * u[1]),
+                        max(p[0] * u[0] + p[1] * u[1], q[0] * u[0] + q[1] * u[1]), sid) for _a, sid, p, q in g))
+        lines, cur2 = [], []
+        for r in rows:
+            if cur2 and r[0] - cur2[-1][0] > DASH_OFFSET_M:
+                lines.append(cur2)
+                cur2 = []
+            cur2.append(r)
+        if cur2:
+            lines.append(cur2)
+        for ln in lines:
+            ln.sort(key=lambda r: r[1])
+            run = [ln[0]]
+            for r in ln[1:] + [None]:
+                gap = (r[1] - run[-1][2]) if r is not None else None
+                if r is not None and DASH_GAP_M[0] <= gap <= DASH_GAP_M[1]:
+                    run.append(r)
+                    continue
+                if len(run) >= DASH_RUN_MIN:
+                    gaps = sorted(run[k + 1][1] - run[k][2] for k in range(len(run) - 1))
+                    med = gaps[len(gaps) // 2]
+                    if med > 0 and all(abs(x - med) <= DASH_GAP_SPREAD * med for x in gaps):
+                        out.update(x[3] for x in run)
+                run = [r] if r is not None else []
+    return out
+
+
+def _skip_ids(page, prim_ids: set, dimension_ids, s: float = 1.0) -> set:
     from wenart.ingest.generic import layer_names as LN
     from wenart.ingest.generic import walls as W
 
@@ -262,7 +340,13 @@ def _skip_ids(page, prim_ids: set, dimension_ids) -> set:
             skip |= hit
     # G3 fix round (F7): a stroke inside a block counts when its block instance is the plan's (it holds wall fill: a
     # plan inserted as one block, a bound xref); a furniture or symbol block holds none
-    plan_blocks = {W._ring_group(i) for i in prim_ids if "/" in str(i)}
+    # G3 second fix round (W7P-6): the plan's block holds most of the page's wall fill (half of its primitives' strokes),
+    # not one hatched post or stub of a railing or stair block
+    counts: dict = {}
+    for i in prim_ids:
+        if "/" in str(i):
+            counts[W._ring_group(str(i))] = counts.get(W._ring_group(str(i)), 0) + 1
+    plan_blocks = {g for g, n in counts.items() if n >= PLAN_BLOCK_SHARE * max(len(prim_ids), 1)}
     for st in page.strokes:
         if st.id in skip:
             continue
@@ -270,7 +354,10 @@ def _skip_ids(page, prim_ids: set, dimension_ids) -> set:
             and W._ring_group(str(st.id)) not in plan_blocks
         if _refused_layer(st.layer) or dashed(st) or in_block or hatch_boundary(st):
             skip.add(st.id)
-    return skip
+    return skip | dash_runs(page, s, skip)
+
+
+PLAN_BLOCK_SHARE = 0.5           # a block instance holding this share of the wall fill's strokes is the plan's
 
 
 def dashed(st) -> bool:
@@ -280,8 +367,10 @@ def dashed(st) -> bool:
 
     if W.dashed_stroke(st):
         return True
-    dash = getattr(st, "dash", None)
-    return bool(dash) and any(float(v) > 0 for v in dash)
+    dash = tuple(float(v) for v in (getattr(st, "dash", None) or ()))
+    if len(dash) % 2:
+        dash = dash + dash
+    return any(dash[i] > 1e-9 for i in range(1, len(dash), 2))
 
 
 def hatch_boundary(st) -> bool:
@@ -334,7 +423,7 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
         return [], []                       # a partition parts labelled rooms: one label parts nothing
     material = unary_union(geoms)
     prim_ids = {i for p in prims for i in p.stroke_ids}
-    skip = _skip_ids(page, prim_ids, dimension_ids)
+    skip = _skip_ids(page, prim_ids, dimension_ids, s)
     by_content = wall_layers_by_content(page, prim_ids)
     by_layer = W._straight_pieces(page, s, skip)
     layer_of = {st.id: W._layer_key(st) for st in page.strokes}
@@ -731,49 +820,96 @@ def judge(bands: list, faces: list, anchors: list) -> tuple[list, list]:
     return kept, refused
 
 
-# G3 fix round (F1, the review's look-alikes: a low parapet, a beam, a railing round a void, a shower screen, a step, a
-# curtain or sliding track, a floor strip, a wide bar, a partial-height wall all have "a label on each side"): a band
-# that parts two labelled faces is a wall only with evidence a look-alike lacks (``evidence``)
-ZONE_TYPES = frozenset({"living", "dining", "kitchen", "hall"})    # zones of one open space
-SHOWER_WORDS = frozenset({"dus", "shower"})                          # a shower: a part of its bathroom
-ZONE_WORD_STARTS = ("yemek",)    # Turkish 'yemek' (dining: YEMEK ODASI, YEMEK ALANI) is no room keyword of its own
+# G3 fix round (F1) and second fix round (W7P-1..W7P-4, 3 Dec 2026): code decides a partition only on strong evidence.
+# The candidates with weaker evidence are undecided (Milestone 14 "wall or notation": recorded with their evidence, a
+# score and a margin, ``decided_by: undecided``, never built by code alone; the ranker or the vision model on a marked
+# candidate image decides them later).
+#
+# One multilingual vocabulary of the room roles (folded ASCII, upper case, whole words or word starts; Turkish, English,
+# German, French, Spanish, Italian). A label is ``room`` (a room of its own: bedroom, bathroom, WC, storeroom, technical
+# room, garage), ``zone`` (a zone of an open space: living, dining, kitchen, hall, corridor, entrance, landing, gallery
+# floor), ``stair``, ``balcony`` (balcony, terrace, loggia, veranda), ``void`` (a void or gallery over the floor below),
+# ``sub`` (a part of a room: a shower or bath in its bathroom, a dressing room or walk-in closet of a bedroom, a study
+# corner) or ``unknown`` (any other name: never a room of its own).
+ROLE_WORDS = {
+    "void": ("GALERI BOSLUGU", "BOSLUK", "BOSLUG", "VOID", "OPEN TO BELOW", "DOUBLE HEIGHT", "LUFTRAUM", "VIDE",
+             "VACIO", "DOBLE ALTURA", "VUOTO", "DOPPIA ALTEZZA"),
+    "stair": ("MERDIVEN", "MERD", "SAHANLIK", "SAHANLIG", "STAIR", "STAIRS", "STAIRCASE", "STAIRWELL", "LANDING",
+              "TREPPE", "TREPPENHAUS", "PODEST", "ESCALIER", "PALIER", "ESCALERA", "RELLANO", "SCALA", "SCALE",
+              "PIANEROTTOLO"),
+    "balcony": ("BALKON", "TERAS", "BALCONY", "TERRACE", "DECK", "VERANDA", "VERANDAH", "LOGGIA", "TERRASSE",
+                "BALCON", "TERRAZA", "BALCONE", "TERRAZZO", "PATIO"),
+    "sub": ("DUS", "SHOWER", "DUSCHE", "DOUCHE", "DUCHA", "DOCCIA", "KUVET", "BATHTUB", "TUB", "BADEWANNE", "BAIGNOIRE",
+            "BANERA", "VASCA", "GIYINME", "GIYINIK", "GARDIROP", "DRESSING", "WALK-IN", "WALKIN", "CLOSET",
+            "ANKLEIDE", "ANKLEIDEZIMMER", "VESTIDOR", "CABINA ARMADIO", "CALISMA KOSESI", "STUDY CORNER", "NISH",
+            "NIS", "ALCOVE", "ALKOVEN"),
+    "zone": ("SALON", "YASAMA", "OTURMA", "GUNLUK", "MUTFAK", "YEMEK", "HOL", "ANTRE", "KORIDOR", "GIRIS",
+             "RUZGARLIK", "LOBI", "DIVAN", "LIVING", "LOUNGE", "FAMILY", "SITTING", "DRAWING", "GREAT ROOM", "DINING",
+             "BREAKFAST", "KITCHEN", "KITCHENETTE", "PANTRY", "HALL", "HALLWAY", "LOBBY", "PASSAGE", "CORRIDOR",
+             "FOYER", "ENTRANCE", "ENTRY", "DEN", "RECEPTION", "WAITING", "WOHNEN", "WOHNZIMMER", "ESSEN",
+             "ESSZIMMER", "KUCHE", "KUECHE", "FLUR", "DIELE", "EINGANG", "WINDFANG", "SEJOUR", "SALLE A MANGER",
+             "CUISINE", "ENTREE", "COULOIR", "DEGAGEMENT", "HALL", "COMEDOR", "COCINA", "PASILLO", "RECIBIDOR",
+             "VESTIBULO", "ESTAR", "SOGGIORNO", "PRANZO", "CUCINA", "CORRIDOIO", "INGRESSO", "DISIMPEGNO", "OPEN PLAN",
+             "OPEN SPACE", "ALANI", "AREA", "BOLUMU", "KOSE"),
+    "room": ("YATAK", "COCUK", "EBEVEYN", "BANYO", "WC", "LAVABO", "TUVALET", "DEPO", "KILER", "SIGINAK", "KAZAN",
+             "TESISAT", "HIDROFOR", "GARAJ", "OTOPARK", "BEDROOM", "BED ROOM", "MASTER", "GUEST ROOM", "NURSERY",
+             "BATHROOM", "BATH", "TOILET", "W.C", "POWDER", "STORE", "STOREROOM", "STORAGE", "BOX ROOM",
+             "BOILER ROOM", "PLANT ROOM", "TECHNICAL ROOM", "GARAGE", "SCHLAFZIMMER", "SCHLAFEN", "KINDERZIMMER",
+             "BAD", "BADEZIMMER", "TOILETTE", "ABSTELLRAUM", "KELLER", "HEIZRAUM", "TECHNIKRAUM", "CHAMBRE",
+             "SALLE DE BAIN", "SALLE D'EAU", "CELLIER", "RESERVE", "CHAUFFERIE", "DORMITORIO", "HABITACION",
+             "BANO", "ASEO", "TRASTERO", "ALMACEN", "CAMERA", "CAMERA DA LETTO", "BAGNO", "RIPOSTIGLIO", "CANTINA",
+             "LOCALE TECNICO"),
+}
+# precedence when a label holds words of several roles: a void, a stair or a balcony is that, whatever room word it
+# also holds; a part of a room is a part; then a zone; a room word last (YATAK ODASI is a room, SALON + MUTFAK a zone,
+# EBEVEYN BANYOSU a room, DUS/WC a part: a shower)
+ROLE_ORDER = ("void", "stair", "balcony", "sub", "zone", "room")
+SHORT_WHOLE = frozenset({"DEN", "TUB", "NIS", "BAD", "KOSE", "AREA", "DECK", "BATH", "STORE", "HALL"})   # whole words
+ZONE_TYPES = frozenset({"living", "dining", "kitchen", "hall"})    # (kept for the readers that import it)
+SHOWER_WORDS = frozenset({"dus", "shower"})
 W7_AREA_SHARE = 0.04             # a face matches its label's area text within this share ...
 W7_AREA_MIN_M2 = 0.25            # ... or this (drawing rounding)
 W7_REACH_M = 0.10                # an opening belongs to a face within this of its edge (beyond its wall's half thickness)
-W7_DOOR_ALONG_M = 1.40           # a door on a band's line: within this of its ends along its axis ...
-W7_DOOR_ACROSS_M = 0.05          # ... and within the band's half width and this across it
+W7_SCORE = {"area": 0.9, "door": 0.85, "rooms": 0.55, "layer": 0.45, "reach": 0.35}   # an undecided band's score
+W7_MARGIN_TO_WALL = 0.8          # ... and its margin: how far the score lies below a decision
+
+
+def _role_words(name: str) -> set:
+    from wenart import building as B
+
+    folded = B.fold_ascii(str(name or "")).upper()
+    folded = re.sub(r"[^A-Z0-9.'\- ]+", " ", folded)
+    out = set()
+    for role, words in ROLE_WORDS.items():
+        for w in words:
+            end = r"(?![A-Z])" if w in SHORT_WHOLE else ""
+            if re.search(rf"(?<![A-Z]){re.escape(w)}{end}", folded):
+                out.add(role)
+                break
+    return out
 
 
 def label_role(block) -> str:
-    """``void`` (a void or gallery over the floor below: its edge is a railing), ``zone`` (a zone of one open space:
-    living, dining, kitchen, hall, entrance; a shower in its bathroom) or ``room`` (pure)."""
-    from wenart import building as B
-
-    name = str(getattr(block, "name", None) or "")
-    if B.is_void_label(name):
-        return "void"
-    turkish, english = B.room_keyword_hits(name)
-    words = {k for k, _t in list(turkish) + list(english)}
-    if words and words <= SHOWER_WORDS:
-        return "zone"
-    rt = getattr(block, "room_type", None) or B.room_type_for(name)
-    if rt in ZONE_TYPES:
-        return "zone"
-    folded = B.fold_ascii(name).lower()
-    if rt in ("other", "unknown", None) and any(re.search(rf"(?<![a-z]){w}", folded) for w in ZONE_WORD_STARTS):
-        return "zone"
-    return "room"
+    """The role of a room label by one multilingual vocabulary (``ROLE_WORDS``, precedence ``ROLE_ORDER``):
+    ``void``, ``stair``, ``balcony``, ``sub``, ``zone``, ``room`` or ``unknown`` (a name in no list, whatever room type
+    the reader gave it: never a room of its own). Pure."""
+    roles = _role_words(getattr(block, "name", None) or "")
+    for r in ROLE_ORDER:
+        if r in roles:
+            return r
+    return "unknown"
 
 
 def _face_role(blocks: list) -> str:
-    """A face's role: ``void`` when it holds a void's label, ``zone`` when it holds the label of a zone of an open space
-    (a face holding a living room's or a kitchen's label is part of an open space, whatever else the reading merged
-    into it: the style bench's low wall between a living room and a face holding a kitchen, a balcony and a bathroom),
-    else ``room`` (pure)."""
+    """A face's role: ``room`` only when every label it holds is a room of its own, else the first role of
+    ``ROLE_ORDER`` (then ``unknown``) among its labels (pure)."""
     roles = {label_role(b) for b in blocks}
-    if "void" in roles:
-        return "void"
-    return "zone" if "zone" in roles else "room"
+    if roles == {"room"}:
+        return "room"
+    for r in ROLE_ORDER:
+        if r in roles:
+            return r
+    return "unknown"
 
 
 def _area_match(area: float, text_m2: Optional[float]) -> bool:
@@ -781,8 +917,7 @@ def _area_match(area: float, text_m2: Optional[float]) -> bool:
 
 
 def _openings_at(face, openings: list, walls: list, marks: list = ()) -> bool:
-    """Whether a door or an opening (a passage, a separator) stands on ``face``'s edge, or one of ``marks`` (the door
-    gaps at the bands' jambs, before the gap reader reads them) (pure)."""
+    """Whether a door or an opening (a passage, a separator) stands on ``face``'s edge, or one of ``marks`` (pure)."""
     ring = face.exterior
     for o in openings or ():
         if getattr(o, "kind", None) not in ("door", "opening"):
@@ -792,33 +927,18 @@ def _openings_at(face, openings: list, walls: list, marks: list = ()) -> bool:
     return any(ring.distance(Point(m)) <= W7_REACH_M + 0.15 for m in marks)
 
 
-def _door_on_line(b: Band, openings: list) -> bool:
-    """A door read on the band's own line (in a gap of it, or at one of its jambs) (pure)."""
-    mid = (b.o0 + b.o1) / 2.0
-    for o in openings or ():
-        if getattr(o, "kind", None) != "door" or getattr(o, "virtual", False):
-            continue
-        r = math.radians(float(getattr(o, "rotation_deg", 0.0) or 0.0))
-        if abs(math.cos(r) * b.u[0] + math.sin(r) * b.u[1]) < 0.95:
-            continue
-        cs = o.center[0] * b.u[0] + o.center[1] * b.u[1]
-        co = o.center[0] * b.n[0] + o.center[1] * b.n[1]
-        if abs(co - mid) <= b.width / 2.0 + W7_DOOR_ACROSS_M and b.lo - W7_DOOR_ALONG_M <= cs <= b.hi + W7_DOOR_ALONG_M:
-            return True
-    return False
-
-
 def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, walls: list,
              marks: list = (), prejudge: bool = False) -> tuple[bool, str, dict]:
-    """``(keep, reason, features)``: whether a band that parts two labelled faces of the reading with it (``faces1``;
-    ``faces0`` the reading without it; ``blocks`` the room labels, ``openings`` and ``walls`` the reading's) is a wall
-    (G3 fix round, F1). Refused: a void or gallery on either side (its edge is a railing). Evidence (any of):
-    (a) ``area``: each side's area text matches its new face and at least one did not match the face before;
-    (d) ``door``: a door on the band's own line (in its gap or at its jamb; ``prejudge``: a door's jamb at its end);
-    (e) ``rooms``: both sides rooms of their own (not zones of one open space) whose labels shared one face before;
-    (c) ``layer``: drawn like the plan's walls (``wall_layer_of``).
-    Two zones of one open space (living, dining, kitchen, hall; a shower in its bathroom) need (a) or (d) (``reach``,
-    each new face having its own door or opening, is recorded, not evidence). Pure."""
+    """``(keep, reason, features)`` of a band that parts two labelled faces of the reading with it (``faces1``;
+    ``faces0`` the reading without it; ``blocks`` the room labels, ``openings`` and ``walls`` the reading's).
+    G3 second fix round (W7P-1..W7P-4, W7P-7): code builds a partition only between two rooms of their own (``room`` on
+    both sides by ``ROLE_WORDS``: never a zone, a stair or landing, a balcony or terrace, a void, a part of a room such as
+    a shower in its bathroom or a dressing room of its bedroom, or an unknown name) and only on strong evidence: (a)
+    ``area``: each side's area text matches its new face and at least one did not match the face before; or (d)
+    ``door``: a door hinged in the band's own gap (``door_gaps``: the door's jamb at the band's end, the swing drawn in
+    the gap on its line; one rule for the pre-judge and the judge). A void or gallery side refuses it
+    (``w7_void_edge``); everything else with two labelled faces is undecided (``w7_undecided``: recorded with its
+    evidence, score and margin, not built). Pure."""
     feats: dict = {}
     if not faces1:
         return False, "w7_no_labelled_rooms_apart", feats
@@ -840,7 +960,7 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
         return False, "w7_no_labelled_rooms_apart", feats
     t, f0, f1 = pick
     r0, r1 = _face_role(held[f0]), _face_role(held[f1])
-    feats.update(role_a=r0, role_b=r1)
+    feats.update(role_a=r0, role_b=r1, rooms_pair=(r0 == r1 == "room"))
     if "void" in (r0, r1):
         return False, "w7_void_edge", feats
     sv = b.lo + t * (b.hi - b.lo)
@@ -851,27 +971,23 @@ def evidence(b: Band, faces1: list, faces0: list, blocks: list, openings: list, 
         if before is None:
             before = _face_of(b.point(sv, b.o0 - W7_SIDE_M), faces0, tree0)
     unsplit = faces0[before] if before is not None else None
-    # (a) the area texts
     texts = [(faces1[f], [k.area_m2 for k in held[f] if getattr(k, "area_m2", None)]) for f in (f0, f1)]
-    e_area = any(a for _f, a in texts) and all(not a or any(_area_match(f.area, x) for x in a) for f, a in texts) \
-        and unsplit is not None and any(a and not any(_area_match(unsplit.area, x) for x in a) for _f, a in texts)
-    # (d) a door on its line
-    e_door = bool(b.door_gaps) if prejudge else _door_on_line(b, openings)
-    # (e) two rooms of their own that shared one face before
-    e_rooms = r0 == r1 == "room" and unsplit is not None and any(unsplit.contains(Point(k.anchor)) for k in held[f0]) \
+    e_area = all(a and any(_area_match(f.area, x) for x in a) for f, a in texts) \
+        and unsplit is not None and any(not any(_area_match(unsplit.area, x) for x in a) for _f, a in texts)
+    e_door = bool(b.door_gaps)
+    e_rooms = r0 == r1 == "room" and unsplit is not None \
+        and any(unsplit.contains(Point(k.anchor)) for k in held[f0]) \
         and any(unsplit.contains(Point(k.anchor)) for k in held[f1])
     e_layer = bool(b.wall_layer)
     e_reach = all(_openings_at(faces1[f], openings, walls, marks) for f in (f0, f1))
-    zones = r0 == r1 == "zone"
-    feats.update(e_area=e_area, e_door=e_door, e_rooms=e_rooms, e_layer=e_layer, e_reach=e_reach, zone_pair=zones)
-    if zones:
-        # two zones of one open space: only the area texts or a door on the line (a wall layer and a door of each face's
-        # own is no evidence there: the bench's low walls drawn on the wall layer, wall to wall across a living room,
-        # had both; G3 fix round)
-        ok = e_area or e_door
-    else:
-        ok = e_area or e_door or e_rooms or e_layer
-    return ok, (None if ok else "w7_no_evidence"), feats
+    feats.update(e_area=e_area, e_door=e_door, e_rooms=e_rooms, e_layer=e_layer, e_reach=e_reach)
+    ok = r0 == r1 == "room" and (e_area or e_door)
+    score = max([W7_SCORE[k] for k, v in (("area", e_area), ("door", e_door), ("rooms", e_rooms),
+                                          ("layer", e_layer), ("reach", e_reach)) if v] or [0.0])
+    if not r0 == r1 == "room":
+        score = min(score, 0.5)
+    feats.update(score=round(score, 3), margin=round(abs(W7_MARGIN_TO_WALL - score), 3))
+    return ok, (None if ok else "w7_undecided"), feats
 
 
 def judge_evidence(bands: list, faces1: list, faces0: list, blocks: list, openings: list, walls: list,
@@ -921,9 +1037,11 @@ def groups(bands: list) -> list:
             i = parent[i]
         return i
     rects = [b.polygon() for b in bands]
+    gaps = [max((b.door_gaps or {}).values(), default=0.0) for b in bands]
     for i in range(n):
         for j in range(i + 1, n):
-            if rects[i].distance(rects[j]) <= W7_GROUP_M:
+            # (two spans of one partition across the door hinged in its own gap are one group)
+            if rects[i].distance(rects[j]) <= W7_GROUP_M + max(gaps[i], gaps[j]):
                 parent[find(i)] = find(j)
     out: dict = {}
     for i in range(n):
@@ -937,14 +1055,17 @@ def record(decisions, b: Band, answer: str, rule: str, feats: Optional[dict] = N
         return
     from wenart.ingest.generic import decisions as DEC
 
+    undecided = rule == "w7_undecided"
     (ax, ay), (bx, by) = b.line()
     c = ((ax + bx) / 2.0, (ay + by) / 2.0)
     f = {"width": b.width, "length": b.length, "kind_line": b.kind == "line", "connectors": len(b.extra)}
     f.update({k: v for k, v in (getattr(b, "feats", None) or {}).items() if isinstance(v, (bool, int, float))})
     f.update(feats or {})
     decisions.add_fill({"kind": DEC.KIND_THIN, "id": "w7:" + "+".join(b.ids[:6]), "layer": b.layer, "rule": rule,
-                        "rule_answer": answer, "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
-                        "decided_by": DEC.DECIDED_RULE, "features": {k: DEC._num(v) for k, v in f.items()},
+                        "rule_answer": "undecided" if undecided else answer,
+                        "rule_confidence": DEC.rule_confidence(rule), "final_answer": None,
+                        "decided_by": "undecided" if undecided else DEC.DECIDED_RULE,
+                        "features": {k: DEC._num(v) for k, v in f.items()},
                         "place_page": [round(c[0], 4), round(c[1], 4)],
                         "line_page": [[round(ax, 4), round(ay, 4)], [round(bx, 4), round(by, 4)]]})
 

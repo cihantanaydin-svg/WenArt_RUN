@@ -65,6 +65,7 @@ from wenart import common_areas as CA
 from wenart import geometry as G
 from wenart.ingest import completion as CP
 from wenart.ingest import rule_guards as RG
+from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 
 STAIR_COVER = 0.3
 STAIR_SIZE_TOL_M = 0.2          # a stair the storey above draws is the same one when each side is this close ...
@@ -208,7 +209,7 @@ def _same_stair_above(b: dict, f: dict, above: str) -> Optional[tuple]:
     best = None
     for g in b.get("furniture") or []:
         gp = g.get("footprint") or {}
-        if g.get("level_id") != above or g.get("type") != "stair" or not gp.get("size"):
+        if g.get("level_id") != above or not ST.is_stair(g) or not gp.get("size"):
             continue
         other = sorted(float(v) for v in gp["size"])
         d = G.distance(fp["center"][:2], gp["center"][:2])
@@ -261,7 +262,7 @@ def stairs_over_nothing(b: dict, texts_by_level: Optional[dict] = None) -> list:
     by_id = {lv["id"]: lv for lv in storeys}
     out, stopped = [], []
     for f in b.get("furniture") or []:
-        if f.get("type") != "stair" or f.get("build") is False or f.get("level_id") not in ids or \
+        if not ST.is_stair(f) or f.get("build") is False or f.get("level_id") not in ids or \
                 not (f.get("footprint") or {}).get("size"):
             continue
         k = ids.index(f["level_id"])
@@ -328,7 +329,7 @@ def stairs_over_nothing(b: dict, texts_by_level: Optional[dict] = None) -> list:
         for g in b.get("furniture") or []:
             lv = next((x for x in b.get("levels") or [] if x["id"] == g.get("level_id")), {})
             gp = g.get("footprint") or {}
-            if g is not f and g.get("type") == "stair" and lv.get("base_level_id") == f["level_id"] and \
+            if g is not f and ST.is_stair(g) and lv.get("base_level_id") == f["level_id"] and \
                     gp.get("center") and g.get("build") is not False and \
                     G.distance(gp["center"][:2], f["footprint"]["center"][:2]) <= 0.5:
                 _stop(b, g, reason + f" (the variant {lv['id']} follows {f['level_id']})")
