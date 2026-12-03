@@ -133,6 +133,15 @@ RULES = {
     # 3 Dec 2026 (G3 fix round, F10: the copy rule had no switch)
     "g3_copy_same_rooms": (("G3-COPY",), "a floor is a copy of its typical floor (furnished as it, looked at and walked "
                                          "as it) only when both have the same rooms"),
+    # 3 Dec 2026 (round G4: thin partitions drawn as two unfilled lines; the user: "All fixes must be general")
+    "g4_thin_drafted": (("G4-DRAFT",), "a thin band drawn as the drawing's walls, joined to walls or partitions at both "
+                                       "ends, that closes two plausible rooms each with its own access and has no "
+                                       "counter-evidence beside it is a wall (no room label needed)"),
+    "g4_thin_door": (("G4-DOOR",), "a thin band drawn as the drawing's walls with a door hinged at its end or in its own "
+                                   "gap (one leaf or two) and no counter-evidence is a wall (no room label needed)"),
+    "g4_thin_passage": (("G4-PASS",), "a thin band's end facing wall material across an open passage (0.6 to 1.3 m along "
+                                      "its line, nothing drawn in it) is joined, not free; the passage parts the rooms"),
+    "g4_thin_narrow": (("G4-NARROW",), "two unfilled face lines 3.5 to 5 cm apart are a thin band candidate too"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),
