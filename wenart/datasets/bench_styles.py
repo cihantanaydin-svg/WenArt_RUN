@@ -355,10 +355,19 @@ def apply_turn(doc, truth: dict, turn: float = TURN_DEG) -> dict:
     upm0 = _upm(truth)
     f = MM_PER_M / upm0
     q = _turn(turn)
+    sheets, offsets = turned_layout(truth, turn)
+    cur = {"d": (0.0, 0.0)}
 
-    def P(v):                                            # a drawing point (old units) -> new units
+    def P(v):                                            # a drawing point (old units) -> new units, its plan's offset
         x, y = q((float(v[0]) * f, float(v[1]) * f))
-        return (round(x, 4), round(y, 4))
+        return (round(x + cur["d"][0] * MM_PER_M, 4), round(y + cur["d"][1] * MM_PER_M, 4))
+
+    def plan_offset(v) -> tuple:
+        if not sheets:
+            return (0.0, 0.0)
+        pt = Point(float(v[0]) / upm0, float(v[1]) / upm0)
+        k = min(range(len(sheets)), key=lambda i: (sheets[i].distance(pt), i))
+        return offsets[k]
 
     msp = doc.modelspace()
     n = {"entities": 0, "dimensions": 0}
@@ -366,6 +375,7 @@ def apply_turn(doc, truth: dict, turn: float = TURN_DEG) -> dict:
     for e in list(msp):
         t = e.dxftype()
         n["entities"] += 1
+        cur["d"] = plan_offset(_rep_point(e))
         if t == "LINE":
             e.dxf.start, e.dxf.end = P(e.dxf.start), P(e.dxf.end)
         elif t == "LWPOLYLINE":
@@ -401,6 +411,7 @@ def apply_turn(doc, truth: dict, turn: float = TURN_DEG) -> dict:
         else:
             raise ValueError(f"mm_turned: entity {t} not handled")
     for d in dims:
+        cur["d"] = plan_offset(_rep_point(d))
         ov = DimStyleOverride(d).dimstyle_attribs
         new_ov = {}
         for k, v in ov.items():
@@ -422,8 +433,57 @@ def apply_turn(doc, truth: dict, turn: float = TURN_DEG) -> dict:
         n["dimensions"] += 1
     doc.header["$INSUNITS"] = 4
     doc.header["$LTSCALE"] = 0.5 * MM_PER_M
-    turn_truth(truth, turn)
+    turn_truth(truth, turn, offsets)
     return n
+
+
+PLAN_MARGIN_M = 6.0           # mm_turned: a plan's frame grown by this (its dimensions, axes and title) ...
+PLAN_GAP_M = 14.0             # ... and the turned plans laid side by side this far apart (no frame overlaps another)
+
+
+def _rep_point(e) -> tuple:
+    t = e.dxftype()
+    if t == "LINE":
+        return tuple(e.dxf.start)[:2]
+    if t == "LWPOLYLINE":
+        return tuple(next(iter(e.get_points("xy")), (0.0, 0.0)))
+    if t in ("CIRCLE", "ARC"):
+        return tuple(e.dxf.center)[:2]
+    if t == "TEXT":
+        return tuple(e.dxf.insert)[:2]
+    if t == "HATCH":
+        for path_ in e.paths:
+            if getattr(path_, "vertices", None):
+                return tuple(path_.vertices[0])[:2]
+        return (0.0, 0.0)
+    if t == "DIMENSION":
+        return tuple(e.dxf.defpoint2)[:2]
+    if t == "POINT":
+        return tuple(e.dxf.location)[:2]
+    return (0.0, 0.0)
+
+
+def turned_layout(truth: dict, turn: float = TURN_DEG) -> tuple:
+    """``(sheets, offsets)``: each plan's frame on the sheet (drawing metres, before the turn; ``_frames`` united per
+    plan) and the move (new metres) that lays the turned plans side by side, ``PLAN_GAP_M`` apart, from x = 0 in plan
+    order (turned in place their frames would overlap, and the scorer finds a hatch's level by its frame)."""
+    q = _turn(turn)
+    fr = {lid: affinity.translate(b, o[0], o[1]) for lid, o, b in _frames(truth)}
+    sheets, offsets, cursor = [], [], 0.0
+    for pl in (truth.get("drawing") or {}).get("plans") or []:
+        parts = [fr[lid] for lid in pl.get("levels") or [] if lid in fr]
+        if not parts:
+            o = pl["origin_m"]
+            parts = [box(o[0] - 1.0, o[1] - 1.0, o[0] + 1.0, o[1] + 1.0)]
+        sheet = unary_union(parts).envelope
+        sheets.append(sheet)
+        grown = sheet.buffer(PLAN_MARGIN_M, join_style=2)
+        pts = [q(p) for p in grown.exterior.coords]
+        x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
+        x1 = max(p[0] for p in pts)
+        offsets.append((round(cursor - x0, 4), round(-y0, 4)))
+        cursor += (x1 - x0) + PLAN_GAP_M
+    return sheets, offsets
 
 
 def _tp(q, c):
@@ -433,9 +493,10 @@ def _tp(q, c):
     return mv
 
 
-def turn_truth(truth: dict, turn: float = TURN_DEG) -> None:
+def turn_truth(truth: dict, turn: float = TURN_DEG, offsets: Optional[list] = None) -> None:
     """The truth in the mirrored, turned frame (in place): every point by the mirror and the turn, then moved so that the
-    first level's walls start at the origin; the plan origins moved with it (sheet = truth + origin stays true);
+    first level's walls start at the origin; the plan origins moved with it and with each plan's own move
+    (``offsets``, ``turned_layout``; sheet = truth + origin stays true);
     rooms keep their canonical rings; a stair box becomes the box of its turned corners."""
     q = _turn(turn)
     levels = truth.get("levels") or []
@@ -468,9 +529,10 @@ def turn_truth(truth: dict, turn: float = TURN_DEG) -> None:
                 s["box"] = [[min(p[0] for p in pts), min(p[1] for p in pts)],
                             [max(p[0] for p in pts), max(p[1] for p in pts)]]
     drawing = truth.setdefault("drawing", {})
-    for pl in drawing.get("plans") or []:
+    for k, pl in enumerate(drawing.get("plans") or []):
         o = q(pl["origin_m"])
-        pl["origin_m"] = [round(o[0] + c[0], 4), round(o[1] + c[1], 4)]
+        d = offsets[k] if offsets and k < len(offsets) else (0.0, 0.0)
+        pl["origin_m"] = [round(o[0] + c[0] + d[0], 4), round(o[1] + c[1] + d[1], 4)]
     um = drawing.get("unfilled_material") or {}
     for lid, recs in um.items():
         out = []
@@ -638,6 +700,9 @@ def _low_walls(tl: dict, rng: random.Random) -> list:
         band = LineString([a, b]).buffer(width / 2, cap_style=2)
         if band.difference(poly.buffer(0.01, join_style=2)).area > 0.02 * band.area or _near_door(band, doors, 0.8):
             continue
+        if any(band.intersects(box(*s_["box"][0], *s_["box"][1]).buffer(0.3)) for s_ in tl.get("stairs") or []
+               if s_.get("box")):
+            continue                                 # never across a stair
         out.append({"kind": "low_wall", "band": (a, b, width), "lines": _pair_lines(a, b, width, cap_end=not full),
                     "span": "wall_to_wall" if full else "partial"})
     return out
