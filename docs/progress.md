@@ -7412,3 +7412,148 @@ G3 queue (general rules, by failure cause across the bench; one builder at a tim
 
 Later: #47 generated variation tests for build-stage rules; #16 cold-read measure (an unseen project folder from the
 user).
+
+### Generality round G3, part 1 (2-3 Dec 2026; builder and fix round, CPU only, no pod)
+
+The user's rules (UL600): "Forget about superficial fixes for now we need to focus on real structural problems", "All
+fixes must be general not just for these projects", "We need the best of the best of the best". Part 1 took the G3
+queue's first items and, at the coordinator's request, item 0 (the review of the G2 tie rule). Every rule is general (no
+project, layer name or converter style in it) and behind a switch in `wenart/ingest/rule_guards.py`
+(`WENART_RULES_OFF`; with every G3 key off the reading is c618d6ef's, gates below). Generated families, turned, mirrored,
+in m, cm and mm, on named layers or with everything on layer '0', are tests (`tests/test_g3_part1_20261202.py`,
+`tests/test_g3_fix1_20261203.py` with `tests/_w7_lookalikes.py`). Branch `g3_part1` from c618d6ef.
+
+The first builder's version (8547dc85) failed the independent review on W7: a partition's only evidence was "a label
+on each side", so 55 of 56 generated look-alike drawings (a low parapet, a beam, a railing round a void, a shower screen,
+a step, a curtain or sliding track, a floor strip, a wide bar, a partial-height wall) got a false wall. The fix round
+(3 Dec) closed the review's findings F1-F11 (table below); its claims in this section were corrected: item 0 does not
+"decide by a real margin" past the evidence keys, item 3 now holds for every structure step (not only some), every rule
+is switchable (the copy rule was not), and the copies' N1 was not reproduced (below).
+
+#### The rules
+
+| item | rule (switch) | evidence |
+|---|---|---|
+| 0 the tie rule of the main wall part (`rooms.tied_parts_order`, `g3_tie_rule`, `g3_tie_title`, `g3_stack_registered`) | parts tie only within the reading's own precision (0.01 % of the area, or a 50th of the parts' mean wall thickness along the mean outline, in the drawing's own measure; never 0.5 % of the area) and only with one outline (the outline rectangles' sides within a tenth of the wall thickness + 0.2 %); the tie set by single linkage; of tied parts only real evidence decides, key by key on the parts the keys before leave at the top, each by a margin: the other levels' footprints (0.1 of the area more, only from levels whose registration holds: the reference, a level placed by its core, stairs or grid within 1 m of the reference outline, an outline fit within 5 cm), the level's own title (the parts within 1 m, or a quarter of the distance, of the nearest one to the centre of the level's title text), the most room labels. Past them the tie is undecided (fix round, F4: the room names no longer decide, they depend on the language): the part nearest the middle of the tied parts, then the face areas, a choice by geometry alone, is built, reported with margin 0 and a warning, and the unbuilt tied part carries the architect's question. With `g3_tie_rule` off: the G2 order exactly (F5) | the reviewer's probes p2, p3, p5, p7, p8; every whole degree plain and mirrored at two sizes; the title key in every order, turned and mirrored; the same drawing in Turkish and in English gives the same main part (before: different); real16 L0 and synthetic-14 L0 decided by the title key (below) |
+| 1 W7 thin partitions (`thin_walls`, `w7_thin_partition`) | candidates: two parallel face lines 5-30 cm apart (2 mm drafting slack at both ends, widths rounded to 0.1 mm) or one CAD stroke drawn as wide, without fill, on a layer whose name does not refuse it (furniture, sanitary, stair, door, window, glass, notation, hatch, finish roles; railing words; fix round: a beam, lintel, parapet, ceiling or bulkhead, curtain or blind, track, floor item (AIA A-FLOR), partial-height (PRHT) or overhead (OVHD) word), not dashed (a CAD linetype or, fix round F2, a PDF dash array), not in a block unless the block holds the plan's wall fill (F7: a bound xref), not a tread run, flight or stair edge, not along other material, not between two jambs, not a hatch's boundary, not across a read opening's strip, both ends meeting wall material or another candidate within 20 cm (along the axis, an L corner, a drafting gap or cap line, or a door's jamb). Kept (fix round F1) only when it parts two labelled faces **and** has evidence a look-alike lacks: the labels' area texts match the new faces (and did not match the face before); a door on its own line (in its gap or at its jamb); both sides rooms of their own (not zones of one open space) whose labels shared one face; or drawn on a wall or plaster layer (by name, or by what the layer holds; never layer 0, an unnamed layer or a PDF). Two zones of one open space (living, dining, kitchen, hall, entrance; a shower in its bathroom) need the area texts, a door on the line, or a wall layer with each new face reached by its own door or opening; a void or gallery on either side is a railing, never a wall. A cheap pre-judge on the faces of the walls read plus the candidates decides first; only passing candidates are read in full (F9); the reading with them must break nothing of the one without them, and a connected group that breaks it is refused alone | the review's 14 look-alike families and this round's 8 (a breakfast bar, a counter edge, a landing edge, a balcony railing, four with the upper zone reachable by a door of its own, one with the open plan's area text), each four ways: 0 false walls (before: 55 of 56 of the review's); 8 partition families (drywalls on '0' and on wall layers with and without a door, a WC partition, a closed kitchen, storeroom splits with area texts or a door) kept in all four ways, except a closed kitchen's doorless wall on layer '0' with everything else (drawn exactly like the parapet between two zones: refused by design); real17 L-1: the two storerooms 71.2 and 69.4 m2 (drawn 71.00 and 70.00; before one of 146.6), both WCs 1.4 and 1.5 m2 (drawn 1.44), their two 0.80 m doors, every one of its 7 partitions with three or four kinds of evidence |
+| 2 an enclosure from its drawn lines (`twins.carve_sub_spaces`, `g3_enclosure_faces`) | a small labelled room carved from its drawn outline (a WC, a shower, a storeroom, not only a lift) stands its sides on the storey's drawn wall faces where they are drawn (rule enclosure_wall_faces, their thickness, not inferred); inferred walls only where nothing is drawn | generated cases; real17 with W7 off: the WC's sides on its drawn 10 cm faces |
+| 3 structure without the vision answers (`wenart/ingest/structure_type.py`, `core._structure_ghosts`, `g3_structure_without_vision`) | every structure step reads a drawn piece's type through one module (fix round F3): a type the vision models gave, or one a rule took from them (`type_basis: vision`: the inference's one type named by an AI pass, the member the AI passes named, a code type copied from such a piece), is unknown there: the sub-space carving, the shaft parts, the stairs the rooms are derived with, the stair cores, the core landings, the lift rules, the fire stairs, the stair wells, the slab holes, the levels model, the storeys' completion, the core rules and the facade sides (a test holds these modules to it); a drawn outline the answers' re-read replaces by its parts stays as a structure-only piece (not built, no furniture); vision still types pieces and names rooms | the review's probe (a stair only the vision answers typed split a hall into 'Merdiven' 3.12 + 'Kat Holü' 20.88 m2): now 'Hol' 24.0 with the answers off, from two passes, inferred from one pass, or copied; real17 read with every piece a stair, every piece a toilet, and random types, against no answers: walls and room outlines identical (only two unnamed L4 rooms take the name 'Banyo'); synthetic-01, -13, -26 with every piece a stair and random types: identical |
+| 4 copied storeys (`blender/typical_copies`, `g3_copy_same_rooms`) | a floor is a copy of its typical floor only when both have the same rooms (as many, the same names, each area within 0.5 m2 or 3 %); when the typical floor differs from every floor that copies it and those agree, the lowest of them is their typical floor; a floor of its own rooms is furnished on its own; one function decides the copies (`typical_copies.copy_of`, fix round F6) and every reader uses it: the furnishing, the build's architect keys, the AI architect's floor looks and carried decisions, the levels Argus and the forecast walk; the building as built names per copy the pieces it left out, the pieces it took and its stairs | real10's reading (base): L0 24 rooms, L1-L6 25: L1 is the typical floor of L2-L6, L0 on its own; Argus and the architect now look at L0 and L1 (before: L0 only), L0's decisions are not carried to L1-L6; conservation C1 between the reading and the copied building: 320 info (named), 0 major |
+| 5 W4 through a thinner wall (`opening_walls`, `w4_own_band`, **staged**: off unless switched on) | a door of a wall made of openings that stands in a wall 4 cm or more thinner than the wall of its line beyond the jamb keeps its own wall's band | swiss-b6316 L0 right (the 14.5 cm wall ends at its drawn 7.99 m, the 6.5 cm wall with its door); L1 and L2 refused by the early W4 check (the door the gap reader read on the cross wall moves into the span) and the late placement will not take it over: b6316 falls 98.65 -> 97.77 with it on, so it waits |
+
+#### Fix round (3 Dec 2026): the independent review's findings
+
+| finding | fix (general rule) | probe before -> after |
+|---|---|---|
+| F1 W7 false walls (critical) | evidence a look-alike lacks (item 1): area texts, a door on the line, two rooms of their own, a wall layer; zones need more; void edges and partial-height layers refused | review's families: 55/56 false walls -> 0/56; with this round's families 0/88; partitions kept 16/16 -> 30/32 (the 2: the closed kitchen's doorless wall on layer '0', refused by design); end to end the open plan SALON stays one room |
+| F2 PDF dashes (critical) | the PDF reader keeps a path's dash array (`Stroke.dash`), read by W7 | a dashed pair between two bedrooms in a PDF: a wall -> no candidate (0 and 37 deg); the solid one still kept. Only W7 reads it: `linetype` stays None for PDFs (the general use by the other readers is left open) |
+| F3 vision through stairs (major) | one structure type module (item 3) | hall split 3.12 + 20.88 m2 -> Hol 24.0; real17 and three synthetic projects with made-up answers: identical walls and rooms |
+| F4 the names key (major) | only evidence decides; geometry-only choice reported undecided | the same two flats labelled in Turkish and in English got different main parts (the names key, decided with margin 1) -> the same in both languages (A in 19, B in 5 of 24 turns), every one reported undecided (margin 0, the question) |
+| F5 switches (major) | `g3_tie_rule` off is the G2 order | p1 every 5 deg, base A128/B16, off A75/B69 -> off A128/B16; every G3 key off against c618d6ef: gates below |
+| F6 the typical floor's readers (major) | `typical_copies.copy_of` for every reader | real10's shape: Argus and the architect looked at L0 only and carried its decisions to L1-L4 -> they look at L0 and L1; keys joined only between floors with the same rooms |
+| F7 a plan in a block (minor) | a block instance holding the plan's wall fill counts | whole plan in one block: a 10 cm drywall found (named layers and layer '0'); a furniture block inside it stays out |
+| F8 width bounds (minor) | 2 mm slack at both ends on widths rounded to 0.1 mm | a pair 0.30 m apart: found at some turns -> at every whole degree (also 0.302 and 0.048; 0.31 and 0.045 never) |
+| F9 cost (minor) | pre-judge; full read only for passing candidates; groups refused alone | real18 L0 19.8 s -> 16.2 s (W7 off 12.3 s): one level read more instead of two (11 of 13 candidates refused by the pre-judge; two 0.10 m bands pass it by their area texts and are refused after the full read); L-1 11.3 -> 11.6 s (one read more, as before); a look-alike or a level whose candidates all fail the pre-judge: no read more (before one or two); a group that breaks the reading no longer refuses the others |
+| F10 N1 and the copy switch (minor) | switch `g3_copy_same_rooms`; a floor furnished on its own is no unfurnished copy in the build's record | N1 on real10's reading and on its copied building: 0 before and after (not reproduced); the pod's N1 12 (the stair room and the kitchen behind it on every copy) most likely came from L0's architect decisions carried to L1-L6 (F6, closed); to check on the next pod |
+| F11 the write-up | this section corrected; gates re-run on the final commit | below |
+
+#### Item 0 and item 3 on the real drawings
+
+- real16 (four equal blocks of 427.6 m2 on L0, the same room names; 36, 37, 36, 37 labels). Its L0 region holds the
+  two ground-floor blocks (title ZEMİN KATLAR) and, beside them, the two normal-floor blocks (NORMAL KATLAR) as one
+  region (the sheets stage's region, left open). With the first keys (labels, then the middle of the four) the main
+  block was the one at x 81.44 m in every orientation, but that is a normal-floor block: the final regression run
+  showed L0's ground-floor rooms (the 29.1 m2 entrance hall, the 7.7 m2 room) replaced by a normal floor's. The level's
+  title key now keeps the ground-floor blocks at the top: the main block is the one the base read (x 12.3 m, 3.18 m
+  nearer the title than the next), L0's rooms identical to the base; read original, mirrored and turned 90, 180 and 270
+  degrees (the reviewer's p6, the converted DXF transformed and read end to end, on 8547dc85: the same block each time).
+  L1 and L-1 no longer stack: their registrations lie 5.63 m and 22.75 m off. Before the round: x 12.3, 41.7 and 81.4 by
+  orientation. With every G3 key off: x 12.30, the base's (F5; on 8547dc85 it was x 41.72).
+- synthetic-14 (a plan titled only by its elevation drawn under the titled ground floor, the page read whole; the
+  upper plan's level is left out, the old elevation-title failure): the room names key took the upper floor's plan for
+  L0 (the score rose 44.9 -> 57.4 only because that plan sits where the reading's frame puts L0); the title key takes the
+  titled ground floor (margin 4.5 m), as the base did by its order. Its score returns to the base's 44.9.
+- real17 read without vision answers and with made-up ones (both passes agreeing; every piece a stair, every piece a
+  toilet, or a type from the key with a seed) on the fix round's code: walls and room outlines identical on every level
+  (only two unnamed L4 rooms take the name 'Banyo' from the toilets: naming follows the answers, as allowed); 10 pieces
+  typed stair by the made-up answers make no stair core, no core landing and no slab hole. synthetic-01, -13 and -26
+  with every piece a stair and with random types: identical.
+
+#### W7 on the real drawings (the fix round's code)
+
+| project | W7 kept | refused (by cause) | reading against the base |
+|---|---|---|---|
+| real17 | 7 on L-1: 4 with area texts, two rooms of their own, a wall layer and each face reached; 2 also with a door on their line; 1 with area texts, two rooms and a wall layer | 1 along material, 1 not two labelled rooms apart | L-1 only: the two storerooms 69.4 and 71.2 m2, both WCs 1.4 and 1.5 m2, two 0.80 m doors (the drawing's 70/71 m2 and 1.44 m2) |
+| real18 | 0 | 62 free ends, 29 not two labelled rooms apart, 17 across a read opening, 15 short, 8 no evidence (each new face reached, nothing more: the first version refused them only after reading the level twice, as breaking the reading), 6 between jambs, 1 along material | identical |
+| real15 | 0 | 11 no evidence (none of the four kinds), 8 not two labelled rooms apart, 5 free ends, 1 along material | identical |
+| real14 | 0 | 382 not two labelled rooms apart, 30 along material, 12 across a read opening, 11 free ends, 5 short | identical |
+| the other 30 of the regression set | 0 | 244 candidates in 11 projects (118 not two labelled rooms apart, 81 free ends, 19 short, 13 along material, 6 across a read opening, 6 between jambs, 1 a void's edge on real07) | identical |
+
+#### The bench (107 buildings, 201 floors; base c618d6ef `work_c618d6ef`, the fix round's final commit `work_g3fix`)
+
+| kind | F1 all-in base -> fix round | F1 drawn levels base -> fix round |
+|---|---|---|
+| levels | .9195 -> .9195 | .9975 -> .9975 |
+| rooms | .8265 -> .8265 | .9042 -> .9042 |
+| walls | .7988 -> .7988 | .8876 -> .8876 |
+| doors | .8723 -> .8723 | .9358 -> .9358 |
+| windows | .8411 -> .8411 | .9297 -> .9297 |
+| stairs | .7586 -> .7586 | .9565 -> .9565 |
+| mean project total | 88.40 -> 88.40 | 93.68 -> 93.68 |
+
+107 of 107 buildings read identically (every kind, both measures): no rule of part 1 or of the fix round changes an
+element of the bench, so nothing falls and nothing rises (UL601: no kind falls; the round's gains are on the real
+drawings and the generated families, not on the bench). By cause: the converter fills every wall with its hatch
+(`swiss_convert.wall_prims`), so W7's unfilled pairs never arise: 566 candidates in the fix round's reading, none kept
+(458 along wall material: the faces of the filled walls' own outlines; 105 a free end; 2 short; 1 not two labelled rooms
+apart). The bench draws no labelled sub-space outline (items 2, 3), holds no tie of parts (item 0) and runs no build
+(item 4); item 5 is staged. The thin-wall census of the first builder (truth walls up to 0.12 m: 3667; 258 missed) holds
+as before. The drawing-style variants of the bench another builder is making (thin walls drawn as unfilled pairs, with
+railings, counters and parapets) will measure W7's recall and false walls on real building geometry.
+
+#### The gates (the fix round's final commit; readings in scratch, deleted once scored)
+
+| gate | result |
+|---|---|
+| `reading_check score --gate --fresh` (never `--update`) | holds against the stored entry 381016c0d787: overall 98.0, synthetic gated 97.6; every project's score the same as on 8547dc85 (real17 100; synthetic-14 44.9, the base's) |
+| `reading_check regress` (34 projects) against c618d6ef read the same way | 30 identical; real17 L-1 changes as intended (W7); real13, real16, real17 and real19 add structure-only, not built furniture entries (item 3); the 9 known REGRESSED against the old stored baselines, none new |
+| every G3 key off (`g3_tie_rule`, `g3_tie_title`, `g3_stack_registered`, `w7_thin_partition`, `w4_own_band`, `g3_enclosure_faces`, `g3_structure_without_vision`, `g3_copy_same_rooms`) | 34 of 34 identical to c618d6ef (walls, rooms, openings, furniture, levels); real16 L0's main block x 12.30, the base's (8547dc85: x 41.72) |
+| bench (107 buildings, 201 floors) | 107 identical, both measures equal (88.40, 93.68), no kind falls |
+| `pytest -m "not gpu"` (three batches, the fix round's test file in the third) | batch 0: 2 failed (known), 4540 passed; batch 1: 7 failed (5 known + the 2 `test_raster` real01 photo tests that fail on c618d6ef on this machine), 6468 passed; batch 2: 5 failed (known), 3624 passed; the same 14 failures as on 8547dc85 |
+| round test files (audit 4b-5c, G1, G2, G2 review, G2 re-review, G3 part 1, G3 fix round) | all pass (none of the 14 failures is in them; `tests/test_g3_fix1_20261203.py` 201 tests) |
+| generated families (F1) | the review's 14 and this round's 8 look-alike families, four ways each: 0 false walls; the 8 partition families kept (30 of 32 drawings; the 2 by design, above) |
+| real17 L-1 | the two storerooms and both WCs with their two doors, as before |
+
+#### Regression changes (34 projects, against c618d6ef read the same way)
+
+- real17 L-1 (W7): walls 31 -> 35, rooms 3 -> 5, doors 3 -> 5 against c618d6ef: the two storerooms 69.4 and 71.2 m2
+  (drawn 70.00 and 71.00) and both WCs 1.4 and 1.5 m2 (drawn 1.44) parted by their drawn thin partitions, with their two
+  0.80 m doors; the toilet and basin of the bottom WC now stand in it, typed by their blocks. Right on the drawing (the
+  sheets show the two 70/71 m2 storerooms and the 1.44 m2 WCs as drawn).
+- Furniture lists only (item 3, `core._structure_ghosts`): a structure-only, not built entry for each drawn outline the
+  re-read replaced by its parts: real13 L0-L3 (4), real16 L0 (16), real17 L1-L3 (3), real19 L0-L3 (8). Walls, rooms and
+  openings unchanged (the first builder's write-up missed these: `regress` compares no furniture).
+- The other 30 projects: identical (walls, rooms, openings, furniture, levels).
+- `reading_check regress`: the 9 known REGRESSED verdicts against the old stored baselines (real03, 06, 07, 10, 12, 15,
+  17, 19, 21), none new.
+
+#### Left open
+
+- real16 and synthetic-14: a level's page holds another drawing beside the level's (real16's region holds ZEMİN KATLAR
+  and NORMAL KATLAR; synthetic-14's page is read whole with the plan titled by its elevation). The title key keeps the
+  right drawing as the main part, but the other drawing's walls stay on the level, and synthetic-14's upper plan is still
+  left out (the elevation-title failure). The real fix is in the sheets stage: one region per titled drawing.
+- An undecided tie (item 0) is built by geometry (the middle part, then the face areas) or, for two parts alike in
+  everything, as read; it is reported (margin 0, warning, the architect's question), not solved.
+- W7: a closed kitchen's or a hall's doorless wall drawn on layer '0' (or in a PDF) with everything else, without area
+  texts, is refused (it is drawn exactly like a parapet between two zones). real18 L0 and L-1: two 0.10 m bands on
+  'Lay_X' pass the pre-judge by their area texts and are refused after the full read (no evidence); the reading is the
+  base's; not judged on the drawing.
+- F2's dash array is read by W7 only; the other readers (walls, openings, axes) still read no dashes in PDFs: giving it to
+  `Stroke.linetype` for every reader needs its own regression measure.
+- F10: the pod's N1 12 on real10's copies was not reproduced from the reading or the copied building (0 before and
+  after); its likely cause (L0's architect decisions carried to L1-L6, F6) is closed; to check on the next pod.
+- Item 3 adds a structure-only, not built entry per re-read outline to the furniture list (real13 L0-L3, real17 L1-L3: one
+  each); walls and rooms are unchanged.
+- Item 5 (W4 through a thinner wall) stays staged: right on b6316 L0, refused on L1 and L2 by the early W4 check.
+- Two `test_raster` real01 photo tests fail on c618d6ef too (the photo reading of this machine), not part of the 12 known.
