@@ -1066,14 +1066,14 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
     from wenart.datasets import bench as BN
 
     blocks = {}
+    have = [{p.name for p in Path(w).iterdir() if (p / "bench_score.json").is_file()} for w in works]
+    common = set.intersection(*have) if have else set()     # the projects every reading holds (a fair table)
     for name, work in zip(names, works):
-        results = {}
-        for p in sorted(Path(work).iterdir()):
-            f = p / "bench_score.json"
-            if f.is_file():
-                results[p.name] = json.loads(f.read_text(encoding="utf-8"))
+        results = {n: json.loads((Path(work) / n / "bench_score.json").read_text(encoding="utf-8"))
+                   for n in sorted(common)}
         blocks[name] = {m: BN.aggregate(results, m) for m in BN.MEASURES}
-    lines = ["| style | measure | mean total | " + " | ".join(f"{k} R / P / F1" for k in BN.KINDS) + " |",
+    lines = [f"{len(common)} projects read in every one of: {', '.join(names)}.", "",
+             "| style | measure | mean total | " + " | ".join(f"{k} R / P / F1" for k in BN.KINDS) + " |",
              "|---|---|---|" + "---|" * len(BN.KINDS)]
     for name in names:
         for m in BN.MEASURES:
@@ -1092,9 +1092,10 @@ def compare(works: list, names: list, out_stem: Path) -> dict:
             cells = [f"{a['per_kind'][k]['f1'] - b0['per_kind'][k]['f1']:+.3f}" for k in BN.KINDS]
             dt = (a["mean_total"] or 0) - (b0["mean_total"] or 0)
             lines.append(f"| {name} | {BN.MEASURE_NAMES[m]} | {dt:+.2f} | " + " | ".join(cells) + " |")
-    out = {n: {m: {"mean_total": blocks[n][m]["mean_total"], "scored": blocks[n][m]["scored"],
+    out = {"projects": sorted(common)}
+    out.update({n: {m: {"mean_total": blocks[n][m]["mean_total"], "scored": blocks[n][m]["scored"],
                    "per_kind": {k: blocks[n][m]["per_kind"][k] for k in BN.KINDS},
-                   "error_classes": blocks[n][m]["error_classes"][:30]} for m in BN.MEASURES} for n in names}
+                   "error_classes": blocks[n][m]["error_classes"][:30]} for m in BN.MEASURES} for n in names})
     out_stem = Path(out_stem)
     out_stem.parent.mkdir(parents=True, exist_ok=True)
     out_stem.with_suffix(".json").write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
