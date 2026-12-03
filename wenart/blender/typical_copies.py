@@ -109,10 +109,12 @@ def same_rooms(building: dict, a: str, b: str) -> bool:
 
 
 def copy_bases(building: dict) -> tuple[dict, dict]:
-    """``({copy level: the level it is furnished as}, {level: why it is not a copy})`` (pure): every level whose
-    ``typical_of`` names another level, furnished as that floor when both have the same rooms (``same_rooms``); when the
-    typical floor differs from every floor that copies it and two or more of them agree, the lowest of those is their
-    typical floor; a floor with rooms of its own is furnished on its own (the reason says why)."""
+    """``({copy level: the level it is furnished as}, {level: why it is not a copy})`` (pure): of the levels a
+    ``typical_of`` group holds (the typical floor and the levels that name it), the largest set of floors with the same
+    rooms (``same_rooms``; ties: the set whose lowest floor is lowest) is the typical floor (its lowest floor) and its
+    copies (G3 second fix round, C2: the majority of the identical floors, not the first floor that matches); every other
+    level of the group is furnished on its own (the reason says why). Switch ``g3_copy_same_rooms`` (the code's, the
+    environment's and the brief's ``rules_off``, C3): off, every level copies the floor its typical_of names."""
     from wenart.ingest import rule_guards as RG
 
     levels = {lv["id"]: lv for lv in building.get("levels") or [] if isinstance(lv, dict) and lv.get("id")}
@@ -121,27 +123,32 @@ def copy_bases(building: dict) -> tuple[dict, dict]:
         base = lv.get("typical_of")
         if base and base in levels and base != lid:
             groups.setdefault(base, []).append(lid)
-    if not RG.active("g3_copy_same_rooms"):
+    if not RG.active("g3_copy_same_rooms", building):
         # (switched off: every level copies the floor its typical_of names, as before G3)
         return {c: base for base, copies in groups.items() for c in copies}, {}
     bases, refused = {}, {}
     for base, copies in groups.items():
         members = sorted([base] + copies, key=lambda m: (float(levels[m].get("elevation") or 0.0), m))
-        typical = base
-        if not any(same_rooms(building, base, c) for c in copies):
-            agreeing = [m for m in members if m != base
-                        and sum(same_rooms(building, m, o) for o in copies if o != m) >= 1]
-            if agreeing:
-                typical = agreeing[0]
+        sets: list = []
+        for m in members:
+            for st in sets:
+                if same_rooms(building, st[0], m) and all(same_rooms(building, o, m) for o in st[1:]):
+                    st.append(m)
+                    break
+            else:
+                sets.append([m])
+        top = max(sets, key=lambda st: (len(st), -members.index(st[0])))
+        typical = top[0]
         for m in members:
             if m == typical:
                 continue
-            if same_rooms(building, typical, m):
+            if m in top:
                 bases[m] = typical
             else:
                 na, nb = len(_room_rows(building, m)), len(_room_rows(building, typical))
                 refused[m] = (f"{m} has other rooms than its typical floor {typical} ({na} rooms against {nb}, or other "
-                              f"names or areas): furnished on its own, not as a copy (G3, item 4)")
+                              f"names or areas; {len(top)} of {len(members)} floors of its group alike): furnished on "
+                              f"its own, not as a copy (G3, item 4)")
     return bases, refused
 
 
@@ -164,7 +171,12 @@ def _record_copies(building: dict, records: list) -> None:
     """G3 (item 4; real10: Argus conservation C1 listed the 222 pieces of the copied floors as lost after the build): the
     building as built names what each copy left out and what it took from its typical floor (``typical_copies``: one
     entry per copy level with the ids), so the stage comparison sees a record, not a loss (in place)."""
-    rows = [{k: v for k, v in r.items() if k in ("object", "value", "reason", "left_out", "copied", "kept_stairs")}
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("g3_copy_same_rooms", building):
+        return                      # (switched off: nothing new is written, C4)
+    rows = [{k: v for k, v in r.items() if k in ("object", "value", "reason", "left_out", "copied", "kept_stairs",
+                                                 "kept_of_typical")}
             for r in records]
     if rows:
         building["typical_copies"] = rows
@@ -196,6 +208,9 @@ def furnish_typical_copies(building: dict) -> list[dict]:
     as copies the build makes the typical floor's pieces once and the copies as linked duplicates (``main``), and the
     building as built says what was built."""
     levels = {lv["id"]: lv for lv in building.get("levels") or [] if isinstance(lv, dict) and lv.get("id")}
+    from wenart.ingest import rule_guards as RG
+
+    noted = RG.active("g3_copy_same_rooms", building)     # (off: the records as before G3, C4)
     base_of, own = copy_bases(building)
     records = [{"object": f"level_{lid}", "field": "furnishing", "value": "own", "kind": "typical_copy",
                 "parent": f"level_{lid}", "reason": why} for lid, why in sorted(own.items())]
@@ -244,7 +259,8 @@ def furnish_typical_copies(building: dict) -> list[dict]:
                                        f"2026: more than {TYPICAL_FURNISH_EACH_MAX} identical floors, one example floor "
                                        f"furnished); its {counts['furniture']['was']} pieces and "
                                        f"{counts['decor']['was']} decor items are left out, {what}")})
-            _note_ids(records[-1], building, copy_id, before)
+            if noted:
+                _note_ids(records[-1], building, copy_id, before)
             continue
         sources = {key: [e for e in building.get(key) or [] if isinstance(e, dict) and e.get("level_id") == base]
                    for key in TYPICAL_FURNISHED}
@@ -256,7 +272,8 @@ def furnish_typical_copies(building: dict) -> list[dict]:
                                    f"on it, {counts['decor']['now']} decor items for {counts['decor']['was']}; one "
                                    f"flat design per typical floor, the copies built as linked duplicates)"),
                         "counts": counts})
-        _note_ids(records[-1], building, copy_id, before)
+        if noted:
+            _note_ids(records[-1], building, copy_id, before)
     _record_copies(building, records)
     return records
 
@@ -270,7 +287,10 @@ def _note_ids(record: dict, building: dict, level_id: str, before: set) -> None:
     """The ids a copy level left out and took from its typical floor, and the stairs it kept (G3, item 4; in place)."""
     after = _ids_on(building, level_id)
     record["left_out"] = sorted(before - after)
-    record["copied"] = sorted(after - before)
+    # the pieces the copy took from its typical floor (their ids moved to the copy's level, so named by the source they
+    # copy: ``typical_copy_of``; C4: comparing ids alone found none)
+    record["copied"] = sorted(str(e["id"]) for key in TYPICAL_FURNISHED for e in building.get(key) or []
+                              if isinstance(e, dict) and e.get("level_id") == level_id and e.get("typical_copy_of"))
     record["kept_stairs"] = sorted(e["id"] for e in building.get("furniture") or [] if isinstance(e, dict)
                                    and e.get("level_id") == level_id and str(e.get("type") or "").lower() in STAIR_TYPES
                                    and isinstance(e.get("id"), str))

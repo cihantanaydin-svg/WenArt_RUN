@@ -565,3 +565,157 @@ def test_f10_a_floor_of_its_own_is_no_unfurnished_copy():
     own = [r for r in recs if r["value"] == "own"]
     assert [r["object"] for r in own] == ["level_L0"]
     assert "L0" not in TC.unfurnished_copies(b)
+
+
+# ------------------------------------------------------------------------------------------ second fix round: S, C
+def test_s1_a_twin_copy_of_a_vision_stair_stays_vision():
+    from wenart.ingest import structure_type as ST
+    from wenart.ingest import twins as TW
+
+    src = {"id": "a", "type": "stair", "type_method": "ai_two_pass"}
+    dst = {"id": "b", "type": "unknown", "type_method": "none", "evidence": [{"file": "x"}]}
+    TW.apply_twin_copies([src, dst], [{"piece_id": "b", "from_id": "a", "type": "stair",
+                                       "footprint": {"center": [0, 0], "size": [1, 2]}, "front_deg": None,
+                                       "reason": "twin"}])
+    assert dst["type"] == "stair" and ST.structure_type(dst) == "unknown"
+
+
+def test_s1_a_block_copy_and_a_tie_break_stay_vision():
+    from types import SimpleNamespace
+
+    from wenart.ingest import structure_type as ST
+    from wenart.ingest.generic import reading as RD
+
+    build = SimpleNamespace(building={"furniture": [], "conflicts": []}, warn=lambda m: None, raw_conflicts=[])
+    src = {"id": "f1", "type": "stair", "type_method": "ai_two_pass"}
+    cp = {"id": "f2", "type": "unknown", "type_method": "none", "evidence": [{"file": "a.dxf"}]}
+    RD._set_type(build, cp, "stair", "the same block", sources=[src])
+    assert ST.structure_type(cp) == "unknown"
+    f = {"id": "f3", "type": "unknown", "type_method": "none", "evidence": [{"file": "a.dxf"}],
+         "type_candidates": [{"type": "stair", "model": "a"}, {"type": "bookshelf", "model": "b"}],
+         "footprint": {"center": [0, 0], "size": [1.0, 2.8], "rotation_deg": 0}}
+    RD._tie_type(build, f, "stair", "the room misses it", {}, [], lambda p, t: True)
+    assert ST.structure_type(f) == "unknown"
+
+
+@pytest.mark.parametrize("method,planned,voids", [("rule", True, 1), ("ai_two_pass", False, 0)])
+def test_s2_the_build_reads_the_structure_type(method, planned, voids):
+    from shapely.geometry import box
+
+    from test_audit_round5b_20261127 import _rect, _room, _walls
+    from wenart.blender import shell as SH
+    from wenart.sheets import to_building as TB
+
+    levels = [{"id": "L0", "order": 0, "elevation": 0.0, "ceiling_height": 2.8},
+              {"id": "L1", "order": 1, "elevation": 3.0, "ceiling_height": 2.8}]
+    unions = {"L0": box(-0.1, -0.1, 8.1, 6.1), "L1": box(-0.1, -0.1, 8.1, 6.1)}
+    furn = [{"id": "f_L0_1", "level_id": "L0", "type": "stair", "type_method": method, "room_id": "r_L0_hall",
+             "source": "from_documents", "footprint": {"center": [1.5, 2.5], "size": [1.2, 4.2], "rotation_deg": 0.0},
+             "build": True}]
+    rooms = [_room("r_L0_hall", "L0", _rect(0, 0, 8, 6), "hall"), _room("r_L1_hall", "L1", _rect(0, 0, 8, 6), "hall")]
+    slabs = TB.slabs_block({"heights": {}}, levels, unions, furn, 0.2, lambda *a: None, rooms=rooms)
+    b = {"levels": levels, "furniture": furn, "slabs": slabs, "rooms": rooms, "openings": [],
+         "walls": _walls("L0", -0.1, -0.1, 8.1, 6.1) + _walls("L1", -0.1, -0.1, 8.1, 6.1)}
+    plan = SH.plan_stairs(b, levels[0], slab_void=True)[0]["plan"]
+    assert (plan is not None) is planned
+    assert len(SH.slab_plan(b, levels, 0.2, True)["by_level"]["L0"]["above"]["voids"]) == voids
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_s5_parts_alike_in_everything_give_one_head_in_every_turn(mirror):
+    from shapely import affinity
+    from shapely.geometry import box
+
+    from wenart.ingest import rooms as R
+
+    heads = set()
+    for deg in range(0, 360, 15):
+        parts = [box(x, 0, x + 14, 30).difference(box(x + 0.25, 0.25, x + 13.75, 29.75)) for x in (0, 30, 60, 90)]
+        moved = []
+        for g in parts:
+            g = affinity.scale(g, xfact=-1, origin=(0, 0)) if mirror else g
+            moved.append(affinity.rotate(g, deg, origin=(0, 0)))
+        labs = {0: [3], 1: [0], 2: [1], 3: [2]}            # one label each, block 1's read first
+        order = sorted(range(4), key=lambda k: -round(moved[k].area, 6) + 1e-9 * deg * k)
+        ordered = [moved[k] for k in order]
+        info: dict = {}
+        out = R.tied_parts_order(ordered, lambda p: labs[next(k for k, q in enumerate(moved) if q is p)], info=info)
+        heads.add(next(k for k, q in enumerate(moved) if q is out[0]))
+        assert info["decided_by"] is None and info["margin"] == 0
+    assert heads == {1}
+
+
+def test_s4_the_tie_warning_names_no_question_that_does_not_exist():
+    import inspect
+
+    from wenart.ingest import rooms as R
+
+    assert "the architect is asked (rule R1, G3)" not in inspect.getsource(R)
+
+
+def test_c1_a_piece_typed_whole_by_the_reread_leaves_no_ghost():
+    from types import SimpleNamespace as NS
+
+    from wenart.ingest.generic import core
+
+    ghost = NS(center=(1.0, 1.0), size=(0.6, 0.6), rotation_deg=0.0, details={})
+    same = NS(center=(1.0, 1.0), size=(0.6, 0.6), rotation_deg=90.0)
+    parts = [NS(center=(0.85, 1.0), size=(0.3, 0.6), rotation_deg=0.0), NS(center=(1.15, 1.0), size=(0.3, 0.6),
+                                                                          rotation_deg=0.0)]
+    assert core._same_outline(ghost, [same]) and not core._same_outline(ghost, parts)
+
+
+def _floors(groups):
+    """Levels L0.. with rooms by group letter (floors of one letter have the same rooms); L1.. name L0 typical."""
+    rows = {"A": [("SALON", 25.0), ("MUTFAK", 10.0)], "B": [("SALON", 25.0), ("MUTFAK", 10.0), ("DEPO", 3.0)],
+            "C": [("SALON", 30.0), ("YATAK ODASI", 12.0)]}
+    levels, rooms = [], []
+    for i, g in enumerate(groups):
+        lv = {"id": f"L{i}", "elevation": 3.0 * i}
+        if i:
+            lv["typical_of"] = "L0"
+        levels.append(lv)
+        rooms += [{"id": f"r_L{i}_{k}", "level_id": f"L{i}", "label": n, "area_computed": a}
+                  for k, (n, a) in enumerate(rows[g])]
+    return {"levels": levels, "rooms": rooms, "furniture": []}
+
+
+@pytest.mark.parametrize("groups,typical,copies", [
+    ("ABBBBBA", "L1", ["L2", "L3", "L4", "L5"]),           # the base matches one copy, most copies agree
+    ("AAABBBB", "L3", ["L4", "L5", "L6"]),                 # two sets, the smaller one lower
+    ("ABBBCCC", "L1", ["L2", "L3"]),                       # a tie of sizes: the lowest set
+    ("AAAAA", "L0", ["L1", "L2", "L3", "L4"])])
+def test_c2_the_largest_set_of_identical_floors_is_the_typical_floor(groups, typical, copies):
+    from wenart.blender import typical_copies as TC
+
+    cof = TC.copy_of(_floors(groups))
+    assert sorted(cof) == copies and set(cof.values()) == {typical}
+
+
+def test_c3_c4_the_brief_switches_the_copy_rule_off_and_nothing_new_is_written():
+    from wenart.blender import typical_copies as TC
+
+    b = _floors("ABBBB")
+    b["project"] = {"brief": {"rules_off": ["g3_copy_same_rooms"]}}
+    assert TC.copy_of(b) == {f"L{i}": "L0" for i in range(1, 5)}
+    recs = TC.furnish_typical_copies(b)
+    assert "typical_copies" not in b
+    assert all(not ({"copied", "left_out", "kept_stairs"} & set(r)) for r in recs)
+
+
+def test_c4_the_record_names_the_pieces_a_copy_took():
+    from wenart.blender import typical_copies as TC
+
+    b = _floors("AAA")
+    b["furniture"] = [{"id": f"f_L{i}_001", "level_id": f"L{i}", "type": "sofa", "source": "added_by_ai",
+                       "footprint": {"center": [1, 1], "size": [2, 1]}} for i in range(3)]
+    TC.furnish_typical_copies(b)
+    rows = {r["object"]: r for r in b["typical_copies"]}
+    assert rows["level_L1"]["copied"] == ["f_L1_001"] and rows["level_L2"]["copied"] == ["f_L2_001"]
+
+
+def test_c6_the_reading_checks_skip_only_the_copies():
+    from wenart.reading_check import sense as SN
+
+    b = _floors("ABBBB")
+    assert SN.copy_levels(b) == {"L2", "L3", "L4"}

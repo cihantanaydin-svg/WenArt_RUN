@@ -5132,12 +5132,39 @@ def _structure_ghosts(cands: list, replaced: dict, pre_vision: dict) -> list:
         ghost = pre_vision.get(c["key"])
         if ghost is None or c["key"] not in replaced:
             continue
+        # G3 second fix round (C1): only an outline the re-read replaced by parts is kept for the structure; a piece the
+        # re-read typed as a whole (its block name, ``_m12_named``) stands where the outline stood: no duplicate
+        if _same_outline(ghost, replaced.get(c["key"]) or []):
+            continue
         ghost.details = dict(ghost.details, build=False, structure_only=True,
                              not_furniture={"as": "drawn_outline", "by": "reread",
                                             "reason": "the drawn outline the vision answers' re-read replaced by its "
                                                       "parts: kept for the room structure only (G3, item 3)"})
         out.append(ghost)
     return out
+
+
+def _same_outline(ghost, parts: list, share: float = 0.9) -> bool:
+    """Whether one of ``parts`` (furniture items) covers the ghost's footprint (intersection over union ``share`` or
+    more): the outline was typed as a whole, not split into parts (pure)."""
+    from shapely import affinity
+    from shapely.geometry import box as _box
+
+    def poly(it):
+        w, d = (float(v) for v in it.size)
+        g = _box(-w / 2.0, -d / 2.0, w / 2.0, d / 2.0)
+        g = affinity.rotate(g, float(it.rotation_deg or 0.0), origin=(0, 0))
+        return affinity.translate(g, float(it.center[0]), float(it.center[1]))
+    try:
+        g0 = poly(ghost)
+        for it in parts:
+            g1 = poly(it)
+            u = g0.union(g1).area
+            if u > 0 and g0.intersection(g1).area / u >= share:
+                return True
+    except Exception:  # noqa: BLE001 - a malformed footprint: kept as a ghost
+        return False
+    return False
 
 
 def _label_anchors(blocks: list) -> list:
