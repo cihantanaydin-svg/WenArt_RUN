@@ -7559,3 +7559,105 @@ on them (173 more angled walls matched, 42 doors, 61 windows, 60 rooms), against
   image warp's range (not seen on the bench or the real projects; the angled frames turn about the material).
 - **Score gate and the rest of the regression set**: see the gates table (still running when this was written, under
   the big lock, results in the session's scratch `g3w2/regress_f8.log`, `g3w2/score_f8.log`).
+
+### Generality round G3, part 2a fix round: angled walls (3 Dec 2026; builder, CPU only, no pod)
+
+The coordinator's fix list for W2 (`brief_w2fix.md`): real10 L-1 (doors lost, diagonal walls; the score gate on 90c372b9
+fell on the user correction C0028, the right kitchen's door), the wrong bench falls, the false angled walls, real14 on the
+sheets, the lessons renumbered UL623-UL625. Commits on `g3_w2`: e103653d (lessons renumbered), 26caae74 (first try: end
+gaps, remnants), e6447698 (`angled_junctions`; the remnant rule out), a8a95bb8 and cdd47cb1 (a drawn-sides test of frame
+pieces tried and taken out), c5b323d1 (test thresholds for shallow wings), 93eb8639 (lesson UL626), 397c0fd0
+(`angled_end_hits`), and this section with UL626 rewritten. The gates ran on 397c0fd0 (this commit changes no code).
+
+#### What real10 L-1 was
+
+Two causes, neither the door symbols inside the face-pair material the brief supposed:
+
+- The diagonal walls: on 90c372b9 the 45-degree frame cut 6-8 cm remnants out of the junction where a corridor chamfer
+  ends; the angled pass of the gap reader cast an end gap from such a remnant along 135 degrees, met the swing of the
+  flat's entrance door there and extended the remnant about 1 m across the hall (the angled pass then drops its end
+  gaps' openings, so a bare diagonal wall stayed).
+- The lost doors: both kitchen doors (C0028 is the right one) stand between an axis wall's end and the end of a
+  45-degree chamfer. On c618d6ef they were read only because the chamfer's end was cut into axis steps in the plan's
+  frame, one of which the axis pass extended to host the door (the right one was even a mirror copy of the left). With
+  the chamfer read at its angle nothing in the plan's frame stood at that end, and the axis wall's cast passed by it.
+
+#### Rules of the fix round
+
+| rule | the rule | evidence |
+|---|---|---|
+| `angled_end_hits` (R35) | an axis wall's free end cast along its line meets the walls at an angle too: a door with a drawn swing (arc or open leaf) between it and an angled wall's face is hosted by the axis wall up to that face; anything else is cast as before | real10 L-1: both kitchen doors read from their own arcs (the right one no longer a mirror copy), C0028 holds (real10 100 % on its truth); generated: 60 doors at 30/45/60 degrees and arbitrary, turned and mirrored, all read (37 of 60 without the rule); empty gaps and furniture arcs get none; a door against an axis wall unchanged |
+| `angled_end_gaps` (R35) | a wall piece at an angle shorter than a listed wall (0.30 m and 1.5 x its thickness: a junction's remnant) gives no direction: the angled pass extends no such piece to host a door or window, and no wide-gap bridge runs from its end | real10 L-1: no diagonal walls; b2549: no 2.2 m bridge across the hall (-1.13 -> -0.01); generated: no bridge from a stub at 30/45/60 degrees, an axis stub and a long angled wall unchanged |
+| `angled_junctions` (R35) | wall material that no angled frame's faces bound on both sides (a junction, a wall's end), with a face of the plan's frame within 10 cm of its nearest face, stays with the plan's frame | b304, b154, b6708 back to c618d6ef; axis steps 68 -> 82 but false angled walls 168 -> 154 and 125 -> 105 |
+| two-sided strips up to 0.80 m | thick walls (0.65-0.80 m) are bounded by their own faces | |
+
+Tried and taken out (measured): sharing a junction remnant's material with the plan's frame (axis steps 68 -> 135 on the
+45 angled buildings, mean 88.44 -> 88.26) and a test that a frame piece's long sides lie on drawn faces (it removed the
+junction slivers and fixed b3005 and the small falls, but cut b1256 95.1 -> 92.6, b2857 91.1 -> 89.8, b4858 93.4 ->
+91.6). The generated family that holds the junction slivers (`test_no_stray_angled_pieces_at_junctions`) stays in the
+file as an expected failure (37 of 60 still fail).
+
+#### Bench (107 buildings; c618d6ef / 90c372b9 / 397c0fd0)
+
+| measure | c618d6ef | 90c372b9 | 397c0fd0 |
+|---|---|---|---|
+| mean total, all-in | 88.40 | 89.07 | 88.97 |
+| mean total, drawn levels | 93.68 | 94.41 | 94.32 |
+| angled class (31), all-in | 84.01 | 86.21 | 85.98 |
+| orthogonal class (76), all-in | 90.19 | 90.23 | 90.19 |
+
+| kind (pooled F1) | all-in c618d6ef | all-in 397c0fd0 | drawn c618d6ef | drawn 397c0fd0 |
+|---|---|---|---|---|
+| levels | 0.9195 | 0.9195 | 0.9975 | 0.9975 |
+| rooms | 0.8265 | 0.8317 | 0.9042 | 0.9138 |
+| walls | 0.7988 | 0.8094 | 0.8876 | 0.8960 |
+| doors | 0.8723 | 0.8768 | 0.9358 | 0.9448 |
+| windows | 0.8411 | 0.8545 | 0.9297 | 0.9429 |
+| stairs | 0.7586 | 0.7586 | 0.9565 | 0.9565 |
+| walls, length-weighted | 0.903 | 0.911 | | |
+
+Both measures rise and no kind falls (UL601); against 90c372b9 the fix round gives back 0.10 / 0.09 (mostly the real13
+fix of W2b, 04702822: windows .8566 -> .8545). 22 buildings rise, 75 are unchanged, 10 fall (all-in = drawn):
+
+| building | fall | cause | right / wrong |
+|---|---|---|---|
+| b16820 | -1.30 | two L1 windows 0.30-0.31 m off their truth (on the inner wall line in both readings) flip out of the match by 1 cm of alignment | scorer noise (the windows are as wrong in both) |
+| b3005 | -0.73 | the 0.71 m facade's lower window band (two windows) was a wall of openings (W4) built after the outer ring on c618d6ef; with the frames the early W4 reading is kept and that wall is lost later; the three upper windows are read now | wrong |
+| b20 | -0.44 | a 0.70 m door in a 1.10 m gap between an axis wall's end and a 45-degree wall's side: c618d6ef bridged it from the angled wall's axis steps (a wide-gap bridge to their free end) and a size tag made the door; the angled wall's side is no free end, and the door's arc is no swing of that gap | wrong |
+| b1737 | -0.40 | a 1.84 m axis wall with a 1.75 m window invented along the facade near a 45-degree corner | wrong |
+| b2383, b7556, b2486, b3245, b719, b2549 | -0.01 to -0.18 | junction slivers at 45 degrees and short frame pieces on round or faceted objects, one door read as an opening, one door invented | wrong (small) |
+
+Census on the 45 buildings with angled truth walls (c618d6ef / 90c372b9 / 397c0fd0): errors 886 / 689 / 692; angled
+walls matched 496 / 669 / 666; false walls at an angle invented 57 / 168 / 154 and split 55 / 125 / 105; axis steps 104 /
+68 / 82; doors on angled walls matched 79 / 121 / 116, windows 77 / 138 / 128, rooms on them 279 / 339 / 334. The false
+angled walls are down but not back to c618d6ef's: b1479 alone holds 52 + 30 of them (its wing levels, 47 of 69 rooms on
+c618d6ef, are read now: 83.75 -> 93.51); of the frame pieces the scorer judges, those 0.30-0.45 m long are the most
+often false (61 false, 25 matched).
+
+#### Gates (the coordinator's wrap-up at about 16:45: no new fixes, finish only the gates already running)
+
+| gate | commit | result |
+|---|---|---|
+| bench, 107 buildings, both measures | 397c0fd0 | 88.97 / 94.32 against 88.40 / 93.68; every kind up or level in both measures; 10 falls (table above) |
+| score gate on real10 (`score --projects real10 --gate`, its reading by 397c0fd0's code) | 397c0fd0 | holds: real10 100.0 (29/29 rooms, 47/47 doors, 10/10 walls of its truth), C0028 satisfied |
+| score gate on every project (`--gate --fresh`) | - | not run (the wrap-up came during the regression set; left to the main session) |
+| regression set (34 projects) | 397c0fd0 | partial at the wrap-up: real01-04, 06, 07, 11, 12 identical to c618d6ef; real09 the chamfer walls 1 mm off; real10 explained below; real13: the 0.36 m unclassified gap at an angled facade's junction on L-2 and L-3 closed by its axis piece, one wall on L4 fewer; the verdicts against the stored baseline the same as c618d6ef's own run (REGRESSED on both for real03, 06, 07, 10, 12); real14 onwards stopped at the wrap-up |
+| round tests (the W2 file, rule guards, generic walls, structure rules, generic openings) | 397c0fd0 | 705 passed, 37 xfailed (the junction-sliver family and older expected failures), 23 xpassed, 0 failed |
+
+real10 against c618d6ef: L-1 doors 27 -> 26: both kitchen doors are read again from their arcs (C0028); the flat's
+entrance door ('100/230', hinged at the chamfer's end, its gap running at 135 degrees to the corridor's corner) stood
+on c618d6ef on the kitchen door's line, 0.4 m off its own gap; now that gap holds only the virtual separator it held
+on c618d6ef too. The chamfers are read at 45 degrees (six frame walls on L-1, one per level elsewhere, where a 0.21 m axis
+piece becomes the 0.43 m chamfer it is); no room changes.
+
+#### Left open
+
+- The false angled walls: 154 invented and 105 split against 57 and 55 on c618d6ef (junction slivers; frame pieces
+  0.30-0.45 m long; round or faceted objects read as frames, b2383).
+- b3005 (the W4 wall of openings of a thick facade lost after the early W4 reading), b20 (a door between an axis wall's
+  end and an angled wall's side), b1737 (a facade wall and window invented near a 45-degree corner).
+- real10 L-1's entrance door in its 135-degree gap (the angled passes drop their end gaps' openings and run no W4 stubs).
+- The rest of the regression set (real14-21, the synthetics), real14 on the sheets, the full score gate, the mm_turned
+  style measure: not reached.
+- Left for later rounds as told: walls 2-6 degrees off the frame, walls over 0.65 m, the main frame turned about the
+  page origin, thickness on mostly-window facets.
