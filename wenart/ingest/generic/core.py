@@ -5234,8 +5234,6 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                                      if c is not chosen and id(b) not in kept_ids]
                 else:
                     ex_got.notes.append(f"{where}: rule W7: {len(passing)} thin partition(s) left out: {why}")
-            elif chosen is None and lost:
-                pass
             refused += lost
     if chosen is not None:
         got, ex_got, dec_got, kept = chosen
