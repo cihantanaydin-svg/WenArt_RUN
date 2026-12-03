@@ -7497,4 +7497,52 @@ vote, now laid exactly: one more room), b1060 +0.25 (L1 was voted 11 cm off), b2
 0.96-1.30 m off the ground floor, listed as before). 42 levels are laid by an exact move on the default readings; 14 are
 listed as stacked off the first level.
 
-@@RESULTS@@
+Readings after the fix round: the reader of this branch (= c618d6ef) on every style, full 107 each, readings kept
+(`/home/user/bench_data/styles/work_<style>_c618d6ef`; layer0_nocolour @@NOCOLOUR@@), new scorer everywhere (the default
+is its kept reading scored again), extra numbers in `/home/user/bench_data/styles/measures/`. F1 all-in / drawn levels on
+the 104 projects every reading read; failures and the mean with a failure counted as 0 over all 107:
+
+| reading | mean total | failures | mean, failures as 0 | levels | rooms | walls | doors | windows | stairs |
+|---|---|---|---|---|---|---|---|---|---|
+| default | 88.27 / 93.70 | 0 | 88.39 / 93.67 | 0.917 / 0.997 | 0.827 / 0.907 | 0.799 / 0.891 | 0.871 / 0.936 | 0.837 / 0.928 | 0.759 / 0.957 |
+| thin_pairs | 80.97 / 85.84 | 0 | 80.99 / 85.72 | 0.917 / 0.997 | 0.668 / 0.726 | 0.664 / 0.734 | 0.758 / 0.806 | 0.831 / 0.922 | 0.759 / 0.957 |
+| lookalikes | 81.04 / 85.89 | 0 | 81.06 / 85.78 | 0.917 / 0.997 | 0.659 / 0.716 | 0.661 / 0.730 | 0.760 / 0.808 | 0.830 / 0.922 | 0.761 / 0.947 |
+| layer0 | 73.72 / 77.46 | 0 | 73.78 / 77.42 | 0.930 / 0.997 | 0.718 / 0.770 | 0.589 / 0.638 | 0.750 / 0.793 | 0.385 / 0.421 | 0.535 / 0.607 |
+| mm_turned | 80.86 / 85.69 | 3 | 78.60 / 83.29 | 0.919 / 1.000 | 0.666 / 0.724 | 0.660 / 0.738 | 0.752 / 0.800 | 0.834 / 0.923 | 0.732 / 0.929 |
+
+Thin truth walls (0.12 m or less) read and rooms merged (all 107; `measure`): default 3285 of 3646 (0.901), 130 merged;
+thin_pairs 848 of 3661 (0.232), 663; lookalikes 859 of 3661 (0.235), 669; layer0 1548 of 3656 (0.423), 405; mm_turned
+910 of 3505 on its 104 read projects (thin_pairs 845 of the same 3505), 657.
+
+Look-alikes read as walls by c618d6ef (1209 drawn): 34, and 12 rooms split along them. Low walls on the wall layer, with
+their height text: wall to wall 14 of 60 (9 rooms split), partial 17 of 73 (2); on layer "0" 0 of 66 (1 room split); on
+their own layer 0 of 54. Counter fronts 2 of 403, railings 1 of 20, shower screens 0 of 533. Against thin_pairs: rooms F1
+-0.008, walls -0.003, total +0.07.
+
+W7 (G3 part 1, a snapshot of commit 3b29bf0e, scored again with this branch's scorer) against c618d6ef:
+
+@@W7_TABLE@@
+
+What the styles show about the reader (corrected: the first version's point 5 about mm_turned was the scorer's
+alignment, not the reader, and its numbers carried the C1 artefact):
+1. Unfilled thin walls are mostly not read: 23 % of them (90 % hatched); rooms merged 130 -> 663, rooms F1 -0.16, walls
+   -0.14, doors -0.12 (the doors of the walls not read); thin parapets missed 51 -> 664, balconies lost 54 -> 248. The
+   walls come from the fill; the face-pair reader does not take over while the fill closes the thick walls.
+2. Without layer names (layer0; colours kept) windows are hardly read (F1 0.83 -> 0.39: the window frames are found by
+   their layer, `core._frame_cover` counts only strokes of a window or glass layer) and stairs fall (0.76 -> 0.54); wall
+   precision falls (0.70 -> 0.53) while more thin walls are read (42 %) and fewer rooms merge (405), so rooms rise (0.67 ->
+   0.72).
+3. Millimetres, a mirror and a 37 degree turn change nothing measurable once the scorer lays the levels by their frames:
+   mm_turned 80.86 against thin_pairs 80.97 on the same 104 projects (rooms -0.002, walls -0.004, stairs -0.027), but
+   the reader crashes on 3 of 107 turned plans (b1060, b1074, b1739: `GEOSException: TopologyException: side location
+   conflict` in `levels/outdoor.py` `rectangle_space`, `rect.difference(building)`, from `outdoor_spaces` <-
+   `levels/model.py` `infer_levels` <- `ingest/generic/levels.py` `apply_levels`). The same crash hit b263 on the old
+   thin_pairs; on the regenerated thin_pairs b263 reads.
+4. Look-alikes: only low walls drawn as a pair on the wall layer become walls (31 of 133, with a height text beside each),
+   wall to wall or not; nothing on layer "0" or on its own layer, single lines (counter fronts, shower screens) almost
+   never.
+@@W7_FINDING@@
+
+Left open: the outdoor-space crash on turned plans; look-alikes of other kinds (beams, tracks, floor strips) and a
+dashed variant; a railing round a void (the converter already turns a void's railings into parapet walls). Lesson UL630:
+a rule that depends on drafting is measured on these variants before it ships.
