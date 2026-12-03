@@ -535,3 +535,45 @@ def test_wing_in_drawing_units(k, unit):
     walls, _info = read_page_walls(s, unit_m)
     low = [(p, round(coverage(p, walls), 2)) for p in s.pieces("wing") if coverage(p, walls) < 0.85]
     assert not low, f"{name}: wing pieces not read at their angle: {low}"
+
+
+# ------------------------------------------------------------------------------------------------ world coordinates, chamfers
+@pytest.mark.parametrize("k", range(N // 3))
+def test_wing_in_world_coordinates(k):
+    """The wing family drawn hundreds of kilometres from the drawing's origin (a DWG in world coordinates): the same
+    walls at their angle (the frame is turned about the material, not the origin)."""
+    c = _cases(N, 31)[k]
+    s = wing_scene(random.Random(9500 + k), c[1], c[2], c[3])
+    s.shift = (476980.0 + 13.0 * k, -71570.0 - 7.0 * k)
+    walls, _info = read_walls(s, rule_on=True)
+    low = [(p, round(coverage(p, walls), 2)) for p in s.pieces("wing") if coverage(p, walls) < 0.8]
+    assert not low, f"wing pieces not read at their angle: {low}"
+
+
+def chamfer_scene(rng: random.Random, rho: float, mirror: bool, world: bool):
+    """An orthogonal room whose two corners are cut by short walls at 45 deg (0.5-1.0 m long, 0.08-0.15 m thick)
+    meeting the room's walls; drawn near the origin or in world coordinates."""
+    s = Scene(rho=rho, mirror=mirror, shift=(476980.0, -71570.0) if world else (3.0, 2.0))
+    W_, H_ = rng.uniform(5.0, 8.0), rng.uniform(4.0, 6.0)
+    to, tc = rng.choice([0.2, 0.25]), rng.choice([0.08, 0.1, 0.12, 0.15])
+    s.wall((0, 0), (W_, 0), to, "main")
+    s.wall((W_, 0), (W_, H_), to, "main")
+    s.wall((W_, H_), (0, H_), to, "main")
+    s.wall((0, H_), (0, 0), to, "main")
+    for cx, cy, sx, sy in ((0, H_, 1, -1), (W_, H_, -1, -1)):
+        L = rng.uniform(0.5, 1.0)
+        d = L / math.sqrt(2.0)
+        s.wall((cx + sx * (to / 2 + d), cy + sy * to / 2), (cx + sx * to / 2, cy + sy * (to / 2 + d)), tc, "wing")
+    return s
+
+
+@pytest.mark.parametrize("k", range(N // 2))
+def test_short_chamfers_read_whole(k):
+    """Short walls at 45 deg across a room's corners (their own frame) are each read as one wall at their angle over
+    their length, near the origin and in world coordinates (their ends cut raggedly at the junctions must not lose
+    them: the frame's cells end at its drawn faces)."""
+    rng = random.Random(9800 + k)
+    s = chamfer_scene(rng, [0.0, 37.0, rng.uniform(-90, 90)][k % 3], bool(k % 2), bool(k % 4 >= 2))
+    walls, _info = read_walls(s, rule_on=True)
+    low = [(p, round(coverage(p, walls, t_tol=0.03), 2)) for p in s.pieces("wing") if coverage(p, walls, t_tol=0.03) < 0.8]
+    assert not low, f"chamfers not read whole: {low}"
