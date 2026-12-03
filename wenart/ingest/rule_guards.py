@@ -83,14 +83,14 @@ RULES = {
     "angled_wall": (("R35",), "a wall drawn at an angle off the plan's axes stays at its angle: its face pair is one "
                               "wall at that angle, and the gaps of its line are read in its own frame"),
     # 3 Dec 2026 (round G3, W2 angled walls: the bench census, 886 errors in 38 of 107 buildings)
-    "angled_frames": (("W2", "W2a"), "the wall material along each drawn direction off the plan's frame (at least 1 m "
+    "angled_frames": (("R35",), "the wall material along each drawn direction off the plan's frame (0.6 m "
                                      "of faces) is decomposed in that direction's own frame, as the plan's frame is: "
                                      "corner blocks, junctions, short piers and wall ends of a wing drawn at an angle "
                                      "are walls at its angle, not axis steps or dropped pieces"),
-    "angled_leaves": (("W2", "W2c"), "a piece at an angle hinged at a door swing's centre and as long as its radius is "
+    "angled_leaves": (("R35",), "a piece at an angle hinged at a door swing's centre and as long as its radius is "
                                      "the door's leaf drawn open on a wall layer, never a wall (R35 and the angled "
                                      "frames)"),
-    "angled_facades": (("W2", "W2b"), "the frame lines of a glazed facade may run along every wall direction the plan "
+    "angled_facades": (("R35",), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
                                       "a link along such a direction is straight"),
     # 20 Nov 2026 (real20's kitchen-to-balcony door: its gap closed by the wall's cut lines, a door block with no arc)

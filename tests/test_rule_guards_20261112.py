@@ -43,7 +43,8 @@ def test_every_rule_key_is_asked_by_its_rule():
     # read the reading's record of the staged rules (level_inference.rules_staged)
     src += (ROOT.parent / "sheets" / "storeys.py").read_text(encoding="utf-8")     # margin_join: the sheets stage
     # 20 Nov 2026 (R35 angled_wall): the generic reader's walls and openings ask it as a whole
-    src += "".join((ROOT / "generic" / f).read_text(encoding="utf-8") for f in ("walls.py", "openings.py", "core.py"))
+    src += "".join((ROOT / "generic" / f).read_text(encoding="utf-8") for f in ("walls.py", "openings.py", "core.py",
+                                                                                 "facade.py"))   # G3 W2 (angled_facades)
     # 28 Nov 2026 (audit fix round 5a fix-up, ENTRANCES-13): the round's own rule modules ask their keys
     src += "".join((ROOT / f).read_text(encoding="utf-8") for f in ("porches.py", "tag_binding.py", "outdoor_checks.py"))
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z_]+)"', src))

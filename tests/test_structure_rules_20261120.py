@@ -195,6 +195,9 @@ def test_r35_a_face_drawn_angled_wall_is_read_at_its_angle_and_closes_its_rooms(
     angled = [w for w in walls
               if 10.0 < math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90 < 20.0]
     assert info.get("angled_walls", 0) >= 1 and sum(math.dist(w.start, w.end) for w in angled) > 6.0
+    # G3 W2 (3 Dec 2026, angled_frames): the slanted wall's frame also reads the corner pieces at its ends, shorter
+    # than a listed wall (0.30 m); the wall itself is read at its thickness
+    angled = [w for w in angled if math.dist(w.start, w.end) >= 0.30]
     assert all(abs(w.thickness - 0.2) < 0.011 for w in angled)
     walls2, openings, _, _ = O.gaps_and_openings(walls, rest, "test.pdf", 1)
     faces = TP.faces(walls2, openings)
@@ -399,8 +402,10 @@ def test_r35_a_hatched_angled_wall_is_read_at_its_angle_not_in_steps():
 
     def ang(w):
         return math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 180.0
-    angled = [w for w in walls if 10.0 < ang(w) % 90 < 20.0]
-    assert info.get("angled_walls", 0) == 1 and len(angled) == 1 and abs(angled[0].thickness - 0.2) < 0.011
+    # G3 W2 (3 Dec 2026, angled_frames): the frame also reads the corner pieces at the wall's ends, shorter than a
+    # listed wall (0.30 m); the wall itself is one wall at its angle
+    angled = [w for w in walls if 10.0 < ang(w) % 90 < 20.0 and math.dist(w.start, w.end) >= 0.30]
+    assert info.get("angled_walls", 0) >= 1 and len(angled) == 1 and abs(angled[0].thickness - 0.2) < 0.011
     stubs = [w for w in walls if w not in angled and math.dist(w.start, w.end) < 0.5]
     assert len(stubs) <= 2, [(w.start, w.end) for w in stubs]           # no axis steps along the angled wall
     assert len(walls) <= 6

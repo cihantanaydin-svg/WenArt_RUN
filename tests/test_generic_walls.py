@@ -196,7 +196,8 @@ def test_angled_wall_gives_a_warning(monkeypatch):
                < 37.0]
     assert len(slanted) == 1 and abs(slanted[0].thickness - 0.2) < 0.011
     assert not any("angled wall not modelled" in w for w in info["warnings"])
-    monkeypatch.setenv("WENART_RULES_OFF", "angled_wall")
+    # G3 W2 (3 Dec 2026): the angled frames (angled_frames) model it too; both switched off, nothing does
+    monkeypatch.setenv("WENART_RULES_OFF", "angled_wall,angled_frames")
     _, _, walls, info = _walls_of(strokes)
     assert any("angled wall not modelled" in w for w in info["warnings"])
 

@@ -372,7 +372,7 @@ def test_frame_dirs_pure():
 
 def test_rule_switch_listed():
     from wenart.ingest import rule_guards as RG
-    assert "angled_frames" in RG.RULES and "W2" in RG.RULES["angled_frames"][0]
+    assert all(k in RG.RULES and RG.RULES[k][0] == ("R35",) for k in ("angled_frames", "angled_facades", "angled_leaves"))
 
 
 @pytest.mark.parametrize("k", range(N // 2))
