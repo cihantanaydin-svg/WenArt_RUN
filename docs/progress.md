@@ -7463,7 +7463,15 @@ of the table read:
 |---|---|---|---|---|---|---|---|
 | default, c618d6ef (106) | 88.95 / 93.73 | 0.928 / 0.998 | 0.833 / 0.905 | 0.817 / 0.889 | 0.879 / 0.937 | 0.855 / 0.929 | 0.819 / 0.954 |
 | thin_pairs, c618d6ef (106) | 80.22 / 84.30 | 0.928 / 0.998 | 0.676 / 0.722 | 0.647 / 0.694 | 0.757 / 0.796 | 0.829 / 0.901 | 0.800 / 0.935 |
-@@LOOKALIKES_ROWS@@
+
+lookalikes read by c618d6ef on the first 49 projects (alphabetical; the rest was not read in time), against the same
+projects:
+
+| reading (49) | mean total | levels | rooms | walls | doors | windows | stairs |
+|---|---|---|---|---|---|---|---|
+| default, c618d6ef | 90.78 / 94.17 | 0.945 / 0.995 | 0.858 / 0.908 | 0.838 / 0.885 | 0.899 / 0.938 | 0.877 / 0.952 | 0.875 / 0.875 |
+| thin_pairs, c618d6ef | 84.82 / 87.90 | 0.945 / 0.995 | 0.742 / 0.779 | 0.683 / 0.719 | 0.798 / 0.829 | 0.859 / 0.933 | 0.875 / 0.875 |
+| lookalikes, c618d6ef | 84.74 / 87.82 | 0.945 / 0.995 | 0.733 / 0.770 | 0.678 / 0.713 | 0.798 / 0.828 | 0.859 / 0.932 | 0.875 / 0.875 |
 
 The sample (every 8th project, 14; the rest was not read in time), all-in = drawn levels on it:
 
@@ -7480,12 +7488,40 @@ W7 (G3 part 1) against c618d6ef:
 |---|---|---|---|---|---|---|
 | thin_pairs, c618d6ef (105) | 80.13 / 84.25 | 0.675 | 0.647 | 953 of 3645 (0.261) | 635 | - |
 | thin_pairs, G3 (105) | 80.28 / 84.40 | 0.681 | 0.649 | 987 of 3645 (0.271) | 605 | 2242 / 111 / 111 / 0 / 0 |
-@@W7_LOOKALIKES_ROWS@@
+| lookalikes, G3 (105) | 80.09 / 84.20 | 0.669 | 0.644 | 994 of 3645 (0.273) | 624 | 2401 / 113 / 111 / 2 (low walls) / 0 |
 
 W7's refusals on thin_pairs: w7_free_end 967, w7_no_labelled_rooms_apart 669, w7_along_material 254 (a thin wall
 touching a thick one: a lining in the dataset), w7_breaks_rooms 162, w7_short 65; kept by w7_thin_partition 40,
 w7_free_end 33 (by core), w7_across_opening 15, w7_along_material 14, w7_between_jambs 6.
 
 What it shows about the reader:
-@@FINDINGS@@
+1. Unfilled thin walls are mostly not read. With the thin walls drawn as face-line pairs (thick walls still hatched) the
+   reader of c618d6ef reads 26 % of them (90 % when hatched); rooms merged 130 -> 635, walls F1 -0.17, rooms -0.16, doors
+   -0.12 (the doors of the walls not read), thin parapets missed 51 -> 637 (balconies lost 54 -> 243). The walls come from
+   the fill; the face-pair reader does not take over while the fill closes the thick walls.
+2. W7 (G3 part 1) is precise and finds little: on thin_pairs 111 kept, all on truth walls, +34 thin walls and -30 merged
+   rooms (rooms F1 +0.006); 2131 of its 2242 candidates are refused, most for a free end (967: the bench's thin walls end
+   at door gaps and at other unfilled thin walls far more often than at hatched material) or for no labelled rooms
+   apart (669). On lookalikes W7 keeps 113: 111 on truth walls, 2 on low walls (its precision 0.98); it never keeps a
+   counter front, a shower screen or a railing.
+3. The look-alikes that become walls are low walls and shelves drawn as a pair on the wall layer. With G3, 43 of 1198
+   look-alikes are read as walls (low walls 42 of 255: on the wall layer 41 of 134, on layer "0" 1 of 66, on their own
+   layer 0 of 55; railings 1 of 18) and 16 rooms are split along them; counter fronts (0 of 399) and shower screens (0
+   of 526), single lines, never. Only 2 of the 43 are W7's: on the 48 projects both readers read, c618d6ef reads 22
+   look-alikes as walls (6 rooms split), G3 24 (8). Against thin_pairs the look-alikes cost about 0.01 rooms F1 and
+   0.005 walls F1 (G3, 105 projects: rooms 0.681 -> 0.669, walls 0.649 -> 0.644).
+4. Without layer names (layer0, sample) windows are hardly read (F1 0.79 -> 0.29) and wall precision falls (0.76 ->
+   0.58); rooms rise (0.73 -> 0.81).
+5. Millimetres, mirror and a 37 degree turn (mm_turned, sample) leave 9 of 14 buildings within 0.5 points of thin_pairs
+   (two more gain 0.7 and 2.8); two angled buildings lose 18 and 33 points (b1060, b5664: part of the plan not read
+   when its two near wall directions are both oblique; b5664 9 of 36 walls matched), an orthogonal one at paper scale
+   gains 15 (b787).
+6. Crashes: swiss-b263 does not read in thin_pairs with either reader (exit status 1 after about 2 min; its default
+   drawing reads); swiss-b1871 thin_pairs fails with G3 only (`GEOSException: TopologyException: Ring edge missing` in
+   `facade.mirror_axis`, from `mirror.halves` <- `core._halves` <- `core._glazed_facades`, 10 s, reproducible).
+
+Left open: layer0 and mm_turned on the other 93 projects; lookalikes read by c618d6ef on the other 58; a railing round a
+void (the converter already turns a void's railings into parapet walls); look-alikes of other kinds (beams, tracks,
+floor strips) and a dashed variant. Lesson UL617 (on this branch; the G3 branch also has a UL617, renumber at the
+merge): a rule that depends on drafting is measured on these variants before it ships.
 
