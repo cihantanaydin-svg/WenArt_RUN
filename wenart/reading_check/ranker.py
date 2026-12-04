@@ -75,8 +75,11 @@ REPO = Path(__file__).resolve().parents[2]
 MODELS_DIR = REPO / "wenart" / "reading_check" / "models"
 KIND_GAP = "gap_kind"
 KIND_WALL = "wall_or_notation"
-CLASSES = {KIND_GAP: ("door", "window", "opening", "closed", "open"), KIND_WALL: ("wall", "notation")}
-RANKER_ANSWERS = {KIND_GAP: ("door", "window", "opening"), KIND_WALL: ("wall", "notation")}
+KIND_STROKE = "stroke_role"     # round A2 (4 Dec 2026): a motif group's role (``generic.stroke_learn``, its own table)
+CLASSES = {KIND_GAP: ("door", "window", "opening", "closed", "open"), KIND_WALL: ("wall", "notation"),
+           KIND_STROKE: ("window", "door", "stair", "sanitary", "furniture", "other")}
+RANKER_ANSWERS = {KIND_GAP: ("door", "window", "opening"), KIND_WALL: ("wall", "notation"),
+                  KIND_STROKE: ("window", "door", "stair", "sanitary", "furniture")}
 DECIDED_RULE = "rule"
 DECIDED_RANKER = "ranker"
 RULE_TRUST = 0.6                 # a rule at or above this confidence is trusted; the ranker answers below it only

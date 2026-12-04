@@ -194,6 +194,16 @@ RULES = {
     "framed_jamb_structure": (("RA-JAMB",), "a window frame's jambs may be drawn on a structure layer (a column or a "
                                             "concrete wall), not only on a wall layer"),
     "stroke_linetype": (("RA-LT",), "a stroke keeps its linetype and dash pattern in page metres"),
+    # round A2 (4 Dec 2026: stroke roles learned from real drawings' own layer names, ``generic.stroke_learn``)
+    "sr_block_vote": (("RA2-BLOCK",), "the strokes of a block whose name says door, window, stair, sanitary ware or "
+                                      "furniture (the layer-name words and the block words, the innermost named block "
+                                      "of a chain deciding) take that role on a layer that says nothing"),
+    "sr_block_symbol": (("RA2-SYMBOL",), "the strokes of one block definition inserted three times or more whose name "
+                                         "says nothing are a symbol (never wall faces), unless it is a column or as "
+                                         "big as a building part"),
+    "sr_verifier": (("RA2-VERIFY",), "a window, stair or fixture candidate on a layer that says nothing takes its role "
+                                     "only when the verifier learned from real drawings' layer names accepts it (the "
+                                     "roles whose leave-one-project-out precision reached .90)"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),
@@ -219,7 +229,9 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           # bench by about 10 points; the pochés cost layer 0 rooms and doors (-3.4 drawn on 17 buildings; the residue
           # pairs win back 0.6 only); the name-conflict override, the PDF pages, the jamb and linetype fixes unmeasured
           "sr_window", "sr_stair", "sr_fixture",
-          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
+          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype",
+          # round A2 (4 Dec 2026): the block vote by name and the repeated unnamed blocks are on; the verifier is staged
+          "sr_verifier"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

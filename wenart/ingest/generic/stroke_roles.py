@@ -97,11 +97,15 @@ FACE_M = 0.02
 TOUCH_M = 0.02
 POCHE_FILL = (0.0, 0.0, 0.0)     # the fill a poché hatch takes (wall fill), whatever colour it is drawn in
 
-NON_WALL_ROLES = ("window", "glass", "door", "stair", "sanitary", "furniture")
+# round A2: ``symbol``, the strokes of a block definition inserted many times whose name says nothing (never wall faces)
+NON_WALL_ROLES = ("window", "glass", "door", "stair", "sanitary", "furniture", "symbol")
 ROLE_SWITCH = {"window": "sr_window", "wall": "sr_poche", "structure": "sr_poche", "stair": "sr_stair",
-               "door": "sr_door", "sanitary": "sr_fixture", "furniture": "sr_fixture"}
+               "door": "sr_door", "sanitary": "sr_fixture", "furniture": "sr_fixture", "symbol": "sr_block_symbol"}
 SWITCHES = ("stroke_roles", "sr_window", "sr_poche", "sr_residue_pairs", "sr_stair", "sr_door", "sr_fixture",
-            "sr_pdf", "sr_name_conflict")      # S6 (exploded dimensions, the block vote) not built in round A
+            "sr_pdf", "sr_name_conflict",
+            # round A2 (4 Dec 2026, ``generic.stroke_learn``): the block vote by name, the repeated unnamed blocks, the
+            # learned verifier of the window, stair and fixture candidates (exploded dimensions not built)
+            "sr_block_vote", "sr_block_symbol", "sr_verifier")
 
 
 def pseudo_layer(base: Optional[str], role: str) -> str:
@@ -586,6 +590,7 @@ def doors(view: _View, unit: float, taken: dict) -> tuple[dict, dict, list]:
                       f"{len(leaves)} leaf line(s)", {"arc_only": 0.0})
         rec["members"] = [st.id] + rec["members"][:RECORD_MEMBERS - 1]
         rec["n"] += 1
+        rec["_idx"] = [i] + [k for k in rec["_idx"] if k != i]
         records.append(rec)
     return st_roles, seg_roles, records
 
@@ -687,6 +692,7 @@ def poches(view: _View, hatch_idx: list, outline_idx: list) -> tuple[dict, list]
                       + (f", {face:.0%} of its boundary on face lines" if face is not None else ""), rivals)
         rec["members"] = [view.strokes[i].id]
         rec["n"] = 1
+        rec["_idx"] = [i]
         if ok:
             roles[i] = role
             records.append(rec)
@@ -818,6 +824,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                       + (" (treads)" if holds_tread else ""), rivals)
         rec["members"] = [view.strokes[i].id] + [view.strokes[k].id for k in inside][:RECORD_MEMBERS - 1]
         rec["n"] = 1 + len(inside)
+        rec["_idx"] = [i] + [k for k in inside if k != i]
         if blocked:
             rec["role"] = None
             rec["undecided"] = role
@@ -937,14 +944,16 @@ def _record(role, score, margin, members, view: _View, why: str, rivals: dict) -
             sid = view.strokes[i].id
             if sid not in ids:
                 ids.append(sid)
+    # round A2: ``_idx``, every member's stroke index (the verifier's group; dropped before the records leave the pass)
     return {"kind": "stroke_role", "role": role, "score": round(float(score), 3), "margin": round(float(margin), 3),
             "decided_by": "code", "rule": f"sr_{role}", "rule_answer": role, "final_answer": role, "why": why,
             "rivals": {k: round(float(v), 3) for k, v in rivals.items()}, "n": len(ids),
-            "members": ids[:RECORD_MEMBERS]}
+            "members": ids[:RECORD_MEMBERS], "_idx": sorted({i for j in members for i in view.owners[j]})}
 
 
 # ---------------------------------------------------------------------------------------------------- the pass
-def _detect(view: _View, strokes: list, mask: list, unit: float, audit: bool = False) -> tuple[dict, dict, list]:
+def _detect(view: _View, strokes: list, mask: list, unit: float, audit: bool = False, page=None
+            ) -> tuple[dict, dict, list]:
     """``(stroke roles, poché roles, records)`` of the strokes ``mask`` selects (the detectors in order: windows,
     treads, doors, pochés, fixtures; each behind its switch, all of them for the ``audit`` of the named layers, which
     changes no reading). Raises ``_Timeout`` past the view's deadline."""
@@ -997,7 +1006,67 @@ def _detect(view: _View, strokes: list, mask: list, unit: float, audit: bool = F
         got = {seg_roles.get(j) for j in segs}
         if len(got) == 1 and None not in got:
             st_roles[i] = got.pop()
+    if not audit:
+        _learned(view, strokes, mask, page, st_roles, poche_roles, records)
     return {i: r for i, r in st_roles.items() if mask[i]}, poche_roles, records
+
+
+def _learned(view: _View, strokes: list, mask: list, page, st_roles: dict, poche_roles: dict, records: list) -> None:
+    """Round A2 (``generic.stroke_learn``), in place: the learned verifier's window, stair and fixture candidates
+    (``sr_verifier``, the roles its model has ON), then the block vote: a block named for a role gives its strokes that
+    role over any motif's (``sr_block_vote``); a repeated unnamed block's strokes without a role are symbols
+    (``sr_block_symbol``)."""
+    vote, sym, ver = RG.active("sr_block_vote"), RG.active("sr_block_symbol"), RG.active("sr_verifier")
+    if not (vote or sym or ver):
+        return
+    from wenart.ingest.generic import stroke_learn as SL
+
+    if ver:
+        model = SL.model()
+        on = set((model or {}).get("on") or ())
+        if on:
+            ctx = SL.PageContext(view, page)
+            # the candidates of every detector (the staged ones too), decided by the model alone
+            _r, _p, cands = _detect(view, strokes, mask, view.unit, audit=True)
+            for c in SL.motif_candidates(cands) + SL.extra_candidates(view, ctx, mask, cands):
+                if c["role"] not in on or c["role"] == "door":
+                    continue
+                view.tick()
+                ok, score, margin = SL.verdict(model, c["role"], SL.group_features(ctx, c["idx"], c["role"],
+                                                                                  c.get("rec"), c["source"]))
+                if not ok:
+                    continue
+                for i in c["idx"]:
+                    if mask[i] and i not in poche_roles:
+                        st_roles.setdefault(i, c["role"])
+                rec = _record(c["role"], score, margin, set(), view, (c.get("rec") or {}).get("why")
+                              or f"a {c.get('gen') or c['source']} candidate", {})
+                rec.update(decided_by="ranker", rule="sr_verifier", members=[strokes[i].id for i in c["idx"]][
+                    :RECORD_MEMBERS], n=len(c["idx"]), _idx=list(c["idx"]))
+                records.append(rec)
+    if vote or sym:
+        index = SL.BlockIndex(strokes)
+        for c in SL.block_candidates(view, index, mask):
+            role = c["role"]
+            if (role == SL.SYMBOL and not sym) or (role != SL.SYMBOL and not vote):
+                continue
+            view.tick()
+            n = 0
+            for i in c["idx"]:
+                if not mask[i] or i in poche_roles:
+                    continue
+                if role == SL.SYMBOL:
+                    if i in st_roles:
+                        continue                 # a motif inside a repeated block keeps its role
+                st_roles[i] = role
+                n += 1
+            if not n:
+                continue
+            rec = _record(role, 1.0, 1.0, set(), view, c["why"], {})
+            rec.update(rule="sr_block_symbol" if role == SL.SYMBOL else "sr_block_vote",
+                       members=[strokes[i].id for i in c["idx"]][:RECORD_MEMBERS], n=len(c["idx"]),
+                       _idx=list(c["idx"]))
+            records.append(rec)
 
 
 # the name roles a geometric role agrees with (a layer named for joinery or furnishing covers both of its kinds)
@@ -1096,7 +1165,7 @@ def assign(page, unit_m: Optional[float] = None):
     st_roles: dict = {}
     if any(silent):
         try:
-            st_roles, poche_roles, rec = _detect(view, strokes, silent, float(unit))
+            st_roles, poche_roles, rec = _detect(view, strokes, silent, float(unit), page=page)
             st_roles.update(poche_roles)
             records += rec
         except _Timeout:
@@ -1109,6 +1178,7 @@ def assign(page, unit_m: Optional[float] = None):
         except _Timeout:
             info["audit_abstained"] = f"time cap {AUDIT_CAP_S:.0f} s"
     info["seconds"] = round(time.monotonic() - t0, 3)
+    records = [{k: v for k, v in r.items() if k != "_idx"} for r in records]
     if not st_roles:
         return _with(page, [info] + records), [info] + records
     new = list(strokes)
