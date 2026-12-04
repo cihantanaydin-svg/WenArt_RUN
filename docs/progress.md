@@ -8166,3 +8166,24 @@ decomposition it is worse: invented 152 -> 108 and split 104 -> 78, but angled w
 138 -> 121, windows 128 -> 111, rooms 338 -> 328, 13 buildings fall (b7556 -4.0, b1256 -1.6, b1479 -1.5, b2255 -1.2):
 removed early, the slivers no longer cast the end gaps that host the openings beside them. Taken out (b5d7eade). Next
 step: the same test on the final walls (after the openings, hosting none, before or after the rooms with a room check).
+
+#### Gates (final reader code b5d7eade = 1957ab9c; the bench on 78210f6a, whose reader is the same)
+
+| gate | commit | result |
+|---|---|---|
+| `test_g1_real10s_salon_door_stays_at_its_drawn_place` and the whole round 2b file | 78210f6a + the test change (b090d8d1) | passes (the door built in its 135-degree gap, 1.0 m, wall at 135 degrees) |
+| `test_g3_w2door_20261203.py`, `test_g3_w2_20261203.py`, `test_g3_fix1`, `test_g3_part1`, `test_generic_openings`, `test_generic_walls`, `test_rule_guards_20261112` | 1957ab9c | 1796 passed, 37 xfailed, 23 xpassed (the W2 file's known profile) |
+| round files 4, 4b, 5a, 5b, 5c-A, 5c-B and its review, G1, G2 and its reviews | ecd12797 (the staged rule off: the same reader) | 3756 passed |
+| real10 re-read | b5d7eade | doors per level L-2 6, L-1 28, L0 30, L1-L6 31, L7 2 (4e9dfc66: L-1 26; c618d6ef: L-1 27); nothing else changes |
+| regression set (34 projects, two halves) | 1957ab9c | REGRESSED only the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21); every reading identical to 4e9dfc66's except real10 L-1's two entrance doors (each a door in place of a separator, its 0.08 m remnant extended to the stub along the door's line) |
+| score gate (`--gate --fresh`) | 1957ab9c | holds against 381016c0d787; real10 100.0 (29/29 rooms, 47/47 doors); synthetic overall 97.6 |
+| open bench (107) | 78210f6a | 88.98 / 94.32 -> 89.10 / 94.45, no kind falls, no building falls |
+
+#### Left open
+
+- The false angled pieces (part B): the sliver test belongs on the final walls, not in the decomposition (see above);
+  b1479's hatched pieces at its wing's angle and faceted curved facades remain.
+- Doors at an angle the families still miss: a chamfer the wall reader does not read at its angle (no angled frame), a
+  double door whose halves an axis wall's end catches as two leaves, a door 10 % narrow where an axis wall's read end
+  runs into its gap at an L corner; doors at a nub (the wall's end a block, its direction not drawn) mostly stay as
+  before (4 of 24 placed).
