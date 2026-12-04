@@ -8517,3 +8517,30 @@ regions stayed absolute: nothing read), so the fix is not in this round. Left op
 for every page read (subtracted in drawing units before the rounding, the page transforms recorded back in absolute
 units for the scorer and the stored sheets). Note: real02, real04, real15, real16 and real17 are drawn in world
 coordinates (about 4.5e6 units), so that fix changes their readings and needs the regression gate.
+
+**Commits** (branch `r1_robust` from 407d9dc6):
+
+| commit | what |
+|---|---|
+| ae88cdae | the stress family; a sound wall outline at any angle (`r1_outline_sound`); `robust.overlay` / `robust.run_stage` (`r1_overlay_snap`, `r1_stage_failed`) and the RC6 finding; the test file |
+| 978cb1f0 | lessons UL670, UL671 |
+| 8ce26cf7 | `stress_far` a pure move |
+| cda8f019 | the facade walls' overlay (second crash class, b1479) and its exact-shape test |
+| 389e117c | the rule-key test reads the R1 modules; this section |
+
+**Gates** (reader code of cda8f019 = the final commit's; later commits change tests and docs only):
+
+| gate | commit | result |
+|---|---|---|
+| stress family (66 cases) + the mm_turned crash cases | ae88cdae (+ cda8f019 for b1479) | 0 crashes; b1060 85.91, b1074 80.22, b1739 76.70, b1479 89.91 |
+| default open bench (107) | ae88cdae | 89.10 / 94.45 (= base), 106 byte-identical, b1118 changed for a logged reason (above), no kind falls |
+| mm_turned (107) | ae88cdae, b1479 on cda8f019 | failures 3 -> 0 (against c618d6ef's readings), 80.86 / 85.69 -> 82.40 / 87.16, no kind falls |
+| regression set (34) | cda8f019 | REGRESSED only the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21); all 34 readings identical to bd10b80c's (stamps aside) |
+| `score --gate --fresh` | 389e117c | holds against 381016c0d787 (overall 98.0, synthetic gated 97.6) |
+| tests: the new file (slow guard included), the round files (G1-G4, rule guards), the changed modules' files (geom2d users, outdoor, levels model, reading check, bench styles, facade, Blender imports) | cda8f019 / 389e117c | 31 files: 4608 passed, 1 failed (the rule-key test on the new keys; fixed in 389e117c to read the R1 modules), 10 skipped, 37 xfailed, 23 xpassed; then the facade files and the rule-guard file: 41 passed |
+
+**Left open:** the far-from-origin reading (above: an exact local origin per page, with real02/04/15/16/17 in world
+coordinates under the regression gate); the inner-corner outdoor rectangle with no depth cap (b2212); the outline
+fallback inside Blender for walls at several angles is the convex hull (shapely is missing there; the reader always has
+the exact union); the census sample was 66 stress cases (each building in 2 of the 6 variants), a full 6 x 33 run is
+the next census.
