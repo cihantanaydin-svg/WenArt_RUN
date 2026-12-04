@@ -912,6 +912,11 @@ def _note_conventions(conv: dict, lid: str, page, anchors: dict, sheets: dict, p
                            "arc_sets": len(anchors.get("stairs") or []), "axis_lines": len(axis),
                            "placed_by": (reg.get("registration") or {}).get("method"),
                            "placement_note": (reg.get("registration") or {}).get("note"), "underground": under}
+    # round A (4 Dec 2026): the page's share of strokes on layers that say nothing and the roles their geometry gave
+    from wenart.ingest.generic import stroke_roles as SRL
+    sr = SRL.page_summary(getattr(page, "stroke_roles", None))
+    if sr is not None:
+        conv["levels"][lid]["stroke_roles"] = {k: sr.get(k) for k in ("silent_share", "roles", "abstained") if k in sr}
 
 
 def inferred_lines(inf: dict) -> list:
@@ -1016,6 +1021,13 @@ def write(out_dir, result: dict) -> Path:
         for lid, c in conv["levels"].items():
             lines.append(f"| {lid} | {c.get('placed_by') or '-'} | {c['axes']} | {c['arc_sets']} | {c['axis_lines']} | "
                          f"{'yes' if c['underground'] else 'no'} |")
+        roled = {lid: c["stroke_roles"] for lid, c in conv["levels"].items() if c.get("stroke_roles")}
+        if roled:
+            lines += ["", "Strokes on layers that say nothing, given a role by their geometry (round A, pseudo-layers "
+                      "'<layer>§<role>'):", ""] + [
+                f"- {lid}: {r.get('silent_share', 0):.0%} of the strokes silent; "
+                + (", ".join(f"{n} {k}" for k, n in (r.get("roles") or {}).items()) or "no role given")
+                + (f" (abstained: {r['abstained']})" if r.get("abstained") else "") for lid, r in roled.items()]
         lines += ["", "| layer | meaning (by its name) | linetypes | strokes | axis lines |", "|---|---|---|---|---|"]
         for name, c in sorted(conv["layers"].items(), key=lambda kv: -kv[1]["strokes"])[:40]:
             lines.append(f"| {name} | {c['role'] or '-'} | {', '.join(c['linetypes']) or '-'} | {c['strokes']} | "

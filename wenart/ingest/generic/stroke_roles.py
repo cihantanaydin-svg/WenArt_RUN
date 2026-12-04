@@ -273,11 +273,30 @@ def _collapse(rows: list) -> list:
     return out
 
 
+def _tread_run_lines(lines: list) -> set:
+    """``id``s of the lines (``[(off, rows)]`` sorted across) in runs of more than ``BUNDLE_MAX`` lines at an even
+    pitch within ``TREAD_PITCH_M`` (a flight's treads, which a window bundle can never be)."""
+    out: set = set()
+    i = 0
+    while i < len(lines) - 1:
+        step = lines[i + 1][0] - lines[i][0]
+        if not (TREAD_PITCH_M[0] <= step <= TREAD_PITCH_M[1]):
+            i += 1
+            continue
+        j = i + 1
+        while j + 1 < len(lines) and abs((lines[j + 1][0] - lines[j][0]) - step) <= TREAD_EVEN * step:
+            j += 1
+        if j - i + 1 > BUNDLE_MAX:
+            out.update(id(ln) for ln in lines[i:j + 1])
+        i = j
+    return out
+
+
 def _chains(lines: list, spacing: float) -> list:
     """Runs of neighbouring lines (``[(off, rows)]`` sorted across) at most ``spacing`` apart."""
     chains: list = []
     for ln in lines:
-        if chains and ln[0] - chains[-1][-1][0] <= spacing:
+        if chains and ln[0] - chains[-1][-1][0] <= spacing + 1e-6:
             chains[-1].append(ln)
         else:
             chains.append([ln])
@@ -326,6 +345,12 @@ def windows(view: _View, cand: list) -> tuple[dict, list]:
             if len(same) < BUNDLE_MIN:
                 continue
             lines = _collapse(same)
+            # a run of more lines at a tread's even pitch than a window can hold is a stair's: never a window
+            run_ids = _tread_run_lines(lines)
+            if run_ids:
+                lines = [ln for ln in lines if id(ln) not in run_ids]
+                if len(lines) < BUNDLE_MIN:
+                    continue
             # chains of neighbours within the spacing; the lines left out, three at most ``BUNDLE_WIDE_SPACING_M``
             # apart (a thick wall's window: three lines can never be a tread run)
             chains = _chains(lines, BUNDLE_SPACING_M)
@@ -886,6 +911,16 @@ def read_like_reading(page):
 def _wall_hint(layer: str) -> bool:
     from wenart.ingest import dxf_generic
     return dxf_generic.is_wall_hint_layer(layer)
+
+
+def residue_wall_layers(page) -> set:
+    """The silent layers (upper case) of a page whose pochés the pass made wall fill (``0§wall`` -> ``0``): their
+    strokes left without a role are the plain-line drafting of the walls (``sr_residue_pairs``, ``thin_walls``)."""
+    out = set()
+    for st in getattr(page, "strokes", None) or []:
+        if pseudo_role(st.layer) in ("wall", "structure"):
+            out.add(str(base_layer(st.layer) or "").upper())
+    return out
 
 
 def page_summary(records: list) -> Optional[dict]:

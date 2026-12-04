@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-03",
+ "updated": "2026-12-04",
  "lessons": [
   {
    "id": "UL01",
@@ -6737,6 +6737,36 @@
    "checks": [],
    "request": "Round G3, part 2a door fix round (W2, rules angled_door_misfit, angled_door_spans, angled_door_hits, 3 Dec 2026; with angled_door_gaps): a door swing that a gap of the plan's frame catches but does not close along, while it closes along a wall at an angle (or that the continuous-wall reader finds with no wall at its hinge along its closed leaf), is left to the angled frames, never put 'straight' on the axis wall beside its gap; when no angled pass reads it, the page is read again with that swing as before (the door kept, listed downstream as before). An angled frame reads a door between two jambs of material with no wall piece on its line as a wall of openings in its own directions (W4, doors only); a door it reads by its own swing on the line of an angled wall too short to hold it extends that wall up to the wall at the door's far end; a wall along the closed leaf at its closed end hosts it when no wall holds the hinge; its free ends' casts meet walls of other directions too, for a door with a drawn swing only. No door is drawn without its swing (empty gaps and table arcs get none).",
    "lesson": "Round G3, part 2a door fix round (W2, rules angled_door_misfit, angled_door_spans, angled_door_hits, 3 Dec 2026; with angled_door_gaps): a door swing that a gap of the plan's frame catches but does not close along, while it closes along a wall at an angle (or that the continuous-wall reader finds with no wall at its hinge along its closed leaf), is left to the angled frames, never put 'straight' on the axis wall beside its gap; when no angled pass reads it, the page is read again with that swing as before (the door kept, listed downstream as before). An angled frame reads a door between two jambs of material with no wall piece on its line as a wall of openings in its own directions (W4, doors only); a door it reads by its own swing on the line of an angled wall too short to hold it extends that wall up to the wall at the door's far end; a wall along the closed leaf at its closed end hosts it when no wall holds the hinge; its free ends' casts meet walls of other directions too, for a door with a drawn swing only. No door is drawn without its swing (empty gaps and table arcs get none).",
+   "question": null
+  },
+  {
+   "id": "UL642",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A (4 Dec 2026): where layer names say nothing (layer 0, no layer, pen numbers, vector PDF strokes), a stroke's role comes from its geometry (window bundles, tread runs, door swings, wall pochés, fixture boxes), written as a pseudo-layer '<layer>§<role>'; named layers are never overridden",
+   "lesson": "Round A (4 Dec 2026): where layer names say nothing (layer 0, no layer, pen numbers, vector PDF strokes), a stroke's role comes from its geometry (window bundles, tread runs, door swings, wall pochés, fixture boxes), written as a pseudo-layer '<layer>§<role>'; named layers are never overridden",
+   "question": null
+  },
+  {
+   "id": "UL643",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A (4 Dec 2026): colour is never a role: real drawings draw by layer colour, so a reading rule never reads a stroke's colour to decide what it draws",
+   "lesson": "Round A (4 Dec 2026): colour is never a role: real drawings draw by layer colour, so a reading rule never reads a stroke's colour to decide what it draws",
+   "question": null
+  },
+  {
+   "id": "UL644",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A (4 Dec 2026): a recognised window, door, stair or fixture stroke never makes a wall face (face pairing skips those roles)",
+   "lesson": "Round A (4 Dec 2026): a recognised window, door, stair or fixture stroke never makes a wall face (face pairing skips those roles)",
    "question": null
   }
  ]

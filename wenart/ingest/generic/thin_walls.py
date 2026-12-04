@@ -253,7 +253,7 @@ def wall_layer_of(layers, by_content: set = frozenset()) -> bool:
         return False
     for layer in layers:
         key = str(layer or "").upper()
-        if key in GENERIC_LAYERS or partial_height_layer(layer):
+        if (key in GENERIC_LAYERS and key not in by_content) or partial_height_layer(layer):
             return False
         role = LN.layer_role(layer)
         if role not in ("wall", "plaster") and key not in by_content:
@@ -459,6 +459,12 @@ def candidates(page, units_to_m: float, prims: list, dimension_ids=frozenset(), 
     prim_ids = {i for p in prims for i in p.stroke_ids}
     skip = _skip_ids(page, prim_ids, dimension_ids, s)
     by_content = wall_layers_by_content(page, prim_ids)
+    if RG.active("sr_residue_pairs"):
+        # round A (4 Dec 2026, ``sr_residue_pairs``): on a page whose silent strokes were given roles by their geometry
+        # (``stroke_roles``), the strokes of a silent layer left without a role, whose pochés became wall fill, are the
+        # plain-line drafting of its walls: its thin pairs are read as drawn like the walls (the room checks decide)
+        from wenart.ingest.generic import stroke_roles as SR
+        by_content = set(by_content) | SR.residue_wall_layers(page)
     by_layer = W._straight_pieces(page, s, skip)
     layer_of = {st.id: W._layer_key(st) for st in page.strokes}
     stroke_layer = {st.id: st.layer for st in page.strokes}

@@ -1612,8 +1612,10 @@ def _debug_image(record: PageRecord, work: Optional[PageWork], out_dir: Path, pr
             raster = DI.raster_from_pdf(source, record.page, dpi=GENERIC_PDF_DPI if generic else DI.PDF_DPI)
         elif record.format in ("dxf", "dwg") and record.region_box is not None:
             from wenart.ingest import dxf_generic
-            raster = DI.raster_from_page(dxf_generic.read_page(source, record.file, region_box=record.region_box),
-                                         record.region_box)
+            from wenart.ingest.generic import stroke_roles as SR      # round A: strokes coloured by their role
+            raster = DI.raster_from_page(SR.read_like_reading(dxf_generic.read_page(
+                source, record.file, region_box=record.region_box, units_to_m_override=record.units_override)),
+                record.region_box)
         elif record.format in ("dxf", "dwg"):
             raster = DI.raster_from_dxf(source)
         else:
