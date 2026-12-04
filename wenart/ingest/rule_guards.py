@@ -111,9 +111,6 @@ RULES = {
                                     "with angled_door_gaps)"),
     "angled_door_hits": (("R35",), "an angled frame's free end cast along its line meets walls of other directions "
                                    "too, for a door with a drawn swing only (with angled_door_gaps)"),
-    "angled_slivers": (("R35",), "a piece the angled frames read, shorter than 1.5 m, with 60 % or more of its centre line "
-                                 "inside the other walls is a sliver of their material (a junction, a wall's end, a "
-                                 "duplicate along a wall), not a wall"),
     "angled_facades": (("R35",), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
                                       "a link along such a direction is straight"),
@@ -165,8 +162,7 @@ RULES = {
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)
 STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "party_refuse", "party_eaves",
           "margin_join", "party_guards",
-          "w4_own_band",   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
-          "angled_slivers"}   # G3 W2 door fix round, part B: measured on the bench, switched on by the main session
+          "w4_own_band"}   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()
