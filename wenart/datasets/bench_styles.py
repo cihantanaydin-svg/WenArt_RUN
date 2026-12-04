@@ -65,7 +65,9 @@ from shapely.ops import linemerge, unary_union
 
 from wenart.synthetic import failure_classes as FC
 
-STYLES = ("thin_pairs", "layer0", "mm_turned", "lookalikes", "layer0_nocolour")
+STYLES = ("thin_pairs", "layer0", "mm_turned", "lookalikes", "layer0_nocolour", "pen_layers", "hatch_lines")
+PEN_STEP = 37                 # pen_layers: the k-th layer (sorted) becomes pen number (k * PEN_STEP) % 251 + 1
+HATCH_LINE_MAX = 4000         # hatch_lines: at most this many pattern lines per hatch (a denser one stays a hatch)
 THIN_MAX_M = 0.12             # a truth wall this thick or thinner is drawn as two unfilled face lines
 TURN_DEG = 37.0               # mm_turned: the turn (counter-clockwise, after the mirror x -> -x)
 MM_PER_M = 1000.0
@@ -383,6 +385,63 @@ def apply_layer0(doc, truth: dict, keep_colour: bool = True) -> dict:
     st = truth.setdefault("style", {})
     st["layers"] = {k: "0" for k in (st.get("layers") or {})}
     return {"entities_relayered": n}
+
+
+def apply_pen_layers(doc, truth: dict) -> dict:
+    """Round A (4 Dec 2026), ``pen_layers``: every layer but "0" renamed to a pen number ("1" .. "251", the k-th name in
+    sorted order -> ``(k * PEN_STEP) % 251 + 1``), its colour and linetype kept (colour by layer): names that say
+    nothing of what they draw, one layer per kind as before. The truth's ``style.layers`` follow."""
+    names = sorted(lay.dxf.name for lay in doc.layers if lay.dxf.name not in ("0", "Defpoints", "DEFPOINTS"))
+    pen = {name: str((k * PEN_STEP) % 251 + 1) for k, name in enumerate(names)}
+    for name, new_name in pen.items():
+        old_layer = doc.layers.get(name)
+        lay = doc.layers.add(new_name)
+        lay.dxf.color = old_layer.dxf.get("color", 7)
+        lay.dxf.linetype = old_layer.dxf.get("linetype", "Continuous")
+    n = 0
+    for e in list(doc.modelspace()) + [e for blk in doc.blocks for e in blk]:
+        if e.dxf.get("layer") in pen:
+            e.dxf.layer = pen[e.dxf.layer]
+            n += 1
+    for name in pen:
+        doc.layers.discard(name)
+    st = truth.setdefault("style", {})
+    st["layers"] = {k: pen.get(v, v) for k, v in (st.get("layers") or {}).items()}
+    return {"entities_relayered": n, "layers": len(pen)}
+
+
+def apply_hatch_lines(doc, truth: dict) -> dict:
+    """Round A (4 Dec 2026), ``hatch_lines`` (then every entity on layer 0, colours by layer): every pattern HATCH of the
+    model space exploded into its pattern lines
+    (LINE entities on the hatch's layer, as a CAD explode leaves them; no boundary), a solid one into its pattern of
+    ANSI31 lines at 0.1 of the drawing's metre; at most ``HATCH_LINE_MAX`` lines a hatch (a measuring family of the
+    stroke-role pass: combs that are no windows and no treads; the bench scorer's wall-material rule reads no hatch
+    here, so compare readings of this family only with each other)."""
+    from ezdxf.render import hatching
+
+    upm = _upm(truth)
+    msp = doc.modelspace()
+    n_h = n_l = 0
+    for h in [e for e in msp if e.dxftype() == "HATCH"]:
+        try:
+            if h.dxf.get("solid_fill", 0):
+                h.set_pattern_fill("ANSI31", scale=0.1 * upm / 3.175)
+            lines = []
+            for ln in hatching.hatch_entity(h):
+                lines.append(ln)
+                if len(lines) > HATCH_LINE_MAX:
+                    break
+        except Exception:  # noqa: BLE001 - a hatch the renderer cannot explode stays a hatch
+            continue
+        if not lines or len(lines) > HATCH_LINE_MAX:
+            continue
+        for ln in lines:
+            msp.add_line((ln[0].x, ln[0].y), (ln[1].x, ln[1].y), dxfattribs={"layer": h.dxf.layer,
+                                                                                    "color": h.dxf.get("color", 256)})
+        msp.delete_entity(h)
+        n_h += 1
+        n_l += len(lines)
+    return {"hatches_exploded": n_h, "lines": n_l}
 
 
 def _turn(deg: float):
@@ -1126,6 +1185,11 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
         counts["lookalikes"] = apply_lookalikes(doc, truth, seed)
     elif style == "mm_turned":
         counts["mm_turned"] = apply_turn(doc, truth)
+    elif style == "pen_layers":
+        counts["pen_layers"] = apply_pen_layers(doc, truth)
+    elif style == "hatch_lines":
+        counts["hatch_lines"] = apply_hatch_lines(doc, truth)
+        counts["layer0"] = apply_layer0(doc, truth, keep_colour=False)     # combs on a layer that says nothing
     truth["style_variant"] = {"style": style, "seed": seed if style == "lookalikes" else None,
                               "thin_max_m": THIN_MAX_M, "turn_deg": TURN_DEG if style == "mm_turned" else None,
                               "mirrored": style == "mm_turned", "tool": "wenart.datasets.bench_styles",
@@ -1151,7 +1215,9 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
                  f"{THIN_MAX_M:g} m drawn as two unfilled lines"
                  + {"layer0": ", every entity on layer 0 (colours kept)",
                     "layer0_nocolour": ", every entity on layer 0 (colours by layer, lost)", "mm_turned": f", millimetres, mirrored and turned "
-                    f"{TURN_DEG:g} degrees", "lookalikes": f", non-wall look-alike lines added (seed {seed})"}.get(style,
+                    f"{TURN_DEG:g} degrees", "lookalikes": f", non-wall look-alike lines added (seed {seed})",
+                    "pen_layers": ", every layer renamed to a pen number",
+                    "hatch_lines": ", every hatch exploded into its pattern lines, every entity on layer 0"}.get(style,
                                                                                                            "")
                  + ".\n")
         (part / "ATTRIBUTION.md").write_text(text, encoding="utf-8")

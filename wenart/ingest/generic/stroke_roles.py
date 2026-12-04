@@ -684,6 +684,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
     """``({stroke index: role}, records)``: closed boxes no hatch fills, a fixture's size, not part of a wall run:
     sanitary ware when it holds a circle, an arc or another box, else furniture; a box round a tread run is the stair's;
     the strokes inside a fixture box take its role."""
+    from shapely.geometry import Point, Polygon
     from shapely.strtree import STRtree
 
     roles: dict = {}
@@ -713,25 +714,28 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
             continue                                   # a hatch's outline: wall fill, never a fixture
         inside, holds_round, holds_box = [], False, False
         on_side: set = set()
+        # what the box holds: strokes inside the box itself (a turned box's bounding box holds more)
+        shape = Polygon(pts)
+        grown, shrunk = shape.buffer(0.005, join_style=2), shape.buffer(-INSET_M, join_style=2)
         for k in tree.query(_bbox_geom(bb)):
             k = int(k)
-            if k == i:
+            if k == i or not view.silent[k]:
                 continue
             b2 = bbs[k]
-            if b2[0] >= x0 - 0.005 and b2[1] >= y0 - 0.005 and b2[2] <= x1 + 0.005 and b2[3] <= y1 + 0.005:
-                if not view.silent[k]:
-                    continue
-                st = view.strokes[k]
-                if st.arc is None and not st.closed and st.kind in ("line", "polyline") and not (
-                        b2[0] >= x0 + INSET_M and b2[1] >= y0 + INSET_M and b2[2] <= x1 - INSET_M
-                        and b2[3] <= y1 - INSET_M):
-                    on_side.add(k)                     # a line along the box's side (a wall face it stands against)
-                inside.append(k)
-                if st.arc is not None or st.kind in ("circle", "curve", "arc"):
-                    holds_round = True
-                elif st.closed and len(st.pts) >= 4 and (b2[2] - b2[0]) < (x1 - x0) - 0.01 and \
-                        (b2[3] - b2[1]) < (y1 - y0) - 0.01:
-                    holds_box = True
+            if not (b2[0] >= x0 - 0.005 and b2[1] >= y0 - 0.005 and b2[2] <= x1 + 0.005 and b2[3] <= y1 + 0.005):
+                continue
+            st = view.strokes[k]
+            spts = [(p[0] * view.unit, p[1] * view.unit) for p in st.pts]
+            if not all(grown.contains(Point(q)) for q in spts):
+                continue
+            if st.arc is None and not st.closed and st.kind in ("line", "polyline") and \
+                    not all(shrunk.contains(Point(q)) for q in spts):
+                on_side.add(k)                         # a line along the box's side (a wall face it stands against)
+            inside.append(k)
+            if st.arc is not None or st.kind in ("circle", "curve", "arc"):
+                holds_round = True
+            elif st.closed and len(st.pts) >= 4 and Polygon(spts).area < shape.area - 0.01 * shape.length:
+                holds_box = True
         if any("#" in str(view.strokes[k].id) and view.strokes[k].closed for k in inside):
             continue                                   # a box round a hatch: filled material, never a fixture
         holds_tread = any(j in stair_segs for k in inside for j in view.of_stroke.get(k, ())) or \
