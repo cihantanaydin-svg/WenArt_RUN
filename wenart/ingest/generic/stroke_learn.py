@@ -362,19 +362,40 @@ def group_features(ctx: PageContext, idx, role: str, rec: Optional[dict] = None,
         for k, v in (rec.get("rivals") or {}).items():
             f[f"riv_{k}"] = float(v)
     # line-group structure (bundles and runs): the offsets of the parallel members across their direction
-    if segs and len(dirs) <= 3:
+    # (round A2: the main lines are the members 0.25 m or longer along the longest member's direction; a window's frame
+    # profile drawn in many tiny pieces does not hide its lines)
+    mains = [j for j in segs if view.segs[j][2] >= 0.25 and
+             min(abs(view.segs[j][3] - main), math.pi - abs(view.segs[j][3] - main)) <= math.radians(2.0)]
+    f["share_small"] = sum(1 for j in segs if view.segs[j][2] < 0.1) / max(1, len(segs))
+    if len(mains) >= 2:
+        from wenart.ingest.generic import stroke_roles as SR
         u = (math.cos(main), math.sin(main))
         n = (-u[1], u[0])
-        offs = sorted({round(((view.segs[j][0][0] + view.segs[j][1][0]) * n[0] +
-                              (view.segs[j][0][1] + view.segs[j][1][1]) * n[1]) / 2.0, 3)
-                       for j in segs if min(abs(view.segs[j][3] - main), math.pi - abs(view.segs[j][3] - main))
-                       <= math.radians(2.0)})
+        rows = []
+        for j in mains:
+            a, b, _L, _t = view.segs[j]
+            sa, sb = a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]
+            rows.append((min(sa, sb), max(sa, sb), ((a[0] + b[0]) * n[0] + (a[1] + b[1]) * n[1]) / 2.0))
+        offs = sorted({round(r[2], 3) for r in rows})
         gaps = [b - a for a, b in zip(offs, offs[1:]) if b - a > 0.002]
+        s0 = sorted(r[0] for r in rows)[len(rows) // 2]
+        s1 = sorted(r[1] for r in rows)[len(rows) // 2]
         f["n_par"] = min(len(offs), 30)
         f["band_m"] = (offs[-1] - offs[0]) if len(offs) > 1 else 0.0
         f["band_t"] = f["band_m"] / t
         f["gap_med_m"] = sorted(gaps)[len(gaps) // 2] if gaps else 0.0
         f["gap_even"] = (min(gaps) / max(gaps)) if gaps and max(gaps) > 0 else 0.0
+        f["end_spread_m"] = (max(r[0] for r in rows) - min(r[0] for r in rows) +
+                             max(r[1] for r in rows) - min(r[1] for r in rows)) / 2.0
+        f["run_m"] = s1 - s0
+        f["run_t"] = (s1 - s0) / t
+        if f["band_m"] > 0.005:
+            mem = set(segs)
+            ends = [SR._end_closed(view, u, n, s0, offs[0], offs[-1], mem, -1.0),
+                    SR._end_closed(view, u, n, s1, offs[0], offs[-1], mem, 1.0)]
+            f["ends_faces"] = sum(1 for e in ends if e and "faces" in e)
+            f["ends_jamb"] = sum(1 for e in ends if e and "jamb" in e)
+            f["door_at_end"] = 1.0 if SR._door_at_ends(view, u, n, s0, s1, offs[0], offs[-1]) else 0.0
     return f
 
 
@@ -496,6 +517,7 @@ RUN_EVEN = 0.3                 # every step within this share of the median step
 RUN_MIN = 3
 SHAPE_M = (0.25, 3.2)          # a closed outline of a fixture's or a piece's size
 GEN_CAP = 4000                 # candidates per generator and page at most (a hatch comb page stops here)
+HOLD_M = 0.03                  # a bundle or a run holds the strokes inside its box grown by this
 
 
 def _bundle_like(view, cand, len_rng, end_tol, spacing, accept) -> list:
@@ -562,21 +584,34 @@ def extra_candidates(view, ctx: PageContext, mask: list, records: list) -> list:
     seen = {frozenset(r["_idx"]) for r in records if r.get("_idx")}
     cand = [j for j in range(len(view.segs)) if view.silent_seg(j)]
     out = []
-    for found in (_bundle_like(view, cand, (0.3, 6.0), REL_END_M, REL_SPACING_M, _bundles),
-                  _bundle_like(view, cand, (0.5, 4.0), RUN_END_M, RUN_PITCH_M[1] * 1.05, _runs)):
-        for role, gen, segs in found:
-            idx = sorted({i for j in segs for i in view.owners[j] if mask[i]})
-            key = frozenset(idx)
-            if idx and key not in seen:
-                seen.add(key)
-                out.append({"role": role, "idx": idx, "source": "gen", "gen": gen})
-    # closed outlines of a fixture's size with what they hold
     unit = view.unit
     bbs = []
     for st in view.strokes:
         x0, y0, x1, y1 = st.bbox()
         bbs.append((x0 * unit, y0 * unit, x1 * unit, y1 * unit))
     tree = None
+    for found in (_bundle_like(view, cand, (0.3, 6.0), REL_END_M, REL_SPACING_M, _bundles),
+                  _bundle_like(view, cand, (0.5, 4.0), RUN_END_M, RUN_PITCH_M[1] * 1.05, _runs)):
+        for role, gen, segs in found:
+            idx = {i for j in segs for i in view.owners[j] if mask[i]}
+            if not idx:
+                continue
+            # what the bundle's or the run's box holds (a frame profile in tiny pieces, the jamb ticks, a nosing)
+            if tree is None:
+                tree = STRtree([SR._bbox_geom(x) for x in bbs])
+            gb = (min(bbs[i][0] for i in idx) - HOLD_M, min(bbs[i][1] for i in idx) - HOLD_M,
+                  max(bbs[i][2] for i in idx) + HOLD_M, max(bbs[i][3] for i in idx) + HOLD_M)
+            for k in tree.query(SR._bbox_geom(gb)):
+                k = int(k)
+                c = bbs[k]
+                if mask[k] and c[0] >= gb[0] and c[1] >= gb[1] and c[2] <= gb[2] and c[3] <= gb[3]:
+                    idx.add(k)
+            idx = sorted(idx)
+            key = frozenset(idx)
+            if key not in seen:
+                seen.add(key)
+                out.append({"role": role, "idx": idx, "source": "gen", "gen": gen})
+    # closed outlines of a fixture's size with what they hold
     n_shape = 0
     for i, st in enumerate(view.strokes):
         if not mask[i] or "#" in str(st.id) or st.arc is not None:
