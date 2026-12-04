@@ -293,3 +293,22 @@ def test_group_features_scale_free():
     assert set(a) == set(b)
     for key in a:
         assert a[key] == pytest.approx(b[key], rel=1e-6, abs=1e-6), key
+
+
+def test_training_table_rows_label_by_name_with_names_stripped():
+    """The training table of a page: the candidates are made with every layer name stripped (the block vote's rows are
+    there) and each member carries the label its own layer name gives (never a synthetic or bench project: this is a
+    generated scene for the test only)."""
+    from wenart.reading_check import stroke_role_train as T
+    sc = Scene(random.Random(11), 0)
+    want = sc.expected()
+    names = {"door": "KAPI", "window": "PENCERE", "furniture": "MOBILYA", "sanitary": "VITRIFIYE", "symbol": "MOBILYA"}
+    page = sc.page(1.0, lambda sid: names.get(want.get(sid), "DUVAR"))
+    rows, totals, _totals_m, _dropped = T.page_rows(page, 1.0)
+    assert totals.get("door") and totals.get("window") and totals.get("other:wall")
+    blocks = [r for r in rows if r["source"] == "block"]
+    assert {r["role"] for r in blocks} >= {"door", "window", "furniture", "sanitary", "symbol"}
+    for r in blocks:
+        if r["role"] in ("door", "window"):
+            assert {m[1] for m in r["members"]} == {r["role"]}, r["role"]
+    assert all(m[2] >= 0 for r in rows for m in r["members"])
