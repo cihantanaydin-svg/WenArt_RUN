@@ -8088,3 +8088,42 @@ The main session ran the gates on the merge commit 4e9dfc66 (code identical in `
 - Held-out style baselines (base reader, final scorer 00e0f621; sealed buildings turned into the bench styles): thin_pairs
   78.06 / 83.05, lookalikes 77.69 / 82.69, mm_turned 78.41 / 83.49 (198 floors: the mm_turned reader crash in
   `levels/outdoor.py` rectangle_space also hits the sealed set).
+
+### Generality round G3, part 2a, door fix round: a door at an angled frame (3-4 Dec 2026; builder, CPU only, no pod)
+
+The brief (`brief_w2door.md`): the confirmed fall of the merged angled-wall code (4e9dfc66):
+`test_audit_round2b_20261127.py::test_g1_real10s_salon_door_stays_at_its_drawn_place` fails (real10 L-1 has no door near
+(6.06, 6.48)); and, time-boxed, the false angled pieces. Branch `w2_door` from c5a57554.
+
+#### Cause (measured by replaying real10 L-1's captured gap-reader input with each switch)
+
+real10 L-1 draws two flat entrance doors ('100/230', 1.0 m, the right one a mirror of the left) in gaps running at 135
+and 45 degrees between the end of a 45-degree corridor chamfer and the end of the hall's axis wall cut at the angle (a
+0.13 m stub along the door's line). The 45-degree frame reads the gap from a 0.08 m remnant at the chamfer's corner to
+the stub and classifies its door from its own swing (hinge 0.11 m in from the jamb, radius 0.86 m, its closed end 1.2
+degrees off the gap's line). Two W2 rules then lost it: the angled pass drops every end gap's opening (R35: "an end
+gap's door is another wall's") and `angled_end_gaps` lets no remnant host a door. c618d6ef read the left door
+'straight' on the kitchen wall's line 0.4 m off its gap (the state the test pinned, listed `door_outside_wall`) and lost
+the right one; the 90c372b9 reading built the remnant across the gap with no door. Leaf and arc were never wall
+material here (`angled_leaves` held).
+
+#### Rules (each behind its switch; the sub-rules act only with `angled_door_gaps`)
+
+| rule | the rule | evidence |
+|---|---|---|
+| `angled_door_gaps` (R35) | a door whose own drawn swing closes along an end gap of a wall at an angle (hinged at the gap's end; the arc's closed end, not the end its drawn leaf reaches, within 15 degrees of the gap's line; or a leaf drawn open at 90 degrees standing at the gap's end) is that gap's door: the angled pass keeps it and the piece the gap is cast from hosts it however short | real10 L-1: both entrance doors at their places in 135/45-degree walls (L-1 doors 26 -> 28; c618d6ef 27), nothing else on real10 changes; the kitchen doors (swing closing along the axis wall) stay the axis wall's |
+| `angled_door_misfit` (R35) | a swing a plan-frame run or end gap catches but does not close along, closing along a wall at an angle (or found by the continuous-wall reader with no wall at its hinge along its closed leaf), is left to the angled frames; when none reads it the page is read again with that swing as before | generated: the 'straight' readings of the stub family go to their gaps; no door lost (the fallback) |
+| `angled_door_spans` (R35) | an angled frame reads a door between two jambs of material with no wall piece on its line as a wall of openings (W4, doors only); a door it reads by its own swing on the line of an angled wall too short to hold it extends that wall to the wall at the door's far end; a wall along the closed leaf at its closed end hosts it when none holds the hinge | generated stub and nub families |
+| `angled_door_hits` (R35) | an angled frame's free end cast along its line meets walls of other directions too (a door with a drawn swing only), as `angled_end_hits` does for the plan's frame | generated: the door at an L corner where the chamfer's read wall stops at the corner |
+
+Generated families (`tests/test_g3_w2door_20261203.py`, the expected outcome from the generator): a door at 30/45/60/135
+degrees and arbitrary, the plan turned (0, 37, arbitrary) and mirrored, single and double leaves, hinged at either jamb,
+leaf drawn or not, in mm, cm and m and world coordinates. With all rules: door at its place in its angled wall 43/48
+(stub; rule off 0/48), 23/24 (a long angled wall's end; off 0/24); empty gaps and table arcs 24/24 without a door;
+kitchen-door look-alikes 24/24 (off 22/24); a run gap of an angled wall unchanged; the nub family (a block, its
+direction not drawn) never worse than with the rule off. Sub-rule contributions (stub family): gaps alone 24/48, + misfit
+31/48, + spans 31/48, + hits 43/48. Left: a chamfer the wall reader does not read at its angle (no frame), a double door
+read as two leaves on an axis wall, an axis wall's read end overlapping the gap at a corner (a door 10 % narrow).
+
+The test above now accepts the better reading: the door in its own 135-degree gap (one door within 0.1 m of (6.11,
+6.87), 1.0 m, in a wall at 135 degrees), the straight reading listed as before still accepted otherwise.
