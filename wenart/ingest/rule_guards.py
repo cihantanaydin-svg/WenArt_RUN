@@ -99,6 +99,18 @@ RULES = {
     "angled_end_hits": (("R35",), "an axis wall's free end cast along its line meets walls at an angle too: a door with "
                                   "a drawn swing between it and an angled wall's face is hosted by the axis wall up to "
                                   "that face"),
+    # 3 Dec 2026 (round G3, W2 door fix round: real10 L-1's entrance door in its 135-degree gap lost by the merged code)
+    "angled_door_gaps": (("R35",), "a door whose own drawn swing closes along an end gap of a wall at an angle (hinged "
+                                   "at the gap's end, its closed leaf along the gap) is that gap's door: the angled pass "
+                                   "keeps it, and the piece the gap is cast from hosts it however short"),
+    "angled_door_misfit": (("R35",), "a door swing closing along a wall at an angle and not along the plan-frame gap "
+                                     "that catches it (or with no wall at its hinge along it) is left to the angled "
+                                     "frame; read again as before when no angled pass reads it (with angled_door_gaps)"),
+    "angled_door_spans": (("R35",), "an angled frame reads a door drawn between two jambs of material with no wall "
+                                    "piece on its line as a wall of openings in its own directions (W4, doors only; "
+                                    "with angled_door_gaps)"),
+    "angled_door_hits": (("R35",), "an angled frame's free end cast along its line meets walls of other directions "
+                                   "too, for a door with a drawn swing only (with angled_door_gaps)"),
     "angled_facades": (("R35",), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
                                       "a link along such a direction is straight"),
