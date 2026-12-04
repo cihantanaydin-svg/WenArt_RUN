@@ -413,9 +413,9 @@ def block_candidates(view, ctx: PageContext, mask: list) -> list:
             if size > SYMBOL_MAX_M or size < 0.05:
                 continue
             sts = [view.strokes[i] for i in idx]
-            if size <= COLUMN_MAX_M and (any("#" in str(s.id) for s in sts) or
-                                         (len(sts) <= 3 and any(s.closed for s in sts))):
-                continue                          # a column's block: structure, never a symbol
+            if size <= COLUMN_MAX_M and (any("#" in str(s.id) or s.fill is not None for s in sts) or
+                                         (len(sts) == 1 and sts[0].closed)):
+                continue                          # a column's block (a filled or bare box): structure, never a symbol
         if role in WALL_BLOCK_ROLES:
             continue
         out.append({"role": role, "idx": sorted(idx), "source": "block", "key": key,
