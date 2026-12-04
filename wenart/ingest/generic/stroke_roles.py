@@ -80,6 +80,7 @@ BOX_MAX_M = 3.2                  # ... its long side at most this
 INSET_M = 0.01                   # a line it holds lies at least this inside its sides
 HATCH_SAME_M = 0.02              # a closed outline on a hatch's boundary: bounding boxes within this
 COLUMN_MAX_M, COLUMN_ASPECT = 0.8, 2.5
+SHOWER_MIN_M = 0.6               # a box with its X this wide or wider is a shower tray (narrower: a column or a shaft)
 POCHE_WIDTH_M = 0.65             # 2A/P of a band
 POCHE_LONG = 4.0                 # its length at least this many widths, or touching another band
 POCHE_FACE_SHARE = 0.7           # or this share of its boundary on drawn face lines
@@ -743,7 +744,12 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
         holds_tread = any(j in stair_segs for k in inside for j in view.of_stroke.get(k, ())) or \
             _spanning_steps(view, inside, pts)
         wall_run = _wall_run(view, i, pts)
-        column_like = long_ <= COLUMN_MAX_M and long_ <= COLUMN_ASPECT * short and not inside
+        # a column's or a shaft's box: column-sized, empty or holding only its diagonals (an X) under a shower tray's
+        # size (``SHOWER_MIN_M``: a shower tray is drawn as a box with its X)
+        cross = bool(inside) and _only_diagonals(view, inside, pts)
+        column_like = long_ <= COLUMN_MAX_M and long_ <= COLUMN_ASPECT * short and \
+            (not inside or (cross and short < SHOWER_MIN_M))
+        holds_box = holds_box or (cross and short >= SHOWER_MIN_M)
         if holds_tread:
             role = "stair"
         elif holds_round or holds_box:
@@ -770,6 +776,26 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 roles[k] = role
         records.append(rec)
     return roles, records
+
+
+def _only_diagonals(view: _View, inside: list, pts: list) -> bool:
+    """Everything the box holds is straight lines from one of its corners to the opposite one (a column's or a
+    shaft's X)."""
+    for k in inside:
+        segs = view.of_stroke.get(k, ())
+        if not segs:
+            return False
+        for j in segs:
+            a, b, _L, _t = view.segs[j]
+            ok = False
+            for c in range(2):
+                p, q = pts[c], pts[c + 2]
+                if (math.dist(a, p) <= 0.02 and math.dist(b, q) <= 0.02) or \
+                        (math.dist(a, q) <= 0.02 and math.dist(b, p) <= 0.02):
+                    ok = True
+            if not ok:
+                return False
+    return True
 
 
 def _holds_comb(view: _View, inside: list, pts: list) -> bool:
