@@ -5,7 +5,8 @@
   micrometres apart), kept a self-crossing fragment of 82 m² of a 180 m² outline and crashed the outdoor spaces; it is
   made again (rule ``r1_outline_sound``);
 - ``levels.outdoor.rectangle_space`` on that exact self-crossing outline, and ``robust.overlay`` on the exact rectangle
-  and outline GEOS could not subtract (rule ``r1_overlay_snap``);
+  and outline GEOS could not subtract (rule ``r1_overlay_snap``); the second crash class, swiss-b1479's facade walls
+  (``ingest.generic.facade.facade_wall_items``, a non-noded intersection; ``fixtures/r1_b1479_facade_overlay.json``);
 - ``robust.run_stage`` (rule ``r1_stage_failed``) and its RC6 finding in the reading check;
 - the guard: the stress family (``datasets.bench_styles.STRESS``: odd turns, a mirror, mm / cm / m, no $INSUNITS,
   national-grid coordinates, noise, duplicated entities) of a small generated building reads without an exception, and
@@ -149,6 +150,24 @@ def test_overlay_snaps_what_geos_cannot_finish(rules_off):
     rules_off("r1_overlay_snap")
     with pytest.raises(GEOSException):
         RB.overlay("difference", rect, bad)
+
+
+def test_facade_overlay_of_a_turned_drawing(rules_off):
+    """The second crash class (found on the mm_turned bench with this round's code): swiss-b1479's facade walls,
+    ``facade.facade_wall_items``: the grown faces less the faces (an invalid multipolygon) less the drawn walls; GEOS
+    found a non-noded intersection. The exact shapes, clipped to 5 m around the error."""
+    from pathlib import Path
+
+    from shapely import wkt
+    d = json.loads((Path(__file__).parent / "fixtures" / "r1_b1479_facade_overlay.json").read_text(encoding="utf-8"))
+    a, b = wkt.loads(d["a"]), wkt.loads(d["b"])
+    with pytest.raises(GEOSException):
+        a.difference(b)
+    got = RB.overlay("difference", a, b)
+    assert got.is_valid and 0.0 < got.area <= RB.polygonal(a).area + 1e-6
+    rules_off("r1_overlay_snap")
+    with pytest.raises(GEOSException):
+        RB.overlay("difference", a, b)
 
 
 def test_polygonal_keeps_the_areas():
