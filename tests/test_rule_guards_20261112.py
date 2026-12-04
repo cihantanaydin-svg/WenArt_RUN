@@ -54,13 +54,15 @@ def test_every_rule_key_is_asked_by_its_rule():
     # 3 Dec 2026 (G3 fix round): the structure type's one module and the copy rule's
     src += (ROOT / "structure_type.py").read_text(encoding="utf-8")
     src += (ROOT.parent / "blender" / "typical_copies.py").read_text(encoding="utf-8")
+    # 3 Dec 2026 (round G4): the thin partitions' own module asks its keys
+    src += (ROOT / "generic" / "thin_walls.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
     assert asked == set(RULES := RG.RULES), sorted(set(RULES) ^ asked)
     # (the audit of 26 Nov 2026 numbers its rules apart: 'A-R08', 'A-R09', 'A-R16'; round G3's rules carry their
-    # round's ids: 'G3-W7', 'G3-TIE' ...)
-    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d|G3-[A-Z0-9]+", i) for i in ids) and what
+    # round's ids: 'G3-W7', 'G3-TIE' ...; round G4's 'G4-DRAFT' ...)
+    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d|G[34]-[A-Z0-9]+", i) for i in ids) and what
                for ids, what in RULES.values())
 
 

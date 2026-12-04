@@ -5173,6 +5173,8 @@ def _label_anchors(blocks: list) -> list:
 
 
 W7_GROUP_TRIES = 4               # G3 fix round (F9): at most this many groups of partitions read one by one
+G4_GROUP_TRIES = 8               # round G4: ... this many when the drafting evidence decides (more groups pass)
+G4_READS_PER_LEVEL = 4           # round G4: at most this many level reads with partitions per level (the reading time)
 
 
 def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_ids, base: tuple, read_rings, got: dict,
@@ -5202,6 +5204,15 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     bands = [b for b in bands if not b.reason]
     chosen = None
     page_no = _evidence_page(page)
+    extras = None
+    if bands and (RG.active("g4_thin_drafted") or RG.active("g4_thin_door") or RG.active("g4_thin_edge")):
+        # round G4: the drafting evidence and counter-evidence of the page (``thin_walls.drafted``)
+        TW.counter_evidence(bands, page, s)
+        if RG.active("g4_thin_multiline"):
+            for b in bands:                 # (G4-MULTI) on a wall the reading without them built
+                if not b.counter and TW.on_wall(b, got["bwalls"]):
+                    b.counter = "it lies on a wall already read (that wall's face lines or finish)"
+        extras = {"arcs": TW.door_arcs(page, s), "fixtures": TW.fixture_outlines(page, s), "bands": list(bands)}
     if bands:
         faces0 = TP.faces(got["bwalls"], got["b_openings"])
         # the pre-judge: no level read
@@ -5209,20 +5220,42 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
         faces_p = TP.faces(list(got["bwalls"]) + TW.wall_items(bands, page.file, page_no, s) + closers,
                            got["b_openings"])
         passing, out = TW.judge_evidence(bands, faces_p, faces0, got["blocks"], got["b_openings"], got["bwalls"],
-                                         marks, prejudge=True)
+                                         marks, prejudge=True, extras=extras)
         refused += out
+
+        reads = [0]
+        budget = G4_READS_PER_LEVEL if extras is not None else None
+        multi = RG.active("g4_thin_multiline")
 
         def attempt(trying: list) -> tuple:
             """``(chosen or None, refused, why)``: the level read with ``trying``; the judge's refusals left out once."""
             lost: list = []
             for k in range(2):
+                if budget is not None and reads[0] >= budget:
+                    # round G4: the level's reads with partitions are capped (the reading time)
+                    return None, lost + [dataclasses.replace(b, reason="w7_read_budget") for b in trying], None
+                reads[0] += 1
                 m0, w0, i0, ws0, nw0 = base
                 ids = {i for b in trying for i in b.ids}
                 w7 = list(w0) + TW.wall_items(trying, page.file, page_no, s)
                 got7, ex7, dec7 = read_rings(w7, set(ws0) | ids, [st for st in nw0 if st.id not in ids], m0, i0)
                 faces7 = TP.faces(got7["bwalls"], got7["b_openings"])
-                kept, no = TW.judge_evidence(trying, faces7, faces0, got7["blocks"], got7["b_openings"],
-                                             got7["bwalls"])
+                faces7j, marks7 = faces7, ()
+                if extras is not None:
+                    # round G4: the judge closes the bands' door, passage and window gaps as the pre-judge did (the
+                    # reading's own gap reader decides their openings)
+                    closers7, marks7 = TW.door_closers(trying, page.file, page_no, s)
+                    if closers7:
+                        faces7j = TP.faces(list(got7["bwalls"]) + closers7, got7["b_openings"])
+                kept, no = TW.judge_evidence(trying, faces7j, faces0, got7["blocks"], got7["b_openings"],
+                                             got7["bwalls"], marks7, extras=extras)
+                if extras is not None and multi:
+                    # round G4 (G4-MULTI): a band never builds a wall on a wall the reading built (its face lines or
+                    # its finish; real18: window lines on an inferred room-outline wall)
+                    on = [b for b in kept if TW.on_wall(b, got7["bwalls"])]
+                    if on:
+                        kept = [b for b in kept if not any(b is x for x in on)]
+                        no = list(no) + [dataclasses.replace(b, reason="g4_counter_evidence") for b in on]
                 if len(kept) == len(trying):
                     why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, kept)
                     if why is None:
@@ -5234,21 +5267,23 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                     return None, lost, None
             return None, lost + [dataclasses.replace(b, reason="w7_unstable") for b in trying], None
 
-        if passing:
-            chosen, lost, why = attempt(passing)
+        tries = G4_GROUP_TRIES if extras is not None else W7_GROUP_TRIES
+
+        def settle(cands: list) -> tuple:
+            """``(chosen or None, lost)``: all candidates read at once, else group by group (at most ``tries``)."""
+            chosen, lost, why = attempt(cands)
             if chosen is None and why is not None:
-                parts = TW.groups(passing)
+                parts = TW.groups(cands)
                 if len(parts) > 1:
                     good, lost = [], []
-                    for g in parts[:W7_GROUP_TRIES]:
+                    for g in parts[:tries]:
                         c, l_, w_ = attempt(g)
                         lost += l_
                         if c is not None:
                             good.append(c)
                         elif w_ is not None:
                             ex_got.notes.append(f"{where}: rule W7: {len(g)} thin partition(s) left out: {w_}")
-                    lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for g in parts[W7_GROUP_TRIES:]
-                             for b in g]
+                    lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for g in parts[tries:] for b in g]
                     if len(good) == 1:
                         chosen = good[0]
                     elif good:
@@ -5260,7 +5295,36 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                             lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for c in good for b in c[3]
                                      if c is not chosen and id(b) not in kept_ids]
                 else:
-                    ex_got.notes.append(f"{where}: rule W7: {len(passing)} thin partition(s) left out: {why}")
+                    ex_got.notes.append(f"{where}: rule W7: {len(cands)} thin partition(s) left out: {why}")
+            return chosen, lost
+
+        if passing:
+            # round G4 (G4-EDGE): the bands between a room and the outside change the outer ring; the partitions
+            # inside are read first, then each group of edges with them, so an edge that breaks something never takes
+            # the partitions with it
+            edges = [b for b in passing if (getattr(b, "feats", None) or {}).get("e_edge")] if extras is not None else []
+            inner = [b for b in passing if not any(b is e for e in edges)]
+            if edges and inner:
+                chosen, lost = settle(inner)
+                egroups = TW.groups(edges)
+                if budget is not None and len(egroups) > 1:
+                    # round G4: every edge with the partitions in one read first; group by group only if it breaks
+                    c, l_, w_ = attempt(list(chosen[3] if chosen is not None else []) + edges)
+                    if c is not None:
+                        chosen, egroups = c, []
+                    else:
+                        lost += l_
+                for g in egroups[:tries]:
+                    c, l_, w_ = attempt(list(chosen[3] if chosen is not None else []) + g)
+                    lost += l_                      # (a band the judge drops on the way is recorded either way)
+                    if c is not None:
+                        chosen = c
+                    else:
+                        if w_ is not None:
+                            ex_got.notes.append(f"{where}: rule W7: {len(g)} thin outer band(s) left out: {w_}")
+                lost += [dataclasses.replace(b, reason="w7_breaks_rooms") for g in egroups[tries:] for b in g]
+            else:
+                chosen, lost = settle(passing)
             refused += lost
     if chosen is not None:
         got, ex_got, dec_got, kept = chosen
