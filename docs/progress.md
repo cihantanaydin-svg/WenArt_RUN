@@ -8795,4 +8795,4 @@ door frames, furniture and hatch lines that geometry alone does not tell apart a
 - .76 by count, .69 by length; stairs .44 - .79); the block names do. The pen-number variant loses up to 0.9 point where a
 pen layer holds both voted block strokes and loose strokes of the same object (real15's windows, real20's doors): a
 layer-level vote (the layer's blocks' role for its loose strokes) would join them. A French window block (real17) is voted
-window as a whole, its door part too. The block vote writes one record per insert (decision files +3 %).
+window as a whole, its door part too. The block vote writes one record per insert (decision files +3 %). Lessons UL680-UL683.
