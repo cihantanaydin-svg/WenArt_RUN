@@ -718,7 +718,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
         on_side: set = set()
         # what the box holds: strokes inside the box itself (a turned box's bounding box holds more)
         shape = Polygon(pts)
-        grown, shrunk = shape.buffer(0.005, join_style=2), shape.buffer(-INSET_M, join_style=2)
+        grown = shape.buffer(0.005, join_style=2)
         for k in tree.query(_bbox_geom(bb)):
             k = int(k)
             if k == i or not view.silent[k]:
@@ -731,7 +731,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
             if not all(grown.contains(Point(q)) for q in spts):
                 continue
             if st.arc is None and not st.closed and st.kind in ("line", "polyline") and \
-                    not all(shrunk.contains(Point(q)) for q in spts):
+                    all(shape.exterior.distance(Point(q)) <= INSET_M for q in _with_mids(spts)):
                 on_side.add(k)                         # a line along the box's side (a wall face it stands against)
             inside.append(k)
             if st.arc is not None or st.kind in ("circle", "curve", "arc"):
@@ -776,6 +776,11 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 roles[k] = role
         records.append(rec)
     return roles, records
+
+
+def _with_mids(pts: list) -> list:
+    """The points of a polyline and the middle of each of its pieces."""
+    return list(pts) + [((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) for a, b in zip(pts, pts[1:])]
 
 
 def _only_diagonals(view: _View, inside: list, pts: list) -> bool:

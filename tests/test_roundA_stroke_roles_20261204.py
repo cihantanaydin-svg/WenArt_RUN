@@ -85,6 +85,11 @@ class Scene:
                                              0.03 * math.sin(a / 8 * math.pi)) for a in range(17)], True,
                  role="sanitary")
         self.add("LWPOLYLINE:TABLE", "polyline", _rect(4.0, 3.0, 5.6, 3.9), True, role="furniture")
+        # a shower tray: a box with its X, a shower tray's size
+        tx, ty, ts = 3.0, H - 1.1, rng.choice([0.8, 0.9])
+        self.add("LWPOLYLINE:TRAY", "polyline", _rect(tx, ty, tx + ts, ty + ts), True, role="sanitary")
+        self.add("LINE:TX0", "line", [(tx, ty), (tx + ts, ty + ts)], False, role="sanitary")
+        self.add("LINE:TX1", "line", [(tx + ts, ty), (tx, ty + ts)], False, role="sanitary")
 
     def add(self, sid, kind, pts, closed, hatch=False, role=None, arc=None):
         self.items.append((sid, kind, pts, closed, hatch, role, arc))
@@ -234,7 +239,11 @@ def test_lookalikes_keep_their_layer(k, switches):
     hx, hy, hs = 5.0, 6.2, 0.5
     hatched = [("LWPOLYLINE:HCOL", "polyline", _rect(hx, hy, hx + hs, hy + hs), True, False, None, None)] + \
         _extra_lines("HL", [[(hx + 0.1 * j, hy + 0.005), (hx + 0.005, hy + 0.1 * j)] for j in range(2, 6)])
-    extra = comb + loose + grid + col + closet + floor + hatched
+    # a column or shaft box with its X (narrower than a shower tray): no role
+    cx_, cy_ = 6.5, 4.0
+    xcol = [("LWPOLYLINE:XCOL", "polyline", _rect(cx_, cy_, cx_ + 0.4, cy_ + 0.4), True, False, None, None)] + \
+        _extra_lines("XC", [[(cx_, cy_), (cx_ + 0.4, cy_ + 0.4)], [(cx_ + 0.4, cy_), (cx_, cy_ + 0.4)]])
+    extra = comb + loose + grid + col + closet + floor + hatched + xcol
     page = sc.page(unit, extra=extra)
     out, recs = SR.assign(page, unit)
     got = _roles(out)
