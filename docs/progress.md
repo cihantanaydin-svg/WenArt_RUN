@@ -8667,3 +8667,50 @@ time):
 threshold, a wall pier drawn in plaster and masonry lines, tread-like lines on furniture, hatch and dimension layers, door
 blocks and text frames as boxes. Pochés as wall fill lose the face pairs' rooms and doors. The block-definition vote and
 exploded dimensions (S6) and the blocks0 family were not built.
+
+### Round B: thin partition decider (4 Dec 2026; builder, CPU only, no pod)
+
+**What.** Before building a learned decider for the thin partitions (walls drawn as two unfilled face lines, `thin_walls`),
+its real ceiling was measured by re-reading the thin_pairs open bench (107 buildings) with the truth deciding. Two
+test-only switches, off by default and never shipped on (`wenart/ingest/generic/thin_decider.py`):
+`WENART_RB_THIN_ORACLE` (a labels file from `python -m wenart.reading_check.thin_labels oracle`: the truth decides which
+candidate bands are walls in place of the judge; `WENART_RB_THIN_ORACLE_MODE=nobreaks` also skips the room check
+`thin_walls.breaks`) and `WENART_RB_THIN_READ_CAP` (`none` or a number in place of `G4_READS_PER_LEVEL = 4`). With both
+unset the reading is byte-identical to f881c4a2 (checked on 3 thin_pairs buildings, two of them hitting the read cap).
+The labeller (`reading_check/thin_labels.py`) lays each `thin_wall` record on the truth frame as the bench does and labels
+it `new` (on a truth wall the reading missed), `dup` or `false`.
+
+**Ceiling (thin_pairs, 107, re-read; mean all-in / drawn, pooled F1 all-in, reading time):**
+
+| reading | mean | rooms | walls | doors | windows | time |
+|---|---|---|---|---|---|---|
+| base f881c4a2 | 82.58 / 87.38 | .695 | .681 | .764 | .848 | 4908 s |
+| no read cap (17 capped buildings re-read) | 82.68 / 87.50 | .698 | .684 | .764 | .848 | 5220 s |
+| truth decides + no cap (room check kept) | 83.49 / 88.50 | .718 | .710 | .774 | .848 | 9919 s |
+| truth decides, no room check (one read) | 86.51 / 91.62 | .785 | .753 | .823 | .840 | 7296 s |
+
+Cap 8 and 16 lie between the base and no cap (at most +0.10); the truth deciding under the cap of 4 lies under the truth
+deciding with no cap (+0.91). **Stop rule: +0.91 all-in < +1.5, the decider was not built.**
+
+**Where the loss is.** 85 % of the base's 3018 candidate bands lie on missed truth walls (2570 new, 281 dup, 167 false),
+across every refusal: free end 785 of 838, no labelled rooms apart 727 of 766, counter-evidence 272 of 279 (no false
+one), undecided 181 of 187, read cap 161 of 161, room check 139 of 140. With the truth deciding, the room check
+(`thin_walls.breaks`) still refuses 1299 of the 2542 true bands, mostly "it would change the walls beyond the partitions"
+(median 1.2 m2 of wall material moved beyond 0.6 m of them: the wall network is read again around many new
+partitions). Missed walls (base -> truth deciding without the room check): thin walls with an unbuilt candidate 1760 ->
+239, thin walls with no candidate 788 -> 778 (442 shorter than 1 m, 138 on a wall read with another thickness, 129
+angled), walls over 0.12 m with no candidate 1168 -> 1126 (as in the default style). Missed rooms merged into a larger
+read room 634 -> 273. Missed doors: host wall missing with an unbuilt candidate 296 -> 30; read 0.3-1.0 m off 230 -> 138,
+of which 139 (base) and 101 (truth walls built) sit on a thin host and are read on the perpendicular wall at a corner
+(two doors at the corner of two thin walls read as one, or a door placed at a wall end); the default style has 9 such
+doors. Host wall read but no gap recorded: 108 -> 105.
+
+**Lever (proposed, not built).** 1. The room check: replace "nothing beyond the partitions may change" by a measured
+check (labelled rooms kept apart, no labelled room lost, outer ring closed) so the wall network may be read again around
+the partitions; only then does a decider pay (+3.9 with perfect decisions). 2. The decider on the pre-judge's evidence
+plus the candidate-stage refusals (free end, short), trained with negatives from the lookalikes bench and the real
+projects: on thin_pairs alone it would learn "build every pair". 3. Doors at the corner of two thin walls (about 100
+doors). 4. Candidate generation for the thin walls with no candidate (778, mostly short pieces).
+
+Lesson UL690. Tests: `tests/test_roundB_thin_decider_20261204.py` (6: switches off by default, the cap switch, the record
+id, the page match of the oracle, the label category, the core's use of the switches).
