@@ -8427,3 +8427,32 @@ Left open after the fix round: thin walls read 27.8 % (the cap leaves 161 bands 
 them; a cheaper full read would let the cap rise); the target of 70 % stays far (the census above); b1167's room split;
 the older `sub_space_wall` rule builds two kitchen counter fronts as walls on the lookalikes bench (b7248, also on
 c618d6ef).
+
+### Sealed test set, eighth checkpoint (door fix + G4 thin partitions merged, 4 Dec 2026; totals only)
+
+The main session ran the gates on the merge commit bd10b80c (code identical in `bench_w2`), against 4e9dfc66 (seventh
+checkpoint).
+
+| measure (all-in / drawn levels) | 4e9dfc66 | bd10b80c | change |
+|---|---|---|---|
+| sealed set, 115 buildings / 202 floors | 86.80 / 92.31 | **86.91 / 92.45** | +0.11 / +0.14; 13 buildings up, 1 down (-0.05) |
+| sealed rooms / walls / doors F1 | .781 / .894; .734 / .853; .826 / .924 | .783 / .895; .734 / .852; .828 / .928 | walls drawn -0.001 |
+| sealed windows / stairs / levels F1 | .813 / .917; .785 / .848; .905 / .995 | .812 / .916; .785 / .848; .905 / .995 | windows -0.001 / -0.001 |
+| sealed `thin_pairs` style (115) | 78.58 / 83.81 | **79.51 / 84.84** | +0.93 / +1.03; 45 up, 4 down; every kind equal or up |
+| sealed `lookalikes` style (115) | 78.20 / 83.44 | **79.06 / 84.34** | +0.86 / +0.90; 44 up, 5 down; windows .790 / .897 -> .788 / .894 |
+| open bench, 107 buildings | 88.98 / 94.32 | **89.10 / 94.45** | +0.12 / +0.13, no kind falls |
+
+- **Small sealed falls (0.001-0.003), traced by the main session:** the extra windows and walls are read in two buildings
+  whose readings are wrong for another reason: one building of 3 drawn floors read as 1 level (19.7 points; +5 windows and
+  +21 walls read, none matched; its total still rises 19.68 -> 19.70), and one with 2 guessed copy levels (+4 windows read
+  on the copies, all-in only; its total rises 42.58 -> 44.59). The per-building totals of both rise, so no rule is wrong
+  for them; the cause is upstream (a level left out, guessed copies), already on the queue.
+- **Biggest per-building fall in both styles (-5.1, one 5-room building):** a door now read (doors matched 4 -> 5) closes a
+  room separator in the wrong place, so rooms matched 4 -> 3; a second building (-0.68) the same with one room. Left open:
+  a door that closes a room must agree with the drawn room outline (or the room area texts) before it splits a room.
+- Score gate (`--gate --fresh`) holds against 381016c0d787. Regression set: REGRESSED only on the 9 known (real03, 06, 07,
+  10, 12, 15, 17, 19, 21); real10's two entrance doors come back (door fix).
+- Sealed walls all-in stays at .734 (the seventh checkpoint asked for .741): the W2 false angled pieces are still open.
+- Full pytest (four batches, 2 h 20 min): 14 failed = the 12 known + the 2 machine `test_raster` failures; the seventh
+  checkpoint's new failure (real10's salon door, `test_audit_round2b_20261127.py`) passes now; the round files of the door
+  fix and G4 pass (183).
