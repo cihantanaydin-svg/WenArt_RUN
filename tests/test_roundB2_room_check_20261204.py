@@ -58,8 +58,9 @@ def got(walls, ops=()):
     return {"bwalls": list(walls), "walls2": list(walls), "b_openings": list(ops)}
 
 
-def test_switch_is_known_and_staged_until_measured():
+def test_switch_is_known_and_on_by_default():
     assert "rb2_room_check" in RG.RULES and RG.RULES["rb2_room_check"][0] == ("RB2-CHECK",)
+    assert "rb2_room_check" not in RG.STAGED and RG.active("rb2_room_check")
     src = (ROOT / "wenart" / "ingest" / "generic" / "core.py").read_text(encoding="utf-8")
     assert 'RG.active("rb2_room_check")' in src and "RC.breaks(" in src
 

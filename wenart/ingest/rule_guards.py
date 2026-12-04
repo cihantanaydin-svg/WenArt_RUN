@@ -225,8 +225,7 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           # bench by about 10 points; the pochés cost layer 0 rooms and doors (-3.4 drawn on 17 buildings; the residue
           # pairs win back 0.6 only); the name-conflict override, the PDF pages, the jamb and linetype fixes unmeasured
           "sr_window", "sr_stair", "sr_fixture",
-          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype",
-          "rb2_room_check"}   # round B2: staged until measured
+          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()
