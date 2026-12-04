@@ -8685,12 +8685,15 @@ it `new` (on a truth wall the reading missed), `dup` or `false`.
 | reading | mean | rooms | walls | doors | windows | time |
 |---|---|---|---|---|---|---|
 | base f881c4a2 | 82.58 / 87.38 | .695 | .681 | .764 | .848 | 4908 s |
-| no read cap (17 capped buildings re-read) | 82.68 / 87.50 | .698 | .684 | .764 | .848 | 5220 s |
+| read cap 8 (17 capped buildings re-read) | 82.67 / 87.48 | .697 | .683 | .764 | .848 | 4913 s |
+| read cap 16 (same) | 82.68 / 87.50 | .698 | .684 | .764 | .848 | 4889 s |
+| no read cap (same) | 82.68 / 87.50 | .698 | .684 | .764 | .848 | 5220 s |
 | truth decides + no cap (room check kept) | 83.49 / 88.50 | .718 | .710 | .774 | .848 | 9919 s |
 | truth decides, no room check (one read) | 86.51 / 91.62 | .785 | .753 | .823 | .840 | 7296 s |
 
-Cap 8 and 16 lie between the base and no cap (at most +0.10); the truth deciding under the cap of 4 lies under the truth
-deciding with no cap (+0.91). **Stop rule: +0.91 all-in < +1.5, the decider was not built.**
+The other 90 buildings never reached the cap (their readings are the base's). The truth deciding under the cap of 4 was
+not re-read: it lies under the truth deciding with no cap (+0.91). **Stop rule: +0.91 all-in < +1.5, the decider was not
+built.** Time noise: the machine was shared (load 6-9); the cap-8 row reads at the base's time.
 
 **Where the loss is.** 85 % of the base's 3018 candidate bands lie on missed truth walls (2570 new, 281 dup, 167 false),
 across every refusal: free end 785 of 838, no labelled rooms apart 727 of 766, counter-evidence 272 of 279 (no false
