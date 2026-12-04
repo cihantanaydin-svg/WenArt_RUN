@@ -8456,3 +8456,126 @@ checkpoint).
 - Full pytest (four batches, 2 h 20 min): 14 failed = the 12 known + the 2 machine `test_raster` failures; the seventh
   checkpoint's new failure (real10's salon door, `test_audit_round2b_20261127.py`) passes now; the round files of the door
   fix and G4 pass (183).
+
+### Round A: layer-free reading (4 Dec 2026; builder, CPU only, no pod)
+
+**What.** Strokes on layers that say nothing ("0", "", "-", no layer, names with no role such as pen numbers) get a role
+from their own geometry. New module `wenart/ingest/generic/stroke_roles.py`, called after the page read in the pipeline,
+the self-check, the vector measure and the audit's plan re-read (so they never contradict the reading), and for the debug
+image (strokes coloured by role). Every page is looked at (no silent-share threshold, the course change of the main
+session: real drawings are mixed). Inside the reader the role rides in a pseudo-layer that the layer-role gates read
+unedited; it never leaves the reader: `stroke_role()` is the one accessor (role, `role_source` name | geometry, the
+drawing's own layer) and `public_layers()` writes the drawing's own layer with `role_source: geometry` into
+building.json and the decision files. Colour is never read. Face pairing skips non-wall roles (record only). Each motif
+group is a Milestone 14 record (kind `stroke_role`: role, score, margin over its best rival, `decided_by: code`, why, up
+to 50 members); a group below the margin keeps its layer and is recorded undecided with its rivals. No geometry is made.
+Named layers keep their reading and are audited: the detectors run on them too, and each conflict between name and
+geometry is a `stroke_role_conflict` record; `reading_check.md` gives each page's silent share, roles and layer trust
+(agreements over agreements and conflicts). Per-page time caps (30 s roles, 20 s audit; abstains and logs).
+Lessons UL642-UL644. Coordinator's extra item: the gap entry of rule `angled_door_misfit` had no `width` and
+`core.gap_rule_notes` crashed on it (KeyError: a whole building lost); fixed at the source and made tolerant.
+
+**Motifs** (switch; ON = delivered on, off with `WENART_RULES_OFF`):
+- door leaf (`sr_door`, ON): a 70-110 degree arc of 0.45-1.2 m and its leaf from the arc's centre to an arc end.
+- window bundle (`sr_window`, staged): 3-5 equal parallel open lines across a wall-thick band (0.65 m; 0.9 m for three
+  lines or with the faces running on), the wall running on past both ends (its faces or a filled wall's edge at the
+  jamb), no door swing at an end, never a run at a tread's pitch.
+- tread run (`sr_stair`, staged): 4+ equal parallel open lines at an even 0.18-0.45 m pitch, run 0.72 m or stringers; no
+  tile grid and no wall faces running on at both ends; a box with spanning steps; stringers within the run.
+- fixture box (`sr_fixture`, staged): a closed box (0.3-3.2 m) no hatch fills, not in a wall run: sanitary when it holds a
+  circle, a small arc, a box or its X (0.6 m+), else furniture; a column-size empty or X box, a box round a hatch or an
+  exploded hatch, a box holding a door's swing: no role.
+- poché (`sr_poche`, staged): a pattern hatch shaped like a band, filled, with its outline.
+- `sr_residue_pairs`, `sr_name_conflict`, `sr_pdf`, `framed_jamb_structure`, `stroke_linetype`: staged.
+
+
+**Layer-0 open bench (107 buildings), mean all-in / drawn and pooled F1 (all-in / drawn):**
+
+| reading | mean | rooms | walls | doors | windows | stairs |
+|---|---|---|---|---|---|---|
+| base 407d9dc6 (bd10b80c reader) | 74.06 / 77.76 | .721 / .773 | .599 / .643 | .761 / .805 | .385 / .421 | .535 / .607 |
+| delivered (door leaves on) | **75.11 / 78.82** | .737 / .790 | .624 / .671 | .791 / .836 | .384 / .421 | .535 / .607 |
+| every motif on (window, stair, fixture staged) | **84.41 / 88.02** | .750 / .804 | .703 / .755 | .805 / .844 | .827 / .900 | .797 / .883 |
+
+Delivered: 52 buildings up, 12 down (worst -1.7). Every motif on: 105 up or equal, 2 down (-1.4: a door read closes a room
+separator in the wrong place; -0.2). The brief's layer-0 targets (+5 / +5.5; windows, stairs, walls, doors, rooms) are
+met only with the staged motifs on (measured at 45ecc872; with the final guards 87.80 against 87.81 drawn on a
+20-building sample). Pochés as wall fill (`sr_poche`) on top cost rooms and doors: 87.81 -> 84.46 drawn on 20 buildings,
+85.09 with `sr_residue_pairs`.
+
+**Named styles.** The default, thin_pairs, lookalikes and mm_turned benches give no stroke a geometric role on any of
+their 107 buildings (their few silent strokes are level marks, tags and the lookalikes' layer-0 lines, none a motif), so
+their readings are unchanged (the scan runs the delivered code on every page); 6 default buildings read again (7393029d) are
+equal to the base apart from the run stamp and the switch listing. The lookalikes' 231 layer-0 counters, low walls and screens keep their verdicts.
+
+**Per-stroke role check** (every motif on; truth = the bench's handle-to-class maps; precision / recall):
+
+| role | layer0 | layer0_nocolour | lookalikes* | mm_turned* | pen_layers (20) | hatch_lines (20) |
+|---|---|---|---|---|---|---|
+| window | 1.000 / .887 | same | 1.000 / .887 | 1.000 / .822 | 1.000 / .901 | 1.000 / .681 |
+| door | 1.000 / .884 | same | 1.000 / .884 | 1.000 / .884 | 1.000 / .870 | 1.000 / .870 |
+| stair | .962 / .807 | same | .898 / .776 (railings) | .961 / .808 | 1.000 / .764 | 1.000 / .764 |
+| sanitary | .997 / .849 | same | .987 / .849 | .997 / .848 | .996 / .859 | .995 / .855 |
+| furniture (furnishing) | .967 / .788 | same | .939 / .788 | .970 / .789 | .995 / .738 | .971 / .738 |
+
+*every layer stripped to "0" (their own pages are named). Furniture counts sanitary ware as furnishing, as every reader
+gate does but one; strictly .59 (empty bathtub boxes read as furniture). Wall length lost to non-wall roles: 0.03 %
+(layer0), at most 0.12 % in any family. layer0_nocolour: the roles are identical to layer0's on all 107 buildings (colour
+is never read).
+
+**Generality check against real names** (the course change's guard against tuning to the bench generator): the detectors
+also run on the named strokes of the regression projects' plan regions (stored sources, 14 real projects and the
+synthetic ones) and of the default open bench; a stroke a detector lands on "agrees" when its layer's name gives that
+role (joinery and furnishing layers count for both of their kinds). Precision = agreements over all landings; recall =
+the share of the strokes on layers named for the role that the detector finds (low: such layers also hold frames, tags,
+blocks and sills).
+
+| role | real precision | real recall | bench precision (default, named) | delivered |
+|---|---|---|---|---|
+| door | **.980** (2914 / 2973) | .063 | 1.000 | ON |
+| window | .652 (1649 / 2528) | .054 | 1.000 | staged |
+| stair | .547 (1108 / 2025) | .121 | .995 | staged |
+| sanitary | .389 (2036 / 5232) | - (few layers named so) | .999 | staged |
+| furniture | .170 (284 / 1675) | .015 | .970 | staged |
+| wall (poché) | .676 (726 / 1074) | - | 1.000 | staged |
+
+The real conflicts show where the bench's drawing conventions do not carry over: window bundles land on door frames,
+thresholds and door elevation lines (KAPI-KASA, KAPI-GOR) and on wall piers drawn as plaster and masonry lines between two
+openings; tread runs on door, furniture, hatch and dimension lines; boxes "with content" on door blocks, hatch boundaries
+and text frames. Three general guards came out of it (a window needs the wall running on past both ends and no door
+swing at an end; a door needs its leaf: real door precision .90 -> .99; a box holding a door's or casement's swing is no
+fixture). Window, stair and fixture stay staged until they pass .90 on real names.
+
+**Gates (delivered switches, fe5ea110).**
+- Regression set: the region pages of 4 projects get a geometric role (doors only: real02 and real04 4-12 per page,
+  real11 2, real18 9-24 on its pen-layer plans); read again, all 4 `ok`. The others give no stroke a role (their silent
+  strokes hold no door leaf), so their readings and verdicts are unchanged: REGRESSED stays only on the 9 known.
+- Score gate: `score --gate` holds against 381016c0d787 (overall 98.0, synthetic 97.6, as at bd10b80c); synthetic-31
+  (plain layers) read fresh, the projects the pass leaves unchanged from their bd10b80c readings.
+- Default, thin_pairs, lookalikes, mm_turned: no geometric role on any building (unchanged). layer0_nocolour: roles
+  identical to layer0 on all 107; its 34-building sample reads exactly as layer0 (mean 76.65 / 80.19 both, every kind
+  equal).
+- Per-role precision (Proof 1): door 1.00 on every bench family and .98 on real names; window, stair, fixture pass on the
+  bench (>= .96, furnishing .94-.995) and fail on real names (staged).
+- Slowest pass: 9.3 s on real16's 18 061-stroke plan (mostly the named-layer audit, capped at 20 s); 1.4 s on the other
+  real pages; under 0.5 s on every bench page.
+- Tests: `tests/test_roundA_stroke_roles_20261204.py` (72, generated families: layers "0", "", pen numbers, none; mm, cm,
+  m; turned and mirrored; every detector and its look-alikes; named and mixed pages; the conflict audit; the accessor;
+  the delivered switches; the gap-log fix) and the round files: 5798 passed, 2 failed before the fixes of fe5ea110 (the
+  rule-guard key test, now passing; `test_run_stages` import closure, known).
+- `sr_name_conflict` (staged): no effect on the default bench (no window, door or stair motif on its wall layers); on the
+  real projects the window-on-wall conflicts are mostly the detector's piers, so it would drop true wall faces.
+
+**Strip-the-names A/B** (every layer renamed to "0", colours by layer, hidden layers dropped; truth =
+`results/reading_truth`, the user's corrections held; reported, not gated; real09 and real17, the others not read for
+time):
+
+| project | named drawing | stripped, pass off | stripped, delivered (doors) | stripped, every motif on |
+|---|---|---|---|---|
+| real09 | 100.0 (23 of 23 held) | 54.4 (13 of 23) | 54.4 (13 of 23) | 49.1 (12 of 23: one room fewer) |
+| real17 | 100.0 (6 of 6 windows) | 0.0 (0 of 6) | 33.3 (2 of 6) | 50.0 (3 of 6) |
+
+**Open.** The window, stair and fixture motifs need real-drawing guards before they can be on: a door's frame and
+threshold, a wall pier drawn in plaster and masonry lines, tread-like lines on furniture, hatch and dimension layers, door
+blocks and text frames as boxes. Pochés as wall fill lose the face pairs' rooms and doors. The block-definition vote and
+exploded dimensions (S6) and the blocks0 family were not built.
