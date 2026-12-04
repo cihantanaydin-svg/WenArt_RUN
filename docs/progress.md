@@ -8155,7 +8155,7 @@ matched 666 -> 676, rooms on them 334 -> 338, false angled walls invented 152 ->
 
 #### Part B: false angled pieces (time-boxed; nothing kept)
 
-Census of the false angled walls on the 4e9dfc66 readings by source: 90 % are pieces of the angled frames (`angled_frames`:
+Census of the false angled walls by source (on the W2 fix round's readings, 397c0fd0, the merged code): 161 of 259 are pieces of the angled frames (`angled_frames`:
 invented 90, split 71), then facade frame lines (30); by geometry: split along a truth wall 88, invented touching a truth
 wall at another angle 53, inside a truth wall at another angle 26 (short), invented in free space 39 (b1479's hatched
 cupboards at its wing's angle, a faceted curved facade). Tried (commit ecd12797, rule `angled_slivers`, staged): a frame
