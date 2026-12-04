@@ -47,9 +47,9 @@ SUBWORD_MIN = 5                # a block-name word this long counts inside a run
 
 # block words beyond ``layer_names.ROLES`` (a block is a symbol: its name names the object, a layer's names the trade)
 BLOCK_WORDS: dict = {
-    "door": ("KAPI", "DOOR", "DOORS", "TUER", "TUR", "PORTE", "PUERTA", "PORTA", "DR", "D", "DOOR-SINGLE",
+    "door": ("KAPI", "DOOR", "DOORS", "TUER", "TUR", "PORTE", "PUERTA", "PORTA", "DR", "DOOR-SINGLE",
              "DOOR-DOUBLE", "KANAT"),
-    "window": ("PENCERE", "PENC", "WINDOW", "WIN", "WDW", "FENSTER", "FENETRE", "VENTANA", "FINESTRA", "W",
+    "window": ("PENCERE", "PENC", "WINDOW", "WIN", "WDW", "FENSTER", "FENETRE", "VENTANA", "FINESTRA",
                "DOGRAMA", "SURME", "SLIDING"),
     "stair": ("MERDIVEN", "STAIR", "STAIRS", "TREPPE", "ESCALIER", "ESCALERA", "SCALA", "BASAMAK", "RAMPA"),
     "sanitary": ("WC", "KLOZET", "KLOSET", "LAVABO", "DUS", "DUSA", "KUVET", "PISUAR", "TOILET", "TOILETTE",
@@ -72,8 +72,8 @@ def _words(name: str) -> set:
 
 def block_role(name: Optional[str]) -> Optional[str]:
     """The role a block's name gives (``door``, ``window``, ``stair``, ``sanitary``, ``furniture``, a wall role), None
-    when it says nothing. ``layer_names`` first (its words, glass and sill as window), then ``BLOCK_WORDS``; a
-    single-letter word (D, W) only as the whole name or its first word followed by a size (``D90``, ``W 120``)."""
+    when it says nothing. ``layer_names`` first (its words, glass and sill as window), then ``BLOCK_WORDS`` (words of
+    two letters or more; a single letter is never read: real13's furniture block 'd3' is no door)."""
     from wenart.ingest.generic import layer_names as LN
 
     if not name:
@@ -94,14 +94,6 @@ def block_role(name: Optional[str]) -> Optional[str]:
     for role, vocab in BLOCK_WORDS.items():
         if any(len(v) >= SUBWORD_MIN and v in w for w in words for v in vocab):
             return role
-    import re
-    from wenart.textfold import fold_ascii
-    head = re.match(r"\s*([A-Za-z])[\s_\-]*\d", fold_ascii(str(name)))
-    if head:
-        letter = head.group(1).upper()
-        for role, vocab in BLOCK_WORDS.items():
-            if letter in vocab:
-                return role
     return None
 
 
