@@ -76,6 +76,7 @@ LEAF_END = 0.25                  # ... and ends this many radii from one of the 
 # fixtures and pochés
 BOX_MIN_M = 0.3                  # a fixture box's short side at least this ...
 BOX_MAX_M = 3.2                  # ... its long side at most this
+INSET_M = 0.01                   # a line it holds lies at least this inside its sides
 HATCH_SAME_M = 0.02              # a closed outline on a hatch's boundary: bounding boxes within this
 COLUMN_MAX_M, COLUMN_ASPECT = 0.8, 2.5
 POCHE_WIDTH_M = 0.65             # 2A/P of a band
@@ -678,7 +679,8 @@ def _face_share(view: _View, i: int, poly) -> float:
     return ring.intersection(cover).length / ring.length if ring.length > 0 else 0.0
 
 
-def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, stair_segs: set) -> tuple[dict, list]:
+def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, stair_segs: set,
+             lined: frozenset = frozenset()) -> tuple[dict, list]:
     """``({stroke index: role}, records)``: closed boxes no hatch fills, a fixture's size, not part of a wall run:
     sanitary ware when it holds a circle, an arc or another box, else furniture; a box round a tread run is the stair's;
     the strokes inside a fixture box take its role."""
@@ -710,6 +712,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                                        for k in hb_tree.query(_bbox_geom(bb).buffer(HATCH_SAME_M))):
             continue                                   # a hatch's outline: wall fill, never a fixture
         inside, holds_round, holds_box = [], False, False
+        on_side: set = set()
         for k in tree.query(_bbox_geom(bb)):
             k = int(k)
             if k == i:
@@ -719,6 +722,10 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 if not view.silent[k]:
                     continue
                 st = view.strokes[k]
+                if st.arc is None and not st.closed and st.kind in ("line", "polyline") and not (
+                        b2[0] >= x0 + INSET_M and b2[1] >= y0 + INSET_M and b2[2] <= x1 - INSET_M
+                        and b2[3] <= y1 - INSET_M):
+                    on_side.add(k)                     # a line along the box's side (a wall face it stands against)
                 inside.append(k)
                 if st.arc is not None or st.kind in ("circle", "curve", "arc"):
                     holds_round = True
@@ -753,7 +760,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
             continue
         roles[i] = role
         for k in inside:
-            if k not in taken_st and k not in roles:
+            if k not in taken_st and k not in roles and (role == "stair" or (k not in lined and k not in on_side)):
                 roles[k] = role
         records.append(rec)
     return roles, records
@@ -891,7 +898,10 @@ def assign(page, unit_m: Optional[float] = None):
                 hboxes.append((x0 * unit, y0 * unit, x1 * unit, y1 * unit))
             taken = dict(poche_roles)
             taken.update(st_roles)
-            fr, rec = fixtures(view, outline_idx, hboxes, taken, stair_segs)
+            # a window's or a stair's lines inside a sanitary or furniture box keep their own role (a stair's box takes
+            # its lines, the treads a window bundle took among them too)
+            lined = {i for i, segs in view.of_stroke.items() if segs and all(seg_roles.get(j) for j in segs)}
+            fr, rec = fixtures(view, outline_idx, hboxes, taken, stair_segs, lined)
             for i, v in fr.items():
                 st_roles.setdefault(i, v)
             records += rec
