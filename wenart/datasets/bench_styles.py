@@ -560,6 +560,24 @@ def apply_stress(doc, truth: dict, spec: dict, seed: int) -> dict:
     sb = -1.0 if mirror else 1.0                         # a bulge's sign flips with the mirror
     msp = doc.modelspace()
     n = {"entities": 0, "dimensions": 0, "duplicates": 0}
+    if not relayout and abs(f - 1.0) < 1e-12 and not amp and not spec.get("dup"):
+        # a pure move (``stress_far``): every entity moved as it is (a dimension with its own drawn block), nothing
+        # redrawn, so that the reading can be compared with the source's
+        dx, dy = shift[0] * upm, shift[1] * upm
+        moved_blocks = set()
+        for e in list(msp):
+            n["entities"] += 1
+            e.translate(dx, dy, 0.0)
+            bname = e.dxf.get("geometry") if e.dxftype() == "DIMENSION" else None
+            if bname and bname in doc.blocks and bname not in moved_blocks:
+                moved_blocks.add(bname)
+                for be in doc.blocks[bname]:
+                    be.translate(dx, dy, 0.0)
+                n["dimensions"] += 1
+        if not spec.get("insunits", True):
+            doc.header["$INSUNITS"] = 0
+        turn_truth(truth, turn, offsets, mirror, unit, shift)
+        return n
     dims = []
     for e in list(msp):
         t = e.dxftype()
