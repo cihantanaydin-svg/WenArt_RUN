@@ -8209,3 +8209,92 @@ counter-evidence, refused). The fix commit 61648fdf only refuses more. The rest 
 - Free-standing wall ends (a wing wall, a stub) stay refused as free ends (look-alikes: partial low walls).
 - The census patch (`scratchpad/g4/g4patch.py`, scratch) could become a reader report (per band: the stage that
   dropped it).
+
+#### Fix round (3-4 Dec 2026, the main session's check of the regression set): real18's duplicate thin walls
+
+The main session's checks of ff65acac / 61648fdf: default bench 107 identical to 4e9dfc66 (ff65acac), score gate holds
+(61648fdf), round tests 5563 passed (61648fdf), real14 on 61648fdf identical, held-out set equal (2 up, 0 down). The
+regression set on ff65acac changed real14 L7 (fixed in 61648fdf) and **real18** (walls 318 -> 328): on L0 and L-1 one
+3.75 cm band built as two walls 3 cm apart, on top of an inferred room-outline wall (a pile of overlapping walls along
+y = 12.4-12.6) and again at x 1.06/1.09.
+
+What the drawing has there (script crop of the source entities): a window symbol, block `P_X_D_2_15-120` (a 120 cm
+window in a 15 cm wall), its frame and glass lines three parallel lines 3.75 cm apart on the numbered layer '02' (a wall
+layer by its content), inside one block instance about 1.2 m long. G4-NARROW (3.5 cm) made two bands of the three
+lines (line /2 paired with /3 and with /8), G4-EDGE kept both (each one's side without a face was the other band, which
+61648fdf's open-space check already refuses), and the room-outline wall the reading inferred along the window was
+built under them. It is no wall: refused by the new counter-evidence (switch `g4_thin_multiline`, id G4-MULTI):
+
+| rule | what |
+|---|---|
+| multi-line | two candidate bands side by side that share a face line (three or more parallel lines at a band's pitch: a window's frame and glass, a sill, a track, a duct; real14 L7's duct too) are a symbol or a finish, never a partition by G4; two pieces of one band on one line (a T junction's split) are not affected |
+| symbol block | a band drawn wholly inside one small block instance (extent 4 m or less: a window, door, fixture or furniture symbol) is the symbol's lines |
+| on a wall | a band lying on a wall the reading built (parallel within 10 degrees, 20 % of the band inside the wall's body) is that wall's face lines or finish: checked on the reading without the bands and again on the full read with them (a wall inferred only then); one band = one wall on its centre line, never over a built wall |
+| reading time | at most 4 level reads with partitions per level (`G4_READS_PER_LEVEL`; the rest recorded `w7_read_budget`, undecided); every edge band is read with the partitions in one read first, group by group only if that breaks |
+
+Generated families (`tests/test_g4_thin_20261203.py`, four ways): three lines 3.75 cm apart on the wall layer between two
+rooms with their own doors (built as two walls with `g4_thin_multiline` off, refused on), three lines 0.10 m apart, a
+window symbol's three lines in a small block in a wall gap; unit tests of the three rules (two pieces of one band are
+no multi-line). Overlap check (`scratchpad/g4/overlaps.py`: pairs of built walls whose bodies overlap, within 10
+degrees, with at least one W7/G4 wall): ff65acac had 10 pairs in real18 (L0, L-1) and 1 in thin_pairs/lookalikes
+(b1322, against an outline-closure wall); on b3ab70ec: 0 everywhere (table below).
+
+`thin_pairs` (107, readings kept; F1 all-in / drawn levels):
+
+| reading | mean total | levels | rooms | walls | doors | windows | stairs | thin walls read | rooms merged | kept / on truth / on a look-alike / on nothing |
+|---|---|---|---|---|---|---|---|---|---|---|
+| base 4e9dfc66 | 81.74 / 86.52 | .919 / .998 | .675 / .736 | .671 / .737 | .756 / .806 | .847 / .934 | .759 / .957 | 852 (23.3 %) | 707 | 137 / 136 / 0 / 1 |
+| ff65acac | 82.68 / 87.49 | .919 / .998 | .699 / .763 | .685 / .752 | .760 / .811 | .847 / .934 | .759 / .957 | 1107 (30.3 %) | 636 | 458 / 455 / 0 / 3 |
+| 61648fdf | 82.62 / 87.43 | .919 / .998 | .699 / .761 | .684 / .750 | .759 / .811 | .847 / .934 | .759 / .957 | 1072 (29.3 %) | 642 | 395 / 394 / 0 / 1 |
+| **b3ab70ec** | **82.47 / 87.26** | .919 / .998 | .694 / .756 | .681 / .747 | .760 / .811 | .847 / .934 | .759 / .957 | **1016 (27.8 %)** | **652** | 335 / 334 / 0 / 1 |
+
+b3ab70ec against the base: 40 buildings up, 1 down (b1167 -0.17: one truth room read as two beside a new wall), 66
+equal; 0 overlapping walls. The read cap leaves 161 bands unread (`w7_read_budget`, 112 thin truth walls among them):
+the price of the reading time.
+
+Reading time (CPU time of the reader, base 4e9dfc66 and b3ab70ec read one after the other per building on every fifth
+building of thin_pairs, 22 buildings): 366.5 s -> 446.0 s, **+21.7 %** (ff65acac: about +90 % in wall time on the
+first 61 buildings; the bench runs' wall times are not comparable across runs, the machine's load changed).
+
+Default bench: ff65acac identical on all 107 (main session). b3ab70ec only refuses more, caps the reads and reads the
+edges in one read; it can touch only the buildings where G4 read anything: the 26 with W7 candidates past 'along
+material' (G4 decided on 4 of them with ff65acac). **b3ab70ec on those 26: every building identical to 4e9dfc66 in every
+kind and both measures; 0 overlapping walls.**
+
+`lookalikes` (107, b3ab70ec, against G3's reading 3b29bf0e, the last full one): look-alikes read as walls 32 -> 34, **0
+by W7/G4** (336 kept, 335 on truth walls, 1 on nothing); the two more are kitchen counter fronts in b7248 built by the
+older `sub_space_wall` rule (the same two on c618d6ef's reading, 34 there); low walls on the wall layer 31 -> 31
+(the older face-pair reader). Thin walls read 900 -> 1027 of 3660, rooms merged 644 -> 659 (G3 at 3b29bf0e had W7's
+first fix); F1 all-in / drawn: rooms .665 / .721 -> .687 / .748, walls .662 / .729 -> .677 / .743, doors .754 / .801 ->
+.761 / .812, windows .832 / .921 -> .847 / .934 (W2's angled walls are in 4e9dfc66 too), mean 81.25 / 85.96 -> 82.55 /
+87.32; 0 overlapping walls.
+
+Commits of the round (branch `g4_thin` from 4e9dfc66):
+
+| commit | what |
+|---|---|
+| c97b6457 | G4-DRAFT, G4-DOOR, G4-PASS, G4-NARROW, counter-evidence, the breaks check's allowances |
+| ff65acac | G4-WINDOW, G4-EDGE, inner partitions before edges, the judge closes the bands' gaps; the test file |
+| 6f765781 | keys asked by name, records of edge attempts, G3 tests run G3's rule with G4 off, lessons UL631-UL633 |
+| 61648fdf | an edge needs open space beside it; a band breaking a matching area text is refused (real14 L7) |
+| dc392860 | this section |
+| b3ab70ec | G4-MULTI (multi-line bands, symbol blocks, bands on a wall read: real18), reads capped at 4 per level, edges in one read; the real18 forms as families |
+
+Gates of the fix round on **b3ab70ec**:
+
+| gate | result |
+|---|---|
+| real18 re-read against 4e9dfc66 | IDENTICAL (walls 318, the window lines refused); 0 overlapping walls |
+| regression set (34) | all 34 identical to 4e9dfc66 (walls, rooms, openings, furniture, levels; read in parts under the big lock after the restart: real01-13, real14-15, real16, real17-21, the synthetics, real18 alone); REGRESSED only the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21); 0 overlapping walls |
+| `score --gate --fresh` | holds against 381016c0d787 (overall 98.0, synthetic gated 97.6) |
+| tests: the new file, the round files (audit 4b-5c, G1, G2, G3), the bench files, rule guards | 5578 passed, 37 xfailed, 23 xpassed, 0 failed |
+| thin_pairs (107) | 82.47 / 87.26 against 81.74 / 86.52; thin walls 27.8 % (23.3 %); every kind up or level in both measures; 1 fall (b1167 -0.17) |
+| lookalikes (107) | 0 look-alikes read as walls by W7/G4; 34 by the older readers (32 on G3's reading) |
+| default bench | the 26 buildings G4 can touch: identical in every kind and both measures (ff65acac: all 107 identical) |
+| overlap check (pairs of built walls overlapping with a W7/G4 wall) | 0 on thin_pairs (107), lookalikes (107), the default subset (26), real18 and the regression projects read; was 10 (real18) + 1 (b1322) on ff65acac |
+| reading time | CPU time +21.7 % on 22 thin_pairs buildings (every fifth) |
+
+Left open after the fix round: thin walls read 27.8 % (the cap leaves 161 bands unread, 112 thin truth walls among
+them; a cheaper full read would let the cap rise); the target of 70 % stays far (the census above); b1167's room split;
+the older `sub_space_wall` rule builds two kitchen counter fronts as walls on the lookalikes bench (b7248, also on
+c618d6ef).
