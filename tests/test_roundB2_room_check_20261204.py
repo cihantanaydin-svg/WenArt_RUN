@@ -164,3 +164,14 @@ def test_a_door_at_the_partition_end_may_move_into_its_gap():
     c = RC.criteria([], [], [], None, None, got(BOX, [d1]), got(BOX + [PART], [door((8.5 - 0.55, 0.0), w=0.8)]),
                     [BAND], drawn)
     assert c["opening_lost"]
+
+
+def test_a_door_in_the_gap_at_a_partitions_end_stands_in_a_wall():
+    # the partition runs along y = 3 from x = 1.1 to 10; the door 1.0 m wide in the gap from x = 0.1 to 1.1
+    part = wall((1.1, 3.0), (10.0, 3.0), t=0.1, rule="w7_thin_partition")
+    assert RC.hosted(door((0.6, 3.0), w=1.0), BOX + [part])
+    assert RC.hosted(door((5.0, 3.0), w=0.9), BOX + [part])           # on the partition itself
+    assert not RC.hosted(door((5.0, 4.5), w=0.9), BOX + [part])       # in the middle of a room
+    turned = OpeningItem(kind="door", width=0.9, center=(5.0, 3.0), rotation_deg=90.0, box=[0, 0, 0, 0], entity="d",
+                         evidence={})
+    assert not RC.hosted(turned, [part])                               # across the wall's line

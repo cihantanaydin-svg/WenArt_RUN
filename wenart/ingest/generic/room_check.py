@@ -20,7 +20,8 @@ against the drawing and the hard structure instead of against the old reading:
 - ``opening_lost``: every door and window of the old reading stays (same kind, its centre within
   ``RB2_OPENING_MOVE`` of its width, at least ``W7_OPENING_SAME_M``; beside the partitions ``G4_OPENING_MOVE``),
   anywhere;
-- ``opening_unhosted``: a door or window the new reading adds stands in a building wall;
+- ``opening_unhosted``: a door or window the new reading adds stands in a building wall (``hosted``: a wall on its
+  line runs through it or ends at its span, a jamb);
 - ``ring_inferred``: no more inferred walls close the outer ring.
 
 ``measures`` gives the numbers (for the round's measurement), ``criteria`` every criterion's verdict, ``breaks`` the
@@ -46,6 +47,8 @@ RULE = "rb2_room_check"
 RB2_FACE_TOL_M = 0.02            # a wall face lies on a drawn line within this ...
 RB2_FACE_SHARE = 0.6             # ... along this share of its length, on both faces
 RB2_OPENING_MOVE = 0.5           # an opening read again beyond the partitions may move this share of its width
+RB2_JAMB_M = 0.15                # a door or window stands in a wall: a wall on its line reaches this near its span
+RB2_JAMB_LATERAL_M = 0.05        # ... its centre within the wall's half thickness plus this of the wall's line
 RB2_LABEL_ON_BAND_M = 0.05       # a room label this near a partition's band lies on it (its text drawn over the line)
 INFERRED_RING_RULES = ("outline_closure",)
 # the inferred walls that stand for drawn joinery or a gap between two drawn jambs (a wide opening, a glazed facade or
@@ -133,6 +136,30 @@ def _kept(o, others: list, zone=None) -> bool:
     return any(q.kind == o.kind and math.dist(q.center, o.center) <= same for q in others)
 
 
+def hosted(o, walls: list) -> bool:
+    """``o`` stands in a wall: a wall parallel to it (its rotation), its centre within the wall's half thickness plus
+    ``RB2_JAMB_LATERAL_M`` of the wall's line, reaches its span grown by ``RB2_JAMB_M`` (the wall runs through it, or a
+    jamb ends at it: a door in the gap between a partition's end and the wall across, pure)."""
+    r = math.radians(float(o.rotation_deg or 0.0))
+    ux, uy = math.cos(r), math.sin(r)
+    cx, cy = float(o.center[0]), float(o.center[1])
+    half = float(o.width or 0.0) / 2.0 + RB2_JAMB_M
+    for w in walls or []:
+        (x0, y0), (x1, y1), t = _wall_parts(w)
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 1e-6:
+            continue
+        wx, wy = (x1 - x0) / L, (y1 - y0) / L
+        if abs(wx * uy - wy * ux) > 0.05:
+            continue
+        if abs(-(cx - x0) * wy + (cy - y0) * wx) > t / 2.0 + RB2_JAMB_LATERAL_M:
+            continue
+        a, b = sorted(((x0 - cx) * wx + (y0 - cy) * wy, (x1 - cx) * wx + (y1 - cy) * wy))
+        if a <= half and b >= -half:
+            return True
+    return False
+
+
 def _inferred_ring(walls) -> int:
     return sum(1 for w in walls or [] if isinstance(getattr(w, "evidence", None), dict)
                and w.evidence.get("rule") in INFERRED_RING_RULES)
@@ -149,7 +176,6 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
     the zone (m2; the added material by its walls' rules too), the allowance, the openings lost and unhosted, the
     inferred ring walls before and after."""
     from wenart.ingest.generic import thin_walls as TW
-    from wenart.ingest.generic import topology as TP
     zone = unary_union([b.polygon() for b in bands]).buffer(TW.W7_ZONE_REACH_M) if bands else None
     W0, W1 = list(got0.get("bwalls") or []), list(got1.get("bwalls") or [])
     k0, k1 = {wall_key(w) for w in W0}, {wall_key(w) for w in W1}
@@ -177,7 +203,7 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
     ops0, ops1 = _real(got0.get("b_openings")), _real(got1.get("b_openings"))
     gone = [o for o in ops0 if not _kept(o, ops1, zone)]
     new = [o for o in ops1 if not _kept(o, ops0, zone)]
-    unhosted = [o for o in new if TP.host_wall(o, W1) is None]
+    unhosted = [o for o in new if not hosted(o, W1)]
     allow = TW.W7_BEYOND_M2 + TW.G4_BEYOND_M2_PER_M * sum(b.length for b in bands)
     return {"drawn_lost_m2": round(lost, 4), "undrawn_added_m2": round(added, 4), "added_by_rule": by_rule,
             "allow_m2": round(allow, 4), "openings_lost": [(o.kind, round(float(o.width or 0.0), 2),
