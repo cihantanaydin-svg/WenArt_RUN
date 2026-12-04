@@ -6818,6 +6818,16 @@
    "request": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more leave-one-project-out on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
    "lesson": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more leave-one-project-out on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
    "question": null
+  },
+  {
+   "id": "UL683",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance, a fixture or a repeated symbol recognised by its block or its geometry has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows)",
+   "lesson": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance, a fixture or a repeated symbol recognised by its block or its geometry has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows)",
+   "question": null
   }
  ]
 }
