@@ -58,6 +58,7 @@ SAME_OFFSET_M = 0.002            # two lines this close across are one line draw
 CAP_TOL_M = 0.03                 # a jamb's ends lie this close to the bundle's end ...
 CAP_COVER = 0.8                  # ... and it covers this share of the band
 RUN_ON_M = 0.05                  # a wall face running on past the bundle's end at least this far
+COMB_HELD = 3                    # a box holding this many parallel lines across its sides holds an exploded hatch
 COMB_MIN = 6                     # equal-pitch parallels of this many or more with no jambs: a hatch comb
 # tread runs
 TREAD_LEN_M = (0.6, 3.0)
@@ -736,8 +737,9 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 holds_round = True
             elif st.closed and len(st.pts) >= 4 and Polygon(spts).area < shape.area - 0.01 * shape.length:
                 holds_box = True
-        if any("#" in str(view.strokes[k].id) and view.strokes[k].closed for k in inside):
-            continue                                   # a box round a hatch: filled material, never a fixture
+        if any("#" in str(view.strokes[k].id) and view.strokes[k].closed for k in inside) or \
+                _holds_comb(view, inside, pts):
+            continue                                   # a box round a hatch (or its exploded lines): filled material
         holds_tread = any(j in stair_segs for k in inside for j in view.of_stroke.get(k, ())) or \
             _spanning_steps(view, inside, pts)
         wall_run = _wall_run(view, i, pts)
@@ -768,6 +770,21 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 roles[k] = role
         records.append(rec)
     return roles, records
+
+
+def _holds_comb(view: _View, inside: list, pts: list) -> bool:
+    """``COMB_HELD`` or more parallel lines inside the box at an angle to its sides (more than 10 degrees): a hatch
+    exploded into its pattern lines (filled material, never a fixture or a stair)."""
+    a, b = pts[0], pts[1]
+    side = math.atan2(b[1] - a[1], b[0] - a[0]) % (math.pi / 2.0)
+    by_dir: dict = defaultdict(int)
+    for k in inside:
+        for j in view.of_stroke.get(k, ()):
+            t = view.segs[j][3] % (math.pi / 2.0)
+            off = min(abs(t - side), math.pi / 2.0 - abs(t - side))
+            if off > math.radians(10.0):
+                by_dir[round(math.degrees(view.segs[j][3]))] += 1
+    return any(n >= COMB_HELD for n in by_dir.values())
 
 
 def _spanning_steps(view: _View, inside: list, pts: list) -> bool:
