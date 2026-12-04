@@ -8178,6 +8178,7 @@ step: the same test on the final walls (after the openings, hosting none, before
 | regression set (34 projects, two halves) | 1957ab9c | REGRESSED only the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21); every reading identical to 4e9dfc66's except real10 L-1's two entrance doors (each a door in place of a separator, its 0.08 m remnant extended to the stub along the door's line) |
 | score gate (`--gate --fresh`) | 1957ab9c | holds against 381016c0d787; real10 100.0 (29/29 rooms, 47/47 doors); synthetic overall 97.6 |
 | open bench (107) | 78210f6a | 88.98 / 94.32 -> 89.10 / 94.45, no kind falls, no building falls |
+| `WENART_RULES_OFF=angled_door_gaps` on real10 | 1957ab9c | the reading of 4e9dfc66, wall for wall and opening for opening |
 
 #### Left open
 
