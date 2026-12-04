@@ -6788,6 +6788,16 @@
    "request": "There is no TV in the house (real06 run 20261028-154514-full: no living room or bedroom has a television)",
    "lesson": "Every living room, and the master bedroom when the brief allows (never a child's room), gets a TV unit with a TV, facing the main sofa or bed at 1.5-4 m, never in front of a window or door; a drawn TV unit is kept. Checks: M21, U19.",
    "question": null
+  },
+  {
+   "id": "UL690",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
+   "lesson": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
+   "question": null
   }
  ]
 }
