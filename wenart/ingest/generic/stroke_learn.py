@@ -43,6 +43,7 @@ REPEAT_MIN = 3                 # a block definition inserted this many times on 
 SYMBOL_MAX_M = 3.2             # ... up to this size (a bigger repeated block is a building part: a flat, a core)
 COLUMN_MAX_M = 1.0             # a repeated block of one closed squat box this small (or a filled hatch) is a column
 SYMBOL = "symbol"
+BINARY = "binary per role"     # the verifier model form: one logistic model per proposed role
 SUBWORD_MIN = 5                # a block-name word this long counts inside a run-together name too
 
 # block words beyond ``layer_names.ROLES`` (a block is a symbol: its name names the object, a layer's names the trade)
@@ -493,6 +494,17 @@ def verdict(m: Optional[dict], role: str, features: dict) -> tuple:
     the best other class, accepted when the role is ON in the model and the share reaches the role's threshold."""
     if m is None:
         return False, 0.0, 0.0
+    if m.get("form") == BINARY:
+        # one logistic model per role (the candidates proposing it): its probability against the role's threshold
+        rm = (m.get("roles") or {}).get(role)
+        if not rm:
+            return False, 0.0, 0.0
+        z = sum(float(c) * ((float(features.get(n) or 0.0) - float(mu)) / float(sd))
+                for n, mu, sd, c in zip(rm["features"], rm["mean"], rm["std"], rm["coef"])) + float(rm["intercept"])
+        p = 1.0 / (1.0 + math.exp(-max(-35.0, min(35.0, z))))
+        thr = rm.get("threshold")
+        on = role in (m.get("on") or ())
+        return bool(on and thr is not None and p >= float(thr)), p, p - (float(thr) if thr is not None else 1.0)
     from wenart.reading_check import ranker as RK
     sc = RK.scores_of(m, features)
     s = float(sc.get(role, 0.0))

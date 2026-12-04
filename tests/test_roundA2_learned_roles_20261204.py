@@ -228,6 +228,16 @@ def test_verdict_only_on_roles_at_their_threshold():
     assert not SL.verdict(model, "stair", {"x": 2.0})[0]               # no threshold: never
     assert not SL.verdict(dict(model, on=[]), "window", {"x": 2.0})[0]   # off in the model: never
     assert SL.verdict(None, "window", {"x": 2.0}) == (False, 0.0, 0.0)
+    # the per-role form: a probability against the role's threshold
+    binary = {"kind": SL.KIND, "form": SL.BINARY, "on": ["window"],
+              "roles": {"window": {"features": names, "mean": [0.0], "std": [1.0], "coef": [2.0], "intercept": 0.0,
+                                   "threshold": 0.8},
+                        "stair": {"features": names, "mean": [0.0], "std": [1.0], "coef": [2.0], "intercept": 0.0,
+                                  "threshold": 0.8}}}
+    assert SL.verdict(binary, "window", {"x": 1.0})[0]                  # p = 0.88
+    assert not SL.verdict(binary, "window", {"x": 0.5})[0]              # p = 0.73
+    assert not SL.verdict(binary, "stair", {"x": 3.0})[0]               # off in the model
+    assert not SL.verdict(binary, "furniture", {"x": 3.0})[0]           # no model for the role
 
 
 def test_committed_model_reproduced_from_its_table():
@@ -238,6 +248,26 @@ def test_committed_model_reproduced_from_its_table():
     if model is None:
         pytest.skip("no committed stroke_role model")
     assert table is not None
+    if model.get("form") == SL.BINARY:
+        import numpy as np
+        for role, rm in model["roles"].items():
+            t = table["roles"][role]
+            X = np.array(t["rows"], dtype=np.float64).reshape(len(t["rows"]), len(t["features"]))
+            y = np.array(t["labels"], dtype=np.float64)
+            mean = X.mean(axis=0)
+            std = np.where(X.std(axis=0) < 1e-12, 1.0, X.std(axis=0))
+            coef, b0 = RK.fit_binary((X - mean) / std, y, np.ones(len(y)), l2=float(model["l2"]),
+                                     iterations=int(model["iterations"]))
+            assert t["features"] == rm["features"]
+            assert [round(float(v), RK.ROUND) for v in mean] == rm["mean"], role
+            assert [round(float(v), RK.ROUND) for v in std] == rm["std"], role
+            assert [round(float(v), RK.ROUND) for v in coef] == rm["coef"], role
+            assert round(float(b0), RK.ROUND) == rm["intercept"], role
+        # a role is on only with a threshold and a leave-one-project-out precision of .90 or more
+        for role in model.get("on") or ():
+            rm = model["roles"][role]
+            assert rm["threshold"] is not None and rm["lopo"]["precision"] >= 0.90, role
+        return
     again = RK.fit(table, iterations=int(model["iterations"]))
     for key in ("features", "mean", "std", "classes", "coef", "intercept"):
         assert again[key] == model[key], key
