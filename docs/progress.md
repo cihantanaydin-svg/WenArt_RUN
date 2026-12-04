@@ -8683,16 +8683,19 @@ A's motifs. Switches:
   layer that says nothing, over any motif's: the `layer_names` words and `BLOCK_WORDS` (klozet, lavabo, WC, duş, yatak,
   masa, fırın, evye, dolap, fm-door, fm-win ...); a word of five letters or more also inside a run-together name
   (`ebeveynlavabo`); never a single letter (real13's table block `d3` is no door); the innermost named block of a chain
-  decides. Real precision (strokes of the voted blocks whose own layer name agrees, 17 projects): door 1.000 (14 151),
+  decides (amended by the fix round below: object words only, a size cap per role, wall faces never voted). Real
+  precision before the fix round (strokes of the voted blocks whose own layer name agrees, 17 projects): door 1.000 (14 151),
   stair 1.000 (813), window .950 (2 676; the rest are real17's wall pieces drawn inside its window blocks), furniture .972
   (40 794; dimension lines kept in furniture blocks), sanitary 1.000 with fixtures merged (.635 strictly: basins and WCs
   on furniture layers).
 - **Repeated blocks** (`sr_block_symbol`, RA2-SYMBOL, **ON**): one block definition inserted three times or more whose
-  name says nothing is a symbol (pseudo-role `symbol`: never wall faces, nothing else), unless it is a column (a filled
-  or bare box up to 1 m) or as big as a building part (over 3.2 m); a motif's role inside it stays. 9 392 such strokes on
+  name says nothing is a symbol (pseudo-role `symbol`: never wall faces, nothing else), unless it is structure (fix
+  round: a filled or hatched outline at any size, a bare column box, a band one wall thickness wide) or as big as a
+  building part (over 3.2 m); a motif's role inside it stays. 9 392 such strokes on
   the real plans, 96.6 % of them not on a wall layer (furniture, doors, dimensions, sanitary ware, windows).
-- **No window from a fixture** (`sr_fixture_no_window`, RA2-FIXWIN, **ON**): a counter, an appliance, a fixture or a
-  symbol the pass recognised has no line of a window: the gap's window rules and the continuous-wall windows skip those
+- **No window from a fixture** (`sr_fixture_no_window`, RA2-FIXWIN, **ON**): a counter, an appliance or a fixture the
+  pass recognised (furniture or sanitary ware by a motif or a block name; fix round: a symbol is no fixture) has no line
+  of a window: the gap's window rules and the continuous-wall windows skip those
   strokes (named layers untouched). Found on real19 flattened: with its oven and sink blocks out of the wall faces, the
   kitchen counter's false wall showed gaps whose block lines read as seven windows (real19 stripped: 80.8 -> 70.3 without
   the guard, 86.6 with it, page mean).
