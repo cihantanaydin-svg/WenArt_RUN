@@ -8667,3 +8667,32 @@ time):
 threshold, a wall pier drawn in plaster and masonry lines, tread-like lines on furniture, hatch and dimension layers, door
 blocks and text frames as boxes. Pochés as wall fill lose the face pairs' rooms and doors. The block-definition vote and
 exploded dimensions (S6) and the blocks0 family were not built.
+
+### Sealed test set, ninth checkpoint (robustness round R1 + round A layer-free reading merged, 4 Dec 2026; totals only)
+
+The main session ran the gates on the merge commit f881c4a2 (R1 `r1_robust` + round A `roundA_layerfree` on 407d9dc6),
+against 407d9dc6 / bd10b80c (eighth checkpoint).
+
+| measure (all-in / drawn levels) | eighth checkpoint | f881c4a2 | change |
+|---|---|---|---|
+| sealed set, 115 buildings / 202 floors | 86.91 / 92.45 | **86.91 / 92.45** | identical; 1 building +0.3; windows F1 .8119 -> .8121, every other kind equal |
+| sealed `layer0` style (115) | 72.40 / 76.35 (114 read, 1 crash) | **73.00 / 76.99** (115 read) | +0.6 / +0.6; on the 114 common: 72.40 -> 72.98, 56 up, 16 down; walls .551 -> .574, doors .724 -> .742, stairs .477 -> .511, windows .390 -> .393, rooms .702 -> .699 |
+| sealed `thin_pairs` style (115) | 79.51 / 84.84 (114 read, 1 crash) | **79.47 / 84.75** (115 read) | the 114 common identical (79.51 / 84.84; 2 buildings up); the building that crashed (GEOS non-noded overlay) now reads, at 74.8, below the mean |
+| sealed `lookalikes` style (115) | 79.06 / 84.34 | **79.06 / 84.34** | identical (windows .7884 -> .7885) |
+| sealed `mm_turned` style (115) | 78.41 / 83.49 (older base, 112 read, 3 crashes) | **79.95 / 85.21** (115 read) | on the 112 common 78.41 -> 79.81; the 3 crashes now read (83 - 87) |
+
+- **No building lost to a crash** in any sealed style any more (R1: robust overlays, `run_stage` restore).
+- **mm_turned falls are older:** the mm_turned base predates several rounds; its three biggest per-building falls (one
+  building 81.4 -> 66.8) read the same with 407d9dc6 as with f881c4a2 (re-read by the main session), so they come from an
+  earlier merge, not from R1 or round A. Left open: trace that building's fall by kind (main session; sealed, totals only)
+  and look for the same pattern on the open mm_turned bench.
+- Score gate (`--gate --fresh`) holds against 381016c0d787. Regression set: REGRESSED only on the 9 known (real03, 06, 07,
+  10, 12, 15, 17, 19, 21).
+- Full pytest (five batches): 14 failed = the 12 known + the 2 machine `test_raster` failures; the round files of R1 and
+  round A pass (183 + 86).
+- Rounds still open at this checkpoint: A2 (stroke roles learned from real layer names) is in a fix round after an
+  independent review found 3 major defects in its block vote (repeated unnamed window blocks read as openings; no size cap
+  on a named block, so a stair-core or WC block loses its walls; words like "PIANO" (Italian "floor") read as furniture).
+  Round B (thin partition decider) stopped on its stop rule: perfect decisions gain only +0.9 on the open thin_pairs
+  bench because the room check refuses half of the true bands; round B2 replaces that check with one measured against
+  the drawing.
