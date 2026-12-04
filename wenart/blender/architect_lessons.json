@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-03",
+ "updated": "2026-12-04",
  "lessons": [
   {
    "id": "UL01",
@@ -6737,6 +6737,26 @@
    "checks": [],
    "request": "Round G3, part 2a door fix round (W2, rules angled_door_misfit, angled_door_spans, angled_door_hits, 3 Dec 2026; with angled_door_gaps): a door swing that a gap of the plan's frame catches but does not close along, while it closes along a wall at an angle (or that the continuous-wall reader finds with no wall at its hinge along its closed leaf), is left to the angled frames, never put 'straight' on the axis wall beside its gap; when no angled pass reads it, the page is read again with that swing as before (the door kept, listed downstream as before). An angled frame reads a door between two jambs of material with no wall piece on its line as a wall of openings in its own directions (W4, doors only); a door it reads by its own swing on the line of an angled wall too short to hold it extends that wall up to the wall at the door's far end; a wall along the closed leaf at its closed end hosts it when no wall holds the hinge; its free ends' casts meet walls of other directions too, for a door with a drawn swing only. No door is drawn without its swing (empty gaps and table arcs get none).",
    "lesson": "Round G3, part 2a door fix round (W2, rules angled_door_misfit, angled_door_spans, angled_door_hits, 3 Dec 2026; with angled_door_gaps): a door swing that a gap of the plan's frame catches but does not close along, while it closes along a wall at an angle (or that the continuous-wall reader finds with no wall at its hinge along its closed leaf), is left to the angled frames, never put 'straight' on the axis wall beside its gap; when no angled pass reads it, the page is read again with that swing as before (the door kept, listed downstream as before). An angled frame reads a door between two jambs of material with no wall piece on its line as a wall of openings in its own directions (W4, doors only); a door it reads by its own swing on the line of an angled wall too short to hold it extends that wall up to the wall at the door's far end; a wall along the closed leaf at its closed end hosts it when no wall holds the hinge; its free ends' casts meet walls of other directions too, for a door with a drawn swing only. No door is drawn without its swing (empty gaps and table arcs get none).",
+   "question": null
+  },
+  {
+   "id": "UL670",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Robustness round R1 (4 Dec 2026, rules r1_outline_sound and r1_overlay_snap): a drawing turned by any angle, mirrored, in millimetres, centimetres or metres (with or without its unit), far from the origin on a national grid, with tiny noise or duplicated lines is read like the same drawing straight. A wall outline traced at an angle that does not close or crosses itself is made again from the wall rectangles (walls of one direction family turned onto the axes, else their union snapped to 1 micrometre); a shape operation GEOS cannot finish on a nearly degenerate outline is made again on valid shapes snapped to 1 micrometre. Never a guess: the true outline or overlay.",
+   "lesson": "Robustness round R1 (4 Dec 2026, rules r1_outline_sound and r1_overlay_snap): a drawing turned by any angle, mirrored, in millimetres, centimetres or metres (with or without its unit), far from the origin on a national grid, with tiny noise or duplicated lines is read like the same drawing straight. A wall outline traced at an angle that does not close or crosses itself is made again from the wall rectangles (walls of one direction family turned onto the axes, else their union snapped to 1 micrometre); a shape operation GEOS cannot finish on a nearly degenerate outline is made again on valid shapes snapped to 1 micrometre. Never a guess: the true outline or overlay.",
+   "question": null
+  },
+  {
+   "id": "UL671",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Robustness round R1 (4 Dec 2026, rule r1_stage_failed): no building is lost to a crash of an optional inference stage. A stage that still fails (the outdoor spaces) is left out with a stage_failed finding (the stage, the error class, the level) in the reading's warnings, level_inference.stage_failed and an RC6 finding of reading_check.md; the site is put back as it was before the stage, and every level keeps its walls, rooms and openings (Milestone 14: a level is never left out while it has a scale, a transform and walls). The cause is then fixed at its source.",
+   "lesson": "Robustness round R1 (4 Dec 2026, rule r1_stage_failed): no building is lost to a crash of an optional inference stage. A stage that still fails (the outdoor spaces) is left out with a stage_failed finding (the stage, the error class, the level) in the reading's warnings, level_inference.stage_failed and an RC6 finding of reading_check.md; the site is put back as it was before the stage, and every level keeps its walls, rooms and openings (Milestone 14: a level is never left out while it has a scale, a transform and walls). The cause is then fixed at its source.",
    "question": null
   }
  ]

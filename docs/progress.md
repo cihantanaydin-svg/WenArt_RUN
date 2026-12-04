@@ -8456,3 +8456,91 @@ checkpoint).
 - Full pytest (four batches, 2 h 20 min): 14 failed = the 12 known + the 2 machine `test_raster` failures; the seventh
   checkpoint's new failure (real10's salon door, `test_audit_round2b_20261127.py`) passes now; the round files of the door
   fix and G4 pass (183).
+
+## 4 Dec 2026, robustness round R1: no building lost to a crash (CPU only, no pod)
+
+A reader crash loses the whole building (score 0, nothing to render). Branch `r1_robust` from 407d9dc6.
+
+**Crash census (by script).** A `stress` family of the bench style tool (`python -m wenart.datasets.bench styles
+<bench> <out> --style stress_t7|stress_t23|stress_t53|stress_t81|stress_t133|stress_far`; `bench_styles.STRESS`, kept
+out of `STYLES`): odd turns (7, 23, 53, 81, 133 degrees), a mirror, millimetres / centimetres / metres (one with no
+`$INSUNITS`), national-grid shifts (1e5 to 2.6e6 m), a noise of 1e-6 of the building's diagonal on every drawn vertex,
+10 % of the lines, arcs and hatches drawn twice; on the hatched drawing or on `thin_pairs`; `stress_far` a pure move
+(every entity and its dimension block moved, nothing redrawn). The sample: 33 open-bench buildings (every third by
+time, plus b263, b1074, b1739), each in 2 of the 6 variants (66 cases), plus the mm_turned bench.
+
+| crash class | found on | stack top | cause | fix |
+|---|---|---|---|---|
+| GEOS TopologyException "side location conflict" | mm_turned b1060, b1074, b1739 (also b263 earlier) | `levels/outdoor.py` `rectangle_space` <- `outdoor_spaces` <- `levels/model.py` `infer_levels` <- `apply_levels` | the wall outline traced at an angle (`blender.geom2d.polygon_union_outline`) broke: two nearly collinear edges a few micrometres apart drop a boundary piece, the chain stops at a dead end, and the "outline" is a self-crossing fragment (b1074 L0: 82 m² of 180 m²) | `_wall_outline` keeps a traced loop only when its chain closed and it is a simple ring (`ring_is_simple`), else makes it again: walls of one direction family turned onto the axes and united exactly (pure, also inside Blender), else the union snapped to 1 µm (rule `r1_outline_sound`); `rectangle_space` makes its outline valid; overlays by `robust.overlay` |
+| GEOS TopologyException "found non-noded intersection" | mm_turned b1479 (found by this round's mm_turned run) | `ingest/generic/facade.py` `facade_wall_items` <- `core._glazed_facades` <- `core.extract` | the grown faces less the faces is an invalid multipolygon on a turned drawing; the next difference fails | `robust.overlay`: the same overlay on valid inputs, then snap-rounded to 1 µm (rule `r1_overlay_snap`) |
+
+Silent errors of the same cause: the broken outline crashed only 3 buildings, but it fed the ground, the entrances, the
+outdoor spaces and the exterior flags of many more: 36 of 228 angled level wall sets of the mm_turned readings
+(c618d6ef) and 1 of 82 on the default bench (b1118 L0) traced an unsound outline.
+
+**Degrade, never lose.** `robust.run_stage` (rule `r1_stage_failed`): an optional inference stage that still raises is
+left out with a `stage_failed` record (stage, error class, message, level) in `level_inference.stage_failed`, a line in
+the reading's warnings and an RC6 major finding in `reading_check.md`; the site is put back as it was before the stage;
+the levels keep their walls, rooms and openings. Used on the outdoor spaces (no case left after the fixes).
+
+**Rules** (`wenart/ingest/rule_guards.py`, all ON, `WENART_RULES_OFF` switches each back): `r1_outline_sound`
+(R1-OUTLINE), `r1_overlay_snap` (R1-OVERLAY), `r1_stage_failed` (R1-STAGE). Lessons UL670, UL671. Tests:
+`tests/test_r1_robust_20261204.py` (the exact b1074 walls and outline, the exact b1479 shapes in
+`tests/fixtures/r1_b1479_facade_overlay.json`, the stage guard, the switches; the guard reads the six stress variants
+of a generated building, `slow`).
+
+**Benches.**
+
+| bench | base | R1 | change |
+|---|---|---|---|
+| default open bench (107) | 89.10 / 94.45 (`work_m_bd10`, bd10b80c = 407d9dc6's reader) | **89.10 / 94.45**, 0 failed | 106 of 107 `building.json` byte-identical (stamps aside); b1118 changed for a logged reason: its L0 outline was a broken trace, now whole: its 7 entrances re-ranked (the main entrance now the hall door `d_L0_003` into the entrance hall, was the water-tank room's door), same total 91.65; every kind equal in both measures |
+| mm_turned (107) | 80.86 / 85.69, 3 failed (c618d6ef readings, rescored by today's scorer; a 407d9dc6 base run of all 107 was too slow on the shared machine) | **82.40 / 87.16, 0 failed** | b1060 85.91, b1074 80.22, b1739 76.70 (were crashes), b1479 89.91 (crashed with this round's first commit, whose facade code is 407d9dc6's; 79.84 on c618d6ef); 55 up, 8 down; no kind falls in either measure (rooms .667 -> .691 / .724 -> .751, walls .660 -> .683 / .738 -> .751, doors .753 -> .764 / .800 -> .814, windows .834 -> .851 / .923 -> .937, levels .919 -> .922 / 1.000, stairs equal) |
+
+The 4 biggest mm_turned falls read again on 407d9dc6's code: b17068, b17190 and b1747 read the same totals there (the
+falls come from the commits between c618d6ef and 407d9dc6); **b2212 falls by this round** (84.54 -> 80.07): with its
+outline whole, the outdoor-space rectangle in the inner corner finds the facade and builds TERAS and BALKON as two 74 m²
+rectangles (the broken outline gave 3.6 m²), and three windows on them become balcony doors (windows matched 4 -> 2).
+Left open: the inner-corner rectangle has no depth cap (the facade rectangle has `rect_depth`).
+
+**Stress family.** Before the fixes (407d9dc6's code): 34 stress reads (t7, t23, t53), 0 crashes. With R1: the 66
+stress cases and the 3 mm_turned crash cases read, **0 crashes**; mean totals against the same buildings' default
+readings: t7 90.69 (90.82), t23 90.45 (90.46), t81 90.82 (90.82), t53 83.84 (89.31, drawn on thin_pairs with noise and
+duplicates), t133 83.10 (90.46, thin_pairs, no `$INSUNITS`, duplicates).
+
+**Far from the origin (national grid).** `stress_far` (a pure move by 2.6e6 / 1.2e6 m, nothing redrawn) against the
+same code's reading of the source: 1 of 11 buildings identical (b20); 10 differ by a few walls and openings (b1141: 8 of
+123 walls moved 1 to 240 mm, one opening lost; b2383 a room more), totals -0.82 to +0.52. The reading depends on where
+the drawing lies. The likely cause: page coordinates of ~2.6e8 cm pass through the reader's rounding (`ROUND` = 6
+decimals) and the wall raster's pixel floors (`walls._Grid.to_px`), where a drawing on a 1 mm grid sits exactly on pixel
+edges and a 1e-9 m difference flips a pixel. A probe that rebased only the DXF reader's points was incomplete (the sheet
+regions stayed absolute: nothing read), so the fix is not in this round. Left open (next round): an exact local origin
+for every page read (subtracted in drawing units before the rounding, the page transforms recorded back in absolute
+units for the scorer and the stored sheets). Note: real02, real04, real15, real16 and real17 are drawn in world
+coordinates (about 4.5e6 units), so that fix changes their readings and needs the regression gate.
+
+**Commits** (branch `r1_robust` from 407d9dc6):
+
+| commit | what |
+|---|---|
+| ae88cdae | the stress family; a sound wall outline at any angle (`r1_outline_sound`); `robust.overlay` / `robust.run_stage` (`r1_overlay_snap`, `r1_stage_failed`) and the RC6 finding; the test file |
+| 978cb1f0 | lessons UL670, UL671 |
+| 8ce26cf7 | `stress_far` a pure move |
+| cda8f019 | the facade walls' overlay (second crash class, b1479) and its exact-shape test |
+| 389e117c | the rule-key test reads the R1 modules; this section |
+
+**Gates** (reader code of cda8f019 = the final commit's; later commits change tests and docs only):
+
+| gate | commit | result |
+|---|---|---|
+| stress family (66 cases) + the mm_turned crash cases | ae88cdae (+ cda8f019 for b1479) | 0 crashes; b1060 85.91, b1074 80.22, b1739 76.70, b1479 89.91 |
+| default open bench (107) | ae88cdae | 89.10 / 94.45 (= base), 106 byte-identical, b1118 changed for a logged reason (above), no kind falls |
+| mm_turned (107) | ae88cdae, b1479 on cda8f019 | failures 3 -> 0 (against c618d6ef's readings), 80.86 / 85.69 -> 82.40 / 87.16, no kind falls |
+| regression set (34) | cda8f019 | REGRESSED only the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21); all 34 readings identical to bd10b80c's (stamps aside) |
+| `score --gate --fresh` | 389e117c | holds against 381016c0d787 (overall 98.0, synthetic gated 97.6) |
+| tests: the new file (slow guard included), the round files (G1-G4, rule guards), the changed modules' files (geom2d users, outdoor, levels model, reading check, bench styles, facade, Blender imports) | cda8f019 / 389e117c | 31 files: 4608 passed, 1 failed (the rule-key test on the new keys; fixed in 389e117c to read the R1 modules), 10 skipped, 37 xfailed, 23 xpassed; then the facade files and the rule-guard file: 41 passed |
+
+**Left open:** the far-from-origin reading (above: an exact local origin per page, with real02/04/15/16/17 in world
+coordinates under the regression gate); the inner-corner outdoor rectangle with no depth cap (b2212); the outline
+fallback inside Blender for walls at several angles is the convex hull (shapely is missing there; the reader always has
+the exact union); the census sample was 66 stress cases (each building in 2 of the 6 variants), a full 6 x 33 run is
+the next census.

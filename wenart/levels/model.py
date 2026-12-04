@@ -72,7 +72,7 @@ GROUND_KINDS = ("ground_natural", "ground_finished", "slope_top")
 # the keys of ``level_inference`` the levels model writes (13 Nov 2026): every other key is kept on a run again
 MODEL_KEYS = ("version", "ground_floor", "ground_source", "inferred", "conflicts", "warnings", "inner_steps", "basements",
               "params", "params_from_brief", "flagged", "single_level_whole", "edits", "conflicts_copied", "frame",
-              "level_frames", "ground_gate")
+              "level_frames", "ground_gate", "stage_failed")
 FLOOR_KINDS = ("floor", "entrance")
 NO_FLOOR_ROOMS = ("stair", "shaft")
 FLAT_THICKNESS = 0.30                       # the flat_cut roof slab (roof.DEFAULTS["flat_thickness"])
@@ -2398,8 +2398,21 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
     from wenart.levels import outdoor as OD
     OD.type_site_decor(b, outline)
     doors = outside_doors(b, levels, outline, outlines)
-    site["outdoor_spaces"] = OD.outdoor_spaces(b, levels, outlines, marks, doors,
-                                               lambda x, y: S.ground_z(tm, x, y), inferred, warnings)
+    # 4 Dec 2026 (robustness round R1, rule r1_stage_failed): the outdoor spaces are an optional inference; a failure
+    # leaves them out with a stage_failed finding (the site as it was before the stage), never the building
+    from wenart import robust as RB
+    before = copy.deepcopy(site)
+    n_inferred = len(inferred)
+
+    def _restore() -> None:
+        site.clear()
+        site.update(copy.deepcopy(before))
+        del inferred[n_inferred:]
+
+    site["outdoor_spaces"] = RB.run_stage(
+        "outdoor_spaces", lambda: OD.outdoor_spaces(b, levels, outlines, marks, doors,
+                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings),
+        record, warnings, default=[], restore=_restore)
     OD.mark_decor_used(b, site["outdoor_spaces"])
     inferred += OD.decor_summary(b)
     # 3 Nov 2026 (real10): the outside walls' unreadable gaps: a door onto a drawn balcony or terrace, a window over a

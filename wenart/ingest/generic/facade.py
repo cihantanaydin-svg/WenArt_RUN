@@ -601,7 +601,10 @@ def facade_wall_items(walls: list, faces: list, openings: list, file_rel: str, p
     t = min(max(t, 0.1), 0.35)
     rooms = unary_union(faces)
     drawn = TP.bridged_union(walls, openings)
-    region = rooms.buffer(t, join_style=MITRE).difference(rooms).difference(drawn)
+    # 4 Dec 2026 (R1, rule r1_overlay_snap): on a turned drawing GEOS found a non-noded intersection between the grown
+    # faces and the drawn walls (swiss-b1479 in millimetres, mirrored, turned 37 degrees): made again snapped to 1 µm
+    from wenart import robust as RB
+    region = RB.overlay("difference", RB.overlay("difference", rooms.buffer(t, join_style=MITRE), rooms), drawn)
     # a strip thinner than ``SLIVER_SHARE`` of the wall lies along a drawn wall (a door frame standing proud of it
     # put the face's edge inside the room): no wall of its own (real09: twin walls along the bedrooms' walls)
     r = SLIVER_SHARE * t / 2.0

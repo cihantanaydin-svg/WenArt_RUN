@@ -163,6 +163,15 @@ RULES = {
     "g4_thin_edge": (("G4-EDGE",), "a thin band drawn as the drawing's walls, joined at both ends, between a plausible "
                                    "room with its own access and the outside (a thin outer wall, a balcony's parapet) "
                                    "with no counter-evidence is a wall"),
+    # robustness round R1 (4 Dec 2026): no building lost to a crash
+    "r1_outline_sound": (("R1-OUTLINE",), "a wall outline traced at any angle that does not close or crosses itself is "
+                                          "made again (one direction family turned onto the axes, else the union "
+                                          "snapped to 1 micrometre)"),
+    "r1_overlay_snap": (("R1-OVERLAY",), "a shape operation GEOS cannot finish on a turned or nearly degenerate outline "
+                                         "is made again on valid inputs snapped to a 1 micrometre grid"),
+    "r1_stage_failed": (("R1-STAGE",), "an optional inference stage that still fails is left out with a stage_failed "
+                                       "finding (the stage, the error class, the level); the levels keep their walls, "
+                                       "rooms and openings"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),

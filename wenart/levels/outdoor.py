@@ -528,7 +528,7 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
     if not facing:
         return None
     lo_d, hi_d = SPACE["rect_depth"]
-    building = Polygon(ring)
+    building = _shp(ring)            # R1 (4 Dec 2026): a self-touching outline made valid before any overlay
     rect, method = None, None
     # an inner corner: two facing edges, nearly perpendicular, whose lines meet within corner_gap of both (a pier or
     # a wall end may jog the outline there) at a reflex corner (the building on both sides behind it) with the label
@@ -592,7 +592,8 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
                (a0[0] + e["u"][0] * width + e["n"][0] * depth, a0[1] + e["u"][1] * width + e["n"][1] * depth),
                (a0[0] + e["n"][0] * depth, a0[1] + e["n"][1] * depth)]
         rect, method = Polygon(pts), "rectangle against the facade"
-    piece = rect.difference(building)
+    from wenart import robust as RB
+    piece = RB.overlay("difference", rect, building)
     parts = [g for g in getattr(piece, "geoms", [piece]) if g.geom_type == "Polygon" and g.area > 0.05]
     if not parts:
         return None
@@ -1058,8 +1059,9 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             continue
         sp = _shp(poly)
         # the building cut out where the outline overlaps it (a rectangle; a drawn face that reaches into the walls)
-        if len(outline) >= 3 and sp.intersection(_shp(outline)).area > SPACE["overlap_m2"]:
-            rest = sp.difference(_shp(outline))
+        from wenart import robust as RB
+        if len(outline) >= 3 and RB.overlay("intersection", sp, _shp(outline)).area > SPACE["overlap_m2"]:
+            rest = RB.overlay("difference", sp, _shp(outline))
             if not rest.is_empty and rest.area > 0.05:
                 parts = [g for g in getattr(rest, "geoms", [rest]) if g.geom_type == "Polygon"]
                 sp = next((g for g in parts if g.buffer(0.01).contains(Point(a["anchor"]))),
