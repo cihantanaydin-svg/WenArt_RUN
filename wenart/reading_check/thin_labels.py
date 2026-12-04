@@ -70,16 +70,19 @@ def bench_records(project_dir: Path, read_dir: Path) -> list[dict]:
             if moved:
                 w = B._shift_level({"walls": [w]}, *mv)["walls"][0]
             a, c = w["start"], w["end"]
-            cover = [i for i, t in enumerate(tt) if RK._wall_covers_segment(t, a, c)]
-            if not cover:
-                cat = "false"
-            elif any(i not in matched for i in cover):
-                cat = "new"
-            else:
-                cat = "dup"
-            out.append(dict(r, level_id=lid, cat=cat, label="wall" if cover else "notation",
+            cat = category(a, c, tt, matched)
+            out.append(dict(r, level_id=lid, cat=cat, label="notation" if cat == "false" else "wall",
                             line_truth=[list(a), list(c)]))
     return out
+
+
+def category(a, c, truth_walls: list, matched: set) -> str:
+    """``new`` | ``dup`` | ``false`` of a candidate's centre line ``a``-``c`` (truth frame) against a level's truth
+    walls (``matched``: the indices the reading matched; pure)."""
+    cover = [i for i, t in enumerate(truth_walls) if RK._wall_covers_segment(t, a, c)]
+    if not cover:
+        return "false"
+    return "new" if any(i not in matched for i in cover) else "dup"
 
 
 def projects(bench_dir: Path, work_dir: Path) -> list[str]:
