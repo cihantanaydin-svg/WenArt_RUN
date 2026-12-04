@@ -203,10 +203,13 @@ RULES = {
 STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "party_refuse", "party_eaves",
           "margin_join", "party_guards",
           "w4_own_band",   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
-          # round A (4 Dec 2026): stroke_roles, sr_window, sr_stair, sr_door and sr_fixture passed their gates and are
-          # on (off with WENART_RULES_OFF); these stay staged: the pochés as wall fill cost layer 0 rooms and doors
-          # (-3.4 drawn on 17 buildings; the residue pairs win back 0.6 only); the name-conflict override, the PDF pages
-          # and the jamb and linetype fixes until measured
+          # round A (4 Dec 2026): stroke_roles (the pass, the named-layer audit) and sr_door are on (off with
+          # WENART_RULES_OFF). Staged: the window, stair and fixture motifs land on real named strokes of another role
+          # too often (precision on the regression projects' named strokes .26 / .46 / .60, the gate is .90: door
+          # frames and thresholds, piers drawn in plaster and masonry lines, door blocks), though they lift the layer-0
+          # bench by about 10 points; the pochés cost layer 0 rooms and doors (-3.4 drawn on 17 buildings; the residue
+          # pairs win back 0.6 only); the name-conflict override, the PDF pages, the jamb and linetype fixes unmeasured
+          "sr_window", "sr_stair", "sr_fixture",
           "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
 
 GUARDS: dict = {key: [] for key in RULES}

@@ -67,6 +67,7 @@ CAP_TOL_M = 0.03                 # a jamb's ends lie this close to the bundle's 
 CAP_COVER = 0.8                  # ... and it covers this share of the band
 RUN_ON_M = 0.05                  # a wall face running on past the bundle's end at least this far
 COMB_HELD = 3                    # a box holding this many parallel lines across its sides holds an exploded hatch
+DOOR_END_M = 0.15                # a door swing hinged this near a bundle's end makes it a door's frame
 COMB_MIN = 6                     # equal-pitch parallels of this many or more with no jambs: a hatch comb
 # tread runs
 TREAD_LEN_M = (0.6, 3.0)
@@ -147,9 +148,12 @@ def silent_share(page) -> float:
     return sum(1 for st in strokes if is_silent(st.layer)) / len(strokes)
 
 
-def _active(rule: str) -> bool:
+def _switch(rule: str) -> bool:
     from wenart.ingest import rule_guards as RG
     return RG.active(rule, None)
+
+
+_active = _switch
 
 
 # ---------------------------------------------------------------------------------------------------- canonical view
@@ -192,10 +196,24 @@ class _View:
                 self.owners[j].append(i)
                 self.of_stroke[i].append(j)
         self.cell = 0.25
+        self._arcs = None
         self.grid: dict = defaultdict(list)
         for j, (a, b, _L, _t) in enumerate(self.segs):
             for p in (a, b):
                 self.grid[(int(math.floor(p[0] / self.cell)), int(math.floor(p[1] / self.cell)))].append(j)
+
+    def arcs_near(self, p, reach: float) -> list:
+        """Strokes with an arc whose centre lies within ``reach`` of ``p`` (metres)."""
+        if self._arcs is None:
+            self._arcs = defaultdict(list)
+            for i, st in enumerate(self.strokes):
+                if st.arc is not None:
+                    c = (st.arc["center"][0] * self.unit, st.arc["center"][1] * self.unit)
+                    self._arcs[(int(math.floor(c[0] / self.cell)), int(math.floor(c[1] / self.cell)))].append((i, c))
+        k = int(math.ceil(reach / self.cell))
+        cx, cy = int(math.floor(p[0] / self.cell)), int(math.floor(p[1] / self.cell))
+        return [i for dx in range(-k, k + 1) for dy in range(-k, k + 1)
+                for i, c in self._arcs.get((cx + dx, cy + dy), ()) if math.dist(c, p) <= reach]
 
     def tick(self) -> None:
         if time.monotonic() > self.deadline:
@@ -313,6 +331,19 @@ def _tread_run_lines(lines: list) -> set:
     return out
 
 
+def _door_at_ends(view: _View, u, n, s0: float, s1: float, o0: float, o1: float) -> bool:
+    """A door swing (an arc of a door's size) hinged at either end of the band: the lines are a door's frame or
+    threshold, never a window."""
+    for sv in (s0, s1):
+        mid = (u[0] * sv + n[0] * (o0 + o1) / 2.0, u[1] * sv + n[1] * (o0 + o1) / 2.0)
+        for i in view.arcs_near(mid, (o1 - o0) / 2.0 + DOOR_END_M):
+            arc = view.strokes[i].arc
+            r = float(arc["radius"]) * view.unit
+            if SWING_SWEEP_DEG[0] <= _sweep(arc) <= SWING_SWEEP_DEG[1] and SWING_R_M[0] <= r <= SWING_R_M[1]:
+                return True
+    return False
+
+
 def _chains(lines: list, spacing: float) -> list:
     """Runs of neighbouring lines (``[(off, rows)]`` sorted across) at most ``spacing`` apart."""
     chains: list = []
@@ -411,7 +442,16 @@ def windows(view: _View, cand: list) -> tuple[dict, list]:
                 rec = _record("window", score, margin, members, view,
                               f"{len(ch)} parallel lines {s1 - s0:.2f} m long across a {band:.2f} m band, ends "
                               f"{'/'.join(e or 'open' for e in ends)}", rivals)
-                if fits and closed == 2 and not comb and margin >= MARGIN_MIN:
+                # the wall runs on past both ends (its faces, or a filled wall's edge at the jamb): a window sits in
+                # a wall; a pier between two openings, a door's frame or threshold, a flight's treads do not
+                walled_in = all(e is not None and "faces" in e for e in ends) and \
+                    not _door_at_ends(view, u, n, s0, s1, offs[0], offs[-1])
+                if not walled_in:
+                    rivals["pier_or_frame"] = 1.0
+                    margin = score - max(rivals.values())
+                    rec["margin"] = round(float(margin), 3)
+                    rec["rivals"] = {k: round(float(v), 3) for k, v in rivals.items()}
+                if fits and closed == 2 and walled_in and not comb and margin >= MARGIN_MIN:
                     for j in members:
                         roles[j] = "window"
                 else:
@@ -502,6 +542,12 @@ def treads(view: _View, cand: list, taken: dict) -> tuple[dict, list]:
     return roles, records
 
 
+def _swing_size(arc: dict, unit: float) -> bool:
+    """An arc of a door's or a casement's swing (``SWING_SWEEP_DEG``, ``SWING_R_M``)."""
+    r = float(arc["radius"]) * unit
+    return SWING_SWEEP_DEG[0] <= _sweep(arc) <= SWING_SWEEP_DEG[1] and SWING_R_M[0] <= r <= SWING_R_M[1]
+
+
 def _sweep(arc: dict) -> float:
     s = (float(arc.get("end_deg", 0.0)) - float(arc.get("start_deg", 0.0))) % 360.0
     return 360.0 if s == 0.0 else s
@@ -535,6 +581,8 @@ def doors(view: _View, unit: float, taken: dict) -> tuple[dict, dict, list]:
             for p, q in ((a, b), (b, a)):
                 if math.dist(p, c) <= LEAF_HINGE_M and min(math.dist(q, e) for e in ends) <= LEAF_END * r:
                     leaves.add(j)
+        if not leaves:
+            continue                                   # a door's arc needs its leaf (a casement's or a chair's arc has none)
         st_roles[i] = "door"
         members = {j for j in leaves if view.silent_seg(j)}
         for j in members:
@@ -722,7 +770,7 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
         if hb_tree is not None and any(all(abs(hatch_boxes[int(k)][m] - bb[m]) <= HATCH_SAME_M for m in range(4))
                                        for k in hb_tree.query(_bbox_geom(bb).buffer(HATCH_SAME_M))):
             continue                                   # a hatch's outline: wall fill, never a fixture
-        inside, holds_round, holds_box = [], False, False
+        inside, holds_round, holds_box, holds_swing = [], False, False, False
         on_side: set = set()
         # what the box holds: strokes inside the box itself (a turned box's bounding box holds more)
         shape = Polygon(pts)
@@ -742,11 +790,13 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                     all(shape.exterior.distance(Point(q)) <= INSET_M for q in _with_mids(spts)):
                 on_side.add(k)                         # a line along the box's side (a wall face it stands against)
             inside.append(k)
-            if st.arc is not None or st.kind in ("circle", "curve", "arc"):
+            if st.arc is not None and _swing_size(st.arc, view.unit):
+                holds_swing = True                     # a door's or a casement's swing: a leaf's box, no fixture
+            elif st.arc is not None or st.kind in ("circle", "curve", "arc"):
                 holds_round = True
             elif st.closed and len(st.pts) >= 4 and Polygon(spts).area < shape.area - 0.01 * shape.length:
                 holds_box = True
-        if any("#" in str(view.strokes[k].id) and view.strokes[k].closed for k in inside) or \
+        if holds_swing or any("#" in str(view.strokes[k].id) and view.strokes[k].closed for k in inside) or \
                 _holds_comb(view, inside, pts):
             continue                                   # a box round a hatch (or its exploded lines): filled material
         holds_tread = any(j in stair_segs for k in inside for j in view.of_stroke.get(k, ())) or \
@@ -899,9 +949,13 @@ def _record(role, score, margin, members, view: _View, why: str, rivals: dict) -
 
 
 # ---------------------------------------------------------------------------------------------------- the pass
-def _detect(view: _View, strokes: list, mask: list, unit: float) -> tuple[dict, dict, list]:
+def _detect(view: _View, strokes: list, mask: list, unit: float, audit: bool = False) -> tuple[dict, dict, list]:
     """``(stroke roles, poché roles, records)`` of the strokes ``mask`` selects (the detectors in order: windows,
-    treads, doors, pochés, fixtures; each behind its switch). Raises ``_Timeout`` past the view's deadline."""
+    treads, doors, pochés, fixtures; each behind its switch, all of them for the ``audit`` of the named layers, which
+    changes no reading). Raises ``_Timeout`` past the view's deadline."""
+    def _active(rule: str) -> bool:
+        return audit or _switch(rule)
+
     view.silent = mask
     records: list = []
     cand = [j for j in range(len(view.segs)) if view.silent_seg(j)]
@@ -970,7 +1024,7 @@ def _audit(view: _View, strokes: list, named: list, unit: float, info: dict) -> 
     face-pair step then skips (``info["face_pair_skip"]``)."""
     from wenart.ingest.generic import layer_names as LN
 
-    roles, poche, recs = _detect(view, strokes, named, unit)
+    roles, poche, recs = _detect(view, strokes, named, unit, audit=True)
     roles.update(poche)
     agree: dict = defaultdict(int)
     conflict: dict = defaultdict(lambda: defaultdict(int))

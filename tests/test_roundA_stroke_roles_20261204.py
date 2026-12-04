@@ -358,3 +358,22 @@ def test_the_misfit_entry_carries_its_width():
     g = O.Gap("end", "h", 0.0, 0.2, 1.0, 1.9, [])
     e = O._misfit_entry(g, 0.0, ["ARC:1"])
     assert e["width"] == pytest.approx(0.9) and e["thickness"] == pytest.approx(0.2)
+
+
+# ------------------------------------------------------------------------------------------------ the delivered switches
+@pytest.mark.parametrize("k", range(4))
+def test_by_default_only_doors_get_a_role_and_every_role_is_audited(k, monkeypatch):
+    """The switches as delivered: on a layer-0 page only the door swings and leaves get a role (the window, stair and
+    fixture motifs are staged: their precision on real named strokes is under the .90 gate); the audit of the named
+    layers still runs every detector (a window drawn on the wall layer is a conflict)."""
+    from wenart.ingest.generic import stroke_roles as SR
+    monkeypatch.delenv("WENART_RULES_ON", raising=False)
+    monkeypatch.delenv("WENART_RULES_OFF", raising=False)
+    sc = Scene(random.Random(4700 + k), k)
+    role_of = sc.expected()
+    out, _recs = SR.assign(sc.page(1.0), 1.0)
+    got = _roles(out)
+    assert {sid for sid, r in got.items() if r} == {sid for sid, r in role_of.items() if r == "door"}
+    page = sc.page(1.0, layer=lambda sid: "DUVAR" if role_of[sid] == "window" else NAMES[role_of[sid]])
+    _out, recs = SR.assign(page, 1.0)
+    assert any(r.get("kind") == "stroke_role_conflict" and r.get("geometry_role") == "window" for r in recs)
