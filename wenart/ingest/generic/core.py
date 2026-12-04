@@ -110,19 +110,25 @@ UNLABELLED_ENGLISH = "Room"        # ... and on an English one
 # Page metres
 # --------------------------------------------------------------------------
 
-def _scale_stroke(st: Stroke, s: float) -> Stroke:
+def _scale_stroke(st: Stroke, s: float, linetype: bool = False) -> Stroke:
     arc = None
     if st.arc:
         arc = dict(st.arc, center=(st.arc["center"][0] * s, st.arc["center"][1] * s), radius=st.arc["radius"] * s)
+    # round A (4 Dec 2026, ``stroke_linetype``): the linetype and the dash pattern kept in page metres (the readers
+    # after this point read ``linetype``; without the switch they see none, as before)
     return Stroke(id=st.id, kind=st.kind, pts=[(x * s, y * s) for x, y in st.pts], closed=st.closed, colour=st.colour,
-                  fill=st.fill, width=st.width * s, layer=st.layer, block=st.block, arc=arc, source=st.source)
+                  fill=st.fill, width=st.width * s, layer=st.layer, block=st.block, arc=arc, source=st.source,
+                  linetype=st.linetype if linetype else None,
+                  dash=tuple(v * s for v in st.dash) if linetype and st.dash else None)
 
 
 def to_metres(page: GenericPage, units_to_m: float) -> tuple[list[Stroke], list[TextRun]]:
     """The page's strokes and texts in page metres (page units x ``units_to_m``, y up, no offset); ids, colours,
     layers, block chains and evidence are kept."""
+    from wenart.ingest import rule_guards as RG
     s = float(units_to_m)
-    strokes = [_scale_stroke(st, s) for st in page.strokes]
+    keep = RG.active("stroke_linetype")
+    strokes = [_scale_stroke(st, s, keep) for st in page.strokes]
     texts = [TextRun(id=t.id, text=t.text, box=tuple(v * s for v in t.box), height=t.height * s,
                      rotation_deg=t.rotation_deg, source=t.source, evidence=[dict(e) for e in t.evidence])
              for t in page.texts]
@@ -2509,7 +2515,11 @@ def _framed_windows(ex, where: str, walls2: list, openings: list, strokes: list,
     frames = _segments(strokes, ("window", "glass"))
     if not frames or not walls2:
         return None
-    jambs = _segments(strokes, ("wall", "column"))
+    from wenart.ingest import rule_guards as RG
+    # round A (4 Dec 2026, ``framed_jamb_structure``): "column" is no layer role; a column or concrete wall's layer
+    # has the role "structure"
+    jambs = _segments(strokes, ("wall", "column", "structure") if RG.active("framed_jamb_structure") else
+                      ("wall", "column"))
     tags = []
     conv = TG.glued_convention(texts_m)
     for t in list(texts_m) + paired_size_tags(texts_m):
@@ -5429,6 +5439,13 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     dim_stroke_ids = frozenset(i for d in dims if d.how != "dimension_entity" for i in d.stroke_ids)
     decisions = DEC.DecisionLog(level_id, texts=texts_m, dimension_ids=dim_stroke_ids, units_to_m=s,
                                 ranker=DEC.ranker_enabled())
+    # Round A (4 Dec 2026): the stroke-role pass's records (``stroke_roles``): its motif groups are decisions of the
+    # level, its page line goes to the report (the self-check lists each page's silent share and roles)
+    for rec in getattr(page, "stroke_roles", None) or []:
+        if rec.get("kind") == DEC.KIND_STROKE_ROLE:
+            decisions.role_records.append(dict(rec, level_id=level_id))
+        elif rec.get("kind") == "stroke_role_page":
+            ex.report["stroke_roles"] = dict(rec)
 
     # 3. Walls and openings (G2's order, tests/_real01_page.py g2_chain).
     prims = W.wall_primitives(page, s, dim_stroke_ids, decisions=decisions)

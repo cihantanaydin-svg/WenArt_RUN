@@ -2411,6 +2411,7 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
     # flight test of the pairs (``_drop_flight_pairs``)
     tread_like = [(a, b) for pcs in by_layer.values() for _sid, a, b in pcs if 0.1 <= math.dist(a, b) <= 2.0]
     from wenart.ingest.generic import layer_names as LN
+    from wenart.ingest.generic import stroke_roles as SR
     rings_by_layer, solids = layer_rings(page, s)       # 24 Nov 2026: the layers' even-odd fill (``drop_hole_pairs``)
     hole_bands: dict[str, list] = {}                    # ... the bands found empty (their pairs), per layer
     drawn = _drawn_lines(page, s) if rings_by_layer else None
@@ -2420,6 +2421,12 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
             # 4 Nov 2026 (real17 L0, user: "the drawing seems ok"): the sheet's double frame on the text layer YAZILAR
             # closed in every label and was chosen as the walls; notation layers never draw walls (UL296)
             if decisions is not None:            # paired for the record only: the layer never draws a wall
+                cands.append(_candidate_pairs(layer, pieces, notation=True))
+            continue
+        if SR.pseudo_role(layer) in SR.NON_WALL_ROLES:
+            # Round A (4 Dec 2026, lesson: a recognised window, door, stair or fixture stroke never makes a wall face):
+            # a silent layer's strokes the stroke-role pass gave such a role are paired for the record only
+            if decisions is not None:
                 cands.append(_candidate_pairs(layer, pieces, notation=True))
             continue
         ids = {sid for sid, _, _ in pieces}

@@ -170,6 +170,7 @@ def source_dxf(out_dir: Path, file_rel: Optional[str]) -> Optional[Path]:
 def read_level_page(out_dir: Path, sheets: dict, page: dict):
     """The generic page of a level's region (the strokes and texts, source units), or None."""
     from wenart.ingest import dxf_generic
+    from wenart.ingest.generic import stroke_roles as SR   # round A: the reading's pseudo-layers, the same pass
 
     regions = {r["id"]: r for r in sheets.get("regions") or []}
     reg = regions.get(page.get("region"))
@@ -181,9 +182,10 @@ def read_level_page(out_dir: Path, sheets: dict, page: dict):
         if page.get("region"):
             return None
         tf = page.get("tf") or [1.0, 0, 0, 0, 1.0, 0]
-        return dxf_generic.read_page(str(dxf), page["file"], units_to_m_override=math.hypot(tf[0], tf[3]))
-    return dxf_generic.read_page(str(dxf), page["file"], region_box=tuple(reg["box"]),
-                                 units_to_m_override=reg.get("metres_per_unit"))
+        return SR.read_like_reading(dxf_generic.read_page(str(dxf), page["file"],
+                                                          units_to_m_override=math.hypot(tf[0], tf[3])))
+    return SR.read_like_reading(dxf_generic.read_page(str(dxf), page["file"], region_box=tuple(reg["box"]),
+                                                      units_to_m_override=reg.get("metres_per_unit")))
 
 
 # ---------------------------------------------------------------------------------------------------- anchors (RC2)

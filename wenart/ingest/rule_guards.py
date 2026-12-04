@@ -163,6 +163,29 @@ RULES = {
     "g4_thin_edge": (("G4-EDGE",), "a thin band drawn as the drawing's walls, joined at both ends, between a plausible "
                                    "room with its own access and the outside (a thin outer wall, a balcony's parapet) "
                                    "with no counter-evidence is a wall"),
+    # 4 Dec 2026 (round A: layer-free reading by stroke roles, ``generic.stroke_roles``; lessons: roles come from
+    # geometry where names say nothing, colour is never a role)
+    "stroke_roles": (("RA-SR",), "on a page where most strokes sit on layers that say nothing (\"0\", none, pen "
+                                 "numbers), each such stroke gets a role from its geometry in a pseudo-layer "
+                                 "'<layer>§<role>' that the layer-role rules read; named layers are never touched"),
+    "sr_window": (("RA-WIN",), "three to five equal parallel lines evenly across a wall-thick band, closed at both ends "
+                               "by a jamb or by the wall's faces running on, are a window's lines"),
+    "sr_poche": (("RA-POCHE",), "a pattern hatch shaped like a band (or on drawn face lines) is wall fill (a small squat "
+                                "one a column), filled, with the outline on its boundary"),
+    "sr_residue_pairs": (("RA-RESIDUE",), "on a page given stroke roles, face pairs are still read on the strokes left "
+                                          "without a role when the wall fill already closes the rooms"),
+    "sr_stair": (("RA-STAIR",), "four or more equal parallel lines at a tread's pitch, long enough or between stringers, "
+                                "are a stair's treads, with their stringers and box"),
+    "sr_door": (("RA-DOOR",), "a quarter arc of a door's radius and the straight leaf from its centre are a door"),
+    "sr_fixture": (("RA-FIX",), "a closed box no hatch fills, a fixture's size and not part of a wall run, is sanitary "
+                                "ware when it holds a circle, an arc or a box, else furniture"),
+    "sr_notation": (("RA-NOTE",), "exploded dimension lines (ticks and a centred number) are notation"),
+    "sr_block_vote": (("RA-BLOCK",), "a block definition whose labelled instances are one role gives it to all"),
+    "sr_mixed": (("RA-MIXED",), "the stroke-role pass also runs on pages where fewer than half the strokes are silent"),
+    "sr_pdf": (("RA-PDF",), "the stroke-role pass also runs on vector PDF pages"),
+    "framed_jamb_structure": (("RA-JAMB",), "a window frame's jambs may be drawn on a structure layer (a column or a "
+                                            "concrete wall), not only on a wall layer"),
+    "stroke_linetype": (("RA-LT",), "a stroke keeps its linetype and dash pattern in page metres"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),
@@ -180,7 +203,10 @@ RULES = {
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)
 STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "party_refuse", "party_eaves",
           "margin_join", "party_guards",
-          "w4_own_band"}   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
+          "w4_own_band",   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
+          # round A (4 Dec 2026): staged until measured
+          "stroke_roles", "sr_window", "sr_poche", "sr_residue_pairs", "sr_stair", "sr_door", "sr_fixture",
+          "sr_notation", "sr_block_vote", "sr_mixed", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

@@ -2240,6 +2240,11 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
             page = dxf_generic.read_page(record.source_path, record.file, region_box=record.region_box,
                                          units_to_m_override=record.units_override)
     record.generic_page = None                   # the page model is large; the extraction keeps what is needed
+    # Round A (4 Dec 2026): the strokes on layers that say nothing ("0", none, pen numbers) get a role from their
+    # geometry in a pseudo-layer '<layer>§<role>' the layer-role rules read (``stroke_roles``; named layers untouched;
+    # a page mostly on named layers is returned as it is)
+    from wenart.ingest.generic import stroke_roles as SR
+    page, _sr_records = SR.assign(page, getattr(page, "units_to_m", None))
     if record.region_id is not None:
         # The section cut line (A-A, its arms and arrow heads) is drawing annotation, read by the sheets stage: it
         # is never a wall, an opening or site decor of the plan.
