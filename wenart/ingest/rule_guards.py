@@ -179,8 +179,6 @@ RULES = {
     "sr_door": (("RA-DOOR",), "a quarter arc of a door's radius and the straight leaf from its centre are a door"),
     "sr_fixture": (("RA-FIX",), "a closed box no hatch fills, a fixture's size and not part of a wall run, is sanitary "
                                 "ware when it holds a circle, an arc or a box, else furniture"),
-    "sr_notation": (("RA-NOTE",), "exploded dimension lines (ticks and a centred number) are notation"),
-    "sr_block_vote": (("RA-BLOCK",), "a block definition whose labelled instances are one role gives it to all"),
     "sr_mixed": (("RA-MIXED",), "the stroke-role pass also runs on pages where fewer than half the strokes are silent"),
     "sr_pdf": (("RA-PDF",), "the stroke-role pass also runs on vector PDF pages"),
     "framed_jamb_structure": (("RA-JAMB",), "a window frame's jambs may be drawn on a structure layer (a column or a "
@@ -206,7 +204,7 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           "w4_own_band",   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
           # round A (4 Dec 2026): staged until measured
           "stroke_roles", "sr_window", "sr_poche", "sr_residue_pairs", "sr_stair", "sr_door", "sr_fixture",
-          "sr_notation", "sr_block_vote", "sr_mixed", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
+          "sr_mixed", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

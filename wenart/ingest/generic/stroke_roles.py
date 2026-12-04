@@ -82,12 +82,13 @@ POCHE_LONG = 4.0                 # its length at least this many widths, or touc
 POCHE_FACE_SHARE = 0.7           # or this share of its boundary on drawn face lines
 FACE_M = 0.02
 TOUCH_M = 0.02
+POCHE_FILL = (0.0, 0.0, 0.0)     # the fill a poché hatch takes (wall fill), whatever colour it is drawn in
 
 NON_WALL_ROLES = ("window", "glass", "door", "stair", "sanitary", "furniture")
 ROLE_SWITCH = {"window": "sr_window", "wall": "sr_poche", "structure": "sr_poche", "stair": "sr_stair",
                "door": "sr_door", "sanitary": "sr_fixture", "furniture": "sr_fixture"}
 SWITCHES = ("stroke_roles", "sr_window", "sr_poche", "sr_residue_pairs", "sr_stair", "sr_door", "sr_fixture",
-            "sr_notation", "sr_block_vote", "sr_mixed", "sr_pdf")
+            "sr_mixed", "sr_pdf")      # S6 (exploded dimensions, the block vote) not built in round A
 
 
 def pseudo_layer(base: Optional[str], role: str) -> str:
@@ -310,6 +311,7 @@ def _end_closed(view: _View, u, n, sv: float, o0: float, o1: float, members: set
     band = o1 - o0
     mid = (u[0] * sv + n[0] * (o0 + o1) / 2.0, u[1] * sv + n[1] * (o0 + o1) / 2.0)
     run_on = {0: False, 1: False}
+    jamb = False
     for j in view.near(mid, band / 2.0 + 0.1):
         if j in members:
             continue
@@ -321,7 +323,7 @@ def _end_closed(view: _View, u, n, sv: float, o0: float, o1: float, members: set
             if abs(sa - sv) <= CAP_TOL_M and abs(sb - sv) <= CAP_TOL_M:
                 lo, hi = min(oa, ob), max(oa, ob)
                 if min(hi, o1) - max(lo, o0) >= CAP_COVER * band:
-                    return "jamb"
+                    jamb = True
         elif along > math.cos(math.radians(ANGLE_TOL_DEG)):   # along: a face running on
             for k, o in ((0, o0), (1, o1)):
                 if abs(oa - o) <= 0.01 and abs(ob - o) <= 0.01:
@@ -329,7 +331,8 @@ def _end_closed(view: _View, u, n, sv: float, o0: float, o1: float, members: set
                     far_end = max(sa, sb) if outward > 0 else min(sa, sb)
                     if abs(near_end - sv) <= CAP_TOL_M and (far_end - sv) * outward >= RUN_ON_M:
                         run_on[k] = True
-    return "faces" if run_on[0] and run_on[1] else None
+    faces = run_on[0] and run_on[1]
+    return ("jamb+faces" if faces else "jamb") if jamb else ("faces" if faces else None)
 
 
 def windows(view: _View, cand: list) -> tuple[dict, list]:
@@ -372,8 +375,11 @@ def windows(view: _View, cand: list) -> tuple[dict, list]:
                 closed = sum(e is not None for e in ends)
                 comb = len(ch) >= COMB_MIN and even
                 # evenness is not asked (a frame and its glass lines are spaced unevenly): the jambs decide
-                fits = BUNDLE_BAND_M[0] <= band <= (BUNDLE_BAND_M[1] if max(gaps) <= BUNDLE_SPACING_M
-                                                    else BUNDLE_WIDE_BAND_M) and len(ch) <= BUNDLE_MAX
+                # a thick wall's window: up to ``BUNDLE_MAX`` lines across ``BUNDLE_WIDE_BAND_M`` when the wall's faces
+                # run on past both ends (a flight's treads end at stringers, never on collinear faces)
+                faces_both = all(e is not None and "faces" in e for e in ends)
+                fits = len(ch) <= BUNDLE_MAX and BUNDLE_BAND_M[0] <= band <= (
+                    BUNDLE_BAND_M[1] if max(gaps) <= BUNDLE_SPACING_M and not faces_both else BUNDLE_WIDE_BAND_M)
                 # score: the share of the window's tests passed; rivals: a hatch comb, a tread run, plain lines
                 score = (int(fits) + closed) / 3.0
                 rivals = {"comb": 1.0 if comb else 0.0,
@@ -449,9 +455,15 @@ def treads(view: _View, cand: list, taken: dict) -> tuple[dict, list]:
                     elif s0 + 0.05 < sm < s1 - 0.05:
                         crossing += 1
                 grid = crossing >= GRID_CROSS_MIN
+                # the outer lines running on as a wall's faces past both ends: a thick wall's window, never treads
+                walled = all(e is not None and "faces" in e for e in
+                             (_end_closed(view, u, n, s0, offs[0], offs[-1], members, -1.0),
+                              _end_closed(view, u, n, s1, offs[0], offs[-1], members, 1.0)))
+                grid = grid or walled
                 long_enough = run >= TREAD_RUN_M or len(stringers) >= 1
                 score = (1.0 + int(long_enough) + int(not grid)) / 3.0
-                rivals = {"tile_grid": 1.0 if grid else 0.0, "window": 0.0, "lines": 1.0 - score}
+                rivals = {"tile_grid": 1.0 if grid and not walled else 0.0, "window": 1.0 if walled else 0.0,
+                          "lines": 1.0 - score}
                 margin = score - max(rivals.values())
                 rec = _record("stair", score, margin, members | stringers, view,
                               f"{len(ch)} treads {s1 - s0:.2f} m wide at a {med:.2f} m pitch, run {run:.2f} m, "
@@ -866,7 +878,7 @@ def assign(page, unit_m: Optional[float] = None):
             continue
         repl = {"layer": pseudo_layer(st.layer, role)}
         if role in ("wall", "structure") and "#" in str(st.id) and st.fill is None:
-            repl["fill"] = st.colour if st.colour is not None else (0.0, 0.0, 0.0)
+            repl["fill"] = POCHE_FILL         # a fixed fill: the stroke's colour is never read (colour is no role)
         new[i] = dataclasses.replace(st, **repl)
         counts[role] += 1
     info["roles"] = dict(sorted(counts.items()))
