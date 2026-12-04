@@ -266,6 +266,21 @@ def wall_thickness(view) -> float:
 
 
 # --------------------------------------------------------------------------------------------------- features
+def derived_features(f: dict) -> dict:
+    """The features a linear model cannot make from the others (pure, added in place and returned): how far the band
+    is from the page's wall thickness (a window's lines fill its wall's band), a band of a wall's thickness, three to
+    eight parallels, both ends closed by the wall's faces."""
+    band_t = float(f.get("band_t") or 0.0)
+    n_par = float(f.get("n_par") or 0.0)
+    f["band_dev"] = abs(math.log(max(band_t, 0.05)))
+    f["wall_band"] = 1.0 if 0.5 <= band_t <= 1.6 else 0.0
+    f["par_3_8"] = 1.0 if 3 <= n_par <= 8 else 0.0
+    f["faces_both"] = 1.0 if float(f.get("ends_faces") or 0.0) >= 2 else 0.0
+    f["jamb_both"] = 1.0 if float(f.get("ends_jamb") or 0.0) >= 2 else 0.0
+    f["no_swing"] = 1.0 if not f.get("swings_near") and not f.get("door_at_end") else 0.0
+    return f
+
+
 def group_features(ctx: PageContext, idx, role: str, rec: Optional[dict] = None, source: str = "motif") -> dict:
     """Metric, scale-free features of a candidate group (stroke indices ``idx``) proposed as ``role`` (never a project,
     a coordinate or a colour)."""
@@ -397,7 +412,7 @@ def group_features(ctx: PageContext, idx, role: str, rec: Optional[dict] = None,
             f["ends_faces"] = sum(1 for e in ends if e and "faces" in e)
             f["ends_jamb"] = sum(1 for e in ends if e and "jamb" in e)
             f["door_at_end"] = 1.0 if SR._door_at_ends(view, u, n, s0, s1, offs[0], offs[-1]) else 0.0
-    return f
+    return derived_features(f)
 
 
 # --------------------------------------------------------------------------------------------------- candidates
