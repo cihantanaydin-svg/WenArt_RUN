@@ -6795,8 +6795,8 @@
    "area": "other",
    "status": "open",
    "checks": [],
-   "request": "Round A2 (4 Dec 2026, user: train the rules on real layer names): a block keeps its name when a drawing is flattened onto one layer; on a layer that says nothing, the strokes of a block named door, window, stair, sanitary ware or furniture (layer-name words and block words, the innermost named block of a chain deciding, never a single letter) take that role",
-   "lesson": "Round A2 (4 Dec 2026, user: train the rules on real layer names): a block keeps its name when a drawing is flattened onto one layer; on a layer that says nothing, the strokes of a block named door, window, stair, sanitary ware or furniture (layer-name words and block words, the innermost named block of a chain deciding, never a single letter) take that role",
+   "request": "Round A2 (4 Dec 2026, user: train the rules on real layer names): a block keeps its name when a drawing is flattened onto one layer; on a layer that says nothing, the strokes of a block named door, window, stair, sanitary ware or furniture (object words only: never a building or drawing word such as an Italian 'piano' floor, a Turkish 'kanat' wing, a scale bar or a table of areas; never a single letter; the innermost named block of a chain deciding) take that role, unless the block is larger than its object (a room or a building part drawn with its walls: no vote, logged) or the stroke is a wall's face; a swing with its leaf stays a door",
+   "lesson": "Round A2 (4 Dec 2026, user: train the rules on real layer names): a block keeps its name when a drawing is flattened onto one layer; on a layer that says nothing, the strokes of a block named door, window, stair, sanitary ware or furniture (object words only: never a building or drawing word such as an Italian 'piano' floor, a Turkish 'kanat' wing, a scale bar or a table of areas; never a single letter; the innermost named block of a chain deciding) take that role, unless the block is larger than its object (a room or a building part drawn with its walls: no vote, logged) or the stroke is a wall's face; a swing with its leaf stays a door",
    "question": null
   },
   {
@@ -6805,8 +6805,8 @@
    "area": "other",
    "status": "open",
    "checks": [],
-   "request": "Round A2 (4 Dec 2026): one block definition inserted three times or more whose name says nothing is a symbol and never makes wall faces, unless it is a column (a filled or bare box up to 1 m) or as big as a building part (over 3.2 m)",
-   "lesson": "Round A2 (4 Dec 2026): one block definition inserted three times or more whose name says nothing is a symbol and never makes wall faces, unless it is a column (a filled or bare box up to 1 m) or as big as a building part (over 3.2 m)",
+   "request": "Round A2 (4 Dec 2026): one block definition inserted three times or more whose name says nothing is a symbol and never makes wall faces, unless it is structure (a filled or hatched outline at any size, a bare column box, a band one wall thickness wide: shear walls, L-columns) or as big as a building part (over 3.2 m); a symbol is no fixture: its lines may still be a window's",
+   "lesson": "Round A2 (4 Dec 2026): one block definition inserted three times or more whose name says nothing is a symbol and never makes wall faces, unless it is structure (a filled or hatched outline at any size, a bare column box, a band one wall thickness wide: shear walls, L-columns) or as big as a building part (over 3.2 m); a symbol is no fixture: its lines may still be a window's",
    "question": null
   },
   {
@@ -6815,8 +6815,8 @@
    "area": "other",
    "status": "open",
    "checks": [],
-   "request": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more leave-one-project-out on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
-   "lesson": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more leave-one-project-out on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
+   "request": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more both leave-one-project-out and leave-one-group-out (a building or an office held out) on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
+   "lesson": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more both leave-one-project-out and leave-one-group-out (a building or an office held out) on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
    "question": null
   },
   {
@@ -6825,8 +6825,8 @@
    "area": "other",
    "status": "open",
    "checks": [],
-   "request": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance, a fixture or a repeated symbol recognised by its block or its geometry has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows)",
-   "lesson": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance, a fixture or a repeated symbol recognised by its block or its geometry has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows)",
+   "request": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance or a fixture recognised by a fixture motif or a furniture or sanitary block name has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows); a repeated unnamed block is no fixture",
+   "lesson": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance or a fixture recognised by a fixture motif or a furniture or sanitary block name has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows); a repeated unnamed block is no fixture",
    "question": null
   }
  ]
