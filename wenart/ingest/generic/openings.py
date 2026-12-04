@@ -2193,8 +2193,10 @@ def _closes_along(h, e, theta: float, dirs) -> bool:
 
 def _misfit_entry(g: "Gap", theta: float, arcs: list[str]) -> dict:
     """The log entry of a swing a plan-frame gap leaves to the angled frames (rule ``angled_door_misfit``; never
-    silent)."""
+    silent). Round A (4 Dec 2026): it carries the gap's width and thickness as every gap entry does
+    (``core.gap_rule_notes`` reads them; a held-out layer-0 drawing lost its building to a KeyError there)."""
     return {"kind": "misfit_swing", "class": "none", "rule": "angled_door_misfit", "gap_kind": g.kind,
+            "width": round(g.width, 4), "thickness": round(g.t, 4),
             "p0": _out(g.point(g.a), theta), "p1": _out(g.point(g.b), theta), "misfit_swing": list(arcs),
             "note": "a door swing in this gap closes along a wall at an angle, not along the gap: left to the angled "
                     "frame"}

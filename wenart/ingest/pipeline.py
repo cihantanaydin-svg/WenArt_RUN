@@ -1612,8 +1612,10 @@ def _debug_image(record: PageRecord, work: Optional[PageWork], out_dir: Path, pr
             raster = DI.raster_from_pdf(source, record.page, dpi=GENERIC_PDF_DPI if generic else DI.PDF_DPI)
         elif record.format in ("dxf", "dwg") and record.region_box is not None:
             from wenart.ingest import dxf_generic
-            raster = DI.raster_from_page(dxf_generic.read_page(source, record.file, region_box=record.region_box),
-                                         record.region_box)
+            from wenart.ingest.generic import stroke_roles as SR      # round A: strokes coloured by their role
+            raster = DI.raster_from_page(SR.read_like_reading(dxf_generic.read_page(
+                source, record.file, region_box=record.region_box, units_to_m_override=record.units_override)),
+                record.region_box)
         elif record.format in ("dxf", "dwg"):
             raster = DI.raster_from_dxf(source)
         else:
@@ -2240,6 +2242,11 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
             page = dxf_generic.read_page(record.source_path, record.file, region_box=record.region_box,
                                          units_to_m_override=record.units_override)
     record.generic_page = None                   # the page model is large; the extraction keeps what is needed
+    # Round A (4 Dec 2026): the strokes on layers that say nothing ("0", none, pen numbers) get a role from their
+    # geometry in a pseudo-layer '<layer>§<role>' the layer-role rules read (``stroke_roles``; named layers untouched;
+    # a page mostly on named layers is returned as it is)
+    from wenart.ingest.generic import stroke_roles as SR
+    page, _sr_records = SR.assign(page, getattr(page, "units_to_m", None))
     if record.region_id is not None:
         # The section cut line (A-A, its arms and arrow heads) is drawing annotation, read by the sheets stage: it
         # is never a wall, an opening or site decor of the plan.
@@ -2256,7 +2263,7 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         page.warnings.append(f"{len(axis_ids)} axis line(s) of the structural grid left out of the walls, the rooms "
                              f"and the outline (a grid layer, a centre / dash-dot linetype or a bubble at their end)")
     if build is not None:
-        build.source_pages[record.key] = _page_summary(page)
+        build.source_pages[record.key] = _page_summary(SR.public_page(page))   # round A: the drawing's own layers
         # real10 (1 Nov 2026): a plan with too few room labels to choose its wall layers takes the document's (the
         # layers its other plans chose by evidence, generic.walls.face_pair_walls).
         page.document_wall_layers = tuple(build.document_wall_layers.get(record.file, ()))
@@ -3576,6 +3583,10 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     building["documents"] = _documents(records, works, out_dir, project_dir, build)
     _write_source_items(build, records, works, out_dir)
     _finish_decisions(build, building)
+    # round A (4 Dec 2026): a role the stroke-role pass gave is written as the drawing's own layer with role_source
+    # geometry (the pseudo-layer encoding stays inside the reader)
+    from wenart.ingest.generic import stroke_roles as SR
+    SR.public_layers(building)
     errors = B.validation_errors(building)
     if errors:
         building["status"] = "needs_review"
@@ -3609,6 +3620,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
             else:
                 payload = {"level_id": level_id, "count": len(records),
                            "summary": build.decision_summaries.get(level_id) or {}, "records": records}
+                SR.public_layers(payload)               # round A: the drawing's own layers, role_source geometry
             (rc_dir / f"decisions_{level_id}.json").write_text(json.dumps(payload, ensure_ascii=False, default=str)
                                                                 + "\n", encoding="utf-8")
     if os.environ.get("WENART_READING_CHECK", "1") != "0":

@@ -598,14 +598,15 @@ def _source_path(doc: dict, page: dict, building: dict, project_out: Optional[Pa
 def _read_vector_page(doc: dict, page: dict, path: Path, region_box=None):
     """The ``GenericPage`` of a vector page (DXF model space or a vector PDF page), cut to its region."""
     from wenart.ingest import dxf_generic as DG
+    from wenart.ingest.generic import stroke_roles as SR   # round A: the reading's pseudo-layers, the same pass
     fmt = doc.get("format")
     box = region_box if region_box is not None else page.get("region_box")
     if fmt in ("dxf", "dwg"):
-        return DG.read_page(path, doc.get("file") or path.name, region_box=box if box else None)
+        return SR.read_like_reading(DG.read_page(path, doc.get("file") or path.name, region_box=box if box else None))
     if fmt == "pdf":
         from wenart.ingest import cad_pdf
         gp = cad_pdf.read_page(path, int(page.get("page") or 1), doc.get("file") or path.name)
-        return DG.clip_page(gp, box) if box else gp
+        return SR.read_like_reading(DG.clip_page(gp, box) if box else gp)
     return None
 
 

@@ -219,6 +219,10 @@ def drawing_window(boxes, quantile: float = STRAY_QUANTILE, spans: float = STRAY
     return window, [int(i) for i in np.flatnonzero(~keep)]
 
 
+ROLE_COLOURS = {"window": (30, 110, 230), "glass": (30, 110, 230), "door": (20, 150, 60), "stair": (190, 40, 190),
+                "sanitary": (230, 130, 20), "furniture": (200, 160, 40), "wall": (40, 40, 40), "structure": (40, 40, 40)}
+
+
 def raster_from_page(page, box, width_px: int = DXF_WIDTH_PX) -> PageRaster:
     """Milestone 10: one drawing region of a large sheet, drawn from its strokes with Pillow (dark grey lines on
     white) inside ``box`` (page units, y up) grown by ``DXF_MARGIN``: the sheets' regions of real02 need no
@@ -237,7 +241,11 @@ def raster_from_page(page, box, width_px: int = DXF_WIDTH_PX) -> PageRaster:
     for st in page.strokes:
         pts = [to_pixels(p) for p in st.pts]
         if len(pts) >= 2:
-            draw.line(pts + ([pts[0]] if st.closed and len(pts) > 2 else []), fill=(90, 90, 90), width=1)
+            # round A (4 Dec 2026): a stroke the stroke-role pass gave a role (pseudo-layer '<layer>§<role>') is drawn
+            # in its role's colour; every other stroke dark grey as before
+            role = str(st.layer).split("§", 1)[1] if st.layer and "§" in st.layer else None
+            draw.line(pts + ([pts[0]] if st.closed and len(pts) > 2 else []),
+                      fill=ROLE_COLOURS.get(role, (90, 90, 90)), width=1)
     font = _font(11)
     for t in page.texts:
         draw.text(to_pixels((t.box[0], t.box[3])), t.text, fill=(60, 60, 60), font=font)

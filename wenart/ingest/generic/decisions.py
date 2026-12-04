@@ -37,6 +37,8 @@ KIND_PART = "wall_part"           # round G2 (G2-0): a part of a multi-part wall
 KIND_OPENING_WALL = "opening_wall"   # round G2 (G2-2): a wall made of openings (opening_walls.jamb_stubs)
 KIND_WALL_JOIN = "wall_join"         # round G2 (G2-3): collinear pieces of one wall joined (wall_join.join_collinear)
 KIND_THIN = "thin_wall"             # round G3 (W7): a thin partition the wall fill left out (thin_walls)
+KIND_STROKE_ROLE = "stroke_role"    # round A (4 Dec 2026): a motif group given a role by its geometry (stroke_roles)
+KIND_STROKE_ROLE_CONFLICT = "stroke_role_conflict"   # round A: a named layer's motif whose geometry says another role
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"
@@ -277,6 +279,7 @@ class DecisionLog:
     wall_records: list = field(default_factory=list)      # [record]
     fill_records: list = field(default_factory=list)      # [record] (G1 review: walls.band_hatches)
     wall_counts: list = field(default_factory=list)       # [{layer, rule, pairs, without_record}] (``count_wall``)
+    role_records: list = field(default_factory=list)      # [record] (round A: ``stroke_roles``, decided by code)
     _texts: list = field(default_factory=list)            # _Text, page metres
     _theta: float = 0.0
     _aligned: Optional[list] = None                       # the texts in the gaps' aligned frame (cached per theta)
@@ -382,7 +385,7 @@ class DecisionLog:
     def summary(self) -> dict:
         """What the level's records hold (the per-level file's ``summary``): counts per kind, rule and answer, the
         pairs left without a record, the ranker's decisions and the low-confidence places."""
-        out = summary([r for r, _g in self.gap_records] + self.wall_records + self.fill_records)
+        out = summary([r for r, _g in self.gap_records] + self.wall_records + self.fill_records + self.role_records)
         out["wall_pairs_per_layer_rule"] = list(self.wall_counts)
         out["pairs_without_record"] = sum(c["without_record"] for c in self.wall_counts)
         return out
@@ -443,6 +446,7 @@ class DecisionLog:
             else:
                 rec["final_answer"] = "notation"
             out.append(rec)
+        out.extend(self.role_records)                    # round A: the stroke roles (page ids, no place)
         return out
 
 

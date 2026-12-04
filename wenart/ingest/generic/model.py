@@ -94,3 +94,6 @@ class GenericPage:
     to_original: Optional[list[list[float]]] = None   # 3x3 page units -> original image pixels (photos)
     dpi: Optional[float] = None               # raster pages: pixels per inch of the (rectified) image, if known
     warnings: list[str] = field(default_factory=list)
+    # Round A (4 Dec 2026): the records of the stroke-role pass (``generic.stroke_roles``): the page's silent share, the
+    # roles given and one ``stroke_role`` decision record per motif group; empty when the pass did not run
+    stroke_roles: list = field(default_factory=list)

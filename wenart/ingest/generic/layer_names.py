@@ -109,6 +109,15 @@ def layer_roles(name: Optional[str]) -> set[str]:
     return roles
 
 
+def base_layer(name: Optional[str]) -> Optional[str]:
+    """Round A (4 Dec 2026): the drawing's own layer of a pseudo-layer ``<layer>§<role>`` that the stroke-role pass
+    wrote (``generic.stroke_roles``; ``0§window`` -> ``0``, ``§door`` -> None), for logs and evidence; any other name
+    as it is. The role after "§" is read by ``name_role`` itself ("§" splits words)."""
+    if not name or "§" not in name:
+        return name
+    return name.split("§", 1)[0] or None
+
+
 def draws_walls(name: Optional[str]) -> bool:
     return layer_role(name) in WALL_ROLES
 

@@ -81,6 +81,10 @@ def retrofit(index: dict, inputs: Path, *, sets: Optional[list] = None, readings
         if dxf is not None:
             try:
                 page = dxf_generic.read_page(str(dxf), file_rel, region_box=tuple(e["box"]), units_to_m_override=fr.s)
+                # round A (4 Dec 2026): the reading's pseudo-layers (``stroke_roles``), so the measure never
+                # contradicts the reading
+                from wenart.ingest.generic import stroke_roles as SR
+                page = SR.read_like_reading(page)
             except Exception as exc:  # noqa: BLE001 - a drawing that cannot be read: the reading's side only
                 log(f"vector {e['id']}: drawing not read ({type(exc).__name__}: {str(exc)[:120]})")
         vec = VT.level_vector(page, fr, e["facts"], walls, RC.model_wall_layers(walls or []))
