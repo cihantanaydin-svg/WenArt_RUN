@@ -3,7 +3,8 @@
 What:
 - ``band_key(b)``: a candidate band's id, the one its ``thin_wall`` decision record carries (``w7:`` and its first six
   stroke ids).
-- Test-only switches (environment, off by default, never shipped on; the ceiling measures of round B):
+- Test-only switches (environment, off by default, never shipped on; the ceiling measures of round B; round B2's
+  ``WENART_RB2_TRACE``: the file the two room checks' differing verdicts are written to, ``trace``):
   ``WENART_RB_THIN_ORACLE`` (a labels JSON written by ``reading_check.thin_labels oracle``: the truth decides which of
   the page's candidate bands are walls, in place of the judge; the flow, the room checks and the read cap stay) and
   ``WENART_RB_THIN_READ_CAP`` (``none`` or a number: the level's reads with partitions, in place of the core's cap).
@@ -24,6 +25,7 @@ from typing import Optional
 ORACLE_ENV = "WENART_RB_THIN_ORACLE"         # test only: the truth decides the candidate bands (never shipped on)
 ORACLE_MODE_ENV = "WENART_RB_THIN_ORACLE_MODE"   # test only: ``judge`` (default) or ``nobreaks`` (no room check)
 CAP_ENV = "WENART_RB_THIN_READ_CAP"          # test only: ``none`` or the level's reads with partitions
+TRACE_ENV = "WENART_RB2_TRACE"               # test only (round B2): a file the room checks' differing verdicts go to
 ORACLE_MIN_SHARE = 0.9
 
 _ORACLE_CACHE: dict = {}
@@ -45,6 +47,20 @@ def read_cap(default: Optional[int]) -> Optional[int]:
         return max(1, int(v))
     except ValueError:
         return default
+
+
+def trace(note: str) -> None:
+    """Round B2 (test only): append ``note`` with the reader's command line (the bench's project) to the file
+    ``WENART_RB2_TRACE`` names; nothing when it is unset."""
+    import sys
+    path = os.environ.get(TRACE_ENV, "").strip()
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"argv": sys.argv[-2:], "note": note}) + "\n")
+    except OSError:
+        pass
 
 
 def oracle_mode() -> str:

@@ -5255,6 +5255,27 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
         reads = [0]
         budget = TD.read_cap(G4_READS_PER_LEVEL) if extras is not None else None
         multi = RG.active("g4_thin_multiline")
+        measured = RG.active("rb2_room_check")
+        drawn: list = []
+
+        def room_check(faces0_, faces7_, got_, got7_, kept_, ex7_) -> Optional[str]:
+            """Why the level read with ``kept_`` is refused (``thin_walls.breaks``; round B2, RB2-CHECK: the measured
+            check against the drawing and the rooms, ``room_check.breaks``), else None. A verdict the two checks give
+            differently is a note of the reading (and of the test-only trace)."""
+            old = TW.breaks(faces0_, faces7_, anchors, got_["problem"], got7_["problem"], got_, got7_, kept_)
+            if not measured:
+                return old
+            from wenart.ingest.generic import room_check as RC
+            if not drawn:
+                drawn.append(RC.Drawn(page, s, set(dim_ids or ())))
+            why = RC.breaks(faces0_, faces7_, anchors, got_["problem"], got7_["problem"], got_, got7_, kept_, drawn[0])
+            if (old is None) != (why is None):
+                note = (f"{where}: rule RB2-CHECK: {len(kept_)} thin partition(s) "
+                        + (f"kept by the measured room check (the reading without them differs: {old})" if why is None
+                           else f"left out by the measured room check: {why}"))
+                (ex7_ if why is None else ex_got).notes.append(note)
+                TD.trace(note)
+            return why
 
         def attempt(trying: list) -> tuple:
             """``(chosen or None, refused, why)``: the level read with ``trying``; the judge's refusals left out once."""
@@ -5289,7 +5310,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                         kept = [b for b in kept if not any(b is x for x in on)]
                         no = list(no) + [dataclasses.replace(b, reason="g4_counter_evidence") for b in on]
                 if len(kept) == len(trying):
-                    why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, kept) \
+                    why = room_check(faces0, faces7, got, got7, kept, ex7) \
                         if oracle is None or TD.oracle_mode() != "nobreaks" else None
                     if why is None:
                         return (got7, ex7, dec7, kept), lost, None

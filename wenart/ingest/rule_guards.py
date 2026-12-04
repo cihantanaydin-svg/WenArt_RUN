@@ -163,6 +163,12 @@ RULES = {
     "g4_thin_edge": (("G4-EDGE",), "a thin band drawn as the drawing's walls, joined at both ends, between a plausible "
                                    "room with its own access and the outside (a thin outer wall, a balcony's parapet) "
                                    "with no counter-evidence is a wall"),
+    # 4 Dec 2026 (round B2: the room check of the thin partitions judged against the drawing; the user: "We need bigger
+    # general improvements")
+    "rb2_room_check": (("RB2-CHECK",), "a level read with thin partitions is judged against the drawing and the rooms, not "
+                                       "against the reading without them: no room label lost, no two labelled rooms "
+                                       "merged, the outer walls closed, no drawn wall lost, no wall added off the drawn "
+                                       "lines, every door and window kept and standing in a wall"),
     # robustness round R1 (4 Dec 2026): no building lost to a crash
     "r1_outline_sound": (("R1-OUTLINE",), "a wall outline traced at any angle that does not close or crosses itself is "
                                           "made again (one direction family turned onto the axes, else the union "
@@ -219,7 +225,8 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           # bench by about 10 points; the pochés cost layer 0 rooms and doors (-3.4 drawn on 17 buildings; the residue
           # pairs win back 0.6 only); the name-conflict override, the PDF pages, the jamb and linetype fixes unmeasured
           "sr_window", "sr_stair", "sr_fixture",
-          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
+          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype",
+          "rb2_room_check"}   # round B2: staged until measured
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()
