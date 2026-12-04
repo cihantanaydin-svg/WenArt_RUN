@@ -65,7 +65,8 @@ TREAD_PITCH_M = (0.18, 0.45)
 TREAD_EVEN = 0.2                 # every step within this share of the median step
 TREAD_MIN = 4
 TREAD_RUN_M = 0.72               # a run this long, or flanked by stringers
-GRID_CROSS_MIN = 3               # lines crossing the run's inside across its treads: a tile grid, no stair
+STRINGER_OVER_M = 0.5            # a stringer runs at most this far past the run's first and last treads
+GRID_CROSS_MIN = 3              # lines crossing the run's inside across its treads: a tile grid, no stair
 # door swings
 SWING_SWEEP_DEG = (70.0, 110.0)
 SWING_R_M = (0.45, 1.2)
@@ -201,6 +202,14 @@ class _View:
     def silent_seg(self, j: int) -> bool:
         return any(self.silent[i] for i in self.owners[j])
 
+    def open_seg(self, j: int) -> bool:
+        """A segment of an open stroke (a line or an open polyline): never an edge of a box or a hatch."""
+        return any(not self.strokes[i].closed and "#" not in str(self.strokes[i].id) for i in self.owners[j])
+
+    def material_edge(self, j: int) -> bool:
+        """A segment on a hatch's boundary (filled material's edge: a wall piece's jamb or face)."""
+        return any("#" in str(self.strokes[i].id) for i in self.owners[j])
+
 
 def _direction_groups(view: _View, idx: list) -> list:
     """``[(u, n, [seg index])]``: segments within ``ANGLE_TOL_DEG`` of each other's direction (chained, the wrap at 180
@@ -311,7 +320,7 @@ def _end_closed(view: _View, u, n, sv: float, o0: float, o1: float, members: set
     band = o1 - o0
     mid = (u[0] * sv + n[0] * (o0 + o1) / 2.0, u[1] * sv + n[1] * (o0 + o1) / 2.0)
     run_on = {0: False, 1: False}
-    jamb = False
+    jamb = jamb_material = False
     for j in view.near(mid, band / 2.0 + 0.1):
         if j in members:
             continue
@@ -324,6 +333,7 @@ def _end_closed(view: _View, u, n, sv: float, o0: float, o1: float, members: set
                 lo, hi = min(oa, ob), max(oa, ob)
                 if min(hi, o1) - max(lo, o0) >= CAP_COVER * band:
                     jamb = True
+                    jamb_material = jamb_material or view.material_edge(j)
         elif along > math.cos(math.radians(ANGLE_TOL_DEG)):   # along: a face running on
             for k, o in ((0, o0), (1, o1)):
                 if abs(oa - o) <= 0.01 and abs(ob - o) <= 0.01:
@@ -331,7 +341,7 @@ def _end_closed(view: _View, u, n, sv: float, o0: float, o1: float, members: set
                     far_end = max(sa, sb) if outward > 0 else min(sa, sb)
                     if abs(near_end - sv) <= CAP_TOL_M and (far_end - sv) * outward >= RUN_ON_M:
                         run_on[k] = True
-    faces = run_on[0] and run_on[1]
+    faces = run_on[0] and run_on[1] or jamb_material      # a jamb on filled material: the wall's own edge
     return ("jamb+faces" if faces else "jamb") if jamb else ("faces" if faces else None)
 
 
@@ -339,7 +349,7 @@ def windows(view: _View, cand: list) -> tuple[dict, list]:
     """``({seg: "window"}, records)``: the window bundles among the silent segments ``cand``."""
     roles: dict = {}
     records: list = []
-    idx = [j for j in cand if BUNDLE_LEN_M[0] <= view.segs[j][2] <= BUNDLE_LEN_M[1]]
+    idx = [j for j in cand if BUNDLE_LEN_M[0] <= view.segs[j][2] <= BUNDLE_LEN_M[1] and view.open_seg(j)]
     for u, n, g in _direction_groups(view, idx):
         view.tick()
         if len(g) < BUNDLE_MIN:
@@ -406,7 +416,8 @@ def treads(view: _View, cand: list, taken: dict) -> tuple[dict, list]:
     """``({seg: "stair"}, records)``: tread runs (with their stringers) among the silent segments not taken."""
     roles: dict = {}
     records: list = []
-    idx = [j for j in cand if j not in taken and TREAD_LEN_M[0] <= view.segs[j][2] <= TREAD_LEN_M[1]]
+    idx = [j for j in cand if j not in taken and TREAD_LEN_M[0] <= view.segs[j][2] <= TREAD_LEN_M[1]
+           and view.open_seg(j)]
     for u, n, g in _direction_groups(view, idx):
         view.tick()
         if len(g) < TREAD_MIN:
@@ -451,7 +462,9 @@ def treads(view: _View, cand: list, taken: dict) -> tuple[dict, list]:
                         continue
                     sm = (sa + sb) / 2.0
                     if abs(sm - s0) <= 0.05 or abs(sm - s1) <= 0.05:
-                        stringers.add(j)
+                        # a stringer stays within the run (a wall's face running on past it is the wall's)
+                        if oa >= offs[0] - STRINGER_OVER_M and ob <= offs[-1] + STRINGER_OVER_M:
+                            stringers.add(j)
                     elif s0 + 0.05 < sm < s1 - 0.05:
                         crossing += 1
                 grid = crossing >= GRID_CROSS_MIN
@@ -712,7 +725,10 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 elif st.closed and len(st.pts) >= 4 and (b2[2] - b2[0]) < (x1 - x0) - 0.01 and \
                         (b2[3] - b2[1]) < (y1 - y0) - 0.01:
                     holds_box = True
-        holds_tread = any(j in stair_segs for k in inside for j in view.of_stroke.get(k, ()))
+        if any("#" in str(view.strokes[k].id) and view.strokes[k].closed for k in inside):
+            continue                                   # a box round a hatch: filled material, never a fixture
+        holds_tread = any(j in stair_segs for k in inside for j in view.of_stroke.get(k, ())) or \
+            _spanning_steps(view, inside, pts)
         wall_run = _wall_run(view, i, pts)
         column_like = long_ <= COLUMN_MAX_M and long_ <= COLUMN_ASPECT * short and not inside
         if holds_tread:
@@ -741,6 +757,29 @@ def fixtures(view: _View, closed_idx: list, hatch_boxes: list, taken_st: dict, s
                 roles[k] = role
         records.append(rec)
     return roles, records
+
+
+def _spanning_steps(view: _View, inside: list, pts: list) -> bool:
+    """Two or more lines inside the box spanning it side to side, parallel to one side at a tread's even pitch
+    (``TREAD_PITCH_M``): a short flight's treads in its box (fewer than a tread run needs)."""
+    for k0 in range(2):
+        a, b = pts[k0], pts[k0 + 1]
+        L = math.dist(a, b)
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        n = (-u[1], u[0])
+        offs = []
+        for k in inside:
+            for j in view.of_stroke.get(k, ()):
+                p, q, Lj, _t = view.segs[j]
+                if Lj < 0.9 * L or abs((q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1]) < 0.995 * Lj:
+                    continue
+                offs.append(((p[0] + q[0]) / 2 - a[0]) * n[0] + ((p[1] + q[1]) / 2 - a[1]) * n[1])
+        offs = sorted(set(round(o, 3) for o in offs))
+        steps = [y - x for x, y in zip(offs, offs[1:])]
+        if len(offs) >= 2 and steps and all(TREAD_PITCH_M[0] <= st <= TREAD_PITCH_M[1] for st in steps) and \
+                max(steps) - min(steps) <= TREAD_EVEN * min(steps):
+            return True
+    return False
 
 
 def _wall_run(view: _View, i: int, pts: list) -> bool:
