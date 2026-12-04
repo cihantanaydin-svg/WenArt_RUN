@@ -230,7 +230,11 @@ def test_lookalikes_keep_their_layer(k, switches):
     closet = [("LWPOLYLINE:CLO", "polyline", _rect(3.0, 6.0, 4.2, 6.6), True, False, None, None)] + \
         _extra_lines("CW", [[(1.8, 6.0), (3.0, 6.0)], [(4.2, 6.0), (5.6, 6.0)]])
     floor = [("HATCH:F#0", "polyline", _rect(0.0, 0.0, W, 3.0), True, True, None, None)]
-    extra = comb + loose + grid + col + closet + floor
+    # a column box filled by an exploded hatch (its diagonal pattern lines, no hatch left): material, never furniture
+    hx, hy, hs = 5.0, 6.2, 0.5
+    hatched = [("LWPOLYLINE:HCOL", "polyline", _rect(hx, hy, hx + hs, hy + hs), True, False, None, None)] + \
+        _extra_lines("HL", [[(hx + 0.1 * j, hy + 0.005), (hx + 0.005, hy + 0.1 * j)] for j in range(2, 6)])
+    extra = comb + loose + grid + col + closet + floor + hatched
     page = sc.page(unit, extra=extra)
     out, recs = SR.assign(page, unit)
     got = _roles(out)
