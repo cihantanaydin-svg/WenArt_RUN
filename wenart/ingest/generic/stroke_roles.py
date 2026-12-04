@@ -148,12 +148,7 @@ def silent_share(page) -> float:
     return sum(1 for st in strokes if is_silent(st.layer)) / len(strokes)
 
 
-def _switch(rule: str) -> bool:
-    from wenart.ingest import rule_guards as RG
-    return RG.active(rule, None)
-
-
-_active = _switch
+from wenart.ingest import rule_guards as RG   # noqa: E402 - the switches (asked by their keys, ``rule_guards``)
 
 
 # ---------------------------------------------------------------------------------------------------- canonical view
@@ -953,25 +948,22 @@ def _detect(view: _View, strokes: list, mask: list, unit: float, audit: bool = F
     """``(stroke roles, poché roles, records)`` of the strokes ``mask`` selects (the detectors in order: windows,
     treads, doors, pochés, fixtures; each behind its switch, all of them for the ``audit`` of the named layers, which
     changes no reading). Raises ``_Timeout`` past the view's deadline."""
-    def _active(rule: str) -> bool:
-        return audit or _switch(rule)
-
     view.silent = mask
     records: list = []
     cand = [j for j in range(len(view.segs)) if view.silent_seg(j)]
     seg_roles: dict = {}
     st_roles: dict = {}
-    if _active("sr_window"):
+    if audit or RG.active("sr_window"):
         r, rec = windows(view, cand)
         seg_roles.update(r)
         records += rec
     stair_segs: set = set()
-    if _active("sr_stair"):
+    if audit or RG.active("sr_stair"):
         r, rec = treads(view, cand, seg_roles)
         seg_roles.update(r)
         stair_segs = {j for j, v in r.items() if v == "stair"}
         records += rec
-    if _active("sr_door"):
+    if audit or RG.active("sr_door"):
         sr, gr, rec = doors(view, float(unit), seg_roles)
         st_roles.update(sr)
         for j, v in gr.items():
@@ -981,10 +973,10 @@ def _detect(view: _View, strokes: list, mask: list, unit: float, audit: bool = F
     outline_idx = [i for i, st in enumerate(strokes) if mask[i] and "#" not in str(st.id) and len(st.pts) >= 3
                    and (st.closed or st.pts[0] == st.pts[-1]) and st.arc is None]
     poche_roles: dict = {}
-    if _active("sr_poche"):
+    if audit or RG.active("sr_poche"):
         poche_roles, rec = poches(view, hatch_idx, outline_idx)
         records += rec
-    if _active("sr_fixture"):
+    if audit or RG.active("sr_fixture"):
         hboxes = []
         for i in hatch_idx:
             x0, y0, x1, y1 = strokes[i].bbox()
@@ -1068,7 +1060,7 @@ def _audit(view: _View, strokes: list, named: list, unit: float, info: dict) -> 
                      "named_total": dict(named_total), "named_found": dict(named_found),
                      "layer_trust": round(total_agree / (total_agree + total_conflict), 4)
                      if total_agree + total_conflict else None}
-    if skip and _active("sr_name_conflict"):
+    if skip and RG.active("sr_name_conflict"):
         info["face_pair_skip"] = sorted(skip)
     return out[:CONFLICT_RECORDS]
 
@@ -1082,12 +1074,12 @@ def assign(page, unit_m: Optional[float] = None):
     from wenart.ingest.generic import layer_names as LN
 
     records: list = []
-    if page is None or not _active("stroke_roles") or not getattr(page, "strokes", None):
+    if page is None or not RG.active("stroke_roles") or not getattr(page, "strokes", None):
         return page, records
     kind = str(getattr(page, "source_kind", "") or "")
     if kind.startswith("raster") or getattr(page, "wall_mask", None) is not None:
         return page, records
-    if kind == "cad_pdf" and not _active("sr_pdf"):
+    if kind == "cad_pdf" and not RG.active("sr_pdf"):
         return page, records
     strokes = page.strokes
     silent = [is_silent(st.layer) for st in strokes]
