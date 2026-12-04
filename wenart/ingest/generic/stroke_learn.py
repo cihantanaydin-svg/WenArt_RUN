@@ -86,7 +86,7 @@ BLOCK_VETO = frozenset({"GRAFICA", "GRAPHIC", "GRAFIK", "SCALE", "SCALEBAR", "OL
                         "SCHEDULE", "CIZELGE", "NOTES", "NOTLAR", "LEVEL", "KOT", "ELEVATION", "CEPHE", "SECTION",
                         "KESIT", "DETAIL", "DETAY", "PLAN", "PLANI", "PIANTA", "GRUNDRISS", "FLOOR", "KAT", "ETAGE",
                         "PIANO", "PISO", "DAIRE", "FLAT", "APARTMENT", "WOHNUNG", "CORE", "CEKIRDEK", "WING", "KANAT",
-                        "TRAKT", "BLOK", "BENCHMARK"})
+                        "TRAKT", "BENCHMARK"})
 # the words that count inside a run-together name ('ebeveynlavabo': a parents' basin): object words only, never a
 # building word ('OUTDOORS', 'PORTAL', 'TABLETTE', 'ESCALA' are no door, table or stair)
 BLOCK_SUBWORDS: dict = {
@@ -94,7 +94,8 @@ BLOCK_SUBWORDS: dict = {
     "stair": ("MERDIVEN", "ESCALIER", "ESCALERA"),
     "sanitary": ("LAVABO", "KLOZET", "KLOSET", "TOILET", "BATHTUB", "WASHBASIN", "PISUAR", "URINAL", "DUSCHE",
                  "BADEWANNE", "WASCHBECKEN", "INODORO", "BAIGNOIRE"),
-    "furniture": ("YATAK", "KOLTUK", "KANEPE", "SANDALYE", "KOMODIN", "BUZDOLABI", "BULASIK", "CAMASIR", "WARDROBE"),
+    "furniture": ("YATAK", "KOLTUK", "KANEPE", "SANDALYE", "KOMODIN", "BUZDOLABI", "BULASIK", "CAMASIR", "WARDROBE",
+                  "DOLAP", "GARDIROP", "WASHER"),
 }
 RATIO_RE = None                # a drawing scale in a block's name ('1:100', '1/50', '1-200'): compiled on first use
 import re as _re  # noqa: E402
@@ -124,7 +125,10 @@ def block_role(name: Optional[str]) -> Optional[str]:
     global RATIO_RE
     if not name:
         return None
-    if ANON_RE.match(str(name)):
+    # a block bound from an external reference keeps its drawing's name in front ('xref_1+1_B_PLAN$0$klozet1',
+    # 'XREF|DOOR'): the block's own name is the last part
+    name = str(name).split("$0$")[-1].split("|")[-1]
+    if not name or ANON_RE.match(name):
         return None                        # an anonymous or pasted block ('*U12', 'A$C1BED2F3A'): its name is a code
     if RATIO_RE is None:
         RATIO_RE = re.compile(r"(?<!\d)1\s*[:/\-]\s*(?:20|25|50|100|200|250|500|1000)(?!\d)")

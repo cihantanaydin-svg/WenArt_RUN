@@ -482,7 +482,9 @@ def test_a_room_block_over_its_cap_is_skipped_and_logged(defaults):
     ("SURME DOLAP", "furniture"), ("SLIDING-WARDROBE", "furniture"), ("A$C1BED2F3A", None), ("*U12", None),
     ("MERDIVEN DUVARI", None), ("KAPI PENCERE", None), ("LAVABO DOLABI", "sanitary"), ("TUR A", None),
     ("ebeveynlavabo", "sanitary"), ("SCALA", "stair"), ("fm-door1", "door"), ("fm-win2", "window"),
-    ("YATAK 1", "furniture"), ("Klozet-3", "sanitary"), ("merdiven", "stair"), ("KAPI-90", "door")])
+    ("YATAK 1", "furniture"), ("Klozet-3", "sanitary"), ("merdiven", "stair"), ("KAPI-90", "door"),
+    ("xref_1+1_B_PLAN$0$klozet1", "sanitary"), ("D BLOK_MERDİVEN_NK", "stair"), ("eb_banyo_ustdolap", "furniture"),
+    ("XREF|KAPI-90", "door"), ("xref_1+1_B_TEXT$0$A$C301f9daf", None), ("A BLOK", None)])
 def test_block_words_false_friends(name, role):
     """Finding 3: words that are also building or drawing words (an Italian floor, a Turkish wing or stone, a scale bar,
     a table of areas, a benchmark, a portal frame) and operation words alone give no role; object words keep theirs."""
