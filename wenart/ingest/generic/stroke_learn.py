@@ -7,7 +7,10 @@ strokes of layers that say nothing:
 - **the block vote** (``sr_block_vote``): a block keeps its name when a drawing is flattened onto one layer. The
   strokes of an INSERT whose block name says door, window, stair, sanitary ware or furniture (the words of
   ``layer_names`` and ``BLOCK_WORDS``, the innermost named block of a nested chain deciding) take that role
-  (``block_role``); one block definition inserted ``REPEAT_MIN`` times or more whose name says nothing is a symbol
+  (``block_role``; view and building-part words are qualifiers, round A2b), unless the block is larger than its
+  object (``ROLE_CAP_M``; a run, short side up to ``RUN_SHORT_M``, may be long: ``RUN_CAP_M``) or the stroke is a
+  wall's face in its context (``_wall_faces``: both faces of the pair meet a wall); one block definition inserted
+  ``REPEAT_MIN`` times or more whose name says nothing is a symbol
   (role ``symbol``: never wall faces, nothing else; ``sr_block_symbol``), unless it is a column (a filled or bare box up
   to ``COLUMN_MAX_M``) or a definition as big as a building part (``SYMBOL_MAX_M``).
 - **the learned verifier** (``sr_verifier``, staged): every candidate a motif detector makes (round A's window bundles,
@@ -50,12 +53,22 @@ COLUMN_MAX_M = 1.0             # a repeated block of one closed squat box this s
 SYMBOL = "symbol"
 BINARY = "binary per role"     # the verifier model form: one logistic model per proposed role
 # fix round (review of 4 Dec 2026): a voted block no bigger than its object (long side, short side; metres): a block
-# over the cap is a room or a building part drawn with its walls (a stair core 'MERDIVEN', a 'WC-TRAKT', a floor 'PIANO
-# TERRA'): no vote, logged
+# over the cap is a room or a building part drawn with its walls (a 'WC-TRAKT', a floor 'PIANO TERRA'): no vote,
+# logged. Round A2b: decided by shape too: a run (short side up to ``RUN_SHORT_M``) may be long (a kitchen or wardrobe
+# run, a vanity or urinal row: ``RUN_CAP_M``)
 ROLE_CAP_M = {"door": (3.5, 2.5), "window": (6.0, 1.5), "stair": (8.0, 5.0), "sanitary": (3.2, 3.2),
-              "furniture": (4.5, 3.2)}
+              "furniture": (5.0, 3.2)}
+RUN_SHORT_M = 1.0
+RUN_CAP_M = {"sanitary": 6.0, "furniture": 8.0}
+# round A2b: a wall's faces drawn in a voted block are decided in context (``_wall_faces``)
 FACE_RUN_M = 1.5               # a voted stroke with a parallel partner overlapping this long ...
-WALL_PAIR_M = (0.08, 0.6)      # ... at a wall's thickness (up to 1.5 page wall thicknesses) is a wall face: no vote
+WALL_PAIR_M = (0.08, 0.6)      # ... at a wall's thickness (up to 1.5 page wall thicknesses) is a wall face: no vote,
+FACE_ROLES = ("stair", "sanitary", "furniture")   # ... in a block of these roles (an opening's block holds no wall),
+TOUCH_M = 0.01                 # ... when both its faces meet a wall (a wall face outside the block, or another wall
+                               # pair of the block) within this, end to end or as a T
+COMB_BAND_M = 1.0              # a line with two more parallels of its block within this across is a run (treads,
+                               # shelves, a sofa's layers, a wardrobe's rail): no wall face unless both its ends are
+                               # corners (a ring's wall beside a flight)
 
 # block words beyond ``layer_names.ROLES`` (a block is a symbol: its name names the object, a layer's names the trade)
 BLOCK_WORDS: dict = {
@@ -71,22 +84,26 @@ BLOCK_WORDS: dict = {
                   "FIRIN", "OVEN", "STOVE", "BULASIK", "CAMASIR", "WASHER", "DESK", "EVYE", "SINK", "KITCHEN",
                   "MUTFAK", "BETT", "TISCH", "STUHL", "SCHRANK", "LIT", "CHAISE", "CANAPE", "ARMOIRE", "CAMA", "MESA",
                   "SILLA", "ARMARIO", "TEFRIS", "ESYA", "PIYANO", "KITAPLIK", "BENCH", "ARMCHAIR", "BERJER", "PUF",
-                  "HALI", "RUG"),
+                  "HALI", "RUG", "LETTO", "DIVANO", "TAVOLO", "SEDIA", "ARMADIO", "BOOKCASE", "SHELF", "SHELVES"),
 }
-# fix round (review of 4 Dec 2026): words of a role that are also everyday building or drawing words in a language of
-# our drawings never vote ('TUR' Turkish 'type', 'PIANO' Italian 'floor', 'KANAT' Turkish 'wing', 'TASI' Turkish 'stone
-# of', 'BANK', 'DR'); the operation words of a sash or a leaf ('SURME', 'SLIDING', 'KAYAR') name no role alone ('SURME
-# DOLAP', 'SLIDING-WARDROBE' are wardrobes)
-BLOCK_IGNORE = frozenset({"TUR", "PIANO", "KANAT", "TASI", "BANK", "DR", "SURME", "SLIDING", "KAYAR", "FOLDING"})
-# ... and a name that also holds one of these is a drawing's annotation or a building part, never one object: a scale
-# bar ('SCALA GRAFICA', 'ESCALA GRAFICA', 'SCALA 1:100'), a table of areas, a title block, a north arrow, a level, a
-# floor, a plan, a flat, a core, a wing
+# fix round (review of 4 Dec 2026): words that never vote: 'TASI' (Turkish 'stone of'), 'BANK', 'DR', and the
+# operation words of a sash or a leaf ('SURME', 'SLIDING', 'KAYAR': 'SURME DOLAP', 'SLIDING-WARDROBE' are wardrobes)
+BLOCK_IGNORE = frozenset({"TASI", "BANK", "DR", "SURME", "SLIDING", "KAYAR", "FOLDING"})
+# round A2b: view and building-part words are qualifiers, stripped before the object words are read ('WC PLAN', 'Sofa -
+# Plan', 'Badewanne Grundriss', 'WC pianta', 'Floor-standing WC', 'KAT MERDIVENI', 'WING CHAIR', 'DAIRE MASA'); a name
+# left with no object word names none ('PIANO TERRA', 'A KANAT', 'STAIR-CORE' keeps its stair: the caps and the wall
+# faces guard a building part)
+BLOCK_QUALIFIERS = frozenset({"PLAN", "PLANI", "PIANTA", "GRUNDRISS", "FLOOR", "KAT", "ETAGE", "PIANO", "PISO", "VIEW",
+                              "TOP", "STANDING", "MOUNTED", "LEVEL", "ELEVATION", "CEPHE", "SECTION", "KESIT", "DETAIL",
+                              "DETAY", "DAIRE", "FLAT", "APARTMENT", "WOHNUNG", "CORE", "CEKIRDEK", "WING", "KANAT",
+                              "TRAKT"})
+# ... and a name that holds one of these is a drawing's annotation, never one object: a scale bar ('SCALA GRAFICA',
+# 'ESCALA GRAFICA'), a table of areas, a title block, a north arrow, a legend, notes, a level mark, a benchmark; a
+# drawing scale in the name ('1:100') is a qualifier, but then 'SCALA' is the Italian scale, no stair
 BLOCK_VETO = frozenset({"GRAFICA", "GRAPHIC", "GRAFIK", "SCALE", "SCALEBAR", "OLCEK", "MASSSTAB", "ECHELLE", "NORTH",
                         "NORD", "KUZEY", "TITLE", "ANTET", "CARTOUCHE", "LEGEND", "LEJANT", "AREA", "AREAS", "ALAN",
-                        "SCHEDULE", "CIZELGE", "NOTES", "NOTLAR", "LEVEL", "KOT", "ELEVATION", "CEPHE", "SECTION",
-                        "KESIT", "DETAIL", "DETAY", "PLAN", "PLANI", "PIANTA", "GRUNDRISS", "FLOOR", "KAT", "ETAGE",
-                        "PIANO", "PISO", "DAIRE", "FLAT", "APARTMENT", "WOHNUNG", "CORE", "CEKIRDEK", "WING", "KANAT",
-                        "TRAKT", "BENCHMARK"})
+                        "SCHEDULE", "CIZELGE", "NOTES", "NOTLAR", "KOT", "BENCHMARK"})
+SCALE_AMBIGUOUS = frozenset({"SCALA", "ESCALA"})
 # the words that count inside a run-together name ('ebeveynlavabo': a parents' basin): object words only, never a
 # building word ('OUTDOORS', 'PORTAL', 'TABLETTE', 'ESCALA' are no door, table or stair)
 BLOCK_SUBWORDS: dict = {
@@ -114,10 +131,13 @@ def block_role(name: Optional[str]) -> Optional[str]:
     when it says nothing or more than one thing. Every word of the name is read: the words of ``layer_names`` (glass
     and sill as window, the wall heads as a prefix: 'DUVARI') and of ``BLOCK_WORDS`` (words of two letters or more; a
     single letter is never read: real13's furniture block 'd3' is no door), and the object words of
-    ``BLOCK_SUBWORDS`` inside a run-together name; a word of ``BLOCK_IGNORE`` is not read. A name holding a word of
-    ``BLOCK_VETO`` or a drawing scale names an annotation or a building part: None. Two object roles (a stair and a
-    wall: 'MERDIVEN DUVARI'; a door and a window) give None, sanitary ware and furniture together sanitary ware ('LAVABO
-    DOLABI')."""
+    ``BLOCK_SUBWORDS`` inside a run-together name; a word of ``BLOCK_IGNORE`` is not read, and the view and
+    building-part words of ``BLOCK_QUALIFIERS`` ('PLAN', 'Grundriss', 'pianta', 'floor-standing', 'KAT', 'WING') are
+    stripped first (round A2b): a name left with no object word names none. A name holding a word of ``BLOCK_VETO``
+    names a drawing's annotation: None; a drawing scale in the name is a qualifier ('LAVABO 1-50'), but then 'SCALA' is
+    the scale. German 'Tür' folds to 'TUR', a door word of ``layer_names`` (the door's size cap guards the Turkish
+    'tür', a type). Two object roles (a stair and a wall: 'MERDIVEN DUVARI'; a door and a window) give None, sanitary
+    ware and furniture together sanitary ware ('LAVABO DOLABI')."""
     import re
     from wenart.ingest.generic import layer_names as LN
     from wenart.textfold import fold_ascii
@@ -132,11 +152,11 @@ def block_role(name: Optional[str]) -> Optional[str]:
         return None                        # an anonymous or pasted block ('*U12', 'A$C1BED2F3A'): its name is a code
     if RATIO_RE is None:
         RATIO_RE = re.compile(r"(?<!\d)1\s*[:/\-]\s*(?:20|25|50|100|200|250|500|1000)(?!\d)")
-    if RATIO_RE.search(fold_ascii(str(name))):
-        return None
-    words = _words(name) - BLOCK_IGNORE
+    words = _words(name) - BLOCK_IGNORE - BLOCK_QUALIFIERS
     if words & BLOCK_VETO:
         return None
+    if RATIO_RE.search(fold_ascii(str(name))):
+        words -= SCALE_AMBIGUOUS           # 'SCALA 1:100' is a scale; 'LAVABO 1-50', 'KAPI 1/50' keep their object
     roles = set()
     for role, vocab in LN.ROLES.items():
         if words & set(vocab):
@@ -491,70 +511,165 @@ def group_features(ctx: PageContext, idx, role: str, rec: Optional[dict] = None,
 
 
 # --------------------------------------------------------------------------------------------------- candidates
-def _wall_faces(view, idx, wall_t: float) -> set:
-    """The strokes of ``idx`` that are a wall's face: a straight piece ``FACE_RUN_M`` or longer with a parallel partner
-    (any stroke of the page) at a wall's thickness (``WALL_PAIR_M``, at most 1.5 page wall thicknesses) overlapping it
-    ``FACE_RUN_M`` or more."""
-    hi = min(WALL_PAIR_M[1], max(1.5 * wall_t, 0.3))
-    out = set()
-    for i in idx:
-        for j in view.of_stroke.get(i, ()):
-            a, b, L, ang = view.segs[j]
-            if L < FACE_RUN_M:
-                continue
-            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-            n = (-u[1], u[0])
-            s0, s1 = sorted((a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]))
-            mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
-            hit = False
-            for k in view.near(mid, L / 2.0 + hi):
-                if k == j:
-                    continue
-                c, d, L2, ang2 = view.segs[k]
-                dt = abs(ang - ang2)
-                if L2 < FACE_RUN_M or min(dt, math.pi - dt) > math.radians(1.0):
-                    continue
-                off = abs((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1])
-                if not (WALL_PAIR_M[0] <= off <= hi):
-                    continue
-                k0, k1 = sorted((c[0] * u[0] + c[1] * u[1], d[0] * u[0] + d[1] * u[1]))
-                if min(s1, k1) - max(s0, k0) >= FACE_RUN_M:
-                    hit = True
-                    break
-            if hit:
-                out.add(i)
-                break
-    # ... and the shorter pieces of the same walls: a straight stroke joined end to end to a wall face found (within
-    # 1 cm) with a parallel partner at a wall's thickness overlapping it 0.3 m or more (a core's front wall beside its
-    # door), until nothing more joins
-    grown = True
-    while grown and out:
-        grown = False
-        ends = [p for i in out for j in view.of_stroke.get(i, ()) for p in view.segs[j][:2]]
-        for i in idx:
-            if i in out:
-                continue
-            for j in view.of_stroke.get(i, ()):
-                a, b, L, ang = view.segs[j]
-                if L < 0.3 or not any(min(math.dist(a, e), math.dist(b, e)) <= 0.01 for e in ends):
-                    continue
-                u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-                n = (-u[1], u[0])
-                s0, s1 = sorted((a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]))
-                for k in view.near(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0), L / 2.0 + hi):
-                    c, d, L2, ang2 = view.segs[k]
-                    dt = abs(ang - ang2)
-                    if k == j or min(dt, math.pi - dt) > math.radians(1.0):
-                        continue
-                    off = abs((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1])
-                    k0, k1 = sorted((c[0] * u[0] + c[1] * u[1], d[0] * u[0] + d[1] * u[1]))
-                    if WALL_PAIR_M[0] <= off <= hi and min(s1, k1) - max(s0, k0) >= 0.3:
-                        out.add(i)
-                        grown = True
-                        break
-                if i in out:
-                    break
+def _seg_tree(view):
+    """An STRtree of the view's straight segments (built once per view): what passes near a point, ends or not."""
+    tree = getattr(view, "_a2_seg_tree", None)
+    if tree is None:
+        from shapely.geometry import LineString
+        from shapely.strtree import STRtree
+        tree = STRtree([LineString([a, b]) for a, b, _L, _t in view.segs])
+        view._a2_seg_tree = tree
+    return tree
+
+
+def _parallel(t1: float, t2: float, tol_deg: float = 1.0) -> bool:
+    d = abs(t1 - t2)
+    return min(d, math.pi - d) <= math.radians(tol_deg)
+
+
+def _pair_partners(view, j, cands, lo, hi, run) -> list:
+    """The segments of ``cands`` parallel to segment ``j`` at ``lo`` - ``hi`` across, overlapping it ``run`` or more."""
+    a, b, L, ang = view.segs[j]
+    u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    n = (-u[1], u[0])
+    s0, s1 = sorted((a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]))
+    out = []
+    for k in cands:
+        if k == j:
+            continue
+        c, d, L2, ang2 = view.segs[k]
+        if L2 < run or not _parallel(ang, ang2):
+            continue
+        off = abs((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1])
+        if not (lo <= off <= hi):
+            continue
+        k0, k1 = sorted((c[0] * u[0] + c[1] * u[1], d[0] * u[0] + d[1] * u[1]))
+        if min(s1, k1) - max(s0, k0) >= run:
+            out.append(k)
     return out
+
+
+def _wall_faces(view, idx, wall_t: float) -> set:
+    """Round A2b: the strokes of ``idx`` that are a wall's faces in their context, left out of a stair, sanitary or
+    furniture vote: a pair of the block's straight pieces ``FACE_RUN_M`` or longer at a wall's thickness
+    (``WALL_PAIR_M``, at most 1.5 page wall thicknesses) overlapping ``FACE_RUN_M`` or more, BOTH of which meet a wall
+    face outside the block or another such wall pair of the block (end to end or as a T within ``TOUCH_M``; a wall face
+    outside: a piece with its own partner at a wall's thickness), neither of them one of a run of three or more
+    parallels of the block within ``COMB_BAND_M`` (treads, shelves, a sofa's layers, a wardrobe's rail) unless both its
+    ends are corners (a ring's wall beside a flight); then the shorter pieces of the same walls joined end to end to
+    such a face. A stair core or a toilet wing drawn with its walls keeps them; a sofa, a bed, a bookcase, a wardrobe,
+    a window's glass lines and a flight's treads, whose lines meet nothing outside or come in runs, keep their vote."""
+    from shapely.geometry import Point
+
+    hi = min(WALL_PAIR_M[1], max(1.5 * wall_t, 0.3))
+    lo = WALL_PAIR_M[0]
+    idx_set = set(idx)
+    block = {j for i in idx for j in view.of_stroke.get(i, ())}
+    tree = _seg_tree(view)
+
+    def near_segs(p, reach):
+        return [int(k) for k in tree.query(Point(p).buffer(reach))]
+
+    def comb(j):
+        a, b, L, _t = view.segs[j]
+        cands = [k for k in near_segs(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), L / 2.0 + COMB_BAND_M) if k in block]
+        offs = set()
+        for k in _pair_partners(view, j, cands, 0.002, COMB_BAND_M, min(0.5, 0.5 * L)):
+            c, d, _L2, _t2 = view.segs[k]
+            n = (-(b[1] - a[1]) / L, (b[0] - a[0]) / L)
+            offs.add(round((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1], 2))
+        return len(offs) >= 2
+
+    face_memo: dict = {}
+
+    def wall_face(k):
+        """An outside piece with its own partner at a wall's thickness (outside the block)."""
+        if k not in face_memo:
+            c, d, L2, _t = view.segs[k]
+            cands = [m for m in near_segs(((c[0] + d[0]) / 2, (c[1] + d[1]) / 2), L2 / 2.0 + hi) if m not in block]
+            face_memo[k] = bool(_pair_partners(view, k, cands, lo, hi, min(0.5, L2)))
+        return face_memo[k]
+
+    pair_lines: dict = {}            # a line of a candidate wall pair of the block -> its partners
+
+    def meets_outside(j):
+        a, b, L, ang = view.segs[j]
+        for p, q in ((a, b), (b, a)):
+            for k in near_segs(p, TOUCH_M):
+                if k in block and (k not in pair_lines or k in pair_lines.get(j, ())):
+                    continue                 # a line of the block counts only as a line of another wall pair
+                c, d, L2, ang2 = view.segs[k]
+                if L2 < 0.3:
+                    continue
+                vx, vy = d[0] - c[0], d[1] - c[1]
+                t = max(0.0, min(1.0, ((p[0] - c[0]) * vx + (p[1] - c[1]) * vy) / (L2 * L2)))
+                if math.dist(p, (c[0] + t * vx, c[1] + t * vy)) > TOUCH_M:
+                    continue
+                if _parallel(ang, ang2):
+                    # end to end: the outside piece starts at this end and runs away from the piece
+                    ux, uy = (p[0] - q[0]) / L, (p[1] - q[1]) / L
+                    far = max(((c[0] - p[0]) * ux + (c[1] - p[1]) * uy), ((d[0] - p[0]) * ux + (d[1] - p[1]) * uy))
+                    near_end = min(math.dist(p, c), math.dist(p, d)) <= TOUCH_M
+                    if not (near_end and far > TOUCH_M):
+                        continue
+                elif _parallel(ang, ang2, 30.0):
+                    continue                 # neither parallel nor a T or a corner (30 degrees or more apart)
+                if k in pair_lines or wall_face(k):
+                    return True
+        return False
+
+    out_segs: set = set()
+    long_ = [j for j in block if view.segs[j][2] >= FACE_RUN_M]
+    combs = {j: comb(j) for j in long_}
+    meets: dict = {}
+
+    def met(j):
+        if j not in meets:
+            meets[j] = meets_outside(j)
+        return meets[j]
+
+    pairs = []
+    for j in long_:
+        a, b, L, _t = view.segs[j]
+        cands = [k for k in near_segs(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), L / 2.0 + hi) if k in combs]
+        for k in _pair_partners(view, j, cands, lo, hi, FACE_RUN_M):
+            if j < k:
+                pairs.append((j, k))
+            pair_lines.setdefault(j, set()).add(k)
+            pair_lines.setdefault(k, set()).add(j)
+
+    def corner(j):
+        """Both ends of the piece are corners: each meets the end of a piece at an angle (a ring of walls; a tread, a
+        shelf or a wardrobe's line meets a wall or a side as a T)."""
+        a, b, L, ang = view.segs[j]
+        for p in (a, b):
+            if not any(not _parallel(ang, view.segs[k][3], 30.0) and
+                       min(math.dist(p, view.segs[k][0]), math.dist(p, view.segs[k][1])) <= TOUCH_M
+                       for k in near_segs(p, TOUCH_M) if k != j):
+                return False
+        return True
+
+    # a pair is a wall when both its lines meet a wall (one outside the block, or another wall pair of the block: a
+    # core drawn as a closed ring of walls) and neither is one of a run of parallels (treads, shelves, a sofa's layers,
+    # a wardrobe's rail), unless its ends are both corners (a ring's wall beside a flight)
+    for j, k in pairs:
+        if met(j) and met(k) and not any(combs[m] and not corner(m) for m in (j, k)):
+            out_segs |= {j, k}
+    # ... and the shorter pieces of the same walls: joined end to end (within ``TOUCH_M``) to a face found, with a
+    # partner of the block at a wall's thickness overlapping 0.3 m or more, never in a run, until nothing more joins
+    grown = bool(out_segs)
+    while grown:
+        grown = False
+        ends = [p for j in out_segs for p in view.segs[j][:2]]
+        for j in block - out_segs:
+            a, b, L, _t = view.segs[j]
+            if L < 0.3 or not any(min(math.dist(a, e), math.dist(b, e)) <= TOUCH_M for e in ends):
+                continue
+            cands = [k for k in near_segs(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), L / 2.0 + hi) if k in block]
+            if _pair_partners(view, j, cands, lo, hi, 0.3) and (not comb(j) or corner(j)):
+                out_segs.add(j)
+                grown = True
+    return {i for j in out_segs for i in view.owners[j] if i in idx_set}
 
 
 def _structural(sts, unit: float, wall_t: float) -> bool:
@@ -634,12 +749,15 @@ def block_candidates(view, ctx: PageContext, mask: list) -> list:
                 continue                          # a column's or a shear wall's block: structure, never a symbol
         else:
             cap = ROLE_CAP_M.get(role)
+            if cap is not None and short <= RUN_SHORT_M and role in RUN_CAP_M:
+                cap = (max(cap[0], RUN_CAP_M[role]), cap[1])     # a run (a kitchen or wardrobe run, a vanity row)
             if cap is not None and (size > cap[0] or short > cap[1]):
                 out.append({"role": role, "idx": sorted(idx), "source": "block", "key": key, "skipped": True,
                             "why": why + f": larger than a {role} ({cap[0]:.1f} x {cap[1]:.1f} m), a room or a "
                                          f"building part drawn with its walls: no vote"})
                 continue
-            if any(view.segs[j][2] >= FACE_RUN_M for i in idx for j in view.of_stroke.get(i, ())):
+            if role in FACE_ROLES and any(view.segs[j][2] >= FACE_RUN_M for i in idx
+                                          for j in view.of_stroke.get(i, ())):
                 faces = _wall_faces(view, idx, ctx.wall_t)
                 if faces:
                     why += f"; {len(faces)} stroke(s) that are a wall's faces left out"
