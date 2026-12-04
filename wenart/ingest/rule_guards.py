@@ -201,6 +201,9 @@ RULES = {
     "sr_block_symbol": (("RA2-SYMBOL",), "the strokes of one block definition inserted three times or more whose name "
                                          "says nothing are a symbol (never wall faces), unless it is a column or as "
                                          "big as a building part"),
+    "sr_fixture_no_window": (("RA2-FIXWIN",), "a counter, an appliance, a fixture or a repeated symbol the stroke-role "
+                                              "pass recognised (furniture, sanitary or symbol by geometry or block) has "
+                                              "no line of a window in a wall gap"),
     "sr_verifier": (("RA2-VERIFY",), "a window, stair or fixture candidate on a layer that says nothing takes its role "
                                      "only when the verifier learned from real drawings' layer names accepts it (the "
                                      "roles whose leave-one-project-out precision reached .90)"),
