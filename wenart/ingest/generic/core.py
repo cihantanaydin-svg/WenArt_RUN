@@ -5207,6 +5207,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     (connected partitions together, ``thin_walls.groups``, at most ``W7_GROUP_TRIES``): a group that breaks something is
     refused alone. Every candidate is a ``thin_wall`` decision record and the kept ones a page note."""
     from wenart.ingest import rule_guards as RG
+    from wenart.ingest.generic import thin_decider as TD
     from wenart.ingest.generic import thin_walls as TW
 
     if not RG.active("w7_thin_partition"):
@@ -5218,6 +5219,15 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
             b.reason = "w7_across_opening"
     refused += [b for b in bands if b.reason]
     bands = [b for b in bands if not b.reason]
+    # round B (test only, off by default): the truth decides the candidates (``thin_decider.oracle_for``)
+    oracle = TD.oracle_for(bands + refused)
+    if oracle is not None:
+        every: dict = {}
+        for b in bands + refused:
+            every.setdefault(TD.band_key(b), b)
+        bands = [dataclasses.replace(b, reason=None) for k, b in every.items() if oracle.get(k)]
+        refused = [b if b.reason else dataclasses.replace(b, reason="rb_oracle")
+                   for k, b in every.items() if not oracle.get(k)]
     chosen = None
     page_no = _evidence_page(page)
     extras = None
@@ -5235,12 +5245,15 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
         closers, marks = TW.door_closers(bands, page.file, page_no, s)
         faces_p = TP.faces(list(got["bwalls"]) + TW.wall_items(bands, page.file, page_no, s) + closers,
                            got["b_openings"])
-        passing, out = TW.judge_evidence(bands, faces_p, faces0, got["blocks"], got["b_openings"], got["bwalls"],
-                                         marks, prejudge=True, extras=extras)
+        if oracle is not None:
+            passing, out = list(bands), []
+        else:
+            passing, out = TW.judge_evidence(bands, faces_p, faces0, got["blocks"], got["b_openings"],
+                                             got["bwalls"], marks, prejudge=True, extras=extras)
         refused += out
 
         reads = [0]
-        budget = G4_READS_PER_LEVEL if extras is not None else None
+        budget = TD.read_cap(G4_READS_PER_LEVEL) if extras is not None else None
         multi = RG.active("g4_thin_multiline")
 
         def attempt(trying: list) -> tuple:
@@ -5263,9 +5276,12 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                     closers7, marks7 = TW.door_closers(trying, page.file, page_no, s)
                     if closers7:
                         faces7j = TP.faces(list(got7["bwalls"]) + closers7, got7["b_openings"])
-                kept, no = TW.judge_evidence(trying, faces7j, faces0, got7["blocks"], got7["b_openings"],
-                                             got7["bwalls"], marks7, extras=extras)
-                if extras is not None and multi:
+                if oracle is not None:
+                    kept, no = list(trying), []
+                else:
+                    kept, no = TW.judge_evidence(trying, faces7j, faces0, got7["blocks"], got7["b_openings"],
+                                                 got7["bwalls"], marks7, extras=extras)
+                if extras is not None and multi and oracle is None:
                     # round G4 (G4-MULTI): a band never builds a wall on a wall the reading built (its face lines or
                     # its finish; real18: window lines on an inferred room-outline wall)
                     on = [b for b in kept if TW.on_wall(b, got7["bwalls"])]
@@ -5273,7 +5289,8 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                         kept = [b for b in kept if not any(b is x for x in on)]
                         no = list(no) + [dataclasses.replace(b, reason="g4_counter_evidence") for b in on]
                 if len(kept) == len(trying):
-                    why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, kept)
+                    why = TW.breaks(faces0, faces7, anchors, got["problem"], got7["problem"], got, got7, kept) \
+                        if oracle is None or TD.oracle_mode() != "nobreaks" else None
                     if why is None:
                         return (got7, ex7, dec7, kept), lost, None
                     return None, lost + [dataclasses.replace(b, reason="w7_breaks_rooms") for b in kept], why
