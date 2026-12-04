@@ -75,6 +75,10 @@ REPO = Path(__file__).resolve().parents[2]
 MODELS_DIR = REPO / "wenart" / "reading_check" / "models"
 KIND_GAP = "gap_kind"
 KIND_WALL = "wall_or_notation"
+# round A2 (4 Dec 2026): a motif group's role on a layer that says nothing (``generic.stroke_learn``): one binary model
+# per proposed role (``fit_binary``), trained on its own table from the real projects' named strokes, never by
+# ``retrain`` (whose kinds are ``CLASSES``'s)
+KIND_STROKE = "stroke_role"
 CLASSES = {KIND_GAP: ("door", "window", "opening", "closed", "open"), KIND_WALL: ("wall", "notation")}
 RANKER_ANSWERS = {KIND_GAP: ("door", "window", "opening"), KIND_WALL: ("wall", "notation")}
 DECIDED_RULE = "rule"

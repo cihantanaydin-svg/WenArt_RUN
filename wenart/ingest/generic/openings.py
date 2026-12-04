@@ -737,6 +737,23 @@ def block_content(g: Gap, index: StrokeIndex) -> Optional[dict]:
     return {"block": max(names, key=lambda n: (names[n], n)) if names else None, "roles": roles}
 
 
+# fix round (review of 4 Dec 2026): furniture and sanitary ware only; a ``symbol`` (a repeated block whose name says
+# nothing) is never a wall face but may well be a window block ('P1', 'W-120', '*U12'), so its lines stay window lines
+FIXTURE_PSEUDO_ROLES = ("furniture", "sanitary")
+
+
+def _no_fixture_roles(zone: list) -> list:
+    """Round A2 (``sr_fixture_no_window``): the zone without the strokes the stroke-role pass gave a furniture or a
+    sanitary role (a fixture motif or a furniture or sanitary block name; the pseudo-layer ``<layer>§<role>``; a named
+    layer is never touched); the zone itself with the switch off."""
+    from wenart.ingest import rule_guards as RG
+    from wenart.ingest.generic import stroke_roles as SR
+
+    if not RG.active("sr_fixture_no_window"):
+        return zone
+    return [it for it in zone if SR.pseudo_role(it.st.layer) not in FIXTURE_PSEUDO_ROLES]
+
+
 def classify_gap(g: Gap, index: StrokeIndex, owned_global: set, log=None) -> None:
     """Fill ``g.cls`` and ``g.found`` (door/window/doorless/unclassified, see the module docstring).
 
@@ -1131,7 +1148,12 @@ def _classify_gap_rules(g: Gap, index: StrokeIndex, owned_global: set) -> None:
     # of them >= WINDOW_LINES_MIN offsets of the window's own lines (``_confined`` to the gap), >= GLASS_MIN_LINES of
     # them glass (strictly between the faces).
     band = g.rect(grow_face=BAND_SLACK_M)
-    band_items = [it for it in zone if _inside_rect_part(it, band)]
+    # round A2 (4 Dec 2026, ``sr_fixture_no_window``): a counter, an appliance or a fixture the stroke-role pass
+    # recognised (a furniture or sanitary role by a fixture motif or a block name, ``stroke_roles``) has no line of a
+    # window (real19 flattened: the oven and sink blocks of a kitchen counter in a false wall's gaps were read
+    # as seven windows)
+    win_zone = _no_fixture_roles(zone)
+    band_items = [it for it in win_zone if _inside_rect_part(it, band)]
     parallel = []
     overhead_offs: set = set()       # R03 a: the overhead lines along the gap (they say 'no window', never 'window')
     framed: set = set()
@@ -1189,7 +1211,7 @@ def _classify_gap_rules(g: Gap, index: StrokeIndex, owned_global: set) -> None:
             return
     # 21 Nov 2026 (user, real09 L2: "There is a window and there is a door"): a window's glass in panes end to end on
     # one line, mullions between them (``_window_panes``), before the sliding leaves (each pane alone looks like one)
-    panes = _window_panes(g, zone)
+    panes = _window_panes(g, win_zone)
     if panes is not None and g.cls != "closed":
         g.cls = "window"
         g.found = {"lines": panes[0], "glass": panes[1], "panes": panes[2]}
@@ -5302,7 +5324,7 @@ def _continuous_windows(pieces: list[Piece], index: StrokeIndex, owned: set, the
         x0, y0, x1, y1 = p.rect()
         band = (x0 - BAND_SLACK_M, y0 - BAND_SLACK_M, x1 + BAND_SLACK_M, y1 + BAND_SLACK_M)
         segs = []
-        for it in index.query(band, predicate="intersects"):
+        for it in _no_fixture_roles(index.query(band, predicate="intersects")):
             if it.st.id in owned:
                 continue
             pts = it.pts + ([it.pts[0]] if it.st.closed and len(it.pts) > 2 else [])
