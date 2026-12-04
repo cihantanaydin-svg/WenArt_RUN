@@ -69,6 +69,7 @@ STYLES = ("thin_pairs", "layer0", "mm_turned", "lookalikes", "layer0_nocolour")
 THIN_MAX_M = 0.12             # a truth wall this thick or thinner is drawn as two unfilled face lines
 TURN_DEG = 37.0               # mm_turned: the turn (counter-clockwise, after the mirror x -> -x)
 MM_PER_M = 1000.0
+UNITS = {"mm": (1000.0, 4), "cm": (100.0, 5), "m": (1.0, 6)}     # a drawing unit: (units per metre, $INSUNITS)
 DEFAULT_SEED = 20261203
 LOOKALIKE_KINDS = ("railing", "counter", "low_wall", "shower_screen")
 LOOKALIKE_LAYERS = ("wall", "wall", "zero", "own")      # drawn with the seed: half on the wall layer
@@ -385,11 +386,12 @@ def apply_layer0(doc, truth: dict, keep_colour: bool = True) -> dict:
     return {"entities_relayered": n}
 
 
-def _turn(deg: float):
+def _turn(deg: float, mirror: bool = True):
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    m = -1.0 if mirror else 1.0
 
     def q(p):
-        x, y = -float(p[0]), float(p[1])                 # the mirror first, then the turn
+        x, y = m * float(p[0]), float(p[1])              # the mirror first, then the turn
         return (c * x - s * y, s * x + c * y)
     return q
 
@@ -492,6 +494,153 @@ def apply_turn(doc, truth: dict, turn: float = TURN_DEG) -> dict:
     return n
 
 
+# --- the stress family (robustness round R1, 4 Dec 2026) ------------------------------------------------------------
+# Variants that a drafting office or a survey export makes of one drawing and that must never crash the reader: odd
+# turns, a mirror, millimetres / centimetres / metres (one with no $INSUNITS), national-grid coordinates far from the
+# origin (1e5 to 2.6e6 m), a tiny noise on every drawn vertex (``noise`` times the building frame's diagonal, a few
+# hundredths of a millimetre: endpoints that no longer meet exactly) and duplicated entities (``dup`` of the lines,
+# polylines, arcs, circles and hatches drawn twice, as a copy-paste leaves them). ``thin``: drawn on ``thin_pairs``
+# first. Never in ``STYLES`` (no default report draws them); ``stress_far`` is a pure move (no turn, no mirror, the
+# source's own unit and plan layout): its reading must equal the source's after the move back.
+STRESS = {
+    "stress_t7": {"turn": 7.0, "mirror": False, "unit": "mm", "insunits": True, "shift": (0.0, 0.0), "noise": 0.0,
+                  "dup": 0.0, "thin": False},
+    "stress_t23": {"turn": 23.0, "mirror": True, "unit": "cm", "insunits": True, "shift": (1.0e5, 2.0e5), "noise": 0.0,
+                   "dup": 0.0, "thin": False},
+    "stress_t53": {"turn": 53.0, "mirror": False, "unit": "m", "insunits": True, "shift": (0.0, 0.0), "noise": 1e-6,
+                   "dup": 0.1, "thin": True},
+    "stress_t81": {"turn": 81.0, "mirror": True, "unit": "mm", "insunits": True, "shift": (6.0e5, 4.0e5),
+                   "noise": 1e-6, "dup": 0.0, "thin": False},
+    "stress_t133": {"turn": 133.0, "mirror": True, "unit": "cm", "insunits": False, "shift": (0.0, 0.0), "noise": 0.0,
+                    "dup": 0.1, "thin": True},
+    "stress_far": {"turn": 0.0, "mirror": False, "unit": None, "insunits": True, "shift": (2.6e6, 1.2e6),
+                   "noise": 0.0, "dup": 0.0, "thin": False},
+}
+DUP_TYPES = ("LINE", "LWPOLYLINE", "ARC", "CIRCLE", "HATCH")
+
+
+def apply_stress(doc, truth: dict, spec: dict, seed: int) -> dict:
+    """A ``STRESS`` variant on a drawing and its truth (in place; the transform of ``apply_turn`` with the variant's
+    turn, mirror, unit and grid shift, then the noise and the duplicates drawn with ``seed``)."""
+    from ezdxf.entities import DimStyleOverride   # noqa: F401 - the override reader below
+
+    turn, mirror = float(spec["turn"]), bool(spec["mirror"])
+    shift = tuple(float(v) for v in spec["shift"])
+    upm0 = _upm(truth)
+    unit = spec.get("unit")
+    upm = UNITS[unit][0] if unit else upm0
+    f = upm / upm0
+    q = _turn(turn, mirror)
+    relayout = mirror or abs(turn % 360.0) > 1e-9
+    sheets, offsets = turned_layout(truth, turn, mirror) if relayout else ([], None)
+    rng = random.Random(seed)
+    frames = _frames(truth)
+    diag = math.hypot(*(lambda b: (b[2] - b[0], b[3] - b[1]))(unary_union([b for _l, _o, b in frames]).bounds)) \
+        if frames else 10.0
+    amp = float(spec.get("noise") or 0.0) * diag * upm
+    cur = {"d": (0.0, 0.0)}
+
+    def P(v, jitter: bool = False):                      # a drawing point (old units) -> new units, moved
+        x, y = q((float(v[0]) * f, float(v[1]) * f))
+        x, y = x + (cur["d"][0] + shift[0]) * upm, y + (cur["d"][1] + shift[1]) * upm
+        if jitter and amp > 0.0:
+            x, y = x + rng.uniform(-amp, amp), y + rng.uniform(-amp, amp)
+        return (round(x, 6), round(y, 6))
+
+    def plan_offset(v) -> tuple:
+        if not sheets:
+            return (0.0, 0.0)
+        pt = Point(float(v[0]) / upm0, float(v[1]) / upm0)
+        k = min(range(len(sheets)), key=lambda i: (sheets[i].distance(pt), i))
+        return offsets[k]
+
+    def ang(a: float) -> float:
+        return round(_dir_deg(a, turn, mirror) % 360.0, 6)
+
+    sb = -1.0 if mirror else 1.0                         # a bulge's sign flips with the mirror
+    msp = doc.modelspace()
+    n = {"entities": 0, "dimensions": 0, "duplicates": 0}
+    dims = []
+    for e in list(msp):
+        t = e.dxftype()
+        n["entities"] += 1
+        cur["d"] = plan_offset(_rep_point(e))
+        if t == "LINE":
+            e.dxf.start, e.dxf.end = P(e.dxf.start, True), P(e.dxf.end, True)
+        elif t == "LWPOLYLINE":
+            pts = [(*P((x, y), True), sw * f, ew * f, sb * b) for x, y, sw, ew, b in e.get_points("xyseb")]
+            e.set_points(pts, format="xyseb")
+            if e.dxf.hasattr("const_width"):
+                e.dxf.const_width = e.dxf.const_width * f
+        elif t == "CIRCLE":
+            e.dxf.center, e.dxf.radius = P(e.dxf.center, True), e.dxf.radius * f
+        elif t == "ARC":
+            a0, a1 = float(e.dxf.start_angle), float(e.dxf.end_angle)
+            e.dxf.center, e.dxf.radius = P(e.dxf.center, True), e.dxf.radius * f
+            e.dxf.start_angle, e.dxf.end_angle = (ang(a1), ang(a0)) if mirror else (ang(a0), ang(a1))
+        elif t == "TEXT":
+            e.dxf.insert = P(e.dxf.insert)
+            if e.dxf.hasattr("align_point"):
+                e.dxf.align_point = P(e.dxf.align_point)
+            e.dxf.height = e.dxf.height * f
+            e.dxf.rotation = round((float(e.dxf.get("rotation", 0.0)) + turn) % 360.0, 6)   # readable: turned only
+        elif t == "HATCH":
+            for path_ in e.paths:
+                if not hasattr(path_, "vertices"):
+                    raise ValueError("stress: a hatch with edge paths")
+                path_.vertices = [(*P((v[0], v[1]), True), sb * float(v[2]) if len(v) > 2 else 0.0)
+                                  for v in path_.vertices]
+            if not e.dxf.solid_fill:
+                e.set_pattern_scale(float(e.dxf.get("pattern_scale", 1.0)) * f)
+                e.set_pattern_angle((float(e.dxf.get("pattern_angle", 0.0)) + turn) % 360.0)
+        elif t == "DIMENSION":
+            dims.append(e)
+        elif t == "POINT":
+            e.dxf.location = P(e.dxf.location)
+        else:
+            raise ValueError(f"stress: entity {t} not handled")
+    for d in dims:
+        cur["d"] = plan_offset(_rep_point(d))
+        ov = DimStyleOverride(d).dimstyle_attribs
+        new_ov = {}
+        for k, v in ov.items():
+            if k in ("dimtxt", "dimasz", "dimtsz", "dimexo", "dimexe", "dimgap", "dimdle", "dimcen", "dimdli"):
+                new_ov[k] = float(v) * f
+            elif k == "dimlfac":
+                new_ov[k] = float(v) / f                 # the measurement still in the same text unit
+            else:
+                new_ov[k] = v
+        base, p1, p2 = P(d.dxf.defpoint), P(d.dxf.defpoint2), P(d.dxf.defpoint3)
+        layer, style = d.dxf.layer, d.dxf.get("dimstyle", "EZDXF")
+        bname = d.dxf.get("geometry")
+        text = d.dxf.get("text", "<>") or "<>"
+        if text == "<>" and bname and bname in doc.blocks:
+            got = [e.plain_text() for e in doc.blocks[bname] if e.dxftype() == "MTEXT"]
+            text = got[0] if got else text
+        a = ang(float(d.dxf.get("angle", 0.0)))
+        msp.delete_entity(d)
+        if bname and bname in doc.blocks:
+            doc.blocks.delete_block(bname, safe=False)
+        msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=a, text=text, dimstyle=style, override=new_ov,
+                           dxfattribs={"layer": layer}).render()
+        n["dimensions"] += 1
+    if spec.get("dup"):
+        for e in [e for e in msp if e.dxftype() in DUP_TYPES]:
+            if rng.random() < float(spec["dup"]):
+                msp.add_entity(e.copy())
+                n["duplicates"] += 1
+    if unit:
+        doc.header["$INSUNITS"] = UNITS[unit][1] if spec.get("insunits", True) else 0
+        doc.header["$LTSCALE"] = 0.5 * upm
+    elif not spec.get("insunits", True):
+        doc.header["$INSUNITS"] = 0
+    turn_truth(truth, turn, offsets, mirror, unit, shift)
+    if not spec.get("insunits", True):
+        truth["drawing"]["insunits"] = 0
+        truth.setdefault("style", {})["insunits"] = 0
+    return n
+
+
 PLAN_MARGIN_M = 6.0           # mm_turned: a plan's frame grown by this (its dimensions, axes and title) ...
 PLAN_GAP_M = 14.0             # ... and the turned plans laid side by side this far apart (no frame overlaps another)
 
@@ -518,11 +667,11 @@ def _rep_point(e) -> tuple:
     return (0.0, 0.0)
 
 
-def turned_layout(truth: dict, turn: float = TURN_DEG) -> tuple:
+def turned_layout(truth: dict, turn: float = TURN_DEG, mirror: bool = True) -> tuple:
     """``(sheets, offsets)``: each plan's frame on the sheet (drawing metres, before the turn: the building frame, every
     level's ``_frames`` united, at the plan's origin) and the move (new metres) that lays the turned plans side by side, ``PLAN_GAP_M`` apart, from x = 0 in plan
     order (turned in place their frames would overlap, and the scorer finds a hatch's level by its frame)."""
-    q = _turn(turn)
+    q = _turn(turn, mirror)
     frames = _frames(truth)
     building = unary_union([b for _lid, _o, b in frames]).envelope if frames else box(-1.0, -1.0, 1.0, 1.0)
     sheets, offsets, cursor = [], [], 0.0
@@ -546,12 +695,15 @@ def _tp(q, c):
     return mv
 
 
-def turn_truth(truth: dict, turn: float = TURN_DEG, offsets: Optional[list] = None) -> None:
+def turn_truth(truth: dict, turn: float = TURN_DEG, offsets: Optional[list] = None, mirror: bool = True,
+               unit: str = "mm", shift: tuple = (0.0, 0.0)) -> None:
     """The truth in the mirrored, turned frame (in place): every point by the mirror and the turn, then moved so that the
     first level's walls start at the origin; the plan origins moved with it and with each plan's own move
     (``offsets``, ``turned_layout``; sheet = truth + origin stays true);
-    rooms keep their canonical rings; a stair box becomes the box of its turned corners."""
-    q = _turn(turn)
+    rooms keep their canonical rings; a stair box becomes the box of its turned corners. ``mirror``, ``unit`` (the
+    drawing's new unit, ``UNITS``) and ``shift`` (metres added to every plan origin: a national grid) for the stress
+    family (R1, 4 Dec 2026); the defaults are ``mm_turned``'s."""
+    q = _turn(turn, mirror)
     levels = truth.get("levels") or []
     per_level = truth.get("per_level") or {}
     first = per_level.get(levels[0]["id"]) if levels else None
@@ -587,7 +739,7 @@ def turn_truth(truth: dict, turn: float = TURN_DEG, offsets: Optional[list] = No
     for k, pl in enumerate(drawing.get("plans") or []):
         o = q(pl["origin_m"])
         d = offsets[k] if offsets and k < len(offsets) else (0.0, 0.0)
-        pl["origin_m"] = [round(o[0] + c[0] + d[0], 4), round(o[1] + c[1] + d[1], 4)]
+        pl["origin_m"] = [round(o[0] + c[0] + d[0] + shift[0], 4), round(o[1] + c[1] + d[1] + shift[1], 4)]
     um = drawing.get("unfilled_material") or {}
     for lid, recs in um.items():
         out = []
@@ -600,12 +752,14 @@ def turn_truth(truth: dict, turn: float = TURN_DEG, offsets: Optional[list] = No
         for it in items:
             it["lines"] = [[mv(a), mv(b)] for a, b in it["lines"]]
             it["band"]["start"], it["band"]["end"] = mv(it["band"]["start"]), mv(it["band"]["end"])
-    drawing["units_per_metre"] = MM_PER_M
-    drawing["insunits"] = 4
-    st = truth.setdefault("style", {})
-    st["unit"], st["insunits"] = "mm", 4
-    truth["units"] = (f"building metres, mirrored (x -> -x) and turned {turn:g} degrees, the first level's walls "
-                      f"from the origin")
+    if unit is not None:                             # None: the source's own unit (``stress_far``)
+        upm, ins = UNITS[unit]
+        drawing["units_per_metre"] = upm
+        drawing["insunits"] = ins
+        st = truth.setdefault("style", {})
+        st["unit"], st["insunits"] = unit, ins
+    truth["units"] = (f"building metres, {'mirrored (x -> -x) and ' if mirror else ''}turned {turn:g} degrees, the "
+                      f"first level's walls from the origin")
 
 
 # --- look-alikes ----------------------------------------------------------------------------------------------------
@@ -987,7 +1141,7 @@ def check_target(src: Path, dst: Path) -> None:
 
 
 def _variant_seed(style: str, seed: int) -> Optional[int]:
-    return seed if style == "lookalikes" else None
+    return seed if style == "lookalikes" or style in STRESS else None
 
 
 def previous_output(dst: Path, style: str, seed: int, source: Optional[Path] = None) -> bool:
@@ -1105,8 +1259,8 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
     returns the counts of what changed. Refused (``UnsafeTarget``, nothing written) when ``dst`` is, holds or lies
     inside ``src``, when the source is already a style variant (its truth has ``style_variant``) unless ``restyle``,
     and by ``check_destination`` (``out_dir`` default ``dst``'s parent, ``sources`` default ``[src]``)."""
-    if style not in STYLES:
-        raise ValueError(f"unknown style {style!r} (one of {', '.join(STYLES)})")
+    if style not in STYLES and style not in STRESS:
+        raise ValueError(f"unknown style {style!r} (one of {', '.join(STYLES + tuple(STRESS))})")
     src, dst = Path(src), Path(dst)
     out_root = Path(out_dir) if out_dir else dst.parent
     check_target(src, dst)
@@ -1119,17 +1273,26 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
     dfile = bare_file_name((truth.get("drawing") or {}).get("file") or FC.DXF_FILE)
     doc = ezdxf.readfile(str(src / dfile))
     previous = truth.get("style_variant")
-    counts = {"thin_pairs": apply_thin_pairs(doc, truth)}
-    if style in ("layer0", "layer0_nocolour"):
+    spec = STRESS.get(style)
+    counts = {"thin_pairs": apply_thin_pairs(doc, truth)} if spec is None or spec["thin"] else {}
+    if spec is not None:
+        counts[style] = apply_stress(doc, truth, spec, seed)
+        truth["style_variant"] = {"style": style, "seed": seed, "stress": {k: (list(v) if isinstance(v, tuple) else v)
+                                                                            for k, v in spec.items()},
+                                  "thin_max_m": THIN_MAX_M if spec["thin"] else None, "turn_deg": spec["turn"],
+                                  "mirrored": spec["mirror"], "tool": "wenart.datasets.bench_styles",
+                                  "source": str(src.parent.resolve())}
+    elif style in ("layer0", "layer0_nocolour"):
         counts[style] = apply_layer0(doc, truth, keep_colour=style == "layer0")
     elif style == "lookalikes":
         counts["lookalikes"] = apply_lookalikes(doc, truth, seed)
     elif style == "mm_turned":
         counts["mm_turned"] = apply_turn(doc, truth)
-    truth["style_variant"] = {"style": style, "seed": seed if style == "lookalikes" else None,
-                              "thin_max_m": THIN_MAX_M, "turn_deg": TURN_DEG if style == "mm_turned" else None,
-                              "mirrored": style == "mm_turned", "tool": "wenart.datasets.bench_styles",
-                              "source": str(src.parent.resolve())}
+    if spec is None:
+        truth["style_variant"] = {"style": style, "seed": seed if style == "lookalikes" else None,
+                                  "thin_max_m": THIN_MAX_M, "turn_deg": TURN_DEG if style == "mm_turned" else None,
+                                  "mirrored": style == "mm_turned", "tool": "wenart.datasets.bench_styles",
+                                  "source": str(src.parent.resolve())}
     if previous:
         truth["style_variant"]["restyled_from"] = previous
     # third review (F4): drawn into a fresh hidden folder beside it, then swapped in (a crash leaves the tool's own
@@ -1147,13 +1310,17 @@ def style_project(src: Path, dst: Path, style: str, seed: int = DEFAULT_SEED, re
     att = src / "ATTRIBUTION.md"
     if att.is_file():
         text = att.read_text(encoding="utf-8").rstrip("\n")
-        text += (f"\n- Drawing style variant `{style}` (wenart.datasets.bench_styles): walls of at most "
-                 f"{THIN_MAX_M:g} m drawn as two unfilled lines"
-                 + {"layer0": ", every entity on layer 0 (colours kept)",
-                    "layer0_nocolour": ", every entity on layer 0 (colours by layer, lost)", "mm_turned": f", millimetres, mirrored and turned "
-                    f"{TURN_DEG:g} degrees", "lookalikes": f", non-wall look-alike lines added (seed {seed})"}.get(style,
-                                                                                                           "")
-                 + ".\n")
+        if spec is not None:
+            text += (f"\n- Stress variant `{style}` (wenart.datasets.bench_styles, seed {seed}): "
+                     + ", ".join(f"{k} {v}" for k, v in spec.items()) + ".\n")
+        else:
+            text += (f"\n- Drawing style variant `{style}` (wenart.datasets.bench_styles): walls of at most "
+                     f"{THIN_MAX_M:g} m drawn as two unfilled lines"
+                     + {"layer0": ", every entity on layer 0 (colours kept)",
+                        "layer0_nocolour": ", every entity on layer 0 (colours by layer, lost)", "mm_turned": f", millimetres, mirrored and turned "
+                        f"{TURN_DEG:g} degrees", "lookalikes": f", non-wall look-alike lines added (seed {seed})"}.get(style,
+                                                                                                               "")
+                     + ".\n")
         (part / "ATTRIBUTION.md").write_text(text, encoding="utf-8")
     check_target(src, dst)                           # never a source (checked again just before the swap)
     check_destination(dst, out_root, sources or [src], style, seed, overwrite, src.parent)
@@ -1540,7 +1707,7 @@ def main(argv: list[str]) -> int:
         ap = argparse.ArgumentParser(prog="python -m wenart.datasets.bench styles", allow_abbrev=False)
         ap.add_argument("bench_dir", type=Path)
         ap.add_argument("out_dir", type=Path)
-        ap.add_argument("--style", required=True, choices=STYLES)
+        ap.add_argument("--style", required=True, choices=STYLES + tuple(STRESS))
         ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
         ap.add_argument("--only", default=None)
         ap.add_argument("--restyle", action="store_true")

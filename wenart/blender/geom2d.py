@@ -703,6 +703,14 @@ def polygon_union_outline(polys: Sequence[Sequence[Sequence[float]]], eps: float
     """The boundary loops of the union of convex polygons at any angle (pure; review #24): every edge cut where
     another polygon's edge meets it, the pieces kept that have a polygon on their left and none on their right,
     joined into loops (counter-clockwise outer loops, clockwise holes)."""
+    return [lp for lp, _closed in _union_loops(polys, eps)]
+
+
+def _union_loops(polys: Sequence[Sequence[Sequence[float]]], eps: float = 1e-5
+                 ) -> list[tuple[list[tuple[float, float]], bool]]:
+    """``polygon_union_outline``'s loops, each with whether its chain came back to its start (R1, 4 Dec 2026: a chain
+    that stops at a dead end is no closed loop; two nearly collinear edges a few micrometres apart, as a turned drawing
+    leaves them, drop a boundary piece and break the chain)."""
     rings = [ccw(p) for p in polys if len(p) >= 3]
     edges = [(r[i], r[(i + 1) % len(r)]) for r in rings for i in range(len(r))]
 
@@ -729,7 +737,7 @@ def polygon_union_outline(polys: Sequence[Sequence[Sequence[float]]], eps: float
     loops = []
     while pieces:
         start = next(iter(pieces))
-        loop, cur = [start], start
+        loop, cur, closed = [start], start, False
         while True:
             nxt = pieces.get(cur)
             if not nxt:
@@ -738,15 +746,120 @@ def polygon_union_outline(polys: Sequence[Sequence[Sequence[float]]], eps: float
             if not nxt:
                 del pieces[cur]
             if cur2 == start:
+                closed = True
                 break
             loop.append(cur2)
             cur = cur2
         if len(loop) >= 3:
-            loops.append(_drop_collinear(loop, 1e-7) if len(loop) > 3 else loop)
+            loops.append((_drop_collinear(loop, 1e-7) if len(loop) > 3 else loop, closed))
     return loops
 
 
-WALL_OUTLINE_CACHE_MAX = 512                # outlines kept (one per distinct wall set; a build asks each many times)
+def _orient(a, b, c) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _segments_meet(a, b, c, d, tol: float) -> bool:
+    """Segments ``a``-``b`` and ``c``-``d`` cross or touch (within ``tol`` metres)."""
+    def on(p, q, r) -> bool:                      # r on p-q (r collinear within tol)
+        return min(p[0], q[0]) - tol <= r[0] <= max(p[0], q[0]) + tol and \
+            min(p[1], q[1]) - tol <= r[1] <= max(p[1], q[1]) + tol
+    lab, lcd = max(G.distance(a, b), 1e-12), max(G.distance(c, d), 1e-12)
+    o1, o2 = _orient(a, b, c) / lab, _orient(a, b, d) / lab
+    o3, o4 = _orient(c, d, a) / lcd, _orient(c, d, b) / lcd
+    if ((o1 > tol and o2 < -tol) or (o1 < -tol and o2 > tol)) and ((o3 > tol and o4 < -tol) or (o3 < -tol and o4 > tol)):
+        return True
+    return (abs(o1) <= tol and on(a, b, c)) or (abs(o2) <= tol and on(a, b, d)) or \
+        (abs(o3) <= tol and on(c, d, a)) or (abs(o4) <= tol and on(c, d, b))
+
+
+def ring_is_simple(ring: Sequence[Sequence[float]], tol: float = 1e-9) -> bool:
+    """The closed ring ``ring`` (no repeated last point) has no two edges that cross or touch apart from neighbours at
+    their shared corner, and no corner folds back onto its edge (pure; R1, 4 Dec 2026). Edges are swept by x."""
+    pts = []
+    for p in ring:
+        if not pts or G.distance(pts[-1], p) > tol:
+            pts.append((float(p[0]), float(p[1])))
+    if len(pts) > 1 and G.distance(pts[0], pts[-1]) <= tol:
+        pts.pop()
+    n = len(pts)
+    if n < 3:
+        return False
+    segs = sorted((min(pts[i][0], pts[(i + 1) % n][0]), max(pts[i][0], pts[(i + 1) % n][0]), i) for i in range(n))
+    active: list = []
+    for x0, x1, i in segs:
+        active = [s for s in active if s[1] >= x0 - tol]
+        a, b = pts[i], pts[(i + 1) % n]
+        for _x0, _x1, j in active:
+            c, d = pts[j], pts[(j + 1) % n]
+            if (j - i) % n == 1 or (i - j) % n == 1:
+                v, p, q = (b, a, d) if (j - i) % n == 1 else (a, b, c)     # the shared corner and the far ends
+                cross = (p[0] - v[0]) * (q[1] - v[1]) - (p[1] - v[1]) * (q[0] - v[0])
+                dot = (p[0] - v[0]) * (q[0] - v[0]) + (p[1] - v[1]) * (q[1] - v[1])
+                if abs(cross) <= tol * max(G.distance(v, p) * G.distance(v, q), 1e-12) ** 0.5 and dot > 0.0:
+                    return False                  # folds back along its own edge
+                continue
+            if _segments_meet(a, b, c, d, tol):
+                return False
+        active.append((x0, x1, i))
+    return True
+
+
+def _family_angle(dirs: Sequence[tuple[float, float]], tol_deg: float) -> Optional[float]:
+    """The one direction (degrees, modulo 90) that every ``(angle, length)`` lies within ``tol_deg`` of (the
+    length-weighted circular mean, period 90), or None (walls at several angles)."""
+    cx = sum(ln * math.cos(math.radians(4.0 * a)) for a, ln in dirs)
+    cy = sum(ln * math.sin(math.radians(4.0 * a)) for a, ln in dirs)
+    if math.hypot(cx, cy) < 1e-12:
+        return None
+    theta = (math.degrees(math.atan2(cy, cx)) / 4.0) % 90.0
+    for a, _ln in dirs:
+        d = (a - theta) % 90.0
+        if min(d, 90.0 - d) > tol_deg:
+            return None
+    return theta
+
+
+def _turned_rect_outline(quads: Sequence[Sequence[Sequence[float]]], theta: float) -> list[tuple[float, float]]:
+    """The outer loop of the union of ``quads`` whose sides all run at ``theta`` (modulo 90): turned by -``theta`` they
+    are axis-parallel, their exact grid union (``rect_union_outline``) turned back; [] when none."""
+    c, s = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+    rects = []
+    for q in quads:
+        pts = [(c * p[0] + s * p[1], -s * p[0] + c * p[1]) for p in q]
+        rects.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
+    outer = [lp for lp in rect_union_outline(rects) if G.polygon_signed_area(lp) > 0]
+    if not outer:
+        return []
+    best = max(outer, key=G.polygon_area)
+    return [(round(c * x - s * y, 6), round(s * x + c * y, 6)) for x, y in best]
+
+
+def _snapped_union_outline(quads: Sequence[Sequence[Sequence[float]]], grid: float = 1e-6
+                           ) -> list[tuple[float, float]]:
+    """The largest outer ring of the union of ``quads`` by GEOS overlay snap-rounded to ``grid`` metres (robust to
+    nearly collinear edges); [] where shapely is missing (inside Blender) or nothing is left."""
+    try:
+        import shapely
+        from shapely.geometry import Polygon
+    except ImportError:
+        return []
+    polys = [Polygon([(float(p[0]), float(p[1])) for p in q]) for q in quads if len(q) >= 3]
+    polys = [p if p.is_valid else p.buffer(0) for p in polys]
+    polys = [p for p in polys if not p.is_empty]
+    if not polys:
+        return []
+    u = shapely.union_all(polys, grid_size=grid)
+    parts = [g for g in getattr(u, "geoms", [u]) if g.geom_type == "Polygon" and not g.is_empty]
+    if not parts:
+        return []
+    best = max(parts, key=lambda g: Polygon(g.exterior).area)
+    ring = [(round(x, 6), round(y, 6)) for x, y in list(best.exterior.coords)[:-1]]
+    ring = ring if G.polygon_signed_area(ring) > 0 else ring[::-1]
+    return _drop_collinear(ring, 1e-7) if len(ring) > 3 else ring
+
+
+WALL_OUTLINE_CACHE_MAX = 512               # outlines kept (one per distinct wall set; a build asks each many times)
 _WALL_OUTLINE_CACHE: dict = {}
 
 
@@ -776,9 +889,22 @@ def wall_outline(walls: Sequence[dict], tol_deg: float = 0.5) -> tuple[list[tupl
     return list(loop), method
 
 
+def _outline_sound_on() -> bool:
+    try:
+        from wenart.ingest import rule_guards as RG
+    except ImportError:                              # pragma: no cover - a stripped copy of the package
+        return True
+    return RG.active("r1_outline_sound")
+
+
 def _wall_outline(walls: Sequence[dict], tol_deg: float) -> tuple[list[tuple[float, float]], str]:
-    """``wall_outline`` without the cache."""
-    rects, corners, axis, quads = [], [], True, []
+    """``wall_outline`` without the cache. R1 (4 Dec 2026; rule ``r1_outline_sound``): the loop traced at any angle is
+    kept only when its chain closed and it is a simple ring; else (a turned drawing's nearly collinear edges a few
+    micrometres apart drop a boundary piece: swiss-b1074 turned 37 degrees lost half its outline, and the self-crossing
+    ring crashed the outdoor spaces) the outline is made again: walls of one direction family turned onto the axes and
+    united exactly (``_turned_rect_outline``, pure), else the union snapped to 1 µm (``_snapped_union_outline``, where
+    shapely is present), else the convex hull (method ``convex_hull``, recorded as assumed by the callers)."""
+    rects, corners, axis, quads, dirs = [], [], True, [], []
     for w in walls:
         length = G.distance(w["start"], w["end"])
         if length < 1e-9:
@@ -792,16 +918,26 @@ def _wall_outline(walls: Sequence[dict], tol_deg: float) -> tuple[list[tuple[flo
         corners.extend(quad)
         quads.append(quad)
         ang = G.segment_angle_deg(w["start"], w["end"]) % 90.0
+        dirs.append((ang, length))
         if min(ang, 90.0 - ang) > tol_deg:
             axis = False
         xs, ys = [p[0] for p in quad], [p[1] for p in quad]
         rects.append((min(xs), min(ys), max(xs), max(ys)))
     if not rects:
         return [], "none"
-    loops = rect_union_outline(rects) if axis else polygon_union_outline(quads)
-    outer = [lp for lp in loops if G.polygon_signed_area(lp) > 0]
-    if outer:
-        return max(outer, key=G.polygon_area), "wall_union"
+    if axis:
+        loops = [(lp, True) for lp in rect_union_outline(rects)]
+    else:
+        loops = _union_loops(quads)
+    outer = [(lp, closed) for lp, closed in loops if G.polygon_signed_area(lp) > 0]
+    best = max(outer, key=lambda x: G.polygon_area(x[0])) if outer else None
+    if best is not None and (axis or not _outline_sound_on() or (best[1] and ring_is_simple(best[0]))):
+        return best[0], "wall_union"
+    if not axis and _outline_sound_on() and (best is not None or any(not closed for _lp, closed in loops)):
+        theta = _family_angle(dirs, tol_deg)
+        again = _turned_rect_outline(quads, theta) if theta is not None else _snapped_union_outline(quads)
+        if len(again) >= 3:
+            return again, "wall_union"
     return convex_hull(corners), "convex_hull"
 
 

@@ -87,6 +87,21 @@ def _apply(tf, p):
     return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
 
 
+def stage_failed_findings(building: dict) -> list:
+    """4 Dec 2026 (robustness round R1, ``wenart.robust.run_stage``): every optional inference stage that failed and was
+    left out (``level_inference.stage_failed``, ``stage_failed``) is an RC6 finding (major): the stage, the error class,
+    the level."""
+    out = []
+    for e in list((building.get("level_inference") or {}).get("stage_failed") or []) + \
+            list(building.get("stage_failed") or []):
+        if isinstance(e, dict):
+            out.append(_finding("RC6", "major", e.get("level_id"),
+                                f"stage {e.get('stage')} failed ({e.get('error')}: {str(e.get('message') or '')[:160]}):"
+                                f" its items are left out, the levels keep their walls, rooms and openings (stage_failed)",
+                                stage_failed=e.get("stage"), error=e.get("error")))
+    return out
+
+
 def drawn_for_inferred_ground(building: dict) -> dict:
     """``{inferred ground floor id: drawn storey id}`` (pure; 20 Nov 2026, pre-pod review R21-04 / R20-07): a ground
     floor the storey rule read from the typical plan (``ground_from_typical``; its level has ``storey_inference``) and
@@ -703,6 +718,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     for lo in building.get("levels_left_out") or []:
         findings.append(_finding("RC1", "critical", f"order {lo.get('order')}", f"level {lo.get('label')} left out "
                                  f"of the model: {lo.get('reason')}", region=lo.get("region_id")))
+    findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
     # reading that no variant's build takes is left out as surely as one the reading drops
     from wenart import views as _V
