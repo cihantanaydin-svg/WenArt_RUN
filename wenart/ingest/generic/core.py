@@ -5226,7 +5226,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
         for b in bands + refused:
             every.setdefault(TD.band_key(b), b)
         bands = [dataclasses.replace(b, reason=None) for k, b in every.items() if oracle.get(k)]
-        refused = [b if b.reason else dataclasses.replace(b, reason="rb_oracle")
+        refused = [b if b.reason else dataclasses.replace(b, reason="g4_counter_evidence")
                    for k, b in every.items() if not oracle.get(k)]
     chosen = None
     page_no = _evidence_page(page)
