@@ -230,7 +230,13 @@ def gap_rule_notes(gap_log: list[dict], walls: list[WallItem], origin: tuple[flo
     by_rule: dict[str, list[str]] = {}
     for e in gap_log:
         if e.get("rule") and e.get("p0") and e.get("p1"):
-            by_rule.setdefault(e["rule"], []).append(f"{pt(e['p0'])}-{pt(e['p1'])} {e['width']:.2f} m")
+            # Round A (4 Dec 2026): an entry without its width is noted with its end points' distance and says so,
+            # never a crash (a held-out layer-0 drawing lost its whole building to a KeyError here)
+            width = e.get("width")
+            note = ""
+            if width is None:
+                width, note = math.dist(e["p0"], e["p1"]), " (no width logged: the end points' distance)"
+            by_rule.setdefault(e["rule"], []).append(f"{pt(e['p0'])}-{pt(e['p1'])} {float(width):.2f} m{note}")
     notes = [f"{len(spans)} gap(s) {GAP_RULE_TEXT.get(rule, rule)} (fix round after P6b): " + "; ".join(spans)
              for rule, spans in by_rule.items()]
     for w in walls:
