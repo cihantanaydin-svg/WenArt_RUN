@@ -737,13 +737,15 @@ def block_content(g: Gap, index: StrokeIndex) -> Optional[dict]:
     return {"block": max(names, key=lambda n: (names[n], n)) if names else None, "roles": roles}
 
 
-FIXTURE_PSEUDO_ROLES = ("furniture", "sanitary", "symbol")
+# fix round (review of 4 Dec 2026): furniture and sanitary ware only; a ``symbol`` (a repeated block whose name says
+# nothing) is never a wall face but may well be a window block ('P1', 'W-120', '*U12'), so its lines stay window lines
+FIXTURE_PSEUDO_ROLES = ("furniture", "sanitary")
 
 
 def _no_fixture_roles(zone: list) -> list:
-    """Round A2 (``sr_fixture_no_window``): the zone without the strokes the stroke-role pass gave a furniture,
-    sanitary or symbol role (the pseudo-layer ``<layer>§<role>``; a named layer is never touched); the zone itself with
-    the switch off."""
+    """Round A2 (``sr_fixture_no_window``): the zone without the strokes the stroke-role pass gave a furniture or a
+    sanitary role (a fixture motif or a furniture or sanitary block name; the pseudo-layer ``<layer>§<role>``; a named
+    layer is never touched); the zone itself with the switch off."""
     from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import stroke_roles as SR
 
@@ -1146,9 +1148,9 @@ def _classify_gap_rules(g: Gap, index: StrokeIndex, owned_global: set) -> None:
     # of them >= WINDOW_LINES_MIN offsets of the window's own lines (``_confined`` to the gap), >= GLASS_MIN_LINES of
     # them glass (strictly between the faces).
     band = g.rect(grow_face=BAND_SLACK_M)
-    # round A2 (4 Dec 2026, ``sr_fixture_no_window``): a counter, an appliance, a fixture or a repeated symbol the
-    # stroke-role pass recognised (a furniture, sanitary or symbol role by geometry or block, ``stroke_roles``) has no
-    # line of a window (real19 flattened: the oven and sink blocks of a kitchen counter in a false wall's gaps were read
+    # round A2 (4 Dec 2026, ``sr_fixture_no_window``): a counter, an appliance or a fixture the stroke-role pass
+    # recognised (a furniture or sanitary role by a fixture motif or a block name, ``stroke_roles``) has no line of a
+    # window (real19 flattened: the oven and sink blocks of a kitchen counter in a false wall's gaps were read
     # as seven windows)
     win_zone = _no_fixture_roles(zone)
     band_items = [it for it in win_zone if _inside_rect_part(it, band)]

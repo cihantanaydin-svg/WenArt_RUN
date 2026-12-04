@@ -196,17 +196,21 @@ RULES = {
     "stroke_linetype": (("RA-LT",), "a stroke keeps its linetype and dash pattern in page metres"),
     # round A2 (4 Dec 2026: stroke roles learned from real drawings' own layer names, ``generic.stroke_learn``)
     "sr_block_vote": (("RA2-BLOCK",), "the strokes of a block whose name says door, window, stair, sanitary ware or "
-                                      "furniture (the layer-name words and the block words, the innermost named block "
-                                      "of a chain deciding) take that role on a layer that says nothing"),
+                                      "furniture (the layer-name words and the block words, never a building or "
+                                      "drawing word, the innermost named block of a chain deciding) take that role on "
+                                      "a layer that says nothing, unless the block is larger than its object (a room "
+                                      "or a building part, logged) or the stroke is a wall's face"),
     "sr_block_symbol": (("RA2-SYMBOL",), "the strokes of one block definition inserted three times or more whose name "
-                                         "says nothing are a symbol (never wall faces), unless it is a column or as "
-                                         "big as a building part"),
-    "sr_fixture_no_window": (("RA2-FIXWIN",), "a counter, an appliance, a fixture or a repeated symbol the stroke-role "
-                                              "pass recognised (furniture, sanitary or symbol by geometry or block) has "
-                                              "no line of a window in a wall gap"),
+                                         "says nothing are a symbol (never wall faces), unless it is structure (a "
+                                         "filled or hatched outline, a bare column box, a band one wall thickness "
+                                         "wide) or as big as a building part"),
+    "sr_fixture_no_window": (("RA2-FIXWIN",), "a counter, an appliance or a fixture the stroke-role pass recognised "
+                                              "(furniture or sanitary ware by a fixture motif or a block name) has no "
+                                              "line of a window in a wall gap"),
     "sr_verifier": (("RA2-VERIFY",), "a window, stair or fixture candidate on a layer that says nothing takes its role "
                                      "only when the verifier learned from real drawings' layer names accepts it (the "
-                                     "roles whose leave-one-project-out precision reached .90)"),
+                                     "roles whose precision reached .90 both leave-one-project-out and "
+                                     "leave-one-group-out, a building or an office held out)"),
     # staged rules (``STAGED``): written and tested, off until their review (the coordinator, 13 Nov 2026)
     "exterior_spans": (("R14",), "the exterior flag is read per stretch of a wall before the windows; a level or a "
                                  "stretch that does not qualify takes no inferred window"),

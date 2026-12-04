@@ -49,26 +49,58 @@ SYMBOL_MAX_M = 3.2             # ... up to this size (a bigger repeated block is
 COLUMN_MAX_M = 1.0             # a repeated block of one closed squat box this small (or a filled hatch) is a column
 SYMBOL = "symbol"
 BINARY = "binary per role"     # the verifier model form: one logistic model per proposed role
-SUBWORD_MIN = 5                # a block-name word this long counts inside a run-together name too
+# fix round (review of 4 Dec 2026): a voted block no bigger than its object (long side, short side; metres): a block
+# over the cap is a room or a building part drawn with its walls (a stair core 'MERDIVEN', a 'WC-TRAKT', a floor 'PIANO
+# TERRA'): no vote, logged
+ROLE_CAP_M = {"door": (3.5, 2.5), "window": (6.0, 1.5), "stair": (8.0, 5.0), "sanitary": (3.2, 3.2),
+              "furniture": (4.5, 3.2)}
+FACE_RUN_M = 1.5               # a voted stroke with a parallel partner overlapping this long ...
+WALL_PAIR_M = (0.08, 0.6)      # ... at a wall's thickness (up to 1.5 page wall thicknesses) is a wall face: no vote
 
 # block words beyond ``layer_names.ROLES`` (a block is a symbol: its name names the object, a layer's names the trade)
 BLOCK_WORDS: dict = {
-    "door": ("KAPI", "DOOR", "DOORS", "TUER", "TUR", "PORTE", "PUERTA", "PORTA", "DR", "DOOR-SINGLE",
-             "DOOR-DOUBLE", "KANAT"),
-    "window": ("PENCERE", "PENC", "WINDOW", "WIN", "WDW", "FENSTER", "FENETRE", "VENTANA", "FINESTRA",
-               "DOGRAMA", "SURME", "SLIDING"),
+    "door": ("KAPI", "DOOR", "DOORS", "TUER", "TUEREN", "PORTE", "PUERTA", "PORTA", "DOOR-SINGLE", "DOOR-DOUBLE"),
+    "window": ("PENCERE", "PENC", "WINDOW", "WIN", "WDW", "FENSTER", "FENETRE", "VENTANA", "FINESTRA", "DOGRAMA"),
     "stair": ("MERDIVEN", "STAIR", "STAIRS", "TREPPE", "ESCALIER", "ESCALERA", "SCALA", "BASAMAK", "RAMPA"),
     "sanitary": ("WC", "KLOZET", "KLOSET", "LAVABO", "DUS", "DUSA", "KUVET", "PISUAR", "TOILET", "TOILETTE",
                  "BASIN", "SHOWER", "BATH", "BATHTUB", "TUB", "URINAL", "BIDET", "WASCHBECKEN", "DUSCHE", "KLZ",
                  "BADEWANNE", "LAVABOS", "DOUCHE", "BAIGNOIRE", "INODORO", "DUCHA", "BANERA", "WASHBASIN", "VITRIFIYE",
-                 "SANITARY", "ALATURKA", "TASI", "TAHARET", "HELA"),
+                 "SANITARY", "ALATURKA", "TAHARET", "HELA"),
     "furniture": ("MOBILYA", "FURNITURE", "FURN", "BED", "YATAK", "SOFA", "KOLTUK", "KANEPE", "MASA", "TABLE",
                   "SANDALYE", "CHAIR", "DOLAP", "WARDROBE", "KOMODIN", "TV", "SEHPA", "BUZDOLABI", "FRIDGE", "OCAK",
-                  "FIRIN", "OVEN", "STOVE", "BULASIK", "CAMASIR", "WASHER", "DESK", "EVYE", "SINK", "KITCHEN", "MUTFAK", "BETT", "TISCH", "STUHL", "SCHRANK",
-                  "LIT", "CHAISE", "CANAPE", "ARMOIRE", "CAMA", "MESA", "SILLA", "ARMARIO", "TEFRIS", "ESYA",
-                  "PIANO", "PIYANO", "KITAPLIK", "BENCH", "BANK", "ARMCHAIR", "BERJER", "PUF", "HALI", "RUG"),
+                  "FIRIN", "OVEN", "STOVE", "BULASIK", "CAMASIR", "WASHER", "DESK", "EVYE", "SINK", "KITCHEN",
+                  "MUTFAK", "BETT", "TISCH", "STUHL", "SCHRANK", "LIT", "CHAISE", "CANAPE", "ARMOIRE", "CAMA", "MESA",
+                  "SILLA", "ARMARIO", "TEFRIS", "ESYA", "PIYANO", "KITAPLIK", "BENCH", "ARMCHAIR", "BERJER", "PUF",
+                  "HALI", "RUG"),
 }
+# fix round (review of 4 Dec 2026): words of a role that are also everyday building or drawing words in a language of
+# our drawings never vote ('TUR' Turkish 'type', 'PIANO' Italian 'floor', 'KANAT' Turkish 'wing', 'TASI' Turkish 'stone
+# of', 'BANK', 'DR'); the operation words of a sash or a leaf ('SURME', 'SLIDING', 'KAYAR') name no role alone ('SURME
+# DOLAP', 'SLIDING-WARDROBE' are wardrobes)
+BLOCK_IGNORE = frozenset({"TUR", "PIANO", "KANAT", "TASI", "BANK", "DR", "SURME", "SLIDING", "KAYAR", "FOLDING"})
+# ... and a name that also holds one of these is a drawing's annotation or a building part, never one object: a scale
+# bar ('SCALA GRAFICA', 'ESCALA GRAFICA', 'SCALA 1:100'), a table of areas, a title block, a north arrow, a level, a
+# floor, a plan, a flat, a core, a wing
+BLOCK_VETO = frozenset({"GRAFICA", "GRAPHIC", "GRAFIK", "SCALE", "SCALEBAR", "OLCEK", "MASSSTAB", "ECHELLE", "NORTH",
+                        "NORD", "KUZEY", "TITLE", "ANTET", "CARTOUCHE", "LEGEND", "LEJANT", "AREA", "AREAS", "ALAN",
+                        "SCHEDULE", "CIZELGE", "NOTES", "NOTLAR", "LEVEL", "KOT", "ELEVATION", "CEPHE", "SECTION",
+                        "KESIT", "DETAIL", "DETAY", "PLAN", "PLANI", "PIANTA", "GRUNDRISS", "FLOOR", "KAT", "ETAGE",
+                        "PIANO", "PISO", "DAIRE", "FLAT", "APARTMENT", "WOHNUNG", "CORE", "CEKIRDEK", "WING", "KANAT",
+                        "TRAKT", "BLOK", "BENCHMARK"})
+# the words that count inside a run-together name ('ebeveynlavabo': a parents' basin): object words only, never a
+# building word ('OUTDOORS', 'PORTAL', 'TABLETTE', 'ESCALA' are no door, table or stair)
+BLOCK_SUBWORDS: dict = {
+    "window": ("PENCERE", "FENSTER", "FENETRE", "VENTANA", "FINESTRA"),
+    "stair": ("MERDIVEN", "ESCALIER", "ESCALERA"),
+    "sanitary": ("LAVABO", "KLOZET", "KLOSET", "TOILET", "BATHTUB", "WASHBASIN", "PISUAR", "URINAL", "DUSCHE",
+                 "BADEWANNE", "WASCHBECKEN", "INODORO", "BAIGNOIRE"),
+    "furniture": ("YATAK", "KOLTUK", "KANEPE", "SANDALYE", "KOMODIN", "BUZDOLABI", "BULASIK", "CAMASIR", "WARDROBE"),
+}
+RATIO_RE = None                # a drawing scale in a block's name ('1:100', '1/50', '1-200'): compiled on first use
+import re as _re  # noqa: E402
+ANON_RE = _re.compile(r"^(?:\*|[A-Za-z]?\$C[0-9A-Fa-f]{4,})")   # an anonymous ('*U12') or pasted ('A$C1BED2F3A') block
 WALL_BLOCK_ROLES = ("wall", "plaster", "structure")
+OBJECT_ROLES = ("door", "window", "stair", "sanitary", "furniture")
 
 
 def _words(name: str) -> set:
@@ -78,28 +110,54 @@ def _words(name: str) -> set:
 
 def block_role(name: Optional[str]) -> Optional[str]:
     """The role a block's name gives (``door``, ``window``, ``stair``, ``sanitary``, ``furniture``, a wall role), None
-    when it says nothing. ``layer_names`` first (its words, glass and sill as window), then ``BLOCK_WORDS`` (words of
-    two letters or more; a single letter is never read: real13's furniture block 'd3' is no door)."""
+    when it says nothing or more than one thing. Every word of the name is read: the words of ``layer_names`` (glass
+    and sill as window, the wall heads as a prefix: 'DUVARI') and of ``BLOCK_WORDS`` (words of two letters or more; a
+    single letter is never read: real13's furniture block 'd3' is no door), and the object words of
+    ``BLOCK_SUBWORDS`` inside a run-together name; a word of ``BLOCK_IGNORE`` is not read. A name holding a word of
+    ``BLOCK_VETO`` or a drawing scale names an annotation or a building part: None. Two object roles (a stair and a
+    wall: 'MERDIVEN DUVARI'; a door and a window) give None, sanitary ware and furniture together sanitary ware ('LAVABO
+    DOLABI')."""
+    import re
     from wenart.ingest.generic import layer_names as LN
+    from wenart.textfold import fold_ascii
 
+    global RATIO_RE
     if not name:
         return None
-    nr = LN.name_role(name)
-    if nr in ("glass", "sill"):
-        return "window"
-    if nr in ("door", "window", "stair", "sanitary", "furniture") or nr in WALL_BLOCK_ROLES:
-        return nr
-    if nr is not None:                     # a dimension, text, axis, hatch ... block: none of the plan's objects
+    if ANON_RE.match(str(name)):
+        return None                        # an anonymous or pasted block ('*U12', 'A$C1BED2F3A'): its name is a code
+    if RATIO_RE is None:
+        RATIO_RE = re.compile(r"(?<!\d)1\s*[:/\-]\s*(?:20|25|50|100|200|250|500|1000)(?!\d)")
+    if RATIO_RE.search(fold_ascii(str(name))):
         return None
-    words = _words(name)
+    words = _words(name) - BLOCK_IGNORE
+    if words & BLOCK_VETO:
+        return None
+    roles = set()
+    for role, vocab in LN.ROLES.items():
+        if words & set(vocab):
+            roles.add("window" if role in ("glass", "sill") else role)
+    for w in words:
+        if any(len(w) > len(head) and w.startswith(head) for head in LN.ROLES["wall"]):
+            roles.add("wall")
     for role, vocab in BLOCK_WORDS.items():
-        long_words = {w for w in vocab if len(w) > 1}
-        if words & long_words:
-            return role
-    # a word of five letters or more inside a run-together name ('ebeveynlavabo': a parents' basin)
-    for role, vocab in BLOCK_WORDS.items():
-        if any(len(v) >= SUBWORD_MIN and v in w for w in words for v in vocab):
-            return role
+        if words & {v for v in vocab if len(v) > 1}:
+            roles.add(role)
+    for role, vocab in BLOCK_SUBWORDS.items():
+        if any(v in w for w in words for v in vocab):
+            roles.add(role)
+    if not roles:
+        return None
+    if roles - set(OBJECT_ROLES) - set(WALL_BLOCK_ROLES):
+        return None                        # a dimension, text, axis, hatch ... block: none of the plan's objects
+    walls = roles & set(WALL_BLOCK_ROLES)
+    objects = roles & set(OBJECT_ROLES)
+    if walls:
+        return None if objects else sorted(walls)[0]
+    if len(objects) == 1:
+        return objects.pop()
+    if objects == {"sanitary", "furniture"}:
+        return "sanitary"
     return None
 
 
@@ -136,10 +194,18 @@ def block_index(strokes) -> tuple:
 
 
 class BlockIndex:
-    """The light context of the block vote (no texts, swings or wall thickness)."""
+    """The light context of the block vote (no texts or swings; the page's wall thickness only when asked)."""
 
-    def __init__(self, strokes):
+    def __init__(self, strokes, view=None):
         self.levels, self.inserts = block_index(strokes)
+        self.view = view
+        self._wall_t = None
+
+    @property
+    def wall_t(self) -> float:
+        if self._wall_t is None:
+            self._wall_t = wall_thickness(self.view) if self.view is not None else 0.2
+        return self._wall_t
 
 
 # --------------------------------------------------------------------------------------------------- page context
@@ -421,10 +487,111 @@ def group_features(ctx: PageContext, idx, role: str, rec: Optional[dict] = None,
 
 
 # --------------------------------------------------------------------------------------------------- candidates
+def _wall_faces(view, idx, wall_t: float) -> set:
+    """The strokes of ``idx`` that are a wall's face: a straight piece ``FACE_RUN_M`` or longer with a parallel partner
+    (any stroke of the page) at a wall's thickness (``WALL_PAIR_M``, at most 1.5 page wall thicknesses) overlapping it
+    ``FACE_RUN_M`` or more."""
+    hi = min(WALL_PAIR_M[1], max(1.5 * wall_t, 0.3))
+    out = set()
+    for i in idx:
+        for j in view.of_stroke.get(i, ()):
+            a, b, L, ang = view.segs[j]
+            if L < FACE_RUN_M:
+                continue
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            n = (-u[1], u[0])
+            s0, s1 = sorted((a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]))
+            mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+            hit = False
+            for k in view.near(mid, L / 2.0 + hi):
+                if k == j:
+                    continue
+                c, d, L2, ang2 = view.segs[k]
+                dt = abs(ang - ang2)
+                if L2 < FACE_RUN_M or min(dt, math.pi - dt) > math.radians(1.0):
+                    continue
+                off = abs((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1])
+                if not (WALL_PAIR_M[0] <= off <= hi):
+                    continue
+                k0, k1 = sorted((c[0] * u[0] + c[1] * u[1], d[0] * u[0] + d[1] * u[1]))
+                if min(s1, k1) - max(s0, k0) >= FACE_RUN_M:
+                    hit = True
+                    break
+            if hit:
+                out.add(i)
+                break
+    # ... and the shorter pieces of the same walls: a straight stroke joined end to end to a wall face found (within
+    # 1 cm) with a parallel partner at a wall's thickness overlapping it 0.3 m or more (a core's front wall beside its
+    # door), until nothing more joins
+    grown = True
+    while grown and out:
+        grown = False
+        ends = [p for i in out for j in view.of_stroke.get(i, ()) for p in view.segs[j][:2]]
+        for i in idx:
+            if i in out:
+                continue
+            for j in view.of_stroke.get(i, ()):
+                a, b, L, ang = view.segs[j]
+                if L < 0.3 or not any(min(math.dist(a, e), math.dist(b, e)) <= 0.01 for e in ends):
+                    continue
+                u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+                n = (-u[1], u[0])
+                s0, s1 = sorted((a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]))
+                for k in view.near(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0), L / 2.0 + hi):
+                    c, d, L2, ang2 = view.segs[k]
+                    dt = abs(ang - ang2)
+                    if k == j or min(dt, math.pi - dt) > math.radians(1.0):
+                        continue
+                    off = abs((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1])
+                    k0, k1 = sorted((c[0] * u[0] + c[1] * u[1], d[0] * u[0] + d[1] * u[1]))
+                    if WALL_PAIR_M[0] <= off <= hi and min(s1, k1) - max(s0, k0) >= 0.3:
+                        out.add(i)
+                        grown = True
+                        break
+                if i in out:
+                    break
+    return out
+
+
+def _structural(sts, unit: float, wall_t: float) -> bool:
+    """A repeated block that is structure, never a symbol: a filled or hatched outline (a column, a shear wall, at any
+    size up to ``SYMBOL_MAX_M``), a bare single closed box up to ``COLUMN_MAX_M``, or a closed outline that is a band
+    one wall thickness wide (its width 0.5 - 1.6 page wall thicknesses, at most 0.6 m, three times as long: an
+    L-column, a shear wall drawn bare)."""
+    from shapely.geometry import Polygon
+
+    if any("#" in str(s.id) or s.fill is not None for s in sts):
+        return True
+    for s in sts:
+        if not s.closed or len(s.pts) < 3 or s.arc is not None:
+            continue
+        try:
+            poly = Polygon([(p[0] * unit, p[1] * unit) for p in s.pts])
+            if not poly.is_valid:
+                poly = poly.buffer(0)
+        except Exception:  # noqa: BLE001 - a degenerate outline: no band
+            continue
+        if poly.is_empty or poly.length <= 0:
+            continue
+        x0, y0, x1, y1 = poly.bounds
+        size = max(x1 - x0, y1 - y0)
+        if len(sts) == 1 and size <= COLUMN_MAX_M:
+            return True
+        # the band's width and length from its area and half perimeter (l + w = P/2, l w = A; an L-column's arms too)
+        half = poly.length / 2.0
+        width = (half - math.sqrt(max(0.0, half * half - 4.0 * poly.area))) / 2.0
+        length = half - width
+        if 0.5 * wall_t <= width <= min(1.6 * wall_t, 0.6) and length >= 3.0 * width:
+            return True
+    return False
+
+
 def block_candidates(view, ctx: PageContext, mask: list) -> list:
     """``[{"role", "idx", "source": "block", "why"}]``: the strokes of each INSERT (the innermost named level of its
     chain) whose block name gives a role, and of each unnamed definition inserted ``REPEAT_MIN`` times or more (role
-    ``symbol``, never a column or a building-size block)."""
+    ``symbol``, never structure (``_structural``) or a building-size block). Fix round (review of 4 Dec 2026): a named
+    block over its role's cap (``ROLE_CAP_M``) is skipped (``"skipped"``, logged), and its strokes that are a wall's
+    faces (``_wall_faces``) are left out of a vote."""
     groups: dict = {}
     for i, lv in ctx.levels.items():
         if not mask[i]:
@@ -451,17 +618,31 @@ def block_candidates(view, ctx: PageContext, mask: list) -> list:
         x1 = max(b[2] for b in bbs) * unit
         y1 = max(b[3] for b in bbs) * unit
         size = max(x1 - x0, y1 - y0)
+        short = min(x1 - x0, y1 - y0)
+        n_ins = len(ctx.inserts.get(name, ()))
+        why = f"the block '{name}' ({n_ins} insert(s), {size:.2f} x {short:.2f} m)"
+        if role in WALL_BLOCK_ROLES:
+            continue
         if role == SYMBOL:
             if size > SYMBOL_MAX_M or size < 0.05:
                 continue
-            sts = [view.strokes[i] for i in idx]
-            if size <= COLUMN_MAX_M and (any("#" in str(s.id) or s.fill is not None for s in sts) or
-                                         (len(sts) == 1 and sts[0].closed)):
-                continue                          # a column's block (a filled or bare box): structure, never a symbol
-        if role in WALL_BLOCK_ROLES:
-            continue
-        out.append({"role": role, "idx": sorted(idx), "source": "block", "key": key,
-                    "why": f"the block '{name}' ({len(ctx.inserts.get(name, ()))} insert(s), {size:.2f} m)"})
+            if _structural([view.strokes[i] for i in idx], unit, ctx.wall_t):
+                continue                          # a column's or a shear wall's block: structure, never a symbol
+        else:
+            cap = ROLE_CAP_M.get(role)
+            if cap is not None and (size > cap[0] or short > cap[1]):
+                out.append({"role": role, "idx": sorted(idx), "source": "block", "key": key, "skipped": True,
+                            "why": why + f": larger than a {role} ({cap[0]:.1f} x {cap[1]:.1f} m), a room or a "
+                                         f"building part drawn with its walls: no vote"})
+                continue
+            if any(view.segs[j][2] >= FACE_RUN_M for i in idx for j in view.of_stroke.get(i, ())):
+                faces = _wall_faces(view, idx, ctx.wall_t)
+                if faces:
+                    why += f"; {len(faces)} stroke(s) that are a wall's faces left out"
+                    idx = [i for i in idx if i not in faces]
+                    if not idx:
+                        continue
+        out.append({"role": role, "idx": sorted(idx), "source": "block", "key": key, "why": why})
     return out
 
 

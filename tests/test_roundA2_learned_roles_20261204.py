@@ -13,6 +13,7 @@ reproduced bit for bit from its committed table. Pure, CPU only."""
 from __future__ import annotations
 
 import math
+import os
 import random
 
 import pytest
@@ -263,10 +264,12 @@ def test_committed_model_reproduced_from_its_table():
             assert [round(float(v), RK.ROUND) for v in std] == rm["std"], role
             assert [round(float(v), RK.ROUND) for v in coef] == rm["coef"], role
             assert round(float(b0), RK.ROUND) == rm["intercept"], role
-        # a role is on only with a threshold and a leave-one-project-out precision of .90 or more
+        # a role is on only with a threshold and a precision of .90 or more both leave-one-project-out and
+        # leave-one-group-out (a building or an office held out), each with enough right strokes
+        from wenart.reading_check import stroke_role_train as TR
         for role in model.get("on") or ():
-            rm = model["roles"][role]
-            assert rm["threshold"] is not None and rm["lopo"]["precision"] >= 0.90, role
+            assert TR.passes(model["roles"][role]), role
+        assert not TR.passes(model["roles"]["window"])     # .917 by project, 0 of 248 by office: never on
         return
     again = RK.fit(table, iterations=int(model["iterations"]))
     for key in ("features", "mean", "std", "classes", "coef", "intercept"):
@@ -312,3 +315,267 @@ def test_training_table_rows_label_by_name_with_names_stripped():
         if r["role"] in ("door", "window"):
             assert {m[1] for m in r["members"]} == {r["role"]}, r["role"]
     assert all(m[2] >= 0 for r in rows for m in r["members"])
+
+
+# ------------------------------------------------------------------------------------------------ fix round (review)
+# Flattened drawings built with ezdxf (every entity on layer "0", objects as block inserts), read by the DXF adapter
+# and the reader's page path (the stroke-role pass, core.extract), as the default switches deliver them and with the
+# round-A2 switches off (round A). The house: 12 x 8 m, 0.25 m outer walls, an inner wall at x = 6 with a door.
+HOUSE_L, HOUSE_W, HOUSE_T = 12.0, 8.0, 0.25
+A2_OFF = "sr_block_vote,sr_block_symbol,sr_fixture_no_window"
+
+
+def _house_doc(gaps_x=(), gaps_y=()):
+    """An ezdxf drawing (metres) of the house's walls on layer "0" with gaps in its outer walls: ``gaps_x`` [(x0, x1,
+    side)] in the bottom (side 0) or top (side 1) wall, ``gaps_y`` [(y0, y1, side)] in the left (0) or right (1) wall;
+    the inner wall at x = 6 with a 0.9 m door (swing and leaf) at y 1..1.9; two room names."""
+    import ezdxf
+
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 6
+    msp = doc.modelspace()
+    L, W, T = HOUSE_L, HOUSE_W, HOUSE_T
+
+    def run(lo, hi, cuts):
+        cuts = sorted(cuts)
+        pts, a = [], lo
+        for c0, c1 in cuts:
+            pts.append((a, c0))
+            a = c1
+        pts.append((a, hi))
+        return [(p, q) for p, q in pts if q - p > 1e-6]
+
+    for y, side, outer in ((0.0, 0, True), (T, 0, False), (W - T, 1, False), (W, 1, True)):
+        lo, hi = (0.0, L) if outer else (T, L - T)
+        for p, q in run(lo, hi, [(g0, g1) for g0, g1, s in gaps_x if s == side]):
+            msp.add_line((p, y), (q, y), dxfattribs={"layer": "0"})
+    for x, side, outer in ((0.0, 0, True), (T, 0, False), (L - T, 1, False), (L, 1, True)):
+        lo, hi = (0.0, W) if outer else (T, W - T)
+        for p, q in run(lo, hi, [(g0, g1) for g0, g1, s in gaps_y if s == side]):
+            msp.add_line((x, p), (x, q), dxfattribs={"layer": "0"})
+    for x in (5.925, 6.075):
+        msp.add_line((x, T), (x, 1.0), dxfattribs={"layer": "0"})
+        msp.add_line((x, 1.9), (x, W - T), dxfattribs={"layer": "0"})
+    msp.add_arc((6.075, 1.0), 0.9, 0.0, 90.0, dxfattribs={"layer": "0"})
+    msp.add_line((6.075, 1.0), (6.975, 1.0), dxfattribs={"layer": "0"})
+    msp.add_text("SALON", dxfattribs={"layer": "0", "height": 0.3, "insert": (2.5, 4.0)})
+    msp.add_text("YATAK ODASI", dxfattribs={"layer": "0", "height": 0.3, "insert": (8.0, 4.0)})
+    return doc
+
+
+def _read(doc, tmp_path, off=None, name="plan.dxf"):
+    """``(page with roles, extraction)`` of an ezdxf drawing read through the DXF adapter and the reader's page path."""
+    from wenart.ingest import dxf_generic as DG
+    from wenart.ingest.generic import core
+    from wenart.ingest.generic import stroke_roles as SR
+
+    path = tmp_path / name
+    doc.saveas(path)
+    page = DG.read_page(path, name)
+    old = os.environ.get("WENART_RULES_OFF")
+    try:
+        if off:
+            os.environ["WENART_RULES_OFF"] = off
+        else:
+            os.environ.pop("WENART_RULES_OFF", None)
+        out, _recs = SR.assign(page, page.units_to_m)
+        ex = core.extract(out, "L0", name, no_ai=True, origin=(0.0, 0.0))
+    finally:
+        if old is None:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = old
+    return out, ex
+
+
+def _kinds(ex):
+    return sorted(o.kind for o in ex.openings)
+
+
+@pytest.mark.parametrize("name", ["P1", "W-120", "P120x150", "A$C1BED2F3A", "FAFA", "PVC-120"])
+def test_repeated_window_block_with_a_code_name_stays_windows(defaults, tmp_path, name):
+    """Finding 1: a window block whose name says nothing, inserted three times in wall gaps, is a symbol (never wall
+    faces) and still reads as three windows (a symbol is no fixture: its lines stay window lines)."""
+    from wenart.ingest.generic import stroke_roles as SR
+    doc = _house_doc(gaps_x=[(2.0, 3.2, 0), (8.0, 9.2, 0), (2.0, 3.2, 1)])
+    blk = doc.blocks.new(name=name)
+    for dy in (0.0, 0.1, 0.15, HOUSE_T):
+        blk.add_line((0.0, dy), (1.2, dy), dxfattribs={"layer": "0"})
+    for x in (0.0, 1.2):
+        blk.add_line((x, 0.0), (x, HOUSE_T), dxfattribs={"layer": "0"})
+    msp = doc.modelspace()
+    for x, y in ((2.0, 0.0), (8.0, 0.0), (2.0, HOUSE_W - HOUSE_T)):
+        msp.add_blockref(name, (x, y), dxfattribs={"layer": "0"})
+    out, ex = _read(doc, tmp_path)
+    roles = {SR.pseudo_role(st.layer) for st in out.strokes if st.block}
+    assert roles == {"symbol"}
+    assert _kinds(ex).count("window") == 3, _kinds(ex)
+    assert "opening" not in _kinds(ex)
+
+
+def _core_doc(name):
+    """The house with a 3 x 5.2 m stair core drawn as one block (its 0.2 m walls, a 1 m door gap in its front wall,
+    a flight of ten treads and a stringer) inserted once."""
+    doc = _house_doc()
+    blk = doc.blocks.new(name=name)
+    t, T = 0.2, HOUSE_T
+    for x in (4.0, 4.0 + t, 7.0 - t, 7.0):
+        y_hi = 5.0 + (t if x in (4.0, 7.0) else 0.0)
+        blk.add_line((x, T), (x, y_hi), dxfattribs={"layer": "0"})
+    for y in (5.0, 5.0 + t):
+        x_lo = 4.0 if y == 5.0 + t else 4.0 + t
+        x_hi = 7.0 if y == 5.0 + t else 7.0 - t
+        blk.add_line((x_lo, y), (5.0, y), dxfattribs={"layer": "0"})
+        blk.add_line((6.0, y), (x_hi, y), dxfattribs={"layer": "0"})
+    for j in range(10):
+        blk.add_line((4.0 + t, 1.0 + 0.28 * j), (5.4, 1.0 + 0.28 * j), dxfattribs={"layer": "0"})
+    blk.add_line((5.4, 1.0), (5.4, 1.0 + 0.28 * 9), dxfattribs={"layer": "0"})
+    doc.modelspace().add_blockref(name, (0.0, 0.0), dxfattribs={"layer": "0"})
+    return doc
+
+
+def _core_walls(ex):
+    return sum(math.dist(w.start, w.end) for w in ex.walls
+               if 3.5 < (w.start[0] + w.end[0]) / 2 < 7.5 and (w.start[1] + w.end[1]) / 2 > 0.4
+               and abs(w.thickness - 0.2) < 0.03)
+
+
+@pytest.mark.parametrize("name", ["MERDIVEN", "STAIR-CORE", "TREPPENHAUS", "MERDIVEN DUVARI", "WC-TRAKT", "TOILETS",
+                                  "MUTFAK", "B KANAT"])
+def test_a_block_drawn_with_its_walls_keeps_its_walls(defaults, tmp_path, name):
+    """Finding 2: a stair core, a toilet wing, a kitchen or a building wing drawn as one block with its walls keeps
+    every wall the reading builds with the round-A2 switches off: a block over its role's size cap gets no vote
+    (logged), the strokes that are a wall's faces are left out of a vote, and a building word names no role."""
+    from wenart.ingest.generic import stroke_roles as SR
+    out_a, ex_a = _read(_core_doc(name), tmp_path, off=A2_OFF)
+    out, ex = _read(_core_doc(name), tmp_path, name="plan2.dxf")
+    assert _core_walls(ex_a) > 9.0
+    assert _core_walls(ex) == pytest.approx(_core_walls(ex_a), abs=0.05)
+    walls_voted = {SR.pseudo_role(st.layer) for st in out.strokes if st.block and st.pts and
+                   abs(st.pts[0][0] - st.pts[-1][0]) < 1e-6 and abs(st.pts[0][0] - 4.0) < 1e-6}
+    assert walls_voted == {None}                   # the core's outer wall face line keeps no role
+
+
+def test_a_room_block_over_its_cap_is_skipped_and_logged(defaults):
+    """A 'TOILETS' or 'MUTFAK' block 3 x 6 m is a room, not a fixture: no stroke of it takes a role; the record says
+    why."""
+    from wenart.ingest.generic import stroke_roles as SR
+    for name in ("TOILETS", "MUTFAK"):
+        sts = []
+        for k, (a, b) in enumerate((((0, 0), (3, 0)), ((3, 0), (3, 6)), ((3, 6), (0, 6)), ((0, 6), (0, 0)))):
+            sts.append(Stroke(id=f"INSERT:R/{k}", kind="line", pts=[a, b], layer="0", block=name))
+        sts.append(Stroke(id="INSERT:R/9", kind="polyline", pts=_rect(0.5, 0.5, 1.0, 1.2), closed=True, layer="0",
+                          block=name))
+        page = GenericPage(file="p.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0, size=(10.0, 10.0),
+                           strokes=sts)
+        out, recs = SR.assign(page, 1.0)
+        assert all(SR.pseudo_role(st.layer) is None for st in out.strokes), name
+        skipped = [r for r in recs if r.get("rule") == "sr_block_vote" and r.get("role") is None]
+        assert skipped and "no vote" in skipped[0]["why"], name
+
+
+@pytest.mark.parametrize("name,role", [
+    ("PIANO TERRA", None), ("PIANTA_PIANO_PRIMO", None), ("PianoTerra", None), ("A KANAT", None),
+    ("HARPUSTA TASI", None), ("BORDUR TASI", None), ("OUTDOORS", None), ("PORTAL FRAME", None), ("PORTAL", None),
+    ("SCALA_GRAFICA", None), ("ESCALA GRAFICA", None), ("SCALA 1:100", None), ("TABLE OF AREAS", None),
+    ("BENCHMARK", None), ("TABLETTE", None), ("TABLEAU", None), ("SURME", None), ("SLIDING", None),
+    ("SURME DOLAP", "furniture"), ("SLIDING-WARDROBE", "furniture"), ("A$C1BED2F3A", None), ("*U12", None),
+    ("MERDIVEN DUVARI", None), ("KAPI PENCERE", None), ("LAVABO DOLABI", "sanitary"), ("TUR A", None),
+    ("ebeveynlavabo", "sanitary"), ("SCALA", "stair"), ("fm-door1", "door"), ("fm-win2", "window"),
+    ("YATAK 1", "furniture"), ("Klozet-3", "sanitary"), ("merdiven", "stair"), ("KAPI-90", "door")])
+def test_block_words_false_friends(name, role):
+    """Finding 3: words that are also building or drawing words (an Italian floor, a Turkish wing or stone, a scale bar,
+    a table of areas, a benchmark, a portal frame) and operation words alone give no role; object words keep theirs."""
+    from wenart.ingest.generic import stroke_learn as SL
+    assert SL.block_role(name) == role
+
+
+def test_a_floor_plan_block_named_for_a_floor_keeps_its_walls(defaults, tmp_path):
+    """Finding 3, end to end: the whole house inserted as one block 'PIANO TERRA' gives no stroke a role and reads the
+    walls round A reads."""
+    import ezdxf
+    from wenart.ingest.generic import stroke_roles as SR
+    house = _house_doc()
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 6
+    blk = doc.blocks.new(name="PIANO TERRA")
+    for e in house.modelspace():
+        if e.dxftype() in ("LINE", "ARC"):
+            blk.add_entity(e.copy())
+    doc.modelspace().add_blockref("PIANO TERRA", (0.0, 0.0), dxfattribs={"layer": "0"})
+    out, ex = _read(doc, tmp_path)
+    assert all(SR.pseudo_role(st.layer) in (None, "door") for st in out.strokes)
+    _o, ex_a = _read(doc, tmp_path, off=A2_OFF, name="plan2.dxf")
+    assert sum(math.dist(w.start, w.end) for w in ex.walls) == pytest.approx(
+        sum(math.dist(w.start, w.end) for w in ex_a.walls), abs=0.05)
+
+
+@pytest.mark.parametrize("kind", ["hatched shear wall", "bare shear wall band", "hatched L-column"])
+def test_repeated_structure_blocks_are_never_symbols(defaults, tmp_path, kind):
+    """Finding 4: a repeated shear-wall (0.25 x 2 m) or L-column (1.2 m) block standing in the outer walls is
+    structure: never a symbol, so the outer walls stay closed (no opening at a shear wall)."""
+    from wenart.ingest.generic import stroke_roles as SR
+    if kind == "hatched L-column":
+        gaps_x, gaps_y = [(5.0, 6.2, 0), (5.0, 6.2, 1)], [(3.0, 4.2, 0), (3.0, 4.2, 1)]
+    else:
+        gaps_x, gaps_y = [(5.0, 7.0, 0), (5.0, 7.0, 1)], [(3.0, 5.0, 0), (3.0, 5.0, 1)]
+    doc = _house_doc(gaps_x=gaps_x, gaps_y=gaps_y)
+    T = HOUSE_T
+    for side in ("h", "v"):
+        blk = doc.blocks.new(name=f"P1{side}")
+        if kind == "hatched L-column":
+            outline = [(0, 0), (1.2, 0), (1.2, T), (T, T), (T, 1.2), (0, 1.2)] if side == "h" else \
+                [(0, 0), (T, 0), (T, 1.2), (0, 1.2)]
+        else:
+            outline = [(0, 0), (2.0, 0), (2.0, T), (0, T)] if side == "h" else [(0, 0), (T, 0), (T, 2.0), (0, 2.0)]
+        blk.add_lwpolyline(outline, close=True, dxfattribs={"layer": "0"})
+        if kind != "bare shear wall band":
+            h = blk.add_hatch(dxfattribs={"layer": "0"})
+            h.paths.add_polyline_path(outline, is_closed=True)
+    msp = doc.modelspace()
+    span = 1.2 if kind == "hatched L-column" else 2.0
+    for x, y, side in ((5.0, 0.0, "h"), (5.0, HOUSE_W - T, "h"), (0.0, 3.0, "v"), (HOUSE_L - T, 3.0, "v"),
+                       (5.0 + span + 0.5, HOUSE_W - T, "h")):
+        msp.add_blockref(f"P1{side}", (x, y), dxfattribs={"layer": "0"})
+    out, ex = _read(doc, tmp_path)
+    assert not any(SR.pseudo_role(st.layer) == "symbol" for st in out.strokes)
+    _o, ex_a = _read(doc, tmp_path, off=A2_OFF, name="plan2.dxf")
+    assert _kinds(ex) == _kinds(ex_a)
+
+
+def test_a_door_swing_in_a_fixture_block_stays_a_door(defaults):
+    """A swing with its leaf inside a toilet block is a door (a hard rule): the block vote never overrides it."""
+    from wenart.ingest.generic import stroke_roles as SR
+    pts = [(0.8 + 0.8 * math.cos(math.radians(a)), 0.05 + 0.8 * math.sin(math.radians(a))) for a in range(90, 181, 10)]
+    sts = [Stroke(id="INSERT:T/0", kind="arc", pts=pts, layer="0", block="TOILETTE",
+                  arc={"center": (0.8, 0.05), "radius": 0.8, "start_deg": 90.0, "end_deg": 180.0}),
+           Stroke(id="INSERT:T/1", kind="line", pts=[(0.8, 0.05), (0.8, 0.85)], layer="0", block="TOILETTE"),
+           Stroke(id="INSERT:T/2", kind="polyline", pts=_rect(1.2, 1.0, 1.6, 1.6), closed=True, layer="0",
+                  block="TOILETTE")]
+    page = GenericPage(file="p.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0, size=(10.0, 10.0),
+                       strokes=sts)
+    got = _roles(SR.assign(page, 1.0)[0])
+    assert got == {"INSERT:T/0": "door", "INSERT:T/1": "door", "INSERT:T/2": "sanitary"}
+
+
+def test_train_refuses_a_role_that_fails_by_office(tmp_path):
+    """Finding 5: ``train`` switches a role on only when it reaches .90 both leave-one-project-out and
+    leave-one-group-out; the committed window model (.917 by project, 0 of 248 by office) never passes."""
+    from wenart.reading_check import stroke_role_train as TR
+    ok = {"threshold": 0.9, "lopo": {"precision": 0.95, "correct": 50, "assigned": 52},
+          "logo": {"precision": 0.92, "correct": 40, "assigned": 43}}
+    assert TR.passes(ok)
+    assert not TR.passes(dict(ok, logo={"precision": 0.0, "correct": 0, "assigned": 248}))
+    assert not TR.passes(dict(ok, lopo={"precision": 0.95, "correct": 5, "assigned": 5}))
+    assert not TR.passes(dict(ok, threshold=None))
+
+
+def test_train_drops_a_refused_role_from_on(tmp_path, monkeypatch):
+    from wenart.reading_check import stroke_role_train as TR
+    good = {"threshold": 0.9, "lopo": {"precision": 0.95, "correct": 50, "assigned": 52},
+            "logo": {"precision": 0.92, "correct": 40, "assigned": 43}}
+    bad = dict(good, logo={"precision": 0.0, "correct": 0, "assigned": 248})
+    monkeypatch.setattr(TR, "load", lambda tab: ([], {}, ["real01"]))
+    monkeypatch.setattr(TR, "train_role", lambda rows, role, **kw: ((good if role == "door" else bad), {"rows": []}))
+    model, _table = TR.train(tmp_path, ["window", "door"])
+    assert model["on"] == ["door"]

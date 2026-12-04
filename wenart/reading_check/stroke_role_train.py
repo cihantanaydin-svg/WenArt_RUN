@@ -85,7 +85,8 @@ def page_rows(page, unit: float) -> tuple:
     view = SR._View(strip, float(unit), mask, time.monotonic() + 600)
     _roles, _poche, recs = SR._detect(view, strip, mask, float(unit), audit=True)
     ctx = SL.PageContext(view, page)
-    cands = SL.motif_candidates(recs) + SL.block_candidates(view, ctx, mask) + SL.extra_candidates(view, ctx, mask, recs)
+    cands = SL.motif_candidates(recs) + [c for c in SL.block_candidates(view, ctx, mask) if not c.get("skipped")] + \
+        SL.extra_candidates(view, ctx, mask, recs)
     rows = []
     for c in cands:
         f = SL.group_features(ctx, c["idx"], c["role"], c.get("rec"), c["source"])
@@ -275,6 +276,15 @@ def train_role(rows: list, role: str, *, iterations: int = ITERATIONS, l2: float
     return model, table
 
 
+def passes(m: dict) -> bool:
+    """A role may go on only when its precision reaches ``TARGET`` with ``MIN_CORRECT`` right strokes both
+    leave-one-project-out and leave-one-group-out (a building or an office held out: a model right only on its own
+    office's conventions is not right on a future drawing)."""
+    return m.get("threshold") is not None and all(
+        (m.get(k) or {}).get("precision") is not None and m[k]["precision"] >= TARGET and m[k]["correct"] >= MIN_CORRECT
+        for k in ("lopo", "logo"))
+
+
 def train(tab: Path, on=(), *, iterations: int = ITERATIONS, l2: float = L2, cap: int = ROW_CAP) -> tuple:
     rows, _totals, projects = load(tab)
     models, tables = {}, {}
@@ -282,6 +292,11 @@ def train(tab: Path, on=(), *, iterations: int = ITERATIONS, l2: float = L2, cap
         got = train_role(rows, role, iterations=iterations, l2=l2, cap=cap)
         if got is not None:
             models[role], tables[role] = got
+    refused = [r for r in on if r not in models or not passes(models[r])]
+    if refused:
+        print(f"refused to switch on (leave-one-project-out and leave-one-group-out precision {TARGET} not both "
+              f"reached): {', '.join(refused)}")
+    on = [r for r in on if r not in refused]
     model = {"kind": "stroke_role", "form": "binary per role", "roles": models, "on": list(on), "l2": l2,
              "iterations": iterations, "target_precision": TARGET, "min_correct": MIN_CORRECT, "row_cap": cap,
              "merged_fixtures": False, "trained_on": projects}

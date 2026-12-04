@@ -1048,12 +1048,19 @@ def _learned(view: _View, strokes: list, mask: list, page, st_roles: dict, poche
                     :RECORD_MEMBERS], n=len(c["idx"]), _idx=list(c["idx"]))
                 records.append(rec)
     if vote or sym:
-        index = SL.BlockIndex(strokes)
+        index = SL.BlockIndex(strokes, view)
         for c in SL.block_candidates(view, index, mask):
             role = c["role"]
             if (role == SL.SYMBOL and not sym) or (role != SL.SYMBOL and not vote):
                 continue
             view.tick()
+            if c.get("skipped"):
+                # fix round (review of 4 Dec 2026): a block larger than its object is no vote (logged, undecided)
+                rec = _record(None, 0.0, 0.0, set(), view, c["why"], {"room_or_building_part": 1.0})
+                rec.update(rule="sr_block_vote", undecided=role, decided_by="code",
+                           members=[strokes[i].id for i in c["idx"]][:RECORD_MEMBERS], n=len(c["idx"]))
+                records.append(rec)
+                continue
             n = 0
             for i in c["idx"]:
                 if not mask[i] or i in poche_roles:
@@ -1061,6 +1068,9 @@ def _learned(view: _View, strokes: list, mask: list, page, st_roles: dict, poche
                 if role == SL.SYMBOL:
                     if i in st_roles:
                         continue                 # a motif inside a repeated block keeps its role
+                if st_roles.get(i) == "door" and role != "door":
+                    continue                     # fix round: a swing with its leaf stays a door (a toilet block's or
+                                                 # a French window block's door), a hard rule
                 st_roles[i] = role
                 n += 1
             if not n:
