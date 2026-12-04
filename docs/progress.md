@@ -8667,3 +8667,132 @@ time):
 threshold, a wall pier drawn in plaster and masonry lines, tread-like lines on furniture, hatch and dimension layers, door
 blocks and text frames as boxes. Pochés as wall fill lose the face pairs' rooms and doors. The block-definition vote and
 exploded dimensions (S6) and the blocks0 family were not built.
+
+### Round A2: stroke roles learned from real layer names (4 Dec 2026; builder, CPU only, no pod)
+
+**What** (user: "train the rules on real layer names", "continue improving"). The named strokes of the real projects
+are the training and test data for the roles of unnamed strokes: a stroke's label is its own layer name's role
+(`stroke_learn.label_of`); the detectors run on the same floor plans with every layer name stripped (blocks kept). The
+synthetic projects and the bench (our own generator) are test data only. New modules `wenart/ingest/generic/stroke_learn.py`
+(candidates, features, the block vote, the verifier) and `wenart/reading_check/stroke_role_train.py` (the table and the
+training, `python -m wenart.reading_check.stroke_role_train table|train`); `stroke_roles._learned` calls them after round
+A's motifs. Switches:
+
+- **Block vote** (`sr_block_vote`, RA2-BLOCK, **ON**): a block keeps its name when a drawing is flattened onto one layer.
+  The strokes of an INSERT whose block name says door, window, stair, sanitary ware or furniture take that role on a
+  layer that says nothing, over any motif's: the `layer_names` words and `BLOCK_WORDS` (klozet, lavabo, WC, duş, yatak,
+  masa, fırın, evye, dolap, fm-door, fm-win ...); a word of five letters or more also inside a run-together name
+  (`ebeveynlavabo`); never a single letter (real13's table block `d3` is no door); the innermost named block of a chain
+  decides. Real precision (strokes of the voted blocks whose own layer name agrees, 17 projects): door 1.000 (14 151),
+  stair 1.000 (813), window .950 (2 676; the rest are real17's wall pieces drawn inside its window blocks), furniture .972
+  (40 794; dimension lines kept in furniture blocks), sanitary 1.000 with fixtures merged (.635 strictly: basins and WCs
+  on furniture layers).
+- **Repeated blocks** (`sr_block_symbol`, RA2-SYMBOL, **ON**): one block definition inserted three times or more whose
+  name says nothing is a symbol (pseudo-role `symbol`: never wall faces, nothing else), unless it is a column (a filled
+  or bare box up to 1 m) or as big as a building part (over 3.2 m); a motif's role inside it stays. 9 392 such strokes on
+  the real plans, 96.6 % of them not on a wall layer (furniture, doors, dimensions, sanitary ware, windows).
+- **No window from a fixture** (`sr_fixture_no_window`, RA2-FIXWIN, **ON**): a counter, an appliance, a fixture or a
+  symbol the pass recognised has no line of a window: the gap's window rules and the continuous-wall windows skip those
+  strokes (named layers untouched). Found on real19 flattened: with its oven and sink blocks out of the wall faces, the
+  kitchen counter's false wall showed gaps whose block lines read as seven windows (real19 stripped: 80.8 -> 70.3 without
+  the guard, 86.6 with it, page mean).
+- **Learned verifier** (`sr_verifier`, RA2-VERIFY, staged): every window, stair and fixture candidate (round A's motifs,
+  decided or not, and three relaxed generators from the census: bundles of 2-8 nearly equal parallel lines with what
+  their box holds, runs of 3+ lines at an uneven pitch, closed outlines with their contents) is scored by a per-role
+  logistic model (the ranker's `fit_binary`, kind `stroke_role`, `decided_by: ranker`) from metric, scale-free features
+  (counts; lengths, band and run in metres and in wall thicknesses; ends closed by jambs or wall faces; a swing at an end;
+  swings, texts, dimensions and hatch near; block evidence; the neighbourhood; never a project, a coordinate or a colour);
+  a role is given only when the model has it on and the probability reaches the role's threshold (training folds,
+  precision .90). Model `wenart/reading_check/models/stroke_role.json` (+ table, refitted bit for bit by the test, `on: []`).
+- `sr_name_conflict` stays staged: the only verified geometric role, the door leaf, lies on no wall layer of the 17 real
+  projects (0 strokes): nothing to fix; window and stair conflicts are not verified.
+
+**Training table** (17 real projects; real01 is a PDF; real04's plans are real02's: one hold-out group; real12's plan
+regions are read at 1 mm per unit, every stroke under a millimetre: no candidate). Labelled strokes: window 16 987, door
+30 361, stair 5 775, sanitary 20 720, furniture 117 781 (and 189 k on other layers, 90 k of them wall layers). Layers left
+out as unclear (two roles): `kapı-pencere` (door+window), `A-merdiven betonarme` (stair+structure), `MYD - KAPI` in a
+stair or text xref, `00_VİTRİFİYE AKS` (axis+sanitary), `Aks&Tefriş` (axis+furniture). Label noise (40 random labelled
+strokes per class, 3 m crops on one contact sheet per class): window 4 of 40 (a north arrow on real13's window layer, tile
+lines), door 3 (a garden symbol line, a tag line), stair 8 (a room name's lettering and its area on real11's stair layer,
+a north arrow, level marks), sanitary 0 (one block dominates: real02's basin), furniture 4 strictly (sanitary ware on
+furniture layers), 0 with fixtures merged.
+
+**Candidate recall on real names** (share of the labelled strokes a candidate of their role covers):
+
+| role | round A motifs | + relaxed generators | + block vote |
+|---|---|---|---|
+| window | .099 | .580 | .584 |
+| door | .058 | .058 | .514 |
+| stair | .097 | .121 | .254 |
+| sanitary | .000 | .000 | .961 |
+| furniture | .002 | .121 | .430 |
+
+Round A's motifs as they decide on the stripped real plans: door .926, window .554, stair .636, sanitary .973 (fixtures
+merged; 0 strictly), furniture .175.
+
+**The verifier** (stroke precision / recall; nested leave-one-project-out: each held-out project's threshold chosen by an
+inner leave-one-project-out on the others; leave-one-group-out: one building or one office (layer vocabulary, Jaccard
+>= .3: {real06, 07, 09, 10, 11, 14}, {real16, 17, 19, 20, 21}) held out together):
+
+| role | leave-one-project-out | by length | leave-one-group-out | verdict |
+|---|---|---|---|---|
+| window | .917 / .120 | .689 | .000 (0 of 248) | staged |
+| stair | .380 / .017 | .417 | .943 / .040 | staged |
+| furniture | .033 / .008 | .396 | .028 | staged |
+| door (a rule already) | .925 / .058 | .753 | .949 | (sr_door ON) |
+
+The window model passes .90 by stroke count only through one office's window blocks (real17's held-out windows are
+scored by real19's and real20's `fm-win` blocks, the block vote's ground anyway); held out by office it finds none, and by
+length it is .69. No role goes on.
+
+**Real-drawing measure: strip-the-names A/B** (the main gate). Every floor-plan region of each real regression project read
+through the reader's page path (the stroke-role pass, the axis lines out, `core.extract`, no AI) named (the reference,
+this code) and stripped: `zero` (every stroke on "0") and `pen` (each layer a pen number; the document's layer roles by
+geometry registered as the sheets stage does), blocks kept, in three modes: pass off, round A delivered (the round-A2
+switches off), A2. Agreement per kind (walls by length within 0.15 m, doors and windows by centre within 0.3 m, stairs
+within 1 m), pooled over the project's pages, the project's mean over its kinds (page mean beside):
+
+| project | pages | zero: off | round A | A2 | A2 - A (page mean) | pen: off | round A | A2 | A2 - A (page mean) | exploded: round A = A2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| real02 | 3 | 39.3 | 40.6 | 73.1 | +32.4 (+31.8) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | 40.3 = 40.3 |
+| real03 | 1 | 71.9 | 71.9 | 77.0 | +5.1 (+5.1) | 90.3 | 90.7 | 92.6 | +1.9 (+1.9) | - |
+| real04 | 3 | 39.3 | 40.6 | 73.1 | +32.4 (+31.8) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | - |
+| real06 | 2 | 33.1 | 33.1 | 33.1 | +0.0 (+0.0) | 72.9 | 72.9 | 72.9 | +0.0 (+0.0) | - |
+| real07 | 2 | 49.2 | 49.2 | 49.2 | +0.0 (+0.0) | 91.7 | 91.7 | 91.7 | +0.0 (+0.0) | - |
+| real09 | 4 | 54.8 | 52.9 | 52.9 | +0.0 (+0.0) | 85.8 | 85.8 | 85.8 | +0.0 (+0.0) | - |
+| real13 | 8 | 48.6 | 48.6 | 50.5 | +1.9 (+1.2) | 82.3 | 82.3 | 82.3 | +0.0 (+0.0) | - |
+| real15 | 2 | 52.6 | 53.4 | 57.4 | +3.9 (+3.7) | 75.8 | 75.8 | 74.9 | -0.9 (-1.1) | 53.1 = 53.1 |
+| real17 | 5 | 67.6 | 71.0 | 73.6 | +2.7 (-3.7) | 95.2 | 95.2 | 94.3 | -0.9 (-0.4) | - |
+| real18 | 6 | 72.4 | 72.8 | 72.8 | +0.1 (+0.2) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | - |
+| real19 | 4 | 65.4 | 70.7 | 69.8 | -0.9 (+5.7) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | 71.4 = 71.4 |
+| real20 | 1 | 68.0 | 82.4 | 92.6 | +10.2 (+10.2) | 98.2 | 98.2 | 97.5 | -0.6 (-0.6) | 77.5 = 77.5 |
+| real21 | 1 | 55.6 | 93.8 | 95.9 | +2.1 (+2.1) | 99.6 | 99.6 | 99.6 | +0.0 (+0.0) | - |
+| mean (13) | | 55.2 | 60.1 | 67.0 | +6.9 | 91.7 | 91.7 | 91.7 | -0.0 | |
+
+Not read: real10, real11, real12 (no stroke of theirs lies in a block, so round A2 changes no role on them: A2 = round A by construction, as the read real06, real07 and real09 show; real12's regions are also read at a wrong scale); real14 and real16 (8 and 3 big pages) were still being read when the round reported. The exploded variant (blocks exploded, every stroke on "0") shows what is left without block names: round A's door motif only (A2 = round A). Measure: pooled agreement (each page weighted by its elements); the page mean (in brackets) lets a 2-door page weigh as much as a 20-door one (real17 zero: its 2-door page r3 reads a French window's door as a window, -3.7 by page mean, +2.7 pooled; real15 pen -1.1 by page mean, -0.9 pooled).
+
+**Gates.**
+- Regression set: a role scan of every region page of the 34 regression projects (this code against the round-A2
+  switches off) finds other roles on 9 projects only (real02, real03, real04, real13, real14, real15, real16, real17:
+  block contents on layer "0" of named drawings; synthetic-07's site plan: a repeated block). Read again (reader of
+  0ef9b00d; the later commits change tests, docs, the staged verifier and a ranker constant), their building.json is
+  identical to f881c4a2's (every level's walls and openings by position, rooms, room area, stairs): real02, 04, 13, 14,
+  16, synthetic-07 ok, real03, 15, 17 REGRESSED as at f881c4a2. The other 25 give no stroke another role, so their
+  readings are f881c4a2's: REGRESSED stays only on the 9 known.
+- Score gate: `score --gate --fresh` holds against 381016c0d787 (overall 98.0, synthetic 97.6; every project read fresh).
+- Bench: no plan of the default bench, layer0, layer0_nocolour, pen_layers, hatch_lines, thin_pairs, lookalikes or
+  mm_turned holds a stroke in a block (8 styles, 0 block strokes): the block vote and the symbols never fire there, and the
+  fixture guard acts only on their roles, so every delivered bench reading is f881c4a2's (layer0 = `work_layer0_rA_final`,
+  layer0_nocolour = `work_layer0_nocolour_rA_default`; no kind changes). With every staged motif on, the 20-building
+  layer0 sample reads exactly as round A's (`work_layer0_rA2_allon20` against `work_layer0_rA_allon20`: 84.78 / 87.80,
+  every kind equal): the bench lift survives the real guards.
+- Time: the pass costs +6 % on a page (real02 r3: 0.69 -> 0.73 s, best of 3); the slowest page is real16 r2 (9.5 s, the
+  named-layer audit, capped at 20 s).
+- Tests (d61a0b24): the round's file `tests/test_roundA2_learned_roles_20261204.py` (84: generated flattened scenes in mm, cm and m, turned and mirrored, on "0", "", a pen number and no layer: door, window, furniture blocks, a toilet nested in a plan block, an anonymous symbol, a column block, a building-size block, a one-letter name, a door swing in a repeated block; named layers untouched; switches off give round A; no private member list leaves the pass; the verifier's two model forms; the committed model refitted bit for bit; scale-free features; the training table's labels), with round A's, the round files (g1-g4, r1, rule guards), the ranker's and every test file of `openings`: 36 files, 4993 passed, 2 skipped, 38 xfailed, 23 xpassed, 0 failed.
+
+**Open.** The window, stair and fixture motifs and the verifier stay staged: on real drawings their candidates are mostly
+door frames, furniture and hatch lines that geometry alone does not tell apart at .90 (best held-out window precision .68
+- .76 by count, .69 by length; stairs .44 - .79); the block names do. The pen-number variant loses up to 0.9 point where a
+pen layer holds both voted block strokes and loose strokes of the same object (real15's windows, real20's doors): a
+layer-level vote (the layer's blocks' role for its loose strokes) would join them. A French window block (real17) is voted
+window as a whole, its door part too. The block vote writes one record per insert (decision files +3 %).
