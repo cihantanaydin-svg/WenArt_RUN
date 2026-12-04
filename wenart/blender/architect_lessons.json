@@ -6788,6 +6788,36 @@
    "request": "There is no TV in the house (real06 run 20261028-154514-full: no living room or bedroom has a television)",
    "lesson": "Every living room, and the master bedroom when the brief allows (never a child's room), gets a TV unit with a TV, facing the main sofa or bed at 1.5-4 m, never in front of a window or door; a drawn TV unit is kept. Checks: M21, U19.",
    "question": null
+  },
+  {
+   "id": "UL680",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A2 (4 Dec 2026, user: train the rules on real layer names): a block keeps its name when a drawing is flattened onto one layer; on a layer that says nothing, the strokes of a block named door, window, stair, sanitary ware or furniture (layer-name words and block words, the innermost named block of a chain deciding, never a single letter) take that role",
+   "lesson": "Round A2 (4 Dec 2026, user: train the rules on real layer names): a block keeps its name when a drawing is flattened onto one layer; on a layer that says nothing, the strokes of a block named door, window, stair, sanitary ware or furniture (layer-name words and block words, the innermost named block of a chain deciding, never a single letter) take that role",
+   "question": null
+  },
+  {
+   "id": "UL681",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A2 (4 Dec 2026): one block definition inserted three times or more whose name says nothing is a symbol and never makes wall faces, unless it is a column (a filled or bare box up to 1 m) or as big as a building part (over 3.2 m)",
+   "lesson": "Round A2 (4 Dec 2026): one block definition inserted three times or more whose name says nothing is a symbol and never makes wall faces, unless it is a column (a filled or bare box up to 1 m) or as big as a building part (over 3.2 m)",
+   "question": null
+  },
+  {
+   "id": "UL682",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more leave-one-project-out on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
+   "lesson": "Round A2 (4 Dec 2026): a geometric role for unnamed strokes goes on only when it holds on real drawings: precision .90 or more leave-one-project-out on the named strokes of the real projects (their layer names as labels, the names stripped for the detectors); our own generated bench and synthetic projects are test data only, never training data",
+   "question": null
   }
  ]
 }
