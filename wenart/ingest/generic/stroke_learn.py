@@ -8,16 +8,21 @@ strokes of layers that say nothing:
   strokes of an INSERT whose block name says door, window, stair, sanitary ware or furniture (the words of
   ``layer_names`` and ``BLOCK_WORDS``, the innermost named block of a nested chain deciding) take that role
   (``block_role``); one block definition inserted ``REPEAT_MIN`` times or more whose name says nothing is a symbol
-  (role ``symbol``: never wall faces, nothing else), unless it is a column (a small squat closed box or a filled hatch)
-  or a definition as big as a building part (``SYMBOL_MAX_M``).
-- **the learned verifier** (``sr_verifier``): every candidate a motif detector makes (round A's window bundles, tread runs,
-  fixture boxes and door leaves, decided or not) is scored by a per-kind logistic model of the Milestone 14 ranker
-  (kind ``stroke_role``, ``wenart/reading_check/models/stroke_role.json``) from metric, scale-free features of the
-  group (``group_features``: counts, lengths and spacings in metres and in wall thicknesses, end closure, nearby swings,
-  hatch, texts and dimensions, blocks, the neighbourhood); a role is given only when the model's share for the proposed
-  role reaches that role's threshold (chosen on the training folds for precision .90) and the role is ON
-  (``model["on"]``). Hard constraints stay rules (a swing arc with its leaf is a door; a fixture box holding a
-  swing, a hatch or a comb is no fixture: those candidates are never made).
+  (role ``symbol``: never wall faces, nothing else; ``sr_block_symbol``), unless it is a column (a filled or bare box up
+  to ``COLUMN_MAX_M``) or a definition as big as a building part (``SYMBOL_MAX_M``).
+- **the learned verifier** (``sr_verifier``, staged): every candidate a motif detector makes (round A's window bundles,
+  tread runs, fixture boxes and door leaves, decided or not) and the relaxed generators' (``extra_candidates``: bundles
+  of two to eight nearly equal lines with what their box holds, runs at an uneven pitch, closed outlines of any shape)
+  is scored by a logistic model (the Milestone 14 ranker's numerics, kind ``stroke_role``,
+  ``wenart/reading_check/models/stroke_role.json``; one model per proposed role, form ``BINARY``) from metric,
+  scale-free features of the group (``group_features``, ``derived_features``: counts, lengths and spacings in metres and
+  in wall thicknesses, end closure, a swing at an end, nearby swings, hatch, texts and dimensions, blocks, the
+  neighbourhood); a role is given only when the model has it ON (``model["on"]``) and the probability reaches the
+  role's threshold (chosen on the training folds for precision .90). Hard constraints stay rules (a swing arc with its
+  leaf is a door; a fixture box holding a swing, a hatch or a comb is no fixture: those candidates are never made).
+
+The reader's own guard of the round (``openings._no_fixture_roles``, ``sr_fixture_no_window``): a stroke this pass made
+furniture, sanitary or symbol is no line of a window in a wall gap.
 
 The training table comes from the named strokes of the real projects (their layer names as labels, the names stripped
 for the detectors), never from the synthetic projects or the bench (our own generator: test only). Each stroke's label

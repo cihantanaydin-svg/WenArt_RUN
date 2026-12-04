@@ -15,6 +15,9 @@ as they read a named layer, unedited. The roles:
 - ``door``: a quarter arc of a door's radius and the straight leaf from its centre to one of its ends (``sr_door``);
 - ``sanitary`` / ``furniture``: a closed box no hatch fills, a fixture's size, not part of a wall run, with what it
   holds: a circle, an arc or a box inside makes it sanitary ware (``sr_fixture``).
+- round A2 (``generic.stroke_learn``, ``_learned``): a block named for a role gives its strokes that role
+  (``sr_block_vote``); a repeated block whose name says nothing gives ``symbol`` (never wall faces,
+  ``sr_block_symbol``); the learned verifier of the window, stair and fixture candidates (``sr_verifier``, staged).
 
 Colour is never read (lesson: colour is never a role). Every page is looked at, whatever share of its strokes is silent
 (real drawings are mixed: windows and doors on "0" among named walls); a vector PDF page only with ``sr_pdf``. Each motif
