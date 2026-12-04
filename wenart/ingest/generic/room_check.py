@@ -8,15 +8,18 @@ the old check still refused 1299 of the 2542 true bands of the thin_pairs bench.
 against the drawing and the hard structure instead of against the old reading:
 
 - ``rooms``: no room label leaves every face, the outer walls do not open, no two labels of two faces fall into one,
-  no fewer faces hold labels (``thin_walls.breaks`` without the readings: unchanged);
+  no fewer faces hold labels (``thin_walls.breaks`` without the readings), a label drawn on a partition's line left out
+  (``rooms``);
 - ``drawn_lost``: no drawn wall is lost: the building walls of the old reading whose two face lines lie on drawn lines
   (``RB2_FACE_TOL_M``, ``RB2_FACE_SHARE`` of their length) keep their material in the new one beyond the partitions'
   zone (``thin_walls.W7_ZONE_REACH_M``), up to the old allowance (``W7_BEYOND_M2`` plus ``G4_BEYOND_M2_PER_M`` per
   metre of partition read);
 - ``undrawn_added``: no new wall material off the drawing: the new reading's building walls that are not drawn add no
-  material beyond the zone (same allowance);
+  material beyond the zone (same allowance); the inferred walls of drawn joinery or gaps (``JOINERY_RULES``: a wide
+  opening, a glazed facade, a wall made of openings) are judged by their own rules;
 - ``opening_lost``: every door and window of the old reading stays (same kind, its centre within
-  ``RB2_OPENING_MOVE`` of its width, at least ``W7_OPENING_SAME_M``), anywhere;
+  ``RB2_OPENING_MOVE`` of its width, at least ``W7_OPENING_SAME_M``; beside the partitions ``G4_OPENING_MOVE``),
+  anywhere;
 - ``opening_unhosted``: a door or window the new reading adds stands in a building wall;
 - ``ring_inferred``: no more inferred walls close the outer ring.
 
@@ -42,8 +45,12 @@ from shapely.strtree import STRtree
 RULE = "rb2_room_check"
 RB2_FACE_TOL_M = 0.02            # a wall face lies on a drawn line within this ...
 RB2_FACE_SHARE = 0.6             # ... along this share of its length, on both faces
-RB2_OPENING_MOVE = 0.5           # an opening read again may move this share of its width
+RB2_OPENING_MOVE = 0.5           # an opening read again beyond the partitions may move this share of its width
+RB2_LABEL_ON_BAND_M = 0.05       # a room label this near a partition's band lies on it (its text drawn over the line)
 INFERRED_RING_RULES = ("outline_closure",)
+# the inferred walls that stand for drawn joinery or a gap between two drawn jambs (a wide opening, a glazed facade or
+# run, a wall made of openings): their own rules judged them against the drawing, they are no wall off the drawn lines
+JOINERY_RULES = ("wide_gap", "glazed_run", "glazed_facade", "w4_jamb_stubs")
 CRITERIA = ("rooms", "drawn_lost", "undrawn_added", "opening_lost", "opening_unhosted", "ring_inferred")
 
 
@@ -115,10 +122,14 @@ def _real(ops) -> list:
     return [o for o in ops or [] if o.kind in ("door", "window") and not getattr(o, "virtual", False)]
 
 
-def _kept(o, others: list) -> bool:
+def _kept(o, others: list, zone=None) -> bool:
+    """``o`` is read again in ``others``: same kind, its centre within ``RB2_OPENING_MOVE`` of its width (beside the
+    partitions, within its width of their zone: ``thin_walls.G4_OPENING_MOVE``, a door at a partition's end is read again
+    in the gap the partition now draws), at least ``W7_OPENING_SAME_M``."""
     from wenart.ingest.generic import thin_walls as TW
     w = float(o.width or 0.0)
-    same = max(TW.W7_OPENING_SAME_M, RB2_OPENING_MOVE * w)
+    share = TW.G4_OPENING_MOVE if zone is not None and zone.buffer(w).contains(Point(o.center)) else RB2_OPENING_MOVE
+    same = max(TW.W7_OPENING_SAME_M, share * w)
     return any(q.kind == o.kind and math.dist(q.center, o.center) <= same for q in others)
 
 
@@ -153,7 +164,7 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
         m1 = unary_union([wall_polygon(w) for w in W1]) if W1 else Polygon()
         lost = beyond(unary_union([wall_polygon(w) for w in d0]).difference(m1)).area
     added, by_rule = 0.0, {}
-    u1 = [w for w in ch1 if not wall_drawn(w, drawn)]
+    u1 = [w for w in ch1 if _rule_of(w) not in JOINERY_RULES and not wall_drawn(w, drawn)]
     if u1:
         m0 = unary_union([wall_polygon(w) for w in W0]) if W0 else Polygon()
         g = beyond(unary_union([wall_polygon(w) for w in u1]).difference(m0))
@@ -164,8 +175,8 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
                 if a > 1e-6:
                     by_rule[_rule_of(w)] = round(by_rule.get(_rule_of(w), 0.0) + a, 4)
     ops0, ops1 = _real(got0.get("b_openings")), _real(got1.get("b_openings"))
-    gone = [o for o in ops0 if not _kept(o, ops1)]
-    new = [o for o in ops1 if not _kept(o, ops0)]
+    gone = [o for o in ops0 if not _kept(o, ops1, zone)]
+    new = [o for o in ops1 if not _kept(o, ops0, zone)]
     unhosted = [o for o in new if TP.host_wall(o, W1) is None]
     allow = TW.W7_BEYOND_M2 + TW.G4_BEYOND_M2_PER_M * sum(b.length for b in bands)
     return {"drawn_lost_m2": round(lost, 4), "undrawn_added_m2": round(added, 4), "added_by_rule": by_rule,
@@ -176,12 +187,23 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
             "ring0": _inferred_ring(W0), "ring1": _inferred_ring(W1)}
 
 
+def rooms(faces0: list, faces1: list, anchors: list, problem0, problem1, bands: list = ()) -> Optional[str]:
+    """``thin_walls.breaks`` without the readings (a label leaves every face, the outer walls open, two labels of two
+    faces in one, fewer labelled faces), a label lying on a partition's band (``RB2_LABEL_ON_BAND_M``: its text drawn
+    over the new wall's line) left out: it names a room on one side, the band cannot take it from every face."""
+    from wenart.ingest.generic import thin_walls as TW
+    if bands:
+        on = unary_union([b.polygon() for b in bands]).buffer(RB2_LABEL_ON_BAND_M)
+        anchors = [a for a in anchors if not on.contains(Point(a))]
+    return TW.breaks(faces0, faces1, anchors, problem0, problem1)
+
+
 def criteria(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
              drawn: Optional[Drawn], m: Optional[dict] = None) -> dict:
     """Every criterion's reason, or None where it holds (pure)."""
     from wenart.ingest.generic import thin_walls as TW
     m = m if m is not None else measures(got0, got1, bands, drawn)
-    out = {"rooms": TW.breaks(faces0, faces1, anchors, problem0, problem1)}
+    out = {"rooms": rooms(faces0, faces1, anchors, problem0, problem1, bands)}
     out["drawn_lost"] = (f"it would lose drawn walls beyond the partitions ({m['drawn_lost_m2']:.2f} m2 of wall "
                          f"material)" if m["drawn_lost_m2"] > m["allow_m2"] else None)
     out["undrawn_added"] = (f"it would add walls off the drawn lines beyond the partitions ({m['undrawn_added_m2']:.2f} "

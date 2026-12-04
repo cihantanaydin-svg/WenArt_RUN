@@ -93,10 +93,10 @@ def test_a_lost_wall_off_the_drawing_is_no_loss_of_a_drawn_wall():
 
 def test_new_wall_material_off_the_drawn_lines_breaks_and_on_them_does_not():
     drawn = RC.Drawn(page_of(BOX), 1.0)
-    bridge = wall((0, 3), (2, 3), rule="wide_gap", method="inferred")      # 3 m from the band, nothing drawn
+    bridge = wall((0, 3), (2, 3), rule="derived", method="inferred")       # 3 m from the band, nothing drawn
     g0, g1 = got(BOX), got(BOX + [PART, bridge])
     m = RC.measures(g0, g1, [BAND], drawn)
-    assert m["undrawn_added_m2"] > 0.3 and m["added_by_rule"] == {"wide_gap": m["undrawn_added_m2"]}
+    assert m["undrawn_added_m2"] > 0.3 and m["added_by_rule"] == {"derived": m["undrawn_added_m2"]}
     assert RC.criteria([], [], [], None, None, g0, g1, [BAND], drawn, m)["undrawn_added"]
     # a drawn wall that joins the building (it was the site's) adds drawn material: no break
     shed = wall((0, 3), (2, 3))
@@ -134,3 +134,32 @@ def test_nothing_changed_passes_every_criterion():
     drawn = RC.Drawn(page_of(BOX), 1.0)
     g0, g1 = got(BOX, [door((2.0, 0.0))]), got(BOX + [PART], [door((2.0, 0.0))])
     assert not any(RC.criteria([], [], [], None, None, g0, g1, [BAND], drawn).values())
+
+
+def test_a_joinery_bridge_is_judged_by_its_own_rule():
+    drawn = RC.Drawn(page_of(BOX), 1.0)
+    for rule in RC.JOINERY_RULES:
+        bridge = wall((0, 3), (2, 3), rule=rule, method="inferred")
+        assert RC.measures(got(BOX), got(BOX + [PART, bridge]), [BAND], drawn)["undrawn_added_m2"] == 0.0
+
+
+def test_a_label_drawn_on_the_partition_is_not_lost():
+    f0 = [Polygon([(0, 0), (10, 0), (10, 6), (0, 6)])]
+    f1 = [Polygon([(0, 0), (4.95, 0), (4.95, 6), (0, 6)]), Polygon([(5.05, 0), (10, 0), (10, 6), (5.05, 6)])]
+    on_line = [(2, 3), (5.0, 3.0)]
+    assert TW.breaks(f0, f1, on_line, None, None) == "a room label would leave every face"
+    assert RC.rooms(f0, f1, on_line, None, None, [BAND]) is None
+    assert RC.rooms(f0, f1, [(2, 3), (5.3, 3.0)], None, None, [BAND]) is None
+    assert RC.rooms(f0, [], [(2, 3)], None, None, [BAND]) == "a room label would leave every face"
+
+
+def test_a_door_at_the_partition_end_may_move_into_its_gap():
+    drawn = RC.Drawn(page_of(BOX), 1.0)
+    d0 = door((4.9, 0.0), w=0.8)                       # beside the band's end: read again 0.55 m away
+    c = RC.criteria([], [], [], None, None, got(BOX, [d0]), got(BOX + [PART], [door((4.9, 0.55), w=0.8)]), [BAND],
+                    drawn)
+    assert c["opening_lost"] is None
+    d1 = door((8.5, 0.0), w=0.8)                       # beyond the zone: at most half its width
+    c = RC.criteria([], [], [], None, None, got(BOX, [d1]), got(BOX + [PART], [door((8.5 - 0.55, 0.0), w=0.8)]),
+                    [BAND], drawn)
+    assert c["opening_lost"]
