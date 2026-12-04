@@ -5442,7 +5442,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     # Round A (4 Dec 2026): the stroke-role pass's records (``stroke_roles``): its motif groups are decisions of the
     # level, its page line goes to the report (the self-check lists each page's silent share and roles)
     for rec in getattr(page, "stroke_roles", None) or []:
-        if rec.get("kind") == DEC.KIND_STROKE_ROLE:
+        if rec.get("kind") in (DEC.KIND_STROKE_ROLE, DEC.KIND_STROKE_ROLE_CONFLICT):
             decisions.role_records.append(dict(rec, level_id=level_id))
         elif rec.get("kind") == "stroke_role_page":
             ex.report["stroke_roles"] = dict(rec)

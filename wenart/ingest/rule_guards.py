@@ -165,9 +165,9 @@ RULES = {
                                    "with no counter-evidence is a wall"),
     # 4 Dec 2026 (round A: layer-free reading by stroke roles, ``generic.stroke_roles``; lessons: roles come from
     # geometry where names say nothing, colour is never a role)
-    "stroke_roles": (("RA-SR",), "on a page where most strokes sit on layers that say nothing (\"0\", none, pen "
-                                 "numbers), each such stroke gets a role from its geometry in a pseudo-layer "
-                                 "'<layer>§<role>' that the layer-role rules read; named layers are never touched"),
+    "stroke_roles": (("RA-SR",), "each stroke on a layer that says nothing (\"0\", none, pen numbers) gets a role from "
+                                 "its geometry that the layer-role rules read (role_source geometry); named strokes keep "
+                                 "their reading and are audited (the name against the geometry)"),
     "sr_window": (("RA-WIN",), "three to five equal parallel lines evenly across a wall-thick band, closed at both ends "
                                "by a jamb or by the wall's faces running on, are a window's lines"),
     "sr_poche": (("RA-POCHE",), "a pattern hatch shaped like a band (or on drawn face lines) is wall fill (a small squat "
@@ -179,7 +179,8 @@ RULES = {
     "sr_door": (("RA-DOOR",), "a quarter arc of a door's radius and the straight leaf from its centre are a door"),
     "sr_fixture": (("RA-FIX",), "a closed box no hatch fills, a fixture's size and not part of a wall run, is sanitary "
                                 "ware when it holds a circle, an arc or a box, else furniture"),
-    "sr_mixed": (("RA-MIXED",), "the stroke-role pass also runs on pages where fewer than half the strokes are silent"),
+    "sr_name_conflict": (("RA-CONFLICT",), "a window bundle, a door leaf at its arc or a tread run drawn on a wall layer "
+                                           "never becomes wall faces (the face-pair step only; the name is kept)"),
     "sr_pdf": (("RA-PDF",), "the stroke-role pass also runs on vector PDF pages"),
     "framed_jamb_structure": (("RA-JAMB",), "a window frame's jambs may be drawn on a structure layer (a column or a "
                                             "concrete wall), not only on a wall layer"),
@@ -204,9 +205,9 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           "w4_own_band",   # G3 item 5: right on swiss-b6316 L0, the early W4 check refuses its L1 and L2 (progress.md)
           # round A (4 Dec 2026): stroke_roles, sr_window, sr_stair, sr_door and sr_fixture passed their gates and are
           # on (off with WENART_RULES_OFF); these stay staged: the pochés as wall fill cost layer 0 rooms and doors
-          # (-3.4 drawn on 17 buildings; the residue pairs win back 0.6 only), the mixed and PDF pages and the jamb and
-          # linetype fixes change readings on named layers and were not measured
-          "sr_poche", "sr_residue_pairs", "sr_mixed", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
+          # (-3.4 drawn on 17 buildings; the residue pairs win back 0.6 only); the name-conflict override, the PDF pages
+          # and the jamb and linetype fixes until measured
+          "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

@@ -894,8 +894,9 @@ def _note_conventions(conv: dict, lid: str, page, anchors: dict, sheets: dict, p
     from wenart.ingest.generic import layer_names as LN
 
     axis = AX.axis_line_ids(page.strokes, page.texts)
+    from wenart.ingest.generic import stroke_roles as SRL
     for st in page.strokes:
-        name = getattr(st, "layer", None) or "0"
+        name = SRL.base_layer(getattr(st, "layer", None)) or "0"       # round A: the drawing's own layer
         row = conv["layers"].setdefault(name, {"role": LN.layer_role(name), "strokes": 0, "linetypes": [],
                                                "axis_lines": 0, "levels": []})
         row["strokes"] += 1
@@ -912,11 +913,12 @@ def _note_conventions(conv: dict, lid: str, page, anchors: dict, sheets: dict, p
                            "arc_sets": len(anchors.get("stairs") or []), "axis_lines": len(axis),
                            "placed_by": (reg.get("registration") or {}).get("method"),
                            "placement_note": (reg.get("registration") or {}).get("note"), "underground": under}
-    # round A (4 Dec 2026): the page's share of strokes on layers that say nothing and the roles their geometry gave
-    from wenart.ingest.generic import stroke_roles as SRL
+    # round A (4 Dec 2026): the page's share of strokes on layers that say nothing, the roles their geometry gave, and
+    # how far the named layers' names agree with their geometry (the layer trust)
     sr = SRL.page_summary(getattr(page, "stroke_roles", None))
     if sr is not None:
-        conv["levels"][lid]["stroke_roles"] = {k: sr.get(k) for k in ("silent_share", "roles", "abstained") if k in sr}
+        conv["levels"][lid]["stroke_roles"] = {k: sr.get(k) for k in ("silent_share", "roles", "abstained", "audit",
+                                                                       "audit_abstained") if k in sr}
 
 
 def inferred_lines(inf: dict) -> list:
@@ -977,6 +979,18 @@ def inferred_lines(inf: dict) -> list:
     return lines
 
 
+def _trust_text(audit: Optional[dict], abstained: Optional[str]) -> str:
+    """Round A: one level's layer trust (the named layers' names against their geometry) for reading_check.md."""
+    if abstained:
+        return f"; layer trust not measured ({abstained})"
+    if not audit or audit.get("layer_trust") is None:
+        return ""
+    conf = audit.get("conflict") or {}
+    worst = sorted(((n, g, nr) for g, d in conf.items() for nr, n in d.items()), reverse=True)[:3]
+    return (f"; layer trust {audit['layer_trust']:.0%} ({sum((audit.get('agree') or {}).values())} named strokes agree"
+            + (", conflicts: " + ", ".join(f"{n} {g} on a {nr} layer" for n, g, nr in worst) if worst else "") + ")")
+
+
 def write(out_dir, result: dict) -> Path:
     """``reading_check/reading_check.json`` and ``.md`` in the pipeline output."""
     d = Path(out_dir) / "reading_check"
@@ -1023,11 +1037,13 @@ def write(out_dir, result: dict) -> Path:
                          f"{'yes' if c['underground'] else 'no'} |")
         roled = {lid: c["stroke_roles"] for lid, c in conv["levels"].items() if c.get("stroke_roles")}
         if roled:
-            lines += ["", "Strokes on layers that say nothing, given a role by their geometry (round A, pseudo-layers "
-                      "'<layer>§<role>'):", ""] + [
+            lines += ["", "Stroke roles by geometry (round A): strokes on layers that say nothing given a role "
+                      "(role_source geometry); the named layers' names checked against their geometry (layer trust: "
+                      "agreements over agreements and conflicts):", ""] + [
                 f"- {lid}: {r.get('silent_share', 0):.0%} of the strokes silent; "
                 + (", ".join(f"{n} {k}" for k, n in (r.get("roles") or {}).items()) or "no role given")
-                + (f" (abstained: {r['abstained']})" if r.get("abstained") else "") for lid, r in roled.items()]
+                + (f" (abstained: {r['abstained']})" if r.get("abstained") else "")
+                + _trust_text(r.get("audit"), r.get("audit_abstained")) for lid, r in roled.items()]
         lines += ["", "| layer | meaning (by its name) | linetypes | strokes | axis lines |", "|---|---|---|---|---|"]
         for name, c in sorted(conv["layers"].items(), key=lambda kv: -kv[1]["strokes"])[:40]:
             lines.append(f"| {name} | {c['role'] or '-'} | {', '.join(c['linetypes']) or '-'} | {c['strokes']} | "

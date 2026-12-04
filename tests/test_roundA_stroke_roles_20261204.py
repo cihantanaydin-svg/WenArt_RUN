@@ -176,31 +176,83 @@ def test_the_rest_reads_the_pseudo_layers():
     assert LN.base_layer("DUVAR") == "DUVAR" and LN.base_layer(None) is None
 
 
-# ------------------------------------------------------------------------------------------------ untouched pages
+# ------------------------------------------------------------------------------------------------ named layers
+NAMES = {"wall": "DUVAR", "window": "PENCERE", "door": "KAPI", "stair": "MERDIVEN", "sanitary": "VITRIFIYE",
+         "furniture": "MOBILYA"}
+
+
 @pytest.mark.parametrize("k", range(6))
-def test_named_layers_are_never_touched(k, switches):
-    """The same scene on named layers: nothing moves (a named layer keeps its role, whatever its geometry)."""
+def test_named_layers_keep_their_reading_and_are_audited(k, switches):
+    """The same scene on named layers: no stroke moves (a named layer keeps its reading); the audit finds every motif's
+    geometry agreeing with its name (layer trust 1.0, no conflict record)."""
     from wenart.ingest.generic import stroke_roles as SR
     sc = Scene(random.Random(4400 + k), k)
-    names = {"wall": "DUVAR", "window": "PENCERE", "door": "KAPI", "stair": "MERDIVEN", "sanitary": "VITRIFIYE",
-             "furniture": "MOBILYA"}
     role_of = sc.expected()
-    page = sc.page(1.0, layer=lambda sid: names[role_of[sid]])
+    page = sc.page(1.0, layer=lambda sid: NAMES[role_of[sid]])
     out, recs = SR.assign(page, 1.0)
-    assert out is page and recs == []
+    assert [st.layer for st in out.strokes] == [st.layer for st in page.strokes]
+    audit = SR.page_summary(recs)["audit"]
+    assert audit["layer_trust"] == 1.0 and not audit["conflict"], audit
+    assert not [r for r in recs if r.get("kind") == "stroke_role_conflict"]
 
 
 @pytest.mark.parametrize("k", range(6))
-def test_a_page_mostly_on_named_layers_is_returned_as_it_is(k, switches):
-    """The default bench's case: a few strokes on "0" among named layers; with every switch on (but ``sr_mixed``) the
-    page object comes back unchanged, so the reading is byte-identical."""
+def test_a_mixed_page_gives_its_silent_strokes_roles_never_a_wrong_one(k, switches):
+    """Real drawings are mixed (windows and doors on "0" among named walls): every page is looked at; a silent stroke
+    gets its own role or none, never another; the named strokes keep their layers."""
     from wenart.ingest.generic import stroke_roles as SR
     sc = Scene(random.Random(4500 + k), k)
-    ids = [sid for sid, *_ in sc.items]
-    zero = set(random.Random(k).sample(ids, max(1, len(ids) // 3)))       # under half on "0"
-    page = sc.page(1.0, layer=lambda sid: "0" if sid in zero else "DUVAR")
+    role_of = sc.expected()
+    kinds = sorted(set(role_of.values()))
+    zero = set(random.Random(k).sample(kinds, 2))                  # two kinds drawn on "0", the rest named
+    page = sc.page(1.0, layer=lambda sid: "0" if role_of[sid] in zero else NAMES[role_of[sid]])
     out, recs = SR.assign(page, 1.0)
-    assert out is page and recs == []
+    got = _roles(out)
+    for st0, st in zip(page.strokes, out.strokes):
+        if st0.layer == "0":
+            assert got[st.id] in (None, role_of[st.id]), (st.id, got[st.id], role_of[st.id])
+        else:
+            assert st.layer == st0.layer
+    assert any(got[sid] for sid in role_of if role_of[sid] in zero and role_of[sid] != "wall"), zero
+
+
+@pytest.mark.parametrize("k", range(6))
+def test_a_window_drawn_on_a_wall_layer_is_a_conflict(k, switches, monkeypatch):
+    """Window lines on the wall layer: the reading keeps the name (the strokes stay on DUVAR), the audit records a
+    ``stroke_role_conflict`` (geometry window, name wall) and a layer trust under 1; only with ``sr_name_conflict`` are
+    they left out of the wall face pairs."""
+    from wenart.ingest.generic import stroke_roles as SR
+    sc = Scene(random.Random(4600 + k), k)
+    role_of = sc.expected()
+    page = sc.page(1.0, layer=lambda sid: "DUVAR" if role_of[sid] == "window" else NAMES[role_of[sid]])
+    out, recs = SR.assign(page, 1.0)
+    wins = {sid for sid, r in role_of.items() if r == "window"}
+    assert all(st.layer == "DUVAR" for st in out.strokes if st.id in wins)
+    conf = [r for r in recs if r.get("kind") == "stroke_role_conflict"]
+    assert conf and conf[0]["geometry_role"] == "window" and conf[0]["name_roles"] == ["wall"]
+    assert set(conf[0]["members"]) <= wins and conf[0]["decided_by"] == "code" and "margin" in conf[0]
+    assert SR.page_summary(recs)["audit"]["layer_trust"] < 1.0
+    assert not SR.face_pair_skip(out)
+    monkeypatch.setenv("WENART_RULES_ON", ALL_ON + ",sr_name_conflict")
+    out2, _r = SR.assign(page, 1.0)
+    assert SR.face_pair_skip(out2) == wins
+
+
+def test_one_accessor_and_the_public_layers():
+    """``stroke_role`` is the one accessor (role, role_source, the drawing's own layer); ``public_layers`` writes the
+    drawing's own layer with role_source geometry wherever a pseudo-layer would leave the reader."""
+    from wenart.ingest.generic import stroke_roles as SR
+    assert SR.stroke_role("0§window") == ("window", "geometry", "0")
+    assert SR.stroke_role("§door") == ("door", "geometry", None)
+    assert SR.stroke_role("KAPI") == ("door", "name", "KAPI")
+    assert SR.stroke_role("0") == (None, None, "0")
+    b = {"walls": [{"evidence": [{"file": "a.dxf", "layer": "0§window", "method": "vector"}, {"layer": "DUVAR"}]}],
+         "records": [{"layer": "7§stair"}]}
+    assert SR.public_layers(b) == 2
+    assert b["walls"][0]["evidence"][0] == {"file": "a.dxf", "layer": "0", "method": "vector",
+                                            "role_source": "geometry", "geometry_role": "window"}
+    assert b["walls"][0]["evidence"][1] == {"layer": "DUVAR"} and b["records"][0]["layer"] == "7"
+    assert "§" not in str(b)
 
 
 def test_master_switch_off_changes_nothing(monkeypatch):

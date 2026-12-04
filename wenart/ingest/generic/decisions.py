@@ -38,6 +38,7 @@ KIND_OPENING_WALL = "opening_wall"   # round G2 (G2-2): a wall made of openings 
 KIND_WALL_JOIN = "wall_join"         # round G2 (G2-3): collinear pieces of one wall joined (wall_join.join_collinear)
 KIND_THIN = "thin_wall"             # round G3 (W7): a thin partition the wall fill left out (thin_walls)
 KIND_STROKE_ROLE = "stroke_role"    # round A (4 Dec 2026): a motif group given a role by its geometry (stroke_roles)
+KIND_STROKE_ROLE_CONFLICT = "stroke_role_conflict"   # round A: a named layer's motif whose geometry says another role
 GAP_CLASSES = ("door", "window", "opening", "closed", "open")
 WALL_CLASSES = ("wall", "notation")
 DECIDED_RULE = "rule"

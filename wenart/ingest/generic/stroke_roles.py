@@ -16,11 +16,19 @@ as they read a named layer, unedited. The roles:
 - ``sanitary`` / ``furniture``: a closed box no hatch fills, a fixture's size, not part of a wall run, with what it
   holds: a circle, an arc or a box inside makes it sanitary ware (``sr_fixture``).
 
-Named layers are never touched; colour is never read (lesson: colour is never a role). A page is relabelled only when at
-least ``SILENT_SHARE`` of its strokes are silent (``sr_mixed`` below that), a PDF page only with ``sr_pdf``. Each motif
+Colour is never read (lesson: colour is never a role). Every page is looked at, whatever share of its strokes is silent
+(real drawings are mixed: windows and doors on "0" among named walls); a vector PDF page only with ``sr_pdf``. Each motif
 group is a Milestone 14 record (kind ``stroke_role``: role, score, margin over its best rival, ``decided_by`` code,
 why, members); a group whose margin is below ``MARGIN_MIN`` keeps its layer and is recorded undecided with its rivals.
 No geometry is made: walls still come only from the existing room-checked rules.
+
+Named layers keep their reading: the detectors also run on them as an audit (``_audit``): per role, whether the name and
+the geometry agree, one ``stroke_role_conflict`` record per conflicting group, and the page's layer trust (agreements over
+agreements and conflicts) in the self-check. The staged switch ``sr_name_conflict`` lets a window bundle, a door leaf or
+a tread run drawn on a wall layer stay out of the wall face pairs (``face_pair_skip``), nothing else.
+
+The pseudo-layer is internal: ``stroke_role`` is the one accessor (role, role_source "name" or "geometry", the drawing's
+own layer); ``public_layers`` writes the drawing's own layer with ``role_source`` into the building and the logs.
 
 Why: the layer-0 bench (every entity on layer "0", 107 buildings) read windows at F1 .41 and stairs at .61 against .82
 and .90 with named layers: the window frame lines were paired as wall faces and the window, stair and fixture rules
@@ -39,8 +47,8 @@ from collections import defaultdict
 from typing import Optional
 
 SEP = "§"
-SILENT_SHARE = 0.5               # a page is relabelled when this share of its strokes is silent (else ``sr_mixed``)
 TIME_CAP_S = 30.0                # per page: on timeout no stroke is relabelled (logged)
+AUDIT_CAP_S = 20.0               # per page: the audit of the named layers (records only) stops here (logged)
 MARGIN_MIN = 0.34                # a motif group's margin over its best rival below this: undecided, recorded
 RECORD_MEMBERS = 50              # member ids kept per record
 DUP_M = 0.001                    # canonical view: a segment repeated within this is one
@@ -92,7 +100,7 @@ NON_WALL_ROLES = ("window", "glass", "door", "stair", "sanitary", "furniture")
 ROLE_SWITCH = {"window": "sr_window", "wall": "sr_poche", "structure": "sr_poche", "stair": "sr_stair",
                "door": "sr_door", "sanitary": "sr_fixture", "furniture": "sr_fixture"}
 SWITCHES = ("stroke_roles", "sr_window", "sr_poche", "sr_residue_pairs", "sr_stair", "sr_door", "sr_fixture",
-            "sr_mixed", "sr_pdf")      # S6 (exploded dimensions, the block vote) not built in round A
+            "sr_pdf", "sr_name_conflict")      # S6 (exploded dimensions, the block vote) not built in round A
 
 
 def pseudo_layer(base: Optional[str], role: str) -> str:
@@ -891,10 +899,134 @@ def _record(role, score, margin, members, view: _View, why: str, rivals: dict) -
 
 
 # ---------------------------------------------------------------------------------------------------- the pass
+def _detect(view: _View, strokes: list, mask: list, unit: float) -> tuple[dict, dict, list]:
+    """``(stroke roles, poché roles, records)`` of the strokes ``mask`` selects (the detectors in order: windows,
+    treads, doors, pochés, fixtures; each behind its switch). Raises ``_Timeout`` past the view's deadline."""
+    view.silent = mask
+    records: list = []
+    cand = [j for j in range(len(view.segs)) if view.silent_seg(j)]
+    seg_roles: dict = {}
+    st_roles: dict = {}
+    if _active("sr_window"):
+        r, rec = windows(view, cand)
+        seg_roles.update(r)
+        records += rec
+    stair_segs: set = set()
+    if _active("sr_stair"):
+        r, rec = treads(view, cand, seg_roles)
+        seg_roles.update(r)
+        stair_segs = {j for j, v in r.items() if v == "stair"}
+        records += rec
+    if _active("sr_door"):
+        sr, gr, rec = doors(view, float(unit), seg_roles)
+        st_roles.update(sr)
+        for j, v in gr.items():
+            seg_roles.setdefault(j, v)
+        records += rec
+    hatch_idx = [i for i, st in enumerate(strokes) if mask[i] and "#" in str(st.id) and st.closed and st.fill is None]
+    outline_idx = [i for i, st in enumerate(strokes) if mask[i] and "#" not in str(st.id) and len(st.pts) >= 3
+                   and (st.closed or st.pts[0] == st.pts[-1]) and st.arc is None]
+    poche_roles: dict = {}
+    if _active("sr_poche"):
+        poche_roles, rec = poches(view, hatch_idx, outline_idx)
+        records += rec
+    if _active("sr_fixture"):
+        hboxes = []
+        for i in hatch_idx:
+            x0, y0, x1, y1 = strokes[i].bbox()
+            hboxes.append((x0 * unit, y0 * unit, x1 * unit, y1 * unit))
+        taken = dict(poche_roles)
+        taken.update(st_roles)
+        # a window's or a stair's lines inside a sanitary or furniture box keep their own role (a stair's box takes
+        # its lines, the treads a window bundle took among them too)
+        lined = {i for i, segs in view.of_stroke.items() if segs and all(seg_roles.get(j) for j in segs)}
+        fr, rec = fixtures(view, outline_idx, hboxes, taken, stair_segs, lined)
+        for i, v in fr.items():
+            st_roles.setdefault(i, v)
+        records += rec
+    # a stroke takes a segment role when every one of its segments has it
+    for i, segs in view.of_stroke.items():
+        if i in st_roles or i in poche_roles or not mask[i]:
+            continue
+        got = {seg_roles.get(j) for j in segs}
+        if len(got) == 1 and None not in got:
+            st_roles[i] = got.pop()
+    return {i: r for i, r in st_roles.items() if mask[i]}, poche_roles, records
+
+
+# the name roles a geometric role agrees with (a layer named for joinery or furnishing covers both of its kinds)
+AGREES = {"window": {"window", "glass", "sill"}, "door": {"door"}, "stair": {"stair"},
+          "sanitary": {"sanitary", "furniture"}, "furniture": {"furniture", "sanitary"},
+          "wall": {"wall", "plaster", "structure", "hatch"}, "structure": {"structure", "wall", "plaster", "hatch"}}
+CONFLICT_RECORDS = 200           # conflict records kept per page (every one is counted)
+FACE_SKIP_ROLES = ("window", "door", "stair")    # ``sr_name_conflict``: on a wall layer these never make wall faces
+
+
+def _audit(view: _View, strokes: list, named: list, unit: float, info: dict) -> list:
+    """Round A audit of the named layers: the detectors run on the strokes whose layer name gives a role, their reading
+    unchanged; per role, how often the name and the geometry agree or conflict (``info["audit"]``, the page's layer
+    trust: agreements over both), one ``stroke_role_conflict`` record per conflicting motif group, and, with the staged
+    switch ``sr_name_conflict``, the strokes of a wall layer whose geometry is a window, a door or a stair, which the
+    face-pair step then skips (``info["face_pair_skip"]``)."""
+    from wenart.ingest.generic import layer_names as LN
+
+    roles, poche, recs = _detect(view, strokes, named, unit)
+    roles.update(poche)
+    agree: dict = defaultdict(int)
+    conflict: dict = defaultdict(lambda: defaultdict(int))
+    named_total: dict = defaultdict(int)
+    named_found: dict = defaultdict(int)
+    skip = []
+    for i, ok in enumerate(named):
+        if not ok:
+            continue
+        names = LN.layer_roles(strokes[i].layer)
+        for r in names & {"window", "door", "stair", "sanitary", "furniture"}:
+            named_total[r] += 1
+            if roles.get(i) in AGREES and r in AGREES[roles[i]]:
+                named_found[r] += 1
+    member_role: dict = {}
+    for i, g in roles.items():
+        names = LN.layer_roles(strokes[i].layer)
+        if names & AGREES.get(g, set()):
+            agree[g] += 1
+        else:
+            for nr in sorted(names) or ["none"]:
+                conflict[g][nr] += 1
+            member_role[strokes[i].id] = (g, sorted(names))
+            if g in FACE_SKIP_ROLES and names & {"wall", "plaster", "structure"}:
+                skip.append(strokes[i].id)
+    out = []
+    for rec in recs:
+        if rec.get("role") is None:
+            continue
+        hits = [m for m in rec.get("members") or [] if m in member_role]
+        if not hits:
+            continue
+        g, names = member_role[hits[0]]
+        out.append(dict(rec, kind="stroke_role_conflict", name_roles=names, geometry_role=g,
+                        rule="sr_name_conflict", rule_answer=g, final_answer=names[0] if names else None,
+                        why=rec.get("why", "") + f"; drawn on a layer named for {', '.join(names) or 'nothing'}",
+                        members=hits[:RECORD_MEMBERS], n=len(hits)))
+    total_agree = sum(agree.values())
+    total_conflict = sum(n for d in conflict.values() for n in d.values())
+    info["audit"] = {"agree": dict(agree), "conflict": {g: dict(d) for g, d in conflict.items()},
+                     "named_total": dict(named_total), "named_found": dict(named_found),
+                     "layer_trust": round(total_agree / (total_agree + total_conflict), 4)
+                     if total_agree + total_conflict else None}
+    if skip and _active("sr_name_conflict"):
+        info["face_pair_skip"] = sorted(skip)
+    return out[:CONFLICT_RECORDS]
+
+
 def assign(page, unit_m: Optional[float] = None):
     """``(page, records)``: the page with its silent strokes' roles written into pseudo-layers (a copy; the input page
     is not changed), and the records (module docstring). Off (the page returned as it is, no records) when the master
-    switch ``stroke_roles`` is off, the page is a raster, too few of its strokes are silent, or its unit is unknown."""
+    switch ``stroke_roles`` is off, the page is a raster or a vector PDF without ``sr_pdf``, or it has no stroke.
+    Every page is looked at (no share of silent strokes is asked): its silent strokes get roles, its named strokes are
+    audited (``_audit``: the name against the geometry, records only)."""
+    from wenart.ingest.generic import layer_names as LN
+
     records: list = []
     if page is None or not _active("stroke_roles") or not getattr(page, "strokes", None):
         return page, records
@@ -905,71 +1037,33 @@ def assign(page, unit_m: Optional[float] = None):
         return page, records
     strokes = page.strokes
     silent = [is_silent(st.layer) for st in strokes]
+    named = [not s and st.layer is not None and str(st.layer).strip().upper() != "DEFPOINTS"
+             and SEP not in str(st.layer) and bool(LN.layer_roles(st.layer)) for s, st in zip(silent, strokes)]
     share = sum(silent) / len(strokes)
     info = {"kind": "stroke_role_page", "silent_share": round(share, 4), "strokes": len(strokes), "roles": {}}
-    if share < SILENT_SHARE and not _active("sr_mixed"):
-        return page, records
     unit = unit_m or getattr(page, "units_to_m", None) or _swing_unit(strokes)
     if not unit:
         info["abstained"] = "no unit"
         return _with(page, [info]), [info]
     t0 = time.monotonic()
-    try:
-        view = _View(strokes, float(unit), silent, t0 + TIME_CAP_S)
-        cand = [j for j in range(len(view.segs)) if view.silent_seg(j)]
-        seg_roles: dict = {}
-        st_roles: dict = {}
-        if _active("sr_window"):
-            r, rec = windows(view, cand)
-            seg_roles.update(r)
+    view = _View(strokes, float(unit), silent, t0 + TIME_CAP_S)
+    st_roles: dict = {}
+    if any(silent):
+        try:
+            st_roles, poche_roles, rec = _detect(view, strokes, silent, float(unit))
+            st_roles.update(poche_roles)
             records += rec
-        stair_segs: set = set()
-        if _active("sr_stair"):
-            r, rec = treads(view, cand, seg_roles)
-            seg_roles.update(r)
-            stair_segs = {j for j, v in r.items() if v == "stair"}
-            records += rec
-        if _active("sr_door"):
-            sr, gr, rec = doors(view, float(unit), seg_roles)
-            st_roles.update(sr)
-            for j, v in gr.items():
-                seg_roles.setdefault(j, v)
-            records += rec
-        hatch_idx = [i for i, st in enumerate(strokes) if silent[i] and "#" in str(st.id) and st.closed
-                     and st.fill is None]
-        outline_idx = [i for i, st in enumerate(strokes) if silent[i] and "#" not in str(st.id) and len(st.pts) >= 3
-                       and (st.closed or st.pts[0] == st.pts[-1]) and st.arc is None]
-        poche_roles: dict = {}
-        if _active("sr_poche"):
-            poche_roles, rec = poches(view, hatch_idx, outline_idx)
-            records += rec
-        if _active("sr_fixture"):
-            hboxes = []
-            for i in hatch_idx:
-                x0, y0, x1, y1 = strokes[i].bbox()
-                hboxes.append((x0 * unit, y0 * unit, x1 * unit, y1 * unit))
-            taken = dict(poche_roles)
-            taken.update(st_roles)
-            # a window's or a stair's lines inside a sanitary or furniture box keep their own role (a stair's box takes
-            # its lines, the treads a window bundle took among them too)
-            lined = {i for i, segs in view.of_stroke.items() if segs and all(seg_roles.get(j) for j in segs)}
-            fr, rec = fixtures(view, outline_idx, hboxes, taken, stair_segs, lined)
-            for i, v in fr.items():
-                st_roles.setdefault(i, v)
-            records += rec
-    except _Timeout:
-        info["abstained"] = f"time cap {TIME_CAP_S:.0f} s"
-        return _with(page, [info]), [info]
-    # a stroke takes a segment role when every one of its segments has it
-    for i, segs in view.of_stroke.items():
-        if i in st_roles or i in poche_roles:
-            continue
-        got = {seg_roles.get(j) for j in segs}
-        if len(got) == 1 and None not in got:
-            st_roles[i] = got.pop()
-    st_roles.update(poche_roles)
+        except _Timeout:
+            info["abstained"] = f"time cap {TIME_CAP_S:.0f} s"
+            st_roles, records = {}, []
+    if any(named):
+        view.deadline = time.monotonic() + AUDIT_CAP_S
+        try:
+            records += _audit(view, strokes, named, float(unit), info)
+        except _Timeout:
+            info["audit_abstained"] = f"time cap {AUDIT_CAP_S:.0f} s"
+    info["seconds"] = round(time.monotonic() - t0, 3)
     if not st_roles:
-        info["seconds"] = round(time.monotonic() - t0, 3)
         return _with(page, [info] + records), [info] + records
     new = list(strokes)
     counts: dict = defaultdict(int)
@@ -983,14 +1077,67 @@ def assign(page, unit_m: Optional[float] = None):
         new[i] = dataclasses.replace(st, **repl)
         counts[role] += 1
     info["roles"] = dict(sorted(counts.items()))
-    info["seconds"] = round(time.monotonic() - t0, 3)
     hints = tuple(sorted({st.layer for st in new if st.layer and _wall_hint(st.layer)}))
     out = dataclasses.replace(page, strokes=new, wall_hint_layers=hints, warnings=list(page.warnings),
                               stroke_roles=[info] + records)
     out.warnings.append(f"stroke roles (round A): {share:.0%} of the page's strokes on layers that say nothing; "
                         + ", ".join(f"{n} {r}" for r, n in sorted(counts.items()))
-                        + " stroke(s) given a role by their geometry (pseudo-layers '<layer>§<role>')")
+                        + " stroke(s) given a role by their geometry (role_source geometry)")
     return out, [info] + records
+
+
+def stroke_role(stroke_or_layer) -> tuple:
+    """The one accessor of a stroke's role: ``(role, role_source, source_layer)``, ``role_source`` "geometry" for a
+    role the stroke-role pass gave (the pseudo-layer is internal), "name" for a role the layer's name gives, "layer
+    geometry" for the role ``layer_geometry`` gave a whole layer of a drawing whose names say nothing, None without a
+    role; ``source_layer`` the drawing's own layer."""
+    from wenart.ingest.generic import layer_names as LN
+
+    layer = getattr(stroke_or_layer, "layer", stroke_or_layer)
+    if layer and SEP in str(layer):
+        return pseudo_role(layer), "geometry", base_layer(layer)
+    if LN.name_role(layer):
+        return LN.name_role(layer), "name", layer
+    geo = LN.geometry_role(layer)
+    return (geo, "layer geometry", layer) if geo else (None, None, layer)
+
+
+def public_layers(obj) -> int:
+    """Every ``layer`` of a JSON-like structure (the building, the decision records) written as the drawing's own layer,
+    with ``role_source`` "geometry" and ``geometry_role`` where the stroke-role pass gave the role (in place; the
+    pseudo-layer encoding never leaves the reader). Returns how many were rewritten."""
+    n = 0
+    stack = [obj]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            lay = x.get("layer")
+            if isinstance(lay, str) and SEP in lay:
+                role, source, base = stroke_role(lay)
+                x["layer"] = base
+                x["role_source"] = source
+                x["geometry_role"] = role
+                n += 1
+            stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+        elif isinstance(x, list):
+            stack.extend(v for v in x if isinstance(v, (dict, list)))
+    return n
+
+
+def public_page(page):
+    """The page with every stroke on its drawing's own layer (for the source inventory); the page itself when no
+    stroke has a pseudo-layer."""
+    if page is None or not any(st.layer and SEP in st.layer for st in page.strokes):
+        return page
+    return dataclasses.replace(page, strokes=[dataclasses.replace(st, layer=base_layer(st.layer))
+                                              if st.layer and SEP in st.layer else st for st in page.strokes])
+
+
+def face_pair_skip(page) -> set:
+    """The named strokes the face-pair step leaves out (``sr_name_conflict``: a window, a door or a stair by its geometry
+    on a wall layer)."""
+    info = page_summary(getattr(page, "stroke_roles", None)) or {}
+    return set(info.get("face_pair_skip") or ())
 
 
 def _with(page, records: list):

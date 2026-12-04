@@ -2263,7 +2263,7 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         page.warnings.append(f"{len(axis_ids)} axis line(s) of the structural grid left out of the walls, the rooms "
                              f"and the outline (a grid layer, a centre / dash-dot linetype or a bubble at their end)")
     if build is not None:
-        build.source_pages[record.key] = _page_summary(page)
+        build.source_pages[record.key] = _page_summary(SR.public_page(page))   # round A: the drawing's own layers
         # real10 (1 Nov 2026): a plan with too few room labels to choose its wall layers takes the document's (the
         # layers its other plans chose by evidence, generic.walls.face_pair_walls).
         page.document_wall_layers = tuple(build.document_wall_layers.get(record.file, ()))
@@ -3583,6 +3583,10 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     building["documents"] = _documents(records, works, out_dir, project_dir, build)
     _write_source_items(build, records, works, out_dir)
     _finish_decisions(build, building)
+    # round A (4 Dec 2026): a role the stroke-role pass gave is written as the drawing's own layer with role_source
+    # geometry (the pseudo-layer encoding stays inside the reader)
+    from wenart.ingest.generic import stroke_roles as SR
+    SR.public_layers(building)
     errors = B.validation_errors(building)
     if errors:
         building["status"] = "needs_review"
@@ -3616,6 +3620,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
             else:
                 payload = {"level_id": level_id, "count": len(records),
                            "summary": build.decision_summaries.get(level_id) or {}, "records": records}
+                SR.public_layers(payload)               # round A: the drawing's own layers, role_source geometry
             (rc_dir / f"decisions_{level_id}.json").write_text(json.dumps(payload, ensure_ascii=False, default=str)
                                                                 + "\n", encoding="utf-8")
     if os.environ.get("WENART_READING_CHECK", "1") != "0":

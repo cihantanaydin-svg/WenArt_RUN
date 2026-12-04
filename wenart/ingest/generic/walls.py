@@ -2406,6 +2406,10 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
     columns = _column_candidates(page, s)
     rows = []
     skip = {i for p in prims for i in p.stroke_ids}
+    # round A (4 Dec 2026, staged ``sr_name_conflict``): a window bundle, a door leaf or a tread run drawn on a wall layer
+    # (its geometry against its name, ``stroke_roles``) never makes wall faces
+    from wenart.ingest.generic import stroke_roles as _SRL
+    skip |= _SRL.face_pair_skip(page)
     by_layer = _straight_pieces(page, s, skip)
     # 3 Nov 2026: every layer's straight pieces 0.1-2 m long (a stair's treads are often on its own layer), for the
     # flight test of the pairs (``_drop_flight_pairs``)
