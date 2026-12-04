@@ -8127,3 +8127,42 @@ read as two leaves on an axis wall, an axis wall's read end overlapping the gap 
 
 The test above now accepts the better reading: the door in its own 135-degree gap (one door within 0.1 m of (6.11,
 6.87), 1.0 m, in a wall at 135 degrees), the straight reading listed as before still accepted otherwise.
+
+#### Bench (107 buildings; 4e9dfc66 readings `work_m_4e9dfc66` / this round `work_w2door_a`, code 78210f6a = b5d7eade's reader)
+
+| measure | 4e9dfc66 | door fix round |
+|---|---|---|
+| mean total, all-in | 88.98 | **89.10** |
+| mean total, drawn levels | 94.32 | **94.45** |
+
+| kind (pooled F1) | all-in 4e9dfc66 | all-in this round | drawn 4e9dfc66 | drawn this round |
+|---|---|---|---|---|
+| levels | 0.919 | 0.919 | 0.998 | 0.998 |
+| rooms | 0.832 | 0.833 | 0.914 | 0.915 |
+| walls | 0.810 | 0.811 | 0.897 | 0.898 |
+| doors | 0.876 | 0.881 | 0.944 | 0.949 |
+| windows | 0.854 | 0.855 | 0.943 | 0.943 |
+| stairs | 0.759 | 0.759 | 0.957 | 0.957 |
+
+Both measures rise, no kind falls (UL601). 13 buildings rise, none falls, 94 unchanged (all-in = drawn): b7556 +3.71 (5
+doors and 6 walls of a 45-degree wing matched, a room), b20 +2.54 (the fix round's fall: the 0.70 m door between an axis
+wall's end and the 45-degree wall now read in its gap), b4858 +1.71 (a door, two rooms), b2857 +1.45 (3 doors), b2249
++0.79, b1747 +0.58, b2549 +0.51, b2891 +0.44, b2255 +0.42, b1479 +0.39 (4 doors; one room merged by a door replacing
+a separator), b263 +0.28 (2 of 5 new doors matched), b1060 +0.24, b1118 +0.22 (one door each). Census of the 45
+buildings with angled truth walls (4e9dfc66 -> this round): doors on angled walls matched 116 -> 138, angled walls
+matched 666 -> 676, rooms on them 334 -> 338, false angled walls invented 152 -> 152 and split 105 -> 104, errors 693 ->
+656.
+
+#### Part B: false angled pieces (time-boxed; nothing kept)
+
+Census of the false angled walls on the 4e9dfc66 readings by source: 90 % are pieces of the angled frames (`angled_frames`:
+invented 90, split 71), then facade frame lines (30); by geometry: split along a truth wall 88, invented touching a truth
+wall at another angle 53, inside a truth wall at another angle 26 (short), invented in free space 39 (b1479's hatched
+cupboards at its wing's angle, a faceted curved facade). Tried (commit ecd12797, rule `angled_slivers`, staged): a frame
+piece shorter than 1.5 m with 60 % or more of its centre line inside the other walls is a sliver. Post hoc on the final
+walls (a simulation: those walls removed from the 4e9dfc66 readings and rescored, rooms kept) the 45 angled buildings'
+walls F1 rose 0.775 -> 0.784 all-in and 0.871 -> 0.876 drawn (219 walls removed, 6 matches lost). In the wall
+decomposition it is worse: invented 152 -> 108 and split 104 -> 78, but angled walls matched 676 -> 655, doors on them
+138 -> 121, windows 128 -> 111, rooms 338 -> 328, 13 buildings fall (b7556 -4.0, b1256 -1.6, b1479 -1.5, b2255 -1.2):
+removed early, the slivers no longer cast the end gaps that host the openings beside them. Taken out (b5d7eade). Next
+step: the same test on the final walls (after the openings, hosting none, before or after the rooms with a room check).
