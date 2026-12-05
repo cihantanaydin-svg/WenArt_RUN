@@ -8783,6 +8783,11 @@ changed ones 1.59 x, i.e. the check costs nothing measurable (0.04 s a call, the
 (real03, 06, 07, 10, 12, 15, 17, 19, 21). No project gave a single differing verdict between the old and the measured
 room check (empty traces): every real and synthetic reading is the one f881c4a2 makes, so no real reading changed.
 
+**Score gate.** `score --gate` on 0d625c6c (the regression set's fresh readings of that commit used again, the other
+synthetic projects read fresh; no differing verdict in its trace): holds against 381016c0d787 (overall 98.0, synthetic
+97.6, as at f881c4a2). Round test files (g1-g4, r1, roundA, roundB, roundB2, rule guards): 4119 passed, one G3 test
+fixed (7c77ea90: it refuses its group in the measured check too).
+
 **Other benches (0d625c6c; the test-only trace names every building where the two checks disagree; a building without
 a differing verdict is read exactly as before, so only the changed ones were read again with the check off).**
 
