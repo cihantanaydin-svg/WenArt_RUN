@@ -59,6 +59,7 @@ CLOSE_M = 0.10                   # a wall piece closes a span's end within this
 BAND_M = 0.05                    # a piece runs "along" the band within this of the pair's faces
 HOST_SLACK_M = 0.06              # the pair lies in the host wall within half its thickness plus this
 FACE_TOL_M = 0.03                # fix C1-2: the pair's spacing is the host wall's thickness and its lines lie on the faces
+BOX_COVER = 0.80                 # a stroke across the pair covers this share of the wall's thickness (cut_span_door's jamb figure)
 UNTYPED_MIN_M = 0.60             # fix C1-3: a span nothing types (no gap type, leaf, door word or block) is a door's width at least
 EXTERIOR_PROBE_M = 0.30          # ... and on an outer wall (a point this far past a face lies outside the outline) it is not built
 LEAF_LEN = (0.45, 1.60)          # a sliding leaf beside the span: x its width (half open: longer than the gap)
@@ -277,10 +278,12 @@ def _closed_box(p: Pair, same: list) -> Optional[str]:
     """The id of a stroke of the cut layer itself that crosses the pair's band at an end of the span or inside it: the
     pair is then two sides of a closed box (a column or a pier drawn on the cut layer), not an opening's jamb-to-jamb
     marks (pure)."""
-    lo, hi = p.o0 - BAND_M, p.o1 + BAND_M
+    need = BOX_COVER * (p.o1 - p.o0)
     for s in same:
-        if s.axis != p.axis and s.sid not in p.ids and p.a - CLOSE_M <= s.off <= p.b + CLOSE_M \
-                and s.a <= lo + 2 * BAND_M and s.b >= hi - 2 * BAND_M:
+        # (a stroke may hold both sides of the pair and a cross side: a column drawn as one closed polyline; the axis
+        # test leaves out the pair's own sides, so the stroke id is no test)
+        if s.axis != p.axis and p.a - CLOSE_M <= s.off <= p.b + CLOSE_M \
+                and min(s.b, p.o1) - max(s.a, p.o0) >= need:
             return s.sid
     return None
 

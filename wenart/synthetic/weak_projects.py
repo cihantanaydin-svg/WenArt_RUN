@@ -593,7 +593,7 @@ def project_38() -> FailureProject:
     is a 0.80 m sliding door: only its cut lines span the opening, the leaf (0.96 m = 1.2 x, half open) lies beside the
     corridor's wall face over 0.69 m of it, with the word 'SÜRGÜ KAPI', nothing else in the gap. The reader joins the
     cut lines to the walls (a wall layer by its name), so every symbol-less opening is closed. Truth: the base flat with
-    its sliding door (6 doors, 9 windows). Round C1 review: the leaf is 1.2 x the opening (not real17's 1.3 x), and
+    its sliding door and four more windows with cut lines (6 doors, 13 windows). Round C1 review: the leaf is 1.2 x the opening (not real17's 1.3 x), and
     two decoys that the rule must leave as wall (truth: no opening there): a column drawn on the cut layer in the
     corridor wall and a bare 0.80 m span of cut lines in an outer wall."""
     plan = base_house()
@@ -607,6 +607,11 @@ def project_38() -> FailureProject:
     # "absent": the wall is solid there): a column drawn on the cut layer in the corridor wall (a stroke across each end:
     # a closed box), and a bare 0.80 m span of the cut lines in an outer wall with no symbol (listed for review, never
     # built: a hole in the facade)
+    # four more windows with cut lines keep the census share well above the 0.80 gate (0.86)
+    plan.openings += [FC.Opening("w_yatak3", "window", "e2", 3.6, 0.5, cut_lines=True, jamb_start="open", jamb_end="open"),
+                      FC.Opening("w_cocuk3", "window", "e2", 7.9, 0.8, cut_lines=True, jamb_start="open", jamb_end="open"),
+                      FC.Opening("w_salon4", "window", "e4", 8.0, 0.8, cut_lines=True, jamb_start="open", jamb_end="open"),
+                      FC.Opening("w_mutfak2", "window", "e3", 0.9, 0.6, cut_lines=True, jamb_start="open", jamb_end="open")]
     plan.openings += [
         FC.Opening("x_column", "opening", "i1", 10.5, 0.5, draw_symbol=False, truth_type="absent", cut_lines=True,
                 box_on_cut=True, jamb_start="open", jamb_end="open"),

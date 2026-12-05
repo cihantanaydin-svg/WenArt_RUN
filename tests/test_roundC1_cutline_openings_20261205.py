@@ -219,6 +219,23 @@ def test_g_a_column_drawn_on_the_cut_layer_is_a_closed_box_not_an_opening():
     assert _read(*_plan(extra=tick), hints=HINT).openings is not None
 
 
+def test_g_a_column_drawn_as_one_closed_polyline_is_a_closed_box_with_or_without_a_door_word():
+    """One closed polyline holds both long sides and both cross sides: the pair's ids are (col, col) and the cross
+    sides are strokes of the pair's own id (fix of the follow-up review)."""
+    col = [_rect("col", CUT, LONE[0], -T / 2, LONE[1], T / 2)]
+    for hints in (None, HINT):
+        walls, openings, strokes = _plan(lone=False, leaf=False)
+        res = _read(walls + _ring(), openings, strokes + col, hints=hints)
+        assert res.openings is None and res.opened == []
+        assert "closed box" in res.refused[0]["why"], res.refused
+        assert _noted(res, ("col",), "closed box")
+    # a stroke across the wall that covers only part of its thickness (under 80 %) is no box side
+    short = [_line("sh", CUT, (LONE[0], T / 2 - 0.03), (LONE[0], T / 2))]
+    assert _read(*_plan(extra=short), hints=HINT).openings is not None
+    cover = [_line("cv", CUT, (LONE[0], -T / 2 + 0.01), (LONE[0], T / 2 - 0.01))]      # 83 % of the thickness: a side
+    assert _read(*_plan(extra=cover), hints=HINT).openings is None
+
+
 def test_g_a_niche_is_no_opening():
     """A face line and a recessed back line (spacing 0.06 m in a 0.12 m wall): not the wall's section (fix 2)."""
     walls, openings, strokes = _plan(lone=False)
@@ -404,7 +421,7 @@ def _read_synthetic_38(tmp_path, name: str, brief_extra=None):
 
 def test_synthetic_38_the_banyos_sliding_door_is_read_with_the_rule_and_missing_without_it(tmp_path, monkeypatch):
     """The failure class of UL697: every opening marked by cut lines on a wall layer, the BANYO's sliding door only a
-    leaf beside the wall (1.2 x, not real17's 1.3 x) and a door word. Truth: 6 doors, 9 windows. Two decoys the rule
+    leaf beside the wall (1.2 x, not real17's 1.3 x) and a door word. Truth: 6 doors, 13 windows. Two decoys the rule
     must leave as wall (a column on the cut layer, a bare span in an outer wall: no opening in the truth). Without the
     rule the shower door is missing."""
     import json
@@ -420,15 +437,15 @@ def test_synthetic_38_the_banyos_sliding_door_is_read_with_the_rule_and_missing_
     b, project, out = _read_synthetic_38(tmp_path, "on")
     truth = FC.reading_truth(project)["per_level"]["L0"]
     doors = [o for o in b["openings"] if o["type"] == "door"]
-    assert len(doors) == len(truth["doors"]) == 6 and len([o for o in b["openings"] if o["type"] == "window"]) == 9
-    assert len(b["openings"]) == 15 and not truth["openings"]                    # the decoys are no openings
+    assert len(doors) == len(truth["doors"]) == 6 and len([o for o in b["openings"] if o["type"] == "window"]) == 13
+    assert len(b["openings"]) == 19 and not truth["openings"]                    # the decoys are no openings
     new = [o for o in doors if any(e.get("rule") == "cut_line_opening" for e in o["evidence"])]
     assert len(new) == 1 and new[0]["operation"] == "sliding" and new[0]["width"] == pytest.approx(0.8, abs=0.01)
     want = next(d for d in truth["doors"] if d["width"] == 0.8)
     assert math.dist(new[0]["center"], want["center"]) < 0.2
     # the rule's record is saved (fix 4): the census, the opened span, the two refusals with their reasons
     rec = json.loads((out / "reading_check" / "cut_lines.json").read_text(encoding="utf-8"))["L0"]
-    assert rec["census"][0]["is_cut_layer"] and len(rec["opened"]) == 1 and len(rec["refused"]) == 2
+    assert rec["census"][0]["is_cut_layer"] and rec["census"][0]["share"] >= 0.85 and len(rec["opened"]) == 1 and len(rec["refused"]) == 2
     whys = " | ".join(r["why"] for r in rec["refused"])
     assert "closed box" in whys and "outer wall" in whys
     assert len(rec["review"]) == 1 and "outer wall" in rec["review"][0]["why"]

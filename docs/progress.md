@@ -9387,7 +9387,7 @@ key and by audit id). Other rules called in `core.extract` still read only the e
 
 | gate | result |
 |---|---|
-| tests (after the review fixes) | the round file (22 tests, the real17 reading test ran), rule guards, structure rules, generic openings, round 5a audit, synthetic failure classes, round B3, argus lessons, reading truth, lessons: 646 passed, 19 xfailed, 2 failed (both in `tests/test_lessons.py`, not from this round: `test_every_lesson_is_well_formed_and_its_rules_exist` fails at UL330, one of 257 non-process lessons with empty `checks`; `test_a_new_request_becomes_a_lesson_with_or_without_ai` fails on the numbering: `next_id` is max + 1 = UL698, the test expects count + 1 = UL619; neither fixed in this round) |
+| tests (after the review fixes) | the round file (23 tests, the real17 reading test ran; re-run after the follow-up: round file + rule guards 29 passed, with synthetic failure classes and reading truth 355 passed, 19 xfailed), rule guards, structure rules, generic openings, round 5a audit, synthetic failure classes, round B3, argus lessons, reading truth, lessons: 646 passed, 19 xfailed, 2 failed (both in `tests/test_lessons.py`, not from this round: `test_every_lesson_is_well_formed_and_its_rules_exist` fails at UL330, one of 257 non-process lessons with empty `checks`; `test_a_new_request_becomes_a_lesson_with_or_without_ai` fails on the numbering: `next_id` is max + 1 = UL698, the test expects count + 1 = UL619; neither fixed in this round) |
 | `regress --projects real17` (after the fixes) | 148 openings against 145 with the rule off: only `d_L1_021`, `d_L2_021`, `d_L3_021` are new (walls 385, rooms 98, furniture 122 equal), the same three shower doors; L0 now also logs a refusal (12 pairs / 1 elsewhere / 0.83: the lone pair has wall material of another layer along it, LINE:C18E, as before, now a note) |
 | full regress (first round; the review fixes only add refusals, so the other 32 projects, where the rule opened nothing, stay as read; only real16 and real17 were read again) (34 of the 35 baseline projects; real08 left out as in rounds 2b and 3: its 147 MB DXF does not finish in 30 min) | 9 REGRESSED = the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21), every other project ok. The stored baselines are older than the readings (real17 and real16 print "new level"), so the numbers are not compared with them; instead the rule's own evidence was counted in every `building.json`: **rule openings in real16 (4) and real17 (3), none in the other 32 projects** (the rule adds an opening only with this evidence, so their readings are the rule-off readings) |
 | projects whose numbers change | real17: L1, L2, L3 doors 21 -> 22. real16: L0 doors 145 -> 148 (openings 207 -> 210): four drawn 1.00 m sliding doors (x 12.70, 41.32, 81.84, 110.47, y 15.51; 4 leaves, no swing arc, typed by the normal rules); the first one is where the UL306 pass had made up the lift landing door (`d_r_L0_asansor_lift`, 0.90 m): the drawn door now stands there and the made-up one is gone. Walls 570, rooms 78, furniture 588 equal (read again with the rule off to compare); real16 has no stored level to compare with |
@@ -9396,7 +9396,7 @@ key and by audit id). Other rules called in `core.extract` still read only the e
 | `regress --projects real16` (after the fixes, against the rule-off reading) | unchanged from the first round: openings 210 against 207, only `d_L0_145` - `d_L0_148` new and the made-up `d_r_L0_asansor_lift` gone, L0 doors 145 -> 148; walls 570, rooms 78, furniture 588 equal. The four drawn lift doors still pass the niche test (0.20 m spacing on 0.20 m walls), the box test and the untyped tests (the normal gap rules type them sliding). L1 now logs four pairs "an opening is read there already" (silent before) |
 | `reading_check check` real17 | the RC14 line "r_L1_dus 'Duş' (1.65 m2, type bathroom) has no door, opening or open side read" is gone; the two RC17 lines "the door word 'SÜRGÜ KAPI' at (15.44, 9.11) m has no door or opening of the model within 1.2 m" (L1, L3) are gone; advisory 18 major / 17 minor / 17 info -> 16 / 14 / 17; verdict unchanged (ready, 0 critical, 9 major, 3 minor) |
 
-**Review fixes (round C1 review, "accept with fixes"; one commit on top of d41f3c62).**
+**Review fixes (round C1 review, "accept with fixes"; commits 6e64abe3 and the follow-up on top of d41f3c62).**
 
 | fix | what | evidence |
 |---|---|---|
@@ -9409,7 +9409,9 @@ key and by audit id). Other rules called in `core.extract` still read only the e
 | 7 hints | door words and door blocks | `test_g_the_door_hints_are_the_door_words_and_the_door_blocks` |
 | 8 `cut_span_door` | one sentence in the root cause | - |
 | 9 `margin` | renamed `census_share`, no `margin` key | the evidence test asserts both |
-| 10 synthetic-38 | the leaf is 1.2 x the opening (not real17's 1.3 x), plus the two decoys (truth: no opening there, 15 openings, 6 doors, 9 windows); census share 0.82 (14 pairs on openings, 3 elsewhere); plan and preview regenerated, the truth entry rebuilt (unchanged: the decoys are no truth items) | `test_synthetic_38_...`: off 5 doors, on 6 doors and 9 windows, 15 openings, the saved record has 1 opened and 2 refused (one `review`) |
+| 10 synthetic-38 | the leaf is 1.2 x the opening (not real17's 1.3 x), plus the two decoys (truth: no opening there); follow-up review: four more windows with cut lines, so the census share is 0.86 (18 pairs on openings, 3 elsewhere) against the 0.80 gate; plan and preview regenerated, the truth entry rebuilt: 6 doors, 13 windows, 0 openings, 6 rooms | `test_synthetic_38_...`: off 5 doors, on 6 doors and 13 windows, 19 openings, share >= 0.85, the saved record has 1 opened and 2 refused (one `review`) |
+| follow-up 1 closed polyline column | a column drawn as ONE closed polyline: the pair's ids are (col, col) and its cross sides carry the same id, so the box test no longer skips strokes of the pair's ids (the axis test leaves out the pair's own sides) | `test_g_a_column_drawn_as_one_closed_polyline...`: refused as closed box with and without a door word nearby |
+| follow-up 2 box cover | a stroke across the pair counts as a box side only when it covers at least 80 % of the wall's thickness (`BOX_COVER`; was about 0.02 m of a 0.12 m wall) | the same test: a 0.03 m tick is no side, an 83 % stroke is one; the one-face tick test still passes |
 
 The new door on L1 (`d_L1_021`): door, sliding, 0.8001 m, centre (15.278, 8.927), `wall_id` w_L1_061 (the wall stays),
 status verified, confidence 0.85 (`census_share` 0.966), evidence file real17.dwg, method vector, entity LWPOLYLINE:BB0B, layer
@@ -9423,6 +9425,10 @@ open); the door word 'SÜRGÜ KAPI' 0.24 m away".
 **Not run (by the brief).** `score --gate`, any `--update`, `results/reading_baseline`, `results/reading_scores.json`:
 the coordinator's.
 
+**Open items.** The level record `reading_check/cut_lines.json` is keyed by level id, like `outline_closure.json`: when a
+level is read from more than one page (regions), the last page's record is the one saved (the notes of every page stay in
+the report). Same as the outline closure; left as it is.
+
 **Queue.** "real17's L1 rooms no door reaches": closed for `r_L1_dus`, `r_L2_dus`, `r_L3_dus` (the three shower
 cells). Not closed: `r_L4_oda_2` and `r_L4_oda_5` (the attic's rooms) and the lift pit.
 
@@ -9433,7 +9439,7 @@ shower door whose only marks are its cut lines, a leaf beside the wall and the w
 `results/reading_truth/synthetic-38-cut-line-openings.json`): rule off, 5 doors read (the shower door missing); rule on,
 6 doors, 9 windows, the sliding door 0.8 m at the truth's centre, the two decoys left as wall and logged.
 
-**Tests.** `tests/test_roundC1_cutline_openings_20261205.py` (22 tests; g = the review's refusals, notes and hints): a the rule (window, bare opening and door word typing), b the
+**Tests.** `tests/test_roundC1_cutline_openings_20261205.py` (23 tests; g = the review's refusals, notes and hints): a the rule (window, bare opening and door word typing), b the
 census minimum (count and share), c a partition layer stays wall, d continuous wall, wall material along, no wall ends or
 no host, opening already read, e the switch (by key, audit id, brief `rules_off`; not staged), f the evidence fields and
 that walls, openings and non-wall strokes stay unchanged, the pair finder, the synthetic-38 reading (off 5 doors, on 6),

@@ -337,6 +337,42 @@
       6.6
      ],
      "type": "window"
+    },
+    {
+     "id": "win_L0_010",
+     "width": 0.5,
+     "center": [
+      11.875,
+      3.6
+     ],
+     "type": "window"
+    },
+    {
+     "id": "win_L0_011",
+     "width": 0.8,
+     "center": [
+      11.875,
+      7.9
+     ],
+     "type": "window"
+    },
+    {
+     "id": "win_L0_012",
+     "width": 0.8,
+     "center": [
+      0.125,
+      1.0
+     ],
+     "type": "window"
+    },
+    {
+     "id": "win_L0_013",
+     "width": 0.6,
+     "center": [
+      11.1,
+      8.875
+     ],
+     "type": "window"
     }
    ],
    "openings": [],

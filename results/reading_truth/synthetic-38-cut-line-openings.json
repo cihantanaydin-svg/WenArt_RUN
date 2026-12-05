@@ -302,6 +302,18 @@
    "windows": [
     {
      "id": "t_L0_window_0001",
+     "width": 0.8,
+     "center": [
+      0.125,
+      1.0
+     ],
+     "type": "window",
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_012"
+    },
+    {
+     "id": "t_L0_window_0002",
      "width": 1.4,
      "center": [
       0.125,
@@ -313,7 +325,7 @@
      "reader_id": "win_L0_003"
     },
     {
-     "id": "t_L0_window_0002",
+     "id": "t_L0_window_0003",
      "width": 1.6,
      "center": [
       2.0,
@@ -325,7 +337,7 @@
      "reader_id": "win_L0_001"
     },
     {
-     "id": "t_L0_window_0003",
+     "id": "t_L0_window_0004",
      "width": 1.2,
      "center": [
       2.0,
@@ -337,7 +349,7 @@
      "reader_id": "win_L0_006"
     },
     {
-     "id": "t_L0_window_0004",
+     "id": "t_L0_window_0005",
      "width": 1.6,
      "center": [
       5.0,
@@ -349,7 +361,7 @@
      "reader_id": "win_L0_002"
     },
     {
-     "id": "t_L0_window_0005",
+     "id": "t_L0_window_0006",
      "width": 0.6,
      "center": [
       5.25,
@@ -361,7 +373,7 @@
      "reader_id": "win_L0_007"
     },
     {
-     "id": "t_L0_window_0006",
+     "id": "t_L0_window_0007",
      "width": 1.4,
      "center": [
       9.2,
@@ -373,7 +385,7 @@
      "reader_id": "win_L0_008"
     },
     {
-     "id": "t_L0_window_0007",
+     "id": "t_L0_window_0008",
      "width": 1.4,
      "center": [
       9.5,
@@ -385,7 +397,19 @@
      "reader_id": "win_L0_004"
     },
     {
-     "id": "t_L0_window_0008",
+     "id": "t_L0_window_0009",
+     "width": 0.6,
+     "center": [
+      11.1,
+      8.875
+     ],
+     "type": "window",
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_013"
+    },
+    {
+     "id": "t_L0_window_0010",
      "width": 1.2,
      "center": [
       11.875,
@@ -397,7 +421,19 @@
      "reader_id": "win_L0_005"
     },
     {
-     "id": "t_L0_window_0009",
+     "id": "t_L0_window_0011",
+     "width": 0.5,
+     "center": [
+      11.875,
+      3.6
+     ],
+     "type": "window",
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_010"
+    },
+    {
+     "id": "t_L0_window_0012",
      "width": 1.0,
      "center": [
       11.875,
@@ -407,6 +443,18 @@
      "source": "synthetic",
      "confidence": null,
      "reader_id": "win_L0_009"
+    },
+    {
+     "id": "t_L0_window_0013",
+     "width": 0.8,
+     "center": [
+      11.875,
+      7.9
+     ],
+     "type": "window",
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_011"
     }
    ],
    "openings": [],
