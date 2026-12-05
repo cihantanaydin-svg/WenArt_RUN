@@ -6868,6 +6868,16 @@
    "request": "An opening drawn with cut lines along the wall (a pair of lines on the two wall faces, jamb to jamb) and its symbol beside the wall (a sliding leaf, a door word) must be read as the door it is: real17's shower cells have no door because their sliding door's cut lines were read as a wall.",
    "lesson": "An opening drawn with cut lines along the wall (a pair of lines on the two wall faces, jamb to jamb) and its symbol beside the wall (a sliding leaf, a door word) must be read as the door it is: real17's shower cells have no door because their sliding door's cut lines were read as a wall.",
    "question": null
+  },
+  {
+   "id": "UL698",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Do not focus on a limited number of projects. We need bigger general improvements: a loop that runs on several projects where visual AI models (in the pod) find the mistakes and close the loop; structure recognition improves by general rules measured over all projects, never by a fix for one project.",
+   "lesson": "Do not focus on a limited number of projects. We need bigger general improvements: a loop that runs on several projects where visual AI models (in the pod) find the mistakes and close the loop; structure recognition improves by general rules measured over all projects, never by a fix for one project.",
+   "question": null
   }
  ]
 }

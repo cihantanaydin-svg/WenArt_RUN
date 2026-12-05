@@ -9447,3 +9447,15 @@ and the real17 reading (skipped without the DWG converter, like the 5a file): do
 door near every 'Duş' room, no 'SÜRGÜ KAPI' line in `reading_check.md`. `tests/test_rule_guards_20261112.py` (the new
 module is scanned; the audit-id pattern knows RC1-*), `tests/test_synthetic_failure_classes_20261104.py` (the new class
 in the list). Known failures, not from this round: see the tests row of the gates (`tests/test_lessons.py`, 2 tests).
+
+**Coordinator's gates and decision (5 Dec 2026).** Builder Sonnet 5.5 (one cause), reviewer Opus 5.5 (two passes:
+"accept with fixes", then one hole left, a column drawn as one closed polyline on the cut layer; both closed in the two
+follow-up commits). Gates on the final code: the round's file and the wider CPU suites 639 passed, 0 failed (the two
+`tests/test_lessons.py` failures are older than this round and fail the same on the base); fresh score against the fresh
+baseline of the same day: overall 98.0 -> 98.0, gated synthetic mean 97.6 -> 97.7 (synthetic-38 joins at 100.0), no
+project fell, every user correction of real06, 07, 09, 10, 15 and 17 still holds; real17 +3 doors (the three shower
+doors), real16 +4 drawn lift doors and -1 made-up lift door, every other project unchanged; reading time 1.01x. Accepted
+and merged into `Fable_2nd` as four commits. No `--update` of a baseline (the user has not looked at the change). Open
+from the queue: real17's r_L4_oda_2, r_L4_oda_5 and the lift pit (not this cause). The user's direction of the same day
+("do not focus on a limited number of projects ... a loop that can run on several projects and visual AI models can find
+the mistakes and close the loop") is lesson UL698 and `docs/milestone15.md`; the next builder round builds its CPU side.
