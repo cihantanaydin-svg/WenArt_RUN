@@ -8782,3 +8782,43 @@ changed ones 1.59 x, i.e. the check costs nothing measurable (0.04 s a call, the
 **Regression set (34 projects, 0d625c6c, read project by project with the test-only trace).** REGRESSED only the 9 known
 (real03, 06, 07, 10, 12, 15, 17, 19, 21). No project gave a single differing verdict between the old and the measured
 room check (empty traces): every real and synthetic reading is the one f881c4a2 makes, so no real reading changed.
+
+**Other benches (0d625c6c; the test-only trace names every building where the two checks disagree; a building without
+a differing verdict is read exactly as before, so only the changed ones were read again with the check off).**
+
+| bench | buildings read | changed | base (mean all-in / drawn) | RB2-CHECK | kinds |
+|---|---|---|---|---|---|
+| lookalikes | 84 (the 23 others never reach the level read in the base readings) | 27 (26 up, swiss-b6708 -0.71) | 81.37 / 87.01 | **82.11 / 87.83** | rooms .665 -> .684, walls .657 -> .664, doors .747 -> .758, windows .836 -> .839; levels, stairs equal |
+| default | 4 (the only ones whose base reading reaches the level read) | 0 | 89.10 / 94.45 (`work_m_bd10`) | 89.10 / 94.45 | all equal |
+| layer0 (34) | 34 | 2 (both up) | 77.89 / 81.43 | 78.01 / 81.55 | none falls |
+| mm_turned (34) | 34 | 11 (10 up, swiss-b17084 -0.30) | 83.02 / 87.50 | 83.65 / 88.13 | rooms .720 -> .733, walls .676 -> .685, doors .747 -> .764; none falls |
+
+The lookalikes bench holds true thin walls too (122 new candidates on 14 of its buildings): the check keeps them there
+as on thin_pairs; no false partition got through (the judge still decides which bands are read).
+
+**Ceiling again (the 14 first buildings of the round's every-fourth sample of thin_pairs, re-read; mean all-in, F1):**
+
+| reading | mean | rooms | walls | doors | time |
+|---|---|---|---|---|---|
+| base | 87.83 | .766 | .742 | .820 | 473 s |
+| rules + RB2-CHECK | 89.03 | .792 | .754 | .848 | 480 s |
+| truth decides + old check (round B) | 88.12 | .768 | .760 | .827 | 1175 s |
+| truth decides + RB2-CHECK | 90.73 | .801 | .786 | .863 | 415 s |
+| truth decides, no check (round B) | 91.73 | .814 | .807 | .875 | 738 s |
+
+**Stop rule.** The rules with the new check rise on thin_pairs (+0.62 / +0.68) and lookalikes, default, layer0 and
+mm_turned do not fall: the check ships on. The truth deciding with the new check lies +1.70 above the rules with it on
+the sample (≥ +1): the decider would pay. It was not built in this round (time): next round, with features computed
+for every candidate (most records of the free-end and no-labels refusals carry no evidence features today) and
+negatives from lookalikes (its candidates: 122 new, 76 duplicates, 24 false on 14 buildings) and the real projects.
+Missed thin walls with a candidate on thin_pairs after B2 (census): free end 625, no labelled rooms apart 428,
+counter-evidence 172, undecided 126, along wall material 108, short 82, read cap 50, room check 37.
+
+**Left open.** The decider (above). The glazed facade's thickness (median of the walls its face touches, pulled down by
+partitions meeting it end-on: weight by the shared length) and the glazed facade lost when an outer band closes the
+ring outside it (swiss-b787). Corner doors: with a partition built, the door at its end is read in its gap (209 doors
+still 0.3-1.0 m off on thin_pairs, 230 before); not investigated further.
+
+Lesson UL695. Tests: `tests/test_roundB2_room_check_20261204.py` (12: the switch, each criterion on small synthetic
+cases, the label on the partition's line, the door at a partition's end, the hosted test), the rule-id pattern of
+`tests/test_rule_guards_20261112.py` (RB2-*), the G3 group test refuses its group in the measured check too.
