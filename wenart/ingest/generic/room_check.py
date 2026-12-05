@@ -183,7 +183,7 @@ def _rule_of(w) -> str:
     return str(ev.get("rule") or ev.get("method") or "-")
 
 
-def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dict:
+def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn], rb3: bool = True) -> dict:
     """The numbers the criteria judge (pure): drawn wall material lost and wall material off the drawing added beyond
     the zone (m2; the added material by its walls' rules too), the allowance, the openings lost and unhosted, the
     inferred ring walls before and after."""
@@ -214,13 +214,13 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
                     by_rule[_rule_of(w)] = round(by_rule.get(_rule_of(w), 0.0) + a, 4)
     ops0, ops1 = _real(got0.get("b_openings")), _real(got1.get("b_openings"))
     gone = [o for o in ops0 if not _kept(o, ops1, zone)]
-    if RG.active("rb3_rc_passages"):
+    if rb3 and RG.active("rb3_rc_passages"):
         # round B3 (RB3-PASSAGE; review of B2): an open passage (kind 'opening') beyond the partitions' zone stays too,
         # as the old check compared it (a bridge of inferred wall material under the allowance closed a doorway)
         p0, p1 = _real(got0.get("b_openings"), ("opening",)), _real(got1.get("b_openings"), ("opening",))
         gone += [o for o in p0 if (zone is None or not zone.contains(Point(o.center))) and not _kept(o, p1, zone)]
     new = [o for o in ops1 if not _kept(o, ops0, zone)]
-    if RG.active("rb3_rc_hosted"):
+    if rb3 and RG.active("rb3_rc_hosted"):
         # round B3 (RB3-HOSTED; review of B2): every door and window stands in a wall, the kept ones too: one that
         # stood in a wall of the old reading may not lose it in the new one
         newset = {id(o) for o in new}
@@ -249,10 +249,10 @@ def rooms(faces0: list, faces1: list, anchors: list, problem0, problem1, bands: 
 
 
 def criteria(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
-             drawn: Optional[Drawn], m: Optional[dict] = None) -> dict:
+             drawn: Optional[Drawn], m: Optional[dict] = None, rb3: bool = True) -> dict:
     """Every criterion's reason, or None where it holds (pure)."""
     from wenart.ingest.generic import thin_walls as TW
-    m = m if m is not None else measures(got0, got1, bands, drawn)
+    m = m if m is not None else measures(got0, got1, bands, drawn, rb3)
     out = {"rooms": rooms(faces0, faces1, anchors, problem0, problem1, bands)}
     out["drawn_lost"] = (f"it would lose drawn walls beyond the partitions ({m['drawn_lost_m2']:.2f} m2 of wall "
                          f"material)" if m["drawn_lost_m2"] > m["allow_m2"] else None)
@@ -269,10 +269,21 @@ def criteria(faces0: list, faces1: list, anchors: list, problem0, problem1, got0
 
 
 def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
-           drawn: Optional[Drawn], kept=CRITERIA) -> Optional[str]:
+           drawn: Optional[Drawn], kept=CRITERIA, rb3: bool = True) -> Optional[str]:
     """Why the reading with the partitions breaks the drawing or the rooms (the first failing criterion of ``kept``),
     else None (pure)."""
-    c = criteria(faces0, faces1, anchors, problem0, problem1, got0, got1, bands, drawn)
+    c = criteria(faces0, faces1, anchors, problem0, problem1, got0, got1, bands, drawn, rb3=rb3)
+    for name in kept:
+        if c.get(name):
+            return c[name]
+    return None
+
+
+def breaks_b2(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
+              drawn: Optional[Drawn], kept=CRITERIA) -> Optional[str]:
+    """``breaks`` with round B2's criteria only (round B3's passages and kept hosts left out): the core's census of the
+    verdicts round B3 changed (pure)."""
+    c = criteria(faces0, faces1, anchors, problem0, problem1, got0, got1, bands, drawn, rb3=False)
     for name in kept:
         if c.get(name):
             return c[name]

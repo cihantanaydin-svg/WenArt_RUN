@@ -5355,8 +5355,15 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
             passing, out = [], []
         refused += out
         if ranked:
+            rules_keys = {TD.band_key(b) for b in passing}
             passing, refused, decided = _thin_rank(page, s, prims, dim_ids, got, extras, passing, out, pool_x,
                                                    refused, faces_p, faces0, marks, rank_feats, probs)
+            dec_keys = {TD.band_key(b) for b in passing}
+            if decided and dec_keys != rules_keys:
+                # (the census: where the decider's choice differs from the rules')
+                ex_got.notes.append(f"{where}: rule RB3-DECIDER: the decider changed the rules' choice: "
+                                    f"{len(dec_keys - rules_keys)} band(s) read that the rules refused, "
+                                    f"{len(rules_keys - dec_keys)} refused that the rules would read")
 
         reads = [0]
         budget = TD.read_cap(TR.read_budget(page, G4_READS_PER_LEVEL) if decided else G4_READS_PER_LEVEL) \
@@ -5376,6 +5383,12 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
             if not drawn:
                 drawn.append(RC.Drawn(page, s, set(dim_ids or ())))
             why = RC.breaks(faces0_, faces7_, anchors, got_["problem"], got7_["problem"], got_, got7_, kept_, drawn[0])
+            if why is not None and RC.breaks_b2(faces0_, faces7_, anchors, got_["problem"], got7_["problem"], got_,
+                                                got7_, kept_, drawn[0]) is None:
+                # round B3 (RB3-PASSAGE, RB3-HOSTED): a verdict the round's criteria changed is a note (the census)
+                note = f"{where}: rule RB3-CHECK: {len(kept_)} thin partition(s) left out by the round B3 criteria: {why}"
+                ex_got.notes.append(note)
+                TD.trace(note)
             if (old is None) != (why is None):
                 note = (f"{where}: rule RB2-CHECK: {len(kept_)} thin partition(s) "
                         + (f"kept by the measured room check (the reading without them differs: {old})" if why is None
