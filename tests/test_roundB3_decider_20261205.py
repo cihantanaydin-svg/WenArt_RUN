@@ -137,3 +137,46 @@ def test_review6_the_trace_takes_only_a_file_path(monkeypatch, value, expect):
 def test_review7_the_read_cap_switch(monkeypatch, value, expect):
     monkeypatch.setenv(TD.CAP_ENV, value)
     assert TD.read_cap(4) == expect
+
+
+# ------------------------------------------------------------------------- F1: the facade wall's thickness
+def _facade_room():
+    """A room between 0.1 m partitions (left, right, bottom) whose top is a glazed facade (no wall), continued on its
+    line by 0.3 m outer walls on both sides (their inner face on the facade line, y = 4.0)."""
+    from shapely.geometry import Polygon
+    walls = [wall((0, 0), (0, 4.15), 0.1), wall((5, 0), (5, 4.15), 0.1), wall((0, 0), (5, 0), 0.1),
+             wall((-4, 4.15), (0, 4.15), 0.3), wall((5, 4.15), (9, 4.15), 0.3)]
+    face = Polygon([(0.05, 0.05), (4.95, 0.05), (4.95, 4.0), (0.05, 4.0)])
+    return walls, face
+
+
+def test_f1_the_facade_takes_the_walls_that_continue_it(monkeypatch):
+    from wenart.ingest.generic import facade as FC
+    from wenart.ingest.generic import topology as TP
+    monkeypatch.delenv("WENART_RULES_OFF", raising=False)
+    walls, face = _facade_room()
+    polys = [TP.wall_polygon(w) for w in walls]
+    t, why = FC.facade_thickness(walls, polys, [face], TP.bridged_union(walls, []))
+    assert t == pytest.approx(0.3) and "continue" in why
+    new = FC.facade_wall_items(walls, [face], [], "plan.dxf", 1, units_to_m=1.0)
+    top = [w for w in new if abs(w.start[1] - w.end[1]) < 0.01 and w.start[1] > 3.9]
+    assert top and all(w.thickness == pytest.approx(0.3, abs=0.02) for w in top)
+    assert all(w.evidence.get("thickness_touching_m") == pytest.approx(0.1) for w in top)
+    monkeypatch.setenv("WENART_RULES_OFF", "rb3_facade_thickness")
+    new = FC.facade_wall_items(walls, [face], [], "plan.dxf", 1, units_to_m=1.0)
+    top = [w for w in new if abs(w.start[1] - w.end[1]) < 0.01 and w.start[1] > 3.9]
+    assert top and all(w.thickness == pytest.approx(0.1, abs=0.02) for w in top)
+
+
+def test_f1_no_continuing_wall_takes_the_outer_walls():
+    from shapely.geometry import Polygon
+    from wenart.ingest.generic import facade as FC
+    from wenart.ingest.generic import topology as TP
+    # a 0.25 m outer shell open at the top (x 1..10); a 0.1 m partition meets the open side end-on at x = 5; no drawn
+    # wall continues the room's open side within reach (the top-left stub ends 3.9 m away)
+    walls = [wall((0, 0), (10, 0), 0.25), wall((0, 0), (0, 6), 0.25), wall((10, 0), (10, 6), 0.25),
+             wall((0, 6), (1, 6), 0.25), wall((5, 0), (5, 6), 0.1)]
+    face = Polygon([(5.05, 0.125), (9.875, 0.125), (9.875, 5.875), (5.05, 5.875)])
+    polys = [TP.wall_polygon(w) for w in walls]
+    t, why = FC.facade_thickness(walls, polys, [face], TP.bridged_union(walls, []))
+    assert t == pytest.approx(0.25) and "outer" in why
