@@ -138,9 +138,10 @@ def _group(row: dict, names: list) -> str:
 
 def thresholds(table: dict, l2: float = RK.L2) -> dict:
     """Per decision group, the threshold chosen on an inner 2-fold split of ``table`` by building (pure): for the bands
-    the rules refused (``candidate``, ``judged``) the smallest of ``THRESHOLD_GRID`` whose held-out precision reaches
-    ``GROUP_PRECISION`` (``NEVER`` when none does); for the bands the rules read (``passed``) the largest at or under
-    0.5 whose held-out refusals are right that often (0: the decider never refuses one)."""
+    the candidate stage refused (``candidate``: a free end, short) the smallest of ``THRESHOLD_GRID`` whose held-out
+    precision reaches ``GROUP_PRECISION`` (``NEVER`` when none does); the pre-judge's refusals (``judged``) stay the
+    rules' (``NEVER``, as ``thin_rank.hard`` says); for the bands the rules read (``passed``) the largest at or under 0.5
+    whose held-out refusals are right that often (0: the decider never refuses one)."""
     from wenart.ingest.generic import thin_rank as TR
 
     names = table["features"]
@@ -151,8 +152,8 @@ def thresholds(table: dict, l2: float = RK.L2) -> dict:
         for row, y, proj in zip(table["rows"], table["y"], table["projects"]):
             if fold.get(proj) == 1 - k:
                 held.append((_group(row, names), TR.probability(m, dict(zip(names, row))), y))
-    out = {}
-    for g in ("candidate", "judged"):
+    out = {"judged": NEVER}                     # the pre-judge's refusals stay the rules' (``thin_rank.hard``)
+    for g in ("candidate",):
         out[g] = NEVER
         for t in THRESHOLD_GRID:
             sel = [y for gg, p, y in held if gg == g and p >= t]
@@ -169,8 +170,8 @@ def thresholds(table: dict, l2: float = RK.L2) -> dict:
 
 
 def evaluate(model: dict, table: dict, threshold: Optional[float] = None) -> dict:
-    """Precision, recall and F1 of the decider (its group thresholds, or one ``threshold``) and of the rules on a table
-    (pure)."""
+    """Precision, recall and F1 of the decider (its group thresholds, or one ``threshold``) and of the rules (the
+    pre-judge passed the band: ``x_r_passed``) on a table (pure)."""
     from wenart.ingest.generic import thin_rank as TR
 
     names = table["features"]
@@ -178,6 +179,9 @@ def evaluate(model: dict, table: dict, threshold: Optional[float] = None) -> dic
     for row, y, rw in zip(table["rows"], table["y"], table["rule_wall"]):
         p = TR.probability(model, dict(zip(names, row)))
         g = _group(row, names)
+        if "x_r_passed" in names:
+            # the rules' own answer before any decider (the pre-judge passed it), not the reading's final record
+            rw = bool(dict(zip(names, row)).get("x_r_passed"))
         th = threshold if threshold is not None else float((model.get("thresholds") or {}).get(g, TR.RB3_THRESHOLD))
         for key, yes in (("decider", p >= th), ("rules", bool(rw))):
             if yes and y:
