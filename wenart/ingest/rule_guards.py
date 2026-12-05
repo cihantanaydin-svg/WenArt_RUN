@@ -169,6 +169,23 @@ RULES = {
                                        "against the reading without them: no room label lost, no two labelled rooms "
                                        "merged, the outer walls closed, no drawn wall lost, no wall added off the drawn "
                                        "lines, every door and window kept and standing in a wall"),
+    # 5 Dec 2026 (round B3: the review of B2's points, the outer-wall re-read faults, the thin-partition decider; the
+    # user: "We need bigger general improvements")
+    "rb3_rc_passages": (("RB3-PASSAGE",), "the measured room check keeps every open passage beyond the thin partitions "
+                                          "too (a doorway is never closed by inferred wall material under the "
+                                          "allowance)"),
+    "rb3_rc_hosted": (("RB3-HOSTED",), "the measured room check keeps every door and window that stood in a wall "
+                                       "standing in a wall, the kept ones as well as the new ones"),
+    "rb3_facade_thickness": (("RB3-FACADE-T",), "an inferred facade wall takes the thickness of the drawn walls that "
+                                                "continue it (on its line, on the same side of the room), else the "
+                                                "level's outer walls', never of walls meeting it end-on"),
+    "rb3_glazed_keep": (("RB3-GLAZED",), "a room whose facade is a run of window or glass frames on its outline is "
+                                         "closed along those frames and keeps their windows whatever band closes the "
+                                         "outer ring outside it"),
+    "rb3_thin_decider": (("RB3-DECIDER",), "the thin-wall candidates are decided by the model learned from the "
+                                           "bench truth and the user's corrections, read in its order within the "
+                                           "level's read budget; a pair on a dimension or axis layer, on a wall "
+                                           "already read or across an opening stays refused"),
     # robustness round R1 (4 Dec 2026): no building lost to a crash
     "r1_outline_sound": (("R1-OUTLINE",), "a wall outline traced at any angle that does not close or crosses itself is "
                                           "made again (one direction family turned onto the axes, else the union "

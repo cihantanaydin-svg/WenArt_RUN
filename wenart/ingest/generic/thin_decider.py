@@ -39,9 +39,10 @@ def band_key(b) -> str:
 def read_cap(default: Optional[int]) -> Optional[int]:
     """The level's read cap: ``default`` unless the test-only ``WENART_RB_THIN_READ_CAP`` says ``none`` or a number."""
     v = os.environ.get(CAP_ENV, "").strip().lower()
-    if not v:
+    if not v or v in ("0", "off", "false", "no"):
+        # round B3 (review of B2): '0' and 'off' say "this switch is off": the default cap, never an unlimited one
         return default
-    if v in ("none", "off", "0"):
+    if v == "none":
         return None
     try:
         return max(1, int(v))
@@ -49,11 +50,23 @@ def read_cap(default: Optional[int]) -> Optional[int]:
         return default
 
 
+def trace_path() -> Optional[str]:
+    """The trace file ``WENART_RB2_TRACE`` names, or None. Round B3 (review of B2): only an absolute path or a path
+    ending in ``.jsonl`` is a file; a switch-like value ('0', '1', 'true', 'off' ...) never writes a file in the
+    reader's working directory."""
+    path = os.environ.get(TRACE_ENV, "").strip()
+    if not path or path.lower() in ("0", "1", "true", "false", "on", "off", "yes", "no"):
+        return None
+    if not (os.path.isabs(path) or path.endswith(".jsonl")):
+        return None
+    return path
+
+
 def trace(note: str) -> None:
     """Round B2 (test only): append ``note`` with the reader's command line (the bench's project) to the file
     ``WENART_RB2_TRACE`` names; nothing when it is unset."""
     import sys
-    path = os.environ.get(TRACE_ENV, "").strip()
+    path = trace_path()
     if not path:
         return
     try:

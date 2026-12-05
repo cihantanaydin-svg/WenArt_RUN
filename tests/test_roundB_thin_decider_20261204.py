@@ -28,7 +28,7 @@ def test_hooks_off_by_default():
 
 
 def test_read_cap_switch(monkeypatch):
-    for value, want in (("none", None), ("off", None), ("8", 8), ("16", 16), ("x", 4), ("", 4)):
+    for value, want in (("none", None), ("off", 4), ("8", 8), ("16", 16), ("x", 4), ("", 4)):
         monkeypatch.setenv(TD.CAP_ENV, value)
         assert TD.read_cap(4) == want
 
