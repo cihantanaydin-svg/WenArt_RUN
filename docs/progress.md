@@ -9571,3 +9571,10 @@ baseline or truth file.
    `wenart/audit/kinds.py` got `STRUCTURE_CAUSES` and `cause_info` (the audit's own `KINDS` unchanged).
 
 **Lesson UL699** (area other, status open): the loop's CPU side as asked.
+
+**Coordinator's decision (5 Dec 2026).** Builder Sonnet 5.5, reviewer Opus 5.5 ("accept with fixes": the loop set must be
+replaced whole by each prepare, the budget must never drop judge items and must trim compare questions round-robin with one
+chunk kept per level; both fixed in the follow-up commit). Gates: the round's 42 tests and the critic, vector-text, Argus,
+rule-guard and round-C1 suites, 205 + 74 passed, 0 failed; no reading changes, so no score run. Accepted and merged into
+`Fable_2nd`. The first loop pod (`CRITIC_SETS=loop`, about 21 min asking the 42 readings, about $1 on an RTX PRO 6000;
+about 26-46 min for all 20 real projects) is the user's call; the `loop` input set is committed before it.
