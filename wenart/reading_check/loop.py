@@ -506,6 +506,7 @@ def _pick_arm(answers: dict, arm: Optional[str]) -> dict:
 
 # ======================================================================================== the reading's outdoor areas
 OUTDOOR_NOTE_CHARS = 60
+SITE_AREA_REACH_M = 3.0            # a listed outdoor label this close to a site area's anchor is that area's
 
 
 def _words(text) -> frozenset:
@@ -531,14 +532,19 @@ def listed_label(f: dict) -> str:
 
 def outdoor_area_of(building: dict, f: dict) -> Optional[dict]:
     """The reading's own decision for a listed label (pure): the ``site.areas`` entry of the finding's level whose label
-    (``label_raw`` or ``label``) is the listed label, the nearest by its anchor when several have it. A label the reader
+    (``label_raw`` or ``label``) is the listed label and whose anchor is within ``SITE_AREA_REACH_M`` of the place, the
+    nearest when several have it; the listed label must itself carry an outdoor word (``levels.outdoor.space_kind``). A label the reader
     recorded as a site area (an open balcony, a terrace outside the outer walls) is an outdoor space, not a room, so a
     room the model lists there is not a missing room: it is a balcony or terrace the reading holds as an area and has
     not built (no outline, or an alternative level), or built away from the place. ``None`` when the reading has no
     such area. Round L2 (5 Dec 2026): 51 of the loop's 390 ``room_missing`` were drawn 'BALKON' / 'TERAS' labels."""
+    from wenart.levels import outdoor as OD
+
     lab = listed_label(f)
     at = f.get("at")
-    if not _words(lab) or not at:
+    # the listed label must itself name an outdoor space (the reader's vocabulary: balkon, teras, loggia ...): a missing
+    # 'MUTFAK' is no balcony because an area 'MUTFAK BALKONU' holds its words
+    if not _words(lab) or not at or OD.space_kind(lab) is None:
         return None
     best = None
     for a in (building.get("site") or {}).get("areas") or []:
@@ -548,6 +554,8 @@ def outdoor_area_of(building: dict, f: dict) -> Optional[dict]:
             continue
         anc = a.get("anchor")
         d = math.dist(anc[:2], at) if anc and len(anc) >= 2 else 1e9
+        if d > SITE_AREA_REACH_M:
+            continue
         if best is None or d < best[0]:
             best = (d, a)
     if best is None:
@@ -643,6 +651,7 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
         raise SystemExit(f"loop ingest: no answers file at {answers_path}")
     answers = _pick_arm(json.loads(Path(answers_path).read_text(encoding="utf-8")), arm)
     refreshed = refresh_facts(index, work, log=log)
+    rebuilt = {(d["project"], d["level"]) for d in refreshed}
     found = [f for f in CR.answers_to_findings(index, answers) if f.get("set") == SET]
     dropped = [f for f in found if f.get("dropped")]
     found = [f for f in found if not f.get("dropped")]
@@ -690,7 +699,15 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
                    "trust": tr.get("trust"), "severity": tr.get("severity"),
                    "crop": str(crop.relative_to(out)) if crop else None, "decision": dec,
                    "description": f.get("description"), "answer": f.get("answer"), "model": f.get("model"),
-                   "copies": list(f.get("copies") or []), "entry": f.get("image_entry") or f.get("entry")}
+                   "copies": list(f.get("copies") or []), "entry": f.get("image_entry") or f.get("entry"),
+                   "facts_rebuilt": (project, lvl) in rebuilt}
+            if f.get("outdoor_area"):
+                # a finding the reading's own site area re-kinded: no inventory trust is borrowed for it until the
+                # kind is calibrated on such places
+                rec.update({"checked_kind": f.get("checked_kind"), "outdoor_area": f["outdoor_area"],
+                            "severity": INFO,
+                            "trust": dict(tr.get("trust") or {}, precision=None, findings=0,
+                                          note="re-kinded from room_missing by the reading's site area: not calibrated")})
             rec["cause"] = cause_of(dict(rec, call=f["call"]), dec)[0]
             records.append(rec)
     res = {"date": _dt.date.today().isoformat(), "answers": str(answers_path), "index": str(index_path or inputs),

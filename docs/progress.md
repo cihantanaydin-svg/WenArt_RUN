@@ -9632,5 +9632,13 @@ scoping, decision record, cause `slab`). Loop, critic and critic-checks tests pa
 **Open items.** (1) The reader builds no outdoor space on alternative (variant) levels (37 of the 55: "its level L2b is no
 base level"), so real14's balconies on L1b..L7b stay "no outdoor space" until it does; that is a reading question, not a
 check one. (2) 54 inventory `room_missing` remain (52 on plain levels), not examined here. (3) The inputs of the next pod
-iteration should be re-prepared (`loop prepare`) so the compare questions and the vector text of variant levels also use
-their real facts; this round only fixed what the answers are checked against.
+iteration must be re-prepared (`loop prepare`) and asked again: the pod's inventory prompt for variant levels had no
+drawn-label list (it comes from the facts), the compare questions and the vector text of those levels were made from empty
+facts, and part of the 160 second looks was spent on the false findings. This round only fixed what the answers are
+checked against.
+
+**Review fixes (same day).** The listed label must itself carry an outdoor word of the reader's vocabulary
+(`levels.outdoor.space_kind`: balkon, teras, loggia ...), so a missing 'MUTFAK' room never matches a site area 'MUTFAK
+BALKONU'; the area's anchor must lie within `SITE_AREA_REACH_M` (3 m) of the place. The finding record now holds
+`checked_kind`, `outdoor_area` and `facts_rebuilt` (per record: its level's facts were rebuilt at ingest); a re-kinded
+balcony finding is severity info with no borrowed inventory trust until the kind is calibrated on such places.

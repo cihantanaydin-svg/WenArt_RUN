@@ -203,3 +203,43 @@ def test_the_check_names_the_listed_label_in_a_room_missing_finding(tmp_path):
     f = CC.inventory_findings(_listed("BALKON 3,61m2", 9.0, 12.0 - 0.0), _entry("L0b", facts["L0b"]), facts["L0b"], None)
     assert f and f[0]["label"] == "BALKON 3,61m2" and LP.listed_label(f[0]) == "BALKON 3,61m2"
     assert LP.listed_label({"description": "the drawing labels 'TERAS' here; the reading has no room there"}) == "TERAS"
+
+
+# ============================================================================== review fixes: vocabulary, reach, record
+def test_a_missing_room_is_no_balcony_because_an_area_label_holds_its_words():
+    b = _building(with_site=True)
+    b["site"]["areas"][1]["label"] = b["site"]["areas"][1]["label_raw"] = "MUTFAK BALKONU"
+    assert LP.outdoor_area_of(b, _finding(label="MUTFAK")) is None            # no outdoor word in the listed label
+    b["site"]["areas"][1]["label"] = b["site"]["areas"][1]["label_raw"] = "MUTFAK"
+    assert LP.outdoor_area_of(b, _finding(label="MUTFAK")) is None            # not even an area of that name
+    assert LP.outdoor_area_of(_building(with_site=True), _finding(label="BALKON"))["area_id"] == "sa_L0b_balkon"
+
+
+def test_a_balcony_label_far_from_every_area_of_its_name_is_not_that_area():
+    b = _building(with_site=True)                                              # the area's anchor is at (9, 12)
+    assert LP.outdoor_area_of(b, _finding(at=(9.0, 12.0 + LP.SITE_AREA_REACH_M - 0.1))) is not None
+    assert LP.outdoor_area_of(b, _finding(at=(9.0, 12.0 + LP.SITE_AREA_REACH_M + 0.5))) is None
+    f = _finding(at=(9.0, 12.0 + LP.SITE_AREA_REACH_M + 0.5))
+    assert LP.reclass_outdoor([f], b) == [] and f["kind"] == "room_missing"
+
+
+def test_ingest_writes_the_site_area_the_old_kind_and_the_rebuilt_facts_into_the_record(tmp_path):
+    b = _building(with_site=True)
+    b["site"]["areas"][1]["anchor"] = [9.0, 9.5]
+    w = _work(tmp_path, b)
+    index = {"entries": [_entry("L0b", {})]}
+    ip = tmp_path / "index.json"
+    ip.write_text(json.dumps(index), encoding="utf-8")
+    data = _listed("BALKON", 9.0, 9.5)
+    data["rooms"].append({"label": "OTURMA.OD.", "x": _px(4.0, 5.0)[0], "y": _px(4.0, 5.0)[1]})
+    ap = tmp_path / "answers.json"
+    ap.write_text(json.dumps({"model": "m", "answers": [{"id": "loop/p/L0b", "which": "inventory", "data": data}]}),
+                  encoding="utf-8")
+    res = LP.ingest(ap, w, tmp_path / "out", inputs=tmp_path, index_path=ip, crops=False, log=lambda *_: None)
+    assert len(res["findings"]) == 1                                           # the room inside the variant is no finding
+    r = res["findings"][0]
+    assert r["kind"] == "balcony_missing" and r["checked_kind"] == "room_missing" and r["cause"] == "slab"
+    assert r["outdoor_area"]["area_id"] == "sa_L0b_balkon" and r["decision"]["kind"] == "site_area"
+    assert r["facts_rebuilt"] is True and res["counts"]["facts_rebuilt"] == 1
+    assert r["severity"] == "info" and r["trust"]["precision"] is None          # no inventory trust is borrowed
+    assert res["counts"]["room_as_outdoor_area"] == 1
