@@ -18,9 +18,12 @@ walls, openings, the outdoor spaces of ``wenart.levels``) and before the conflic
    small high window. Sizes come from the project's own window tags (other plans of the documents), else
    ``DEFAULT_SIZES``. Party walls come only from a whole-label party text facing that side (``bitişik``, ``attached``, a
    joint note; never a bare ``komşu``: ``party_walls``, R46), never from the plan's shape, and never on a side with a
-   drawn opening or on a low-confidence level (``party_vetoes``). A plan that draws windows never gets inferred ones: a habitable room
-   there without a window is a finding (RC14), and a drawing whose windows were not read is a reading miss (RC14), never
-   hidden by inference.
+   drawn opening or on a low-confidence level (``party_vetoes``). A plan that draws windows gets no inferred windows for
+   the rooms it draws them on, and a drawing whose windows were not read is a reading miss (RC14), never hidden by
+   inference. Round C2b (5 Dec 2026, ``infer_partial``, rule ``window_inferred_partial``, audit id RC2B-WINDOW; the
+   coordinator's OK): on such a plan a habitable room or kitchen with a free exterior face of 0.8 m or more and no
+   opening of any kind on any exterior face (a balcony or terrace door counts as lit) gets one inferred window on its
+   longest free face, with a decision record per room (``level_inference.windows.levels[lid].partial``).
 
 Every inferred item carries ``inferred: true``, evidence with ``method: inferred`` and the reason, and is listed in
 ``level_inference`` (``storeys``, ``windows``) and the reading check's report.
@@ -643,6 +646,167 @@ def infer_level(building: dict, lid: str, party: dict, sizes: dict, size_source:
                              reason + (f"; {sill_note}" if sill_note else ""), room, f, ev_file, region, size_source)
             new.append(o)
             level.openings.append(o)
+    return new
+
+
+# ------------------------------------------------------------------------------------ the partial inference (RC2b)
+PARTIAL_KEY = "window_inferred_partial"
+PARTIAL_ID = "RC2B-WINDOW"
+PARTIAL_MIN_FREE_M = 0.8        # a room's free exterior face this long (clear of its ends and of every opening) takes one
+PARTIAL_NEAR_M = 0.30           # an opening within this of a face's ends still stands on it
+RANK = {"outside": 0, "balcony": 1, "light_well": 2}
+
+
+def _openings_on(level: Level, face: dict) -> list:
+    """The openings (drawn or inferred, any type, no virtual separator) that stand on a face's stretch of its wall, or of a
+    parallel wall within 0.35 m (the same reach as ``Level.taken``), as ``[(opening, t0, t1)]`` (pure; RC2b)."""
+    wall = level.walls[face["wall_id"]]
+    a, u, _ = _axis(wall)
+    out = []
+    for o in level.openings:
+        if o.get("virtual") or not o.get("center"):
+            continue
+        w2 = level.walls.get(o.get("wall_id"))
+        if w2 is None:
+            continue
+        if w2["id"] != wall["id"]:
+            _a2, u2, _ = _axis(w2)
+            if abs(u[0] * u2[1] - u[1] * u2[0]) > 0.05:
+                continue
+            c = o["center"]
+            if abs((c[0] - a[0]) * -u[1] + (c[1] - a[1]) * u[0]) > 0.35 + float(wall.get("thickness") or 0.2):
+                continue
+        t = (o["center"][0] - a[0]) * u[0] + (o["center"][1] - a[1]) * u[1]
+        half = float(o.get("width") or 0.0) / 2.0
+        if t + half >= face["t0"] - PARTIAL_NEAR_M and t - half <= face["t1"] + PARTIAL_NEAR_M:
+            out.append((o, t - half, t + half))
+    return out
+
+
+def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_source: str, next_id: Callable,
+                  texts: Optional[list] = None, ev_file: str = "", region: Optional[str] = None,
+                  record: Optional[list] = None) -> list:
+    """Round C2b (5 Dec 2026, rule ``window_inferred_partial``, audit id ``RC2B-WINDOW``): the windows of a level whose plan
+    draws windows elsewhere, for the habitable rooms and kitchens the plan is silent on (pure but for ``next_id``).
+
+    A room of ``HABITABLE`` (an untyped room of a flat as in ``infer_level``; never a wet room, a light well or a shaft)
+    that has a free face to the outside, a balcony or a light well of ``PARTIAL_MIN_FREE_M`` or more (clear of the face's
+    ends and of every opening, on no party wall, no buried or non-exterior stretch, no thin partition) and **no
+    opening of any kind on any exterior face** gets one inferred window on its longest free face (outside before
+    balcony before light well; a light well lights a room that has nothing else, a bedroom or living room then listed for
+    review). A room with a door (or window) on a balcony, terrace, light-well or outside face counts as lit and gets
+    none. Sizes: ``sizes`` (the level's own window tags, else the type's defaults), the sill as ``infer_level``'s.
+    ``record``: a list that receives one decision per room of the vocabulary: the rule id, the decision, its reason and
+    every face with its verdict (chosen or refused, and why)."""
+    from wenart.ingest import exterior as EX
+    from wenart.ingest import rule_guards as RG
+
+    level = Level(building, lid, texts)
+    if level.outline is None:
+        return []
+    new = []
+    outer = [float(w.get("thickness") or 0.0) for w in level.walls.values() if w.get("exterior")]
+    outer_t = statistics.median(outer) if outer else 0.0
+    lv = next((x for x in building.get("levels") or [] if x.get("id") == lid), {})
+    gz = _ground_min(building)
+    over_drop = isinstance(lv.get("elevation"), (int, float)) and float(lv["elevation"]) > (gz if gz is not None
+                                                                                          else 0.0) + OVER_DROP_M
+    ceiling = float(lv.get("ceiling_height") or 2.7)
+    flat_rooms = _untyped_flat_rooms(building, level)
+    spans = RG.active("exterior_spans", building)
+    for room in sorted(level.rooms, key=lambda r: r["id"]):
+        rtype = str(room.get("room_type") or "")
+        untyped = room["id"] in flat_rooms
+        if untyped:
+            rtype = "bedroom"
+        if room["id"] in level.wells or rtype not in HABITABLE:
+            continue
+        label = room.get("label") or room["id"]
+        rec = {"room": room["id"], "label": label, "room_type": rtype, "untyped_flat_room": untyped,
+               "rule_id": PARTIAL_ID, "decision": None, "reason": None, "faces": []}
+        if record is not None:
+            record.append(rec)
+        kept = []
+        for f in level.faces(room):
+            row = {"wall_id": f["wall_id"], "kind": f["kind"], "t0": round(f["t0"], 2), "t1": round(f["t1"], 2),
+                   "length": round(f["t1"] - f["t0"], 2), "verdict": "refused", "why": None}
+            rec["faces"].append(row)
+            wall = level.walls[f["wall_id"]]
+            if f["wall_id"] in party:
+                row["why"] = "party wall or buried facade" if party[f["wall_id"]].get("buried") else \
+                    f"party wall ('{party[f['wall_id']].get('text')}')"
+            elif spans and not EX.allows(wall, f["t0"], f["t1"]):
+                row["why"] = "a stretch that is not exterior (R14)"
+            elif _thin_inner(level, wall, outer_t):
+                row["why"] = "a thin partition, no facade"
+            else:
+                row["verdict"] = "kept"
+                kept.append((f, row))
+        if not kept:
+            rec["decision"], rec["reason"] = "no_exterior_face", "no exterior face of the room that a window may open on"
+            continue
+        lit = [(f, row, o) for f, row in kept for o, _a, _b in _openings_on(level, f)]
+        if lit:
+            f, row, o = lit[0]
+            row["why"] = f"{o.get('type')} {o.get('id')} stands on it"
+            rec["decision"] = "lit"
+            rec["reason"] = (f"the room has {len(lit)} opening(s) on its exterior faces ({o.get('type')} {o.get('id')} on a "
+                             f"{f['kind']} face): lit, none inferred")
+            rec["lit_by"] = [{"opening": x.get("id"), "type": x.get("type"), "face": ff["kind"]} for ff, _r, x in lit]
+            continue
+        cands = []
+        for f, row in kept:
+            frees = [(p0, p1) for p0, p1 in level.free(f) if p1 - p0 >= PARTIAL_MIN_FREE_M]
+            if not frees:
+                row["why"] = (f"no free stretch of {PARTIAL_MIN_FREE_M:.1f} m clear of the face's ends "
+                              f"(face {f['t1'] - f['t0']:.2f} m)")
+                row["verdict"] = "refused"
+                continue
+            for p0, p1 in frees:
+                cands.append((RANK[f["kind"]], -(p1 - p0), f, row, p0, p1))
+        if not cands:
+            rec["decision"], rec["reason"] = "no_free_face", (f"no face of the room has a free stretch of "
+                                                              f"{PARTIAL_MIN_FREE_M:.1f} m")
+            continue
+        cands.sort(key=lambda c: (c[0], c[1]))
+        _, _, f, row, p0, p1 = cands[0]
+        for c in cands[1:]:
+            if c[3] is not row and c[3]["verdict"] == "kept":
+                c[3]["verdict"], c[3]["why"] = "refused", ("a better face was chosen (outside before balcony before "
+                                                           "light well, then the longer)")
+        if RG.blocked("window_inferred", building, {"level_id": lid, "room": room["id"], "wall": f["wall_id"],
+                                                    "facing": f["kind"]}) \
+                or RG.blocked("window_inferred_partial", building, {"level_id": lid, "room": room["id"], "wall": f["wall_id"],
+                                                      "facing": f["kind"]}):
+            row["verdict"], row["why"] = "refused", "a guard stopped the window (level_inference.guarded)"
+            rec["decision"], rec["reason"] = "guarded", "a guard stopped the window"
+            continue
+        w, h = sizes.get(rtype, DEFAULT_SIZES.get(rtype, DEFAULT_SIZES["bedroom"]))
+        span = p1 - p0
+        width = min(w, span)
+        sill = max(0.6, HEAD_M - h)
+        sill_note = None
+        if over_drop and sill < SILL_SAFE_M:
+            sill = SILL_SAFE_M
+            h = round(max(0.6, min(h, ceiling - LINTEL_M - sill)), 3)
+            sill_note = f"sill {SILL_SAFE_M:.2f} m over a drop (the guard threshold, assumed)"
+        where = {"outside": "the outside", "balcony": "its balcony", "light_well": "a light well"}[f["kind"]]
+        review = f["kind"] == "light_well" and rtype != "kitchen"
+        reason = (f"{room['id']} '{label}' ({'an untyped room of a flat' if untyped else rtype}) has a free face of "
+                  f"{span:.2f} m to {where} on {f['wall_id']}, no opening on any exterior face, and the plan draws windows "
+                  f"elsewhere but not here: an inferred window ({PARTIAL_ID})"
+                  + ("; a light well is the only light of this room: listed for review" if review else ""))
+        o = _new_opening("window", next_id("window", lid), level, f["wall_id"], (p0 + p1) / 2.0, width, h, sill,
+                         reason + (f"; {sill_note}" if sill_note else ""), room, f, ev_file, region, size_source)
+        row["verdict"], row["why"] = "chosen", f"the longest free face ({span:.2f} m free, {f['kind']})"
+        o["inference"].update(rule=PARTIAL_ID, decided_by="rule", partial=True, face=dict(row), review=review,
+                              faces_refused=[dict(x) for x in rec["faces"] if x["verdict"] == "refused"])
+        o["evidence"][0].update(rule_id=PARTIAL_ID, decided_by="rule")
+        new.append(o)
+        level.openings.append(o)
+        rec["decision"], rec["reason"], rec["opening"] = "window", reason, o["id"]
+        if review:
+            rec["review"] = True
     return new
 
 
@@ -1682,15 +1846,18 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
     (``drawing``: the sheets stage's ``windows_drawn``; None when the plan has no record: nothing is inferred, a reading
     miss is never covered) and it is not below ground (``below_ground``; user, 6 Nov 2026: "underground floors will
     have no window")."""
-    if read:
+    from wenart.ingest import exterior as EX
+    from wenart.ingest import rule_guards as RG
+    # round C2b (5 Dec 2026): on a plan that draws windows, only the silent rooms take one (``infer_partial``): the
+    # level's own checks below still apply, and a plan with no sheets record stays out
+    partial = RG.active("window_inferred_partial", building) and drawing is not None
+    if read and not partial:
         return False, f"{read} window(s) read: none inferred (a habitable room without one is a finding)"
     if drawing is None:
         return False, "no sheets record of the plan's windows: none inferred"
-    if drawing.get("draws_windows"):
+    if drawing.get("draws_windows") and not partial:
         return False, ("the plan draws windows that were not read: none inferred (a reading miss, never covered by "
                        "inference)")
-    from wenart.ingest import exterior as EX
-    from wenart.ingest import rule_guards as RG
     ok, why = EX.level_ok(building, level.get("id")) if RG.active("exterior_spans", building) else (True, [])
     if not ok:
         return False, f"the level does not qualify for inferred windows (R14: {'; '.join(why)})"
@@ -1701,6 +1868,10 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
                        f"underground floors have no window)")
     if rows is None and under:
         return False, f"{under}: no window is inferred (user, 6 Nov 2026: underground floors have no window)"
+    if read or drawing.get("draws_windows"):
+        return True, (f"the plan draws windows ({read} read) but is silent on some rooms: only a habitable room or kitchen "
+                      f"with a free exterior face and no opening on it gets one ({PARTIAL_ID})"
+                      + (" (windows only on its exposed facades, R24)" if under else ""))
     return True, "the plan draws no window" + (" (windows only on its exposed facades, R24)" if under else "")
 
 
@@ -1772,6 +1943,27 @@ def _windows(build, sheets: Optional[dict], texts_by_level: dict, region_by_leve
                 entry["below_ground"] = True
             continue
         blocked = set(party) | buried_walls(b, lid)
+        if read or drawn.get("draws_windows"):
+            # round C2b: the plan draws windows elsewhere; the silent habitable rooms and kitchens take one (the level's
+            # own window tags size it, else the type's defaults)
+            tags = [t for t in comp.get("window_sizes") or [] if (reg or {}).get("id") and t.get("region") == reg["id"]]
+            psizes, psource = sizes_from_tags(tags)
+            if not tags:
+                psource = "the type's defaults (no window tag on this level's plan)"
+            decisions: list = []
+            new = infer_partial(b, lid, {w: party.get(w, {"buried": True}) for w in blocked}, psizes, psource,
+                                build.ids.next, texts_by_level.get(lid), _ev_file(b, lid), (reg or {}).get("id"),
+                                record=decisions)
+            b["openings"].extend(new)
+            entry["inferred"] = [o["id"] for o in new]
+            entry["partial"] = {"rule_id": PARTIAL_ID, "size_source": psource, "rooms": decisions,
+                                "review": [o["id"] for o in new if (o.get("inference") or {}).get("review")]}
+            entry["note"] = (f"the plan draws windows ({read} read) and is silent on {len(new)} habitable room(s): "
+                             f"{len(new)} window(s) inferred ({PARTIAL_ID}); "
+                             f"{sum(1 for d in decisions if d['decision'] == 'lit')} room(s) lit already")
+            if new:
+                build.warn(f"{lid}: {entry['note']} (sizes: {psource})")
+            continue
         new = infer_level(b, lid, {w: party.get(w, {"buried": True}) for w in blocked}, sizes, size_source,
                           build.ids.next, texts_by_level.get(lid), _ev_file(b, lid), (reg or {}).get("id"))
         b["openings"].extend(new)

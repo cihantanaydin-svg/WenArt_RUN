@@ -352,12 +352,20 @@ def test_a_balcony_running_past_the_attached_side_is_cut_at_the_party_line():
 
 
 def test_a_plan_that_draws_windows_gets_none_inferred():
+    """Round C2b (5 Dec 2026) changed the default: a plan that draws windows still gets none inferred for the rooms it
+    draws them on (``infer_partial`` takes the silent ones only); with ``window_inferred_partial`` off the plan is
+    left alone, as before."""
     b = building(flat())
+    b["level_inference"]["rules_off"] = ["window_inferred_partial"]
     lv = b["levels"][0]
     assert CP.window_decision(b, lv, 0, {"draws_windows": True, "layer_entities": 4})[0] is False
     assert CP.window_decision(b, lv, 2, {"draws_windows": False})[0] is False
     assert CP.window_decision(b, lv, 0, None)[0] is False                    # no record: never guessed
     assert CP.window_decision(b, lv, 0, {"draws_windows": False})[0] is True
+    on = building(flat())
+    ok, why = CP.window_decision(on, on["levels"][0], 2, {"draws_windows": True})
+    assert ok is True and "RC2B-WINDOW" in why
+    assert CP.window_decision(on, on["levels"][0], 2, None)[0] is False      # still no sheets record: never guessed
 
 
 def test_a_level_below_ground_gets_no_inferred_window():

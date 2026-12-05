@@ -126,6 +126,8 @@ EXPECTED_NAMES = [
     "synthetic-37-narrow-door",
     # 5 Dec 2026: the openings' cut lines (round C1, UL697: real17's shower doors)
     "synthetic-38-cut-line-openings",
+    # 5 Dec 2026: the inferred windows of a plan that draws some (round C2b, UL701)
+    "synthetic-39-partial-windows",
 ]
 
 

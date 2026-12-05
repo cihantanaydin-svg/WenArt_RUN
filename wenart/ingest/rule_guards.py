@@ -66,6 +66,12 @@ RULES = {
                                                 "window gets an inferred window (UL331)"),
     "balcony_door_inferred": (("R27",), "a habitable room onto a balcony on a plan that draws no window gets an "
                                         "inferred balcony door (UL331)"),
+    # 5 Dec 2026 (round C2b: the census of round C2 found no glazing drawn where the loop's critic saw no window; the
+    # coordinator's OK for inferred elements under the evidence rules)
+    "window_inferred_partial": (("RC2B-WINDOW",), "a habitable room or kitchen with a free exterior face of 0.8 m or "
+                                                  "more and no opening on any exterior face, on a level whose plan "
+                                                  "draws windows elsewhere, gets one inferred window on its longest "
+                                                  "free face (a balcony or terrace door counts as lit)"),
     "cantilever_drop": (("R10",), "a ground floor read from a typical floor leaves out the typical floor's balconies"),
     "storey_roof": (("R18",), "storeys added by the storey count get a flat roof over the new top storey"),
     "ground_cut": (("R10",), "a ground floor read from the typical plan is cut to the drawn footprint"),

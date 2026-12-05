@@ -6898,6 +6898,16 @@
    "request": "Loop checks: a level that is a variant of a base level (id ending in a letter, variant, base_level_id, its own region) has its own page and rendered entry, so the critic's facts must be built for every level that has an entry, not only the base storeys; with empty facts every room the vision model lists there reads as missing. A drawn label the reader recorded as a site area (open balcony, terrace) is a balcony the reading holds without an outdoor space, cause slab, never a missing room; measure a check's trust on every kind of level it will run on.",
    "lesson": "Loop checks: a level that is a variant of a base level (id ending in a letter, variant, base_level_id, its own region) has its own page and rendered entry, so the critic's facts must be built for every level that has an entry, not only the base storeys; with empty facts every room the vision model lists there reads as missing. A drawn label the reader recorded as a site area (open balcony, terrace) is a balcony the reading holds without an outdoor space, cause slab, never a missing room; measure a check's trust on every kind of level it will run on.",
    "question": null
+  },
+  {
+   "id": "UL701",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Windows on plans that draw some windows: a habitable room or kitchen with a free exterior face of 0.8 m or more and no opening of any kind on any exterior face (a balcony, terrace or outside door counts as lit) gets one inferred window on its longest free face, sized by the level's own window tags else the type's defaults, with a decision record per room (rule window_inferred_partial, RC2B-WINDOW); a plan that draws windows elsewhere is silent on these rooms, not a reading miss, and a vision critic's 'no window' says nothing about what the drawing draws: measure the strokes first. Party walls, buried faces and copied storeys keep their rules.",
+   "lesson": "Windows on plans that draw some windows: a habitable room or kitchen with a free exterior face of 0.8 m or more and no opening of any kind on any exterior face (a balcony, terrace or outside door counts as lit) gets one inferred window on its longest free face, sized by the level's own window tags else the type's defaults, with a decision record per room (rule window_inferred_partial, RC2B-WINDOW); a plan that draws windows elsewhere is silent on these rooms, not a reading miss, and a vision critic's 'no window' says nothing about what the drawing draws: measure the strokes first. Party walls, buried faces and copied storeys keep their rules.",
+   "question": null
   }
  ]
 }

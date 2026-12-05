@@ -37,6 +37,10 @@ corrections and the reading checks, each as a share), built on the failure-class
 - ``synthetic-38-cut-line-openings`` (round C1, UL697; real17's shower doors): every opening marked by two cut lines
   along the wall faces on 'duvar-kesim' (a wall layer by its name), the wall faces stopping open at the jambs; the
   BANYO's sliding door only a leaf beside the wall and the word 'SÜRGÜ KAPI'. Truth: the base flat with that door.
+- ``synthetic-39-partial-windows`` (round C2b, the loop's 'room with no window' findings on plans that draw some
+  windows): the base flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI
+  silent; decoys: the SALON has only a door to the outside, the BANYO none (a wet room). Truth: the two drawn windows
+  and one inferred window each in the MUTFAK and the ÇOCUK ODASI (drawn nowhere), none in the SALON or the BANYO.
 """
 from __future__ import annotations
 
@@ -624,8 +628,33 @@ def project_38() -> FailureProject:
                           extra_truth={"weak_kind": "door_missed", "records": []})
 
 
+def project_39() -> FailureProject:
+    """synthetic-39-partial-windows (5 Dec 2026, round C2b; the loop's habitable_no_window findings on plans that draw
+    windows elsewhere): the base flat with the windows of the YATAK ODASI drawn (w_yatak1, w_yatak2) and every other
+    window left out of the drawing. The MUTFAK and the ÇOCUK ODASI have an exterior face and nothing on it; the SALON
+    has a door to the outside (drawn) and no window; the BANYO has no window (a wet room). Truth: the two drawn windows
+    and, where the rule puts them (the longest free stretch of each silent room's longest face: a drawing of nothing,
+    ``draw_symbol=False`` and ``cut=False``), one window each in the MUTFAK and the ÇOCUK ODASI; none in the SALON (lit
+    by its door) and none in the BANYO."""
+    plan = base_house()
+    keep = {"w_yatak1", "w_yatak2"}
+    plan.openings = [o for o in plan.openings if o.kind != "window" or o.id in keep]
+    plan.openings.append(FC.Opening("d_salon_out", "door", "e1", 3.0, 0.9, hinge="start", side=1))
+    plan.openings += [FC.Opening("x_mutfak", "window", "e3", MUTFAK_S, 1.2, draw_symbol=False, cut=False),
+                      FC.Opening("x_cocuk", "window", "e3", COCUK_S, 1.4, draw_symbol=False, cut=False)]
+    return FailureProject("synthetic-39-partial-windows", "partial_windows", "UL701",
+                          "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK "
+                          "ODASI silent; the SALON has only a door to the outside, the BANYO no window",
+                          [plan], [GROUND], BRIEF,
+                          extra_truth={"weak_kind": "window_missed", "records": []})
+
+
+MUTFAK_S, COCUK_S = 9.9, 2.85         # along e3 (it runs right to left): where the rule puts each window (x = 2.1 and 9.15)
+
+
 PROJECTS = (("opening_type", project_24), ("wall_invented", project_25), ("door_invented", project_26),
             ("stair_edge_run", project_28), ("upper_floor_door", project_29), ("fire_stair", project_30),
             ("layer_names", project_31), ("sliding_window_tag", project_32), ("double_wall", project_33),
             ("open_passage", project_34), ("grille_slot", project_35), ("light_well_piers", project_36),
-            ("narrow_door", project_37), ("cut_line_openings", project_38))
+            ("narrow_door", project_37), ("cut_line_openings", project_38),
+            ("partial_windows", project_39))
