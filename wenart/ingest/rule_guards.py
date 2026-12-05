@@ -163,6 +163,12 @@ RULES = {
     "g4_thin_edge": (("G4-EDGE",), "a thin band drawn as the drawing's walls, joined at both ends, between a plausible "
                                    "room with its own access and the outside (a thin outer wall, a balcony's parapet) "
                                    "with no counter-evidence is a wall"),
+    # 4 Dec 2026 (round B2: the room check of the thin partitions judged against the drawing; the user: "We need bigger
+    # general improvements")
+    "rb2_room_check": (("RB2-CHECK",), "a level read with thin partitions is judged against the drawing and the rooms, not "
+                                       "against the reading without them: no room label lost, no two labelled rooms "
+                                       "merged, the outer walls closed, no drawn wall lost, no wall added off the drawn "
+                                       "lines, every door and window kept and standing in a wall"),
     # robustness round R1 (4 Dec 2026): no building lost to a crash
     "r1_outline_sound": (("R1-OUTLINE",), "a wall outline traced at any angle that does not close or crosses itself is "
                                           "made again (one direction family turned onto the axes, else the union "

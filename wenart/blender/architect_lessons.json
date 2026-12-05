@@ -6828,6 +6828,26 @@
    "request": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance or a fixture recognised by a fixture motif or a furniture or sanitary block name has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows); a repeated unnamed block is no fixture",
    "lesson": "Round A2 (4 Dec 2026, real19 flattened): a counter, an appliance or a fixture recognised by a fixture motif or a furniture or sanitary block name has no line of a window in a wall gap (the oven and sink blocks of a kitchen counter were read as seven windows); a repeated unnamed block is no fixture",
    "question": null
+  },
+  {
+   "id": "UL690",
+   "date": "2026-12-04",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
+   "lesson": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
+   "question": null
+  },
+  {
+   "id": "UL695",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
+   "lesson": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
+   "question": null
   }
  ]
 }

@@ -8887,3 +8887,163 @@ reader's page path, against the round-A2 switches off); each test fails on fe420
   (30 935), sanitary 1.000 merged (.945 strict), window .944 (real17's wall pieces in its window blocks are short: still
   voted), symbols 96.9 % not on wall layers; no block over its cap on them.
 
+### Round B: thin partition decider (4 Dec 2026; builder, CPU only, no pod)
+
+**What.** Before building a learned decider for the thin partitions (walls drawn as two unfilled face lines, `thin_walls`),
+its real ceiling was measured by re-reading the thin_pairs open bench (107 buildings) with the truth deciding. Two
+test-only switches, off by default and never shipped on (`wenart/ingest/generic/thin_decider.py`):
+`WENART_RB_THIN_ORACLE` (a labels file from `python -m wenart.reading_check.thin_labels oracle`: the truth decides which
+candidate bands are walls in place of the judge; `WENART_RB_THIN_ORACLE_MODE=nobreaks` also skips the room check
+`thin_walls.breaks`) and `WENART_RB_THIN_READ_CAP` (`none` or a number in place of `G4_READS_PER_LEVEL = 4`). With both
+unset the reading is byte-identical to f881c4a2 (checked on 3 thin_pairs buildings, two of them hitting the read cap).
+The labeller (`reading_check/thin_labels.py`) lays each `thin_wall` record on the truth frame as the bench does and labels
+it `new` (on a truth wall the reading missed), `dup` or `false`.
+
+**Ceiling (thin_pairs, 107, re-read; mean all-in / drawn, pooled F1 all-in, reading time):**
+
+| reading | mean | rooms | walls | doors | windows | time |
+|---|---|---|---|---|---|---|
+| base f881c4a2 | 82.58 / 87.38 | .695 | .681 | .764 | .848 | 4908 s |
+| read cap 8 (17 capped buildings re-read) | 82.67 / 87.48 | .697 | .683 | .764 | .848 | 4913 s |
+| read cap 16 (same) | 82.68 / 87.50 | .698 | .684 | .764 | .848 | 4889 s |
+| no read cap (same) | 82.68 / 87.50 | .698 | .684 | .764 | .848 | 5220 s |
+| truth decides + no cap (room check kept) | 83.49 / 88.50 | .718 | .710 | .774 | .848 | 9919 s |
+| truth decides, no room check (one read) | 86.51 / 91.62 | .785 | .753 | .823 | .840 | 7296 s |
+
+The other 90 buildings never reached the cap (their readings are the base's). The truth deciding under the cap of 4 was
+not re-read: it lies under the truth deciding with no cap (+0.91). **Stop rule: +0.91 all-in < +1.5, the decider was not
+built.** Time noise: the machine was shared (load 6-9); the cap-8 row reads at the base's time.
+
+**Where the loss is.** 85 % of the base's 3018 candidate bands lie on missed truth walls (2570 new, 281 dup, 167 false),
+across every refusal: free end 785 of 838, no labelled rooms apart 727 of 766, counter-evidence 272 of 279 (no false
+one), undecided 181 of 187, read cap 161 of 161, room check 139 of 140. With the truth deciding, the room check
+(`thin_walls.breaks`) still refuses 1299 of the 2542 true bands, mostly "it would change the walls beyond the partitions"
+(median 1.2 m2 of wall material moved beyond 0.6 m of them: the wall network is read again around many new
+partitions). Missed walls (base -> truth deciding without the room check): thin walls with an unbuilt candidate 1760 ->
+239, thin walls with no candidate 788 -> 778 (442 shorter than 1 m, 138 on a wall read with another thickness, 129
+angled), walls over 0.12 m with no candidate 1168 -> 1126 (as in the default style). Missed rooms merged into a larger
+read room 634 -> 273. Missed doors: host wall missing with an unbuilt candidate 296 -> 30; read 0.3-1.0 m off 230 -> 138,
+of which 139 (base) and 101 (truth walls built) sit on a thin host and are read on the perpendicular wall at a corner
+(two doors at the corner of two thin walls read as one, or a door placed at a wall end); the default style has 9 such
+doors. Host wall read but no gap recorded: 108 -> 105.
+
+**Lever (proposed, not built).** 1. The room check: replace "nothing beyond the partitions may change" by a measured
+check (labelled rooms kept apart, no labelled room lost, outer ring closed) so the wall network may be read again around
+the partitions; only then does a decider pay (+3.9 with perfect decisions). 2. The decider on the pre-judge's evidence
+plus the candidate-stage refusals (free end, short), trained with negatives from the lookalikes bench and the real
+projects: on thin_pairs alone it would learn "build every pair". 3. Doors at the corner of two thin walls (about 100
+doors). 4. Candidate generation for the thin walls with no candidate (778, mostly short pieces).
+
+Lesson UL690. Tests: `tests/test_roundB_thin_decider_20261204.py` (6: switches off by default, the cap switch, the record
+id, the page match of the oracle, the label category, the core's use of the switches).
+
+### Round B2: measured room check (4 Dec 2026; builder, CPU only, no pod)
+
+**What.** Round B found the thin partitions' lever in the room check (`thin_walls.breaks`): it refused a level read with
+thin partitions when anything beyond them changed ("nothing else may change"), and with the truth deciding it still
+refused 1299 of 2542 true bands. Round B2 measured why the walls move and replaced that comparison by a check against
+the drawing and the rooms: `wenart/ingest/generic/room_check.py`, rule `rb2_room_check` (RB2-CHECK, on by default).
+
+**Why walls move (script, 18 thin_pairs buildings read with the truth deciding; 235 room-check calls, 80 refused for
+"walls beyond the partitions", 152 m2 of wall material changed beyond them).** It is not a partition pushing other
+walls: a partition that closes rooms changes which walls are the building's and how the outer ring is traced.
+
+| change beyond the partitions | m2 | share |
+|---|---|---|
+| new building walls: drawn walls of a wing that joins the building once its labels lie in closed faces | 39 | 26 % |
+| new inferred joinery and gap walls (glazed facade 29, wide-gap openings 17.5, walls of openings 5) | 52 | 34 % |
+| new outline-closure and other inferred walls | 8 | 5 % |
+| lost walls (with the truth reading of 21 buildings: 33 m2 of drawn walls left the building, 19 of them to the site) | 36 | 24 % |
+| thickness, shift, extent of inferred facade walls (re-inferred around the new faces) | 16 | 11 % |
+
+Both faces on drawn lines: gained 57 m2 drawn / 47 not; lost 20 drawn / 27 not. Two real faults of the re-read were
+found and left open (the measured check is indifferent to the first and refuses the second): a glazed facade's wall
+takes the median thickness of the walls its face touches, so partitions meeting it end-on pull it down; and a glazed
+facade (window frames) is no longer inferred once an outer band (a balcony parapet) closes the ring outside it, so its
+windows are lost (swiss-b787: 13 windows).
+
+**The check (criteria; pass rates of room-check calls).** `rooms`: no label leaves every face, the outer walls do not
+open, no two labelled rooms merge, no fewer labelled faces (a label drawn on the partition's own line left out);
+`drawn_lost`: no drawn wall (both faces on drawn lines) loses material beyond the zone; `undrawn_added`: no wall off
+the drawn lines adds material beyond the zone (the inferred joinery and gap walls judged by their own rules);
+`opening_lost`: every door and window stays (within half its width; beside the partitions 0.75 of it: a door at a
+partition's end is read again in the gap the partition draws); `opening_unhosted`: an added door or window stands in a
+wall; `ring_inferred`: no more outline-closure walls. Allowance as before (0.02 m2 + 0.005 m2 per metre of partition).
+
+| calls (bands labelled by the truth) | n | old check | rooms | drawn_lost | undrawn_added | opening_lost | opening_unhosted | ring_inferred | new check |
+|---|---|---|---|---|---|---|---|---|---|
+| thin_pairs, true bands (21 buildings) | 241 | 47.7 % | 96.7 % | 95.9 % | 93.4 % | 80.5 % | 92.5 % | 98.8 % | 70.1 % |
+| lookalikes, every band built: true (8) | 56 | 16.1 % | 91.1 % | 94.6 % | 92.9 % | 83.9 % | 94.6 % | 100 % | 69.6 % |
+| lookalikes, every band built: false (9) | 61 | 80.3 % | 96.7 % | 96.7 % | 100 % | 96.7 % | 93.4 % | 100 % | 93.4 % |
+| lookalikes, mixed calls | 36 | 33.3 % | 94.4 % | 94.4 % | 100 % | 75.0 % | 75.0 % | 100 % | 52.8 % |
+
+A false band seldom breaks the structure (most are duplicates of a wall already read or lines inside a room): neither
+check refuses many of them; refusing false bands is the judge's job (and a decider's), not the room check's. The
+remaining refusals of true bands are mostly real losses of the re-read (windows of a glazed facade, a door read in no
+wall).
+
+**thin_pairs open bench (107; base f881c4a2 = `work_thin_pairs_rB_base`; mean all-in / drawn, pooled F1).**
+
+| reading | mean | levels | rooms | walls | doors | windows | stairs | time |
+|---|---|---|---|---|---|---|---|---|
+| base | 82.58 / 87.38 | .919 | .695 / .757 | .681 / .747 | .764 / .815 | .848 / .935 | .759 / .957 | 4908 s |
+| RB2-CHECK (0d625c6c) | **83.20 / 88.06** | .919 | .710 / .774 | .687 / .754 | .773 / .826 | .850 / .937 | .759 / .957 | 3741 s |
+
+28 buildings changed (68 verdicts where the measured check keeps partitions the old one refused, none the other way):
+27 rise (up to +6.4), swiss-b6708 falls 0.71 (a true partition parts a room the truth keeps whole with a wall the
+reading misses: one more read room, no match). Losses (census, base -> RB2): true thin walls refused by the room check
+99 -> 37, by the read cap 98 -> 50 (the first read now passes, fewer reads are spent); rooms merged into a larger read
+room 634 -> 591; doors read 0.3-1.0 m off 230 -> 209 (a door at a partition's end is read in the gap the partition now
+draws, no longer on the wall across), doors whose host wall is an unbuilt candidate 296 -> 268. Reading time: the
+machine was shared (load 7-10); in the first full run the unchanged buildings took 1.73 x their base time and the
+changed ones 1.59 x, i.e. the check costs nothing measurable (0.04 s a call, the drawn-line index once a page).
+
+**Regression set (34 projects, 0d625c6c, read project by project with the test-only trace).** REGRESSED only the 9 known
+(real03, 06, 07, 10, 12, 15, 17, 19, 21). No project gave a single differing verdict between the old and the measured
+room check (empty traces): every real and synthetic reading is the one f881c4a2 makes, so no real reading changed.
+
+**Score gate.** `score --gate` on 0d625c6c (the regression set's fresh readings of that commit used again, the other
+synthetic projects read fresh; no differing verdict in its trace): holds against 381016c0d787 (overall 98.0, synthetic
+97.6, as at f881c4a2). Round test files (g1-g4, r1, roundA, roundB, roundB2, rule guards): 4119 passed, one G3 test
+fixed (7c77ea90: it refuses its group in the measured check too).
+
+**Other benches (0d625c6c; the test-only trace names every building where the two checks disagree; a building without
+a differing verdict is read exactly as before, so only the changed ones were read again with the check off).**
+
+| bench | buildings read | changed | base (mean all-in / drawn) | RB2-CHECK | kinds |
+|---|---|---|---|---|---|
+| lookalikes | 84 (the 23 others never reach the level read in the base readings) | 27 (26 up, swiss-b6708 -0.71) | 81.37 / 87.01 | **82.11 / 87.83** | rooms .665 -> .684, walls .657 -> .664, doors .747 -> .758, windows .836 -> .839; levels, stairs equal |
+| default | 4 (the only ones whose base reading reaches the level read) | 0 | 89.10 / 94.45 (`work_m_bd10`) | 89.10 / 94.45 | all equal |
+| layer0 (34) | 34 | 2 (both up) | 77.89 / 81.43 | 78.01 / 81.55 | none falls |
+| mm_turned (34) | 34 | 11 (10 up, swiss-b17084 -0.30) | 83.02 / 87.50 | 83.65 / 88.13 | rooms .720 -> .733, walls .676 -> .685, doors .747 -> .764; none falls |
+
+The lookalikes bench holds true thin walls too (122 new candidates on 14 of its buildings): the check keeps them there
+as on thin_pairs: on its 27 changed buildings the partitions built rise from 68 to 198, none of them on no truth wall
+(labelled against the truth; the judge still decides which bands are read).
+
+**Ceiling again (the 14 first buildings of the round's every-fourth sample of thin_pairs, re-read; mean all-in, F1):**
+
+| reading | mean | rooms | walls | doors | time |
+|---|---|---|---|---|---|
+| base | 87.83 | .766 | .742 | .820 | 473 s |
+| rules + RB2-CHECK | 89.03 | .792 | .754 | .848 | 480 s |
+| truth decides + old check (round B) | 88.12 | .768 | .760 | .827 | 1175 s |
+| truth decides + RB2-CHECK | 90.73 | .801 | .786 | .863 | 415 s |
+| truth decides, no check (round B) | 91.73 | .814 | .807 | .875 | 738 s |
+
+**Stop rule.** The rules with the new check rise on thin_pairs (+0.62 / +0.68) and lookalikes, default, layer0 and
+mm_turned do not fall: the check ships on. The truth deciding with the new check lies +1.70 above the rules with it on
+the sample (≥ +1): the decider would pay. It was not built in this round (time): next round, with features computed
+for every candidate (most records of the free-end and no-labels refusals carry no evidence features today) and
+negatives from lookalikes (its candidates: 122 new, 76 duplicates, 24 false on 14 buildings) and the real projects.
+Missed thin walls with a candidate on thin_pairs after B2 (census): free end 625, no labelled rooms apart 428,
+counter-evidence 172, undecided 126, along wall material 108, short 82, read cap 50, room check 37.
+
+**Left open.** The decider (above). The glazed facade's thickness (median of the walls its face touches, pulled down by
+partitions meeting it end-on: weight by the shared length) and the glazed facade lost when an outer band closes the
+ring outside it (swiss-b787). Corner doors: with a partition built, the door at its end is read in its gap (209 doors
+still 0.3-1.0 m off on thin_pairs, 230 before); not investigated further.
+
+Lesson UL695. Tests: `tests/test_roundB2_room_check_20261204.py` (12: the switch, each criterion on small synthetic
+cases, the label on the partition's line, the door at a partition's end, the hosted test), the rule-id pattern of
+`tests/test_rule_guards_20261112.py` (RB2-*), the G3 group test refuses its group in the measured check too.
