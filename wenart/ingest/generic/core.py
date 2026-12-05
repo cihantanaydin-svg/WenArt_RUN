@@ -4715,7 +4715,7 @@ def _shared_outdoor(walls: list, openings: list, blocks: list) -> list:
     return out
 
 
-def _labelled_faces(walls: list, openings: list, blocks: list) -> int:
+def _labelled_face_count(walls: list, openings: list, blocks: list) -> int:
     """Round B3: how many closed faces of the walls hold an indoor room label."""
     faces = TP.faces(walls, openings)
     held = set()
@@ -5044,7 +5044,8 @@ def _glazed_facades(ex, where: str, walls2: list, openings: list, blocks: list, 
     problem4 = TP.outer_loop_problem(bw4, b_open4)
     before, after = _unclosed(site_warnings), _unclosed(sw4)
     glazed_kept = bool(inside_kept) and after <= before and (problem4 is None or problem is not None) \
-        and (read or framed) and _labelled_faces(bw4, b_open4, blocks) >= _labelled_faces(walls2, openings, blocks)
+        and (read or framed) \
+        and _labelled_face_count(bw4, b_open4, blocks) >= _labelled_face_count(walls2, openings, blocks)
     if not (after < before or (problem is not None and problem4 is None and after <= before) or glazed_kept):
         return None
     if inside_kept:
@@ -5294,8 +5295,11 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     reading without them (``thin_walls.breaks``). When it breaks something, the candidates are read group by group
     (connected partitions together, ``thin_walls.groups``, at most ``W7_GROUP_TRIES``): a group that breaks something is
     refused alone. Every candidate is a ``thin_wall`` decision record and the kept ones a page note."""
+    import time as _time
+
     from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import thin_decider as TD
+    from wenart.ingest.generic import thin_rank as TR
     from wenart.ingest.generic import thin_walls as TW
 
     if not RG.active("w7_thin_partition"):
@@ -5319,7 +5323,16 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
     chosen = None
     page_no = _evidence_page(page)
     extras = None
-    if bands and (RG.active("g4_thin_drafted") or RG.active("g4_thin_door") or RG.active("g4_thin_edge")):
+    g4_any = RG.active("g4_thin_drafted") or RG.active("g4_thin_door") or RG.active("g4_thin_edge")
+    # round B3 (RB3-DECIDER, ``thin_rank``): the candidates the candidate stage refused for a free end or for being
+    # short are the decider's too (copies: the rules' bands keep their own counter-evidence)
+    ranked = oracle is None and g4_any and TR.active()
+    pool_x = [dataclasses.replace(b) for b in refused if b.reason in TR.DECIDABLE_REASONS] if ranked else []
+    rank_feats: dict = {}
+    probs: dict = {}
+    decided = False
+    read_secs = [0.0]
+    if (bands or pool_x) and g4_any:
         # round G4: the drafting evidence and counter-evidence of the page (``thin_walls.drafted``)
         TW.counter_evidence(bands, page, s)
         if RG.active("g4_thin_multiline"):
@@ -5327,7 +5340,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                 if not b.counter and TW.on_wall(b, got["bwalls"]):
                     b.counter = "it lies on a wall already read (that wall's face lines or finish)"
         extras = {"arcs": TW.door_arcs(page, s), "fixtures": TW.fixture_outlines(page, s), "bands": list(bands)}
-    if bands:
+    if bands or pool_x:
         faces0 = TP.faces(got["bwalls"], got["b_openings"])
         # the pre-judge: no level read
         closers, marks = TW.door_closers(bands, page.file, page_no, s)
@@ -5335,13 +5348,19 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                            got["b_openings"])
         if oracle is not None:
             passing, out = list(bands), []
-        else:
+        elif bands:
             passing, out = TW.judge_evidence(bands, faces_p, faces0, got["blocks"], got["b_openings"],
                                              got["bwalls"], marks, prejudge=True, extras=extras)
+        else:
+            passing, out = [], []
         refused += out
+        if ranked:
+            passing, refused, decided = _thin_rank(page, s, prims, dim_ids, got, extras, passing, out, pool_x,
+                                                   refused, faces_p, faces0, marks, rank_feats, probs)
 
         reads = [0]
-        budget = TD.read_cap(G4_READS_PER_LEVEL) if extras is not None else None
+        budget = TD.read_cap(TR.read_budget(page, G4_READS_PER_LEVEL) if decided else G4_READS_PER_LEVEL) \
+            if extras is not None else None
         multi = RG.active("g4_thin_multiline")
         measured = RG.active("rb2_room_check")
         drawn: list = []
@@ -5376,7 +5395,9 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                 m0, w0, i0, ws0, nw0 = base
                 ids = {i for b in trying for i in b.ids}
                 w7 = list(w0) + TW.wall_items(trying, page.file, page_no, s)
+                t_read = _time.time()
                 got7, ex7, dec7 = read_rings(w7, set(ws0) | ids, [st for st in nw0 if st.id not in ids], m0, i0)
+                read_secs[0] += _time.time() - t_read
                 faces7 = TP.faces(got7["bwalls"], got7["b_openings"])
                 faces7j, marks7 = faces7, ()
                 if extras is not None:
@@ -5385,7 +5406,8 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
                     closers7, marks7 = TW.door_closers(trying, page.file, page_no, s)
                     if closers7:
                         faces7j = TP.faces(list(got7["bwalls"]) + closers7, got7["b_openings"])
-                if oracle is not None:
+                if oracle is not None or decided:
+                    # (round B3, RB3-DECIDER: the decider decided the bands; the hard rules below still refuse)
                     kept, no = list(trying), []
                 else:
                     kept, no = TW.judge_evidence(trying, faces7j, faces0, got7["blocks"], got7["b_openings"],
@@ -5416,6 +5438,9 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
             chosen, lost, why = attempt(cands)
             if chosen is None and why is not None:
                 parts = TW.groups(cands)
+                if decided:
+                    # round B3 (RB3-DECIDER): the groups are read in the decider's order (the likeliest first)
+                    parts.sort(key=lambda g: -max(probs.get(TD.band_key(b), 0.0) for b in g))
                 if len(parts) > 1:
                     good, lost = [], []
                     for g in parts[:tries]:
@@ -5468,12 +5493,18 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
             else:
                 chosen, lost = settle(passing)
             refused += lost
+    if decided:
+        ex_note = (chosen[1] if chosen is not None else ex_got)
+        n_yes = sum(1 for p in probs.values() if p >= TR.RB3_THRESHOLD)
+        ex_note.notes.append(f"{where}: rule RB3-DECIDER: {len(probs)} thin candidate(s) ranked, {n_yes} read as walls "
+                             f"by the decider in its order; {len(chosen[3]) if chosen is not None else 0} kept after "
+                             f"the room check; {reads[0]} level read(s) of {budget}, {read_secs[0]:.1f} s")
     if chosen is not None:
         got, ex_got, dec_got, kept = chosen
         kept_ids = {tuple(b.ids) for b in kept}
         refused = [b for b in refused if tuple(b.ids) not in kept_ids]
         for b in kept:
-            TW.record(dec_got, b, "wall", TW.RULE)
+            TW.record(dec_got, b, "wall", TW.RULE, rank_feats.get(TD.band_key(b)))
         ex_got.notes.append(f"{where}: rule W7 (round G3): {len(kept)} thin partition(s) drawn as face lines without "
                             f"fill read as walls, each parting two labelled rooms with its evidence: " + "; ".join(
                                 f"{b.width:.2f} m on '{b.layer}', {b.length:.2f} m long ("
@@ -5491,8 +5522,68 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
         if key in seen:
             continue
         seen.add(key)
-        TW.record(dec_got, b, "notation", b.reason or "w7_no_labelled_rooms_apart")
+        TW.record(dec_got, b, "notation", b.reason or "w7_no_labelled_rooms_apart", rank_feats.get(TD.band_key(b)))
     return got, ex_got, dec_got
+
+
+def _thin_rank(page, s: float, prims: list, dim_ids, got: dict, extras, passing: list, out: list, pool_x: list,
+               refused: list, faces_p: list, faces0: list, marks: list, rank_feats: dict, probs: dict) -> tuple:
+    """Round B3 (RB3-DECIDER, ``thin_rank``): ``(passing, refused, decided)``. The features of every candidate (the
+    pre-judge's passing and refused bands and the candidate stage's free-end and short ones, ``pool_x``) go into
+    ``rank_feats`` (recorded on their decision records); with a model, every candidate whose probability reaches
+    ``thin_rank.RB3_THRESHOLD`` and no hard rule refuses is read, in the decider's order, the rest refused. Without a
+    model (``WENART_RB3_MODEL=none``) the rules decide and only the features are recorded."""
+    from wenart.ingest import rule_guards as RG
+    from wenart.ingest.generic import thin_decider as TD
+    from wenart.ingest.generic import thin_rank as TR
+    from wenart.ingest.generic import thin_walls as TW
+
+    if pool_x:
+        TW.counter_evidence(pool_x, page, s)
+        if RG.active("g4_thin_multiline"):
+            for b in pool_x:
+                if not b.counter and TW.on_wall(b, got["bwalls"]):
+                    b.counter = "it lies on a wall already read (that wall's face lines or finish)"
+    judged = {}
+    for b in pool_x:
+        try:
+            _ok, _why, fe = TW.evidence(b, faces_p, faces0, got["blocks"], got["b_openings"], got["bwalls"], marks,
+                                        prejudge=True, extras=extras)
+        except Exception:  # noqa: BLE001 - a band the judge cannot look at: its geometry features only
+            fe = {}
+        judged[TD.band_key(b)] = fe
+    every = list(passing) + list(out) + list(pool_x)
+    ctx = TR.Context(page, s, prims, got, extras, every, dim_ids)
+    pool: dict = {}
+    for b in every:
+        k = TD.band_key(b)
+        if k in pool:
+            continue
+        pool[k] = b
+        fe = judged.get(k) if k in judged else (getattr(b, "feats", None) or {})
+        rank_feats[k] = TR.features(b, ctx, b.reason, fe)
+    model = TR.load_model()
+    if model is None:
+        return passing, refused, False
+    for k, f in rank_feats.items():
+        p = TR.probability(model, f)
+        probs[k] = p
+        f["rb3_p"] = round(p, 4)
+
+    def hard(b) -> bool:
+        return b.reason in TR.HARD_REASONS or (bool(getattr(b, "counter", None)) and TR.ON_WALL in str(b.counter))
+    yes = [b for k, b in pool.items() if probs[k] >= TR.RB3_THRESHOLD and not hard(b)]
+    yes.sort(key=lambda b: -probs[TD.band_key(b)])
+    keys = {TD.band_key(b) for b in yes}
+    new_passing = []
+    for b in yes:
+        nb = dataclasses.replace(b, reason=None)
+        nb.feats = dict(getattr(b, "feats", None) or judged.get(TD.band_key(b)) or {})
+        new_passing.append(nb)
+    new_refused = [b for b in refused if TD.band_key(b) not in keys]
+    new_refused += [dataclasses.replace(b, reason="rb3_decider_notation") for k, b in pool.items()
+                    if k not in keys and b.reason is None]
+    return new_passing, new_refused, True
 
 
 def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai: bool = False,

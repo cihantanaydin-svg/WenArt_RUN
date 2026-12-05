@@ -71,5 +71,6 @@ def test_label_category():
 def test_core_uses_the_hooks_only_through_the_switches():
     from pathlib import Path
     src = (Path(TD.__file__).parent / "core.py").read_text(encoding="utf-8")
-    assert "TD.read_cap(G4_READS_PER_LEVEL)" in src
+    # (round B3: with the decider the level's budget is its read budget, ``thin_rank.read_budget``)
+    assert "TD.read_cap(TR.read_budget(page, G4_READS_PER_LEVEL) if decided else G4_READS_PER_LEVEL)" in src
     assert src.count("TD.oracle_for(") == 1
