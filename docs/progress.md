@@ -9122,3 +9122,26 @@ cap.
   files, 5085 passed, 2 skipped, 38 xfailed, 23 xpassed, 0 failed.
 - layer0 20-building sample with every staged motif on: identical to the fix round's (84.78 / 87.80, 20 the same). No
   bench plan holds a block stroke.
+
+### Sealed test set, tenth checkpoint (rounds A2, A2b, B and B2 merged, 5 Dec 2026; totals only)
+
+The main session merged round A2 (`roundA2_learned`), round B + B2 (`roundB2_room_check`) and round A2b on f881c4a2
+(merge commit 316a9d19) and ran the gates on it, against f881c4a2 (ninth checkpoint).
+
+| measure (all-in / drawn levels) | ninth checkpoint | 316a9d19 / int_B2 | change |
+|---|---|---|---|
+| sealed set, 115 buildings / 202 floors | 86.91 / 92.45 | **86.91 / 92.45** | identical (0 buildings changed) |
+| sealed `thin_pairs` style (115) | 79.47 / 84.75 | **80.10 / 85.41** | +0.63 / +0.66; 27 buildings changed, 25 up, 2 down (-1.88, -0.02); no kind falls |
+| sealed `lookalikes` style (115) | 79.06 / 84.34 | **79.69 / 85.01** | +0.63 / +0.67; the same 27 buildings; no kind falls |
+| sealed samples of 20 buildings (default, `layer0`) | 91.31 / 94.40, 77.12 / 79.57 | **identical** | A2 and A2b change no sealed sample reading |
+
+- Round B2's measured room check (RB2-CHECK) is what lifts the thin-partition styles; round A2's block vote and A2b's
+  context votes change the real strip-the-names readings (zero-strip mean 60.1 -> 66.8), not the sealed set.
+- real03 with every layer renamed "0" falls (96.1 -> 73.8): face lines on layer 0 pair with area and insulation lines
+  into 5 - 10 cm walls. A general item, queued: the wall source on unnamed layers.
+- Score gate (`--gate --fresh`) holds against 381016c0d787. Regression set: REGRESSED only on the 9 known (real03, 06,
+  07, 10, 12, 15, 17, 19, 21). Full pytest (five batches + the A2, B, B2 and G3-fix round files): 14 failed = the known
+  ones (bath/shower, blender import closure, generality, lessons 2, ingest crops, polish words, 2 test_raster, run_agent,
+  run_stages, real04 sheets 2, streets step).
+- Round B3 (thin decider, F1/F2, the B2 review's points) is merged on int_B3 with every reading switch staged; its
+  gates run next (sealed `thin_pairs` and default already identical, 0 of 115 buildings changed).
