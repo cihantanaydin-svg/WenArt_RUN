@@ -265,7 +265,12 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           # round B3 (5 Dec 2026): the facade thickness from the continuing walls is staged: on the thin_pairs bench's
           # fold 0 it changed 149 inferred facade walls on 20 buildings and lost 4 of them more than it won (swiss-b787
           # 11 windows, swiss-b2440 6 rooms: the frames' windows and the rooms follow the old thickness)
-          "rb3_facade_thickness"}
+          "rb3_facade_thickness",
+          # round B3: the thin-partition decider is staged: on the default bench's free-end and short candidates (26
+          # buildings) half of the bands it would read are no wall (short unfilled pairs at a door swing are the door's
+          # drawing where the walls are drawn filled, a wall stub where the partitions are drawn as pairs); a gate on the
+          # drawing's own convention comes first. Measured with WENART_RULES_ON=rb3_thin_decider (progress.md)
+          "rb3_thin_decider"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()

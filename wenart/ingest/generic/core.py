@@ -5584,9 +5584,7 @@ def _thin_rank(page, s: float, prims: list, dim_ids, got: dict, extras, passing:
         probs[k] = p
         f["rb3_p"] = round(p, 4)
 
-    def hard(b) -> bool:
-        return b.reason in TR.HARD_REASONS or (bool(getattr(b, "counter", None)) and TR.ON_WALL in str(b.counter))
-    yes = [b for k, b in pool.items() if probs[k] >= TR.threshold(model, b.reason) and not hard(b)]
+    yes = [b for k, b in pool.items() if probs[k] >= TR.threshold(model, b.reason) and not TR.hard(b)]
     yes.sort(key=lambda b: -probs[TD.band_key(b)])
     keys = {TD.band_key(b) for b in yes}
     new_passing = []

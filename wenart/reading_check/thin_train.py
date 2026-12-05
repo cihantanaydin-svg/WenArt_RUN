@@ -121,8 +121,8 @@ def fit(table: dict, l2: float = RK.L2, iterations: int = RK.NEWTON_ITERATIONS) 
             "intercept": round(float(b0), RK.ROUND), "l2": l2, "iterations": iterations}
 
 
-GROUP_PRECISION = 0.85           # a group's threshold: the smallest whose held-out precision reaches this ...
-THRESHOLD_GRID = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+GROUP_PRECISION = 0.95           # a group's threshold: the smallest whose held-out precision reaches this ...
+THRESHOLD_GRID = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
 NEVER = 1.01                     # ... none: the decider reads no band of that group the rules refused
 
 

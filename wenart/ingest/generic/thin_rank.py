@@ -22,9 +22,12 @@ lever: with the truth deciding the candidates the thin_pairs sample lies +1.7 ab
 refused for a free end, 428 for no labelled rooms apart, 172 for counter-evidence, 126 undecided.
 
 How: pure geometry (shapely) and numpy-free arithmetic; the model is plain JSON (standardisation, one coefficient
-vector, an intercept). Hard constraints stay rules in the core (``HARD_REASONS``: inside or along wall material,
-between jambs, across an opening read on its line; a pair on a dimension or axis layer never becomes a candidate; a
-band on a wall already read stays refused).
+vector, an intercept). Hard constraints stay rules (``hard``): inside or along wall material, between jambs, across an
+opening read on its line; a pair on a dimension or axis layer never becomes a candidate; the decider overturns only
+the candidate stage's refusals for want of a connection (``OVERTURN_REASONS``: a free end, short), never the
+pre-judge's or
+evidence against the band (a void or balcony side, a low wall's text, a stair or posts beside it, a fixture front, a
+wall already read).
 """
 from __future__ import annotations
 
@@ -49,6 +52,13 @@ RB3_READ_UNITS = 40000            # the level's read budget: this many strokes o
 RB3_READS_MAX = 12                # ... at most this many reads with partitions (at least the core's cap)
 HARD_REASONS = frozenset({"w7_along_material", "w7_inside_material", "w7_between_jambs", "w7_across_opening"})
 DECIDABLE_REASONS = frozenset({"w7_free_end", "w7_short"})   # candidate-stage refusals the decider may overturn
+# the refusals for want of evidence the decider may overturn (the candidate stage's and the pre-judge's); a refusal for
+# evidence against the band (a void or balcony side, a low wall's text, a stair or posts beside it, a fixture front, a
+# room split with no door, a wall already read: ``Band.counter``) stays the rules': the bench cannot teach them
+# (round B3, measured: overturning the pre-judge's "no labelled rooms apart" and "undecided" built the G3/G4 review's
+# look-alike families (a curtain, a sliding track, a floor strip, a landing edge, a low wall drawn wall to wall): those
+# stay the rules'; the decider decides the bands the candidate stage refused for a free end or for being short)
+OVERTURN_REASONS = DECIDABLE_REASONS
 ON_WALL = "it lies on a wall already read"
 REASON_KEYS = ("w7_free_end", "w7_short", "w7_no_labelled_rooms_apart", "w7_undecided", "g4_counter_evidence",
                "w7_void_edge")
@@ -97,6 +107,15 @@ def group_of(reason: Optional[str]) -> str:
     if reason is None:
         return "passed"
     return "candidate" if reason in DECIDABLE_REASONS else "judged"
+
+
+def hard(b) -> bool:
+    """Whether a rule refuses the band whatever the decider says: a hard reason (``HARD_REASONS``), a refusal that is
+    not for want of evidence (``OVERTURN_REASONS``), or counter-evidence beside it (``Band.counter``)."""
+    r = getattr(b, "reason", None)
+    if r in HARD_REASONS or (r is not None and r not in OVERTURN_REASONS):
+        return True
+    return bool(getattr(b, "counter", None))
 
 
 def threshold(model: dict, reason: Optional[str]) -> float:
