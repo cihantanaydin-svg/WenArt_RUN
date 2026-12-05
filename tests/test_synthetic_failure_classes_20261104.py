@@ -124,6 +124,8 @@ EXPECTED_NAMES = [
     "synthetic-36-light-well-piers",
     # 23 Nov 2026: the narrow-door rules (the user's C0097, UL371, UL378)
     "synthetic-37-narrow-door",
+    # 5 Dec 2026: the openings' cut lines (round C1, UL697: real17's shower doors)
+    "synthetic-38-cut-line-openings",
 ]
 
 

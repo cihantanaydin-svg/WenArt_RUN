@@ -6858,6 +6858,16 @@
    "request": "Round B3 (thin partitions, learned decider): a decider learned on one drawing style must not overturn the rules where the drawing's own convention differs. On the thin-pair bench short unfilled pairs at a door swing are wall stubs (91 % walls), on the filled-wall bench they are the door's drawing (10 % walls); and overturning the pre-judge's 'no evidence' refusals built the review's look-alike families (curtain, sliding track, floor strip, landing edge, low wall). Let a learned decider overturn only refusals for want of a connection, never counter-evidence, and stage it until a gate on the drawing's convention holds on every style. Measure each rule of a round alone (ablation by switch) before shipping it: the facade thickness taken from continuing walls lost windows and rooms on 4 buildings and won 1, so it stays staged.",
    "lesson": "Round B3 (thin partitions, learned decider): a decider learned on one drawing style must not overturn the rules where the drawing's own convention differs. On the thin-pair bench short unfilled pairs at a door swing are wall stubs (91 % walls), on the filled-wall bench they are the door's drawing (10 % walls); and overturning the pre-judge's 'no evidence' refusals built the review's look-alike families (curtain, sliding track, floor strip, landing edge, low wall). Let a learned decider overturn only refusals for want of a connection, never counter-evidence, and stage it until a gate on the drawing's convention holds on every style. Measure each rule of a round alone (ablation by switch) before shipping it: the facade thickness taken from continuing walls lost windows and rooms on 4 buildings and won 1, so it stays staged.",
    "question": null
+  },
+  {
+   "id": "UL697",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "An opening drawn with cut lines along the wall (a pair of lines on the two wall faces, jamb to jamb) and its symbol beside the wall (a sliding leaf, a door word) must be read as the door it is: real17's shower cells have no door because their sliding door's cut lines were read as a wall.",
+   "lesson": "An opening drawn with cut lines along the wall (a pair of lines on the two wall faces, jamb to jamb) and its symbol beside the wall (a sliding leaf, a door word) must be read as the door it is: real17's shower cells have no door because their sliding door's cut lines were read as a wall.",
+   "question": null
   }
  ]
 }

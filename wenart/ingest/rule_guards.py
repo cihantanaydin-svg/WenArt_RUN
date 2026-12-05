@@ -186,6 +186,11 @@ RULES = {
                                            "bench truth and the user's corrections, read in its order within the "
                                            "level's read budget; a pair on a dimension or axis layer, on a wall "
                                            "already read or across an opening stays refused"),
+    # 5 Dec 2026 (round C1: real17's shower doors, the openings' cut lines; the coordinator's diagnosis)
+    "cut_line_openings": (("RC1-CUTLINE",), "a drawing that marks its openings with a pair of cut lines on the two wall "
+                                            "faces, jamb to jamb (a census of the layer's pairs against the read "
+                                            "openings), has a lone pair of them, with no wall of another layer along "
+                                            "it, read as an opening span of its wall, typed by the normal gap rules"),
     # robustness round R1 (4 Dec 2026): no building lost to a crash
     "r1_outline_sound": (("R1-OUTLINE",), "a wall outline traced at any angle that does not close or crosses itself is "
                                           "made again (one direction family turned onto the axes, else the union "

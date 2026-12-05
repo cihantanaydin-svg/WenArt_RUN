@@ -87,6 +87,7 @@ from shapely.ops import unary_union
 
 from wenart import building as B
 from wenart import units as U
+from wenart.ingest.generic import cut_lines as CL
 from wenart.ingest.generic import frame as FR
 from wenart.ingest.generic import labels as LB
 from wenart.ingest.generic import openings as O
@@ -5888,6 +5889,29 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                         prob_f
                 else:
                     ex.notes.append(f"{where}: the windows read from frame lines left out: they would open the walls")
+            # 5 Dec 2026 (round C1, rule ``cut_line_openings``; real17's shower doors): the drawing's own cut lines along
+            # its openings (a pair of lines on the two wall faces from jamb to jamb, learned by a census against the
+            # openings read so far) make a lone pair of them, with no wall of another layer along it, an opening span
+            # of its wall, typed by the normal gap rules (``cut_lines.read_spans``)
+            cut_lines_read = CL.read_spans(walls2, openings, strokes_m, wall_strokes, owned, file_rel, page_no, s,
+                                           door_hints=[(c_, what_) for c_, _w, _h, what_, ev_ in
+                                                       _door_evidence(texts_m, [], s) if ev_.get("door_word")])
+            for note_ in cut_lines_read.notes:
+                ex.notes.append(f"{where}: {note_}")
+            if cut_lines_read.census:
+                ex.report["cut_lines"] = {"census": cut_lines_read.census, "opened": cut_lines_read.opened,
+                                          "refused": cut_lines_read.refused}
+            if cut_lines_read.openings is not None:
+                bw_k, site_k, sw_k = TP.split_plot(walls2, cut_lines_read.openings, blocks, level_id=level_id)
+                idx = {o["index"] for o in site_k["openings"]}
+                b_open_k = [o for j, o in enumerate(cut_lines_read.openings) if j not in idx]
+                prob_k = TP.outer_loop_problem(bw_k, b_open_k)
+                if _unclosed(sw_k) <= _unclosed(site_warnings) and (prob_k is None or problem is not None):
+                    openings, bwalls, site, site_warnings, b_openings, problem = cut_lines_read.openings, bw_k, site_k, \
+                        sw_k, b_open_k, prob_k
+                    owned.update(cut_lines_read.owned)
+                else:
+                    ex.notes.append(f"{where}: the openings of the cut-line spans left out: they would open the walls")
             # 13 Nov 2026 (review S1-03c: real03's 2.90 m window was built over its double entrance doors): a door keeps its
             # stretch of a window read over it on the same wall line (``openings.windows_off_doors``)
             cut, cut_notes = O.windows_off_doors(openings)

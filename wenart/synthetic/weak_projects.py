@@ -34,6 +34,9 @@ corrections and the reading checks, each as a share), built on the failure-class
   read a 0.50 m door onto nothing), beside a narrow WC door with its swing, a narrow sliding door with a door-high tag,
   a door of two narrow leaves and a narrow window. Truth: the facade runs on (the column a wall piece), every other
   opening as drawn.
+- ``synthetic-38-cut-line-openings`` (round C1, UL697; real17's shower doors): every opening marked by two cut lines
+  along the wall faces on 'duvar-kesim' (a wall layer by its name), the wall faces stopping open at the jambs; the
+  BANYO's sliding door only a leaf beside the wall and the word 'SÜRGÜ KAPI'. Truth: the base flat with that door.
 """
 from __future__ import annotations
 
@@ -582,8 +585,30 @@ def project_37() -> FailureProject:
                           extra_truth={"weak_kind": "door_invented", "records": ["C0097"]})
 
 
+def project_38() -> FailureProject:
+    """synthetic-38-cut-line-openings (5 Dec 2026, round C1; UL697, real17's shower doors): the base flat drawn the way
+    real17's drafter marks its openings: every door and window has two cut lines on the layer 'duvar-kesim' (a wall
+    layer by its name), one on each wall face from jamb to jamb, the wall faces on DUVAR stopping open at the jambs
+    (no jamb line across the wall); the doors keep their swing arc and leaf, the windows their lines. The BANYO's door
+    is a 0.80 m sliding door: only its cut lines span the opening, the leaf (1.04 m, half open) lies beside the
+    corridor's wall face over 0.69 m of it, with the word 'SÜRGÜ KAPI', nothing else in the gap. The reader joins the
+    cut lines to the walls (a wall layer by its name), so every symbol-less opening is closed. Truth: the base flat with
+    its sliding door (6 doors, 9 windows)."""
+    plan = base_house()
+    for op in plan.openings:
+        op.cut_lines = True
+        op.jamb_start = op.jamb_end = "open"
+        if op.id == "d_banyo":
+            op.kind, op.width, op.draw_symbol, op.leaf_beside = "sliding", 0.8, False, True
+    return FailureProject("synthetic-38-cut-line-openings", "cut_line_openings", "UL697",
+                          "every opening marked by two cut lines along the wall faces on a wall layer; the BANYO's "
+                          "sliding door drawn as a leaf beside the wall and a door word, nothing in the gap",
+                          [plan], [GROUND], BRIEF,
+                          extra_truth={"weak_kind": "door_missed", "records": []})
+
+
 PROJECTS = (("opening_type", project_24), ("wall_invented", project_25), ("door_invented", project_26),
             ("stair_edge_run", project_28), ("upper_floor_door", project_29), ("fire_stair", project_30),
             ("layer_names", project_31), ("sliding_window_tag", project_32), ("double_wall", project_33),
             ("open_passage", project_34), ("grille_slot", project_35), ("light_well_piers", project_36),
-            ("narrow_door", project_37))
+            ("narrow_door", project_37), ("cut_line_openings", project_38))

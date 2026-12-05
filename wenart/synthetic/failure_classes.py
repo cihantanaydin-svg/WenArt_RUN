@@ -47,6 +47,7 @@ PREVIEW = "{name}_plan_p1.jpg"
 
 L_WALL, L_DOOR, L_WINDOW, L_TEXT, L_DIM, L_AXIS = "DUVAR", "KAPI", "PENCERE", "YAZI", "OLCU", "AKS"
 L_STAIR, L_FRAME, L_SECTION, L_LEVEL = "MERDIVEN", "PAFTA", "KESIT", "KOT"
+L_CUT = "duvar-kesim"                  # 5 Dec 2026 (round C1, UL697): the wall layer the cut lines of openings are drawn on
 LAYERS = ((L_WALL, 7), (L_DOOR, 2), (L_WINDOW, 4), (L_TEXT, 7), (L_DIM, 3), (L_AXIS, 1), (L_STAIR, 6),
           (L_FRAME, 8), (L_SECTION, 7), (L_LEVEL, 1))
 LABEL_H = 0.25                   # m, room labels
@@ -119,8 +120,13 @@ class Opening:
     draw_symbol: bool = True
     cut: bool = True
     truth_type: Optional[str] = None      # the truth's "type" (default from kind)
-    jamb_start: str = "closed"            # closed | stubs (two short stubs side by side) | cap (a frame cap)
+    jamb_start: str = "closed"            # closed | stubs (two short stubs side by side) | cap (a frame cap) | open (nothing)
     jamb_end: str = "closed"
+    # 5 Dec 2026 (round C1, UL697; real17): the drafter marks the opening with two cut lines on the wall layer
+    # 'duvar-kesim', one on each wall face from jamb to jamb; ``leaf_beside``: a sliding door drawn as a thin leaf beside
+    # the wall face over the opening (half open, longer than the opening) and the word 'SÜRGÜ KAPI', nothing in the gap
+    cut_lines: bool = False
+    leaf_beside: bool = False
     # 22 Nov 2026 (UL363): attributes the truth asserts and the score matches ({"open_passage": True}: no wall over it)
     truth_attrs: dict = field(default_factory=dict)
 
@@ -593,11 +599,38 @@ def door_prims(plan: Plan, op: Opening) -> list[Prim]:
     return []
 
 
+LEAF_BESIDE_LEN = 1.3             # x the opening's width: a sliding leaf drawn half open is longer than the opening
+LEAF_BESIDE_OVERLAP = 0.69        # m of it over the opening (real17: 0.69 m of a 0.80 m opening)
+
+
+def cut_line_prims(plan: Plan, op: Opening) -> list[Prim]:
+    """The opening's cut lines (one on each wall face, jamb to jamb, layer ``L_CUT``) and, for ``leaf_beside``, the
+    sliding leaf beside the wall face with its word (layer ``L_DOOR``)."""
+    if not (op.cut_lines or op.leaf_beside):
+        return []
+    w = plan.wall(op.wall)
+    s0, s1 = _gap(plan, op)
+    h = w.t / 2
+    out = []
+    if op.cut_lines:
+        out += [Prim("line", L_CUT, [w.at(s0, -h), w.at(s1, -h)]), Prim("line", L_CUT, [w.at(s0, h), w.at(s1, h)])]
+    if op.leaf_beside:
+        face = -op.side * h                                   # beside the wall face the door does not open to
+        a = s0 + op.width - LEAF_BESIDE_OVERLAP
+        b = a + op.width * LEAF_BESIDE_LEN
+        sgn = -op.side
+        out.append(Prim("poly", L_DOOR, [w.at(a, face + sgn * 0.015), w.at(b, face + sgn * 0.015),
+                                         w.at(b, face + sgn * 0.055), w.at(a, face + sgn * 0.055)], closed=True))
+        out.append(Prim("text", L_DOOR, [w.at((s0 + s1) / 2, face + sgn * 0.30)], text="SÜRGÜ KAPI", height=0.10))
+    return out
+
+
 def plan_prims(plan: Plan) -> list[Prim]:
     """Every primitive of a plan in building metres, in drawing order: walls, openings, stairs and extras, labels,
     title."""
     prims = wall_prims(plan)
     for op in plan.openings:
+        prims += cut_line_prims(plan, op)
         if op.draw_symbol:
             prims += door_prims(plan, op)
     prims += plan.prims
