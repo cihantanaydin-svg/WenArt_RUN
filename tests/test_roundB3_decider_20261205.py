@@ -154,6 +154,7 @@ def test_f1_the_facade_takes_the_walls_that_continue_it(monkeypatch):
     from wenart.ingest.generic import facade as FC
     from wenart.ingest.generic import topology as TP
     monkeypatch.delenv("WENART_RULES_OFF", raising=False)
+    monkeypatch.setenv("WENART_RULES_ON", "rb3_facade_thickness")      # staged (round B3: measured, off by default)
     walls, face = _facade_room()
     polys = [TP.wall_polygon(w) for w in walls]
     t, why = FC.facade_thickness(walls, polys, [face], TP.bridged_union(walls, []))
@@ -162,7 +163,7 @@ def test_f1_the_facade_takes_the_walls_that_continue_it(monkeypatch):
     top = [w for w in new if abs(w.start[1] - w.end[1]) < 0.01 and w.start[1] > 3.9]
     assert top and all(w.thickness == pytest.approx(0.3, abs=0.02) for w in top)
     assert all(w.evidence.get("thickness_touching_m") == pytest.approx(0.1) for w in top)
-    monkeypatch.setenv("WENART_RULES_OFF", "rb3_facade_thickness")
+    monkeypatch.delenv("WENART_RULES_ON")
     new = FC.facade_wall_items(walls, [face], [], "plan.dxf", 1, units_to_m=1.0)
     top = [w for w in new if abs(w.start[1] - w.end[1]) < 0.01 and w.start[1] > 3.9]
     assert top and all(w.thickness == pytest.approx(0.1, abs=0.02) for w in top)

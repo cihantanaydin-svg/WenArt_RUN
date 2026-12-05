@@ -261,7 +261,11 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           "sr_window", "sr_stair", "sr_fixture",
           "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype",
           # round A2 (4 Dec 2026): the block vote by name and the repeated unnamed blocks are on; the verifier is staged
-          "sr_verifier"}
+          "sr_verifier",
+          # round B3 (5 Dec 2026): the facade thickness from the continuing walls is staged: on the thin_pairs bench's
+          # fold 0 it changed 149 inferred facade walls on 20 buildings and lost 4 of them more than it won (swiss-b787
+          # 11 windows, swiss-b2440 6 rooms: the frames' windows and the rooms follow the old thickness)
+          "rb3_facade_thickness"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()
