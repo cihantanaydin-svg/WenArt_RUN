@@ -61,14 +61,16 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += (ROOT.parent / "blender" / "geom2d.py").read_text(encoding="utf-8")
     # 4 Dec 2026 (round A): the stroke-role pass asks its keys in its own module
     src += (ROOT / "generic" / "stroke_roles.py").read_text(encoding="utf-8")
+    # 5 Dec 2026 (round B3): the measured room check and the thin-partition decider ask theirs in their own modules
+    src += "".join((ROOT / "generic" / f).read_text(encoding="utf-8") for f in ("room_check.py", "thin_rank.py"))
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
     assert asked == set(RULES := RG.RULES), sorted(set(RULES) ^ asked)
     # (the audit of 26 Nov 2026 numbers its rules apart: 'A-R08', 'A-R09', 'A-R16'; round G3's rules carry their
     # round's ids: 'G3-W7', 'G3-TIE' ...; round G4's 'G4-DRAFT' ...; robustness round R1's 'R1-OUTLINE' ...; round A's
-    # 'RA-SR', 'RA-WIN' ...; round A2's 'RA2-BLOCK' ...; round B2's 'RB2-CHECK')
-    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB2?-[A-Z]+", i) for i in ids) and what
+    # 'RA-SR', 'RA-WIN' ...; round A2's 'RA2-BLOCK' ...; round B2's 'RB2-CHECK'; round B3's 'RB3-PASSAGE', 'RB3-FACADE-T' ...)
+    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?", i) for i in ids) and what
                for ids, what in RULES.values())
 
 

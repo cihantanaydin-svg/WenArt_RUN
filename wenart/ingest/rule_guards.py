@@ -169,6 +169,23 @@ RULES = {
                                        "against the reading without them: no room label lost, no two labelled rooms "
                                        "merged, the outer walls closed, no drawn wall lost, no wall added off the drawn "
                                        "lines, every door and window kept and standing in a wall"),
+    # 5 Dec 2026 (round B3: the review of B2's points, the outer-wall re-read faults, the thin-partition decider; the
+    # user: "We need bigger general improvements")
+    "rb3_rc_passages": (("RB3-PASSAGE",), "the measured room check keeps every open passage beyond the thin partitions "
+                                          "too (a doorway is never closed by inferred wall material under the "
+                                          "allowance)"),
+    "rb3_rc_hosted": (("RB3-HOSTED",), "the measured room check keeps every door and window that stood in a wall "
+                                       "standing in a wall, the kept ones as well as the new ones"),
+    "rb3_facade_thickness": (("RB3-FACADE-T",), "an inferred facade wall takes the thickness of the drawn walls that "
+                                                "continue it (on its line, on the same side of the room), else the "
+                                                "level's outer walls', never of walls meeting it end-on"),
+    "rb3_glazed_keep": (("RB3-GLAZED",), "a room whose facade is a run of window or glass frames on its outline is "
+                                         "closed along those frames and keeps their windows whatever band closes the "
+                                         "outer ring outside it"),
+    "rb3_thin_decider": (("RB3-DECIDER",), "the thin-wall candidates are decided by the model learned from the "
+                                           "bench truth and the user's corrections, read in its order within the "
+                                           "level's read budget; a pair on a dimension or axis layer, on a wall "
+                                           "already read or across an opening stays refused"),
     # robustness round R1 (4 Dec 2026): no building lost to a crash
     "r1_outline_sound": (("R1-OUTLINE",), "a wall outline traced at any angle that does not close or crosses itself is "
                                           "made again (one direction family turned onto the axes, else the union "
@@ -246,7 +263,22 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           "sr_window", "sr_stair", "sr_fixture",
           "sr_poche", "sr_residue_pairs", "sr_name_conflict", "sr_pdf", "framed_jamb_structure", "stroke_linetype",
           # round A2 (4 Dec 2026): the block vote by name and the repeated unnamed blocks are on; the verifier is staged
-          "sr_verifier"}
+          "sr_verifier",
+          # round B3 (5 Dec 2026): the facade thickness from the continuing walls is staged: on the thin_pairs bench's
+          # fold 0 it changed 149 inferred facade walls on 20 buildings and lost 4 of them more than it won (swiss-b787
+          # 11 windows, swiss-b2440 6 rooms: the frames' windows and the rooms follow the old thickness)
+          "rb3_facade_thickness",
+          # round B3: the thin-partition decider is staged: on the default bench's free-end and short candidates (26
+          # buildings) half of the bands it would read are no wall (short unfilled pairs at a door swing are the door's
+          # drawing where the walls are drawn filled, a wall stub where the partitions are drawn as pairs); a gate on the
+          # drawing's own convention comes first. Measured with WENART_RULES_ON=rb3_thin_decider (progress.md)
+          "rb3_thin_decider",
+          # round B3: measured on the thin_pairs and lookalikes benches (107 each), staged because a kind falls: the
+          # glazed facade inside a closed face (total +0.09 / +0.18, rooms, doors, windows up; walls -0.001: its
+          # inferred facade walls take the touching walls' thickness and land off the truth's line) and the passages
+          # and kept hosts of the measured room check (two buildings refused for a 3.45 m open-plan opening, all kinds
+          # down 0.0005-0.001); progress.md, round B3
+          "rb3_glazed_keep", "rb3_rc_passages", "rb3_rc_hosted"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()
