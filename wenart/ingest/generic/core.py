@@ -4715,6 +4715,20 @@ def _shared_outdoor(walls: list, openings: list, blocks: list) -> list:
     return out
 
 
+def _labelled_faces(walls: list, openings: list, blocks: list) -> int:
+    """Round B3: how many closed faces of the walls hold an indoor room label."""
+    faces = TP.faces(walls, openings)
+    held = set()
+    for b in blocks or []:
+        if getattr(b, "exterior", False):
+            continue
+        pt = Point(b.anchor)
+        k = next((i for i, f in enumerate(faces) if f.contains(pt)), None)
+        if k is not None:
+            held.add(k)
+    return len(held)
+
+
 def _open_anchors(walls: list, openings: list, blocks: list) -> list:
     """The anchors of the indoor room labels (no balcony) that stand in no closed face of the walls."""
     faces = TP.faces(walls, openings)
@@ -4724,6 +4738,57 @@ def _open_anchors(walls: list, openings: list, blocks: list) -> list:
             continue
         pt = Point(b.anchor)
         if not any(f.contains(pt) for f in faces):
+            out.append(tuple(b.anchor))
+    return out
+
+
+GLAZED_INSIDE_M = 1.0           # round B3 (RB3-GLAZED): window or glass frames this long inside a closed labelled face ...
+GLAZED_INSIDE_DEPTH_M = 0.15    # ... lying this far inside its edge (not in its walls' gaps) ...
+GLAZED_INSIDE_SHARE = 0.9       # ... that close the label's room smaller than this share of the face: a glazed facade
+
+
+def _glazed_inside(walls: list, openings: list, blocks: list, strokes: list) -> list:
+    """Round B3 (RB3-GLAZED; round B2 found it on swiss-b787: a balcony's parapet read as a thin outer wall closed the
+    ring outside a living room's facade of window frames, the room's label then stood in a closed face, its facade was
+    no longer inferred and its 13 windows were lost): the anchors of the indoor labels (no balcony) whose closed face
+    holds window or glass frames inside it (``GLAZED_INSIDE_M`` of frame lines ``GLAZED_INSIDE_DEPTH_M`` inside its
+    edge, on no wall): the room's facade stands inside the face, whatever closes the ring outside it. Pure."""
+    from wenart.ingest.generic import facade as FC
+    from wenart.ingest.generic import layer_names as LN
+
+    labels = [b for b in blocks or [] if not getattr(b, "exterior", False)
+              and getattr(b, "room_type", None) != "balcony"]
+    if not labels or not walls:
+        return []
+    frames = [st for st in strokes or [] if LN.layer_role(getattr(st, "layer", None)) in ("window", "glass")]
+    if not frames:
+        return []
+    lines = [ln for ln in FC.joinery_lines(frames, FC.plan_dirs(walls))]
+    if not lines:
+        return []
+    faces = TP.faces(walls, openings)
+    if not faces:
+        return []
+    geoms = []
+    for ln in lines:
+        try:
+            geoms.append(ln if hasattr(ln, "length") else LineString(ln))
+        except Exception:  # noqa: BLE001 - a degenerate line
+            continue
+    if not geoms:
+        return []
+    mat = unary_union([TP.wall_polygon(w) for w in walls]).buffer(0.02)
+    out = []
+    for b in labels:
+        pt = Point(b.anchor)
+        face = next((f for f in faces if f.contains(pt)), None)
+        if face is None:
+            continue
+        core_ = face.buffer(-GLAZED_INSIDE_DEPTH_M)
+        if core_.is_empty:
+            continue
+        inside = sum(g.intersection(core_).difference(mat).length for g in geoms if g.intersects(core_))
+        if inside >= GLAZED_INSIDE_M:
             out.append(tuple(b.anchor))
     return out
 
@@ -4848,9 +4913,14 @@ def _glazed_facades(ex, where: str, walls2: list, openings: list, blocks: list, 
     21 Nov 2026: a face closed already, or at a mirror seed of the strict axis, with no label of its own at a labelled
     room's mirror place and of another size than its twin is named the same way (``_closed_mirror_twins``): a twin's
     label never depends on which step closed its face."""
+    from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import facade as FC
 
     anchors = _open_anchors(walls2, openings, blocks)
+    # round B3 (RB3-GLAZED): a labelled room whose glazed facade stands inside its closed face (``_glazed_inside``)
+    inside = [a for a in _glazed_inside(walls2, openings, blocks, strokes) if a not in anchors] \
+        if RG.active("rb3_glazed_keep") else []
+    anchors = anchors + inside
     if not anchors:
         return None
     # the mirrored twins of the labelled rooms where the drafter named one flat only (real09)
@@ -4880,6 +4950,18 @@ def _glazed_facades(ex, where: str, walls2: list, openings: list, blocks: list, 
                             f"(inferred, rule mirror_twin): {'; '.join(tw['evidence'])}")
     tried = anchors + seeds + twin_seeds
     faces, links = FC.close_rooms(walls2, strokes, tried)
+    if inside:
+        # round B3 (RB3-GLAZED): a closed room's face along its frames is kept only where it is smaller than the face
+        # that holds its label now and lies in it (the facade inside, the ring closed outside it)
+        ins = {k for k, a in enumerate(tried) if a in inside and k < len(anchors)}
+        for k in sorted(ins & set(faces)):
+            now = next((f for f in faces_now if f.contains(Point(tried[k]))), None)
+            if now is None or faces[k].area > GLAZED_INSIDE_SHARE * now.area \
+                    or faces[k].difference(now.buffer(0.05)).area > 0.05 * faces[k].area:
+                faces.pop(k)
+        inside_kept = sorted(ins & set(faces))
+    else:
+        inside_kept = []
     if not faces:
         return None
     twins = {}
@@ -4961,8 +5043,14 @@ def _glazed_facades(ex, where: str, walls2: list, openings: list, blocks: list, 
     b_open4 = [o for k, o in enumerate(o4) if k not in idx4]
     problem4 = TP.outer_loop_problem(bw4, b_open4)
     before, after = _unclosed(site_warnings), _unclosed(sw4)
-    if not (after < before or (problem is not None and problem4 is None and after <= before)):
+    glazed_kept = bool(inside_kept) and after <= before and (problem4 is None or problem is not None) \
+        and (read or framed) and _labelled_faces(bw4, b_open4, blocks) >= _labelled_faces(walls2, openings, blocks)
+    if not (after < before or (problem is not None and problem4 is None and after <= before) or glazed_kept):
         return None
+    if inside_kept:
+        ex.notes.append(f"{where}: rule RB3-GLAZED: {len(inside_kept)} labelled room(s) whose facade of window or glass "
+                        f"frames stands inside a closed face (the outer ring closed outside it) closed along their "
+                        f"frames: {len(read) + len(framed)} opening(s) read on them")
     owned.update(taken)
     if seeds:
         ex.notes.append(f"{where}: {len(seeds)} mirrored twin(s) of labelled rooms tried at the plan's mirror axis "
@@ -5595,9 +5683,13 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             joined = _short_joins(ex, where, walls2, openings, blocks, level_id, site_warnings, problem)
             if joined is not None:
                 walls2, openings, bwalls, site, site_warnings, b_openings, problem = joined
-        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+        from wenart.ingest import rule_guards as RG
+        if (problem is not None or _unclosed(site_warnings)
+                or (RG.active("rb3_glazed_keep") and _glazed_inside(walls2, openings, blocks, non_wall))) \
+                and not is_raster:
             # 3 Nov 2026 (user: "go ahead with the glazed facades"; real09, real11, real13, real14): the facades of window
             # and door frames are closed around the rooms still open (``facade``); the openings drawn across them are read
+            # (round B3, RB3-GLAZED: and around a labelled room whose glazed facade stands inside its closed face)
             glazed = _glazed_facades(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall,
                                      file_rel, page_no, s, owned, texts_m)
             if glazed is not None:
