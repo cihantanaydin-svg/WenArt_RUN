@@ -9686,3 +9686,74 @@ facts (the variant levels' compare questions and inventory prompts were asked wi
 | findings removed by a structure round | 0 so far (C2 runs next; it is measured on the same answers and the next pod) |
 | false findings on the user's sample | not yet marked |
 | pod minutes / dollars | 27.1 / $1.21 (estimate was 33.7 min) |
+
+### Round C2: windows drawn as glazing lines (5 Dec 2026; builder, CPU only, no pod)
+
+**Result: the census does not support the cause, so no rule was written.** The brief assumed the 160 "habitable room
+or kitchen with no window" findings of the first loop iteration stand where the drawing draws a window band (2 to 4
+thin parallel strokes in the wall, no break, no swing). The pipeline's own strokes say it does not. No code, no switch,
+no lesson, no baseline, no truth file changed; only this note. The census scripts are scratch, not committed (they read
+the strokes the reader hands to `cut_lines.read_spans`, in the page's aligned frame, after the framed windows and the
+size-tag windows).
+
+**Census.** For every wall piece of 0.8 m or more (walls of the reader, aligned frame), exterior when a point 0.30 m past
+either face lies outside the walls' filled outline: the strokes inside its band (faces +- 0.03 m, 0.3 m in from its
+ends) on every layer, along and across. Candidate = a run of 0.4 m or more with 2 to 4 distinct parallel offsets made of
+strokes that are not wall material (not in the reader's wall strokes), the proposed rule's own test.
+
+| project, level(s) | exterior walls with no opening | candidate runs there (what they are) | window or glass strokes not at a read opening |
+|---|---|---|---|
+| real16 L-1, L0, L1 | 58, 22, 13 | 0 | 0 on L-1/L0; L1 132, all at the 4 read windows |
+| real21 L0 (L1-L4 copy it) | 12 | 0 | 0 (the plan draws no window layer, block or tag) |
+| real19 L0-L3 | 28, 33, 27, 30 | 1 (0.6 m, furniture block) | 0 |
+| real20 L0 | 3 | 0 | 0 (257 at the read windows) |
+| real17 L-1, L0, L1, L3, L4 | 8, 5, 12, 13, 29 | 6 + 3 + 2 + 3 + 3: all hatch edges, column blocks, furniture blocks, or unused lines on the wall layer | 0 on the plan pages (779 on a 3-wall page that reads no plan) |
+| real18 L-2..L3 | 16, 6, 3, 3, 3 (L-1: 4) | 2 (hatch, layer 'Lay_X') | 0 |
+| real03 (tekkat page) | 6 | 6: area-text frames and hidden-line layers 'IZ-1', 'ALAN-NET', 'GOR-ARKA' | 17, one 2.6 m glass block `*U139` at (85.5, 18.1) in no wall piece |
+| real02, real04 L0, L-1, L-1b, L1 | 5, 1, 3, 4 | 2 (furniture blocks) | 0 |
+| real15 L0, L1 | 6, 4 | 2 + 2 (hatch and dot layers) | 26 in one block 'FGHJYTJK' in a 0.15 m wall |
+
+Windows that the drawings do draw are drawn as window-layer or window-block symbols (real17, real20 and real16 'pencere'
+(fm-win blocks), real18 digit-layer 'P_X_D_*' blocks, real03 'Pencere 160x20' on 'CAM' and 'CAM-PER') and are read already
+(`ext_window` walls in the census; every window or glass stroke lies at a read opening except the two cases above). The
+exterior walls with no opening hold only their wall faces, hatch, columns, dimension and boundary lines ('iç ölçü',
+'ADAKENARI') and furniture. real16's kitchen (the brief's crop) has, on its south facade, exactly two lines: the
+'ADAKENARI' plot-edge line and an 'iç ölçü' dimension line, 0.20 m apart (the reader's wall), and one light-grey axis; the
+north facade of the dining kitchen is two wall-layer lines. The third line of the crop is the plot edge. No glazing is drawn.
+
+**What the 160 findings are** (`results/loop/2026-12-05/findings.json`, kinds `habitable_no_window` and
+`kitchen_no_window`; each is a statement about the model, made by the vision model looking at the model's render: it is no
+evidence that the drawing draws a window):
+
+| group | findings | projects |
+|---|---|---|
+| level with only inferred windows (UL331: the plan draws none) | 78 | real21 68, real19 10 |
+| level that draws windows elsewhere, room has an exterior wall with no opening | 32 | real16 13, real17 10, real18 4, real04 2, real14 2, real15 1 |
+| level that draws windows, the room's exterior wall has a door only | 21 | real16 7, real20 8, real04 2, real15 2, real02 2 |
+| level that draws windows, other (an exterior opening exists; the critic still says none) | 29 | real16 12, real18 8, real17 6, real20 2, real07 1 |
+
+For real21 and real19 the plans draw no window at all (the census finds none): their windows are the inferred ones
+(`window_inferred`), and the critic's rooms are rooms that face only a light well or whose inferred window is high and small.
+For the 32 rooms of the second row the plan draws windows on other rooms and is silent on these: `completion` infers a
+window only for a level whose plan draws no window at all (`draws_windows`), so a room on a drawn-windows level gets
+none. That, not a missed drawing, is the structural cause of those 32 (and probably of most of the 21 and 29): a
+window the plan does not draw. Windows per room as read (rooms include halls, shafts, outdoor spaces): real16 5 of 78
+(4 size-tag windows, 1 undrawn gap), real02 and real04 12 of 38, real03 311 of 750 (all drawn symbols), real21 97 of 225 and
+real19 36 of 82 (all inferred), real20 34 of 74 (30 tag or frame windows), real17 51 of 98, real18 53 of 94, real13 64 of 91,
+real15 33 of 39, real14 348 of 435, real07 19 of 20. With no rule written the window counts with the rule on and off are
+the same.
+
+**Proposal for the next round (one cause, not built here).** On a level that draws windows, a habitable room or kitchen
+that has an exterior face of at least 0.8 m with no opening and no party wall, and whose type needs a window (the
+`infer_level` room types), gets the inferred window of UL331 on its longest free exterior face (`inferred`, with the
+reason and the note that the plan draws windows elsewhere); guard `window_inferred`, `party_wall`, `below_ground` as
+before. Measure first on the 32 + 21 rooms above and on the rooms of the regression set that stay without a window;
+the PAİY light and air checks (RC18) and the critic's kinds are the gates. The decision is the coordinator's: it adds
+windows the documents do not show.
+
+**Open items.** (1) real03's 2.6 m glass block `*U139` (anonymous block, layers 'CAM', 'CAM-PER') stands in no wall piece
+at (85.5, 18.1) on the tekkat page; it is one place and was not examined further. (2) real15 has one window block
+('FGHJYTJK', layer 'pencere', 26 strokes) in a 0.15 m wall that no opening reads. (3) real14 and real07 were not
+censused (real14's census read did not finish in the time of the round; real07 not started): 3 of the 160 findings.
+(4) The brief's windows-per-room and exterior-wall tables count wall pieces of the final building; the census counts
+the reader's walls before the build, so the "no opening" counts differ (real16 L1: 13 here).
