@@ -1,0 +1,1146 @@
+{
+ "date": "2026-12-05",
+ "set": "loop",
+ "per_level": 8,
+ "seconds_per_call": 1.81,
+ "setup_s": 371,
+ "projects": [
+  {
+   "project": "real01",
+   "levels": 0,
+   "calls": 1,
+   "crops": 0,
+   "by_call": {
+    "plausibility": 1
+   },
+   "est_s": 2,
+   "calls_before_budget": 1,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 6,
+   "judge_items": 0
+  },
+  {
+   "project": "real02",
+   "levels": 4,
+   "calls": 24,
+   "crops": 29,
+   "by_call": {
+    "inventory": 4,
+    "compare": 5,
+    "plausibility": 3,
+    "judge": 12
+   },
+   "est_s": 43,
+   "calls_before_budget": 24,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 31,
+   "judge_items": 12
+  },
+  {
+   "project": "real03",
+   "levels": 1,
+   "calls": 20,
+   "crops": 31,
+   "by_call": {
+    "inventory": 1,
+    "compare": 1,
+    "plausibility": 3,
+    "judge": 15
+   },
+   "est_s": 36,
+   "calls_before_budget": 21,
+   "trimmed": [
+    {
+     "level": "L0",
+     "step": "compare_chunk",
+     "dropped": 14,
+     "machine_findings": 312
+    }
+   ],
+   "over_pool": true,
+   "machine_findings": 321,
+   "judge_items": 15
+  },
+  {
+   "project": "real04",
+   "levels": 4,
+   "calls": 24,
+   "crops": 29,
+   "by_call": {
+    "inventory": 4,
+    "compare": 5,
+    "plausibility": 3,
+    "judge": 12
+   },
+   "est_s": 43,
+   "calls_before_budget": 24,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 34,
+   "judge_items": 12
+  },
+  {
+   "project": "real06",
+   "levels": 2,
+   "calls": 9,
+   "crops": 6,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2,
+    "judge": 1
+   },
+   "est_s": 16,
+   "calls_before_budget": 9,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 9,
+   "judge_items": 1
+  },
+  {
+   "project": "real07",
+   "levels": 2,
+   "calls": 17,
+   "crops": 24,
+   "by_call": {
+    "inventory": 2,
+    "compare": 2,
+    "plausibility": 2,
+    "judge": 11
+   },
+   "est_s": 31,
+   "calls_before_budget": 19,
+   "trimmed": [
+    {
+     "level": "L0",
+     "step": "compare_chunk",
+     "dropped": 8,
+     "machine_findings": 30
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 10,
+     "machine_findings": 11
+    }
+   ],
+   "over_pool": true,
+   "machine_findings": 41,
+   "judge_items": 11
+  },
+  {
+   "project": "real09",
+   "levels": 4,
+   "calls": 29,
+   "crops": 32,
+   "by_call": {
+    "inventory": 4,
+    "compare": 8,
+    "plausibility": 5,
+    "judge": 12
+   },
+   "est_s": 52,
+   "calls_before_budget": 29,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 49,
+   "judge_items": 12
+  },
+  {
+   "project": "real10",
+   "levels": 4,
+   "calls": 38,
+   "crops": 54,
+   "by_call": {
+    "inventory": 4,
+    "compare": 4,
+    "plausibility": 5,
+    "judge": 25
+   },
+   "est_s": 69,
+   "calls_before_budget": 43,
+   "trimmed": [
+    {
+     "level": "L0",
+     "step": "compare_chunk",
+     "dropped": 8,
+     "machine_findings": 117
+    },
+    {
+     "level": "L-1",
+     "step": "compare_chunk",
+     "dropped": 2,
+     "machine_findings": 34
+    },
+    {
+     "level": "L0",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 117
+    },
+    {
+     "level": "L-1",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 34
+    },
+    {
+     "level": "L-2",
+     "step": "compare_chunk",
+     "dropped": 2,
+     "machine_findings": 12
+    }
+   ],
+   "over_pool": true,
+   "machine_findings": 209,
+   "judge_items": 25
+  },
+  {
+   "project": "real11",
+   "levels": 9,
+   "calls": 72,
+   "crops": 93,
+   "by_call": {
+    "inventory": 9,
+    "compare": 19,
+    "plausibility": 7,
+    "judge": 37
+   },
+   "est_s": 130,
+   "calls_before_budget": 77,
+   "trimmed": [
+    {
+     "level": "L6",
+     "step": "compare_chunk",
+     "dropped": 7,
+     "machine_findings": 73
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 7,
+     "machine_findings": 64
+    },
+    {
+     "level": "L4",
+     "step": "compare_chunk",
+     "dropped": 7,
+     "machine_findings": 62
+    },
+    {
+     "level": "L3",
+     "step": "compare_chunk",
+     "dropped": 7,
+     "machine_findings": 62
+    },
+    {
+     "level": "L2",
+     "step": "compare_chunk",
+     "dropped": 7,
+     "machine_findings": 62
+    }
+   ],
+   "over_pool": false,
+   "machine_findings": 529,
+   "judge_items": 37
+  },
+  {
+   "project": "real12",
+   "levels": 0,
+   "calls": 0,
+   "crops": 0,
+   "by_call": {},
+   "est_s": 0,
+   "calls_before_budget": 0,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 4,
+   "judge_items": 0
+  },
+  {
+   "project": "real13",
+   "levels": 8,
+   "calls": 52,
+   "crops": 57,
+   "by_call": {
+    "inventory": 8,
+    "compare": 17,
+    "plausibility": 7,
+    "judge": 20
+   },
+   "est_s": 94,
+   "calls_before_budget": 52,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 275,
+   "judge_items": 20
+  },
+  {
+   "project": "real14",
+   "levels": 18,
+   "calls": 74,
+   "crops": 74,
+   "by_call": {
+    "inventory": 18,
+    "compare": 22,
+    "plausibility": 8,
+    "judge": 26
+   },
+   "est_s": 134,
+   "calls_before_budget": 74,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 657,
+   "judge_items": 26
+  },
+  {
+   "project": "real15",
+   "levels": 2,
+   "calls": 16,
+   "crops": 20,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2,
+    "judge": 8
+   },
+   "est_s": 29,
+   "calls_before_budget": 17,
+   "trimmed": [
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 7,
+     "machine_findings": 48
+    }
+   ],
+   "over_pool": false,
+   "machine_findings": 131,
+   "judge_items": 8
+  },
+  {
+   "project": "real16",
+   "levels": 3,
+   "calls": 30,
+   "crops": 45,
+   "by_call": {
+    "inventory": 3,
+    "compare": 3,
+    "plausibility": 3,
+    "judge": 21
+   },
+   "est_s": 54,
+   "calls_before_budget": 35,
+   "trimmed": [
+    {
+     "level": "L0",
+     "step": "compare_chunk",
+     "dropped": 8,
+     "machine_findings": 61
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 12,
+     "machine_findings": 30
+    },
+    {
+     "level": "L0",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 61
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 30
+    },
+    {
+     "level": "L-1",
+     "step": "compare_chunk",
+     "dropped": 9,
+     "machine_findings": 7
+    }
+   ],
+   "over_pool": true,
+   "machine_findings": 98,
+   "judge_items": 21
+  },
+  {
+   "project": "real17",
+   "levels": 5,
+   "calls": 40,
+   "crops": 51,
+   "by_call": {
+    "inventory": 5,
+    "compare": 7,
+    "plausibility": 6,
+    "judge": 22
+   },
+   "est_s": 72,
+   "calls_before_budget": 44,
+   "trimmed": [
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 1,
+     "machine_findings": 21
+    },
+    {
+     "level": "L3",
+     "step": "compare_chunk",
+     "dropped": 2,
+     "machine_findings": 17
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 21
+    },
+    {
+     "level": "L3",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 17
+    }
+   ],
+   "over_pool": false,
+   "machine_findings": 65,
+   "judge_items": 22
+  },
+  {
+   "project": "real18",
+   "levels": 6,
+   "calls": 48,
+   "crops": 59,
+   "by_call": {
+    "inventory": 6,
+    "compare": 15,
+    "plausibility": 5,
+    "judge": 22
+   },
+   "est_s": 87,
+   "calls_before_budget": 48,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 113,
+   "judge_items": 22
+  },
+  {
+   "project": "real19",
+   "levels": 4,
+   "calls": 26,
+   "crops": 27,
+   "by_call": {
+    "inventory": 4,
+    "compare": 9,
+    "plausibility": 4,
+    "judge": 9
+   },
+   "est_s": 47,
+   "calls_before_budget": 26,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 83,
+   "judge_items": 9
+  },
+  {
+   "project": "real20",
+   "levels": 1,
+   "calls": 12,
+   "crops": 17,
+   "by_call": {
+    "inventory": 1,
+    "compare": 1,
+    "plausibility": 2,
+    "judge": 8
+   },
+   "est_s": 22,
+   "calls_before_budget": 14,
+   "trimmed": [
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 5,
+     "machine_findings": 31
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 31
+    }
+   ],
+   "over_pool": true,
+   "machine_findings": 31,
+   "judge_items": 8
+  },
+  {
+   "project": "real21",
+   "levels": 1,
+   "calls": 27,
+   "crops": 45,
+   "by_call": {
+    "inventory": 1,
+    "compare": 1,
+    "plausibility": 3,
+    "judge": 22
+   },
+   "est_s": 49,
+   "calls_before_budget": 29,
+   "trimmed": [
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 12,
+     "machine_findings": 67
+    },
+    {
+     "level": "L1",
+     "step": "compare_chunk",
+     "dropped": 16,
+     "machine_findings": 67
+    }
+   ],
+   "over_pool": true,
+   "machine_findings": 67,
+   "judge_items": 22
+  },
+  {
+   "project": "synthetic-01",
+   "levels": 1,
+   "calls": 4,
+   "crops": 1,
+   "by_call": {
+    "inventory": 1,
+    "compare": 1,
+    "plausibility": 2
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-03",
+   "levels": 0,
+   "calls": 3,
+   "crops": 0,
+   "by_call": {
+    "plausibility": 3
+   },
+   "est_s": 5,
+   "calls_before_budget": 3,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 2,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-04",
+   "levels": 1,
+   "calls": 5,
+   "crops": 4,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 1
+   },
+   "est_s": 9,
+   "calls_before_budget": 5,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 1
+  },
+  {
+   "project": "synthetic-05",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-06",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-07",
+   "levels": 4,
+   "calls": 12,
+   "crops": 7,
+   "by_call": {
+    "inventory": 4,
+    "compare": 3,
+    "plausibility": 3,
+    "judge": 2
+   },
+   "est_s": 22,
+   "calls_before_budget": 12,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 6,
+   "judge_items": 2
+  },
+  {
+   "project": "synthetic-08-spaced-labels",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-09-jamb-stubs",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-10-glazed-facade",
+   "levels": 1,
+   "calls": 5,
+   "crops": 4,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 1
+   },
+   "est_s": 9,
+   "calls_before_budget": 5,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 2,
+   "judge_items": 1
+  },
+  {
+   "project": "synthetic-11-dimension-chains",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-12-mirrored-halves",
+   "levels": 1,
+   "calls": 7,
+   "crops": 8,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 3
+   },
+   "est_s": 13,
+   "calls_before_budget": 7,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 7,
+   "judge_items": 3
+  },
+  {
+   "project": "synthetic-13-typical-floor",
+   "levels": 2,
+   "calls": 8,
+   "crops": 4,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2
+   },
+   "est_s": 14,
+   "calls_before_budget": 8,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-14-elevation-title",
+   "levels": 1,
+   "calls": 5,
+   "crops": 4,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 1
+   },
+   "est_s": 9,
+   "calls_before_budget": 5,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 3,
+   "judge_items": 1
+  },
+  {
+   "project": "synthetic-15-winder-stair",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-16-open-recess",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-17-garage-lift",
+   "levels": 1,
+   "calls": 5,
+   "crops": 4,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 1
+   },
+   "est_s": 9,
+   "calls_before_budget": 5,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 2,
+   "judge_items": 1
+  },
+  {
+   "project": "synthetic-18-sheet-frame",
+   "levels": 2,
+   "calls": 8,
+   "crops": 4,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2
+   },
+   "est_s": 14,
+   "calls_before_budget": 8,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-19-symmetric-house",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-20-glazed-corner",
+   "levels": 1,
+   "calls": 5,
+   "crops": 4,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 1
+   },
+   "est_s": 9,
+   "calls_before_budget": 5,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 4,
+   "judge_items": 1
+  },
+  {
+   "project": "synthetic-21-parapet",
+   "levels": 3,
+   "calls": 11,
+   "crops": 5,
+   "by_call": {
+    "inventory": 3,
+    "compare": 5,
+    "plausibility": 3
+   },
+   "est_s": 20,
+   "calls_before_budget": 11,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-22-curved-stair",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-23-size-tags",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 3,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-24-sliding-windows",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-25-stair-edge",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-26-corner-shower",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-28-stair-edge-run",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-29-upper-floor-door",
+   "levels": 2,
+   "calls": 8,
+   "crops": 4,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2
+   },
+   "est_s": 14,
+   "calls_before_budget": 8,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-30-fire-stair",
+   "levels": 2,
+   "calls": 10,
+   "crops": 8,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2,
+    "judge": 2
+   },
+   "est_s": 18,
+   "calls_before_budget": 10,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 2,
+   "judge_items": 2
+  },
+  {
+   "project": "synthetic-31-plain-layers",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-32-sliding-window-tag",
+   "levels": 1,
+   "calls": 6,
+   "crops": 6,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 2
+   },
+   "est_s": 11,
+   "calls_before_budget": 6,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 2,
+   "judge_items": 2
+  },
+  {
+   "project": "synthetic-33-double-wall",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-34-open-passage",
+   "levels": 1,
+   "calls": 7,
+   "crops": 8,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 3
+   },
+   "est_s": 13,
+   "calls_before_budget": 7,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 6,
+   "judge_items": 3
+  },
+  {
+   "project": "synthetic-35-grille-slot",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 2,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-36-light-well-piers",
+   "levels": 1,
+   "calls": 5,
+   "crops": 4,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 1
+   },
+   "est_s": 9,
+   "calls_before_budget": 5,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 1
+  },
+  {
+   "project": "synthetic-37-narrow-door",
+   "levels": 2,
+   "calls": 8,
+   "crops": 4,
+   "by_call": {
+    "inventory": 2,
+    "compare": 4,
+    "plausibility": 2
+   },
+   "est_s": 14,
+   "calls_before_budget": 8,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 0,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-38-cut-line-openings",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  }
+ ],
+ "failed": [],
+ "totals": {
+  "levels": 123,
+  "calls": 753,
+  "second_look_max": 160,
+  "crops": 812,
+  "ask_s": 1652,
+  "pod_min": 33.7,
+  "target_min": 60.0
+ },
+ "pod": "scripts/gpu_run.py run --job scripts/jobs/critic.sh --max-minutes 55 --env CRITIC_MODELS=agent --env CRITIC_SETS=loop --env CRITIC_WHICH=plausibility,inventory,compare,judge,second --purpose \"Milestone 15: structure loop iteration, closed vision checks on the loop set\""
+}
