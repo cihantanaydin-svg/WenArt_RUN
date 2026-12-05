@@ -59,6 +59,9 @@ Missing (the first builder round, CPU only):
 5. Measures in `docs/progress.md` per iteration: findings per cause, per project; findings removed by the round's rule;
    false findings on the user's sample; pod minutes and dollars.
 
+Built (round L1, 5 Dec 2026, `wenart/reading_check/loop.py`): items 1, 2, 3 and the table of item 5 (`loop prepare`,
+`loop ingest`, `loop queue`; `docs/progress.md`). Item 4 stays one environment value. The pod run is the next step.
+
 Rules kept: every finding carries evidence and trust; the vision model decides nothing; one builder at a time, a
 reviewer after it; the gates of every round as before; no baseline `--update` without the user's acceptance; the
 day cap $30 and the $5 action rule (a loop pod is under it).

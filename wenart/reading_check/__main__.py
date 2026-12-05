@@ -13,7 +13,8 @@ correction record with a crop), ``stability`` (the reading under mirror, rotatio
 (``python -m wenart.reading_check crossdoc --help``); and ``raster`` (5 Nov 2026, Milestone 14 R4: the raster second
 opinion RC13, ``raster check|calibrate|projects``); ``sense`` (6 Nov 2026, Milestone 14 R6: the architectural-sense
 checks RC14, ``sense check|trust``); ``ranker retrain|train|evaluate|explain|label`` (Milestone 14 R3, the ranker of
-the reader's decisions)."""
+the reader's decisions); and ``loop prepare|ingest|queue`` (5 Dec 2026, Milestone 15 round L1: the structure loop's CPU
+side, ``wenart.reading_check.loop``)."""
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,9 @@ DELEGATED = {"remark": ("wenart.reading_check.remark", "main"), "stability": ("w
              # 23 Nov 2026: RL try 2, the training questions from the dataset bench (``rl_bench build|filter|...``)
              "rl_bench": ("wenart.reading_check.rl_bench", "main"),
              # 22 Nov 2026: the weak-spot hunter (``weak rank|hunt``)
-             "weak": ("wenart.reading_check.weak_spots", "main")}
+             "weak": ("wenart.reading_check.weak_spots", "main"),
+             # 5 Dec 2026 (round L1, Milestone 15): the structure loop's CPU side (``loop prepare|ingest|queue``)
+             "loop": ("wenart.reading_check.loop", "main")}
 
 
 def main(argv=None) -> int:

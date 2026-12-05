@@ -142,7 +142,7 @@ def crop_of(frame, place, rooms: dict, element_ids: list) -> list:
 
 
 def items_of(building: dict, found: list, page_entries: dict, page_lv: dict, project: str, name: str,
-             reg: dict, sense: dict, caps: Optional[dict] = None) -> list:
+             reg: dict, sense: dict, caps: Optional[dict] = None, set_name: str = SET) -> list:
     """The judge items of one reading's findings (pure): ``page_entries`` = ``{page level: index entry}``,
     ``page_lv`` = ``{level: its page level}``. A finding with no place, or on a level with no page image, is left out;
     the labelled ones always go in, the others up to ``caps`` per check."""
@@ -171,12 +171,12 @@ def items_of(building: dict, found: list, page_entries: dict, page_lv: dict, pro
             continue
         what = ",".join(f.get("element_ids") or []) or "%.1f,%.1f" % tuple(place)
         key = f"{f['check']}:{f.get('rule')}:{f.get('level_id')}:{what}"
-        iid = f"{SET}/{name}#{key}"
+        iid = f"{set_name}/{name}#{key}"
         if any(x["id"] == iid for x in out):
             continue
         if lab is None:
             n[f["check"]] = n.get(f["check"], 0) + 1
-        out.append({"id": iid, "set": SET, "project": project, "folder": e["folder"], "level": f.get("level_id"),
+        out.append({"id": iid, "set": set_name, "project": project, "folder": e["folder"], "level": f.get("level_id"),
                     "page_level": page, "page_entry": e["id"], "drawing": e["drawing"], "model": e["model"],
                     "size": e["size"], "vector": e.get("vector"), "title": e.get("title"), "check": f["check"],
                     "rule": f.get("rule"), "rule_text": rule_text(f["check"], f.get("rule")), "limit": f.get("limit"),
@@ -204,6 +204,22 @@ def findings_of(out_dir: Path, building: dict) -> list:
     except Exception:  # noqa: BLE001 - the sense rules need sheets and texts; without them nothing
         pass
     return found
+
+
+def items_for_reading(out_dir: Path, building: dict, entries: dict, project: str, *, set_name: str = SET,
+                      labels: Optional[tuple] = None, caps: Optional[dict] = None) -> tuple:
+    """The judge items of one reading whose level images are already made (5 Dec 2026, the structure loop): ``entries``
+    = ``{level: index entry}`` of the reading's own input set, so no level is drawn twice. Returns ``(items, found)``:
+    the items (set ``set_name``, ``items_of``) and the code findings (RC14, RC17, RC18) they come from."""
+    from wenart.reading_check import critic_checks as CC
+
+    found = findings_of(Path(out_dir), building)
+    reg, sense = labels if labels is not None else _labels()
+    bfacts = CC.building_facts(building)
+    from wenart import reading_check as RC
+
+    page_lv = CC.page_levels(building, bfacts["levels"], set(RC.level_pages(building)))
+    return items_of(building, found, entries, page_lv, project, project, reg, sense, caps, set_name=set_name), found
 
 
 def prepare(readings: list, dest: Path, *, labels: Optional[tuple] = None, caps: Optional[dict] = None,

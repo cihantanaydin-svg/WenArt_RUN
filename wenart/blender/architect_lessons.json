@@ -6878,6 +6878,16 @@
    "request": "Do not focus on a limited number of projects. We need bigger general improvements: a loop that runs on several projects where visual AI models (in the pod) find the mistakes and close the loop; structure recognition improves by general rules measured over all projects, never by a fix for one project.",
    "lesson": "Do not focus on a limited number of projects. We need bigger general improvements: a loop that runs on several projects where visual AI models (in the pod) find the mistakes and close the loop; structure recognition improves by general rules measured over all projects, never by a fix for one project.",
    "question": null
+  },
+  {
+   "id": "UL699",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "The structure loop needs its CPU side: loop prepare (one critic input set for every project, every vision check on, with a budget so the pod stays under an hour), loop ingest (the pod's answers become findings with place, elements, check, kind, trust, crop and the reading's own decision record), and loop queue (findings clustered by cause kind across all projects, top causes with crops, a diff against the previous iteration). The vision model only finds; code decides; a cause is closed when its findings are gone and no new finding appears at the changed places.",
+   "lesson": "The structure loop needs its CPU side: loop prepare (one critic input set for every project, every vision check on, with a budget so the pod stays under an hour), loop ingest (the pod's answers become findings with place, elements, check, kind, trust, crop and the reading's own decision record), and loop queue (findings clustered by cause kind across all projects, top causes with crops, a diff against the previous iteration). The vision model only finds; code decides; a cause is closed when its findings are gone and no new finding appears at the changed places.",
+   "question": null
   }
  ]
 }

@@ -72,6 +72,52 @@ KINDS = {
     "other": {"what": "not classified yet: a new kind to name", "arises": "-", "guards": []},
 }
 
+# 5 Dec 2026 (round L1, the structure loop, ``wenart.reading_check.loop``): the structural causes the loop's cause queue
+# groups the vision checks' findings by. A cause is one general reading fault, never one project's; each names the
+# audit kind (``KINDS``) it belongs to. The queue also uses the audit kinds themselves (``misread``, ``no_sense``,
+# ``other``) where no structural cause fits: ``cause_info`` looks in both.
+STRUCTURE_CAUSES = {
+    "wall_missing": {"what": "a wall the drawing has that the reading did not build (a pair of lines dropped as "
+                             "notation, a wall left at an angle or straight, walls of an unread storey)",
+                     "arises": "reading: wall or notation, wall joins, angled walls", "audit_kind": "lost"},
+    "wall_extra": {"what": "a wall the reading built where the drawing has none (a line inside a wall, a frame, a "
+                           "double leaf, a stair edge, a wall over a passage)",
+                   "arises": "reading: wall or notation, thin walls, wall fills", "audit_kind": "misread"},
+    "opening_missing": {"what": "a drawn door or window the reading lacks (a gap closed by the wall's lines, a "
+                                "cut-line opening or sliding leaf not read)",
+                        "arises": "reading: gap kind, opening walls, cut lines", "audit_kind": "lost"},
+    "opening_extra": {"what": "a door, window or opening in the reading where the drawing draws a plain wall",
+                      "arises": "reading: gap kind, door and window recognition", "audit_kind": "misread"},
+    "opening_type": {"what": "an opening read as another type than drawn (a door as a window, a window as a door, a "
+                             "plain gap as a door)",
+                     "arises": "reading: gap kind, stroke roles", "audit_kind": "misread"},
+    "room_missing": {"what": "a drawn room (a labelled place) with no room in the reading",
+                     "arises": "reading: rooms, regions, outline closure", "audit_kind": "lost"},
+    "room_merged": {"what": "rooms merged, split or invented: the room count or shape differs from the drawing (an "
+                            "open-air space closed into a room, two rooms read as one, a room where the drawing has "
+                            "none)",
+                    "arises": "reading: rooms, room splitting, open-air spaces", "audit_kind": "misread"},
+    "level_missing": {"what": "a level the drawing has that the reading left out or did not read (a plan outside the "
+                              "walls, fewer storeys than the texts say)",
+                      "arises": "reading: levels, regions, scale", "audit_kind": "lost"},
+    "storey_copy": {"what": "storeys the reading copied or made up beyond what the drawing's texts name",
+                    "arises": "reading: levels, typical floors", "audit_kind": "misread"},
+    "stair": {"what": "a stair or lift core missed, false or misread, or a storey no stair reaches",
+              "arises": "reading: stairs, lifts, cores", "audit_kind": "misread"},
+    "slab": {"what": "a balcony, terrace or floor slab missing, open to the sky or standing on nothing, or a door "
+                     "above the ground with nothing to step onto",
+             "arises": "reading: outdoor spaces, slabs, outline", "audit_kind": "lost"},
+}
+
+
+def cause_info(cause: str) -> dict:
+    """What a cause kind is (``STRUCTURE_CAUSES`` first, then the audit ``KINDS``): ``{what, arises, audit_kind}``."""
+    if cause in STRUCTURE_CAUSES:
+        return dict(STRUCTURE_CAUSES[cause])
+    k = KINDS.get(cause) or KINDS["other"]
+    return {"what": k["what"], "arises": k["arises"], "audit_kind": cause if cause in KINDS else "other"}
+
+
 # A finding's kind from its check (exact id first, then its letter prefix)
 CHECK_KIND = {
     # the model review

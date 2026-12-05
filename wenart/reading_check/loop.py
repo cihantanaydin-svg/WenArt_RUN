@@ -1,0 +1,810 @@
+"""The structure loop, CPU side (5 Dec 2026, round L1; docs/milestone15.md; user, 5 Dec 2026: "Do not focus on limited
+number of projects. We need bigger general improvements. We can think on a loop that can run on several projects and
+visual AI models can find the mistakes and close the loop").
+
+What: three commands, ``python -m wenart.reading_check loop prepare|ingest|queue``, the CPU steps around one pod run of
+the closed vision checks (RC15, ``critic.py``; the pod job is ``scripts/jobs/critic.sh`` with ``CRITIC_SETS=loop``).
+
+- ``prepare --work DIR [--projects a,b]``: one critic input set named ``loop`` for every project, every check on
+  (inventory, compare with the vector text, plausibility, the second look, the judge of the reading's own RC14, RC17 and
+  RC18 findings), made with the existing ``critic.prepare`` (the level images, the facts, the questions, the floor texts,
+  the vector text) and ``critic_judge.items_for_reading`` (the judge items on the same images, no level drawn twice). A
+  project's readings are taken from DIR (a project with none is read there with the CPU reader, no AI answers). A budget
+  keeps the pod short: at most ``--per-level`` calls a level (a project's pool); a project over its pool gives up calls
+  from the levels with the fewest machine findings first (the compare questions, then the judge items), never the
+  inventory. A table: project, levels, calls, crops, estimated seconds.
+- ``ingest --answers FILE --work DIR --out results/loop/<date>/``: the pod's ``answers.json`` (what ``critic ask``
+  writes) becomes ``findings.json``: one record per finding with project, level, place (building metres), element ids,
+  check, finding kind, trust (``models/critic_trust.json``), a close-up crop, and the reading's decision record at that
+  place (``decided_by``, ``margin``, the rule). The critic's own findings are also stored as each reading's
+  ``reading_check/critic.json`` (``critic.store``). A judge verdict ``reading_error`` is a finding too (the code check
+  was right that something is off, and the model says the reading caused it).
+- ``queue --findings FILE [--previous FILE]``: the cause queue: a fixed table (check, finding kind, decision record) ->
+  cause kind (``wenart.audit.kinds``: the audit kinds where one exists, ``STRUCTURE_CAUSES`` for the structural ones),
+  counts per cause and per project, the top causes with three crops each, ``queue.md`` and ``queue.json``; with
+  ``--previous`` the diff by place within 0.5 m: gone, new, still there.
+
+Why: the vision model finds, code decides. Every finding keeps its evidence (the place, the elements, the crop, the
+answer's own fields) and its trust, the measured precision of its check and kind; nothing here changes the reading, the
+truth files or any baseline. A cause is closed when its findings are gone and no new finding of any kind appears at the
+changed places (CLAUDE.md: "findings removed" is the measure).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import functools
+import json
+import math
+import re
+import subprocess
+from pathlib import Path
+from typing import Optional
+
+REPO = Path(__file__).resolve().parents[2]
+SET = "loop"
+CALLS = ("plausibility", "inventory", "compare", "judge", "second")
+PER_LEVEL_DEFAULT = 8              # calls a level may use (round 2: 5 a level on average, plus the judge items)
+SECONDS_PER_CALL = 342.0 / 189.0   # round 2 (pod x4vgfcm85u18op): 189 calls in 342 s on the RTX PRO 6000
+SETUP_S = 181 + 190                # pod 1: the setup, then the server ready (docs: results/critic/calibration.md)
+POD_TARGET_MIN = 60.0              # the loop's pod stays under this (docs/milestone15.md §1)
+MATCH_M = 0.5                      # the diff: a finding at the same place as an earlier one, within this many metres
+DECISION_REACH_M = 0.75            # the reading's decision record nearest a finding, within this many metres
+CROPS_PER_CAUSE = 3
+CROP_PX = 400                      # a crop shows this many pixels of the 1600 px level image around the place ...
+CROP_OUT_PX = 480                  # ... at this size, the drawing left, the model right
+INFO = "info"
+
+# ============================================================================================ the cause table
+# The fixed table (check, finding kind, decision record) -> cause kind. Rows are tried in order, the first match wins:
+# ``(check, kinds, when, cause)``; ``kinds`` a tuple or "*", ``when`` the name of a predicate of ``PREDICATES`` on the
+# reading's decision record at the place (None: any record or none). A cause is a key of
+# ``wenart.audit.kinds.STRUCTURE_CAUSES`` or an audit kind of ``wenart.audit.kinds.KINDS``.
+CAUSE_TABLE = (
+    # a door above the ground with nothing in front: a gap the reader weakly called a door is an opening type fault;
+    # otherwise the balcony or slab it should stand on is missing
+    ("compare", ("door_into_air",), "weak_gap", "opening_type"),
+    ("plausibility", ("door_into_air",), "weak_gap", "opening_type"),
+    ("compare", ("door_into_air", "balcony_missing"), None, "slab"),
+    ("plausibility", ("door_into_air", "balcony_no_door"), None, "slab"),
+    ("inventory", ("balcony_missing",), None, "slab"),
+    ("inventory", ("room_missing", "mirror_twin_missing"), None, "room_missing"),
+    ("compare", ("room_missing",), None, "room_missing"),
+    ("compare", ("room_not_in_drawing",), None, "room_merged"),
+    ("inventory", ("stair_missing", "lift_missing"), None, "stair"),
+    ("plausibility", ("stair_no_landing_door", "storey_no_stair_access"), None, "stair"),
+    ("inventory", ("angled_wall_straight",), None, "wall_missing"),
+    ("compare", ("angled_wall_straight",), None, "wall_missing"),
+    ("inventory", ("entrance_missing",), None, "opening_missing"),
+    ("inventory", ("storey_count_differs",), "reading_has_more", "storey_copy"),
+    ("inventory", ("storey_count_differs", "plan_not_read"), None, "level_missing"),
+    ("compare", ("plan_not_read",), None, "level_missing"),
+    ("compare", ("window_missing",), None, "opening_missing"),
+    ("compare", ("opening_type_differs",), None, "opening_type"),
+    ("compare", ("opening_not_in_drawing",), None, "opening_extra"),
+    ("plausibility", ("habitable_no_window", "kitchen_no_window", "flat_no_entrance"), None, "opening_missing"),
+    ("plausibility", ("bedroom_through_bathroom", "lift_door_into_flat"), None, "no_sense"),
+    # the first, open call of RC15 (kept readable for an old answers file)
+    ("differences", ("missing_wall",), None, "wall_missing"),
+    ("differences", ("extra_wall",), None, "wall_extra"),
+    ("differences", ("closed_open_air", "merged_rooms", "split_room"), None, "room_merged"),
+    ("differences", ("door_as_window", "window_as_door"), None, "opening_type"),
+    ("differences", ("missing_opening",), None, "opening_missing"),
+    ("differences", ("extra_opening",), None, "opening_extra"),
+    ("differences", ("missing_stair", "false_stair"), None, "stair"),
+    ("differences", ("wrong_label",), None, "misread"),
+    # the judge's reading_error verdicts: by the rule of the code finding it judged (``JUDGE_RULE_CAUSE``)
+    ("judge", "*", None, "by_rule"),
+)
+# The rule of a judged RC14, RC17 or RC18 finding -> the cause when the judge says the reading caused it.
+JUDGE_RULE_CAUSE = {
+    "door_into_air": "slab", "door_to_air": "slab", "slab_beyond_walls": "slab", "slab_cover": "slab",
+    "terrace_support": "slab", "twin_notch": "slab",
+    "angled_wall_straight": "wall_missing", "unread_walls": "wall_missing", "scale_misread": "wall_missing",
+    "wall_across_passage": "wall_extra", "wall_in_wall": "wall_extra", "wall_mass": "wall_extra",
+    "stair_edge_wall": "wall_extra", "double_leaf_walls": "wall_extra", "frame_walls_and_paper_rooms": "wall_extra",
+    "inferred_wall_off_facade": "wall_extra",
+    "door_without_opening": "opening_missing", "no_windows": "opening_missing", "room_without_window": "opening_missing",
+    "no_entrance": "opening_missing", "unnamed_exit": "opening_missing", "light_air": "opening_missing",
+    "window_on_interior": "opening_extra", "party_wall_openings": "opening_extra", "openings_overlap": "opening_extra",
+    "opening_off_wall": "opening_extra",
+    "open_passage": "opening_type", "core_door": "opening_type", "exterior_between_rooms": "opening_type",
+    "facade_recess": "room_merged", "light_well_room": "room_merged", "well_type": "room_merged",
+    "label_names_larger_face": "room_merged", "room_type_area": "room_merged", "room_min_size": "room_merged",
+    "light_well_size": "room_merged",
+    "storeys_missing": "level_missing",
+    "false_stair": "stair", "stair_stacking": "stair", "stair_missing": "stair", "storey_stair_risers": "stair",
+    "narrow_landing": "stair", "stair_width": "stair", "stair_steps": "stair", "lift_doors": "stair",
+    "core_continuity": "stair", "lift_required": "stair", "escape_stairs": "stair",
+    "circulation": "no_sense", "core_gap": "no_sense", "corridor_width": "no_sense", "travel_distance": "no_sense",
+    "mirror_twins": "room_merged", "outdoor_label_lost": "slab",
+    "label_vocabulary": "misread", "entrance_door_width": "misread", "storey_height": "misread",
+}
+WEAK_GAP = 0.8                     # a gap decision under this rule confidence is a weak one (``weak_gap``)
+
+
+def _storeys(desc: str) -> tuple:
+    m = re.search(r"give (\d+) storeys.*the reading has (\d+)", desc or "")
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+PREDICATES = {
+    "weak_gap": lambda f, d: bool(d) and d.get("kind") == "gap_kind" and (
+        d.get("decided_by") in (None, "undecided") or float(d.get("rule_confidence") or 1.0) < WEAK_GAP),
+    "reading_has_more": lambda f, d: _storeys(f.get("description"))[1] > _storeys(f.get("description"))[0] > 0,
+}
+
+
+def cause_of(f: dict, decision: Optional[dict] = None) -> tuple:
+    """``(cause, row)`` of a finding (pure): the first row of ``CAUSE_TABLE`` whose check, kind and decision predicate
+    match; ``("other", None)`` when none does (counted and listed in the queue, never dropped). ``f`` carries ``call``
+    (or ``check`` ``judge``), ``kind`` and, for a judge finding, ``rule``."""
+    call, kind = f.get("call") or f.get("check"), f.get("kind")
+    decision = decision if decision is not None else f.get("decision")
+    for i, (chk, kinds, when, cause) in enumerate(CAUSE_TABLE):
+        if chk != call or (kinds != "*" and kind not in kinds):
+            continue
+        if when is not None and not PREDICATES[when](f, decision):
+            continue
+        if cause == "by_rule":
+            cause = JUDGE_RULE_CAUSE.get(str(f.get("rule") or kind), "misread")
+        return cause, i
+    return "other", None
+
+
+# ============================================================================================ the decision record
+def _seg_dist(p, a, b) -> float:
+    ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
+    dx, dy = bx - ax, by - ay
+    n = dx * dx + dy * dy
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / n))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
+
+
+def decision_at(records: list, at, reach: float = DECISION_REACH_M) -> Optional[dict]:
+    """The reading's nearest decision record to ``at`` within ``reach`` metres (pure; ``decisions_<level>.json``'s
+    ``records``): the distance to the record's line when it has one, else to its place; records without a place are
+    skipped. ``{kind, id, rule, rule_id, decided_by, margin, rule_confidence, rule_answer, final_answer, distance_m}``."""
+    if not at or len(at) < 2:
+        return None
+    best = None
+    for r in records or []:
+        if r.get("line") and len(r["line"]) == 2:
+            d = _seg_dist(at, r["line"][0], r["line"][1])
+        elif r.get("place"):
+            d = math.dist(at, r["place"])
+        else:
+            continue
+        if d <= reach and (best is None or d < best[0]):
+            best = (d, r)
+    if best is None:
+        return None
+    d, r = best
+    return {"kind": r.get("kind"), "id": r.get("id"), "rule": r.get("rule"), "rule_id": r.get("rule_id"),
+            "decided_by": r.get("decided_by"), "margin": r.get("margin"), "rule_confidence": r.get("rule_confidence"),
+            "rule_answer": r.get("rule_answer"), "final_answer": r.get("final_answer"), "distance_m": round(d, 3)}
+
+
+def load_decisions(reading: Path, level: Optional[str]) -> list:
+    """The records of ``reading_check/decisions_<level>.json`` (an empty list when the file is absent)."""
+    if not level:
+        return []
+    p = Path(reading) / "reading_check" / f"decisions_{re.sub(r'[^A-Za-z0-9_.-]', '_', str(level))}.json"
+    if not p.is_file():
+        p = Path(reading) / "reading_check" / f"decisions_{level}.json"
+    if not p.is_file():
+        return []
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return list(d.get("records") or []) if isinstance(d, dict) else list(d or [])
+
+
+# ================================================================================================= 1. prepare
+def reading_projects(work: Path, projects: Optional[list] = None) -> list:
+    """The projects of a prepare (pure but for the folder listing): ``projects`` as given, else every folder of ``work``
+    that holds a ``building.json``."""
+    work = Path(work)
+    if projects:
+        return list(projects)
+    return sorted(p.name for p in work.iterdir() if (p / "building.json").is_file()) if work.is_dir() else []
+
+
+def _commit(folder: Path) -> Optional[str]:
+    p = Path(folder) / "reading_check" / "commit.txt"
+    return (p.read_text(encoding="utf-8").strip()[:12] or None) if p.is_file() else None
+
+
+def _jobs(index: dict, project: Optional[str] = None) -> list:
+    from wenart.reading_check import critic as CR
+
+    jobs = CR.check_jobs(index, ("inventory", "compare", "plausibility", "judge"), [SET])
+    return [j for j in jobs if project is None or j[1].get("project") == project]
+
+
+def level_of_job(index: dict, job: tuple) -> Optional[str]:
+    """The page level a call belongs to (pure): its entry's level; a floor text through its page entry; a judge item
+    through its page level."""
+    w, item, _part = job
+    if w == "judge":
+        return item.get("page_level") or item.get("level")
+    if w == "plausibility":
+        e = next((e for e in index.get("entries") or [] if e["id"] == item.get("page_entry")), None)
+        return (e or {}).get("level") or item.get("level")
+    return item.get("level")
+
+
+def count_calls(index: dict, project: str) -> dict:
+    """``{calls, crops, by_call}`` of a project's set (pure): ``crops`` = the judge's two close-ups per item plus the
+    marked image of every compare chunk."""
+    by: dict = {}
+    for w, _it, _p in _jobs(index, project):
+        by[w] = by.get(w, 0) + 1
+    return {"calls": sum(by.values()), "crops": 2 * by.get("judge", 0) + by.get("compare", 0), "by_call": by}
+
+
+def estimate_s(calls: int, seconds_per_call: float = SECONDS_PER_CALL) -> int:
+    return int(round(calls * seconds_per_call))
+
+
+def machine_findings(reading: Path, building: dict) -> dict:
+    """``{page level: machine findings}`` of a reading (pure but for the file): the reading check's own findings
+    (``reading_check/reading_check.json``) per level, a copy storey's counted on the page level that stands for it."""
+    from wenart import reading_check as RC
+    from wenart.reading_check import critic_checks as CC
+
+    p = Path(reading) / "reading_check" / "reading_check.json"
+    try:
+        found = json.loads(p.read_text(encoding="utf-8")).get("findings") or [] if p.is_file() else []
+    except (OSError, ValueError):
+        found = []
+    bfacts = CC.building_facts(building)
+    page_lv = CC.page_levels(building, bfacts["levels"], set(RC.level_pages(building)))
+    out: dict = {}
+    for f in found:
+        lv = f.get("level_id")
+        lv = page_lv.get(lv) or lv
+        if lv:
+            out[lv] = out.get(lv, 0) + 1
+    return out
+
+
+def trim_project(index: dict, project: str, per_level: int, mf: dict) -> list:
+    """Keep a project's calls inside ``per_level`` x its levels (in place; returns what was given up). A project over
+    the pool gives up calls level by level, the level with the fewest machine findings (``mf``) first and the one with
+    the most last: in a first pass each level's compare questions beyond one chunk and its unlabelled judge items beyond
+    one; if the pool is still over, in a second pass the rest of its compare questions and unlabelled judge items. The
+    inventory, the floor texts and the labelled judge items are never given up."""
+    from wenart.reading_check import critic_checks as CC
+
+    entries = [e for e in index.get("entries") or [] if e.get("set") == SET and e.get("project") == project
+               and not e.get("judge_only")]
+    pool = per_level * len(entries)
+    trims: list = []
+
+    def total() -> int:
+        return len(_jobs(index, project))
+
+    def calls_of(e) -> int:
+        return sum(1 for j in _jobs(index, project) if level_of_job(index, j) == e["level"])
+
+    order = sorted(entries, key=lambda e: (mf.get(e["level"], 0), -calls_of(e), e["level"]))
+    for chunks, judge_keep in ((1, 1), (0, 0)):
+        for e in order:
+            if total() <= pool:
+                return trims
+            keep = chunks * int(e.get("compare_chunk") or CC.COMPARE_CHUNK)
+            if len(e.get("compare") or []) > keep:
+                trims.append({"level": e["level"], "step": f"compare_{chunks}", "dropped": len(e["compare"]) - keep,
+                              "machine_findings": mf.get(e["level"], 0)})
+                e["compare"] = e["compare"][:keep]
+            if total() <= pool:
+                return trims
+            loose = [x for x in index.get("judge") or [] if x.get("set") == SET and x.get("project") == project
+                     and (x.get("page_level") or x.get("level")) == e["level"] and not x.get("label")]
+            drop = {x["id"] for x in loose[judge_keep:]}
+            if drop:
+                trims.append({"level": e["level"], "step": f"judge_{judge_keep}", "dropped": len(drop),
+                              "machine_findings": mf.get(e["level"], 0)})
+                index["judge"] = [x for x in index["judge"] if x["id"] not in drop]
+    return trims
+
+
+def _drop_loop(index: dict, projects: list) -> dict:
+    """The index without the loop set's earlier entries of ``projects`` (a new iteration replaces them)."""
+    ps = set(projects)
+    keep = lambda x: not (x.get("set") == SET and x.get("project") in ps)      # noqa: E731
+    index["entries"] = [e for e in index.get("entries") or [] if keep(e)]
+    index["texts"] = [t for t in index.get("texts") or [] if keep(t)]
+    index["judge"] = [x for x in index.get("judge") or [] if keep(x)]
+    index["readings"] = {k: v for k, v in (index.get("readings") or {}).items()
+                         if not (k.startswith(f"{SET}/") and v.get("project") in ps)}
+    return index
+
+
+def prepare(work: Path, projects: Optional[list], dest: Path, *, per_level: int = PER_LEVEL_DEFAULT,
+            max_side: Optional[int] = None, log=print) -> dict:
+    """The loop's input set (the module docstring): ``dest/index.json`` extended with set ``loop``, the images under
+    ``dest/loop/<project>/``, ``dest/loop/prepare.json`` with the table. Returns the summary."""
+    from wenart.reading_check import critic as CR
+    from wenart.reading_check import critic_judge as CJ
+    from wenart.reading_check import regress as RG
+
+    work, dest = Path(work), Path(dest)
+    names = reading_projects(work, projects)
+    dest.mkdir(parents=True, exist_ok=True)
+    ipath = dest / "index.json"
+    index = json.loads(ipath.read_text(encoding="utf-8")) if ipath.is_file() else {"entries": []}
+    _drop_loop(index, names)
+    ipath.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    rows, failed = [], []
+    for name in names:
+        folder = work / name
+        try:
+            if not (folder / "building.json").is_file():
+                log(f"loop prepare: {name} has no reading in {work}: reading it (no AI)")
+                folder = RG.read_project(name, work)
+            reading = [{"set": SET, "project": name, "tag": "current", "out_dir": str(folder), "checks": True,
+                        "commit": _commit(folder), "failure_class": CR._failure_class(name)}]
+            index = CR.prepare(reading, dest, **({"max_side": max_side} if max_side else {}))
+            building = json.loads((folder / "building.json").read_text(encoding="utf-8"))
+            entries = {e["level"]: e for e in index["entries"] if e.get("set") == SET and e.get("project") == name}
+            items, _found = CJ.items_for_reading(folder, building, entries, name, set_name=SET)
+            index["judge"] = [x for x in index.get("judge") or [] if not (x.get("set") == SET and x.get("project") == name)] \
+                + items
+            mf = machine_findings(folder, building)
+            before = count_calls(index, name)
+            trims = trim_project(index, name, per_level, mf)
+            after = count_calls(index, name)
+            rows.append({"project": name, "levels": len(entries), "calls": after["calls"], "crops": after["crops"],
+                         "by_call": after["by_call"], "est_s": estimate_s(after["calls"]),
+                         "calls_before_budget": before["calls"], "trimmed": trims,
+                         "machine_findings": sum(mf.values()), "judge_items": len(items)})
+            ipath.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            log(f"loop prepare: {name}: {len(entries)} level(s), {after['calls']} calls")
+        except Exception as exc:  # noqa: BLE001 - one project that fails is listed, the others go on
+            failed.append({"project": name, "error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+            log(f"loop prepare: {name} FAILED: {type(exc).__name__}: {str(exc)[:200]}")
+    calls = sum(r["calls"] for r in rows)
+    second = 160                                            # critic_checks.SECOND_LOOK_MAX: at most, pod-wide
+    ask_s = estimate_s(calls + second)
+    summary = {"date": _dt.date.today().isoformat(), "set": SET, "per_level": per_level,
+               "seconds_per_call": round(SECONDS_PER_CALL, 3), "setup_s": SETUP_S, "projects": rows, "failed": failed,
+               "totals": {"levels": sum(r["levels"] for r in rows), "calls": calls, "second_look_max": second,
+                          "crops": sum(r["crops"] for r in rows), "ask_s": ask_s,
+                          "pod_min": round((SETUP_S + ask_s) / 60.0, 1), "target_min": POD_TARGET_MIN},
+               "pod": pod_command(round((SETUP_S + ask_s) / 60.0, 1))}
+    (dest / SET).mkdir(parents=True, exist_ok=True)
+    (dest / SET / "prepare.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return summary
+
+
+def pod_command(pod_min: float) -> str:
+    """The runner line that asks the loop set (printed, never run here): the critic job with ``CRITIC_SETS=loop``; the
+    max minutes are the estimate with half again as much (the day cap and the $5 action rule stay the runner's)."""
+    mins = int(math.ceil(max(20.0, pod_min * 1.5) / 5.0) * 5)
+    return (f"scripts/gpu_run.py run --job scripts/jobs/critic.sh --max-minutes {mins} --env CRITIC_MODELS=agent "
+            f"--env CRITIC_SETS={SET} --env CRITIC_WHICH={','.join(CALLS)} --purpose "
+            f"\"Milestone 15: structure loop iteration, closed vision checks on the loop set\"")
+
+
+def table(summary: dict) -> str:
+    """The prepare table (pure)."""
+    lines = [f"{'project':<34}{'levels':>7}{'calls':>7}{'crops':>7}{'est. s':>8}  trimmed", "-" * 78]
+    for r in summary["projects"]:
+        t = sum(x["dropped"] for x in r["trimmed"])
+        lines.append(f"{r['project']:<34}{r['levels']:>7}{r['calls']:>7}{r['crops']:>7}{r['est_s']:>8}  "
+                     + (f"{t} given up on {len({x['level'] for x in r['trimmed']})} level(s)" if t else "-"))
+    for r in summary["failed"]:
+        lines.append(f"{r['project']:<34}{'FAILED':>7}  {r['error'][:60]}")
+    t = summary["totals"]
+    lines += ["-" * 78, f"{'all':<34}{t['levels']:>7}{t['calls']:>7}{t['crops']:>7}{estimate_s(t['calls']):>8}",
+              f"second looks at most {t['second_look_max']} more; asking {t['ask_s']} s, pod about {t['pod_min']} min "
+              f"with the set-up (target {t['target_min']:g} min): "
+              + ("inside" if t["pod_min"] <= t["target_min"] else "OVER, lower --per-level or --projects"),
+              f"pod line (not run here): {summary['pod']}"]
+    return "\n".join(lines)
+
+
+def _cmd_prepare(args) -> int:
+    from wenart.reading_check import critic as CR
+
+    names = [x.strip() for x in (args.projects or "").split(",") if x.strip()] or None
+    summary = prepare(Path(args.work), names, Path(args.dest), per_level=args.per_level)
+    print(table(summary))
+    return 0 if summary["projects"] and not summary["failed"] else 1
+
+
+# ================================================================================================== 2. ingest
+@functools.lru_cache(maxsize=6)
+def _image(path: str):
+    from PIL import Image
+
+    return Image.open(path).convert("RGB")
+
+
+def crop_pair(entry: dict, point: list, inputs_root: Path, dest: Path) -> Optional[Path]:
+    """The drawing and the model around ``point`` (0-1 in the level image), side by side, a red ring on both
+    (``dest``); None when an image is missing."""
+    from PIL import ImageDraw, Image
+
+    tiles = []
+    for key in ("drawing", "model"):
+        p = Path(inputs_root) / entry["folder"] / entry[key]
+        if not p.is_file():
+            return None
+        im = _image(str(p))
+        w, h = im.size
+        x, y = point[0] * w, point[1] * h
+        half = CROP_PX / 2.0
+        box = (int(max(0, min(x - half, w - CROP_PX))), int(max(0, min(y - half, h - CROP_PX))),
+               int(min(w, max(x + half, CROP_PX))), int(min(h, max(y + half, CROP_PX))))
+        c = im.crop(box)
+        s = CROP_OUT_PX / float(max(c.size))
+        c = c.resize((max(1, int(c.size[0] * s)), max(1, int(c.size[1] * s))), Image.LANCZOS)
+        d = ImageDraw.Draw(c)
+        px, py = (x - box[0]) * s, (y - box[1]) * s
+        d.ellipse([px - 24, py - 24, px + 24, py + 24], outline=(220, 0, 0), width=3)
+        tiles.append(c)
+    out = Image.new("RGB", (sum(t.size[0] for t in tiles) + 6, max(t.size[1] for t in tiles)), (255, 255, 255))
+    out.paste(tiles[0], (0, 0))
+    out.paste(tiles[1], (tiles[0].size[0] + 6, 0))
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    out.save(dest, quality=85)
+    return dest
+
+
+def _slug(text: str) -> str:
+    """A file name of a finding id: its last 100 safe characters and a short hash (two ids never share a crop)."""
+    import hashlib
+
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", text)[-100:] + "_" + hashlib.md5(text.encode("utf-8")).hexdigest()[:6]
+
+
+def _judge_findings(index: dict, answers: dict) -> tuple:
+    """``(findings, counts)`` of the judge answers of set ``loop`` (pure): a ``reading_error`` verdict is a finding at
+    the code finding's place; ``real_breach`` and ``unclear`` are only counted."""
+    from wenart.reading_check import critic_judge as CJ
+
+    items = {x["id"]: x for x in index.get("judge") or [] if x.get("set") == SET}
+    counts = {v: 0 for v in CJ.VERDICTS}
+    out = []
+    for a in answers.get("answers") or []:
+        it = items.get(a.get("id"))
+        if it is None or a.get("which") != "judge" or not isinstance(a.get("data"), dict):
+            continue
+        v = a["data"].get("verdict")
+        counts[v] = counts.get(v, 0) + 1
+        if v != "reading_error":
+            continue
+        out.append({"check": "RC15", "call": "judge", "kind": str(it.get("rule") or it.get("check")),
+                    "rule": it.get("rule"), "code_check": it.get("check"), "level_id": it.get("level"),
+                    "project": it["project"], "set": SET, "entry": it.get("page_entry"), "image_entry": it.get("page_entry"),
+                    "at": list(it["at"]), "element_ids": list(it.get("element_ids") or []), "confidence": 0.7,
+                    "description": f"{it.get('message')} | the judge: reading error: {a['data'].get('reason')}",
+                    "id": f"{it['id']}|judge", "model": a.get("model") or answers.get("model")})
+    return out, counts
+
+
+def _pick_arm(answers: dict, arm: Optional[str]) -> dict:
+    from wenart.reading_check import critic as CR
+
+    arms = CR.split_arms(answers)
+    if arm is not None and arm in arms:
+        return arms[arm]
+    if arm is not None:
+        raise SystemExit(f"loop ingest: the answers hold no arm {arm!r} (they hold {sorted(map(str, arms))})")
+    if len(arms) == 1:
+        return next(iter(arms.values()))
+    return arms.get("1") or arms[sorted(k for k in arms if k is not None)[0]]
+
+
+def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] = None, index_path: Optional[Path] = None,
+           arm: Optional[str] = None, crops: bool = True, trust: Optional[dict] = None, log=print) -> dict:
+    """The pod's answers as ``<out>/findings.json`` (the module docstring); each project's critic findings also stored
+    in its reading under ``work`` (``critic.store``). Returns the record written."""
+    from wenart.reading_check import critic as CR
+    from wenart.reading_check import critic_checks as CC
+
+    inputs = Path(inputs) if inputs else CR.INPUTS_DIR
+    index = json.loads(Path(index_path).read_text(encoding="utf-8")) if index_path else CR.load_index(inputs)
+    if not Path(answers_path).is_file():
+        raise SystemExit(f"loop ingest: no answers file at {answers_path}")
+    answers = _pick_arm(json.loads(Path(answers_path).read_text(encoding="utf-8")), arm)
+    found = [f for f in CR.answers_to_findings(index, answers) if f.get("set") == SET]
+    dropped = [f for f in found if f.get("dropped")]
+    found = [f for f in found if not f.get("dropped")]
+    judged, verdicts = _judge_findings(index, answers)
+    trust = trust if trust is not None else CR.load_trust()
+    entries = {e["id"]: e for e in index.get("entries") or []}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    work = Path(work)
+    stored, not_stored, records = [], [], []
+    decisions: dict = {}
+    for project in sorted({f["project"] for f in found + judged}):
+        mine = [f for f in found if f["project"] == project]
+        folder = work / project
+        if (folder / "building.json").is_file():
+            p = CR.store(folder, mine, source={"answers": str(answers_path), "model": answers.get("model"),
+                                               "model_key": "loop", "index": str(inputs)})
+            stored.append({"project": project, "findings": len(mine), "path": str(p)})
+        else:
+            not_stored.append({"project": project, "reason": f"no reading in {work}"})
+        by_id = {x["finding_id"]: x for x in CR.findings(folder, trust)} if (folder / "reading_check" / "critic.json").is_file() \
+            else {}
+        for f in mine + [j for j in judged if j["project"] == project]:
+            adapted = [{"check": CR.CHECK, "call": f["call"], "kind": f["kind"], "message": "",
+                        "severity": CR.severity_of(f)}]
+            tr = by_id.get(f.get("id")) or CR.apply_trust(adapted, trust)[0]
+            lvl = f.get("level_id")
+            key = (project, lvl)
+            if key not in decisions:
+                decisions[key] = load_decisions(folder, lvl)
+            at = f.get("at")
+            dec = decision_at(decisions[key], at)
+            e, pt = CC.finding_point(f, entries) if f.get("image_entry") or f.get("entry") else (None, None)
+            crop = None
+            if crops and e is not None and pt is not None:
+                crop = crop_pair(e, pt, inputs, out / "crops" / project / f"{_slug(str(f['id']))}.jpg")
+            rec = {"id": f["id"], "project": project, "level": lvl, "place": at, "element_ids": list(f.get("element_ids") or []),
+                   "check": f["call"], "kind": f["kind"], "rule": f.get("rule"), "confidence": f.get("confidence"),
+                   "trust": tr.get("trust"), "severity": tr.get("severity"),
+                   "crop": str(crop.relative_to(out)) if crop else None, "decision": dec,
+                   "description": f.get("description"), "answer": f.get("answer"), "model": f.get("model"),
+                   "copies": list(f.get("copies") or []), "entry": f.get("image_entry") or f.get("entry")}
+            rec["cause"] = cause_of(dict(rec, call=f["call"]), dec)[0]
+            records.append(rec)
+    res = {"date": _dt.date.today().isoformat(), "answers": str(answers_path), "index": str(index_path or inputs),
+           "arm": arm, "model": answers.get("model"), "commit": _git_head(),
+           "counts": {"findings": len(records), "second_look_dropped": len(dropped),
+                      "by_check": _count(records, "check"), "by_project": _count(records, "project"),
+                      "judge_verdicts": verdicts},
+           "stored": stored, "not_stored": not_stored, "findings": records}
+    (out / "findings.json").write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    log(f"loop ingest: {len(records)} finding(s) of {len({r['project'] for r in records})} project(s) -> "
+        f"{out / 'findings.json'}")
+    return res
+
+
+def _count(rows: list, key: str) -> dict:
+    out: dict = {}
+    for r in rows:
+        out[str(r.get(key))] = out.get(str(r.get(key)), 0) + 1
+    return dict(sorted(out.items()))
+
+
+def _git_head() -> Optional[str]:
+    try:
+        return subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True,
+                              timeout=20).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def ingest_table(res: dict) -> str:
+    c = res["counts"]
+    checks = sorted(c["by_check"])
+    lines = [f"{'project':<34}" + "".join(f"{k:>13}" for k in checks) + f"{'all':>6}", "-" * (40 + 13 * len(checks))]
+    for p in sorted(c["by_project"]):
+        mine = [f for f in res["findings"] if f["project"] == p]
+        lines.append(f"{p:<34}" + "".join(f"{sum(1 for f in mine if f['check'] == k):>13}" for k in checks)
+                     + f"{len(mine):>6}")
+    lines.append(f"{'all':<34}" + "".join(f"{c['by_check'][k]:>13}" for k in checks) + f"{c['findings']:>6}")
+    lines.append(f"second looks that dropped a finding: {c['second_look_dropped']}; judge verdicts {c['judge_verdicts']}; "
+                 f"stored in {len(res['stored'])} reading(s), {len(res['not_stored'])} without a reading")
+    return "\n".join(lines)
+
+
+def _cmd_ingest(args) -> int:
+    out = Path(args.out) if args.out else REPO / "results" / "loop" / _dt.date.today().isoformat()
+    res = ingest(Path(args.answers), Path(args.work), out, inputs=Path(args.inputs) if args.inputs else None,
+                 index_path=Path(args.index) if args.index else None, arm=args.arm, crops=not args.no_crops)
+    print(ingest_table(res))
+    return 0
+
+
+# =================================================================================================== 3. queue
+def _items(path: Path) -> tuple:
+    """``(items, raw)`` of a findings.json or a queue.json: ``items`` = ``[{id, project, level, place, cause, check,
+    kind}]`` (a findings file gets its causes from the table)."""
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(d.get("findings"), list):
+        its = []
+        for f in d["findings"]:
+            cause = cause_of(dict(f, call=f.get("check")), f.get("decision"))[0]
+            its.append({"id": f["id"], "project": f["project"], "level": f.get("level"), "place": f.get("place"),
+                        "cause": cause, "check": f.get("check"), "kind": f.get("kind")})
+        return its, d
+    return list(d.get("items") or []), d
+
+
+def diff(now: list, before: list, match_m: float = MATCH_M) -> dict:
+    """Gone, new and still there between two iterations (pure): a finding matches an earlier one of the same project,
+    level and cause within ``match_m`` metres (findings with no place match on the same project, level, cause, check and
+    kind); each earlier finding is matched once, the nearest first."""
+    pool = list(range(len(before)))
+    still, new = [], []
+    for it in now:
+        best = None
+        for i in pool:
+            b = before[i]
+            if (b["project"], b.get("level"), b["cause"]) != (it["project"], it.get("level"), it["cause"]):
+                continue
+            if it.get("place") and b.get("place"):
+                d = math.dist(it["place"], b["place"])
+            elif not it.get("place") and not b.get("place") and (b.get("check"), b.get("kind")) == (it.get("check"), it.get("kind")):
+                d = 0.0
+            else:
+                continue
+            if d <= match_m and (best is None or d < best[0]):
+                best = (d, i)
+        if best is None:
+            new.append(it)
+        else:
+            pool.remove(best[1])
+            still.append(it)
+    gone = [before[i] for i in pool]
+    return {"gone": gone, "new": new, "still": still}
+
+
+def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: int = 10) -> dict:
+    """The cause queue of a findings file (pure but for the files; the module docstring)."""
+    from wenart.audit import kinds as K
+
+    d = json.loads(Path(findings_path).read_text(encoding="utf-8"))
+    recs = []
+    for f in d.get("findings") or []:
+        cause, row = cause_of(dict(f, call=f.get("check")), f.get("decision"))
+        recs.append(dict(f, cause=cause, table_row=row))
+    by_cause: dict = {}
+    for r in recs:
+        by_cause.setdefault(r["cause"], []).append(r)
+    causes = []
+    for cause, rs in by_cause.items():
+        info = K.cause_info(cause)
+        per_project = _count(rs, "project")
+        dec: dict = {}
+        for r in rs:
+            dd = r.get("decision")
+            k = f"{dd.get('kind')}:{dd.get('rule')} -> {dd.get('final_answer')} ({dd.get('decided_by')})" if dd else "no record at the place"
+            dec[k] = dec.get(k, 0) + 1
+        picks, seen = [], set()
+        ranked = sorted([r for r in rs if r.get("crop")],
+                        key=lambda r: (r.get("severity") == INFO, -float(r.get("confidence") or 0), r["project"], r["id"]))
+        for r in ranked:                                     # one per project first, so the crops are not one project's
+            if r["project"] not in seen and len(picks) < CROPS_PER_CAUSE:
+                seen.add(r["project"])
+                picks.append(r)
+        for r in ranked:
+            if len(picks) >= CROPS_PER_CAUSE:
+                break
+            if r not in picks:
+                picks.append(r)
+        causes.append({"cause": cause, "what": info["what"], "arises": info["arises"], "audit_kind": info["audit_kind"],
+                       "count": len(rs), "projects": len(per_project), "per_project": per_project,
+                       "trusted": sum(1 for r in rs if r.get("severity") != INFO),
+                       "by_check_kind": dict(sorted(_count([{"k": f"{r['check']}:{r['kind']}"} for r in rs], "k").items())),
+                       "decisions": dict(sorted(dec.items(), key=lambda kv: -kv[1])),
+                       "crops": [{"id": r["id"], "project": r["project"], "level": r.get("level"), "place": r.get("place"),
+                                  "crop": r.get("crop"), "check": r["check"], "kind": r["kind"],
+                                  "description": r.get("description")} for r in picks]})
+    causes.sort(key=lambda c: (-c["count"], -c["projects"], c["cause"]))
+    per_project = {}
+    for r in recs:
+        per_project.setdefault(r["project"], {}).setdefault(r["cause"], 0)
+        per_project[r["project"]][r["cause"]] += 1
+    items = [{"id": r["id"], "project": r["project"], "level": r.get("level"), "place": r.get("place"),
+              "cause": r["cause"], "check": r["check"], "kind": r["kind"]} for r in recs]
+    res = {"date": _dt.date.today().isoformat(), "findings_file": str(findings_path), "total": len(recs), "top": top,
+           "causes": causes, "per_project": {p: dict(sorted(v.items())) for p, v in sorted(per_project.items())},
+           "unmapped": _count([r for r in recs if r["table_row"] is None], "kind"), "previous": None, "items": items}
+    if previous is not None:
+        before, _raw = _items(previous)
+        dif = diff(items, before)
+        pc: dict = {}
+        for k, rows in dif.items():
+            for it in rows:
+                pc.setdefault(it["cause"], {"gone": 0, "new": 0, "still": 0})[k] += 1
+        res["previous"] = {"file": str(previous), "before": len(before),
+                           "gone": len(dif["gone"]), "new": len(dif["new"]), "still": len(dif["still"]),
+                           "per_cause": dict(sorted(pc.items())), "gone_items": dif["gone"], "new_items": dif["new"]}
+    return res
+
+
+def queue_md(q: dict) -> str:
+    lines = ["# The cause queue", "", f"Findings: {q['total']} from `{q['findings_file']}` ({q['date']}). Every finding is a place "
+             "where a vision answer contradicts the reading; the model found it, code decides, the trust column is the "
+             "measured precision of its check and kind (info = not trusted yet).", "",
+             "| cause | findings | projects | trusted | what it is |", "|---|---|---|---|---|"]
+    for c in q["causes"]:
+        lines.append(f"| {c['cause']} | {c['count']} | {c['projects']} | {c['trusted']} | {c['what']} |")
+    projects = sorted(q["per_project"])
+    names = [c["cause"] for c in q["causes"]]
+    lines += ["", "## Per project", "", "| project | " + " | ".join(names) + " | all |",
+              "|---|" + "---|" * (len(names) + 1)]
+    for p in projects:
+        row = q["per_project"][p]
+        lines.append(f"| {p} | " + " | ".join(str(row.get(n, 0)) for n in names) + f" | {sum(row.values())} |")
+    if q.get("unmapped"):
+        lines += ["", f"Findings the table does not map (cause `other`): {q['unmapped']}"]
+    for c in q["causes"][:q["top"]]:
+        lines += ["", f"## {c['cause']} ({c['count']} on {c['projects']} project(s))", "", c["what"], "",
+                  "| check:kind | findings |", "|---|---|"] + [f"| {k} | {v} |" for k, v in c["by_check_kind"].items()]
+        lines += ["", "| the reading's decision at the place | findings |", "|---|---|"] + \
+            [f"| {k} | {v} |" for k, v in list(c["decisions"].items())[:8]]
+        if c["crops"]:
+            lines += ["", "Crops (drawing left, model right):", ""]
+            lines += [f"- `{x['crop']}`: {x['project']} {x.get('level')} at {x.get('place')}, {x['check']}:{x['kind']}"
+                      for x in c["crops"]]
+    p = q.get("previous")
+    if p:
+        lines += ["", f"## Against the previous iteration (`{p['file']}`)", "",
+                  f"Before {p['before']}, now {q['total']}: gone {p['gone']}, new {p['new']}, still there {p['still']} "
+                  f"(same project, level and cause, place within {MATCH_M:g} m).", "",
+                  "| cause | gone | new | still there |", "|---|---|---|---|"]
+        lines += [f"| {k} | {v['gone']} | {v['new']} | {v['still']} |" for k, v in p["per_cause"].items()]
+    return "\n".join(lines) + "\n"
+
+
+def queue_table(q: dict) -> str:
+    lines = [f"{'cause':<18}{'findings':>9}{'projects':>9}{'trusted':>8}", "-" * 44]
+    for c in q["causes"]:
+        lines.append(f"{c['cause']:<18}{c['count']:>9}{c['projects']:>9}{c['trusted']:>8}")
+    lines.append(f"{'all':<18}{q['total']:>9}")
+    if q.get("previous"):
+        p = q["previous"]
+        lines.append(f"against the previous: gone {p['gone']}, new {p['new']}, still there {p['still']}")
+    return "\n".join(lines)
+
+
+def _cmd_queue(args) -> int:
+    f = Path(args.findings)
+    q = build_queue(f, Path(args.previous) if args.previous else None, top=args.top)
+    out = Path(args.out) if args.out else f.parent
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "queue.json").write_text(json.dumps(q, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (out / "queue.md").write_text(queue_md(q), encoding="utf-8")
+    print(queue_table(q))
+    print(f"-> {out / 'queue.md'}, {out / 'queue.json'}")
+    return 0
+
+
+# ======================================================================================================== CLI
+def main(argv: Optional[list] = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m wenart.reading_check loop", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("prepare", help="one critic input set `loop` for every project, every check on, with a budget")
+    p.add_argument("--work", required=True, help="the folder of the readings (<work>/<project>/building.json)")
+    p.add_argument("--projects", default=None, help="comma separated (default: every reading in --work)")
+    p.add_argument("--dest", default=None, help="the inputs folder (default results/critic/inputs)")
+    p.add_argument("--per-level", dest="per_level", type=int, default=PER_LEVEL_DEFAULT,
+                   help=f"calls a level may use, a project's pool (default {PER_LEVEL_DEFAULT})")
+    i = sub.add_parser("ingest", help="the pod's answers as findings.json, stored in each reading")
+    i.add_argument("--answers", required=True, help="the pod's answers.json (what `critic ask` writes)")
+    i.add_argument("--work", required=True, help="the folder of the readings")
+    i.add_argument("--out", default=None, help="results/loop/<date>/ (default today's)")
+    i.add_argument("--inputs", default=None, help="the inputs folder the answers were asked with")
+    i.add_argument("--index", default=None, help="the index.json the answers were asked with (default <inputs>/index.json)")
+    i.add_argument("--arm", default=None, help="the arm of an answers file asked with several (default 1, else the first)")
+    i.add_argument("--no-crops", dest="no_crops", action="store_true", help="no close-up images")
+    q = sub.add_parser("queue", help="the cause queue of a findings file, with a diff against the previous iteration")
+    q.add_argument("--findings", required=True)
+    q.add_argument("--previous", default=None, help="the previous iteration's findings.json or queue.json")
+    q.add_argument("--out", default=None, help="where queue.md and queue.json go (default the findings' folder)")
+    q.add_argument("--top", type=int, default=10, help="causes written out with crops")
+    args = ap.parse_args(argv)
+    if args.cmd == "prepare":
+        from wenart.reading_check import critic as CR
+
+        args.dest = args.dest or str(CR.INPUTS_DIR)
+        return _cmd_prepare(args)
+    if args.cmd == "ingest":
+        return _cmd_ingest(args)
+    return _cmd_queue(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
