@@ -91,6 +91,20 @@ def probability(model: dict, feats: dict) -> float:
     return 1.0 / (1.0 + math.exp(-z))
 
 
+def group_of(reason: Optional[str]) -> str:
+    """The decision group of a candidate: ``passed`` (the rules would read it), ``candidate`` (the candidate stage
+    refused it: a free end, short) or ``judged`` (the pre-judge refused it)."""
+    if reason is None:
+        return "passed"
+    return "candidate" if reason in DECIDABLE_REASONS else "judged"
+
+
+def threshold(model: dict, reason: Optional[str]) -> float:
+    """The probability a candidate of ``reason``'s group must reach to be read: the model's own per group
+    (``thresholds``, chosen on held-out folds by ``reading_check.thin_train``), else ``RB3_THRESHOLD``."""
+    return float((model.get("thresholds") or {}).get(group_of(reason), RB3_THRESHOLD))
+
+
 def read_budget(page, default: int) -> int:
     """The level's reads with partitions (the module docstring)."""
     n = max(1, len(getattr(page, "strokes", None) or ()))

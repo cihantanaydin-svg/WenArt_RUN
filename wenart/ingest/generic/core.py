@@ -5508,7 +5508,7 @@ def _thin_partitions(where: str, page: GenericPage, s: float, prims: list, dim_i
             refused += lost
     if decided:
         ex_note = (chosen[1] if chosen is not None else ex_got)
-        n_yes = sum(1 for p in probs.values() if p >= TR.RB3_THRESHOLD)
+        n_yes = len(passing) if bands or pool_x else 0
         ex_note.notes.append(f"{where}: rule RB3-DECIDER: {len(probs)} thin candidate(s) ranked, {n_yes} read as walls "
                              f"by the decider in its order; {len(chosen[3]) if chosen is not None else 0} kept after "
                              f"the room check; {reads[0]} level read(s) of {budget}, {read_secs[0]:.1f} s")
@@ -5544,7 +5544,8 @@ def _thin_rank(page, s: float, prims: list, dim_ids, got: dict, extras, passing:
     """Round B3 (RB3-DECIDER, ``thin_rank``): ``(passing, refused, decided)``. The features of every candidate (the
     pre-judge's passing and refused bands and the candidate stage's free-end and short ones, ``pool_x``) go into
     ``rank_feats`` (recorded on their decision records); with a model, every candidate whose probability reaches
-    ``thin_rank.RB3_THRESHOLD`` and no hard rule refuses is read, in the decider's order, the rest refused. Without a
+    its group's threshold (``thin_rank.threshold``) and no hard rule refuses is read, in the decider's order, the rest
+    refused. Without a
     model (``WENART_RB3_MODEL=none``) the rules decide and only the features are recorded."""
     from wenart.ingest import rule_guards as RG
     from wenart.ingest.generic import thin_decider as TD
@@ -5585,7 +5586,7 @@ def _thin_rank(page, s: float, prims: list, dim_ids, got: dict, extras, passing:
 
     def hard(b) -> bool:
         return b.reason in TR.HARD_REASONS or (bool(getattr(b, "counter", None)) and TR.ON_WALL in str(b.counter))
-    yes = [b for k, b in pool.items() if probs[k] >= TR.RB3_THRESHOLD and not hard(b)]
+    yes = [b for k, b in pool.items() if probs[k] >= TR.threshold(model, b.reason) and not hard(b)]
     yes.sort(key=lambda b: -probs[TD.band_key(b)])
     keys = {TD.band_key(b) for b in yes}
     new_passing = []

@@ -10,8 +10,11 @@ What:
 - ``folds(names)``: the 2-fold split by building (sorted names, alternate), per bench.
 - ``fit(table)``: weighted logistic regression (``ranker.fit_binary``: standardised features, ridge ``ranker.L2``,
   ``ranker.NEWTON_ITERATIONS`` Newton steps, no randomness) on a table; the model JSON ``thin_rank`` reads.
-- ``evaluate(model, rows)``: held-out precision and recall of the decider (``thin_rank.RB3_THRESHOLD``) and of the
-  rules (``rule_answer`` 'wall').
+- ``thresholds(table)``: per decision group (the rules read it, the pre-judge refused it, the candidate stage refused
+  it) the threshold chosen on an inner 2-fold split by building (``GROUP_PRECISION``): the decider overturns the rules
+  only where its held-out answers were right that often.
+- ``evaluate(model, rows)``: held-out precision and recall of the decider (its group thresholds) and of the rules
+  (``rule_answer`` 'wall').
 - ``python -m wenart.reading_check.thin_train table <out.json.gz> <bench_dir>:<work_dir> ...`` (the labelled table),
   ``folds <table> <out_dir>`` (the two fold models and their held-out tables), ``ship <table> [models_dir]`` (the
   model trained on all of it, written with its table).
@@ -118,15 +121,64 @@ def fit(table: dict, l2: float = RK.L2, iterations: int = RK.NEWTON_ITERATIONS) 
             "intercept": round(float(b0), RK.ROUND), "l2": l2, "iterations": iterations}
 
 
-def evaluate(model: dict, table: dict, threshold: Optional[float] = None) -> dict:
-    """Precision, recall and F1 of the decider and of the rules on a table (pure)."""
+GROUP_PRECISION = 0.85           # a group's threshold: the smallest whose held-out precision reaches this ...
+THRESHOLD_GRID = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+NEVER = 1.01                     # ... none: the decider reads no band of that group the rules refused
+
+
+def _group(row: dict, names: list) -> str:
+    """A table row's decision group (``thin_rank.group_of`` on its reason features)."""
+    f = dict(zip(names, row))
+    if f.get("x_r_passed"):
+        return "passed"
+    if f.get("x_r_w7_free_end") or f.get("x_r_w7_short"):
+        return "candidate"
+    return "judged"
+
+
+def thresholds(table: dict, l2: float = RK.L2) -> dict:
+    """Per decision group, the threshold chosen on an inner 2-fold split of ``table`` by building (pure): for the bands
+    the rules refused (``candidate``, ``judged``) the smallest of ``THRESHOLD_GRID`` whose held-out precision reaches
+    ``GROUP_PRECISION`` (``NEVER`` when none does); for the bands the rules read (``passed``) the largest at or under
+    0.5 whose held-out refusals are right that often (0: the decider never refuses one)."""
     from wenart.ingest.generic import thin_rank as TR
 
-    th = TR.RB3_THRESHOLD if threshold is None else threshold
+    names = table["features"]
+    fold = folds(table["projects"])
+    held = []                                   # (group, p, y) of every row, predicted by the other fold's model
+    for k in (0, 1):
+        m = fit(_subset(table, lambda p, k=k: fold.get(p) == k), l2=l2)
+        for row, y, proj in zip(table["rows"], table["y"], table["projects"]):
+            if fold.get(proj) == 1 - k:
+                held.append((_group(row, names), TR.probability(m, dict(zip(names, row))), y))
+    out = {}
+    for g in ("candidate", "judged"):
+        out[g] = NEVER
+        for t in THRESHOLD_GRID:
+            sel = [y for gg, p, y in held if gg == g and p >= t]
+            if len(sel) >= 5 and sum(sel) / len(sel) >= GROUP_PRECISION:
+                out[g] = t
+                break
+    out["passed"] = 0.0
+    for t in sorted((t for t in THRESHOLD_GRID if t <= 0.5), reverse=True):
+        sel = [y for gg, p, y in held if gg == "passed" and p < t]
+        if len(sel) >= 5 and sum(1 - y for y in sel) / len(sel) >= GROUP_PRECISION:
+            out["passed"] = t
+            break
+    return out
+
+
+def evaluate(model: dict, table: dict, threshold: Optional[float] = None) -> dict:
+    """Precision, recall and F1 of the decider (its group thresholds, or one ``threshold``) and of the rules on a table
+    (pure)."""
+    from wenart.ingest.generic import thin_rank as TR
+
     names = table["features"]
     res = {"decider": [0, 0, 0], "rules": [0, 0, 0]}          # tp, fp, fn
     for row, y, rw in zip(table["rows"], table["y"], table["rule_wall"]):
         p = TR.probability(model, dict(zip(names, row)))
+        g = _group(row, names)
+        th = threshold if threshold is not None else float((model.get("thresholds") or {}).get(g, TR.RB3_THRESHOLD))
         for key, yes in (("decider", p >= th), ("rules", bool(rw))):
             if yes and y:
                 res[key][0] += 1
@@ -134,7 +186,8 @@ def evaluate(model: dict, table: dict, threshold: Optional[float] = None) -> dic
                 res[key][1] += 1
             elif y:
                 res[key][2] += 1
-    out = {"n": len(table["y"]), "positives": int(sum(table["y"])), "threshold": th}
+    out = {"n": len(table["y"]), "positives": int(sum(table["y"])),
+           "thresholds": threshold if threshold is not None else model.get("thresholds")}
     for key, (tp, fp, fn) in res.items():
         pr = tp / (tp + fp) if tp + fp else 0.0
         rc = tp / (tp + fn) if tp + fn else 0.0
@@ -197,6 +250,7 @@ def main(argv: list[str]) -> int:
             train = _subset(table, lambda p, k=k: fold.get(p, -1) != 1 - k)    # fold k and the non-bench rows
             test = _subset(table, lambda p, k=k: fold.get(p, -1) == 1 - k)
             m = fit(train)
+            m["thresholds"] = thresholds(train)
             (out_dir / f"thin_wall_fold{k}.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
             report[f"train_fold{k}_test_fold{1 - k}"] = evaluate(m, test)
             report[f"train_fold{k}_test_fold{1 - k}"]["top"] = explain(m)
@@ -210,6 +264,7 @@ def main(argv: list[str]) -> int:
         return 0
     models_dir = Path(argv[2]) if len(argv) > 2 else MODELS_DIR
     m = fit(table)
+    m["thresholds"] = thresholds(table)
     m["trained_on"] = {"rows": len(table["y"]), "positives": int(sum(table["y"])),
                        "benches": sorted({str(p).split("/", 1)[0] for p in table["projects"] if "/" in str(p)}),
                        "sources": {s: table["sources"].count(s) for s in sorted(set(table["sources"]))}}
