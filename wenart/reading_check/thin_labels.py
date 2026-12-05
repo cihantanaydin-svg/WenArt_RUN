@@ -4,10 +4,11 @@ What:
 - ``bench_records(project_dir, read_dir)``: every ``thin_wall`` record of a bench reading (``reading_check/
   decisions_<level>.json``) with its line moved onto the truth frame as the bench lays the level (``bench.align``) and
   its label: ``wall`` when a truth wall covers its centre line (``ranker._wall_covers_segment``: 0.15 m lateral, half
-  its length overlapping), else ``notation``; ``cat`` says more: ``new`` (on a truth wall the reading missed), ``dup``
-  (only on truth walls the reading matched), ``false`` (on no truth wall), ``no_line``, ``no_truth_level``.
+  its length overlapping), else ``notation``; ``cat`` says more: ``new`` (on a truth wall the reading missed), ``kept``
+  (round B3: a band the reading built on a truth wall), ``dup`` (only on truth walls the reading matched with other
+  walls), ``false`` (on no truth wall), ``no_line``, ``no_truth_level``.
 - ``oracle_file(bench_dir, work_dir, out)``: the test-only oracle's labels (``ingest.generic.thin_decider``): per
-  project and level ``{record id: true}`` for the ``new`` candidates, ``false`` for the rest.
+  project and level ``{record id: true}`` for the ``new`` and ``kept`` candidates, ``false`` for the rest.
 - ``python -m wenart.reading_check.thin_labels oracle <bench_dir> <work_dir> <out.json>`` and ``table <bench_dir>
   <work_dir> <out.jsonl>`` (every labelled record, one per line, with its project).
 
@@ -27,6 +28,7 @@ from wenart.reading_check import ranker as RK
 from wenart.reading_check import truth as TR
 
 KIND_THIN = "thin_wall"
+TRUE_CATS = ("new", "kept")      # the categories that are walls for the oracle and the decider's labels
 
 
 def _truth(project_dir: Path) -> dict:
@@ -70,7 +72,7 @@ def bench_records(project_dir: Path, read_dir: Path) -> list[dict]:
             if moved:
                 w = B._shift_level({"walls": [w]}, *mv)["walls"][0]
             a, c = w["start"], w["end"]
-            cat = category(a, c, tt, matched)
+            cat = record_category(r, a, c, tt, matched)
             out.append(dict(r, level_id=lid, cat=cat, label="notation" if cat == "false" else "wall",
                             line_truth=[list(a), list(c)]))
     return out
@@ -83,6 +85,15 @@ def category(a, c, truth_walls: list, matched: set) -> str:
     if not cover:
         return "false"
     return "new" if any(i not in matched for i in cover) else "dup"
+
+
+def record_category(rec: dict, a, c, truth_walls: list, matched: set) -> str:
+    """``category`` of a record's line; round B3 (review of B2): a band the reading built itself (``rule_answer``
+    'wall') on a truth wall the reading matched is that wall: ``kept`` (a true partition), not a duplicate (pure)."""
+    cat = category(a, c, truth_walls, matched)
+    if cat == "dup" and rec.get("rule_answer") == "wall":
+        return "kept"
+    return cat
 
 
 def projects(bench_dir: Path, work_dir: Path) -> list[str]:
@@ -103,7 +114,7 @@ def oracle_file(bench_dir: Path, work_dir: Path, out: Path) -> dict:
         lv: dict = {}
         for r in recs:
             lv.setdefault(r["level_id"], {})[r["id"]] = lv.get(r["level_id"], {}).get(r["id"], False) \
-                or r["cat"] == "new"
+                or r["cat"] in TRUE_CATS
             counts[r["cat"]] = counts.get(r["cat"], 0) + 1
         data["projects"][name] = lv
     Path(out).write_text(json.dumps(data, indent=0) + "\n", encoding="utf-8")

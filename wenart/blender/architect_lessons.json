@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-04",
+ "updated": "2026-12-05",
  "lessons": [
   {
    "id": "UL01",
@@ -6847,6 +6847,16 @@
    "checks": [],
    "request": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
    "lesson": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
+   "question": null
+  },
+  {
+   "id": "UL696",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round B3 (thin partitions, learned decider): a decider learned on one drawing style must not overturn the rules where the drawing's own convention differs. On the thin-pair bench short unfilled pairs at a door swing are wall stubs (91 % walls), on the filled-wall bench they are the door's drawing (10 % walls); and overturning the pre-judge's 'no evidence' refusals built the review's look-alike families (curtain, sliding track, floor strip, landing edge, low wall). Let a learned decider overturn only refusals for want of a connection, never counter-evidence, and stage it until a gate on the drawing's convention holds on every style. Measure each rule of a round alone (ablation by switch) before shipping it: the facade thickness taken from continuing walls lost windows and rooms on 4 buildings and won 1, so it stays staged.",
+   "lesson": "Round B3 (thin partitions, learned decider): a decider learned on one drawing style must not overturn the rules where the drawing's own convention differs. On the thin-pair bench short unfilled pairs at a door swing are wall stubs (91 % walls), on the filled-wall bench they are the door's drawing (10 % walls); and overturning the pre-judge's 'no evidence' refusals built the review's look-alike families (curtain, sliding track, floor strip, landing edge, low wall). Let a learned decider overturn only refusals for want of a connection, never counter-evidence, and stage it until a gate on the drawing's convention holds on every style. Measure each rule of a round alone (ablation by switch) before shipping it: the facade thickness taken from continuing walls lost windows and rooms on 4 buildings and won 1, so it stays staged.",
    "question": null
   }
  ]

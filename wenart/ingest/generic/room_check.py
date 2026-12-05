@@ -43,7 +43,11 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from wenart.ingest import rule_guards as RG
+
 RULE = "rb2_room_check"
+RULE_PASSAGES = "rb3_rc_passages"   # round B3 (RB3-PASSAGE): open passages beyond the zone are compared too
+RULE_HOSTED = "rb3_rc_hosted"       # round B3 (RB3-HOSTED): a kept door or window keeps a host wall
 RB2_FACE_TOL_M = 0.02            # a wall face lies on a drawn line within this ...
 RB2_FACE_SHARE = 0.6             # ... along this share of its length, on both faces
 RB2_OPENING_MOVE = 0.5           # an opening read again beyond the partitions may move this share of its width
@@ -121,8 +125,15 @@ def wall_drawn(w, drawn: Optional[Drawn]) -> bool:
     return True
 
 
-def _real(ops) -> list:
-    return [o for o in ops or [] if o.kind in ("door", "window") and not getattr(o, "virtual", False)]
+def _real(ops, kinds=("door", "window")) -> list:
+    return [o for o in ops or [] if o.kind in kinds and not getattr(o, "virtual", False)]
+
+
+def _g4_on() -> bool:
+    """Round B3 (review of B2): the G4 allowances (``G4_BEYOND_M2_PER_M``, ``G4_OPENING_MOVE``) follow the G4 switches
+    as in ``thin_walls.breaks``: with the G4 rules off the measured check grants none of them."""
+    from wenart.ingest import rule_guards as RG
+    return RG.active("g4_thin_drafted") or RG.active("g4_thin_door")
 
 
 def _kept(o, others: list, zone=None) -> bool:
@@ -131,7 +142,8 @@ def _kept(o, others: list, zone=None) -> bool:
     in the gap the partition now draws), at least ``W7_OPENING_SAME_M``."""
     from wenart.ingest.generic import thin_walls as TW
     w = float(o.width or 0.0)
-    share = TW.G4_OPENING_MOVE if zone is not None and zone.buffer(w).contains(Point(o.center)) else RB2_OPENING_MOVE
+    share = TW.G4_OPENING_MOVE if zone is not None and _g4_on() and zone.buffer(w).contains(Point(o.center)) \
+        else RB2_OPENING_MOVE
     same = max(TW.W7_OPENING_SAME_M, share * w)
     return any(q.kind == o.kind and math.dist(q.center, o.center) <= same for q in others)
 
@@ -171,7 +183,7 @@ def _rule_of(w) -> str:
     return str(ev.get("rule") or ev.get("method") or "-")
 
 
-def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dict:
+def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn], rb3: bool = True) -> dict:
     """The numbers the criteria judge (pure): drawn wall material lost and wall material off the drawing added beyond
     the zone (m2; the added material by its walls' rules too), the allowance, the openings lost and unhosted, the
     inferred ring walls before and after."""
@@ -202,9 +214,21 @@ def measures(got0: dict, got1: dict, bands: list, drawn: Optional[Drawn]) -> dic
                     by_rule[_rule_of(w)] = round(by_rule.get(_rule_of(w), 0.0) + a, 4)
     ops0, ops1 = _real(got0.get("b_openings")), _real(got1.get("b_openings"))
     gone = [o for o in ops0 if not _kept(o, ops1, zone)]
+    if rb3 and RG.active("rb3_rc_passages"):
+        # round B3 (RB3-PASSAGE; review of B2): an open passage (kind 'opening') beyond the partitions' zone stays too,
+        # as the old check compared it (a bridge of inferred wall material under the allowance closed a doorway)
+        p0, p1 = _real(got0.get("b_openings"), ("opening",)), _real(got1.get("b_openings"), ("opening",))
+        gone += [o for o in p0 if (zone is None or not zone.contains(Point(o.center))) and not _kept(o, p1, zone)]
     new = [o for o in ops1 if not _kept(o, ops0, zone)]
-    unhosted = [o for o in new if not hosted(o, W1)]
-    allow = TW.W7_BEYOND_M2 + TW.G4_BEYOND_M2_PER_M * sum(b.length for b in bands)
+    if rb3 and RG.active("rb3_rc_hosted"):
+        # round B3 (RB3-HOSTED; review of B2): every door and window stands in a wall, the kept ones too: one that
+        # stood in a wall of the old reading may not lose it in the new one
+        newset = {id(o) for o in new}
+        unhosted = [o for o in ops1 if not hosted(o, W1) and (id(o) in newset or hosted(o, W0))]
+    else:
+        unhosted = [o for o in new if not hosted(o, W1)]
+    allow = TW.W7_BEYOND_M2 + (TW.G4_BEYOND_M2_PER_M * sum(b.length for b in bands)
+                               if RG.active("g4_thin_drafted") else 0.0)
     return {"drawn_lost_m2": round(lost, 4), "undrawn_added_m2": round(added, 4), "added_by_rule": by_rule,
             "allow_m2": round(allow, 4), "openings_lost": [(o.kind, round(float(o.width or 0.0), 2),
                                                              [round(c, 2) for c in o.center]) for o in gone],
@@ -225,10 +249,10 @@ def rooms(faces0: list, faces1: list, anchors: list, problem0, problem1, bands: 
 
 
 def criteria(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
-             drawn: Optional[Drawn], m: Optional[dict] = None) -> dict:
+             drawn: Optional[Drawn], m: Optional[dict] = None, rb3: bool = True) -> dict:
     """Every criterion's reason, or None where it holds (pure)."""
     from wenart.ingest.generic import thin_walls as TW
-    m = m if m is not None else measures(got0, got1, bands, drawn)
+    m = m if m is not None else measures(got0, got1, bands, drawn, rb3)
     out = {"rooms": rooms(faces0, faces1, anchors, problem0, problem1, bands)}
     out["drawn_lost"] = (f"it would lose drawn walls beyond the partitions ({m['drawn_lost_m2']:.2f} m2 of wall "
                          f"material)" if m["drawn_lost_m2"] > m["allow_m2"] else None)
@@ -245,10 +269,21 @@ def criteria(faces0: list, faces1: list, anchors: list, problem0, problem1, got0
 
 
 def breaks(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
-           drawn: Optional[Drawn], kept=CRITERIA) -> Optional[str]:
+           drawn: Optional[Drawn], kept=CRITERIA, rb3: bool = True) -> Optional[str]:
     """Why the reading with the partitions breaks the drawing or the rooms (the first failing criterion of ``kept``),
     else None (pure)."""
-    c = criteria(faces0, faces1, anchors, problem0, problem1, got0, got1, bands, drawn)
+    c = criteria(faces0, faces1, anchors, problem0, problem1, got0, got1, bands, drawn, rb3=rb3)
+    for name in kept:
+        if c.get(name):
+            return c[name]
+    return None
+
+
+def breaks_b2(faces0: list, faces1: list, anchors: list, problem0, problem1, got0: dict, got1: dict, bands: list,
+              drawn: Optional[Drawn], kept=CRITERIA) -> Optional[str]:
+    """``breaks`` with round B2's criteria only (round B3's passages and kept hosts left out): the core's census of the
+    verdicts round B3 changed (pure)."""
+    c = criteria(faces0, faces1, anchors, problem0, problem1, got0, got1, bands, drawn, rb3=False)
     for name in kept:
         if c.get(name):
             return c[name]

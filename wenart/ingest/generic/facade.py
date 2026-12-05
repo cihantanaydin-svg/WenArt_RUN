@@ -35,6 +35,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from wenart.ingest import rule_guards as RG
 from wenart.ingest.generic import topology as TP
 
 JOINERY_ROLES = ("window", "door", "glass")
@@ -597,10 +598,18 @@ def facade_wall_items(walls: list, faces: list, openings: list, file_rel: str, p
     tree = STRtree(polys)
     touching = [float(walls[int(i)].thickness) for f in faces
                 for i in tree.query(f.buffer(ON_WALL_M), predicate="intersects")]
-    t = statistics.median(touching) if touching else DEFAULT_T_M
-    t = min(max(t, 0.1), 0.35)
-    rooms = unary_union(faces)
+    t_touch = statistics.median(touching) if touching else DEFAULT_T_M
+    t, t_from = t_touch, "the median of the drawn walls the room touches"
     drawn = TP.bridged_union(walls, openings)
+    if RG.active("rb3_facade_thickness"):
+        # round B3 (RB3-FACADE-T): the walls that continue the facade (on its line, the room on the same side), else
+        # the level's outer walls; partitions meeting the facade end-on never pull its thickness down
+        t_cont, t_from_c = facade_thickness(walls, polys, faces, drawn)
+        if t_cont is not None:
+            t, t_from = t_cont, t_from_c
+    t = min(max(t, 0.1), 0.35)
+    t_touch = min(max(t_touch, 0.1), 0.35)
+    rooms = unary_union(faces)
     # 4 Dec 2026 (R1, rule r1_overlay_snap): on a turned drawing GEOS found a non-noded intersection between the grown
     # faces and the drawn walls (swiss-b1479 in millimetres, mirrored, turned 37 degrees): made again snapped to 1 µm
     from wenart import robust as RB
@@ -632,7 +641,11 @@ def facade_wall_items(walls: list, faces: list, openings: list, file_rel: str, p
         ev["note"] = told[0] if told else (
             "the room's walls did not close: its facade is drawn as window and door frames and short "
             "pieces on other layers; the wall is inferred where the frames stand (thickness "
-            f"{t:.2f} m, the median of the drawn walls the room touches)")
+            f"{t:.2f} m, {t_from})")
+        if abs(t - t_touch) > 0.005:
+            # round B3 (RB3-FACADE-T): the thickness the median of the touching walls would have given (the census)
+            ev["thickness_touching_m"] = round(t_touch, 3)
+            ev["thickness_from"] = t_from
         w.evidence = ev
         w.entity = f"inferred:{rule}"
         w.status = "unverified"
@@ -640,6 +653,95 @@ def facade_wall_items(walls: list, faces: list, openings: list, file_rel: str, p
         w.exterior = True
         out.append(w)
     return out
+
+
+CONT_ANGLE_SIN = math.sin(math.radians(AXIS_TOL_DEG))   # round B3: a wall continuing a facade runs along it ...
+CONT_FACE_M = 0.05              # ... its room-side face on the facade's line within this ...
+CONT_REACH_M = 3.0              # ... and starts within this of the facade's free stretch along that line
+OUTER_SHARE = 0.5               # a wall with this share of its length on the building's outline is an outer wall
+OUTER_MIN_M = 1.0               # ... when it is at least this long
+
+
+def _weighted_median(pairs: list) -> Optional[float]:
+    """The median of ``(value, weight)`` pairs by weight (the smaller middle value on a tie; pure)."""
+    pairs = sorted((float(v), float(w)) for v, w in pairs if w > 0)
+    if not pairs:
+        return None
+    half, acc = sum(w for _v, w in pairs) / 2.0, 0.0
+    for v, w in pairs:
+        acc += w
+        if acc >= half - 1e-12:
+            return v
+    return pairs[-1][0]
+
+
+def facade_thickness(walls: list, polys: list, faces: list, drawn) -> tuple:
+    """Round B3 (RB3-FACADE-T): ``(thickness or None, where from)`` of the inferred facade walls of ``faces``: the
+    drawn walls that continue a free stretch of a face's outline (parallel within ``AXIS_TOL_DEG``, their face on the
+    room's side on the stretch's line within ``CONT_FACE_M``, their body outside the room, starting within
+    ``CONT_REACH_M`` of it along the line), weighted by length; else the level's outer walls (``OUTER_SHARE`` of their
+    length on the convex hull of the drawn walls: an open facade leaves the union's own outline running round the
+    inner walls), weighted by length; else None. A wall meeting the facade end-on
+    (a partition between two rooms of the facade) is neither (pure)."""
+    pairs: list = []
+    grown = drawn.buffer(ON_WALL_M, join_style=2) if drawn is not None and not drawn.is_empty else None
+    for face in faces:
+        ring = LineString(face.exterior.coords)
+        free = ring.difference(grown) if grown is not None else ring
+        for g in getattr(free, "geoms", [free]):
+            if g.is_empty or g.length < MIN_PIECE_M:
+                continue
+            for a, b in _straight_pieces(g):
+                L = math.dist(a, b)
+                if L < MIN_PIECE_M:
+                    continue
+                ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+                nx, ny = -uy, ux
+                mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+                if face.contains(Point(mid[0] + nx * 0.02, mid[1] + ny * 0.02)):
+                    nx, ny = -nx, -ny                       # the normal pointing out of the room
+                s0 = a[0] * ux + a[1] * uy
+                s1 = b[0] * ux + b[1] * uy
+                off = a[0] * nx + a[1] * ny
+                for w in walls:
+                    (x0, y0), (x1, y1) = w.start, w.end
+                    wl = math.hypot(x1 - x0, y1 - y0)
+                    if wl < 1e-6:
+                        continue
+                    wx, wy = (x1 - x0) / wl, (y1 - y0) / wl
+                    if abs(wx * uy - wy * ux) > CONT_ANGLE_SIN:
+                        continue
+                    t = float(w.thickness)
+                    c_off = ((x0 + x1) / 2.0) * nx + ((y0 + y1) / 2.0) * ny - off
+                    if abs(c_off - t / 2.0) > CONT_FACE_M:
+                        continue                            # not flush with the facade line, room side inside
+                    w0, w1 = sorted((x0 * ux + y0 * uy, x1 * ux + y1 * uy))
+                    gap = max(w0 - s1, s0 - w1, 0.0)
+                    if gap > CONT_REACH_M:
+                        continue
+                    pairs.append((t, min(wl, 2.0 * CONT_REACH_M)))
+    t = _weighted_median(pairs)
+    if t is not None:
+        return t, "the drawn walls that continue the facade on its line"
+    outer = None
+    try:
+        hull = unary_union(polys).convex_hull
+        if hull.geom_type == "Polygon":
+            outer = hull.exterior.buffer(ON_WALL_M)
+    except Exception:  # noqa: BLE001 - a degenerate union: no outer-wall evidence
+        outer = None
+    if outer is not None:
+        pairs = []
+        for w, pg in zip(walls, polys):
+            wl = math.dist(w.start, w.end)
+            if wl < OUTER_MIN_M or pg.is_empty:
+                continue
+            if pg.exterior.intersection(outer).length >= OUTER_SHARE * wl:
+                pairs.append((float(w.thickness), wl))
+        t = _weighted_median(pairs)
+        if t is not None:
+            return t, "the level's outer walls"
+    return None, ""
 
 
 MIRROR_SHARE = 0.6              # walls mirrored about the axis overlap this share of themselves: a mirrored plan

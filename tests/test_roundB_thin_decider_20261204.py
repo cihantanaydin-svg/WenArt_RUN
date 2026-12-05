@@ -28,7 +28,7 @@ def test_hooks_off_by_default():
 
 
 def test_read_cap_switch(monkeypatch):
-    for value, want in (("none", None), ("off", None), ("8", 8), ("16", 16), ("x", 4), ("", 4)):
+    for value, want in (("none", None), ("off", 4), ("8", 8), ("16", 16), ("x", 4), ("", 4)):
         monkeypatch.setenv(TD.CAP_ENV, value)
         assert TD.read_cap(4) == want
 
@@ -71,5 +71,6 @@ def test_label_category():
 def test_core_uses_the_hooks_only_through_the_switches():
     from pathlib import Path
     src = (Path(TD.__file__).parent / "core.py").read_text(encoding="utf-8")
-    assert "TD.read_cap(G4_READS_PER_LEVEL)" in src
+    # (round B3: with the decider the level's budget is its read budget, ``thin_rank.read_budget``)
+    assert "TD.read_cap(TR.read_budget(page, G4_READS_PER_LEVEL) if decided else G4_READS_PER_LEVEL)" in src
     assert src.count("TD.oracle_for(") == 1

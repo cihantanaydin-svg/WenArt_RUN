@@ -9167,3 +9167,168 @@ Argus here with today's code, against the 1 Dec pod:
   filled walls, and every round's gate forbids a fall on them.
 - What the renders and Argus still show on them is the queue already listed (copied storeys' records, real17's L1 rooms
   no door reaches, real10's lost pieces); the structure work goes on on the general items.
+### Round B3: thin-partition decider and outer-wall re-read (5 Dec 2026; builder, CPU only, no pod)
+
+**What.** On top of int_B2 (ee4c4dba): the seven points of the B2 review, the two faults of the wall re-read B2 left
+open (F1, F2), the learned decider of the thin partitions with ranked reads, and a census of the doors read at a
+corner. New switches (`wenart/ingest/rule_guards.py`): RB3-PASSAGE and RB3-HOSTED (`rb3_rc_passages`, `rb3_rc_hosted`:
+the measured room check), RB3-FACADE-T (`rb3_facade_thickness`), RB3-GLAZED (`rb3_glazed_keep`), RB3-DECIDER
+(`rb3_thin_decider`). **All five are staged (off by default)**: each was measured on the benches and each lets a kind
+fall somewhere (tables below), so the final commit reads every drawing as ee4c4dba does (every reading change of the
+round sits behind a staged switch; checked: swiss-b1747, b1739, b1985 of thin_pairs read with the switches off give the
+base's scores exactly). `WENART_RULES_ON=<key>` switches one on.
+
+**The B2 review (each point confirmed by a small test first, `tests/test_roundB3_decider_20261205.py`).**
+
+| point | held | fix |
+|---|---|---|
+| 1 passages (kind 'opening') never compared by the measured check | yes | RB3-PASSAGE (staged): an open passage beyond the partitions' zone must stay |
+| 2 a kept opening whose host wall is dropped never checked | yes | RB3-HOSTED (staged): a door or window that stood in a wall must still stand in one |
+| 3 G4 allowances granted with the G4 rules off | yes | the per-metre allowance and the G4 opening move follow the G4 switches (on: no change) |
+| 4 oracle labels kept true bands 'dup' -> False | yes | new category `kept` (a band the reading built on a truth wall) is a wall |
+| 5 no core-level test of the RB2 verdict and of its OFF switch | yes | core test both ways: the measured verdict wins, RB2 off restores `TW.breaks` |
+| 6 `WENART_RB2_TRACE=1/0/true` wrote a file in the cwd | yes | only an absolute path or a `.jsonl` path is a file |
+| 7 `WENART_RB_THIN_READ_CAP=0/off` removed the cap | yes | '0' and 'off' keep the default, only 'none' is unlimited |
+
+Points 1 and 2 change readings. Measured (thin_pairs and lookalikes, 107 each, switches on): the passage check fired on
+two buildings, both for a 3.45 m open-plan opening (swiss-b1985 -1.10, swiss-b15161 -1.04; all kinds down 0.0005 to
+0.001), never on a doorway; RB3-HOSTED was never seen to decide alone. Next step: compare only passages a door's width
+wide (up to 1.3 m), the review's scenario.
+
+**F1, the facade wall's thickness (RB3-FACADE-T, staged).** An inferred facade wall (`facade.facade_wall_items`) takes the
+weighted median thickness of the drawn walls that continue it (parallel, their room-side face on the facade's line,
+starting within 3 m of its free stretch), else of the level's outer walls (on the drawn walls' convex hull), never of
+walls meeting it end-on. Census (switch on): thin_pairs fold 0 149 facade walls changed on 20 of 54 buildings (106
+thicker, median +0.085 m), lookalikes fold 0 150 on 20 of 54, default (26 buildings) 116 on 12. Measured by switching
+it off building by building: it lost swiss-b787 -2.21 (11 windows: the frames' windows are read on the old thickness),
+b2440 -1.65 (6 rooms), b5490 -1.01, b465 -1.01, default b208 -4.24, and won b1664 +0.63. Staged. The real fault is
+where the facade wall stands: its face on the room's edge and its thickness grown outward put its centre off the
+truth's line whatever the thickness; the frames' own band should place it (next round).
+
+**F2, a glazed facade inside a closed face (RB3-GLAZED, staged).** `core._glazed_inside`: an indoor label whose closed
+face holds 1 m or more of window or glass frame lines 0.15 m inside its edge (the facade stands inside, a band closed
+the ring outside it) is closed along its frames by the glazed-facade reader as an open room is, kept when it reads an
+opening on the new walls, no fewer labelled faces and the outer ring stays closed. Census (switch on): thin_pairs 59
+rooms on 9 buildings (43 openings read), lookalikes 67 on 10 (48), default 62 on 11 (54). Measured alone (the other
+switches' buildings taken from the base):
+
+| bench (107) | measure | total | rooms | walls | doors | windows |
+|---|---|---|---|---|---|---|
+| thin_pairs | all / drawn | 83.20 -> 83.29 / 88.06 -> 88.24 | .7096 -> .7116 / .7739 -> .7773 | .6869 -> .6858 / .7537 -> .7533 | .7726 -> .7727 / .8257 -> .8263 | .8498 -> .8501 / .9369 -> .9398 |
+| lookalikes | all / drawn | 83.22 -> 83.30 / 88.06 -> 88.23 | .7017 -> .7037 / .7653 -> .7686 | .6834 -> .6823 / .7498 -> .7493 | .7743 -> .7745 / .8276 -> .8282 | .8497 -> .8492 / .9368 -> .9387 |
+| default (with RB3-PASSAGE/HOSTED, no event there) | all / drawn | 89.10 -> 89.22 / 94.45 -> 94.64 | .8330 -> .8343 / .9151 -> .9174 | .8110 -> .8100 / .8979 -> .8974 | equal | .8547 -> .8557 / .9431 -> .9467 |
+
+It wins rooms and windows (swiss-b17068 +1.86, b2974 +1.59, b2461 +3.88, default b6708 +7.46) but walls fall by about
+0.001: its inferred facade walls (0.32 m, the touching walls' median) land off the truth's line (swiss-b2461: 18 new
+walls, 4 matched), the same placement fault as F1's; and one default building loses two rooms (b4858 -1.20: frames of a
+glazed partition inside a room). Staged until the facade walls stand on the frames.
+
+**The decider (RB3-DECIDER, staged; `wenart/ingest/generic/thin_rank.py`, trainer `wenart/reading_check/thin_train.py`,
+model and table `wenart/reading_check/models/thin_wall.json`, `thin_wall_table.json.gz`).** 57 features for every
+thin-wall candidate, metric or scale-free, never a project id or a coordinate (`x_` keys on the `thin_wall` decision
+records): width and length in metres and in the level's wall thicknesses, how each end meets the network (axis, run-on,
+across, door, passage, window, free) and the gap from a free end to it, door swings at its ends, room labels on each
+side, the pre-judge's evidence (rooms of their own, area texts, a door in its gap, drafting evidence, access) and the
+rule that refused it, counter-evidence, parallel neighbours, texts, dimension strokes, hatches and short strokes beside
+or inside it, its angle to the plan. The candidates the candidate stage refused for a free end or for being short are
+judged by the pre-judge for their features too. Logistic regression (`ranker.fit_binary`, ridge 10, 25 Newton steps,
+deterministic; the model is reproduced bit for bit from its table by the test), labels from the bench truth
+(`thin_labels`, weight 3; `kept` and `new` are walls). Thresholds per decision group chosen on an inner 2-fold split by
+building (the smallest whose held-out precision reaches 0.95). **Ranked reads:** the bands the decider reads are read
+in its order and the groups the room check refuses are retried likeliest first, within a read budget per level
+(`thin_rank.read_budget`: 40,000 strokes of level reading, at least the core's 4 reads, at most 12; a wall-clock budget
+would make the reading depend on the shared machine's load); the reads and their seconds are a note of the level.
+Hard rules stay rules (`thin_rank.hard`): along or inside wall material, between jambs, across an opening, on a
+dimension or axis layer, counter-evidence (a wall already read, a low wall's text, a stair or posts beside it), and
+(measured, see below) the pre-judge's own refusals: the decider overturns only the candidate stage's free-end and short
+refusals.
+
+Why staged, measured: (1) overturning the pre-judge's "no labelled rooms apart" and "undecided" built the G3/G4 review's
+look-alike families (a curtain, a sliding track, a floor strip, a landing edge at 0.34-0.39, a low wall drawn wall to
+wall at 0.86-0.91; `test_g4_review_lookalikes_stay_unbuilt`), so those stay the rules'; (2) on the default bench's 108
+free-end and short candidates (26 buildings, never trained on) only half of what it would read is a wall (11 of 23):
+short unfilled pairs at a door swing are wall stubs where the partitions are drawn as pairs (thin_pairs: 292 of 320
+are walls) and the door's own drawing where the walls are drawn filled (default: 3 of 29); a gate on the drawing's own
+convention must come first; (3) its ranked reads cost 1.7 x the reading time of the same reading without it (over the 1.3 x gate).
+
+No leakage: 2-fold split of thin_pairs + lookalikes by building (sorted names, alternate; a building is in the same
+fold in both benches). Fold 0 read with the rules (features recorded; 2963 rows, 2743 walls; that read still had F1
+on), model 0 trained on it;
+fold 1 read with model 0 (held out; 2596 rows, 2340 walls), model 1 trained on fold 1; fold 0 read with model 1 (held
+out). The decider's reads below carry the other staged switches too (RB3-GLAZED, RB3-PASSAGE, RB3-HOSTED on, F1 off);
+"switches on" is the same without the decider.
+
+| held-out decisions (the reader's policy: free-end and short candidates the decider's, the rest the rules') | rows | walls | decider P / R / F1 | rules P / R / F1 |
+|---|---|---|---|---|
+| model 0 -> fold 1 (53 buildings, thin_pairs + lookalikes) | 2596 | 2340 | .982 / .597 / .743 | .994 / .267 / .421 |
+| model 1 -> fold 0 (54 buildings, thin_pairs + lookalikes) | 2963 | 2743 | .968 / .547 / .699 | .997 / .211 / .348 |
+| model 0 / model 1 -> default's candidates (26 buildings, never trained on) | 108 | 38 | .48 / .29 / .36 and .49 / .66 / .56 | - / 0 / 0 |
+
+| thin_pairs (held out) | total all / drawn | rooms | walls | doors | windows |
+|---|---|---|---|---|---|
+| fold 1 (53): base | 78.78 / 87.77 | .6623 / .7970 | .6124 / .7473 | .7062 / .8181 | .7774 / .9473 |
+| fold 1: switches on | 78.87 / 88.05 | .6638 / .8015 | .6105 / .7465 | .7065 / .8194 | .7753 / .9500 |
+| fold 1: decider (model 0) | 79.95 / 89.20 | .6903 / .8330 | .6356 / .7775 | .7291 / .8454 | .7749 / .9508 |
+| fold 0 (54): base | 87.54 / 88.34 | .7523 / .7565 | .7538 / .7585 | .8264 / .8311 | .9223 / .9283 |
+| fold 0: switches on | 87.59 / 88.39 | .7530 / .7573 | .7527 / .7573 | .8262 / .8308 | .9243 / .9303 |
+| fold 0: decider (model 1) | 88.75 / 89.63 | .7801 / .7862 | .7746 / .7810 | .8479 / .8543 | .9264 / .9324 |
+| **107: base** | 83.20 / 88.06 | .7096 / .7739 | .6869 / .7537 | .7726 / .8257 | .8498 / .9369 |
+| **107: decider, both halves held out** | **84.39 / 89.42** | .7373 / .8064 | .7085 / .7795 | .7947 / .8506 | .8503 / .9407 |
+
+On thin_pairs every kind rises on both measures (levels and stairs equal). Lookalikes, fold 1 (53, held out): base
+78.60 / 87.54, decider 79.80 / 89.02 (rooms .657 -> .686, walls .611 -> .635, doors .706 -> .732; windows all-in .7763
+-> .7724, drawn .9457 -> .9475). Lookalikes, 107, both halves held out: base 83.22 / 88.06,
+decider 84.36 / 89.37 (rooms .7017 -> .7292 / .7653 -> .7973, walls .6834 -> .7053 / .7498 -> .7758, doors .7743 ->
+.7977 / .8276 -> .8538, windows .8497 -> .8493 / .9368 -> .9396: windows all-in falls 0.0004, from RB3-GLAZED's
+reading, .8482 without the decider).
+
+The decider's reads (thin_pairs, 107): 3024 candidates ranked on 184 levels, 1597 read as walls, 1196 kept after the
+room check, 584 level reads, 3084 s of reads (the slowest level 242 s): 4566 s in all against 2673 s for the same
+switches without it read at a similar load (1.7 x; base 3631 s read under a heavier load), above the 1.3 x gate.
+
+Ceiling against delivered: round B measured the truth deciding with no room check +3.9 and round B2 the truth deciding
+with the measured check +1.70 above the rules (14 buildings); the decider delivers +1.19 / +1.36 on the whole thin_pairs
+bench, both halves held out. The shipped model (`thin_wall.json`) is trained on both folds (5559 rows, 5083 walls;
+thresholds: candidate 0.5, the pre-judge's refusals never, the rules' kept bands never refused). It stays staged for
+the three reasons above: the default style's free-end pairs (half of them no wall), the look-alike families, the
+reading time.
+
+**Corner doors (census, `scratchpad/roundB3/doors.py`; not fixed).** thin_pairs base: 158 truth doors read 0.3-1.0 m
+off; 135 of them are read on the perpendicular wall at a corner, and 133 of those have their own (thin) host wall
+unread: the door's gap is then read in the wall across. It is no door rule's fault; it goes with the host partitions.
+With the decider (107, held out): 150 such doors, 126 at a corner, 123 of them still without their host wall (most of
+those hosts have no candidate at all: round B counted 778 thin walls with no candidate, 442 shorter than 1 m). The lever
+is candidate generation for the short thin walls, then the decider.
+
+**Gates (final commit 42dc0f87, every reading switch staged: readings identical to ee4c4dba).**
+
+| gate | commit | result |
+|---|---|---|
+| thin_pairs (107) | 42dc0f87 | 83.20 / 88.06, every kind equal (the readings are the base's). With the switches on and the decider (both 2-fold halves held out): 84.39 / 89.42, every kind rises on both measures |
+| default (107, base `work_m_bd10` 89.10 / 94.45) | 42dc0f87 | equal (no reading change). Switches on (no decider; 89d468d5's reading): 89.22 / 94.64, walls .8110 -> .8100 / .8979 -> .8974 fall (RB3-GLAZED on 11 buildings: b6708 +7.46, b17068 +1.76, b2857 +1.42, b4858 -1.20) |
+| lookalikes (107, own base on ee4c4dba 83.22 / 88.06) | 42dc0f87 | equal. Switches on: 83.27 / 88.21 (walls and windows all-in fall); with the decider (held out): 84.36 / 89.37 (windows all-in -0.0004) |
+| layer0, mm_turned (34-building samples) | 42dc0f87 | equal by construction (no reading change; the switches-on reading was not read on them: the disk filled at 04:15 and the time went to the decider's folds) |
+| regression set (34 projects) | 89d468d5 reading (RB3-GLAZED, RB3-PASSAGE, RB3-HOSTED on) | REGRESSED only the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21); output identical to round B2's except real14's stair ids (RB3-GLAZED closed 6-7 labelled rooms along frames on its typical floors, its numbers within the tolerance). Final commit: no real reading changes (every switch staged), no debug image needed |
+| score --gate --fresh | 42dc0f87 | not finished: the first run (on 6393edad, the same reading) was killed by the 2-hour task limit while it waited for the big lock behind other sessions' regression sets, the second still waited at 06:50. The final commit reads every project as ee4c4dba does (all reading switches staged), so the gate is int_B2's |
+| tests | 89d468d5 / 6393edad / 42dc0f87 | the round files and the changed modules' files (`scratchpad/roundB3/pytest_files.txt`, 66 files): 4849 passed, 0 failed (89d468d5); after staging: B3, B2, B, rule guards, G4, facade, rc18 files 212 passed (6393edad); B3 file 34 passed (42dc0f87) |
+| reading time | 42dc0f87 | the base's (no reading change). Switches on: thin_pairs 2673 s against the base's 3631 s (the base read under a heavier load); the decider 1.7 x the switches without it |
+
+Lesson UL696. Tests: `tests/test_roundB3_decider_20261205.py` (34: the seven review points, F1 and F2 cases, the
+decider's switch, features, refusals and hard rules, the read budget, the probability, the staged switches, the model
+reproduced bit for bit from its table, the trainer's labels and folds), the rule-id pattern of
+`tests/test_rule_guards_20261112.py` (RB3-*, and the round's modules), the round B read-cap test ('off' keeps the cap).
+
+**Merged on opus_branch_11 (5 Dec 2026, main session; int_B3 547f3bdc = round B3 88617736 on int_A2b 316a9d19).** Every
+switch of the round stays staged, so the merge changes no reading. Checked on the merged code:
+
+| check | result |
+|---|---|
+| sealed thin_pairs (main session, totals only) | identical: 0 of 115 buildings changed |
+| sealed default (totals only) | identical |
+| regression set (34 projects) | REGRESSED only the 9 known; all 34 readings identical to int_A2b's (metadata aside) |
+| `score --gate --fresh` | holds against 381016c0d787 |
+| tests (207 files: round files, changed modules, rule guards) | 10227 passed, 2 failed (the 2 known lessons failures), 137 skipped |
+
+Next for this line (round B4): make the decider shippable. That means a gate on the drawing's own convention (pairs
+against filled walls), a smaller read budget, facade walls placed on the frames' own band (closes F1 and F2), and
+candidates for short thin walls and corner doors.
