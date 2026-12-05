@@ -127,6 +127,8 @@ class Opening:
     # the wall face over the opening (half open, longer than the opening) and the word 'SÜRGÜ KAPI', nothing in the gap
     cut_lines: bool = False
     leaf_beside: bool = False
+    leaf_len: float = 0.0                 # the beside leaf's length x the opening's width (0: ``LEAF_BESIDE_LEN``)
+    box_on_cut: bool = False              # the gap is a column or pier drawn on the cut layer: a stroke across each end
     # 22 Nov 2026 (UL363): attributes the truth asserts and the score matches ({"open_passage": True}: no wall over it)
     truth_attrs: dict = field(default_factory=dict)
 
@@ -606,7 +608,7 @@ LEAF_BESIDE_OVERLAP = 0.69        # m of it over the opening (real17: 0.69 m of 
 def cut_line_prims(plan: Plan, op: Opening) -> list[Prim]:
     """The opening's cut lines (one on each wall face, jamb to jamb, layer ``L_CUT``) and, for ``leaf_beside``, the
     sliding leaf beside the wall face with its word (layer ``L_DOOR``)."""
-    if not (op.cut_lines or op.leaf_beside):
+    if not (op.cut_lines or op.leaf_beside or op.box_on_cut):
         return []
     w = plan.wall(op.wall)
     s0, s1 = _gap(plan, op)
@@ -614,10 +616,12 @@ def cut_line_prims(plan: Plan, op: Opening) -> list[Prim]:
     out = []
     if op.cut_lines:
         out += [Prim("line", L_CUT, [w.at(s0, -h), w.at(s1, -h)]), Prim("line", L_CUT, [w.at(s0, h), w.at(s1, h)])]
+    if op.box_on_cut:                                         # the closed box: a stroke across the wall at each end
+        out += [Prim("line", L_CUT, [w.at(s0, -h), w.at(s0, h)]), Prim("line", L_CUT, [w.at(s1, -h), w.at(s1, h)])]
     if op.leaf_beside:
         face = -op.side * h                                   # beside the wall face the door does not open to
         a = s0 + op.width - LEAF_BESIDE_OVERLAP
-        b = a + op.width * LEAF_BESIDE_LEN
+        b = a + op.width * (op.leaf_len or LEAF_BESIDE_LEN)
         sgn = -op.side
         out.append(Prim("poly", L_DOOR, [w.at(a, face + sgn * 0.015), w.at(b, face + sgn * 0.015),
                                          w.at(b, face + sgn * 0.055), w.at(a, face + sgn * 0.055)], closed=True))

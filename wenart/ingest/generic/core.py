@@ -2958,6 +2958,13 @@ def _door_evidence(texts_m: list, strokes: list, unit_m: float = 1.0) -> list:
     return out
 
 
+def _cut_line_hints(texts_m: list, strokes_m: list) -> list:
+    """``[(point, what)]``: the door words ('KAPI', 'SÜRGÜ KAPI') and the door blocks of a page, the door evidence a
+    cut-line span without a drawn leaf is typed by (round C1; pure; page metres)."""
+    return [(c, what) for c, _w, _h, what, ev in _door_evidence(texts_m, strokes_m)
+            if ev.get("door_word") or ev.get("block")]
+
+
 def doors_in_cut_spans(walls2: list, openings: list, strokes: list, texts_m: list, units_to_m: float) -> Optional[list]:
     """20 Nov 2026 (rule ``cut_span_door``, ``rule_guards``; real20's kitchen-to-balcony door, tagged '120/210', whose
     gap the wall's cut lines closed and whose door block carries no swing arc): a door size tag or a door block
@@ -5601,8 +5608,11 @@ def _thin_rank(page, s: float, prims: list, dim_ids, got: dict, extras, passing:
 
 def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai: bool = False,
             rec_dir: Optional[str | Path] = None, raster=None, evidence_only: bool = False,
-            origin: Optional[tuple[float, float]] = None) -> LevelExtraction:
+            origin: Optional[tuple[float, float]] = None, rules_building: Optional[dict] = None) -> LevelExtraction:
     """One generic page -> ``LevelExtraction`` in the building frame (see the module docstring).
+
+    Round C1 (5 Dec 2026): ``rules_building`` is the building dict the pipeline is filling (its brief's ``rules_off``
+    reaches the rule ``cut_line_openings`` through it); None in a bare extraction (tests, tools).
 
     Milestone 10: ``origin`` (page metres) replaces the min corner of the building walls as the frame origin: the
     registered frame of the sheets stage (``sheets.json`` ``transform_to_building`` of the region, rotation 0), so
@@ -5894,13 +5904,13 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             # openings read so far) make a lone pair of them, with no wall of another layer along it, an opening span
             # of its wall, typed by the normal gap rules (``cut_lines.read_spans``)
             cut_lines_read = CL.read_spans(walls2, openings, strokes_m, wall_strokes, owned, file_rel, page_no, s,
-                                           door_hints=[(c_, what_) for c_, _w, _h, what_, ev_ in
-                                                       _door_evidence(texts_m, [], s) if ev_.get("door_word")])
+                                           door_hints=_cut_line_hints(texts_m, strokes_m), building=rules_building)
             for note_ in cut_lines_read.notes:
                 ex.notes.append(f"{where}: {note_}")
             if cut_lines_read.census:
                 ex.report["cut_lines"] = {"census": cut_lines_read.census, "opened": cut_lines_read.opened,
-                                          "refused": cut_lines_read.refused}
+                                          "refused": cut_lines_read.refused,
+                                          "review": [r for r in cut_lines_read.refused if r.get("review")]}
             if cut_lines_read.openings is not None:
                 bw_k, site_k, sw_k = TP.split_plot(walls2, cut_lines_read.openings, blocks, level_id=level_id)
                 idx = {o["index"] for o in site_k["openings"]}

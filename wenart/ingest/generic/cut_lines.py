@@ -23,6 +23,13 @@ How (``read_spans``, pure, after the openings are read):
    to 1.6 x its width: a sliding leaf drawn half open is longer than the opening it closes) is a sliding door; a door
    word or door block near the span makes it an unverified door; else an unclassified opening (low confidence, an RC7
    place). Width = the span.
+   Refused pairs (each one a note with its stroke ids and the reason, and an entry of ``Result.refused``): the host
+   wall's thickness is not the pair's spacing within 0.03 m or a line is off its face (a niche, a pilaster); a stroke
+   of the cut layer itself crosses the band at an end or inside the span (a closed box: a column or a pier drawn on
+   the cut layer); a span nothing types (no gap type, leaf, door word or block) under 0.60 m, or on an outer wall (a
+   point 0.30 m past a face lies outside the walls' filled outline), which is listed for review, never built.
+   The evidence of an opening carries ``census_share`` (the layer's share of strokes in pairs on openings); it is no
+   margin between candidates and the rule has none: the census is a gate, not a ranking.
 3. The rule opens nothing without such a pair; nothing under ``MIN_PAIRS`` or ``MIN_SHARE``; a layer the drawing uses
    for walls elsewhere (its pairs are partitions: low share) is never touched; the decision is per page.
 
@@ -51,6 +58,9 @@ SPAN_M = (O.GAP_MIN_M, O.GAP_MAX_M)   # an opening span (the gap reader's range)
 CLOSE_M = 0.10                   # a wall piece closes a span's end within this
 BAND_M = 0.05                    # a piece runs "along" the band within this of the pair's faces
 HOST_SLACK_M = 0.06              # the pair lies in the host wall within half its thickness plus this
+FACE_TOL_M = 0.03                # fix C1-2: the pair's spacing is the host wall's thickness and its lines lie on the faces
+UNTYPED_MIN_M = 0.60             # fix C1-3: a span nothing types (no gap type, leaf, door word or block) is a door's width at least
+EXTERIOR_PROBE_M = 0.30          # ... and on an outer wall (a point this far past a face lies outside the outline) it is not built
 LEAF_LEN = (0.45, 1.60)          # a sliding leaf beside the span: x its width (half open: longer than the gap)
 AXIS_TOL_DEG = 3.0
 # layers of these roles never draw wall material (a door's leaf, a window's lines, furniture, texts ...)
@@ -95,7 +105,7 @@ def _segments(strokes, wall_ids, theta: float) -> list[Seg]:
     out = []
     tol = math.sin(math.radians(AXIS_TOL_DEG))
     for st in strokes:
-        if st.id not in wall_ids or st.arc or len(st.pts) < 2:
+        if (wall_ids is not None and st.id not in wall_ids) or st.arc or len(st.pts) < 2:
             continue
         pts = [O._rot(p, -theta) for p in st.pts]
         if st.closed and len(pts) > 2:
@@ -244,6 +254,9 @@ def _only_material(p: Pair, material: list[Seg]) -> Optional[str]:
 
 
 def _host(pieces: list, p: Pair):
+    """``(wall piece, None)`` that carries the pair, else ``(None, why)``: ``"none"`` no wall of the reading runs there;
+    ``"niche"`` a wall runs there but the pair is no section of it (its spacing is not the wall's thickness within
+    ``FACE_TOL_M`` or a line is off a face: a niche's face line and its recessed back line, a pilaster)."""
     mid = (p.o0 + p.o1) / 2.0
     best = None
     for w in pieces:
@@ -252,7 +265,46 @@ def _host(pieces: list, p: Pair):
         if abs(w.c - mid) <= w.t / 2.0 + HOST_SLACK_M and w.a - 0.05 <= p.a and p.b <= w.b + 0.05:
             if best is None or abs(w.c - mid) < abs(best.c - mid):
                 best = w
-    return best
+    if best is None:
+        return None, "none"
+    if abs((p.o1 - p.o0) - best.t) > FACE_TOL_M or abs(p.o0 - (best.c - best.t / 2.0)) > FACE_TOL_M \
+            or abs(p.o1 - (best.c + best.t / 2.0)) > FACE_TOL_M:
+        return None, "niche"
+    return best, None
+
+
+def _closed_box(p: Pair, same: list) -> Optional[str]:
+    """The id of a stroke of the cut layer itself that crosses the pair's band at an end of the span or inside it: the
+    pair is then two sides of a closed box (a column or a pier drawn on the cut layer), not an opening's jamb-to-jamb
+    marks (pure)."""
+    lo, hi = p.o0 - BAND_M, p.o1 + BAND_M
+    for s in same:
+        if s.axis != p.axis and s.sid not in p.ids and p.a - CLOSE_M <= s.off <= p.b + CLOSE_M \
+                and s.a <= lo + 2 * BAND_M and s.b >= hi - 2 * BAND_M:
+            return s.sid
+    return None
+
+
+def _on_outer_wall(walls: list, host, mid: float, theta: float) -> bool:
+    """Whether a point ``EXTERIOR_PROBE_M`` past either face of the host wall, at ``mid`` along it, lies outside the
+    filled outline of the walls (the outer ring of every connected wall part; courtyards and rooms are inside)."""
+    from shapely.geometry import LineString, Point
+    from shapely.ops import unary_union
+
+    polys = [LineString([w.start, w.end]).buffer(w.thickness / 2.0, cap_style=2, join_style=2)
+             for w in walls if not getattr(w, "virtual", False)]
+    if not polys:
+        return False
+    union = unary_union(polys).buffer(0.002, join_style=2).buffer(-0.002, join_style=2)
+    filled = [part.exterior for part in getattr(union, "geoms", [union])]
+    from shapely.geometry import Polygon
+    filled = [Polygon(r) for r in filled]
+    for sign in (-1.0, 1.0):
+        d = host.c + sign * (host.t / 2.0 + EXTERIOR_PROBE_M)
+        q = O._rot((mid, d) if host.axis == "h" else (d, mid), theta)
+        if not any(f.contains(Point(q)) for f in filled):
+            return True
+    return False
 
 
 def _door_hint(hints: list, centre, reach: float = O.SLIDING_TEXT_REACH_M) -> Optional[str]:
@@ -286,14 +338,16 @@ def _beside_leaf(g: "O.Gap", index: "O.StrokeIndex", owned: set) -> list:
 
 
 def read_spans(walls2: list, openings: list, strokes_m: list, wall_ids, owned, file_rel: str, page_no: int,
-               units_to_m: Optional[float], door_hints: Optional[list] = None) -> Result:
+               units_to_m: Optional[float], door_hints: Optional[list] = None,
+               building: Optional[dict] = None) -> Result:
     """The module docstring's rule on one page: ``Result.openings`` is the openings with the opened spans added, or
     None when nothing was opened (pure; the walls are never changed). ``door_hints``: ``[(point, what)]``, the door
-    words and door blocks of the page (``core._door_evidence``), page metres."""
+    words and door blocks of the page (``core._door_evidence``), page metres. ``building``: the building dict the rule
+    switch looks in (the brief's ``rules_off``, ``level_inference.rules_off``), None when there is none yet."""
     from wenart.ingest import rule_guards as RG
 
     res = Result()
-    if not RG.active("cut_line_openings") or not walls2 or not wall_ids:
+    if not RG.active("cut_line_openings", building) or not walls2 or not wall_ids:
         return res
     theta = O.dominant_angle(walls2)
     rows, lone, by_layer = census(strokes_m, wall_ids, openings, theta)
@@ -312,36 +366,53 @@ def read_spans(walls2: list, openings: list, strokes_m: list, wall_ids, owned, f
         return res
     pieces, _others = O.pieces_of(walls2, theta)
     index = None
+    same_layer = None
     ctx = O._Ctx(file_rel, page_no, units_to_m, theta, False)
     out = list(openings)
     owned_all = set(owned or ())
     for p in sorted(lone, key=lambda q: (q.axis, q.o0, q.a)):
         where = f"the pair {p.ids[0]} + {p.ids[1]} ({p.b - p.a:.2f} m)"
         row = next(r for r in cut_layers if r["layer"] == (LN.base_layer(p.layer) or p.layer))
+
+        def refuse(why: str, review: bool = False, _p=p, _where=where) -> None:
+            """Every pair left as wall is logged: the refusal list of the report and a note with the strokes."""
+            res.refused.append({"pair": list(_p.ids), "why": why, **({"review": True} if review else {})})
+            res.notes.append(f"{_where} left as wall: {why}")
+
         if not SPAN_M[0] <= p.b - p.a <= SPAN_M[1]:
-            res.refused.append({"pair": list(p.ids), "why": "its length is no opening's"})
+            refuse(f"its length is no opening's ({SPAN_M[0]:.2f}-{SPAN_M[1]:.1f} m)")
             continue
-        host = _host(pieces, p)
+        host, why_host = _host(pieces, p)
+        if host is None and why_host == "niche":
+            refuse("a wall runs there but the pair is no section of it (its spacing is not the wall's thickness, or a "
+                   "line is off a face): a niche or a pilaster, not an opening")
+            continue
         if host is None:
-            res.refused.append({"pair": list(p.ids), "why": "no wall of the reading carries it: nothing to cut"})
+            refuse("no wall of the reading carries it: nothing to cut")
+            continue
+        if same_layer is None:                  # every stroke of the layer, wall material or not: a column's sides are short
+            same_layer = {}
+            for sg in _segments(strokes_m, None, theta):
+                same_layer.setdefault(sg.layer, []).append(sg)
+        box = _closed_box(p, same_layer.get(p.layer) or [])
+        if box:
+            refuse(f"a stroke of the cut layer itself ({box}) crosses the band at its end or inside it: a closed box "
+                   f"(a column or a pier drawn on the cut layer)")
             continue
         material = _other_material(by_layer, p.layer)
         blocker = _only_material(p, material)
         if blocker:
-            res.refused.append({"pair": list(p.ids), "why": f"wall material of another layer runs along or across it "
-                                                            f"({blocker}): the wall continues"})
-            res.notes.append(f"{where} left as wall: {blocker} of another layer runs along or across it")
+            refuse(f"wall material of another layer runs along or across it ({blocker}): the wall continues")
             continue
         ends = (_end_closed(p, p.a, "a", material), _end_closed(p, p.b, "b", material))
         if not all(ends):
-            res.refused.append({"pair": list(p.ids), "why": "it stands between no two wall ends"})
-            res.notes.append(f"{where} left as wall: it stands between no two wall ends of another layer")
+            refuse("it stands between no two wall ends of another layer")
             continue
         mid = (p.a + p.b) / 2.0
         c_page = O._rot((mid, host.c) if host.axis == "h" else (host.c, mid), theta)
         if any(not o.virtual and o.kind in OPENING_KINDS and _same_line(o, host, theta)
                and abs(_along(o, host, theta) - mid) < (float(o.width) + (p.b - p.a)) / 2.0 - 0.05 for o in out):
-            res.refused.append({"pair": list(p.ids), "why": "an opening is read there already"})
+            refuse("an opening is read there already")
             continue
         if index is None:
             index = O.StrokeIndex(strokes_m, theta)
@@ -351,8 +422,7 @@ def read_spans(walls2: list, openings: list, strokes_m: list, wall_ids, owned, f
         O.classify_gap(g, index, owned_all | pair_ids)
         how, low = None, False
         if g.cls in ("closed", "open"):
-            res.refused.append({"pair": list(p.ids), "why": f"the gap reader says the wall continues ({g.cls})"})
-            res.notes.append(f"{where} left as wall: the gap reader reads its span as {g.cls}")
+            refuse(f"the gap reader reads its span as {g.cls}: the wall continues")
             continue
         hint = _door_hint(door_hints, c_page)
         if g.cls in ("empty", "unclassified"):
@@ -363,6 +433,17 @@ def read_spans(walls2: list, openings: list, strokes_m: list, wall_ids, owned, f
                            "radius": None, "double": False, "sliding": True}
                 how = (f"a leaf on a door layer ({', '.join(it.st.id for it in leaves[:3])}) lies beside the wall "
                        f"over the span (a sliding door drawn half open)" + (f"; {hint}" if hint else ""))
+        if how is None and g.cls in ("empty", "unclassified") and not hint:
+            # fix C1-3: a span nothing types is no door's width under 0.60 m, and on an outer wall it is never built
+            # (a hole in the facade): it is listed for review
+            if p.b - p.a < UNTYPED_MIN_M:
+                refuse(f"nothing types it (no symbol, leaf, door word or block) and it is under {UNTYPED_MIN_M:.2f} m: "
+                       f"no opening's width")
+                continue
+            if _on_outer_wall(walls2, host, mid, theta):
+                refuse("a span of the drawing's cut lines on an outer wall with no symbol: a window not read? "
+                       "(listed for review, not built)", review=True)
+                continue
         item = O._opening(g, ctx, lambda corners: False)
         if how is None and g.cls in ("empty", "unclassified"):
             if hint:
@@ -376,7 +457,7 @@ def read_spans(walls2: list, openings: list, strokes_m: list, wall_ids, owned, f
             how = f"the span read by the gap rules as a {item.kind}" + (f" ({item.operation})" if item.operation else "")
         res_ev = dict(item.evidence or {})
         share = float(row["share"])
-        res_ev.update(rule="cut_line_opening", rule_id=RULE_ID, decided_by="rule", margin=share,
+        res_ev.update(rule="cut_line_opening", rule_id=RULE_ID, decided_by="rule", census_share=share,
                       confidence=round(min(float(res_ev.get("confidence") or share), share, 0.5 if low else 1.0), 3),
                       cut_lines=list(p.ids), cut_line_layer=row["layer"],
                       census={k: row[k] for k in ("pairs_on_openings", "pairs_elsewhere", "share")},

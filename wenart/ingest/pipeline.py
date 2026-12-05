@@ -267,6 +267,9 @@ class ProjectBuild:
         # the outline closure's report per level (written to reading_check/outline_closure.json)
         self.below_unread: dict[str, str] = {}
         self.outline_closure: dict[str, dict] = {}
+        # 5 Dec 2026 (round C1): level id -> the cut-line rule's report (census, opened spans, refused pairs with their
+        # reasons, spans listed for review), written to reading_check/cut_lines.json
+        self.cut_lines: dict[str, dict] = {}
         # 5 Nov 2026 (Milestone 14 R3): level id -> the reader's decision records (``generic.decisions``), written to
         # reading_check/decisions_<level>.json
         self.decisions: dict[str, list] = {}
@@ -2273,7 +2276,8 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
     if origin is not None and build is not None and not is_reference:
         origin = (origin[0] + build.frame_shift[0], origin[1] + build.frame_shift[1])
     ex = core.extract(page, record.level_id, record.file, answers=answers, no_ai=no_ai,
-                      rec_dir=rec_dir, origin=None if is_reference else origin)
+                      rec_dir=rec_dir, origin=None if is_reference else origin,
+                      rules_building=build.building if build is not None else None)
     if origin is not None and not record.units_override and ex.transform_to_building:
         # A PDF region: its origin holds only at the registered scale; the core read the scale on its own.
         core_s, reg_s = float(ex.transform_to_building[0]), float(record.region_transform[0])
@@ -2282,7 +2286,8 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
             origin = None
             if not is_reference:
                 ex = core.extract(page, record.level_id, record.file, answers=answers, no_ai=no_ai,
-                                  rec_dir=rec_dir, origin=None)
+                                  rec_dir=rec_dir, origin=None,
+                                  rules_building=build.building if build is not None else None)
     if is_reference and origin is not None and ex.walls and ex.report.get("origin_m"):
         core_origin = ex.report["origin_m"]
         build.frame_shift = (round(core_origin[0] - origin[0], 6) + 0.0, round(core_origin[1] - origin[1], 6) + 0.0)
@@ -3412,6 +3417,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
                          "note": "a room label outside the walls read as the building"} for t, at in outside)
             if extraction.report.get("outline_closure"):
                 build.outline_closure[record.level_id] = extraction.report["outline_closure"]
+            if extraction.report.get("cut_lines"):
+                build.cut_lines[record.level_id] = extraction.report["cut_lines"]
             if extraction.report.get("decisions") is not None:
                 build.decisions[record.level_id] = extraction.report["decisions"]
                 build.decision_summaries[record.level_id] = extraction.report.get("decisions_summary") or {}
@@ -3458,6 +3465,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
                     build.review(reason)
             if extraction.report.get("outline_closure"):
                 build.outline_closure[record.level_id] = extraction.report["outline_closure"]
+            if extraction.report.get("cut_lines"):
+                build.cut_lines[record.level_id] = extraction.report["cut_lines"]
             if extraction.report.get("decisions") is not None:
                 build.decisions[record.level_id] = extraction.report["decisions"]
                 build.decision_summaries[record.level_id] = extraction.report.get("decisions_summary") or {}
@@ -3604,6 +3613,13 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         rc_dir.mkdir(parents=True, exist_ok=True)
         (rc_dir / "outline_closure.json").write_text(json.dumps(build.outline_closure, ensure_ascii=False, indent=1,
                                                                default=str) + "\n", encoding="utf-8")
+    if build.cut_lines:
+        # 5 Dec 2026 (round C1): the cut-line rule's record per level (the census of every layer that came near, the
+        # spans opened, every pair left as wall with its reason, the spans listed for review)
+        rc_dir = out_dir / "reading_check"
+        rc_dir.mkdir(parents=True, exist_ok=True)
+        (rc_dir / "cut_lines.json").write_text(json.dumps(build.cut_lines, ensure_ascii=False, indent=1,
+                                                         default=str) + "\n", encoding="utf-8")
     if build.decisions:
         # 5 Nov 2026 (Milestone 14 R3): the reader's decision records per level (gap kinds, wall or notation; the
         # features, the rule, its confidence, the final answer, who decided), the ranker's labelled examples

@@ -590,16 +590,28 @@ def project_38() -> FailureProject:
     real17's drafter marks its openings: every door and window has two cut lines on the layer 'duvar-kesim' (a wall
     layer by its name), one on each wall face from jamb to jamb, the wall faces on DUVAR stopping open at the jambs
     (no jamb line across the wall); the doors keep their swing arc and leaf, the windows their lines. The BANYO's door
-    is a 0.80 m sliding door: only its cut lines span the opening, the leaf (1.04 m, half open) lies beside the
+    is a 0.80 m sliding door: only its cut lines span the opening, the leaf (0.96 m = 1.2 x, half open) lies beside the
     corridor's wall face over 0.69 m of it, with the word 'SÜRGÜ KAPI', nothing else in the gap. The reader joins the
     cut lines to the walls (a wall layer by its name), so every symbol-less opening is closed. Truth: the base flat with
-    its sliding door (6 doors, 9 windows)."""
+    its sliding door (6 doors, 9 windows). Round C1 review: the leaf is 1.2 x the opening (not real17's 1.3 x), and
+    two decoys that the rule must leave as wall (truth: no opening there): a column drawn on the cut layer in the
+    corridor wall and a bare 0.80 m span of cut lines in an outer wall."""
     plan = base_house()
     for op in plan.openings:
         op.cut_lines = True
         op.jamb_start = op.jamb_end = "open"
         if op.id == "d_banyo":
             op.kind, op.width, op.draw_symbol, op.leaf_beside = "sliding", 0.8, False, True
+            op.leaf_len = 1.2               # not real17's 1.3 x: the rule must not be tuned to one leaf length
+    # round C1 review (fixes 1 and 3): two gaps of the wall faces the cut layer also closes, that are no openings (truth
+    # "absent": the wall is solid there): a column drawn on the cut layer in the corridor wall (a stroke across each end:
+    # a closed box), and a bare 0.80 m span of the cut lines in an outer wall with no symbol (listed for review, never
+    # built: a hole in the facade)
+    plan.openings += [
+        FC.Opening("x_column", "opening", "i1", 10.5, 0.5, draw_symbol=False, truth_type="absent", cut_lines=True,
+                box_on_cut=True, jamb_start="open", jamb_end="open"),
+        FC.Opening("x_outer", "opening", "e1", 8.0, 0.8, draw_symbol=False, truth_type="absent", cut_lines=True,
+                jamb_start="open", jamb_end="open")]
     return FailureProject("synthetic-38-cut-line-openings", "cut_line_openings", "UL697",
                           "every opening marked by two cut lines along the wall faces on a wall layer; the BANYO's "
                           "sliding door drawn as a leaf beside the wall and a door word, nothing in the gap",

@@ -9349,20 +9349,26 @@ cut lines were read as wall `w_L1_061`. So `r_L1_dus` (and `r_L2_dus`, `r_L3_dus
 door near it (RC17 'SÜRGÜ KAPI') and Argus N1 listed it. The same layer holds 56 of 58 strokes in 28 pairs that stand on
 the 20 doors and 9 windows the reader did read.
 
+The existing rule `cut_span_door` (20 Nov 2026) does not see it: it needs two jamb lines that run square across the wall
+(real20's door), and real17 draws none: its cut lines run along the wall faces, jamb to jamb, with nothing across.
+
 **The rule (`read_spans`).**
 
 | step | condition (constants in `cut_lines.py`) |
 |---|---|
 | census, per page | strokes of the wall material on the plan's axes (within 3 deg), per layer, paired: parallel, 0.04-0.60 m apart, ends within 0.12 m; a pair "stands on an opening" when its ends are within 0.12 m of the jambs of a read door, window or opening and the opening's line runs between the two strokes |
 | the layer is the page's cut-line layer | at least 4 pairs on read openings (`MIN_PAIRS`) and at least 80 % of its strokes in such pairs (`MIN_SHARE`) |
-| a lone pair is an opening span | the layer qualifies; the pair stands on no opening; 0.25-3.0 m long; lies in a wall of the reading (the wall's band + 0.06 m, along its length); no wall piece of another layer along it or across it (band 0.05 m); both ends closed (a wall piece runs on from the end or crosses the band within 0.10 m); no opening read there already; the gap reader does not call the span closed or open |
-| typing | the normal gap rules; else a thin leaf on a door layer beside the wall overlapping the span (0.45-1.60 x its width): a sliding door; else a door word or block near it: an unverified door (confidence at most 0.5); else an unverified opening (confidence at most 0.5, an RC7 place). Width = the span |
-| evidence | `rule: cut_line_opening`, `rule_id: RC1-CUTLINE`, `decided_by: rule`, `margin` and `confidence` = min(item, census share), method vector, `cut_lines` (the strokes), `cut_line_layer`, `census` (pairs on openings, elsewhere, share), `reason`; the wall stays (the door's `wall_id`); the pair's strokes are owned; the census is a note of the level and `report["cut_lines"]` |
+| a lone pair is an opening span | the layer qualifies; the pair stands on no opening; 0.25-3.0 m long; lies in a wall of the reading (the wall's band + 0.06 m, along its length); no wall piece of another layer along it or across it (band 0.05 m); both ends closed (a wall piece runs on from the end or crosses the band within 0.10 m); no opening read there already; the gap reader does not call the span closed or open. Review fixes 1-2: the pair's spacing equals the host wall's thickness within 0.03 m and both lines lie on its faces (else a niche or a pilaster: refused), and no stroke of the cut layer itself crosses the band at an end or inside the span (else a closed box: a column or pier drawn on the cut layer: refused) |
+| typing | the normal gap rules; else a thin leaf on a door layer beside the wall overlapping the span (0.45-1.60 x its width): a sliding door; else a door word or block near it: an unverified door (confidence at most 0.5); else an unverified opening (confidence at most 0.5, an RC7 place). Review fix 3: a span nothing types (no gap type, leaf, door word or block) must be at least 0.60 m, and on an outer wall (a point 0.30 m past a face lies outside the walls' filled outline) it is never built: it is listed for review ("a span of the drawing's cut lines on an outer wall with no symbol: a window not read?"), so no hole opens in a facade. Width = the span |
+| evidence | `rule: cut_line_opening`, `rule_id: RC1-CUTLINE`, `decided_by: rule`, `census_share` (the layer's share of strokes in pairs on openings; review fix 9: it was called `margin`, but the rule ranks no candidates, the census is a gate, so there is no margin) and `confidence` = min(item, census share), method vector, `cut_lines` (the strokes), `cut_line_layer`, `census` (pairs on openings, elsewhere, share), `reason`; the wall stays (the door's `wall_id`); the pair's strokes are owned |
+| log (review fix 4) | every pair left as wall (length, no host wall, niche, closed box, wall material along it, no wall ends, opening read there already, gap reader says closed or open, untyped too short, untyped on an outer wall) is a note of the level with the pair's stroke ids and the reason, an entry of `refused` (`review: true` for the outer-wall spans), and the level's record (census, opened, refused, review) is written to `reading_check/cut_lines.json` by the pipeline (like `outline_closure.json`) |
 
 The acceptance is the one of the other opening passes (`split_plot`, outer loop): if the new openings would open the walls
 the span is left out and a note says so. The rule never opens a wall without such a pair, never touches a layer under
 the thresholds (real10's 'SIVA', 'DUVAR', 'kolon' and real14's 'SıVA', 'emsal&kolon' are partition layers: share 0.02 -
 0.10, their pairs stay wall) and decides per page.
+
+Review fix 7: the door hints are the door words and the door blocks of the page (`core._cut_line_hints`; before, words only).
 
 **Why this design.** A layer word is a feature, never the only evidence (UL262): the layer is joined by its name, and
 found by what it draws. The census asks the drawing for its own convention (28 of 29 pairs stand on read openings), so
@@ -9372,24 +9378,43 @@ opening: the rule decides only that the span is an opening, not what it holds. W
 jamb-to-jamb size.
 
 **Switch.** `rule_guards` key `cut_line_openings` (audit id RC1-CUTLINE); off with `WENART_RULES_OFF=cut_line_openings`
-(or the audit id) or `rules_off` in a brief; not staged.
+(or the audit id) or `rules_off` in the brief; not staged. Review fix 5: the pipeline now hands its building to the
+extraction (`core.extract(..., rules_building=build.building)`, `read_spans(..., building=...)`), so the brief's
+`rules_off` (and `level_inference.rules_off`) reaches the rule; a test reads synthetic-38 with `rules_off` in its brief (by
+key and by audit id). Other rules called in `core.extract` still read only the environment variable.
 
 **Gates.**
 
 | gate | result |
 |---|---|
-| tests | the round file (16 passed, the real17 reading test ran), rule guards, structure rules, generic openings, round 5a audit, synthetic failure classes, round B3, argus lessons, reading truth: 636 passed, 19 xfailed, 0 failed; `tests/test_lessons.py`: 4 passed, 2 failed (the 2 known: lessons with empty `checks`, UL696 and UL697) |
-| `regress --projects real17` (final code) | 148 openings against 145 with the rule off: only `d_L1_021`, `d_L2_021`, `d_L3_021` are new (walls 385, rooms 98, furniture 122 equal); each a sliding door 0.80 m, `wall_id` w_L1_061 / w_L2_061 / w_L3_062 |
-| full regress (34 of the 35 baseline projects; real08 left out as in rounds 2b and 3: its 147 MB DXF does not finish in 30 min) | 9 REGRESSED = the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21), every other project ok. The stored baselines are older than the readings (real17 and real16 print "new level"), so the numbers are not compared with them; instead the rule's own evidence was counted in every `building.json`: **rule openings in real16 (4) and real17 (3), none in the other 32 projects** (the rule adds an opening only with this evidence, so their readings are the rule-off readings) |
+| tests (after the review fixes) | the round file (22 tests, the real17 reading test ran), rule guards, structure rules, generic openings, round 5a audit, synthetic failure classes, round B3, argus lessons, reading truth, lessons: 646 passed, 19 xfailed, 2 failed (both in `tests/test_lessons.py`, not from this round: `test_every_lesson_is_well_formed_and_its_rules_exist` fails at UL330, one of 257 non-process lessons with empty `checks`; `test_a_new_request_becomes_a_lesson_with_or_without_ai` fails on the numbering: `next_id` is max + 1 = UL698, the test expects count + 1 = UL619; neither fixed in this round) |
+| `regress --projects real17` (after the fixes) | 148 openings against 145 with the rule off: only `d_L1_021`, `d_L2_021`, `d_L3_021` are new (walls 385, rooms 98, furniture 122 equal), the same three shower doors; L0 now also logs a refusal (12 pairs / 1 elsewhere / 0.83: the lone pair has wall material of another layer along it, LINE:C18E, as before, now a note) |
+| full regress (first round; the review fixes only add refusals, so the other 32 projects, where the rule opened nothing, stay as read; only real16 and real17 were read again) (34 of the 35 baseline projects; real08 left out as in rounds 2b and 3: its 147 MB DXF does not finish in 30 min) | 9 REGRESSED = the 9 known (real03, 06, 07, 10, 12, 15, 17, 19, 21), every other project ok. The stored baselines are older than the readings (real17 and real16 print "new level"), so the numbers are not compared with them; instead the rule's own evidence was counted in every `building.json`: **rule openings in real16 (4) and real17 (3), none in the other 32 projects** (the rule adds an opening only with this evidence, so their readings are the rule-off readings) |
 | projects whose numbers change | real17: L1, L2, L3 doors 21 -> 22. real16: L0 doors 145 -> 148 (openings 207 -> 210): four drawn 1.00 m sliding doors (x 12.70, 41.32, 81.84, 110.47, y 15.51; 4 leaves, no swing arc, typed by the normal rules); the first one is where the UL306 pass had made up the lift landing door (`d_r_L0_asansor_lift`, 0.90 m): the drawn door now stands there and the made-up one is gone. Walls 570, rooms 78, furniture 588 equal (read again with the rule off to compare); real16 has no stored level to compare with |
 | levels where a census found a cut-line layer | real03 (`GOR-ARKA` xref plans: 6, 12 and 4 pairs, share 1.00, on every level; no lone pair, nothing opened), real16 (`duvar-kesim`: 144 pairs, 4 elsewhere, share 0.97, and 36 pairs, 4 elsewhere, 0.90; 4 opened), real17 (`duvar-kesim`: 28 pairs / 1 elsewhere / 0.97 on L1, L2, L3, and 12 / 0 / 1.00 and 12 / 1 / 0.83 on two more levels; 3 opened), real20 (`duvar-kesim` 18 pairs, share 1.00, 5 levels; nothing opened), real21 (`duvar-kesim` 32 pairs, share 1.00, 5 levels; nothing opened). Near misses named in the notes: real10 ('SIVA' 0.08, 'DUVAR' 0.02, 'kolon' 0.06), real14 ('SıVA' 0.04, 'emsal&kolon' 0.10) |
-| reading time real17 | 102 s with the rule against 99 s without (1.03 x; limit 1.3 x) |
+| reading time real17 (after the fixes) | 97 s with the rule against 96 s without (1.01 x; limit 1.3 x) |
+| `regress --projects real16` (after the fixes, against the rule-off reading) | unchanged from the first round: openings 210 against 207, only `d_L0_145` - `d_L0_148` new and the made-up `d_r_L0_asansor_lift` gone, L0 doors 145 -> 148; walls 570, rooms 78, furniture 588 equal. The four drawn lift doors still pass the niche test (0.20 m spacing on 0.20 m walls), the box test and the untyped tests (the normal gap rules type them sliding). L1 now logs four pairs "an opening is read there already" (silent before) |
 | `reading_check check` real17 | the RC14 line "r_L1_dus 'Duş' (1.65 m2, type bathroom) has no door, opening or open side read" is gone; the two RC17 lines "the door word 'SÜRGÜ KAPI' at (15.44, 9.11) m has no door or opening of the model within 1.2 m" (L1, L3) are gone; advisory 18 major / 17 minor / 17 info -> 16 / 14 / 17; verdict unchanged (ready, 0 critical, 9 major, 3 minor) |
 
+**Review fixes (round C1 review, "accept with fixes"; one commit on top of d41f3c62).**
+
+| fix | what | evidence |
+|---|---|---|
+| 1 closed box | a stroke of the cut layer itself crossing the band at an end or inside the span refuses the pair (it is a column or pier drawn on the cut layer); the strokes of the layer are taken from all strokes, not only the wall material, because a column's short sides are not read as walls | test `test_g_a_column_drawn_on_the_cut_layer...` (box sides at both ends, one across the middle; a one-face tick is no box); synthetic-38 decoy `x_column` refused as "a closed box" |
+| 2 niche | the host must have the pair's spacing as thickness within 0.03 m, both lines on its faces | `test_g_a_niche_is_no_opening` (face + recessed back line, a pair 0.20 m in a 0.12 m wall, a shifted pair; the matching pair still opens) |
+| 3 untyped spans | at least 0.60 m; not built on an outer wall, listed for review | `test_g_an_untyped_span...` (0.30 m span, 0.80 m span in an inner wall built unverified, the same span on an outer wall refused with `review`, a typed span on the outer wall still read); synthetic-38 decoy `x_outer` |
+| 4 logging | a note per refusal with the strokes and the reason; `reading_check/cut_lines.json` per level | `test_g_every_pair_left_as_wall_leaves_a_note...` (five reasons); synthetic-38 test reads the saved record |
+| 5 switch | the pipeline passes its building to the extraction: the brief's `rules_off` works | `test_synthetic_38_the_briefs_rules_off...` (list and audit-id forms) |
+| 6 lessons line | rewritten with the real causes (gates table) | - |
+| 7 hints | door words and door blocks | `test_g_the_door_hints_are_the_door_words_and_the_door_blocks` |
+| 8 `cut_span_door` | one sentence in the root cause | - |
+| 9 `margin` | renamed `census_share`, no `margin` key | the evidence test asserts both |
+| 10 synthetic-38 | the leaf is 1.2 x the opening (not real17's 1.3 x), plus the two decoys (truth: no opening there, 15 openings, 6 doors, 9 windows); census share 0.82 (14 pairs on openings, 3 elsewhere); plan and preview regenerated, the truth entry rebuilt (unchanged: the decoys are no truth items) | `test_synthetic_38_...`: off 5 doors, on 6 doors and 9 windows, 15 openings, the saved record has 1 opened and 2 refused (one `review`) |
+
 The new door on L1 (`d_L1_021`): door, sliding, 0.8001 m, centre (15.278, 8.927), `wall_id` w_L1_061 (the wall stays),
-status verified, confidence 0.85 (margin 0.966), evidence file real17.dwg, method vector, entity LWPOLYLINE:BB0B, layer
+status verified, confidence 0.85 (`census_share` 0.966), evidence file real17.dwg, method vector, entity LWPOLYLINE:BB0B, layer
 `kapi`, `rule: cut_line_opening`, `rule_id: RC1-CUTLINE`, `decided_by: rule`, `cut_lines: [LINE:B983, LINE:B984]`,
-`cut_line_layer: duvar-kesim`, `census: {pairs_on_openings: 28, pairs_elsewhere: 1, share: 0.966}`, reason "the pair of
+`cut_line_layer: duvar-kesim`, `census_share: 0.966`, `census: {pairs_on_openings: 28, pairs_elsewhere: 1, share: 0.966}`, reason "the pair of
 cut lines LINE:B983 + LINE:B984 on 'duvar-kesim' (0.80 m, jamb to jamb along the wall) is the opening's mark on this
 drawing (28 of its 29 pairs stand on read openings, share 0.97); no wall of another layer runs along it and both ends are
 wall ends ...: a leaf on a door layer (LWPOLYLINE:BB0B) lies beside the wall over the span (a sliding door drawn half
@@ -9406,14 +9431,13 @@ test does not count as a check; not marked built). Synthetic failure class `synt
 (`weak_projects.project_38`: the base flat drawn with cut lines on `duvar-kesim` at every opening and a 0.80 m sliding
 shower door whose only marks are its cut lines, a leaf beside the wall and the word 'SÜRGÜ KAPI'; truth entry
 `results/reading_truth/synthetic-38-cut-line-openings.json`): rule off, 5 doors read (the shower door missing); rule on,
-6 doors, 9 windows, the sliding door 0.8 m at the truth's centre.
+6 doors, 9 windows, the sliding door 0.8 m at the truth's centre, the two decoys left as wall and logged.
 
-**Tests.** `tests/test_roundC1_cutline_openings_20261205.py`: a the rule (window, bare opening and door word typing), b the
+**Tests.** `tests/test_roundC1_cutline_openings_20261205.py` (22 tests; g = the review's refusals, notes and hints): a the rule (window, bare opening and door word typing), b the
 census minimum (count and share), c a partition layer stays wall, d continuous wall, wall material along, no wall ends or
 no host, opening already read, e the switch (by key, audit id, brief `rules_off`; not staged), f the evidence fields and
 that walls, openings and non-wall strokes stay unchanged, the pair finder, the synthetic-38 reading (off 5 doors, on 6),
 and the real17 reading (skipped without the DWG converter, like the 5a file): doors with the rule evidence on L1-L3, a
 door near every 'Duş' room, no 'SÜRGÜ KAPI' line in `reading_check.md`. `tests/test_rule_guards_20261112.py` (the new
 module is scanned; the audit-id pattern knows RC1-*), `tests/test_synthetic_failure_classes_20261104.py` (the new class
-in the list). Known failures, not from this round: `tests/test_lessons.py`, 2 tests (lessons with empty `checks`: UL696
-and UL697, as after round B3).
+in the list). Known failures, not from this round: see the tests row of the gates (`tests/test_lessons.py`, 2 tests).
