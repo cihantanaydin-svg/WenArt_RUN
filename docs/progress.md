@@ -8858,3 +8858,78 @@ reader's page path, against the round-A2 switches off); each test fails on fe420
   (30 935), sanitary 1.000 merged (.945 strict), window .944 (real17's wall pieces in its window blocks are short: still
   voted), symbols 96.9 % not on wall layers; no block over its cap on them.
 
+
+### Round A2b: the block vote wins back what the fix round's guards gave up (4-5 Dec 2026; builder, CPU only, no pod)
+
+The fix round's guards were broader than the defects they fixed: any voted block line with a parallel partner at a
+wall's thickness lost its vote (a sofa's backrest, a wardrobe's rail, a bed's headboard and pillows, a window's glass
+lines, a flight's stringers), a 5.4 m kitchen run was over the furniture cap, and view words ('PLAN', 'Grundriss',
+'pianta', 'floor-standing') vetoed the whole name. Each change is general, with tests in
+`tests/test_roundA2_learned_roles_20261204.py` (25 new cases fail on f1abe5bb).
+
+| guard | fix round (f1abe5bb) | round A2b (5d3e6d28) |
+|---|---|---|
+| wall faces in a voted stair, sanitary or furniture block | any line with a parallel partner of the page at a wall's thickness overlapping 1.5 m | a pair of the block's own lines at a wall's thickness overlapping 1.5 m, both of which meet a wall (a wall face outside the block, or another wall pair of the block: a core drawn as a ring), end to end or as a T within 1 cm, and neither one of a run of three or more parallels within 1 m (treads, shelves, a sofa's layers, a wardrobe's rail) unless both its ends are corners; a window or door block is never checked |
+| caps | one cap per role (furniture 4.5 x 3.2 m) | furniture 5.0 x 3.2 m; by shape: a run (short side up to 1.0 m) may be long, furniture up to 8 m (kitchen or wardrobe runs), sanitary up to 6 m (vanity or urinal rows); a room-sized block still gets no vote, logged |
+| names | a name holding 'PLAN', 'PIANO', 'KAT', 'CORE', 'WING' ... names nothing | view and building-part words are stripped (`BLOCK_QUALIFIERS`); a name left with no object word names none ('PIANO TERRA', 'A KANAT'); only a drawing's annotation vetoes (scale bar, table of areas, title, north, legend, notes, level mark); a drawing scale is a qualifier ('LAVABO 1-50'), but then 'SCALA' is the scale; 'TUR' (German 'Tür' folded) is a door word again, the door's size cap guards the Turkish 'tür' |
+
+Cases (synthetic ezdxf, read through the reader against the empty house): a named sofa, a 'SOFA PLAN', a wardrobe in a
+corner, a bed, a bookcase (free and against a wall), three 1.8 m windows, a 1.6 m flight against a wall and a 5.4 m
+kitchen run along a wall: every block stroke takes its role and the reading builds exactly the empty house's walls (the
+windows as windows, no opening). A stair core drawn as a closed ring of walls standing alone, a core block joined to the
+building's walls, 'MERDIVEN DUVARI', 'TREPPENHAUS', 'B KANAT', 'WC-TRAKT', 'TOILETS' and a 'MUTFAK' 3 x 6 m keep their
+walls. Known limit: a bookcase 0.3 m deep built into a corner (both long lines meeting the side wall as a T) reads as a
+wall stub.
+
+Block vote on real names (the six smaller projects with blocks): every stroke the fix round had left out as a wall's face
+votes again, and its own layer name agrees: stair 270 -> 312 strokes (1.000), furniture 30 935 -> 30 988 (.999), door
+4 035 -> 4 037 (1.000); groups left out as wall faces 16 -> 0; sanitary, window and symbol unchanged; no block over its
+cap.
+
+**Gates on 5d3e6d28.**
+- Real strip-names A/B (the ten projects with blocks read again; real06, real07, real09 have no stroke in a block),
+  pooled agreement (page mean in brackets):
+
+| project | pages | zero: off | round A | A2 | A2 - A (page mean) | pen: off | round A | A2 | A2 - A (page mean) | exploded: round A = A2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| real02 | 3 | 39.3 | 40.6 | 73.2 | +32.5 (+31.7) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | 40.3 = 40.3 |
+| real03 | 1 | 71.9 | 71.9 | 73.8 | +1.9 (+1.9) | 90.3 | 90.7 | 92.6 | +1.9 (+1.9) | - |
+| real04 | 3 | 39.3 | 40.6 | 73.2 | +32.5 (+31.7) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | - |
+| real06 | 2 | 33.1 | 33.1 | 33.1 | +0.0 (+0.0) | 72.9 | 72.9 | 72.9 | +0.0 (+0.0) | - |
+| real07 | 2 | 49.2 | 49.2 | 49.2 | +0.0 (+0.0) | 91.7 | 91.7 | 91.7 | +0.0 (+0.0) | - |
+| real09 | 4 | 54.8 | 52.9 | 52.9 | +0.0 (+0.0) | 85.8 | 85.8 | 85.8 | +0.0 (+0.0) | - |
+| real13 | 8 | 48.6 | 48.6 | 50.5 | +1.9 (+1.2) | 82.3 | 82.3 | 82.3 | +0.0 (+0.0) | - |
+| real15 | 2 | 52.6 | 53.4 | 57.4 | +3.9 (+3.7) | 75.8 | 75.8 | 74.9 | -0.9 (-1.1) | 53.1 = 53.1 |
+| real17 | 5 | 67.6 | 71.0 | 73.6 | +2.7 (-3.7) | 95.2 | 95.2 | 94.3 | -0.9 (-0.4) | - |
+| real18 | 6 | 72.4 | 72.8 | 72.8 | +0.1 (+0.2) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | - |
+| real19 | 4 | 65.4 | 70.7 | 69.8 | -0.9 (-0.5) | 100.0 | 100.0 | 100.0 | +0.0 (+0.0) | 71.4 = 71.4 |
+| real20 | 1 | 68.0 | 82.4 | 92.6 | +10.2 (+10.2) | 98.2 | 98.2 | 97.5 | -0.6 (-0.6) | 77.5 = 77.5 |
+| real21 | 1 | 55.6 | 93.8 | 95.9 | +2.1 (+2.1) | 99.6 | 99.6 | 99.6 | +0.0 (+0.0) | - |
+| mean (13) | | 55.2 | 60.1 | 66.8 | +6.7 | 91.7 | 91.7 | 91.7 | -0.0 | |
+
+  Against round A no project falls more than 1 point pooled (worst -0.9: real15 pen, real17 pen, real19 zero, all as in
+  the fix round). Against the fix round: real02 and real04 (the same drawings) zero +1.0 (the quarter-turn stair block
+  'merdiven' votes stair again on its flight edges, parapet lines and steel rail, all on named stair layers: page r5
+  62 -> 48 walls, walls F1 61.9 -> 67.7; but page r2 now reads the stairwell's top opening as a false door on both
+  mirrored flights, where the fix round read it on one: doors 93.6 -> 91.7); real17 zero -0.5 (page r7: the frame lines
+  of a 3 m door block 'fm-door5' on the named door layer vote door again; the reading drops a doubled wall through that
+  opening, but one door 4.7 m away moves 0.35 m when a wall piece's centre line jumps to its other face); real15 +0.1;
+  real03 zero 96.1 -> 73.8 (round A 71.9). That last fall is no wrong vote. Putting back only the fix round's furniture
+  exclusions restores 96.1 (an ablation on the page; windows and sanitary ware change nothing). Its nine bed blocks
+  ('yatak 160x200', 'YATAK_90X190' on the furnishing layer SAA_TEFRİS) vote furniture again on 37 outline and pillow
+  strokes, and the reader's choice of wall source flips: with those strokes on layer '0' the face-line walls "do not
+  close (35 separate parts)" and the walls are inferred from the room outlines (the drawing's area polylines), close to
+  the named reading; without them the reader takes "walls drawn as face lines: layer '0' (closes in 47 of 66 labelled
+  rooms)" and pairs wall faces with the area and insulation lines on '0' into 5-10 cm walls, as round A does. The fix
+  round's +24.3 there came from that tipping point, not from reading the beds right.
+  Page-mean falls over 1 point against round A: real17 zero -3.7 (fix round -3.2: its page r3 as before, and r7 above),
+  real15 pen -1.1 (as before).
+- Regression set: the role scan finds the same 9 projects with other roles (real02, 03, 04, 13, 14, 15, 16, 17,
+  synthetic-07); read again, every building.json is identical to f881c4a2's (walls and openings by position, rooms, room
+  area, stairs); REGRESSED only the known (real03, 15, 17); the other 25 unchanged.
+- Score gate: `score --gate --fresh` holds against 381016c0d787 (overall 98.0, synthetic 97.6; every project read
+  fresh).
+- Tests: the round's file (176), round A's, g1-g4, r1, rule guards, the ranker's and every `openings` test file: 36
+  files, 5085 passed, 2 skipped, 38 xfailed, 23 xpassed, 0 failed.
+- layer0 20-building sample with every staged motif on: identical to the fix round's (84.78 / 87.80, 20 the same). No
+  bench plan holds a block stroke.
