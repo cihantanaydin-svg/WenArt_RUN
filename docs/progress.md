@@ -9687,6 +9687,14 @@ facts (the variant levels' compare questions and inventory prompts were asked wi
 | false findings on the user's sample | not yet marked |
 | pod minutes / dollars | 27.1 / $1.21 (estimate was 33.7 min) |
 
+**Correction (same day, after round C2's census).** The glazing-line reading of the crops was wrong: the census of the
+strokes inside every closed exterior wall of ten projects finds no glazing lines; real21 and real19 draw no window at all,
+the other projects draw window symbols the reader already reads. The 160 "no window" findings are the critic's reading of
+the model, not evidence of a drawn window. The cause behind them is the completion rule: a silent habitable room gets an
+inferred window only on a level that draws no window anywhere (UL331), and even there 78 rooms of real21 and real19 get
+none. Round C2b measures why, room by room, and extends the completion (inferred, marked, listed) with the user's rules
+kept; a lesson of the loop: a crop is a hint, the strokes decide.
+
 ### Round C2: windows drawn as glazing lines (5 Dec 2026; builder, CPU only, no pod)
 
 **Result: the census does not support the cause, so no rule was written.** The brief assumed the 160 "habitable room
