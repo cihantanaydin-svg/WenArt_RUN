@@ -202,10 +202,12 @@ RULES = {
     "stroke_linetype": (("RA-LT",), "a stroke keeps its linetype and dash pattern in page metres"),
     # round A2 (4 Dec 2026: stroke roles learned from real drawings' own layer names, ``generic.stroke_learn``)
     "sr_block_vote": (("RA2-BLOCK",), "the strokes of a block whose name says door, window, stair, sanitary ware or "
-                                      "furniture (the layer-name words and the block words, never a building or "
-                                      "drawing word, the innermost named block of a chain deciding) take that role on "
-                                      "a layer that says nothing, unless the block is larger than its object (a room "
-                                      "or a building part, logged) or the stroke is a wall's face"),
+                                      "furniture (the layer-name words and the block words, view and building-part "
+                                      "words stripped, never a drawing's annotation, the innermost named block of a "
+                                      "chain deciding) take that role on a layer that says nothing, unless the block "
+                                      "is larger than its object (a room or a building part, logged; a run up to 1 m "
+                                      "deep may be long) or the stroke is a wall's face in its context (both faces "
+                                      "meet a wall)"),
     "sr_block_symbol": (("RA2-SYMBOL",), "the strokes of one block definition inserted three times or more whose name "
                                          "says nothing are a symbol (never wall faces), unless it is structure (a "
                                          "filled or hatched outline, a bare column box, a band one wall thickness "

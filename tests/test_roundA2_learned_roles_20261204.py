@@ -480,7 +480,7 @@ def test_a_room_block_over_its_cap_is_skipped_and_logged(defaults):
     ("SCALA_GRAFICA", None), ("ESCALA GRAFICA", None), ("SCALA 1:100", None), ("TABLE OF AREAS", None),
     ("BENCHMARK", None), ("TABLETTE", None), ("TABLEAU", None), ("SURME", None), ("SLIDING", None),
     ("SURME DOLAP", "furniture"), ("SLIDING-WARDROBE", "furniture"), ("A$C1BED2F3A", None), ("*U12", None),
-    ("MERDIVEN DUVARI", None), ("KAPI PENCERE", None), ("LAVABO DOLABI", "sanitary"), ("TUR A", None),
+    ("MERDIVEN DUVARI", None), ("KAPI PENCERE", None), ("LAVABO DOLABI", "sanitary"), ("Tür", "door"),
     ("ebeveynlavabo", "sanitary"), ("SCALA", "stair"), ("fm-door1", "door"), ("fm-win2", "window"),
     ("YATAK 1", "furniture"), ("Klozet-3", "sanitary"), ("merdiven", "stair"), ("KAPI-90", "door"),
     ("xref_1+1_B_PLAN$0$klozet1", "sanitary"), ("D BLOK_MERDİVEN_NK", "stair"), ("eb_banyo_ustdolap", "furniture"),
@@ -581,3 +581,141 @@ def test_train_drops_a_refused_role_from_on(tmp_path, monkeypatch):
     monkeypatch.setattr(TR, "train_role", lambda rows, role, **kw: ((good if role == "door" else bad), {"rows": []}))
     model, _table = TR.train(tmp_path, ["window", "door"])
     assert model["on"] == ["door"]
+
+
+# ------------------------------------------------------------------------------------------------ round A2b
+# Named objects whose own lines pair like a wall (a backrest, a rail, a headboard, a shelf, glass lines, treads, a long
+# counter) keep their vote and build no wall: a pair of the block counts as a wall's faces only when both its lines meet
+# a wall (outside the block, or another wall pair of the block) and it is no run of parallels; a run (short side up to
+# 1 m) may be long. The house of the fix-round tests; every object read against the empty house.
+def _object_doc(kind, name):
+    doc = _house_doc(gaps_x=[(2.0, 3.8, 0), (8.0, 9.8, 0), (2.0, 3.8, 1)] if kind == "window" else [])
+    blk = doc.blocks.new(name=name)
+    T = HOUSE_T
+
+    def ln(a, b):
+        blk.add_line(a, b, dxfattribs={"layer": "0"})
+
+    def box(x0, y0, x1, y1):
+        for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+            ln(a, b)
+
+    inserts = [(1.0, 2.0)]
+    if kind == "sofa":                   # 2.2 x 0.9 m against the bottom wall: backrest 0.2, arms
+        box(0, 0, 2.2, 0.9)
+        ln((0.2, 0.2), (2.0, 0.2)); ln((0.2, 0.2), (0.2, 0.9)); ln((2.0, 0.2), (2.0, 0.9)); ln((1.1, 0.2), (1.1, 0.9))
+        inserts = [(1.0, T)]
+    elif kind == "wardrobe":             # 2.4 x 0.6 m in the bottom-left corner, hanging rail at 0.3
+        box(0, 0, 2.4, 0.6)
+        ln((0.05, 0.3), (2.35, 0.3))
+        for x in (0.6, 1.2, 1.8):
+            ln((x, 0.55), (x, 0.6))
+        inserts = [(T, T)]
+    elif kind == "bed":                  # 1.6 x 2.0 m, headboard 0.08 against the top wall
+        box(0, 0, 1.6, 2.0)
+        ln((0, 1.92), (1.6, 1.92)); ln((0.1, 1.5), (0.75, 1.5)); ln((0.85, 1.5), (1.5, 1.5)); ln((0, 0.6), (1.6, 0.6))
+        inserts = [(8.0, HOUSE_W - T - 2.0)]
+    elif kind == "bookcase":             # 2.0 x 0.3 m, free-standing and against the bottom wall
+        box(0, 0, 2.0, 0.3)
+        for x in (0.8, 1.6):
+            ln((x, 0), (x, 0.3))
+        inserts = [(1.0, 3.0), (8.0, T)]
+    elif kind == "window":               # 1.8 m windows: frame lines at the faces, two glass lines, jambs
+        for dy in (0.0, 0.1, 0.15, T):
+            ln((0.0, dy), (1.8, dy))
+        ln((0.0, 0.0), (0.0, T)); ln((1.8, 0.0), (1.8, T))
+        inserts = [(2.0, 0.0), (8.0, 0.0), (2.0, HOUSE_W - T)]
+    elif kind == "flight":               # a 1.6 m flight of 12 treads with stringers against the left wall
+        for j in range(13):
+            ln((0.0, 0.28 * j), (1.6, 0.28 * j))
+        ln((0.0, 0.0), (0.0, 0.28 * 12)); ln((1.6, 0.0), (1.6, 0.28 * 12)); ln((0.8, 0.3), (0.8, 3.0))
+        inserts = [(T, 2.0)]
+    elif kind == "kitchen":              # a 5.4 m run 0.6 m deep along the bottom wall: counter, sink, hob, divisions
+        ln((0, 0.6), (5.4, 0.6)); ln((0, 0), (0, 0.6)); ln((5.4, 0), (5.4, 0.6)); ln((0, 0.55), (5.4, 0.55))
+        box(1.0, 0.1, 1.8, 0.5)
+        ln((2.4, 0.05), (3.0, 0.05)); ln((3.0, 0.05), (3.0, 0.55)); ln((2.4, 0.05), (2.4, 0.55))
+        x = 0.6
+        while x < 5.3:
+            ln((x, 0.0), (x, 0.55))
+            x += 0.6
+        inserts = [(0.3, T)]
+    msp = doc.modelspace()
+    for x, y in inserts:
+        msp.add_blockref(name, (x, y), dxfattribs={"layer": "0"})
+    return doc
+
+
+def _wall_length(ex):
+    return round(sum(math.dist(w.start, w.end) for w in ex.walls), 2)
+
+
+@pytest.mark.parametrize("kind,name,role", [("sofa", "KANEPE", "furniture"), ("sofa", "SOFA PLAN", "furniture"),
+                                            ("wardrobe", "DOLAP", "furniture"), ("bed", "YATAK", "furniture"),
+                                            ("bookcase", "KITAPLIK", "furniture"), ("window", "PENCERE", "window"),
+                                            ("flight", "MERDIVEN", "stair"), ("kitchen", "MUTFAK", "furniture")])
+def test_named_objects_keep_their_vote_and_build_no_wall(defaults, tmp_path, kind, name, role):
+    """Round A2b: every stroke of a named sofa, wardrobe (in a corner), bed, bookcase, a 1.8 m window, a 1.6 m flight and
+    a 5.4 m kitchen run takes its role, and the reading builds the walls of the empty house (the windows as windows)."""
+    from wenart.ingest.generic import stroke_roles as SR
+    out, ex = _read(_object_doc(kind, name), tmp_path)
+    roles = {SR.pseudo_role(st.layer) for st in out.strokes if st.block}
+    assert roles == {role}, roles
+    gaps = [(2.0, 3.8, 0), (8.0, 9.8, 0), (2.0, 3.8, 1)] if kind == "window" else []
+    _o, empty = _read(_house_doc(gaps_x=gaps), tmp_path, name="empty.dxf")
+    assert len(ex.walls) == len(empty.walls) and _wall_length(ex) == pytest.approx(_wall_length(empty), abs=0.05)
+    if kind == "window":
+        assert _kinds(ex).count("window") == 3, _kinds(ex)
+    assert "opening" not in _kinds(ex)
+
+
+def test_a_core_drawn_as_a_ring_of_walls_keeps_its_walls(defaults):
+    """Round A2b: a stair core drawn as one block, a closed ring of 0.25 m walls round a flight, standing alone: its walls
+    meet each other (wall pairs of the block anchor each other), its treads stay a run: the walls take no role."""
+    from wenart.ingest.generic import stroke_roles as SR
+    sts = []
+    k = 0
+    for ring in (((0, 0), (3, 0), (3, 6), (0, 6)), ((0.25, 0.25), (2.75, 0.25), (2.75, 5.75), (0.25, 5.75))):
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            sts.append(Stroke(id=f"INSERT:C/{k}", kind="line", pts=[a, b], layer="0", block="STAIR-CORE"))
+            k += 1
+    walls = {st.id for st in sts}
+    for j in range(10):
+        sts.append(Stroke(id=f"INSERT:C/{k}", kind="line", pts=[(0.25, 0.55 + 0.28 * j), (2.75, 0.55 + 0.28 * j)],
+                          layer="0", block="STAIR-CORE"))
+        k += 1
+    page = GenericPage(file="p.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0, size=(10.0, 10.0),
+                       strokes=sts)
+    got = _roles(SR.assign(page, 1.0)[0])
+    assert all(got[s] is None for s in walls), {s: got[s] for s in walls}
+    assert {got[s] for s in got if s not in walls} == {"stair"}
+
+
+@pytest.mark.parametrize("name,role", [("WC PLAN", "sanitary"), ("Double Bed - Plan", "furniture"),
+                                       ("Badewanne Grundriss", "sanitary"), ("WC pianta", "sanitary"),
+                                       ("Floor-standing WC", "sanitary"), ("KAT MERDIVENI", "stair"),
+                                       ("WING CHAIR", "furniture"), ("DAIRE MASA", "furniture"), ("TÜR 90", "door"),
+                                       ("Tür-1flg", "door"), ("LAVABO 1-50", "sanitary"), ("KAPI 1/50", "door"),
+                                       ("Shower tray floor level", "sanitary"), ("PLAN-KAPI-90", "door"),
+                                       ("letto pianta", "furniture"), ("PIANO TERRA", None), ("SCALA 1:100", None),
+                                       ("SCALA_GRAFICA", None), ("TABLE OF AREAS", None), ("A KANAT", None)])
+def test_view_and_building_words_are_qualifiers(name, role):
+    """Round A2b: view and building-part words are stripped, not vetoes; a name left with no object word names none;
+    German 'Tür' is a door (the door's size cap guards the Turkish 'tür', a type)."""
+    from wenart.ingest.generic import stroke_learn as SL
+    assert SL.block_role(name) == role
+
+
+def test_a_run_may_be_long_a_room_may_not(defaults):
+    """Round A2b: the caps by shape: a 5.4 x 0.6 m kitchen run or a 4.0 x 0.6 m vanity row is voted; a 5.4 x 3.0 m
+    'MUTFAK' or a 4.0 x 3.0 m 'TOILETS' block is a room (no vote, logged)."""
+    from wenart.ingest.generic import stroke_roles as SR
+    for name, (w, d), voted in (("MUTFAK", (5.4, 0.6), True), ("LAVABO", (4.0, 0.6), True),
+                                ("MUTFAK", (5.4, 3.0), False), ("TOILETS", (4.0, 3.0), False)):
+        sts = [Stroke(id=f"INSERT:R/{k}", kind="line", pts=[a, b], layer="0", block=name)
+               for k, (a, b) in enumerate((((0, 0), (w, 0)), ((w, 0), (w, d)), ((w, d), (0, d)), ((0, d), (0, 0)),
+                                           ((0.5, 0.1), (0.5, d - 0.1))))]
+        page = GenericPage(file="p.dxf", page=1, source_kind="dxf", units="dxf", units_to_m=1.0, size=(10.0, 10.0),
+                           strokes=sts)
+        got = set(_roles(SR.assign(page, 1.0)[0]).values())
+        assert (got == {SR.pseudo_role(f"0§{'sanitary' if name == 'LAVABO' else 'furniture'}")}) == voted, (name, got)
+        assert (got == {None}) == (not voted), (name, got)
