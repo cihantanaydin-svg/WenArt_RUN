@@ -8717,3 +8717,68 @@ doors). 4. Candidate generation for the thin walls with no candidate (778, mostl
 
 Lesson UL690. Tests: `tests/test_roundB_thin_decider_20261204.py` (6: switches off by default, the cap switch, the record
 id, the page match of the oracle, the label category, the core's use of the switches).
+
+### Round B2: measured room check (4 Dec 2026; builder, CPU only, no pod)
+
+**What.** Round B found the thin partitions' lever in the room check (`thin_walls.breaks`): it refused a level read with
+thin partitions when anything beyond them changed ("nothing else may change"), and with the truth deciding it still
+refused 1299 of 2542 true bands. Round B2 measured why the walls move and replaced that comparison by a check against
+the drawing and the rooms: `wenart/ingest/generic/room_check.py`, rule `rb2_room_check` (RB2-CHECK, on by default).
+
+**Why walls move (script, 18 thin_pairs buildings read with the truth deciding; 235 room-check calls, 80 refused for
+"walls beyond the partitions", 152 m2 of wall material changed beyond them).** It is not a partition pushing other
+walls: a partition that closes rooms changes which walls are the building's and how the outer ring is traced.
+
+| change beyond the partitions | m2 | share |
+|---|---|---|
+| new building walls: drawn walls of a wing that joins the building once its labels lie in closed faces | 39 | 26 % |
+| new inferred joinery and gap walls (glazed facade 29, wide-gap openings 17.5, walls of openings 5) | 52 | 34 % |
+| new outline-closure and other inferred walls | 8 | 5 % |
+| lost walls (with the truth reading of 21 buildings: 33 m2 of drawn walls left the building, 19 of them to the site) | 36 | 24 % |
+| thickness, shift, extent of inferred facade walls (re-inferred around the new faces) | 16 | 11 % |
+
+Both faces on drawn lines: gained 57 m2 drawn / 47 not; lost 20 drawn / 27 not. Two real faults of the re-read were
+found and left open (the measured check is indifferent to the first and refuses the second): a glazed facade's wall
+takes the median thickness of the walls its face touches, so partitions meeting it end-on pull it down; and a glazed
+facade (window frames) is no longer inferred once an outer band (a balcony parapet) closes the ring outside it, so its
+windows are lost (swiss-b787: 13 windows).
+
+**The check (criteria; pass rates of room-check calls).** `rooms`: no label leaves every face, the outer walls do not
+open, no two labelled rooms merge, no fewer labelled faces (a label drawn on the partition's own line left out);
+`drawn_lost`: no drawn wall (both faces on drawn lines) loses material beyond the zone; `undrawn_added`: no wall off
+the drawn lines adds material beyond the zone (the inferred joinery and gap walls judged by their own rules);
+`opening_lost`: every door and window stays (within half its width; beside the partitions 0.75 of it: a door at a
+partition's end is read again in the gap the partition draws); `opening_unhosted`: an added door or window stands in a
+wall; `ring_inferred`: no more outline-closure walls. Allowance as before (0.02 m2 + 0.005 m2 per metre of partition).
+
+| calls (bands labelled by the truth) | n | old check | rooms | drawn_lost | undrawn_added | opening_lost | opening_unhosted | ring_inferred | new check |
+|---|---|---|---|---|---|---|---|---|---|
+| thin_pairs, true bands (21 buildings) | 241 | 47.7 % | 96.7 % | 95.9 % | 93.4 % | 80.5 % | 92.5 % | 98.8 % | 70.1 % |
+| lookalikes, every band built: true (8) | 56 | 16.1 % | 91.1 % | 94.6 % | 92.9 % | 83.9 % | 94.6 % | 100 % | 69.6 % |
+| lookalikes, every band built: false (9) | 61 | 80.3 % | 96.7 % | 96.7 % | 100 % | 96.7 % | 93.4 % | 100 % | 93.4 % |
+| lookalikes, mixed calls | 36 | 33.3 % | 94.4 % | 94.4 % | 100 % | 75.0 % | 75.0 % | 100 % | 52.8 % |
+
+A false band seldom breaks the structure (most are duplicates of a wall already read or lines inside a room): neither
+check refuses many of them; refusing false bands is the judge's job (and a decider's), not the room check's. The
+remaining refusals of true bands are mostly real losses of the re-read (windows of a glazed facade, a door read in no
+wall).
+
+**thin_pairs open bench (107; base f881c4a2 = `work_thin_pairs_rB_base`; mean all-in / drawn, pooled F1).**
+
+| reading | mean | levels | rooms | walls | doors | windows | stairs | time |
+|---|---|---|---|---|---|---|---|---|
+| base | 82.58 / 87.38 | .919 | .695 / .757 | .681 / .747 | .764 / .815 | .848 / .935 | .759 / .957 | 4908 s |
+| RB2-CHECK (0d625c6c) | **83.20 / 88.06** | .919 | .710 / .774 | .687 / .754 | .773 / .826 | .850 / .937 | .759 / .957 | 3741 s |
+
+28 buildings changed (68 verdicts where the measured check keeps partitions the old one refused, none the other way):
+27 rise (up to +6.4), swiss-b6708 falls 0.71 (a true partition parts a room the truth keeps whole with a wall the
+reading misses: one more read room, no match). Losses (census, base -> RB2): true thin walls refused by the room check
+99 -> 37, by the read cap 98 -> 50 (the first read now passes, fewer reads are spent); rooms merged into a larger read
+room 634 -> 591; doors read 0.3-1.0 m off 230 -> 209 (a door at a partition's end is read in the gap the partition now
+draws, no longer on the wall across), doors whose host wall is an unbuilt candidate 296 -> 268. Reading time: the
+machine was shared (load 7-10); in the first full run the unchanged buildings took 1.73 x their base time and the
+changed ones 1.59 x, i.e. the check costs nothing measurable (0.04 s a call, the drawn-line index once a page).
+
+**Regression set (34 projects, 0d625c6c, read project by project with the test-only trace).** REGRESSED only the 9 known
+(real03, 06, 07, 10, 12, 15, 17, 19, 21). No project gave a single differing verdict between the old and the measured
+room check (empty traces): every real and synthetic reading is the one f881c4a2 makes, so no real reading changed.

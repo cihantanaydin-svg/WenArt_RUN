@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-04",
+ "updated": "2026-12-05",
  "lessons": [
   {
    "id": "UL01",
@@ -6797,6 +6797,16 @@
    "checks": [],
    "request": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
    "lesson": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
+   "question": null
+  },
+  {
+   "id": "UL695",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
+   "lesson": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
    "question": null
   }
  ]
