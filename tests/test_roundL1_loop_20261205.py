@@ -249,23 +249,32 @@ def test_calls_and_crops_are_counted_from_the_jobs_the_pod_would_ask():
     assert len(CR.check_jobs(idx, ("inventory", "compare", "plausibility", "judge"), [LP.SET])) == 14
 
 
-def test_a_project_over_its_pool_gives_up_calls_from_the_levels_with_the_fewest_findings_first():
+def test_a_project_over_budget_keeps_one_compare_chunk_on_every_level_and_all_judge_items():
     idx = _index(3, 48, judge_per_level=3, labelled=1)    # per level 1 + 3 + 1 + 3 = 8; 24 in all
     assert LP.count_calls(idx, "p")["calls"] == 24
+    judge_before = list(idx["judge"])
     trims = LP.trim_project(idx, "p", 6, {"L0": 50, "L1": 1, "L2": 10})      # pool 18: six calls too many
     assert LP.count_calls(idx, "p")["calls"] <= 18
-    assert trims and trims[0]["level"] == "L1"           # the level with the fewest findings gives up first
-    assert all(t["level"] != "L0" for t in trims)        # the one with the most is not touched
-    assert len(idx["entries"][1]["compare"]) == 16 and len(idx["entries"][0]["compare"]) == 48
-    labelled = [x for x in idx["judge"] if x["label"]]
-    assert len(labelled) == 3                            # a labelled judge item is never given up
+    assert all(len(CC.chunks_of(e)) >= 1 for e in idx["entries"])
+    assert idx["judge"] == judge_before                  # the reading's own findings are all judged
+    assert trims and all(t["step"] == "compare_chunk" for t in trims)
 
 
-def test_inventory_and_floor_texts_are_never_given_up_even_when_the_pool_cannot_be_met():
+def test_the_compare_chunks_are_given_up_round_robin_the_most_findings_first_among_equals():
+    idx = _index(3, 48)                                  # 3 chunks each: 15 calls; pool 4 x 3 = 12
+    t = LP.trim_project(idx, "p", 4, {"L0": 5, "L1": 1, "L2": 9})
+    assert len(t) == 3 and [x["level"] for x in t] == ["L2", "L0", "L1"]        # one chunk each, not three from one
+    assert sorted(len(CC.chunks_of(e)) for e in idx["entries"]) == [2, 2, 2]
+    idx = _index(3, 48)
+    assert LP.trim_project(idx, "p", 5, {}) == []                               # pool 15: not over
+
+
+def test_inventory_floor_texts_and_judge_items_are_never_given_up_even_when_the_pool_cannot_be_met():
     idx = _index(2, 48, judge_per_level=2)
     LP.trim_project(idx, "p", 1, {})
     c = LP.count_calls(idx, "p")
-    assert c["by_call"]["inventory"] == 2 and c["by_call"]["plausibility"] == 2 and c["by_call"].get("compare", 0) == 0
+    assert c["by_call"]["inventory"] == 2 and c["by_call"]["plausibility"] == 2 and c["by_call"]["judge"] == 4
+    assert c["by_call"]["compare"] == 2                  # one chunk a level, the pool stays exceeded
 
 
 def test_a_project_inside_its_pool_is_left_alone():
@@ -313,12 +322,36 @@ def test_the_table_has_a_row_per_project_the_totals_and_the_pod_line(prepared):
     assert summary["totals"]["pod_min"] <= summary["totals"]["target_min"]
 
 
-def test_a_second_prepare_replaces_the_projects_earlier_loop_entries(work, tmp_path):
-    LP.prepare(work, [PROJECT], tmp_path, log=lambda *_: None)
-    n1 = len([e for e in json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["entries"]])
-    LP.prepare(work, [PROJECT], tmp_path, log=lambda *_: None)
-    idx = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
-    assert len(idx["entries"]) == n1 and len(idx["texts"]) == len([t for t in idx["texts"] if t["set"] == LP.SET])
+def test_a_second_prepare_replaces_the_whole_loop_set(tmp_path_factory):
+    w2 = tmp_path_factory.mktemp("loop_work2")
+    RG.read_project(PROJECT, w2)
+    RG.read_project("synthetic-01", w2)
+    dest = tmp_path_factory.mktemp("loop_dest2")
+    LP.prepare(w2, [PROJECT, "synthetic-01"], dest, log=lambda *_: None)
+    idx = json.loads((dest / "index.json").read_text(encoding="utf-8"))
+    assert {e["project"] for e in idx["entries"] if e["set"] == LP.SET} == {PROJECT, "synthetic-01"}
+    n_one = len([e for e in idx["entries"] if e["project"] == PROJECT])
+    s = LP.prepare(w2, [PROJECT], dest, log=lambda *_: None)
+    idx = json.loads((dest / "index.json").read_text(encoding="utf-8"))
+    assert {e["project"] for e in idx["entries"]} == {PROJECT} and len(idx["entries"]) == n_one
+    assert {t["project"] for t in idx["texts"]} == {PROJECT}
+    assert {r["project"] for r in idx["readings"].values()} == {PROJECT}
+    assert [r["project"] for r in s["projects"]] == [PROJECT]
+    assert s["totals"]["calls"] == len(CR.check_jobs(idx, ("inventory", "compare", "plausibility", "judge"), [LP.SET]))
+
+
+def test_keep_others_keeps_and_counts_the_projects_of_an_earlier_prepare(tmp_path_factory):
+    w2 = tmp_path_factory.mktemp("loop_work3")
+    RG.read_project(PROJECT, w2)
+    RG.read_project("synthetic-01", w2)
+    dest = tmp_path_factory.mktemp("loop_dest3")
+    LP.prepare(w2, [PROJECT, "synthetic-01"], dest, log=lambda *_: None)
+    s = LP.prepare(w2, [PROJECT], dest, keep_others=True, log=lambda *_: None)
+    idx = json.loads((dest / "index.json").read_text(encoding="utf-8"))
+    assert {e["project"] for e in idx["entries"]} == {PROJECT, "synthetic-01"}
+    assert [r["project"] for r in s["projects"] if r.get("earlier")] == ["synthetic-01"]
+    assert s["totals"]["calls"] == len(CR.check_jobs(idx, ("inventory", "compare", "plausibility", "judge"), [LP.SET]))
+    assert "earlier prepare" in LP.table(s)
 
 
 def test_a_project_with_no_reading_in_work_is_read_there(tmp_path, monkeypatch):

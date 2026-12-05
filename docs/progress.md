@@ -9475,9 +9475,12 @@ code is `wenart/reading_check/loop.py`; `python -m wenart.reading_check loop pre
 | `loop queue --findings FILE [--previous FILE]` | `findings.json` | `queue.md`, `queue.json` next to it | the fixed table `CAUSE_TABLE` (check, finding kind, decision record) -> cause kind: the audit kinds of `wenart/audit/kinds.py` where one exists (`misread`, `no_sense`, `other`) and the 11 new structural ones in `STRUCTURE_CAUSES` (wall missing, wall extra, opening missing, opening extra, opening type, room missing, room merged, level missing, storey copy, stair, slab). Counts per cause and per project, per cause the checks and kinds behind it and the reading's decisions at those places, the top causes with 3 crops each (one per project first). With `--previous` (a `findings.json` or a `queue.json`) the diff: gone, new, still there, by place within 0.5 m, same project, level and cause. A kind the table does not know is cause `other` and listed, never dropped |
 
 The budget: at most `--per-level` calls a level (default 8: round 2 asked about 5 a level, the judge items come on top)
-as a pool per project. A project over its pool gives up calls from the levels with the fewest machine findings first
-(first the compare questions beyond one chunk and the unlabelled judge items beyond one, then the rest of them); the
-inventory, the floor texts and the labelled judge items are never given up. The estimate is the round-2 rate (189
+as a pool per project. A project over its pool gives up compare questions only, one chunk at a time, round-robin across
+its levels (the level with the most chunks first, a tie: the most machine findings); every level keeps at least one
+chunk, so the levels with the fewest findings are not the first to lose. The judge items (the reading's own findings,
+judged one by one), the inventory and the floor texts are never given up; a project still over its pool with one chunk
+a level is left over it and marked in the table. Each `prepare` replaces the whole `loop` set in `index.json` (what the
+pod asks is what the table counts); `--keep-others` keeps the other projects and counts them as an earlier prepare. The estimate is the round-2 rate (189
 calls in 342 s, 1.81 s a call) plus at most 160 second looks plus the pod's set-up (371 s); the pod line printed is the
 critic job with `CRITIC_SETS=loop`, `CRITIC_WHICH=plausibility,inventory,compare,judge,second` and a runner time of 1.5x
 the estimate (the vector text is on by default in `critic.sh`). The decision record changes the cause where it must (a
@@ -9486,30 +9489,37 @@ storey count the reading overshoots is a storey copy) and is otherwise the sub-c
 
 **`loop prepare` on the 42 fresh readings** (6 real and 36 synthetic, `score_c1`; the DWG converter was not needed:
 the readings hold their converted DXF; about 8 minutes of CPU, mostly the real levels; output to a scratch folder, the
-set is not committed)
+set is not committed). **Only 6 of the 20 real projects were measured** (the 6 that have a fresh reading).
 
-| project | levels | calls | crops | est. s | calls before the budget | given up |
+| project | levels | calls | crops | est. s | calls before the budget | compare questions given up |
 |---|---|---|---|---|---|---|
 | real06 | 2 | 9 | 6 | 16 | 9 | - |
-| real07 | 2 | 16 | 21 | 29 | 19 | 12 (L1) |
+| real07 | 2 | 17 | 24 | 31 | 19 | 18 on 2 levels (17 calls for a pool of 16) |
 | real09 | 4 | 29 | 32 | 52 | 29 | - |
-| real10 | 4 | 31 | 40 | 56 | 43 | 51 (L-2, L-1, L0) |
-| real15 | 2 | 15 | 19 | 27 | 17 | 23 (L1) |
-| real17 | 5 | 37 | 43 | 67 | 44 | 31 (L0, L4) |
-| 6 real | 19 | 137 | 161 | 247 | 161 | |
+| real10 | 4 | 38 | 54 | 69 | 43 | 44 on 3 levels (38 calls for a pool of 32) |
+| real15 | 2 | 16 | 20 | 29 | 17 | 7 on 1 level |
+| real17 | 5 | 40 | 51 | 72 | 44 | 35 on 2 levels |
+| 6 real | 19 | 149 | 187 | 269 | 161 | |
 | 36 synthetic | 45 | 194 | 119 | 351 | 194 | - |
-| all 42 | 64 | 331 | 280 | 599 | 355 | |
+| all 42 | 64 | 343 | 306 | 621 | 355 | |
 
 A crop here is a judge close-up (two a judge item) or a marked compare image (one a chunk). Asking all 42 takes about
-888 s with 160 second looks, the whole pod about 21 minutes against the 60 minute target; the 6 real projects alone
-about 15 minutes. synthetic-03 has no level image (its drawing is not a CAD page): only its three floor texts are asked.
-Timing of the real pod is open: the compare prompts with the vector text are longer than round 2's.
+910 s with 160 second looks, the whole pod about 21 minutes against the 60 minute target. synthetic-03 has no level
+image (its drawing is not a CAD page): only its three floor texts are asked.
+
+The 20 real projects: the 6 measured give 149 calls for 19 levels, so 20 projects are about 3.3 times that, about 500
+calls (the synthetic ones are small: 194 for 36). With 160 second looks that is about 660 calls: 1,200 s at the round-2
+rate of 1.81 s a call, with the set-up about 26 minutes. The round-2 rate is probably low (the compare prompts with the
+vector text and the judge close-ups are longer): at twice the time a call the pod is about 46 minutes, near the 60 minute
+target. Advice for the first 20-project iteration: run the real projects first and alone (`--projects`, the synthetic
+ones are a second, cheap pass), keep `--per-level 8`, lower it to 6 if the printed pod estimate goes over 45 minutes,
+and read the first pod's real seconds a call from `answers.json` before the second iteration. Real pod timing is open.
 
 **Dry run of `ingest` and `queue`** on the same set with the hand-made answers of the test file (not a model's
 answers: every project gets the same few invented contradictions, and every judge item the verdict `reading_error`).
-It proves the path and the format and nothing about the readings: 405 findings, 401 crops written, 41 readings stored,
-cause counts room merged 91, opening missing 83, opening extra 67, stair 64, opening type 55, wall extra 21, wall
-missing 11, slab 9, level missing 2, misread 1, no sense 1, none unmapped. Run in 5 s.
+It proves the path and the format and nothing about the readings: 420 findings, 416 crops written, 41 readings stored,
+cause counts room merged 94, opening missing 85, opening extra 72, stair 66, opening type 54, wall extra 21, wall
+missing 12, slab 11, level missing 2, misread 2, no sense 1, none unmapped. Run in 5 s.
 
 **Measures for the pod iteration** (empty; the first iteration fills column 1, `queue --previous` fills the rest)
 
@@ -9532,12 +9542,13 @@ it), `python -m wenart.reading_check loop ingest --answers runs/<job>/results/cr
 results/loop/<date>`, `python -m wenart.reading_check loop queue --findings results/loop/<date>/findings.json
 --previous results/loop/<earlier date>/findings.json`.
 
-**Tests.** `tests/test_roundL1_loop_20261205.py` (40 tests; CPU, about 6 s, a synthetic project read inside the test and
+**Tests.** `tests/test_roundL1_loop_20261205.py` (42 tests; CPU, about a minute, a synthetic project read inside the test and
 a hand-made answers file, no DWG): the structural causes and their audit kinds; every kind each check can write has a
 cause; every rule of RC14, RC17 and RC18 has a judge cause; the decision-record predicates; the nearest decision record
-(by line, by place, reach); the diff (0.5 m, project, level, cause, matched once); the budget (the fewest-findings
-level first, labelled items and the inventory never given up, a project inside its pool untouched); the estimate and
-the pod line; prepare (the set, the images, the vector text, the table, a second prepare replaces the first, a project
+(by line, by place, reach); the diff (0.5 m, project, level, cause, matched once); the budget (round-robin by chunk, one
+chunk kept on every level, all judge items, the inventory and the floor texts never given up, a project inside its pool
+untouched); the estimate and
+the pod line; prepare (the set, the images, the vector text, the table, a second prepare replaces the whole set, `--keep-others`, a project
 with no reading is read, a project that fails is listed); ingest (every field, trust from the trust file, the crop, the
 decision record, `critic.store` and `critic.findings`, a verdict other than reading_error is counted, the second look,
 two arms); queue (counts, crops, the decision column, the CLI, the diff against a findings file and a queue file);

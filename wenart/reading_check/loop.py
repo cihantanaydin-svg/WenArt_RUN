@@ -10,9 +10,9 @@ the closed vision checks (RC15, ``critic.py``; the pod job is ``scripts/jobs/cri
   RC18 findings), made with the existing ``critic.prepare`` (the level images, the facts, the questions, the floor texts,
   the vector text) and ``critic_judge.items_for_reading`` (the judge items on the same images, no level drawn twice). A
   project's readings are taken from DIR (a project with none is read there with the CPU reader, no AI answers). A budget
-  keeps the pod short: at most ``--per-level`` calls a level (a project's pool); a project over its pool gives up calls
-  from the levels with the fewest machine findings first (the compare questions, then the judge items), never the
-  inventory. A table: project, levels, calls, crops, estimated seconds.
+  keeps the pod short: at most ``--per-level`` calls a level (a project's pool); a project over its pool gives up
+  compare questions only, a chunk at a time round-robin across its levels (every level keeps one chunk; the judge
+  items, the inventory and the floor texts are never given up). The loop set is replaced as a whole by each prepare. A table: project, levels, calls, crops, estimated seconds.
 - ``ingest --answers FILE --work DIR --out results/loop/<date>/``: the pod's ``answers.json`` (what ``critic ask``
   writes) becomes ``findings.json``: one record per finding with project, level, place (building metres), element ids,
   check, finding kind, trust (``models/critic_trust.json``), a close-up crop, and the reading's decision record at that
@@ -271,63 +271,54 @@ def machine_findings(reading: Path, building: dict) -> dict:
 
 
 def trim_project(index: dict, project: str, per_level: int, mf: dict) -> list:
-    """Keep a project's calls inside ``per_level`` x its levels (in place; returns what was given up). A project over
-    the pool gives up calls level by level, the level with the fewest machine findings (``mf``) first and the one with
-    the most last: in a first pass each level's compare questions beyond one chunk and its unlabelled judge items beyond
-    one; if the pool is still over, in a second pass the rest of its compare questions and unlabelled judge items. The
-    inventory, the floor texts and the labelled judge items are never given up."""
+    """Keep a project's calls inside ``per_level`` x its levels (in place; returns what was given up). Only compare
+    questions are given up, one chunk at a time round-robin across the levels: each round the level with the most
+    chunks loses its last one (a tie: the level with the most machine findings, which also has the most judge items),
+    and every level keeps at least one chunk, so the levels with the fewest machine findings, where the vision model's
+    recall is wanted, are not the first to lose. Judge items (the reading's own findings are judged one by one), the
+    inventory and the floor texts are never given up; a project that is still over its pool with one chunk a level is
+    left over it (the table says so)."""
     from wenart.reading_check import critic_checks as CC
 
     entries = [e for e in index.get("entries") or [] if e.get("set") == SET and e.get("project") == project
                and not e.get("judge_only")]
     pool = per_level * len(entries)
     trims: list = []
-
-    def total() -> int:
-        return len(_jobs(index, project))
-
-    def calls_of(e) -> int:
-        return sum(1 for j in _jobs(index, project) if level_of_job(index, j) == e["level"])
-
-    order = sorted(entries, key=lambda e: (mf.get(e["level"], 0), -calls_of(e), e["level"]))
-    for chunks, judge_keep in ((1, 1), (0, 0)):
-        for e in order:
-            if total() <= pool:
-                return trims
-            keep = chunks * int(e.get("compare_chunk") or CC.COMPARE_CHUNK)
-            if len(e.get("compare") or []) > keep:
-                trims.append({"level": e["level"], "step": f"compare_{chunks}", "dropped": len(e["compare"]) - keep,
-                              "machine_findings": mf.get(e["level"], 0)})
-                e["compare"] = e["compare"][:keep]
-            if total() <= pool:
-                return trims
-            loose = [x for x in index.get("judge") or [] if x.get("set") == SET and x.get("project") == project
-                     and (x.get("page_level") or x.get("level")) == e["level"] and not x.get("label")]
-            drop = {x["id"] for x in loose[judge_keep:]}
-            if drop:
-                trims.append({"level": e["level"], "step": f"judge_{judge_keep}", "dropped": len(drop),
-                              "machine_findings": mf.get(e["level"], 0)})
-                index["judge"] = [x for x in index["judge"] if x["id"] not in drop]
+    size = lambda e: int(e.get("compare_chunk") or CC.COMPARE_CHUNK)           # noqa: E731
+    chunks = lambda e: len(CC.chunks_of(e))                                    # noqa: E731
+    while len(_jobs(index, project)) > pool:
+        cand = [e for e in entries if chunks(e) > 1]
+        if not cand:
+            break
+        e = max(cand, key=lambda e: (chunks(e), mf.get(e["level"], 0), e["level"]))
+        keep = (chunks(e) - 1) * size(e)
+        trims.append({"level": e["level"], "step": "compare_chunk", "dropped": len(e["compare"]) - keep,
+                      "machine_findings": mf.get(e["level"], 0)})
+        e["compare"] = e["compare"][:keep]
     return trims
 
 
-def _drop_loop(index: dict, projects: list) -> dict:
-    """The index without the loop set's earlier entries of ``projects`` (a new iteration replaces them)."""
+def _drop_loop(index: dict, projects: list, keep_others: bool = False) -> dict:
+    """The index without the loop set's earlier entries: a new iteration replaces the whole set; with ``keep_others``
+    only those of ``projects`` (the other projects' entries stay and are counted as from an earlier prepare)."""
     ps = set(projects)
-    keep = lambda x: not (x.get("set") == SET and x.get("project") in ps)      # noqa: E731
+    keep = lambda x: not (x.get("set") == SET and (not keep_others or x.get("project") in ps))      # noqa: E731
     index["entries"] = [e for e in index.get("entries") or [] if keep(e)]
     index["texts"] = [t for t in index.get("texts") or [] if keep(t)]
     index["judge"] = [x for x in index.get("judge") or [] if keep(x)]
     index["readings"] = {k: v for k, v in (index.get("readings") or {}).items()
-                         if not (k.startswith(f"{SET}/") and v.get("project") in ps)}
+                         if not (k.startswith(f"{SET}/") and (not keep_others or v.get("project") in ps))}
     return index
 
 
 def prepare(work: Path, projects: Optional[list], dest: Path, *, per_level: int = PER_LEVEL_DEFAULT,
-            max_side: Optional[int] = None, log=print) -> dict:
+            max_side: Optional[int] = None, keep_others: bool = False, log=print) -> dict:
     """The loop's input set (the module docstring): ``dest/index.json`` extended with set ``loop``, the images under
-    ``dest/loop/<project>/``, ``dest/loop/prepare.json`` with the table. Returns the summary."""
+    ``dest/loop/<project>/``, ``dest/loop/prepare.json`` with the table. Returns the summary. The loop set is replaced as a
+    whole (what the pod asks is what the table counts); ``keep_others`` keeps the entries of projects not named, counted
+    as ``earlier`` rows."""
     from wenart.reading_check import critic as CR
+    from wenart.reading_check import critic_checks as CC
     from wenart.reading_check import critic_judge as CJ
     from wenart.reading_check import regress as RG
 
@@ -336,7 +327,7 @@ def prepare(work: Path, projects: Optional[list], dest: Path, *, per_level: int 
     dest.mkdir(parents=True, exist_ok=True)
     ipath = dest / "index.json"
     index = json.loads(ipath.read_text(encoding="utf-8")) if ipath.is_file() else {"entries": []}
-    _drop_loop(index, names)
+    _drop_loop(index, names, keep_others)
     ipath.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     rows, failed = [], []
     for name in names:
@@ -360,14 +351,23 @@ def prepare(work: Path, projects: Optional[list], dest: Path, *, per_level: int 
             rows.append({"project": name, "levels": len(entries), "calls": after["calls"], "crops": after["crops"],
                          "by_call": after["by_call"], "est_s": estimate_s(after["calls"]),
                          "calls_before_budget": before["calls"], "trimmed": trims,
+                         "over_pool": bool(entries) and after["calls"] > per_level * len(entries),
                          "machine_findings": sum(mf.values()), "judge_items": len(items)})
             ipath.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             log(f"loop prepare: {name}: {len(entries)} level(s), {after['calls']} calls")
         except Exception as exc:  # noqa: BLE001 - one project that fails is listed, the others go on
             failed.append({"project": name, "error": f"{type(exc).__name__}: {str(exc)[:300]}"})
             log(f"loop prepare: {name} FAILED: {type(exc).__name__}: {str(exc)[:200]}")
+    if keep_others:                                         # entries of an earlier prepare still in the set
+        index = json.loads(ipath.read_text(encoding="utf-8"))
+        for other in sorted({e["project"] for e in index["entries"] if e.get("set") == SET} - {r["project"] for r in rows}):
+            c = count_calls(index, other)
+            n = sum(1 for e in index["entries"] if e.get("set") == SET and e["project"] == other and not e.get("judge_only"))
+            rows.append({"project": other, "earlier": True, "levels": n, "calls": c["calls"], "crops": c["crops"],
+                         "by_call": c["by_call"], "est_s": estimate_s(c["calls"]), "calls_before_budget": c["calls"],
+                         "trimmed": [], "over_pool": False})
     calls = sum(r["calls"] for r in rows)
-    second = 160                                            # critic_checks.SECOND_LOOK_MAX: at most, pod-wide
+    second = CC.SECOND_LOOK_MAX                             # at most, pod-wide
     ask_s = estimate_s(calls + second)
     summary = {"date": _dt.date.today().isoformat(), "set": SET, "per_level": per_level,
                "seconds_per_call": round(SECONDS_PER_CALL, 3), "setup_s": SETUP_S, "projects": rows, "failed": failed,
@@ -391,11 +391,13 @@ def pod_command(pod_min: float) -> str:
 
 def table(summary: dict) -> str:
     """The prepare table (pure)."""
-    lines = [f"{'project':<34}{'levels':>7}{'calls':>7}{'crops':>7}{'est. s':>8}  trimmed", "-" * 78]
+    lines = [f"{'project':<34}{'levels':>7}{'calls':>7}{'crops':>7}{'est. s':>8}  compare questions given up", "-" * 78]
     for r in summary["projects"]:
         t = sum(x["dropped"] for x in r["trimmed"])
         lines.append(f"{r['project']:<34}{r['levels']:>7}{r['calls']:>7}{r['crops']:>7}{r['est_s']:>8}  "
-                     + (f"{t} given up on {len({x['level'] for x in r['trimmed']})} level(s)" if t else "-"))
+                     + (f"{t} on {len({x['level'] for x in r['trimmed']})} level(s)" if t else "-")
+                     + (" (still over its pool)" if r.get("over_pool") else "")
+                     + (" (earlier prepare)" if r.get("earlier") else ""))
     for r in summary["failed"]:
         lines.append(f"{r['project']:<34}{'FAILED':>7}  {r['error'][:60]}")
     t = summary["totals"]
@@ -411,7 +413,8 @@ def _cmd_prepare(args) -> int:
     from wenart.reading_check import critic as CR
 
     names = [x.strip() for x in (args.projects or "").split(",") if x.strip()] or None
-    summary = prepare(Path(args.work), names, Path(args.dest), per_level=args.per_level)
+    summary = prepare(Path(args.work), names, Path(args.dest), per_level=args.per_level,
+                      keep_others=args.keep_others)
     print(table(summary))
     return 0 if summary["projects"] and not summary["failed"] else 1
 
@@ -624,7 +627,8 @@ def _items(path: Path) -> tuple:
 def diff(now: list, before: list, match_m: float = MATCH_M) -> dict:
     """Gone, new and still there between two iterations (pure): a finding matches an earlier one of the same project,
     level and cause within ``match_m`` metres (findings with no place match on the same project, level, cause, check and
-    kind); each earlier finding is matched once, the nearest first."""
+    kind); each earlier finding is matched once, the nearest first. A finding whose cause changed between the two
+    iterations (a changed decision record can move a place to another cause) shows as gone plus new."""
     pool = list(range(len(before)))
     still, new = [], []
     for it in now:
@@ -780,6 +784,9 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--work", required=True, help="the folder of the readings (<work>/<project>/building.json)")
     p.add_argument("--projects", default=None, help="comma separated (default: every reading in --work)")
     p.add_argument("--dest", default=None, help="the inputs folder (default results/critic/inputs)")
+    p.add_argument("--keep-others", dest="keep_others", action="store_true",
+                   help="keep the loop entries of projects not named (counted as an earlier prepare); default: the "
+                        "whole loop set is replaced")
     p.add_argument("--per-level", dest="per_level", type=int, default=PER_LEVEL_DEFAULT,
                    help=f"calls a level may use, a project's pool (default {PER_LEVEL_DEFAULT})")
     i = sub.add_parser("ingest", help="the pod's answers as findings.json, stored in each reading")
