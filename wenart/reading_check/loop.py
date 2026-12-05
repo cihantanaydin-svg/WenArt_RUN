@@ -504,6 +504,132 @@ def _pick_arm(answers: dict, arm: Optional[str]) -> dict:
     return arms.get("1") or arms[sorted(k for k in arms if k is not None)[0]]
 
 
+# ======================================================================================== the reading's outdoor areas
+OUTDOOR_NOTE_CHARS = 60
+
+
+def _words(text) -> frozenset:
+    """The words of a drawn label, folded, without the numbers and the unit of an area text ('BALKON 7,42m2')."""
+    from wenart.reading_check import critic_checks as CC
+
+    return frozenset(w for w in CC._norm_label(text).split() if not re.fullmatch(r"\d+|m2|m|m\d*", w))
+
+
+def _same_label(a, b) -> bool:
+    """Whether two drawn labels name the same thing: one's words are all in the other's ('ORTAK TERAS', 'TERAS')."""
+    x, y = _words(a), _words(b)
+    return bool(x) and bool(y) and (x <= y or y <= x)
+
+
+def listed_label(f: dict) -> str:
+    """The drawn label a ``room_missing`` finding names: its ``label`` field, else the quoted text of its description."""
+    if f.get("label"):
+        return str(f["label"])
+    m = re.search(r"labels '(.+?)' here", str(f.get("description") or ""))
+    return m.group(1) if m else ""
+
+
+def outdoor_area_of(building: dict, f: dict) -> Optional[dict]:
+    """The reading's own decision for a listed label (pure): the ``site.areas`` entry of the finding's level whose label
+    (``label_raw`` or ``label``) is the listed label, the nearest by its anchor when several have it. A label the reader
+    recorded as a site area (an open balcony, a terrace outside the outer walls) is an outdoor space, not a room, so a
+    room the model lists there is not a missing room: it is a balcony or terrace the reading holds as an area and has
+    not built (no outline, or an alternative level), or built away from the place. ``None`` when the reading has no
+    such area. Round L2 (5 Dec 2026): 51 of the loop's 390 ``room_missing`` were drawn 'BALKON' / 'TERAS' labels."""
+    lab = listed_label(f)
+    at = f.get("at")
+    if not _words(lab) or not at:
+        return None
+    best = None
+    for a in (building.get("site") or {}).get("areas") or []:
+        if not isinstance(a, dict) or a.get("level_id") != f.get("level_id"):
+            continue
+        if not (_same_label(lab, a.get("label_raw")) or _same_label(lab, a.get("label"))):
+            continue
+        anc = a.get("anchor")
+        d = math.dist(anc[:2], at) if anc and len(anc) >= 2 else 1e9
+        if best is None or d < best[0]:
+            best = (d, a)
+    if best is None:
+        return None
+    d, a = best
+    sp = a.get("space") or {}
+    return {"area_id": a.get("id"), "label": a.get("label_raw") or a.get("label"), "kind": a.get("kind"),
+            "note": a.get("note"), "built": bool(sp.get("built")), "space_id": sp.get("id"),
+            "reason": sp.get("reason"), "distance_m": round(d, 2) if d < 1e8 else None}
+
+
+def reclass_outdoor(found: list, building: dict) -> list:
+    """The ``room_missing`` findings of the inventory whose label the reading recorded as a site area, as
+    ``balcony_missing`` (in place; returns them): the cause table sends that kind to ``slab``. The finding keeps its
+    first kind (``checked_kind``) and carries the reading's decision (``outdoor_area``: the site area's id, its note and
+    whether its outdoor space was built); its element id is the site area's."""
+    out = []
+    for f in found:
+        if f.get("call") != "inventory" or f.get("kind") != "room_missing":
+            continue
+        a = outdoor_area_of(building, f)
+        if a is None:
+            continue
+        f["checked_kind"] = f["kind"]
+        f["kind"] = "balcony_missing"
+        f["outdoor_area"] = a
+        f["element_ids"] = [a["area_id"]] if a.get("area_id") else list(f.get("element_ids") or [])
+        built = f"outdoor space {a['space_id']}" if a["built"] else "no outdoor space built"
+        why = f": {a['reason']}" if a.get("reason") and not a["built"] else ""
+        f["description"] = (f"the drawing labels '{listed_label(f)}' here; the reading recorded it as the site area "
+                            f"{a['area_id']} ({built}{why}), and has none at this place")
+        out.append(f)
+    return out
+
+
+def area_decision(f: dict) -> Optional[dict]:
+    """The decision record of a finding of ``reclass_outdoor``: the reading's site area, in the shape of the drawing
+    decisions (``decision_at``)."""
+    a = f.get("outdoor_area")
+    if not a:
+        return None
+    return {"kind": "site_area", "id": a.get("area_id"), "rule": str(a.get("note") or "")[:OUTDOOR_NOTE_CHARS] or None,
+            "rule_id": None, "decided_by": "reader", "margin": None, "rule_confidence": None, "rule_answer": None,
+            "final_answer": "outdoor space built elsewhere" if a.get("built") else "no outdoor space",
+            "distance_m": a.get("distance_m"), "space_id": a.get("space_id"), "reason": a.get("reason")}
+
+
+def refresh_facts(index: dict, work: Path, log=print) -> list:
+    """Fill the facts of the loop entries that have none although their level has rooms in the reading (in place;
+    returns ``[{project, level}]`` of the entries refreshed). Round L2 (5 Dec 2026): the first iteration's inputs were
+    prepared with no facts for variant levels (real14's L0b ...: ``critic_checks.facts_for_levels`` builds them now), so
+    every room the model listed on such a level read as missing. The questions asked stay as they were; only what the
+    answers are checked against is rebuilt, from the reading the entry was made from."""
+    from wenart.reading_check import critic_checks as CC
+
+    todo: dict = {}
+    for e in index.get("entries") or []:
+        if e.get("set") == SET and not (e.get("facts") or {}).get("level") and not e.get("judge_only"):
+            todo.setdefault(e["project"], []).append(e)
+    done: list = []
+    for project, entries in sorted(todo.items()):
+        folder = Path(work) / project
+        if not (folder / "building.json").is_file():
+            continue
+        building = json.loads((folder / "building.json").read_text(encoding="utf-8"))
+        sp = folder / "sheets.json"
+        sheets = json.loads(sp.read_text(encoding="utf-8")) if sp.is_file() else {}
+        have = {r.get("level_id") for r in building.get("rooms") or []}
+        want = {e["level"] for e in entries if e["level"] in have}
+        if not want:
+            continue
+        facts, _pages = CC.facts_for_levels(folder, building, sheets, want)
+        for e in entries:
+            if e["level"] in want and facts.get(e["level"]):
+                e["facts"] = facts[e["level"]]
+                done.append({"project": project, "level": e["level"]})
+    if done:
+        log(f"loop ingest: facts rebuilt for {len(done)} level entr{'y' if len(done) == 1 else 'ies'} that had none "
+            f"({', '.join(sorted({d['project'] for d in done}))})")
+    return done
+
+
 def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] = None, index_path: Optional[Path] = None,
            arm: Optional[str] = None, crops: bool = True, trust: Optional[dict] = None, log=print) -> dict:
     """The pod's answers as ``<out>/findings.json`` (the module docstring); each project's critic findings also stored
@@ -516,9 +642,16 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
     if not Path(answers_path).is_file():
         raise SystemExit(f"loop ingest: no answers file at {answers_path}")
     answers = _pick_arm(json.loads(Path(answers_path).read_text(encoding="utf-8")), arm)
+    refreshed = refresh_facts(index, work, log=log)
     found = [f for f in CR.answers_to_findings(index, answers) if f.get("set") == SET]
     dropped = [f for f in found if f.get("dropped")]
     found = [f for f in found if not f.get("dropped")]
+    outdoor = 0
+    for project in sorted({f["project"] for f in found}):
+        bp = Path(work) / project / "building.json"
+        if bp.is_file():
+            outdoor += len(reclass_outdoor([f for f in found if f["project"] == project],
+                                           json.loads(bp.read_text(encoding="utf-8"))))
     judged, verdicts = _judge_findings(index, answers)
     trust = trust if trust is not None else CR.load_trust()
     entries = {e["id"]: e for e in index.get("entries") or []}
@@ -547,7 +680,7 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
             if key not in decisions:
                 decisions[key] = load_decisions(folder, lvl)
             at = f.get("at")
-            dec = decision_at(decisions[key], at)
+            dec = area_decision(f) or decision_at(decisions[key], at)
             e, pt = CC.finding_point(f, entries) if f.get("image_entry") or f.get("entry") else (None, None)
             crop = None
             if crops and e is not None and pt is not None:
@@ -562,7 +695,8 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
             records.append(rec)
     res = {"date": _dt.date.today().isoformat(), "answers": str(answers_path), "index": str(index_path or inputs),
            "arm": arm, "model": answers.get("model"), "commit": _git_head(),
-           "counts": {"findings": len(records), "second_look_dropped": len(dropped),
+           "counts": {"findings": len(records), "second_look_dropped": len(dropped), "facts_rebuilt": len(refreshed),
+                      "room_as_outdoor_area": outdoor,
                       "by_check": _count(records, "check"), "by_project": _count(records, "project"),
                       "judge_verdicts": verdicts},
            "stored": stored, "not_stored": not_stored, "findings": records}

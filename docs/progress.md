@@ -9578,3 +9578,59 @@ chunk kept per level; both fixed in the follow-up commit). Gates: the round's 42
 rule-guard and round-C1 suites, 205 + 74 passed, 0 failed; no reading changes, so no score run. Accepted and merged into
 `Fable_2nd`. The first loop pod (`CRITIC_SETS=loop`, about 21 min asking the 42 readings, about $1 on an RTX PRO 6000;
 about 26-46 min for all 20 real projects) is the user's call; the `loop` input set is committed before it.
+
+### Round L2: the loop's false findings on variant levels (5 Dec 2026; builder, CPU only, no pod)
+
+One cause: the first loop iteration (`results/loop/2026-12-05/findings.json`, 1690 findings) had 237 of its 390
+`room_missing` findings inside a room of the very level they were found on, all on variant levels (real14 L0b..L7d,
+real02 L-1b, real04, synthetic-07). No pod, no RunPod call, no `--update`, no change to `results/loop/2026-12-05/` or
+`results/critic/inputs/`; the re-run wrote to a scratch folder.
+
+**Root cause.** `critic_checks.prepare_reading` built `level_facts` only for the base storeys (`building_facts` keeps
+`variant` base), but `critic.prepare` renders and indexes an entry for every level that has a page, variants included
+(real14's L0b: `variant` '+0.50', `base_level_id` L0, its own region r20). A variant's entry got `facts = {}`, so the
+inventory check found no room anywhere on it and every room the model listed was "missing" (the same empty facts also
+silenced `stair_missing`/`lift_missing` and the compare marks on those levels, and blinded the extent test).
+`room_missing` trust (precision 0.87 on 15 marks, measured on plain levels) was carried unearned by these findings.
+
+**The fix (general, check side).** `critic_checks.facts_for_levels(out_dir, building, sheets, paged)`: facts of every
+base storey and of every other level that has a rendered entry; `prepare_reading` uses it; `building_facts`, the floor
+texts and `page_levels` stay on the base storeys. The check's `room_missing` finding now carries the listed `label`.
+**Loop side.** (1) `loop.refresh_facts`: `ingest` rebuilds the facts of loop entries that have none although the reading
+has rooms on that level (the inputs of the first pod were prepared before the fix; the questions asked are untouched, only
+what the answers are checked against), counted as `facts_rebuilt`. (2) `loop.reclass_outdoor`: an inventory
+`room_missing` whose drawn label (area text and unit ignored; 'ORTAK TERAS' ~ 'TERAS') is the label of a `site.areas`
+entry of that level is a balcony or terrace the reader recorded as an outdoor area, not a room: kind `balcony_missing`
+(first kind kept as `checked_kind`), cause `slab`, element id the site area's, and the reading's decision at the place is
+the area (`kind: site_area`, its note, `no outdoor space` / `outdoor space built elsewhere`, the reason the space was not
+built). A label inside a room or an outdoor space is never a finding (the check's `room_at(..., outdoor=True)` already
+sees outdoor spaces; variant levels have none, the reader builds none on an alternative level).
+
+**Measured on the same answers** (`loop ingest` + `loop queue`, scratch folder; 1690 -> 1428 findings)
+
+| cause | before (all / trusted) | after (all / trusted) |
+|---|---|---|
+| room_missing | 390 / 377 | 91 / 78 |
+| slab | 281 / 25 | 336 / 25 |
+| level_missing | 283 / 0 | 290 / 0 |
+| stair | 207 / 0 | 182 / 0 |
+| other 8 causes | unchanged | unchanged |
+
+By check and kind: inventory `room_missing` 353 -> 54, `balcony_missing` 99 -> 154 (+55), `plan_not_read` 277 -> 284 (+7:
+labels outside a variant's walls), `stair_missing` 105 -> 89, `lift_missing` 37 -> 28 (the variant levels' false ones).
+Inside a room of its own level (point in polygon, building.json of the reading): 236 + 1 before, **0 after** (on variant
+levels 2 left, both outside every room: real). The 55 relabelled: 45 have no outdoor space (37 on real14's alternative
+levels, 4 'own level mark +2.50', 4 'no outline and no facade near the label'), 10 have an outdoor space built away from
+the point; 0 lie in an outdoor space. `balcony_missing` of the inventory is not calibrated (info), so the trusted `slab`
+count stays 25 and 55 findings lose the `room_missing` trust they never earned.
+
+**Tests.** `tests/test_roundL2_loop_variants_20261205.py` (14; a synthetic building with a base level and a variant with
+rooms at the same coordinates: no finding with facts, a false one with `{}`; a place in no room still a finding; a
+variant missing a room the base has; base facts unchanged; refresh; balcony mapping, label matching, nearest area, level
+scoping, decision record, cause `slab`). Loop, critic and critic-checks tests pass (74).
+
+**Open items.** (1) The reader builds no outdoor space on alternative (variant) levels (37 of the 55: "its level L2b is no
+base level"), so real14's balconies on L1b..L7b stay "no outdoor space" until it does; that is a reading question, not a
+check one. (2) 54 inventory `room_missing` remain (52 on plain levels), not examined here. (3) The inputs of the next pod
+iteration should be re-prepared (`loop prepare`) so the compare questions and the vector text of variant levels also use
+their real facts; this round only fixed what the answers are checked against.

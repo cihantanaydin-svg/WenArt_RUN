@@ -6888,6 +6888,16 @@
    "request": "The structure loop needs its CPU side: loop prepare (one critic input set for every project, every vision check on, with a budget so the pod stays under an hour), loop ingest (the pod's answers become findings with place, elements, check, kind, trust, crop and the reading's own decision record), and loop queue (findings clustered by cause kind across all projects, top causes with crops, a diff against the previous iteration). The vision model only finds; code decides; a cause is closed when its findings are gone and no new finding appears at the changed places.",
    "lesson": "The structure loop needs its CPU side: loop prepare (one critic input set for every project, every vision check on, with a budget so the pod stays under an hour), loop ingest (the pod's answers become findings with place, elements, check, kind, trust, crop and the reading's own decision record), and loop queue (findings clustered by cause kind across all projects, top causes with crops, a diff against the previous iteration). The vision model only finds; code decides; a cause is closed when its findings are gone and no new finding appears at the changed places.",
    "question": null
+  },
+  {
+   "id": "UL700",
+   "date": "2026-12-05",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Loop checks: a level that is a variant of a base level (id ending in a letter, variant, base_level_id, its own region) has its own page and rendered entry, so the critic's facts must be built for every level that has an entry, not only the base storeys; with empty facts every room the vision model lists there reads as missing. A drawn label the reader recorded as a site area (open balcony, terrace) is a balcony the reading holds without an outdoor space, cause slab, never a missing room; measure a check's trust on every kind of level it will run on.",
+   "lesson": "Loop checks: a level that is a variant of a base level (id ending in a letter, variant, base_level_id, its own region) has its own page and rendered entry, so the critic's facts must be built for every level that has an entry, not only the base storeys; with empty facts every room the vision model lists there reads as missing. A drawn label the reader recorded as a site area (open balcony, terrace) is a balcony the reading holds without an outdoor space, cause slab, never a missing room; measure a check's trust on every kind of level it will run on.",
+   "question": null
   }
  ]
 }

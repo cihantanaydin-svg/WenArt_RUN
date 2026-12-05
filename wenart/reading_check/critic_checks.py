@@ -686,7 +686,7 @@ def inventory_findings(data: dict, entry: dict, facts: dict, bfacts: Optional[di
             continue
         if room_at(facts, r["at"], outdoor=True) is None:
             d = _nearest(facts.get("rooms") or [], r["at"])
-            out.append({"kind": "room_missing", "at": r["at"], "point": r["point"],
+            out.append({"kind": "room_missing", "at": r["at"], "point": r["point"], "label": r["label"],
                         "description": f"the drawing labels '{r['label']}' here; the reading has no room there"
                                        + (f" (nearest room {d[0]:.1f} m away)" if d else ""),
                         "element_ids": [], "confidence": round(min(0.95, 0.5 + (d[0] if d else 3.0) / 6.0), 2)})
@@ -1553,6 +1553,43 @@ def page_levels(building: dict, levels: list, drawn: set) -> dict:
     return {lv["id"]: page(lv["id"]) for lv in levels}
 
 
+def facts_for_levels(out_dir: Path, building: dict, sheets: dict, paged: set) -> tuple:
+    """``(facts by level id, the generic page by level id)`` of a reading (pure but for the page): ``level_facts`` of
+    every base storey and of every other level of the building that has a page entry in ``paged`` (the level ids that
+    were rendered; only those read their page).
+
+    5 Dec 2026 (round L2): a variant level (real14's L0b: ``variant`` '+0.50', ``base_level_id`` L0, its own region) has
+    its own page and rendered entry but is no base storey; its facts were built from nothing (``{}``), so every room the
+    model listed on it was a missing room (237 of the loop's 390 ``room_missing``). Facts are built for every level
+    that has a rendered entry; ``building_facts`` and the floor texts stay on the base storeys."""
+    from wenart import reading_check as RC
+    from wenart.reading_check import structure as SR
+
+    levels = building_facts(building)["levels"]
+    shapes = SR.outlines(building)
+    base_ids = {lv["id"] for lv in levels}
+    variants = sorted((lv for lv in building.get("levels") or [] if lv.get("id") and lv["id"] not in base_ids
+                       and lv["id"] in paged), key=lambda lv: float(lv.get("elevation") or 0.0))
+    pages = RC.level_pages(building)
+    facts_by_level, page_of_level = {}, {}
+    for lv in levels + variants:
+        lid = lv["id"]
+        lower = [x for x in levels if float(x.get("elevation") or 0) < float(lv.get("elevation") or 0) - GROUND_UP_M
+                 and x["id"] != lid]
+        below = shapes.get(lower[-1]["id"]) if lower else None
+        page, tf = None, None
+        if lid in paged:
+            pg = pages.get(lid) or {}
+            try:
+                page = RC.read_level_page(Path(out_dir), sheets, pg)
+            except Exception:  # noqa: BLE001 - no page: no drawn labels
+                page = None
+            tf = pg.get("tf")
+            page_of_level[lid] = page
+        facts_by_level[lid] = level_facts(building, lid, outline=shapes.get(lid), below=below, page=page, tf=tf)
+    return facts_by_level, page_of_level
+
+
 def prepare_reading(out_dir: Path, building: dict, sheets: dict, rendered: list, *, set_name: str, name: str,
                     project: str, arch: bool = True, truth: Optional[dict] = None,
                     vector_dir: Optional[Path] = None) -> dict:
@@ -1563,31 +1600,11 @@ def prepare_reading(out_dir: Path, building: dict, sheets: dict, rendered: list,
     ``<level>_vector.json``), named in the entry and in its floor texts as ``vector``."""
     from wenart import reading_check as RC
     from wenart.reading_check import critic as CR
-    from wenart.reading_check import structure as SR
 
     bfacts = building_facts(building)
-    shapes = SR.outlines(building)
     levels = bfacts["levels"]
-    below = {}
-    for i, lv in enumerate(levels):
-        lower = [x for x in levels[:i] if float(x.get("elevation") or 0) < float(lv.get("elevation") or 0) - GROUND_UP_M]
-        below[lv["id"]] = shapes.get(lower[-1]["id"]) if lower else None
-    pages = RC.level_pages(building)
-    facts_by_level = {}
     by_level = {e["level"]: e for e in rendered}
-    page_of_level = {}
-    for lv in levels:
-        lid = lv["id"]
-        page, tf = None, None
-        if lid in by_level:
-            pg = pages.get(lid) or {}
-            try:
-                page = RC.read_level_page(Path(out_dir), sheets, pg)
-            except Exception:  # noqa: BLE001 - no page: no drawn labels
-                page = None
-            tf = pg.get("tf")
-            page_of_level[lid] = page
-        facts_by_level[lid] = level_facts(building, lid, outline=shapes.get(lid), below=below.get(lid), page=page, tf=tf)
+    facts_by_level, page_of_level = facts_for_levels(out_dir, building, sheets, set(by_level))
     if vector_dir is not None:
         from wenart.reading_check import vector_text as VT
 
