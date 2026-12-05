@@ -180,3 +180,91 @@ def test_f1_no_continuing_wall_takes_the_outer_walls():
     polys = [TP.wall_polygon(w) for w in walls]
     t, why = FC.facade_thickness(walls, polys, [face], TP.bridged_union(walls, []))
     assert t == pytest.approx(0.25) and "outer" in why
+
+
+# ------------------------------------------------------------------------- F2: a glazed facade inside a closed face
+def test_f2_frames_inside_a_closed_labelled_face_are_found(monkeypatch):
+    from types import SimpleNamespace
+    from wenart.ingest.generic import core
+    from wenart.ingest.generic.model import Stroke
+    walls = [wall((0, 0), (10, 0)), wall((10, 0), (10, 6)), wall((10, 6), (0, 6)), wall((0, 6), (0, 0))]
+    label = SimpleNamespace(anchor=(2.0, 3.0), exterior=False, room_type="living")
+    balcony = SimpleNamespace(anchor=(8.0, 3.0), exterior=False, room_type="balcony")
+    # window frames across the box at x = 6 (the room's facade; the band outside closes the ring at x = 10)
+    frames = [Stroke(id=f"w{k}", kind="line", pts=[(6.0 + 0.05 * k, 0.1), (6.0 + 0.05 * k, 5.9)], layer="WINDOW")
+              for k in range(2)]
+    assert core._glazed_inside(walls, [], [label, balcony], frames) == [(2.0, 3.0)]
+    # frames in the wall's own line (its gaps) are no facade inside the face
+    edge = [Stroke(id="e", kind="line", pts=[(1.0, 0.0), (4.0, 0.0)], layer="WINDOW")]
+    assert core._glazed_inside(walls, [], [label], edge) == []
+    # a door layer's lines are no glazed facade
+    doors = [Stroke(id="d", kind="line", pts=[(6.0, 0.1), (6.0, 5.9)], layer="DOOR")]
+    assert core._glazed_inside(walls, [], [label], doors) == []
+
+
+# ------------------------------------------------------------------------- the decider
+def _model(path, coef_free=-3.0, intercept=1.0):
+    import json
+    m = {"features": ["x_free_ends", "x_lab_sides"], "mean": [0, 0], "std": [1, 1], "coef": [coef_free, 1.0],
+         "intercept": intercept}
+    path.write_text(json.dumps(m))
+    return path
+
+
+def test_decider_features_are_recorded_and_the_rules_decide_without_a_model(tmp_path, monkeypatch):
+    import _w7_lookalikes as G
+    from wenart.ingest.generic import thin_rank as TR
+    monkeypatch.setenv(TR.MODEL_ENV, "none")
+    spec = G.LOOK_ALIKES["low_parapet_12cm"]
+    walls, recs = G.w7_read(G.make(tmp_path / "p", *spec, 0.0, False, "m", True))
+    assert not walls and recs and all(any(k.startswith("x_") for k in r["features"]) for r in recs)
+    assert all("rb3_p" not in r["features"] for r in recs)
+    monkeypatch.setenv("WENART_RULES_OFF", "rb3_thin_decider")
+    walls, recs = G.w7_read(G.make(tmp_path / "q", *spec, 0.0, False, "m", True))
+    assert not walls and recs and not any(k.startswith("x_") for r in recs for k in r["features"])
+
+
+def test_decider_decides_in_its_order_and_reports_the_reads(tmp_path, monkeypatch):
+    import _w7_lookalikes as G
+    from wenart.ingest.generic import thin_rank as TR
+    spec = G.LOOK_ALIKES["low_parapet_12cm"]
+    monkeypatch.setenv(TR.MODEL_ENV, str(_model(tmp_path / "m.json")))
+    ex, built = _extract(G.make(tmp_path / "p", *spec, 0.0, False, "m", True))
+    assert built                                           # the model says wall: the rules' undecided band is read
+    note = [n for n in ex.notes if "RB3-DECIDER" in n]
+    assert note and "1 read as walls" in note[0] and "level read(s) of" in note[0]
+    recs = [r for r in ex.report.get("decisions") or [] if r.get("kind") == "thin_wall"]
+    assert recs and all(r["features"].get("rb3_p", 0) >= TR.RB3_THRESHOLD for r in recs)
+    # a model that says notation refuses the band the rules would build
+    monkeypatch.setenv(TR.MODEL_ENV, str(_model(tmp_path / "n.json", intercept=-5.0)))
+    el, up, down, opts = G.PARTITIONS["drywall_two_bedrooms_door_0"]
+    ex, built = _extract(G.make(tmp_path / "d", el, up, down, opts, 0.0, False, "m", True))
+    assert not built
+    assert any(r["rule"] == "rb3_decider_notation" for r in ex.report.get("decisions") or []
+               if r.get("kind") == "thin_wall")
+
+
+def test_decider_hard_rules_stay():
+    from wenart.ingest.generic import thin_rank as TR
+    assert {"w7_along_material", "w7_inside_material", "w7_between_jambs", "w7_across_opening"} <= TR.HARD_REASONS
+    assert not TR.DECIDABLE_REASONS & TR.HARD_REASONS
+    assert "w7_free_end" in TR.DECIDABLE_REASONS
+
+
+def test_read_budget_follows_the_level_size():
+    from types import SimpleNamespace
+    from wenart.ingest.generic import thin_rank as TR
+    small = SimpleNamespace(strokes=[0] * 2000)
+    large = SimpleNamespace(strokes=[0] * 50000)
+    assert TR.read_budget(small, 4) == TR.RB3_READS_MAX
+    assert TR.read_budget(large, 4) == 4
+    assert 4 <= TR.read_budget(SimpleNamespace(strokes=[0] * 6000), 4) <= TR.RB3_READS_MAX
+
+
+def test_probability_is_the_logistic_of_the_standardised_features():
+    import math
+    from wenart.ingest.generic import thin_rank as TR
+    m = {"features": ["a", "b"], "mean": [1.0, 0.0], "std": [2.0, 1.0], "coef": [1.0, -0.5], "intercept": 0.25}
+    z = 0.25 + 1.0 * (3.0 - 1.0) / 2.0 - 0.5 * 2.0
+    assert TR.probability(m, {"a": 3.0, "b": 2.0}) == pytest.approx(1.0 / (1.0 + math.exp(-z)))
+    assert TR.probability(m, {}) == pytest.approx(1.0 / (1.0 + math.exp(-(0.25 - 0.5))))
