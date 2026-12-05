@@ -9642,3 +9642,47 @@ checked against.
 BALKONU'; the area's anchor must lie within `SITE_AREA_REACH_M` (3 m) of the place. The finding record now holds
 `checked_kind`, `outdoor_area` and `facts_rebuilt` (per record: its level's facts were rebuilt at ingest); a re-kinded
 balcony finding is severity info with no borrowed inventory trust until the kind is calibrated on such places.
+
+### Structure loop, iteration 1 (5 Dec 2026; pod bn09ps9f91691a, 27 min, $1.21; coordinator)
+
+The first pod of the loop (`docs/milestone15.md`): the `loop` set of 55 readings of the day (19 real projects, real08 left
+out as it does not finish; 36 synthetic), 123 levels, 753 calls plus 160 second looks, asked of the agent vision model
+(RTX PRO 6000, $2.69/h, 27.1 min, $1.21; set-up included). The answers are in `runs/20261205-205126-critic/` (not
+committed), the findings and the cause queue in `results/loop/2026-12-05/` (`findings.json`, `queue.md`, `queue.json`,
+the queue's 30 crops; the other crops are regenerable with `loop ingest`).
+
+**What the first queue said, and what was true.** The raw queue (1690 findings) put `room_missing` first (390, 377
+"trusted"). Checked by code (point in polygon of every place against the reading's rooms of that level), 237 of them lay
+inside a read room with the same label: every one on a variant level (real14 L0b..L7d, real02 L-1b, real04, synthetic-07).
+Cause: the critic's facts were built for base storeys only, so a variant level's entry had empty facts and every room of
+it looked missing (round L2, fixed; the trust of 0.87 had been measured on plain levels and was carried unearned). A second
+false class: `plan_not_read` (277, untrusted): clusters of many room names in a box of a few square metres beside the plan,
+a room schedule or legend, or a point the model placed in blank paper (crop real13 L0). Both are the loop's own mistakes,
+not the reading's; the loop measured them and the fix went through the normal round (builder, reviewer, tests).
+
+**After the fix (same answers, 1428 findings):**
+
+| cause | findings | projects | trusted | reading of the evidence |
+|---|---|---|---|---|
+| slab | 334 | 18 | 25 | balconies: 53 drawn balcony/terrace labels with no outdoor space (45 none built, 8 built away from the point); real03's 104 `balcony_no_door` (a glazed sliding door from the living room to the balcony drawn as thin lines, not read: crop real03 L1 P9) |
+| level_missing | 290 | 16 | 0 | mostly room schedules and misplaced points (see above); not a reading cause as it stands |
+| opening_missing | 198 | 14 | 160 | 160 habitable rooms and kitchens with no window (precision 1.0 on 17 marks): real21 68, real16 32, real17 16, real18 12, real19 10, real20 10; the readings agree (real16 5 windows for 78 rooms; real21's and real19's windows all `inferred_window` although the drawing draws them as glazing lines along the facade: crops real16 L1 P1, real21 L0 P1) |
+| stair | 182 | 27 | 0 | untrusted; not examined this iteration |
+| room_missing | 93 | 11 | 80 | real16 40: parts 2 to 4 of L0 (110 room labels) refused as repeats of the main part (rule R1, G2) while their walls (91 each) and doors (41 each) are built; real14 and real11 balconies; 52 others not examined |
+| opening_type | 62 | 11 | 56 | real18 19, real11 11, real13 9; not examined |
+| room_merged, no_sense, wall_extra, opening_extra, wall_missing, misread | 269 | | 7 | untrusted or small |
+
+**Decision.** The next structure round is the biggest trusted cause: windows drawn as glazing lines inside the facade walls
+(round C2, brief: census of the strokes inside every closed exterior wall first, then one general rule). The real16 wings
+(walls and doors built in parts whose rooms are not) and the balconies without an outdoor space are the two causes after
+it. The user's marks on the queue's crops (`results/loop/2026-12-05/queue.md`, 3 per cause) calibrate the trust of the
+causes that have none (`slab`, `level_missing`, `stair`); the next pod runs after `loop prepare` is re-run on the fixed
+facts (the variant levels' compare questions and inventory prompts were asked with empty facts this time).
+
+| measure | iteration 1 |
+|---|---|
+| findings (raw / after the loop fix) | 1690 / 1428 |
+| false findings found by code and fixed in the loop | 237 (variant levels), 55 re-kinded (balconies the reading decided) |
+| findings removed by a structure round | 0 so far (C2 runs next; it is measured on the same answers and the next pod) |
+| false findings on the user's sample | not yet marked |
+| pod minutes / dollars | 27.1 / $1.21 (estimate was 33.7 min) |

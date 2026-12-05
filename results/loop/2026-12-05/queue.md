@@ -1,14 +1,14 @@
 # The cause queue
 
-Findings: 1690 from `results/loop/2026-12-05/findings.json` (2026-12-05). Every finding is a place where a vision answer contradicts the reading; the model found it, code decides, the trust column is the measured precision of its check and kind (info = not trusted yet).
+Findings: 1428 from `results/loop/2026-12-05/findings.json` (2026-12-05). Every finding is a place where a vision answer contradicts the reading; the model found it, code decides, the trust column is the measured precision of its check and kind (info = not trusted yet).
 
 | cause | findings | projects | trusted | what it is |
 |---|---|---|---|---|
-| room_missing | 390 | 14 | 377 | a drawn room (a labelled place) with no room in the reading |
-| level_missing | 283 | 16 | 0 | a level the drawing has that the reading left out or did not read (a plan outside the walls, fewer storeys than the texts say) |
-| slab | 281 | 18 | 25 | a balcony, terrace or floor slab missing, open to the sky or standing on nothing, or a door above the ground with nothing to step onto |
-| stair | 207 | 27 | 0 | a stair or lift core missed, false or misread, or a storey no stair reaches |
+| slab | 334 | 18 | 25 | a balcony, terrace or floor slab missing, open to the sky or standing on nothing, or a door above the ground with nothing to step onto |
+| level_missing | 290 | 16 | 0 | a level the drawing has that the reading left out or did not read (a plan outside the walls, fewer storeys than the texts say) |
 | opening_missing | 198 | 14 | 160 | a drawn door or window the reading lacks (a gap closed by the wall's lines, a cut-line opening or sliding leaf not read) |
+| stair | 182 | 27 | 0 | a stair or lift core missed, false or misread, or a storey no stair reaches |
+| room_missing | 93 | 11 | 80 | a drawn room (a labelled place) with no room in the reading |
 | room_merged | 76 | 15 | 0 | rooms merged, split or invented: the room count or shape differs from the drawing (an open-air space closed into a room, two rooms read as one, a room where the drawing has none) |
 | no_sense | 65 | 10 | 0 | the model makes no sense to a visitor (a door into the air, a basin at knee height, stairs running into each other, a railing across a door) |
 | opening_type | 62 | 11 | 56 | an opening read as another type than drawn (a door as a window, a window as a door, a plain gap as a door) |
@@ -19,34 +19,34 @@ Findings: 1690 from `results/loop/2026-12-05/findings.json` (2026-12-05). Every 
 
 ## Per project
 
-| project | room_missing | level_missing | slab | stair | opening_missing | room_merged | no_sense | opening_type | wall_extra | opening_extra | wall_missing | misread | all |
+| project | slab | level_missing | opening_missing | stair | room_missing | room_merged | no_sense | opening_type | wall_extra | opening_extra | wall_missing | misread | all |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| real02 | 10 | 0 | 6 | 2 | 6 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 27 |
-| real03 | 0 | 1 | 104 | 2 | 0 | 8 | 0 | 0 | 1 | 0 | 0 | 0 | 116 |
-| real04 | 10 | 0 | 5 | 2 | 8 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 28 |
+| real02 | 6 | 0 | 6 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 17 |
+| real03 | 104 | 1 | 0 | 2 | 0 | 8 | 0 | 0 | 1 | 0 | 0 | 0 | 116 |
+| real04 | 5 | 0 | 8 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 18 |
 | real06 | 0 | 14 | 0 | 0 | 0 | 1 | 0 | 5 | 1 | 2 | 0 | 0 | 23 |
 | real07 | 1 | 4 | 1 | 4 | 1 | 1 | 0 | 0 | 3 | 4 | 0 | 0 | 19 |
-| real09 | 0 | 29 | 6 | 7 | 0 | 9 | 0 | 1 | 0 | 0 | 0 | 0 | 52 |
-| real10 | 4 | 5 | 10 | 26 | 0 | 11 | 9 | 0 | 0 | 11 | 0 | 0 | 76 |
-| real11 | 17 | 29 | 26 | 23 | 2 | 21 | 3 | 11 | 6 | 1 | 15 | 0 | 154 |
-| real13 | 10 | 79 | 23 | 20 | 1 | 6 | 9 | 9 | 1 | 1 | 10 | 0 | 169 |
-| real14 | 272 | 8 | 48 | 45 | 2 | 6 | 14 | 7 | 4 | 3 | 0 | 1 | 410 |
-| real15 | 6 | 24 | 7 | 0 | 5 | 1 | 0 | 6 | 3 | 1 | 0 | 0 | 53 |
-| real16 | 40 | 2 | 10 | 15 | 43 | 2 | 3 | 0 | 0 | 0 | 0 | 0 | 115 |
-| real17 | 2 | 42 | 8 | 15 | 21 | 5 | 4 | 1 | 6 | 2 | 0 | 2 | 108 |
-| real18 | 4 | 32 | 4 | 9 | 17 | 2 | 0 | 19 | 6 | 9 | 0 | 0 | 102 |
-| real19 | 0 | 10 | 16 | 5 | 11 | 0 | 9 | 0 | 0 | 0 | 4 | 0 | 55 |
-| real20 | 0 | 0 | 1 | 10 | 10 | 1 | 5 | 0 | 1 | 0 | 2 | 5 | 35 |
-| real21 | 0 | 0 | 4 | 3 | 70 | 1 | 8 | 0 | 7 | 0 | 0 | 0 | 93 |
+| real09 | 6 | 29 | 0 | 7 | 0 | 9 | 0 | 1 | 0 | 0 | 0 | 0 | 52 |
+| real10 | 10 | 5 | 0 | 26 | 4 | 11 | 9 | 0 | 0 | 11 | 0 | 0 | 76 |
+| real11 | 38 | 29 | 2 | 23 | 5 | 21 | 3 | 11 | 6 | 1 | 15 | 0 | 154 |
+| real13 | 23 | 79 | 1 | 20 | 10 | 6 | 9 | 9 | 1 | 1 | 10 | 0 | 169 |
+| real14 | 85 | 15 | 2 | 21 | 13 | 6 | 14 | 7 | 4 | 3 | 0 | 1 | 171 |
+| real15 | 7 | 24 | 5 | 0 | 6 | 1 | 0 | 6 | 3 | 1 | 0 | 0 | 53 |
+| real16 | 14 | 2 | 43 | 15 | 36 | 2 | 3 | 0 | 0 | 0 | 0 | 0 | 115 |
+| real17 | 8 | 42 | 21 | 15 | 2 | 5 | 4 | 1 | 6 | 2 | 0 | 2 | 108 |
+| real18 | 4 | 32 | 17 | 9 | 4 | 2 | 0 | 19 | 6 | 9 | 0 | 0 | 102 |
+| real19 | 16 | 10 | 11 | 5 | 0 | 0 | 9 | 0 | 0 | 0 | 4 | 0 | 55 |
+| real20 | 1 | 0 | 10 | 10 | 0 | 1 | 5 | 0 | 1 | 0 | 2 | 5 | 35 |
+| real21 | 4 | 0 | 70 | 3 | 0 | 1 | 8 | 0 | 7 | 0 | 0 | 0 | 93 |
 | synthetic-01 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
 | synthetic-03 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
-| synthetic-04 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
-| synthetic-05 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
-| synthetic-07 | 2 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 5 |
+| synthetic-04 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| synthetic-05 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
+| synthetic-07 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
 | synthetic-10-glazed-facade | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | synthetic-12-mirrored-halves | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
 | synthetic-13-typical-floor | 0 | 2 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
-| synthetic-14-elevation-title | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 11 |
+| synthetic-14-elevation-title | 0 | 0 | 0 | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 11 |
 | synthetic-16-open-recess | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
 | synthetic-17-garage-lift | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | synthetic-18-sheet-frame | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
@@ -54,65 +54,14 @@ Findings: 1690 from `results/loop/2026-12-05/findings.json` (2026-12-05). Every 
 | synthetic-21-parapet | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | synthetic-22-curved-stair | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | synthetic-24-sliding-windows | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
-| synthetic-29-upper-floor-door | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
+| synthetic-29-upper-floor-door | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
 | synthetic-30-fire-stair | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 7 |
-| synthetic-32-sliding-window-tag | 0 | 1 | 0 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 4 |
+| synthetic-32-sliding-window-tag | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 4 |
 | synthetic-34-open-passage | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 3 |
 | synthetic-35-grille-slot | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | synthetic-37-narrow-door | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 
-## room_missing (390 on 14 project(s))
-
-a drawn room (a labelled place) with no room in the reading
-
-| check:kind | findings |
-|---|---|
-| compare:room_missing | 24 |
-| inventory:mirror_twin_missing | 13 |
-| inventory:room_missing | 353 |
-
-| the reading's decision at the place | findings |
-|---|---|
-| no record at the place | 109 |
-| wall_or_notation:layer_not_chosen -> notation (rule) | 87 |
-| wall_or_notation:wall_chosen_layer -> wall (rule) | 58 |
-| wall_or_notation:notation_layer -> notation (rule) | 51 |
-| gap_kind:doorless -> dropped (rule) | 23 |
-| wall_or_notation:wide_band -> notation (rule) | 22 |
-| gap_kind:end_gap_open -> open (rule) | 9 |
-| gap_kind:unclassified -> dropped (rule) | 9 |
-
-Crops (drawing left, model right):
-
-- `crops/real02/loop_real02_L-1b_inventory_room_missing_0_6a4bdc.jpg`: real02 L-1b at [1.821, 10.2], inventory:room_missing
-- `crops/real04/loop_real04_L-1b_inventory_room_missing_0_7b72c2.jpg`: real04 L-1b at [1.897, 10.296], inventory:room_missing
-- `crops/real11/loop_real11_L3_inventory_room_missing_1_3f1a38.jpg`: real11 L3 at [10.571, 17.422], inventory:room_missing
-
-## level_missing (283 on 16 project(s))
-
-a level the drawing has that the reading left out or did not read (a plan outside the walls, fewer storeys than the texts say)
-
-| check:kind | findings |
-|---|---|
-| inventory:plan_not_read | 277 |
-| inventory:storey_count_differs | 4 |
-| judge:storeys_missing | 2 |
-
-| the reading's decision at the place | findings |
-|---|---|
-| no record at the place | 239 |
-| wall_or_notation:notation_layer -> notation (rule) | 29 |
-| wall_or_notation:layer_not_chosen -> notation (rule) | 13 |
-| wall_or_notation:layer_not_chosen_undecided -> notation (rule) | 1 |
-| thin_wall:w7_no_labelled_rooms_apart -> notation (rule) | 1 |
-
-Crops (drawing left, model right):
-
-- `crops/real03/loop_real03_L0_inventory_room_missing_0_e0f033.jpg`: real03 L0 at [-5.303, 14.657], inventory:plan_not_read
-- `crops/real06/loop_real06_L0_inventory_room_missing_0_b808d3.jpg`: real06 L0 at [-2.085, 16.458], inventory:plan_not_read
-- `crops/real07/loop_real07_L1_inventory_room_missing_2_6ab83c.jpg`: real07 L1 at [10.865, -3.112], inventory:plan_not_read
-
-## slab (281 on 18 project(s))
+## slab (334 on 18 project(s))
 
 a balcony, terrace or floor slab missing, open to the sky or standing on nothing, or a door above the ground with nothing to step onto
 
@@ -120,7 +69,7 @@ a balcony, terrace or floor slab missing, open to the sky or standing on nothing
 |---|---|
 | compare:balcony_missing | 4 |
 | compare:door_into_air | 3 |
-| inventory:balcony_missing | 99 |
+| inventory:balcony_missing | 152 |
 | judge:door_into_air | 3 |
 | judge:door_to_air | 1 |
 | judge:slab_beyond_walls | 15 |
@@ -131,13 +80,13 @@ a balcony, terrace or floor slab missing, open to the sky or standing on nothing
 | the reading's decision at the place | findings |
 |---|---|
 | no record at the place | 164 |
+| site_area:open balcony outside the outer walls (no walls drawn around  -> no outdoor space (reader) | 41 |
 | wall_or_notation:wall_chosen_layer -> wall (rule) | 34 |
 | wall_or_notation:layer_not_chosen -> notation (rule) | 29 |
 | wall_or_notation:notation_layer -> notation (rule) | 15 |
 | wall_or_notation:wide_band -> notation (rule) | 8 |
 | gap_kind:door_swing_arc -> door (rule) | 8 |
-| gap_kind:unclassified -> dropped (rule) | 5 |
-| gap_kind:open_split -> open (rule) | 4 |
+| site_area:open balcony outside the outer walls (no walls drawn around  -> outdoor space built elsewhere (reader) | 8 |
 
 Crops (drawing left, model right):
 
@@ -145,37 +94,30 @@ Crops (drawing left, model right):
 - `crops/real10/loop_real10_L-1_text_plausibility_P8_d_L-1_001_c5a2f9.jpg`: real10 L-1 at [11.19, 1.915], plausibility:door_into_air
 - `crops/real11/loop_real11_L-1_text_plausibility_P8_d_L-1_014_c86720.jpg`: real11 L-1 at [20.13, 12.48], plausibility:door_into_air
 
-## stair (207 on 27 project(s))
+## level_missing (290 on 16 project(s))
 
-a stair or lift core missed, false or misread, or a storey no stair reaches
+a level the drawing has that the reading left out or did not read (a plan outside the walls, fewer storeys than the texts say)
 
 | check:kind | findings |
 |---|---|
-| inventory:lift_missing | 37 |
-| inventory:stair_missing | 105 |
-| judge:false_stair | 2 |
-| judge:stair_steps | 1 |
-| judge:stair_width | 4 |
-| judge:storey_stair_risers | 6 |
-| plausibility:stair_no_landing_door | 23 |
-| plausibility:storey_no_stair_access | 29 |
+| inventory:plan_not_read | 284 |
+| inventory:storey_count_differs | 4 |
+| judge:storeys_missing | 2 |
 
 | the reading's decision at the place | findings |
 |---|---|
-| no record at the place | 87 |
-| wall_or_notation:wall_chosen_layer -> wall (rule) | 33 |
-| wall_or_notation:tread_run -> notation (rule) | 21 |
-| wall_or_notation:layer_not_chosen -> notation (rule) | 17 |
-| wall_or_notation:notation_layer -> notation (rule) | 16 |
-| wall_or_notation:layer_not_chosen -> wall (rule) | 15 |
-| wall_or_notation:wide_band -> notation (rule) | 4 |
-| wall_or_notation:wall_document_layer -> wall (rule) | 2 |
+| no record at the place | 244 |
+| wall_or_notation:notation_layer -> notation (rule) | 30 |
+| wall_or_notation:layer_not_chosen -> notation (rule) | 13 |
+| wall_or_notation:layer_not_chosen_undecided -> notation (rule) | 1 |
+| wall_or_notation:wall_chosen_layer -> notation (rule) | 1 |
+| thin_wall:w7_no_labelled_rooms_apart -> notation (rule) | 1 |
 
 Crops (drawing left, model right):
 
-- `crops/real03/loop_real03_L0_inventory_stair_missing_1_56b4dc.jpg`: real03 L0 at [8.504, 10.046], inventory:stair_missing
-- `crops/real02/loop_real02_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_7bd2fb.jpg`: real02 L-1 at [6.06, 8.64], judge:storey_stair_risers
-- `crops/real04/loop_real04_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_012e84.jpg`: real04 L-1 at [6.06, 8.64], judge:storey_stair_risers
+- `crops/real03/loop_real03_L0_inventory_room_missing_0_e0f033.jpg`: real03 L0 at [-5.303, 14.657], inventory:plan_not_read
+- `crops/real06/loop_real06_L0_inventory_room_missing_0_b808d3.jpg`: real06 L0 at [-2.085, 16.458], inventory:plan_not_read
+- `crops/real07/loop_real07_L1_inventory_room_missing_2_6ab83c.jpg`: real07 L1 at [10.865, -3.112], inventory:plan_not_read
 
 ## opening_missing (198 on 14 project(s))
 
@@ -206,6 +148,65 @@ Crops (drawing left, model right):
 - `crops/real02/loop_real02_L0_text_plausibility_P1_r_L0_yatak_odasi_3_f8bce9.jpg`: real02 L0 at [1.709, 9.472], plausibility:habitable_no_window
 - `crops/real04/loop_real04_L0_text_plausibility_P1_r_L0_yatak_odasi_3_b3214c.jpg`: real04 L0 at [1.709, 9.472], plausibility:habitable_no_window
 - `crops/real07/loop_real07_L1_text_plausibility_P1_r_L1_yatak_od_3_9745a9.jpg`: real07 L1 at [9.642, 9.64], plausibility:habitable_no_window
+
+## stair (182 on 27 project(s))
+
+a stair or lift core missed, false or misread, or a storey no stair reaches
+
+| check:kind | findings |
+|---|---|
+| inventory:lift_missing | 28 |
+| inventory:stair_missing | 89 |
+| judge:false_stair | 2 |
+| judge:stair_steps | 1 |
+| judge:stair_width | 4 |
+| judge:storey_stair_risers | 6 |
+| plausibility:stair_no_landing_door | 23 |
+| plausibility:storey_no_stair_access | 29 |
+
+| the reading's decision at the place | findings |
+|---|---|
+| no record at the place | 85 |
+| wall_or_notation:wall_chosen_layer -> wall (rule) | 28 |
+| wall_or_notation:layer_not_chosen -> notation (rule) | 17 |
+| wall_or_notation:layer_not_chosen -> wall (rule) | 15 |
+| wall_or_notation:notation_layer -> notation (rule) | 13 |
+| wall_or_notation:tread_run -> notation (rule) | 9 |
+| wall_or_notation:wide_band -> notation (rule) | 4 |
+| wall_or_notation:wall_document_layer -> wall (rule) | 2 |
+
+Crops (drawing left, model right):
+
+- `crops/real03/loop_real03_L0_inventory_stair_missing_1_56b4dc.jpg`: real03 L0 at [8.504, 10.046], inventory:stair_missing
+- `crops/real02/loop_real02_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_7bd2fb.jpg`: real02 L-1 at [6.06, 8.64], judge:storey_stair_risers
+- `crops/real04/loop_real04_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_012e84.jpg`: real04 L-1 at [6.06, 8.64], judge:storey_stair_risers
+
+## room_missing (93 on 11 project(s))
+
+a drawn room (a labelled place) with no room in the reading
+
+| check:kind | findings |
+|---|---|
+| compare:room_missing | 24 |
+| inventory:mirror_twin_missing | 13 |
+| inventory:room_missing | 56 |
+
+| the reading's decision at the place | findings |
+|---|---|
+| no record at the place | 27 |
+| wall_or_notation:notation_layer -> notation (rule) | 18 |
+| wall_or_notation:layer_not_chosen -> notation (rule) | 18 |
+| wall_or_notation:wide_band -> notation (rule) | 13 |
+| wall_or_notation:wall_chosen_layer -> wall (rule) | 6 |
+| gap_kind:open_wide -> open (rule) | 4 |
+| wall_or_notation:layer_not_chosen_undecided -> notation (rule) | 2 |
+| wall_or_notation:wall_chosen_layer -> notation (rule) | 2 |
+
+Crops (drawing left, model right):
+
+- `crops/real13/loop_real13_L-1_inventory_room_missing_1_d5dc3f.jpg`: real13 L-1 at [5.258, 6.314], inventory:room_missing
+- `crops/real14/loop_real14_L7b_inventory_room_missing_0_54a61b.jpg`: real14 L7b at [0.888, 13.803], inventory:room_missing
+- `crops/real15/loop_real15_L1_inventory_room_missing_12_d4df97.jpg`: real15 L1 at [0.321, 4.73], inventory:room_missing
 
 ## room_merged (76 on 15 project(s))
 

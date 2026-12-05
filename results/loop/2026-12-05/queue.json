@@ -1,187 +1,15 @@
 {
  "date": "2026-12-05",
  "findings_file": "results/loop/2026-12-05/findings.json",
- "total": 1690,
+ "total": 1428,
  "top": 10,
  "causes": [
-  {
-   "cause": "room_missing",
-   "what": "a drawn room (a labelled place) with no room in the reading",
-   "arises": "reading: rooms, regions, outline closure",
-   "audit_kind": "lost",
-   "count": 390,
-   "projects": 14,
-   "per_project": {
-    "real02": 10,
-    "real04": 10,
-    "real07": 1,
-    "real10": 4,
-    "real11": 17,
-    "real13": 10,
-    "real14": 272,
-    "real15": 6,
-    "real16": 40,
-    "real17": 2,
-    "real18": 4,
-    "synthetic-05": 2,
-    "synthetic-07": 2,
-    "synthetic-14-elevation-title": 10
-   },
-   "trusted": 377,
-   "by_check_kind": {
-    "compare:room_missing": 24,
-    "inventory:mirror_twin_missing": 13,
-    "inventory:room_missing": 353
-   },
-   "decisions": {
-    "no record at the place": 109,
-    "wall_or_notation:layer_not_chosen -> notation (rule)": 87,
-    "wall_or_notation:wall_chosen_layer -> wall (rule)": 58,
-    "wall_or_notation:notation_layer -> notation (rule)": 51,
-    "gap_kind:doorless -> dropped (rule)": 23,
-    "wall_or_notation:wide_band -> notation (rule)": 22,
-    "gap_kind:end_gap_open -> open (rule)": 9,
-    "gap_kind:unclassified -> dropped (rule)": 9,
-    "wall_or_notation:wall_chosen_layer -> notation (rule)": 4,
-    "gap_kind:open_split -> open (rule)": 4,
-    "gap_kind:open_wide -> open (rule)": 4,
-    "wall_or_notation:layer_not_chosen_undecided -> notation (rule)": 2,
-    "gap_kind:door_sliding_leaf -> door (rule)": 2,
-    "wall_or_notation:secondary_pair -> wall (rule)": 1,
-    "thin_wall:w7_no_labelled_rooms_apart -> notation (rule)": 1,
-    "wall_or_notation:tread_run -> notation (rule)": 1,
-    "gap_kind:doorless -> opening (rule)": 1,
-    "wall_or_notation:secondary_cap -> wall (rule)": 1,
-    "wall_or_notation:layer_not_chosen -> wall (rule)": 1
-   },
-   "crops": [
-    {
-     "id": "loop/real02/L-1b|inventory|room_missing:0",
-     "project": "real02",
-     "level": "L-1b",
-     "place": [
-      1.821,
-      10.2
-     ],
-     "crop": "crops/real02/loop_real02_L-1b_inventory_room_missing_0_6a4bdc.jpg",
-     "check": "inventory",
-     "kind": "room_missing",
-     "description": "the drawing labels 'ODA 13M2' here; the reading has no room there"
-    },
-    {
-     "id": "loop/real04/L-1b|inventory|room_missing:0",
-     "project": "real04",
-     "level": "L-1b",
-     "place": [
-      1.897,
-      10.296
-     ],
-     "crop": "crops/real04/loop_real04_L-1b_inventory_room_missing_0_7b72c2.jpg",
-     "check": "inventory",
-     "kind": "room_missing",
-     "description": "the drawing labels 'ODA 13M2' here; the reading has no room there"
-    },
-    {
-     "id": "loop/real11/L3|inventory|room_missing:1",
-     "project": "real11",
-     "level": "L3",
-     "place": [
-      10.571,
-      17.422
-     ],
-     "crop": "crops/real11/loop_real11_L3_inventory_room_missing_1_3f1a38.jpg",
-     "check": "inventory",
-     "kind": "room_missing",
-     "description": "the drawing labels 'GIRIS SACAK' here; the reading has no room there (nearest room 3.6 m away)"
-    }
-   ]
-  },
-  {
-   "cause": "level_missing",
-   "what": "a level the drawing has that the reading left out or did not read (a plan outside the walls, fewer storeys than the texts say)",
-   "arises": "reading: levels, regions, scale",
-   "audit_kind": "lost",
-   "count": 283,
-   "projects": 16,
-   "per_project": {
-    "real03": 1,
-    "real06": 14,
-    "real07": 4,
-    "real09": 29,
-    "real10": 5,
-    "real11": 29,
-    "real13": 79,
-    "real14": 8,
-    "real15": 24,
-    "real16": 2,
-    "real17": 42,
-    "real18": 32,
-    "real19": 10,
-    "synthetic-13-typical-floor": 2,
-    "synthetic-17-garage-lift": 1,
-    "synthetic-32-sliding-window-tag": 1
-   },
-   "trusted": 0,
-   "by_check_kind": {
-    "inventory:plan_not_read": 277,
-    "inventory:storey_count_differs": 4,
-    "judge:storeys_missing": 2
-   },
-   "decisions": {
-    "no record at the place": 239,
-    "wall_or_notation:notation_layer -> notation (rule)": 29,
-    "wall_or_notation:layer_not_chosen -> notation (rule)": 13,
-    "wall_or_notation:layer_not_chosen_undecided -> notation (rule)": 1,
-    "thin_wall:w7_no_labelled_rooms_apart -> notation (rule)": 1
-   },
-   "crops": [
-    {
-     "id": "loop/real03/L0|inventory|room_missing:0",
-     "project": "real03",
-     "level": "L0",
-     "place": [
-      -5.303,
-      14.657
-     ],
-     "crop": "crops/real03/loop_real03_L0_inventory_room_missing_0_e0f033.jpg",
-     "check": "inventory",
-     "kind": "plan_not_read",
-     "description": "the drawing labels 'BALKON' here; it lies outside the level's walls: a plan the reading did not read (nearest room 6.2 m away)"
-    },
-    {
-     "id": "loop/real06/L0|inventory|room_missing:0",
-     "project": "real06",
-     "level": "L0",
-     "place": [
-      -2.085,
-      16.458
-     ],
-     "crop": "crops/real06/loop_real06_L0_inventory_room_missing_0_b808d3.jpg",
-     "check": "inventory",
-     "kind": "plan_not_read",
-     "description": "the drawing labels 'BANYO' here; it lies outside the level's walls: a plan the reading did not read (nearest room 4.1 m away)"
-    },
-    {
-     "id": "loop/real07/L1|inventory|room_missing:2",
-     "project": "real07",
-     "level": "L1",
-     "place": [
-      10.865,
-      -3.112
-     ],
-     "crop": "crops/real07/loop_real07_L1_inventory_room_missing_2_6ab83c.jpg",
-     "check": "inventory",
-     "kind": "plan_not_read",
-     "description": "the drawing labels 'HOL' here; it lies outside the level's walls: a plan the reading did not read (nearest room 3.5 m away)"
-    }
-   ]
-  },
   {
    "cause": "slab",
    "what": "a balcony, terrace or floor slab missing, open to the sky or standing on nothing, or a door above the ground with nothing to step onto",
    "arises": "reading: outdoor spaces, slabs, outline",
    "audit_kind": "lost",
-   "count": 281,
+   "count": 334,
    "projects": 18,
    "per_project": {
     "real02": 6,
@@ -190,11 +18,11 @@
     "real07": 1,
     "real09": 6,
     "real10": 10,
-    "real11": 26,
+    "real11": 38,
     "real13": 23,
-    "real14": 48,
+    "real14": 85,
     "real15": 7,
-    "real16": 10,
+    "real16": 14,
     "real17": 8,
     "real18": 4,
     "real19": 16,
@@ -207,7 +35,7 @@
    "by_check_kind": {
     "compare:balcony_missing": 4,
     "compare:door_into_air": 3,
-    "inventory:balcony_missing": 99,
+    "inventory:balcony_missing": 152,
     "judge:door_into_air": 3,
     "judge:door_to_air": 1,
     "judge:slab_beyond_walls": 15,
@@ -217,12 +45,15 @@
    },
    "decisions": {
     "no record at the place": 164,
+    "site_area:open balcony outside the outer walls (no walls drawn around  -> no outdoor space (reader)": 41,
     "wall_or_notation:wall_chosen_layer -> wall (rule)": 34,
     "wall_or_notation:layer_not_chosen -> notation (rule)": 29,
     "wall_or_notation:notation_layer -> notation (rule)": 15,
     "wall_or_notation:wide_band -> notation (rule)": 8,
     "gap_kind:door_swing_arc -> door (rule)": 8,
+    "site_area:open balcony outside the outer walls (no walls drawn around  -> outdoor space built elsewhere (reader)": 8,
     "gap_kind:unclassified -> dropped (rule)": 5,
+    "site_area:open outdoor space outside the outer walls (no walls drawn a -> no outdoor space (reader)": 4,
     "gap_kind:open_split -> open (rule)": 4,
     "opening_wall:w4_refused -> notation (rule)": 2,
     "wall_join:x5_step_kept -> wall (rule)": 2,
@@ -279,110 +110,83 @@
    ]
   },
   {
-   "cause": "stair",
-   "what": "a stair or lift core missed, false or misread, or a storey no stair reaches",
-   "arises": "reading: stairs, lifts, cores",
-   "audit_kind": "misread",
-   "count": 207,
-   "projects": 27,
+   "cause": "level_missing",
+   "what": "a level the drawing has that the reading left out or did not read (a plan outside the walls, fewer storeys than the texts say)",
+   "arises": "reading: levels, regions, scale",
+   "audit_kind": "lost",
+   "count": 290,
+   "projects": 16,
    "per_project": {
-    "real02": 2,
-    "real03": 2,
-    "real04": 2,
+    "real03": 1,
+    "real06": 14,
     "real07": 4,
-    "real09": 7,
-    "real10": 26,
-    "real11": 23,
-    "real13": 20,
-    "real14": 45,
-    "real16": 15,
-    "real17": 15,
-    "real18": 9,
-    "real19": 5,
-    "real20": 10,
-    "real21": 3,
-    "synthetic-01": 2,
-    "synthetic-03": 3,
-    "synthetic-07": 3,
-    "synthetic-13-typical-floor": 1,
-    "synthetic-18-sheet-frame": 1,
-    "synthetic-21-parapet": 1,
-    "synthetic-22-curved-stair": 1,
-    "synthetic-29-upper-floor-door": 1,
-    "synthetic-30-fire-stair": 3,
-    "synthetic-34-open-passage": 1,
-    "synthetic-35-grille-slot": 1,
-    "synthetic-37-narrow-door": 1
+    "real09": 29,
+    "real10": 5,
+    "real11": 29,
+    "real13": 79,
+    "real14": 15,
+    "real15": 24,
+    "real16": 2,
+    "real17": 42,
+    "real18": 32,
+    "real19": 10,
+    "synthetic-13-typical-floor": 2,
+    "synthetic-17-garage-lift": 1,
+    "synthetic-32-sliding-window-tag": 1
    },
    "trusted": 0,
    "by_check_kind": {
-    "inventory:lift_missing": 37,
-    "inventory:stair_missing": 105,
-    "judge:false_stair": 2,
-    "judge:stair_steps": 1,
-    "judge:stair_width": 4,
-    "judge:storey_stair_risers": 6,
-    "plausibility:stair_no_landing_door": 23,
-    "plausibility:storey_no_stair_access": 29
+    "inventory:plan_not_read": 284,
+    "inventory:storey_count_differs": 4,
+    "judge:storeys_missing": 2
    },
    "decisions": {
-    "no record at the place": 87,
-    "wall_or_notation:wall_chosen_layer -> wall (rule)": 33,
-    "wall_or_notation:tread_run -> notation (rule)": 21,
-    "wall_or_notation:layer_not_chosen -> notation (rule)": 17,
-    "wall_or_notation:notation_layer -> notation (rule)": 16,
-    "wall_or_notation:layer_not_chosen -> wall (rule)": 15,
-    "wall_or_notation:wide_band -> notation (rule)": 4,
-    "wall_or_notation:wall_document_layer -> wall (rule)": 2,
-    "wall_join:x5_step_kept -> wall (rule)": 2,
-    "wall_or_notation:layer_not_chosen_undecided -> notation (rule)": 2,
-    "gap_kind:door_sliding_leaf -> door (rule)": 2,
-    "gap_kind:open_wide -> open (rule)": 1,
-    "wall_or_notation:layer_not_chosen_undecided -> wall (rule)": 1,
-    "thin_wall:w7_free_end -> notation (rule)": 1,
-    "thin_wall:w7_thin_partition -> wall (rule)": 1,
-    "gap_kind:unclassified -> dropped (rule)": 1,
-    "gap_kind:unclassified -> opening (rule)": 1
+    "no record at the place": 244,
+    "wall_or_notation:notation_layer -> notation (rule)": 30,
+    "wall_or_notation:layer_not_chosen -> notation (rule)": 13,
+    "wall_or_notation:layer_not_chosen_undecided -> notation (rule)": 1,
+    "wall_or_notation:wall_chosen_layer -> notation (rule)": 1,
+    "thin_wall:w7_no_labelled_rooms_apart -> notation (rule)": 1
    },
    "crops": [
     {
-     "id": "loop/real03/L0|inventory|stair_missing:1",
+     "id": "loop/real03/L0|inventory|room_missing:0",
      "project": "real03",
      "level": "L0",
      "place": [
-      8.504,
-      10.046
+      -5.303,
+      14.657
      ],
-     "crop": "crops/real03/loop_real03_L0_inventory_stair_missing_1_56b4dc.jpg",
+     "crop": "crops/real03/loop_real03_L0_inventory_room_missing_0_e0f033.jpg",
      "check": "inventory",
-     "kind": "stair_missing",
-     "description": "the drawing has a stair here; the reading has none within 1.5 m"
+     "kind": "plan_not_read",
+     "description": "the drawing labels 'BALKON' here; it lies outside the level's walls: a plan the reading did not read (nearest room 6.2 m away)"
     },
     {
-     "id": "loop/real02#RC14:storey_stair_risers:L-1:L-1,L0,f_L-1_019,f_L-1_020|judge",
-     "project": "real02",
-     "level": "L-1",
+     "id": "loop/real06/L0|inventory|room_missing:0",
+     "project": "real06",
+     "level": "L0",
      "place": [
-      6.06,
-      8.64
+      -2.085,
+      16.458
      ],
-     "crop": "crops/real02/loop_real02_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_7bd2fb.jpg",
-     "check": "judge",
-     "kind": "storey_stair_risers",
-     "description": "L0 stands 3.00 m above L-1 (section), but no stair of L-1 climbs that at 0.15-0.19 m a riser: f_L-1_019 (12 lines: 1.65-2.66 m); f_L-1_020 (12 lines: 1.65-2.66 m): the storey height or the stair is misread [info only: this rule is not calibrated yet] | the judge: reading error: The drawing shows a stair with a landing and treads (indicated by the horizontal line and riser ticks) at the red ring, which the model omits, leaving the space as a blank void."
+     "crop": "crops/real06/loop_real06_L0_inventory_room_missing_0_b808d3.jpg",
+     "check": "inventory",
+     "kind": "plan_not_read",
+     "description": "the drawing labels 'BANYO' here; it lies outside the level's walls: a plan the reading did not read (nearest room 4.1 m away)"
     },
     {
-     "id": "loop/real04#RC14:storey_stair_risers:L-1:L-1,L0,f_L-1_019,f_L-1_020|judge",
-     "project": "real04",
-     "level": "L-1",
+     "id": "loop/real07/L1|inventory|room_missing:2",
+     "project": "real07",
+     "level": "L1",
      "place": [
-      6.06,
-      8.64
+      10.865,
+      -3.112
      ],
-     "crop": "crops/real04/loop_real04_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_012e84.jpg",
-     "check": "judge",
-     "kind": "storey_stair_risers",
-     "description": "L0 stands 3.00 m above L-1 (section), but no stair of L-1 climbs that at 0.15-0.19 m a riser: f_L-1_019 (12 lines: 1.65-2.66 m); f_L-1_020 (12 lines: 1.65-2.66 m): the storey height or the stair is misread [info only: this rule is not calibrated yet] | the judge: reading error: The drawing shows a stair with treads and a direction arrow at the marked location, but the computer's model omits the stair geometry (treads/risers) and only shows the room label and arrows, causing "
+     "crop": "crops/real07/loop_real07_L1_inventory_room_missing_2_6ab83c.jpg",
+     "check": "inventory",
+     "kind": "plan_not_read",
+     "description": "the drawing labels 'HOL' here; it lies outside the level's walls: a plan the reading did not read (nearest room 3.5 m away)"
     }
    ]
   },
@@ -470,6 +274,192 @@
      "check": "plausibility",
      "kind": "habitable_no_window",
      "description": "r_L1_yatak_od_3: a habitable room with no window (r_L1_yatak_od_3 is a bedroom. It has 0 windows in the model. It has a door to the balcony (d_L1_003), but the question asks for rooms with *no* exterior window.)"
+    }
+   ]
+  },
+  {
+   "cause": "stair",
+   "what": "a stair or lift core missed, false or misread, or a storey no stair reaches",
+   "arises": "reading: stairs, lifts, cores",
+   "audit_kind": "misread",
+   "count": 182,
+   "projects": 27,
+   "per_project": {
+    "real02": 2,
+    "real03": 2,
+    "real04": 2,
+    "real07": 4,
+    "real09": 7,
+    "real10": 26,
+    "real11": 23,
+    "real13": 20,
+    "real14": 21,
+    "real16": 15,
+    "real17": 15,
+    "real18": 9,
+    "real19": 5,
+    "real20": 10,
+    "real21": 3,
+    "synthetic-01": 2,
+    "synthetic-03": 3,
+    "synthetic-07": 2,
+    "synthetic-13-typical-floor": 1,
+    "synthetic-18-sheet-frame": 1,
+    "synthetic-21-parapet": 1,
+    "synthetic-22-curved-stair": 1,
+    "synthetic-29-upper-floor-door": 1,
+    "synthetic-30-fire-stair": 3,
+    "synthetic-34-open-passage": 1,
+    "synthetic-35-grille-slot": 1,
+    "synthetic-37-narrow-door": 1
+   },
+   "trusted": 0,
+   "by_check_kind": {
+    "inventory:lift_missing": 28,
+    "inventory:stair_missing": 89,
+    "judge:false_stair": 2,
+    "judge:stair_steps": 1,
+    "judge:stair_width": 4,
+    "judge:storey_stair_risers": 6,
+    "plausibility:stair_no_landing_door": 23,
+    "plausibility:storey_no_stair_access": 29
+   },
+   "decisions": {
+    "no record at the place": 85,
+    "wall_or_notation:wall_chosen_layer -> wall (rule)": 28,
+    "wall_or_notation:layer_not_chosen -> notation (rule)": 17,
+    "wall_or_notation:layer_not_chosen -> wall (rule)": 15,
+    "wall_or_notation:notation_layer -> notation (rule)": 13,
+    "wall_or_notation:tread_run -> notation (rule)": 9,
+    "wall_or_notation:wide_band -> notation (rule)": 4,
+    "wall_or_notation:wall_document_layer -> wall (rule)": 2,
+    "wall_join:x5_step_kept -> wall (rule)": 2,
+    "wall_or_notation:layer_not_chosen_undecided -> notation (rule)": 2,
+    "gap_kind:open_wide -> open (rule)": 1,
+    "wall_or_notation:layer_not_chosen_undecided -> wall (rule)": 1,
+    "thin_wall:w7_thin_partition -> wall (rule)": 1,
+    "gap_kind:unclassified -> dropped (rule)": 1,
+    "gap_kind:unclassified -> opening (rule)": 1
+   },
+   "crops": [
+    {
+     "id": "loop/real03/L0|inventory|stair_missing:1",
+     "project": "real03",
+     "level": "L0",
+     "place": [
+      8.504,
+      10.046
+     ],
+     "crop": "crops/real03/loop_real03_L0_inventory_stair_missing_1_56b4dc.jpg",
+     "check": "inventory",
+     "kind": "stair_missing",
+     "description": "the drawing has a stair here; the reading has none within 1.5 m"
+    },
+    {
+     "id": "loop/real02#RC14:storey_stair_risers:L-1:L-1,L0,f_L-1_019,f_L-1_020|judge",
+     "project": "real02",
+     "level": "L-1",
+     "place": [
+      6.06,
+      8.64
+     ],
+     "crop": "crops/real02/loop_real02_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_7bd2fb.jpg",
+     "check": "judge",
+     "kind": "storey_stair_risers",
+     "description": "L0 stands 3.00 m above L-1 (section), but no stair of L-1 climbs that at 0.15-0.19 m a riser: f_L-1_019 (12 lines: 1.65-2.66 m); f_L-1_020 (12 lines: 1.65-2.66 m): the storey height or the stair is misread [info only: this rule is not calibrated yet] | the judge: reading error: The drawing shows a stair with a landing and treads (indicated by the horizontal line and riser ticks) at the red ring, which the model omits, leaving the space as a blank void."
+    },
+    {
+     "id": "loop/real04#RC14:storey_stair_risers:L-1:L-1,L0,f_L-1_019,f_L-1_020|judge",
+     "project": "real04",
+     "level": "L-1",
+     "place": [
+      6.06,
+      8.64
+     ],
+     "crop": "crops/real04/loop_real04_RC14_storey_stair_risers_L-1_L-1_L0_f_L-1_019_f_L-1_020_judge_012e84.jpg",
+     "check": "judge",
+     "kind": "storey_stair_risers",
+     "description": "L0 stands 3.00 m above L-1 (section), but no stair of L-1 climbs that at 0.15-0.19 m a riser: f_L-1_019 (12 lines: 1.65-2.66 m); f_L-1_020 (12 lines: 1.65-2.66 m): the storey height or the stair is misread [info only: this rule is not calibrated yet] | the judge: reading error: The drawing shows a stair with treads and a direction arrow at the marked location, but the computer's model omits the stair geometry (treads/risers) and only shows the room label and arrows, causing "
+    }
+   ]
+  },
+  {
+   "cause": "room_missing",
+   "what": "a drawn room (a labelled place) with no room in the reading",
+   "arises": "reading: rooms, regions, outline closure",
+   "audit_kind": "lost",
+   "count": 93,
+   "projects": 11,
+   "per_project": {
+    "real07": 1,
+    "real10": 4,
+    "real11": 5,
+    "real13": 10,
+    "real14": 13,
+    "real15": 6,
+    "real16": 36,
+    "real17": 2,
+    "real18": 4,
+    "synthetic-05": 2,
+    "synthetic-14-elevation-title": 10
+   },
+   "trusted": 80,
+   "by_check_kind": {
+    "compare:room_missing": 24,
+    "inventory:mirror_twin_missing": 13,
+    "inventory:room_missing": 56
+   },
+   "decisions": {
+    "no record at the place": 27,
+    "wall_or_notation:notation_layer -> notation (rule)": 18,
+    "wall_or_notation:layer_not_chosen -> notation (rule)": 18,
+    "wall_or_notation:wide_band -> notation (rule)": 13,
+    "wall_or_notation:wall_chosen_layer -> wall (rule)": 6,
+    "gap_kind:open_wide -> open (rule)": 4,
+    "wall_or_notation:layer_not_chosen_undecided -> notation (rule)": 2,
+    "wall_or_notation:wall_chosen_layer -> notation (rule)": 2,
+    "gap_kind:open_split -> open (rule)": 2,
+    "wall_or_notation:tread_run -> notation (rule)": 1
+   },
+   "crops": [
+    {
+     "id": "loop/real13/L-1|inventory|room_missing:1",
+     "project": "real13",
+     "level": "L-1",
+     "place": [
+      5.258,
+      6.314
+     ],
+     "crop": "crops/real13/loop_real13_L-1_inventory_room_missing_1_d5dc3f.jpg",
+     "check": "inventory",
+     "kind": "room_missing",
+     "description": "the drawing labels 'ASMA BACA' here; the reading has no room there (nearest room 3.3 m away)"
+    },
+    {
+     "id": "loop/real14/L7b|inventory|room_missing:0",
+     "project": "real14",
+     "level": "L7b",
+     "place": [
+      0.888,
+      13.803
+     ],
+     "crop": "crops/real14/loop_real14_L7b_inventory_room_missing_0_54a61b.jpg",
+     "check": "inventory",
+     "kind": "room_missing",
+     "description": "the drawing labels 'GÜNİSİLAR' here; the reading has no room there (nearest room 5.4 m away)"
+    },
+    {
+     "id": "loop/real15/L1|inventory|room_missing:12",
+     "project": "real15",
+     "level": "L1",
+     "place": [
+      0.321,
+      4.73
+     ],
+     "crop": "crops/real15/loop_real15_L1_inventory_room_missing_12_d4df97.jpg",
+     "check": "inventory",
+     "kind": "room_missing",
+     "description": "the drawing labels 'GİYİNME BÖL.' here; the reading has no room there (nearest room 9.7 m away)"
     }
    ]
   },
@@ -1052,7 +1042,6 @@
   "real02": {
    "opening_extra": 3,
    "opening_missing": 6,
-   "room_missing": 10,
    "slab": 6,
    "stair": 2
   },
@@ -1066,7 +1055,6 @@
   "real04": {
    "opening_extra": 3,
    "opening_missing": 8,
-   "room_missing": 10,
    "slab": 5,
    "stair": 2
   },
@@ -1110,8 +1098,8 @@
    "opening_missing": 2,
    "opening_type": 11,
    "room_merged": 21,
-   "room_missing": 17,
-   "slab": 26,
+   "room_missing": 5,
+   "slab": 38,
    "stair": 23,
    "wall_extra": 6,
    "wall_missing": 15
@@ -1130,16 +1118,16 @@
    "wall_missing": 10
   },
   "real14": {
-   "level_missing": 8,
+   "level_missing": 15,
    "misread": 1,
    "no_sense": 14,
    "opening_extra": 3,
    "opening_missing": 2,
    "opening_type": 7,
    "room_merged": 6,
-   "room_missing": 272,
-   "slab": 48,
-   "stair": 45,
+   "room_missing": 13,
+   "slab": 85,
+   "stair": 21,
    "wall_extra": 4
   },
   "real15": {
@@ -1157,8 +1145,8 @@
    "no_sense": 3,
    "opening_missing": 43,
    "room_merged": 2,
-   "room_missing": 40,
-   "slab": 10,
+   "room_missing": 36,
+   "slab": 14,
    "stair": 15
   },
   "real17": {
@@ -1224,8 +1212,7 @@
    "room_missing": 2
   },
   "synthetic-07": {
-   "room_missing": 2,
-   "stair": 3
+   "stair": 2
   },
   "synthetic-10-glazed-facade": {
    "wall_extra": 1
@@ -1315,126 +1302,6 @@
    "cause": "opening_missing",
    "check": "plausibility",
    "kind": "habitable_no_window"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:0",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    1.821,
-    10.2
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:1",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    4.097,
-    9.24
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:2",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    5.918,
-    10.8
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:3",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    5.614,
-    4.798
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:4",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    1.669,
-    5.998
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:5",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    9.255,
-    10.8
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:6",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    11.076,
-    9.24
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:7",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    13.352,
-    10.2
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:8",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    9.559,
-    4.798
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real02/L-1b|inventory|room_missing:9",
-   "project": "real02",
-   "level": "L-1b",
-   "place": [
-    13.504,
-    5.998
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
   },
   {
    "id": "loop/real02/L-1|compare|q11",
@@ -3055,126 +2922,6 @@
    "cause": "opening_missing",
    "check": "plausibility",
    "kind": "habitable_no_window"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:0",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    1.897,
-    10.296
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:1",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    6.039,
-    10.8
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:2",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    4.067,
-    9.276
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:3",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    1.791,
-    5.902
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:4",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    5.614,
-    4.738
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:5",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    9.544,
-    4.738
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:6",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    13.367,
-    5.902
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:7",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    11.091,
-    9.276
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:8",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    9.119,
-    10.8
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real04/L-1b|inventory|room_missing:9",
-   "project": "real04",
-   "level": "L-1b",
-   "place": [
-    13.276,
-    10.296
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
   },
   {
    "id": "loop/real04/L-1|compare|q11",
@@ -6064,9 +5811,9 @@
     1.178,
     17.215
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L1|inventory|room_missing:4",
@@ -6076,9 +5823,9 @@
     21.111,
     17.215
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L1|inventory|stair_missing:7",
@@ -6148,9 +5895,9 @@
     1.209,
     17.215
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L2|inventory|room_missing:3",
@@ -6160,9 +5907,9 @@
     21.111,
     17.215
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L2|inventory|stair_missing:6",
@@ -6232,9 +5979,9 @@
     0.868,
     17.396
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L6|inventory|room_missing:1",
@@ -6244,9 +5991,9 @@
     10.106,
     17.293
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L6|inventory|room_missing:5",
@@ -6352,9 +6099,9 @@
     1.178,
     17.19
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L5|inventory|room_missing:7",
@@ -6364,9 +6111,9 @@
     10.23,
     17.422
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L5|inventory|stair_missing:8",
@@ -6460,9 +6207,9 @@
     10.292,
     17.422
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L4|inventory|room_missing:2",
@@ -6472,9 +6219,9 @@
     1.085,
     17.215
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L4|inventory|stair_missing:8",
@@ -6604,9 +6351,9 @@
     10.571,
     17.422
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L3|inventory|room_missing:2",
@@ -6616,9 +6363,9 @@
     1.085,
     17.215
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real11/L3|inventory|stair_missing:9",
@@ -9549,330 +9296,6 @@
    "kind": "balcony_no_door"
   },
   {
-   "id": "loop/real14/L0b|inventory|room_missing:0",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    4.253,
-    16.839
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:1",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    8.489,
-    16.839
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:2",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    9.195,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:3",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    4.429,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:4",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    3.017,
-    11.772
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:5",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    7.254,
-    13.292
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    8.313,
-    12.448
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    10.607,
-    12.786
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    11.666,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    12.019,
-    12.448
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    13.608,
-    13.292
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    16.079,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    16.079,
-    16.839
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    19.433,
-    16.501
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    17.844,
-    11.772
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    10.607,
-    10.759
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    9.725,
-    8.057
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    12.549,
-    8.057
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    12.725,
-    6.03
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    10.607,
-    5.692
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    12.725,
-    4.003
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    12.372,
-    1.639
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    8.313,
-    3.328
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    8.313,
-    6.706
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|stair_missing:24",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    10.607,
-    10.083
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|stair_missing:25",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    16.785,
-    7.381
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L0b|inventory|lift_missing:26",
-   "project": "real14",
-   "level": "L0b",
-   "place": [
-    10.607,
-    12.786
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
    "id": "loop/real14/L0|inventory|stair_missing:0",
    "project": "real14",
    "level": "L0",
@@ -9976,480 +9399,72 @@
     -0.862,
     18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L2b|inventory|room_missing:1",
    "project": "real14",
    "level": "L2b",
    "place": [
-    -0.05,
-    16.332
+    19.967,
+    18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L2b|inventory|room_missing:2",
    "project": "real14",
    "level": "L2b",
    "place": [
-    2.139,
-    17.177
+    -1.921,
+    12.11
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L2b|inventory|room_missing:3",
    "project": "real14",
    "level": "L2b",
    "place": [
-    4.892,
-    17.177
+    20.673,
+    12.11
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L2b|inventory|room_missing:4",
    "project": "real14",
    "level": "L2b",
    "place": [
-    7.611,
-    17.177
+    13.965,
+    0.288
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L2b|inventory|room_missing:5",
    "project": "real14",
    "level": "L2b",
    "place": [
-    9.023,
-    17.177
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    10.788,
-    17.177
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    13.789,
-    17.177
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    16.613,
-    17.177
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    19.967,
-    18.933
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    19.614,
-    15.657
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    3.551,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    6.552,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    8.317,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    10.788,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    15.554,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    -1.921,
-    12.11
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    2.139,
-    11.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    7.611,
-    12.617
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    9.552,
-    12.617
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    11.494,
-    12.617
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    12.906,
-    13.123
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    16.613,
-    11.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    20.673,
-    12.11
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:24",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    9.552,
-    10.759
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:25",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    4.786,
-    8.395
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:26",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    7.787,
-    8.395
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:27",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    11.494,
-    7.888
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:28",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    13.612,
-    8.395
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:29",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    12.023,
-    6.537
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:30",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    6.905,
-    6.368
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:31",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    9.552,
-    5.355
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:32",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    12.377,
-    3.328
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:33",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    6.905,
-    2.99
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:34",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    11.317,
-    0.626
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:35",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    13.965,
-    0.288
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|room_missing:36",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
     4.786,
     -1.063
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L2b|inventory|stair_missing:37",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    9.552,
-    10.083
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|stair_missing:38",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    16.083,
-    7.381
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|lift_missing:39",
-   "project": "real14",
-   "level": "L2b",
-   "place": [
-    9.552,
-    12.617
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L2b|inventory|balcony_missing:40",
+   "id": "loop/real14/L2b|inventory|balcony_missing:6",
    "project": "real14",
    "level": "L2b",
    "place": [
@@ -10461,7 +9476,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L2b|inventory|balcony_missing:41",
+   "id": "loop/real14/L2b|inventory|balcony_missing:7",
    "project": "real14",
    "level": "L2b",
    "place": [
@@ -10473,7 +9488,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L2b|inventory|balcony_missing:42",
+   "id": "loop/real14/L2b|inventory|balcony_missing:8",
    "project": "real14",
    "level": "L2b",
    "place": [
@@ -10485,7 +9500,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L2b|inventory|balcony_missing:43",
+   "id": "loop/real14/L2b|inventory|balcony_missing:9",
    "project": "real14",
    "level": "L2b",
    "place": [
@@ -10497,7 +9512,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L2b|inventory|balcony_missing:44",
+   "id": "loop/real14/L2b|inventory|balcony_missing:10",
    "project": "real14",
    "level": "L2b",
    "place": [
@@ -10509,7 +9524,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L2b|inventory|balcony_missing:45",
+   "id": "loop/real14/L2b|inventory|balcony_missing:11",
    "project": "real14",
    "level": "L2b",
    "place": [
@@ -10528,492 +9543,72 @@
     -0.756,
     18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L3b|inventory|room_missing:1",
    "project": "real14",
    "level": "L3b",
    "place": [
-    -0.05,
-    16.231
+    19.896,
+    18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L3b|inventory|room_missing:2",
    "project": "real14",
    "level": "L3b",
    "place": [
-    2.245,
-    17.244
+    -1.815,
+    11.84
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L3b|inventory|room_missing:3",
    "project": "real14",
    "level": "L3b",
    "place": [
-    4.892,
-    17.244
+    20.602,
+    11.84
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L3b|inventory|room_missing:4",
    "project": "real14",
    "level": "L3b",
    "place": [
-    7.54,
-    17.244
+    13.895,
+    0.018
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L3b|inventory|room_missing:5",
    "project": "real14",
    "level": "L3b",
    "place": [
-    9.129,
-    16.569
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    11.07,
-    17.244
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    10.188,
-    15.893
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    13.895,
-    17.244
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    16.719,
-    17.244
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    19.896,
-    18.933
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    19.719,
-    15.555
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    3.657,
-    14.542
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    6.481,
-    14.204
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    8.423,
-    14.542
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    10.717,
-    14.542
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    15.307,
-    14.542
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    -1.815,
-    11.84
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    2.245,
-    11.164
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    7.54,
-    12.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    9.305,
-    12.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    11.07,
-    12.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    12.482,
-    12.853
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    16.719,
-    11.164
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:24",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    20.602,
-    11.84
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:25",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    9.305,
-    10.489
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:26",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    4.716,
-    8.124
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:27",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    7.54,
-    8.124
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:28",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    11.07,
-    7.787
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:29",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    13.542,
-    8.124
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:30",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    12.129,
-    6.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:31",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    6.834,
-    6.098
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:32",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    9.305,
-    5.084
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:33",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    12.129,
-    3.058
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:34",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    6.834,
-    2.382
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:35",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    11.07,
-    0.355
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:36",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    13.895,
-    0.018
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|room_missing:37",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
     4.716,
     -0.996
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L3b|inventory|stair_missing:38",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    9.305,
-    9.813
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|stair_missing:39",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    16.013,
-    7.111
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|lift_missing:40",
-   "project": "real14",
-   "level": "L3b",
-   "place": [
-    9.305,
-    12.515
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L3b|inventory|balcony_missing:41",
+   "id": "loop/real14/L3b|inventory|balcony_missing:6",
    "project": "real14",
    "level": "L3b",
    "place": [
@@ -11025,7 +9620,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L3b|inventory|balcony_missing:42",
+   "id": "loop/real14/L3b|inventory|balcony_missing:7",
    "project": "real14",
    "level": "L3b",
    "place": [
@@ -11037,7 +9632,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L3b|inventory|balcony_missing:43",
+   "id": "loop/real14/L3b|inventory|balcony_missing:8",
    "project": "real14",
    "level": "L3b",
    "place": [
@@ -11049,7 +9644,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L3b|inventory|balcony_missing:44",
+   "id": "loop/real14/L3b|inventory|balcony_missing:9",
    "project": "real14",
    "level": "L3b",
    "place": [
@@ -11061,7 +9656,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L3b|inventory|balcony_missing:45",
+   "id": "loop/real14/L3b|inventory|balcony_missing:10",
    "project": "real14",
    "level": "L3b",
    "place": [
@@ -11073,7 +9668,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L3b|inventory|balcony_missing:46",
+   "id": "loop/real14/L3b|inventory|balcony_missing:11",
    "project": "real14",
    "level": "L3b",
    "place": [
@@ -11092,480 +9687,72 @@
     -0.862,
     18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L1b|inventory|room_missing:1",
    "project": "real14",
    "level": "L1b",
    "place": [
-    -0.05,
-    16.332
+    19.967,
+    18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L1b|inventory|room_missing:2",
    "project": "real14",
    "level": "L1b",
    "place": [
-    2.139,
-    17.346
+    -1.568,
+    11.941
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L1b|inventory|room_missing:3",
    "project": "real14",
    "level": "L1b",
    "place": [
-    4.892,
-    17.346
+    20.673,
+    11.941
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L1b|inventory|room_missing:4",
    "project": "real14",
    "level": "L1b",
    "place": [
-    7.611,
-    17.346
+    4.786,
+    -0.894
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L1b|inventory|room_missing:5",
    "project": "real14",
    "level": "L1b",
    "place": [
-    9.023,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    10.788,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    13.789,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    16.613,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    19.967,
-    18.933
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    19.614,
-    15.657
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    3.551,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    6.552,
-    14.475
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    8.317,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    10.788,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    15.377,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    -1.568,
-    11.941
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    2.315,
-    11.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    7.611,
-    12.448
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    9.376,
-    12.786
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    11.141,
-    12.448
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    12.553,
-    13.123
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    16.613,
-    11.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    20.673,
-    11.941
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:24",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    9.376,
-    10.59
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:25",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    4.786,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:26",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    7.964,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:27",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    11.494,
-    7.888
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:28",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    13.612,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:29",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    12.2,
-    6.368
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:30",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    6.905,
-    6.199
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:31",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    9.729,
-    5.017
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:32",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    6.905,
-    2.652
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:33",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    12.553,
-    3.328
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:34",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    11.494,
-    0.457
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:35",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    4.786,
-    -0.894
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|room_missing:36",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
     14.318,
     0.119
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L1b|inventory|stair_missing:37",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    9.376,
-    10.083
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|stair_missing:38",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    16.083,
-    7.381
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|lift_missing:39",
-   "project": "real14",
-   "level": "L1b",
-   "place": [
-    9.376,
-    12.786
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L1b|inventory|balcony_missing:40",
+   "id": "loop/real14/L1b|inventory|balcony_missing:6",
    "project": "real14",
    "level": "L1b",
    "place": [
@@ -11577,7 +9764,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L1b|inventory|balcony_missing:41",
+   "id": "loop/real14/L1b|inventory|balcony_missing:7",
    "project": "real14",
    "level": "L1b",
    "place": [
@@ -11589,7 +9776,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L1b|inventory|balcony_missing:42",
+   "id": "loop/real14/L1b|inventory|balcony_missing:8",
    "project": "real14",
    "level": "L1b",
    "place": [
@@ -11601,7 +9788,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L1b|inventory|balcony_missing:43",
+   "id": "loop/real14/L1b|inventory|balcony_missing:9",
    "project": "real14",
    "level": "L1b",
    "place": [
@@ -11613,7 +9800,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L1b|inventory|balcony_missing:44",
+   "id": "loop/real14/L1b|inventory|balcony_missing:10",
    "project": "real14",
    "level": "L1b",
    "place": [
@@ -11625,7 +9812,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L1b|inventory|balcony_missing:45",
+   "id": "loop/real14/L1b|inventory|balcony_missing:11",
    "project": "real14",
    "level": "L1b",
    "place": [
@@ -11692,9 +9879,9 @@
     10.773,
     3.67
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L7b|inventory|room_missing:3",
@@ -11704,24 +9891,12 @@
     0.182,
     9.75
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "plan_not_read"
   },
   {
-   "id": "loop/real14/L7b|inventory|room_missing:4",
-   "project": "real14",
-   "level": "L7b",
-   "place": [
-    16.775,
-    18.87
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L7b|inventory|stair_missing:5",
+   "id": "loop/real14/L7b|inventory|stair_missing:4",
    "project": "real14",
    "level": "L7b",
    "place": [
@@ -11944,9 +10119,9 @@
     -1.87,
     12.896
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "plan_not_read"
   },
   {
    "id": "loop/real14/L7c|inventory|room_missing:1",
@@ -11956,93 +10131,21 @@
     15.782,
     12.896
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "plan_not_read"
   },
   {
    "id": "loop/real14/L7c|inventory|room_missing:2",
    "project": "real14",
    "level": "L7c",
    "place": [
-    4.132,
-    13.572
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L7c|inventory|room_missing:3",
-   "project": "real14",
-   "level": "L7c",
-   "place": [
-    6.603,
-    12.896
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L7c|inventory|room_missing:4",
-   "project": "real14",
-   "level": "L7c",
-   "place": [
-    6.25,
-    10.194
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L7c|inventory|room_missing:5",
-   "project": "real14",
-   "level": "L7c",
-   "place": [
     6.956,
     4.452
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L7c|inventory|stair_missing:6",
-   "project": "real14",
-   "level": "L7c",
-   "place": [
-    6.25,
-    9.519
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L7c|inventory|lift_missing:7",
-   "project": "real14",
-   "level": "L7c",
-   "place": [
-    5.191,
-    12.896
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L7c|inventory|lift_missing:8",
-   "project": "real14",
-   "level": "L7c",
-   "place": [
-    7.662,
-    12.896
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
+   "kind": "plan_not_read"
   },
   {
    "id": "loop/real14/L4b|inventory|room_missing:0",
@@ -12052,480 +10155,72 @@
     -0.756,
     18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L4b|inventory|room_missing:1",
    "project": "real14",
    "level": "L4b",
    "place": [
-    -0.05,
-    16.332
+    19.861,
+    18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L4b|inventory|room_missing:2",
    "project": "real14",
    "level": "L4b",
    "place": [
-    2.315,
-    17.346
+    -1.815,
+    11.941
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L4b|inventory|room_missing:3",
    "project": "real14",
    "level": "L4b",
    "place": [
-    4.892,
-    17.346
+    20.567,
+    11.941
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L4b|inventory|room_missing:4",
    "project": "real14",
    "level": "L4b",
    "place": [
-    7.505,
-    17.346
+    13.859,
+    0.119
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L4b|inventory|room_missing:5",
    "project": "real14",
    "level": "L4b",
    "place": [
-    8.917,
-    17.008
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    10.894,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    13.859,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    16.683,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    19.861,
-    18.933
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    19.719,
-    15.657
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    3.621,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    6.446,
-    14.306
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    8.564,
-    14.306
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    10.682,
-    14.306
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    15.271,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    -1.815,
-    11.941
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    2.315,
-    11.603
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    7.505,
-    12.279
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    9.482,
-    12.617
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    11.388,
-    12.279
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    12.447,
-    12.955
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    17.036,
-    11.603
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    20.567,
-    11.941
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:24",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    9.482,
-    10.59
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:25",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    4.681,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:26",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    7.505,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:27",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    11.388,
-    7.888
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:28",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    13.506,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:29",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    12.094,
-    6.537
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:30",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    7.505,
-    6.199
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:31",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    9.835,
-    5.186
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:32",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    12.447,
-    3.159
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:33",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    6.799,
-    2.821
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:34",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    11.247,
-    0.457
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:35",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    13.859,
-    0.119
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|room_missing:36",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
     4.681,
     -1.232
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L4b|inventory|stair_missing:37",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    9.482,
-    9.915
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|stair_missing:38",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    15.977,
-    7.212
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|lift_missing:39",
-   "project": "real14",
-   "level": "L4b",
-   "place": [
-    9.482,
-    12.617
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L4b|inventory|balcony_missing:40",
+   "id": "loop/real14/L4b|inventory|balcony_missing:6",
    "project": "real14",
    "level": "L4b",
    "place": [
@@ -12537,7 +10232,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L4b|inventory|balcony_missing:41",
+   "id": "loop/real14/L4b|inventory|balcony_missing:7",
    "project": "real14",
    "level": "L4b",
    "place": [
@@ -12549,7 +10244,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L4b|inventory|balcony_missing:42",
+   "id": "loop/real14/L4b|inventory|balcony_missing:8",
    "project": "real14",
    "level": "L4b",
    "place": [
@@ -12561,7 +10256,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L4b|inventory|balcony_missing:43",
+   "id": "loop/real14/L4b|inventory|balcony_missing:9",
    "project": "real14",
    "level": "L4b",
    "place": [
@@ -12573,7 +10268,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L4b|inventory|balcony_missing:44",
+   "id": "loop/real14/L4b|inventory|balcony_missing:10",
    "project": "real14",
    "level": "L4b",
    "place": [
@@ -12585,7 +10280,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L4b|inventory|balcony_missing:45",
+   "id": "loop/real14/L4b|inventory|balcony_missing:11",
    "project": "real14",
    "level": "L4b",
    "place": [
@@ -12604,9 +10299,9 @@
     1.948,
     13.128
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "plan_not_read"
   },
   {
    "id": "loop/real14/L7d|inventory|room_missing:1",
@@ -12616,9 +10311,9 @@
     19.599,
     13.128
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "plan_not_read"
   },
   {
    "id": "loop/real14/L7d|inventory|room_missing:2",
@@ -12628,9 +10323,9 @@
     10.773,
     2.994
    ],
-   "cause": "room_missing",
+   "cause": "level_missing",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "plan_not_read"
   },
   {
    "id": "loop/real14/L7d|inventory|stair_missing:3",
@@ -12676,480 +10371,72 @@
     -0.862,
     18.866
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L5b|inventory|room_missing:1",
    "project": "real14",
    "level": "L5b",
    "place": [
-    0.021,
-    16.501
+    19.79,
+    18.866
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L5b|inventory|room_missing:2",
    "project": "real14",
    "level": "L5b",
    "place": [
-    2.139,
-    17.515
+    -1.745,
+    12.11
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L5b|inventory|room_missing:3",
    "project": "real14",
    "level": "L5b",
    "place": [
-    4.963,
-    17.515
+    20.496,
+    12.11
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L5b|inventory|room_missing:4",
    "project": "real14",
    "level": "L5b",
    "place": [
-    7.787,
-    17.515
+    4.963,
+    -0.725
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L5b|inventory|room_missing:5",
    "project": "real14",
    "level": "L5b",
    "place": [
-    9.199,
-    17.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    10.964,
-    17.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    13.789,
-    17.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    16.613,
-    17.515
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    19.79,
-    18.866
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    19.79,
-    15.488
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    3.551,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    6.728,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    8.493,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    10.611,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    15.201,
-    14.812
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    -1.745,
-    12.11
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    2.139,
-    11.772
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    7.787,
-    12.786
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    9.552,
-    12.786
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    11.317,
-    12.786
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    12.73,
-    13.123
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    16.613,
-    11.772
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    20.496,
-    12.11
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:24",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    9.552,
-    10.759
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:25",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    4.963,
-    8.395
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:26",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    7.787,
-    8.395
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:27",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    11.317,
-    8.057
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:28",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    13.436,
-    8.395
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:29",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    6.728,
-    6.368
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:30",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    12.023,
-    6.706
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:31",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    9.552,
-    5.355
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:32",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    6.728,
-    2.99
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:33",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    12.377,
-    3.666
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:34",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    11.317,
-    0.626
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:35",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    4.963,
-    -0.725
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|room_missing:36",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
     14.142,
     0.288
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L5b|inventory|stair_missing:37",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    9.552,
-    10.083
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|stair_missing:38",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    15.907,
-    7.381
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|lift_missing:39",
-   "project": "real14",
-   "level": "L5b",
-   "place": [
-    9.552,
-    12.786
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L5b|inventory|balcony_missing:40",
+   "id": "loop/real14/L5b|inventory|balcony_missing:6",
    "project": "real14",
    "level": "L5b",
    "place": [
@@ -13161,7 +10448,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L5b|inventory|balcony_missing:41",
+   "id": "loop/real14/L5b|inventory|balcony_missing:7",
    "project": "real14",
    "level": "L5b",
    "place": [
@@ -13173,7 +10460,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L5b|inventory|balcony_missing:42",
+   "id": "loop/real14/L5b|inventory|balcony_missing:8",
    "project": "real14",
    "level": "L5b",
    "place": [
@@ -13185,7 +10472,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L5b|inventory|balcony_missing:43",
+   "id": "loop/real14/L5b|inventory|balcony_missing:9",
    "project": "real14",
    "level": "L5b",
    "place": [
@@ -13197,7 +10484,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L5b|inventory|balcony_missing:44",
+   "id": "loop/real14/L5b|inventory|balcony_missing:10",
    "project": "real14",
    "level": "L5b",
    "place": [
@@ -13209,7 +10496,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L5b|inventory|balcony_missing:45",
+   "id": "loop/real14/L5b|inventory|balcony_missing:11",
    "project": "real14",
    "level": "L5b",
    "place": [
@@ -13288,480 +10575,72 @@
     -0.862,
     18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L6b|inventory|room_missing:1",
    "project": "real14",
    "level": "L6b",
    "place": [
-    -0.05,
-    16.332
+    19.967,
+    18.933
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L6b|inventory|room_missing:2",
    "project": "real14",
    "level": "L6b",
    "place": [
-    2.139,
-    17.346
+    -1.744,
+    11.941
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L6b|inventory|room_missing:3",
    "project": "real14",
    "level": "L6b",
    "place": [
-    4.892,
-    17.346
+    20.673,
+    11.941
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L6b|inventory|room_missing:4",
    "project": "real14",
    "level": "L6b",
    "place": [
-    7.611,
-    17.346
+    4.786,
+    -1.232
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real14/L6b|inventory|room_missing:5",
    "project": "real14",
    "level": "L6b",
    "place": [
-    9.023,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:6",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    10.788,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:7",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    13.789,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:8",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    16.613,
-    17.346
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:9",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    19.967,
-    18.933
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:10",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    19.614,
-    15.657
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:11",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    3.727,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:12",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    6.552,
-    14.306
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:13",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    8.317,
-    14.475
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:14",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    10.788,
-    14.475
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:15",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    15.73,
-    14.643
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:16",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    -1.744,
-    11.941
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:17",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    2.315,
-    11.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:18",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    7.611,
-    12.448
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:19",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    9.552,
-    12.617
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:20",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    11.494,
-    12.448
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:21",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    12.553,
-    13.123
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:22",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    17.142,
-    11.435
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:23",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    20.673,
-    11.941
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:24",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    9.552,
-    10.59
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:25",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    4.786,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:26",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    7.964,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:27",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    11.494,
-    7.719
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:28",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    13.612,
-    8.226
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:29",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    12.2,
-    6.537
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:30",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    6.905,
-    6.199
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:31",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    9.729,
-    5.186
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:32",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    6.552,
-    2.821
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:33",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    12.553,
-    3.159
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:34",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    11.494,
-    0.457
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:35",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    4.786,
-    -1.232
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|room_missing:36",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
     14.318,
     0.119
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L6b|inventory|stair_missing:37",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    9.552,
-    9.915
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|stair_missing:38",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    16.083,
-    7.212
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|lift_missing:39",
-   "project": "real14",
-   "level": "L6b",
-   "place": [
-    9.552,
-    12.617
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "lift_missing"
-  },
-  {
-   "id": "loop/real14/L6b|inventory|balcony_missing:40",
+   "id": "loop/real14/L6b|inventory|balcony_missing:6",
    "project": "real14",
    "level": "L6b",
    "place": [
@@ -13773,7 +10652,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L6b|inventory|balcony_missing:41",
+   "id": "loop/real14/L6b|inventory|balcony_missing:7",
    "project": "real14",
    "level": "L6b",
    "place": [
@@ -13785,7 +10664,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L6b|inventory|balcony_missing:42",
+   "id": "loop/real14/L6b|inventory|balcony_missing:8",
    "project": "real14",
    "level": "L6b",
    "place": [
@@ -13797,7 +10676,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L6b|inventory|balcony_missing:43",
+   "id": "loop/real14/L6b|inventory|balcony_missing:9",
    "project": "real14",
    "level": "L6b",
    "place": [
@@ -13809,7 +10688,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L6b|inventory|balcony_missing:44",
+   "id": "loop/real14/L6b|inventory|balcony_missing:10",
    "project": "real14",
    "level": "L6b",
    "place": [
@@ -13821,7 +10700,7 @@
    "kind": "balcony_missing"
   },
   {
-   "id": "loop/real14/L6b|inventory|balcony_missing:45",
+   "id": "loop/real14/L6b|inventory|balcony_missing:11",
    "project": "real14",
    "level": "L6b",
    "place": [
@@ -15424,9 +12303,9 @@
     40.404,
     28.929
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real16/L0|inventory|room_missing:11",
@@ -15436,9 +12315,9 @@
     43.379,
     28.929
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real16/L0|inventory|room_missing:12",
@@ -15448,9 +12327,9 @@
     80.189,
     28.929
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real16/L0|inventory|room_missing:13",
@@ -15460,9 +12339,9 @@
     83.288,
     28.929
    ],
-   "cause": "room_missing",
+   "cause": "slab",
    "check": "inventory",
-   "kind": "room_missing"
+   "kind": "balcony_missing"
   },
   {
    "id": "loop/real16/L0|inventory|room_missing:14",
@@ -21001,42 +17880,6 @@
    "cause": "room_missing",
    "check": "inventory",
    "kind": "room_missing"
-  },
-  {
-   "id": "loop/synthetic-07/L-1b|inventory|room_missing:0",
-   "project": "synthetic-07",
-   "level": "L-1b",
-   "place": [
-    2.5,
-    4.4
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/synthetic-07/L-1b|inventory|room_missing:1",
-   "project": "synthetic-07",
-   "level": "L-1b",
-   "place": [
-    7.0,
-    6.4
-   ],
-   "cause": "room_missing",
-   "check": "inventory",
-   "kind": "room_missing"
-  },
-  {
-   "id": "loop/synthetic-07/L-1b|inventory|stair_missing:2",
-   "project": "synthetic-07",
-   "level": "L-1b",
-   "place": [
-    9.2,
-    6.0
-   ],
-   "cause": "stair",
-   "check": "inventory",
-   "kind": "stair_missing"
   },
   {
    "id": "loop/synthetic-07#RC14:storey_stair_risers:L-1:L-1,L0,f_L-1_001|judge",
