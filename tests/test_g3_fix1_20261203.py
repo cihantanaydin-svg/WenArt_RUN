@@ -270,6 +270,15 @@ def test_f9_a_group_that_breaks_the_reading_is_refused_alone(tmp_path, monkeypat
             return "made up for the test"
         return orig(faces0, faces1, anchors, p0, p1, got0, got1, bands)
     monkeypatch.setattr(TW, "breaks", breaks)
+    # (round B2, 4 Dec 2026: the measured room check, RB2-CHECK, decides; it is taken to refuse the same group)
+    from wenart.ingest.generic import room_check as RC
+    orig_rc = RC.breaks
+
+    def rc_breaks(faces0, faces1, anchors, p0, p1, got0, got1, bands, drawn, kept=RC.CRITERIA):
+        if any(abs(b.u[0]) < 0.5 and abs(abs((b.o0 + b.o1) / 2.0) - 50.0) < 0.2 for b in bands):
+            return "made up for the test"
+        return orig_rc(faces0, faces1, anchors, p0, p1, got0, got1, bands, drawn, kept)
+    monkeypatch.setattr(RC, "breaks", rc_breaks)
     walls = G.w7_walls(dxf)
     assert walls and all(abs(w.start[1] - w.end[1]) < 0.01 for w in walls)   # only the horizontal one (y 4.0) is kept
 
