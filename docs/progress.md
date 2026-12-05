@@ -8794,7 +8794,8 @@ a differing verdict is read exactly as before, so only the changed ones were rea
 | mm_turned (34) | 34 | 11 (10 up, swiss-b17084 -0.30) | 83.02 / 87.50 | 83.65 / 88.13 | rooms .720 -> .733, walls .676 -> .685, doors .747 -> .764; none falls |
 
 The lookalikes bench holds true thin walls too (122 new candidates on 14 of its buildings): the check keeps them there
-as on thin_pairs; no false partition got through (the judge still decides which bands are read).
+as on thin_pairs: on its 27 changed buildings the partitions built rise from 68 to 198, none of them on no truth wall
+(labelled against the truth; the judge still decides which bands are read).
 
 **Ceiling again (the 14 first buildings of the round's every-fourth sample of thin_pairs, re-read; mean all-in, F1):**
 
