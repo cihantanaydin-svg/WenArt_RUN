@@ -9145,3 +9145,25 @@ The main session merged round A2 (`roundA2_learned`), round B + B2 (`roundB2_roo
   run_stages, real04 sheets 2, streets step).
 - Round B3 (thin decider, F1/F2, the B2 review's points) is merged on int_B3 with every reading switch staged; its
   gates run next (sealed `thin_pairs` and default already identical, 0 of 115 buildings changed).
+
+### Structure pod after rounds A2, A2b, B and B2 (5 Dec 2026; pod d975509a41dw9z, 90 min, $4.05)
+
+real06, real10, real15 and real17 on a163faf3, `RUN_PROFILE=structure`, exit 0, the pod stopped by the runner after the
+collect (user: "give me some renders"; 150 min cap, over-5 OK). The download stopped at the 450 MB result cap again (14
+of 15 parts; the missing part held render previews of real06's door controls and real17's exterior previews under
+`renders/`; every `final/` view came back).
+
+Argus here with today's code, against the 1 Dec pod:
+
+| Project | Score 1 Dec → 5 Dec | Critical | Major |
+|---|---|---|---|
+| real06 | 15.7 → 15.7 | 0 → 0 | 82 → 82 |
+| real10 | 2.6 → 2.6 | 2 → 2 | 573 → 570 |
+| real15 | 9.4 → 9.4 | 1 → 1 | 141 → 141 |
+| real17 | 4.7 → 4.7 | 16 → 17 | 265 → 266 |
+
+- These four read nearly as on 1 Dec: the reader rounds since then (G2 - G4, W2, R1, A, A2, B2) lift drawings with
+  thin partitions drawn as two lines, unnamed layers and turned or look-alike strokes; these four have named layers and
+  filled walls, and every round's gate forbids a fall on them.
+- What the renders and Argus still show on them is the queue already listed (copied storeys' records, real17's L1 rooms
+  no door reaches, real10's lost pieces); the structure work goes on on the general items.
