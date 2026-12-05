@@ -38,8 +38,20 @@ def got(walls, ops=()):
 
 
 # ------------------------------------------------------------------------------------------ the review of B2's points
+def test_the_round_b3_reading_rules_are_staged(monkeypatch):
+    from wenart.ingest import rule_guards as RG
+    monkeypatch.delenv("WENART_RULES_ON", raising=False)
+    monkeypatch.delenv("WENART_RULES_OFF", raising=False)
+    for r in ("rb3_rc_passages", "rb3_rc_hosted", "rb3_facade_thickness", "rb3_glazed_keep", "rb3_thin_decider"):
+        assert r in RG.STAGED and not RG.active(r), r
+    # staged, the measured check is round B2's
+    far = opening((2.0, 0.0), 0.8, "opening")
+    assert RC.measures(got(BOX, [far]), got(BOX + [PART]), [BAND], None)["openings_lost"] == []
+
+
 def test_review1_a_passage_beyond_the_partitions_is_kept(monkeypatch):
     monkeypatch.delenv("WENART_RULES_OFF", raising=False)
+    monkeypatch.setenv("WENART_RULES_ON", "rb3_rc_passages")              # staged (round B3: measured)
     far = opening((2.0, 0.0), 0.8, "opening")
     near = opening((5.3, 0.0), 0.8, "opening")            # inside the partitions' zone: read again in their gap
     m = RC.measures(got(BOX, [far, near]), got(BOX + [PART]), [BAND], None)
@@ -51,6 +63,7 @@ def test_review1_a_passage_beyond_the_partitions_is_kept(monkeypatch):
 
 def test_review2_a_kept_window_keeps_its_host_wall(monkeypatch):
     monkeypatch.delenv("WENART_RULES_OFF", raising=False)
+    monkeypatch.setenv("WENART_RULES_ON", "rb3_rc_hosted")                # staged (round B3: measured)
     host = wall((0, 3), (3, 3), t=0.2, rule="w4_jamb_stubs", method="inferred")
     win = opening((1.5, 3.0), 1.2, "window")
     assert RC.hosted(win, BOX + [host]) and not RC.hosted(win, BOX + [PART])

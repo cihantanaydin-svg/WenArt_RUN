@@ -270,7 +270,13 @@ STAGED = {"exterior_spans", "facade_ground", "party_plot", "party_internal", "pa
           # buildings) half of the bands it would read are no wall (short unfilled pairs at a door swing are the door's
           # drawing where the walls are drawn filled, a wall stub where the partitions are drawn as pairs); a gate on the
           # drawing's own convention comes first. Measured with WENART_RULES_ON=rb3_thin_decider (progress.md)
-          "rb3_thin_decider"}
+          "rb3_thin_decider",
+          # round B3: measured on the thin_pairs and lookalikes benches (107 each), staged because a kind falls: the
+          # glazed facade inside a closed face (total +0.09 / +0.18, rooms, doors, windows up; walls -0.001: its
+          # inferred facade walls take the touching walls' thickness and land off the truth's line) and the passages
+          # and kept hosts of the measured room check (two buildings refused for a 3.45 m open-plan opening, all kinds
+          # down 0.0005-0.001); progress.md, round B3
+          "rb3_glazed_keep", "rb3_rc_passages", "rb3_rc_hosted"}
 
 GUARDS: dict = {key: [] for key in RULES}
 OFF: set = set()
