@@ -104,6 +104,12 @@ STRUCTURE_CAUSES = {
                     "arises": "reading: levels, typical floors", "audit_kind": "misread"},
     "stair": {"what": "a stair or lift core missed, false or misread, or a storey no stair reaches",
               "arises": "reading: stairs, lifts, cores", "audit_kind": "misread"},
+    "part_decision": {"what": "a finding that lies inside a wall part the reading itself decided is not this floor (a "
+                              "repeat far away, another drawing, a frame or a table: rule R1, an open question to the "
+                              "architect); the part is not built at all, so what the model counts there is not a fault "
+                              "of the reading but the part's own question",
+                      "arises": "reading: wall parts (rule R1, round W1), the brief's wall_parts answer",
+                      "audit_kind": "misread"},
     "slab": {"what": "a balcony, terrace or floor slab missing, open to the sky or standing on nothing, or a door "
                      "above the ground with nothing to step onto",
              "arises": "reading: outdoor spaces, slabs, outline", "audit_kind": "lost"},

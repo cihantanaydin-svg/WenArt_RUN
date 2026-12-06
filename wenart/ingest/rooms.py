@@ -85,6 +85,13 @@ class RoomResult:
     unbuilt_parts: list[dict] = field(default_factory=list)
     # Round G2 (G2-0): one ``wall_part`` decision record per part of a multi-part wall union (the decision log)
     part_decisions: list[dict] = field(default_factory=list)
+    # Round W1 (6 Dec 2026): the filled outlines of the parts built (building metres) and the brief answers used per part
+    # (``parts_whole``); ``refused_whole`` is set once the refused parts left the level
+    built_outlines: list = field(default_factory=list)
+    part_answers_used: list = field(default_factory=list)
+    refused_whole: bool = False
+    moved_places: list = field(default_factory=list)
+    reviewed: list = field(default_factory=list)       # review reasons judged again after the parts left (old, new or None)
 
 
 def wall_polygons(walls: list[WallItem]) -> list[Polygon]:
@@ -690,18 +697,39 @@ def stacked_main(parts: list[Polygon], stack) -> tuple[int, Optional[dict]]:
     return best, info
 
 
-def _part_record(level_id: str, k: int, part: Polygon, rule: str, answer: str, features: dict) -> dict:
-    """One ``wall_part`` decision record (round G2: R1's decisions in the Milestone 14 decision log)."""
+def _part_record(level_id: str, k: int, part: Polygon, rule: str, answer: str, features: dict,
+                 brief: Optional[dict] = None) -> dict:
+    """One ``wall_part`` decision record (round G2: R1's decisions in the Milestone 14 decision log). Round W1: a
+    part the brief answered (``brief``: the entry of ``wenart.ingest.parts_whole``) keeps the rule's answer and says
+    ``final_answer`` = the brief's, ``decided_by: brief`` and the brief's key."""
     from wenart.ingest.generic import decisions as DEC
     x0, y0, x1, y1 = part.bounds
-    return {"kind": DEC.KIND_PART, "id": f"part_{level_id}_{k}", "level_id": level_id, "rule": rule,
-            "rule_answer": answer, "rule_confidence": DEC.rule_confidence(rule), "final_answer": answer,
-            "decided_by": DEC.DECIDED_RULE, "features": {key: DEC._num(v) for key, v in features.items()},
-            "place": [round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4)]}
+    rec = {"kind": DEC.KIND_PART, "id": f"part_{level_id}_{k}", "level_id": level_id, "rule": rule,
+           "rule_answer": answer, "rule_confidence": DEC.rule_confidence(rule), "final_answer": answer,
+           "decided_by": DEC.DECIDED_RULE, "features": {key: DEC._num(v) for key, v in features.items()},
+           "place": [round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4)]}
+    if brief is not None:
+        rec.update(final_answer=brief["answer"], decided_by=DEC.DECIDED_BRIEF, brief_key=brief["key"])
+        if brief.get("floor"):
+            rec["brief_floor"] = brief["floor"]
+    return rec
+
+
+def _centre(part: Polygon) -> tuple:
+    x0, y0, x1, y1 = part.bounds
+    return ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+
+
+def _part_answer(part_answers, k: int, part: Polygon) -> Optional[dict]:
+    """The brief's answer for part ``k`` (``parts_whole.match``; none without answers)."""
+    if not part_answers:
+        return None
+    from wenart.ingest import parts_whole as PW
+    return PW.match(list(part_answers), k, part)
 
 
 def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback_points, walls, polys,
-                      result: "RoomResult", level_id: str, stairs=(), stack=None, title=None
+                      result: "RoomResult", level_id: str, stairs=(), stack=None, title=None, part_answers=()
                       ) -> tuple[list, list[Polygon]]:
     """``(rings, built parts)``: the interior rings that become faces and the parts they belong to.
 
@@ -723,7 +751,11 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
     between (another drawing of the floor, a variant) and a repeat farther away (another floor or building) are not
     built (G1 review). A part that is not built is a warning and an entry of ``result.unbuilt_parts`` with a question for
     the architect; its walls are not marked exterior. Every decision is a ``wall_part`` record of
-    ``result.part_decisions`` (the Milestone 14 decision log)."""
+    ``result.part_decisions`` (the Milestone 14 decision log).
+    Round W1 (6 Dec 2026, "a part not built is not built at all"): ``part_answers`` are the brief's answers
+    (``wenart.ingest.parts_whole.answers_for_level``): a part the brief calls ``this_floor`` is built as a wing (rule
+    ``r1_brief_this_floor``, decided by the brief); any other answer leaves it unbuilt, recorded with that answer. The
+    caller (``pipeline._assemble_level``) then leaves every element of an unbuilt part out of the level."""
     if not parts:
         return [], []
     anchors = list(label_points or [])
@@ -842,6 +874,22 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
                       "size": (p_short, p_long), "repeat": repeat, "final": final, "features": f}
     # the parts next to the building, nearest first, until none is added (a wing of a wing is a wing)
     decided: dict[int, tuple] = {}
+    # Round W1: the brief's answers (a brief input): ``this_floor`` builds the part as a wing, whatever R1 would say;
+    # the other answers only say what the part is (it stays unbuilt, and is left out of the level whole)
+    for k, e in pending.items():
+        e["brief"] = None
+        ans = _part_answer(part_answers, k, e["part"])
+        if ans is None:
+            continue
+        e["brief"] = ans
+        result.part_answers_used.append({"at": [round(v, 4) for v in _centre(e["part"])], "answer": ans["answer"],
+                                         "floor": ans.get("floor"), "key": ans["key"], "level": level_id})
+        if ans["answer"] == "this_floor":
+            near = min(built, key=lambda b: e["part"].distance(b))
+            gap = e["part"].distance(near)
+            e["features"].update(gap_m=gap, core=False, mirror=False)
+            decided[k] = ("r1_brief_this_floor", f"{ans['key']}: part {k} is part of this floor", near)
+            built.append(e["part"])
     if keep_largest and 2 in pending and pending[2]["final"] is None:
         # G2 re-review (probe G0-11: a garage-studio of 53 % of the house's area 10 m away, the upper level only over
         # it, became the main part and the house was not built)
@@ -922,14 +970,15 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
         rule, how, near = decided.get(k, (None, None, None))
         if near is not None:
             rings.extend(e["own"])
-            what = {"r1_wing": "a wing (rule R1, round G1)",
+            what = {"r1_brief_this_floor": f"{how} (the brief says so)",
+                    "r1_wing": "a wing (rule R1, round G1)",
                     "r1_wing_across_core": f"a wing across a core: {how} (rule R1, round G2)",
                     "r1_twin_flat": f"a twin flat of the same floor: {how} (rule R1, round G2)",
                     "r1_largest_kept": f"{how} (rule R1, G2 re-review)"}[rule]
             result.warnings.append(f"{level_id}: the wall union has {len(parts)} separate parts: the {len(e['own'])} "
                                    f"enclosed face(s) of {where} (room labels in them: {len(e['named'])}, "
                                    f"{f['gap_m']:.2f} m from the building) are built as rooms: {what}")
-            result.part_decisions.append(_part_record(level_id, k, part, rule, "built", f))
+            result.part_decisions.append(_part_record(level_id, k, part, rule, "built", f, brief=e.get("brief")))
             continue
         if rule is None:                                 # not next to the building
             gap = f.get("gap_m", f["gap_main_m"])
@@ -957,12 +1006,16 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
                    f"by {tie_info.get('chosen_by') or 'the order read'}, undecided: which of them is this floor?)")
         result.warnings.append(f"{level_id}: {where} with {len(e['named'])} room label(s) is not built on this level: "
                                f"{why} (rule R1, G1 review)")
-        result.part_decisions.append(_part_record(level_id, k, part, rule, "not_built", f))
+        result.part_decisions.append(_part_record(level_id, k, part, rule, "not_built", f, brief=e.get("brief")))
         x0, y0, x1, y1 = part.bounds
         result.unbuilt_parts.append({
             "level_id": level_id, "part": k, "parts": len(parts),
             "center": [round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3)],
             "size": [round(e["size"][0], 2), round(e["size"][1], 2)],
+            # Round W1: what the part is, for leaving it out whole and keeping it as evidence (``parts_whole``)
+            "rule": rule, "repeat": e["repeat"], "gap_m": round(float(f.get("gap_m", f["gap_main_m"])), 3),
+            "outline": [[round(px, 4), round(py, 4)] for px, py in list(Polygon(part.exterior).exterior.coords)[:-1]],
+            "bounds": [round(v, 3) for v in part.bounds], "brief": e.get("brief"),
             "labels": e["names"][:20], "why": why,
             "question": (f"The drawing of {level_id} holds another wall part, {where} ({len(e['named'])} room labels: "
                          f"{', '.join(e['names'][:6])}), that was not built: {why}. Is it part of this floor, another "
@@ -1117,7 +1170,8 @@ def _area_min(kind: str) -> float:
 def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], label_points: list[tuple[float, float]],
                  label_fallback_points: Optional[list[tuple[float, float]]] = None,
                  file_rel: str = "", ids: Optional[B.IdCounter] = None, union=None, separators=(),
-                 unlabelled_label: str = UNLABELLED_LABEL, face_type=None, stairs=(), stack=None, title=None) -> RoomResult:
+                 unlabelled_label: str = UNLABELLED_LABEL, face_type=None, stairs=(), stack=None, title=None,
+                 part_answers=()) -> RoomResult:
     """Rooms of one level.
 
     ``label_points[i]`` is the anchor of ``labels[i]`` in building metres (the
@@ -1136,6 +1190,9 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
     Round G2 (G2-0): ``stack`` (the other levels' wall footprints in this level's registered frame, or None when the
     levels are not registered to each other) picks the main part of a multi-part wall union (``stacked_main``); the
     stairs also tell a stair core between two parts (``core_between``).
+
+    Round W1: ``part_answers`` (the brief's answers for this level's wall parts, ``parts_whole.match``) answer R1's
+    question; ``result.built_outlines`` holds the filled outlines of the parts built.
     """
     result = RoomResult()
     ids = ids or B.IdCounter()
@@ -1174,7 +1231,8 @@ def derive_rooms(level_id: str, walls: list[WallItem], labels: list[TextItem], l
 
     polys = wall_polygons(walls)
     rings, built = union_parts_wings(parts, labels, label_points, label_fallback_points, walls, polys, result, level_id,
-                                     stairs=stairs, stack=stack, title=title)
+                                     stairs=stairs, stack=stack, title=title, part_answers=part_answers)
+    result.built_outlines = [[[round(x, 4), round(y, 4)] for x, y in list(p.exterior.coords)[:-1]] for p in built]
     exteriors = [p.exterior for p in built]          # G1 review: only the parts built (never an unbuilt part's walls)
     for i, poly in enumerate(polys):
         if any(poly.distance(ext) < TOUCH_M for ext in exteriors):

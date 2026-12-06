@@ -135,6 +135,69 @@ PREDICATES = {
 }
 
 
+# Round W1 (6 Dec 2026): a finding at a place inside a wall part the reading did not build is the part's own question
+# (``part_decision``), whatever else its kind says: these are the causes it replaces.
+PART_CAUSES = ("room_missing", "room_merged", "opening_missing", "opening_extra", "opening_type", "slab", "stair",
+               "wall_missing", "wall_extra", "level_missing")
+PART_REACH_M = 0.5                 # a finding this close to a refused part's outline lies in it
+
+
+def refused_part_at(building: dict, level: Optional[str], at) -> Optional[dict]:
+    """The refused wall part of ``level`` (``building["wall_parts"]``, round W1) whose outline holds ``at`` (within
+    ``PART_REACH_M``), else None (pure but for shapely): ``{id, part, rule, why, question, answer, decided_by,
+    labels, counts}``."""
+    if not level or not at or len(at) < 2:
+        return None
+    from shapely.geometry import Point, Polygon
+
+    best = None
+    for r in (building or {}).get("wall_parts") or []:
+        if r.get("level_id") != level or len(r.get("outline") or []) < 3:
+            continue
+        d = Polygon([tuple(q) for q in r["outline"]]).buffer(0).distance(Point(at[0], at[1]))
+        if d <= PART_REACH_M and (best is None or d < best[0]):
+            best = (d, r)
+    if best is None:
+        return None
+    d, r = best
+    return {"id": r.get("id"), "part": r.get("part"), "rule": r.get("rule"), "why": r.get("why"),
+            "question": r.get("question"), "answer": r.get("answer"), "decided_by": r.get("decided_by"),
+            "labels": list(r.get("labels") or [])[:20], "counts": r.get("counts"), "distance_m": round(d, 3)}
+
+
+def part_decision(f: dict) -> Optional[dict]:
+    """The decision record of a finding of ``reclass_parts``, in the shape of the drawing decisions (``decision_at``)."""
+    p = f.get("refused_part")
+    if not p:
+        return None
+    return {"kind": "wall_part", "id": p.get("id"), "rule": p.get("rule"), "rule_id": None,
+            "decided_by": p.get("decided_by") or "rule", "margin": None, "rule_confidence": None,
+            "rule_answer": "not_built", "final_answer": p.get("answer") or "not_built", "refused_part": True,
+            "question": p.get("question"), "distance_m": p.get("distance_m")}
+
+
+def reclass_parts(found: list, building: dict) -> list:
+    """The findings whose place lies inside a wall part the reading did not build (in place; returns them): each keeps
+    its kind (``checked_kind``) and carries the part (``refused_part``: id, why, the question, the brief's answer); the
+    cause table then sends it to ``part_decision`` (``cause_of``). Only the causes of ``PART_CAUSES`` are re-kinded."""
+    out = []
+    for f in found:
+        if f.get("refused_part"):
+            out.append(f)
+            continue
+        cause = cause_of(dict(f, call=f.get("call") or f.get("check")), f.get("decision"))[0]
+        if cause not in PART_CAUSES:
+            continue
+        p = refused_part_at(building, f.get("level_id") or f.get("level"), f.get("at") or f.get("place"))
+        if p is None:
+            continue
+        f["checked_kind"] = f.get("kind")
+        f["refused_part"] = p
+        f["element_ids"] = [p["id"]] if p.get("id") else list(f.get("element_ids") or [])
+        out.append(f)
+    return out
+
+
 def cause_of(f: dict, decision: Optional[dict] = None) -> tuple:
     """``(cause, row)`` of a finding (pure): the first row of ``CAUSE_TABLE`` whose check, kind and decision predicate
     match; ``("other", None)`` when none does (counted and listed in the queue, never dropped). ``f`` carries ``call``
@@ -148,6 +211,9 @@ def cause_of(f: dict, decision: Optional[dict] = None) -> tuple:
             continue
         if cause == "by_rule":
             cause = JUDGE_RULE_CAUSE.get(str(f.get("rule") or kind), "misread")
+        # round W1: a place inside a wall part the reading did not build is that part's question, not a structure fault
+        if cause in PART_CAUSES and (f.get("refused_part") or (decision or {}).get("refused_part")):
+            cause = "part_decision"
         return cause, i
     return "other", None
 
@@ -662,6 +728,13 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
             outdoor += len(reclass_outdoor([f for f in found if f["project"] == project],
                                            json.loads(bp.read_text(encoding="utf-8"))))
     judged, verdicts = _judge_findings(index, answers)
+    in_parts = 0
+    for project in sorted({f["project"] for f in found + judged}):
+        bp = Path(work) / project / "building.json"
+        if bp.is_file():
+            b = json.loads(bp.read_text(encoding="utf-8"))
+            if b.get("wall_parts"):
+                in_parts += len(reclass_parts([f for f in found + judged if f["project"] == project], b))
     trust = trust if trust is not None else CR.load_trust()
     entries = {e["id"]: e for e in index.get("entries") or []}
     out = Path(out)
@@ -689,7 +762,7 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
             if key not in decisions:
                 decisions[key] = load_decisions(folder, lvl)
             at = f.get("at")
-            dec = area_decision(f) or decision_at(decisions[key], at)
+            dec = area_decision(f) or part_decision(f) or decision_at(decisions[key], at)
             e, pt = CC.finding_point(f, entries) if f.get("image_entry") or f.get("entry") else (None, None)
             crop = None
             if crops and e is not None and pt is not None:
@@ -708,12 +781,19 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
                             "severity": INFO,
                             "trust": dict(tr.get("trust") or {}, precision=None, findings=0,
                                           note="re-kinded from room_missing by the reading's site area: not calibrated")})
+            if f.get("refused_part"):
+                # a finding inside a wall part the reading did not build: the part's own question, kept with it; no
+                # inventory trust is borrowed for it
+                rec.update({"checked_kind": f.get("checked_kind"), "refused_part": f["refused_part"], "severity": INFO,
+                            "trust": dict(tr.get("trust") or {}, precision=None, findings=0,
+                                          note="inside a wall part the reading did not build (round W1): the part's "
+                                               "question, not a structure fault")})
             rec["cause"] = cause_of(dict(rec, call=f["call"]), dec)[0]
             records.append(rec)
     res = {"date": _dt.date.today().isoformat(), "answers": str(answers_path), "index": str(index_path or inputs),
            "arm": arm, "model": answers.get("model"), "commit": _git_head(),
            "counts": {"findings": len(records), "second_look_dropped": len(dropped), "facts_rebuilt": len(refreshed),
-                      "room_as_outdoor_area": outdoor,
+                      "room_as_outdoor_area": outdoor, "in_refused_part": in_parts,
                       "by_check": _count(records, "check"), "by_project": _count(records, "project"),
                       "judge_verdicts": verdicts},
            "stored": stored, "not_stored": not_stored, "findings": records}
@@ -721,6 +801,37 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
     log(f"loop ingest: {len(records)} finding(s) of {len({r['project'] for r in records})} project(s) -> "
         f"{out / 'findings.json'}")
     return res
+
+
+def rekind_file(findings_path: Path, work: Path, out_path: Path) -> dict:
+    """The stored findings of an earlier ingest (``findings.json``) re-kinded against the readings now in ``work``
+    (round W1): a finding whose place lies inside a wall part the reading did not build (``building["wall_parts"]``)
+    gets the part and the cause ``part_decision``; nothing else changes (the answers need not be asked or read again).
+    Writes ``out_path`` and returns the record with ``counts.in_refused_part``."""
+    d = json.loads(Path(findings_path).read_text(encoding="utf-8"))
+    buildings: dict = {}
+    n = 0
+    for rec in d.get("findings") or []:
+        project = rec["project"]
+        if project not in buildings:
+            bp = Path(work) / project / "building.json"
+            buildings[project] = json.loads(bp.read_text(encoding="utf-8")) if bp.is_file() else {}
+        f = dict(rec, call=rec.get("check"), level_id=rec.get("level"), at=rec.get("place"))
+        if not buildings[project].get("wall_parts") or not reclass_parts([f], buildings[project]):
+            continue
+        dec = part_decision(f)
+        rec.update({"checked_kind": f.get("checked_kind") or rec.get("kind"), "refused_part": f["refused_part"],
+                    "decision": dec, "severity": INFO, "element_ids": f["element_ids"],
+                    "trust": dict(rec.get("trust") or {}, precision=None, findings=0,
+                                  note="inside a wall part the reading did not build (round W1): the part's question, "
+                                       "not a structure fault")})
+        rec["cause"] = cause_of(dict(rec, call=rec.get("check")), dec)[0]
+        n += 1
+    d.setdefault("counts", {})["in_refused_part"] = n
+    d["rekinded_from"] = str(findings_path)
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_path).write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return d
 
 
 def _count(rows: list, key: str) -> dict:
@@ -948,6 +1059,10 @@ def main(argv: Optional[list] = None) -> int:
     i.add_argument("--index", default=None, help="the index.json the answers were asked with (default <inputs>/index.json)")
     i.add_argument("--arm", default=None, help="the arm of an answers file asked with several (default 1, else the first)")
     i.add_argument("--no-crops", dest="no_crops", action="store_true", help="no close-up images")
+    r = sub.add_parser("reclass", help="re-kind a findings.json against the readings' wall parts (round W1)")
+    r.add_argument("--findings", required=True)
+    r.add_argument("--work", required=True, help="the folder of the readings")
+    r.add_argument("--out", required=True, help="the findings.json to write")
     q = sub.add_parser("queue", help="the cause queue of a findings file, with a diff against the previous iteration")
     q.add_argument("--findings", required=True)
     q.add_argument("--previous", default=None, help="the previous iteration's findings.json or queue.json")
@@ -961,6 +1076,10 @@ def main(argv: Optional[list] = None) -> int:
         return _cmd_prepare(args)
     if args.cmd == "ingest":
         return _cmd_ingest(args)
+    if args.cmd == "reclass":
+        res = rekind_file(Path(args.findings), Path(args.work), Path(args.out))
+        print(f"loop reclass: {res['counts']['in_refused_part']} finding(s) inside a wall part not built -> {args.out}")
+        return 0
     return _cmd_queue(args)
 
 

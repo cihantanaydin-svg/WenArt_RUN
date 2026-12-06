@@ -203,6 +203,10 @@ class TruthLevel:
     elevation: float
     order: int
     plan: str                             # the plan key drawing it
+    # 6 Dec 2026 (round W1): plans drawn on the same sheet that are NOT this level (a repeat of it far away: another
+    # building, a variant, another floor): their walls stand in the truth as ``absent`` entries (the drawing says no wall of
+    # this floor is there; a wall the reading builds there is an ``absent_hit``), shifted into this level's frame
+    decoys: tuple = ()
 
 
 @dataclass
@@ -800,6 +804,14 @@ def reading_truth(project: FailureProject) -> dict:
     per_level = {}
     for lv in project.levels:
         per_level[lv.id] = plan_truth(plans[lv.plan], lv.id)
+        main = plans[lv.plan]
+        for key in lv.decoys:
+            decoy = plans[key]
+            dx, dy = decoy.origin[0] - main.origin[0], decoy.origin[1] - main.origin[1]
+            for i, w in enumerate(decoy.walls):
+                per_level[lv.id]["walls"].append({
+                    "id": f"w_{lv.id}_x{key}_{i + 1:03d}", "start": rp((w.a[0] + dx, w.a[1] + dy)),
+                    "end": rp((w.b[0] + dx, w.b[1] + dy)), "thickness": r6(w.t), "absent": True})
     return {"project": project.name, "source": "synthetic", "status": "accepted",
             "units": "building metres (outer wall faces from the origin of each plan)",
             "levels": [{"id": lv.id, "label": lv.label, "elevation": r6(lv.elevation), "order": lv.order}

@@ -273,6 +273,11 @@ class ProjectBuild:
         # 5 Nov 2026 (Milestone 14 R3): level id -> the reader's decision records (``generic.decisions``), written to
         # reading_check/decisions_<level>.json
         self.decisions: dict[str, list] = {}
+        # 6 Dec 2026 (round W1, ``parts_whole``): the brief's answers to the wall-part questions, the refused parts'
+        # records (``building["wall_parts"]``) and the decision records that lay inside them (per level)
+        self.wall_parts_brief: list = []
+        self.wall_parts: list = []
+        self.decisions_in_parts: dict[str, list] = {}
         self.decision_summaries: dict[str, dict] = {}
         # Round G2 (G2-0): level id -> the filled outlines of its wall union's parts, for the levels whose master page
         # lands in the registered building frame (``LevelExtraction.report["frame_registered"]``): the other levels'
@@ -611,9 +616,10 @@ def _level_dict(level_id: str, record: PageRecord, works: list[PageWork]) -> dic
     return level
 
 
-def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R.RoomResult:
+def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction, part_answers=()) -> R.RoomResult:
     """Rooms of a generic page: faces of the bridged wall union (openings and separators), named by the label
-    blocks (docs/milestone7.md §2.7)."""
+    blocks (docs/milestone7.md §2.7). Round W1: ``part_answers`` are the brief's answers to the wall-part questions;
+    the room conflicts are registered by ``_room_conflicts`` once the level's rooms are final."""
     from wenart.ingest.generic import topology as TP
 
     from wenart.ingest import twins as TW
@@ -662,7 +668,12 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
     result = R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids, union=union,
                             separators=ex.separators,
                             unlabelled_label=ex.report.get("unlabelled_label", R.UNLABELLED_LABEL),
-                            face_type=face_type, stairs=stairs, stack=stack, title=title)
+                            face_type=face_type, stairs=stairs, stack=stack, title=title, part_answers=part_answers)
+    return result
+
+
+def _room_conflicts(build: ProjectBuild, ex: LevelExtraction, result: R.RoomResult) -> None:
+    """The conflicts of a generic page's rooms (label sizes, one face with two names), once the rooms are final."""
     system = ex.units_system
     for room_id, check in result.label_size_conflicts:
         measured = check["measured"]
@@ -677,7 +688,6 @@ def _generic_rooms(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> R
         build.conflict("other", [room_id], f"{room_id}: one face holds the room names '{label}' and "
                                            f"{', '.join(repr(o) for o in others)}",
                        "unresolved: first label kept, room unverified")
-    return result
 
 
 def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -> None:
@@ -699,12 +709,44 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
     generic = ex.source_kind is not None
 
     # Rooms need the walls first (exterior flags come from the union).
-    if generic:
-        result = _generic_rooms(build, level_id, ex)
-    else:
+    def derive(part_answers=()) -> R.RoomResult:
+        if generic:
+            return _generic_rooms(build, level_id, ex, part_answers)
         anchors = [_to_building(ex, t.start) for t in ex.labels]
         fallbacks = [_to_building(ex, G.box_center(t.box)) for t in ex.labels]
-        result = R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids)
+        return R.derive_rooms(level_id, ex.walls, ex.labels, anchors, fallbacks, ex.file, build.ids,
+                              part_answers=part_answers)
+
+    from wenart.ingest import parts_whole as PW
+    from wenart.ingest import twins as TWN
+    ids_state = (dict(build.ids._counts), set(build.ids._rooms))
+    result = derive(PW.answers_for_level(build.wall_parts_brief, level_id, level["label"]))
+
+    def derive_again(part_answers) -> R.RoomResult:
+        build.ids._counts, build.ids._rooms = dict(ids_state[0]), set(ids_state[1])    # the ids of the first pass
+        return derive(part_answers)
+
+    # 6 Dec 2026 (round W1, "a part not built is not built at all"): a wall part R1 does not build leaves the level
+    # whole (walls, openings, stairs, labels, dimensions); the level is derived again from what stays
+    result, part_records, _found = PW.refuse_whole(
+        level_id, ex, result, derive_again, _to_building, building=bld, out_dir=build.out_dir,
+        stair_of=lambda f: TWN.structure_type(f) == "stair")
+    for old_text, new_text in getattr(result, "reviewed", None) or []:
+        # the warning that named the reason when the page was read says what became of it (nothing is deleted)
+        for k, w in enumerate(bld["warnings"]):
+            if old_text in w and "judged again" not in w:
+                bld["warnings"][k] = (f"{w} [judged again after the wall parts not built left the level (rule "
+                                      f"{PW.RULE}): " + (f"now '{new_text}'" if new_text else "it no longer holds") + "]")
+    if part_records:
+        kept, moved = PW.split_decisions(build.decisions.get(level_id) or [],
+                                         {r["part"]: PW._filled(r["outline"]) for r in part_records})
+        build.decisions[level_id] = kept
+        for r in part_records:
+            r["decisions_moved"] = len(moved.get(r["part"], []))
+            build.decisions_in_parts.setdefault(level_id, []).extend(moved.get(r["part"], []))
+        build.wall_parts.extend(part_records)
+    if generic:
+        _room_conflicts(build, ex, result)
     for text in result.warnings:
         build.warn(text)
     # G1 review (1 Dec 2026, R1): a wall part that is no wing of the main part (another building, a variant, another
@@ -712,10 +754,18 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
     # Round G2 (G2-0): every part decision of a multi-part wall union in the Milestone 14 decision log
     if getattr(result, "part_decisions", None):
         build.decisions.setdefault(level_id, []).extend(result.part_decisions)
+    wp = {r["part"]: r for r in part_records}
     for up in getattr(result, "unbuilt_parts", None) or []:
-        bld.setdefault("needs_review", []).append({
-            "id": f"part_{level_id}_{up['part']}", "kind": "wall_part_not_built", "reason": up["question"],
-            "crop": None, "level_id": level_id, "center": up["center"], "size": up["size"], "labels": up["labels"]})
+        if up.get("brief"):
+            continue                       # answered by the brief (a brief input): recorded in ``wall_parts``, no question
+        rec = wp.get(up["part"]) or {}
+        entry = {"id": f"part_{level_id}_{up['part']}", "kind": "wall_part_not_built", "reason": up["question"],
+                 "crop": rec.get("crop"), "level_id": level_id, "center": up["center"], "size": up["size"],
+                 "labels": up["labels"]}
+        if rec:
+            entry.update(outline=rec["outline"], bbox=rec["bbox"], counts=rec["counts"], ids=rec["ids"],
+                         built=False, rule=rec.get("rule"))
+        bld.setdefault("needs_review", []).append(entry)
     # 5 Nov 2026 (review): a one-plan project (no region) is marked the same way, never stopped
     marked = build.failed_levels == FAILED_LEVELS_DEFAULT
     from wenart.ingest.generic.core import CLOSURE_CONFIDENCE, OUTLINE_CLOSURE_RULE
@@ -3290,6 +3340,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         build.reference_region = next((r["id"] for r in build.sheets.get("regions") or []
                                        if (r.get("registration") or {}).get("method") == "reference"), None)
     build.failed_levels = str(_brief_value(project_dir, "failed_levels", FAILED_LEVELS_DEFAULT))
+    from wenart.ingest import parts_whole as PW        # 6 Dec 2026 (round W1): the user's answers to the wall-part questions
+    build.wall_parts_brief = PW.normalise(_brief_value(project_dir, PW.KEY, []))
     records = classify_pages(project_dir, work_dir=out_dir / "converted", ocr=ocr, sheets=sheets)
     if sheets and build.sheets is None:
         # 21 Nov 2026: a single-plan CAD page read in the unit of the sheets unit check (``classify.single_plan_units``)
@@ -3591,6 +3643,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
 
     building["documents"] = _documents(records, works, out_dir, project_dir, build)
     _write_source_items(build, records, works, out_dir)
+    PW.finish(building, build.wall_parts)          # round W1: the refused parts' records, site.blocks, the listing
     _finish_decisions(build, building)
     # round A (4 Dec 2026): a role the stroke-role pass gave is written as the drawing's own layer with role_source
     # geometry (the pseudo-layer encoding stays inside the reader)
@@ -3636,6 +3689,9 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
             else:
                 payload = {"level_id": level_id, "count": len(records),
                            "summary": build.decision_summaries.get(level_id) or {}, "records": records}
+                if build.decisions_in_parts.get(level_id):
+                    # round W1: the reader's decisions inside the wall parts not built (kept as evidence)
+                    payload["records_in_unbuilt_parts"] = build.decisions_in_parts[level_id]
                 SR.public_layers(payload)               # round A: the drawing's own layers, role_source geometry
             (rc_dir / f"decisions_{level_id}.json").write_text(json.dumps(payload, ensure_ascii=False, default=str)
                                                                 + "\n", encoding="utf-8")

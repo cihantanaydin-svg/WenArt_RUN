@@ -331,6 +331,10 @@ def level_facts(building: dict, lid: str, *, outline=None, below=None, page=None
         out["drawn_labels"] = drawn_labels(page, tf)
         out["drawn_angled"] = drawn_angled(page, tf, list(walls.values()), ax)
     out["window_places"] = window_places(out, outline)
+    # 6 Dec 2026 (round W1): the wall parts of this level the reading did not build (R1: a repeat far away, another
+    # drawing ...); the page draws them, the reading holds none of their elements, and what lies in them is no fault
+    from wenart.ingest import parts_whole as PW
+    out["refused_parts"] = PW.level_parts(building, lid)
     return out
 
 
@@ -541,7 +545,7 @@ def inventory_prompt(entry: dict, vector: Optional[str] = None) -> str:
     labels = sorted({str(x.get("text") or "").strip() for x in (entry.get("facts") or {}).get("drawn_labels") or []
                      if str(x.get("text") or "").strip()})[:40]
     storeys = [str(t)[:50] for t in entry.get("storey_texts") or []][:25]
-    extra = ""
+    extra = refused_parts_note(entry)
     if labels:
         extra += f"The drawing's room labels, as written in it: {'; '.join(labels)}.\n"
     if storeys:
@@ -562,6 +566,39 @@ def inventory_prompt(entry: dict, vector: Optional[str] = None) -> str:
             f"a text says it (0 when no text says it).\n"
             f"Points are x and y in 0-1000 (0,0 the top-left corner, 1000,1000 the bottom-right corner). List only "
             f"what is drawn; leave a list empty when the drawing has none.", vector)
+
+
+def refused_parts_regions(entry: dict) -> list:
+    """The image regions (0-1000, origin top left) of the level's refused wall parts (``facts["refused_parts"]``), each
+    ``{id, x0, y0, x1, y1}``; empty without parts or without the entry's frame (pure)."""
+    from wenart.reading_check.critic import metres_to_norm
+
+    parts = (entry.get("facts") or {}).get("refused_parts") or []
+    box, tf = entry.get("box"), entry.get("tf")
+    if not parts or not box or not tf or len(tf) < 6:
+        return []
+    out = []
+    for p in parts:
+        pts = [metres_to_norm(q[0], q[1], box, tf) for q in p.get("outline") or []]
+        if len(pts) < 3:
+            continue
+        xs, ys = [q[0] * 1000.0 for q in pts], [q[1] * 1000.0 for q in pts]
+        out.append({"id": p.get("id"), "x0": max(0, int(min(xs))), "y0": max(0, int(min(ys))),
+                    "x1": min(1000, int(max(xs)) + 1), "y1": min(1000, int(max(ys)) + 1)})
+    return out
+
+
+def refused_parts_note(entry: dict) -> str:
+    """The inventory prompt's sentence on the parts of the page that are not this floor (round W1): the model must not
+    count what the reader decided is another building, a variant or another floor (empty without such parts)."""
+    regions = refused_parts_regions(entry)
+    if not regions:
+        return ""
+    where = "; ".join(f"x {r['x0']}-{r['x1']}, y {r['y0']}-{r['y1']}" for r in regions[:8])
+    return (f"The page also draws {len(regions)} other building part(s) that are not part of this floor (the reader "
+            f"decided they are another building, another drawing or another floor), at {where} (0-1000, as the points "
+            f"below). Do not list anything inside those regions: no rooms, stairs, lifts, balconies, entrance or angled "
+            f"walls; list only what lies outside them.\n")
 
 
 STOREY_WORDS = re.compile(r"(\bKAT\b|KATI\b|BODRUM|ZEMIN|NORMAL|CATI|ASMA|\bB\.?K\b|\bZ\.?K\b|\b\d+\s*N?\.?\s*K\b|"

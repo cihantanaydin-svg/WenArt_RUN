@@ -131,6 +131,8 @@ EXPECTED_NAMES = [
     "synthetic-38-cut-line-openings",
     # 5 Dec 2026: the inferred windows of a plan that draws some (round C2b, UL701)
     "synthetic-39-partial-windows",
+    # 6 Dec 2026: a repeat of the flat far away on one sheet, refused whole (round W1, UL702)
+    "synthetic-40-far-repeat",
 ]
 
 

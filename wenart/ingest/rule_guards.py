@@ -136,6 +136,11 @@ RULES = {
     # 2 Dec 2026 (round G3, part 1; the user: "Forget about superficial fixes ... focus on real structural problems")
     "g3_tie_rule": (("G3-TIE",), "of wall parts of one area and outline the main one is the winner by a real margin of "
                                  "the other levels, the room labels, the names, the faces and the middle (else asked)"),
+    # 6 Dec 2026 (round W1: real16's three refused parts stood as 271 walls and 125 openings with no room)
+    "part_refused_whole": (("W1-PARTS",), "a wall part rule R1 does not build is not built at all: none of its walls, "
+                                          "openings, stairs, labels or dimension texts enters the level, which is "
+                                          "closed, marked and judged on the built parts only; the part's elements stay "
+                                          "as evidence in its record (``wall_parts``) and the brief may answer what it is"),
     "g3_tie_title": (("G3-TITLE",), "of wall parts of one area the ones nearest the level's own title stay at the top "
                                     "(a page that holds another drawing beside the level's)"),
     "g3_stack_registered": (("G3-STACK",), "only levels whose registration holds lay their footprints on the others (the "

@@ -41,6 +41,10 @@ corrections and the reading checks, each as a share), built on the failure-class
   windows): the base flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI
   silent; decoys: the SALON has only a door to the outside, the BANYO none (a wet room). Truth: the two drawn windows
   and one inferred window each in the MUTFAK and the ÇOCUK ODASI (drawn nowhere), none in the SALON or the BANYO.
+- ``synthetic-40-far-repeat`` (round W1, real16's four equal blocks on one page): the base flat and, 14 m beside it on the
+  same sheet, an untitled copy of it. R1 builds the first and refuses the copy; the copy must leave the level whole (no
+  wall, no opening, no label of it built), the level closed on the main flat alone. Truth: the main flat and the copy's
+  walls as ``absent`` entries; a brief answer ``this_floor`` builds the copy as a wing (the round's tests).
 """
 from __future__ import annotations
 
@@ -667,9 +671,28 @@ def project_39() -> FailureProject:
                           extra_truth={"weak_kind": "window_missed", "records": []})
 
 
+def project_40() -> FailureProject:
+    """synthetic-40-far-repeat (6 Dec 2026, round W1, real16's four equal blocks on one page): the base flat titled 'ZEMİN
+    KAT PLANI' and, 26 m to its right on the same sheet, a second copy of it without a title: the same walls, the same room
+    labels, the same doors. Rule R1 builds the first (the level's own title is beside it) and refuses the copy as 'another
+    building, a variant or another floor' (a repeat 14 m away, beyond the wing distance, no core between): a question for the
+    architect. Before round W1 its rooms were refused but its 28 walls and 15 openings stood on the level with no room and no
+    exterior, the outer walls 'did not close' (2 separate parts) and the level was low-confidence. Truth: the main flat only
+    (6 rooms, 6 doors, 9 windows) and the copy's walls as ``absent`` entries (a wall built there is an ``absent_hit``). A
+    brief answer ``this_floor`` for the copy (``wall_parts``) builds it as a wing: the second case, in the round's tests."""
+    main = base_house("p0", (10.0, 10.0), "ZEMİN KAT PLANI")
+    twin = base_house("p1", (36.0, 10.0), None)
+    level = TruthLevel("L0", "Zemin Kat", 0.0, 0, "p0", decoys=("p1",))
+    return FailureProject("synthetic-40-far-repeat", "far_repeat", "UL702",
+                          "the flat drawn twice on one sheet, the second copy 14 m from the first with no title: R1 "
+                          "refuses it (another building, a variant or another floor) and it must leave the level whole",
+                          [main, twin], [level], BRIEF,
+                          extra_truth={"weak_kind": "part_repeat", "records": []})
+
+
 PROJECTS = (("opening_type", project_24), ("wall_invented", project_25), ("door_invented", project_26),
             ("stair_edge_run", project_28), ("upper_floor_door", project_29), ("fire_stair", project_30),
             ("layer_names", project_31), ("sliding_window_tag", project_32), ("double_wall", project_33),
             ("open_passage", project_34), ("grille_slot", project_35), ("light_well_piers", project_36),
             ("narrow_door", project_37), ("cut_line_openings", project_38),
-            ("partial_windows", project_39))
+            ("partial_windows", project_39), ("far_repeat", project_40))

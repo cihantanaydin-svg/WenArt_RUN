@@ -116,7 +116,7 @@ def ingested(work, prepared, tmp_path_factory):
 # ====================================================================================== kinds and the table
 def test_the_structural_causes_are_the_briefs_and_each_names_an_audit_kind():
     want = {"wall_missing", "wall_extra", "opening_missing", "opening_extra", "opening_type", "room_missing",
-            "room_merged", "level_missing", "storey_copy", "stair", "slab"}
+            "room_merged", "level_missing", "storey_copy", "stair", "slab", "part_decision"}
     assert set(K.STRUCTURE_CAUSES) == want
     for c, v in K.STRUCTURE_CAUSES.items():
         assert v["audit_kind"] in K.KINDS and v["what"] and v["arises"], c

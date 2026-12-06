@@ -34,7 +34,7 @@ def test_synthetic_brief_keeps_its_style_and_assumes_the_rest():
                                 # 29 Oct 2026 (UL99, UL98): the media wall and the room fill
                                 "media_wall", "tv_in_bedroom", "room_fill", "variants",
                                 # 6 Nov 2026 (real21): the user's storey count (null: counted from the documents)
-                                "failed_levels", "plan_levels", "storeys", "site", "exterior.facade", "exterior.roof",
+                                "failed_levels", "plan_levels", "wall_parts", "storeys", "site", "exterior.facade", "exterior.roof",
                                 "exterior.window_frame",
                                 "exterior.door", "exterior.paving", "exterior.garden",
                                 "render.views_per_room", "render.resolution", "render.samples", "render.lens_mm",

@@ -263,6 +263,7 @@ def doors_without_opening(page, tf, building: dict, level: str) -> list:
     a door size tag (W/H with H >= 1.80 m, or the 'K:' form) or a door block insert (``core._door_evidence``) of the
     level's drawing with no door or opening of the model within ``DOOR_OPENING_REACH_M`` plus half its width.
     ``tf`` maps the drawing's units to building metres (``reading_check.level_pages``)."""
+    from wenart.ingest import parts_whole as PW
     from wenart.ingest.generic import core as GC
 
     scale = math.sqrt(abs(tf[0] * tf[4] - tf[1] * tf[3])) or 1.0
@@ -282,6 +283,8 @@ def doors_without_opening(page, tf, building: dict, level: str) -> list:
             near = [o for o in opens if math.dist(p, o["center"][:2]) <= w / 2.0 + DOOR_BLOCK_REACH_M]
         if near:
             continue
+        if PW.in_refused_part(building, level, p):
+            continue            # round W1: a tag in a wall part the reading did not build (it owes the part nothing)
         out.append(_finding("door_without_opening", "major", level,
                             f"{what} at ({p[0]:.2f}, {p[1]:.2f}) m has no door or opening of the model within "
                             f"{DOOR_OPENING_REACH_M:.1f} m: a drawn door not read (its gap closed by the wall's lines)",

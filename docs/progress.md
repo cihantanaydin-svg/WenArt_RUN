@@ -9909,3 +9909,79 @@ pays recall for the tagged window the reader cannot read), synthetic mean 97.7 a
 `score --update`: the user has not accepted the readings. Open: the `inferred_beyond` gate compares only once an
 entry with the key is stored; the second loop iteration must re-run `loop prepare` on the new readings (real16's 22
 new windows, the variant levels' facts) before its pod.
+
+### Round W1: a part not built is not built at all (6 Dec 2026; builder, CPU only, no pod)
+
+**Problem.** Rule R1 (`rooms.union_parts_wings`) refused real16's three repeated blocks on L0 (and synthetic-14's second
+plan), but only their rooms: the 271 walls and 125 openings of the refused parts stood on the level, with no room and
+no exterior, so the level's outline, the closure (RC7: "building walls form 4 separate parts"), the exterior marking, the
+slabs (RC17: a 1290 m2 slab "open to the sky" inside the hull of four blocks) and the critic all judged four blocks
+where the reading built one. The loop's 5 Dec findings on real16 L0 (36 `room_missing`, 9 `stair` ...) were the model
+counting the refused blocks.
+
+**Rule (one, general; switch `part_refused_whole`, on by default; `wenart/ingest/parts_whole.py`).** A wall part R1
+does not build is refused whole:
+- None of its walls, openings, separators, furniture, stairs, labels, texts or dimensions enters the level
+  (`parts_whole.members` splits the extraction by the part's filled outline within 5 cm, `leave_out` removes them, the
+  rooms are derived again on what stays; the id counters are rolled back so ids do not skip).
+- The level's closure, exterior marking, slabs, rooms and review reasons are judged on the built parts only: the core's
+  "outer walls do not close (N separate parts)" is judged again (`fix_review`; the stale warning is annotated, RC6 skips
+  it); the level is no longer `reading_confidence: low` for it.
+- The part stays as evidence: `building["wall_parts"]` (id, part, rule, why, outline, bbox, centre, size, labels, counts
+  and ids per kind, the plan crop `reading_check/wall_parts/`, the question) and the `needs_review` entry
+  `wall_part_not_built` carry the same; the decisions that lie wholly inside the part move to a `wall_part` record
+  (`decisions_<level>.json` `records_in_unbuilt_parts`); the schema knows `wall_parts` and `site.blocks`.
+- Brief key `wall_parts:` (`truth_role: brief_input`; `level`, `part` or `at`, `answer`): `this_floor` builds the part as
+  a wing (the first derive is run again with the answer), `another_floor` and `variant` record it (with `floor`),
+  `another_building` records it as a `site.blocks` entry; nothing of it is built; each answer is a `wall_part` decision
+  with `decided_by: brief` and the key (`r1_brief_*`, confidence 1.0).
+- Structure loop: `critic_checks.level_facts` carries `refused_parts`, the inventory prompt names the regions that are
+  not this floor ("do not list anything inside"), `loop.reclass_parts` / `loop reclass` re-kind a finding at a place inside
+  a refused part to the new cause `part_decision` (`audit/kinds.STRUCTURE_CAUSES`, audit kind `misread`; not a structure
+  fault, the part's own question), `loop ingest` does it on every run.
+- Reading checks: RC17's `door_without_opening` skips a tag inside a refused part (`parts_whole.in_refused_part`, 0.5 m
+  reach: a tag stands on the wall's edge); RC6 no longer reports the stale reason.
+- Synthetic class `synthetic-40-far-repeat` (UL702): the flat and an untitled copy 14 m beside it; its truth lists the
+  copy's walls as `absent`, so a wall built there is an `absent_hit` (`TruthLevel.decoys`); its brief-answered twin
+  (`this_floor`) builds both flats (round test). Lesson UL702 via `wenart.agent.lessons add`.
+
+**Measures (CPU, `no_ai`).**
+
+| | before (`WENART_RULES_OFF=part_refused_whole`) | after |
+|---|---|---|
+| real16 L0 walls / openings / rooms | 362 / 178 / 35 | **91 / 53 / 35** |
+| real16 L0 reading confidence | low (RC7: 4 separate parts) | none (no RC7 finding) |
+| real16 L-1 / L1 | 121 / 6 / 14, 87 / 48 / 29 | unchanged |
+| real16 reading time | 980 s | 991 s (1.01x, limit 1.3x) |
+| real16 `reading_check`: critical / major / advisory major | 0 / 5 / 4 | 0 / 4 / 5 |
+| synthetic-14 L0 walls / openings / rooms | 20 / 30 / 6 (low, 2 parts) | 10 / 15 / 6 (no review reason) |
+| synthetic-40 L0 walls / openings / rooms | 20 / 30 / 6 (low, 2 parts) | 10 / 15 / 6 |
+| synthetic-40 score | 87.2 (absent walls hit, doors and windows 0.67) | **100.0** |
+| real16 L0 loop findings (5 Dec, `loop reclass`) | `room_missing` 36, `opening_missing` 27, `slab` 14, `stair` 9, `room_merged` 2, `no_sense` 1, `level_missing` 1 (90) | `part_decision` 42, `opening_missing` 27, `slab` 14, `stair` 3, `room_merged` 2, `no_sense` 1, `level_missing` 1 (90) |
+
+`loop queue` on the re-kinded findings: `part_decision` 42 findings in 1 project, all other causes as on 5 Dec but
+`room_missing` 93 -> 57 and `stair` 182 -> 176. The advisory major that rose is RC17 `slab_beyond_walls`: L0's 1290 m2
+finding is gone, and two small ones appear on L1 (1.4 and 30.2 m2): L1's walls (x -0.7 to 13.8) are no longer covered by
+an L0 slab that was the hull of four blocks (L0's built block spans x 3.4 to 21.2); a real stacking question that the
+four-block hull hid.
+
+**Gates.** Round tests `tests/test_roundW1_parts_whole_20261206.py` 28 pass (+ the slow real16 reading); rooms, G1, G2, G3
+suites 3225 pass; synthetic failure classes 329 pass, 21 xfail (as before); brief, guard, loop, critic tests pass but for
+the two known `test_lessons.py` failures. Regression set (`reading_check regress`, 33 baselines, real08 and real14
+left out): all 15 synthetic baselines ok, real01, 02, 04, 09, 11, 13, 16, 18, 20 ok (real16 no longer "1 low
+confidence"); real03, 06, 07, 10, 12, 15, 17, 19, 21 report REGRESSED against their stored baselines, none of them has
+a wall part (`wall_parts` empty in all nine), and real03 and real06 read the same with the switch off
+(`WENART_RULES_OFF=part_refused_whole`): the baselines are older than the readings of earlier rounds, not changed by
+this one. `score --fresh` (no `--update`): synthetic-40 100.0; synthetic-14 20.8 (see open); real16 has no truth file.
+
+**Open.**
+- synthetic-14 score 44.9 -> 20.8 (a fall). Its truth L0 is the plan at the truth frame's origin; the main part R1 now
+  rightly builds (the titled ground floor, labels SALON ... as truth L0) sits 16 m above it in the reading's sheet frame
+  (the frame is the min corner of everything extracted, before any part is refused), and the 44.9 came from the refused
+  plan, which stood at the truth frame by coincidence (truth L1's plan matched as L0). The class stays a failure: the
+  elevation-titled plan is another floor (UL271), a part with another floor's title should become that level, not be
+  refused. Not fixed here (a re-based frame would move the level against its registration).
+- `r1_no_label` parts keep their walls (a part with no label is not refused by rule R1's repeat or title rules).
+- `another_floor` is recorded and listed, it does not yet build the part as that level.
+- The audit ledger (`audit/ledger.py` `DATA_KEYS`, `SITE_SKIP_SURFACE`) still counts the refused parts' source items as
+  unused; they are listed in `wall_parts` with ids, the ledger does not read that list yet.
