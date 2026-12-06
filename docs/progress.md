@@ -10009,3 +10009,20 @@ this one. `score --fresh` (no `--update`): synthetic-40 100.0; synthetic-14 20.8
   flat lies at the sheet's min corner, the copy 26 m to its right, so the re-base is a no-op there. synthetic-10 / 17 / 20 /
   39 (`score --fresh`, no `--update`): 97.3 / 99.4 / 94.7 / 96.9, as before the re-base (no part is refused there).
 
+
+**Coordinator gates and decision (6 Dec 2026).** Reviewer (Opus, high): one must-fix (a refused outline that encloses
+the built part, a labelled frame or site loop, would have taken every label, dimension and exterior piece inside it with
+it) and six should-fix items, all done in the second pass; the second-pass review accepted with no must-fix, and its three
+minor points went into the third pass (re-base only when `frame_registered` is set and False; pre-shift coordinates in
+older notes named; `own_walls` open item). Coordinator's own gates on the final branch: 2064 tests pass, 21 xfailed (the
+round, rule guards, brief, loop, synthetic classes, truth, G1, G3 suites); `score --fresh` on all 39 synthetic projects:
+every project equal to its baseline, synthetic-14 44.9 -> 66.9, synthetic-40 new at 100.0, synthetic overall (gated)
+97.6 -> 98.3, no real correction touched (real16 has no truth file; all real truths unchanged). Regression set: the nine
+REGRESSED baselines are stale (no wall part in any of them, real03 and real06 read the same with the switch off), to be
+refreshed with `--update` only after the user accepts. The first-pass fall of synthetic-14 (20.8) was the round's own rule
+applied incompletely (the frame origin still came from refused walls), fixed by the re-base; the part-choice class (UL271,
+a part with another floor's title becomes that level) stays open as its own cause. Decision: accepted; merged onto
+`Fable_2nd` as three cherry-picked commits. No pod, no baseline update. Open for later rounds: `another_floor` builds
+nothing yet, `r1_no_label` parts keep their walls, the audit ledger counts refused source items as unused, real16's
+L0 / L1 stacking (L0 built block x 3.4-21.2 m, L1 x -0.7-13.8 m) is a registration question, the loop's door_into_air
+id mismatch (12 of 32) is a loop false class.
