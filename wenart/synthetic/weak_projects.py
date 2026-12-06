@@ -630,26 +630,28 @@ def project_38() -> FailureProject:
 
 def project_39() -> FailureProject:
     """synthetic-39-partial-windows (5 Dec 2026, round C2b; the loop's habitable_no_window findings on plans that draw
-    windows elsewhere): the base flat with the windows of the YATAK ODASI drawn (w_yatak1, w_yatak2) and every other
-    window left out of the drawing. The MUTFAK and the ÇOCUK ODASI have an exterior face and nothing on it; the SALON
-    has a door to the outside (drawn) and no window; the BANYO has no window (a wet room). Truth: the two drawn windows
-    and, where the rule puts them (the longest free stretch of each silent room's longest face: a drawing of nothing,
-    ``draw_symbol=False`` and ``cut=False``), one window each in the MUTFAK and the ÇOCUK ODASI; none in the SALON (lit
-    by its door) and none in the BANYO."""
+    windows elsewhere): the base flat with the windows of the YATAK ODASI drawn (w_yatak1, w_yatak2) and the MUTFAK and the
+    ÇOCUK ODASI left silent: an exterior face and nothing drawn on it (no opening, no glazing, no tag). The SALON is the
+    decoy of the census (review fix 1): its window is DRAWN on the window layer (the four glazing lines) but without a
+    break in the wall, so the reader does not read it; it must get no inferred window (a reading miss, left for the
+    reading check). The BANYO has no window (a wet room).
+
+    Truth (review fix 2): only what the drawing supports: the two drawn windows, the doors, the rooms and walls. The
+    windows the rule infers for the MUTFAK and the ÇOCUK ODASI are not in the truth (nothing drawn supports them; the
+    round tests hold the rule's positive case), and nor is the SALON's drawn window (the drawing shows it, the reader
+    cannot read it: the truth says nothing about a window there)."""
     plan = base_house()
     keep = {"w_yatak1", "w_yatak2"}
     plan.openings = [o for o in plan.openings if o.kind != "window" or o.id in keep]
-    plan.openings.append(FC.Opening("d_salon_out", "door", "e1", 3.0, 0.9, hinge="start", side=1))
-    plan.openings += [FC.Opening("x_mutfak", "window", "e3", MUTFAK_S, 1.2, draw_symbol=False, cut=False),
-                      FC.Opening("x_cocuk", "window", "e3", COCUK_S, 1.4, draw_symbol=False, cut=False)]
+    # the SALON's window is drawn as its size tag only (the drafter wrote 160/140 beside the south wall and drew no
+    # symbol, no gap): a window the drawing shows and the reader cannot read
+    plan.prims.append(FC.Prim("text", FC.L_TEXT, [(1.4, 0.75)], text="160/140", height=0.2))
     return FailureProject("synthetic-39-partial-windows", "partial_windows", "UL701",
                           "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK "
-                          "ODASI silent; the SALON has only a door to the outside, the BANYO no window",
+                          "ODASI silent; the SALON's window is only a size tag (drawn, not read); the BANYO "
+                          "has no window",
                           [plan], [GROUND], BRIEF,
                           extra_truth={"weak_kind": "window_missed", "records": []})
-
-
-MUTFAK_S, COCUK_S = 9.9, 2.85         # along e3 (it runs right to left): where the rule puts each window (x = 2.1 and 9.15)
 
 
 PROJECTS = (("opening_type", project_24), ("wall_invented", project_25), ("door_invented", project_26),

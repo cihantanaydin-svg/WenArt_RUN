@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-05",
+ "updated": "2026-12-06",
  "lessons": [
   {
    "id": "UL01",
@@ -6901,12 +6901,12 @@
   },
   {
    "id": "UL701",
-   "date": "2026-12-05",
+   "date": "2026-12-06",
    "area": "other",
    "status": "open",
    "checks": [],
-   "request": "Windows on plans that draw some windows: a habitable room or kitchen with a free exterior face of 0.8 m or more and no opening of any kind on any exterior face (a balcony, terrace or outside door counts as lit) gets one inferred window on its longest free face, sized by the level's own window tags else the type's defaults, with a decision record per room (rule window_inferred_partial, RC2B-WINDOW); a plan that draws windows elsewhere is silent on these rooms, not a reading miss, and a vision critic's 'no window' says nothing about what the drawing draws: measure the strokes first. Party walls, buried faces and copied storeys keep their rules.",
-   "lesson": "Windows on plans that draw some windows: a habitable room or kitchen with a free exterior face of 0.8 m or more and no opening of any kind on any exterior face (a balcony, terrace or outside door counts as lit) gets one inferred window on its longest free face, sized by the level's own window tags else the type's defaults, with a decision record per room (rule window_inferred_partial, RC2B-WINDOW); a plan that draws windows elsewhere is silent on these rooms, not a reading miss, and a vision critic's 'no window' says nothing about what the drawing draws: measure the strokes first. Party walls, buried faces and copied storeys keep their rules.",
+   "request": "Windows on plans that draw some windows: a habitable room or kitchen with a free exterior face of 0.8 m or more and no opening of any kind on any exterior face, kept or refused (a balcony, terrace or outside door counts as lit), gets one inferred window on its longest free face, sized by the level's own window tags else the type's defaults, with a decision record per room (rule window_inferred_partial, RC2B-WINDOW); but a window the drawing shows and the reader did not read is a reading miss, never covered by inference: before inferring, the rule runs a census of the face's band against the glazing layers and window block names learned from the level's own read windows and against window size tags, and a face with a hit gets no window (drawn_not_read; RC14 says drawn but not read). A vision critic's 'no window' says nothing about what the drawing draws. Party walls, buried faces and typical-floor copies keep their rules (a copy is a level read from the plan with its own region; the rule runs on each).",
+   "lesson": "Windows on plans that draw some windows: a habitable room or kitchen with a free exterior face of 0.8 m or more and no opening of any kind on any exterior face, kept or refused (a balcony, terrace or outside door counts as lit), gets one inferred window on its longest free face, sized by the level's own window tags else the type's defaults, with a decision record per room (rule window_inferred_partial, RC2B-WINDOW); but a window the drawing shows and the reader did not read is a reading miss, never covered by inference: before inferring, the rule runs a census of the face's band against the glazing layers and window block names learned from the level's own read windows and against window size tags, and a face with a hit gets no window (drawn_not_read; RC14 says drawn but not read). A vision critic's 'no window' says nothing about what the drawing draws. Party walls, buried faces and typical-floor copies keep their rules (a copy is a level read from the plan with its own region; the rule runs on each).",
    "question": null
   }
  ]

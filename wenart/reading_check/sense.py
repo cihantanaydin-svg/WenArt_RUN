@@ -1499,6 +1499,11 @@ def room_without_window(building: dict, texts_by_level: Optional[dict] = None) -
 
     party_all = ((building.get("level_inference") or {}).get("windows") or {}).get("party_walls") or {}
     facades = (building.get("level_inference") or {}).get("facades")
+    drawn_missed = {}
+    for l_id, e in (((building.get("level_inference") or {}).get("windows") or {}).get("levels") or {}).items():
+        for d in ((e.get("partial") or {}).get("rooms")) or []:
+            if d.get("decision") == "drawn_not_read":
+                drawn_missed[(l_id, d["room"])] = CP._hit_words(d.get("drawn_hits") or [])
     out = []
     for lv in building.get("levels") or []:
         # 6 Nov 2026 (user: "underground floors will have no window"): no finding below ground
@@ -1545,10 +1550,16 @@ def room_without_window(building: dict, texts_by_level: Optional[dict] = None) -
                 continue
             kinds = sorted({f["kind"] for f in faces})
             length = sum(f["t1"] - f["t0"] for f in faces)
+            # round C2b review fix 1: the window census found the plan's glazing (or a window size tag) on a free face of
+            # this room that the reader did not read: the finding stays and says so (nothing was inferred)
+            missed = drawn_missed.get((lid, room["id"]))
+            tail = (f"; drawn but not read: the drawing shows {missed}, a reading miss (no window inferred)"
+                    if missed else "")
             out.append(_finding("room_without_window", "major" if rtype in WINDOW_MAJOR else "minor", lid,
                                 f"{room['id']} '{_label(room) or '-'}' ({rtype}) faces {' and '.join(kinds)} "
                                 f"({length:.1f} m of wall, no party wall) and has no window or door there, drawn or "
-                                f"inferred", _centre(room), [room["id"]] + sorted({f['wall_id'] for f in faces})))
+                                f"inferred" + tail, _centre(room), [room["id"]] + sorted({f['wall_id'] for f in faces}),
+                                **({"drawn_not_read": True} if missed else {})))
     return out
 
 

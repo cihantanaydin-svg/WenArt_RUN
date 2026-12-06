@@ -103,3 +103,18 @@ class Drawn:
                 out.append({"center": c, "radius": float(arc["radius"]) * self.scale, "ends": ends, "id": st.id,
                             "layer": st.layer})
         return out
+
+    def strokes_in(self, poly: Polygon) -> list:
+        """``[{id, layer, block, extent}]`` (metres): every stroke (any kind, arcs and closed outlines too) with a vertex or
+        the middle of a piece in ``poly``; ``extent`` is the longer side of the stroke's box. ``block`` is the INSERT name
+        chain (outermost first) or None. For a census of what is drawn in a place (round C2b)."""
+        out = []
+        for st in self._candidates(poly):
+            pts = [G.apply_affine(self.m6, p) for p in st.pts]
+            probes = pts + [((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) for a, b in zip(pts, pts[1:])]
+            if not any(poly.contains(Point(q)) for q in probes):
+                continue
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            out.append({"id": st.id, "layer": st.layer, "block": getattr(st, "block", None),
+                        "extent": max(max(xs) - min(xs), max(ys) - min(ys))})
+        return out

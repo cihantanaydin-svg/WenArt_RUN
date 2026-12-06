@@ -16,7 +16,7 @@
  "levels_left_out": [],
  "failure_class": "partial_windows",
  "lesson": "UL701",
- "summary": "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI silent; the SALON has only a door to the outside, the BANYO no window",
+ "summary": "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI silent; the SALON's window is only a size tag (drawn, not read); the BANYO has no window",
  "truth_file": "projects/synthetic-39-partial-windows/truth/reading_truth.json",
  "per_level": {
   "L0": {
@@ -254,18 +254,6 @@
      "width": 0.9,
      "center": [
       3.0,
-      0.125
-     ],
-     "type": "door",
-     "source": "synthetic",
-     "confidence": null,
-     "reader_id": "d_L0_007"
-    },
-    {
-     "id": "t_L0_door_0004",
-     "width": 0.9,
-     "center": [
-      3.0,
       4.4
      ],
      "type": "door",
@@ -274,7 +262,7 @@
      "reader_id": "d_L0_002"
     },
     {
-     "id": "t_L0_door_0005",
+     "id": "t_L0_door_0004",
      "width": 0.8,
      "center": [
       5.2,
@@ -286,7 +274,7 @@
      "reader_id": "d_L0_005"
     },
     {
-     "id": "t_L0_door_0006",
+     "id": "t_L0_door_0005",
      "width": 0.9,
      "center": [
       7.5,
@@ -298,7 +286,7 @@
      "reader_id": "d_L0_006"
     },
     {
-     "id": "t_L0_door_0007",
+     "id": "t_L0_door_0006",
      "width": 0.9,
      "center": [
       7.8,
@@ -313,30 +301,6 @@
    "windows": [
     {
      "id": "t_L0_window_0001",
-     "width": 1.2,
-     "center": [
-      2.1,
-      8.875
-     ],
-     "type": "window",
-     "source": "synthetic",
-     "confidence": null,
-     "reader_id": "win_L0_003"
-    },
-    {
-     "id": "t_L0_window_0002",
-     "width": 1.4,
-     "center": [
-      9.15,
-      8.875
-     ],
-     "type": "window",
-     "source": "synthetic",
-     "confidence": null,
-     "reader_id": "win_L0_004"
-    },
-    {
-     "id": "t_L0_window_0003",
      "width": 1.4,
      "center": [
       9.5,
@@ -348,7 +312,7 @@
      "reader_id": "win_L0_001"
     },
     {
-     "id": "t_L0_window_0004",
+     "id": "t_L0_window_0002",
      "width": 1.2,
      "center": [
       11.875,

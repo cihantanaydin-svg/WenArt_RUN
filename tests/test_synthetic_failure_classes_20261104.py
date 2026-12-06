@@ -269,6 +269,8 @@ def reader_counts(b: dict) -> dict:
     for r in b["rooms"]:
         per[r["level_id"]]["rooms"] += 1
     for o in b["openings"]:
+        if (o.get("inference") or {}).get("partial"):
+            continue                                # round C2b: an inferred window is a completion, not a reading of the drawing
         key = o["type"] + "s"                       # doors, windows, openings (doorless or unclassified)
         per[o["level_id"]][key] = per[o["level_id"]].get(key, 0) + 1
     for f in b["furniture"]:

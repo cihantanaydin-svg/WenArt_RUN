@@ -1,0 +1,170 @@
+"""The window census of a level's plan (5 Dec 2026, round C2b review fix 1): is a window DRAWN where the rule wants to infer
+one?
+
+What: ``Census.of(building, lid, drawn, texts)`` learns, from the level's own read windows, which layers and which INSERT
+names carry window glazing: a layer (or block name) qualifies when strokes of it lie in the boxes of at least half of
+the read windows (``MIN_WINDOW_SHARE``) and in at least ``MIN_OPENING_SHARE`` of the read windows and doors it touches
+together (a door layer, a wall layer or a block that stands in every opening is no window layer; the layers the walls were
+read from never qualify). ``Census.check(wall_id, t0, t1)`` returns the hits in the band along a stretch of a wall
+(strokes of those layers or blocks no longer than ``MAX_STROKE_M``, and window size tags within ``TAG_REACH_M``). A hit
+means the drawing shows a window there that the reader did not read: a reading miss, never covered by inference.
+
+Why: CLAUDE.md, evidence rules: where the documents show something the reader missed, the finding stays; inference fills
+only what the documents are silent on. No layer name is in the code: the layers come from the drawing itself (the pattern of
+``generic/cut_lines.py``: the layers whose strokes stand on read openings, with a share).
+
+How: pure; shapely boxes in building metres; ``Drawn`` (``drawn_strokes``) for the page's strokes. A level whose page has no
+strokes (a raster, an old extractor) is censused by its size tags alone and says so (``basis``).
+"""
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+from shapely.geometry import Point, Polygon
+
+MIN_WINDOW_SHARE = 0.50      # a layer or block must stand in this share of the read windows ...
+MIN_OPENING_SHARE = 0.80     # ... and make up this share of the read openings (windows and doors) it stands in
+BOX_PAD_M = 0.05             # a read window's box: its span plus this along the wall
+ACROSS_PAD_M = 0.12          # ... and half the wall's thickness plus this across
+MAX_STROKE_M = 4.0           # a stroke longer than this is a wall or a dimension line, not a window symbol
+TAG_REACH_M = 1.0            # a window size tag this close to the stretch counts
+
+
+def _axis(wall: dict):
+    (x0, y0), (x1, y1) = wall["start"], wall["end"]
+    length = math.hypot(x1 - x0, y1 - y0)
+    if length < 1e-9:
+        return (x0, y0), (1.0, 0.0), 0.0
+    return (x0, y0), ((x1 - x0) / length, (y1 - y0) / length), length
+
+
+def band(wall: dict, t0: float, t1: float, pad: float = ACROSS_PAD_M) -> Polygon:
+    """The rectangle along ``wall`` from ``t0`` to ``t1`` (metres from its start), across its thickness plus ``pad``."""
+    a, u, _ = _axis(wall)
+    n = (-u[1], u[0])
+    h = float(wall.get("thickness") or 0.2) / 2.0 + pad
+    pts = [(a[0] + u[0] * t + n[0] * s, a[1] + u[1] * t + n[1] * s) for t, s in ((t0, -h), (t1, -h), (t1, h), (t0, h))]
+    return Polygon(pts)
+
+
+def _names(block: Optional[str]) -> list:
+    return [x for x in str(block or "").split("/") if x]
+
+
+class Census:
+    def __init__(self, building: dict, lid: str, drawn, texts: Optional[list] = None):
+        from wenart.sheets import storeys as ST
+
+        self.lid = lid
+        self.drawn = drawn
+        self.walls = {w["id"]: w for w in building.get("walls") or []
+                      if w.get("level_id") == lid and w.get("start") and w.get("end")}
+        self.tags = []
+        for t in texts or []:
+            if ST.window_tag(t.get("text"), t.get("layer")):
+                self.tags.append((float(t["x"]), float(t["y"]), str(t.get("text"))))
+        self.basis = "strokes and window size tags" if drawn is not None else "window size tags only (no strokes)"
+        self.layers: dict = {}
+        self.blocks: dict = {}
+        self.read_windows = self.read_doors = 0
+        # a tag stands beside the window it sizes: one nearer to a read window than to the stretch is that window's
+        self.window_centres = [tuple(o["center"]) for o in building.get("openings") or []
+                               if o.get("level_id") == lid and o.get("type") == "window" and o.get("center")
+                               and not o.get("inference")]
+        if drawn is not None:
+            self._learn(building)
+
+    def _learn(self, building: dict) -> None:
+        wall_layers = set()
+        for w in self.walls.values():
+            for ev in w.get("evidence") or []:
+                for name in str(ev.get("layer") or "").split(","):
+                    if name.strip():
+                        wall_layers.add(name.strip())
+        win_hit: dict = {}
+        open_hit: dict = {}
+        wblk: dict = {}
+        oblk: dict = {}
+        for o in building.get("openings") or []:
+            if o.get("level_id") != self.lid or o.get("inference") or o.get("virtual") or not o.get("center"):
+                continue
+            if o.get("type") not in ("window", "door"):
+                continue
+            wall = self.walls.get(o.get("wall_id"))
+            if wall is None:
+                continue
+            a, u, _ = _axis(wall)
+            c = o["center"]
+            t = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+            half = float(o.get("width") or 0.0) / 2.0 + BOX_PAD_M
+            hits = self.drawn.strokes_in(band(wall, t - half, t + half))
+            win = o["type"] == "window"
+            self.read_windows += win
+            self.read_doors += not win
+            layers = {h["layer"] for h in hits if h["layer"] and h["extent"] <= MAX_STROKE_M}
+            blocks = {n for h in hits if h["extent"] <= MAX_STROKE_M for n in _names(h["block"])}
+            for names, w_cnt, any_cnt in ((layers, win_hit, open_hit), (blocks, wblk, oblk)):
+                for n in names:
+                    any_cnt[n] = any_cnt.get(n, 0) + 1
+                    if win:
+                        w_cnt[n] = w_cnt.get(n, 0) + 1
+        need = max(1, math.ceil(MIN_WINDOW_SHARE * self.read_windows))
+        for table, w_cnt, any_cnt, skip in ((self.layers, win_hit, open_hit, wall_layers),
+                                            (self.blocks, wblk, oblk, set())):
+            for n, k in w_cnt.items():
+                if n in skip or k < need or k / max(any_cnt.get(n, 0), 1) < MIN_OPENING_SHARE:
+                    continue
+                table[n] = {"windows": k, "openings": any_cnt[n]}
+
+    def borrow(self, others: list) -> bool:
+        """A level whose own read windows show no glazing (a gap read as a window, nothing drawn in it) takes the layers and
+        block names of the building's other levels (one drafter, one set of layers): the union of theirs, named in
+        ``basis``. True when it borrowed something."""
+        if self.layers or self.blocks or self.drawn is None:
+            return False
+        for o in others:
+            for n, v in o.layers.items():
+                self.layers.setdefault(n, dict(v, borrowed_from=o.lid))
+            for n, v in o.blocks.items():
+                self.blocks.setdefault(n, dict(v, borrowed_from=o.lid))
+        if self.layers or self.blocks:
+            self.basis += " (glazing layers and blocks borrowed from " + ", ".join(
+                sorted({v["borrowed_from"] for t in (self.layers, self.blocks) for v in t.values()})) + ")"
+            return True
+        return False
+
+    def check(self, wall_id: str, t0: float, t1: float) -> list:
+        """The hits in the band of the stretch ``t0``-``t1`` of a wall: ``[{kind: layer|block|tag, name, id}]`` (pure)."""
+        wall = self.walls.get(wall_id)
+        if wall is None or t1 <= t0:
+            return []
+        out = []
+        if self.drawn is not None and (self.layers or self.blocks):
+            for h in self.drawn.strokes_in(band(wall, t0, t1)):
+                if h["extent"] > MAX_STROKE_M:
+                    continue
+                if h["layer"] in self.layers:
+                    out.append({"kind": "layer", "name": h["layer"], "id": h["id"]})
+                else:
+                    names = [n for n in _names(h["block"]) if n in self.blocks]
+                    if names:
+                        out.append({"kind": "block", "name": names[0], "id": h["id"]})
+        if self.tags:
+            a, u, _ = _axis(wall)
+            p, q = (a[0] + u[0] * t0, a[1] + u[1] * t0), (a[0] + u[0] * t1, a[1] + u[1] * t1)
+            from shapely.geometry import LineString
+
+            seg = LineString([p, q])
+            for x, y, text in self.tags:
+                d = seg.distance(Point(x, y))
+                if d <= TAG_REACH_M and not any(math.dist((x, y), c) < d for c in self.window_centres):
+                    out.append({"kind": "tag", "name": text, "id": f"tag@{x:.2f},{y:.2f}"})
+        return out
+
+    def summary(self) -> dict:
+        from wenart.ingest.generic import layer_names as LN
+
+        return {"basis": self.basis, "read_windows": self.read_windows, "read_doors": self.read_doors,
+                "layers": {(LN.base_layer(n) or n): v for n, v in sorted(self.layers.items())},
+                "blocks": dict(sorted(self.blocks.items())), "tags": len(self.tags)}

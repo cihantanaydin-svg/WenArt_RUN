@@ -23,7 +23,10 @@ walls, openings, the outdoor spaces of ``wenart.levels``) and before the conflic
    inference. Round C2b (5 Dec 2026, ``infer_partial``, rule ``window_inferred_partial``, audit id RC2B-WINDOW; the
    coordinator's OK): on such a plan a habitable room or kitchen with a free exterior face of 0.8 m or more and no
    opening of any kind on any exterior face (a balcony or terrace door counts as lit) gets one inferred window on its
-   longest free face, with a decision record per room (``level_inference.windows.levels[lid].partial``).
+   longest free face, with a decision record per room (``level_inference.windows.levels[lid].partial``). Review fix: a
+   window the drawing SHOWS and the reader did not read is a reading miss, so the rule runs a census first
+   (``window_census``: the glazing layers and window block names learned from the level's own read windows, and window
+   size tags, in the band of every free face): a room with a hit gets none (``drawn_not_read``; RC14 says so).
 
 Every inferred item carries ``inferred: true``, evidence with ``method: inferred`` and the reason, and is listed in
 ``level_inference`` (``storeys``, ``windows``) and the reading check's report.
@@ -683,9 +686,28 @@ def _openings_on(level: Level, face: dict) -> list:
     return out
 
 
+def _hit_words(hits: list) -> str:
+    """The census hits in words (pure): ``glazing lines of layer 'X' (3), a window size tag '150/140'``."""
+    by: dict = {}
+    for h in hits:
+        by.setdefault((h["kind"], h["name"]), 0)
+        by[(h["kind"], h["name"])] += 1
+    from wenart.ingest.generic import layer_names as LN
+
+    words = []
+    for (kind, name), n in sorted(by.items()):
+        if kind == "layer":
+            words.append(f"glazing strokes of layer '{LN.base_layer(name) or name}' ({n})")
+        elif kind == "block":
+            words.append(f"a window block '{name}' ({n})")
+        else:
+            words.append(f"a window size tag '{name}'")
+    return ", ".join(words)
+
+
 def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_source: str, next_id: Callable,
                   texts: Optional[list] = None, ev_file: str = "", region: Optional[str] = None,
-                  record: Optional[list] = None) -> list:
+                  record: Optional[list] = None, census=None) -> list:
     """Round C2b (5 Dec 2026, rule ``window_inferred_partial``, audit id ``RC2B-WINDOW``): the windows of a level whose plan
     draws windows elsewhere, for the habitable rooms and kitchens the plan is silent on (pure but for ``next_id``).
 
@@ -697,7 +719,13 @@ def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_sourc
     review). A room with a door (or window) on a balcony, terrace, light-well or outside face counts as lit and gets
     none. Sizes: ``sizes`` (the level's own window tags, else the type's defaults), the sill as ``infer_level``'s.
     ``record``: a list that receives one decision per room of the vocabulary: the rule id, the decision, its reason and
-    every face with its verdict (chosen or refused, and why)."""
+    every face with its verdict (chosen or refused, and why).
+
+    ``census`` (review fix 1): ``census.check(wall_id, t0, t1) -> [hit]`` (``window_census.Census``): a free stretch whose
+    band holds the drawing's window glazing (strokes of the layers or blocks that stand at the level's read windows) or a
+    window size tag is a window DRAWN and NOT READ: a reading miss. The room then gets none (decision ``drawn_not_read``,
+    the hits in its record) and RC14's finding stays. A room with any opening on ANY exterior face, kept or refused (a
+    thin partition, a party face, an R14 stretch), is lit."""
     from wenart.ingest import exterior as EX
     from wenart.ingest import rule_guards as RG
 
@@ -726,11 +754,12 @@ def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_sourc
                "rule_id": PARTIAL_ID, "decision": None, "reason": None, "faces": []}
         if record is not None:
             record.append(rec)
-        kept = []
+        kept, all_faces = [], []
         for f in level.faces(room):
             row = {"wall_id": f["wall_id"], "kind": f["kind"], "t0": round(f["t0"], 2), "t1": round(f["t1"], 2),
                    "length": round(f["t1"] - f["t0"], 2), "verdict": "refused", "why": None}
             rec["faces"].append(row)
+            all_faces.append((f, row))
             wall = level.walls[f["wall_id"]]
             if f["wall_id"] in party:
                 row["why"] = "party wall or buried facade" if party[f["wall_id"]].get("buried") else \
@@ -742,21 +771,30 @@ def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_sourc
             else:
                 row["verdict"] = "kept"
                 kept.append((f, row))
+        lit = [(f, row, o) for f, row in all_faces for o, _a, _b in _openings_on(level, f)]
+        if lit:
+            f, row, o = lit[0]
+            row["why"] = (row["why"] + "; " if row["why"] else "") + f"{o.get('type')} {o.get('id')} stands on it"
+            rec["decision"] = "lit"
+            rec["reason"] = (f"the room has {len(lit)} opening(s) on its exterior faces ({o.get('type')} {o.get('id')} on a "
+                             f"{f['kind']} face{'' if row['verdict'] == 'kept' else ', refused as a window face'}): "
+                             f"lit, none inferred")
+            rec["lit_by"] = [{"opening": x.get("id"), "type": x.get("type"), "face": ff["kind"]} for ff, _r, x in lit]
+            continue
         if not kept:
             rec["decision"], rec["reason"] = "no_exterior_face", "no exterior face of the room that a window may open on"
             continue
-        lit = [(f, row, o) for f, row in kept for o, _a, _b in _openings_on(level, f)]
-        if lit:
-            f, row, o = lit[0]
-            row["why"] = f"{o.get('type')} {o.get('id')} stands on it"
-            rec["decision"] = "lit"
-            rec["reason"] = (f"the room has {len(lit)} opening(s) on its exterior faces ({o.get('type')} {o.get('id')} on a "
-                             f"{f['kind']} face): lit, none inferred")
-            rec["lit_by"] = [{"opening": x.get("id"), "type": x.get("type"), "face": ff["kind"]} for ff, _r, x in lit]
-            continue
-        cands = []
+        cands, drawn_hits = [], []
         for f, row in kept:
             frees = [(p0, p1) for p0, p1 in level.free(f) if p1 - p0 >= PARTIAL_MIN_FREE_M]
+            if census is not None:
+                for p0, p1 in frees:
+                    hits = census.check(f["wall_id"], p0, p1)
+                    if hits:
+                        drawn_hits += [dict(h, wall_id=f["wall_id"], t0=round(p0, 2), t1=round(p1, 2)) for h in hits]
+                        row["verdict"] = "refused"
+                        row["why"] = (f"drawn_not_read: the drawing shows {_hit_words(hits)} on this stretch that the "
+                                      f"reader did not read (a reading miss, no window inferred)")
             if not frees:
                 row["why"] = (f"no free stretch of {PARTIAL_MIN_FREE_M:.1f} m clear of the face's ends "
                               f"(face {f['t1'] - f['t0']:.2f} m)")
@@ -764,6 +802,12 @@ def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_sourc
                 continue
             for p0, p1 in frees:
                 cands.append((RANK[f["kind"]], -(p1 - p0), f, row, p0, p1))
+        if drawn_hits:
+            rec["decision"] = "drawn_not_read"
+            rec["reason"] = (f"the drawing shows {_hit_words(drawn_hits)} on a free face of this room that the reader did "
+                             f"not read: a reading miss, never covered by inference (no window inferred)")
+            rec["drawn_hits"] = drawn_hits[:8]
+            continue
         if not cands:
             rec["decision"], rec["reason"] = "no_free_face", (f"no face of the room has a free stretch of "
                                                               f"{PARTIAL_MIN_FREE_M:.1f} m")
@@ -964,7 +1008,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                     walls[wid]["party_wall"] = {"inferred": True, "internal": True, "reason": x["reason"]}
         b["level_inference"]["internal_party_walls"] = internal
         build.warn(f"party walls: {len(internal)} internal party wall(s): {internal[0]['reason']}")
-    _windows(build, sheets, texts_by_level, region_by_level, party_by_level)
+    _windows(build, sheets, texts_by_level, region_by_level, party_by_level, drawn_by_level)
     copies = copy_doors(b)
     if copies:
         b["level_inference"]["copy_doors"] = copies
@@ -1855,6 +1899,11 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
         return False, f"{read} window(s) read: none inferred (a habitable room without one is a finding)"
     if drawing is None:
         return False, "no sheets record of the plan's windows: none inferred"
+    if partial and not read and (drawing.get("layer_entities") or drawing.get("blocks")):
+        # round C2b review fix 1: no window read, yet glazing or a window block is drawn: there are no read windows to
+        # learn the plan's window layers from, so every silent room could be a miss
+        return False, ("the plan draws windows (glazing entities or window blocks) and none was read: none inferred (a "
+                       "reading miss, never covered by inference)")
     if drawing.get("draws_windows") and not partial:
         return False, ("the plan draws windows that were not read: none inferred (a reading miss, never covered by "
                        "inference)")
@@ -1915,7 +1964,8 @@ def buried_walls(b: dict, lid: str) -> set:
     return {w for r in rows if r.get("buried") in (True, "partly", "unknown") for w in r.get("walls") or []}
 
 
-def _windows(build, sheets: Optional[dict], texts_by_level: dict, region_by_level: dict, party_by_level: dict) -> None:
+def _windows(build, sheets: Optional[dict], texts_by_level: dict, region_by_level: dict, party_by_level: dict,
+             drawn_by_level: Optional[dict] = None) -> None:
     b = build.building
     comp = (sheets or {}).get("completion") or {}
     regions = comp.get("regions") or {}
@@ -1951,16 +2001,24 @@ def _windows(build, sheets: Optional[dict], texts_by_level: dict, region_by_leve
             if not tags:
                 psource = "the type's defaults (no window tag on this level's plan)"
             decisions: list = []
+            from wenart.ingest import window_census as WC
+            census = WC.Census(b, lid, (drawn_by_level or {}).get(lid), texts_by_level.get(lid))
+            if not (census.layers or census.blocks):
+                census.borrow([WC.Census(b, x["id"], (drawn_by_level or {}).get(x["id"]), None)
+                               for x in b.get("levels") or [] if x["id"] != lid and (drawn_by_level or {}).get(x["id"])])
             new = infer_partial(b, lid, {w: party.get(w, {"buried": True}) for w in blocked}, psizes, psource,
                                 build.ids.next, texts_by_level.get(lid), _ev_file(b, lid), (reg or {}).get("id"),
-                                record=decisions)
+                                record=decisions, census=census)
             b["openings"].extend(new)
             entry["inferred"] = [o["id"] for o in new]
             entry["partial"] = {"rule_id": PARTIAL_ID, "size_source": psource, "rooms": decisions,
+                                "census": census.summary(),
                                 "review": [o["id"] for o in new if (o.get("inference") or {}).get("review")]}
             entry["note"] = (f"the plan draws windows ({read} read) and is silent on {len(new)} habitable room(s): "
                              f"{len(new)} window(s) inferred ({PARTIAL_ID}); "
-                             f"{sum(1 for d in decisions if d['decision'] == 'lit')} room(s) lit already")
+                             f"{sum(1 for d in decisions if d['decision'] == 'lit')} room(s) lit already; "
+                             f"{sum(1 for d in decisions if d['decision'] == 'drawn_not_read')} room(s) with a window "
+                             f"drawn and not read (left to the reading check)")
             if new:
                 build.warn(f"{lid}: {entry['note']} (sizes: {psource})")
             continue
