@@ -733,8 +733,8 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     carried_names = {n for r in carried for n in re.findall(r"'([^']+)'", r)}
     for w in building.get("warnings") or []:
         if "lies outside the building" in w or "outer walls do not close" in w:
-            if "judged again" in w:
-                continue                                # round W1: the reason left with the wall parts not built (info in wall_parts)
+            if "judged again" in w and "no longer holds" in w:
+                continue                                # round W1: the reason left with the wall parts not built (kept in wall_parts)
             if any(r in w for r in carried):
                 continue                                # 4 Nov 2026: a reason a low-confidence level carries is RC7's
             if "lies outside the building" in w and any(f"'{n}'" in w for n in carried_names):

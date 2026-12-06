@@ -737,9 +737,14 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
             if old_text in w and "judged again" not in w:
                 bld["warnings"][k] = (f"{w} [judged again after the wall parts not built left the level (rule "
                                       f"{PW.RULE}): " + (f"now '{new_text}'" if new_text else "it no longer holds") + "]")
+    if getattr(result, "frame_shift", None):
+        # the level's frame moved with its refused parts (``PW.rebase_frame``): the decisions of the level move with it
+        PW.shift_records(build.decisions.get(level_id) or [], result.frame_shift, result.shifted_ids)
+        build.warn(f"{level_id}: frame moved by ({-result.frame_shift[0]:+.3f}, {-result.frame_shift[1]:+.3f}) m to the "
+                   f"min corner of the walls that stay (rule {PW.RULE})")
     if part_records:
         kept, moved = PW.split_decisions(build.decisions.get(level_id) or [],
-                                         {r["part"]: PW._filled(r["outline"]) for r in part_records})
+                                         {r["part"]: PW.region_of(r) for r in part_records})
         build.decisions[level_id] = kept
         for r in part_records:
             r["decisions_moved"] = len(moved.get(r["part"], []))

@@ -16,7 +16,7 @@ findings, all inside them). Now a refused part is refused whole:
    ``wall_part_not_built`` carries the same; nothing is lost: a later answer can build the part;
 3. the brief answers the question (a brief input, ``truth_role: brief_input``, never truth): ``wall_parts:`` one entry
    per level and part with ``answer`` ``this_floor`` (built whole as a wing, rooms included), ``another_floor`` (with
-   ``floor``: the storey's plan, listed), ``another_building`` (``site.blocks``: outline, position and "same plan as the
+   ``floor``: the storey's plan, recorded and listed, not built as that level), ``another_building`` (``site.blocks``: outline, position and "same plan as the
    main part" when R1 found it a repeat; nothing of it built here) or ``variant`` (another drawing of this floor:
    nothing built, recorded). No answer: R1's decision as before, now consistent. Every answer is a ``wall_part``
    decision with ``decided_by: brief`` and the brief's key.
@@ -148,6 +148,43 @@ def _centre_of_box(box) -> Optional[tuple]:
     return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0) if box and len(box) >= 4 else None
 
 
+OVERLAP_M2 = 0.01                        # a refused outline overlaps a built part by more than this area
+
+
+def own_walls(wpolys: list, inside_keep: list, filled) -> list:
+    """The indices of the walls of the wall component whose ring is ``filled``'s outline: the walls (none inside a built
+    part) that cross the outline's boundary, then every wall that touches one of them, again and again (pure)."""
+    ring = filled.exterior.buffer(max(TOL_M, 0.1)) if hasattr(filled, "exterior") else filled.boundary.buffer(0.1)
+    chosen = [i for i, wp in enumerate(wpolys) if not inside_keep[i] and wp.intersects(ring)]
+    seen = set(chosen)
+    queue = list(chosen)
+    while queue:
+        a = wpolys[queue.pop()]
+        for i, wp in enumerate(wpolys):
+            if i not in seen and not inside_keep[i] and wp.intersects(a):
+                seen.add(i)
+                queue.append(i)
+    return sorted(seen)
+
+
+def region_of(rec: dict):
+    """The membership region of a part record: its filled outline, or, for a part that enclosed or overlapped a built
+    part, the band of its own walls minus the built part (``region``: rings of the polygons) (pure)."""
+    polys_in = rec.get("region")
+    if polys_in is not None:
+        polys = [Polygon([tuple(p) for p in rings[0]], [[tuple(p) for p in h] for h in rings[1:] if len(h) >= 3]).buffer(0)
+                 for rings in polys_in if rings and len(rings[0]) >= 3]
+        return unary_union(polys) if polys else Polygon()
+    return _filled(rec["outline"])
+
+
+def region_rings(reg) -> list:
+    """A region (Polygon or MultiPolygon) as a list of polygons, each ``[exterior ring, hole rings ...]`` (rounded; pure)."""
+    geoms = list(getattr(reg, "geoms", [reg]))
+    return [[[[round(x, 4), round(y, 4)] for x, y in ring.coords[:-1]] for ring in [g.exterior] + list(g.interiors)]
+            for g in geoms if not g.is_empty and g.area > 0]
+
+
 def members(ex, refused: list, built: list, to_building) -> dict:
     """The indices into ``ex``'s lists of what lies in each refused part (pure): ``{k: {walls: [...], openings,
     separators, furniture, labels, texts, dimensions}}`` for the filled outlines ``refused`` (``{k: Polygon}``) and the
@@ -155,21 +192,40 @@ def members(ex, refused: list, built: list, to_building) -> dict:
     keep = unary_union(built) if built else None
     out = {k: {f: [] for f in ("walls", "openings", "separators", "furniture", "labels", "texts", "dimensions")}
            for k in refused}
+    wpolys = [_wall_poly(w) for w in ex.walls]
+    inside_keep = [keep is not None and wp.intersects(keep.buffer(-TOL_M)) for wp in wpolys]
+    # a refused outline that encloses or overlaps a built part (a frame, a title border, a site loop) takes only its own
+    # walls (the component its outline's ring runs through) and what lies on them: the region is that wall band, never
+    # the filled outline, which would take the building's labels, dimensions and stairs with it
+    regions = {}
+    for k, filled in refused.items():
+        if keep is not None and filled.intersection(keep).area > OVERLAP_M2:
+            own = own_walls(wpolys, inside_keep, filled)
+            out[k]["walls"] = own
+            thick = max([float(ex.walls[i].thickness or 0.1) for i in own] + [0.2])
+            band = unary_union([wpolys[i] for i in own]).buffer(thick) if own else Polygon()
+            regions[k] = band.difference(keep.buffer(TOL_M))
+        else:
+            regions[k] = filled
+    for k, reg in regions.items():
+        out[k]["region"] = reg
 
     def owner(pt):
         p = Point(pt)
         if keep is not None and keep.buffer(TOL_M).contains(p):
             return None
-        for k, filled in refused.items():
-            if filled.buffer(TOL_M).contains(p):
+        for k, reg in regions.items():
+            if reg.buffer(TOL_M).contains(p):
                 return k
         return None
 
-    for i, w in enumerate(ex.walls):
-        wp = _wall_poly(w)
-        if keep is not None and wp.intersects(keep.buffer(-TOL_M)):
+    taken_walls = {i for k in refused for i in out[k]["walls"]}
+    for i, wp in enumerate(wpolys):
+        if inside_keep[i] or i in taken_walls:
             continue
         for k, filled in refused.items():
+            if regions[k] is not filled:
+                continue                                 # an overlapping part took its own walls above
             if filled.buffer(TOL_M).contains(wp.centroid) or (wp.area > 0 and
                                                               wp.intersection(filled).area >= 0.5 * wp.area):
                 out[k]["walls"].append(i)
@@ -345,6 +401,110 @@ def plan_crop(ex, found: dict, outline, dest: Path, label: str) -> Optional[str]
     return str(dest)
 
 
+# ============================================================================================== the level's frame
+SHIFT_MIN_M = 0.0005                     # a frame that moves less than this stays (the core's own rounding)
+
+
+def frame_delta(ex) -> Optional[tuple]:
+    """``(dx, dy)`` building metres: where the min corner of the built walls' outer faces lies in the level's frame, when
+    the level is in its own frame (``report["frame_registered"]`` false: the core set the origin itself) and the corner
+    is not at the origin; else None. The core's own rule (``generic.core``, step 8: the min corner of the bridged union
+    of the building walls), applied to the walls that stay, so a page with no refused part gives 0 (round W1: the frame
+    is a derivative of the outline, which is judged on the built parts only)."""
+    rep = ex.report if isinstance(ex.report, dict) else {}
+    tf = getattr(ex, "transform_to_building", None)
+    if rep.get("frame_registered") or not ex.walls or not tf or len(tf) < 6 or abs(tf[1]) > 1e-9 or abs(tf[3]) > 1e-9:
+        return None
+    from wenart.ingest.generic import topology as TP
+
+    bounds = TP.bridged_union(ex.walls).bounds
+    if len(bounds) < 4:
+        return None
+    delta = (round(float(bounds[0]), 4) + 0.0, round(float(bounds[1]), 4) + 0.0)
+    return delta if max(abs(delta[0]), abs(delta[1])) > SHIFT_MIN_M else None
+
+
+def _pt(p, delta) -> list:
+    return [round(float(p[0]) - delta[0], 4) + 0.0, round(float(p[1]) - delta[1], 4) + 0.0]
+
+
+def shift_records(records: list, delta, seen: Optional[set] = None) -> set:
+    """Move the decision records (``place``, ``line``, ``at``, ``center``) by ``-delta`` in place, each record once
+    (``seen``: the ids of the dicts already moved); returns ``seen``."""
+    seen = set() if seen is None else seen
+    for rec in records or []:
+        if not isinstance(rec, dict) or id(rec) in seen:
+            continue
+        seen.add(id(rec))
+        for key in ("place", "at", "center"):
+            if isinstance(rec.get(key), (list, tuple)) and len(rec[key]) >= 2:
+                rec[key] = _pt(rec[key], delta)
+        if isinstance(rec.get("line"), (list, tuple)) and len(rec["line"]) == 2:
+            rec["line"] = [_pt(q, delta) for q in rec["line"]]
+    return seen
+
+
+def shift_part(rec: dict, delta) -> dict:
+    """A part record or an unbuilt-part dict (outline, bbox or bounds, center) moved by ``-delta`` (new lists; the
+    argument's own lists are not touched, other holders of them stay as they are); returns ``rec``."""
+    if rec.get("outline"):
+        rec["outline"] = [_pt(q, delta) for q in rec["outline"]]
+    for key in ("bbox", "bounds"):
+        b = rec.get(key)
+        if isinstance(b, (list, tuple)) and len(b) == 4:
+            rec[key] = [round(b[0] - delta[0], 4) + 0.0, round(b[1] - delta[1], 4) + 0.0,
+                        round(b[2] - delta[0], 4) + 0.0, round(b[3] - delta[1], 4) + 0.0]
+    if isinstance(rec.get("center"), (list, tuple)) and len(rec["center"]) >= 2:
+        rec["center"] = _pt(rec["center"], delta)
+    if rec.get("region"):
+        rec["region"] = [[[_pt(q, delta) for q in ring] for ring in poly] for poly in rec["region"]]
+    return rec
+
+
+def rebase_frame(ex, delta, level_id: str = "", why: str = "") -> set:
+    """Move the whole extraction of a level by ``-delta``: walls, openings, separators, furniture, site items, symbols,
+    the separators' lines, dimensions, reading places, decision records, and the transform to the building (so labels,
+    texts and every pixel or entity evidence keep mapping); ``report["origin_m"]`` follows and
+    ``report["frame_rebased"]`` says what happened. Returns the ids of the decision records moved."""
+    from wenart.ingest.generic import core as GC
+
+    sh = GC._Shift(delta[0], delta[1])
+    for w in ex.walls:
+        GC._shift_wall(w, sh)
+    once = set()
+    for o in list(ex.openings) + list(ex.separators):
+        if id(o) not in once:
+            once.add(id(o))
+            GC._shift_opening(o, sh)
+    for f in ex.furniture:
+        GC._shift_piece(f, sh)
+    if isinstance(ex.site, dict):
+        GC._shift_site(ex.site, sh)
+    for d in ex.dimensions:
+        d.p1, d.p2 = sh.p(d.p1), sh.p(d.p2)
+    rep = ex.report
+    for sym in rep.get("symbols") or []:
+        if sym.get("center"):
+            sym["center"] = _pt(sym["center"], delta)
+    for row in rep.get("separators") or []:
+        if row.get("line_building"):
+            row["line_building"] = [_pt(q, delta) for q in row["line_building"]]
+    shift_records(ex.reading_places, delta)
+    seen = shift_records(rep.get("decisions") or [], delta)
+    tf = list(ex.transform_to_building)
+    tf[2], tf[5] = round(tf[2] - delta[0], 6) + 0.0, round(tf[5] - delta[1], 6) + 0.0
+    ex.transform_to_building = tf
+    old = list(rep.get("origin_m") or [0.0, 0.0])
+    new = [round(old[0] + delta[0], 6) + 0.0, round(old[1] + delta[1], 6) + 0.0]
+    rep["origin_m"] = new
+    rep["frame_rebased"] = {"from": old, "to": new, "shift": [-delta[0], -delta[1]],
+                            "why": why or "the refused wall parts left the level: its frame starts at the min corner of "
+                                          "the walls that stay"}
+    ex.notes.append(f"{level_id}: the level's frame moved by ({-delta[0]:+.3f}, {-delta[1]:+.3f}) m to the min corner of "
+                    f"the walls that stay (rule {RULE}); every element, record and place of the level moved with it")
+    return seen
+
+
 # ============================================================================================== the whole step
 def refuse_whole(level_id: str, ex, result, derive, to_building, *, building: Optional[dict] = None,
                  out_dir: Optional[Path] = None, stair_of=lambda piece: False) -> tuple:
@@ -360,6 +520,7 @@ def refuse_whole(level_id: str, ex, result, derive, to_building, *, building: Op
         return result, [], []
     built = [_filled(o) for o in getattr(result, "built_outlines", None) or []]
     found = members(ex, refused, built, to_building)
+    regions = {k: found[k]["region"] for k in refused}
     stair_ids = {i for i, f in enumerate(ex.furniture) if stair_of(f)}
     ups = {up["part"]: up for up in result.unbuilt_parts}
     records = []
@@ -381,20 +542,33 @@ def refuse_whole(level_id: str, ex, result, derive, to_building, *, building: Op
             "outline": up["outline"], "bbox": up["bounds"], "center": up["center"], "size": up["size"],
             "labels": up["labels"], "repeat_of_main": bool(up.get("repeat")), "repeat": up.get("repeat"),
             "gap_m": up.get("gap_m"), "counts": counts_of(taken, stair_ids), "ids": ids_of(ex, taken, stair_ids),
-            "crop": crop,
+            "crop": crop, **({"overlaps_built": True, "region": region_rings(regions[k])} if regions[k] is not refused[k]
+                             else {}),
             "evidence": [{"file": ex.file, "page": ex.page, "method": "vector", "confidence": 0.8,
                           "entity": f"wall_part:{level_id}:{k}", "rule": up.get("rule")}]})
     # the decision records and reading places inside the parts go with them
     moved_places = []
-    ex.reading_places, moved_places = places_in(ex.reading_places, refused)
+    ex.reading_places, moved_places = places_in(ex.reading_places, regions)
     leave_out(ex, found)
+    # the level's frame is a derivative of its outline, which is judged on the walls that stay: a level in its own frame
+    # starts again at their min corner (a registered level keeps the sheets stage's frame)
+    delta, seen, resolved = frame_delta(ex), set(), _resolved(result)
+    if delta is not None:
+        seen = rebase_frame(ex, delta, level_id)
+        for rec in records:
+            shift_part(rec, delta)
+        for up in result.unbuilt_parts:
+            shift_part(up, delta)
+        shift_records(result.part_decisions, delta, seen)
+        shift_records(moved_places, delta)
+        resolved = [dict(a, at=_pt(a["at"], delta)) if a.get("at") else a for a in resolved]
     # the core's "building walls form N separate parts" is judged again on the walls that stay (RC7 reads it)
     from wenart.ingest.generic import topology as TP
     now = TP.outer_loop_problem(ex.walls, [o for o in ex.openings if not getattr(o, "virtual", False)]) \
         if ex.walls else "no building walls"
     reviewed = fix_review(ex, now)
     before = list(result.warnings)
-    again = derive(_resolved(result))
+    again = derive(resolved)
     if again.unbuilt_parts:
         again.warnings.append(f"{level_id}: {len(again.unbuilt_parts)} more wall part(s) not built after the refused "
                               f"parts left the level: their elements stay (rule {RULE})")
@@ -413,6 +587,7 @@ def refuse_whole(level_id: str, ex, result, derive, to_building, *, building: Op
             f"{c['openings']} opening(s), {c['stairs']} stair(s), {c['labels']} label(s), {c['dimensions']} dimension(s) "
             f"left out of the level and kept in the part's record" + (f" ({rec['crop']})" if rec["crop"] else ""))
     again.moved_places = moved_places
+    again.frame_shift, again.shifted_ids = delta, seen
     again.reviewed = reviewed
     for old_text, new_text in reviewed:
         again.warnings.append(f"{level_id}: review reason judged again without the wall parts not built (rule {RULE}): "
@@ -495,7 +670,8 @@ def in_refused_part(building: dict, level_id: str, at) -> Optional[str]:
 
     pt = Point(float(at[0]), float(at[1]))
     for r in building.get(KEY) or []:
-        if r.get("level_id") == level_id and len(r.get("outline") or []) >= 3 and _filled(r["outline"]).buffer(REACH_M).contains(pt):
+        if r.get("level_id") == level_id and len(r.get("outline") or []) >= 3 \
+                and region_of(r).buffer(TOL_M if r.get("region") is not None else REACH_M).contains(pt):
             return r.get("id")
     return None
 

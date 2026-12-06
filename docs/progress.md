@@ -9972,16 +9972,39 @@ left out): all 15 synthetic baselines ok, real01, 02, 04, 09, 11, 13, 16, 18, 20
 confidence"); real03, 06, 07, 10, 12, 15, 17, 19, 21 report REGRESSED against their stored baselines, none of them has
 a wall part (`wall_parts` empty in all nine), and real03 and real06 read the same with the switch off
 (`WENART_RULES_OFF=part_refused_whole`): the baselines are older than the readings of earlier rounds, not changed by
-this one. `score --fresh` (no `--update`): synthetic-40 100.0; synthetic-14 20.8 (see open); real16 has no truth file.
+this one. `score --fresh` (no `--update`): synthetic-40 100.0; synthetic-14 20.8 on this first pass, 66.9 after the second pass below; real16 has no truth file.
 
 **Open.**
-- synthetic-14 score 44.9 -> 20.8 (a fall). Its truth L0 is the plan at the truth frame's origin; the main part R1 now
-  rightly builds (the titled ground floor, labels SALON ... as truth L0) sits 16 m above it in the reading's sheet frame
-  (the frame is the min corner of everything extracted, before any part is refused), and the 44.9 came from the refused
-  plan, which stood at the truth frame by coincidence (truth L1's plan matched as L0). The class stays a failure: the
-  elevation-titled plan is another floor (UL271), a part with another floor's title should become that level, not be
-  refused. Not fixed here (a re-based frame would move the level against its registration).
+- synthetic-14 (the part choice itself, UL271): the elevation-titled plan is another floor and should become that level
+  (the class stays an xfail); only its frame problem was fixed by the re-base below (44.9 -> 20.8 -> 66.9).
 - `r1_no_label` parts keep their walls (a part with no label is not refused by rule R1's repeat or title rules).
 - `another_floor` is recorded and listed, it does not yet build the part as that level.
 - The audit ledger (`audit/ledger.py` `DATA_KEYS`, `SITE_SKIP_SURFACE`) still counts the refused parts' source items as
-  unused; they are listed in `wall_parts` with ids, the ledger does not read that list yet.
+  unused; they are listed in `wall_parts` with ids, the ledger does not read that list yet (open, planned).
+
+**Second pass (6 Dec 2026): the frame follows the walls, and the reviewer's items.**
+- *Frame re-base* (`parts_whole.frame_delta`, `rebase_frame`; coordinator's decision). The level's frame origin is a
+  derivative of its outline (core step 8: the min corner of the bridged union of the building walls), but it was still
+  taken from everything extracted, refused parts included: synthetic-14's rightly built plan stood 16 m above its own min
+  corner, which no reading of a single plan would do (and which made its truth, in each plan's own frame, miss it). After
+  `refuse_whole` a level in its own frame (`report["frame_registered"]` false) is moved so that the min corner of the built
+  walls' outer faces is its origin; a registered level (real16's regions) is never touched, and a zero delta is a no-op.
+  Moved with it: walls, openings, separators, furniture, site items, symbols, dimensions, reading places, the decision
+  records (also those in the parts), the part records (outline, bbox, centre, region), `transform_to_building` (labels,
+  texts and evidence keep mapping), `report["origin_m"]`; `report["frame_rebased"] = {from, to, shift, why}`, a level note
+  and a building warning say it.
+- *Must-fix 1: a refused outline that encloses or overlaps a built part* (a frame, a title border, a site loop) takes only
+  its own walls (the wall component its outline's ring runs through) and what lies on them: its membership region is that
+  wall band (buffered by its thickness) minus the built part, stored as `region` (with `overlaps_built`) in the part record
+  and used by `members`, `places_in`, `split_decisions`, `in_refused_part` and the loop's `refused_part_at`. Test: a
+  labelled frame round the house keeps its labels, dimension, terrace stair and openings.
+- Should-fix: RC6 skips only the reason that "no longer holds"; `part_answers_used.at` is a point inside the part (a
+  concave L's bbox centre lay outside it and a `this_floor` answer was refused again; test with an L); the brief's docs
+  say `another_floor` is recorded and listed, not built as that level; the loop makes a finding inside a refused part that
+  holds more room labels than the built part a `major` one with `review_reason` (synthetic-14's wrong main part would
+  have been hidden at info); synthetic-40's truth marks the copy's rooms, doors and windows `absent` too (score still 100).
+- *Measures.* synthetic-14 score **44.9 -> 20.8 (first pass) -> 66.9** (levels 0.67, rooms 0.67, stairs 0.67, doors 0.71,
+  windows 0.64, walls 0.67; the missing level is the UL271 class). synthetic-40 100.0 (87.2 with the switch off): its main
+  flat lies at the sheet's min corner, the copy 26 m to its right, so the re-base is a no-op there. synthetic-10 / 17 / 20 /
+  39 (`score --fresh`, no `--update`): 97.3 / 99.4 / 94.7 / 96.9, as before the re-base (no part is refused there).
+

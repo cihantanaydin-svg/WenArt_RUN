@@ -812,6 +812,17 @@ def reading_truth(project: FailureProject) -> dict:
                 per_level[lv.id]["walls"].append({
                     "id": f"w_{lv.id}_x{key}_{i + 1:03d}", "start": rp((w.a[0] + dx, w.a[1] + dy)),
                     "end": rp((w.b[0] + dx, w.b[1] + dy)), "thickness": r6(w.t), "absent": True})
+            # its rooms and openings too: none of them is a room or an opening of this floor
+            other = plan_truth(decoy, f"{lv.id}x{key}")
+            for kind in ("rooms", "doors", "windows", "openings"):
+                for rec in other[kind]:
+                    rec = dict(rec, absent=True)
+                    if kind == "rooms":
+                        rec["centroid"] = rp((rec["centroid"][0] + dx, rec["centroid"][1] + dy))
+                        rec["polygon"] = [rp((q[0] + dx, q[1] + dy)) for q in rec["polygon"]]
+                    else:
+                        rec["center"] = rp((rec["center"][0] + dx, rec["center"][1] + dy))
+                    per_level[lv.id][kind].append(rec)
     return {"project": project.name, "source": "synthetic", "status": "accepted",
             "units": "building metres (outer wall faces from the origin of each plan)",
             "levels": [{"id": lv.id, "label": lv.label, "elevation": r6(lv.elevation), "order": lv.order}

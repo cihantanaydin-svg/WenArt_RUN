@@ -222,7 +222,7 @@ def test_the_room_level_takes_the_brief_for_a_part_beside_the_house():
 def _ex(walls=(), openings=(), labels=(), furniture=(), dims=()):
     from wenart.ingest.model import WallItem
     w = [WallItem(start=s, end=e, thickness=0.2, box=[0, 0, 0, 0], entity=f"w{i}", evidence={}) for i, (s, e) in enumerate(walls)]
-    o = [SimpleNamespace(center=c, width=0.9, entity=f"o{i}", virtual=False, kind="door") for i, c in enumerate(openings)]
+    o = [SimpleNamespace(center=c, width=0.9, entity=f"o{i}", virtual=False, kind="door", swing_point=None, line=None) for i, c in enumerate(openings)]
     t = [SimpleNamespace(text=x, start=p, box=[p[0], p[1], p[0] + 1, p[1] + 1], entity=f"t{i}") for i, (x, p) in enumerate(labels)]
     f = [SimpleNamespace(center=c, details={}, entity=f"f{i}", type="stair") for i, c in enumerate(furniture)]
     d = [SimpleNamespace(p1=a, p2=b) for a, b in dims]
@@ -246,6 +246,46 @@ def test_members_split_the_elements_by_part_and_keep_the_built_part_untouched():
     PW.leave_out(ex, {2: found})
     assert [w.entity for w in ex.walls] == ["w0", "w3"] and len(ex.openings) == 1 and len(ex.labels) == 1
     assert ex.furniture == [] and len(ex.dimensions) == 1
+
+
+def test_an_enclosing_frame_takes_only_its_own_walls_and_what_lies_on_them():
+    """Reviewer must-fix 1: a refused outline that encloses the built part (a labelled frame, a title border, a site loop)
+    must not take the building's labels, dimensions, stair or openings outside its walls but inside the frame; only the
+    frame's own walls (and what lies on them) leave the level."""
+    from wenart.ingest import parts_whole as PW
+    # the house (0..8 x 0..6) inside a frame ring (-5..13 x -5..11) with a title cell line
+    ex = _ex(walls=[((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0)),
+                    ((-5, -5), (13, -5)), ((13, -5), (13, 11)), ((13, 11), (-5, 11)), ((-5, 11), (-5, -5)),
+                    ((9, -5), (9, -3))],
+             openings=[(4, 0), (0, 3), (3, -5)],
+             labels=[("SALON", (3, 3)), ("TERAS", (10, 3)), ("PAFTA", (11, -4.85))],
+             furniture=[(10, 5)], dims=[((0, -2), (8, -2))])
+    ring = Polygon([(-5.1, -5.1), (13.1, -5.1), (13.1, 11.1), (-5.1, 11.1)])
+    built = [Polygon([(-0.2, -0.2), (8.2, -0.2), (8.2, 6.2), (-0.2, 6.2)])]
+    found = PW.members(ex, {2: ring}, built, lambda e, q: tuple(q))[2]
+    assert found["walls"] == [4, 5, 6, 7, 8]                       # the frame's walls, the title line with them
+    assert found["openings"] == [2] and found["labels"] == [2]     # what lies on the frame's own walls
+    assert found["furniture"] == [] and found["dimensions"] == []  # the terrace stair and the dimension stay
+    assert 1 not in found["openings"] and 1 not in found["labels"]
+    # the part's record holds the band, and the helpers that look at records use it
+    rec = {"outline": [list(q) for q in ring.exterior.coords[:-1]], "level_id": "L0", "id": "part_L0_2", "part": 2,
+           "region": PW.region_rings(found["region"])}
+    assert PW.region_of(rec).area < 0.5 * ring.area
+    b = {"wall_parts": [rec]}
+    assert PW.in_refused_part(b, "L0", (3.0, -5.0)) == "part_L0_2"            # on the frame's wall
+    assert PW.in_refused_part(b, "L0", (10.0, 5.0)) is None                   # the terrace stair's place: the building's
+    assert PW.in_refused_part(b, "L0", (4.0, 3.0)) is None
+    from wenart.reading_check import loop as LP
+    assert LP.refused_part_at(b, "L0", (10.0, 5.0)) is None
+    assert LP.refused_part_at(b, "L0", (3.0, -5.0))["id"] == "part_L0_2"
+
+
+def test_a_far_part_keeps_its_filled_outline_as_its_region():
+    from wenart.ingest import parts_whole as PW
+    ex = _ex(walls=[((0, 0), (5, 0)), ((30, 0), (35, 0))])
+    far = Polygon([(29, -1), (36, -1), (36, 10), (29, 10)])
+    found = PW.members(ex, {2: far}, [Polygon([(-1, -1), (7, -1), (7, 5), (-1, 5)])], lambda e, q: tuple(q))[2]
+    assert found["region"] is far and found["walls"] == [1]
 
 
 def test_leave_out_drops_the_questions_of_the_pieces_it_takes():
@@ -368,6 +408,19 @@ def test_a_finding_inside_a_refused_part_is_re_kinded_to_part_decision():
     assert plain.get("refused_part") and LP.cause_of(plain)[0] == "part_decision"
 
 
+def test_a_refused_part_with_more_labels_than_the_built_one_is_a_review_finding():
+    """Reviewer 5: the part's own question stays, but the finding is no longer hidden at info when the refused part holds
+    more room labels than the built one (the main-part choice may be wrong)."""
+    from wenart.reading_check import loop as LP
+    b = _building_with_part()
+    assert not LP.refused_part_at(b, "L0", (30.0, 4.0))["more_labels_than_built"]      # 1 label each
+    b["rooms"] = []
+    p = LP.refused_part_at(b, "L0", (30.0, 4.0))
+    assert p["more_labels_than_built"] and p["built_labels"] == 0
+    b["rooms"] = [{"level_id": "L0", "label_raw": "SALON"}, {"level_id": "L0", "label_raw": "MUTFAK"}]
+    assert not LP.refused_part_at(b, "L0", (30.0, 4.0))["more_labels_than_built"]
+
+
 def test_rekind_file_changes_only_the_findings_in_a_part(tmp_path):
     from wenart.reading_check import loop as LP
     work = tmp_path / "work"
@@ -430,6 +483,101 @@ def test_synthetic_14_part_two_is_refused_whole_and_recorded():
     assert _count(b, "walls") == 10 and _count(b, "rooms") == 6
     (rec,) = b["wall_parts"]
     assert rec["counts"]["walls"] == 10 and rec["counts"]["stairs"] == 1 and rec["rule"].startswith("r1_")
+
+
+# ===================================================================================== the frame follows the walls
+def test_a_level_in_its_own_frame_starts_at_the_walls_that_stay(tmp_path):
+    """The coordinator's decision: the level's frame is a derivative of its outline, which is judged on the built parts:
+    synthetic-14's main plan stood 16 m above its own min corner (the refused plan was the lower one). Now the built
+    walls start at the origin, and the part's record, the decisions and the reading places moved with them."""
+    if not (SYN14 / "plan.dxf").exists():
+        pytest.skip("synthetic-14 is not generated")
+    b = _read(SYN14, tmp_path / "on")
+    walls = [w for w in b["walls"] if w["level_id"] == "L0"]
+    xs = [c for w in walls for c in (w["start"][0] - w["thickness"] / 2, w["end"][0] - w["thickness"] / 2)]
+    ys = [c for w in walls for c in (w["start"][1], w["end"][1])]
+    assert abs(min(ys) - 0.0) <= 0.2 and abs(min(xs)) <= 0.2
+    (rec,) = b["wall_parts"]
+    assert rec["bbox"][3] < 0.5 and rec["bbox"][1] < -10                 # the refused plan lies below, in the new frame
+    assert all(q[1] < 0.5 for q in rec["outline"])
+    room_ys = [q[1] for r in b["rooms"] if r["level_id"] == "L0" for q in r["polygon"]]
+    assert min(room_ys) >= -0.5 and max(room_ys) <= 9.5
+    assert any("frame moved" in w for w in b["warnings"])
+    dec = json.loads((tmp_path / "on" / "reading_check" / "decisions_L0.json").read_text())
+    kept = [r for r in dec["records"] if r.get("place")]
+    assert kept and sum(-0.5 <= r["place"][1] <= 9.5 for r in kept) >= 0.9 * len(kept)  # the built part's records
+    inside = [r for r in dec["records_in_unbuilt_parts"] if r.get("place")]
+    assert all(r["place"][1] <= 0.5 for r in inside)                                   # the part's records, same frame
+
+
+def test_the_frame_delta_is_zero_for_a_page_with_no_refusal_and_none_for_a_registered_level(tmp_path):
+    from wenart.ingest import parts_whole as PW
+    ex = _ex(walls=[((0.1, 0.1), (5, 0.1)), ((5, 0.1), (5, 4)), ((5, 4), (0.1, 4)), ((0.1, 4), (0.1, 0.1))])
+    ex.report = {"frame_registered": False}
+    assert PW.frame_delta(ex) is None                       # the walls' outer faces start at (0, 0): nothing moves
+    moved = _ex(walls=[((3.1, 16.1), (8, 16.1)), ((8, 16.1), (8, 20)), ((8, 20), (3.1, 20)), ((3.1, 20), (3.1, 16.1))])
+    moved.report = {"frame_registered": False}
+    assert PW.frame_delta(moved) == (3.0, 16.0)
+    moved.report = {"frame_registered": True}               # a level registered to a sheet frame keeps the sheets' origin
+    assert PW.frame_delta(moved) is None
+
+
+def test_rebase_moves_everything_of_the_level_and_says_so():
+    from wenart.ingest import parts_whole as PW
+    ex = _ex(walls=[((3.1, 16.1), (8, 16.1))], openings=[(5, 16.1)], labels=[("A", (4, 17))], furniture=[(6, 18)],
+             dims=[((3, 15), (8, 15))])
+    ex.site = {}
+    ex.separators = []
+    ex.notes = []
+    ex.transform_to_building = [1.0, 0.0, -2.0, 0.0, 1.0, -1.0]
+    ex.report = {"origin_m": [2.0, 1.0], "decisions": [{"kind": "gap_kind", "place": [5, 16.1]},
+                                                       {"kind": "wall_or_notation", "place": [5, 16], "line": [[3, 16], [8, 16]]}],
+                 "symbols": [{"center": [4, 18]}], "separators": []}
+    ex.reading_places = [{"at": [4, 17]}]
+    seen = PW.rebase_frame(ex, (3.0, 16.0), "L0")
+    assert ex.walls[0].start == (0.1, 0.1) and ex.openings[0].center == (2.0, 0.1) and ex.furniture[0].center == (3.0, 2.0)
+    assert ex.dimensions[0].p1 == (0.0, -1.0) and ex.reading_places[0]["at"] == [1.0, 1.0]
+    assert ex.report["decisions"][0]["place"] == [2.0, 0.1] and ex.report["decisions"][1]["line"] == [[0.0, 0.0], [5.0, 0.0]]
+    assert ex.report["symbols"][0]["center"] == [1.0, 2.0] and len(seen) == 2
+    assert ex.transform_to_building == [1.0, 0.0, -5.0, 0.0, 1.0, -17.0]       # labels and texts map through it
+    assert ex.report["origin_m"] == [5.0, 17.0]
+    assert ex.report["frame_rebased"]["shift"] == [-3.0, -16.0] and ex.report["frame_rebased"]["from"] == [2.0, 1.0]
+    assert any("frame moved" in n for n in ex.notes)
+    assert PW.shift_records(ex.report["decisions"], (3.0, 16.0), seen) == seen          # a record moves once
+    assert ex.report["decisions"][0]["place"] == [2.0, 0.1]
+
+
+def test_a_page_with_no_refused_part_is_read_as_before(tmp_path, monkeypatch):
+    src = ROOT / "projects" / "synthetic-24-sliding-windows"
+    if not (src / "plan.dxf").exists():
+        pytest.skip("synthetic-24 is not generated")
+    on = _read(src, tmp_path / "on")
+    monkeypatch.setenv("WENART_RULES_OFF", "part_refused_whole")
+    off = _read(src, tmp_path / "off")
+    assert on["walls"] == off["walls"] and on["openings"] == off["openings"] and on["wall_parts"] == [] if "wall_parts" in on else True
+
+
+def test_a_concave_part_is_answered_by_a_place_inside_it():
+    """Reviewer 3: the brief answer's place is a point inside the part (a bbox centre of an L lies outside it)."""
+    from shapely.geometry import Point
+    from test_g2_review_20261201 import HOUSE_W, _house_and_annex
+    from wenart.ingest import rooms as R
+    sh, a, b = _house_and_annex((0.0, False))
+    x0 = HOUSE_W + 0.25 + 6.0
+    sh.flat(x0, 3.0, [2.0], [6.0], 0.25, 0.1, words=("A",))
+    base = R.derive_rooms("L0", sh.walls, sh.labels, sh.points, None, "plan.dxf", stairs=sh.stairs)
+    assert len(base.unbuilt_parts) == 1
+    L = base.unbuilt_parts
+    part = Polygon(L[0]["outline"])
+    cx, cy = (part.bounds[0] + part.bounds[2]) / 2, (part.bounds[1] + part.bounds[3]) / 2
+    no = R.derive_rooms("L0", sh.walls, sh.labels, sh.points, None, "plan.dxf", stairs=sh.stairs,
+                        part_answers=[{"part": L[0]["part"], "answer": "variant", "key": "k"}])
+    at = no.part_answers_used[0]["at"]
+    assert not part.contains(Point(cx, cy)), "the bbox centre of the L lies outside it"
+    assert part.contains(Point(at))
+    yes = R.derive_rooms("L0", sh.walls, sh.labels, sh.points, None, "plan.dxf", stairs=sh.stairs,
+                         part_answers=[{"part": L[0]["part"], "answer": "this_floor", "key": "k"}])
+    assert not yes.unbuilt_parts and len(yes.built_outlines) == 2
 
 
 # ===================================================================================== real16 (the converter)

@@ -91,6 +91,8 @@ class RoomResult:
     part_answers_used: list = field(default_factory=list)
     refused_whole: bool = False
     moved_places: list = field(default_factory=list)
+    frame_shift: Optional[tuple] = None                # round W1: the level's frame moved by minus this (building metres)
+    shifted_ids: set = field(default_factory=set)      # the decision records already moved with it
     reviewed: list = field(default_factory=list)       # review reasons judged again after the parts left (old, new or None)
 
 
@@ -882,7 +884,8 @@ def union_parts_wings(parts: list[Polygon], labels, label_points, label_fallback
         if ans is None:
             continue
         e["brief"] = ans
-        result.part_answers_used.append({"at": [round(v, 4) for v in _centre(e["part"])], "answer": ans["answer"],
+        result.part_answers_used.append({"at": [round(v, 4) for v in Polygon(e["part"].exterior).representative_point().coords[0]],
+                                         "answer": ans["answer"],
                                          "floor": ans.get("floor"), "key": ans["key"], "level": level_id})
         if ans["answer"] == "this_floor":
             near = min(built, key=lambda b: e["part"].distance(b))

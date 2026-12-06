@@ -154,13 +154,17 @@ def refused_part_at(building: dict, level: Optional[str], at) -> Optional[dict]:
     for r in (building or {}).get("wall_parts") or []:
         if r.get("level_id") != level or len(r.get("outline") or []) < 3:
             continue
-        d = Polygon([tuple(q) for q in r["outline"]]).buffer(0).distance(Point(at[0], at[1]))
+        from wenart.ingest import parts_whole as PW
+
+        d = PW.region_of(r).distance(Point(at[0], at[1]))
         if d <= PART_REACH_M and (best is None or d < best[0]):
             best = (d, r)
     if best is None:
         return None
     d, r = best
+    built_labels = sum(1 for x in (building or {}).get("rooms") or [] if x.get("level_id") == level and x.get("label_raw"))
     return {"id": r.get("id"), "part": r.get("part"), "rule": r.get("rule"), "why": r.get("why"),
+            "more_labels_than_built": len(r.get("labels") or []) > built_labels, "built_labels": built_labels,
             "question": r.get("question"), "answer": r.get("answer"), "decided_by": r.get("decided_by"),
             "labels": list(r.get("labels") or [])[:20], "counts": r.get("counts"), "distance_m": round(d, 3)}
 
@@ -788,6 +792,13 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
                             "trust": dict(tr.get("trust") or {}, precision=None, findings=0,
                                           note="inside a wall part the reading did not build (round W1): the part's "
                                                "question, not a structure fault")})
+                if f["refused_part"].get("more_labels_than_built"):
+                    # the refused part holds more room labels than the built one: the reader's main-part choice may be
+                    # the wrong one (the part stays the architect's question, but the finding is for review)
+                    rec.update({"severity": "major", "review_reason": (
+                        f"the refused wall part {f['refused_part'].get('id')} holds "
+                        f"{len(f['refused_part'].get('labels') or [])} room label(s), the built part "
+                        f"{f['refused_part'].get('built_labels')}: the main-part choice may be wrong")})
             rec["cause"] = cause_of(dict(rec, call=f["call"]), dec)[0]
             records.append(rec)
     res = {"date": _dt.date.today().isoformat(), "answers": str(answers_path), "index": str(index_path or inputs),

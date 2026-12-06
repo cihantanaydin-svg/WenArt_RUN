@@ -192,7 +192,7 @@ def test_truth_format(generated, name):
     for lid, lv in t["per_level"].items():
         assert set(lv) == {"rooms", "doors", "windows", "openings", "walls", "stairs"}
         for r in lv["rooms"]:
-            assert set(r) == {"id", "label", "room_type", "area", "centroid", "polygon"}
+            assert set(r) - {"absent"} == {"id", "label", "room_type", "area", "centroid", "polygon"}
             assert r["label"] and r["room_type"] == B.room_type_for(r["label"])
             assert Polygon(r["polygon"]).area == pytest.approx(r["area"], abs=1e-3)
         for kind in ("doors", "windows"):
@@ -308,6 +308,8 @@ def geometry_misses(t: dict, b: dict) -> list[str]:
                     misses.append(f"{lid} {kind} {o['center']} {o['width']} m")
         rooms = [r for r in b["rooms"] if r["level_id"] == lid]
         for r in lv["rooms"]:
+            if r.get("absent"):                           # round W1: a room of the refused copy is no room of this floor
+                continue
             inner = Polygon(r["polygon"]).representative_point()
             hit = [q for q in rooms if Polygon(q["polygon"]).contains(inner)]
             if not hit or abs(hit[0]["area_computed"] - r["area"]) > AREA_TOL * r["area"] \
