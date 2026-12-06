@@ -10124,3 +10124,17 @@ stroke count out, and an opening whose element cannot be found but whose evidenc
 said in its truth summary and in `truth_kind` / `policy`: a later narrower rule is a policy change, not a fall. Tests:
 `tests/test_roundB1_review_20261206.py` (12). **What comes next:** the 131 findings go down in the critic (the 106 service
 balconies with a window must not be counted) and in the opening reading of solid facades (real11, real19), not in this rule.
+
+**Coordinator gates and decision (6 Dec 2026).** Reviewer (Opus, high): no must-fix, four should-fix items (glazed door
+names must not be refused as windows; the exclusivity key without the stroke count and unknown openings on the same layers
+counted as elsewhere; synthetic-42's window truth marked a policy truth; the note says where the 131 findings go down),
+all done in the second commit. Coordinator's own gates: 461 tests pass, 21 xfailed (the round, the review tests, sense
+rules, rule guards, synthetic classes, truth, W1 round); `score --fresh` on all synthetic projects: every project equal to
+its W1 value, synthetic-41 and 42 new at 100.0, synthetic overall (gated) 98.3 -> 98.4; no real reading changes (real03's
+970 openings identical; the rule fires on no real project). Decision: accepted and merged, with the reviewer's view that
+its value is low: it corrects a deep balcony no one can step onto only on a drawing that draws one neutral element for all
+of them, behind a switch, at no reading cost. It is not progress on the loop's 131 `balcony_no_door` findings: 106 are
+service balconies with a window by design (a critic false class), 10 are solid facades (`opening_missing`, real11 and
+real19), 7 a critic miscount; those go to the loop round L2. Open: `window_evidence` records without the stroke layer and
+block; a narrower convention for mixed drawings (proposed, not built); the real03 "Pencere - 160x20" sliding unit, which
+the plan alone cannot tell from a sliding balcony door (the sections could, a later cause). No pod, no baseline update.
