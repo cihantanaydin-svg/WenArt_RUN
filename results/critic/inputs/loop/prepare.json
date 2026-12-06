@@ -1,5 +1,5 @@
 {
- "date": "2026-12-05",
+ "date": "2026-12-06",
  "set": "loop",
  "per_level": 8,
  "seconds_per_call": 1.81,
@@ -24,19 +24,19 @@
    "project": "real02",
    "levels": 4,
    "calls": 24,
-   "crops": 29,
+   "crops": 27,
    "by_call": {
     "inventory": 4,
-    "compare": 5,
+    "compare": 7,
     "plausibility": 3,
-    "judge": 12
+    "judge": 10
    },
    "est_s": 43,
    "calls_before_budget": 24,
    "trimmed": [],
    "over_pool": false,
-   "machine_findings": 31,
-   "judge_items": 12
+   "machine_findings": 27,
+   "judge_items": 10
   },
   {
    "project": "real03",
@@ -67,19 +67,19 @@
    "project": "real04",
    "levels": 4,
    "calls": 24,
-   "crops": 29,
+   "crops": 27,
    "by_call": {
     "inventory": 4,
-    "compare": 5,
+    "compare": 7,
     "plausibility": 3,
-    "judge": 12
+    "judge": 10
    },
    "est_s": 43,
    "calls_before_budget": 24,
    "trimmed": [],
    "over_pool": false,
-   "machine_findings": 34,
-   "judge_items": 12
+   "machine_findings": 28,
+   "judge_items": 10
   },
   {
    "project": "real06",
@@ -280,16 +280,16 @@
   {
    "project": "real14",
    "levels": 18,
-   "calls": 74,
-   "crops": 74,
+   "calls": 97,
+   "crops": 97,
    "by_call": {
     "inventory": 18,
-    "compare": 22,
+    "compare": 45,
     "plausibility": 8,
     "judge": 26
    },
-   "est_s": 134,
-   "calls_before_budget": 74,
+   "est_s": 176,
+   "calls_before_budget": 97,
    "trimmed": [],
    "over_pool": false,
    "machine_findings": 657,
@@ -323,65 +323,34 @@
   {
    "project": "real16",
    "levels": 3,
-   "calls": 30,
-   "crops": 45,
+   "calls": 23,
+   "crops": 26,
    "by_call": {
     "inventory": 3,
-    "compare": 3,
+    "compare": 8,
     "plausibility": 3,
-    "judge": 21
+    "judge": 9
    },
-   "est_s": 54,
-   "calls_before_budget": 35,
-   "trimmed": [
-    {
-     "level": "L0",
-     "step": "compare_chunk",
-     "dropped": 8,
-     "machine_findings": 61
-    },
-    {
-     "level": "L1",
-     "step": "compare_chunk",
-     "dropped": 12,
-     "machine_findings": 30
-    },
-    {
-     "level": "L0",
-     "step": "compare_chunk",
-     "dropped": 16,
-     "machine_findings": 61
-    },
-    {
-     "level": "L1",
-     "step": "compare_chunk",
-     "dropped": 16,
-     "machine_findings": 30
-    },
-    {
-     "level": "L-1",
-     "step": "compare_chunk",
-     "dropped": 9,
-     "machine_findings": 7
-    }
-   ],
-   "over_pool": true,
-   "machine_findings": 98,
-   "judge_items": 21
+   "est_s": 42,
+   "calls_before_budget": 23,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 48,
+   "judge_items": 9
   },
   {
    "project": "real17",
    "levels": 5,
    "calls": 40,
-   "crops": 51,
+   "crops": 50,
    "by_call": {
     "inventory": 5,
-    "compare": 7,
+    "compare": 8,
     "plausibility": 6,
-    "judge": 22
+    "judge": 21
    },
    "est_s": 72,
-   "calls_before_budget": 44,
+   "calls_before_budget": 43,
    "trimmed": [
     {
      "level": "L1",
@@ -400,17 +369,11 @@
      "step": "compare_chunk",
      "dropped": 16,
      "machine_findings": 21
-    },
-    {
-     "level": "L3",
-     "step": "compare_chunk",
-     "dropped": 16,
-     "machine_findings": 17
     }
    ],
    "over_pool": false,
-   "machine_findings": 65,
-   "judge_items": 22
+   "machine_findings": 63,
+   "judge_items": 21
   },
   {
    "project": "real18",
@@ -451,16 +414,16 @@
   {
    "project": "real20",
    "levels": 1,
-   "calls": 12,
-   "crops": 17,
+   "calls": 11,
+   "crops": 15,
    "by_call": {
     "inventory": 1,
     "compare": 1,
     "plausibility": 2,
-    "judge": 8
+    "judge": 7
    },
-   "est_s": 22,
-   "calls_before_budget": 14,
+   "est_s": 20,
+   "calls_before_budget": 13,
    "trimmed": [
     {
      "level": "L1",
@@ -477,7 +440,7 @@
    ],
    "over_pool": true,
    "machine_findings": 31,
-   "judge_items": 8
+   "judge_items": 7
   },
   {
    "project": "real21",
@@ -496,7 +459,7 @@
     {
      "level": "L1",
      "step": "compare_chunk",
-     "dropped": 12,
+     "dropped": 6,
      "machine_findings": 67
     },
     {
@@ -597,16 +560,16 @@
   {
    "project": "synthetic-07",
    "levels": 4,
-   "calls": 12,
-   "crops": 7,
+   "calls": 13,
+   "crops": 8,
    "by_call": {
     "inventory": 4,
-    "compare": 3,
+    "compare": 4,
     "plausibility": 3,
     "judge": 2
    },
-   "est_s": 22,
-   "calls_before_budget": 12,
+   "est_s": 24,
+   "calls_before_budget": 13,
    "trimmed": [],
    "over_pool": false,
    "machine_findings": 6,
@@ -719,20 +682,19 @@
   {
    "project": "synthetic-14-elevation-title",
    "levels": 1,
-   "calls": 5,
-   "crops": 4,
+   "calls": 4,
+   "crops": 2,
    "by_call": {
     "inventory": 1,
     "compare": 2,
-    "plausibility": 1,
-    "judge": 1
+    "plausibility": 1
    },
-   "est_s": 9,
-   "calls_before_budget": 5,
+   "est_s": 7,
+   "calls_before_budget": 4,
    "trimmed": [],
    "over_pool": false,
-   "machine_findings": 3,
-   "judge_items": 1
+   "machine_findings": 7,
+   "judge_items": 0
   },
   {
    "project": "synthetic-15-winder-stair",
@@ -1130,16 +1092,85 @@
    "over_pool": false,
    "machine_findings": 1,
    "judge_items": 0
+  },
+  {
+   "project": "synthetic-39-partial-windows",
+   "levels": 1,
+   "calls": 6,
+   "crops": 6,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1,
+    "judge": 2
+   },
+   "est_s": 11,
+   "calls_before_budget": 6,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 4,
+   "judge_items": 2
+  },
+  {
+   "project": "synthetic-40-far-repeat",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 8,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-41-balcony-doors",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 1,
+   "judge_items": 0
+  },
+  {
+   "project": "synthetic-42-balcony-mixed",
+   "levels": 1,
+   "calls": 4,
+   "crops": 2,
+   "by_call": {
+    "inventory": 1,
+    "compare": 2,
+    "plausibility": 1
+   },
+   "est_s": 7,
+   "calls_before_budget": 4,
+   "trimmed": [],
+   "over_pool": false,
+   "machine_findings": 3,
+   "judge_items": 0
   }
  ],
  "failed": [],
  "totals": {
-  "levels": 123,
-  "calls": 753,
+  "levels": 127,
+  "calls": 786,
   "second_look_max": 160,
-  "crops": 812,
-  "ask_s": 1652,
-  "pod_min": 33.7,
+  "crops": 820,
+  "ask_s": 1712,
+  "pod_min": 34.7,
   "target_min": 60.0
  },
  "pod": "scripts/gpu_run.py run --job scripts/jobs/critic.sh --max-minutes 55 --env CRITIC_MODELS=agent --env CRITIC_SETS=loop --env CRITIC_WHICH=plausibility,inventory,compare,judge,second --purpose \"Milestone 15: structure loop iteration, closed vision checks on the loop set\""
