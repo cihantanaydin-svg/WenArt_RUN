@@ -65,6 +65,15 @@ def write_report(doc: dict, path: Path, pending: list[str]) -> Path:
         lines.append(f"| {r['id']} | {r['file']} | {r['class']} | {r['class_method']} "
                      f"({r['class_confidence']:.2f}) | {r['status']} | {_cell(title)} | {_cell(level)} | "
                      f"{_cell(r.get('variant'))} | {_cell(use)} | {size} | {_cell(reg_text)} |")
+    schedules = [r for r in doc["regions"] if r.get("class") == "schedule"]
+    if schedules:
+        # 6 Dec 2026 (round R26-A): a titled table of areas is no plan; its caption and its area texts are listed
+        lines += ["", "### Schedules (tables of areas under a plan title; never a level)", "",
+                  "| Region | Caption | Area texts | Sum (m2) | Why |", "|---|---|---|---|---|"]
+        for r in schedules:
+            sc = (r.get("features") or {}).get("schedule") or {}
+            lines.append(f"| {r['id']} | {_cell(sc.get('caption') or (r.get('title') or {}).get('text'))} | "
+                         f"{_cell(sc.get('area_labels'))} | {_cell(sc.get('area_sum_m2'))} | {_cell(sc.get('reason'))} |")
     lines += ["", "## Strays", ""]
     if doc["stray"]:
         lines += ["| File | Entity | Type | Layer | Distance (m) | Reason |", "|---|---|---|---|---|---|"]

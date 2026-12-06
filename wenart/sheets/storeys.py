@@ -571,7 +571,8 @@ def infer(plans: list, regions: list, docs: list, values: dict, warnings: list, 
                                                                       "roof terrace plan): no storey inferred"}
     if not any(o >= 0 for r in read for o in _own_orders(r)):
         return {"count": None, "rule": None, "inferred": [], "note": "only basements are drawn: no storey inferred"}
-    base = max(read, key=lambda r: (max(_own_orders(r)), r.level.get("typical") is not None))
+    base = max(read, key=lambda r: (max(_own_orders(r)), r.level.get("typical") is not None,
+                                    (r.features or {}).get("plan_like") is not False))      # R26-A: not a plan_like False one
     texts = evidence_texts(regions, docs)
     gross = gross_area(base)
     signals = plan_signals(base)

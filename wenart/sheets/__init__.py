@@ -227,6 +227,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
             entry["units"]["method"] = "raster"
         for r in doc_regions:
             r.metres_per_unit = mpu if r.kind != "raster" else None
+        CL.mark_sheet_texts(doc_regions)         # 6 Dec 2026 (R26-A): a text on >= 3 regions of a sheet is sheet text
         for sj in entry["sheets"]:
             if mpu is not None and sj["gap_units"] is not None:
                 sj["gap_m"] = round(sj["gap_units"] * mpu, 4)
@@ -250,9 +251,22 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         for r in CL.outside_views(doc_regions):
             warnings.append(f"{r.file} {r.id}: slab bands but no room name, beside sections with rooms: an elevation "
                             f"(inferred)")
-        for r in CL.repeated_title_site_plans(doc_regions):
+        rt = CL.repeated_titles(doc_regions)
+        for r in rt["site_plans"]:
             warnings.append(f"{r.file} {r.id}: its title '{(r.title or {}).get('text')}' titles another drawing too and "
-                            f"it names the streets: the site plan (the title is a key drawing's caption)")
+                            f"it carries site evidence ({', '.join(CL.site_evidence(r.features))}) and does not look like "
+                            f"the sheet's plans: the site plan (the title is a key drawing's caption)")
+        for r, why in rt["kept"]:
+            warnings.append(f"{r.file} {r.id}: its title '{(r.title or {}).get('text')}' titles another drawing too; it "
+                            f"stays a plan ({why})")
+        for r in rt["schedules"]:
+            warnings.append(f"{r.file} {r.id}: '{(r.title or {}).get('text')}' is a schedule of areas, not a plan: "
+                            f"{r.features['schedule']['reason']} (class schedule, never a level)")
+        for ids, text, resolution in rt["conflicts"]:
+            cid = conflict("repeated_title", ids, text, resolution)
+            for r in doc_regions:
+                if r.id in ids:
+                    r.conflicts.append(cid)
         regions.extend(doc_regions)
     for s in strays_json:
         s.pop("_m", None)
@@ -730,12 +744,15 @@ def _section_fit(region, base_levels: list, ref_extent, values: dict) -> tuple:
 
 
 def _reference(plans: list, levels: list) -> Optional[Region]:
-    """The base ground-floor plan, else the lowest base plan."""
+    """The base ground-floor plan, else the lowest base plan. 6 Dec 2026 (round R26-A): a plan with walls (the wall test
+    or >= 4 wall face pairs) only, never a region whose walls are not there; when no base shows walls the old choice stands."""
     bases = []
     for lv in levels:
         r = next((p for p in plans if p.id == lv["base_region"]), None)
         if r is not None and r.metres_per_unit:
             bases.append((lv["order"], r))
+    walled = [(o, r) for o, r in bases if (r.features or {}).get("wall_test") or (r.features or {}).get("wall_pairs", 0) >= 4]
+    bases = walled or bases
     if not bases:
         return None
     ground = [r for o, r in bases if o == 0]

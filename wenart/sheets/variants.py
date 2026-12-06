@@ -47,7 +47,11 @@ LETTERS = "bcdefghijklmnopqrstuvwxyz"
 SAME_SIZE_M = 0.30          # two drawings of a level within this (each side) are the same plan
 
 
-_rank = CP._rank_key        # one trust order of plan regions: CAD before PDF, then document, then reading order
+def _rank(r) -> tuple:
+    """One trust order of plan regions: the plan that shows the drawing's own plan features first (round R26-A: of two
+    drawings under one title the one that is not ``plan_like: False`` is the base), then CAD before PDF, then document, then
+    reading order."""
+    return ((1 if (getattr(r, "features", None) or {}).get("plan_like") is False else 0),) + CP._rank_key(r)
 
 
 def _ev(r) -> list[dict]:
@@ -76,6 +80,33 @@ def _size_text(size) -> str:
     return f"{size[0]:.2f} x {size[1]:.2f} m"
 
 
+def _drop_unlike(base, same_doc: list, sizes: dict, plain: list, conflict: Callable, warnings: list) -> list:
+    """Round R26-A (6 Dec 2026, real16: 'NORMAL KAT: 401,50 M2' on two clusters of several drawings, 178 x 42 m and 21 x
+    94 m, beside the level's real plan): when no drawing of the level matches an adjacent level, a drawing of another size
+    than the base that carries a repeated title and looks like none of the sheet's plans (``features.plan_like`` False,
+    ``classify.repeated_titles``) is not used, as a drawing of another size is not (user decision of 23 Oct 2026):
+    ``ignored``, an ``outline_mismatch`` conflict. The base is never one of them while another plan of the level is."""
+    if (base.features or {}).get("plan_like") is False:
+        return plain
+    gone = [r for r in same_doc if r is not base and (r.features or {}).get("plan_like") is False
+            and _size_gap(sizes[id(r)], sizes[id(base)]) > SAME_SIZE_M]
+    if not gone:
+        return plain
+    text = (f"level {base.level['id']}: {', '.join(f'{r.id} ({_size_text(sizes[id(r)])})' for r in gone)} carry a repeated "
+            f"title, look like none of the sheet's plans and are not the size of {base.id} "
+            f"({_size_text(sizes[id(base)])}): not used")
+    cid = conflict("outline_mismatch", [base.id] + [r.id for r in gone], text,
+                   f"{base.id} read; {', '.join(r.id for r in gone)} ignored")
+    warnings.append(text)
+    for r in gone:
+        r.use = "ignored"
+        r.ignored_reason = (f"another drawing of level {base.level['id']} under a repeated title, like none of the "
+                            f"sheet's plans, of another size than {base.id}")
+        r.conflicts.append(cid)
+    base.conflicts.append(cid)
+    return [r for r in plain if r not in gone]
+
+
 def _matching(order: int, plain: list, plain_of: dict, conflict: Callable, warnings: list) -> list:
     """``plain`` (the level's plans without an alternative word, in trust order) with the drawing that matches the
     adjacent levels first and the base document's drawings of another size left out (see the module text)."""
@@ -90,7 +121,7 @@ def _matching(order: int, plain: list, plain_of: dict, conflict: Callable, warni
     refs = [(r, footprint(r)) for o in near for r in plain_of[o] if r.use == "read"]
     refs = [(r, size) for r, size in refs if size is not None]
     if not refs:
-        return plain
+        return _drop_unlike(base, same_doc, sizes, plain, conflict, warnings)
 
     def score(r):
         return min((_size_gap(sizes[id(r)], size), ref.id) for ref, size in refs)
@@ -101,7 +132,7 @@ def _matching(order: int, plain: list, plain_of: dict, conflict: Callable, warni
         warnings.append(f"level {base.level['id']}: {len(same_doc)} drawings of different sizes in {base.file} "
                         f"({', '.join(f'{r.id} {_size_text(sizes[id(r)])}' for r in same_doc)}); none matches an "
                         f"adjacent level: {base.id} (first in trust order) is the base")
-        return plain
+        return _drop_unlike(base, same_doc, sizes, plain, conflict, warnings)
     dropped = [r for r in same_doc if _size_gap(sizes[id(r)], sizes[id(chosen)]) > SAME_SIZE_M]
     ref = next(r for r, _ in refs if r.id == ref_id)
     text = (f"level {base.level['id']}: {len(same_doc)} drawings in {base.file}; {chosen.id} "

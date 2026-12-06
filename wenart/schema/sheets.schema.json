@@ -118,7 +118,7 @@
         "box_m": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Width and height in metres (after the unit check)"},
         "entities": {"type": "integer", "minimum": 0},
         "frame": {"type": ["string", "null"], "description": "The frame entity that holds the region, if any"},
-        "class": {"enum": ["floor_plan", "alternative_floor_plan", "furniture_plan", "section", "elevation", "roof_plan", "site_plan", "detail", "3d_view", "title_block", "legend", "other"]},
+        "class": {"enum": ["floor_plan", "alternative_floor_plan", "furniture_plan", "section", "elevation", "roof_plan", "site_plan", "detail", "3d_view", "title_block", "legend", "schedule", "other"]},
         "class_method": {"enum": ["title", "geometry", "ai", "none"], "description": "ai = only the AI passes name the class: status unverified, use ignored (AI never makes a plan)"},
         "class_confidence": {"type": "number", "minimum": 0, "maximum": 1},
         "status": {"enum": ["verified", "unverified"]},
@@ -320,7 +320,7 @@
       "required": ["id", "kind", "description", "resolution"],
       "properties": {
         "id": {"type": "string"},
-        "kind": {"enum": ["unit_mismatch", "registration_residual", "level_mark_mismatch", "section_width_mismatch", "stair_alignment", "elevation_opening_mismatch", "variant_base_unclear", "region_class_disagreement", "outline_mismatch", "shaft_grid_mismatch", "plan_copies_differ", "level_mark_conflict", "other"]},
+        "kind": {"enum": ["unit_mismatch", "registration_residual", "level_mark_mismatch", "section_width_mismatch", "stair_alignment", "elevation_opening_mismatch", "variant_base_unclear", "region_class_disagreement", "outline_mismatch", "shaft_grid_mismatch", "plan_copies_differ", "level_mark_conflict", "repeated_title", "other"]},
         "regions": {"type": "array", "items": {"type": "string"}},
         "description": {"type": "string"},
         "resolution": {"type": "string"}

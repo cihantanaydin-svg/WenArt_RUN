@@ -26,7 +26,7 @@ NEW_FURNITURE_TYPES = ("sofa_corner", "chaise", "ottoman", "bench", "bar_stool",
 NEW_DECOR_TYPES = ("curtain", "blind", "throw", "books", "candle", "basket", "tray", "clock", "sculpture", "plant_large",
                    "pendant_light", "ceiling_light")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "section", "elevation", "roof_plan", "site_plan",
-                  "detail", "3d_view", "title_block", "legend", "other")
+                  "detail", "3d_view", "title_block", "legend", "schedule", "other")     # R26-A: schedule is a code verdict (the AI schema, question.REGION_CLASSES, has no schedule)
 
 
 def _sheets_errors(doc: dict) -> list[str]:

@@ -2115,10 +2115,11 @@ def _stacked_landing_door(s: dict, shafts: list[dict], rooms: list[dict], openin
         c = Point(o["center"][:2])
         if sp.exterior.distance(c) > LIFT_WALL_REACH_M:
             continue
-        near = sorted((LineString([w["start"], w["end"]]).distance(c), w) for w in walls
+        near = sorted(((LineString([w["start"], w["end"]]).distance(c), w) for w in walls
                       if w.get("level_id") == lv and w["start"] != w["end"]
                       and LineString([w["start"], w["end"]]).distance(c) <= LIFT_WALL_REACH_M
-                      and sp.distance(LineString([w["start"], w["end"]])) <= LIFT_WALL_REACH_M)
+                      and sp.distance(LineString([w["start"], w["end"]])) <= LIFT_WALL_REACH_M),
+                      key=lambda t: (t[0], str(t[1].get("id"))))   # 6 Dec 2026 (R26-A): a tie never compares two dicts
         if not near:
             continue
         wall = near[0][1]
