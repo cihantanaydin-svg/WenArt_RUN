@@ -17,6 +17,9 @@ and its weight (invented elements count); with both 0 it stays out. The matching
   ``WALL_LATERAL_M`` of the longer one's line, thickness within ``WALL_THICKNESS_M``;
 - stairs on the same level by centre within ``STAIR_CENTER_M``;
 - one to one, best pairs first (``_greedy``: a greedy assignment, not a maximum matching; see its docstring);
+- a read element flagged ``inferred`` that matches no truth element is no false positive (6 Dec 2026, round C2b: a
+  synthetic truth describes the drawing, what the code adds beyond it is neither right nor wrong); on an ``absent``
+  entry it is still an ``absent_hit``;
 - a truth element the user negated (``absent: true``) is no truth element; a read element that matches it is an
   ``absent_hit``: counted as read, never as matched (the reading is penalised for having it);
 - a ``partial`` truth (the user accepted some levels, not the whole building) scores only the levels it has: a level
@@ -268,7 +271,9 @@ def _stats(n_truth: int, n_read: int, matched: int, absent_hits: int = 0) -> dic
 def match(truth: dict, read: dict, building: Optional[dict] = None) -> dict:
     """The per-type numbers and the total of a reading (a truth-shaped dict, ``truth.extract``) against a truth
     (pure): ``{<type>: {truth, read, matched, absent_hits, recall, precision, f1}, "total": 0-100}``. A sparse truth
-    (a real project's: the user's corrections only) is judged entry by entry instead (``match_sparse``)."""
+    (a real project's: the user's corrections only) is judged entry by entry instead (``match_sparse``). A read element
+    flagged ``inferred`` (the code's completion, beyond the drawing) that matches no positive truth entry is left out of
+    the read count: no false positive; it still matches a truth entry, and still hits an ``absent`` one."""
     if TR.is_sparse(truth):
         return match_sparse(truth, read, building)
     partial = truth.get("status") == "partial"
@@ -287,12 +292,17 @@ def match(truth: dict, read: dict, building: Optional[dict] = None) -> dict:
             # 22 Nov 2026 (UL363): an entry asserting attributes (an open passage) needs an element carrying them
             m = match_attrs(kind, tt, rr, building) if kind not in ("rooms", "walls") and \
                 any(e.get("attrs") for e in tt) else match_kind(kind, tt, rr)
-            hits = 0
+            hits, on_absent = 0, set()
             if absent:
-                left = [r for j, r in enumerate(rr) if j not in {j for _i, j in m}]
-                hits = len(match_kind(kind, absent, left))
+                left_ix = [j for j in range(len(rr)) if j not in {j for _i, j in m}]
+                hit_pairs = match_kind(kind, absent, [rr[j] for j in left_ix])
+                hits, on_absent = len(hit_pairs), {left_ix[j] for _i, j in hit_pairs}
+            # 6 Dec 2026 (round C2b): an element the code added as ``inferred`` that no positive truth entry matches is
+            # beyond the drawing: it is no false positive (it stays one on an ``absent`` entry)
+            beyond = sum(1 for j, r in enumerate(rr) if r.get("inferred") and j not in {j for _i, j in m}
+                         and j not in on_absent)
             sums[kind][0] += len(tt)
-            sums[kind][1] += len(rr)
+            sums[kind][1] += len(rr) - beyond
             sums[kind][2] += len(m)
             sums[kind][3] += hits
     if not partial:                       # elements the reading puts on levels the truth has not: read, unmatched
@@ -300,7 +310,8 @@ def match(truth: dict, read: dict, building: Optional[dict] = None) -> dict:
             if lid in t_levels:
                 continue
             for kind in TR.ELEMENT_TYPES:
-                sums[kind][1] += len(((read.get("per_level") or {}).get(lid) or {}).get(kind) or [])
+                sums[kind][1] += sum(1 for r in ((read.get("per_level") or {}).get(lid) or {}).get(kind) or []
+                                     if not r.get("inferred"))
     for kind, (nt, nr, nm, nh) in sums.items():
         out[kind] = _stats(nt, nr, nm, nh)
     out["total"] = total(out)

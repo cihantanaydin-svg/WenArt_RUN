@@ -459,3 +459,32 @@ def test_the_synthetic_class_has_truth_and_the_rule_decides_its_rooms(tmp_path, 
     monkeypatch.setenv("WENART_RULES_OFF", "window_inferred_partial")
     b2 = _read(src, tmp_path / "off")
     assert not [o for o in b2["openings"] if o.get("inferred") and o["type"] == "window"]
+
+
+# ----------------------------------------------------------------------- the score and inferred elements (6 Dec 2026)
+def _dict_of(windows):
+    return {"levels": [{"id": "L0"}], "status": "accepted",
+            "per_level": {"L0": {"rooms": [], "doors": [], "windows": windows, "openings": [], "walls": [], "stairs": []}}}
+
+
+def test_an_inferred_window_the_truth_lacks_is_no_false_positive_in_the_score():
+    from wenart.reading_check import score as SC
+    truth = _dict_of([{"id": "t1", "center": [1.0, 0.0], "width": 1.2, "type": "window"}])
+    read = _dict_of([{"id": "r1", "center": [1.0, 0.0], "width": 1.2, "type": "window"},
+                     {"id": "r2", "center": [6.0, 0.0], "width": 1.2, "type": "window", "inferred": True}])
+    st = SC.match(truth, read)["windows"]
+    assert st["read"] == 1 and st["matched"] == 1 and st["precision"] == 1.0 and st["f1"] == 1.0
+    read["per_level"]["L0"]["windows"][1].pop("inferred")                              # a read window with no flag: as before
+    assert SC.match(truth, read)["windows"]["precision"] == 0.5
+    one = _dict_of([{"id": "r1", "center": [1.0, 0.0], "width": 1.2, "type": "window", "inferred": True}])
+    assert SC.match(truth, one)["windows"]["matched"] == 1                             # inferred and in the truth: matched
+
+
+def test_an_inferred_window_on_an_absent_entry_is_still_a_hit():
+    from wenart.reading_check import score as SC
+    truth = _dict_of([{"id": "t1", "center": [1.0, 0.0], "width": 1.2, "type": "window"},
+                      {"id": "t2", "center": [6.0, 0.0], "width": 1.2, "type": "window", "absent": True}])
+    read = _dict_of([{"id": "r1", "center": [1.0, 0.0], "width": 1.2, "type": "window"},
+                     {"id": "r2", "center": [6.0, 0.0], "width": 1.2, "type": "window", "inferred": True}])
+    st = SC.match(truth, read)["windows"]
+    assert st["absent_hits"] == 1 and st["read"] == 2 and st["precision"] == 0.5
