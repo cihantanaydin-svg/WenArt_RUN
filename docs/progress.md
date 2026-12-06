@@ -10250,3 +10250,49 @@ unverified 12, stale 48. Decision: accepted and merged. Next: loop iteration 2 o
 (`loop prepare` on the fresh readings, the pod within the standing limits), so the next structure rounds are measured on
 current readings. Open (from the note): 117 listed-balcony points not checkable by a label; the inside-outline rule uses
 the extent plus 1 m; 78 of 123 pod-1 entries carry no reading commit (new runs record it).
+
+### Structure loop, iteration 2 (6 Dec 2026; pod jiacv4nlwd5sqx, A100 SXM, 43 min, $1.57; coordinator)
+
+Fresh readings of every project on the merged W1, B1 and L2 code (commit 522b36cb): 40 synthetic (gated overall 98.4, as
+before), 19 real; nine real projects REGRESSED against their stale stored baselines (real03, real06, real07, real10, real12,
+real15, real17, real19, real21), the known set that waits for the user's acceptance before `regress --update`.
+`loop prepare`: 57 readings, 127 levels, 1422 calls (iteration 1: 55 readings, 753 calls), committed as 01e299cd. Pod: no
+RTX PRO 6000 in stock, an A100 SXM at $2.19/h, cap 55 min (worst case $2.01, under the $5 action rule); 43 min, $1.57,
+exit 0, 1516 result files (205 MB), pod terminated by the runner. `loop ingest`: 1472 findings of 37 projects on the facts of
+164 levels of 56 readings; judge verdicts real_breach 13, reading_error 147, unclear 26; second looks dropped 0.
+`loop queue` against iteration 1: gone 873, new 363, still there 555; by status open 918, by_design 106, refuted_by_code 409,
+unverified 39, stale 0 (every finding now sits on a current reading; iteration 1 after L2: open 858, stale 48).
+
+| cause | iteration 1 (all) | iteration 2: open | by design | refuted | unverified | trusted (open) |
+|---|---|---|---|---|---|---|
+| slab | 334 | 275 | 106 | 40 | 0 | 24 |
+| stair | 182 | 207 | 0 | 0 | 0 | 0 |
+| opening_type | 62 | 84 | 0 | 0 | 0 | 78 |
+| room_merged | 76 | 72 | 0 | 0 | 0 | 0 |
+| no_sense | 65 | 62 | 0 | 0 | 0 | 0 |
+| room_missing | 93 | 47 | 0 | 58 | 7 | 42 |
+| wall_missing | 36 | 43 | 0 | 0 | 0 | 14 |
+| opening_missing | 198 | 39 | 0 | 45 | 0 | 22 |
+| opening_extra | 42 | 35 | 0 | 0 | 0 | 0 |
+| wall_extra | 42 | 21 | 0 | 0 | 0 | 0 |
+| part_decision | - | 19 | 0 | 0 | 27 | 0 |
+| level_missing | 290 | 13 | 0 | 266 | 5 | 0 |
+| misread | 8 | 1 | 0 | 0 | 0 | 0 |
+| all | 1428 | 918 | 106 | 409 | 39 | - |
+
+Measured on the 918 open findings (coordinator, the readings in the loop work folder):
+
+| class | count | what the measurement says |
+|---|---|---|
+| real14's second copy of every storey | 158 (120 slab, 19 stair, 11 opening_type, 4 opening_extra, 3 wall_missing, 1 room_merged) | real14 reads 18 levels for a tower of 8 storeys: every storey twice (L1 base and L1b at +3.50 with the same 31 rooms, 88 walls; L0/L0b ... L6/L6b), the second copy read as an alternative. Outdoor spaces are built on base levels only (6 per level on L1-L6), so the inventory check reports every balcony of the copy missing (100 of real14's 103 `balcony_missing`, all on L1b-L6b). Two questions in one: is the second drawing of a storey a variant or the same floor drawn twice (a reading question: copied storeys), and the loop checks an alternative level as a floor of its own (a loop class). |
+| drawn balconies not built, base levels | 95 `balcony_missing` | real11 42 (the reading has 4-5 outdoor spaces per level on L-1 to L6, the model points at 4-7 more on every level), real13 13, real03 10 (L0 only), real19 10 (L1, L2), real21 4, real16 4. A real structure cause. |
+| `stair_missing` | 112, none trusted | 33 on levels where the reading has no stair room at all (real16 8, real13 7, real06 6, real04, real11, real17, real19 2 each): real. 79 on levels with a stair room: 34 within 3 m of a stair room's centre (the check's 1.5 m reach is tighter than a stair room, whose centre lies 2-3 m from the drawn symbol: a loop class), 12 at 3-8 m, 33 more than 8 m away (a second stair the reading lacks, or the model's point is off). `lift_missing` 29: every one on a level whose reading has a lift room (the same reach question, not measured yet). |
+| `opening_type_differs` | 70, trusted (precision 0.73 on 11 calibrations) | real14 23, real18 16, real13 8, real15 6; the usual text "the drawing has a door here; the reading an opening". |
+| `lift_door_into_flat` | 42 | real10 10, real20 5, real11/13/14/17/19 4 each: the model reads the hall behind the lift door as a flat's hall; which halls are common halls is a room-typing question. |
+| `angled_wall_straight` | 43 | real11 22 (walls drawn at 54 and 135 degrees), real13 6, synthetic-30 6, real16 4. |
+
+Next structural causes, in this order: (1) real14's double storeys (copied storeys read as alternatives) together with the
+loop's variant-level class; (2) drawn balconies not built (real11 as the test case); (3) the stair reach and the stairs missing
+on real16, real13 and real06; (4) `opening_type_differs` (real14, real18). The queue with its 30 crops for the user is in
+`results/loop/2026-12-06/queue.md`; the crops of iteration 1 (`results/loop/2026-12-05/queue.md`) still wait for the user's
+marks. No pod is running.
