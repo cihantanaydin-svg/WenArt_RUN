@@ -1,0 +1,6 @@
+# real26: the user's real26.dwg (6 Dec 2026: "here is the real26", structure-only pod run asked). No brief from the
+# user yet: the style below is our choice (inferred); the storey count and the levels come from the drawing.
+style: Modern, warm white walls, light oak plank floor, light grey fabric sofa, walnut and black metal accents,
+  large windows with anthracite aluminium frames, minimal decor with a few large plants, warm daylight
+library:
+  licence_mode: relaxed
