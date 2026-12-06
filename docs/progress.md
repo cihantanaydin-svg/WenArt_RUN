@@ -10026,3 +10026,90 @@ a part with another floor's title becomes that level) stays open as its own caus
 nothing yet, `r1_no_label` parts keep their walls, the audit ledger counts refused source items as unused, real16's
 L0 / L1 stacking (L0 built block x 3.4-21.2 m, L1 x -0.7-13.8 m) is a registration question, the loop's door_into_air
 id mismatch (12 of 32) is a loop false class.
+
+
+### Round B1: the drawing's balcony-door convention (6 Dec 2026; builder, CPU only, no pod)
+
+**Cause tested.** The loop of 5 Dec 2026 listed 131 `balcony_no_door` and 32 trusted `door_into_air` findings
+(`results/loop/2026-12-05/findings.json`; 35 in the file). Brief B1: a drawing may draw its balcony door as one element
+kind (a block that looks like a window to the reader); R27 (a window becomes a balcony door only with a swing drawn at
+it) then misses every one. Measured first, as the brief asks; the table decides the rule.
+
+**Measured (real03 DXF and strokes, `Drawn.strokes_in` at each opening's own evidence box).**
+
+| Measure (real03, levels L0, L1, L5) | Result |
+|---|---|
+| Balconies | 104, all at most 1.0 m deep (service depth, `SERVICE_DEPTH_M`) |
+| Openings at a balcony | 24 windows, all one block (`Pencere - 160x20`, 1.6 m wide, 7 strokes) |
+| Same block elsewhere in the facade | 39 of the other 47 windows (the rest: `*U139`, 0.5 to 1.8 m) |
+| Swing arcs within 1.5 m of a balcony opening | 0 |
+| Strokes on the door layer within 1.2 m | 0 |
+| Layer and block names | the drawing itself calls the element a window (name, layer role) |
+
+So real03 does not draw a door by a convention: its balconies are service balconies, the element is the facade window
+block, and no door is drawn. The brief's premise (a hidden door element on deeper balconies) is not what real03 holds.
+Other projects, from the loop's stored readings (`findings_class.py` over the 131):
+
+| Class of the 131 `balcony_no_door` | Count | Projects | Can R27-CONV help |
+|---|---|---|---|
+| Service balcony (at most 1.0 m) with a window, by design | 106 | real03 104, real14 2 | no, R27 keeps the window |
+| Deeper, no opening at all (`opening_missing`, a solid facade) | 10 | real11 5, real19 5 | no, nothing to convert |
+| The reading has a door; the critic miscounts | 7 | real16 4, real13 1, real14 1, real17 1 | no |
+| Service balcony, no opening | 2 | real19 | no |
+| Deeper, low-confidence level | 2 | real11 1, real13 1 | no, left as it is |
+| Deeper, window only | 2 | real14 | no, fewer than 3 deeper balconies without a door in a drawing |
+| Not a space (a room or a copy) | 2 | real10, real17 | no |
+
+real19: the 5 deeper balconies have no opening; the strokes in a 0.35 m ring are the wall and column layers only (no door
+stroke, no swing). real11 and real19 are an opening reading gap (the facade is solid), not a door convention. Result:
+**the rule removes 0 of the 131 `balcony_no_door` and 0 of the 32 `door_into_air`**, and it fires on no real project
+(below). The 32 `door_into_air` are a different cause (12 of them an id mismatch in the loop).
+
+**The rule R27-CONV** (an extension of `sense_rules.balcony_doors`, `wenart/ingest/sense_rules.py`; general, drawn
+evidence only). A drawing draws its balcony door one way when, in a file (else judged per region): at least 3 balconies
+deeper than 1.0 m exist; none has a drawn door, entrance or doorless gap; at least 80 % of the openings onto habitable
+rooms at them are one drawn element kind (the same block definition with its xref prefix removed, else the same layers and
+stroke pattern, read from the strokes of the opening's own evidence); that kind stands nowhere else (at least 80 % of its
+places are balconies); and no name of it (block, layer role) says window. A mixed drawing (some balconies with a drawn door)
+has no convention, and nothing changes. Every opening of that kind at such a balcony then becomes a door (height 2.1 m,
+sill 0; a tag of 1.8 m or more gives the height; a drawn sill under the door keeps the window), `adjusted_by_ai` with rule
+R27-CONV, `decided_by: rule`, margin = the share, `assumed` listing height, sill and position; a record per drawing in
+`level_inference.balcony_conventions` (held or applied, reason). A low-confidence level is left as it is. Switch:
+`balcony_door_convention` in `wenart/ingest/rule_guards.py` (default on; `WENART_RULES_OFF=balcony_door_convention` or
+`R27-CONV`; the stop is logged in `level_inference.guarded`).
+
+**Synthetic class** (generator `wenart/synthetic/weak_projects.py`, truth in `results/reading_truth/`):
+`synthetic-41-balcony-doors` (three 1.3 m deep balconies, each reached only through one block with neutral names, no swing,
+nowhere else; truth: 3 doors) and `synthetic-42-balcony-mixed` (the decoy: one balcony has a swung door, the other two use
+the same block; the drawing has no one way, so no convention; truth: 1 door, 2 windows).
+
+| Doors / windows | Rule on | Switch off | Base (before the round) |
+|---|---|---|---|
+| synthetic-41 | 10 / 6 (3 R27-CONV doors) | 7 / 9 | 7 / 9 |
+| synthetic-42 | 8 / 8 (1 held record) | 8 / 8 | 8 / 8 |
+| real03 (411 doors, 311 windows) | same | same | same; the 970 openings are identical, walls, rooms, furniture equal |
+| real01, 02, 04, 06, 07, 09, 10, 11, 13, 15, 16, 17, 18, 19, 20, 21, synthetic-01 to 37 read in the regression set | 0 R27-CONV doors, 0 applied records | by construction equal | |
+
+(real09 writes 2 held records: its balconies already have drawn doors, so the drawing has no convention.) The rule fires
+on no real project.
+
+**Lesson:** UL703 (`wenart/blender/architect_lessons.json`).
+
+**Gates.**
+
+| Gate | Result |
+|---|---|
+| Round tests, sense rules, rule guards, synthetic failure classes | 393 passed, 21 xfailed |
+| Completion and opening suites (7 files) | 123 passed |
+| real03 reading time | 325.6 s against 320.8 s base (1.015x, limit 1.3x), 324.2 s switch off |
+| real03 `reading_check check`, before and after | identical (0 critical, 4 major, 1 minor) |
+| Regression set (`reading_check regress`, real08 and real14 left out) | no new REGRESSED: real06, 07, 10, 15, 17, 19, 21 are on the W1 list of stale baselines (no wall part in them); all others ok |
+| `score --fresh --projects real03,synthetic-41,synthetic-42`, no `--update` | synthetic-41 100.0, synthetic-42 100.0, synthetic overall (gated) 100.0; real03 has no truth file (not scored, as before) |
+| Full tests | 3 failures already on the base branch: 2 in `test_lessons.py`, 1 in `test_truth_derived[synthetic-40-far-repeat]` |
+
+**Open points.** (1) Window evidence records carry no stroke layer or block; the rule reads them from the strokes in the
+opening's box. If `window_evidence` took the drawn stroke layer and block, other rules could use the element kind too (not
+built). (2) A narrower convention for a mixed drawing (only balconies without a drawn door, a share of one element kind) is
+proposed, not built; no real project needs it today. (3) The real causes of the 131: 106 are service balconies drawn with a
+window (the critic should not count them), 10 an `opening_missing` solid facade (real11, real19), 7 a critic count error.
+No pod, no baseline update, nothing pushed.

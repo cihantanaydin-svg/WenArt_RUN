@@ -133,6 +133,9 @@ EXPECTED_NAMES = [
     "synthetic-39-partial-windows",
     # 6 Dec 2026: a repeat of the flat far away on one sheet, refused whole (round W1, UL702)
     "synthetic-40-far-repeat",
+    # 6 Dec 2026: the drawing's balcony-door convention and its mixed decoy (round B1, UL703)
+    "synthetic-41-balcony-doors",
+    "synthetic-42-balcony-mixed",
 ]
 
 

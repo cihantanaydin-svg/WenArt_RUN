@@ -31,6 +31,16 @@ the building in place and returns the record written to ``level_inference.sense_
    and a review record is written (never a door through a solid drawn wall, never a tagged window retyped: review
    POD-01, REG-06, CS1-03, MF2). A level read with low confidence is left as it is. A shallower balcony is a service
    balcony (an AC ledge reached through its window): its window stays (audit real03-14).
+   6 Dec 2026 (round B1, rule R27-CONV, ``conventions``, switch ``balcony_door_convention``, UL703): the drawing's own
+   balcony-door convention. On a drawing (a file, else a region) with at least ``CONV_MIN_BALCONIES`` deeper balconies
+   none of which has a door (a door at it, an entrance, a doorless gap), where at least ``CONV_SHARE`` of their openings
+   onto habitable rooms are one drawn element (``element_kind``: the same block definition, xref prefix removed, else the
+   same layers and stroke pattern, read from the strokes of the opening's own evidence), that stands (at least
+   ``CONV_SHARE`` of its places) at these balconies and nowhere else, and whose own block or layer names do not say
+   window (``_says_window``), every such opening becomes the glazed balcony door (``_convention_door``, ``adjusted_by_ai``,
+   the convention record in ``level_inference.balcony_conventions`` and in the door's evidence). A tag under 1.8 m high or
+   a drawn sill over ``CONV_SILL_MAX_M`` keeps that window; a mixed drawing keeps the swing rule above. Every scope judged
+   is recorded, held or not, with its reason.
 5. **An upper-floor door onto nothing** (``doors_onto_nothing``, 22 Nov 2026, S3, UL356): a door that RC17 finds
    opening into the air, drawn without a swing or a door block, is a window when its gap lies on a window layer or it
    carries a window's evidence; else it stays and becomes a question (``needs_review`` kind ``door_onto_nothing``).
@@ -55,6 +65,7 @@ guard or a rule switched off stops it, logged in ``level_inference.guarded``.
 """
 from __future__ import annotations
 
+import collections
 import re
 from typing import Optional
 
@@ -470,6 +481,277 @@ def window_evidence(o: dict, texts: list) -> Optional[str]:
 
 
 
+# ------------------------------------------------------------------------- 4b. the drawing's balcony-door convention
+CONV_RULE = "R27-CONV"
+CONV_MIN_BALCONIES = 3          # a drawing needs this many deeper balconies (with an opening onto a habitable room)
+CONV_SHARE = 0.80               # ... and this share of their openings (and of the element's own places) the same element
+CONV_SILL_MAX_M = 0.30          # a drawn sill above this is a window's (a tag under 1.8 m high too: ``window_evidence``)
+DOOR_HEIGHT_M = 2.10            # the default door height (a door-high size tag in reach gives the drawn one)
+
+
+def _depth(poly) -> float:
+    """The shorter side of the polygon's minimum rotated rectangle (a balcony's depth; pure)."""
+    pts = list(poly.minimum_rotated_rectangle.exterior.coords)
+    edges = sorted({round(G.distance(a, c), 3) for a, c in zip(pts[:-1], pts[1:])})
+    return edges[0] if edges else 0.0
+
+
+def _kind_name(name) -> str:
+    """A block or layer name without its xref prefix (``xref_1+1_A1_PLAN$0$Pencere - 160x20`` -> ``Pencere - 160x20``:
+    the same definition in each xref of one drawing is one element kind)."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return str(LN.base_layer(str(name)) or "").rsplit("$", 1)[-1].strip()
+
+
+def _says_window(block, layers) -> Optional[str]:
+    """Why the drawn element's own names say it is a window (pure): its block name or one of its layers carries a
+    window word (``WINDOW_LAYER_RE``), a glazing role of the ingest's name vocabulary or of the geometry; None when the
+    names say nothing (a numbered block, layer ``0``)."""
+    from wenart.ingest.generic import layer_names as LN
+
+    if block and (WINDOW_LAYER_RE.search(B.fold_ascii(str(block)).lower())
+                  or LN.layer_roles(block) & set(GLAZING_ROLES)):
+        return f"its block '{block}' is named a window"
+    for ly in layers:
+        if WINDOW_LAYER_RE.search(B.fold_ascii(str(ly)).lower()) or LN.layer_roles(ly) & set(GLAZING_ROLES) \
+                or _glazing_by_geometry(ly):
+            return f"its layer '{ly}' is a window layer"
+    return None
+
+
+def _base_id(x) -> str:
+    """A stroke id as its entity (``LWPOLYLINE:2F:1`` -> ``LWPOLYLINE:2F``, ``HATCH:5C#0`` -> ``HATCH:5C``; an INSERT
+    path stays)."""
+    x = str(x).split("#")[0].strip()
+    return x if x.startswith("INSERT") else ":".join(x.split(":")[:2])
+
+
+def element_kind(o: dict, level, drawn) -> Optional[dict]:
+    """The drawn element an opening was read from (the census pattern of ``window_census``: what the drawing itself
+    draws there, no name list in code): the strokes of its evidence found in its box. ``block`` is their innermost
+    INSERT name (xref prefix removed), else their layers and their number are the kind (``key``). ``says_window`` is
+    the reason the element's own names say window (or None). None without the drawing's strokes or without a stroke
+    of the opening's evidence (an unknown kind counts against a convention)."""
+    from wenart.ingest import window_census as WC
+
+    wall = level.walls.get(o.get("wall_id")) if level is not None else None
+    if drawn is None or wall is None or not o.get("center"):
+        return None
+    ids = {x.strip() for e in o.get("evidence") or [] for x in re.split(r"[,+]", str(e.get("entity") or ""))
+           if x.strip()}
+    bases = {_base_id(x) for x in ids}
+    if not ids:
+        return None
+    a, u, _ = CP._axis(wall)
+    c = o["center"]
+    t = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+    half = float(o.get("width") or 0.0) / 2.0 + WC.BOX_PAD_M
+    hits = [h for h in drawn.strokes_in(WC.band(wall, t - half, t + half))
+            if (h["id"] in ids or _base_id(h["id"]) in bases) and h["extent"] <= WC.MAX_STROKE_M]
+    if not hits:
+        return None
+    blocks = [_kind_name(WC._names(h["block"])[-1]) for h in hits if WC._names(h["block"])]
+    raw_layers = sorted({str(h["layer"]) for h in hits if h.get("layer")})
+    layers = sorted({_kind_name(x) for x in raw_layers})
+    block = max(set(blocks), key=blocks.count) if blocks else None
+    key = f"block:{block}" if block else f"layers:{'+'.join(layers)}/{len(hits)}"
+    return {"key": key, "block": block, "layers": layers, "strokes": len(hits),
+            "says_window": _says_window(block, raw_layers)}
+
+
+def _scope(s: dict) -> tuple:
+    """The drawing a space was read from: ``(file, region)`` of its first evidence entry that names a file."""
+    for e in s.get("evidence") or []:
+        if e.get("file"):
+            return str(e["file"]), e.get("region_id")
+    return "", None
+
+
+def _opening_refusal(o: dict, texts: list) -> Optional[str]:
+    """Why an opening of the convention's element stays a window all the same (pure): a window layer or block in its own
+    evidence or a size tag under 1.8 m high (``window_evidence``), or a drawn sill above ``CONV_SILL_MAX_M``."""
+    ev = window_evidence(o, texts)
+    if ev:
+        return f"{o['id']} is a window ({ev})"
+    sill = o.get("sill_height")
+    if sill is not None and "sill_height" not in (o.get("assumed") or []) and float(sill) > CONV_SILL_MAX_M:
+        return f"{o['id']} has a drawn sill of {float(sill):.2f} m"
+    return None
+
+
+def _scope_record(file: str, region, group: list, held: bool, why: str, **more) -> dict:
+    rec = {"id": "conv_" + re.sub(r"[^A-Za-z0-9]+", "_", file).strip("_") + (f"_{region}" if region else ""),
+           "rule": CONV_RULE, "drawing": file, "region": region, "balconies": [g["space"]["id"] for g in group],
+           "held": held, "reason": why, "decided_by": "rule"}
+    rec.update(more)
+    return rec
+
+
+def _judge(file: str, region, group: list, level_of, drawn_by_level: dict) -> dict:
+    """The convention of one drawing scope (``group``: its deeper balconies on reliable levels, each ``{space, lid,
+    doored, cands}``): the record, ``held`` or not with the reason; a held one names the element, its ``share`` of the
+    openings onto the balconies, the number of openings and its ``exclusive`` share (of its own places, the balconies)."""
+    n = len(group)
+    doored = [g for g in group if g["doored"]]
+    if doored:
+        return _scope_record(file, region, group, False,
+                             f"{len(doored)} of {n} deeper balconies have a drawn door or a doorless gap onto them "
+                             f"({', '.join(g['space']['id'] for g in doored[:4])}): a mixed drawing, the rule of "
+                             f"12 Nov 2026 stays (a door's swing is required)")
+    with_open = [g for g in group if g["cands"]]
+    if len(with_open) < CONV_MIN_BALCONIES:
+        return _scope_record(file, region, group, False,
+                             f"only {len(with_open)} of {n} deeper balconies have an opening onto a habitable room "
+                             f"(at least {CONV_MIN_BALCONIES} are needed to learn a convention)")
+    kinds = {o["id"]: element_kind(o, level_of(g["lid"]), drawn_by_level.get(g["lid"]))
+             for g in with_open for o, _room in g["cands"]}
+    total = len(kinds)
+    count = collections.Counter(k["key"] for k in kinds.values() if k)
+    if not count:
+        return _scope_record(file, region, group, False,
+                             f"the drawn element of the {total} opening(s) onto the balconies cannot be found in the "
+                             f"drawing's strokes (no strokes, or none of their evidence)")
+    key, k_n = count.most_common(1)[0]
+    share = k_n / total
+    kind = next(k for k in kinds.values() if k and k["key"] == key)
+    if share < CONV_SHARE:
+        return _scope_record(file, region, group, False,
+                             f"the most common element ({key}) is {k_n} of {total} openings ({share:.0%}), under "
+                             f"{CONV_SHARE:.0%}: the drawing has no one balcony-door element", share=round(share, 3))
+    if kind["says_window"]:
+        return _scope_record(file, region, group, False,
+                             f"the element {key} of {k_n} of {total} openings ({share:.0%}) is the drawing's own "
+                             f"window: {kind['says_window']}", share=round(share, 3), element=key)
+    # it is the drawing's balcony door, not its window, only when it stands at the balconies and (nearly) nowhere else
+    at_balcony = {oid for oid, k in kinds.items() if k and k["key"] == key}
+    elsewhere = []
+    for lid in sorted({g["lid"] for g in with_open}):
+        lvl = level_of(lid)
+        for o in lvl.openings:
+            if o["id"] in kinds or o.get("virtual") or not o.get("center") or o.get("wall_id") not in lvl.walls or \
+                    o.get("type") not in ("window", "opening", "door"):
+                continue
+            k = element_kind(o, lvl, drawn_by_level.get(lid))
+            if k and k["key"] == key:
+                elsewhere.append(o["id"])
+    excl = len(at_balcony) / (len(at_balcony) + len(elsewhere))
+    if excl < CONV_SHARE:
+        return _scope_record(file, region, group, False,
+                             f"the element {key} also stands in {len(elsewhere)} other opening(s) of these storeys "
+                             f"({', '.join(elsewhere[:4])}): only {excl:.0%} of its places are these balconies, it is "
+                             f"the drawing's window, not a balcony door", share=round(share, 3), element=key,
+                             exclusive=round(excl, 3))
+    return _scope_record(file, region, group, True,
+                         f"the drawing's {n} deeper balconies have no drawn door, {k_n} of {total} openings onto them "
+                         f"({share:.0%}) are the one element {key} and it stands nowhere else ({excl:.0%} of its "
+                         f"places are these balconies): that element is how this drawing draws a balcony door",
+                         share=round(share, 3), element=key, block=kind["block"], layers=kind["layers"],
+                         count=k_n, openings=total, exclusive=round(excl, 3), kind_key=key)
+
+
+def conventions(spaces: list, onto: set, levels: dict, level_of, drawn_by_level: Optional[dict]) -> tuple:
+    """The balcony-door conventions of the drawings (rule R27-CONV, the module docstring): ``(by_space, records)``.
+    ``by_space[space id]`` is the held convention's record of a balcony it covers; ``records`` has every scope judged
+    (held or not: nothing silent). A scope is a file; where the file does not hold, each of its regions is judged alone
+    (a sheet that pastes the plans of two drafters). Pure but for ``level_of`` (a cached ``completion.Level``)."""
+    from wenart.ingest import core_rules as CR
+
+    drawn_by_level = drawn_by_level or {}
+    scopes: dict = {}
+    for s in spaces:
+        lid = s.get("level_id")
+        p = CP._poly(s.get("polygon"))
+        if p is None or not lid or lid not in levels or _depth(p) <= SERVICE_DEPTH_M:
+            continue
+        lv = levels[lid]
+        base = levels.get(lv.get("typical_of")) if lv.get("typical_of") else None
+        if (base or lv).get("reading_confidence") == "low":
+            continue
+        level = level_of(lid)
+        inside = p.buffer(1e-6)
+        doored, cands = s["id"] in onto, []        # an entrance onto it is a door too
+        for o in level.openings:
+            w = level.walls.get(o.get("wall_id"))
+            if o.get("type") == "door" and o.get("center") and not o.get("virtual") and \
+                    p.distance(Point(o["center"][:2])) <= (float(w.get("thickness") or 0.15) / 2.0 if w else 0.1) \
+                    + DOOR_TOUCH_M:
+                doored = True
+                break
+        if not doored:
+            for o in level.openings:
+                if o.get("virtual") or o.get("type") not in ("window", "opening") or o.get("wall_id") not in level.walls:
+                    continue
+                sides = CR._sides(level, o)
+                ins = [k for k, x in enumerate(sides) if inside.contains(Point(x[2]))]
+                room = sides[1 - ins[0]][1] if len(ins) == 1 else None
+                if room is not None and room.get("room_type") in HABITABLE:
+                    doored = doored or o.get("type") == "opening"      # a doorless gap onto it is its door (rule 4)
+                    cands.append((o, room))
+        scopes.setdefault(_scope(s), []).append({"space": s, "lid": lid, "doored": doored, "cands": cands})
+    by_file: dict = {}
+    for (file, region), group in scopes.items():
+        by_file.setdefault(file, {}).setdefault(region, []).extend(group)
+    by_space, records = {}, []
+    for file, regions in sorted(by_file.items()):
+        group = [g for grp in regions.values() for g in grp]
+        if len(group) < CONV_MIN_BALCONIES or not any(g["cands"] for g in group):
+            continue                     # too few, or nothing opens onto any: an opening_missing cause, not this rule
+        rec = _judge(file, None, group, level_of, drawn_by_level)
+        records.append(rec)
+        judged = [(rec, group)]
+        if not rec["held"] and len([r for r in regions if r is not None]) > 1:
+            judged = []
+            for region, grp in sorted(regions.items(), key=lambda kv: str(kv[0])):
+                if len(grp) >= CONV_MIN_BALCONIES and any(g["cands"] for g in grp):
+                    r2 = _judge(file, region, grp, level_of, drawn_by_level)
+                    records.append(r2)
+                    judged.append((r2, grp))
+        for r, grp in judged:
+            if r["held"]:
+                by_space.update({g["space"]["id"]: r for g in grp})
+    return by_space, records
+
+
+def _convention_door(b: dict, s: dict, o: dict, room: dict, cv: dict, texts: list) -> dict:
+    """A window of the drawing's balcony-door element becomes the balcony's glazed door (in place; rule R27-CONV): the
+    drawn width stays, the sill is 0 (a door's), the height comes from a door-high size tag in reach, else the type's
+    default (``DOOR_HEIGHT_M``, listed in ``assumed``). ``adjusted_by_ai`` and the evidence carry the convention (the
+    drawing, the element, its count and share), ``decided_by: rule``, the margin is the share. The space's door list
+    and reason say it. Returns the record."""
+    tag = door_tag(o, texts)
+    m = _tag_cm(tag, door=True) if tag else None
+    height = round(m[1] / 100.0, 3) if m else max(float(o.get("height") or 0.0), DOOR_HEIGHT_M)
+    assumed = [x for x in (o.get("assumed") or []) if x not in ("height", "sill_height")]
+    assumed += ([] if m else ["height"]) + ["sill_height"]
+    share = float(cv["share"])
+    reason = (f"the balcony {s['id']} has no door, and the drawing {cv['drawing']} draws every balcony opening as the "
+              f"element {cv['element']} ({cv['count']} of {cv['openings']} openings, {share:.0%}; it stands nowhere "
+              f"else): the {o.get('type')} {o['id']} of {room['id']} '{room.get('label')}' onto it is its balcony door "
+              f"({CONV_RULE}, adjusted_by_ai)")
+    ev0 = (o.get("evidence") or [{}])[0]
+    o.update(drawn_type=o.get("type"), type="door", sill_height=None, height=height,
+             operation="double" if float(o.get("width") or 0) >= 1.2 else "swing",
+             operation_source="size_tag" if m else "assumed", assumed=assumed,
+             adjusted_by_ai={"by": "code", "rule": CONV_RULE, "reason": reason, "decided_by": "rule",
+                             "margin": round(share, 3), "convention": cv["id"]},
+             inference={"rule": CONV_RULE, "decided_by": "rule", "margin": round(share, 3), "convention": cv["id"],
+                        "drawing": cv["drawing"], "element": cv["element"], "count": cv["count"],
+                        "openings": cv["openings"], "exclusive": cv["exclusive"], "balconies": list(cv["balconies"]),
+                        "reason": reason})
+    o.setdefault("evidence", []).append(
+        {"file": ev0.get("file") or cv["drawing"], "method": "inferred", "confidence": round(share, 3),
+         "rule": "balcony_door_convention", "rule_id": CONV_RULE, "decided_by": "rule", "margin": round(share, 3),
+         "text": reason, "region_id": ev0.get("region_id")})
+    if o["id"] not in (s.get("doors") or []):
+        s.setdefault("doors", []).append(o["id"])
+    if isinstance(s.get("reason"), str) and "no door opens onto it" in s["reason"]:
+        s["reason"] = s["reason"].replace("no door opens onto it", f"door {o['id']} opens onto it (the drawing's "
+                                                                  f"balcony-door convention {CONV_RULE}, adjusted_by_ai)")
+    return {"space": s["id"], "opening": o["id"], "how": f"{o['drawn_type']} to door (convention)", "reason": reason,
+            "convention": cv["id"]}
+
+
 def balcony_doors(b: dict, next_id, drawn_by_level: Optional[dict] = None,
                   texts_by_level: Optional[dict] = None) -> list:
     """Rule 4 (the module docstring); returns the records ``[{space, opening, how, reason}]``."""
@@ -479,6 +761,28 @@ def balcony_doors(b: dict, next_id, drawn_by_level: Optional[dict] = None,
     levels = {lv["id"]: lv for lv in b.get("levels") or []}
     spaces = [s for s in (b.get("site") or {}).get("outdoor_spaces") or [] if str(s.get("kind")) == "balcony"]
     onto = {e.get("onto") for e in (b.get("site") or {}).get("entrances") or [] if e.get("onto")}
+    # 6 Dec 2026 (round B1): the drawing's own balcony-door convention, learned before any balcony is judged
+    conv, conv_cache = {}, {}
+    if spaces:
+        def level_of(lid):
+            if lid not in conv_cache:
+                conv_cache[lid] = CP.Level(b, lid)
+            return conv_cache[lid]
+
+        conv, conv_records = conventions(spaces, onto, levels, level_of, drawn_by_level)
+        for r in conv_records:
+            why = RG.blocked("balcony_door_convention", b, {"level_id": None, "drawing": r["drawing"],
+                                                              "convention": r["id"]}) if r["held"] else None
+            if why:
+                r.update(held=False, blocked=why, reason=f"not applied ({why}): " + r["reason"])
+                conv = {k: v for k, v in conv.items() if v is not r}
+        if conv_records:
+            b.setdefault("level_inference", {})["balcony_conventions"] = conv_records
+            for r in conv_records:
+                out.append({"space": None, "opening": None, "how": "convention " + ("held" if r["held"] else "not held"),
+                            "reason": f"balcony-door convention of {r['drawing']}"
+                                      + (f" (region {r['region']})" if r.get("region") else "") + f": {r['reason']}",
+                            "convention": r["id"]})
     for s in spaces:
         lid = s.get("level_id")
         p = CP._poly(s.get("polygon"))
@@ -530,6 +834,37 @@ def balcony_doors(b: dict, next_id, drawn_by_level: Optional[dict] = None,
             continue
         drawn = (drawn_by_level or {}).get(lid)
         texts = (texts_by_level or {}).get(lid) or []
+        cv = conv.get(s["id"])
+        if cv is not None:                    # 6 Dec 2026 (round B1): the drawing's balcony-door convention
+            todo, kept = [], []
+            for o, room in sorted(cands, key=lambda c: -float(c[0].get("width") or 0)):
+                k = element_kind(o, level, drawn)
+                if not k or k["key"] != cv["kind_key"]:
+                    continue                  # another element: the rule of 12 Nov 2026 (below) judges it
+                why = _opening_refusal(o, texts)
+                (kept if why else todo).append((o, room, why))
+            made = []
+            for o, room, _ in todo:
+                if RG.blocked("balcony_door", b, {"level_id": lid, "space": s["id"], "opening": o["id"]}) or \
+                        RG.blocked("balcony_door_convention", b, {"level_id": lid, "space": s["id"],
+                                                                  "opening": o["id"]}):
+                    continue
+                made.append(_convention_door(b, s, o, room, cv, texts))
+            out += made
+            if todo and not made:
+                continue                      # every one stopped by a guard (logged in level_inference.guarded)
+            if made:
+                if kept:
+                    out.append({"space": s["id"], "opening": None, "how": "review",
+                                "reason": f"the balcony {s['id']}: " + "; ".join(why for _o, _r, why in kept)
+                                          + ": kept as windows (review)"})
+                continue
+            if kept:
+                out.append({"space": s["id"], "opening": None, "how": "review",
+                            "reason": f"the balcony {s['id']} has no door and the drawing's balcony-door element "
+                                      f"({cv['element']}) is at it, but " + "; ".join(why for _o, _r, why in kept)
+                                      + ": the window stays, nothing is changed (review)"})
+                continue
         choice, notes = None, []
         for o, room in sorted(cands, key=lambda c: -float(c[0].get("width") or 0)):
             ev = window_evidence(o, texts) if o.get("type") == "window" else None

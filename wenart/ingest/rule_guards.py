@@ -50,6 +50,10 @@ RULES = {
     "stair_over_nothing": (("R18", "R25"), "a stair with no storey over it is not built upward (audit real10-5)"),
     "shaft": (("R20",), "a small face named by a shaft word is a shaft with its slab voids"),
     "balcony_door": (("R27",), "a balcony with no door gets its window as a door, or an inferred door"),
+    # 6 Dec 2026 (round B1: the drawing's balcony-door convention)
+    "balcony_door_convention": (("R27-CONV",), "a drawing whose deeper balconies all lack a drawn door and whose "
+                                               "openings onto them are one element kind drawn nowhere else draws its "
+                                               "balcony door that way: every such opening is a balcony door"),
     # 22 Nov 2026 (S3, the user's pick "build S5, S3, S4, S6")
     "door_onto_nothing": (("R37",), "an upper-storey door onto nothing, with no swing or door block drawn, on a window "
                                      "layer or with a window's tag is a window (else a question)"),

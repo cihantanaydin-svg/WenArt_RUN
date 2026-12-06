@@ -45,8 +45,15 @@ corrections and the reading checks, each as a share), built on the failure-class
   same sheet, an untitled copy of it. R1 builds the first and refuses the copy; the copy must leave the level whole (no
   wall, no opening, no label of it built), the level closed on the main flat alone. Truth: the main flat and the copy's
   walls as ``absent`` entries; a brief answer ``this_floor`` builds the copy as a wing (the round's tests).
+- ``synthetic-41-balcony-doors`` (round B1, UL703; real03's balconies without a door): the base flat with three balconies
+  1.3 m deep, each reached through one opening drawn as the same element (a block 'E7' on the layer 'ALU', four lines across
+  the wall, no swing, no tag, drawn nowhere else): the drawing's own balcony door. Truth: three doors onto the balconies.
+  ``synthetic-42-balcony-mixed`` is its decoy: one of the balconies has a swung door, the other two the same element: no
+  convention, the two windows stay windows.
 """
 from __future__ import annotations
+
+import math
 
 from wenart.synthetic import failure_classes as FC
 from wenart.synthetic.failure_classes import FailureProject, Prim, StairTruth, TruthLevel, r6
@@ -690,9 +697,93 @@ def project_40() -> FailureProject:
                           extra_truth={"weak_kind": "part_repeat", "records": []})
 
 
-PROJECTS = (("opening_type", project_24), ("wall_invented", project_25), ("door_invented", project_26),
+ELEMENT_BLOCK, ELEMENT_LAYER = "E7", "ALU"       # a drafter's neutral names: nothing says door or window
+BALCONY_DEPTH = 1.3                               # m, deeper than a service balcony (1.0 m)
+
+
+def _balcony(plan, p0: tuple, p1: tuple, normal: tuple) -> None:
+    """A balcony off a facade run ``p0`` -> ``p1`` (on the facade's outer face, building metres) standing out
+    ``BALCONY_DEPTH`` m along ``normal``: its edge a closed outline on the layer BALKON (no walls: real03's way), its word
+    and its stated area written inside."""
+    length = math.dist(p0, p1)
+    d = ((p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length)
+    depth = BALCONY_DEPTH
+    corners = [(r6(p0[0] + d[0] * a + normal[0] * o), r6(p0[1] + d[1] * a + normal[1] * o))
+               for a, o in ((0.0, 0.0), (length, 0.0), (length, depth), (0.0, depth))]
+    mid = (r6(p0[0] + d[0] * length / 2 + normal[0] * depth * 0.55), r6(p0[1] + d[1] * length / 2 + normal[1] * depth * 0.55))
+    plan.prims.append(Prim("poly", "BALKON", corners, closed=True))
+    plan.labels += [FC.Label("BALKON", mid, height=0.15),
+                    FC.Label(f"{length * depth:.2f} m2".replace(".", ","), (mid[0], r6(mid[1] - 0.25)), height=0.12)]
+
+
+def _element(plan, oid: str, wall: str, at: tuple, width: float, truth_type: str = "door") -> None:
+    """The drawing's element in a facade gap: the four lines of a window across the gap, in the block E7 on the neutral
+    layer ALU (every instance of one name is one block definition: the drawing's own element); the truth says
+    ``truth_type``."""
+    op = FC.place(plan, oid, "window", wall, at, width, draw_symbol=False)
+    op.truth_type = truth_type
+    w = plan.wall(wall)
+    s0, s1 = op.s - width / 2, op.s + width / 2
+    h = w.t / 2
+    plan.prims += [Prim("line", ELEMENT_LAYER, [w.at(s0, o), w.at(s1, o)], block=ELEMENT_BLOCK)
+                   for o in (-h, -h / 3, h / 3, h)]
+
+
+def _balcony_flat() -> tuple:
+    """The base flat with three balconies, each 1.3 m deep (the YATAK ODASI's off the right facade, the ÇOCUK ODASI's off the
+    upper one, the SALON's off the lower one); the windows of the three balcony gaps are taken out (the cases place their
+    openings). Returns the plan and the width."""
+    plan = base_house()
+    width = 12.0
+    plan.openings = [o for o in plan.openings if o.id not in ("w_yatak2", "w_cocuk1", "w_salon2")]
+    # a seventh room (the DEPO of synthetic-39, behind the corridor's end) so that the wall layer still closes round 70 % of
+    # the labels with the three balcony words outside the walls
+    plan.walls = [FC.Wall("i2", (0.0, 5.8), (12.0, 5.8), FC.INT_T) if w.id == "i2" else w for w in plan.walls]
+    plan.labels.append(FC.Label("DEPO", (10.25, 5.1)))
+    plan.openings.append(FC.Opening("d_depo", "door", "i6", 0.7, 0.8, hinge="start", side=-1))
+    _balcony(plan, (width, 1.0), (width, 3.4), (1.0, 0.0))
+    _balcony(plan, (9.0, 9.0), (11.0, 9.0), (0.0, 1.0))
+    _balcony(plan, (4.0, 0.0), (6.0, 0.0), (0.0, -1.0))
+    return plan, width
+
+
+def project_41() -> FailureProject:
+    """synthetic-41-balcony-doors (6 Dec 2026, round B1, UL703; real03's balconies, the loop's balcony_no_door findings): the
+    base flat with three balconies 1.3 m deep (the YATAK ODASI's, the ÇOCUK ODASI's and the SALON's), each reached through one
+    1.4 to 1.6 m opening drawn as the same element: four lines across the wall in the block 'E7' on the layer 'ALU' (names that
+    say neither door nor window), no swing, no size tag, and the element stands nowhere else (the other windows are drawn on
+    PENCERE). The reader reads them as windows. The drawing has no door onto any balcony, so the element is how it draws
+    its balcony door (rule R27-CONV). Truth: three doors onto the balconies, the base flat's other openings as they are."""
+    plan, width = _balcony_flat()
+    _element(plan, "d_balkon1", "e2", (width - 0.125, 2.2), 1.6)
+    _element(plan, "d_balkon2", "e3", (10.0, 8.875), 1.4)
+    _element(plan, "d_balkon3", "e1", (5.0, 0.125), 1.6)
+    return FailureProject("synthetic-41-balcony-doors", "balcony_doors", "UL703",
+                          "three 1.3 m deep balconies, each reached only through one element drawn the same way (a block "
+                          "with neutral names, no swing, nowhere else): the drawing's balcony door",
+                          [plan], [GROUND], BRIEF, extra_truth={"weak_kind": "door_missed", "records": []})
+
+
+def project_42() -> FailureProject:
+    """synthetic-42-balcony-mixed (6 Dec 2026, round B1, UL703; the decoy of synthetic-41): the same three balconies, but the
+    YATAK ODASI's balcony has a swung door (a drawn swing: the drawing does draw balcony doors) and the other two are reached
+    through the element of synthetic-41 (block 'E7'). The drawing does not draw its balcony doors one way: no convention, the
+    rule of 12 Nov 2026 stays (a window becomes a balcony door only with a door's swing drawn at it). Truth: one door and two
+    windows."""
+    plan, width = _balcony_flat()
+    FC.place(plan, "d_balkon1", "door", "e2", (width - 0.125, 2.2), 0.9, hinge="start", side=1)
+    _element(plan, "w_balkon2", "e3", (10.0, 8.875), 1.4, truth_type="window")
+    _element(plan, "w_balkon3", "e1", (5.0, 0.125), 1.6, truth_type="window")
+    return FailureProject("synthetic-42-balcony-mixed", "balcony_mixed", "UL703",
+                          "three 1.3 m deep balconies, one with a swung door and two through the same neutral block: a "
+                          "mixed drawing, the windows stay windows",
+                          [plan], [GROUND], BRIEF, extra_truth={"weak_kind": "door_missed", "records": []})
+
+
+PROJECTS = (("opening_type", project_24),("wall_invented", project_25), ("door_invented", project_26),
             ("stair_edge_run", project_28), ("upper_floor_door", project_29), ("fire_stair", project_30),
             ("layer_names", project_31), ("sliding_window_tag", project_32), ("double_wall", project_33),
             ("open_passage", project_34), ("grille_slot", project_35), ("light_well_piers", project_36),
             ("narrow_door", project_37), ("cut_line_openings", project_38),
-            ("partial_windows", project_39), ("far_repeat", project_40))
+            ("partial_windows", project_39), ("far_repeat", project_40), ("balcony_doors", project_41),
+            ("balcony_mixed", project_42))
