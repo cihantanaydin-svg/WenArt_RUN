@@ -13,6 +13,12 @@ when
 - its strokes run along most of the level's plain wall length (``WALL_RUN_SHARE`` of the longest walls: a layer that
   draws the walls draws them wherever there are walls);
 - the walls were read from it.
+A block also never qualifies when it stands away from the read windows inside the level's rooms (``ROOM_INSET_M`` in from
+the room's edge, ``AWAY_FROM_WINDOW_M`` from every read window): a window symbol stands in its wall, a sink or a cabinet
+stands in a room (a block name with a sanitary or furniture word is refused by the role vocabulary first).
+A level learns only from ``MIN_LEARN_WINDOWS`` or more read windows (one window can teach any layer: a gap read as a window
+with a text layer beside it); with fewer it borrows from the building's other levels, and when nothing can be borrowed its
+window size tags are the only census evidence.
 ``Census.check(wall_id, t0, t1)`` returns the hits in the band along a stretch of a wall: at least ``pattern`` parallel
 along-wall strokes of those layers or blocks at one place (``pattern`` is the median number of such strokes in the read
 windows' boxes, at least 1: a lone column edge is no window), no stroke longer than ``MAX_STROKE_M``; and window size tags
@@ -45,6 +51,9 @@ ALONG_DEG = 10.0             # a stroke runs along the wall within this angle ..
 ALONG_MIN_M = 0.25           # ... over at least this length
 WALL_RUN_SHARE = 0.50        # a layer whose strokes cover this share of the sampled walls' length draws walls
 WALL_SAMPLE = 40             # the longest walls of the level that the wall-run test samples
+MIN_LEARN_WINDOWS = 3        # a level learns its glazing from this many read windows or more
+ROOM_INSET_M = 0.30          # a block stands "inside a room" this far in from the room's edge ...
+AWAY_FROM_WINDOW_M = 1.0     # ... and this far from every read window
 NOT_GLAZING_ROLES = frozenset({"wall", "plaster", "structure", "hatch", "dimension", "axis", "door", "stair", "text",
                                "furniture", "finish", "sanitary", "section", "site"})
 
@@ -125,6 +134,14 @@ class Census:
                                and not o.get("inference")]
         self.refused_layers: dict = {}
         self.refused_blocks: dict = {}
+        self.learned = False                    # the level had enough read windows to learn from
+        self.rooms = []
+        for r in building.get("rooms") or []:
+            if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3:
+                try:
+                    self.rooms.append(Polygon(r["polygon"]).buffer(-ROOM_INSET_M))
+                except Exception:
+                    pass
         if drawn is not None:
             self._learn(building)
 
@@ -142,6 +159,17 @@ class Census:
         if bad:
             return f"its name says {', '.join(sorted(bad))}"
         return None
+
+    def _stands_in_rooms(self, name: str) -> bool:
+        """The INSERT ``name`` has strokes inside a room (``ROOM_INSET_M`` in from its edge) away from every read window."""
+        for inner in self.rooms:
+            if inner.is_empty:
+                continue
+            for h in self.drawn.strokes_in(inner):
+                if name in _names(h["block"]) and h.get("pts") and \
+                        all(math.dist(h["pts"][0], c) > AWAY_FROM_WINDOW_M for c in self.window_centres):
+                    return True
+        return False
 
     def _draws_walls(self, layer: str) -> bool:
         """Its strokes run along ``WALL_RUN_SHARE`` of the sampled walls' length (the level's longest walls)."""
@@ -209,6 +237,10 @@ class Census:
                     any_cnt[n] = any_cnt.get(n, 0) + 1
                     if win:
                         w_cnt[n] = w_cnt.get(n, 0) + 1
+        if self.read_windows < MIN_LEARN_WINDOWS:
+            self.basis += f" (only {self.read_windows} read window(s): nothing learned, fewer than {MIN_LEARN_WINDOWS})"
+            return
+        self.learned = True
         need = max(1, math.ceil(MIN_WINDOW_SHARE * self.read_windows))
         for table, w_cnt, any_cnt, skip in ((self.layers, win_hit, open_hit, wall_layers),
                                             (self.blocks, wblk, oblk, set())):
@@ -228,6 +260,9 @@ class Census:
                     bad = LN.layer_roles(n) & NOT_GLAZING_ROLES
                     if bad:
                         self.refused_blocks[n] = f"its name says {', '.join(sorted(bad))}"
+                        continue
+                    if self._stands_in_rooms(n):
+                        self.refused_blocks[n] = "it also stands inside rooms, away from the read windows"
                         continue
                 table[n] = {"windows": k, "openings": any_cnt[n]}
         self._pattern(boxes)
@@ -303,7 +338,7 @@ class Census:
         from wenart.ingest.generic import layer_names as LN
 
         return {"basis": self.basis, "read_windows": self.read_windows, "read_doors": self.read_doors,
-                "pattern": self.pattern,
+                "learned": self.learned, "pattern": self.pattern,
                 "layers": {(LN.base_layer(n) or n): v for n, v in sorted(self.layers.items())},
                 "blocks": dict(sorted(self.blocks.items())), "tags": len(self.tags),
                 "layers_refused": dict(sorted(self.refused_layers.items())),

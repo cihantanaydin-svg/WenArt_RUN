@@ -270,10 +270,13 @@ def pane(x, y, layer="GLZ", block=None, n=2):
 
 
 def glazed_house(kind="kitchen", extra=(), glazing_layer="GLZ", block=None):
-    """``house`` with the strokes of its drawn window (win_1, on w2) on a glazing layer (two parallel lines) and of its two
-    doors on a door layer (the swing arcs); ``extra`` are more strokes."""
+    """``house`` with the strokes of its three drawn windows (win_1, win_a, win_b, on w2: a level learns from three read
+    windows or more) on a glazing layer (two parallel lines each) and of its two doors on a door layer (the swing arcs);
+    ``extra`` are more strokes."""
     b = house(kind)
-    strokes = pane(12.0, 3.0, glazing_layer, block) \
+    b["openings"] += [window("win_a", "w2", (12.0, 1.0)), window("win_b", "w2", (12.0, 5.0))]
+    strokes = pane(12.0, 3.0, glazing_layer, block) + pane(12.0, 1.0, glazing_layer, block) \
+        + pane(12.0, 5.0, glazing_layer, block) \
         + [(4.0, 2.7, "KAPI", None, 0.9), (8.0, 2.7, "KAPI", None, 0.9), (8.1, 3.2, "KAPI", None, 0.9)] + list(extra)
     return b, FakeDrawn(strokes)
 
@@ -290,7 +293,7 @@ def census_infer(b, drawn, texts=None):
 def test_the_census_learns_the_glazing_layer_from_the_read_windows_and_never_a_door_layer():
     b, drawn = glazed_house()
     cen = census_infer(b, drawn)[2]
-    assert set(cen.layers) == {"GLZ"} and cen.read_windows == 1 and cen.read_doors == 2
+    assert set(cen.layers) == {"GLZ"} and cen.read_windows == 3 and cen.read_doors == 2 and cen.learned
     assert cen.pattern == 2 and cen.blocks == {} and cen.summary()["basis"] == "strokes and window size tags"
 
 
@@ -404,6 +407,53 @@ def test_a_level_whose_read_windows_show_no_glazing_borrows_the_layers_of_the_bu
     assert bare.layers == {} and bare.borrow([other]) is True and set(bare.layers) == {"GLZ"}
     assert bare.pattern == 2 and "borrowed from L1" in bare.basis and bare.check("w4", 1.0, 5.0)
     assert WC.Census(b, "L0", drawn, None).borrow([other]) is False                  # a level with its own evidence keeps it
+
+
+def _sink(name="tekil_villa_evye"):
+    """A sink block of two parallel strokes along the kitchen's south face (w1), as under a window."""
+    return [(6.0, 0.0, "0", name, 0.8, [(5.6, 0.0), (6.4, 0.0)]), (6.0, 0.1, "0", name, 0.8, [(5.6, 0.1), (6.4, 0.1)])]
+
+
+def test_a_sink_block_under_the_windows_is_no_glazing_and_the_kitchen_keeps_its_inferred_window():
+    """real02 and real04: the block 'tekil_villa_evye' stands in the read windows' boxes (sinks stand under windows). A
+    silent kitchen with its sink on the free face must still get its window, not 'drawn but not read'."""
+    b, drawn = glazed_house(glazing_layer="0", block="tekil_villa_evye", extra=_sink())
+    new, dec, cen = census_infer(b, drawn)
+    assert cen.blocks == {} and "tekil_villa_evye" in cen.summary()["blocks_refused"]
+    assert "furniture" in cen.summary()["blocks_refused"]["tekil_villa_evye"]                # the vocabulary: evye
+    assert dec["r_mid"]["decision"] == "window" and "r_mid" in rooms_of(new)
+    from wenart.ingest.generic import layer_names as LN
+    assert all(LN.layer_roles(w) & {"sanitary", "furniture"} for w in ("evye", "eviye", "lavabo", "sink", "basin"))
+
+
+def test_a_block_that_also_stands_inside_rooms_away_from_the_read_windows_never_qualifies():
+    """A window symbol stands in its wall. A block of an unknown name that also stands in the middle of a room (a cabinet)
+    is furniture; without that stroke the same block qualifies."""
+    b, drawn = glazed_house(glazing_layer="0", block="PEN-A", extra=_sink("PEN-A"))
+    new, dec, cen = census_infer(b, drawn)
+    assert "PEN-A" in cen.blocks and dec["r_mid"]["decision"] == "drawn_not_read"            # as a window block it hits
+    b, drawn = glazed_house(glazing_layer="0", block="PEN-A", extra=_sink("PEN-A") + [(6.0, 3.0, "0", "PEN-A", 0.8)])
+    new, dec, cen = census_infer(b, drawn)
+    assert cen.blocks == {} and "inside rooms" in cen.summary()["blocks_refused"]["PEN-A"]
+    assert dec["r_mid"]["decision"] == "window"
+
+
+def test_a_level_learns_only_from_three_or_more_read_windows_else_borrows_else_tags_only():
+    """real17 L4: one read window with a layer beside it taught the layer 't'. Fewer than three read windows teach
+    nothing; the level borrows from the others, and with nothing to borrow only a window tag is census evidence."""
+    from wenart.ingest import window_census as WC
+    b, drawn = glazed_house(extra=pane(0.0, 3.0))
+    b["openings"] = [o for o in b["openings"] if o["id"] != "win_b"]                       # two read windows
+    cen = WC.Census(b, "L0", drawn, None)
+    assert cen.layers == {} and cen.learned is False and "fewer than 3" in cen.basis
+    new, dec, _ = census_infer(b, drawn)
+    assert dec["r_bed"]["decision"] == "window"                                              # glazing drawn, nothing learned
+    new, dec, _ = census_infer(b, drawn, [{"text": "150/140", "x": 0.6, "y": 3.0, "layer": "YAZI"}])
+    assert dec["r_bed"]["decision"] == "drawn_not_read"                                      # a tag is still evidence
+    full, full_drawn = glazed_house()
+    donor = WC.Census(full, "L0", full_drawn, None)
+    donor.lid = "L1"
+    assert donor.learned and cen.borrow([donor]) is True and set(cen.layers) == {"GLZ"} and "borrowed from L1" in cen.basis
 
 
 def test_a_level_with_no_strokes_is_censused_by_its_tags_alone_and_says_so():

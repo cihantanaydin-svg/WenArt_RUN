@@ -48,7 +48,8 @@ ROLES.update({
     "finish": ("KARO", "SERAMIK", "FAYANS", "KAPLAMA", "TILE", "TILES", "TILING", "FLIESEN", "FLIESE", "CARRELAGE",
                "PISO", "PAVIMENTO", "PARKE", "PARQUET", "LAMINAT", "LAMINATE", "MERMER", "MARBLE"),
     "furniture": ("TEFRIS", "TEF", "MOBILYA", "FURNITURE", "FURN", "MOEBEL", "MOBEL", "MOBILIER", "MUEBLE",
-                  "MUEBLES", "ARREDO", "ARREDI", "ESYA"),
+                  "MUEBLES", "ARREDO", "ARREDI", "ESYA",
+                  "EVYE", "EVIYE", "SINK"),      # 6 Dec 2026: the kitchen sink (as ``stroke_learn`` has it: furniture)
     "dimension": ("DIM", "DIMS", "DIMH", "DIMV", "DH", "DV", "OLCU", "OLCULER", "COTA", "COTAS", "BEMASSUNG",
                   "MASSE", "COTE", "COTES", "QUOTA", "QUOTE", "DIMENSION", "DIMENSIONS"),
     "axis": ("AKS", "AKSLAR", "AXIS", "AXES", "GRID", "GRIDS", "ACHSE", "ACHSEN", "RASTER", "EKSEN", "ASSE", "EJE"),
@@ -60,7 +61,10 @@ ROLES.update({
     # 3 Nov 2026 (real07: the WCs and basins on 'S-TEF', sıhhi tefriş): sanitary ware differs from floor to floor. Last:
     # any other word of the name decides first (real03's '00_VİTRİFİYE AKS' draws axis lines)
     "sanitary": ("VITRIFIYE", "SIHHI", "SANITARY", "SANITAER", "SANITAR", "SANITAIRE", "SANITARIO", "SANITARIOS",
-                 "SANITARI", "PLUMBING"),
+                 "SANITARI", "PLUMBING",
+                 # 6 Dec 2026 (round C2b, third review: real02/real04's sink block 'tekil_villa_evye' stands under the
+                 # windows): the washbasin itself
+                 "LAVABO", "BASIN", "WASHBASIN"),
     # 12 Nov 2026 (review B2 FC-01/FC-04, real06: its windows' sills on 'DENIZLIK' on both faces): a window sill
     "sill": ("DENIZLIK", "DENIZLIKLER", "SILL", "SILLS", "FENSTERBANK", "APPUI", "APPUIS", "DAVANZALE", "ALFEIZAR"),
 })
