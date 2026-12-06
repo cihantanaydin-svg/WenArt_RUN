@@ -653,7 +653,7 @@ def infer_level(building: dict, lid: str, party: dict, sizes: dict, size_source:
 PARTIAL_KEY = "window_inferred_partial"
 PARTIAL_ID = "RC2B-WINDOW"
 PARTIAL_MIN_FREE_M = 0.8        # a room's free exterior face this long (clear of its ends and of every opening) takes one
-PARTIAL_NEAR_M = 0.30           # an opening within this of a face's ends still stands on it
+PARTIAL_OVERLAP_M = 0.10        # an opening stands on a face when it reaches this far into it (a window 0.25 m past a partition is the next room's)
 RANK = {"outside": 0, "balcony": 1, "light_well": 2}
 
 
@@ -678,7 +678,7 @@ def _openings_on(level: Level, face: dict) -> list:
                 continue
         t = (o["center"][0] - a[0]) * u[0] + (o["center"][1] - a[1]) * u[1]
         half = float(o.get("width") or 0.0) / 2.0
-        if t + half >= face["t0"] - PARTIAL_NEAR_M and t - half <= face["t1"] + PARTIAL_NEAR_M:
+        if t + half > face["t0"] + PARTIAL_OVERLAP_M and t - half < face["t1"] - PARTIAL_OVERLAP_M:
             out.append((o, t - half, t + half))
     return out
 

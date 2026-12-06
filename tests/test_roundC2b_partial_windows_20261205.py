@@ -124,6 +124,17 @@ def test_a_room_with_a_drawn_window_or_door_on_an_exterior_face_is_lit_and_gets_
     assert rooms_of(new) == {"r_mid"}
 
 
+def test_a_window_a_hand_past_the_partition_lights_the_next_room_not_this_one():
+    """real16 L0: a window drawn on the hall, 0.25 m from two bedrooms' faces, is no light of those bedrooms."""
+    b = house("kitchen", extra_openings=[window("win_2", "w1", (4.6, 0.0), 1.4)])  # spans x 3.9-5.3: the kitchen's
+    new, dec = infer(b)
+    assert dec["r_mid"]["decision"] == "lit" and dec["r_mid"]["lit_by"][0]["opening"] == "win_2"
+    assert dec["r_bed"]["decision"] == "window" and rooms_of(new) == {"r_bed"}
+    b = house("kitchen", extra_openings=[window("win_2", "w1", (3.2, 0.0), 1.4)])  # spans x 2.5-3.9: the bedroom's own
+    new, dec = infer(b)
+    assert dec["r_bed"]["decision"] == "lit" and dec["r_bed"]["lit_by"][0]["opening"] == "win_2"
+
+
 def test_a_balcony_or_terrace_door_counts_as_lit():
     site = {"outdoor_spaces": [{"id": "os_1", "kind": "balcony", "level_id": "L0",
                                 "polygon": rect(4.2, 6.15, 7.8, 7.4)}]}

@@ -9765,3 +9765,93 @@ at (85.5, 18.1) on the tekkat page; it is one place and was not examined further
 censused (real14's census read did not finish in the time of the round; real07 not started): 3 of the 160 findings.
 (4) The brief's windows-per-room and exterior-wall tables count wall pieces of the final building; the census counts
 the reader's walls before the build, so the "no opening" counts differ (real16 L1: 13 here).
+
+### Round C2b: inferred windows on plans that draw some windows (5 Dec 2026; builder, CPU only, no pod)
+
+Request (coordinator, after the round C2 census): one cause, the windows of silent habitable rooms and kitchens. Measure
+first (the 160 critic findings `habitable_no_window` and `kitchen_no_window`), then one general rule, with the
+coordinator's OK for inferred elements under the evidence rules. CPU only; no pod, no `--update`, no truth file of an
+existing project changed. Commit on top of 87b2d35f, nothing pushed.
+
+**Measured: why a finding's room has no (inferred) window today** (`meas.py` on the stored readings of the loop; "plan
+draws none" = every window of the level is inferred; the 82 rooms of group B are the 32 + 21 + 29 of the round C2
+table, the 29 being the ones where the critic says "none" although an opening exists):
+
+| group | class | rooms | where |
+|---|---|---|---|
+| A, plan draws no window, UL331 runs (78) | an inferred window onto a light well exists (the critic did not count it) | 50 | real21 |
+| | a door to a balcony or terrace (lit) | 15 | real19 |
+| | no exterior face found (interior kitchen, no outside, balcony or well side) | 10 | real21 |
+| | free exterior face under the minimum (0.6 m after the 0.30 m edges) | 3 | real19 |
+| | party wall, below ground, copied storey, thin partition | 0 | |
+| B, plan draws windows elsewhere (82) | a door to a balcony or terrace (lit) | 29 | real07, real15, ... |
+| | an exterior face of 1.5-4.5 m free, no opening of any kind: **the rule applies** | 30 | real16 24, real02 4, real17 2 (by this measure; the rule's own count is under Gates) |
+| | a door to the true outside (a kitchen door onto the yard: lit) | 8 | real16 |
+| | a drawn window on a balcony face | 6 | real14 |
+| | free exterior face under the minimum | 4 | real18 |
+| | room type `other` (not in the vocabulary) | 3 | real04 |
+| | no exterior face | 1 | real15 |
+| | another opening on a face | 1 | real18 |
+
+So for the 78 rooms of group A the existing UL331 logic is right: the findings there are the critic's blind spot (a
+window onto a light well is not "outside" for the PAİY rule, and 10 interior kitchens of real21 have no face at all), not
+a missing inference. For group B, 30 rooms are the real gap: UL331 ran only on a plan that draws no window, so a silent
+room next to a drawn window got nothing.
+
+**The rule** (`wenart/ingest/completion.py::infer_partial`, key `window_inferred_partial`, audit id `RC2B-WINDOW`, on by
+default; `window_decision` now lets a level that draws windows through when the switch is on and the sheets record
+exists). On any level: a room of `HABITABLE` (bedroom, living, kitchen, office, study, dining; an untyped room of a flat
+as `infer_level` has it; never a wet room, a store, a shaft or a light well) with a free exterior face of 0.8 m or more
+(clear of the face's ends and of every opening by 0.30 m) and **no opening of any kind on any exterior face** gets one
+inferred window on its longest free face, outside before balcony before light well. A face counts when it is to the
+outside, a balcony or terrace, or a light well; a light well lights a kitchen, and a bedroom, living room or office only
+when nothing else can, then the window is `review: true`. A room with a drawn or inferred window or a door on an exterior
+face is lit and gets none (an opening stands on a face when it reaches 0.10 m into it: a window 0.25 m past a partition is
+the next room's; real16 L0 showed this). Refused as before: party walls, buried faces (`below_ground`), stretches that
+are not exterior (R14), thin partitions, levels below ground, a plan with no sheets record. The guards `window_inferred`
+and `window_inferred_partial` stop one window (logged in `level_inference.guarded`). Size: the level's own window tags
+when it has any, else the type's defaults (`size_source` says which). Evidence: the window is `inferred`, `inference`
+carries `rule: RC2B-WINDOW`, `decided_by: rule`, the face chosen, the faces refused with reasons and the reason text;
+`evidence[0].rule_id` the same. Decision record per room of the vocabulary:
+`level_inference.windows.levels.<level>.partial.rooms[]` (decision `window`, `lit`, `no_exterior_face`, `no_free_face`
+or `guarded`; each face with its verdict and why; `lit_by`; `opening`; `review`).
+
+**Switch**: `rules_off: [window_inferred_partial]` in a brief, `WENART_RULES_OFF=window_inferred_partial` or `RC2B-WINDOW`,
+or `level_inference.rules_off`. Off, the reading is the round C2 one, byte for byte on the openings.
+
+**Windows per project, rule on and off** (the reading, `wincount2.py`; rooms include halls, shafts, outdoor spaces):
+
+| project | windows rule off | rule on | added | rooms | project | windows rule off | rule on | added |
+|---|---|---|---|---|---|---|---|---|
+| real16 | 5 | 27 | **+22** (L0 14, L1 8) | 78 | real17 | 51 | 54 | +3 |
+| real04 | 12 | 16 | +4 | 38 | real02 | 12 | 14 | +2 |
+| real20 | 34 | 35 | +1 | 74 | real19, real21 | 36, 97 | same | 0 (plan draws none: UL331 as before) |
+| real01, 03, 06, 07, 09, 10, 11, 13, 15, 18 | as read | same | 0 | | the 15 synthetic projects of the set | as read | same | 0 |
+
+real08 and real14 were not read again (real08's DXF does not finish in 30 min; real14's census read did not finish in the
+round of C2); from the stored readings (`offline.py`, the same function) real14 gains 0 (199 rooms lit, 1 with no free
+face). No window of the 35 projects is flagged `review` (a light-well-only bedroom does not occur). Reading time: real16
+764 s with the rule against 754 s without (1.01x), real21 28.4 s against 27.3 s, real19 29.1 s against 29.3 s (limit 1.3x).
+The offline application on the stored readings (before the reading) predicted +32 windows: the readings give +32.
+
+**Gates**
+
+| gate | result |
+|---|---|
+| round tests `tests/test_roundC2b_partial_windows_20261205.py` | 19 passed (rule, size from tags or defaults, evidence and record, lit by window or door, balcony door, store and wet rooms, party wall and buried face, thin partition, face under the minimum, no exterior face, the switch in four forms, the older guard, the decision function, the synthetic class with the rule on and off) |
+| old tests changed | `test_a_plan_that_draws_windows_gets_none_inferred` (round C2b changes the default: the old assertions run with the switch off, the new ones with it on); `test_rule_guards_20261112` audit-id pattern accepts `RC2B-` |
+| openings, structure, reading-check, sense, loop, round A-C1 suites (23 files) | 407 passed, 3 skipped; completion, rule-guard and synthetic-class suites 370 passed, 19 xfailed |
+| regression set (33 of 35 baseline projects; real08 and real14 left out, as in earlier rounds: heavy; real19 and real21 compared rule on against rule off instead) | REGRESSED only the known ones (real03, 06, 07, 10, 12, 15, 17); every other project ok; the stored baselines are older than the readings, so the differences are not new: the rule's own evidence was counted in every `building.json` (`RC2B-WINDOW` windows only in real16, 17, 04, 02, 20) |
+| `reading_check check`, real16 | rule off: 0 critical, 5 major, RC18 19 minor, RC14 info 44; on: 0 critical, 5 major, RC18 **1 minor (18 gone)**, RC14 info **23 (21 gone)**; no finding new |
+| `reading_check check`, real21 and real19 | identical on and off (the plan draws no window: the rule does not apply); real19 still has its 3 critical and 2 major, real21 its 35 RC18 lines (20 "its only window is onto a light well") |
+| the 160 critic findings | **30 of the 160 findings (25 of 135 distinct rooms) are in rooms that now have an inferred window**: real16 22, real02 2, real04 2, real17 2, real20 2 (counted on the new readings, same room ids; `loop ingest` needs the pod's `answers.json`, not in this session). The other 130: 50 light-well windows (critic blind spot), 44 balcony or outside doors (lit), 10 interior kitchens, 7 short faces, 3 type `other`, 6 drawn windows (real14), others |
+
+**Open items.** (1) 50 findings on real21 are a light-well window the critic does not count, and RC18 says "its only
+window is onto a light well" for 20 real21 bedrooms (PAİY 32(1)); that is a drawing fact (the plan draws no window), not
+an inference gap. (2) The rule gives a bedroom whose only face is a light well a window and lists it for review; none occurs
+in the 35 projects read, the hand-made test and the synthetic class cover it. (3) 10 interior kitchens of real21 have no
+exterior face: a window would be wrong; the critic's finding is a blind spot or a real design fault (PAİY 32(1) needs a
+ventilation shaft for them). (4) The critic's remaining findings are the other classes of the table; run the loop again on the
+new readings to see what it says about the 22 new windows of real16 (they are inferred, sized by the level's four window
+tags). (5) RC14's own "faces outside and has no window or door there" info
+lines still list salons of real16 L1 that a balcony door lights (RC14 counts another face kind); not changed here.
