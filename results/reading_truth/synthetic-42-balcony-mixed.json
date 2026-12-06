@@ -17,8 +17,6 @@
  "failure_class": "balcony_mixed",
  "lesson": "UL703",
  "summary": "three 1.3 m deep balconies, one with a swung door and two through the same neutral block: a mixed drawing, the windows stay windows. POLICY TRUTH, not a drawn fact: the two windows are the cautious policy 'mixed drawing keeps the window' (decision of 12 Nov 2026); a later, narrower convention rule that reads them as doors is a policy change, not a fall",
- "truth_kind": "policy",
- "policy": "mixed drawing keeps the window, 12 Nov 2026 decision",
  "truth_file": "projects/synthetic-42-balcony-mixed/truth/reading_truth.json",
  "per_level": {
   "L0": {
