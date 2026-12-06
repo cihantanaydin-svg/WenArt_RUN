@@ -10235,3 +10235,18 @@ measured finding because the stored index facts have no tables (new prepare runs
 the level's extent plus 1 m, not the outline polygon; the diff compares open findings only; the `part_decision` records
 stay `open` (W1 decides them); the commit rule needs entries with a `reading_commit` (new prepares). Lesson UL704. Tests:
 `tests/test_roundL2_loop_classes_20261206.py` (37); the L1 tests were adapted (new cause, queue columns, open-only diff).
+
+**Coordinator gates and decision (6 Dec 2026).** Reviewer (Opus, high): one must-fix (class B: a drawn room label the
+reading did not build, found by code itself, must stay an open finding wherever the model put its point; now the place
+moves to the drawn text, `point_from_drawing`, 22 findings back to open, 6 repeats unverified) and four should-fix items
+(stale against refuted by the reading commit; `critic calibrate` over open findings with a `verdict_check` that a refuted
+or by-design finding is never right by the synthetic truth; "air shaft" against "light well" in the reason; the P1 line
+kept out of `window_missing`), all done in the second commit; the reviewer confirmed `label_in_room` works per occurrence,
+`door_into_air` uses RC17's own probe, and nothing is silent (status, reason, the model's text and the reading commit are
+kept, every status counted in the queue). Coordinator's own gates: 153 tests pass (the round, L1, W1, critic, critic
+checks, rule guards); no reading changes (the round touches the loop and the facts only; the 40 synthetic readings of the
+day score 98.4 as before). Queue on the 1428 answers of 5 Dec: open 1428 -> 858, by_design 106, refuted_by_code 404,
+unverified 12, stale 48. Decision: accepted and merged. Next: loop iteration 2 on the readings of the merged code
+(`loop prepare` on the fresh readings, the pod within the standing limits), so the next structure rounds are measured on
+current readings. Open (from the note): 117 listed-balcony points not checkable by a label; the inside-outline rule uses
+the extent plus 1 m; 78 of 123 pod-1 entries carry no reading commit (new runs record it).
