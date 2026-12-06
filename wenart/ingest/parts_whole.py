@@ -407,13 +407,14 @@ SHIFT_MIN_M = 0.0005                     # a frame that moves less than this sta
 
 def frame_delta(ex) -> Optional[tuple]:
     """``(dx, dy)`` building metres: where the min corner of the built walls' outer faces lies in the level's frame, when
-    the level is in its own frame (``report["frame_registered"]`` false: the core set the origin itself) and the corner
+    the level is in its own frame (``report["frame_registered"]`` is False: set, and false, by the generic reader, which set
+    the origin itself; an extractor that never sets the key is never moved) and the corner
     is not at the origin; else None. The core's own rule (``generic.core``, step 8: the min corner of the bridged union
     of the building walls), applied to the walls that stay, so a page with no refused part gives 0 (round W1: the frame
     is a derivative of the outline, which is judged on the built parts only)."""
     rep = ex.report if isinstance(ex.report, dict) else {}
     tf = getattr(ex, "transform_to_building", None)
-    if rep.get("frame_registered") or not ex.walls or not tf or len(tf) < 6 or abs(tf[1]) > 1e-9 or abs(tf[3]) > 1e-9:
+    if rep.get("frame_registered") is not False or not ex.walls or not tf or len(tf) < 6 or abs(tf[1]) > 1e-9 or abs(tf[3]) > 1e-9:
         return None
     from wenart.ingest.generic import topology as TP
 
@@ -499,9 +500,13 @@ def rebase_frame(ex, delta, level_id: str = "", why: str = "") -> set:
     rep["origin_m"] = new
     rep["frame_rebased"] = {"from": old, "to": new, "shift": [-delta[0], -delta[1]],
                             "why": why or "the refused wall parts left the level: its frame starts at the min corner of "
-                                          "the walls that stay"}
+                                          "the walls that stay",
+                            "note": "coordinates quoted as text in notes written before the shift (the gap-rule notes) are "
+                                    "in the old frame, offset by `shift`"}
     ex.notes.append(f"{level_id}: the level's frame moved by ({-delta[0]:+.3f}, {-delta[1]:+.3f}) m to the min corner of "
-                    f"the walls that stay (rule {RULE}); every element, record and place of the level moved with it")
+                    f"the walls that stay (rule {RULE}); every element, record and place of the level moved with it "
+                    f"(coordinates quoted as text in notes written before the shift, e.g. the gap-rule notes, are in the old "
+                    f"frame, offset by that shift)")
     return seen
 
 

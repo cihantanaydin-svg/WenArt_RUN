@@ -520,6 +520,8 @@ def test_the_frame_delta_is_zero_for_a_page_with_no_refusal_and_none_for_a_regis
     assert PW.frame_delta(moved) == (3.0, 16.0)
     moved.report = {"frame_registered": True}               # a level registered to a sheet frame keeps the sheets' origin
     assert PW.frame_delta(moved) is None
+    moved.report = {}                                       # an extractor that never sets the key is never moved
+    assert PW.frame_delta(moved) is None
 
 
 def test_rebase_moves_everything_of_the_level_and_says_so():

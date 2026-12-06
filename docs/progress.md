@@ -9981,6 +9981,7 @@ this one. `score --fresh` (no `--update`): synthetic-40 100.0; synthetic-14 20.8
 - `another_floor` is recorded and listed, it does not yet build the part as that level.
 - The audit ledger (`audit/ledger.py` `DATA_KEYS`, `SITE_SKIP_SURFACE`) still counts the refused parts' source items as
   unused; they are listed in `wall_parts` with ids, the ledger does not read that list yet (open, planned).
+- `own_walls` follows touching walls, so a free-standing exterior wall touching a refused frame leaves with it (rare, open).
 
 **Second pass (6 Dec 2026): the frame follows the walls, and the reviewer's items.**
 - *Frame re-base* (`parts_whole.frame_delta`, `rebase_frame`; coordinator's decision). The level's frame origin is a
