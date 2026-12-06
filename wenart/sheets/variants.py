@@ -47,11 +47,7 @@ LETTERS = "bcdefghijklmnopqrstuvwxyz"
 SAME_SIZE_M = 0.30          # two drawings of a level within this (each side) are the same plan
 
 
-def _rank(r) -> tuple:
-    """Trust order of a plan region: CAD before PDF, then document, then reading order."""
-    page = r.sheet.generic_page
-    cad = 0 if page is not None and page.source_kind == "dxf" else 1
-    return (cad, r.file, int(re.sub(r"\D", "", r.id) or 0))
+_rank = CP._rank_key        # one trust order of plan regions: CAD before PDF, then document, then reading order
 
 
 def _ev(r) -> list[dict]:
@@ -201,6 +197,18 @@ def group(plans: list, brief_variants, conflict: Callable, warnings: list,
             entry["copies"] = CP.judge(base, copies, chosen_by)
             for rec in entry["copies"]:
                 warnings.append(CP.copy_text(level_id, rec))
+                if rec["verdict"] == "different":
+                    # the lines of the two plans hardly coincide (under 0.5 one way): not a revision of one storey but
+                    # perhaps another storey under the same label; the reader's wall check (building stage) measures
+                    # the built walls, this the drawn lines
+                    cid = conflict("plan_copies_differ", [base.id, rec["region"]],
+                                   f"level {level_id}: {rec['region']} carries the label of {base.id} but their drawn "
+                                   f"lines coincide only {CP.coincidence_text(rec)}: it may be another storey with the "
+                                   f"same label",
+                                   f"{base.id} is read (chosen by {chosen_by}); {rec['region']} is listed as its copy "
+                                   f"(review: another storey? the brief's plan_copies may name the other plan)")
+                    for r in (base, next(x for x in copies if x.id == rec["region"])):
+                        r.conflicts.append(cid)
         for r in [base] + copies + furniture:
             r.variant = "base"
             r.variant_slug = "base"
@@ -208,6 +216,8 @@ def group(plans: list, brief_variants, conflict: Callable, warnings: list,
         for k, (r, (name, how)) in enumerate(alts):
             alt_id = f"{level_id}{LETTERS[k]}"
             slug = B.variant_slug(name)
+            if how == "mark":
+                slug = ("m" if name.startswith("-") else "p") + slug      # '+2.80' and '-2.80' are two alternatives
             r.level = dict(r.level, id=alt_id)
             r.variant, r.variant_slug, r.variant_gloss = name, slug, T.gloss(name)
             if r.cls == "floor_plan":

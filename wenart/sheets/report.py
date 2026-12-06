@@ -96,7 +96,9 @@ def write_report(doc: dict, path: Path, pending: list[str]) -> Path:
             if sp["kind"] == "storeys_split":
                 lines.append(f"- {sp['level']}: plans {', '.join(sp['regions'])} with the marks "
                              f"{', '.join(f'{m:+.2f}' for m in sp['marks'])} are the storeys {', '.join(sp['levels'])} "
-                             f"(lines coincide {'; '.join(f'{co['a_on_b']:.2f} / {co['b_on_a']:.2f}' for co in sp['coincidence'])}).")
+                             f"(lines coincide {'; '.join(f'{co['a_on_b']:.2f} / {co['b_on_a']:.2f}' for co in sp['coincidence'])}; "
+                             f"decided by {sp.get('decided_by', 'rule')}, margin {sp.get('margin', 0.0):.2f}, marks "
+                             f"{sp.get('mark_gap_m', 0.0):.2f} m apart).")
             else:
                 lines.append(f"- {sp['level']}: {sp['kind']}: {', '.join(sp['regions'])} (marks "
                              f"{', '.join(f'{m:+.2f}' for m in sp['marks'])}).")

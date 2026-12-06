@@ -508,23 +508,19 @@ STOREY_M = 3.0                      # a typical plan's elevation range: its stor
 ELEVATION_REACH = 15.0              # a bare elevation text this many title heights right of the title is its own
 
 
-_KOT_ELEVATION_RE = re.compile(r"(?<![\d.,])([+\-±]?\s*\d{1,3}[.,]\d{2})\s*KOTU?\b")
-
-
 def title_elevations(text: Optional[str]) -> Optional[tuple[float, float]]:
     """The floor elevation(s) a title gives in brackets: ``(8,50)`` -> (8.5, 8.5), ``(2,50-5,50)`` -> (2.5, 5.5),
     ``(+5.20 KOTU)`` -> (5.2, 5.2); or as a level mark named KOT / KOTU (real12: ``+3.00 KOTU KAT PLANI``); None
-    without one."""
-    folded = _fold(text or "")
-    m = _ELEVATION_RE.search(folded)
-    if not m:
-        k = _KOT_ELEVATION_RE.search(folded)
-        if not k:
-            return None
-        v = float(k.group(1).replace(" ", "").replace("±", "").replace(",", "."))
-        return v, v
-    vals = [float(g.replace(" ", "").replace("±", "").replace(",", ".")) for g in m.groups() if g]
-    return min(vals), max(vals)
+    without one. 6 Dec 2026 (round S1): a range is read here; every single mark by the one reader of title marks
+    (``titles.marks_of``: ``(KOT +3.50)``, ``(EL +3.50)``, ``(+3.50m)``; never ``(Alternatif 1.2)`` or ``(1.5 x 2.0)``)."""
+    from wenart.sheets import titles as TT
+
+    m = _ELEVATION_RE.search(_fold(text or ""))
+    if m and m.group(2):
+        vals = [float(g.replace(" ", "").replace("±", "").replace(",", ".")) for g in m.groups() if g]
+        return min(vals), max(vals)
+    marks = TT.marks_of(text)
+    return (marks[0], marks[0]) if marks else None
 
 
 _BARE_ELEVATION_RE = re.compile(r"^\(?\s*([+\-±]?\s*\d{1,3}[.,]\d{1,3})(?:\s*[-/]\s*([+\-±]?\s*\d{1,3}[.,]\d{1,3}))?"

@@ -803,7 +803,7 @@ def _roof_plan(key: str, origin, title: str) -> FC.Plan:
 
 def _storey_set(row_y: float, copy: bool) -> list:
     """The four plans of the set at the sheet row ``row_y``: the ground floor, the first floor, the terrace and the roof,
-    each titled with its level mark in a bracket (``copy``: the set drawn again, the first floor without its BANYO | ÇOCUK
+    each titled with its level mark in a bracket (``copy``: the set drawn again, the first floor without its BANYO | MERDİVEN
     wall ``i5``, a revision)."""
     p = "c" if copy else "p"
     g = stair_house(f"{p}0", (10.0, row_y), "(+0.00) ZEMİN KAT PLANI")
@@ -839,7 +839,7 @@ def project_43() -> FailureProject:
     levels = [TruthLevel("L0", "Zemin Kat", 0.0, 0, "p0"), TruthLevel("L0b", "Zemin Kat", 0.0, 0, "a0"),
               TruthLevel("L1", "1. Kat", 3.0, 1, "p1"),
               TruthLevel("L2", "Teras Katı (+6.00)", 6.0, 2, "p2"), TruthLevel("L3", "Teras Katı (+9.00)", 9.0, 3, "p3")]
-    return FailureProject("synthetic-43-storey-twice", "storey_twice", "UL706",
+    return FailureProject("synthetic-43-storey-twice", "storey_twice", "UL707",
                           "a set of four plans with level marks in the titles drawn twice (one wall of the first floor "
                           "differs), a terrace and a roof plan under one label 3 m apart, and a bracket-named alternative",
                           first + again + [alt], levels, BRIEF,

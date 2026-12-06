@@ -298,7 +298,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # 6 Dec 2026 (round S1, real14: '(+21.50) TERAS KAT PLANI' and '(+24.00) TERAS KAT PLANI' became one level): plans of
     # one label whose level marks are a storey apart are two storeys (wenart/sheets/copies.py)
     from wenart.sheets import copies as CP
-    storey_splits = CP.split_storeys(plans, conflict, warnings)
+    storey_splits = CP.split_storeys(plans, conflict, warnings, needs_review)
     # 6 Nov 2026 (real21, user: "all floors needs to be done"): the storeys the documents do not draw, counted by the
     # evidence ladder; the top drawn plan stands for them through the typical-floor copies (wenart/sheets/storeys.py)
     from wenart.sheets import storeys as ST

@@ -10331,8 +10331,10 @@ lines coincide under 0.5 either way) does not hold in the sheet frame: a stair h
 and the roof plan above it share their walls (0.59 / 0.83). So the marks decide "two storeys" (a gap of at least 1.0 m between
 two level marks), and the lines only stop one drawing under two marks from becoming two storeys (at least 0.97 both ways: one
 storey and a `level_mark_conflict`). (3) The built-wall measure for the terrace and roof copies is low (0.16 / 0.51,
-0.35 / 0.92): the terrace and the roof plan are stair-registered 3.8 to 4 m off the shaft grid (RC2, unchanged), so their built
-walls are the least reliable evidence; the drawn lines stay the decision, the walls are the report.
+0.35 / 0.92). It is a difference in what is built, not a registration effect: the wall measure lays the two plans on each other
+by the best shift, so a registration offset does not enter it. The terrace plan r9 has 91 built walls and its copy r27 has 27
+(drawn lines 0.57 / 0.86); the roof plan r10 has 30 and r28 has 20. What r9's extra walls are (about 64 walls the copy does not
+build) is not known: an open item below. The drawn lines stay the decision, the walls are the report.
 
 **The rules (all general, in code; no project, layer or block name).**
 (a) `titles.alternative_of`: a bracket holding a level mark ("+3.50", "-3,20", "±0.00", "KOT +3.50", "+3.50 KOTU") is the storey's
@@ -10351,14 +10353,24 @@ is dropped silently; the sheets report has the subsection "Plans drawn twice and
 copy and its coincidence.
 (c) Plans with the same label and level marks at least a storey (1.0 m) apart whose drawings are not one drawing are two
 storeys (`copies.split_storeys`), ordered by their marks and labelled with them ("Teras Katı (+21.50)", "Teras Katı (+24.00)");
-the upper one is a roof level (`roof_terrace`) and is still built. One drawing under two marks (at least 0.97 both ways), or two
+both are built as storeys (`split_storeys` sets no `roof_terrace`; real14's L7 and L8 carry it because their label contains
+TERAS, the existing level-word rule). A split is a rule (`decided_by: rule`, with its `margin`, the distance of the pair's lower
+coincidence under 0.97, and `mark_gap_m`) and is listed in `needs_review` when neither plan repeats the other (neither direction
+0.97). One drawing under two marks (at least 0.97 both ways), or two
 marks less than a storey apart: one storey and a `level_mark_conflict`, the first in trust order keeps its mark. Splitting is done
 only at the top level of the project: below it a new storey would shift the storeys above it and the section's storey names, so the
 plans stay alternatives named by their marks, with a `level_mark_conflict` (reviewable).
 (d) True alternatives stay alternatives; their line coincidence with the base plan is recorded as `variant_coincidence` and listed.
+(e) Two plans under one label whose lines coincide under 0.5 one way (verdict `different`) are listed with a log line of their own
+("it may be another storey with the same label (review)") and a `plan_copies_differ` conflict at the sheets stage.
+(f) One reader of title marks: `titles.mark_in` / `marks_of` read "+3.50", "(+3.50m)", "(+3,50 m)", "KOT +3.50", "EL +3.50",
+"FFL +3.500", "LEVEL", "NIV", the first of "(+3.50 / +3.65)"; never a scale ("Ö:1/50"), an area, a size ("(1.5 x 2.0)") or the
+number of "Alternatif 1.2". `levels.title_elevations` uses it (a range "(2,50-5,50)" stays a range). The name of a bracket is cut
+at the mark that was read (`_original_without_mark`). A below-top mark alternative gets a slug that keeps the sign ("p2-80",
+"m2-80").
 
 **Synthetic class** (`wenart/synthetic/weak_projects.py`, `projects/synthetic-43-storey-twice`, truth
-`results/reading_truth/synthetic-43-storey-twice.json`, lesson UL706): the stair house's ground floor "(+0.00) ZEMİN KAT PLANI",
+`results/reading_truth/synthetic-43-storey-twice.json`, lesson UL707): the stair house's ground floor "(+0.00) ZEMİN KAT PLANI",
 first floor "(+3.00) 1. KAT PLANI", a roof terrace "(+6.00) TERAS KATI PLANI" and the stair house's roof "(+9.00) TERAS KATI
 PLANI", the whole set drawn a second time (the copy of the first floor lacks the BANYO | MERDİVEN wall: a revision, 3.03 m), and the
 ground floor's open-kitchen alternative titled "(+0.00) ZEMİN KAT PLANI (Açık mutfak)". No section: the title marks are the only
@@ -10398,7 +10410,7 @@ is missing.
 
 | Gate | Result |
 |---|---|
-| `tests/test_roundS1_storey_twice_20261206.py` (new) | 41 passed |
+| `tests/test_roundS1_storey_twice_20261206.py` (new) | 73 passed (41 at the first commit, 32 added by the review fixes) |
 | Sheets stage and pipeline tests (`test_sheets_*`, `test_brief`, `test_roundL2_loop_variants`), 192 | 192 passed; `test_sheets_real04::test_the_site_plan_holds_two_twin_blocks` fails the same way on the base code (r14 reads as an ignored floor plan, identical regions and levels with and without the round) |
 | Pipeline, classify, building, levels, M10/M11 contracts, reading building, R1, G1-G3, B1 (16 files) | 2701 passed, 2 failed (`test_m13_ingest_fixround`, `fake_extract() ... rules_building`, the same two on the base code) |
 | Synthetic failure classes and truth derivation (`test_synthetic_failure_classes_20261104`, `test_truth_derived_20261106`) | 435 passed, 21 xfailed |
@@ -10424,9 +10436,24 @@ findings: 158 of its 238 open findings are gone (all of them on the 10 alternati
 the findings the loop made on copies; the 80 that stay are real14's own causes (15 `stair_missing`, 14 `opening_type_differs`,
 9 `bedroom_through_bathroom`, 9 `room_missing`, 5 `circulation`, 5 `room_min_size`, 4 `lift_door_into_flat` and 19 others).
 
+**Review fixes (6 Dec 2026, one commit after the coordinator's review).** The lesson is UL707 (UL706 is the user's "a pod run waits
+until the reading passes its self-check"). "(+3.50m)" and "(+3,50 m)" are marks (the unit tail); EL, FFL, LEVEL and NIV are mark
+words; the first of "(+3.50 / +3.65)" is the mark; the name of a bracket is cut at the mark that was read, and a scale text
+("Ö:1/50") is no name; `levels.title_elevations` and `titles.marks_of` are one reader. The `different` verdict has its own log
+line and a sheets-stage `plan_copies_differ` conflict; the below-top branch is tested; a split carries `decided_by: rule`, its
+margin and its mark gap, and is a `needs_review` item when neither plan repeats the other (real14's terrace/roof split is one:
+0.59 / 0.83). The mark alternatives' slugs keep the sign. `storey_splits` is in the sheets schema. Fresh readings of real14,
+real02, real04, real12, real13 and synthetic-07 against the first commit's readings: `building.json` identical in all six
+(real14: 9 levels, 0 `variant_base_unclear`); the only logged differences are real14's new split fields and its one
+`needs_review` entry in `sheets.json`. `score --fresh` on the 41 synthetic projects with a truth file: 98.4 overall (gated),
+synthetic-43 100.0, every project as before, GATE holds.
+
 **Open points.** (1) real14's terrace and roof plan (L7, L8): registered 3.9 and 7.2 m off the shaft grid (RC2 critical, as
 before the round; two findings now, L7 and L8, instead of four, L7 and its three alternatives); L8 is the stair house's roof plan and is built as a floor level
-(`roof_terrace`), so RC17 reports 4 slab-open-to-sky findings: a roof-kind level for such a plan is the next step (not built).
+(`roof_terrace` through its label), so RC17 reports 4 slab-open-to-sky findings: a roof-kind level for such a plan is the next step (not built).
+What r9's extra walls are: the terrace plan r9 builds 91 walls where its copy r27 builds 27 (lines 0.57 / 0.86); the copies
+differ in what is built, and which of the two is the terrace as drawn (parapet, planters, the stair house) is not yet read: the
+next step is to name r9's 64 extra walls on the plan crop.
 (2) A storey split is done at the top of the project only; below it a same-label pair stays two alternatives named by their
 marks with a `level_mark_conflict` (no project draws that today). (3) Which copy of a revision is the later one is not in the
 drawings: the first in trust order is read, the conflict names the walls that differ, the brief's `plan_copies` chooses. On

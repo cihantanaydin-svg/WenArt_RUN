@@ -155,12 +155,19 @@ def alternative_of(text: str) -> Optional[tuple[str, str]]:
     return None
 
 
-# 6 Dec 2026 (round S1): level marks in a title, in one place for the alternative reading (above) and the plan copies
-# (``wenart.sheets.copies``). A mark carries a sign, decimals or a KOT word: '+0.50', '-3,20', '±0.00', '0.00', '8,50',
-# 'KOT +3.50', '+3.50 KOTU'; a bare integer, an area ('92 m2') and a scale ('1/100') are none.
+# 6 Dec 2026 (round S1): level marks in a title, in one place for the alternative reading (above), the plan copies
+# (``wenart.sheets.copies``) and the floor elevations (``levels.title_elevations``). A mark carries a sign, decimals or a
+# level word (KOT, EL, FFL, LEVEL, NIV): '+0.50', '-3,20', '±0.00', '0.00', '8,50', '+3.50m', 'KOT +3.50', 'EL +3.50',
+# 'FFL +3.500', '+3.50 KOTU'; a bare integer, an area ('92 m2'), a scale ('1/100'), a size ('1.5 x 2.0') and an
+# alternative's number ('Alternatif 1.2') are none.
+_MARK_WORD = r"(?:KOTU?|EL|FFL|LEVEL|NIV)"
 _MARK_BODY = r"[+\-\u00b1]?\s*\d{1,3}(?:[.,]\d{1,3})?"
-_MARK_TOKEN_RE = re.compile(r"(?:\bKOTU?\b\s*[:=]?\s*)?(?<![\w.,])(" + _MARK_BODY + r")(?![\w.,]*\d)\s*(?:\bKOTU?\b|\bM\b(?!2))?")
-_BRACKETS_RE = _BRACKET_RE
+_MARK_TOKEN_RE = re.compile(r"(?:\b" + _MARK_WORD + r"\b\s*[:=]?\s*)?(?<![\w.,])(" + _MARK_BODY
+                            + r")(?![\w.,]*\d)\s*(?:\b" + _MARK_WORD + r"\b|M(?![2\u00b2\w]))?", re.IGNORECASE)
+_MARK_WORD_RE = re.compile(r"\b" + _MARK_WORD + r"\b", re.IGNORECASE)
+_AREA_OR_SCALE_RE = re.compile(r"\s*(?:M2|M\u00b2|SQ|/\d|:\d)", re.IGNORECASE)
+_SIZE_RE = re.compile(r"\d\s*[x\u00d7]\s*\d", re.IGNORECASE)
+_SCALE_TEXT_RE = re.compile(r"(?:\b(?:\u00d6|OLCEK|\u00d6L\u00c7EK|SCALE)\s*[.:=]?\s*)?\b1\s*[/:]\s*\d+\b", re.IGNORECASE)
 _KOT_BARE_RE = re.compile(r"(?<![\d.,])([+\-\u00b1]?\s*\d{1,3}[.,]\d{2})\s*KOTU?\b")
 
 
@@ -168,31 +175,48 @@ def _mark_value(token: str) -> float:
     return float(token.replace(" ", "").replace("\u00b1", "").replace(",", "."))
 
 
-def mark_in(inner: str) -> Optional[tuple[float, str]]:
-    """``(value, rest)`` of a bracket text that holds a level mark, or None (pure): ``rest`` is what stays of the text
-    besides the mark (an alternative's name, or empty). Marks: ``+3.50``, ``-3,20``, ``±0.00``, ``0.00``, ``8,50``,
-    ``KOT +3.50``, ``+3.50 KOTU``. Not marks: an area (``92 m2``), a scale (``1/100``), a bare integer (``2``), a name."""
-    text = inner.upper()
-    for m in _MARK_TOKEN_RE.finditer(text):
+def _mark_hit(inner: str) -> Optional[tuple[float, int, int]]:
+    """``(value, start, end)`` of the first level mark of a bracket text, its span in ``inner`` (pure)."""
+    if _SIZE_RE.search(inner):
+        return None                                        # '(1.5 x 2.0)': a size
+    has_alt = _ALT_RE.search(fold(inner)) is not None
+    for m in _MARK_TOKEN_RE.finditer(inner):
         body = m.group(1).strip()
         signed = body[:1] in "+-\u00b1"
         has_decimal = bool(re.search(r"\d[.,]\d", body))
-        has_word = bool(re.search(r"\bKOTU?\b", m.group(0)))
+        has_word = bool(_MARK_WORD_RE.search(m.group(0)))
         if not (signed or has_decimal or has_word):
             continue
-        if re.match(r"\s*(?:M2|M\u00b2|SQ|/|:)", text[m.end():m.end() + 3]):
-            continue                                       # an area or a scale
-        rest = (text[:m.start()] + " " + text[m.end():]).strip(" :-()[]+\u00b1")
-        return _mark_value(body), " ".join(rest.split())
+        if has_alt and not (signed or has_word):
+            continue                                       # 'Alternatif 1.2': the number names the alternative
+        if _AREA_OR_SCALE_RE.match(inner[m.end():m.end() + 3]):
+            continue                                       # an area or a scale ('92 m2', '1/100'); '/ +3.65' is a separator
+        return _mark_value(body), m.start(), m.end()
     return None
 
 
+def mark_in(inner: str) -> Optional[tuple[float, str]]:
+    """``(value, rest)`` of a bracket text that holds a level mark, or None (pure): ``rest`` is what stays of the text
+    besides the mark (an alternative's name, or empty; a scale text such as ``Ö:1/50`` is no name). Marks: ``+3.50``,
+    ``-3,20``, ``±0.00``, ``0.00``, ``8,50``, ``+3.50m``, ``KOT +3.50``, ``EL +3.50``, ``FFL +3.500``, ``+3.50 KOTU``;
+    of ``+3.50 / +3.65`` the first. Not marks: an area (``92 m2``), a scale (``1/100``), a bare integer (``2``), a size
+    (``1.5 x 2.0``), the number of ``Alternatif 1.2``, a name."""
+    hit = _mark_hit(inner)
+    if hit is None:
+        return None
+    value, start, end = hit
+    rest = _SCALE_TEXT_RE.sub(" ", inner[:start] + " " + inner[end:]).strip(" :-()[]+\u00b1")
+    return value, " ".join(rest.split())
+
+
 def _original_without_mark(inner: str) -> str:
-    """The bracket text with its level mark cut out, in its own letters (``+3.50 Açık mutfak`` -> ``Açık mutfak``)."""
-    for m in _MARK_TOKEN_RE.finditer(inner.upper()):
-        if mark_in(inner) is not None:
-            return " ".join((inner[:m.start()] + " " + inner[m.end():]).strip(" :-()[]+\u00b1").split())
-    return inner.strip()
+    """The bracket text with the level mark ``mark_in`` chose and its scale text cut out, in its own letters
+    (``+3.50 Açık mutfak`` -> ``Açık mutfak``; ``Ö:1/50 +3.50`` -> empty)."""
+    hit = _mark_hit(inner)
+    if hit is None:
+        return inner.strip()
+    rest = _SCALE_TEXT_RE.sub(" ", inner[:hit[1]] + " " + inner[hit[2]:]).strip(" :-()[]+\u00b1")
+    return " ".join(rest.split())
 
 
 def marks_of(text: Optional[str]) -> list[float]:
@@ -201,7 +225,7 @@ def marks_of(text: Optional[str]) -> list[float]:
     if not text:
         return []
     out = []
-    for m in _BRACKETS_RE.finditer(text):
+    for m in _BRACKET_RE.finditer(text):
         got = mark_in(m.group(1))
         if got is not None:
             out.append(got[0])

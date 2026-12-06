@@ -211,6 +211,10 @@ def copy_text(level_id: str, rec: dict) -> str:
     if rec["verdict"] == "identical":
         return (f"plan_copy: identical: {rec['region']} is {rec['base']} drawn again (level {level_id}; lines coincide "
                 f"{rec['a_on_b']:.2f} / {rec['b_on_a']:.2f})")
+    if rec["verdict"] == "different":
+        return (f"plan_copy: different: {rec['region']} carries the label of {rec['base']} (level {level_id}) but the "
+                f"lines coincide only {rec['a_on_b']:.2f} / {rec['b_on_a']:.2f}; it may be another storey with the same "
+                f"label (review); {rec['base']} is read (chosen by {rec['chosen_by']})")
     return (f"plan_copy: revision: {rec['region']} is {rec['base']} drawn again with differences (level {level_id}; lines "
             f"coincide {rec['a_on_b']:.2f} / {rec['b_on_a']:.2f}); {rec['base']} is read (chosen by "
             f"{rec['chosen_by']}); the brief's plan_copies may name the other")
@@ -288,7 +292,7 @@ def _clusters(group: list, conflict: Callable, records: list) -> list[list]:
     return clusters
 
 
-def split_storeys(plans: list, conflict: Callable, warnings: list) -> list[dict]:
+def split_storeys(plans: list, conflict: Callable, warnings: list, needs_review: Optional[list] = None) -> list[dict]:
     """Plain plans of one level order with two level marks at least a storey apart are two storeys, unless their lines
     coincide (``_clusters``): the lowest mark keeps the level, the next stands one order above, each labelled with
     its mark ('Teras Katı (+24.00)'; ``level["split_from"]``, ``level["mark"]``); every other plan of a mark follows
@@ -296,7 +300,11 @@ def split_storeys(plans: list, conflict: Callable, warnings: list) -> list[dict]
     (the section's storey names and the typical copies count from them): below the top, the plans of the other marks
     stay alternatives named by their marks (``region.mark_alternative``), listed. Returns the records (logged in the
     sheets report; the coincidences are measured on the plans' drawn lines, not on the walls: a stair house stands on
-    the terrace, so the terrace plan and the roof plan above it share walls)."""
+    the terrace, so the terrace plan and the roof plan above it share walls). A split is decided by the marks, a rule
+    (``decided_by: rule``; its ``margin`` is the smallest distance of a pair's lower coincidence under ``SAME_MIN``, its
+    ``mark_gap_m`` the smallest gap of the marks); where neither direction of a pair reaches ``SAME_MIN`` (neither plan
+    repeats the other: a plan above may legitimately show a part of the one below, so one direction near 1 is not
+    in doubt) the split is listed in ``needs_review`` for the user's eye (``needs_review``: the sheets stage's list)."""
     from wenart.sheets import titles as T
 
     records: list[dict] = []
@@ -346,6 +354,17 @@ def split_storeys(plans: list, conflict: Callable, warnings: list) -> list[dict]
         warnings.append(f"level {base_id} '{label}': {len(group)} plans with {len(marks)} level marks at least a storey "
                         f"apart whose lines do not coincide ({lens}) are {len(marks)} storeys, ordered by their marks: "
                         f"{names}")
+        margin = round(min(SAME_MIN - min(co["a_on_b"], co["b_on_a"]) for co in cos), 2)
         records.append({"kind": "storeys_split", "level": base_id, "regions": [r.id for r in group], "marks": marks,
-                        "levels": [B.level_id(order + k) for k in range(len(clusters))], "coincidence": cos})
+                        "levels": [B.level_id(order + k) for k in range(len(clusters))], "coincidence": cos,
+                        "decided_by": "rule", "margin": margin,
+                        "mark_gap_m": round(min(b - a for a, b in zip(marks, marks[1:])), 2)})
+        unclear = [k for k, co in enumerate(cos) if max(co["a_on_b"], co["b_on_a"]) < SAME_MIN]
+        if unclear and needs_review is not None:
+            first = sorted(clusters[0], key=_rank_key)[0]
+            needs_review.append({"region": first.id, "file": first.file,
+                                 "reason": f"level {base_id} '{label}' was split into {len(marks)} storeys by the marks "
+                                           f"({', '.join(mark_text(m) for m in marks)}) while neither plan repeats the "
+                                           f"other ({lens}): check that these are {len(marks)} storeys and not one "
+                                           f"storey drawn in two versions"})
     return records
