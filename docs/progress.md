@@ -10113,3 +10113,14 @@ built). (2) A narrower convention for a mixed drawing (only balconies without a 
 proposed, not built; no real project needs it today. (3) The real causes of the 131: 106 are service balconies drawn with a
 window (the critic should not count them), 10 an `opening_missing` solid facade (real11, real19), 7 a critic count error.
 No pod, no baseline update, nothing pushed.
+
+**Review fixes (6 Dec 2026, second commit).** (1) Glass is not window: only plain window words (pencere, window, fenster,
+fenetre, ventana) refuse the kind (`plain_window_name`), a door word in the same name (kapi, door, tur, porte, puerta)
+overrides a window word, and glass, cam and glazing words and the glazing geometry roles no longer refuse it (a drafter's
+"pencere-kapi", "camli balkon kapisi" or "glass door" is the balcony door; the exclusivity share still protects facade
+windows). The per-opening refusal reads the names the same way. (2) Exclusivity: the key of a layer-only element leaves its
+stroke count out, and an opening whose element cannot be found but whose evidence lies on the element's layers counts as
+"elsewhere". (3) synthetic-42's two windows are policy truth ("mixed drawing keeps the window, 12 Nov 2026 decision"),
+said in its truth summary and in `truth_kind` / `policy`: a later narrower rule is a policy change, not a fall. Tests:
+`tests/test_roundB1_review_20261206.py` (12). **What comes next:** the 131 findings go down in the critic (the 106 service
+balconies with a window must not be counted) and in the opening reading of solid facades (real11, real19), not in this rule.

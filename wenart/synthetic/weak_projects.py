@@ -776,8 +776,13 @@ def project_42() -> FailureProject:
     _element(plan, "w_balkon3", "e1", (5.0, 0.125), 1.6, truth_type="window")
     return FailureProject("synthetic-42-balcony-mixed", "balcony_mixed", "UL703",
                           "three 1.3 m deep balconies, one with a swung door and two through the same neutral block: a "
-                          "mixed drawing, the windows stay windows",
-                          [plan], [GROUND], BRIEF, extra_truth={"weak_kind": "door_missed", "records": []})
+                          "mixed drawing, the windows stay windows. POLICY TRUTH, not a drawn fact: the two windows are "
+                          "the cautious policy 'mixed drawing keeps the window' (decision of 12 Nov 2026); a later, "
+                          "narrower convention rule that reads them as doors is a policy change, not a fall",
+                          [plan], [GROUND], BRIEF,
+                          extra_truth={"weak_kind": "door_missed", "records": [],
+                                       "truth_kind": "policy",
+                                       "policy": "mixed drawing keeps the window, 12 Nov 2026 decision"})
 
 
 PROJECTS = (("opening_type", project_24),("wall_invented", project_25), ("door_invented", project_26),

@@ -37,7 +37,7 @@ the building in place and returns the record written to ``level_inference.sense_
    onto habitable rooms are one drawn element (``element_kind``: the same block definition, xref prefix removed, else the
    same layers and stroke pattern, read from the strokes of the opening's own evidence), that stands (at least
    ``CONV_SHARE`` of its places) at these balconies and nowhere else, and whose own block or layer names do not say
-   window (``_says_window``), every such opening becomes the glazed balcony door (``_convention_door``, ``adjusted_by_ai``,
+   a plain window word (``_says_window``; a glass word or a door word does not), every such opening becomes the glazed balcony door (``_convention_door``, ``adjusted_by_ai``,
    the convention record in ``level_inference.balcony_conventions`` and in the door's evidence). A tag under 1.8 m high or
    a drawn sill over ``CONV_SILL_MAX_M`` keeps that window; a mixed drawing keeps the swing rule above. Every scope judged
    is recorded, held or not, with its reason.
@@ -100,6 +100,11 @@ def _tag_cm(text, door: bool = False, window: bool = False):
 
 
 WINDOW_LAYER_RE = re.compile(r"pencere|penc|window|glass|glazing|(?<![a-z])cam(?![a-z])|fenster|fenetre|ventana")
+# 6 Dec 2026 (round B1 review): the words that make a drawn element the drawing's window for the balcony-door convention:
+# plain window words only. A glass word (glass, cam, glazing) or a glazing geometry role does not: drafters name a glazed
+# balcony door 'pencere-kapi', 'camli balkon kapisi', 'glass door'. A door word in the same name overrides a window word.
+PLAIN_WINDOW_RE = re.compile(r"pencere|penc|window|fenster|fenetre|ventana")
+DOOR_WORD_RE = re.compile(r"kapi|door|(?<![a-z])tur(?![a-z])|porte|puerta")
 TERRACE_RE = re.compile(r"(?<![a-z])(?:teras|terasi|terrace|dachterrasse|roof\s+terrace)(?![a-z])")
 SHAFT_RE = re.compile(r"(?<![a-z])(?:saft|s\.|tesisat|baca|havalandirma|hava\s+bacasi|duct|riser|vent\s+shaft)"
                       r"(?![a-z])")
@@ -457,16 +462,30 @@ def _glazing_by_geometry(layer) -> bool:
     return LN.geometry_role(layer) in ("window", "glass")
 
 
-def window_evidence(o: dict, texts: list) -> Optional[str]:
+def plain_window_name(name) -> bool:
+    """True when a block or layer name carries a plain window word and no door word (pure; 'Pencere - 160x20' yes,
+    'pencere-kapi', 'glass door', 'cam' no)."""
+    t = B.fold_ascii(str(name or "")).lower()
+    return bool(PLAIN_WINDOW_RE.search(t)) and not DOOR_WORD_RE.search(t)
+
+
+def window_evidence(o: dict, texts: list, plain: bool = False) -> Optional[str]:
     """The drawn evidence that an opening is a window (pure): a W/H size tag with a height under 1.8 m at it, an entity
-    on a window layer, or a window block; None without one (review POD-01, MF2)."""
+    on a window layer, or a window block; None without one (review POD-01, MF2). ``plain``: the convention's reading of
+    the names (``plain_window_name``: no glass word, no glazing geometry, a door word overrides)."""
     for e in o.get("evidence") or []:
         layer = B.fold_ascii(str(e.get("layer") or "")).lower()
         block = B.fold_ascii(str(e.get("block") or e.get("block_name") or "")).lower()
-        if WINDOW_LAYER_RE.search(layer) or _glazing_by_geometry(e.get("layer")):
-            return f"its entity on the window layer '{e.get('layer')}'"
-        if WINDOW_LAYER_RE.search(block):
-            return f"the window block '{e.get('block') or e.get('block_name')}'"
+        if plain:
+            if plain_window_name(layer):
+                return f"its entity on the window layer '{e.get('layer')}'"
+            if plain_window_name(block):
+                return f"the window block '{e.get('block') or e.get('block_name')}'"
+        else:
+            if WINDOW_LAYER_RE.search(layer) or _glazing_by_geometry(e.get("layer")):
+                return f"its entity on the window layer '{e.get('layer')}'"
+            if WINDOW_LAYER_RE.search(block):
+                return f"the window block '{e.get('block') or e.get('block_name')}'"
         m = _tag_cm(e.get("text"), window=True)
         if m and m[1] < 180:
             return f"its size tag '{e.get('text')}'"
@@ -506,16 +525,13 @@ def _kind_name(name) -> str:
 
 def _says_window(block, layers) -> Optional[str]:
     """Why the drawn element's own names say it is a window (pure): its block name or one of its layers carries a
-    window word (``WINDOW_LAYER_RE``), a glazing role of the ingest's name vocabulary or of the geometry; None when the
-    names say nothing (a numbered block, layer ``0``)."""
-    from wenart.ingest.generic import layer_names as LN
-
-    if block and (WINDOW_LAYER_RE.search(B.fold_ascii(str(block)).lower())
-                  or LN.layer_roles(block) & set(GLAZING_ROLES)):
+    plain window word and no door word (``plain_window_name``: glass, cam and glazing words and the glazing geometry roles
+    do not refuse the kind, a door word overrides a window word); None when the names say nothing (a numbered block,
+    layer ``0``) or say door."""
+    if block and plain_window_name(block):
         return f"its block '{block}' is named a window"
     for ly in layers:
-        if WINDOW_LAYER_RE.search(B.fold_ascii(str(ly)).lower()) or LN.layer_roles(ly) & set(GLAZING_ROLES) \
-                or _glazing_by_geometry(ly):
+        if plain_window_name(ly):
             return f"its layer '{ly}' is a window layer"
     return None
 
@@ -560,6 +576,11 @@ def element_kind(o: dict, level, drawn) -> Optional[dict]:
             "says_window": _says_window(block, raw_layers)}
 
 
+def _excl_key(k: dict) -> str:
+    """The key of an element kind for the exclusivity share: its block, else its layers (no stroke count)."""
+    return f"block:{k['block']}" if k.get("block") else f"layers:{'+'.join(k['layers'])}"
+
+
 def _scope(s: dict) -> tuple:
     """The drawing a space was read from: ``(file, region)`` of its first evidence entry that names a file."""
     for e in s.get("evidence") or []:
@@ -571,7 +592,7 @@ def _scope(s: dict) -> tuple:
 def _opening_refusal(o: dict, texts: list) -> Optional[str]:
     """Why an opening of the convention's element stays a window all the same (pure): a window layer or block in its own
     evidence or a size tag under 1.8 m high (``window_evidence``), or a drawn sill above ``CONV_SILL_MAX_M``."""
-    ev = window_evidence(o, texts)
+    ev = window_evidence(o, texts, plain=True)
     if ev:
         return f"{o['id']} is a window ({ev})"
     sill = o.get("sill_height")
@@ -624,7 +645,11 @@ def _judge(file: str, region, group: list, level_of, drawn_by_level: dict) -> di
                              f"the element {key} of {k_n} of {total} openings ({share:.0%}) is the drawing's own "
                              f"window: {kind['says_window']}", share=round(share, 3), element=key)
     # it is the drawing's balcony door, not its window, only when it stands at the balconies and (nearly) nowhere else
-    at_balcony = {oid for oid, k in kinds.items() if k and k["key"] == key}
+    # (review B1: the exclusivity key leaves the stroke count out, so a facade window of the same unblocked element with
+    # one more or fewer stroke is still "elsewhere"; an opening whose element cannot be found but whose evidence lies on
+    # the element's own layers counts as elsewhere too: an unknown opening never argues for the convention)
+    ekey = _excl_key(kind)
+    at_balcony = {oid for oid, k in kinds.items() if k and _excl_key(k) == ekey}
     elsewhere = []
     for lid in sorted({g["lid"] for g in with_open}):
         lvl = level_of(lid)
@@ -633,7 +658,11 @@ def _judge(file: str, region, group: list, level_of, drawn_by_level: dict) -> di
                     o.get("type") not in ("window", "opening", "door"):
                 continue
             k = element_kind(o, lvl, drawn_by_level.get(lid))
-            if k and k["key"] == key:
+            if k is None:
+                own = {_kind_name(e.get("layer")) for e in o.get("evidence") or [] if e.get("layer")}
+                if own & set(kind["layers"]):
+                    elsewhere.append(o["id"])
+            elif _excl_key(k) == ekey:
                 elsewhere.append(o["id"])
     excl = len(at_balcony) / (len(at_balcony) + len(elsewhere))
     if excl < CONV_SHARE:

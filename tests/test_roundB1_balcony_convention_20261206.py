@@ -215,7 +215,7 @@ def test_an_element_whose_own_names_say_window_is_the_drawings_window():
     assert all(op(b, f"win_{k}")["type"] == "window" for k in range(3))
     [c] = conv(b)
     assert not c["held"] and "named a window" in c["reason"] and c["share"] == 1.0
-    b, drawn = scene(3, blocks=[None] * 3, layers=["MYD - CAM-PER"] * 3)       # no block: the layer says glass
+    b, drawn = scene(3, blocks=[None] * 3, layers=["MYD - PENCERE"] * 3)       # no block: the layer says window
     run(b, drawn)
     assert all(op(b, f"win_{k}")["type"] == "window" for k in range(3))
     assert "window layer" in conv(b)[0]["reason"]
