@@ -6938,6 +6938,16 @@
    "request": "The structure loop must not report faults the reading does not have: the model's answer is recorded, code decides what code can check. A finding gets a status (open, by_design, refuted_by_code, unverified, stale). Light wells and shafts open to the sky count as open air, so a window onto one is a window (no-window findings are refuted); a service balcony (depth up to SERVICE_DEPTH_M) with a window is by design, one with a door refutes balcony_no_door; an id the model's answer never names is unverified; a listed point that lies on no drawn text of that name is checked against the drawing's own text (text inside a read room refutes, a bare text is unverified, a table is a table); a finding of an older reading is stale only when the current reading's facts refute it. Only open findings are causes for a structure round.",
    "lesson": "The structure loop must not report faults the reading does not have: the model's answer is recorded, code decides what code can check. A finding gets a status (open, by_design, refuted_by_code, unverified, stale). Light wells and shafts open to the sky count as open air, so a window onto one is a window (no-window findings are refuted); a service balcony (depth up to SERVICE_DEPTH_M) with a window is by design, one with a door refutes balcony_no_door; an id the model's answer never names is unverified; a listed point that lies on no drawn text of that name is checked against the drawing's own text (text inside a read room refutes, a bare text is unverified, a table is a table); a finding of an older reading is stale only when the current reading's facts refute it. Only open findings are causes for a structure round.",
    "question": null
+  },
+  {
+   "id": "UL705",
+   "date": "2026-12-06",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "User request of 6 Dec 2026: after a loop iteration, run the newest real project (real26) as a structure-only pod and give back everything in one zip (top-downs, exterior views, comparison sheets, the reading's self-check).",
+   "lesson": "User request of 6 Dec 2026: after a loop iteration, run the newest real project (real26) as a structure-only pod and give back everything in one zip (top-downs, exterior views, comparison sheets, the reading's self-check).",
+   "question": null
   }
  ]
 }
