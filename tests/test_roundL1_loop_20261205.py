@@ -116,7 +116,7 @@ def ingested(work, prepared, tmp_path_factory):
 # ====================================================================================== kinds and the table
 def test_the_structural_causes_are_the_briefs_and_each_names_an_audit_kind():
     want = {"wall_missing", "wall_extra", "opening_missing", "opening_extra", "opening_type", "room_missing",
-            "room_merged", "level_missing", "storey_copy", "stair", "slab", "part_decision"}
+            "room_merged", "level_missing", "storey_copy", "stair", "slab", "part_decision", "region_overlap"}
     assert set(K.STRUCTURE_CAUSES) == want
     for c, v in K.STRUCTURE_CAUSES.items():
         assert v["audit_kind"] in K.KINDS and v["what"] and v["arises"], c
@@ -537,7 +537,7 @@ def test_the_cli_writes_queue_md_and_queue_json_and_the_diff_against_the_previou
     md = (out / "queue.md").read_text(encoding="utf-8")
     assert q["previous"]["new"] >= 1 and q["previous"]["gone"] >= 1 and q["previous"]["still"] >= 1
     assert q["previous"]["before"] == len(d2["findings"])
-    assert "Against the previous iteration" in md and "| cause | findings | projects |" in md and "## Per project" in md
+    assert "Against the previous iteration" in md and "| cause | open | by design |" in md and "## Per project" in md
     printed = capsys.readouterr().out
     assert "cause" in printed and "against the previous" in printed
     # a queue.json is as good a --previous as a findings.json
@@ -549,7 +549,7 @@ def test_the_cli_writes_queue_md_and_queue_json_and_the_diff_against_the_previou
 def test_two_runs_of_the_same_findings_have_nothing_gone_or_new(ingested):
     f = ingested["out"] / "findings.json"
     q = LP.build_queue(f, f)
-    assert q["previous"]["gone"] == 0 and q["previous"]["new"] == 0 and q["previous"]["still"] == q["total"]
+    assert q["previous"]["gone"] == 0 and q["previous"]["new"] == 0 and q["previous"]["still"] == q["by_status"]["open"]
 
 
 # ============================================================================================= the commands

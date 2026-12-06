@@ -10138,3 +10138,81 @@ service balconies with a window by design (a critic false class), 10 are solid f
 real19), 7 a critic miscount; those go to the loop round L2. Open: `window_evidence` records without the stroke layer and
 block; a narrower convention for mixed drawings (proposed, not built); the real03 "Pencere - 160x20" sliding unit, which
 the plan alone cannot tell from a sliding balcony door (the sections could, a later cause). No pod, no baseline update.
+
+### Round L2: the loop's own false classes (6 Dec 2026; builder, CPU only, no pod)
+
+**Cause (one).** The loop reports faults the reading does not have. Measured on the stored answers of the 5 Dec pod run
+(1428 findings of the current readings, `results/loop/2026-12-05` answers re-ingested with the W1 readings): the model
+answers are recorded, but nothing checked them against the facts and the drawing's own texts, so the queue counted the
+model's mistakes as the reader's. No reading was changed (no `building.json` written; the critic stores in the scratch
+work directory only); no pod.
+
+**Measurement 1: the 284 `plan_not_read` findings (the 215 room-like and the outdoor ones).** Each listed point was
+compared with the drawing's vector text (`facts["drawn_labels"]`, reach 2.5 m) and with the rooms of the reading.
+
+| class | findings | what it is | status now |
+|---|---|---|---|
+| A: point on blank paper, the same text is drawn inside a room the reading has | 251 | the model's coordinate is wrong, not the reading | refuted_by_code (`label_in_room`) |
+| B: point on blank paper, the same text is also drawn in no room | 26 | the point may have been meant for that text | unverified |
+| C: no such text on the page | 4 | the model invented a label | unverified |
+| F: point on a drawn text of that name, outside the walls | 3 | a real unread plan or outdoor space | open (`plan_not_read`, `balcony_missing`) |
+| tables, legends, notes, other regions, inside the outline with no room | 0 on this data | the rules exist (below) and fire on facts that hold tables | rules only |
+
+Per project (A / B / C / F): real13 63 / 15 / 0 / 1, real17 37 / 5, real09 29, real11 28 / 1, real18 30 / 2, real15 23 / 1,
+real06 14, real19 10, real10 5, real07 4, real14 7 / 2 / 4 / 2, real03 1. The 57 `room_missing` that stay (29 open, 24
+refuted, 4 unverified) are the label-inside-the-outline-with-no-room case: the point lies on the text and no room holds it
+(real16: 21 repeated labels of a typical floor strip, real13, real14, synthetic-14).
+
+**Measurement 2: the other classes (counts on the same 1428).**
+
+| class | count | finding |
+|---|---|---|
+| `kitchen_no_window` / `habitable_no_window` whose room has a window onto a light well, shaft open to the sky or the outside | 58 in real21 and others (103 `opening_missing` refuted in all) | the light well is open air; its window is a window |
+| `balcony_no_door`, service balcony (depth up to `SERVICE_DEPTH_M`, 1.0 m) with a window | 106 | by design (R27) |
+| `balcony_no_door` with a door in the facts | 7 | refuted (`door_in_facts`) |
+| ids the model's answer never names | 12 flagged, all typical-floor copies (`Pn:id@Lx`) | valid, checked by their source id; 0 unverified from this class |
+| findings of an older reading that the current reading refutes | 48 (35 `opening_missing`, 13 `slab`) | stale |
+
+**Rules (general, in `critic_checks.py`, `critic.py`, `loop.py`, `audit/kinds.py`).**
+1. Facts: a light well (`is_void` or the reading's `light_wells`) or an open-air room is `open_air`; a window onto it is an
+   exterior window; `room_light` counts it; `floor_summary` says "light well, open to the sky" and the P1/P4 questions say
+   it counts as a window. A lift shaft is no light well.
+2. `verdict(finding, facts)`: `habitable_no_window` / `kitchen_no_window` refuted by a window in the facts (or by the room
+   type); `balcony_no_door` by_design for a service balcony with a window, refuted when a door exists; `door_into_air`
+   refuted when a balcony or terrace is in front; an id not on the level is `unverified`.
+3. Listed points: `label_verdict` compares the point with the drawn text of that name: text inside a read room refutes,
+   a bare text elsewhere or no text drawn is `unverified`, a point on a text stays; a text in a `drawn_tables` schedule is
+   refuted (`drawn_table`), the inventory prompt names the tables (`tables_note`); a text inside another region's box is
+   `region_overlap` (info); a label inside the outline with no room is `room_missing`; an outside label near a wall is
+   `balcony_missing` or `plan_not_read`; `part_decision` stays as W1 made it.
+4. Ingest: every finding has `status`, `status_reason`, `refuted_by` / `by_design`, `reading_commit` (the sheets
+   `code_commit`); non-open findings are info; `check_named` marks ids the answer never names `unverified`.
+5. `loop queue --current DIR`: a finding of an older reading is `stale` only when the current facts no longer support it
+   (`stale_check`). The queue counts open findings as causes and lists the other statuses beside them (md and json), and
+   the diff compares open findings. `region_overlap` is in `STRUCTURE_CAUSES`.
+
+**Queue before and after (same 1428 answers, same readings).**
+
+| status | before (all counted) | after |
+|---|---|---|
+| open | 1428 | 836 |
+| by_design | 0 | 106 |
+| refuted_by_code | 0 | 404 |
+| unverified | 0 | 34 |
+| stale | 0 | 48 |
+
+| cause | before | after: open | by design | refuted | unverified | stale |
+|---|---|---|---|---|---|---|
+| level_missing | 264 | 8 | 0 | 229 | 27 | 0 |
+| slab | 360 | 190 | 106 | 48 | 3 | 13 |
+| opening_missing | 198 | 60 | 0 | 103 | 0 | 35 |
+| room_missing | 57 | 29 | 0 | 24 | 4 | 0 |
+| stair, room_merged, no_sense, opening_type, wall_extra, opening_extra, part_decision, wall_missing, misread | 483 | 483 | 0 | 0 | 0 | 0 |
+
+(The stored 5 Dec queue held 1690 findings of the older readings; the 1428 are the same answers on the W1 readings.)
+
+**Open items.** 117 listed-balcony points of the inventory cannot be checked by a label; `critic calibrate` still counts
+non-open findings in its precision; `drawn_tables` fired on no measured finding because the stored index facts have no
+tables (new prepare runs have them); the inside-outline rule uses the level's extent plus 1 m, not the outline polygon;
+the diff compares open findings only; the `part_decision` records stay `open` (W1 decides them). Lesson UL704. Tests:
+`tests/test_roundL2_loop_classes_20261206.py` (31); the L1 tests were adapted (new cause, queue columns, open-only diff).

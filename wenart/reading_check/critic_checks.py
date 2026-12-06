@@ -67,9 +67,12 @@ WET_TYPES = ("bathroom", "wc", "shower", "toilet")
 LIFT_WORDS = ("asans", "lift", "elevator", "elevat")
 
 INVENTORY_KINDS = ("room_missing", "mirror_twin_missing", "stair_missing", "lift_missing", "balcony_missing",
-                   "entrance_missing", "angled_wall_straight", "storey_count_differs", "plan_not_read")
+                   "entrance_missing", "angled_wall_straight", "storey_count_differs", "plan_not_read", "region_overlap")
 COMPARE_KINDS = ("room_missing", "room_not_in_drawing", "angled_wall_straight", "door_into_air", "balcony_missing",
                  "opening_type_differs", "opening_not_in_drawing", "plan_not_read", "window_missing")
+LABEL_REACH_M = 2.5            # round L2: a listed room's point is on its label when a drawn text of that name is this near
+TABLE_REACH_M = 0.5            # ... a drawn text this far outside a table's box still belongs to it
+OUTDOOR_REACH_M = 3.0          # an outdoor-space label outside the walls this near them is a balcony not built, not a plan
 EXTENT_MARGIN_M = 1.0          # a labelled place this far outside the level's walls is another plan, not a room missing
 SECOND_LOOK_BELOW = 0.75       # a finding under this confidence gets the short second question (``second_look``)
 SECOND_LOOK_MAX = 160          # second questions per pod at most (pod 1 would have had 158)
@@ -77,7 +80,8 @@ SECOND_LOOK_MAX = 160          # second questions per pod at most (pod 1 would h
 PLAUSIBILITY_QUESTIONS = (
     ("P1", "habitable_no_window", "room",
      "Which habitable rooms (living, bedroom, kitchen, dining, study) have no exterior window and no glazed door to "
-     "the outside or to a balcony? Give their room ids."),
+     "the outside or to a balcony? A window onto a light well (a room marked light well, open to the sky), a balcony "
+     "or a terrace counts as a window: a room whose list entry says 1 or more windows has one. Give their room ids."),
     ("P2", "bedroom_through_bathroom", "room",
      "Which bedrooms can be reached only through a bathroom or WC (every door of the bedroom leads into a bathroom or "
      "WC)? Give the bedroom ids."),
@@ -85,7 +89,8 @@ PLAUSIBILITY_QUESTIONS = (
      "Which flats have no entrance door from the common hall or the stair hall? Give one room id of each such flat "
      "(its hall or living room)."),
     ("P4", "kitchen_no_window", "room",
-     "Which kitchens have no exterior window, no door to a balcony and no vent? Give the kitchen ids."),
+     "Which kitchens have no exterior window, no door to a balcony and no vent? A window onto a light well (a room "
+     "marked light well, open to the sky) counts as a window. Give the kitchen ids."),
     ("P5", "lift_door_into_flat", "door",
      "Which lift doors open into a flat's room instead of the common hall or landing? Give the door ids."),
     ("P6", "stair_no_landing_door", "stair",
@@ -123,6 +128,7 @@ KIND_TEXT = {
     "storey_no_stair_access": "a storey with no way to the stair",
     "balcony_no_door": "a balcony with no door",
     "plan_not_read": "a labelled plan outside the level's walls: a plan (a level) the reading did not read",
+    "region_overlap": "a label inside the box of another region of the sheet: that region's text, not this level's",
     "window_missing": "a window or door the drawing has in an outer wall of a habitable room and the reading lacks",
 }
 # How a finding of a kind is judged against a synthetic project's exact truth (``critic.judge``'s classes and sides)
@@ -251,6 +257,20 @@ def _where(p, rooms_p: list, outdoor_p: list, outline) -> str:
     return "unknown"
 
 
+def void_room_ids(building: dict, lid: str) -> set:
+    """The ids of the level's open-air voids (light wells, air shafts, courtyards; pure, round L2, 6 Dec 2026): the rooms
+    the reading listed as light wells (``level_inference.light_wells.rooms``) and the rooms ``outdoor.is_void`` takes for
+    one (a light-well or air-shaft type or subtype, or a shaft whose label names one and no lift). A window onto such a
+    room is an outside window: the model that counted "0 windows" for a bedroom whose only window opens onto the
+    light well was wrong, and the facts must say so (58 of real21's 160 "trusted" no-window findings)."""
+    from wenart.blender import outdoor as OUT
+
+    listed = {str(i) for i in (((building.get("level_inference") or {}).get("light_wells") or {}).get("rooms") or {})
+              .get(lid) or []}
+    return {r["id"] for r in building.get("rooms") or [] if r.get("level_id") == lid
+            and (r["id"] in listed or OUT.is_void(r) or str(r.get("room_type") or "") == "courtyard")}
+
+
 def level_facts(building: dict, lid: str, *, outline=None, below=None, page=None, tf=None) -> dict:
     """What the reading has on level ``lid`` (pure but for the page): rooms and outdoor spaces with their polygons and
     a point each, the stairs, the lifts, every opening with the two spaces it joins, the entrances, the walls at an
@@ -267,16 +287,19 @@ def level_facts(building: dict, lid: str, *, outline=None, below=None, page=None
     walls = {w["id"]: w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start")
              and w.get("end")}
     ax = axis_deg(list(walls.values()))
+    voids = void_room_ids(building, lid)
     out = {"level": lid, "label": lv.get("label"), "elevation": lv.get("elevation"),
            "above_ground": float(lv.get("elevation") or 0.0) > ground + GROUND_UP_M, "axis_deg": ax,
-           "extent": wall_extent(list(walls.values())), "mirror": mirror_facts(list(walls.values()))}
+           "extent": wall_extent(list(walls.values())), "mirror": mirror_facts(list(walls.values())),
+           "light_wells": sorted(voids)}
     # 28 Nov 2026 (round 5a fix-up, ROOMS-2): a role name (R28, ``label_role``) is no label of the plan
     out["rooms"] = [{"id": r["id"], "label": r.get("label_raw") or RN.label_of(r) or None, "type": r.get("room_type"),
                      **({"role_name": r.get("label")} if r.get("label_role") else {}),
                      "subtype": r.get("room_subtype"), "at": _rep(r["polygon"]),
                      "area": round(float(r.get("area_computed") or _poly(r["polygon"]).area), 1),
                      "poly": [_r(q) for q in r["polygon"]], "twin_of": r.get("twin_of"),
-                     "open_air": str(r.get("room_type") or "") in OPEN_AIR_TYPES} for r in rooms]
+                     "open_air": str(r.get("room_type") or "") in OPEN_AIR_TYPES or r["id"] in voids,
+                     **({"void": True} if r["id"] in voids else {})} for r in rooms]
     out["outdoor"] = [{"id": s["id"], "label": s.get("label"), "kind": s.get("kind"), "at": _rep(s["polygon"]),
                        "area": round(_poly(s["polygon"]).area, 1), "poly": [_r(q) for q in s["polygon"]]}
                       for s in outdoor]
@@ -302,14 +325,14 @@ def level_facts(building: dict, lid: str, *, outline=None, below=None, page=None
         a = _where(sides[0], rooms_p, outdoor_p, outline) if sides else "unknown"
         b = _where(sides[1], rooms_p, outdoor_p, outline) if sides else "unknown"
         exterior = bool(w and w.get("exterior")) or "outside" in (a, b) or \
-            any(x in {s["id"] for s in outdoor} for x in (a, b))
+            any(x in {s["id"] for s in outdoor} or x in voids for x in (a, b))
         front = None
         if sides and exterior and out["above_ground"]:
             p = sides[0] if a in ("outside", "unknown") or a.startswith("os_") or a in {s["id"] for s in outdoor} \
-                else sides[1]
+                or a in voids else sides[1]
             air = [poly for _sid, poly in outdoor_p] + [poly for rid, poly in rooms_p
-                                                        if any(r["id"] == rid and r.get("room_type") in OPEN_AIR_TYPES
-                                                               for r in rooms)]
+                                                        if rid in voids or any(r["id"] == rid and r.get("room_type")
+                                                                               in OPEN_AIR_TYPES for r in rooms)]
             front = "open_air" if any(g.buffer(0.05).contains(Point(p)) for g in air) else \
                 ("roof_below" if below is not None and below.contains(Point(p)) else "nothing")
         ops.append({"id": o["id"], "type": o.get("type") or "opening", "at": _r(o["center"]),
@@ -326,9 +349,16 @@ def level_facts(building: dict, lid: str, *, outline=None, below=None, page=None
     out["angled_walls"] = [{"id": w["id"], "a": _r(w["start"]), "b": _r(w["end"]), "deg": round(_deg(w["start"], w["end"]), 1)}
                            for w in walls.values() if off_axis(_deg(w["start"], w["end"]), ax) > ANGLE_OFF_DEG
                            and math.dist(w["start"], w["end"]) >= ANGLED_MIN_M]
-    out["drawn_labels"], out["drawn_angled"] = [], []
+    out["drawn_labels"], out["drawn_angled"], out["drawn_tables"] = [], [], []
     if page is not None and tf is not None:
-        out["drawn_labels"] = drawn_labels(page, tf)
+        pts = [w[k][:2] for w in walls.values() for k in ("start", "end")]
+        hull = None
+        if len(pts) >= 3:
+            from shapely.geometry import MultiPoint
+
+            hull = MultiPoint(pts).convex_hull
+        out["drawn_tables"] = drawn_tables(page, tf, hull)
+        out["drawn_labels"] = drawn_labels(page, tf, hull)
         out["drawn_angled"] = drawn_angled(page, tf, list(walls.values()), ax)
     out["window_places"] = window_places(out, outline)
     # 6 Dec 2026 (round W1): the wall parts of this level the reading did not build (R1: a repeat far away, another
@@ -369,7 +399,7 @@ def window_places(facts: dict, outline=None) -> list:
     from shapely.geometry import Point
 
     lit = {}
-    outdoor = {s["id"] for s in facts.get("outdoor") or []}
+    outdoor = {s["id"] for s in facts.get("outdoor") or []} | set(facts.get("light_wells") or [])
     for o in facts.get("openings") or []:
         a, b = o.get("sides") or ["unknown", "unknown"]
         for x, y in ((a, b), (b, a)):
@@ -399,6 +429,35 @@ def window_places(facts: dict, outline=None) -> list:
                     best = ([round(mx - nx * s * 0.25, 3), round(my - ny * s * 0.25, 3)], r["id"], L)
         if best:
             out.append({"room_id": best[1], "at": best[0], "length": round(best[2], 2)})
+    return out
+
+
+def air_ids(facts: dict) -> set:
+    """The ids of the level's open-air spaces in the facts (pure): its outdoor spaces, its light wells and its rooms of an
+    open-air type."""
+    return {x["id"] for x in facts.get("outdoor") or []} | set(facts.get("light_wells") or []) | \
+        {r["id"] for r in facts.get("rooms") or [] if r.get("open_air")}
+
+
+def room_light(facts: dict, room_id: str) -> dict:
+    """What lights a room in the facts (pure; round L2): ``{windows: [opening ids], doors: [opening ids]}``. A window
+    counts when it is on an exterior wall and its other side is outside, unknown or an outdoor space, or when its other
+    side is an open-air space (a balcony, a terrace, a light well: a window onto a light well is a window); a door or a
+    doorless opening counts when its other side is an outdoor space or a light well (a balcony door lights a room like a
+    window; an entrance door onto the street does not)."""
+    air = air_ids(facts)
+    out = {"windows": [], "doors": []}
+    for o in facts.get("openings") or []:
+        a, b = o.get("sides") or ["unknown", "unknown"]
+        for x, y in ((a, b), (b, a)):
+            if x != room_id:
+                continue
+            onto_air = y in air
+            if o.get("type") == "window":
+                if onto_air or (o.get("exterior") and y in ("outside", "unknown")):
+                    out["windows"].append(o["id"])
+            elif onto_air:
+                out["doors"].append(o["id"])
     return out
 
 
@@ -446,13 +505,50 @@ def wall_extent(walls: list) -> Optional[list]:
             round(max(p[1] for p in pts), 3)]
 
 
-def drawn_labels(page, tf) -> list:
-    """The drawing's room labels (``labels.merge_label_blocks``), each with its point in building metres."""
+def _schedules(page, tf, hull) -> list:
+    """The room schedules of a page (``labels.schedules``, the reader's own rule; the walls' ``hull`` in building metres,
+    ``tf`` maps the page's texts to it), each with its text runs (``_runs``); an empty list when the reader cannot take
+    the texts."""
     from wenart import reading_check as RC
     from wenart.ingest.generic import labels as LB
 
     try:
-        blocks = LB.merge_label_blocks(RC._runs(page.texts))
+        return LB.schedules(RC._runs(page.texts), hull, tf)
+    except Exception:  # noqa: BLE001 - texts the schedule reader cannot take: none
+        return []
+
+
+def drawn_tables(page, tf, hull=None) -> list:
+    """The drawing's room schedules and tables beside or on the plan (round L2, 6 Dec 2026): ``[{axis, words, header,
+    why, box}]`` with the box ``[x0, y0, x1, y1]`` in building metres. A list of room words under a header, or outside
+    every wall's hull, is no set of rooms (the reader drops it from its labels, ``labels.schedules``); the inventory
+    check must not take the model's listing of those words for missing rooms."""
+    from wenart import reading_check as RC
+
+    out = []
+    for sc in _schedules(page, tf, hull):
+        bx = sc["box"]
+        p0, p1 = RC._apply(tf, (bx[0], bx[1])), RC._apply(tf, (bx[2], bx[3]))
+        out.append({"axis": sc["axis"], "words": [str(w)[:40] for w in sc["room_words"]][:12],
+                    "header": sc["header"], "why": sc["why"],
+                    "box": [round(min(p0[0], p1[0]), 3), round(min(p0[1], p1[1]), 3),
+                            round(max(p0[0], p1[0]), 3), round(max(p0[1], p1[1]), 3)]})
+    return out
+
+
+def drawn_labels(page, tf, hull=None) -> list:
+    """The drawing's room labels (``labels.merge_label_blocks``), each with its point in building metres. With the walls'
+    ``hull`` (building metres) the runs of a room schedule are left out first (round L2: the reader does not read them
+    as labels either, and the model's listing of a table's words must not pass for the plan's rooms)."""
+    from wenart import reading_check as RC
+    from wenart.ingest.generic import labels as LB
+
+    try:
+        runs = RC._runs(page.texts)
+        if hull is not None:
+            drop = {id(t) for sc in _schedules(page, tf, hull) for t in sc.get("_runs") or []}
+            runs = [t for t in runs if id(t) not in drop]
+        blocks = LB.merge_label_blocks(runs)
     except Exception:  # noqa: BLE001 - texts the label reader cannot take: no labels
         return []
     out = []
@@ -545,7 +641,7 @@ def inventory_prompt(entry: dict, vector: Optional[str] = None) -> str:
     labels = sorted({str(x.get("text") or "").strip() for x in (entry.get("facts") or {}).get("drawn_labels") or []
                      if str(x.get("text") or "").strip()})[:40]
     storeys = [str(t)[:50] for t in entry.get("storey_texts") or []][:25]
-    extra = refused_parts_note(entry)
+    extra = refused_parts_note(entry) + tables_note(entry)
     if labels:
         extra += f"The drawing's room labels, as written in it: {'; '.join(labels)}.\n"
     if storeys:
@@ -599,6 +695,38 @@ def refused_parts_note(entry: dict) -> str:
             f"decided they are another building, another drawing or another floor), at {where} (0-1000, as the points "
             f"below). Do not list anything inside those regions: no rooms, stairs, lifts, balconies, entrance or angled "
             f"walls; list only what lies outside them.\n")
+
+
+def drawn_tables_regions(entry: dict) -> list:
+    """The image regions (0-1000, origin top left) of the level's tables (``facts["drawn_tables"]``), each ``{x0, y0, x1,
+    y1, words}``; empty without tables or without the entry's frame (pure)."""
+    from wenart.reading_check.critic import metres_to_norm
+
+    tables = (entry.get("facts") or {}).get("drawn_tables") or []
+    box, tf = entry.get("box"), entry.get("tf")
+    if not tables or not box or not tf or len(tf) < 6:
+        return []
+    out = []
+    for t in tables:
+        b = t.get("box") or []
+        if len(b) < 4:
+            continue
+        pts = [metres_to_norm(x, y, box, tf) for x, y in ((b[0], b[1]), (b[2], b[3]), (b[0], b[3]), (b[2], b[1]))]
+        xs, ys = [q[0] * 1000.0 for q in pts], [q[1] * 1000.0 for q in pts]
+        out.append({"x0": max(0, int(min(xs))), "y0": max(0, int(min(ys))), "x1": min(1000, int(max(xs)) + 1),
+                    "y1": min(1000, int(max(ys)) + 1), "words": list(t.get("words") or [])[:4]})
+    return out
+
+
+def tables_note(entry: dict) -> str:
+    """The inventory prompt's sentence on the drawing's tables (round L2): a list of room words (a room schedule) is no
+    set of rooms (empty without tables)."""
+    regions = drawn_tables_regions(entry)
+    if not regions:
+        return ""
+    where = "; ".join(f"x {r['x0']}-{r['x1']}, y {r['y0']}-{r['y1']}" for r in regions[:6])
+    return (f"The page also holds {len(regions)} table(s) or list(s) of room names (a room schedule), at {where} "
+            f"(0-1000, as the points below). The texts there are a table, not rooms: do not list them as rooms.\n")
 
 
 STOREY_WORDS = re.compile(r"(\bKAT\b|KATI\b|BODRUM|ZEMIN|NORMAL|CATI|ASMA|\bB\.?K\b|\bZ\.?K\b|\b\d+\s*N?\.?\s*K\b|"
@@ -681,6 +809,91 @@ def _norm_label(s) -> str:
     return re.sub(r"[^a-z0-9]+", " ", fold(str(s or "")).lower()).strip()
 
 
+def _label_key(s) -> frozenset:
+    """The words of a drawn or listed label without its numbers and units ('BALKON 7,42m2' and 'BALKON' name one space)."""
+    return frozenset(w for w in _norm_label(s).split() if not re.search(r"\d", w) and w != "m")
+
+
+def _in_box(p, box, reach: float = 0.0) -> bool:
+    return bool(box) and len(box) >= 4 and box[0] - reach <= p[0] <= box[2] + reach and box[1] - reach <= p[1] <= box[3] + reach
+
+
+def label_verdict(facts: dict, label: str, at) -> dict:
+    """Where the drawing holds the text a listed room names, against the point the model gave (pure; round L2, 6 Dec 2026):
+    the code checks the model's coordinate against the drawing's own texts (``facts["drawn_labels"]``, the vector texts of
+    the page). Of 284 ``plan_not_read`` findings of the first loop, 277 had a point on no text of that name (median 10.9 m
+    from the nearest one, 213 of them with that very label drawn inside a room the reading has): the model named the
+    room and placed it on blank paper. ``{state, label_at, distance_m, label_room, in_table, in_region}``: ``state`` is
+    ``on_label`` (a drawn text of that name within ``LABEL_REACH_M``), ``elsewhere`` (it is drawn, but farther: the
+    nearest one is ``label_at``), ``not_drawn`` (no such text on the page) or ``unknown`` (the facts hold no drawn
+    labels: the page was not read)."""
+    labs = facts.get("drawn_labels") or []
+    if not labs:
+        return {"state": "unknown"}
+    nl = _label_key(label)
+    if not nl:
+        return {"state": "unknown"}
+    same = [x for x in labs if _label_key(x["text"]) == nl]
+    if not same:
+        return {"state": "not_drawn", "in_table": _table_at(facts, at)}
+    best = min(same, key=lambda x: math.dist(x["at"], at))
+    d = math.dist(best["at"], at)
+    room = room_at(facts, best["at"], reach=0.0, outdoor=True)
+    # a drawn text of this name that lies in no room of the reading: the point may have been meant for it
+    bare = [list(x["at"]) for x in same if room_at(facts, x["at"], reach=0.0, outdoor=True) is None]
+    return {"state": "on_label" if d <= LABEL_REACH_M else "elsewhere", "label_at": list(best["at"]),
+            "distance_m": round(d, 2), "label_room": room["id"] if room else None, "bare_labels": bare[:6],
+            "in_table": _table_at(facts, best["at"]) if d <= LABEL_REACH_M else _table_at(facts, at),
+            "in_region": _region_at(facts, best["at"])}
+
+
+def _table_at(facts: dict, p) -> Optional[dict]:
+    for t in facts.get("drawn_tables") or []:
+        if _in_box(p, t.get("box"), TABLE_REACH_M):
+            return t
+    return None
+
+
+def _region_at(facts: dict, p) -> Optional[dict]:
+    """The other plan region (``facts["other_regions"]``: a region of the sheet whose box overlaps this level's page box)
+    that holds ``p``, else None."""
+    for r in facts.get("other_regions") or []:
+        if _in_box(p, r.get("box")):
+            return r
+    return None
+
+
+def label_status(v: dict, label: str) -> Optional[dict]:
+    """The status a finding at a listed room's point gets from its ``label_verdict`` (pure): ``None`` (the finding stands:
+    the point is on a drawn text of that name, outside every table), else ``{status, status_reason, refuted_by}``."""
+    st = v.get("state")
+    if v.get("in_table"):
+        t = v["in_table"]
+        return {"status": "refuted_by_code", "refuted_by": {"rule": "drawn_table", "words": t.get("words"),
+                                                            "header": t.get("header"), "box": t.get("box")},
+                "status_reason": f"the text '{label}' lies in a table of the drawing ({t.get('why') or 'a room schedule'}), "
+                                 f"not on a room"}
+    if st == "elsewhere":
+        if v.get("label_room") and not v.get("bare_labels"):
+            return {"status": "refuted_by_code", "refuted_by": {"rule": "label_in_room", "label_at": v["label_at"],
+                                                                "room_id": v["label_room"],
+                                                                "distance_m": v["distance_m"]},
+                    "status_reason": f"the drawing writes '{label}' at {v['label_at']}, inside room {v['label_room']} of the "
+                                     f"reading; the listed point lies {v['distance_m']:.1f} m from it, on no text of that name"}
+        bare = v.get("bare_labels") or []
+        return {"status": "unverified", "refuted_by": None,
+                "status_reason": f"the listed point lies on no drawn '{label}': the nearest one is {v['distance_m']:.1f} m "
+                                 f"away at {v['label_at']}"
+                                 + (f"; a drawn '{label}' at {bare[0]} lies in no room of the reading (the model's point "
+                                    f"cannot place it)" if bare else " (in no room of the reading)")
+                                 + "; the model's point cannot be trusted, the text at that place is the drawing's own"}
+    if st == "not_drawn":
+        return {"status": "unverified", "refuted_by": None,
+                "status_reason": f"no text '{label}' is drawn on this plan page (the model named a room the page does "
+                                 f"not write)"}
+    return None
+
+
 def inventory_findings(data: dict, entry: dict, facts: dict, bfacts: Optional[dict] = None) -> list:
     """The inventory against the reading (pure): ``[{key, kind, at, point, description, confidence, element_ids}]``.
     A listed room whose point lies in no reading room (``room_missing``); of a listed pair mirrored about the listed
@@ -723,10 +936,18 @@ def inventory_findings(data: dict, entry: dict, facts: dict, bfacts: Optional[di
             continue
         if room_at(facts, r["at"], outdoor=True) is None:
             d = _nearest(facts.get("rooms") or [], r["at"])
-            out.append({"kind": "room_missing", "at": r["at"], "point": r["point"], "label": r["label"],
-                        "description": f"the drawing labels '{r['label']}' here; the reading has no room there"
-                                       + (f" (nearest room {d[0]:.1f} m away)" if d else ""),
-                        "element_ids": [], "confidence": round(min(0.95, 0.5 + (d[0] if d else 3.0) / 6.0), 2)})
+            f = {"kind": "room_missing", "at": r["at"], "point": r["point"], "label": r["label"],
+                 "description": f"the drawing labels '{r['label']}' here; the reading has no room there"
+                                + (f" (nearest room {d[0]:.1f} m away)" if d else ""),
+                 "element_ids": [], "confidence": round(min(0.95, 0.5 + (d[0] if d else 3.0) / 6.0), 2)}
+            # round L2: the model's point against the drawing's own texts (a point on blank paper is no finding)
+            v = label_verdict(facts, r["label"], r["at"])
+            f["label_check"] = {k: v.get(k) for k in ("state", "label_at", "distance_m", "label_room", "bare_labels")
+                                if v.get(k) is not None}
+            if v.get("in_region") and v.get("state") == "on_label":
+                f["other_region"] = {k: v["in_region"].get(k) for k in ("id", "class", "level")}
+            f.update(label_status(v, r["label"]) or {})
+            out.append(f)
     for kind, listed, have, reach, word in (
             ("stair_missing", data.get("stairs"), facts.get("stairs"), STAIR_REACH_M, "stair"),
             ("lift_missing", data.get("lifts"), facts.get("lifts"), LIFT_REACH_M, "lift")):
@@ -791,6 +1012,17 @@ def inventory_findings(data: dict, entry: dict, facts: dict, bfacts: Optional[di
             f["description"] = f["description"].replace("the reading has no room there",
                                                         "it lies outside the level's walls: a plan the reading did not "
                                                         "read")
+            # round L2: an outdoor-space label (balcony, terrace ...) just outside the walls is a balcony not built, not
+            # another plan; a text inside another region's box is that region's, not this level's
+            if f.get("other_region"):
+                f["kind"] = "region_overlap"
+                f["description"] = (f"the drawing labels '{f['label']}' here, inside the box of another region "
+                                    f"({f['other_region'].get('id')}, {f['other_region'].get('class')}): not this "
+                                    f"level's plan")
+            elif _outdoor_word(f.get("label")) and _near_extent(facts, f["at"], OUTDOOR_REACH_M):
+                f["kind"] = "balcony_missing"
+                f["description"] = (f"the drawing labels '{f['label']}' here, outside the level's walls; the reading has "
+                                    f"no outdoor space there")
     # ... an entrance on a plan above the ground is no building entrance (synthetic-21's roof plan)
     if facts.get("above_ground"):
         out = [f for f in out if f["kind"] != "entrance_missing"]
@@ -845,6 +1077,18 @@ def _in_walls_extent(facts: dict, p, margin: float = EXTENT_MARGIN_M) -> bool:
             return True                                         # nothing to tell: not another plan
         ext = [min(q[0] for q in pts), min(q[1] for q in pts), max(q[0] for q in pts), max(q[1] for q in pts)]
     return ext[0] - margin <= p[0] <= ext[2] + margin and ext[1] - margin <= p[1] <= ext[3] + margin
+
+
+def _outdoor_word(label) -> bool:
+    """Whether a drawn label names an outdoor space (the reader's vocabulary: balkon, teras, loggia ...)."""
+    from wenart.levels import outdoor as OD
+
+    return bool(label) and OD.space_kind(label) is not None
+
+
+def _near_extent(facts: dict, p, reach: float) -> bool:
+    """Whether ``p`` lies within ``reach`` metres of the level's wall extent (``_in_walls_extent`` with that margin)."""
+    return _in_walls_extent(facts, p, margin=reach)
 
 
 def _inside_extent(facts: dict, p, margin: float = 0.3) -> bool:
@@ -1393,9 +1637,6 @@ def floor_summary(building: dict, lid: str, bfacts: dict, facts: Optional[dict] 
     for o in f["openings"]:
         a, b = o["sides"]
         if o["type"] == "window":
-            for x, y in ((a, b), (b, a)):
-                if x in windows and (y in ("outside", "unknown") or y in outdoor_ids) and o.get("exterior"):
-                    windows[x] += 1
             continue
         for x, y in ((a, b), (b, a)):
             if x in outdoor_ids and y in windows:
@@ -1417,6 +1658,10 @@ def floor_summary(building: dict, lid: str, bfacts: dict, facts: Optional[dict] 
                      "roof_below": ", the roof of the storey below in front",
                      "nothing": f", nothing in front, {above_m:.2f} m above the ground"}.get(o.get("front") or "", "")
         door_lines.append(f"- {o['id']} ({o['type']}, {o['width']:.2f} m): {nm(a)} <-> {nm(b)}{extra}")
+    # round L2: a window onto a balcony, a terrace or a light well is a window (``room_light``, the same count the code
+    # check of the finding uses)
+    window_ids = {rid: room_light(f, rid)["windows"] for rid in windows}
+    windows = {rid: len(v) for rid, v in window_ids.items()}
     above = float(lv.get("elevation") or f.get("elevation") or 0.0) - float(bfacts.get("ground") or 0.0)
     head = (f"Storey {lid} '{lv.get('label') or f.get('label') or ''}', floor at {above:+.2f} m from the ground floor"
             + (f", a copy of {lv['typical_of']}" if lv.get("typical_of") else "") + ".")
@@ -1426,7 +1671,8 @@ def floor_summary(building: dict, lid: str, bfacts: dict, facts: Optional[dict] 
     lines.append("Rooms (id, label, type, area, exterior windows):")
     for r in f["rooms"]:
         common = ", common" if r.get("subtype") == "common" else ""
-        lines.append(f"- {r['id']} {r.get('label') or ''} ({r.get('type') or '?'}{common}), {r['area']:.1f} m2, "
+        well = ", light well, open to the sky" if r.get("void") else ""
+        lines.append(f"- {r['id']} {r.get('label') or ''} ({r.get('type') or '?'}{common}{well}), {r['area']:.1f} m2, "
                      f"{windows.get(r['id'], 0)} window(s)")
     if f["outdoor"]:
         lines.append("Balconies and terraces (id, label, kind, area, doors from rooms):")
@@ -1445,13 +1691,15 @@ def floor_summary(building: dict, lid: str, bfacts: dict, facts: Optional[dict] 
     ids = {"room": [r["id"] for r in f["rooms"]], "door": [o["id"] for o in f["openings"] if o["type"] != "window"],
            "window": [o["id"] for o in f["openings"] if o["type"] == "window"],
            "stair": [s["id"] for s in st] + [s.get("room_id") for s in st if s.get("room_id")],
-           "outdoor": [s["id"] for s in f["outdoor"]] + [r["id"] for r in f["rooms"] if r.get("open_air")]}
+           "outdoor": [s["id"] for s in f["outdoor"]] + [r["id"] for r in f["rooms"] if r.get("open_air")
+                                                         and not r.get("void")]}
     points = {r["id"]: r["at"] for r in f["rooms"]}
     points.update({s["id"]: s["at"] for s in f["outdoor"]})
     points.update({o["id"]: o["at"] for o in f["openings"]})
     points.update({s["id"]: s["at"] for s in st})
     types = {r["id"]: r.get("type") for r in f["rooms"]}
-    return {"text": "\n".join(lines), "ids": ids, "points": points, "windows": windows, "doors_air": air,
+    return {"text": "\n".join(lines), "ids": ids, "points": points, "windows": windows, "window_ids": window_ids,
+            "doors_air": air,
             "balcony_doors": balcony_doors, "lift_doors_into_rooms": lift_into, "types": types}
 
 
@@ -1536,6 +1784,121 @@ def plausibility_findings(data: dict, item: dict, bfacts: Optional[dict] = None)
     return out, invalid
 
 
+# ============================================================================================ 4b. code verdicts
+SERVICE_DEPTH_FALLBACK_M = 1.0
+
+
+def _service_depth_m() -> float:
+    """The depth up to which a balcony is a service balcony (``sense_rules.SERVICE_DEPTH_M``, rule R27)."""
+    try:
+        from wenart.ingest import sense_rules as SRU
+
+        return float(SRU.SERVICE_DEPTH_M)
+    except Exception:  # noqa: BLE001 - the rule module cannot be loaded: its documented value
+        return SERVICE_DEPTH_FALLBACK_M
+
+
+def balcony_depth_m(poly_pts: list) -> float:
+    """The shorter side of the minimum rotated rectangle of an outdoor space's polygon (a balcony's depth, as the reader's
+    rule R27 measures it; pure but for shapely)."""
+    g = _poly(poly_pts)
+    if g.is_empty:
+        return 0.0
+    pts = list(g.minimum_rotated_rectangle.exterior.coords)
+    edges = sorted({round(math.dist(a, c), 3) for a, c in zip(pts[:-1], pts[1:])})
+    return edges[0] if edges else 0.0
+
+
+def level_ids(facts: dict) -> set:
+    """Every element id the facts of a level hold (pure): rooms, outdoor spaces, openings, stairs (and their rooms), lifts."""
+    ids = {x["id"] for x in facts.get("rooms") or []} | {x["id"] for x in facts.get("outdoor") or []} | \
+        {x["id"] for x in facts.get("openings") or []} | {x["id"] for x in facts.get("lifts") or []}
+    for st in facts.get("stairs") or []:
+        ids.add(st["id"])
+        if st.get("room_id"):
+            ids.add(st["room_id"])
+    return ids
+
+
+def _refuted(rule: str, reason: str, **evidence) -> dict:
+    return {"status": "refuted_by_code", "status_reason": reason, "refuted_by": dict(rule=rule, **evidence)}
+
+
+def verdict(f: dict, facts: dict) -> Optional[dict]:
+    """What the code says about a finding of the plausibility or compare call, from the facts of the finding's level (pure;
+    round L2, 6 Dec 2026): ``None`` (the finding stands) or ``{status, status_reason, refuted_by}``.
+    ``refuted_by_code``: the facts hold what the model said was missing (a room with no window has window ``W``, an
+    opening onto a balcony, a terrace or a light well; a balcony with no door has door ``D``; a door above the ground
+    has a balcony or roof in front; the room is no habitable room). ``by_design``: a balcony no deeper than the service
+    depth (R27) that has a window keeps the window by rule, so "no door" is the reader's decision. ``unverified``: an
+    element id the finding names is not on the level in the facts. The model's answer stays on record; the code decides
+    what it can check."""
+    if not facts:
+        return None
+    kind, ids = f.get("kind"), [str(x) for x in f.get("element_ids") or []]
+    have = level_ids(facts)
+    missing = [x for x in ids if x not in have]
+    if missing:
+        return {"status": "unverified", "refuted_by": None,
+                "status_reason": f"the element id {', '.join(missing[:3])} is not on level {facts.get('level')} of the "
+                                 f"reading"}
+    rooms = {r["id"]: r for r in facts.get("rooms") or []}
+    if kind in ("habitable_no_window", "kitchen_no_window") and ids:
+        r = rooms.get(ids[0])
+        if r is None:
+            return None
+        light = room_light(facts, r["id"])
+        types = ("kitchen", "living_kitchen") if kind == "kitchen_no_window" else HABITABLE_TYPES
+        if light["windows"] or light["doors"]:
+            onto = []
+            air = air_ids(facts)
+            for o in facts.get("openings") or []:
+                if o["id"] in light["windows"] + light["doors"]:
+                    other = [y for y in o.get("sides") or [] if y != r["id"]]
+                    onto.append(f"{o['id']} onto {other[0] if other else 'outside'}"
+                                + (" (a light well)" if other and other[0] in set(facts.get("light_wells") or [])
+                                   else " (open air)" if other and other[0] in air else ""))
+            return _refuted("window_in_facts", f"room {r['id']} has {', '.join(onto[:3])} in the reading: it is not a room "
+                            f"with no window", window_ids=light["windows"], door_ids=light["doors"])
+        if r.get("type") not in types:
+            return _refuted("room_type", f"room {r['id']} is a {r.get('type') or 'room of no type'} in the reading, not a "
+                            f"{'kitchen' if kind == 'kitchen_no_window' else 'habitable room'}", room_type=r.get("type"))
+        return None
+    if kind == "balcony_no_door" and ids:
+        sp = next((x for x in facts.get("outdoor") or [] if x["id"] == ids[0]), None) or rooms.get(ids[0])
+        if sp is None or not sp.get("poly"):
+            return None
+        inside = [o for o in facts.get("openings") or [] if ids[0] in (o.get("sides") or [])]
+        doors = [o["id"] for o in inside if o.get("type") in ("door", "opening")]
+        if doors:
+            return _refuted("door_in_facts", f"{ids[0]} has door {', '.join(doors[:3])} from a room in the reading",
+                            door_ids=doors)
+        windows = [o["id"] for o in inside if o.get("type") == "window"]
+        depth = balcony_depth_m(sp["poly"])
+        if windows and depth <= _service_depth_m():
+            return {"status": "by_design", "refuted_by": None,
+                    "status_reason": f"{ids[0]} is a service balcony ({depth:.2f} m deep, at most {_service_depth_m():g} m) "
+                                     f"reached through its window {', '.join(windows[:3])}: the reader keeps the window "
+                                     f"and builds no door (rule R27)",
+                    "by_design": {"rule": "R27", "depth_m": round(depth, 2), "window_ids": windows}}
+        return None
+    if kind == "door_into_air" and ids:
+        o = next((x for x in facts.get("openings") or [] if x["id"] == ids[0]), None)
+        if o is None:
+            return None
+        if not facts.get("above_ground"):
+            return _refuted("on_ground", f"{o['id']} is on level {facts.get('level')}, at the ground: nothing to step down "
+                            f"from")
+        if not o.get("exterior"):
+            return _refuted("not_exterior", f"{o['id']} joins {' and '.join(map(str, o.get('sides') or []))}: it is not an "
+                            f"exterior door")
+        if o.get("front") in ("open_air", "roof_below"):
+            what = "a balcony or terrace" if o["front"] == "open_air" else "the roof of the storey below"
+            return _refuted("front_in_facts", f"{o['id']} has {what} in front of it in the reading", front=o["front"])
+        return None
+    return None
+
+
 # ================================================================================================ 5. prepare
 ID_RE = re.compile(r"\b(?:r|d|o|os|win|f)_[^\s,()]+")
 
@@ -1590,7 +1953,39 @@ def page_levels(building: dict, levels: list, drawn: set) -> dict:
     return {lv["id"]: page(lv["id"]) for lv in levels}
 
 
-def facts_for_levels(out_dir: Path, building: dict, sheets: dict, paged: set) -> tuple:
+def other_regions_of(sheets: dict, page: dict) -> list:
+    """The regions of the sheet whose box overlaps this level's page region (pure; round L2): ``[{id, class, level, box}]``
+    with the box ``[x0, y0, x1, y1]`` in building metres (``page`` has the region id and ``tf``). A drawn text inside such
+    a box is as much the other region's as this level's."""
+    from wenart import reading_check as RC
+
+    regs = list((sheets or {}).get("regions") or [])
+    own = next((r for r in regs if r.get("id") == page.get("region")), None)
+    tf = page.get("tf")
+    if own is None or not tf or len(own.get("box") or []) < 4:
+        return []
+
+    def metres(r):
+        b = r["box"]
+        pts = [RC._apply(tf, (b[0], b[1])), RC._apply(tf, (b[2], b[3])), RC._apply(tf, (b[0], b[3])),
+               RC._apply(tf, (b[2], b[1]))]
+        return [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)]
+
+    ob = metres(own)
+    out = []
+    for r in regs:
+        if r is own or r.get("file") != own.get("file") or len(r.get("box") or []) < 4 \
+                or r.get("metres_per_unit") != own.get("metres_per_unit"):
+            continue
+        b = metres(r)
+        if b[0] < ob[2] and b[2] > ob[0] and b[1] < ob[3] and b[3] > ob[1]:
+            lv = r.get("level")
+            out.append({"id": r.get("id"), "class": r.get("class"), "level": lv.get("id") if isinstance(lv, dict) else None,
+                        "box": [round(x, 3) for x in b]})
+    return out
+
+
+def facts_for_levels(out_dir: Path, building: dict, sheets: dict, paged: set, *, read_pages: bool = True) -> tuple:
     """``(facts by level id, the generic page by level id)`` of a reading (pure but for the page): ``level_facts`` of
     every base storey and of every other level of the building that has a page entry in ``paged`` (the level ids that
     were rendered; only those read their page).
@@ -1617,13 +2012,19 @@ def facts_for_levels(out_dir: Path, building: dict, sheets: dict, paged: set) ->
         page, tf = None, None
         if lid in paged:
             pg = pages.get(lid) or {}
-            try:
-                page = RC.read_level_page(Path(out_dir), sheets, pg)
-            except Exception:  # noqa: BLE001 - no page: no drawn labels
-                page = None
+            if read_pages:
+                try:
+                    page = RC.read_level_page(Path(out_dir), sheets, pg)
+                except Exception:  # noqa: BLE001 - no page: no drawn labels
+                    page = None
             tf = pg.get("tf")
             page_of_level[lid] = page
         facts_by_level[lid] = level_facts(building, lid, outline=shapes.get(lid), below=below, page=page, tf=tf)
+        if lid in paged and pages.get(lid):
+            try:
+                facts_by_level[lid]["other_regions"] = other_regions_of(sheets, pages[lid])
+            except Exception:  # noqa: BLE001 - regions the sheet cannot give: none
+                facts_by_level[lid]["other_regions"] = []
     return facts_by_level, page_of_level
 
 

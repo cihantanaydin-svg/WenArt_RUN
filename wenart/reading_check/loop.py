@@ -28,6 +28,14 @@ Why: the vision model finds, code decides. Every finding keeps its evidence (the
 answer's own fields) and its trust, the measured precision of its check and kind; nothing here changes the reading, the
 truth files or any baseline. A cause is closed when its findings are gone and no new finding of any kind appears at the
 changed places (CLAUDE.md: "findings removed" is the measure).
+
+Status (6 Dec 2026, round L2): the loop must not report faults the reading does not have. Every finding carries a status:
+``open`` (a cause a structure round can close), ``by_design`` (a rule of the reader, e.g. a service balcony, R27),
+``refuted_by_code`` (the facts or the drawing's own texts say the model is wrong: a window onto a light well, a balcony
+with a door, a point on blank paper whose text is drawn inside a read room, a text in a room schedule), ``unverified``
+(an id the answer never names, or a point the code cannot place on the drawing) and ``stale`` (a finding of an older
+reading that the current reading's facts no longer support; ``queue --current``). The model's answer is kept with its
+reason; only open findings count as causes.
 """
 from __future__ import annotations
 
@@ -54,6 +62,14 @@ CROPS_PER_CAUSE = 3
 CROP_PX = 400                      # a crop shows this many pixels of the 1600 px level image around the place ...
 CROP_OUT_PX = 480                  # ... at this size, the drawing left, the model right
 INFO = "info"
+# round L2 (6 Dec 2026): what the code says about a finding. ``open`` stands (a fault of the reading, until a structure
+# round removes it); the others are recorded and never counted as open causes: ``by_design`` (the reader decided it by
+# a rule: a service balcony keeps its window), ``refuted_by_code`` (the facts of the reading the model saw hold what the
+# model said was missing, or the drawing's own texts say the model's point is wrong), ``unverified`` (an element id or a
+# point the code cannot find in the reading or the drawing), ``stale`` (the finding was true of an older reading; the
+# current reading no longer has it)
+STATUSES = ("open", "by_design", "refuted_by_code", "unverified", "stale")
+STATUS_FIELDS = ("status", "status_reason", "refuted_by", "by_design", "label_check", "other_region")
 
 # ============================================================================================ the cause table
 # The fixed table (check, finding kind, decision record) -> cause kind. Rows are tried in order, the first match wins:
@@ -77,6 +93,7 @@ CAUSE_TABLE = (
     ("compare", ("angled_wall_straight",), None, "wall_missing"),
     ("inventory", ("entrance_missing",), None, "opening_missing"),
     ("inventory", ("storey_count_differs",), "reading_has_more", "storey_copy"),
+    ("inventory", ("region_overlap",), None, "region_overlap"),
     ("inventory", ("storey_count_differs", "plan_not_read"), None, "level_missing"),
     ("compare", ("plan_not_read",), None, "level_missing"),
     ("compare", ("window_missing",), None, "opening_missing"),
@@ -644,8 +661,8 @@ def reclass_outdoor(found: list, building: dict) -> list:
     whether its outdoor space was built); its element id is the site area's."""
     out = []
     for f in found:
-        if f.get("call") != "inventory" or f.get("kind") != "room_missing":
-            continue
+        if f.get("call") != "inventory" or f.get("kind") != "room_missing" or f.get("status") not in (None, "open"):
+            continue                                # round L2: a point the code refuted or could not verify names no place
         a = outdoor_area_of(building, f)
         if a is None:
             continue
@@ -708,6 +725,88 @@ def refresh_facts(index: dict, work: Path, log=print) -> list:
     return done
 
 
+def reading_commit(folder: Path) -> Optional[str]:
+    """The code commit a reading was made with (``sheets.json`` ``code_commit``), else None."""
+    for name in ("sheets.json", "building.json"):
+        p = Path(folder) / name
+        if p.is_file():
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            c = d.get("code_commit") or d.get("reading_commit")
+            if c:
+                return str(c)
+    return None
+
+
+def facts_now(index: dict, work: Path, log=print) -> dict:
+    """The facts of every level of every reading of the loop set, built from the readings in ``work`` with the rules of
+    this commit (no page read: fast), ``{folder: {level: facts}}``, also stored in ``index["_facts_now"]`` (never
+    written to a file). Round L2: the code verdicts (``critic_checks.verdict``) judge a finding against these, so a
+    window onto a light well that the pod's facts did not count is counted."""
+    from wenart.reading_check import critic_checks as CC
+
+    out: dict = {}
+    folders: dict = {}
+    for e in index.get("entries") or []:
+        if e.get("set") == SET and not e.get("judge_only"):
+            folders.setdefault(e["folder"], (e["project"], set()))[1].add(e["level"])
+    for folder, (project, levels) in sorted(folders.items()):
+        d = Path(work) / project
+        if not (d / "building.json").is_file():
+            continue
+        building = json.loads((d / "building.json").read_text(encoding="utf-8"))
+        sp = d / "sheets.json"
+        sheets = json.loads(sp.read_text(encoding="utf-8")) if sp.is_file() else {}
+        have = {lv["id"] for lv in building.get("levels") or [] if lv.get("id")}
+        facts, _p = CC.facts_for_levels(d, building, sheets, levels & have, read_pages=False)
+        out[folder] = facts
+    index["_facts_now"] = out
+    log(f"loop ingest: the facts of {sum(len(v) for v in out.values())} level(s) of {len(out)} reading(s) built with the "
+        f"rules of this commit")
+    return out
+
+
+def named_ids(answers: dict) -> dict:
+    """``{(entry id, question id): the element ids the model's answer names}`` of the plausibility answers: the ``ids`` it
+    gave and every id written in its ``note``."""
+    from wenart.reading_check import critic_checks as CC
+
+    out: dict = {}
+    for a in answers.get("answers") or []:
+        if a.get("which") != "plausibility" or not isinstance(a.get("data"), dict):
+            continue
+        for x in a["data"].get("answers") or []:
+            names = set(str(i).strip() for i in x.get("ids") or []) | set(CC.ID_RE.findall(str(x.get("note") or "")))
+            out.setdefault((a.get("id"), x.get("q")), set()).update(names)
+    return out
+
+
+def check_named(found: list, answers: dict) -> int:
+    """Mark ``unverified`` (in place; returns how many) the plausibility findings whose element id the model's answer text
+    never names (round L2). A finding on a copy of a typical floor carries the id of the copy (``propagate_copies`` maps
+    the answered storey's ids position by position): it is checked by the id the answer was about, the part of the key
+    before ``@``; a copy's own id is checked against its level by ``critic_checks.verdict``."""
+    named = named_ids(answers)
+    n = 0
+    for f in found:
+        if f.get("call") != "plausibility" or f.get("status") not in (None, "open"):
+            continue
+        m = re.match(r"^(P\d+):([^@]+)(?:@.+)?$", str(f.get("key") or ""))
+        if not m:
+            continue
+        qid, src = m.groups()
+        got = named.get((f.get("entry"), qid))
+        if got is None or f.get("kind") == "storey_no_stair_access":
+            continue
+        if src not in got:
+            f.update({"status": "unverified", "refuted_by": None,
+                      "status_reason": f"the element id {src} is not named in the model's answer to {qid}"})
+            n += 1
+    return n
+
+
 def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] = None, index_path: Optional[Path] = None,
            arm: Optional[str] = None, crops: bool = True, trust: Optional[dict] = None, log=print) -> dict:
     """The pod's answers as ``<out>/findings.json`` (the module docstring); each project's critic findings also stored
@@ -722,9 +821,12 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
     answers = _pick_arm(json.loads(Path(answers_path).read_text(encoding="utf-8")), arm)
     refreshed = refresh_facts(index, work, log=log)
     rebuilt = {(d["project"], d["level"]) for d in refreshed}
+    facts_now(index, work, log=log)
     found = [f for f in CR.answers_to_findings(index, answers) if f.get("set") == SET]
     dropped = [f for f in found if f.get("dropped")]
     found = [f for f in found if not f.get("dropped")]
+    unnamed = check_named(found, answers)
+    commits = {p: reading_commit(Path(work) / p) for p in {f["project"] for f in found}}
     outdoor = 0
     for project in sorted({f["project"] for f in found}):
         bp = Path(work) / project / "building.json"
@@ -777,7 +879,13 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
                    "crop": str(crop.relative_to(out)) if crop else None, "decision": dec,
                    "description": f.get("description"), "answer": f.get("answer"), "model": f.get("model"),
                    "copies": list(f.get("copies") or []), "entry": f.get("image_entry") or f.get("entry"),
-                   "facts_rebuilt": (project, lvl) in rebuilt}
+                   "facts_rebuilt": (project, lvl) in rebuilt, "reading_commit": commits.get(project)}
+            rec.update({k: f[k] for k in STATUS_FIELDS if f.get(k) is not None})
+            rec.setdefault("status", "open")
+            if rec["status"] != "open":
+                # recorded, never a fault to fix: no inventory trust is borrowed for it
+                rec.update({"severity": INFO, "trust": dict(tr.get("trust") or {}, precision=None, findings=0,
+                                                            note=f"{rec['status']} (round L2): {rec.get('status_reason')}")})
             if f.get("outdoor_area"):
                 # a finding the reading's own site area re-kinded: no inventory trust is borrowed for it until the
                 # kind is calibrated on such places
@@ -804,7 +912,8 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
     res = {"date": _dt.date.today().isoformat(), "answers": str(answers_path), "index": str(index_path or inputs),
            "arm": arm, "model": answers.get("model"), "commit": _git_head(),
            "counts": {"findings": len(records), "second_look_dropped": len(dropped), "facts_rebuilt": len(refreshed),
-                      "room_as_outdoor_area": outdoor, "in_refused_part": in_parts,
+                      "room_as_outdoor_area": outdoor, "in_refused_part": in_parts, "id_not_named": unnamed,
+                      "by_status": _count(records, "status"),
                       "by_check": _count(records, "check"), "by_project": _count(records, "project"),
                       "judge_verdicts": verdicts},
            "stored": stored, "not_stored": not_stored, "findings": records}
@@ -892,7 +1001,8 @@ def _items(path: Path) -> tuple:
         for f in d["findings"]:
             cause = cause_of(dict(f, call=f.get("check")), f.get("decision"))[0]
             its.append({"id": f["id"], "project": f["project"], "level": f.get("level"), "place": f.get("place"),
-                        "cause": cause, "check": f.get("check"), "kind": f.get("kind")})
+                        "cause": cause, "check": f.get("check"), "kind": f.get("kind"),
+                        "status": f.get("status") or "open"})
         return its, d
     return list(d.get("items") or []), d
 
@@ -927,15 +1037,79 @@ def diff(now: list, before: list, match_m: float = MATCH_M) -> dict:
     return {"gone": gone, "new": new, "still": still}
 
 
-def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: int = 10) -> dict:
-    """The cause queue of a findings file (pure but for the files; the module docstring)."""
+def stale_check(rec: dict, facts: dict) -> Optional[str]:
+    """Why an open finding no longer holds in the facts of the current reading (pure; ``None`` when it still does or the
+    facts cannot tell): the code check of its kind against the current facts of its level. A plausibility finding is
+    tested with ``critic_checks.verdict`` (a refutation only: an id the current reading lacks says nothing), an inventory
+    or compare room or balcony finding by the current reading's room or outdoor space at its place."""
+    from wenart.reading_check import critic_checks as CC
+
+    if not facts:
+        return None
+    check, kind = rec.get("check"), rec.get("kind")
+    if check == "plausibility":
+        v = CC.verdict(dict(rec, element_ids=rec.get("element_ids") or []), facts)
+        if v and v.get("status") == "refuted_by_code":
+            return v.get("status_reason")
+        return None
+    at = rec.get("place")
+    if at and check in ("inventory", "compare") and kind in ("room_missing", "plan_not_read", "balcony_missing"):
+        hit = CC.room_at(facts, at, reach=0.0, outdoor=True)
+        if hit is not None:
+            return f"the current reading has {hit['id']} ({hit.get('label') or hit.get('type') or 'a space'}) at the place"
+    return None
+
+
+def mark_stale(recs: list, current: Path, log=print) -> int:
+    """Mark ``stale`` (in place; returns how many) the open findings whose reading is older than the reading in
+    ``current`` (the commit of ``sheets.json``) and which the code check against the current reading's facts no longer
+    supports (round L2). A finding whose reading has the same commit, or whose level or id the current reading lacks, is
+    never marked: only a code check against a newer reading can say a finding has gone."""
+    from wenart.reading_check import critic_checks as CC
+
+    cache: dict = {}
+    n = 0
+    for r in recs:
+        if (r.get("status") or "open") != "open" or r.get("check") == "judge":
+            continue
+        project = r["project"]
+        if project not in cache:
+            d = Path(current) / project
+            if not (d / "building.json").is_file():
+                cache[project] = None
+            else:
+                b = json.loads((d / "building.json").read_text(encoding="utf-8"))
+                sp = d / "sheets.json"
+                sh = json.loads(sp.read_text(encoding="utf-8")) if sp.is_file() else {}
+                lv = {x["id"] for x in b.get("levels") or [] if x.get("id")}
+                cache[project] = (reading_commit(d), CC.facts_for_levels(d, b, sh, lv, read_pages=False)[0])
+        got = cache[project]
+        if got is None or not got[0] or got[0] == r.get("reading_commit"):
+            continue
+        why = stale_check(r, got[1].get(r.get("level")))
+        if why:
+            r.update({"status": "stale", "status_reason": f"{why} (reading {r.get('reading_commit') or '?'} -> "
+                                                          f"{got[0]})", "severity": INFO})
+            n += 1
+    log(f"loop queue: {n} finding(s) stale against the readings in {current}")
+    return n
+
+
+def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: int = 10,
+                current: Optional[Path] = None) -> dict:
+    """The cause queue of a findings file (pure but for the files; the module docstring). Round L2: every finding has a
+    ``status`` (``STATUSES``); a cause's ``open`` count is what a structure round can close, the other statuses are listed
+    beside it and never counted as open causes; with ``current`` (a folder of newer readings) the open findings that the
+    current reading no longer supports are marked ``stale`` first."""
     from wenart.audit import kinds as K
 
     d = json.loads(Path(findings_path).read_text(encoding="utf-8"))
     recs = []
     for f in d.get("findings") or []:
         cause, row = cause_of(dict(f, call=f.get("check")), f.get("decision"))
-        recs.append(dict(f, cause=cause, table_row=row))
+        recs.append(dict(f, cause=cause, table_row=row, status=f.get("status") or "open"))
+    if current is not None:
+        mark_stale(recs, Path(current))
     by_cause: dict = {}
     for r in recs:
         by_cause.setdefault(r["cause"], []).append(r)
@@ -950,7 +1124,8 @@ def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: in
             dec[k] = dec.get(k, 0) + 1
         picks, seen = [], set()
         ranked = sorted([r for r in rs if r.get("crop")],
-                        key=lambda r: (r.get("severity") == INFO, -float(r.get("confidence") or 0), r["project"], r["id"]))
+                        key=lambda r: (r["status"] != "open", r.get("severity") == INFO, -float(r.get("confidence") or 0),
+                                       r["project"], r["id"]))
         for r in ranked:                                     # one per project first, so the crops are not one project's
             if r["project"] not in seen and len(picks) < CROPS_PER_CAUSE:
                 seen.add(r["project"])
@@ -960,27 +1135,33 @@ def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: in
                 break
             if r not in picks:
                 picks.append(r)
+        by_status = {k: sum(1 for r in rs if r["status"] == k) for k in STATUSES}
         causes.append({"cause": cause, "what": info["what"], "arises": info["arises"], "audit_kind": info["audit_kind"],
                        "count": len(rs), "projects": len(per_project), "per_project": per_project,
-                       "trusted": sum(1 for r in rs if r.get("severity") != INFO),
+                       "open": by_status["open"], "by_status": by_status,
+                       "open_projects": len({r["project"] for r in rs if r["status"] == "open"}),
+                       "trusted": sum(1 for r in rs if r.get("severity") != INFO and r["status"] == "open"),
                        "by_check_kind": dict(sorted(_count([{"k": f"{r['check']}:{r['kind']}"} for r in rs], "k").items())),
                        "decisions": dict(sorted(dec.items(), key=lambda kv: -kv[1])),
                        "crops": [{"id": r["id"], "project": r["project"], "level": r.get("level"), "place": r.get("place"),
                                   "crop": r.get("crop"), "check": r["check"], "kind": r["kind"],
                                   "description": r.get("description")} for r in picks]})
-    causes.sort(key=lambda c: (-c["count"], -c["projects"], c["cause"]))
+    causes.sort(key=lambda c: (-c["open"], -c["count"], -c["projects"], c["cause"]))
     per_project = {}
     for r in recs:
         per_project.setdefault(r["project"], {}).setdefault(r["cause"], 0)
         per_project[r["project"]][r["cause"]] += 1
     items = [{"id": r["id"], "project": r["project"], "level": r.get("level"), "place": r.get("place"),
-              "cause": r["cause"], "check": r["check"], "kind": r["kind"]} for r in recs]
+              "cause": r["cause"], "check": r["check"], "kind": r["kind"], "status": r["status"]} for r in recs]
+    totals = {k: sum(1 for r in recs if r["status"] == k) for k in STATUSES}
     res = {"date": _dt.date.today().isoformat(), "findings_file": str(findings_path), "total": len(recs), "top": top,
-           "causes": causes, "per_project": {p: dict(sorted(v.items())) for p, v in sorted(per_project.items())},
+           "by_status": totals, "causes": causes,
+           "stale": [{"id": r["id"], "project": r["project"], "level": r.get("level"), "cause": r["cause"],
+                      "kind": r["kind"], "reason": r.get("status_reason")} for r in recs if r["status"] == "stale"], "per_project": {p: dict(sorted(v.items())) for p, v in sorted(per_project.items())},
            "unmapped": _count([r for r in recs if r["table_row"] is None], "kind"), "previous": None, "items": items}
     if previous is not None:
         before, _raw = _items(previous)
-        dif = diff(items, before)
+        dif = diff([x for x in items if x["status"] == "open"], [x for x in before if x.get("status", "open") == "open"])
         pc: dict = {}
         for k, rows in dif.items():
             for it in rows:
@@ -992,12 +1173,21 @@ def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: in
 
 
 def queue_md(q: dict) -> str:
+    st = q.get("by_status") or {}
     lines = ["# The cause queue", "", f"Findings: {q['total']} from `{q['findings_file']}` ({q['date']}). Every finding is a place "
              "where a vision answer contradicts the reading; the model found it, code decides, the trust column is the "
-             "measured precision of its check and kind (info = not trusted yet).", "",
-             "| cause | findings | projects | trusted | what it is |", "|---|---|---|---|---|"]
+             "measured precision of its check and kind (info = not trusted yet). Only `open` findings are causes a "
+             "structure round can close; `by_design` (a rule of the reader), `refuted_by_code` (the facts or the drawing's "
+             "own texts say the model is wrong), `unverified` (an id or a point the code cannot find) and `stale` (an "
+             "older reading's finding) are recorded beside them.", "",
+             "By status: " + ", ".join(f"{k} {st.get(k, 0)}" for k in STATUSES) + ".", "",
+             "| cause | open | by design | refuted | unverified | stale | all | projects (open) | trusted | what it is |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for c in q["causes"]:
-        lines.append(f"| {c['cause']} | {c['count']} | {c['projects']} | {c['trusted']} | {c['what']} |")
+        b = c.get("by_status") or {}
+        lines.append(f"| {c['cause']} | {c.get('open', c['count'])} | {b.get('by_design', 0)} | {b.get('refuted_by_code', 0)} "
+                     f"| {b.get('unverified', 0)} | {b.get('stale', 0)} | {c['count']} | {c.get('open_projects', c['projects'])} "
+                     f"| {c['trusted']} | {c['what']} |")
     projects = sorted(q["per_project"])
     names = [c["cause"] for c in q["causes"]]
     lines += ["", "## Per project", "", "| project | " + " | ".join(names) + " | all |",
@@ -1027,10 +1217,15 @@ def queue_md(q: dict) -> str:
 
 
 def queue_table(q: dict) -> str:
-    lines = [f"{'cause':<18}{'findings':>9}{'projects':>9}{'trusted':>8}", "-" * 44]
+    cols = ("open", "by_design", "refuted_by_code", "unverified", "stale")
+    lines = [f"{'cause':<18}{'all':>6}" + "".join(f"{c.replace('_by_code', '').replace('by_', ''):>10}" for c in cols)
+             + f"{'projects':>9}{'trusted':>8}", "-" * 96]
     for c in q["causes"]:
-        lines.append(f"{c['cause']:<18}{c['count']:>9}{c['projects']:>9}{c['trusted']:>8}")
-    lines.append(f"{'all':<18}{q['total']:>9}")
+        b = c.get("by_status") or {}
+        lines.append(f"{c['cause']:<18}{c['count']:>6}" + "".join(f"{b.get(k, 0):>10}" for k in cols)
+                     + f"{c.get('open_projects', c['projects']):>9}{c['trusted']:>8}")
+    st = q.get("by_status") or {}
+    lines.append(f"{'all':<18}{q['total']:>6}" + "".join(f"{st.get(k, 0):>10}" for k in cols))
     if q.get("previous"):
         p = q["previous"]
         lines.append(f"against the previous: gone {p['gone']}, new {p['new']}, still there {p['still']}")
@@ -1039,7 +1234,8 @@ def queue_table(q: dict) -> str:
 
 def _cmd_queue(args) -> int:
     f = Path(args.findings)
-    q = build_queue(f, Path(args.previous) if args.previous else None, top=args.top)
+    q = build_queue(f, Path(args.previous) if args.previous else None, top=args.top,
+                    current=Path(args.current) if args.current else None)
     out = Path(args.out) if args.out else f.parent
     out.mkdir(parents=True, exist_ok=True)
     (out / "queue.json").write_text(json.dumps(q, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -1079,6 +1275,8 @@ def main(argv: Optional[list] = None) -> int:
     q.add_argument("--previous", default=None, help="the previous iteration's findings.json or queue.json")
     q.add_argument("--out", default=None, help="where queue.md and queue.json go (default the findings' folder)")
     q.add_argument("--top", type=int, default=10, help="causes written out with crops")
+    q.add_argument("--current", default=None, help="a folder of newer readings (<dir>/<project>/building.json): open "
+                   "findings the current reading no longer supports are marked stale (round L2)")
     args = ap.parse_args(argv)
     if args.cmd == "prepare":
         from wenart.reading_check import critic as CR

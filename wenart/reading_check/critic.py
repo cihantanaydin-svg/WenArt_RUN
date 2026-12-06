@@ -800,6 +800,21 @@ def _entries_by_id(index: dict) -> dict:
     return {e["id"]: e for e in index.get("entries") or []}
 
 
+def facts_lookup(index: dict):
+    """``facts_of(folder, level)``: the facts of a level of a reading for the code verdicts (round L2): the facts the loop
+    rebuilt from the reading with the current rules (``index["_facts_now"]``, never written to a file), else those the
+    level's entry was prepared with; ``None`` when the level has neither (a typical floor's copy with no page)."""
+    now = index.get("_facts_now") or {}
+    entries = {}
+    for e in index.get("entries") or []:
+        if e.get("facts"):
+            entries.setdefault((e.get("folder"), e.get("level")), e["facts"])
+
+    def facts_of(folder, level):
+        return ((now.get(folder) or {}).get(level)) or entries.get((folder, level))
+    return facts_of
+
+
 def answers_to_findings(index: dict, answers: dict, model_key: str = "") -> list:
     """Every difference and every ``problem`` answer as a finding with its place in building metres (pure):
     ``{check, name, kind, level_id, project, tag, set, at, point, description, confidence, lesson, model, call}``."""
@@ -809,6 +824,7 @@ def answers_to_findings(index: dict, answers: dict, model_key: str = "") -> list
     byid.update({t["id"]: t for t in index.get("texts") or []})
     readings = index.get("readings") or {}
     sf = CC.stands_for(index) if index.get("readings") else {}
+    facts_of = facts_lookup(index)
     out = []
     for a in answers.get("answers") or []:
         e, data = byid.get(a.get("id")), a.get("data")
@@ -824,6 +840,12 @@ def answers_to_findings(index: dict, answers: dict, model_key: str = "") -> list
             bfacts = (readings.get(e.get("folder")) or {}).get("bfacts")
             found, _extra = CC.item_findings(w, e, data, part, bfacts)
             for f in found:
+                # round L2: what the code says about the finding from the facts of its level (a room with no window that
+                # has one onto a light well; a service balcony reached through its window; an id not on the level)
+                if not f.get("status"):
+                    v = CC.verdict(f, facts_of(e.get("folder"), f.get("level_id") or e["level"]))
+                    if v:
+                        f.update(v)
                 copies = sorted(set(CC.copy_levels(e.get("copies"))) | (sf.get(e["id"]) or set()) - {e["level"]})
                 out.append(dict(base, **f, call=w, part=part, folder=e.get("folder"), copies=copies,
                                 image_entry=e.get("page_entry") if w == "plausibility" else e["id"],
@@ -943,11 +965,19 @@ def findings(out_dir, trust: Optional[dict] = None) -> list:
         where = f"at ({f['at'][0]:.2f}, {f['at'][1]:.2f}) m" if f.get("at") else "(the whole building)"
         msg = (f"{what} {where}: {f.get('description') or ''}"
                f" (confidence {float(f.get('confidence') or 0):.2f}, {f.get('model') or 'the vision model'})")
+        status = f.get("status") or "open"
         out.append({"check": CHECK, "name": NAME, "kind": kind, "severity": severity_of(f), "level_id": f.get("level_id"),
                     "message": msg, "at": list(f.get("at") or []), "place": list(f.get("at") or []),
                     "lesson": f.get("lesson"), "confidence": f.get("confidence"), "call": f.get("call"),
-                    "finding_id": f.get("id"), "element_ids": list(f.get("element_ids") or [])})
-    return apply_trust(out, trust if trust is not None else load_trust())
+                    "finding_id": f.get("id"), "element_ids": list(f.get("element_ids") or []), "status": status,
+                    "status_reason": f.get("status_reason")})
+    out = apply_trust(out, trust if trust is not None else load_trust())
+    for f in out:
+        # round L2: a finding the code refuted, found unverified or by design is recorded, never a fault to fix
+        if f.get("status") != "open":
+            f["severity"] = "info"
+            f["message"] += f" [{f['status'].replace('_', ' ')}: {f.get('status_reason') or ''}]"
+    return out
 
 
 # ================================================================================================ 6. calibration
