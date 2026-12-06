@@ -10153,13 +10153,17 @@ compared with the drawing's vector text (`facts["drawn_labels"]`, reach 2.5 m) a
 | class | findings | what it is | status now |
 |---|---|---|---|
 | A: point on blank paper, the same text is drawn inside a room the reading has | 251 | the model's coordinate is wrong, not the reading | refuted_by_code (`label_in_room`) |
-| B: point on blank paper, the same text is also drawn in no room | 26 | the point may have been meant for that text | unverified |
+| B: point on blank paper, the same text is also drawn in no room | 26 | code found a drawn room label the reading did not build: a real fault wherever the model put its point | open at the drawn text, `point_from_drawing` keeps the model's point (20); 6 repeats of a text already reported: unverified |
 | C: no such text on the page | 4 | the model invented a label | unverified |
 | F: point on a drawn text of that name, outside the walls | 3 | a real unread plan or outdoor space | open (`plan_not_read`, `balcony_missing`) |
 | tables, legends, notes, other regions, inside the outline with no room | 0 on this data | the rules exist (below) and fire on facts that hold tables | rules only |
 
 Per project (A / B / C / F): real13 63 / 15 / 0 / 1, real17 37 / 5, real09 29, real11 28 / 1, real18 30 / 2, real15 23 / 1,
-real06 14, real19 10, real10 5, real07 4, real14 7 / 2 / 4 / 2, real03 1. The 57 `room_missing` that stay (29 open, 24
+real06 14, real19 10, real10 5, real07 4, real14 7 / 2 / 4 / 2, real03 1. Reviewer fix: class B is no longer
+`unverified`. Where a drawn text of the listed name lies in no room of the reading (and in no table), the finding keeps
+its kind, its place moves to that text and the outline rule decides `room_missing` / `plan_not_read` / `balcony_missing`;
+28 findings moved this way (22 open: 11 `room_missing`, 4 `plan_not_read`, 7 `balcony_missing`; 6 unverified repeats).
+Only class C (the text is not on the page) stays `unverified`. The 57 `room_missing` that stay (29 open, 24
 refuted, 4 unverified) are the label-inside-the-outline-with-no-room case: the point lies on the text and no room holds it
 (real16: 21 repeated labels of a typical floor strip, real13, real14, synthetic-14).
 
@@ -10195,24 +10199,39 @@ refuted, 4 unverified) are the label-inside-the-outline-with-no-room case: the p
 
 | status | before (all counted) | after |
 |---|---|---|
-| open | 1428 | 836 |
+| open | 1428 | 858 |
 | by_design | 0 | 106 |
 | refuted_by_code | 0 | 404 |
-| unverified | 0 | 34 |
+| unverified | 0 | 12 |
 | stale | 0 | 48 |
 
-| cause | before | after: open | by design | refuted | unverified | stale |
-|---|---|---|---|---|---|---|
-| level_missing | 264 | 8 | 0 | 229 | 27 | 0 |
-| slab | 360 | 190 | 106 | 48 | 3 | 13 |
-| opening_missing | 198 | 60 | 0 | 103 | 0 | 35 |
-| room_missing | 57 | 29 | 0 | 24 | 4 | 0 |
-| stair, room_merged, no_sense, opening_type, wall_extra, opening_extra, part_decision, wall_missing, misread | 483 | 483 | 0 | 0 | 0 | 0 |
+(First L2 commit 3291b560: open 836, unverified 34; the fix moved 22 class B findings back to open.)
+
+| cause | before (all) | after: all | open | by design | refuted | unverified | stale |
+|---|---|---|---|---|---|---|---|
+| level_missing | 264 | 245 | 12 | 0 | 229 | 4 | 0 |
+| slab | 360 | 364 | 197 | 106 | 48 | 0 | 13 |
+| opening_missing | 198 | 198 | 60 | 0 | 103 | 0 | 35 |
+| room_missing | 57 | 72 | 40 | 0 | 24 | 8 | 0 |
+| stair, room_merged, no_sense, opening_type, wall_extra, opening_extra, part_decision, wall_missing, misread | 483 | 483 | 483 | 0 | 0 | 0 | 0 |
 
 (The stored 5 Dec queue held 1690 findings of the older readings; the 1428 are the same answers on the W1 readings.)
 
-**Open items.** 117 listed-balcony points of the inventory cannot be checked by a label; `critic calibrate` still counts
-non-open findings in its precision; `drawn_tables` fired on no measured finding because the stored index facts have no
-tables (new prepare runs have them); the inside-outline rule uses the level's extent plus 1 m, not the outline polygon;
-the diff compares open findings only; the `part_decision` records stay `open` (W1 decides them). Lesson UL704. Tests:
-`tests/test_roundL2_loop_classes_20261206.py` (31); the L1 tests were adapted (new cause, queue columns, open-only diff).
+**Reviewer fixes (second L2 commit).** (1) Class B stays open at the drawn text (above). (2) Refuted versus stale:
+`answers_to_findings` compares the entry's `reading_commit` with the commit of the reading in `work` (`index["_commit_now"]`,
+set by `facts_now`); when they differ and only the current facts refute (or declare by design) the finding, it is `stale`,
+not `refuted_by_code`. On the stored answers this fires on 0 findings: 78 of 123 pod-1 entries carry no reading commit
+(unknown counts as unchanged); of the 510 verdicts only 2 sit on an entry with a commit, and it equals the work's; the queue-stage stale mark
+(48) is unchanged. New runs record the commit. (3) `critic calibrate` counts the open findings only (`open_findings`,
+`non_open_findings`) and reports `verdict_check`: the findings the code called refuted or by design on a set-a level with
+a synthetic truth, and how many of them the truth says are right (must be 0; `trust_summary` prints it). (4) The
+`window_in_facts` reason and the floor text say "an air shaft" for an air-shaft void (`void_kind`: type, subtype or the
+drawn word 'H.B 50/50', 'Hava Bacası') and "a light well" only for light wells. (5) The P1 line "a room whose list entry
+says 1 or more windows has one" is only in P1 of the plausibility call; the compare check's `window_missing` questions and
+prompt never carry it (a test guards that).
+
+**Open items.** 117 listed-balcony points of the inventory cannot be checked by a label; `drawn_tables` fired on no
+measured finding because the stored index facts have no tables (new prepare runs have them); the inside-outline rule uses
+the level's extent plus 1 m, not the outline polygon; the diff compares open findings only; the `part_decision` records
+stay `open` (W1 decides them); the commit rule needs entries with a `reading_commit` (new prepares). Lesson UL704. Tests:
+`tests/test_roundL2_loop_classes_20261206.py` (37); the L1 tests were adapted (new cause, queue columns, open-only diff).

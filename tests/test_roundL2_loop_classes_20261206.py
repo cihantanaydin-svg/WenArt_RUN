@@ -275,13 +275,36 @@ def test_a_point_on_blank_paper_whose_text_is_drawn_inside_a_read_room_is_refute
     assert "inside room r1" in got[0]["status_reason"]
 
 
-def test_a_point_on_blank_paper_with_a_bare_label_elsewhere_is_unverified_not_refuted():
-    # a second SALON is drawn in no room: the point may have been meant for it, the code cannot tell
+def test_a_point_on_blank_paper_with_a_bare_label_elsewhere_stays_open_at_the_drawn_text():
+    # reviewer fix: a second SALON is drawn in no room of the reading: a real unread room, wherever the model's point is.
+    # The finding stays open, its place is the drawing's own text, the model's point is kept
     f = _lfacts()
     f["drawn_labels"].append({"text": "SALON", "at": [10.0, 9.0], "exterior": False})
     got = _one(_rooms(("SALON", 12.0, 2.0)), f)
-    assert got[0]["status"] == "unverified" and got[0]["label_check"]["bare_labels"] == [[10.0, 9.0]]
-    assert "lies in no room" in got[0]["status_reason"]
+    assert len(got) == 1 and got[0]["kind"] == "room_missing" and "status" not in got[0]
+    assert got[0]["at"] == [10.0, 9.0] and got[0]["label_check"]["bare_labels"] == [[10.0, 9.0]]
+    pfd = got[0]["point_from_drawing"]
+    assert pfd["model_at"] == [12.0, 2.0] and pfd["label_at"] == [10.0, 9.0] and pfd["moved_m"] > 7
+    assert abs(got[0]["point"][0] - 0.5) < 0.01 and abs(got[0]["point"][1] - 0.1) < 0.01      # the drawing's text, on the image
+    assert pfd["model_point"] == [0.6, 0.8]
+    assert "no such text" in got[0]["description"] or "on no such text" in got[0]["description"]
+
+
+def test_a_bare_label_outside_the_walls_is_rekinded_by_the_outline_rule_and_a_duplicate_is_recorded():
+    f = _lfacts()
+    f["drawn_labels"].append({"text": "SALON", "at": [30.0, 5.0], "exterior": False})
+    got = _one(_rooms(("SALON", 12.0, 2.0), ("SALON", 13.0, 3.0)), f)
+    assert got[0]["kind"] == "plan_not_read" and got[0]["at"] == [30.0, 5.0] and "status" not in got[0]
+    assert got[1]["status"] == "unverified" and "already reported" in got[1]["status_reason"]
+    assert got[1]["point_from_drawing"]["model_at"] == [13.0, 3.0]
+
+
+def test_a_bare_text_that_is_a_table_row_is_no_drawn_room_label():
+    f = _lfacts(drawn_tables=[{"axis": "column", "words": ["SALON"], "header": "MAHAL", "why": "", "box": [9.0, 8.5, 11.0, 9.5]}])
+    f["drawn_labels"].append({"text": "SALON", "at": [10.0, 9.0], "exterior": False})
+    got = _one(_rooms(("SALON", 12.0, 2.0)), f)
+    assert got[0]["label_check"].get("bare_labels") == [] or "bare_labels" not in got[0]["label_check"]
+    assert got[0]["status"] == "refuted_by_code" and got[0]["refuted_by"]["rule"] == "label_in_room"
 
 
 def test_a_text_the_page_does_not_write_is_unverified_and_a_point_on_a_bare_label_stands():
@@ -514,7 +537,7 @@ def test_ingest_records_the_status_the_commit_and_the_counts(ingested):
     assert p4["status"] == "refuted_by_code" and p4["refuted_by"]["window_ids"] and p4["severity"] == "info"
     assert inv["reading_commit"] and p4["reading_commit"] == inv["reading_commit"]
     c = res["counts"]
-    assert c["by_status"].get("refuted_by_code", 0) >= 2 and "id_not_named" in c
+    assert c["by_status"].get("refuted_by_code", 0) >= 2 and "id_not_named" in c and c["point_from_drawing"] == 0
 
 
 def test_the_ingested_findings_make_a_queue_with_no_open_cause_for_them(ingested, tmp_path):
@@ -523,3 +546,83 @@ def test_the_ingested_findings_make_a_queue_with_no_open_cause_for_them(ingested
     refuted = {c["cause"] for c in q["causes"] if c["by_status"]["refuted_by_code"]}
     assert {"opening_missing", "room_missing"} & refuted
     assert all(c["open"] + sum(c["by_status"][k] for k in LP.STATUSES if k != "open") == c["count"] for c in q["causes"])
+
+
+# ====================================================================================== 7. reviewer fixes
+def test_the_window_reason_names_an_air_shaft_an_air_shaft_and_a_light_well_a_light_well():
+    shaft = _facts(_building(well_subtype="air_shaft", well_label="H.B 50/50"))
+    well = next(r for r in shaft["rooms"] if r["id"] == "r_well")
+    assert well["void"] is True and well["void_kind"] == "air_shaft"
+    v = CC.verdict(_plaus("kitchen_no_window", "r_kit"), shaft)
+    assert v["status"] == "refuted_by_code" and "an air shaft" in v["status_reason"] and "light well" not in v["status_reason"]
+    s = CC.floor_summary(_building(well_subtype="air_shaft", well_label="H.B 50/50"), "L1",
+                         CC.building_facts(_building()))
+    assert "air shaft, open to the sky" in s["text"]
+    v = CC.verdict(_plaus("kitchen_no_window", "r_kit"), _facts())
+    assert "a light well" in v["status_reason"] and "air shaft" not in v["status_reason"]
+    assert next(r for r in _facts()["rooms"] if r["id"] == "r_well")["void_kind"] == "light_well"
+    assert CC.void_kind({"room_type": "shaft", "label": "Hava Bacası"}) == "air_shaft"
+    assert CC.void_kind({"room_type": "shaft", "label": "Aydınlık / Hava Bacası"}) == "light_well"
+    assert CC.void_kind({"room_type": "courtyard"}) == "courtyard"
+
+
+def test_the_p1_hint_about_the_list_entry_is_not_in_the_compare_check():
+    hint = "list entry says 1 or more windows"
+    assert hint in CC.PLAUSIBILITY_QUESTIONS[0][3] and sum(hint in q[3] for q in CC.PLAUSIBILITY_QUESTIONS) == 1
+    entry = dict(_entry(), title="L1", facts=_facts())
+    qs = CC.compare_questions(entry, _facts())
+    assert qs and not any(hint in q["ask"] or "list entry" in q["ask"] for q in qs)
+    assert "list entry" not in CC.compare_prompt(entry, qs[:5]) and "window(s)" not in CC.compare_prompt(entry, qs[:5])
+    assert "window_missing" in CC.COMPARE_KINDS and "window_missing" not in CC.PLAUSIBILITY_KINDS
+
+
+def _index_with(entry_commit, now_commit, facts_then, facts_now):
+    b = _building()
+    entry = {"id": "loop/p/L1", "folder": "loop/p", "level": "L1", "set": "loop", "project": "p", "tag": "t", "box": BOX,
+             "tf": TF, "facts": facts_then, "reading_commit": entry_commit}
+    item = CC.floor_summary(b, "L1", CC.building_facts(b))
+    item.update(id="loop/p/L1#text", set="loop", project="p", folder="loop/p", level="L1", page_entry="loop/p/L1")
+    index = {"entries": [entry], "texts": [item], "readings": {"loop/p": {"bfacts": CC.building_facts(b)}},
+             "_facts_now": {"loop/p": {"L1": facts_now}}, "_commit_now": {"loop/p": now_commit}}
+    data = {"answers": [{"q": "P4", "ids": ["r_kit"], "note": ""}] + [{"q": q, "ids": [], "note": ""}
+                                                                      for q in ("P1", "P2", "P3", "P5", "P6", "P7", "P8", "P9")]}
+    ans = {"model": "m", "answers": [{"id": item["id"], "which": "plausibility", "part": 0, "data": data}]}
+    return index, ans
+
+
+def _p4(index, ans):
+    return next(f for f in CR.answers_to_findings(index, ans) if f["kind"] == "kitchen_no_window")
+
+
+def test_a_fault_only_the_newer_reading_refutes_is_stale_not_refuted():
+    now = _facts()
+    then = dict(now, openings=[dict(o, sides=[], exterior=False) for o in now["openings"]])       # the older reading had no such window
+    index, ans = _index_with("aaaaaaaaaaaa", "bbbbbbbb", then, now)
+    f = _p4(index, ans)
+    assert f["status"] == "stale" and "only the facts of the newer reading" in f["status_reason"]
+    assert f["refuted_by"]["rule"] == "window_in_facts"
+    # the same commit (12 and 8 characters of the same hash): refuted by code, as before
+    index, ans = _index_with("bbbbbbbbbbbb", "bbbbbbbb", then, now)
+    assert _p4(index, ans)["status"] == "refuted_by_code"
+    # an unknown commit counts as unchanged
+    index, ans = _index_with(None, "bbbbbbbb", then, now)
+    assert _p4(index, ans)["status"] == "refuted_by_code"
+    # the older reading's own facts already refute it: the model was wrong then too
+    index, ans = _index_with("aaaaaaaaaaaa", "bbbbbbbb", now, now)
+    assert _p4(index, ans)["status"] == "refuted_by_code"
+    assert CR.reading_changed(index, {"folder": "loop/p", "reading_commit": "aaaaaaaa"}) is True
+
+
+def test_calibrate_counts_open_findings_and_checks_the_verdicts_against_the_truth():
+    entries = {"s/p/L0": {"id": "s/p/L0", "set": "a", "folder": "s/p", "project": "p"}}
+    dis = {"s/p": {"L0": [{"class": "rooms", "side": "truth_only", "id": "r9", "label": "X", "at": [5.0, 5.0],
+                            "box": [4.0, 4.0, 6.0, 6.0]}]}}
+    mk = lambda status, at: {"entry": "s/p/L0", "level_id": "L0", "kind": "room_missing", "at": at, "status": status,  # noqa: E731
+                             "project": "p"}
+    got = CR.verdicts_against_truth([mk("refuted_by_code", [30.0, 30.0]), mk("by_design", [30.0, 30.0]), mk("open", [5.0, 5.0]),
+                                     mk("unverified", [5.0, 5.0])], entries, dis)
+    assert got["checked"] == 2 and got["right_by_truth"] == 0 and got["rows"] == []
+    bad = CR.verdicts_against_truth([mk("refuted_by_code", [5.0, 5.0])], entries, dis)
+    assert bad["checked"] == 1 and bad["right_by_truth"] == 1 and bad["rows"][0]["status"] == "refuted_by_code"
+    lines = CR.trust_summary({"kinds": {}, "verdict_check": got, "open_findings": 7})
+    assert "must be 0" in lines and "open findings 7" in lines

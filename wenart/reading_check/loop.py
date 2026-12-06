@@ -36,6 +36,8 @@ with a door, a point on blank paper whose text is drawn inside a read room, a te
 (an id the answer never names, or a point the code cannot place on the drawing) and ``stale`` (a finding of an older
 reading that the current reading's facts no longer support; ``queue --current``). The model's answer is kept with its
 reason; only open findings count as causes.
+A listed room whose point lies on blank paper while the drawing writes that name in no room of the reading stays open at the
+drawn text (``point_from_drawing`` keeps the model's point): code found the unread room itself.
 """
 from __future__ import annotations
 
@@ -69,7 +71,8 @@ INFO = "info"
 # point the code cannot find in the reading or the drawing), ``stale`` (the finding was true of an older reading; the
 # current reading no longer has it)
 STATUSES = ("open", "by_design", "refuted_by_code", "unverified", "stale")
-STATUS_FIELDS = ("status", "status_reason", "refuted_by", "by_design", "label_check", "other_region")
+STATUS_FIELDS = ("status", "status_reason", "refuted_by", "by_design", "label_check", "other_region",
+                 "point_from_drawing")
 
 # ============================================================================================ the cause table
 # The fixed table (check, finding kind, decision record) -> cause kind. Rows are tried in order, the first match wins:
@@ -748,6 +751,7 @@ def facts_now(index: dict, work: Path, log=print) -> dict:
     from wenart.reading_check import critic_checks as CC
 
     out: dict = {}
+    commits: dict = {}
     folders: dict = {}
     for e in index.get("entries") or []:
         if e.get("set") == SET and not e.get("judge_only"):
@@ -762,7 +766,9 @@ def facts_now(index: dict, work: Path, log=print) -> dict:
         have = {lv["id"] for lv in building.get("levels") or [] if lv.get("id")}
         facts, _p = CC.facts_for_levels(d, building, sheets, levels & have, read_pages=False)
         out[folder] = facts
+        commits[folder] = reading_commit(d)
     index["_facts_now"] = out
+    index["_commit_now"] = commits
     log(f"loop ingest: the facts of {sum(len(v) for v in out.values())} level(s) of {len(out)} reading(s) built with the "
         f"rules of this commit")
     return out
@@ -913,6 +919,7 @@ def ingest(answers_path: Path, work: Path, out: Path, *, inputs: Optional[Path] 
            "arm": arm, "model": answers.get("model"), "commit": _git_head(),
            "counts": {"findings": len(records), "second_look_dropped": len(dropped), "facts_rebuilt": len(refreshed),
                       "room_as_outdoor_area": outdoor, "in_refused_part": in_parts, "id_not_named": unnamed,
+                      "point_from_drawing": sum(1 for r in records if r.get("point_from_drawing")),
                       "by_status": _count(records, "status"),
                       "by_check": _count(records, "check"), "by_project": _count(records, "project"),
                       "judge_verdicts": verdicts},

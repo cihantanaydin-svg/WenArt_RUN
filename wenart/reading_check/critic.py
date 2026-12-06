@@ -800,11 +800,12 @@ def _entries_by_id(index: dict) -> dict:
     return {e["id"]: e for e in index.get("entries") or []}
 
 
-def facts_lookup(index: dict):
+def facts_lookup(index: dict, current: bool = True):
     """``facts_of(folder, level)``: the facts of a level of a reading for the code verdicts (round L2): the facts the loop
     rebuilt from the reading with the current rules (``index["_facts_now"]``, never written to a file), else those the
-    level's entry was prepared with; ``None`` when the level has neither (a typical floor's copy with no page)."""
-    now = index.get("_facts_now") or {}
+    level's entry was prepared with; ``None`` when the level has neither (a typical floor's copy with no page).
+    ``current=False``: only the entry's own facts (what the model saw)."""
+    now = (index.get("_facts_now") or {}) if current else {}
     entries = {}
     for e in index.get("entries") or []:
         if e.get("facts"):
@@ -813,6 +814,14 @@ def facts_lookup(index: dict):
     def facts_of(folder, level):
         return ((now.get(folder) or {}).get(level)) or entries.get((folder, level))
     return facts_of
+
+
+def reading_changed(index: dict, entry: dict) -> bool:
+    """Whether the reading in the work directory (``index["_commit_now"]``) was made with another code commit than the
+    one the entry's reading was (``entry["reading_commit"]``); unknown commits count as not changed."""
+    a = str(entry.get("reading_commit") or "")
+    b = str((index.get("_commit_now") or {}).get(entry.get("folder")) or "")
+    return bool(a and b) and not (a.startswith(b) or b.startswith(a))
 
 
 def answers_to_findings(index: dict, answers: dict, model_key: str = "") -> list:
@@ -825,6 +834,7 @@ def answers_to_findings(index: dict, answers: dict, model_key: str = "") -> list
     readings = index.get("readings") or {}
     sf = CC.stands_for(index) if index.get("readings") else {}
     facts_of = facts_lookup(index)
+    facts_then = facts_lookup(index, current=False)
     out = []
     for a in answers.get("answers") or []:
         e, data = byid.get(a.get("id")), a.get("data")
@@ -843,7 +853,16 @@ def answers_to_findings(index: dict, answers: dict, model_key: str = "") -> list
                 # round L2: what the code says about the finding from the facts of its level (a room with no window that
                 # has one onto a light well; a service balcony reached through its window; an id not on the level)
                 if not f.get("status"):
-                    v = CC.verdict(f, facts_of(e.get("folder"), f.get("level_id") or e["level"]))
+                    lvl = f.get("level_id") or e["level"]
+                    v = CC.verdict(f, facts_of(e.get("folder"), lvl))
+                    if v and v.get("status") in ("refuted_by_code", "by_design") \
+                            and reading_changed(index, byid.get(e.get("page_entry")) or e) and not (CC.verdict(f, facts_then(e.get("folder"), lvl)) or
+                                                                   {}).get("status") == v["status"]:
+                        # the reading in ``work`` is newer than the one the model saw, and only its facts refute the
+                        # finding: a fault a later round fixed, not a model error (reviewer, 6 Dec 2026)
+                        v = dict(v, status="stale", status_reason=f"{v.get('status_reason')} -- only the facts of the "
+                                 f"newer reading say so (reading {(byid.get(e.get('page_entry')) or e).get('reading_commit')} -> "
+                                 f"{(index.get('_commit_now') or {}).get(e.get('folder'))})")
                     if v:
                         f.update(v)
                 copies = sorted(set(CC.copy_levels(e.get("copies"))) | (sf.get(e["id"]) or set()) - {e["level"]})
@@ -1206,6 +1225,27 @@ def _reading_dict(building: dict, project: str, truth: dict) -> dict:
     return TR.extract(building, project=project, leave_out=truth.get("levels_left_out") or [])
 
 
+def verdicts_against_truth(found: list, entries: dict, dis_by_folder: dict, match_m: float = MATCH_M) -> dict:
+    """The code's verdicts against the synthetic truth (pure; round L2 fix): of the findings the code called
+    ``refuted_by_code`` or ``by_design`` on a set-a level with a truth, how many the truth says are right (a real
+    disagreement of the kind's class within ``match_m``). Must be 0: a verdict that throws out a right finding is a
+    wrong verdict. ``{checked, right_by_truth, rows}``."""
+    rows, n = [], 0
+    for f in found:
+        if f.get("status") not in ("refuted_by_code", "by_design"):
+            continue
+        e = entries.get(f.get("entry"))
+        if e is None or e.get("set") != "a" or e["folder"] not in dis_by_folder or not f.get("at"):
+            continue
+        n += 1
+        j = judge(f, dis_by_folder[e["folder"]].get(f.get("level_id")) or [], match_m)
+        if j["right"]:
+            rows.append({"entry": f["entry"], "project": f.get("project"), "level": f.get("level_id"),
+                         "kind": f.get("kind"), "status": f.get("status"), "at": f.get("at"),
+                         "reason": f.get("status_reason"), "matched": j.get("matched")})
+    return {"checked": n, "right_by_truth": len(rows), "rows": rows}
+
+
 def calibrate(index: dict, found: list, *, readings: dict, truths: Optional[dict] = None, records: Optional[list] = None,
               rc14: Optional[dict] = None, match_m: float = MATCH_M, model_key: str = "",
               by_eye: Optional[dict] = None) -> dict:
@@ -1239,6 +1279,11 @@ def calibrate(index: dict, found: list, *, readings: dict, truths: Optional[dict
             continue
         truths[e["project"]] = truth
         dis_by_folder[folder] = level_disagreements(truth, _reading_dict(b, e["project"], truth))
+    # round L2 (6 Dec 2026, reviewer): precision, recall, chance and density count the open findings only; a finding the
+    # code refuted or found by design is a verdict, and the verdicts are checked against the synthetic truth below
+    all_found = found
+    found = [f for f in all_found if (f.get("status") or "open") == "open"]
+    verdict_check = verdicts_against_truth(all_found, entries, dis_by_folder, match_m)
     # precision on set a (and the false alarms of set c are reported in their own table)
     judged = []
     for f in found:
@@ -1311,7 +1356,9 @@ def calibrate(index: dict, found: list, *, readings: dict, truths: Optional[dict
             "check": CHECK, "model_key": model_key, "date": _dt.date.today().isoformat(), "threshold": TRUST_MIN,
             "match_m": match_m, "kinds": kinds, "kinds_by_truth_only": kinds_by_truth, "recall": recall,
             "out_of_sample": oos_summary, "chance": chance, "density": density,
-            "by_eye": {"findings": len(eye_f), "recall": len(eye_r)}, "judgements": judged}
+            "by_eye": {"findings": len(eye_f), "recall": len(eye_r)}, "judgements": judged,
+            "open_findings": len(found), "non_open_findings": len(all_found) - len(found),
+            "verdict_check": verdict_check}
 
 
 def save_trust(trust: dict, path: Path = TRUST_PATH) -> Path:
@@ -1329,6 +1376,12 @@ def trust_summary(trust: dict) -> str:
                      f"{'-' if p is None else f'{p:.2f}'} | {v.get('trusted', '-')} |")
     r = trust.get("recall") or {}
     lines.append("")
+    vc = trust.get("verdict_check")
+    if vc is not None:
+        lines.append(f"open findings {trust.get('open_findings', 0)} (precision counts these only); code verdicts "
+                     f"(refuted or by design) {vc.get('checked', 0)} checked against the synthetic truth, right by truth: "
+                     f"{vc.get('right_by_truth', 0)} (must be 0)")
+        lines.append("")
     lines.append(f"recall: critic {r.get('critic_raised', 0)} of {r.get('rc14_records', 0)} records by place (RC14 "
                  f"{r.get('rc14_raised', 0)}); only the critic: {', '.join(r.get('only_critic') or []) or '-'}; only "
                  f"RC14: {', '.join(r.get('only_rc14') or []) or '-'}; other placed records "
