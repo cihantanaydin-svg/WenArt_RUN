@@ -295,11 +295,16 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     storey_el = LV.storey_elevations([r for r in regions if r.cls == "section"], warnings)
     # 3 Nov 2026: the user's levels of the plans the drawing gives no level title (the brief's plan_levels)
     LV.assign_levels(plans, needs_review, warnings, storeys, storey_el, user_levels=values.get("plan_levels") or [])
+    # 6 Dec 2026 (round S1, real14: '(+21.50) TERAS KAT PLANI' and '(+24.00) TERAS KAT PLANI' became one level): plans of
+    # one label whose level marks are a storey apart are two storeys (wenart/sheets/copies.py)
+    from wenart.sheets import copies as CP
+    storey_splits = CP.split_storeys(plans, conflict, warnings)
     # 6 Nov 2026 (real21, user: "all floors needs to be done"): the storeys the documents do not draw, counted by the
     # evidence ladder; the top drawn plan stands for them through the typical-floor copies (wenart/sheets/storeys.py)
     from wenart.sheets import storeys as ST
     storeys_json = ST.infer(plans, regions, docs, values, warnings, conflict, storeys, project_dir)
-    levels_json, variants_json = VR.group(plans, values.get("variants", "all"), conflict, warnings)
+    levels_json, variants_json = VR.group(plans, values.get("variants", "all"), conflict, warnings,
+                                          plan_copies=values.get("plan_copies") or None)
     read_plans = [r for r in plans if r.use == "read" and r.level is not None]
     multi = multi_region(regions) or bool((storeys_json or {}).get("inferred"))
     reference = _reference(read_plans, levels_json)
@@ -450,6 +455,11 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
             heights_json["datum"] = old_datum
         hw += lines
         warnings.extend(lines)
+    # 6 Dec 2026 (round S1, real14's roof plan '(+24.00)'): a floor the heights only assume, whose plan's title prints a
+    # level mark a storey step above a read floor that also prints one, takes that mark (``heights.fill_title_marks``)
+    lines = HT.fill_title_marks(heights_json, base_levels, title_el, read_plans[0].file if read_plans else None, title_rid)
+    hw += lines
+    warnings.extend(lines)
     # 20 Nov 2026 (pre-pod review R03-01): floors still assumed take the storey pitch the CAD file's unused section
     # blocks of the same building give (``storeys.dwg_rung``), inferred
     floors_assumed = not any((e.get("floor_z") or {}).get("method") == "vector" for e in heights_json.get("levels") or [])
@@ -525,7 +535,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         "multi_region": multi,
         "documents": documents_json, "regions": [region_json(r) for r in regions], "stray": strays_json,
         "levels": levels_json, "variants": variants_json, "heights": heights_json, "exterior": exterior_json,
-        "storeys": storeys_json, "completion": ST.completion_record(regions, docs),
+        "storeys": storeys_json, "completion": ST.completion_record(regions, docs), "storey_splits": storey_splits,
         "conflicts": conflicts, "warnings": list(dict.fromkeys(warnings)), "needs_review": needs_review,
         "questions": len(items), "answers": str(answers) if isinstance(answers, (str, Path)) else None,
     }

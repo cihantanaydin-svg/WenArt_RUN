@@ -1097,6 +1097,43 @@ def apply_storey_marks(out: dict, levels: list[dict], storey_el: dict, slab_defa
     return lines
 
 
+TITLE_STEP_M = (1.0, 6.0)              # 6 Dec 2026 (round S1): a storey the title mark places stands this far above the one below
+
+
+def fill_title_marks(out: dict, levels: list[dict], title_el: dict, file_rel: Optional[str],
+                     region_of: dict) -> list[str]:
+    """6 Dec 2026 (round S1, real14: the roof plan '(+24.00) TERAS KAT PLANI' was no storey the section prints, its floor
+    stood at the assumed pitch): a level whose floor the heights only assume, with a level mark in its plan's title
+    (``title_el``: order -> mark) and a level below it whose floor is read (vector) and whose own title mark is known,
+    takes its floor at that level's z plus the difference of the two marks, when that step lies within
+    ``TITLE_STEP_M`` (the marks are printed in one frame by one drawing). Rule ``plan_title_marks`` (the level's
+    ``elevation_source`` is then ``level_mark``, as for the plans' titles that set every floor). Returns the log
+    lines."""
+    by_id = {e["level_id"]: e for e in out.get("levels") or []}
+    orders = {lv["order"]: lv["id"] for lv in levels}
+    lines = []
+    for o in sorted(title_el):
+        entry = by_id.get(orders.get(o))
+        if entry is None or (entry.get("floor_z") or {}).get("method") != "assumed":
+            continue
+        read = [b for b in sorted(title_el) if b < o and orders.get(b) in by_id
+                and (by_id[orders[b]].get("floor_z") or {}).get("method") not in (None, "assumed")
+                and by_id[orders[b]]["floor_z"].get("value") is not None]
+        if not read:
+            continue
+        b = read[-1]
+        step = float(title_el[o]) - float(title_el[b])
+        if not TITLE_STEP_M[0] <= step <= TITLE_STEP_M[1]:
+            continue
+        z = float(by_id[orders[b]]["floor_z"]["value"]) + step
+        ev = [_ev(file_rel or "", None, "plan_title_marks", region_of.get(o, ""), text=f"{float(title_el[o]):+.2f}")]
+        entry["floor_z"] = _value(z, "vector", ev, note=f"the floor mark its plan's title prints ({float(title_el[o]):+.2f}), "
+                                                        f"{step:.2f} m above {orders[b]}'s ({float(title_el[b]):+.2f})")
+        lines.append(f"{orders[o]}: floor {float(title_el[o]):+.2f} m (title mark) -> z {z:+.2f} m, {step:.2f} m above "
+                     f"{orders[b]} (the heights assumed it)")
+    return lines
+
+
 PLAN_MARKS_RULE = "section_plan_marks"  # 27 Nov 2026: the plans' floor marks the section prints set the storeys
 HOUSE_STOREY_MAX_M = 5.0               # 27 Nov 2026 (audit fix round 4, R06): a house storey (floor to floor) at most this
 HOUSE_STOREYS_MAX = 3                  # ... in a building of at most this many storeys at and above the ground

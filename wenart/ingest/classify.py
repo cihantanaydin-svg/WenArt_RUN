@@ -149,6 +149,7 @@ class PageRecord:
     typical_of: Optional[str] = None           # real10: a level a typical floor plan stands for (its base level id)
     region_registration: Optional[dict] = None  # G3 (tie rule review): the region's registration (sheets.json)
     region_title_box: Optional[list] = None    # G3 (tie rule): the box of the region's title text (page units)
+    copy_order: int = 0                        # round S1: 0 the plan the sheets stage chose for its level, 1 a copy of it
 
     @property
     def key(self) -> tuple:
@@ -733,9 +734,12 @@ def region_records(records: list[PageRecord], sheets: Optional[dict]) -> list[Pa
         by_page.setdefault((r["file"], r.get("page") or 1), []).append(r)
     units = {d["file"]: d.get("units") or {} for d in sheets.get("documents") or []}
     base_of = {}
+    copy_of = {}
     for lv in sheets.get("levels") or []:
         for alt in lv.get("alternatives") or []:
             base_of[alt["level_id"]] = lv["id"]
+        for rid in lv.get("secondary_regions") or []:
+            copy_of[rid] = lv["id"]                  # round S1: a storey drawn twice, the copy is read after the base
     out: list[PageRecord] = []
     for rec in records:
         regions = by_page.get((rec.file, rec.page))
@@ -746,6 +750,7 @@ def region_records(records: list[PageRecord], sheets: Optional[dict]) -> list[Pa
         for r in sorted(regions, key=lambda r: int(r["id"][1:]) if r["id"][1:].isdigit() else 0):
             if r["use"] in ("read", "heights", "exterior"):
                 out.append(_region_record(rec, r, units.get(rec.file) or {}, base_of))
+                out[-1].copy_order = 1 if r["id"] in copy_of else 0
                 out.extend(typical_copies(out[-1], r))
     return out
 

@@ -191,7 +191,8 @@ def source_key(record: PageRecord) -> str:
 def page_rank(record: PageRecord) -> tuple:
     """Master order of a level's pages: DWG/DXF > vector PDF > scan > photo (CLAUDE.md), floor plan before furniture
     plan, then file order."""
-    return (SOURCE_RANK.get(source_key(record), 9), CLASS_RANK.get(record.page_class, 9), record.file, record.page)
+    return (SOURCE_RANK.get(source_key(record), 9), CLASS_RANK.get(record.page_class, 9), record.file, record.page,
+            getattr(record, "copy_order", 0))
 
 
 def pipeline_commit() -> str:
@@ -1222,6 +1223,53 @@ def _extra_furniture_problem(item: FurnitureItem, candidates: list[dict], missin
     return None
 
 
+def _plan_copy_check(build: ProjectBuild, level_id: str, master: PageWork, work: PageWork, walls: list[dict]) -> None:
+    """Round S1 (6 Dec 2026, real14 holds its drawing set twice): the walls the reader built from a storey's copy against
+    the walls of the level's base plan, laid on each other by the best shift (``copies.wall_check``: the share of one
+    plan's wall points within 8 cm of the other's, both ways). At least 0.97 both ways: ``plan_copy: identical``
+    (logged, a record in ``building["plan_copies"]``). Lower: a revision, a ``plan_copies_differ`` conflict naming the
+    walls that differ (the longest of each side, with their lengths and places) and the plan that is read; the brief's
+    ``plan_copies`` may name the other. The copy's own elements are then merged as for any secondary page."""
+    from wenart.sheets import copies as CP
+
+    ex = work.extraction
+    base = [(tuple(w["start"]), tuple(w["end"])) for w in walls]
+    copy = [(tuple(w.start), tuple(w.end)) for w in ex.walls]      # the walls are in the building frame (as ``wall_match``)
+    if not base or not copy:
+        return
+    co = CP.wall_check(base, copy)
+    base_id, copy_id = master.record.region_id, work.record.region_id
+    chosen_by = "trust order"
+    for lv in (build.sheets or {}).get("levels") or []:
+        for rec in lv.get("copies") or []:
+            if rec.get("region") == copy_id:
+                chosen_by = rec.get("chosen_by") or chosen_by
+    record = {"level_id": level_id, "base_region": base_id, "copy_region": copy_id, "walls": [len(base), len(copy)],
+              "a_on_b": co["a_on_b"], "b_on_a": co["b_on_a"], "shift_m": co["shift_m"], "verdict": co["verdict"],
+              "chosen_by": chosen_by}
+    if co["verdict"] == "identical":
+        build.building.setdefault("plan_copies", []).append(record)
+        build.warn(f"plan_copy: identical: {copy_id} is {base_id} drawn again (level {level_id}; the built walls "
+                   f"coincide {co['a_on_b']:.2f} / {co['b_on_a']:.2f}, {len(base)} and {len(copy)} walls)")
+        return
+
+    def named(items: list) -> str:
+        return ", ".join(f"{n:.2f} m at ({s[0]:.1f}, {s[1]:.1f})-({e[0]:.1f}, {e[1]:.1f})" for n, s, e in items) or "none"
+
+    text = (f"level {level_id}: {copy_id} is {base_id} drawn again with differences: the built walls coincide "
+            f"{co['a_on_b']:.2f} / {co['b_on_a']:.2f} ({len(base)} walls on {base_id}, {len(copy)} on {copy_id}); "
+            f"{co['only_copy_n']} wall(s) of {copy_id} ({co['only_copy_m']:.1f} m) are not on {base_id}"
+            + (f", the longest {named(co['only_copy'][:3])}" if co["only_copy"] else "")
+            + f"; {co['only_base_n']} wall(s) of {base_id} ({co['only_base_m']:.1f} m) are not on {copy_id}"
+            + (f", the longest {named(co['only_base'][:3])}" if co["only_base"] else ""))
+    record["only_copy"], record["only_base"] = co["only_copy"], co["only_base"]
+    record["only_copy_m"], record["only_base_m"] = co["only_copy_m"], co["only_base_m"]
+    build.building.setdefault("plan_copies", []).append(record)
+    build.conflict("plan_copies_differ", [base_id, copy_id], text,
+                   f"{base_id} is read (chosen by {chosen_by}); {copy_id}'s extra elements are added as unverified "
+                   f"where they do not repeat or cross {base_id}'s; the brief's plan_copies names the other plan")
+
+
 def _merge_secondary(build: ProjectBuild, level_id: str, level_label: str, master: PageWork, work: PageWork,
                      walls: list[dict], openings: list[dict], furniture: list[dict], rooms: list[dict]) -> None:
     """A secondary page of a level (not a raster page: ``_merge_raster_evidence``) against the master.
@@ -1245,6 +1293,10 @@ def _merge_secondary(build: ProjectBuild, level_id: str, level_label: str, maste
     ex = work.extraction
     master_name = SOURCE_NAME.get(source_key(master.record), "document")
     sec_name = SOURCE_NAME.get(source_key(work.record), "document")
+    if getattr(work.record, "copy_order", 0) == 1 and master.record.region_id and work.record.region_id \
+            and work.record.file == master.record.file:
+        # round S1: a storey drawn twice in one document, measured on walls (a DXF and its PDF are the cross-check below)
+        _plan_copy_check(build, level_id, master, work, walls)
 
     def wall_match(item: WallItem, wall: dict) -> bool:
         return (G.distance(item.start, wall["start"]) <= WALL_TOL and G.distance(item.end, wall["end"]) <= WALL_TOL

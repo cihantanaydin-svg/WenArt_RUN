@@ -10296,3 +10296,143 @@ loop's variant-level class; (2) drawn balconies not built (real11 as the test ca
 on real16, real13 and real06; (4) `opening_type_differs` (real14, real18). The queue with its 30 crops for the user is in
 `results/loop/2026-12-06/queue.md`; the crops of iteration 1 (`results/loop/2026-12-05/queue.md`) still wait for the user's
 marks. No pod is running.
+
+### Round S1: a storey drawn twice (6 Dec 2026; builder, CPU only, no pod)
+
+**Cause (one, general).** real14.dwg holds its drawing set twice (regions r1-r18 and r19-r36) and every plan title carries
+its level mark in a bracket: "(+3.50) 1. KAT PLANI", "(+21.50) TERAS KAT PLANI", "(+24.00) TERAS KAT PLANI". The sheets stage
+(`titles.alternative_of`) read the bracket "+3.50" as an alternative's name. So the second copy of every storey became "an
+alternative named +3.50" (`variant_base_unclear`, 8 times), and the two terraces, one label with two marks, became one level
+with three alternatives. Result: 18 levels (L0-L7 plus L0b-L6b and L7b-L7d) for a tower of 8 storeys and a roof, 695 conflicts,
+158 of the loop's 918 open findings (the L2 note above: "real14's second copy of every storey") on levels that are copies.
+Two rules were missing: a level mark is the elevation, and a storey drawn twice is one storey.
+
+**Measured first (real14, before any change).** Drawn-line coincidence = the share of one plan's long drawn lines (strokes of
+0.5 m and more on the wall-named layers; never dimension, hatch, axis, cut-line or frame entities) within 8 cm of the other's,
+after the best shift (a vote of line ends, 1 cm bins), both ways (`wenart/sheets/copies.py`). Built-wall coincidence is the same
+measure on the walls the reader built (the building stage; first pipeline run of the new code).
+
+| Level (base / copy) | Lines base on copy / copy on base | Verdict | Built walls | Verdict |
+|---|---|---|---|---|
+| L0 r2 / r20 | 1.00 / 1.00 | identical | 1.00 / 1.00 (75, 74 walls) | identical |
+| L1 r3 / r21 | 0.99 / 1.00 | identical | 1.00 / 1.00 | identical |
+| L2 r4 / r22 | 1.00 / 0.96 | revision | 1.00 / 1.00 | identical |
+| L3 r5 / r23 | 1.00 / 1.00 | identical | 1.00 / 1.00 | identical |
+| L4 r6 / r24 | 1.00 / 1.00 | identical | 1.00 / 1.00 | identical |
+| L5 r7 / r25 | 1.00 / 1.00 | identical | 1.00 / 1.00 | identical |
+| L6 r8 / r26 | 1.00 / 0.87 | revision | 0.96 / 0.89 (100, 116 walls; 8 walls, 17.0 m, only on the copy) | revision |
+| L7 terrace r9 / r27 | 0.57 / 0.86 | revision | 0.16 / 0.51 (91, 27 walls) | different |
+| L8 roof r10 / r28 | 0.90 / 0.98 | revision | 0.35 / 0.92 (30, 20 walls) | different |
+| Terrace r9 on roof r10 (marks +21.50, +24.00) | 0.59 / 0.83 | two storeys by the marks | - | - |
+
+Reading of the table. (1) Seven of nine storeys are the same drawing twice, the other two are revisions of one wall run: so
+the rule cannot be "copies are identical"; a revision is named, not hidden. (2) The brief's criterion for "two storeys" (the
+lines coincide under 0.5 either way) does not hold in the sheet frame: a stair house stands on the terrace, so the terrace plan
+and the roof plan above it share their walls (0.59 / 0.83). So the marks decide "two storeys" (a gap of at least 1.0 m between
+two level marks), and the lines only stop one drawing under two marks from becoming two storeys (at least 0.97 both ways: one
+storey and a `level_mark_conflict`). (3) The built-wall measure for the terrace and roof copies is low (0.16 / 0.51,
+0.35 / 0.92): the terrace and the roof plan are stair-registered 3.8 to 4 m off the shaft grid (RC2, unchanged), so their built
+walls are the least reliable evidence; the drawn lines stay the decision, the walls are the report.
+
+**The rules (all general, in code; no project, layer or block name).**
+(a) `titles.alternative_of`: a bracket holding a level mark ("+3.50", "-3,20", "±0.00", "KOT +3.50", "+3.50 KOTU") is the storey's
+elevation, never an alternative's name; a bracket with a mark and a name ("(+3.50 Açık mutfak)") gives the name; an area or a
+scale was already no name. Where no section or level mark gives a level's floor, the plan's title mark does, a storey step
+(1 to 6 m) above a read floor that also prints one (`heights.fill_title_marks`, rule `plan_title_marks`, logged, the level's
+`elevation_source` is `level_mark`).
+(b) Two plain plans of one storey are one storey drawn twice: the first in trust order (CAD before PDF, then reading order) is
+read, the other is a copy (`levels[].copies`, `variants.group`). Lines at least 0.97 both ways: `plan_copy: identical`. Lower: a
+revision, and the building stage (`pipeline._plan_copy_check`, run at the start of `_merge_secondary` for the first copy) compares
+the built walls and writes a `plan_copies_differ` conflict naming the wall lengths and places that differ and the plan that is
+read (`building["plan_copies"]` has every pair). The brief's `plan_copies: {<level id or label>: <region id>}` chooses the copy
+(`chosen_by: brief`; a name that matches no plan is a warning, never a guess). The copy's own elements are merged as for any
+secondary page (the existing rule: extras are added as unverified only where they do not repeat or cross the master's). Nothing
+is dropped silently; the sheets report has the subsection "Plans drawn twice and storeys split by their level marks" with every
+copy and its coincidence.
+(c) Plans with the same label and level marks at least a storey (1.0 m) apart whose drawings are not one drawing are two
+storeys (`copies.split_storeys`), ordered by their marks and labelled with them ("Teras Katı (+21.50)", "Teras Katı (+24.00)");
+the upper one is a roof level (`roof_terrace`) and is still built. One drawing under two marks (at least 0.97 both ways), or two
+marks less than a storey apart: one storey and a `level_mark_conflict`, the first in trust order keeps its mark. Splitting is done
+only at the top level of the project: below it a new storey would shift the storeys above it and the section's storey names, so the
+plans stay alternatives named by their marks, with a `level_mark_conflict` (reviewable).
+(d) True alternatives stay alternatives; their line coincidence with the base plan is recorded as `variant_coincidence` and listed.
+
+**Synthetic class** (`wenart/synthetic/weak_projects.py`, `projects/synthetic-43-storey-twice`, truth
+`results/reading_truth/synthetic-43-storey-twice.json`, lesson UL706): the stair house's ground floor "(+0.00) ZEMİN KAT PLANI",
+first floor "(+3.00) 1. KAT PLANI", a roof terrace "(+6.00) TERAS KATI PLANI" and the stair house's roof "(+9.00) TERAS KATI
+PLANI", the whole set drawn a second time (the copy of the first floor lacks the BANYO | MERDİVEN wall: a revision, 3.03 m), and the
+ground floor's open-kitchen alternative titled "(+0.00) ZEMİN KAT PLANI (Açık mutfak)". No section: the title marks are the only
+source of the floors. Truth: four storeys at 0, 3, 6 and 9 m, the copies merged, the alternative the variant level L0b.
+
+| synthetic-43 | Levels | `variant_base_unclear` | Score (`score`) |
+|---|---|---|---|
+| Base code (before S1) | 9 (L0, L0b, L0c, L1, L1b, L2-L2d) | 3 | 62.5 (levels 0.57, rooms 0.67, walls 0.64) |
+| After S1 | 5 (L0, L0b, L1, L2, L3) | 0 | 100.0 |
+
+**real14 before and after.**
+
+| real14 | Before (the 2 Dec loop work folder, base code) | After S1 |
+|---|---|---|
+| Levels | 18: L0-L7, L0b-L6b, L7b-L7d | 9: L0-L6, L7 "Teras Katı (+21.50)" (z 21.00, section), L8 "Teras Katı (+24.00)" (z 23.50, title mark) |
+| Variants / `variant_base_unclear` | 10 alternatives / 8 | 0 / 0 |
+| Walls, rooms, openings, furniture | 1371, 435, 948, 1119 | 748, 220, 498, 575 |
+| Conflicts | 695 | 539 (3 `plan_copies_differ`, 23 `count_mismatch` and 24 `type_disagreement` from the copies merged) |
+| L0-L5 (walls, rooms, openings) | 66/26/54, 88/31/68, 88/30/67, 88/30/67, 88/32/69, 87/30/67 | the same (the copies are identical drawings) |
+| L6 / L7 | 89 / 106 walls | 102 / 110 (the copies' extra elements added as unverified, named in `plan_copies_differ`) |
+| `reading_check` | 16 critical, 117 major, 52 minor | 8 critical, 68 major, 49 minor |
+
+The 8 critical are RC2 "does not stack" (L1-L6 0.88 m, the same stair-versus-grid gap as before; L7 3.92 m and L8 7.19 m, the
+terrace and roof registration, also unchanged: L7b/L7c/L7d had the same 3.8 and 7.19 m).
+
+**Item 3: the outdoor spaces of an alternative level (measured, not built).** `levels/outdoor.py` builds outdoor spaces for the
+base levels only (an alternative level is skipped, and `infer_levels` gets the base levels). Measured on the base readings
+(the loop work folder of iteration 2), outdoor spaces on base levels / on alternative levels: real14 40 / 0 (43 site areas on
+the alternatives: the 102 `balcony_missing` findings on alternative levels), real02 0 / 0, real04 0 / 0, synthetic-07 0 / 0
+(2 site areas on the base). So the only place where an alternative's balconies were missing was real14, and there the
+alternatives were the copies of the storeys: after S1 real14 has no alternative level, and no project has an alternative level
+that draws an outdoor space the base level has. Left as an open item: if a project draws a balcony only in an alternative plan
+(the case that does not exist in the 58 readings), `outdoor.py` would have to read the alternative's own outline; the test case
+is missing.
+
+**Gates.**
+
+| Gate | Result |
+|---|---|
+| `tests/test_roundS1_storey_twice_20261206.py` (new) | 41 passed |
+| Sheets stage and pipeline tests (`test_sheets_*`, `test_brief`, `test_roundL2_loop_variants`), 192 | 192 passed; `test_sheets_real04::test_the_site_plan_holds_two_twin_blocks` fails the same way on the base code (r14 reads as an ignored floor plan, identical regions and levels with and without the round) |
+| Pipeline, classify, building, levels, M10/M11 contracts, reading building, R1, G1-G3, B1 (16 files) | 2701 passed, 2 failed (`test_m13_ingest_fixround`, `fake_extract() ... rules_building`, the same two on the base code) |
+| Synthetic failure classes and truth derivation (`test_synthetic_failure_classes_20261104`, `test_truth_derived_20261106`) | 435 passed, 21 xfailed |
+| `test_lessons.py` | 2 failures, the same two on the base code (UL330 has no check) |
+| Full regress: every project read with the new code (`read_project`, the regress reader) and its `building.json` compared with the base reading (iteration 2, commit `d05f487f`) | 58 of 58 identical (every real project except real08 and real14, and every synthetic project except the new one); real14 differs as designed (levels 18 to 9). real08 is left out (its DXF does not finish in 30 min, as in every earlier round) |
+| `regress` statuses (`regress.compare` on the new readings) | REGRESSED on the same nine stale baselines as the base readings (real03, 06, 07, 10, 12, 15, 17, 19, 21: the W1 list), `ok` everywhere else, real14 `ok` at 9 levels (its stored baseline is an empty one with no levels: real14 was left out of earlier regress rounds, so the compare says nothing about it); real08 not read |
+| `score --fresh` on the synthetic set (`--gate`, no `--update`) | synthetic overall (gated) 98.4; GATE holds against `381016c0`; synthetic-43 62.5 on the base code, 100.0 now; every other synthetic project equal to its base reading (identical buildings) |
+
+Where a rule applies (the table the brief asks for): real14 (copies of every storey, two marks under one label) and the new
+synthetic-43. real13 prints KOT marks in its titles ("(-5.50 KOTU)"): the mark rule reads them as marks and the title marks
+could fill an assumed floor, and its building is identical (every floor is read from the section). real02, real04 and
+synthetic-07 keep their word or bracket-name alternatives ("( Açık mutfak)"), identical. synthetic-04 draws one level twice
+in two documents (a DXF and its PDF): a copy in the sheets report, no building check (the building check is for a storey
+drawn twice in one document; the M7 cross-check handles two documents), identical.
+
+**Loop reclass** (`results/loop/2026-12-06/findings.json` against the new real14 reading; `loop ingest` needs the pod's
+answers file, so the CPU path is the reclass: the code check of `loop.stale_check` against the facts of the new reading, plus
+the level test; `loop queue --current` marks nothing here because both readings have the same code commit). real14 had 268
+findings: 158 of its 238 open findings are gone (all of them on the 10 alternative levels L0b to L7d that no longer exist,
+102 `balcony_missing`, 18 `stair_missing`, 18 `door_into_air`, 9 `opening_type_differs`, 4 `opening_not_in_drawing`, 3
+`angled_wall_straight`, 2 `plan_not_read`, 1 `lift_missing`, 1 `room_not_in_drawing`), 18 of its 30 other findings are gone or refuted (7 refuted on gone levels, 9 refuted in the new reading, 1 by design,
+1 unverified), 80 open findings remain on L0 to L8. The open queue of the 6 Dec iteration goes from 918 to 760. These are
+the findings the loop made on copies; the 80 that stay are real14's own causes (15 `stair_missing`, 14 `opening_type_differs`,
+9 `bedroom_through_bathroom`, 9 `room_missing`, 5 `circulation`, 5 `room_min_size`, 4 `lift_door_into_flat` and 19 others).
+
+**Open points.** (1) real14's terrace and roof plan (L7, L8): registered 3.9 and 7.2 m off the shaft grid (RC2 critical, as
+before the round; two findings now, L7 and L8, instead of four, L7 and its three alternatives); L8 is the stair house's roof plan and is built as a floor level
+(`roof_terrace`), so RC17 reports 4 slab-open-to-sky findings: a roof-kind level for such a plan is the next step (not built).
+(2) A storey split is done at the top of the project only; below it a same-label pair stays two alternatives named by their
+marks with a `level_mark_conflict` (no project draws that today). (3) Which copy of a revision is the later one is not in the
+drawings: the first in trust order is read, the conflict names the walls that differ, the brief's `plan_copies` chooses. On
+real14 L6 the copy has 8 walls (17.0 m) the base lacks and lacks 5 (7.2 m) the base has; the merge adds the copy's extras as
+unverified (the level goes from 89 to 102 walls); the user can name the other copy. (4) The
+alternatives' outdoor spaces (item 3, above). (5) `results/reading_baseline/real14.json` is an empty baseline (no levels); the 9-level reading is not stored as
+its baseline (`regress --update` was run for synthetic-43 only, as the brief says): the user's acceptance of the new reading
+first. real08 is not read (as in every earlier round). No pod, nothing pushed.
+

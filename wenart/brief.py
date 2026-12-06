@@ -153,7 +153,16 @@ def _plan_levels_problem(value) -> Optional[str]:
     return None
 
 
+def _plan_copies_problem(value) -> Optional[str]:
+    """``plan_copies`` (round S1, 6 Dec 2026): ``{<level id or label>: <region id>}``."""
+    if isinstance(value, dict) and all(isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+                                       for k, v in value.items()):
+        return None
+    return f"expected {{level id or label: region id}}, got {value!r}"
+
+
 VALUE_RULES = {
+    "plan_copies": _plan_copies_problem,
     "render.lens_mm": _lens_problem,
     "slab_thickness": _metres(0.05, 0.6),                # Milestone 10 (review): a slab, never a typo of cm
     "ceiling_height": _metres(1.8, 6.0),

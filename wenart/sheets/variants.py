@@ -20,6 +20,14 @@ the base (``base_unclear``, a ``variant_base_unclear`` conflict). Variant ids an
 read but not listed as variants); or a list of names (kept when the name, slug, gloss or variant id matches after
 ``fold_ascii``; unknown names are a warning).
 
+Round S1 (6 Dec 2026, real14: its drawing set twice, the level marks in the titles): a level mark in a bracket
+(``(+3.50) 1. KAT PLANI``) is the storey's elevation, never an alternative's name (``titles.alternative_of``); the copies of
+a level are measured against its base (``copies.judge``: the drawn lines coincide both ways, ``identical`` at 0.97, else a
+``revision``; ``levels[].copies``, listed in the sheets report) and the brief's ``plan_copies`` ({level id or label: region id})
+may name the copy that is read first (``_chosen_copy``); plans with one label and marks a storey apart were split into two
+storeys before this grouping (``copies.split_storeys``); an alternative carries the coincidence of its lines with the base
+(``variant_coincidence``).
+
 Two drawings of one level in one document that differ in size (real04: ground floor r5 17.17 x 12.00 m, bulging out,
 and r16 15.17 x 12.00 m, the size of the basement r11) are not the same plan drawn twice: the one whose outline matches
 the levels above and below (``SAME_SIZE_M``) is the base, and a drawing of another size is not used
@@ -29,9 +37,10 @@ an adjacent level, or when the drawings come from different documents (a DXF and
 from __future__ import annotations
 
 import re
-from typing import Callable
+from typing import Callable, Optional
 
 from wenart import building as B
+from wenart.sheets import copies as CP
 from wenart.sheets import titles as T
 
 LETTERS = "bcdefghijklmnopqrstuvwxyz"
@@ -117,7 +126,30 @@ def _matching(order: int, plain: list, plain_of: dict, conflict: Callable, warni
     return [chosen] + [r for r in plain if r is not chosen and r not in dropped]
 
 
-def group(plans: list, brief_variants, conflict: Callable, warnings: list) -> tuple[list[dict], list[dict]]:
+def _chosen_copy(plain: list, level: dict, choice, warnings: list) -> tuple[list, str]:
+    """``plain`` with the plan the brief's ``plan_copies`` names for the level first (key: the level id or label, folded;
+    value: a region id), and who chose (``brief`` | ``trust order``). A name that matches no plan of the level is a warning."""
+    if not choice or len(plain) < 2:
+        return plain, "trust order"
+
+    def key(text) -> str:
+        return " ".join(B.fold_ascii(str(text)).lower().split())
+
+    keys = {key(level["id"]), key(level["label"])}
+    for k, rid in dict(choice).items():
+        if key(k) not in keys:
+            continue
+        hit = next((r for r in plain if r.id == str(rid)), None)
+        if hit is None:
+            warnings.append(f"brief plan_copies: {k}: {rid} is no plan of level {level['id']} "
+                            f"({', '.join(r.id for r in plain)}); the first in trust order is read")
+            return plain, "trust order"
+        return [hit] + [r for r in plain if r is not hit], "brief"
+    return plain, "trust order"
+
+
+def group(plans: list, brief_variants, conflict: Callable, warnings: list,
+          plan_copies: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
     by_order: dict[int, list] = {}
     for r in plans:
         if r.level is not None and r.use == "read":
@@ -131,7 +163,8 @@ def group(plans: list, brief_variants, conflict: Callable, warnings: list) -> tu
         furniture = [r for r in regions if r.cls == "furniture_plan"]
         if not floors:
             floors, furniture = furniture[:1], furniture[1:]
-        named = {id(r): T.alternative_of(r.title["text"]) if r.title else None for r in floors}
+        named = {id(r): (T.alternative_of(r.title["text"]) if r.title else None) or
+                 ((r.mark_alternative, "mark") if getattr(r, "mark_alternative", None) else None) for r in floors}
         split[order] = (floors, furniture, named, [r for r in floors if named[id(r)] is None])
     plain_of = {order: v[3] for order, v in split.items() if v[3]}
     for order in sorted(by_order):
@@ -140,6 +173,9 @@ def group(plans: list, brief_variants, conflict: Callable, warnings: list) -> tu
             plain = _matching(order, plain, plain_of, conflict, warnings)
             floors = [r for r in floors if r.use == "read"]
         unclear = not plain
+        chosen_by = "trust order"
+        if len(plain) > 1:
+            plain, chosen_by = _chosen_copy(plain, plain[0].level, plan_copies, warnings)
         base = plain[0] if plain else floors[0]
         copies = [r for r in plain if r is not base]
         alts = []
@@ -155,8 +191,16 @@ def group(plans: list, brief_variants, conflict: Callable, warnings: list) -> tu
         level_id = base.level["id"]
         entry = {"id": level_id, "order": order, "label": base.level["label"], "kind": base.level["kind"],
                  **({"roof_terrace": True} if base.level.get("roof_terrace") else {}),
+                 **({"split_from": base.level["split_from"], "mark": base.level["mark"]}
+                    if base.level.get("split_from") else {}),
                  "base_region": base.id, "secondary_regions": [r.id for r in copies], "alternatives": [],
                  "furniture_regions": [r.id for r in furniture], "evidence": list(base.level.get("evidence") or [])}
+        if copies:
+            # 6 Dec 2026 (round S1): a storey drawn twice is one storey; every copy is measured against the base and
+            # listed (the sheets report), never dropped silently
+            entry["copies"] = CP.judge(base, copies, chosen_by)
+            for rec in entry["copies"]:
+                warnings.append(CP.copy_text(level_id, rec))
         for r in [base] + copies + furniture:
             r.variant = "base"
             r.variant_slug = "base"
@@ -169,6 +213,11 @@ def group(plans: list, brief_variants, conflict: Callable, warnings: list) -> tu
             if r.cls == "floor_plan":
                 r.cls = "alternative_floor_plan"
             alt = {"region": r.id, "variant": name, "slug": slug, "level_id": alt_id, "base_unclear": unclear}
+            rec = CP.judge(base, [r])[0]
+            if rec["verdict"] != "unmeasured":
+                # recorded for the report; it never decides alone (real02, real04: 0.86 / 0.86 with a wall removed)
+                alt["variant_coincidence"] = {"a_on_b": rec["a_on_b"], "b_on_a": rec["b_on_a"], "base": base.id,
+                                              "shift_m": rec["shift_m"]}
             entry["alternatives"].append(alt)
             alternatives.append((entry, alt, r))
         if group_id:

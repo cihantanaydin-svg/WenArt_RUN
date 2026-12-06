@@ -200,8 +200,12 @@
           "variant": {"type": "string"},
           "slug": {"type": "string"},
           "level_id": {"type": "string", "description": "<base id>b, <base id>c ..."},
-          "base_unclear": {"type": "boolean"}
+          "base_unclear": {"type": "boolean"},
+          "variant_coincidence": {"type": "object", "description": "Round S1 (6 Dec 2026): the share of the base plan's drawn lines on the alternative's (a_on_b) and of the alternative's on the base's (b_on_a), after the best shift; for the report, it never decides alone"}
         }}},
+        "copies": {"type": "array", "items": {"type": "object"}, "description": "Round S1 (6 Dec 2026): one record per secondary region of the level: region, a_on_b / b_on_a (the base plan's drawn lines on the copy's and back), verdict (identical | revision | unmeasured), shift_m, base, chosen_by (trust order | brief)"},
+        "split_from": {"type": "string", "description": "Round S1: the level id the plans' common label gave before two level marks split it into two storeys"},
+        "mark": {"type": "number", "description": "Round S1: the title's level mark of a storey that was split from another of the same label"},
         "furniture_regions": {"type": "array", "items": {"type": "string"}, "description": "furniture_plan regions of this level"},
         "typical": {"type": "object", "description": "real10 (1 Nov 2026): the level's plan is a typical floor plan: label, the level ids it stands for (levels), those inferred (a ground floor without a plan of its own) and how (section: the storeys the sections name; assumed)"},
         "typical_of": {"type": "string", "description": "real10: a level the typical floor plan of base_region stands for (that plan's first level)"},
@@ -315,7 +319,7 @@
       "required": ["id", "kind", "description", "resolution"],
       "properties": {
         "id": {"type": "string"},
-        "kind": {"enum": ["unit_mismatch", "registration_residual", "level_mark_mismatch", "section_width_mismatch", "stair_alignment", "elevation_opening_mismatch", "variant_base_unclear", "region_class_disagreement", "outline_mismatch", "shaft_grid_mismatch", "other"]},
+        "kind": {"enum": ["unit_mismatch", "registration_residual", "level_mark_mismatch", "section_width_mismatch", "stair_alignment", "elevation_opening_mismatch", "variant_base_unclear", "region_class_disagreement", "outline_mismatch", "shaft_grid_mismatch", "plan_copies_differ", "level_mark_conflict", "other"]},
         "regions": {"type": "array", "items": {"type": "string"}},
         "description": {"type": "string"},
         "resolution": {"type": "string"}

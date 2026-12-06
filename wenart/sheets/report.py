@@ -79,6 +79,33 @@ def write_report(doc: dict, path: Path, pending: list[str]) -> Path:
         alts = ", ".join(f"{a['level_id']} {a['region']} '{a['variant']}'" + (" (base unclear)" if a.get(
             "base_unclear") else "") for a in lv["alternatives"]) or "-"
         lines.append(f"| {lv['id']} | {lv['order']} | {lv['label']} | {lv['kind']} | {lv['base_region']} | {alts} |")
+    copies = [(lv, c) for lv in doc["levels"] for c in lv.get("copies") or []]
+    if copies or doc.get("storey_splits"):
+        # 6 Dec 2026 (round S1): every storey drawn twice, and every two storeys under one label, with what was measured
+        lines += ["", "### Plans drawn twice and storeys split by their level marks", "",
+                  "Coincidence = the share of the base plan's drawn lines on the copy's / of the copy's on the base's "
+                  "(after the best shift; both ways at least 0.97 is the same drawing).", ""]
+        if copies:
+            lines += ["| Level | Base | Copy | Coincidence | Verdict | Chosen by |", "|---|---|---|---|---|---|"]
+            for lv, c in copies:
+                co = f"{c['a_on_b']:.2f} / {c['b_on_a']:.2f}" if "a_on_b" in c else "-"
+                lines.append(f"| {lv['id']} | {lv['base_region']} | {c['region']} | {co} | {c['verdict']} | "
+                             f"{c.get('chosen_by', '-')} |")
+            lines.append("")
+        for sp in doc.get("storey_splits") or []:
+            if sp["kind"] == "storeys_split":
+                lines.append(f"- {sp['level']}: plans {', '.join(sp['regions'])} with the marks "
+                             f"{', '.join(f'{m:+.2f}' for m in sp['marks'])} are the storeys {', '.join(sp['levels'])} "
+                             f"(lines coincide {'; '.join(f'{co['a_on_b']:.2f} / {co['b_on_a']:.2f}' for co in sp['coincidence'])}).")
+            else:
+                lines.append(f"- {sp['level']}: {sp['kind']}: {', '.join(sp['regions'])} (marks "
+                             f"{', '.join(f'{m:+.2f}' for m in sp['marks'])}).")
+    alt_co = [(lv, a) for lv in doc["levels"] for a in lv["alternatives"] if a.get("variant_coincidence")]
+    if alt_co:
+        lines += ["", "Alternatives: coincidence of the base plan's drawn lines with the alternative's.", ""]
+        for lv, a in alt_co:
+            vc = a["variant_coincidence"]
+            lines.append(f"- {a['level_id']} '{a['variant']}' on {lv['id']}: {vc['a_on_b']:.2f} / {vc['b_on_a']:.2f}")
     lines += ["", "| Variant | Label | Levels | Regions |", "|---|---|---|---|"]
     for v in doc["variants"]:
         lines.append(f"| {v['id']} | {v['label']} | {', '.join(v['levels'])} | {', '.join(v['regions'])} |")

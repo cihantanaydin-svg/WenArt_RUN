@@ -136,6 +136,8 @@ EXPECTED_NAMES = [
     # 6 Dec 2026: the drawing's balcony-door convention and its mixed decoy (round B1, UL703)
     "synthetic-41-balcony-doors",
     "synthetic-42-balcony-mixed",
+    # 6 Dec 2026: a storey drawn twice, two storeys under one label (round S1, UL706)
+    "synthetic-43-storey-twice",
 ]
 
 

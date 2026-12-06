@@ -6958,6 +6958,16 @@
    "request": "A pod run of a project waits until its reading passes its self-check: fix the general reading rule first, then run the pod (user, 6 Dec 2026, real26: 'fix the reading first, then run real26').",
    "lesson": "A pod run of a project waits until its reading passes its self-check: fix the general reading rule first, then run the pod (user, 6 Dec 2026, real26: 'fix the reading first, then run real26').",
    "question": null
+  },
+  {
+   "id": "UL707",
+   "date": "2026-12-06",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A level mark in a bracket of a plan title ('(+3.50) 1. KAT PLANI') is the storey's elevation, never an alternative's name; where no section or level mark gives a floor the title mark does (logged). Two plain plans of one storey are one storey drawn twice: the first in trust order is read, the other is a copy; the drawn lines (long strokes on the wall layers, laid by the best shift, both ways) coincide at least 0.97 for plan_copy identical, lower is a revision that a plan_copies_differ conflict names with the wall lengths that differ and the plan read (the brief plan_copies may choose the other), and every copy is listed in the sheets report; nothing is dropped silently. Plans with one label and marks at least a storey (1.0 m) apart are two storeys ordered by their marks, labelled with the mark ('Teras Katı (+24.00)'), the upper one a roof level that is still built; a stair house stands on the terrace so the lines alone never decide, the marks do; one drawing under two marks is one storey with a level_mark_conflict; below the top level the plans stay alternatives named by their marks. True alternatives stay alternatives, their line coincidence recorded as variant_coincidence.",
+   "lesson": "A level mark in a bracket of a plan title ('(+3.50) 1. KAT PLANI') is the storey's elevation, never an alternative's name; where no section or level mark gives a floor the title mark does (logged). Two plain plans of one storey are one storey drawn twice: the first in trust order is read, the other is a copy; the drawn lines (long strokes on the wall layers, laid by the best shift, both ways) coincide at least 0.97 for plan_copy identical, lower is a revision that a plan_copies_differ conflict names with the wall lengths that differ and the plan read (the brief plan_copies may choose the other), and every copy is listed in the sheets report; nothing is dropped silently. Plans with one label and marks at least a storey (1.0 m) apart are two storeys ordered by their marks, labelled with the mark ('Teras Katı (+24.00)'), the upper one a roof level that is still built; a stair house stands on the terrace so the lines alone never decide, the marks do; one drawing under two marks is one storey with a level_mark_conflict; below the top level the plans stay alternatives named by their marks. True alternatives stay alternatives, their line coincidence recorded as variant_coincidence.",
+   "question": null
   }
  ]
 }

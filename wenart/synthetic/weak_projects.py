@@ -50,6 +50,12 @@ corrections and the reading checks, each as a share), built on the failure-class
   the wall, no swing, no tag, drawn nowhere else): the drawing's own balcony door. Truth: three doors onto the balconies.
   ``synthetic-42-balcony-mixed`` is its decoy: one of the balconies has a swung door, the other two the same element: no
   convention, the two windows stay windows.
+- ``synthetic-43-storey-twice`` (round S1, real14's drawing set twice with level marks in the titles): the stair house's
+  ground floor '(+0.00) ZEMİN KAT PLANI', first floor '(+3.00) 1. KAT PLANI', the roof terrace and the stair house's roof
+  both titled 'TERAS KATI PLANI' with the marks (+6.00) and (+9.00), the whole set drawn again below (the first floor's copy
+  without one wall: a revision), and the ground floor's open-kitchen alternative titled with a bracket name
+  '(+0.00) ZEMİN KAT PLANI (Açık mutfak)'. Truth: four storeys at 0, 3, 6 and 9 m, the copies no storeys, the alternative
+  the variant level L0b beside L0.
 """
 from __future__ import annotations
 
@@ -57,7 +63,7 @@ import math
 
 from wenart.synthetic import failure_classes as FC
 from wenart.synthetic.failure_classes import FailureProject, Prim, StairTruth, TruthLevel, r6
-from wenart.synthetic.failure_projects import BRIEF, GROUND, base_house
+from wenart.synthetic.failure_projects import BRIEF, GROUND, base_house, stair_house, terrace_plan, upper_floor
 
 SASH_T = 0.025               # m, a sash profile across the wall
 SASH_OVERLAP = 0.07          # m, the two sashes overlap at the meeting rail
@@ -785,10 +791,67 @@ def project_42() -> FailureProject:
                                        "policy": "mixed drawing keeps the window, 12 Nov 2026 decision"})
 
 
+def _roof_plan(key: str, origin, title: str) -> FC.Plan:
+    """The stair house's roof plan over the terrace: the stair house's four walls, its door, its windows and the stair, no
+    parapet and no terrace (a plan of its own, titled like the terrace plan: real14's two 'TERAS KATI PLANI' sheets)."""
+    plan = terrace_plan(key, origin)
+    plan.walls = [w for w in plan.walls if w.id.startswith("h")]
+    plan.labels = [lb for lb in plan.labels if lb.text == "MERDİVEN"]
+    plan.title = title
+    return plan
+
+
+def _storey_set(row_y: float, copy: bool) -> list:
+    """The four plans of the set at the sheet row ``row_y``: the ground floor, the first floor, the terrace and the roof,
+    each titled with its level mark in a bracket (``copy``: the set drawn again, the first floor without its BANYO | ÇOCUK
+    wall ``i5``, a revision)."""
+    p = "c" if copy else "p"
+    g = stair_house(f"{p}0", (10.0, row_y), "(+0.00) ZEMİN KAT PLANI")
+    u = stair_house(f"{p}1", (30.0, row_y), "(+3.00) 1. KAT PLANI")
+    upper_floor(u)
+    if copy:
+        u.walls = [w for w in u.walls if w.id != "i5"]
+    t = terrace_plan(f"{p}2", (50.0, row_y))
+    t.title = "(+6.00) TERAS KATI PLANI"
+    r = _roof_plan(f"{p}3", (70.0, row_y), "(+9.00) TERAS KATI PLANI")
+    return [g, u, t, r]
+
+
+def project_43() -> FailureProject:
+    """synthetic-43-storey-twice (6 Dec 2026, round S1; real14's drawing set drawn twice, its titles carrying the level marks
+    in brackets '(+3.50) 1. KAT PLANI'): a tower of three storeys and a roof, as four plans titled with their marks: '(+0.00)
+    ZEMİN KAT PLANI' (the stair house), '(+3.00) 1. KAT PLANI', '(+6.00) TERAS KATI PLANI' (the roof terrace, a 0.90 m
+    parapet round the open terrace) and '(+9.00) TERAS KATI PLANI' (the stair house's roof: the stair house's walls alone).
+    The terrace and the roof plan carry one label; their marks are 3 m apart. The whole set stands on the sheet a second time
+    (30 m below the first); the copy of the first floor lacks the BANYO | MERDİVEN wall (a revision, one wall differs). A true
+    alternative: the ground floor again 30 m above, without the wall between the MUTFAK and the BANYO, titled
+    '(+0.00) ZEMİN KAT PLANI (Açık mutfak)' (a name in brackets after the mark). No section: the title marks are the only
+    source of the floors' elevations.
+
+    Before round S1 the reader took '+0.00', '+3.00' ... for alternatives' names (every plan 'an alternative'), the two
+    'TERAS KATI PLANI' sheets for one level and the copies for alternatives of their own. Truth: four levels (0.00, 3.00,
+    6.00 and 9.00 m), the copies merged onto them, the alternative the variant level L0b of the ground floor (at 0.00 m,
+    no storey of its own)."""
+    first = _storey_set(40.0, False)         # the upper row is read first (sheet reading order: top to bottom)
+    again = _storey_set(10.0, True)
+    alt = stair_house("a0", (10.0, 70.0), "(+0.00) ZEMİN KAT PLANI (Açık mutfak)")
+    alt.walls = [w for w in alt.walls if w.id != "i4"]
+    levels = [TruthLevel("L0", "Zemin Kat", 0.0, 0, "p0"), TruthLevel("L0b", "Zemin Kat", 0.0, 0, "a0"),
+              TruthLevel("L1", "1. Kat", 3.0, 1, "p1"),
+              TruthLevel("L2", "Teras Katı (+6.00)", 6.0, 2, "p2"), TruthLevel("L3", "Teras Katı (+9.00)", 9.0, 3, "p3")]
+    return FailureProject("synthetic-43-storey-twice", "storey_twice", "UL706",
+                          "a set of four plans with level marks in the titles drawn twice (one wall of the first floor "
+                          "differs), a terrace and a roof plan under one label 3 m apart, and a bracket-named alternative",
+                          first + again + [alt], levels, BRIEF,
+                          extra_truth={"weak_kind": "level_extra", "records": [],
+                                       "copies": {"L0": "c0", "L1": "c1", "L2": "c2", "L3": "c3"},
+                                       "copy_revision": {"L1": "c1"}, "alternative": {"L0": "a0"}})
+
+
 PROJECTS = (("opening_type", project_24),("wall_invented", project_25), ("door_invented", project_26),
             ("stair_edge_run", project_28), ("upper_floor_door", project_29), ("fire_stair", project_30),
             ("layer_names", project_31), ("sliding_window_tag", project_32), ("double_wall", project_33),
             ("open_passage", project_34), ("grille_slot", project_35), ("light_well_piers", project_36),
             ("narrow_door", project_37), ("cut_line_openings", project_38),
             ("partial_windows", project_39), ("far_repeat", project_40), ("balcony_doors", project_41),
-            ("balcony_mixed", project_42))
+            ("balcony_mixed", project_42), ("storey_twice", project_43))

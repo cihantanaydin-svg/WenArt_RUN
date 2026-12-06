@@ -141,8 +141,73 @@ def alternative_of(text: str) -> Optional[tuple[str, str]]:
         inner = bm.group(1).strip()
         if not inner or re.fullmatch(r"[\d\s.,/:]*(m2|m²|sq ?ft)?", inner, re.IGNORECASE):
             continue
+        mark = mark_in(inner)
+        if mark is not None:
+            # 6 Dec 2026 (round S1, real14: '(+0.50)ZEMİN PLANI', '(+3.50) 1. KAT PLANI' ... made every plan 'titled as an
+            # alternative' named '+0.50' ...): a level mark is the storey's elevation, never an alternative's name; what
+            # stays of the bracket besides the mark ('(+3.50 Açık mutfak)') is the name
+            if not re.search(r"[^\W\d_]", mark[1]):
+                continue
+            inner = _original_without_mark(inner)
+            if not inner:
+                continue
         return sentence_case(inner, text), "bracket"
     return None
+
+
+# 6 Dec 2026 (round S1): level marks in a title, in one place for the alternative reading (above) and the plan copies
+# (``wenart.sheets.copies``). A mark carries a sign, decimals or a KOT word: '+0.50', '-3,20', '±0.00', '0.00', '8,50',
+# 'KOT +3.50', '+3.50 KOTU'; a bare integer, an area ('92 m2') and a scale ('1/100') are none.
+_MARK_BODY = r"[+\-\u00b1]?\s*\d{1,3}(?:[.,]\d{1,3})?"
+_MARK_TOKEN_RE = re.compile(r"(?:\bKOTU?\b\s*[:=]?\s*)?(?<![\w.,])(" + _MARK_BODY + r")(?![\w.,]*\d)\s*(?:\bKOTU?\b|\bM\b(?!2))?")
+_BRACKETS_RE = _BRACKET_RE
+_KOT_BARE_RE = re.compile(r"(?<![\d.,])([+\-\u00b1]?\s*\d{1,3}[.,]\d{2})\s*KOTU?\b")
+
+
+def _mark_value(token: str) -> float:
+    return float(token.replace(" ", "").replace("\u00b1", "").replace(",", "."))
+
+
+def mark_in(inner: str) -> Optional[tuple[float, str]]:
+    """``(value, rest)`` of a bracket text that holds a level mark, or None (pure): ``rest`` is what stays of the text
+    besides the mark (an alternative's name, or empty). Marks: ``+3.50``, ``-3,20``, ``±0.00``, ``0.00``, ``8,50``,
+    ``KOT +3.50``, ``+3.50 KOTU``. Not marks: an area (``92 m2``), a scale (``1/100``), a bare integer (``2``), a name."""
+    text = inner.upper()
+    for m in _MARK_TOKEN_RE.finditer(text):
+        body = m.group(1).strip()
+        signed = body[:1] in "+-\u00b1"
+        has_decimal = bool(re.search(r"\d[.,]\d", body))
+        has_word = bool(re.search(r"\bKOTU?\b", m.group(0)))
+        if not (signed or has_decimal or has_word):
+            continue
+        if re.match(r"\s*(?:M2|M\u00b2|SQ|/|:)", text[m.end():m.end() + 3]):
+            continue                                       # an area or a scale
+        rest = (text[:m.start()] + " " + text[m.end():]).strip(" :-()[]+\u00b1")
+        return _mark_value(body), " ".join(rest.split())
+    return None
+
+
+def _original_without_mark(inner: str) -> str:
+    """The bracket text with its level mark cut out, in its own letters (``+3.50 Açık mutfak`` -> ``Açık mutfak``)."""
+    for m in _MARK_TOKEN_RE.finditer(inner.upper()):
+        if mark_in(inner) is not None:
+            return " ".join((inner[:m.start()] + " " + inner[m.end():]).strip(" :-()[]+\u00b1").split())
+    return inner.strip()
+
+
+def marks_of(text: Optional[str]) -> list[float]:
+    """The level marks a title text holds in brackets (``(+3.50) 1. KAT PLANI`` -> [3.5]) or as a KOT word
+    (``+3.00 KOTU KAT PLANI``), in reading order (pure)."""
+    if not text:
+        return []
+    out = []
+    for m in _BRACKETS_RE.finditer(text):
+        got = mark_in(m.group(1))
+        if got is not None:
+            out.append(got[0])
+    if not out:
+        out = [_mark_value(m.group(1)) for m in _KOT_BARE_RE.finditer(B.fold_ascii(text).upper())]
+    return out
 
 
 def sentence_case(name: str, title: str = "") -> str:
