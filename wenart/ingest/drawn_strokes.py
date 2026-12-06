@@ -105,7 +105,7 @@ class Drawn:
         return out
 
     def strokes_in(self, poly: Polygon) -> list:
-        """``[{id, layer, block, extent}]`` (metres): every stroke (any kind, arcs and closed outlines too) with a vertex or
+        """``[{id, layer, block, extent, pts}]`` (metres): every stroke (any kind, arcs and closed outlines too) with a vertex or
         the middle of a piece in ``poly``; ``extent`` is the longer side of the stroke's box. ``block`` is the INSERT name
         chain (outermost first) or None. For a census of what is drawn in a place (round C2b)."""
         out = []
@@ -116,5 +116,5 @@ class Drawn:
                 continue
             xs, ys = [p[0] for p in pts], [p[1] for p in pts]
             out.append({"id": st.id, "layer": st.layer, "block": getattr(st, "block", None),
-                        "extent": max(max(xs) - min(xs), max(ys) - min(ys))})
+                        "extent": max(max(xs) - min(xs), max(ys) - min(ys)), "pts": pts})
         return out

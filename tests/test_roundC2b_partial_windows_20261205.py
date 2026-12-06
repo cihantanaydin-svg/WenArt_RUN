@@ -247,22 +247,33 @@ def test_the_decision_function_still_refuses_with_no_sheets_record_or_below_grou
 
 # ------------------------------------------------------------------------------- the census (review fix 1)
 class FakeDrawn:
-    """The page's strokes as ``Drawn.strokes_in`` returns them: ``[(x, y, layer, block, extent)]`` in building metres."""
+    """The page's strokes as ``Drawn.strokes_in`` returns them. A stroke is ``(x, y, layer, block, extent)``: a VERTICAL
+    line of length ``extent`` centred on (x, y) (the house's side walls run north-south), or with a sixth item the points."""
 
     def __init__(self, strokes):
         self.strokes = strokes
 
     def strokes_in(self, poly):
         from shapely.geometry import Point
-        return [{"id": f"s{i}", "layer": layer, "block": block, "extent": ext}
-                for i, (x, y, layer, block, ext) in enumerate(self.strokes) if poly.contains(Point(x, y))]
+        out = []
+        for i, s in enumerate(self.strokes):
+            x, y, layer, block, ext = s[:5]
+            pts = s[5] if len(s) > 5 else [(x, y - ext / 2.0), (x, y + ext / 2.0)]
+            if poly.contains(Point(x, y)):
+                out.append({"id": f"s{i}", "layer": layer, "block": block, "extent": ext, "pts": pts})
+        return out
+
+
+def pane(x, y, layer="GLZ", block=None, n=2):
+    """The strokes of one drawn window: ``n`` parallel lines 0.2 m apart, 1.4 m long, along a north-south wall."""
+    return [(x, y + 0.2 * (k - (n - 1) / 2.0), layer, block, 1.4) for k in range(n)]
 
 
 def glazed_house(kind="kitchen", extra=(), glazing_layer="GLZ", block=None):
-    """``house`` with the strokes of its drawn window (win_1, on w2) on a glazing layer and of its two doors on a door layer
-    (the swing arcs); ``extra`` are more strokes."""
+    """``house`` with the strokes of its drawn window (win_1, on w2) on a glazing layer (two parallel lines) and of its two
+    doors on a door layer (the swing arcs); ``extra`` are more strokes."""
     b = house(kind)
-    strokes = [(12.0, 2.5 + 0.2 * k, glazing_layer, block, 1.4) for k in range(4)] \
+    strokes = pane(12.0, 3.0, glazing_layer, block) \
         + [(4.0, 2.7, "KAPI", None, 0.9), (8.0, 2.7, "KAPI", None, 0.9), (8.1, 3.2, "KAPI", None, 0.9)] + list(extra)
     return b, FakeDrawn(strokes)
 
@@ -280,11 +291,11 @@ def test_the_census_learns_the_glazing_layer_from_the_read_windows_and_never_a_d
     b, drawn = glazed_house()
     cen = census_infer(b, drawn)[2]
     assert set(cen.layers) == {"GLZ"} and cen.read_windows == 1 and cen.read_doors == 2
-    assert cen.blocks == {} and cen.summary()["basis"] == "strokes and window size tags"
+    assert cen.pattern == 2 and cen.blocks == {} and cen.summary()["basis"] == "strokes and window size tags"
 
 
 def test_glazing_on_a_free_face_that_the_reader_did_not_read_refuses_the_room_as_drawn_not_read():
-    b, drawn = glazed_house(extra=[(0.0, 3.0, "GLZ", None, 1.4), (0.0, 3.4, "GLZ", None, 1.4)])
+    b, drawn = glazed_house(extra=pane(0.0, 3.0))
     new, dec, _ = census_infer(b, drawn)
     assert dec["r_bed"]["decision"] == "drawn_not_read" and "r_bed" not in rooms_of(new)
     assert "glazing strokes of layer 'GLZ'" in dec["r_bed"]["reason"] and dec["r_bed"]["drawn_hits"]
@@ -300,9 +311,60 @@ def test_a_stroke_of_another_layer_or_a_wall_line_in_the_band_is_no_glazing():
     assert dec["r_bed"]["decision"] == "window" and rooms_of(new) == {"r_bed", "r_mid"}
 
 
+def test_a_lone_column_edge_on_the_glazing_layer_is_no_hit_the_windows_pattern_is_two_lines():
+    """The read window shows two parallel lines; a single line of the same layer at a free face (a column's edge drawn on
+    the layer) is no window."""
+    b, drawn = glazed_house(extra=[(0.0, 3.0, "GLZ", None, 0.4)])
+    new, dec, cen = census_infer(b, drawn)
+    assert cen.pattern == 2 and dec["r_bed"]["decision"] == "window" and rooms_of(new) == {"r_bed", "r_mid"}
+    b, drawn = glazed_house(extra=pane(0.0, 3.0))                                # two parallel lines: the window pattern
+    assert census_infer(b, drawn)[1]["r_bed"]["decision"] == "drawn_not_read"
+
+
+def test_a_column_layer_standing_in_the_read_windows_boxes_is_refused_by_its_role_and_never_hits():
+    """'kolon' (structure) and 'tarama kolon' (hatch) layers hold the columns the windows sit between: whatever their
+    strokes do in the boxes, the role vocabulary of the ingest refuses them, and the census says so."""
+    for layer in ("kolon", "tarama kolon", "A-BA"):
+        b, drawn = glazed_house(glazing_layer=layer, extra=pane(0.0, 3.0, layer))
+        new, dec, cen = census_infer(b, drawn)
+        assert cen.layers == {} and layer in cen.summary()["layers_refused"], layer
+        assert dec["r_bed"]["decision"] == "window", layer
+
+
+def test_a_column_block_standing_in_the_read_windows_boxes_is_refused_by_its_name_too():
+    """real17 L0: the block 'KOLONLAR 444' stands in the boxes of the read windows; the role vocabulary reads its name."""
+    b, drawn = glazed_house(glazing_layer="0", block="KOLONLAR 444", extra=pane(0.0, 3.0, "0", "KOLONLAR 444"))
+    new, dec, cen = census_infer(b, drawn)
+    assert cen.blocks == {} and "KOLONLAR 444" in cen.summary()["blocks_refused"]
+    assert dec["r_bed"]["decision"] == "window"
+
+
+def test_layer_zero_qualifies_only_through_its_block_names():
+    b, drawn = glazed_house(glazing_layer="0", block="PEN-A", extra=pane(0.0, 3.0, "0", "PEN-A"))
+    new, dec, cen = census_infer(b, drawn)
+    assert cen.layers == {} and "0" in cen.summary()["layers_refused"] and "PEN-A" in cen.blocks
+    assert dec["r_bed"]["decision"] == "drawn_not_read" and "a window block 'PEN-A'" in dec["r_bed"]["reason"]
+    b, drawn = glazed_house(glazing_layer="0", extra=pane(0.0, 3.0, "0"))        # layer 0 with no block name: nothing
+    new, dec, cen = census_infer(b, drawn)
+    assert cen.layers == {} and cen.blocks == {} and dec["r_bed"]["decision"] == "window"
+
+
+def test_a_layer_whose_strokes_stand_along_the_levels_walls_is_a_wall_layer_not_a_window_layer():
+    b, drawn = glazed_house(extra=pane(0.0, 3.0))
+    drawn.strokes += [(12.0, 1.0, "GLZ", None, 6.0, [(12.0, 0.0), (12.0, 6.0)]),
+                      (0.0, 1.0, "GLZ", None, 6.0, [(0.0, 0.0), (0.0, 6.0)]),
+                      (4.0, 1.0, "GLZ", None, 6.0, [(4.0, 0.0), (4.0, 6.0)]),
+                      (8.0, 1.0, "GLZ", None, 6.0, [(8.0, 0.0), (8.0, 6.0)]),
+                      (6.0, 0.0, "GLZ", None, 12.0, [(0.0, 0.0), (12.0, 0.0)]),
+                      (6.0, 6.0, "GLZ", None, 12.0, [(0.0, 6.0), (12.0, 6.0)])]
+    cen = census_infer(b, drawn)[2]
+    assert cen.layers == {} and "wall length" in cen.summary()["layers_refused"]["GLZ"]
+    assert census_infer(b, drawn)[1]["r_bed"]["decision"] == "window"
+
+
 def test_a_window_block_name_learned_from_the_read_windows_counts_like_a_layer():
     b, drawn = glazed_house(block="PEN-A")
-    drawn.strokes.append((0.0, 3.0, "0", "PEN-A", 1.4))                         # the block, on layer 0, at the bedroom
+    drawn.strokes += pane(0.0, 3.0, "0", "PEN-A")                                 # the block, on layer 0, at the bedroom
     cen = census_infer(b, drawn)[2]
     assert "PEN-A" in cen.blocks
     new, dec, _ = census_infer(b, drawn)
@@ -335,12 +397,12 @@ def test_a_level_whose_read_windows_show_no_glazing_borrows_the_layers_of_the_bu
     """real16 L0: its one read window is a gap with nothing drawn in it, so it learns nothing; L1's windows are drawn on a
     glazing layer, and the one drafter's layer is looked for on L0 too."""
     from wenart.ingest import window_census as WC
-    b, drawn = glazed_house(extra=[(0.0, 3.0, "GLZ", None, 1.4)])
+    b, drawn = glazed_house(extra=pane(0.0, 3.0))
     other = WC.Census(b, "L0", drawn, None)                                          # a level that learned "GLZ"
     other.lid = "L1"
-    bare = WC.Census(b, "L0", FakeDrawn([(0.0, 3.0, "GLZ", None, 1.4)]), None)       # no glazing in its read windows
+    bare = WC.Census(b, "L0", FakeDrawn(pane(0.0, 3.0)), None)                       # no glazing in its read windows
     assert bare.layers == {} and bare.borrow([other]) is True and set(bare.layers) == {"GLZ"}
-    assert "borrowed from L1" in bare.basis and bare.check("w4", 1.0, 5.0)
+    assert bare.pattern == 2 and "borrowed from L1" in bare.basis and bare.check("w4", 1.0, 5.0)
     assert WC.Census(b, "L0", drawn, None).borrow([other]) is False                  # a level with its own evidence keeps it
 
 
@@ -361,7 +423,7 @@ def test_nothing_read_but_glazing_drawn_is_still_a_reading_miss_of_the_whole_lev
 
 def test_rc14_says_drawn_but_not_read_for_such_a_room_and_the_finding_stays():
     from wenart.reading_check import sense as SN
-    b, drawn = glazed_house(extra=[(0.0, 3.0, "GLZ", None, 1.4)])
+    b, drawn = glazed_house(extra=pane(0.0, 3.0))
     new, dec, cen = census_infer(b, drawn)
     b["openings"] += new
     b["level_inference"]["windows"] = {"levels": {"L0": {"partial": {"rooms": list(dec.values())}}}, "party_walls": {}}
@@ -452,9 +514,20 @@ def test_the_synthetic_class_has_truth_and_the_rule_decides_its_rooms(tmp_path, 
     assert salon["decision"] == "drawn_not_read" and "160/140" in salon["reason"]
     from wenart.reading_check import sense as SN
     assert any("drawn but not read" in f["message"] for f in SN.room_without_window(b) if "salon" in f["message"].lower())
-    # the truth asserts only the two drawn windows (the inferred ones are not in it), and nothing at the SALON
+    # the truth: the two drawn windows and the SALON's (its tag draws it) as positive entries, the inferred ones not in it,
+    # and a negated window at the DEPO and at the BANYO (a window inferred there is a false positive)
     truth = json.loads((src / "truth" / "reading_truth.json").read_text())
-    assert len(truth["per_level"]["L0"]["windows"]) == 2
+    wins = truth["per_level"]["L0"]["windows"]
+    pos, neg = [w for w in wins if not w.get("absent")], [w for w in wins if w.get("absent")]
+    assert len(pos) == 3 and any(abs(w["width"] - 1.6) < 1e-6 and w["center"][0] < 3.0 for w in pos)   # the SALON's 1.6 m
+    assert sorted(w["center"] for w in neg) == [[5.25, 8.875], [11.875, 5.1]]                          # BANYO, DEPO
+    from wenart.synthetic import failure_classes as FC
+    assert FC.counts(truth)["L0"]["windows"] == 3                                                       # negated: no element
+    assert any("depo" in r["label"].lower() for r in truth["per_level"]["L0"]["rooms"])
+    from wenart.reading_check import score as SC
+    res = SC.match(truth, SC.reading_for(truth, b, "synthetic-39-partial-windows"), b)
+    assert res["windows"]["absent_hits"] == 0 and res["windows"]["inferred_beyond"] == 2 and res["inferred_beyond"] == 2
+    assert res["windows"]["precision"] == 1.0 and res["windows"]["recall"] == round(2 / 3, 4)        # the SALON's is missed
     # the same reading with the rule off: no inferred window at all (the plan draws two)
     monkeypatch.setenv("WENART_RULES_OFF", "window_inferred_partial")
     b2 = _read(src, tmp_path / "off")
@@ -488,3 +561,75 @@ def test_an_inferred_window_on_an_absent_entry_is_still_a_hit():
                      {"id": "r2", "center": [6.0, 0.0], "width": 1.2, "type": "window", "inferred": True}])
     st = SC.match(truth, read)["windows"]
     assert st["absent_hits"] == 1 and st["read"] == 2 and st["precision"] == 0.5
+
+
+def _with_doors(windows, doors):
+    d = _dict_of(windows)
+    d["per_level"]["L0"]["doors"] = doors
+    return d
+
+
+def test_an_inferred_window_over_a_truth_door_or_another_kind_of_opening_is_a_false_positive():
+    """Review of 6 Dec 2026: the lenient precision is for what lands on nothing drawn. A window the code put over a drawn
+    door (or within the opening tolerance of any truth opening of another kind) is wrong, as before."""
+    from wenart.reading_check import score as SC
+    win = {"id": "t1", "center": [1.0, 0.0], "width": 1.2, "type": "window"}
+    truth = _with_doors([win], [{"id": "d1", "center": [6.0, 0.0], "width": 0.9, "type": "door"}])
+    read = _with_doors([dict(win, id="r1"),
+                        {"id": "r2", "center": [6.1, 0.0], "width": 1.2, "type": "window", "inferred": True}],
+                       [{"id": "rd", "center": [6.0, 0.0], "width": 0.9, "type": "door"}])
+    res = SC.match(truth, read)
+    assert res["windows"]["read"] == 2 and res["windows"]["precision"] == 0.5 and res["windows"]["inferred_beyond"] == 0
+    assert res["inferred_beyond"] == 0
+    read["per_level"]["L0"]["windows"][1]["center"] = [9.0, 0.0]                      # on nothing the truth has
+    res = SC.match(truth, read)
+    assert res["windows"]["read"] == 1 and res["windows"]["precision"] == 1.0
+
+
+def test_the_elements_beyond_the_drawing_are_counted_per_kind_and_per_project():
+    from wenart.reading_check import score as SC
+    truth = _dict_of([{"id": "t1", "center": [1.0, 0.0], "width": 1.2, "type": "window"}])
+    read = _dict_of([{"id": "r1", "center": [1.0, 0.0], "width": 1.2, "type": "window"},
+                     {"id": "r2", "center": [6.0, 0.0], "width": 1.2, "type": "window", "inferred": True},
+                     {"id": "r3", "center": [9.0, 0.0], "width": 1.2, "type": "window", "inferred": True}])
+    res = SC.match(truth, read)
+    assert res["windows"]["inferred_beyond"] == 2 and res["doors"]["inferred_beyond"] == 0 and res["inferred_beyond"] == 2
+    assert res["windows"]["read"] == 1 and res["windows"]["f1"] == 1.0
+    entry = {"projects": {"synthetic-x": dict(res, truth_status="accepted", truth_source="synthetic")}, "overall": 100.0}
+    line = next(x for x in SC.table(entry).splitlines() if x.startswith("synthetic-x"))
+    assert "beyond" in SC.table(entry).splitlines()[0] and " 2 " in line
+
+
+def test_a_rise_of_the_elements_beyond_the_drawing_is_a_fall_of_the_gate():
+    from wenart.reading_check import score as SC
+
+    def entry(beyond, total=100.0):
+        v = {"total": total, "truth_kind": SC.TRUTH_KIND}
+        if beyond is not None:
+            v["inferred_beyond"] = beyond
+        return {"truth_kind": SC.TRUTH_KIND, "projects": {"synthetic-x": v}}
+    was = entry(1)
+    assert any("inferred_beyond 1 -> 3" in f for f in SC.falls(was, entry(3)))
+    assert SC.falls(was, entry(1)) == [] and SC.falls(was, entry(0)) == []             # the same or fewer: no fall
+    assert SC.falls(entry(None), entry(5)) == []                                        # nothing stored to compare with
+    assert SC.falls(None, entry(5)) == []                                               # a project scored the first time
+
+
+def test_an_inferred_wall_along_a_truth_wall_or_over_a_truth_opening_is_a_false_positive_and_one_in_the_open_is_beyond():
+    """synthetic-10, 17 and 20 read inferred walls on their glazed facades: they land on the truth's frames and walls, so
+    they stay false positives (the lenient rule must not change those projects' scores)."""
+    from wenart.reading_check import score as SC
+
+    def level(walls, windows=()):
+        d = _dict_of(list(windows))
+        d["per_level"]["L0"]["walls"] = walls
+        return d
+    tw = {"id": "tw", "start": [0.0, 0.0], "end": [6.0, 0.0], "thickness": 0.2}
+    truth = level([tw], [{"id": "t1", "center": [3.0, 0.0], "width": 1.2, "type": "window"}])
+    along = {"id": "r2", "start": [0.5, 0.05], "end": [3.5, 0.05], "thickness": 0.1, "inferred": True}
+    read = level([dict(tw, id="r1"), along], [{"id": "r3", "center": [3.0, 0.0], "width": 1.2, "type": "window"}])
+    assert SC.match(truth, read)["walls"]["inferred_beyond"] == 0 and SC.match(truth, read)["walls"]["precision"] == 0.5
+    far = dict(along, start=[0.5, 4.0], end=[3.5, 4.0])
+    read = level([dict(tw, id="r1"), far], [{"id": "r3", "center": [3.0, 0.0], "width": 1.2, "type": "window"}])
+    res = SC.match(truth, read)
+    assert res["walls"]["inferred_beyond"] == 1 and res["walls"]["precision"] == 1.0

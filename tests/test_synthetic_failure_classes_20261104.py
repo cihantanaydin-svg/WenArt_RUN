@@ -57,6 +57,9 @@ XFAIL_COUNTS = {
     "synthetic-14-elevation-title": _xfail("elevation_title", "UL271", "the two plans are read as one level"),
     "synthetic-16-open-recess": _xfail("open_recess", "UL313", "an opening doubles the corridor-end door"),
     # synthetic-17-garage-lift reads right since 1 Dec 2026 (round G2 review: a garage's wide gap at its floor is its door)
+    # 6 Dec 2026 (round C2b, second review): the truth holds the SALON's window that only its size tag '160/140' shows; the
+    # reader does not read a window from a tag (the census names it: drawn, not read), so it pays recall for it
+    "synthetic-39-partial-windows": _xfail("partial_windows", "UL701", "the SALON's window is drawn as its size tag only"),
 }
 # every drawn room and opening of synthetic-16 is read; the counts fail on what is extra or missing (synthetic-22 reads
 # right since 6 Nov 2026: its curved stair is read, stair_numbers.curved_stair_of; review B-X1: no entry for it here)
@@ -296,6 +299,8 @@ def geometry_misses(t: dict, b: dict) -> list[str]:
         ops = [o for o in b["openings"] if o["level_id"] == lid]
         for kind in ("door", "window"):
             for o in lv[kind + "s"]:
+                if o.get("absent"):                       # a negated opening (``Opening.truth_absent``) is no element
+                    continue
                 if not any(r["type"] == kind and math.dist(r["center"], o["center"]) <= CENTRE_TOL_M
                            and abs(r["width"] - o["width"]) <= WIDTH_TOL_M for r in ops):
                     misses.append(f"{lid} {kind} {o['center']} {o['width']} m")

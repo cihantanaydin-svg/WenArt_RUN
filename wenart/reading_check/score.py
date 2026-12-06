@@ -17,9 +17,12 @@ and its weight (invented elements count); with both 0 it stays out. The matching
   ``WALL_LATERAL_M`` of the longer one's line, thickness within ``WALL_THICKNESS_M``;
 - stairs on the same level by centre within ``STAIR_CENTER_M``;
 - one to one, best pairs first (``_greedy``: a greedy assignment, not a maximum matching; see its docstring);
-- a read element flagged ``inferred`` that matches no truth element is no false positive (6 Dec 2026, round C2b: a
-  synthetic truth describes the drawing, what the code adds beyond it is neither right nor wrong); on an ``absent``
-  entry it is still an ``absent_hit``;
+- a read element flagged ``inferred`` that matches no truth element AND lands on no truth element of any kind (a door,
+  a window, another opening, a stair, positive or negated, within the kind's tolerance) is no false positive (6 Dec
+  2026, round C2b: a synthetic truth describes the drawing, what the code adds beyond it is neither right nor wrong);
+  it is counted per kind as ``inferred_beyond`` and printed per project, and the gate (``falls``) treats a rise of a
+  synthetic project's ``inferred_beyond`` above its stored value as a fall. A window inferred over a truth door, or on
+  an ``absent`` entry (an ``absent_hit``), stays a false positive;
 - a truth element the user negated (``absent: true``) is no truth element; a read element that matches it is an
   ``absent_hit``: counted as read, never as matched (the reading is penalised for having it);
 - a ``partial`` truth (the user accepted some levels, not the whole building) scores only the levels it has: a level
@@ -260,11 +263,12 @@ def match_kind(kind: str, truth: list, read: list) -> list:
     return match_points(truth, read, OPENING_CENTER_M)
 
 
-def _stats(n_truth: int, n_read: int, matched: int, absent_hits: int = 0) -> dict:
+def _stats(n_truth: int, n_read: int, matched: int, absent_hits: int = 0, inferred_beyond: int = 0) -> dict:
     recall = matched / n_truth if n_truth else 1.0
     precision = matched / n_read if n_read else (1.0 if not n_truth else 0.0)
     f1 = 2 * recall * precision / (recall + precision) if recall + precision > 0 else 0.0
     return {"truth": n_truth, "read": n_read, "matched": matched, "absent_hits": absent_hits,
+            "inferred_beyond": inferred_beyond,
             "recall": round(recall, 4), "precision": round(precision, 4), "f1": round(f1, 4)}
 
 
@@ -272,8 +276,9 @@ def match(truth: dict, read: dict, building: Optional[dict] = None) -> dict:
     """The per-type numbers and the total of a reading (a truth-shaped dict, ``truth.extract``) against a truth
     (pure): ``{<type>: {truth, read, matched, absent_hits, recall, precision, f1}, "total": 0-100}``. A sparse truth
     (a real project's: the user's corrections only) is judged entry by entry instead (``match_sparse``). A read element
-    flagged ``inferred`` (the code's completion, beyond the drawing) that matches no positive truth entry is left out of
-    the read count: no false positive; it still matches a truth entry, and still hits an ``absent`` one."""
+    flagged ``inferred`` (the code's completion, beyond the drawing) that matches no truth entry and lands on no truth
+    element of any kind is left out of the read count: no false positive, counted as ``inferred_beyond`` (per type and
+    ``out["inferred_beyond"]``, the project's total); it still matches a truth entry, and still hits an ``absent`` one."""
     if TR.is_sparse(truth):
         return match_sparse(truth, read, building)
     partial = truth.get("status") == "partial"
@@ -281,7 +286,7 @@ def match(truth: dict, read: dict, building: Optional[dict] = None) -> dict:
     r_levels = [lv["id"] for lv in read.get("levels") or []]
     r_counted = [lid for lid in r_levels if lid in t_levels] if partial else r_levels
     out = {"levels": _stats(len(t_levels), len(r_counted), len(set(t_levels) & set(r_levels)))}
-    sums = {t: [0, 0, 0, 0] for t in TR.ELEMENT_TYPES}
+    sums = {t: [0, 0, 0, 0, 0] for t in TR.ELEMENT_TYPES}
     for lid in t_levels:
         tl = (truth.get("per_level") or {}).get(lid) or {}
         rl = (read.get("per_level") or {}).get(lid) or {}
@@ -297,25 +302,60 @@ def match(truth: dict, read: dict, building: Optional[dict] = None) -> dict:
                 left_ix = [j for j in range(len(rr)) if j not in {j for _i, j in m}]
                 hit_pairs = match_kind(kind, absent, [rr[j] for j in left_ix])
                 hits, on_absent = len(hit_pairs), {left_ix[j] for _i, j in hit_pairs}
-            # 6 Dec 2026 (round C2b): an element the code added as ``inferred`` that no positive truth entry matches is
-            # beyond the drawing: it is no false positive (it stays one on an ``absent`` entry)
-            beyond = sum(1 for j, r in enumerate(rr) if r.get("inferred") and j not in {j for _i, j in m}
-                         and j not in on_absent)
+            # 6 Dec 2026 (round C2b, second review): an element the code added as ``inferred`` that matches no truth
+            # entry and lands on no truth element of any kind is beyond the drawing: no false positive, counted as
+            # ``inferred_beyond``. On an ``absent`` entry it stays one (``on_absent``); over a truth door, stair or an
+            # opening of another kind (``_lands_on_truth``) it stays one too.
+            matched_j = {j for _i, j in m}
+            beyond = sum(1 for j, r in enumerate(rr) if r.get("inferred") and j not in matched_j
+                         and j not in on_absent and not _lands_on_truth(r, tl))
             sums[kind][0] += len(tt)
             sums[kind][1] += len(rr) - beyond
             sums[kind][2] += len(m)
             sums[kind][3] += hits
+            sums[kind][4] += beyond
     if not partial:                       # elements the reading puts on levels the truth has not: read, unmatched
         for lid in r_levels:
             if lid in t_levels:
                 continue
             for kind in TR.ELEMENT_TYPES:
-                sums[kind][1] += sum(1 for r in ((read.get("per_level") or {}).get(lid) or {}).get(kind) or []
-                                     if not r.get("inferred"))
-    for kind, (nt, nr, nm, nh) in sums.items():
-        out[kind] = _stats(nt, nr, nm, nh)
+                rest = [r for r in ((read.get("per_level") or {}).get(lid) or {}).get(kind) or []]
+                sums[kind][1] += sum(1 for r in rest if not r.get("inferred"))
+                sums[kind][4] += sum(1 for r in rest if r.get("inferred"))
+    for kind, (nt, nr, nm, nh, nb) in sums.items():
+        out[kind] = _stats(nt, nr, nm, nh, nb)
     out["total"] = total(out)
+    out["inferred_beyond"] = sum(v[4] for v in sums.values())
     return out
+
+
+def _lands_on_truth(r: dict, truth_level: dict) -> bool:
+    """True when a read element lies on a truth element of ANY kind of the level, positive or negated (pure): a point
+    element (an opening, a stair) within the kind's tolerance of a truth door, window, other opening or stair; a wall when
+    a truth opening or stair stands on it (within the same tolerances) or it runs along a truth wall (within
+    ``WALL_LATERAL_M``, over at least ``WALL_OVERLAP_SHARE`` of its length); a room when it overlaps a truth room. A window
+    the code inferred over a drawn door is a false window, not a window beyond the drawing; a wall it inferred along a
+    truth wall or across a truth window is a false wall."""
+    from shapely.geometry import LineString, Point
+
+    spots = [(e["center"], STAIR_CENTER_M if kind == "stairs" else OPENING_CENTER_M)
+             for kind in ("doors", "windows", "openings", "stairs") for e in truth_level.get(kind) or []
+             if e.get("center")]
+    if r.get("center"):
+        return any(_dist(r["center"], c) <= tol for c, tol in spots)
+    if r.get("start") and r.get("end"):
+        seg = LineString([tuple(r["start"]), tuple(r["end"])])
+        if any(seg.distance(Point(c)) <= tol for c, tol in spots):
+            return True
+        for t in truth_level.get("walls") or []:
+            if t.get("start") and t.get("end") and seg.length > 1e-6:
+                near = LineString([tuple(t["start"]), tuple(t["end"])]).buffer(WALL_LATERAL_M)
+                if seg.intersection(near).length / seg.length >= WALL_OVERLAP_SHARE:
+                    return True
+        return False
+    if r.get("polygon"):
+        return any(polygon_iou(r["polygon"], t.get("polygon")) > 0 for t in truth_level.get("rooms") or [])
+    return False
 
 
 def total(per_type: dict) -> float:
@@ -888,6 +928,9 @@ def falls(last: Optional[dict], new: dict, full: bool = False, withdrawn=(), mov
 
     - the synthetic overall (``synthetic_overall``: the mean total of the projects with an F1 truth, the synthetic
       ones) by more than ``GATE_OVERALL_DROP``, and such a project by more than ``GATE_PROJECT_DROP``;
+    - a synthetic project whose ``inferred_beyond`` total (the elements the code added beyond the drawing, left out of
+      precision by ``match``) is above its stored value (6 Dec 2026: the lenient precision must not hide a rule that
+      adds more and more; a stored entry without the key, or a project scored for the first time, is not compared);
     - a project with a sparse truth (a real project's: the user's corrections) only when an entry satisfied in the
       stored numbers is no longer satisfied, named by its record ids. Its total is reported, never gated: a new entry
       or a new record not in the stored numbers never falls (6 Nov 2026, the coordinator's decision: the overall of
@@ -958,6 +1001,10 @@ def falls(last: Optional[dict], new: dict, full: bool = False, withdrawn=(), mov
         w, n = float(was_all[p].get("total") or 0), float(now_all[p].get("total") or 0)
         if n < w - GATE_PROJECT_DROP:
             out.append(f"{p}: {w:.2f} -> {n:.2f}")
+        if was_all[p].get("inferred_beyond") is not None and \
+                int(now_all[p].get("inferred_beyond") or 0) > int(was_all[p]["inferred_beyond"]):
+            out.append(f"{p}: inferred_beyond {int(was_all[p]['inferred_beyond'])} -> "
+                       f"{int(now_all[p].get('inferred_beyond') or 0)}")
     if full:
         for p in was_all:
             if p not in now_all and p not in set(withdrawn):
@@ -994,21 +1041,23 @@ def _cell(v: dict, t: str) -> str:
 def table(entry: dict) -> str:
     """The score table as text: project, total, per type the F1 (an F1 truth) or the satisfied entries over the
     entries (a sparse truth), the truth's source and status."""
-    cols = ["project", "total"] + list(TYPES) + ["truth"]
+    cols = ["project", "total"] + list(TYPES) + ["beyond", "truth"]
     rows = [cols]
     for p, v in sorted((entry.get("projects") or {}).items()):
         if v.get("error"):
-            rows.append([p, "error"] + ["-"] * len(TYPES) + [str(v["error"])[:40]])
+            rows.append([p, "error"] + ["-"] * (len(TYPES) + 1) + [str(v["error"])[:40]])
             continue
+        beyond = v.get("inferred_beyond")                # the elements the code added beyond the drawing (F1 truth only)
         rows.append([p, f"{float(v['total']):.1f}" if v.get("total") is not None else "-"]
                     + [_cell(v, t) for t in TYPES]
+                    + [str(int(beyond)) if beyond else "-"]
                     + [f"{v.get('truth_source') or '?'} {v.get('truth_status') or ''}".strip()
                        + (" (nothing measurable yet)" if v.get("measurable") is False else "")])
-    rows.append(["overall (information)", f"{float(entry.get('overall') or 0):.1f}"] + [""] * (len(TYPES) + 1))
+    rows.append(["overall (information)", f"{float(entry.get('overall') or 0):.1f}"] + [""] * (len(TYPES) + 2))
     syn = entry.get("overall_synthetic")
     if syn is None:
         syn = synthetic_overall(entry.get("projects") or {})
-    rows.append(["synthetic overall (gated)", f"{float(syn):.1f}"] + [""] * (len(TYPES) + 1))
+    rows.append(["synthetic overall (gated)", f"{float(syn):.1f}"] + [""] * (len(TYPES) + 2))
     widths = [max(len(r[i]) for r in rows) for i in range(len(cols))]
     return "\n".join("  ".join(c.ljust(widths[i]) if i in (0, len(cols) - 1) else c.rjust(widths[i])
                                for i, c in enumerate(r)) for r in rows)

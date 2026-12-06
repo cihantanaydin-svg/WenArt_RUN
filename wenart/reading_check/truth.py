@@ -21,7 +21,9 @@ the windows, the other openings (width, centre, wall), the walls (centre line, t
 size, turn, flights). Every element carries its ``source`` (``accepted_reading``, ``synthetic`` or
 ``user_correction``), its confidence and method where the reading gave them, and the flags that mark a code-added
 element (``inferred``, ``lift_door``, ``parapet``, ``virtual``; ``label_source`` on a level), so the ranker can weight
-them. A negated element is an entry with ``absent: true``: a reading that has it there is penalised (``score.py``).
+them. A negated element is an entry with ``absent: true``: a reading that has it there is penalised (``score.py``); a synthetic
+truth may write one too (``Opening.truth_absent``: where the drawing says nothing can be, e.g. the window the loop must not infer
+in a store, so an ``inferred`` element there stays a false positive, 6 Dec 2026).
 
 The truth is DERIVED, never merged and never edited by hand::
 

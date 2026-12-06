@@ -100,12 +100,12 @@
     },
     {
      "id": "r_L0_004",
-     "label": "ÇOCUK ODASI",
-     "room_type": "bedroom",
-     "area": 19.3231,
+     "label": "DEPO",
+     "room_type": "storage",
+     "area": 3.9687,
      "centroid": [
-      9.392535,
-      6.8208
+      10.1625,
+      5.1
      ],
      "polygon": [
       [
@@ -118,27 +118,11 @@
       ],
       [
        11.75,
-       8.75
-      ],
-      [
-       6.575,
-       8.75
-      ],
-      [
-       6.575,
-       5.875
-      ],
-      [
-       8.425,
-       5.875
-      ],
-      [
-       8.5,
-       5.875
+       5.725
       ],
       [
        8.575,
-       5.875
+       5.725
       ]
      ]
     },
@@ -194,6 +178,42 @@
       ],
       [
        4.075,
+       8.75
+      ]
+     ]
+    },
+    {
+     "id": "r_L0_007",
+     "label": "ÇOCUK ODASI",
+     "room_type": "bedroom",
+     "area": 14.8781,
+     "centroid": [
+      9.1625,
+      7.3125
+     ],
+     "polygon": [
+      [
+       6.575,
+       5.875
+      ],
+      [
+       8.425,
+       5.875
+      ],
+      [
+       8.575,
+       5.875
+      ],
+      [
+       11.75,
+       5.875
+      ],
+      [
+       11.75,
+       8.75
+      ],
+      [
+       6.575,
        8.75
       ]
      ]
@@ -253,11 +273,29 @@
       5.8
      ],
      "type": "door"
+    },
+    {
+     "id": "d_L0_007",
+     "width": 0.8,
+     "center": [
+      8.5,
+      5.1
+     ],
+     "type": "door"
     }
    ],
    "windows": [
     {
      "id": "win_L0_001",
+     "width": 1.6,
+     "center": [
+      2.0,
+      0.125
+     ],
+     "type": "window"
+    },
+    {
+     "id": "win_L0_002",
      "width": 1.4,
      "center": [
       9.5,
@@ -266,13 +304,33 @@
      "type": "window"
     },
     {
-     "id": "win_L0_002",
+     "id": "win_L0_003",
      "width": 1.2,
      "center": [
       11.875,
       2.2
      ],
      "type": "window"
+    },
+    {
+     "id": "win_L0_004",
+     "width": 0.6,
+     "center": [
+      5.25,
+      8.875
+     ],
+     "type": "window",
+     "absent": true
+    },
+    {
+     "id": "win_L0_005",
+     "width": 1.0,
+     "center": [
+      11.875,
+      5.1
+     ],
+     "type": "window",
+     "absent": true
     }
    ],
    "openings": [],
@@ -344,7 +402,7 @@
       5.8
      ],
      "end": [
-      8.5,
+      12.0,
       5.8
      ],
      "thickness": 0.15
@@ -403,7 +461,7 @@
  },
  "failure_class": "partial_windows",
  "lesson": "UL701",
- "summary": "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI silent; the SALON's window is only a size tag (drawn, not read); the BANYO has no window",
+ "summary": "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI silent; the SALON's window is only a size tag (drawn, not read); the DEPO and the BANYO have no window",
  "weak_kind": "window_missed",
  "records": [],
  "drawing": {

@@ -131,6 +131,10 @@ class Opening:
     box_on_cut: bool = False              # the gap is a column or pier drawn on the cut layer: a stroke across each end
     # 22 Nov 2026 (UL363): attributes the truth asserts and the score matches ({"open_passage": True}: no wall over it)
     truth_attrs: dict = field(default_factory=dict)
+    # 6 Dec 2026 (round C2b, second review): the truth NEGATES an opening here (``absent: true``: the drawing says nothing
+    # can be here, a rule that puts one is wrong: the score counts an ``absent_hit``); a negated opening is not drawn
+    # (give it ``draw_symbol=False, cut=False``) and not counted by ``counts``
+    truth_absent: bool = False
 
 
 @dataclass
@@ -776,6 +780,8 @@ def plan_truth(plan: Plan, lid: str) -> dict:
         rec = {"id": "", "width": r6(op.width), "center": rp(c), "type": kind}
         if op.truth_attrs:
             rec["attrs"] = dict(op.truth_attrs)
+        if op.truth_absent:
+            rec["absent"] = True
         if op.kind in ("sliding", "garage"):
             rec["subtype"] = {"sliding": "sliding_door", "garage": "garage_door"}[op.kind]
         {"door": doors, "window": windows, "opening": openings}[kind].append(rec)
@@ -808,8 +814,9 @@ def reading_truth(project: FailureProject) -> dict:
 
 def counts(truth: dict) -> dict:
     """Per-level counts of rooms, doors, windows, doorless openings and stairs (what the tests compare with the
-    reader: an invented opening counts as much as a missed one)."""
-    return {lid: {k: len(v[k]) for k in ("rooms", "doors", "windows", "openings", "stairs")}
+    reader: an invented opening counts as much as a missed one). An ``absent`` entry (a negated opening) is no element."""
+    return {lid: {k: len([e for e in v[k] if not e.get("absent")])
+                  for k in ("rooms", "doors", "windows", "openings", "stairs")}
             for lid, v in truth["per_level"].items()}
 
 

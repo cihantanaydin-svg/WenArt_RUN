@@ -284,7 +284,7 @@ def test_the_replayed_operations_put_a_user_correction_into_the_truth():
     assert [(w["center"], w["absent"]) for w in l0["windows"]] == [([3.2, 0.1], True), ([9.0, 0.0], True)]
     # the score penalises a reading that has the negated door and misses nothing else
     res = SC.match(t, TR.extract(building()))
-    assert res["doors"] == {"truth": 0, "read": 1, "matched": 0, "absent_hits": 1, "recall": 1.0, "precision": 0.0,
+    assert res["doors"] == {"truth": 0, "read": 1, "matched": 0, "absent_hits": 1, "inferred_beyond": 0, "recall": 1.0, "precision": 0.0,
                             "f1": 0.0}
     assert res["windows"]["absent_hits"] == 1 and res["rooms"]["f1"] == 1.0 and res["walls"]["f1"] == 1.0
 
@@ -352,7 +352,7 @@ def test_the_weighted_total_counts_invented_types_and_the_partial_truth():
     b["openings"] = [o for o in b["openings"] if o["id"] != "d_L0_001"]
     b["walls"].append({"id": "w_L0_009", "level_id": "L0", "start": [0, 4], "end": [10, 4], "thickness": 0.25})
     res = SC.match(t, TR.extract(b))
-    assert res["doors"] == {"truth": 1, "read": 0, "matched": 0, "absent_hits": 0, "recall": 0.0, "precision": 0.0,
+    assert res["doors"] == {"truth": 1, "read": 0, "matched": 0, "absent_hits": 0, "inferred_beyond": 0, "recall": 0.0, "precision": 0.0,
                             "f1": 0.0}
     assert res["walls"]["precision"] == 0.8 and res["walls"]["recall"] == 1.0
     assert res["total"] == pytest.approx(100 * (17 - 2 - 1 * (1 - res["walls"]["f1"])) / 17, abs=0.01)

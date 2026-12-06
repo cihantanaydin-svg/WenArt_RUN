@@ -16,7 +16,7 @@
  "levels_left_out": [],
  "failure_class": "partial_windows",
  "lesson": "UL701",
- "summary": "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI silent; the SALON's window is only a size tag (drawn, not read); the BANYO has no window",
+ "summary": "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK ODASI silent; the SALON's window is only a size tag (drawn, not read); the DEPO and the BANYO have no window",
  "truth_file": "projects/synthetic-39-partial-windows/truth/reading_truth.json",
  "per_level": {
   "L0": {
@@ -149,28 +149,12 @@
      "id": "t_L0_room_0005",
      "label": "ÇOCUK ODASI",
      "room_type": "bedroom",
-     "area": 19.3231,
+     "area": 14.8781,
      "centroid": [
-      9.392535,
-      6.8208
+      9.1625,
+      7.3125
      ],
      "polygon": [
-      [
-       8.575,
-       4.475
-      ],
-      [
-       11.75,
-       4.475
-      ],
-      [
-       11.75,
-       8.75
-      ],
-      [
-       6.575,
-       8.75
-      ],
       [
        6.575,
        5.875
@@ -180,17 +164,25 @@
        5.875
       ],
       [
-       8.5,
+       8.575,
        5.875
       ],
       [
-       8.575,
+       11.75,
        5.875
+      ],
+      [
+       11.75,
+       8.75
+      ],
+      [
+       6.575,
+       8.75
       ]
      ],
      "source": "synthetic",
      "confidence": null,
-     "reader_id": "r_L0_004"
+     "reader_id": "r_L0_007"
     },
     {
      "id": "t_L0_room_0006",
@@ -222,6 +214,37 @@
      "source": "synthetic",
      "confidence": null,
      "reader_id": "r_L0_002"
+    },
+    {
+     "id": "t_L0_room_0007",
+     "label": "DEPO",
+     "room_type": "storage",
+     "area": 3.9687,
+     "centroid": [
+      10.1625,
+      5.1
+     ],
+     "polygon": [
+      [
+       8.575,
+       4.475
+      ],
+      [
+       11.75,
+       4.475
+      ],
+      [
+       11.75,
+       5.725
+      ],
+      [
+       8.575,
+       5.725
+      ]
+     ],
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "r_L0_004"
     }
    ],
    "doors": [
@@ -296,14 +319,26 @@
      "source": "synthetic",
      "confidence": null,
      "reader_id": "d_L0_003"
+    },
+    {
+     "id": "t_L0_door_0007",
+     "width": 0.8,
+     "center": [
+      8.5,
+      5.1
+     ],
+     "type": "door",
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "d_L0_007"
     }
    ],
    "windows": [
     {
      "id": "t_L0_window_0001",
-     "width": 1.4,
+     "width": 1.6,
      "center": [
-      9.5,
+      2.0,
       0.125
      ],
      "type": "window",
@@ -313,6 +348,31 @@
     },
     {
      "id": "t_L0_window_0002",
+     "width": 0.6,
+     "center": [
+      5.25,
+      8.875
+     ],
+     "type": "window",
+     "absent": true,
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_004"
+    },
+    {
+     "id": "t_L0_window_0003",
+     "width": 1.4,
+     "center": [
+      9.5,
+      0.125
+     ],
+     "type": "window",
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_002"
+    },
+    {
+     "id": "t_L0_window_0004",
      "width": 1.2,
      "center": [
       11.875,
@@ -321,7 +381,20 @@
      "type": "window",
      "source": "synthetic",
      "confidence": null,
-     "reader_id": "win_L0_002"
+     "reader_id": "win_L0_003"
+    },
+    {
+     "id": "t_L0_window_0005",
+     "width": 1.0,
+     "center": [
+      11.875,
+      5.1
+     ],
+     "type": "window",
+     "absent": true,
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "win_L0_005"
     }
    ],
    "openings": [],
@@ -360,21 +433,6 @@
      "id": "t_L0_wall_0003",
      "start": [
       0.0,
-      5.8
-     ],
-     "end": [
-      8.5,
-      5.8
-     ],
-     "thickness": 0.15,
-     "source": "synthetic",
-     "confidence": null,
-     "reader_id": "w_L0_006"
-    },
-    {
-     "id": "t_L0_wall_0004",
-     "start": [
-      0.0,
       0.125
      ],
      "end": [
@@ -387,7 +445,7 @@
      "reader_id": "w_L0_001"
     },
     {
-     "id": "t_L0_wall_0005",
+     "id": "t_L0_wall_0004",
      "start": [
       0.0,
       4.4
@@ -400,6 +458,21 @@
      "source": "synthetic",
      "confidence": null,
      "reader_id": "w_L0_005"
+    },
+    {
+     "id": "t_L0_wall_0005",
+     "start": [
+      0.0,
+      5.8
+     ],
+     "end": [
+      12.0,
+      5.8
+     ],
+     "thickness": 0.15,
+     "source": "synthetic",
+     "confidence": null,
+     "reader_id": "w_L0_006"
     },
     {
      "id": "t_L0_wall_0006",

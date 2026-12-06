@@ -632,24 +632,37 @@ def project_39() -> FailureProject:
     """synthetic-39-partial-windows (5 Dec 2026, round C2b; the loop's habitable_no_window findings on plans that draw
     windows elsewhere): the base flat with the windows of the YATAK ODASI drawn (w_yatak1, w_yatak2) and the MUTFAK and the
     ÇOCUK ODASI left silent: an exterior face and nothing drawn on it (no opening, no glazing, no tag). The SALON is the
-    decoy of the census (review fix 1): its window is DRAWN on the window layer (the four glazing lines) but without a
-    break in the wall, so the reader does not read it; it must get no inferred window (a reading miss, left for the
-    reading check). The BANYO has no window (a wet room).
+    decoy of the census (review fix 1): its window w_salon1 (1.6 m, in the truth) is not drawn but its size tag '160/140'
+    is written beside it, so the reader cannot read it; it must get no inferred window (a reading miss, left for the
+    reading check). A DEPO (a store, 3.5 x 1.4 m, door from the corridor's end, one exterior face of 1.4 m) and the BANYO
+    (a wet room) are the decoys of the rule: no window may be inferred there.
 
-    Truth (review fix 2): only what the drawing supports: the two drawn windows, the doors, the rooms and walls. The
-    windows the rule infers for the MUTFAK and the ÇOCUK ODASI are not in the truth (nothing drawn supports them; the
-    round tests hold the rule's positive case), and nor is the SALON's drawn window (the drawing shows it, the reader
-    cannot read it: the truth says nothing about a window there)."""
+    Truth (second review, 6 Dec 2026): what the drawing supports. Positive: the two drawn windows and the SALON's window
+    the tag shows (the reader pays recall for it until it reads such a window from its tag), the doors, rooms and walls.
+    Not in it: the windows the rule infers for the MUTFAK and the ÇOCUK ODASI (nothing drawn supports them; the round
+    tests hold the rule's positive case; the score leaves them out of precision and counts them as ``inferred_beyond``).
+    Negated (``absent: true``): a window of the DEPO and one of the BANYO at the places the rule would put one, so a window
+    inferred there is a false positive."""
     plan = base_house()
-    keep = {"w_yatak1", "w_yatak2"}
+    keep = {"w_yatak1", "w_yatak2", "w_salon1", "w_banyo"}
     plan.openings = [o for o in plan.openings if o.kind != "window" or o.id in keep]
-    # the SALON's window is drawn as its size tag only (the drafter wrote 160/140 beside the south wall and drew no
-    # symbol, no gap): a window the drawing shows and the reader cannot read
+    for o in plan.openings:
+        if o.id == "w_salon1":                  # in the truth, not on the plan: the tag is all the drawing shows
+            o.draw_symbol = o.cut = False
+        elif o.id == "w_banyo":                 # negated: nothing is drawn, the truth says no window here
+            o.draw_symbol = o.cut = False
+            o.truth_absent = True
     plan.prims.append(FC.Prim("text", FC.L_TEXT, [(1.4, 0.75)], text="160/140", height=0.2))
+    # the DEPO: the corner behind the corridor's end (x 8.5-12, y 4.4-5.8), closed by the corridor's upper wall run on (i2), one
+    # door from the corridor; the negated window sits in the middle of its exterior face
+    plan.walls = [FC.Wall("i2", (0.0, 5.8), (12.0, 5.8), FC.INT_T) if w.id == "i2" else w for w in plan.walls]
+    plan.labels.append(FC.Label("DEPO", (10.25, 5.1)))
+    plan.openings.append(FC.Opening("d_depo", "door", "i6", 0.7, 0.8, hinge="start", side=-1))
+    plan.openings.append(FC.Opening("w_depo", "window", "e2", 5.1, 1.0, draw_symbol=False, cut=False, truth_absent=True))
     return FailureProject("synthetic-39-partial-windows", "partial_windows", "UL701",
                           "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK "
-                          "ODASI silent; the SALON's window is only a size tag (drawn, not read); the BANYO "
-                          "has no window",
+                          "ODASI silent; the SALON's window is only a size tag (drawn, not read); the DEPO and the "
+                          "BANYO have no window",
                           [plan], [GROUND], BRIEF,
                           extra_truth={"weak_kind": "window_missed", "records": []})
 
