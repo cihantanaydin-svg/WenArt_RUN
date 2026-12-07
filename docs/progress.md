@@ -10545,7 +10545,7 @@ Every other project has no repeated plan, section or site title. `street_words` 
 | Sheets stage on 62 projects (real08 left out), base against new: class, method, use, level, registration method, levels, base regions, conflicts | 58 identical; 4 differ, each by a rule above: real26, real16 (levels identical, r2 and r10 ignored, two conflicts added), real11 (new L7), real04 (one conflict added) |
 | `regress`, real16 and real11 against the base readings | real16 identical on all three levels (121 / 91 / 87 walls, 14 / 35 / 29 rooms); real11 identical on L-2 to L6, L7 added (60 walls, 15 rooms, low confidence: its labels lie outside the closed walls) |
 | `score --fresh --gate` on the 41 synthetic projects with a truth file | synthetic overall (gated) 98.4; GATE holds against `381016c0`; no project below its stored entry |
-| Full `regress` of the other projects | running at the first commit (35 projects, real08 and real26 left out); its result is the line "Full regress result" below |
+| Full `regress` of the other projects (35 projects, real08 and real26 left out) | real01-real15, real16, real18, real20 and 15 synthetic projects: `ok`; REGRESSED: real03, 06, 07, 10, 12, 15, 17, 19, 21, the nine known stale baselines (no other project regressed). Against the base log: real11 gains L7 (10 levels, 6 low confidence; the rule above); real14 reads 9 levels, 3 low confidence on the base code `4300a9e1` too (a fresh regress of the base copy; the older base log showed 18 levels, a read before round S1). All synthetic projects `ok` |
 
 **Open items.**
 1. **The basement and the ground floor read only the frame as walls (R26-B, not fixed here).** r3 and r4 both have the wall test "4
