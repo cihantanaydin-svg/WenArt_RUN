@@ -10977,7 +10977,7 @@ wrote in a shape it did not expect. They show in seconds when every consumer run
 `project.source_folder` stored as `projects/<id>`), `<project>.sheets.json.gz` (every sheets file is under the 100 KB limit:
 2 to 26 KB), `index.json` (repo commit `e6e4fbc4`, readings made at pipeline commit `acd95e6d` = round D1, date) and
 `known.json`. 63 projects: the 20 real projects of the regression set (real08 is left out: reads over 30 min, `preflight.left_out`)
-and the 43 synthetic ones; 4.0 MB for the buildings, 0.4 MB for the sheets (4.1 MB on disk). The readings are the D1 gate's
+and the 43 synthetic ones; 3.68 MB for the buildings, 0.32 MB for the sheets (4.0 MB in all). The readings are the D1 gate's
 (`gate_d1/regress_*`), made at the code of this base (the diff to `e6e4fbc4` is docs only).
 `python -m wenart.replay corpus --work W [--update]` collects them from a pre-flight work folder: without `--update` it
 reports `same / differs / new` (a canonical comparison: volatile keys do not count) and writes nothing (exit 1 on a difference).
@@ -10994,8 +10994,10 @@ walk, site), `build.load_style`, `doors_as_designed`, `seat_on_walls`, `clear_wa
 `wall_plates`, `looks`. Opt in: `--deep` (`prepare`, the architect's default search: 130 s for real10), `--bare` (`prepare_once`
 of the structure profile's bare building: the site plan costs 8 to 30 s a project; the bare building itself is always checked
 against the schema and the contracts). Output `<work>/replay/<p>/replay.json|md` (per consumer ok / warning / known / failed /
-skipped, the traceback and the record a crash was reading), `summary.md|json`; exit 1 on a failure, on a stale known finding.
-A reading that needs review (real11, real12) stops the pod: the later consumers are `skipped` with that reason.
+skipped, the traceback and the record a crash was reading), `summary.md|json`; exit 1 on a failure and on a stale known finding.
+A reading that needs review (real11, real12) stops the pod: the later consumers are `skipped` with that reason and the project
+verdict is `stops at review` (neither ok nor failed; the exit code does not change). A project over the budget is listed in
+the summary, not exit 1.
 
 **Contracts.** `wenart/schema/contracts.py`, a pure-Python check module (not JSON schema: it runs inside Blender's Python, which
 has no `jsonschema`, it states rules a schema cannot, and each problem is one line naming record and key). Contracts, each with
@@ -11023,8 +11025,8 @@ crash). `wenart/schema/contracts.py` is in the build fingerprint, `LEVELS_CODE` 
 | real07 | ok | 22 | 2 | 0 | 0 | 0 | 25.7 |
 | real09 | ok | 22 | 2 | 0 | 0 | 0 | 43.6 |
 | real10 | ok | 22 | 2 | 0 | 0 | 0 | 141.8 |
-| real11 | known | 0 | 0 | 1 | 0 | 23 | 1.5 |
-| real12 | ok | 1 | 0 | 0 | 0 | 23 | 0.2 |
+| real11 | stops at review | 0 | 0 | 1 | 0 | 23 | 1.5 |
+| real12 | stops at review | 1 | 0 | 0 | 0 | 23 | 0.2 |
 | real13 | ok | 22 | 2 | 0 | 0 | 0 | 93.9 |
 | real14 | ok | 22 | 2 | 0 | 0 | 0 | 223.2 |
 | real15 | ok | 22 | 2 | 0 | 0 | 0 | 134.7 |
@@ -11053,7 +11055,8 @@ the drawings, the Blender build and its geometry (`shell`, `furniture`, `lightin
 the AI recognition answers), the agent, Argus, the Cycles renders, library and texture downloads (the replay runs offline,
 so a model that needs a download is built as its parametric fallback).
 
-**Tests.** `tests/test_roundP2_replay_20261207.py` (20 + 1 opt in): the corpus files and index, stable bytes, the `corpus`
+**Tests.** `tests/test_roundP2_replay_20261207.py` (22 + 1 opt in; the whole-corpus test needs `WENART_REPLAY_FULL=1` as well as the
+`slow` marker, so `pytest -m slow` alone skips it): the corpus files and index, stable bytes, the `corpus`
 command (reports a difference, rewrites only with `--update`, ignores a volatile key), the replay of `synthetic-04` and
 `synthetic-25-stair-edge` with every consumer ok, the report files, the runner, a reading that needs review stops the
 replay, a stair row without a `reason` fails `stair_walk` naming the stair, a silent drawn front turned by a rule passes

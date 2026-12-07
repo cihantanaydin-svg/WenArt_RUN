@@ -26,10 +26,12 @@ orchestrator's ``runner`` hook runs ``python -m <module> <args>`` as ``<module>.
 replay's runner, ``InProcessRunner``), so the fingerprints, records, logs and arguments are the pod's.
 
 Output: ``<work>/replay/<p>/replay.json|md`` (per consumer ok / warning / known / failed / skipped, the traceback and the
-record that caused a crash), ``<work>/replay/summary.md|json``; exit 1 on a failure, on a known finding that no longer
-shows (``results/readings/known.json``: stale) and on a project over the budget. Findings the corpus holds today are
-listed in ``known.json`` with their reason: a known finding is never silent (it is in every summary), it only does not
-fail the run.
+record that caused a crash), ``<work>/replay/summary.md|json``; exit 1 on a failure and on a known finding that no longer
+shows (``results/readings/known.json``: stale). A project over the budget is listed in the summary, it is not exit 1.
+A stored reading that needs review (status not ``ok``) gets its own verdict, ``stops at review``: neither ok nor failed
+(the pod stops there and nothing after it runs), the exit code stays as it is. Findings the corpus holds today are listed
+in ``known.json`` with their reason: a known finding is never silent (it is in every summary), it only does not fail the
+run.
 
 What only the pre-flight covers (``wenart.preflight``): the Blender build and its geometry, the top-downs, the scene
 checks, a reading read fresh from the drawings, the vision servers (layout, AI decor), everything after the build.
@@ -52,6 +54,7 @@ from typing import Callable, Optional
 REPO = Path(__file__).resolve().parents[2]
 
 OK, WARNING, KNOWN, FAILED, SKIPPED = "ok", "warning", "known", "failed", "skipped"
+STOPS_AT_REVIEW = "stops at review"      # a project verdict (not a consumer status): the reading needs review, the pod stops
 BAD = (FAILED,)                                   # the statuses that fail the run
 STOPPING = (FAILED, SKIPPED)                      # a consumer that needs one of these does not run
 BUDGET_S = 600.0                                  # the target for the whole corpus (measured, reported)

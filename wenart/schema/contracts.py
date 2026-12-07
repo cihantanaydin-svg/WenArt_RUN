@@ -11,6 +11,17 @@ text; a key required for two of four statuses); (3) every problem is one line th
 (``f_L0_057: drawn_front_deg: ...``), the form the replay's report and a stage's error use. The building schema
 (``building.schema.json``) stays the check of the JSON's types; the contracts add what the consumers rely on beyond them.
 
+Where the contracts are stricter than the schema (the schema stays the check of the types; these are what a consumer
+reads beyond them), so a stored reading may pass the schema and still break a contract:
+
+- an empty string: an ``adjusted_by_ai`` ``reason`` (the schema asks for the key, not for text), an evidence entry's ``file``
+  and a piece's ``drawn_type`` must be non-empty text;
+- ``ceiling_height <= 0`` on a level (the schema asks for a number: ``build.main`` divides and stacks with it);
+- ``adjusted_by_ai`` on a wall, an opening, a decor piece or a level: the schema defines it for rooms and furniture only, the
+  contracts check it on every record list (``RECORD_LISTS``) because ``locked`` and the reports read it wherever it is set;
+- a stair row of ``stair_access`` (the status decides which keys are needed), the ``drawn_*`` keys of a piece (a ``None``
+  where the locked check wants the drawn value).
+
 Only contracts the code relies on are here, each with its consumer in the comment. Every ``check_*`` function returns a
 list of problems (empty = holds); ``enforce`` raises ``ContractError`` with all of them.
 """

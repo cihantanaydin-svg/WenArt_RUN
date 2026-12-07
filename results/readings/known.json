@@ -4,7 +4,7 @@
     {
       "project": "real11",
       "consumer": "reading_contract",
-      "match": "/evidence/",
+      "match": "/evidence/2: 'file' is a required property",
       "reason": "wenart/ingest/twins.py (the shaft trim of a lift shaft room) appends an evidence entry {method, confidence, rule, note} with no 'file'; the building schema requires it, so the reading's own validation sets real11 to needs_review (15 entries, rooms/N/evidence/2). A later round fixes the writer (the entry needs the room's own evidence file) and removes this entry.",
       "since": "2026-12-07"
     }

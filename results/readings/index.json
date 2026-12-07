@@ -7,7 +7,7 @@
  "left_out": [
   "real08"
  ],
- "note": "test",
+ "note": "The D1 gate readings: the reading stage of every project at pipeline commit acd95e6d, 7 Dec 2026 (left out: see left_out)",
  "projects": {
   "real01": {
    "status": "ok",

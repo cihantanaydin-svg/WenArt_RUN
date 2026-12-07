@@ -768,11 +768,25 @@ def validate(building: dict) -> None:
 
 def contract_errors(building: dict, schema_errors: Optional[list] = None) -> list[str]:
     """The record contracts (``wenart.schema.contracts``) the building breaks, without the ones the schema already
-    names (the same ``<path>:`` prefix, e.g. ``rooms/74/evidence/2``): round P2, 7 Dec 2026."""
+    names: the same record (``<list>/<index>``, the head of a schema path ``furniture/3/adjusted_by_ai`` and of a
+    contract path ``furniture/3 f_L0_001``) and the same key (the schema path's third part is in the contract's line), so
+    a problem is listed once (round P2, 7 Dec 2026)."""
     from wenart.schema import contracts as K
 
-    seen = {e.split(":", 1)[0] for e in (validation_errors(building) if schema_errors is None else schema_errors)}
-    return [p for p in K.check_building(building) if p.split(":", 1)[0] not in seen]
+    seen: dict = {}
+    for e in (validation_errors(building) if schema_errors is None else schema_errors):
+        head = e.split(":", 1)[0].split()
+        parts = head[0].split("/") if head else []
+        if len(parts) >= 2:
+            seen.setdefault("/".join(parts[:2]), set()).add(parts[2] if len(parts) > 2 else "")
+    out = []
+    for p in K.check_building(building):
+        head = p.split(":", 1)[0].split()
+        keys = seen.get("/".join(head[0].split("/")[:2])) if head else None
+        if keys is not None and any(k in p for k in keys):     # "" (a schema error on the record itself) is in every line
+            continue
+        out.append(p)
+    return out
 
 
 def save(building: dict, path: str | Path, check: bool = True) -> Path:

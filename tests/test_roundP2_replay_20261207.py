@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from wenart import building as B
-from wenart.replay import FAILED, KNOWN, OK, SKIPPED, WARNING, apply_known, record_of
+from wenart.replay import FAILED, KNOWN, OK, SKIPPED, STOPS_AT_REVIEW, WARNING, apply_known, record_of
 from wenart.replay import consumers as CO
 from wenart.replay import corpus as C
 from wenart.replay import run as R
@@ -73,7 +73,8 @@ def test_the_corpus_is_committed_with_its_index():
     building, sheets = C.load("synthetic-44-frame-walls")
     assert building["project"]["source_folder"] == str(R.REPO / "projects" / "synthetic-44-frame-walls")
     assert sheets is not None and isinstance(sheets, dict)
-    assert not [n for n, e in index["projects"].items() if isinstance(e.get("sheets"), str)] or True   # left out: said in the index
+    for name, entry in index["projects"].items():                    # a project without sheets says so in the index
+        assert (C.sheets_path(name).is_file()) == isinstance(entry.get("sheets"), int), name
 
 
 def test_the_stored_files_are_stable_bytes(tmp_path):
@@ -161,7 +162,13 @@ def test_a_reading_that_needs_review_stops_the_pod_and_skips_the_rest(tmp_path):
     assert _row(rep, "reading_contract")["status"] == OK
     later = [r for r in rep["consumers"] if r["name"] != "reading_contract"]
     assert later and all(r["status"] == SKIPPED and "needs review" in r["note"] for r in later)
-    assert rep["status"] == OK
+    assert rep["status"] == STOPS_AT_REVIEW and rep["status"] not in (OK, FAILED)    # its own verdict, in the report files
+    assert "needs review" in rep["stops_at_review"]
+    assert json.loads((tmp_path / "replay" / STOPS / "replay.json").read_text(encoding="utf-8"))["status"] == STOPS_AT_REVIEW
+    assert "Stops at review" in (tmp_path / "replay" / STOPS / "replay.md").read_text(encoding="utf-8")
+    summary = R.summary_md([rep], [], 1.0, 1)
+    assert f"| {STOPS} | {STOPS_AT_REVIEW} |" in summary and "## Stops at review" in summary
+    assert not R.project_status([{"status": OK}, {"status": SKIPPED}]) == STOPS_AT_REVIEW    # no stop reason: ok
 
 
 def test_a_stair_row_without_a_reason_fails_naming_the_stair_and_the_consumer(tmp_path, monkeypatch):
@@ -262,8 +269,8 @@ def test_a_real_drawn_front_lost_by_a_rule_fails_the_refit(tmp_path, monkeypatch
             R.run_step(ctx, _step(name))
         refit = next(r for r in ctx.rows if r["name"] == "refit")
         assert refit["status"] == FAILED, refit
-        assert any(showers[0]["id"] in p and "drawn_front_deg" in p for p in refit["problems"]) or \
-            any("drawn_front_deg" in p for p in refit["problems"]), refit["problems"]
+        ids = {s["id"] for s in showers}                              # the piece the rule changed, named with the key
+        assert any(p.split(":")[0] in ids and "drawn_front_deg" in p for p in refit["problems"]), refit["problems"]
         R.run_step(ctx, _step("output_contracts"))
         assert ctx.status_of("output_contracts") == SKIPPED          # nothing is read from a refused building
     finally:
@@ -274,12 +281,16 @@ def test_a_real_drawn_front_lost_by_a_rule_fails_the_refit(tmp_path, monkeypatch
 def test_a_known_finding_is_listed_not_failing_and_stale_ones_fail():
     rows = [{"name": "reading_contract", "status": FAILED, "note": "2 problem(s)", "problems": [
         "building schema: rooms/1/evidence/2: 'file' is a required property"]}]
-    known = [{"project": "p", "consumer": "reading_contract", "match": "/evidence/", "reason": "a shaft trim entry"}]
+    known = [{"project": "p", "consumer": "reading_contract", "match": "/evidence/2: 'file' is a required property",
+              "reason": "a shaft trim entry"}]
     used = apply_known("p", rows, known)
     assert rows[0]["status"] == KNOWN and "a shaft trim entry" in rows[0]["note"] and len(used) == 1
     other = [{"name": "fit", "status": FAILED, "note": "exit 1", "problems": ["f_L0_001: front changed"]}]
     assert not apply_known("p", other, known) and other[0]["status"] == FAILED
-    mixed = [{"name": "reading_contract", "status": FAILED, "note": "", "problems": ["a: /evidence/", "b: something else"]}]
+    wrong_key = [{"name": "reading_contract", "status": FAILED, "note": "", "problems": [
+        "building schema: rooms/1/evidence/2: 'method' is a required property"]}]
+    assert not apply_known("p", wrong_key, known) and wrong_key[0]["status"] == FAILED   # same path, another key: not known
+    mixed = [{"name": "reading_contract", "status": FAILED, "note": "", "problems": ["a: rooms/1/evidence/2: 'file' is a required property", "b: something else"]}]
     assert not apply_known("p", mixed, known) and mixed[0]["status"] == FAILED      # every problem must be explained
 
 
@@ -342,15 +353,21 @@ def test_building_save_enforces_the_contracts_naming_record_and_key(tmp_path):
 
 
 def test_record_of_names_the_record_a_crash_was_reading():
-    def reader(row):
+    source = "def reader(row):\n    return row['reason']\n"
+    scope: dict = {}
+    exec(compile(source, "wenart/blender/fake_reader.py", "exec"), scope)     # a frame of the repository's code
+    with pytest.raises(KeyError) as exc:
+        scope["reader"]({"stair": "f_L0_007", "status": "open"})
+    rec = record_of(exc.value.__traceback__)
+    assert rec["id"] == "f_L0_007" and rec["variable"] == "row" and rec["frame"] == "fake_reader.py:2 reader"
+    assert "open" in rec["record"]
+
+    def outside(row):                                       # the test file is not the repository's code: no record
         return row["reason"]
 
-    try:
-        reader({"stair": "f_L0_007", "status": "open"})
-    except KeyError as exc:
-        rec = record_of(exc.__traceback__)
-    # the helper is in the tests, outside wenart/: found through the repository's frames only, so the test file is skipped
-    assert rec is None or rec["id"] == "f_L0_007"
+    with pytest.raises(KeyError) as exc:
+        outside({"stair": "f_L0_007", "status": "open"})
+    assert record_of(exc.value.__traceback__) is None
     from wenart.blender import build as BB
 
     out = {"stair_access": {"stairs": [{"stair": "f_L0_007", "status": "open", "level_id": "L0"}]}, "warnings": [],
@@ -379,3 +396,50 @@ def test_the_whole_committed_corpus_replays_clean(tmp_path):
     assert not res["failed"], res["summary"]
     assert not res["stale"], res["summary"]
     assert len(res["reports"]) == len(C.projects())
+
+
+def test_a_stale_known_finding_fails_the_run_naming_it(tmp_path, capsys):
+    """A known entry that matches nothing (its cause is fixed, or it names a project that reads clean) is stale: the run
+    exits 1 and names it, so the entry is removed and the list never holds a dead finding."""
+    from wenart.replay import __main__ as CLI
+
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    project = SMALL[0]
+    for src in (C.building_path(project), C.sheets_path(project)):
+        if src.is_file():
+            shutil.copy2(src, corpus / src.name)
+    entry = {"project": project, "consumer": "reading_contract", "match": "no such problem text",
+             "reason": "a finding that no longer shows (this test's stale entry)", "since": "2026-12-07"}
+    (corpus / "known.json").write_text(json.dumps({"findings": [entry]}), encoding="utf-8")
+    work = tmp_path / "work"
+    res = R.run([project], work, corpus, jobs=1)
+    assert not res["failed"] and res["reports"][0]["status"] == OK        # the project itself is clean
+    assert [(s["project"], s["match"]) for s in res["stale"]] == [(project, "no such problem text")]
+    assert "## Stale known findings" in res["summary"] and "no such problem text" in res["summary"]
+    rc = CLI.main(["run", "--projects", project, "--work", str(tmp_path / "work2"), "--corpus", str(corpus), "--jobs", "1"])
+    assert rc == 1
+    assert "no such problem text" in capsys.readouterr().out
+    (corpus / "known.json").write_text(json.dumps({"findings": []}), encoding="utf-8")       # without it: exit 0
+    assert CLI.main(["run", "--projects", project, "--work", str(tmp_path / "work3"), "--corpus", str(corpus),
+                     "--jobs", "1"]) == 0
+
+
+def test_every_stored_reading_and_the_stage_outputs_pass_the_contracts(replayed):
+    """The contracts hold on what the corpus stores: every reading-stage record of every project (real11's 15 evidence
+    entries without a ``file`` are the one known finding, the shaft trim writer) and the fit, decor and refit outputs of
+    the two smallest projects."""
+    flagged = {}
+    for name in C.projects():
+        building, _ = C.load(name)
+        problems = K.check_building(building)
+        if problems:
+            flagged[name] = problems
+    assert set(flagged) <= {"real11"}, {n: p[:3] for n, p in flagged.items() if n != "real11"}
+    assert all("/evidence/2: 'file' is a required property" in p for p in flagged.get("real11", [])), flagged["real11"][:3]
+    _reports, work = replayed
+    for project in SMALL:
+        for fname in ("building_fitted.json", "building_decor.json", "building_final.json"):
+            out = json.loads((work / "outputs" / project / fname).read_text(encoding="utf-8"))
+            assert K.check_building(out) == [], (project, fname, K.check_building(out)[:3])
+            assert B.contract_errors(out) == [], (project, fname)

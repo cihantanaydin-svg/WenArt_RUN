@@ -99,7 +99,8 @@ LOWSPP_SAMPLES = 4
 # Milestone 10: build --brief reads the brief (wenart/brief.py, defaults.yaml) and the exterior looks
 # (wenart/style/**); the site and roof use wenart/geometry.py.
 BLENDER_CODE = ("wenart/blender/**", "wenart/canonical.py", "wenart/views.py", "wenart/brief.py",
-                "wenart/defaults.yaml", "wenart/style/**", "wenart/geometry.py", "wenart/__init__.py")
+                "wenart/defaults.yaml", "wenart/style/**", "wenart/geometry.py", "wenart/__init__.py", "wenart/drawn.py",
+                "wenart/schema/contracts.py")
 # Milestone 12 (track L): the level inference (wenart.levels.model) runs in the pipeline and reaches the site,
 # shell and geometry helpers of wenart.blender (function-level imports), and through them the catalogue and the
 # size table: every stage whose closure reaches wenart.levels lists all of it.

@@ -13,8 +13,8 @@ import traceback
 from pathlib import Path
 from typing import Optional
 
-from wenart.replay import (BAD, BUDGET_S, FAILED, KNOWN, OK, SKIPPED, STOPPING, WARNING, REPO, Result, apply_known,
-                           crash, known_findings)
+from wenart.replay import (BAD, BUDGET_S, FAILED, KNOWN, OK, SKIPPED, STOPPING, STOPS_AT_REVIEW, WARNING, REPO, Result,
+                           apply_known, crash, known_findings)
 from wenart.replay import consumers as CO
 from wenart.replay import corpus as C
 
@@ -36,6 +36,7 @@ def replay_project(project: str, work: Path, corpus: Path = C.CORPUS_DIR, repo: 
     os.environ["WENART_OUTPUTS_ARCHIVE"] = str(work / "outputs-archive")
     t_all = time.monotonic()
     rows: list = []
+    stop = None
     try:
         shutil.rmtree(work / "outputs" / project, ignore_errors=True)
         try:
@@ -50,6 +51,7 @@ def replay_project(project: str, work: Path, corpus: Path = C.CORPUS_DIR, repo: 
                 if (step.opt == "deep" and not deep) or (step.opt == "bare" and not bare):
                     continue
                 run_step(ctx, step)
+            stop = ctx.data.get("stop")
     finally:
         for k, v in keep.items():
             if v is None:
@@ -59,7 +61,7 @@ def replay_project(project: str, work: Path, corpus: Path = C.CORPUS_DIR, repo: 
     used = apply_known(project, rows, known if known is not None else known_findings(corpus))
     report = {"project": project, "seconds": round(time.monotonic() - t_all, 1), "consumers": rows,
               "known_used": [{k: u.get(k) for k in ("project", "consumer", "match")} for u in used],
-              "status": project_status(rows)}
+              "status": project_status(rows, stop), "stops_at_review": stop}
     write_report(report, work / "replay" / project)
     return report
 
@@ -98,9 +100,13 @@ def run_step(ctx: "CO.Ctx", step: "CO.Step") -> None:
         rows.append(row)
 
 
-def project_status(rows: list) -> str:
+def project_status(rows: list, stop: Optional[str] = None) -> str:
+    """failed > stops at review > known > ok. A reading that needs review is neither ok nor failed: the pod stops there
+    (``stop`` is the reason the reading consumer set), so every later consumer is skipped; it does not fail the run."""
     if any(r["status"] == FAILED for r in rows):
         return FAILED
+    if stop:
+        return STOPS_AT_REVIEW
     if any(r["status"] == KNOWN for r in rows):
         return KNOWN
     return OK
@@ -125,6 +131,8 @@ def project_md(report: dict) -> str:
     lines = [f"# Replay of {report['project']}: {report['status']}", "",
              f"{report['seconds']} s; " + ", ".join(f"{n} {k}" for k, n in c.items() if n), "",
              "| consumer | status | seconds | note |", "|---|---|---|---|"]
+    if report.get("stops_at_review"):
+        lines[2:2] = [f"Stops at review: {report['stops_at_review']}", ""]
     for r in report["consumers"]:
         lines.append(f"| {r['name']} | {r['status']} | {r['seconds']} | {str(r['note'])[:160].replace('|', '/')} |")
     for r in report["consumers"]:
@@ -164,6 +172,11 @@ def summary_md(reports: list, stale: list, seconds: float, jobs: int, budget: fl
     if over:
         lines += ["", "Over the per-project budget (" + f"{PROJECT_BUDGET_S:.0f} s): " +
                   ", ".join(f"{r['project']} ({r['seconds']} s)" for r in over)]
+    stops = [rep for rep in reports if rep.get("stops_at_review")]
+    if stops:
+        lines += ["", "## Stops at review (the reading needs review: the pod stops there, the later consumers are skipped)", ""]
+        for rep in sorted(stops, key=lambda r: r["project"]):
+            lines.append(f"- {rep['project']}: {rep['stops_at_review']}")
     bad = [(rep["project"], r) for rep in reports for r in rep["consumers"] if r["status"] == FAILED]
     if bad:
         lines += ["", "## Failures", ""]
@@ -228,7 +241,8 @@ def run(projects: Optional[list] = None, work: Optional[Path] = None, corpus: Pa
     (work / "replay" / "summary.json").write_text(json.dumps(
         {"seconds": round(seconds, 1), "jobs": jobs, "deep": deep, "bare": bare, "stale_known": stale,
          "projects": {r["project"]: {"status": r["status"], "seconds": r["seconds"],
-                                     "counts": counts_of(r["consumers"])} for r in reports}},
+                                     "counts": counts_of(r["consumers"]),
+                                     "stops_at_review": r.get("stops_at_review")} for r in reports}},
         indent=1) + "\n", encoding="utf-8")
     failed = [r["project"] for r in reports if r["status"] == FAILED]
     return {"reports": reports, "stale": stale, "seconds": seconds, "failed": failed, "summary": summary,
