@@ -254,7 +254,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         rt = CL.repeated_titles(doc_regions)
         for r in rt["site_plans"]:
             warnings.append(f"{r.file} {r.id}: its title '{(r.title or {}).get('text')}' titles another drawing too and "
-                            f"it carries site evidence ({', '.join(CL.site_evidence(r.features))}) and does not look like "
+                            f"it carries site evidence ({', '.join(CL.site_evidence(r.features, r.cls))}) and does not look like "
                             f"the sheet's plans: the site plan (the title is a key drawing's caption)")
         for r, why in rt["kept"]:
             warnings.append(f"{r.file} {r.id}: its title '{(r.title or {}).get('text')}' titles another drawing too; it "
@@ -321,7 +321,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                                           plan_copies=values.get("plan_copies") or None)
     read_plans = [r for r in plans if r.use == "read" and r.level is not None]
     multi = multi_region(regions) or bool((storeys_json or {}).get("inferred"))
-    reference = _reference(read_plans, levels_json)
+    reference = _reference(read_plans, levels_json, warnings)
     outlines = {}
     if not multi:
         # One drawing per page (M2-M9 projects): every level keeps its own frame (the pipeline's page records).
@@ -743,20 +743,36 @@ def _section_fit(region, base_levels: list, ref_extent, values: dict) -> tuple:
     return (int(bad) + int(misfit),)
 
 
-def _reference(plans: list, levels: list) -> Optional[Region]:
-    """The base ground-floor plan, else the lowest base plan. 6 Dec 2026 (round R26-A): a plan with walls (the wall test
-    or >= 4 wall face pairs) only, never a region whose walls are not there; when no base shows walls the old choice stands."""
+def _reference(plans: list, levels: list, warnings: Optional[list] = None) -> Optional[Region]:
+    """The base ground-floor plan, else the lowest base plan. 6 Dec 2026 (round R26-A): a plan with walls only (the wall test,
+    or wall face pairs of at least a third of the bases' median), never a region whose walls are not there; when no base
+    shows walls the old choice stands. 7 Dec 2026 (review): a warning when the filter moves the reference away from the
+    ground-floor base, or when it falls back to a base with no walls."""
     bases = []
     for lv in levels:
         r = next((p for p in plans if p.id == lv["base_region"]), None)
         if r is not None and r.metres_per_unit:
             bases.append((lv["order"], r))
-    walled = [(o, r) for o, r in bases if (r.features or {}).get("wall_test") or (r.features or {}).get("wall_pairs", 0) >= 4]
-    bases = walled or bases
     if not bases:
         return None
-    ground = [r for o, r in bases if o == 0]
-    return ground[0] if ground else min(bases, key=lambda x: x[0])[1]
+    pairs = sorted(int((r.features or {}).get("wall_pairs") or 0) for o, r in bases)
+    third = (pairs[len(pairs) // 2] if len(pairs) % 2 else (pairs[len(pairs) // 2 - 1] + pairs[len(pairs) // 2]) / 2.0) / 3.0
+    walled = [(o, r) for o, r in bases
+              if (r.features or {}).get("wall_test") or (third > 0 and int((r.features or {}).get("wall_pairs") or 0) >= third)]
+    chosen = walled or bases
+    ground = [r for o, r in chosen if o == 0]
+    ref = ground[0] if ground else min(chosen, key=lambda x: x[0])[1]
+    if warnings is not None:
+        old_ground = [r for o, r in bases if o == 0]
+        first = old_ground[0] if old_ground else min(bases, key=lambda x: x[0])[1]
+        if not walled:
+            warnings.append(f"{ref.file} {ref.id}: no level base shows walls (wall test, or wall face pairs of a third of "
+                            f"the bases' median); the registration reference is the old choice, a plan with no walls")
+        elif ref is not first:
+            warnings.append(f"{ref.file} {ref.id}: the registration reference is not the ground-floor base {first.id}: "
+                            f"{first.id} shows no walls (wall test none, {int((first.features or {}).get('wall_pairs') or 0)} "
+                            f"wall face pairs against a third of the bases' median {third:.0f})")
+    return ref
 
 
 def region_json(r: Region) -> dict:

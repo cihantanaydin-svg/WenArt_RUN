@@ -141,11 +141,12 @@ def features(region: Region, mpu: Optional[float]) -> dict:
     if big is not None:
         f["largest_polyline"] = big
     words = " ".join(T.fold(t.text) for t in region.texts)
-    street, excluded = street_word_texts(region)
+    f["site_words"] = bool(SITE_WORDS.search(words))
+    plan_shown = f["room_labels"] >= 2 and f.get("door_swings", 0) >= 2 and not f["site_words"]
+    street, excluded = street_word_texts(region, plan_shown)
     f["street_words"] = bool(STREET_WORDS.search(" ".join(T.fold(t.text) for t in street)))
     if excluded:
         f["street_words_excluded"] = excluded             # 6 Dec 2026 (R26-A): logged, never silent
-    f["site_words"] = bool(SITE_WORDS.search(words))
     f["north_arrow"] = any(T.fold(t.text) in ("N", "K", "KUZEY", "NORTH", "NORD") for t in region.texts)
     f["stairs"] = len(stairs_of(region))
     f["columns"] = len(columns_of(region, mpu))
@@ -182,12 +183,14 @@ def mark_sheet_texts(regions: list[Region]) -> None:
         sheet._text_regions = dict(per[key])
 
 
-def street_word_texts(region: Region) -> tuple[list, dict]:
+def street_word_texts(region: Region, plan_features: bool = True) -> tuple[list, dict]:
     """(the texts that count as street words of the region, what was left out): a street word counts when it lies inside
     the drawing's own outline (``geometry_box``: not in its frame, not in a caption outside it) and is no sheet text
-    (a text that ``SHEET_TEXT_REGIONS`` regions of the sheet carry). ``excluded`` is ``{}`` or ``{"outside_outline":
-    [texts], "sheet_text": [texts]}``."""
-    shared = getattr(region.sheet, "_text_regions", None) or {}
+    (a text that ``SHEET_TEXT_REGIONS`` regions of the sheet carry). The sheet-text rule applies only to a region that
+    shows plan features (``plan_features``: two room labels, two door swings, no site words): a key drawing and two copies of
+    a site plan carry one text three times and it stays evidence (7 Dec 2026, review of R26-A). ``excluded`` is ``{}`` or
+    ``{"outside_outline": [texts], "sheet_text": [texts]}``."""
+    shared = (getattr(region.sheet, "_text_regions", None) or {}) if plan_features else {}
     b = region.geometry_box
     keep, outside, sheet_text = [], [], []
     for t in region.texts:
@@ -376,26 +379,19 @@ def outside_views(regions: list[Region]) -> list[Region]:
     return changed
 
 
-def repeated_title_site_plans(regions: list[Region]) -> list[Region]:
-    """4 Nov 2026 (real07, user: "there should have been 2 villas right?"): the site plan, with small key drawings of
-    a section, an elevation and a plan below it, took the caption 'B-B KESİTİ' of its key section as its title (the
-    sheet's real B-B section carries it too) and was read as the section. A region whose title text another region
-    also carries and that names the streets (``street_words``, letter-spaced 'Y O L' too) is the site plan; it is
-    reclassified (method ``geometry``) and returned."""
-    return repeated_titles(regions)["site_plans"]
-
-
 SCHEDULE_MIN_AREAS = 4            # a schedule of areas lists at least this many area texts
 SCHEDULE_CONFIDENCE = 0.7
+SCHEDULE_PAIRS_PER_100M2 = 2.0    # a sheet with no sibling plan: fewer wall pairs per 100 m2 of its box than this
 
 
-def site_evidence(f: dict) -> list[str]:
+def site_evidence(f: dict, cls: Optional[str] = None) -> list[str]:
     """The site-plan features of a region: street words inside its own outline that no sheet text explains, site words
-    (the plot line, the setback line), and a north arrow on a drawing with fewer than two room labels (a plan carries a
-    north arrow too: real14's terrace plans)."""
+    (the plot line, the setback line), and a north arrow on a plan-titled drawing (``cls`` in ``PLAN_CLASSES``) with fewer
+    than two room labels (a plan carries a north arrow too: real14's terrace plans; a section's grid letter 'N' or a roof
+    plan's north arrow is none: 7 Dec 2026, review of R26-A)."""
     f = f or {}
     out = [k for k in ("site_words", "street_words") if f.get(k)]
-    if f.get("north_arrow") and f.get("room_labels", 0) < 2:
+    if f.get("north_arrow") and f.get("room_labels", 0) < 2 and cls in PLAN_CLASSES:
         out.append("north_arrow")
     return out
 
@@ -423,13 +419,8 @@ def matches_sibling_plans(region: Region, siblings: list[Region]) -> tuple[bool,
     f = region.features or {}
     if size is None or not siblings:
         return False, "no sibling plan to compare with"
-    gaps = []
-    for s in siblings:
-        o = _size_m(s)
-        if o is not None:
-            gaps.append(min(max(abs(size[0] - o[0]), abs(size[1] - o[1])), max(abs(size[0] - o[1]),
-                                                                              abs(size[1] - o[0]))))
-    if not gaps or min(gaps) > SAME_SIZE_M:
+    gap = _size_gap(region, siblings)
+    if gap is None or gap > SAME_SIZE_M:
         return False, f"its box {size[0]:.1f} x {size[1]:.1f} m is not the size of the sibling plans"
     pairs = [int((s.features or {}).get("wall_pairs") or 0) for s in siblings]
     doors = [int((s.features or {}).get("door_swings") or 0) for s in siblings]
@@ -442,11 +433,23 @@ def matches_sibling_plans(region: Region, siblings: list[Region]) -> tuple[bool,
                   f"(siblings {med:.0f}), {int(f.get('door_swings') or 0)} door swings (siblings {_median(doors):.0f})")
 
 
-def schedule_reason(region: Region) -> Optional[str]:
-    """6 Dec 2026 (round R26-A, real26 r17: a 123 x 44 m table of 70 area texts under the caption 'ZEMİN KAT PLANI'): why
-    a titled plan region is a schedule (a table of areas, a room schedule), or None: no wall test, no door swing and more
-    area texts than room labels (at least ``SCHEDULE_MIN_AREAS``). Needs the wall test and the door count, which the
-    features measure from two room labels on."""
+def _size_gap(region: Region, siblings: list[Region]) -> Optional[float]:
+    """The smallest difference of box sides (each side, turned or not) between a region and the siblings, in metres."""
+    size = _size_m(region)
+    if size is None:
+        return None
+    gaps = []
+    for s in siblings:
+        o = _size_m(s)
+        if o is not None:
+            gaps.append(min(max(abs(size[0] - o[0]), abs(size[1] - o[1])), max(abs(size[0] - o[1]),
+                                                                              abs(size[1] - o[0]))))
+    return min(gaps) if gaps else None
+
+
+def _schedule_shape(region: Region) -> Optional[str]:
+    """No wall test, no door swing and more area texts than room labels (at least ``SCHEDULE_MIN_AREAS``): the shape of a
+    table of areas. Needs the wall test and the door count, which the features measure from two room labels on."""
     f = region.features or {}
     if region.kind != "drawing" or "wall_test" not in f or f.get("wall_test") or f.get("door_swings"):
         return None
@@ -454,6 +457,34 @@ def schedule_reason(region: Region) -> Optional[str]:
     if areas < SCHEDULE_MIN_AREAS or areas <= rooms:
         return None
     return f"no wall test, no door swing, {areas} area texts against {rooms} room labels"
+
+
+def schedule_reason(region: Region, plans: Optional[list[Region]] = None) -> Optional[str]:
+    """6 Dec 2026 (round R26-A, real26 r17: a 123 x 44 m table of 70 area texts under the caption 'ZEMİN KAT PLANI'): why
+    a titled plan region is a schedule (a table of areas, a room schedule), or None: it has the shape of a table of areas
+    (``_schedule_shape``) and it is no plan by size and walls: not within ``SAME_SIZE_M`` of a sibling plan of its sheet
+    (``plans``: the plan regions to compare with, the schedule-shaped ones left out) and its wall pairs below a third of
+    the sibling plans' median; with no sibling plan below ``SCHEDULE_PAIRS_PER_100M2`` wall pairs per 100 m2 of its box.
+    7 Dec 2026 (review): a plan whose wall test and door detectors both fail (synthetic-07, real13) keeps its level."""
+    from wenart.sheets.variants import SAME_SIZE_M
+
+    shape = _schedule_shape(region)
+    if shape is None:
+        return None
+    f = region.features or {}
+    sibs = [s for s in (plans or []) if s is not region and s.cls in PLAN_CLASSES and s.kind == "drawing"
+            and (s.file, s.sheet.id) == (region.file, region.sheet.id) and _schedule_shape(s) is None]
+    pairs = int(f.get("wall_pairs") or 0)
+    gap = _size_gap(region, sibs)
+    if gap is not None:
+        med = _median([int((s.features or {}).get("wall_pairs") or 0) for s in sibs])
+        if gap <= SAME_SIZE_M or pairs >= med / 3.0:
+            return None                                   # the size of a sibling plan, or walls like theirs: a plan
+        return f"{shape}; {pairs} wall pairs against {med:.0f} on the sheet's plans, its box is not their size"
+    size = _size_m(region)
+    if size is not None and pairs >= SCHEDULE_PAIRS_PER_100M2 * size[0] * size[1] / 100.0:
+        return None
+    return f"{shape}; {pairs} wall pairs"
 
 
 def _same_drawing_twice(members: list[Region]) -> bool:
@@ -465,11 +496,6 @@ def _same_drawing_twice(members: list[Region]) -> bool:
     if any(s is None for s in sizes):
         return False
     return all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= SAME_SIZE_M for a in sizes for b in sizes)
-
-
-def _like_why(r: Region) -> str:
-    rt = r.features["repeated_title"]
-    return rt["why"]
 
 
 def repeated_titles(regions: list[Region]) -> dict:
@@ -493,17 +519,23 @@ def repeated_titles(regions: list[Region]) -> dict:
     out: dict = {"site_plans": [], "schedules": [], "kept": [], "conflicts": []}
     titled = [r for r in regions if r.class_method == "title" and r.title and r.cls != "site_plan"]
     count = Counter(T.fold(r.title.get("text") or "") for r in titled)
+    plans = [r for r in regions if r.kind == "drawing" and r.cls in PLAN_CLASSES]
+    by_key: dict[str, list[Region]] = {}
+    for r in titled:
+        by_key.setdefault(T.fold(r.title.get("text") or ""), []).append(r)
     for r in titled:
         key = T.fold(r.title.get("text") or "")
         if count[key] < 2:
             continue
+        if _same_drawing_twice(by_key[key]):
+            continue                      # a drawing drawn more than once (a storey, a section, a roof): copies, judged by ``variants``
         f = r.features or {}
         sibs = [s for s in titled if s is not r and s.cls in PLAN_CLASSES and (s.file, s.sheet.id) == (r.file, r.sheet.id)
-                and count[T.fold(s.title.get("text") or "")] < 2 and schedule_reason(s) is None]
+                and count[T.fold(s.title.get("text") or "")] < 2 and schedule_reason(s, plans) is None]
         match, why = matches_sibling_plans(r, sibs)
         r.features["repeated_title"] = {"title": r.title.get("text"), "regions": count[key], "site_evidence":
-                                        site_evidence(f), "siblings": len(sibs), "matches_sibling_plans": match, "why": why}
-        ev = site_evidence(f)
+                                        site_evidence(f, r.cls), "siblings": len(sibs), "matches_sibling_plans": match, "why": why}
+        ev = site_evidence(f, r.cls)
         if ev and not match:
             r.features["repeated_title"]["decided"] = "site_plan"
             r.cls, r.class_method, r.status = "site_plan", "geometry", "verified"
@@ -519,7 +551,7 @@ def repeated_titles(regions: list[Region]) -> dict:
             out["kept"].append((r, f"{', '.join(ev)} but {why}"))
     # a plan-titled region that is a table of areas is a schedule (also when its title is written once)
     for r in titled:
-        why = schedule_reason(r) if r.cls in PLAN_CLASSES else None
+        why = schedule_reason(r, plans) if r.cls in PLAN_CLASSES else None
         if why is None:
             continue
         areas = UC.area_label_texts(r.texts)
@@ -555,7 +587,7 @@ def repeated_titles(regions: list[Region]) -> dict:
         out["conflicts"].append((
             [r.id for r in everyone],
             f"the title '{members[0].title.get('text')}' stands on {', '.join(r.id for r in everyone)}; "
-            + (f"plan features of the drawing itself: {', '.join(r.id for r in like)} ({_like_why(like[0])}); "
+            + (f"plan features of the drawing itself: {', '.join(r.id for r in like)} ({like[0].features["repeated_title"]["why"]}); "
                if like else "none of them looks like the sheet's other plans; ")
             + f"not: {', '.join(r.id for r in others)}"
             + (f" ({', '.join(r.id for r in sched)} a schedule of areas)" if sched else "")

@@ -10481,23 +10481,25 @@ newer).
 
 **The cause (real26, the user's upload of 6 Dec 2026).** One sheet, 17 regions. "ZEMİN KAT PLANI" is written twice: under the real
 ground floor r4 (21.28 x 30.00 m, like the plans r3, r5, r6, r7; 97 wall pairs, 5 door swings) and over r17, a 123.7 x 44.4 m table
-of 18 flat outlines with 70 area texts (no wall test, no door swing, 15 wall pairs). The street 'ÇIKMAZ SOKAK' is written at the
+of 18 area diagrams (three rows of six, each with its own caption: BODRUM, ZEMİN, 1., 2., 3. NORMAL and ÇATI KATI PLANI) merged into one
+region, with 70 area texts (no wall test, no door swing, 15 wall pairs). The street 'ÇIKMAZ SOKAK' is written at the
 entrance of six plans of the sheet (layer `text_material`, inside each drawing's box; not in the frame as the brief guessed), and the
 title blocks of the site plans carry SOKAK / ADA / PARSEL. `repeated_title_site_plans` (written for the key drawings of real07 / real17)
 turned r4 into a site plan on its street word and left the table r17 as the ground floor: no walls on L0 ("level Zemin Kat left
-out", RC1 critical), r17 the registration reference (residual 8.6 m for every level), L1-L3 low confidence. r17's box is its own
-drawing (the 18 outlines), not a caption swallowing neighbours: `split.py` needs no change.
+out", RC1 critical), r17 the registration reference (residual 8.6 m for every level), L1-L3 low confidence. r17 is a cluster of 18
+captioned diagrams that the split (`split.py`) merged into one region, as real16's r2 and r10 are: a split problem (open item 3), not a
+title problem; `features.schedule.caption` names only one of its 18 captions, and the schedule's area texts are not used yet.
 
 **Rules (general: `wenart/sheets/classify.py`, `variants.py`, `storeys.py`, `__init__.py`, `report.py`, the schemas; no project, layer or
 block name).**
 
 | # | Rule | Where |
 |---|---|---|
-| 1 | A street word counts only inside the drawing's own outline (`geometry_box`, not its frame or a caption) and when it is no sheet text: a text that >= 3 regions of one sheet carry (`SHEET_TEXT_REGIONS`). The exclusion is in `features.street_words_excluded` (`outside_outline`, `sheet_text`) | `street_word_texts`, `mark_sheet_texts`, `features` |
-| 2 | Site evidence = street words (rule 1), site words (plot line, setback line), a north arrow on a drawing with < 2 room labels (every plan of real14 carries a north arrow). Of regions with one title only a region with site evidence that does not look like the sheet's other plans is the site plan (`repeated_title_site_evidence`, `class_method geometry`, on its evidence and in the warnings). Looks like them (`matches_sibling_plans`): box within `SAME_SIZE_M` (0.30 m each side, turned or not) of a sibling plan of the sheet, wall pairs a third to three times their median, door swings when the median has >= 2. A region that matches is never demoted (`kept`, a warning) | `repeated_titles`, `site_evidence`, `matches_sibling_plans` |
+| 1 | A street word counts only inside the drawing's own outline (`geometry_box`, not its frame or a caption) and when it is no sheet text: a text that >= 3 regions of one sheet carry (`SHEET_TEXT_REGIONS`), the sheet-text rule applying only to a drawing that shows plan features (>= 2 room labels, >= 2 door swings, no site words; a key drawing and two copies of a site plan carry one text three times and it stays evidence). The exclusion is in `features.street_words_excluded` (`outside_outline`, `sheet_text`) | `street_word_texts`, `mark_sheet_texts`, `features` |
+| 2 | Site evidence = street words (rule 1), site words (plot line, setback line), a north arrow on a plan-titled drawing with < 2 room labels (every plan of real14 carries a north arrow; a section's grid letter "N" and a roof plan's arrow are none; `site_evidence(f, cls)`). A title group whose regions are one drawing drawn more than once (`_same_drawing_twice`: boxes within `SAME_SIZE_M`) is not judged here at all: copies are `variants`' business. Of regions with one title only a region with site evidence that does not look like the sheet's other plans is the site plan (`repeated_title_site_evidence`, `class_method geometry`, on its evidence and in the warnings). Looks like them (`matches_sibling_plans`): box within `SAME_SIZE_M` (0.30 m each side, turned or not) of a sibling plan of the sheet, wall pairs a third to three times their median, door swings when the median has >= 2. A region that matches is never demoted (`kept`, a warning) | `repeated_titles`, `site_evidence`, `matches_sibling_plans` |
 | 3 | No site evidence: nothing is demoted. Different drawings under one title (boxes differ by more than `SAME_SIZE_M`; a drawing drawn twice is a copy, judged by `variants`) get a `repeated_title` conflict; a plan that matches none of the sheet's plans gets `features.plan_like = False`: it ranks after the level's other plans (`variants._rank`, `storeys.infer`), and when no drawing of the level matches an adjacent level, such a drawing of another size than the base is not used (`ignored`, `outline_mismatch`, as the user's rule of 23 Oct 2026: `_drop_unlike`) | `repeated_titles`, `variants._rank`, `_drop_unlike` |
-| 4 | A plan-titled region with no wall test, no door swing and >= 4 area texts, more than its room labels, is class `schedule` (rule `area_schedule`, `features.schedule`: caption, area count and sum). `use ignored`, never a level, never the reference; listed in the sheets report ("Schedules") | `schedule_reason`, `use_of`, `report.py`, sheets schema |
-| 5 | The registration reference is a plan with walls (wall test or >= 4 wall face pairs); with none the old choice stands | `_reference` |
+| 4 | A plan-titled region with no wall test, no door swing and >= 4 area texts, more than its room labels, that is also no plan by size and walls (not within `SAME_SIZE_M` of a sibling plan of its sheet and wall pairs below a third of the siblings' median; with no sibling plan below 2 wall pairs per 100 m2 of its box), is class `schedule` (rule `area_schedule`, `features.schedule`: caption, area count and sum). `use ignored`, never a level, never the reference; listed in the sheets report ("Schedules") | `schedule_reason`, `use_of`, `report.py`, sheets schema |
+| 5 | The registration reference is a plan with walls (wall test, or wall face pairs of at least a third of the bases' median); with none the old choice stands; a warning when the filter moves it away from the ground-floor base or falls back to a base with no walls | `_reference` |
 
 Found while reading real26 once L0 existed: `twins._stacked_landing_door` sorted `(distance, wall dict)` tuples: two walls at one
 distance (a duplicated wall) raised `TypeError`. The tie now breaks by wall id (a test; it fails on the old code).
@@ -10520,8 +10522,8 @@ code on 62 projects, real08 left out; features after the street-word rule).
 | real14 | 9 plan, 2 section, 2 detail titles, YERLESIM, each twice | 18 pairs | 35.3 x 33.8 | 7-99 | 0-39 | yes | 0-35 | 91-474 | north arrow on plans (no evidence) | as read | unchanged (twins are copies, no conflict; a first version counted the north arrow alone and demoted the terrace plans r10, r28: fixed) |
 | synthetic-43 | 4 plan titles, each twice | 8 | 12.0 x 9.0, 5.6 x 3.3 | 2-6 | 0 | - | 1-6 | 36-80 | none | as read | unchanged |
 
-Every other project has no repeated plan, section or site title. `street_words` flipped to false in real04 (3 regions), real11 (11), real15
-(7), real16 (15), real17 (10), real19 (1) and real26 (10): sheet text or outside the outline; no decision changed except those named above.
+Every other project has no repeated plan, section or site title. `street_words` flipped to false (after the review fixes) in real11 (9 regions), real15
+(2), real16 (11), real17 (5), real19 (1) and real26 (5): sheet text on a plan, or outside the outline; no decision changed except those named above.
 
 **real26 before / after** (`regress`, no AI answers; the stored first reading and a fresh reading of `4300a9e1` agree).
 
@@ -10545,7 +10547,27 @@ Every other project has no repeated plan, section or site title. `street_words` 
 | Sheets stage on 62 projects (real08 left out), base against new: class, method, use, level, registration method, levels, base regions, conflicts | 58 identical; 4 differ, each by a rule above: real26, real16 (levels identical, r2 and r10 ignored, two conflicts added), real11 (new L7), real04 (one conflict added) |
 | `regress`, real16 and real11 against the base readings | real16 identical on all three levels (121 / 91 / 87 walls, 14 / 35 / 29 rooms); real11 identical on L-2 to L6, L7 added (60 walls, 15 rooms, low confidence: its labels lie outside the closed walls) |
 | `score --fresh --gate` on the 41 synthetic projects with a truth file | synthetic overall (gated) 98.4; GATE holds against `381016c0`; no project below its stored entry |
-| Full `regress` of the other projects (35 projects, real08 and real26 left out) | real01-real15, real16, real18, real20 and 15 synthetic projects: `ok`; REGRESSED: real03, 06, 07, 10, 12, 15, 17, 19, 21, the nine known stale baselines (no other project regressed). Against the base log: real11 gains L7 (10 levels, 6 low confidence; the rule above); real14 reads 9 levels, 3 low confidence on the base code `4300a9e1` too (a fresh regress of the base copy; the older base log showed 18 levels, a read before round S1). All synthetic projects `ok` |
+| Full `regress` of the other projects (35 projects, real08 and real26 left out; first commit) | `ok`: real01, 02, 04, 09, 11, 13, 14, 16, 18, 20 and 15 synthetic projects; REGRESSED: real03, 06, 07, 10, 12, 15, 17, 19, 21, the nine known stale baselines (no other project regressed). Against the base log, real11 gains L7 (10 levels, 6 low confidence; the rule above); real14 reads 9 levels, 3 low confidence on the base code `4300a9e1` too (a fresh regress of the base copy; the older base log showed 18 levels, a read before round S1). All synthetic projects `ok` |
+
+**Review fixes of 7 Dec 2026 (coordinator review: accept with fixes; commit on top of 68734f80).**
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Two same-size 'A-A KESITI' sections (slab bands, grid letter "N", no rooms) and two same-size 'CATI PLANI' roof plans on a sheet of three plans all became site plans: the north arrow counted on any drawing with < 2 room labels, and the first loop demoted twins before `_same_drawing_twice` was asked | The first loop skips a title group of copies (`_same_drawing_twice`); `site_evidence(f, cls)` counts the north arrow only for a plan-titled region; street and site words keep their reach | `test_twin_sections_and_twin_roof_plans_are_no_site_plans`, `test_different_sections_under_one_title_with_only_a_north_arrow_are_no_site_plans`, `test_a_plan_titled_drawing_with_a_north_arrow_and_no_rooms_is_still_the_site_plan` |
+| 2 | 'KOMŞU PARSEL' stands on real17's key drawing r1 and on the two copies of its site plan r2, r18: 3 carriers, so the sheet-text rule removed real site evidence | The sheet-text exclusion applies only to a region that shows plan features (>= 2 room labels, >= 2 door swings, no site words); `site_words` is computed first | `test_a_street_text_on_three_site_like_drawings_stays_evidence`, `test_the_exclusion_is_in_the_features` |
+| 3 | `schedule_reason` could swallow a real plan whose wall test and door detectors both fail (synthetic-07, real13) | A schedule must also fail plan-likeness: not within `SAME_SIZE_M` of a sibling plan, wall pairs below a third of the siblings' median; no sibling plan: below 2 wall pairs per 100 m2 of its box (`schedule_reason(region, plans)`) | `test_a_plan_where_both_detectors_fail_is_no_schedule` |
+| 4 | `wall_pairs >= 4` let r17 (15 pairs) pass as reference | Wall test, or wall pairs >= a third of the bases' median; a warning when the filter moves the reference off the ground-floor base or falls back to a base with no walls | `test_the_reference_filter_moves_away_from_a_base_with_few_walls_and_says_so` |
+| 8 | `repeated_title_site_plans` (only a test used it) and `_like_why` (one line) | Both removed | |
+
+**Gates of the review fixes.**
+
+| Gate | Result |
+|---|---|
+| `tests/test_roundR26A_repeated_title_20261206.py` | 34 passed (6 new); the stage tests' fixture plans got a second door swing, since the sheet-text rule needs >= 2 |
+| `tests/test_sheets*.py`, `test_roundS1_storey_twice_20261206.py`, `test_truth_derived_20261106.py`, `test_classify*.py`, `test_pipeline*.py`, `test_m10_contracts.py` | 445 passed; `test_sheets_real04` 2 failed (the same two as on `4300a9e1`) |
+| Sheets stage on 62 projects, base `68734f80` against the fix commit (`python tools/measure.py` on each tree through `run_measure.sh`, compared by `compare2.py`: class, method, use, level, registration, `plan_like`, `street_words`, `repeated_title.decided`, levels with base regions, conflicts) | 57 identical; 5 differ only in the feature `street_words` (false to true, the rule-2 fix: real04 r12, r13, r14; real15 r4, r5, r7, r8; real16 r1, r3, r16; real17 r8, r11; real26 r1, r3, r12, r14: regions with no plan features whose street text is on 3 or more regions). **No region changes class, method, use, level, registration or `plan_like`; no level and no conflict changes** |
+| Fresh `regress` of real26, real17, real11, real16, real13, synthetic-07 against the readings of the first commit (`building.json`: levels, walls, rooms, openings, furniture, slabs, conflicts) | identical for real17, real11, real16, real13 and synthetic-07; real26 identical in all counts (5 levels, 184 walls, 36 rooms, 55 openings, 157 furniture) and in all conflicts but the wording of the `repeated_title` resolution (the first reading was made before that text was reworded) |
+| `score --fresh --gate` on the 41 synthetic projects | synthetic overall (gated) 98.4; GATE holds against 381016c0 |
 
 **Open items.**
 1. **The basement and the ground floor read only the frame as walls (R26-B, not fixed here).** r3 and r4 both have the wall test "4
@@ -10554,9 +10576,19 @@ Every other project has no repeated plan, section or site title. `street_words` 
    there (97 wall pairs on r4) but the reader does not take them. The self-check says "ready" (0 critical) but a pod run waits
    (UL706) until L-1 and L0 read their walls.
 2. real11's new L7 (`ÇATI KAT PLANI`: 16 room labels, 8 door swings, 444 wall pairs, low confidence): a real attic plan by its
-   features, not yet seen by the user; real11's second 'CATI KAT PLANI' r13 (1 room label, north arrow) stays a site plan.
+   features, not yet seen by the user. real11's second 'CATI KAT PLANI' r13 (24.6 x 24.2 m, 1 room label, 0 area texts, 221 wall pairs,
+   north arrow) stays a site plan on the north arrow alone (a plan-titled drawing with < 2 room labels; unchanged by the review fixes):
+   for the user's look, it may be a second attic plan.
 3. real16's r2 and r10 are clusters of several drawings (117 and 59 room labels, 178 x 42 m and 21 x 94 m): a split problem
-   (`split.py`), not solved; they are ignored as drawings of another size (the old accident made them exterior).
+   (`split.py`), not solved; they are ignored as drawings of another size (the old accident made them exterior). **real26's r17 is
+   the same kind of cluster:** 18 captioned area diagrams (BODRUM, ZEMİN, 1., 2., 3. NORMAL and ÇATI KATI PLANI, three rows of six) merged
+   into one region; `features.schedule.caption` is only one of its 18 captions, and the schedule's area texts (70, with the KAT ALANI
+   totals) are not used yet.
 4. real26's `KANAL DETAYI` r12 / r14 (canal details with site words and a north arrow) are still read as site plans, as before.
 5. `unit_mismatch` for all 17 regions of real26 existed before this round.
+5b. **The attic of real26.** r17's diagrams show a ÇATI KATI storey (rooms, KAT ALANI 128.49 m2) that no plan region of real26 carries.
+   Checked all 17 regions (`after/real26.json`, and the text entities of the DXF): none is a roof or attic plan classed otherwise. The
+   captions 'ÇATI KATI PLANI' stand three times in r17 (its diagrams) and twice in r8 (the A-A section's storey labels); '3.NOR.KAT:1 ÇATI
+   ARASI PİYESİ' stands in r1, r2 and r14 (site plans); r10 and r11 are elevations. So the attic is drawn only inside r17: no one-line class
+   error, nothing changed; it needs the split of r17 (open item 3).
 6. `results/reading_baseline/real26.json` is not stored (the reading is not right until open item 1 is closed); real08 is not read.

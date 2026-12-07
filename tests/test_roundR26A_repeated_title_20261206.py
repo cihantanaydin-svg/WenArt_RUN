@@ -89,13 +89,31 @@ def test_a_street_word_outside_the_drawings_outline_is_not_evidence():
     assert [t.text for t in keep] == ["PARSEL 4"] and excluded == {"outside_outline": ["1160 SOKAK"]}
 
 
-def test_the_exclusion_is_in_the_features():
-    sheet = _sheet()
-    regs = [_region(sheet, f"r{k}", (0, 0, 2100, 3000), texts=[Txt(f"TEXT:{k}", "ÇIKMAZ SOKAK", (500, 500, 600, 520),
-                                                                   20)]) for k in range(1, 4)]
+def _street_regions(sheet, n=3):
+    return [_region(sheet, f"r{k}", (0, 0, 2100, 3000), texts=[Txt(f"TEXT:{k}", "ÇIKMAZ SOKAK", (500, 500, 600, 520),
+                                                                   20)]) for k in range(1, n + 1)]
+
+
+def test_the_exclusion_is_in_the_features(monkeypatch):
+    # a drawing that shows plan features (two room labels, two door swings): the street at its entrance is sheet text
+    monkeypatch.setattr(CL.GL, "room_name_runs", lambda runs: ["SALON", "MUTFAK"])
+    monkeypatch.setattr(CL.UC, "door_arcs", lambda strokes: ["d1", "d2"])
+    regs = _street_regions(_sheet())
     CL.mark_sheet_texts(regs)
     f = CL.features(regs[0], 0.01)
     assert f["street_words"] is False and f["street_words_excluded"] == {"sheet_text": ["ÇIKMAZ SOKAK"]}
+
+
+def test_a_street_text_on_three_site_like_drawings_stays_evidence():
+    # 7 Dec 2026 (review): a key drawing and two copies of the site plan carry the same text three times (real17's
+    # 'KOMŞU PARSEL'); they show no plan features, so the sheet-text rule does not apply and the text stays evidence
+    regs = _street_regions(_sheet())
+    CL.mark_sheet_texts(regs)
+    f = CL.features(regs[0], 0.01)
+    assert f["street_words"] is True and "street_words_excluded" not in f
+    assert CL.site_evidence(f, "floor_plan") == ["street_words"]
+    keep, excluded = CL.street_word_texts(regs[0], plan_features=False)
+    assert len(keep) == 1 and excluded == {}
 
 
 # ------------------------------------------------------------------------------------------------------------- (b)
@@ -113,8 +131,8 @@ def test_real07_the_key_drawing_with_site_evidence_is_still_the_site_plan():
     out = CL.repeated_titles(regs + [section, key])
     assert out["site_plans"] == [key]
     assert (key.cls, key.class_method) == ("site_plan", "geometry")
-    assert key.evidence[-1]["rule"] == "repeated_title_site_evidence" and "north_arrow" in key.evidence[-1]["text"]
-    assert section.cls == "section" and CL.repeated_title_site_plans([]) == []
+    assert key.evidence[-1]["rule"] == "repeated_title_site_evidence" and "street_words" in key.evidence[-1]["text"]
+    assert section.cls == "section"
 
 
 def test_a_region_that_looks_like_the_sheets_plans_is_never_demoted():
@@ -222,6 +240,7 @@ def _write(path, street_on=("ground", "first", "second"), table=True, key_drawin
     titles = {"ground": CAPTION, "first": "1. KAT PLANI", "second": "2. KAT PLANI"}
     for key, o in origins.items():
         _plan(msp, o, titles[key], ("SALON", "YATAK ODASI"))
+        msp.add_blockref("KAPI", (o[0] + 700.0, o[1] + 300.0), dxfattribs={"layer": "KAPI"})     # a second door swing
         if key in street_on:
             msp.add_text("CIKMAZ SOKAK", height=20, dxfattribs={"insert": (o[0] + 300, o[1] + 100), "layer": "0"})
     if table:
@@ -327,10 +346,15 @@ def test_the_sheets_json_with_a_schedule_validates(tmp_path):
 # ------------------------------------------------------------------------------------- the real16 and real14 cases
 def test_a_north_arrow_on_a_plan_is_no_site_evidence():
     # real14: every plan carries a north arrow; a drawing with rooms is no site plan for it
-    assert CL.site_evidence({"north_arrow": True, "room_labels": 15}) == []
-    assert CL.site_evidence({"north_arrow": True, "room_labels": 0}) == ["north_arrow"]
-    assert CL.site_evidence({"street_words": True, "site_words": True, "north_arrow": True, "room_labels": 40}) \
-        == ["site_words", "street_words"]
+    assert CL.site_evidence({"north_arrow": True, "room_labels": 15}, "floor_plan") == []
+    assert CL.site_evidence({"north_arrow": True, "room_labels": 0}, "floor_plan") == ["north_arrow"]
+    # ... and the arrow counts on a plan-titled region only (a section's grid letter 'N', a roof plan's arrow)
+    assert CL.site_evidence({"north_arrow": True, "room_labels": 0}, "section") == []
+    assert CL.site_evidence({"north_arrow": True, "room_labels": 0}, "roof_plan") == []
+    assert CL.site_evidence({"north_arrow": True, "room_labels": 0}) == []
+    assert CL.site_evidence({"street_words": True, "site_words": True, "north_arrow": True, "room_labels": 40},
+                            "floor_plan") == ["site_words", "street_words"]
+    assert CL.site_evidence({"street_words": True}, "section") == ["street_words"]
     sheet, regs = _sheet_of_plans()
     terrace = [_region(sheet, f"r{k}", (k * 2200, 4000, k * 2200 + 2100, 7000), title="(+24.00) TERAS KAT PLANI",
                        features={"room_labels": 15, "wall_test": "x", "door_swings": 0, "wall_pairs": 221,
@@ -440,4 +464,87 @@ def test_with_no_sibling_plan_to_compare_nothing_is_judged():
              for k in (1, 2)]
     out = CL.repeated_titles(twins)
     assert out["conflicts"] == [] and out["site_plans"] == [] and out["kept"] == []
-    assert all("plan_like" not in r.features and r.features["repeated_title"]["siblings"] == 0 for r in twins)
+    assert all("plan_like" not in r.features and "repeated_title" not in r.features for r in twins)   # copies: not judged here
+
+
+# ------------------------------------------------------------------------- review of 7 Dec 2026 (fixes 1 to 4)
+def test_twin_sections_and_twin_roof_plans_are_no_site_plans():
+    # two same-size 'A-A KESITI' sections (slab bands, a grid letter 'N', no rooms) and two same-size 'CATI PLANI' roof
+    # plans (a north arrow) on a sheet of three plans: copies, judged by ``variants``, never site plans
+    sheet, regs = _sheet_of_plans()
+    sec = [_region(sheet, f"r{k}", (k * 2200, 4000, k * 2200 + 2000, 6000), title="A-A KESITI", cls="section",
+                   features={"slab_bands": 3, "north_arrow": True, "room_labels": 0, "wall_pairs": 20}) for k in (1, 2)]
+    roof = [_region(sheet, f"r{k}", (k * 2200, 7000, k * 2200 + 2000, 9000), title="CATI PLANI", cls="roof_plan",
+                    features={"north_arrow": True, "room_labels": 0, "wall_pairs": 8}) for k in (1, 2)]
+    out = CL.repeated_titles(regs + sec + roof)
+    assert out["site_plans"] == [] and out["conflicts"] == []
+    assert [r.cls for r in sec + roof] == ["section", "section", "roof_plan", "roof_plan"]
+    assert all("repeated_title" not in r.features for r in sec + roof)
+
+
+def test_different_sections_under_one_title_with_only_a_north_arrow_are_no_site_plans():
+    # not copies (two sizes): the grid letter 'N' of a section is no site evidence
+    sheet, regs = _sheet_of_plans()
+    sec = [_region(sheet, "r4", (0, 4000, 2000, 6000), title="A-A KESITI", cls="section",
+                   features={"slab_bands": 3, "north_arrow": True, "room_labels": 0, "wall_pairs": 20}),
+           _region(sheet, "r5", (3000, 4000, 4400, 6000), title="A-A KESITI", cls="section",
+                   features={"slab_bands": 3, "north_arrow": True, "room_labels": 0, "wall_pairs": 20})]
+    out = CL.repeated_titles(regs + sec)
+    assert out["site_plans"] == [] and all(r.cls == "section" for r in sec)
+
+
+def test_a_plan_titled_drawing_with_a_north_arrow_and_no_rooms_is_still_the_site_plan():
+    sheet, regs = _sheet_of_plans()
+    site = _region(sheet, "r4", (0, 4000, 9000, 8000), title=CAPTION,
+                   features={"north_arrow": True, "room_labels": 0, "wall_pairs": 3})
+    real = _region(sheet, "r5", (0, 9000, 2100, 12000), title=CAPTION, features=dict(PLAN))
+    out = CL.repeated_titles(regs + [site, real])
+    assert out["site_plans"] == [site] and real.cls == "floor_plan"
+
+
+def test_a_plan_where_both_detectors_fail_is_no_schedule():
+    # a plan-sized region (the size of the sheet's plans): wall test None, no door swing, 8 area texts, 6 room labels
+    # (one room name not recognised), 100 wall pairs: a plan whose detectors failed keeps its level (synthetic-07, real13)
+    sheet, regs = _sheet_of_plans()
+    odd = _region(sheet, "r4", (0, 4000, 2100, 7000), title="3. KAT PLANI",
+                  features={"room_labels": 6, "area_labels": 8, "wall_test": None, "door_swings": 0, "wall_pairs": 100})
+    assert CL._schedule_shape(odd) is not None             # the shape of a table of areas ...
+    assert CL.schedule_reason(odd, regs + [odd]) is None   # ... but the size and the walls of a plan
+    out = CL.repeated_titles(regs + [odd])
+    assert out["schedules"] == [] and odd.cls == "floor_plan"
+    # another size but walls like the sheet's plans (>= a third of their median): a plan too
+    wide = _region(sheet, "r5", (0, 8000, 9000, 11000), title="4. KAT PLANI",
+                   features={"room_labels": 6, "area_labels": 8, "wall_test": None, "door_swings": 0, "wall_pairs": 60})
+    assert CL.schedule_reason(wide, regs + [wide]) is None
+    # another size and few walls: the table of areas
+    table = _region(sheet, "r6", (0, 8000, 12000, 11000), title="5. KAT PLANI",
+                    features={"room_labels": 6, "area_labels": 8, "wall_test": None, "door_swings": 0, "wall_pairs": 15})
+    assert "15 wall pairs against 100" in CL.schedule_reason(table, regs + [table])
+    # no sibling plan: wall pairs per 100 m2 of the box decide (2 per 100 m2)
+    lone_plan = _region(_sheet(), "r1", (0, 0, 2100, 3000), title="1. KAT PLANI",
+                        features={"room_labels": 3, "area_labels": 8, "wall_test": None, "door_swings": 0,
+                                  "wall_pairs": 20})
+    assert CL.schedule_reason(lone_plan, [lone_plan]) is None            # 630 m2: 20 >= 12.6
+    lone_table = _region(_sheet(), "r1", (0, 0, 12000, 4000), title="1. KAT PLANI",
+                         features={"room_labels": 3, "area_labels": 8, "wall_test": None, "door_swings": 0,
+                                   "wall_pairs": 15})
+    assert CL.schedule_reason(lone_table, [lone_table]) is not None      # 4800 m2: 15 < 96
+
+
+def test_the_reference_filter_moves_away_from_a_base_with_few_walls_and_says_so():
+    sheet = _sheet()
+    table = _region(sheet, "r1", (0, 0, 100, 100), features={"room_labels": 33, "wall_test": None, "wall_pairs": 15})
+    plan1 = _region(sheet, "r2", (0, 0, 100, 100), features={"wall_test": None, "wall_pairs": 130})
+    plan2 = _region(sheet, "r3", (0, 0, 100, 100), features={"wall_test": None, "wall_pairs": 120})
+    levels = [{"order": 0, "base_region": "r1"}, {"order": 1, "base_region": "r2"}, {"order": 2, "base_region": "r3"}]
+    warnings: list = []
+    assert SH._reference([table, plan1, plan2], levels, warnings) is plan1      # 15 pairs < a third of 120
+    assert len(warnings) == 1 and "not the ground-floor base r1" in warnings[0]
+    # a ground floor with walls is kept, no warning
+    table.features["wall_test"] = "x"
+    warnings.clear()
+    assert SH._reference([table, plan1, plan2], levels, warnings) is table and warnings == []
+    # no base shows walls: the old choice, with a warning
+    bare = [_region(sheet, f"r{k}", (0, 0, 100, 100), features={"wall_test": None, "wall_pairs": 0}) for k in (1, 2)]
+    warnings.clear()
+    assert SH._reference(bare, levels[:2], warnings) is bare[0] and "no level base shows walls" in warnings[0]
