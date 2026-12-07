@@ -10733,3 +10733,20 @@ builder's documented gain, for the user's look) and real26 (5 levels, 251 walls,
 rooms, L0 56 / 8, L1-L3 unchanged; self-check ready, 0 critical, 10 major). Accepted and merged (cherry-picks 80a9600e,
 e3641e4b); results/reading_baseline/real26.json is the machine's reading, not the user's acceptance. real26 passes its
 self-check: its structure pod runs next (user, 6 Dec 2026: "fix the reading first, then run real26").
+
+### Round R26-C: a stair row without a reason killed the build (7 Dec 2026; builder, CPU only, no pod)
+
+**Cause.** The structure pod of real26 (z7by7fqg9g66hu, job 20261207-073038-full; 20 min, $0.91, exit 1, no scene and
+no renders) failed in the Blender build with `--variant base: 'reason'` (a KeyError). `build.py` read `row["reason"]`
+of every stair_access row with status fixed or open; `stair_access.fix_arrivals` wrote an open row for a stair that
+does not stack with the plan above ("the level above (L1) cannot be reached by this stair: its opening would stand
+1.58 of 1.58 m2 in ...") with `found` but without `reason` (stairs f_L0_007 and f_L0_008 of real26).
+
+**Rule.** Every fixed or open row of `fix_arrivals` carries `reason` (the cannot-be-reached branch says no other
+reading was tried and the drawing is kept, needs review). The build's reader is now `build._stair_access_rows(out)`:
+a missing `reason` (or `change`) is a warning naming the stair, the row's `found` text stands in, the build goes on
+(lesson UL711). Reproduction on real26's `building_final.json`: every open row has a reason.
+
+**Tests.** `tests/test_roundR26C_stair_row_reason_20261207.py` (4): the open row of a stair under a room of the level
+above has a reason; every row has the documented keys; the reader warns and goes on for a row without a reason and
+keeps a given reason. No ingest code touched: no regress and no reading score needed.

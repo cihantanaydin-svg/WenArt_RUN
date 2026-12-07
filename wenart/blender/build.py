@@ -730,6 +730,31 @@ def site_summary(building: dict) -> dict | None:
     return out
 
 
+def _stair_access_rows(out: dict) -> None:
+    """The build's reading of the stair walk check (``out["stair_access"]["stairs"]``): a fixed stair is a warning
+    and an assumed item, an open one a warning. 7 Dec 2026 (round R26-C): a row without a key never kills the build
+    (an open row without ``reason`` did, in a pod): the missing key is a warning naming the stair, the row's
+    ``found`` text stands in."""
+    for row in (out.get("stair_access") or {}).get("stairs") or []:
+        status = row.get("status")
+        if status not in ("fixed", "open"):
+            continue
+        stair = row.get("stair")
+        found = row.get("found") or row.get("change") or "no reason recorded"
+        reason = row.get("reason")
+        if not reason:
+            out["warnings"].append(f"stair access: the {status} row of stair {stair} has no reason (a gap in "
+                                   f"wenart/blender/stair_access.py; the found text stands in)")
+            reason = found
+        if status == "fixed":
+            change = row.get("change") or found
+            out["warnings"].append(f"architect K4: {change}")
+            out["assumed"].append({"object": stair, "field": "stair_reading", "value": change,
+                                   "reason": reason, "kind": "stair_access", "parent": stair})
+        else:
+            out["warnings"].append(f"architect K4: {found}; {reason}")
+
+
 def clear_wall_items(building: dict, assumed: list, warnings: list) -> dict:
     """30 Oct 2026 (lessons UL134 "These things in front of a window needs fixing", UL139 "TV hiding the picture not
     making sense"; real04 run 20261029-201533-full): the build's pass of ``wall_items.resolve`` on the building it
@@ -1977,13 +2002,7 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
         except Exception as exc:  # noqa: BLE001 - shapely's errors too: the check is reported, the build goes on
             out["stair_access"] = {"stairs": [], "fixed": 0, "open": 0, "error": f"{type(exc).__name__}: {exc}"}
             out["warnings"].append(f"the stairs' walk check could not run: {type(exc).__name__}: {exc}")
-        for row in out["stair_access"]["stairs"]:
-            if row["status"] == "fixed":
-                out["warnings"].append(f"architect K4: {row['change']}")
-                out["assumed"].append({"object": row["stair"], "field": "stair_reading", "value": row["change"],
-                                       "reason": row["reason"], "kind": "stair_access", "parent": row["stair"]})
-            elif row["status"] == "open":
-                out["warnings"].append(f"architect K4: {row['found']}; {row['reason']}")
+        _stair_access_rows(out)
     agent = O.overrides_of(building_all)
     if agent is not None:
         out["overrides_applied"] = {"round": agent.get("round"), "roof": [], "cameras": [], "materials": [],

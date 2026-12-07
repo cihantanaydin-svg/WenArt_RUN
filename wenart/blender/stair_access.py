@@ -1102,7 +1102,9 @@ def fix_arrivals(building: dict) -> dict:
     """The build-time check and fix of every stair (module docstring; pure, in place on ``building``: the stair
     pieces and, for a changed opening, ``building["slabs"]`` replaced by a copy). Returns ``{"stairs": [{"stair",
     "level_id", "up_level_id", "status": ok | fixed | open | not judged, "found", "change", "reason", "before",
-    "after", "tried"}], "fixed", "open"}``."""
+    "after", "tried"}], "fixed", "open"}``. Every row has ``stair``, ``level_id``, ``up_level_id``, ``status``,
+    ``change`` and ``found``; every ``fixed`` and every ``open`` row also has ``reason`` (the build's reader needs it:
+    7 Dec 2026, round R26-C)."""
     out = {"stairs": [], "fixed": 0, "open": 0}
     levels = sorted(building.get("levels") or [], key=_elev)
     for level in levels:
@@ -1120,7 +1122,12 @@ def fix_arrivals(building: dict) -> dict:
                 # above; no other reading of its flights gives it a floor opening there: listed, never "fixed"
                 out["stairs"].append({"stair": piece.get("id"), "level_id": level["id"],
                                       "up_level_id": blk.get("level_above"), "status": "open",
-                                      "change": None, "found": f"stair {piece.get('id')}: {blk.get('reason')}"})
+                                      "change": None, "found": f"stair {piece.get('id')}: {blk.get('reason')}",
+                                      # 7 Dec 2026 (round R26-C): every "open" row carries a reason (the build's
+                                      # reader needs it; a missing one killed a pod build)
+                                      "reason": "the stair does not stack with the plan above (its opening would "
+                                                "stand in rooms of the level above); no other reading was tried: "
+                                                "the drawing is kept (needs review)"})
                 out["open"] += 1
                 continue
             rec = assess(building, piece, level, items)

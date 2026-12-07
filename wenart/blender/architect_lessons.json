@@ -6998,6 +6998,16 @@
    "request": "Too many mistakes surface on every brand-new project: every project passes a CPU pre-flight (reading, self-check, fit, stair walk, bare Blender build and top-downs, structural checks) before any pod, every stage consumer is replay-tested over all stored readings, and synthetic projects compose the drawing conventions of the real projects proactively (user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix').",
    "lesson": "Too many mistakes surface on every brand-new project: every project passes a CPU pre-flight (reading, self-check, fit, stair walk, bare Blender build and top-downs, structural checks) before any pod, every stage consumer is replay-tested over all stored readings, and synthetic projects compose the drawing conventions of the real projects proactively (user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix').",
    "question": null
+  },
+  {
+   "id": "UL711",
+   "date": "2026-12-07",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A stair row the build reads is complete: every open or fixed row of stair_access.fix_arrivals carries a reason (the cannot-be-reached branch too), and the build's reader never dies on a missing key (it warns naming the stair and uses the found text). Found on real26's structure pod z7by7fqg9g66hu (7 Dec 2026): an open row without reason raised KeyError in the Blender build, so no scene and no renders were made. General rule for every project: a reader of a stage's rows must not turn a missing field into a failed pod.",
+   "lesson": "A stair row the build reads is complete: every open or fixed row of stair_access.fix_arrivals carries a reason (the cannot-be-reached branch too), and the build's reader never dies on a missing key (it warns naming the stair and uses the found text). Found on real26's structure pod z7by7fqg9g66hu (7 Dec 2026): an open row without reason raised KeyError in the Blender build, so no scene and no renders were made. General rule for every project: a reader of a stage's rows must not turn a missing field into a failed pod.",
+   "question": null
   }
  ]
 }
