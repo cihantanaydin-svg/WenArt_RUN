@@ -180,7 +180,7 @@ VISION_CODE = ("wenart/vision_check/**", "wenart/views.py", "wenart/recognition/
                "wenart/gate/detect.py", "wenart/furniture/decor.py")
 # gate calibrate (polish venv) + validate: the gate package (thresholds.yaml, models.yaml, validation.yaml
 # included) and what it imports for the views, the expected objects and the scene geometry.
-GATE_CODE = ("wenart/gate/**", "wenart/vision_check/expected.py", "wenart/views.py", "wenart/canonical.py",
+GATE_CODE = ("wenart/gate/**", "wenart/drawn.py", "wenart/vision_check/expected.py", "wenart/views.py", "wenart/canonical.py",
              "wenart/building.py", "wenart/textfold.py", "wenart/units.py",   # 27 Oct 2026: wenart.levels.outdoor (architect cover_space)
              "wenart/blender/door_spacing.py", "wenart/furniture/fixture_seat.py", "wenart/furniture/fixture_use.py",   # 27 Oct 2026: M12, the seat rule
              # 29 Oct 2026 (UL116-UL127): the doors' states and the see-through wardrobes (camsearch, looks, openings);

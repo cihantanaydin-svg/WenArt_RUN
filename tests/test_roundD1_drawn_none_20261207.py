@@ -166,3 +166,30 @@ def test_cpu_stages_of_the_two_blocked_projects_no_longer_crash(project, tmp_pat
     assert not str(rep.get("verdict", "")).startswith("crashed at cpu_stages"), rep.get("verdict")
     if rows:
         assert rows["cpu_stages"]["status"] != "failed", rows["cpu_stages"]["log_tail"]
+
+
+# ------------------------------------------------------------------------------------------------ nothing silent
+def test_the_layout_path_records_the_locked_check_notes(tmp_path, monkeypatch):
+    """layout.py used ``LK.check`` and dropped the notes: its acceptance of a silent drawn value was silent. The notes
+    are now in ``completion.json`` and ``completion_report.md``."""
+    import json
+    from wenart import building as B
+    from wenart.furniture import layout as LAY
+    from conftest import load_truth
+    from test_complete import FakeChooser
+
+    real = L.check_with_notes
+
+    def with_note(*args, **kwargs):
+        problems, notes = real(*args, **kwargs)
+        return problems, notes + ["f_x: the drawing is silent on front_deg: accepted (round D1)"]
+
+    monkeypatch.setattr(L, "check_with_notes", with_note)
+    src = tmp_path / "building.json"
+    B.save(load_truth("synthetic-01"), src)
+    out = tmp_path / "out" / "building_furnished.json"
+    rc = LAY.main([str(src), "--out", str(out), "--server", "http://127.0.0.1:1/v1"], client_factory=FakeChooser)
+    assert rc == 0
+    completion = json.loads((out.parent / "completion.json").read_text())
+    assert completion["locked_notes"] == ["f_x: the drawing is silent on front_deg: accepted (round D1)"]
+    assert "Locked check notes" in (out.parent / "completion_report.md").read_text()

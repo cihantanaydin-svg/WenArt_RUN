@@ -772,7 +772,8 @@ def main(argv: Optional[list[str]] = None, client_factory=None) -> int:
         print(f"layout: the vision model could not be reached ({down}): every room took the solver's best candidate",
               file=sys.stderr)
     keep_rooms = [r.room_id for r in records if r.state == "kept"]
-    violations = LK.check(building, completed, "keep" if settings.mode == "keep" else "complete", keep_rooms)
+    violations, lock_notes = LK.check_with_notes(building, completed, "keep" if settings.mode == "keep" else "complete",
+                                                 keep_rooms)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     model = next((l.choice.get("model") for l in layouts if l.choice and l.choice.get("model") not in (None, "?")),
@@ -780,9 +781,13 @@ def main(argv: Optional[list[str]] = None, client_factory=None) -> int:
     model = model or next((r.choice.get("model") for r in records if r.choice and r.choice.get("model")
                            not in (None, "?")), args.model or "?")
     completion = C.summary(records, completed, settings, args.server, str(model), violations)
+    # round D1 (nothing silent): what the locked check accepted on a silent drawing goes to the completion record and report
+    completion["locked_notes"] = list(lock_notes)
     (out.parent / "completion.json").write_text(json.dumps(completion, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out.parent / "completion_report.md").write_text(C.report(records, completed, settings, violations),
-                                                     encoding="utf-8")
+    (out.parent / "completion_report.md").write_text(
+        C.report(records, completed, settings, violations)
+        + ("\n## Locked check notes (accepted, never silent)\n\n" + "\n".join(f"- {n}" for n in lock_notes) + "\n"
+           if lock_notes else ""), encoding="utf-8")
     if violations:
         for v in violations:
             print(f"layout: locked check: {v}", file=sys.stderr)

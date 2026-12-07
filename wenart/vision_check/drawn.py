@@ -116,7 +116,9 @@ def drawn_check(final: dict, source: Optional[dict] = None, completion: Optional
     notes: list[str] = []
     violations: list[str] = []
     if source is not None:
-        violations.extend(locked.check(source, final, mode, locked.keep_rooms_of(completion)))
+        found, lock_notes = locked.check_with_notes(source, final, mode, locked.keep_rooms_of(completion))
+        violations.extend(found)
+        notes.extend(lock_notes)                  # round D1 (nothing silent): the check's acceptances stay in the report
         gone = sorted(set(f["id"] for f in source.get("furniture") or [] if f.get("source") == "from_documents")
                       - {r["id"] for r in rows})
         for pid in gone:

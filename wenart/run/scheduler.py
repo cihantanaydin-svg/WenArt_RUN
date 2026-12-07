@@ -2523,10 +2523,12 @@ class Orchestrator:
             return 0
         completion = read_json(pr.out / "completion.json")
         try:
-            problems = locked.check(source, agent_b, locked.mode_of(completion),
-                                    keep_rooms=locked.keep_rooms_of(completion))
+            problems, notes = locked.check_with_notes(source, agent_b, locked.mode_of(completion),
+                                                      keep_rooms=locked.keep_rooms_of(completion))
         except Exception:  # noqa: BLE001 - the refit reports it
             return 0
+        for note in notes:                       # round D1 (nothing silent): the acceptances go to the job log
+            self.out(f"{pr.name}: locked check note: {note}")
         if not problems:
             return 0
         text = " ".join(problems)

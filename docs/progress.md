@@ -10914,8 +10914,10 @@ does nothing when the key exists with None; the locked check compared the final 
    the source has a drawn value: a rule that turns a front and records None, nothing or a wrong value is still refused.
 4. Found by the pre-flight itself: a first version of the import in `blender/build.py` stood before the script's
    `sys.path` line and the bare Blender build died with `No module named 'wenart'`; the import is after the path line, and
-   `wenart/drawn.py` is in the build's `FINGERPRINT_CODE` and in `GROUPS_CODE` of `run/stages.py` (every fingerprinted stage that reaches the
-   edit rules lists it; the import-closure test names no new module as missing beyond its known list).
+   `wenart/drawn.py` is in the build's `FINGERPRINT_CODE`, in `LEVELS_CODE` of `run/stages.py` (reached by the sheets, pipeline,
+   fit, layout, decor and refit stages) and in `GATE_CODE` (gate and detect). `test_code_lists_cover_the_import_closure` still
+   fails on the base's own list of missing modules (23 for the pipeline stages, 168 for gate and detect): after the review
+   follow-up `wenart/drawn.py` is in none of them, so the lists equal the base's.
 
 **Reproduction (pre-flight, CPU, rules decor, no vision server).**
 
@@ -10937,3 +10939,9 @@ two-project cpu_stages reproduction. Round tests, locked, bath, infer, edit_ops,
 twin, window, architect, stair, reading and sheets files (124 files): see the gate paragraph; the failures left are the
 known ones of the base (bath/shower locked check, generality, lessons x2, run_stages code list, sheets_real04 x2).
 Lesson UL713.
+
+**Review follow-up (7 Dec 2026).** Nothing silent: `layout.py` (`completion.json` key `locked_notes` and a "Locked check notes"
+section of `completion_report.md`), `scheduler.rollback_locked` (one job-log line per note) and `vision_check/drawn.py` (its
+report's `notes`) use `locked.check_with_notes`; `locked.check` keeps its old return for other callers. Open, later
+follow-ups: N3, the `silent and got is None` acceptance stays as built (a final None is accepted when the source is silent);
+N4, `merge_code_label` keeps the earliest `changed` value (None for the turned showers' front).
