@@ -10463,3 +10463,17 @@ alternatives' outdoor spaces (item 3, above). (5) `results/reading_baseline/real
 its baseline (`regress --update` was run for synthetic-43 only, as the brief says): the user's acceptance of the new reading
 first. real08 is not read (as in every earlier round). No pod, nothing pushed.
 
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus 5.5, high): accept with fixes; the three blocking items
+(a mark with its unit stuck on, "(+3.50m)", still became an alternative name; the branch below the top level had no test;
+a `different` copy was logged as a revision) and thirteen small items were applied in the second commit. Gates on the fixed
+commit in a clean checkout: round and touched-module tests 751 passed, 21 expected failures, 4 failures identical on the
+base commit (real04's sheet test, two lessons tests); `score --fresh --gate` on the 41 synthetic projects with a truth file
+98.4 (gated), synthetic-43 100.0, holds against 381016c0; synthetic regress 16 baselines, none regressed; real regress
+(real08 left out, its DXF does not finish in 30 min) REGRESSED only on the nine stale baselines (real03, 06, 07, 10, 12,
+15, 17, 19, 21, the same as before the round); the gate readings of every real project except real14 equal the readings
+before the round (levels, walls, rooms, openings, conflicts), real14 9 levels, 748 walls, 220 rooms, 539 conflicts
+(before 18 / 1371 / 435 / 695), no `variant_base_unclear`. Accepted and merged (fast-forward of f050bdb4 and 4300a9e1).
+Open: the real14 regress baseline (empty, no levels) and the nine stale baselines wait for the user's acceptance before
+`regress --update`; items 1-3 of the builder's list (L7/L8 registration, a split below the top level, which copy is
+newer).
