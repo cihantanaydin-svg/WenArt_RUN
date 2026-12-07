@@ -53,6 +53,7 @@ from typing import Optional
 
 from wenart import geometry as G
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
+from wenart.drawn import keep_drawn
 
 WALK_CLEAR_M = 0.80             # a visitor walks where the floor is at least this wide
 ARRIVAL_DEPTH_M = 0.90          # the floor beyond the last riser (and before the first) a visitor steps onto
@@ -906,7 +907,7 @@ def fit_footprint(piece: dict) -> None:
     xs = [_dot(p, ex) for p in pts]
     ys = [_dot(p, ey) for p in pts]
     cx, cy = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0
-    piece.setdefault("drawn_footprint", copy.deepcopy(fp))
+    keep_drawn(piece, "footprint", copy.deepcopy(fp), fill_silent=True)
     piece["footprint"] = {"center": [round(ex[0] * cx + ey[0] * cy, 4), round(ex[1] * cx + ey[1] * cy, 4)],
                           "size": [round(max(xs) - min(xs), 4), round(max(ys) - min(ys), 4)], "rotation_deg": rot}
 

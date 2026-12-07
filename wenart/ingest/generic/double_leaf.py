@@ -35,6 +35,7 @@ import math
 from typing import Callable, Optional
 
 from shapely.geometry import Point, Polygon
+from wenart.drawn import keep_drawn
 
 ANGLE_DEG = 3.0
 CAVITY_MAX_M = 0.10
@@ -197,7 +198,7 @@ def _merge_opening(b: dict, keep: dict, gone: dict, ax: tuple, reason: str) -> N
     place when it was placed by a tag only."""
     if not _from_gap(keep) and _from_gap(gone):
         t = _t(ax, gone["center"])
-        keep.setdefault("drawn_center", list(keep["center"]))
+        keep_drawn(keep, "center", list(keep["center"]))
         keep["center"] = [round(v, 4) for v in _at(ax, t, _o(ax, keep["center"]))]
     b["openings"] = [x for x in b["openings"] if x is not gone]
     b.setdefault("openings_merged", []).append(dict(copy.deepcopy(gone), merged_into=keep["id"], corrected_by_ai={
@@ -208,7 +209,7 @@ def _on_axis(o: dict, ax: tuple, wall_id: str, note: str) -> None:
     t = _t(ax, o["center"])
     new = [round(v, 4) for v in _at(ax, t, 0.0)]
     if math.dist(new, [float(v) for v in o["center"][:2]]) > 1e-3:
-        o.setdefault("drawn_center", list(o["center"]))
+        keep_drawn(o, "center", list(o["center"]))
     o["center"] = new
     o["wall_id"] = wall_id
     o.setdefault("double_leaf", note)

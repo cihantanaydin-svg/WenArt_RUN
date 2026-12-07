@@ -245,6 +245,7 @@ from shapely.ops import unary_union
 from wenart import building as B
 from wenart import geometry as G
 from wenart.furniture import fixture_seat as FS
+from wenart.drawn import keep_drawn
 
 SYMBOL_RULE = "reading.symbols"
 CONTEXT_RULE = "reading.context"
@@ -1705,10 +1706,10 @@ def fix_fixed(build, items: Optional[dict] = None) -> list[str]:
                                f"{MOVE_MAX_M:.2f} m (left as drawn)")
                     continue
         reason = "; ".join(reasons)
-        f.setdefault("drawn_type", f["type"])
-        f.setdefault("drawn_footprint", before)
-        f.setdefault("drawn_front_deg", drawn_front)
-        f.setdefault("drawn_height", f.get("height"))
+        keep_drawn(f, "type", f["type"], fill_silent=True)
+        keep_drawn(f, "footprint", before, fill_silent=True)
+        keep_drawn(f, "front_deg", drawn_front, fill_silent=True)
+        keep_drawn(f, "height", f.get("height"), fill_silent=True)
         changed = {"footprint": before}
         if new.get("front_deg") != drawn_front:
             changed["front_deg"] = drawn_front
@@ -1990,10 +1991,10 @@ def shrink_to_bay(build, f: dict, room_poly: Polygon, crop: Optional[str] = None
     if fix is None:
         return False
     before = copy.deepcopy(f["footprint"])
-    f.setdefault("drawn_type", f["type"])
-    f.setdefault("drawn_footprint", before)
-    f.setdefault("drawn_front_deg", f.get("front_deg"))
-    f.setdefault("drawn_height", f.get("height"))
+    keep_drawn(f, "type", f["type"], fill_silent=True)
+    keep_drawn(f, "footprint", before, fill_silent=True)
+    keep_drawn(f, "front_deg", f.get("front_deg"), fill_silent=True)
+    keep_drawn(f, "height", f.get("height"), fill_silent=True)
     f["footprint"] = fix["footprint"]
     f["adjusted_by_ai"] = {"by": "code", "reason": fix["reason"], "changed": {"footprint": before}, "rule": BAY_RULE,
                            "crop": crop}
@@ -2287,10 +2288,10 @@ def _short_side_front(footprint: dict, front_deg: float) -> bool:
 def _code_label(f: dict, rule: str, reason: str, changed: dict, crop: Optional[str]) -> None:
     """``drawn_*`` kept and ``adjusted_by_ai`` (``by: code``) for a correction the reading's code makes (CLAUDE.md:
     every change keeps the drawn values and is labelled with the reason; the plan crop as evidence)."""
-    f.setdefault("drawn_type", f.get("type"))
-    f.setdefault("drawn_footprint", copy.deepcopy(f.get("footprint")))
-    f.setdefault("drawn_front_deg", f.get("front_deg"))
-    f.setdefault("drawn_height", f.get("height"))
+    keep_drawn(f, "type", f.get("type"), fill_silent=True)
+    keep_drawn(f, "footprint", copy.deepcopy(f.get("footprint")), fill_silent=True)
+    keep_drawn(f, "front_deg", f.get("front_deg"), fill_silent=True)
+    keep_drawn(f, "height", f.get("height"), fill_silent=True)
     from wenart.furniture import infer as INF
 
     # fix round after P5, review: an earlier code record of the piece (a turned front, then the desk split) is kept
@@ -3083,7 +3084,7 @@ def wet_room_vanities(build) -> list[str]:
         for f in counters:
             tray, decision = _tray(b, f, room_of.get(rid)) if not has_bath else (None, None)
             if tray is not None:
-                f.setdefault("drawn_type", f["type"])
+                keep_drawn(f, "type", f["type"], fill_silent=True)
                 terms = "; ".join(decision.evidence.get("shower") or [])
                 why = (f"a {f['footprint']['size'][0]:.2f} x {f['footprint']['size'][1]:.2f} m piece read as a counter "
                        f"in the wet room {rid} is the room's shower tray (score {decision.score:.1f}, margin "
@@ -3108,7 +3109,7 @@ def wet_room_vanities(build) -> list[str]:
                     why += "; no real tray seats there: left as drawn"
                 if not tray.get("own") or fp["size"] != [round(float(v), 4) for v in tray["size"]]:
                     if fp != f["footprint"]:
-                        f.setdefault("drawn_footprint", dict(f["footprint"]))
+                        keep_drawn(f, "footprint", dict(f["footprint"]), fill_silent=True)
                         changed_fields["footprint"] = dict(f["footprint"])
                         f["footprint"] = fp
                         why += (f"; on its drawn {tray['size'][0]:.2f} x {tray['size'][1]:.2f} m outline, the real "
@@ -3130,7 +3131,7 @@ def wet_room_vanities(build) -> list[str]:
             if tray is not None:
                 # 5a4 (B2): a sink read inside a counter that is a shower tray is the tray's drain corner, not built
                 why = f"the drain corner of the shower tray {tray['id']} in the {rid} wet room, not a basin"
-                f.setdefault("drawn_type", f["type"])
+                keep_drawn(f, "type", f["type"], fill_silent=True)
                 f.update(build=False, inferred_as="detail", replaced_by=tray["id"], not_built_reason=why)
                 IF.merge_code_label(f, {"by": "code", "rule": TRAY_RULE, "reason": why,
                                         "changed": {"type": f["drawn_type"], "build": True}})
@@ -3146,7 +3147,7 @@ def wet_room_vanities(build) -> list[str]:
                 why = (f"a {f['type'].replace('_', ' ')} read in the wet room {rid} with a shower tray's drain and fall "
                        f"lines: " + (f"the outline of the shower {shower['id']} read again, not a basin" if shower
                                      else "a tray's outline, never a basin (to review)"))
-                f.setdefault("drawn_type", f["type"])
+                keep_drawn(f, "type", f["type"], fill_silent=True)
                 f.update(build=False, inferred_as="detail", not_built_reason=why)
                 if shower is not None:
                     f["replaced_by"] = shower["id"]
@@ -3160,7 +3161,7 @@ def wet_room_vanities(build) -> list[str]:
                          and c.get("build") is not False
                          and rect(c).buffer(0.05).contains(rect(f).centroid)), None) \
                 if f["type"] == "sink_kitchen" else None
-            f.setdefault("drawn_type", f["type"])
+            keep_drawn(f, "type", f["type"], fill_silent=True)
             if host is not None:
                 why = f"the basin of the vanity {host['id']} in the {rid} wet room, not a kitchen sink"
                 f.update(build=False, inferred_as="detail", replaced_by=host["id"], not_built_reason=why)
@@ -3457,7 +3458,7 @@ def piece_texts(build, works: dict) -> int:
             key = (f["id"], row["id"])
             if key in done:
                 continue
-            texts = f.setdefault("drawn_texts", [])
+            texts = f["drawn_texts"] = f.get("drawn_texts") or []     # a list the reader fills, not a recorded drawn value
             if len(texts) < PIECE_TEXTS_MAX:
                 texts.append({"id": row["id"], "text": row["text"],
                               "pos": [round(float(row["pos"][0]), 4), round(float(row["pos"][1]), 4)]})

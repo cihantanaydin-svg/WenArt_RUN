@@ -247,6 +247,7 @@ from wenart import geometry as G
 from wenart.furniture import groups as GR
 from wenart.furniture import placer, plausibility as PL, schemas
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 fix round, F3)
+from wenart.drawn import keep_drawn
 
 log = logging.getLogger(__name__)
 
@@ -1478,10 +1479,10 @@ def _apply_ai_member(item: dict, prop: dict) -> None:
     if item.get("height") is None and schemas.HEIGHTS.get(prop["type"]) is not None:
         item["height"] = schemas.HEIGHTS[prop["type"]]
     if prop.get("footprint"):
-        item.setdefault("drawn_type", prop.get("drawn_type"))
-        item.setdefault("drawn_footprint", copy.deepcopy(item.get("footprint")))
-        item.setdefault("drawn_front_deg", item.get("front_deg"))
-        item.setdefault("drawn_height", None)
+        keep_drawn(item, "type", prop.get("drawn_type"), fill_silent=True)
+        keep_drawn(item, "footprint", copy.deepcopy(item.get("footprint")), fill_silent=True)
+        keep_drawn(item, "front_deg", item.get("front_deg"), fill_silent=True)
+        keep_drawn(item, "height", None, fill_silent=True)
         before = copy.deepcopy(item.get("footprint"))
         item["footprint"] = dict(prop["footprint"])
         changed = {"type": prop.get("drawn_type"), "footprint": before}
@@ -2093,7 +2094,7 @@ def _apply_code_type(item: dict, prop: dict, proposal: bool) -> None:
         # 26 Oct 2026 (wardrobe runs): the drawn depth outside the type's range snapped to a real product's, the
         # drawn values kept (CLAUDE.md: a drawn size outside the product range ... ``adjusted_by_ai``)
         for key in ("type", "footprint", "front_deg", "height"):
-            item.setdefault(f"drawn_{key}", before[key])
+            keep_drawn(item, key, before[key], fill_silent=True)
         merge_code_label(item, {"by": "code", "stage": "reading", "rule": WARDROBE_RULE, "reason": prop["reason"],
                                 "changed": {"type": before["type"], "footprint": before["footprint"]}})
         item["front_deg"] = None                     # the snapped footprint's front (below)
@@ -2352,10 +2353,10 @@ def _apply_nightstand(item: dict, prop: dict) -> None:
     """A nightstand symbol (``nightstand_symbols``): the type, the bed's front, ``inferred`` with the reason and
     ``adjusted_by_ai`` (``by: code``) with the drawn values kept (CLAUDE.md: every change keeps ``drawn_type``,
     ``drawn_footprint``, ``drawn_front_deg``, ``drawn_height`` and is labelled with the reason)."""
-    item.setdefault("drawn_type", item.get("type"))
-    item.setdefault("drawn_footprint", copy.deepcopy(item.get("footprint")))
-    item.setdefault("drawn_front_deg", item.get("front_deg"))
-    item.setdefault("drawn_height", item.get("height"))
+    keep_drawn(item, "type", item.get("type"), fill_silent=True)
+    keep_drawn(item, "footprint", copy.deepcopy(item.get("footprint")), fill_silent=True)
+    keep_drawn(item, "front_deg", item.get("front_deg"), fill_silent=True)
+    keep_drawn(item, "height", item.get("height"), fill_silent=True)
     changed = {"type": item.get("type"), "front_deg": item.get("front_deg")}
     item["type"] = prop["type"]
     item["type_method"] = prop["type_method"]
@@ -2679,10 +2680,10 @@ def _apply_duplicate(item: dict, prop: dict) -> None:
     """A duplicate symbol (``duplicate_symbols``): not built, explained (``inferred_as: detail``), labelled
     ``adjusted_by_ai`` by code with the drawn values kept and the plan crop as evidence (CLAUDE.md: a drawn piece is
     removed only with its plan crop; every change keeps ``drawn_*`` and names its reason)."""
-    item.setdefault("drawn_type", item.get("type"))
-    item.setdefault("drawn_footprint", copy.deepcopy(item.get("footprint")))
-    item.setdefault("drawn_front_deg", item.get("front_deg"))
-    item.setdefault("drawn_height", item.get("height"))
+    keep_drawn(item, "type", item.get("type"), fill_silent=True)
+    keep_drawn(item, "footprint", copy.deepcopy(item.get("footprint")), fill_silent=True)
+    keep_drawn(item, "front_deg", item.get("front_deg"), fill_silent=True)
+    keep_drawn(item, "height", item.get("height"), fill_silent=True)
     label = {"by": "code", "stage": "reading", "rule": DUPLICATE_SYMBOL_RULE, "reason": prop["reason"],
              "changed": {"build": True}, "not_furniture": "duplicate_symbol", "duplicate_of": prop["kept_id"]}
     if prop.get("crop"):
@@ -2788,9 +2789,9 @@ def bath_or_shower(building: dict) -> list[str]:
         lv = rooms[f["room_id"]].get("level_id")
         if lv == main:
             continue
-        f.setdefault("drawn_type", f.get("type"))
-        f.setdefault("drawn_footprint", copy.deepcopy(f.get("footprint")))
-        f.setdefault("drawn_front_deg", f.get("front_deg"))
+        keep_drawn(f, "type", f.get("type"), fill_silent=True)
+        keep_drawn(f, "footprint", copy.deepcopy(f.get("footprint")), fill_silent=True)
+        keep_drawn(f, "front_deg", f.get("front_deg"), fill_silent=True)
         reason = (f"{f['id']}: a bath-sized footprint ({f['footprint']['size'][0]:.2f} x {f['footprint']['size'][1]:.2f} "
                   f"m) the drawing does not name a bath, in a bathroom off the bedrooms' level ({lv}; the main bathroom "
                   f"keeps its bath on {main}): a walk-in shower (UL200)")
@@ -2862,8 +2863,8 @@ def missing_fronts(building: dict) -> list[str]:
             how = "the side that looks into the most open floor, towards its partner"
         if front is None:
             continue
-        item.setdefault("drawn_front_deg", item.get("front_deg"))
-        item.setdefault("drawn_footprint", copy.deepcopy(item["footprint"]))
+        keep_drawn(item, "front_deg", item.get("front_deg"), fill_silent=True)
+        keep_drawn(item, "footprint", copy.deepcopy(item["footprint"]), fill_silent=True)
         set_front(item, front)
         reason = f"{item['id']} ({item['type']}) had no front: {how} ({item['front_deg']:.0f} deg)"
         merge_code_label(item, {"by": "code", "stage": "reading", "rule": "missing_front", "reason": reason,

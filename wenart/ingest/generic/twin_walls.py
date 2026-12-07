@@ -24,6 +24,7 @@ import copy
 import math
 from typing import Callable, Optional
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
+from wenart.drawn import keep_drawn
 
 ANGLE_DEG = 3.0
 OVERLAP_SHARE = 0.8
@@ -854,7 +855,7 @@ def merge_twin_walls(b: dict, warn: Callable[[str], None] = lambda _m: None,
                 merged.append(f"{o['id']} -> {same['id']}")
                 continue
             (x0, y0), (ux, uy), _ = ax
-            o.setdefault("drawn_center", list(o["center"]))
+            keep_drawn(o, "center", list(o["center"]))
             o["center"] = [round(x0 + ux * t, 4), round(y0 + uy * t, 4)]
             o["wall_id"] = keep_here
             o["corrected_by_ai"] = {"by": "code", "rule": RULE, "reason": f"moved onto {keep_here}: {reason}",

@@ -25,6 +25,7 @@ from shapely.geometry import LineString, Point, Polygon
 from wenart import building as B
 from wenart import geometry as G
 from wenart.sheets import exterior as EX
+from wenart.drawn import keep_drawn
 
 MATCH_M = 0.02                 # exterior_changed: walls and openings match within 2 cm
 STAIR_MATCH_M = 0.10           # an alternative's stair at the base stair's position (within 0.1 m) keeps the slab
@@ -654,7 +655,7 @@ def _extend_landing(stair: dict, slab: dict, part, got: dict, level_id: str, roo
     old = dict(st["landing"])
     lp = Polygon(old["polygon"]).buffer(0)
     both = unary_union([lp, part]).minimum_rotated_rectangle
-    st.setdefault("drawn_landing", old)
+    keep_drawn(st, "landing", old)
     st["landing"] = dict(old, polygon=[[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in
                                        list(both.exterior.coords)[:-1]], depth=got["depth_m"])
     st["landing_assumed"] = True
@@ -669,7 +670,7 @@ def _extend_landing(stair: dict, slab: dict, part, got: dict, level_id: str, roo
             grown = unary_union([Polygon(o["polygon"]).buffer(0.015, join_style=2),
                                  part.buffer(0.015, join_style=2)]).buffer(-0.015, join_style=2)
             if grown.geom_type == "Polygon":
-                o.setdefault("drawn_polygon", o["polygon"])
+                keep_drawn(o, "polygon", o["polygon"])
                 o["polygon"] = [[round(x, 4) + 0.0, round(y, 4) + 0.0] for x, y in
                                 list(grown.simplify(0.003).exterior.coords)[:-1]]
                 o["landing_extended"] = WELL_LANDING_RULE

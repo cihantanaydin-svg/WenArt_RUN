@@ -112,7 +112,8 @@ LEVELS_CODE = ("wenart/levels/**", "wenart/blender/**", "wenart/canonical.py", "
                "wenart/furniture/decor.py",           # 30 Oct 2026: the build modules reach the decor's type lists
                "wenart/furniture/mugs.py",            # ... and the decor its mugs (UL213)
                "wenart/furniture/room_schemes.py",    # 31 Oct 2026: feature_walls reads its PANEL_FEATURES
-               "wenart/furniture/small_items.py")     # 31 Oct 2026 (UL228): the build reads the small items' picks
+               "wenart/furniture/small_items.py",     # 31 Oct 2026 (UL228): the build reads the small items' picks
+               "wenart/drawn.py")                     # 7 Dec 2026 (round D1): keep_drawn, used by every stage that edits a piece
 # Milestone 12 (track G): the groups (groups.yaml), the group checks, the room program and the solver; plausibility
 # runs the group checks, so every stage that scores a room reaches them.
 # Integration of the fix round after P4b (17 Oct 2026): program.duplicate_anchor reads edit_ops.family_host_of (a

@@ -37,6 +37,7 @@ from typing import Optional
 from shapely.geometry import Point, Polygon
 
 from wenart.ingest import tag_grammar as TG
+from wenart.drawn import keep_drawn
 
 TOL = 0.02
 OPENING_REACH = 0.35          # an opening belongs to a room when its centre is this close to the room's boundary
@@ -1866,9 +1867,9 @@ def lift_doors(rooms: list[dict], openings: list[dict], walls: list[dict], furni
             if o.get("operation") != "sliding" or o.get("type") != "door":
                 if o.get("type") == "door":
                     # 13 Nov 2026 (review MF6, S1-20a): the drawn operation is kept, so a mark undone gives it back
-                    o.setdefault("drawn_operation", o.get("operation"))
-                    o.setdefault("drawn_operation_source", o.get("operation_source"))
-                    o.setdefault("drawn_swing_side", o.get("swing_side"))
+                    keep_drawn(o, "operation", o.get("operation"))
+                    keep_drawn(o, "operation_source", o.get("operation_source"))
+                    keep_drawn(o, "swing_side", o.get("swing_side"))
                 o["type"], o["operation"], o["operation_source"], o["lift_door"] = "door", "sliding", "assumed", True
                 o["swing_side"] = None
                 o.setdefault("evidence", []).append({"file": (s.get("evidence") or [{}])[0].get("file") or "building.json",

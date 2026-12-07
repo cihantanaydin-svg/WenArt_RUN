@@ -52,6 +52,7 @@ import math
 from typing import Callable, Optional
 
 from wenart import geometry as G
+from wenart.drawn import keep_drawn
 
 RULE_GROUP = "window_group"
 RULE_PIER = "window_pier"
@@ -231,7 +232,7 @@ def _why_own(o: dict) -> str:
 
 def _keep_drawn(o: dict, *fields) -> None:
     for f in fields:
-        o.setdefault(f"drawn_{f}", copy.deepcopy(o.get(f)))
+        keep_drawn(o, f, copy.deepcopy(o.get(f)))
 
 
 def _evidence(o: dict, rule: str, text: str) -> None:

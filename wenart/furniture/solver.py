@@ -194,6 +194,7 @@ from wenart.furniture import group_checks as GC
 from wenart.furniture import groups as GR
 from wenart.furniture import placer, schemas
 from wenart.furniture import program as PR
+from wenart.drawn import keep_drawn
 
 BEAM_WIDTH = 32
 PER_LEVEL = 40                 # group candidates of one level kept after the free-space checks
@@ -2891,14 +2892,10 @@ def _resolved_dict(s: Spot, room: dict, cand: Cand, role: str) -> dict:
             G.front_direction_deg(rotation), float(f.get("front_deg") or G.front_direction_deg(
                 float(old_fp["rotation_deg"]))))) < 0.5)):
         return f
-    if f.get("drawn_type") is None:
-        f["drawn_type"] = f["type"]
-    if f.get("drawn_footprint") is None:
-        f["drawn_footprint"] = old_fp
-    if "drawn_front_deg" not in f or f.get("drawn_front_deg") is None:
-        f["drawn_front_deg"] = f.get("front_deg")
-    if "drawn_height" not in f or f.get("drawn_height") is None:
-        f["drawn_height"] = f.get("height")
+    keep_drawn(f, "type", f["type"], fill_silent=True)
+    keep_drawn(f, "footprint", old_fp, fill_silent=True)
+    keep_drawn(f, "front_deg", f.get("front_deg"), fill_silent=True)
+    keep_drawn(f, "height", f.get("height"), fill_silent=True)
     f["footprint"] = new_fp
     f["front_deg"] = None if frontless else round(G.front_direction_deg(rotation), 3)
     what = f"moved {moved:.2f} m"

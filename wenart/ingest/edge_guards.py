@@ -37,6 +37,7 @@ from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
 from wenart import building as B
+from wenart.drawn import keep_drawn
 
 GUARD_TOP_M = 1.10                 # the guard's top over the balcony floor
 SOLID_MIN_T_M = 0.10               # a drawn band this thick or more: a solid parapet
@@ -244,7 +245,7 @@ def apply(build) -> list[dict]:
                       + (f"a solid parapet {GUARD_TOP_M:.2f} m high (the drawn band is {t:.2f} m)" if solid else
                          f"a railing on a {RAIL_KERB_M:.2f} m kerb up to {GUARD_TOP_M:.2f} m (the drawn line is "
                          f"{t:.2f} m thin)") + " (inferred)")
-            w.setdefault("drawn_height", w.get("height"))
+            keep_drawn(w, "height", w.get("height"))
             w["height"] = round(height, 3)
             w["parapet"] = True
             w["guard"] = {"top_m": GUARD_TOP_M, "kind": kind, "source": f"drawn band {t:.2f} m ({RULE})"}

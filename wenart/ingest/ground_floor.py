@@ -50,6 +50,7 @@ from wenart import building as B
 from wenart import geometry as G
 from wenart.ingest import completion as CP
 from wenart.ingest import rule_guards as RG
+from wenart.drawn import keep_drawn
 
 OUTLINE_LAYER_RE = re.compile(r"bina|oturum|izdusum|taban|kat\s*izi|zemin\s*izi|footprint|outline")
 DASHED_RE = re.compile(r"hidden|dash|gizli|kesik")
@@ -213,8 +214,8 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
             rec["walls_removed"].append(w["id"])
             continue
         if res:
-            w.setdefault("drawn_start", list(w["start"]))
-            w.setdefault("drawn_end", list(w["end"]))
+            keep_drawn(w, "start", list(w["start"]))
+            keep_drawn(w, "end", list(w["end"]))
             w["start"], w["end"] = res
             w["adjusted_by_ai"] = {"by": "code", "rule": "ground_cut", "reason": why + f": {w['id']} cut at the "
                                    f"footprint line", "changed": {"start": w["drawn_start"], "end": w["drawn_end"]}}
@@ -284,7 +285,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
             gone_rooms.add(r["id"])
             rec["rooms_dropped"].append(r["id"])
             continue
-        r.setdefault("drawn_polygon", [list(c) for c in r["polygon"]])
+        keep_drawn(r, "polygon", [list(c) for c in r["polygon"]])
         r["polygon"] = [[round(x, 4), round(y, 4)] for x, y in list(p1.exterior.coords)[:-1]]
         r["area_computed"] = round(p1.area, 3)
         r["adjusted_by_ai"] = {"by": "code", "rule": "ground_cut", "reason": why + f": {r['id']} cut at the "
@@ -332,7 +333,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
     # the ground slab follows the footprint
     for s in b.get("slabs") or []:
         if s.get("above_level_id") == lid and not s.get("below_level_id") and s.get("outline"):
-            s.setdefault("drawn_outline", s["outline"])
+            keep_drawn(s, "outline", s["outline"])
             s["outline"] = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
             s["outline_source"] = "ground_footprint"
     # 20 Nov 2026 (pre-pod review R20-02: 21.8 m2 of the cut ground floor's closed rooms had no ceiling up to the roof,
@@ -353,7 +354,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
             grown = max(grown.geoms, key=lambda g: g.area)
         text = (why + f": {sum(g.area for g in pieces):.1f} m2 of the footprint lay past the slab over {lid} "
                 f"({len(pieces)} piece(s)); the slab covers them (floor of the storey above)")
-        s.setdefault("drawn_outline", s["outline"])
+        keep_drawn(s, "outline", s["outline"])
         s["outline"] = [[round(x, 4), round(y, 4)] for x, y in list(grown.exterior.coords)[:-1]]
         s["adjusted_by_ai"] = {"by": "code", "rule": "ground_cut", "reason": text,
                                "changed": {"area": round(sp.area, 2)}}

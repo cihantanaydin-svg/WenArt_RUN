@@ -81,6 +81,7 @@ from typing import Optional, Sequence
 
 from wenart import geometry as G
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
+from wenart.drawn import keep_drawn
 
 # --- D5: sizes -----------------------------------------------------------------------------------------------------
 # Typical joinery sizes (assumed: no drawing gives them): EU inside door sets 60-100 cm, entrance sets 90-120 cm.
@@ -567,7 +568,7 @@ def tag_heights(building: dict) -> list[dict]:
             continue
         reason = (f"{o.get('id')}: its own door size tag '{tag[2]}' gives {tag[1]:.2f} m"
                   + (f" (the reading assumed {h:.2f} m)" if h is not None else " (the reading gave no height)"))
-        o.setdefault("drawn_height", height)
+        keep_drawn(o, "height", height)
         o["height"] = round(tag[1], 4)
         o["assumed"] = [f for f in listed if f != "height"]
         o["height_source"] = f"door size tag '{tag[2]}'"
@@ -588,10 +589,10 @@ def apply_sizes(building: dict, style) -> tuple[list[dict], list[dict]]:
     for c in changes:
         o = by_id[c["id"]]
         if abs(c["width"] - c["drawn_width"]) > 1e-6:
-            o.setdefault("drawn_width", c["drawn_width"])
+            keep_drawn(o, "width", c["drawn_width"])
             o["width"] = c["width"]
         if abs(c["height"] - c["drawn_height"]) > HEIGHT_TOL_M:
-            o.setdefault("drawn_height", c["drawn_height"] if o.get("height") is not None else None)
+            keep_drawn(o, "height", c["drawn_height"] if o.get("height") is not None else None)
             o["height"] = c["height"]
         o["door_size"] = {k: c[k] for k in ("role", "width", "height", "drawn_width", "drawn_height", "pivot",
                                             "reason") if c.get(k) is not None}
@@ -957,8 +958,8 @@ def relocate_doors_under_roof(building: dict, level: Optional[dict]) -> list[dic
                   f"{MIN_CLEAR_M:.2f} m) and no slide of {ROOF_SLIDE_MAX_M:.1f} m helps; the roof stays as planned "
                   f"(UL234), so the door moves {spot['moved_m']:.2f} m to wall {spot['wall_id']} between the same two "
                   f"rooms, where it has {spot['head_room']:.2f} m (corrected by the architect, drawn place kept)")
-        o.setdefault("drawn_wall_id", o.get("wall_id"))
-        o.setdefault("drawn_center", list(o["center"]))
+        keep_drawn(o, "wall_id", o.get("wall_id"))
+        keep_drawn(o, "center", list(o["center"]))
         o["wall_id"] = spot["wall_id"]
         o["center"] = list(spot["center"]) + list(o["center"][2:])
         o["corrected_by_ai"] = {"by": "architect", "rule": "UL234 door under the roof", "reason": reason,
@@ -980,13 +981,13 @@ def apply_under_roof(building: dict) -> tuple[list[dict], list[dict], list[str]]
     assumed, warnings = [], []
     for c in changes:
         o = by_id[c["id"]]
-        o.setdefault("drawn_height", o.get("height"))
+        keep_drawn(o, "height", o.get("height"))
         o["height"] = c["height"]
         listed = list(o.get("assumed") or []) if isinstance(o.get("assumed"), (list, tuple)) else []
         if "height" not in listed and not c["drawn"]:
             o["assumed"] = listed + ["height"]
         if c["center"] is not None:
-            o.setdefault("drawn_center", list(o["center"]))
+            keep_drawn(o, "center", list(o["center"]))
             o["center"] = list(c["center"])
         o["under_roof"] = {k: c[k] for k in ("height", "was", "head_room", "moved_m", "fits", "drawn", "reason",
                                              "min_m") if k in c}
@@ -1606,7 +1607,7 @@ def apply_states(building: dict, style, cameras: Sequence[dict] = ()) -> tuple[d
             # 30 Oct 2026 (UL128): the build hangs the leaf on this side (``shell.opening_room_side``: swing_side).
             # 2 Nov 2026: a drawn swing side is kept (drawn_swing_side) and the turn labelled adjusted_by_ai by code
             o = by_id[oid]
-            o.setdefault("drawn_swing_side", o.get("swing_side"))
+            keep_drawn(o, "swing_side", o.get("swing_side"))
             o["swing_side"] = rec["into"]
             o["adjusted_by_ai"] = {"by": "code", "rule": "door opens the other way", "reason": rec.get("reason"),
                                    "drawn_swing_side": o.get("drawn_swing_side")}

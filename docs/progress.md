@@ -10883,3 +10883,57 @@ D1 replaces it (`gate --update`), because D1 changes the real09 / real10 verdict
 variant only and skips the layout, so a variant build crash or a layout-only record is not covered yet (F5, a later
 round); the two pod blockers real09 and real10 (the shower whose drawn front is None, round D1) stay refused by
 `gpu_run.py run` until D1 lands.
+### Round D1: a code rule never leaves a drawn value as None (7 Dec 2026; builder, CPU only, no pod)
+
+**Cause (one).** The CPU pre-flight of round P1 stopped real09 and real10 at `cpu_stages`: the refit's locked check
+refused the building (`f_...: drawn_front_deg None != the drawn front 180.0`; real09 1 shower, real10 7, one per level),
+so no building was written and a pod would have ended with no renders. Chain: the reading's wet-cluster split
+(`infer.py`) writes an inferred shower with `drawn_front_deg: None` ("the drawing gave no front") and a current front;
+`bath_details.shower_entry` turns it to its open side and recorded the drawn front with `piece.setdefault(...)`, which
+does nothing when the key exists with None; the locked check compared the final None with the source's current front
+(180) and refused. Two conventions for one key: the reading wrote "drawn = None, the drawing is silent", the rules read
+"drawn missing = record the value before my change".
+
+**Rule.**
+1. `wenart/drawn.py` (a module of its own with no imports from the pipeline, so ingest, levels, furniture and the Blender
+   scripts all import it): `keep_drawn(item, key, value, *, fill_silent=False)`. Missing key: record the value (None too,
+   as before). A recorded value is never overwritten. A recorded None is filled with a value that is not None only with
+   `fill_silent=True`, which the sites that change a furniture piece pass (68 of the 103 calls); an opening's, wall's or
+   room's None stays the drawing's own answer. Reason for the flag (found by the suite, `test_door_types_20261026`: a gap
+   drawn with no operation lost `drawn_operation: None` to the operation a later rule set): filling every None would turn a
+   true "no value drawn" into an intermediate code value on a second change.
+2. All 96 `setdefault` sites of a drawn key in `wenart/` (91 literal `setdefault("drawn_...")`, 5 with a computed key: the
+   two `_keep_drawn` helpers of the architect and the window order, the size snap and split label of `fit.py`, the wardrobe
+   snap of `infer.py`) are `keep_drawn` calls; the 7 hand-written "if None, set" blocks of `solver.py` (4) and `groups.py` (3) too;
+   `reading.py`'s `drawn_texts` list (an accumulator, not a recorded value) is a plain get-or-new list. A test greps
+   `wenart/` for `setdefault(` of a drawn key and fails when one is left.
+3. The locked check (`locked._drawn_holds`, used by `_agent_problems`, `_changed_piece_problems`, `inferred_swap`): when
+   the source's own `drawn_<key>` is None (the drawing is silent) the final piece's `drawn_<key>` may be the value before
+   the change or None too; the reason goes to the notes (`locked.check_with_notes` returns `(violations, notes)`, `check` is
+   unchanged; `fit.locked_check` writes the notes under "Notes (accepted, never silent)" in the refit report). Strict when
+   the source has a drawn value: a rule that turns a front and records None, nothing or a wrong value is still refused.
+4. Found by the pre-flight itself: a first version of the import in `blender/build.py` stood before the script's
+   `sys.path` line and the bare Blender build died with `No module named 'wenart'`; the import is after the path line, and
+   `wenart/drawn.py` is in the build's `FINGERPRINT_CODE` and in `GROUPS_CODE` of `run/stages.py` (every fingerprinted stage that reaches the
+   edit rules lists it; the import-closure test names no new module as missing beyond its known list).
+
+**Reproduction (pre-flight, CPU, rules decor, no vision server).**
+
+| project | before (P1, `6e07a39c` era) | after | the showers the rules turned |
+|---|---|---|---|
+| real09 | crashed at cpu_stages (1 refusal) | ready, structural, 484 s, 5 top-downs | f_L2_013: `drawn_front_deg` 180 (was None), front 90 |
+| real10 | crashed at cpu_stages (7 refusals) | ready, structural, 1864 s, 10 top-downs | f_L0_057 ... f_L6_057: `drawn_front_deg` 180 (was None), front 270 |
+
+Every turned shower carries the front before the turn in `drawn_front_deg`; `adjusted_by_ai.changed.front_deg` keeps the
+earliest value of the field (None: the reading's record comes first, `merge_code_label`), the refit report lists one
+note per shower. No other project of `results/preflight/latest.md` was re-run in this round (the code change reaches no
+reading output: the readings of real09 and real10 equal the stored ones except `drawn_front_deg` of the turned showers);
+the full set stays for the coordinator's gate (`wenart.preflight run --all-real`, then `gate`).
+
+**Tests.** `tests/test_roundD1_drawn_none_20261207.py` (11 + 2 slow, opt in with `WENART_D1_REPRO=1`): the helper (missing,
+None, present, value None, the default copy, an opening's None kept), `shower_entry` on a silent shower then the locked
+check passes with its note, the check stays strict for a real drawn front (forgot, wrong, missing key), the grep, and the
+two-project cpu_stages reproduction. Round tests, locked, bath, infer, edit_ops, groups, solver, fit, decor, door, tag,
+twin, window, architect, stair, reading and sheets files (124 files): see the gate paragraph; the failures left are the
+known ones of the base (bath/shower locked check, generality, lessons x2, run_stages code list, sheets_real04 x2).
+Lesson UL713.

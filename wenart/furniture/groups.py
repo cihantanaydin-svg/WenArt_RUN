@@ -90,6 +90,7 @@ from typing import Optional
 
 from wenart import geometry as G
 from wenart.furniture import placer, schemas
+from wenart.drawn import keep_drawn
 
 GROUPS = ("dining_set", "bed_set", "living_set", "desk_set", "kitchen_run")
 
@@ -1356,12 +1357,10 @@ def merge_touching_tables(building: dict, room_ids=None) -> list[dict]:
             reason = (f"drawn tables {', '.join([keep['id']] + ids)} touch (within {TABLE_TOUCH_M:.2f} m, same axes): "
                       f"one table, {new_fp['size'][0]:.2f} x {new_fp['size'][1]:.2f} m (the drawn footprints are "
                       f"kept; CLAUDE.md: a clear drawing error, one dining group per room)")
-            if keep.get("drawn_type") is None:
-                keep["drawn_type"] = keep["type"]
-            if keep.get("drawn_footprint") is None:
-                keep["drawn_footprint"] = dict(fp)
-            keep.setdefault("drawn_front_deg", keep.get("front_deg"))
-            keep.setdefault("drawn_height", keep.get("height"))
+            keep_drawn(keep, "type", keep["type"], fill_silent=True)
+            keep_drawn(keep, "footprint", dict(fp), fill_silent=True)
+            keep_drawn(keep, "front_deg", keep.get("front_deg"), fill_silent=True)
+            keep_drawn(keep, "height", keep.get("height"), fill_silent=True)
             previous = [keep["adjusted_by_ai"]] if isinstance(keep.get("adjusted_by_ai"), dict) else []
             keep["footprint"] = new_fp
             keep["adjusted_by_ai"] = {"by": "code", "stage": "layout", "rule": TABLE_MERGE_RULE, "reason": reason,
@@ -1374,8 +1373,7 @@ def merge_touching_tables(building: dict, room_ids=None) -> list[dict]:
             for f in rest:
                 why = f"merged into the drawn table {keep['id']}: {reason}"
                 prev = [f["adjusted_by_ai"]] if isinstance(f.get("adjusted_by_ai"), dict) else []
-                if f.get("drawn_footprint") is None:
-                    f["drawn_footprint"] = dict(f["footprint"])
+                keep_drawn(f, "footprint", dict(f["footprint"]), fill_silent=True)
                 f.update(build=False, merged_into=keep["id"], not_built_reason=why, asset=None)
                 f["adjusted_by_ai"] = {"by": "code", "stage": "layout", "rule": TABLE_MERGE_RULE, "reason": why,
                                        "merged_into": keep["id"], **({"previous": prev} if prev else {})}

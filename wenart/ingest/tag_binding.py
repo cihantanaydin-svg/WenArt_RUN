@@ -46,6 +46,7 @@ import math
 from typing import Callable, Optional
 
 from wenart.ingest import tag_grammar as TG
+from wenart.drawn import keep_drawn
 
 BIND_REACH_M = 0.8              # a tag binds to an opening within its half width plus this along its wall, and the
 #                                 wall's half thickness plus this across it
@@ -267,7 +268,7 @@ def _merge(b: dict, host: dict, pieces: list, wall: dict, tag: TG.SizeTag, why: 
     _s, n = _local(host["center"][:2], axis)
     mid = (lo + hi) / 2.0
     cz = host["center"][2:] if len(host["center"]) > 2 else []
-    host.setdefault("drawn_width", host.get("width"))
+    keep_drawn(host, "width", host.get("width"))
     host["width"] = round(hi - lo, 4)
     host["center"] = [round(ax + ux * mid - uy * n, 4), round(ay + uy * mid + ux * n, 4)] + list(cz)
     walls_all = {w.get("id"): w for w in b.get("walls") or [] if w.get("level_id") == host.get("level_id")
@@ -278,7 +279,7 @@ def _merge(b: dict, host: dict, pieces: list, wall: dict, tag: TG.SizeTag, why: 
         s1, _n1 = _local(w2["end"][:2], axis)
         if min(s0, s1) - 1e-6 <= mid <= max(s0, s1) + 1e-6:
             if wid != host.get("wall_id"):
-                host.setdefault("drawn_wall_id", host.get("wall_id"))
+                keep_drawn(host, "wall_id", host.get("wall_id"))
                 host["wall_id"] = wid             # GENERAL-11: seated on the run's wall that holds its middle
             break
     ids = {o["id"] for o in pieces}
@@ -680,14 +681,14 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
     w = float(o.get("width") or 0.0)
     if abs(w - tg.w) <= WIDTH_AGREE_M:
         if abs(w - tg.w) > 0.005:
-            o.setdefault("drawn_width", o.get("width"))
+            keep_drawn(o, "width", o.get("width"))
             o["width"] = round(tg.w, 4)
             done.append("width")
     elif o.get("type") == "door" and second_leaf(b, level, o, tg) is not None:
         leaf = second_leaf(b, level, o, tg)
         why = (f"{o['id']}: read {w:.2f} m wide from its larger leaf; its size tag '{tg.text}' gives {tg.w:.2f} m and "
                f"the second, smaller leaf {leaf['id']} is drawn in the same gap: one unequal double door")
-        o.setdefault("drawn_width", o.get("width"))
+        keep_drawn(o, "width", o.get("width"))
         o.update(width=round(tg.w, 4), center=leaf["center"], operation="double", operation_source="size_tag",
                  leaves=[round(w, 3), round(tg.w - w, 3)])
         o["adjusted_by_ai"] = {"by": "code", "rule": "size_tag_double_leaf", "reason": why,
@@ -705,7 +706,7 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
     h = float(h) if isinstance(h, (int, float)) and not isinstance(h, bool) else None
     if h is None or "height" in listed:
         if h is None or abs(h - tg.h) > HEIGHT_TOL_M:
-            o.setdefault("drawn_height", o.get("height"))
+            keep_drawn(o, "height", o.get("height"))
             o["height"] = round(tg.h, 4)
             done.append("height")
         o["assumed"] = [f for f in listed if f != "height"]
@@ -722,7 +723,7 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
         o.update(drawn_type=o.get("drawn_type") or "opening", type="window",
                  adjusted_by_ai={"by": "code", "rule": "size_tag_gap_window", "reason": why,
                                  "changed": {"type": "opening"}})
-        o.setdefault("drawn_sill_height", o.get("sill_height"))
+        keep_drawn(o, "sill_height", o.get("sill_height"))
         o["sill_height"] = None
         done.append("type window")
     if o.get("type") == "window" and "height" in done and not tg.floor_level and \
@@ -731,7 +732,7 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
         # ``FULL_GLASS_M``)
         sill = 0.0 if tg.h >= FULL_GLASS_M else round(max(0.0, WINDOW_HEAD_M - tg.h), 3)
         if o.get("sill_height") is None or abs(float(o.get("sill_height") or 0.0) - sill) > HEIGHT_TOL_M:
-            o.setdefault("drawn_sill_height", o.get("sill_height"))
+            keep_drawn(o, "sill_height", o.get("sill_height"))
             o["sill_height"] = sill
             done.append("sill (head rule)")
         o["sill_height_source"] = (f"size tag '{tg.text}': the head at {WINDOW_HEAD_M:.2f} m, the sill below it"
@@ -768,7 +769,7 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
             done.append("type door")
         elif any(k in ("outside", "light_well", "balcony", "void") for k in kinds) or not kinds:
             if o.get("sill_height") is None or float(o.get("sill_height") or 0.0) > 0.0:
-                o.setdefault("drawn_sill_height", o.get("sill_height"))
+                keep_drawn(o, "sill_height", o.get("sill_height"))
                 o["sill_height"] = 0.0
                 done.append("sill 0 (French window)")
             o["sill_height_source"] = f"size tag '{tg.text}'"

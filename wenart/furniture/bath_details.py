@@ -54,6 +54,7 @@ from typing import Callable, Optional
 from wenart import geometry as G
 from wenart.blender import bath_parts as BT
 from wenart.furniture import placer
+from wenart.drawn import keep_drawn
 
 RULE = BT.RULE
 LESSONS = BT.LESSONS
@@ -201,8 +202,8 @@ def shower_entry(piece: dict, room: dict) -> dict:
 
     front = float(piece["front_deg"])
     new = (front - 90.0 if open_ends[0] == "left" else front + 90.0) % 360.0
-    piece.setdefault("drawn_footprint", dict(piece["footprint"]))
-    piece.setdefault("drawn_front_deg", piece.get("front_deg"))
+    keep_drawn(piece, "footprint", dict(piece["footprint"]), fill_silent=True)
+    keep_drawn(piece, "front_deg", piece.get("front_deg"), fill_silent=True)
     INF.set_front(piece, new)
     INF.merge_code_label(piece, {"by": "code", "stage": "layout", "rule": "bath_details.shower_entry",
                                  "reason": f"{piece['id']}: its front stood on a wall, its {open_ends[0]} side open: "

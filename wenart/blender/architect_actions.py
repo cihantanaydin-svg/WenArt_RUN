@@ -34,6 +34,7 @@ from typing import Optional
 
 from wenart import geometry as G
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
+from wenart.drawn import keep_drawn
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ANSWERS_FILE = "architect_answers.json"
@@ -524,9 +525,9 @@ def outside_glass(plan: Plan, room_id: str) -> tuple[float, list[dict]]:
 # The actions
 # --------------------------------------------------------------------------
 
-def _keep_drawn(o: dict, *fields) -> None:
+def _keep_drawn(o: dict, *fields, fill_silent: bool = False) -> None:
     for f in fields:
-        o.setdefault(f"drawn_{f}", copy.deepcopy(o.get(f)))
+        keep_drawn(o, f, copy.deepcopy(o.get(f)), fill_silent=fill_silent)
 
 
 def _mark(o: dict, flag: str, key: str, ans: dict, reason: str) -> None:
@@ -1003,7 +1004,7 @@ def act_retype(plan: Plan, key: str, ans: dict, room_id: str, room_type: str):
         return False, (f"{room_id} holds the drawn {piece.get('type')} {piece.get('id')}: its drawn pieces say it is a "
                        f"{r.get('room_type')}, not a {room_type}")
     if r.get("room_type") != room_type:
-        r.setdefault("drawn_type", r.get("room_type"))
+        keep_drawn(r, "type", r.get("room_type"))
         r["room_type"] = room_type
         r["adjusted_by_ai"] = {"by": "architect", "answer_key": key, "answer_by": ans.get("by", "user"),
                                "answer": ans.get("answer"), "reason": f"the answer to {key}: a {room_type}"}
@@ -1159,7 +1160,7 @@ def act_retype_piece(plan: Plan, key: str, ans: dict, piece_id: str, ftype: str)
     if f is None or not ftype:
         return False, f"cannot retype {piece_id} to {ftype!r}"
     if f.get("type") != ftype:
-        f.setdefault("drawn_type", f.get("type"))
+        keep_drawn(f, "type", f.get("type"), fill_silent=True)
         f["type"] = ftype
         _mark(f, "adjusted_by_ai", key, ans, f"the answer to {key}: a {ftype}")
     return True, f"{piece_id} is a {ftype}"
@@ -1825,7 +1826,7 @@ def act_mount_fixture(plan: Plan, key: str, ans: dict, piece_id: str):
         return True, f"{piece_id}: top at {top:.2f} m"
     if h < 0.30:
         return False, f"{piece_id}: a {h:.2f} m bowl needs a vanity or another model (it cannot hang alone)"
-    _keep_drawn(f, "mount_bottom_m")
+    _keep_drawn(f, "mount_bottom_m", fill_silent=True)
     f["mount_bottom_m"] = round(target - h, 3)
     _mark(f, "adjusted_by_ai", key, ans, f"hung with its top at {target:.2f} m (the model is {h:.2f} m tall; it "
                                         f"stood on the floor with its rim at {top:.2f} m)")
@@ -2096,7 +2097,7 @@ def act_trim_piece(plan: Plan, key: str, ans: dict, piece_id: str, door_id: Opti
     blocked = still_blocks(plan, trial, [o["id"]])
     if blocked:
         return False, f"{piece_id}: trimmed to {new_len:.2f} m {blocked}"
-    f.setdefault("drawn_footprint", copy.deepcopy(f["footprint"]))
+    keep_drawn(f, "footprint", copy.deepcopy(f["footprint"]), fill_silent=True)
     f["footprint"] = fp
     reason = (f"{piece_id} trimmed from {length:.2f} m to {new_len:.2f} m at its end by the drawn door {door_id}, "
               f"clear of its swing and approach (fixed equipment yields to a drawn door; the drawn appliances kept)")
@@ -2174,7 +2175,7 @@ def act_move_piece(plan: Plan, key: str, ans: dict, piece_id: str, away_from=Non
     if blocked:
         return False, f"{piece_id}: the move of {dist:.2f} m clear of {away_from} is not enough: {blocked}"
     reason = f"moved {dist:.2f} m clear of {away_from} (the answer to {key})"
-    f.setdefault("drawn_footprint", copy.deepcopy(f["footprint"]))
+    keep_drawn(f, "footprint", copy.deepcopy(f["footprint"]), fill_silent=True)
     f["footprint"] = CL._moved(f, dx, dy)["footprint"]
     _mark(f, "adjusted_by_ai", key, ans, reason)
     for d in plan.b.get("decor") or []:
@@ -2216,7 +2217,7 @@ def _place_piece(plan: Plan, f: dict, fix: dict, key: str, ans: dict) -> None:
     from wenart.blender import clashes as CL
 
     old = copy.deepcopy(f["footprint"])
-    _keep_drawn(f, "footprint", "front_deg")
+    _keep_drawn(f, "footprint", "front_deg", fill_silent=True)
     dx = float(fix["footprint"]["center"][0]) - float(old["center"][0])
     dy = float(fix["footprint"]["center"][1]) - float(old["center"][1])
     f["footprint"] = dict(fix["footprint"])

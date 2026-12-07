@@ -219,6 +219,8 @@ def _repo_root() -> Path:
 
 sys.path.insert(0, str(_repo_root()))
 
+from wenart.drawn import keep_drawn  # noqa: E402  (after the path: Blender runs this file as a script)
+
 PREVIEW_PX_PER_M = 100
 PREVIEW_MARGIN_M = 0.5
 DEFAULT_PREVIEW_SAMPLES = 16
@@ -239,6 +241,8 @@ FINGERPRINT_CODE = ("wenart/blender/*.py", "wenart/style/*.py", "wenart/geometry
                     "wenart/levels/outdoor.py", "wenart/building.py", "wenart/textfold.py", "wenart/units.py", "wenart/furniture/fixture_seat.py",
                     # 30 Oct 2026 (UL209, UL214): columns joined through a slab, slender round steel posts
                     "wenart/levels/columns.py",
+                    # 7 Dec 2026 (round D1): keep_drawn records the drawn values the build's edits change
+                    "wenart/drawn.py",
                     # 27 Oct 2026: the stairs' walk check (stair_access.walk_graph) reads the fixed equipment types
                     "wenart/furniture/schemas.py", "wenart/furniture/placer.py", "wenart/furniture/doorway.py",   # 2 Nov 2026: F2's doorway measure
                     "wenart/synthetic/__init__.py", "wenart/synthetic/blocks.py",
@@ -1397,7 +1401,7 @@ def raise_slopes_for_doors(building: dict, level: Optional[dict], roof: Optional
         if not raised and not (slid and reached):
             continue
         if slid:
-            o.setdefault("drawn_center", list(o["center"]))
+            keep_drawn(o, "center", list(o["center"]))
             o["center"] = [round(centre[0], 4), round(centre[1], 4)] + list(o["center"][2:])
         got = DS.head_room(dict(o), wall, level)
         if not raised:                                # the slopes another door raised already serve it

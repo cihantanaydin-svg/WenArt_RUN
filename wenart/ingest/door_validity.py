@@ -41,6 +41,7 @@ from typing import Callable, Optional
 
 from wenart import geometry as G
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
+from wenart.drawn import keep_drawn
 
 RULE = "reading.door_validity"
 SPAN_TOL_M = 0.05          # a door's centre may stand this far past its wall's end
@@ -373,7 +374,7 @@ def check(b: dict, stage: str = "reading", warn: Callable[[str], None] = lambda 
                 reason = (f"its centre stood {past:.2f} m past the end of its wall {host['id']} ({stage}): re-seated "
                           f"at the place of its mirror twin {p['id']} on {w['id']} (the same width, a parallel wall)")
                 before = {"center": list(o["center"]), "wall_id": host["id"], "swing_side": o.get("swing_side")}
-                o.setdefault("drawn_center", list(o["center"]))
+                keep_drawn(o, "center", list(o["center"]))
                 o["center"], o["wall_id"] = list(centre), w["id"]
                 o["swing_side"] = swing
                 if "rotation_deg" in o:

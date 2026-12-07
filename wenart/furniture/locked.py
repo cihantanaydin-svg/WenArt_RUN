@@ -139,6 +139,28 @@ def drawn_value(src: dict, key: str):
     return drawn if drawn is not None else src.get(key)
 
 
+def drawn_silent(src: dict, key: str) -> bool:
+    """Round D1 (7 Dec 2026): the source records ``drawn_<key>`` as None: the drawing gave nothing for ``key`` (the
+    reading's convention; a wet cluster's shower has no drawn front). "Silent" is a value, not a mismatch."""
+    return f"drawn_{key}" in src and src[f"drawn_{key}"] is None
+
+
+def _drawn_holds(src: dict, fin: dict, key: str, notes: Optional[list], same=None) -> bool:
+    """Whether the final piece's ``drawn_<key>`` holds the drawn value of ``key`` (``drawn_value`` of the source).
+    Strict when the source has a drawn value. When the source's own ``drawn_<key>`` is None (the drawing is silent),
+    the final one may be the source's current value (a code rule recorded the value before its change) or None too
+    (nothing changed it); either way the reason goes to ``notes`` (never silently)."""
+    same = same or (lambda a, b: a == b)
+    got, want = fin.get(f"drawn_{key}"), drawn_value(src, key)
+    silent = drawn_silent(src, key)
+    ok = same(got, want) or (silent and got is None)
+    if ok and silent and notes is not None:
+        notes.append(f"{src['id']}: the drawing is silent on {key} (drawn_{key} None in the source); the final "
+                     f"drawn_{key} is {'None, nothing recorded' if got is None else 'the value before the change'}"
+                     f" ({got!r}): accepted (round D1)")
+    return ok
+
+
 def _front_ok(a: Optional[float], b: Optional[float]) -> bool:
     if a is None or b is None:
         return a is None and b is None
@@ -191,7 +213,8 @@ def _block_problems(source: dict, final: dict) -> list[str]:
     return out
 
 
-def _changed_piece_problems(src: dict, fin: dict, source: dict, final: dict) -> list[str]:
+def _changed_piece_problems(src: dict, fin: dict, source: dict, final: dict,
+                            notes: Optional[list] = None) -> list[str]:
     pid = src["id"]
     out = []
     anchor = anchor_of(src, source)
@@ -214,15 +237,15 @@ def _changed_piece_problems(src: dict, fin: dict, source: dict, final: dict) -> 
     proposal = (fin.get("type_proposal") is True and src.get("status") == "unverified"
                 and _dump(src["footprint"]) == _dump(fin["footprint"]))
     if changed and proposal and fin.get("modified_by_ai") is not True:
-        if fin.get("drawn_type") != drawn_value(src, "type"):
+        if not _drawn_holds(src, fin, "type", notes):
             out.append(f"{pid}: type proposal without the drawn type ({fin.get('drawn_type')} != "
                        f"{drawn_value(src, 'type')})")
     elif changed:
         if fin.get("modified_by_ai") is not True:
             out.append(f"{pid}: type, footprint or height changed without modified_by_ai")
-        elif (fin.get("drawn_type") != drawn_value(src, "type")
-              or _dump(fin.get("drawn_footprint")) != _dump(drawn_value(src, "footprint"))
-              or fin.get("drawn_height") != drawn_value(src, "height")):
+        elif not (_drawn_holds(src, fin, "type", notes)
+                  and _drawn_holds(src, fin, "footprint", notes, lambda a, b: _dump(a) == _dump(b))
+                  and _drawn_holds(src, fin, "height", notes)):
             out.append(f"{pid}: drawn_type / drawn_footprint / drawn_height do not hold the drawn values")
     return out
 
@@ -326,19 +349,21 @@ def inferred_swap(src: dict, fin: dict, adj: dict) -> bool:
 
     if not (src.get("inferred") or not INF._bath_named(src)) \
             or fin.get("type") not in INFERRED_FIXED_SWAPS.get(str(src.get("type")), ()) \
-            or fin.get("drawn_type") != drawn_value(src, "type"):
+            or not _drawn_holds(src, fin, "type", None):
         return False
     records = [adj] + [r for r in adj.get("previous") or [] if isinstance(r, dict)]
     return any(r.get("by") == "code" and not r.get("model") and "type" in (r.get("changed") or {}) for r in records)
 
 
 def _agent_problems(src: dict, fin: dict, keep: bool, room_type: Optional[str] = None,
-                    symbols_of: Iterable[str] = ()) -> list[str]:
+                    symbols_of: Iterable[str] = (), notes: Optional[list] = None) -> list[str]:
     """Milestone 11 (docs/milestone11.md §5, CLAUDE.md furniture rules): a drawn piece the agent changed
     (``adjusted_by_ai`` with its reason, ``wenart.furniture.edit_ops``). Fixed equipment and pieces that never change:
     only the orientation (type, centre and size as drawn). Kept rooms (``keep``): only the orientation, an unknown
     piece's type and ``build: false``. Other drawn furniture: the centre within ``AGENT_SNAP_M``. Always: the drawn
-    values kept (``drawn_type``, ``drawn_footprint``, ``drawn_front_deg``) for what changed."""
+    values kept (``drawn_type``, ``drawn_footprint``, ``drawn_front_deg``) for what changed. Round D1: a drawn value
+    the source records as None (the drawing is silent) is a value, not a mismatch (``_drawn_holds``; the reason goes
+    to ``notes``)."""
     pid = src["id"]
     out = []
     adj = fin.get("adjusted_by_ai")
@@ -347,13 +372,14 @@ def _agent_problems(src: dict, fin: dict, keep: bool, room_type: Optional[str] =
     sfp, ffp = src["footprint"], fin["footprint"]
     moved = G.distance(sfp["center"], ffp["center"])
     same_box = sorted(round(float(v), 3) for v in sfp["size"]) == sorted(round(float(v), 3) for v in ffp["size"])
-    if src["type"] != fin["type"] and fin.get("drawn_type") != drawn_value(src, "type"):
+    if src["type"] != fin["type"] and not _drawn_holds(src, fin, "type", notes):
         out.append(f"{pid}: type changed without the drawn type ({fin.get('drawn_type')} != "
                    f"{drawn_value(src, 'type')})")
-    if _dump(sfp) != _dump(ffp) and _dump(fin.get("drawn_footprint")) != _dump(drawn_value(src, "footprint")):
+    if _dump(sfp) != _dump(ffp) and not _drawn_holds(src, fin, "footprint", notes,
+                                                     lambda a, b: _dump(a) == _dump(b)):
         out.append(f"{pid}: footprint changed without the drawn footprint")
     if not _front_ok(src.get("front_deg"), fin.get("front_deg")) and "drawn_front_deg" in fin \
-            and not _front_ok(fin.get("drawn_front_deg"), drawn_value(src, "front_deg")):
+            and not _drawn_holds(src, fin, "front_deg", notes, _front_ok):
         out.append(f"{pid}: drawn_front_deg {fin.get('drawn_front_deg')} != the drawn front "
                    f"{drawn_value(src, 'front_deg')}")
     elif not _front_ok(src.get("front_deg"), fin.get("front_deg")) and "drawn_front_deg" not in fin:
@@ -413,6 +439,14 @@ def mode_of(completion: Optional[dict]) -> str:
 def check(source: dict, final: dict, mode: str, keep_rooms: Optional[Iterable[str]] = None) -> list[str]:
     """Violations of the locked rules (see the module docstring); ``keep_rooms``: room ids that stay ``keep``
     in ``complete`` mode (``furnished_rooms_keep``)."""
+    return check_with_notes(source, final, mode, keep_rooms)[0]
+
+
+def check_with_notes(source: dict, final: dict, mode: str,
+                     keep_rooms: Optional[Iterable[str]] = None) -> tuple[list[str], list[str]]:
+    """``(violations, notes)``: ``check`` and the notes of what it accepted on a reading (round D1: a drawn value the
+    source records as None, "the drawing is silent", accepted for the reason written here)."""
+    notes: list[str] = []
     if mode not in MODES:
         raise ValueError(f"locked.check: mode must be one of {MODES}, got {mode!r}")
     keep = set(keep_rooms or ())
@@ -441,7 +475,7 @@ def check(source: dict, final: dict, mode: str, keep_rooms: Optional[Iterable[st
             # Milestone 11: the agent's validated edit (edit_ops) is checked by the M11 rules, not the M10 anchor.
             kept = mode == "keep" or src.get("room_id") in keep
             room = next((r for r in final.get("rooms", []) if r.get("id") == src.get("room_id")), None)
-            out.extend(_agent_problems(src, fin, kept, (room or {}).get("room_type"), symbols_of))
+            out.extend(_agent_problems(src, fin, kept, (room or {}).get("room_type"), symbols_of, notes))
             if kept:
                 free = {"footprint", "front_deg", "build", "type", "evidence", "height"}
                 bad = [k for k in frozen if k not in free and _dump(src.get(k)) != _dump(fin.get(k))]
@@ -464,5 +498,5 @@ def check(source: dict, final: dict, mode: str, keep_rooms: Optional[Iterable[st
                 out.append(f"{pid}: unverified drawn piece became {fin.get('status')}")
             if _dump(src["footprint"]) != _dump(fin["footprint"]):
                 out.append(f"{pid}: unverified drawn piece changed its footprint")
-        out.extend(_changed_piece_problems(src, fin, source, final))
-    return out
+        out.extend(_changed_piece_problems(src, fin, source, final, notes))
+    return out, notes

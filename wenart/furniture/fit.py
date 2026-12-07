@@ -306,6 +306,7 @@ from pathlib import Path
 from typing import Optional
 
 from wenart.furniture import catalog as C
+from wenart.drawn import keep_drawn
 
 # Milestone 12 (docs/milestone12.md §4.8 D14): real proportions: a model is stretched by at most 10 % between its
 # axes (was 15 %) and scaled by 0.85-1.20 on average (was 0.75-1.30); outside -> the next model.
@@ -2630,7 +2631,7 @@ def apply_split_label(piece: dict, asset: Optional[dict] = None) -> bool:
         return False                                   # labelled by an earlier fit of the same plan
     for drawn_key, key in DRAWN_KEYS:
         if key in piece:
-            piece.setdefault(drawn_key, copy.deepcopy(piece[key]))
+            keep_drawn(piece, key, copy.deepcopy(piece[key]), fill_silent=True)
     new = {"reason": label["reason"] if not old.get("reason") else f"{old['reason']}; {label['reason']}",
            "changed": dict(old.get("changed") or {}), "rule": SPLIT_RULE, "split": copy.deepcopy(label.get("split"))}
     if old.get("rule") and old["rule"] != SPLIT_RULE:
@@ -3900,7 +3901,7 @@ def apply_size_snap(piece: dict, part: Optional[tuple] = None) -> Optional[dict]
         # the drawn height must come from ``changed``, not from the piece, or it would hold the product height)
         value = before if key == "footprint" else changed["height"] if key == "height" and "height" in changed \
             else piece.get(key)
-        piece.setdefault(drawn_key, copy.deepcopy(value))
+        keep_drawn(piece, key, copy.deepcopy(value), fill_silent=True)
     old = piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}
     merged_changed = dict(old.get("changed") or {})
     for k, v in changed.items():
@@ -4813,9 +4814,10 @@ def locked_check(source_path: Path, fitted: dict, completion_path: Optional[Path
 
     completion = json.loads(completion_path.read_text(encoding="utf-8")) if completion_path else None
     mode, keep = locked.mode_of(completion), locked.keep_rooms_of(completion)
-    problems = locked.check(B.load(source_path), fitted, mode, keep_rooms=keep)
+    problems, notes = locked.check_with_notes(B.load(source_path), fitted, mode, keep_rooms=keep)
     how = (f"source {source_path}, mode {mode}" + (f", kept rooms {', '.join(keep)}" if keep else "")
-           + (f" (from {completion_path})" if completion_path else " (no completion.json: complete)"))
+           + (f" (from {completion_path})" if completion_path else " (no completion.json: complete)")
+           + ("\n\nNotes (accepted, never silent):\n" + "\n".join(f"- {n}" for n in notes) if notes else ""))
     return problems, how
 
 

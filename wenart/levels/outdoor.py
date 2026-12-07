@@ -59,6 +59,7 @@ from typing import Optional, Sequence
 from wenart import textfold as B
 from wenart import geometry as G
 from wenart.levels.columns import join_stacked_posts
+from wenart.drawn import keep_drawn
 
 # --------------------------------------------------------------------------
 # Vocabulary
@@ -754,7 +755,7 @@ def type_site_decor(building: dict, outline: Sequence[Sequence[float]] = ()) -> 
     round_axis = [d for d in todo if _round_symbol(d) and decor_word(d) is None and on_axis(d)]
     bubbles = {id(d) for d in round_axis} if len(round_axis) >= SPACE["axis_min"] else set()
     for d in todo:
-        d.setdefault("drawn_kind", d.get("kind"))
+        keep_drawn(d, "kind", d.get("kind"))
         size = [float(v) for v in (d.get("size") or [0, 0])[:2]]
         word = decor_word(d)
         if word is not None and word[0] != "vegetation":

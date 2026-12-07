@@ -26,6 +26,7 @@ from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import unary_union
 
 from wenart import building as B
+from wenart.drawn import keep_drawn
 
 NUMBER_RE = re.compile(r"^\s*(\d{1,2})\s*$")
 NUMBER_H_MAX_M = 0.30           # tread numbers are small texts
@@ -1155,7 +1156,7 @@ def enrich(piece, chain: list, st: Optional[dict]) -> str:
                          if int(fl.get("lines") or 0) != int(sf["lines"])
                          or math.dist(fl["start"], sf["start"]) > 0.02 or math.dist(fl["end"], sf["end"]) > 0.02]
                 if moved:
-                    data.setdefault("drawn_stair", {"flights": [dict(fl) for fl in data["flights"]]})
+                    keep_drawn(data, "stair", {"flights": [dict(fl) for fl in data["flights"]]})
                     for i in moved:
                         fl, sf = data["flights"][i], st["flights"][i]
                         fl.update(start=list(sf["start"]), end=list(sf["end"]), lines=int(sf["lines"]),

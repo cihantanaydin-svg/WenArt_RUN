@@ -27,6 +27,7 @@ import logging
 import math
 import re
 from typing import Optional
+from wenart.drawn import keep_drawn
 
 log = logging.getLogger(__name__)
 
@@ -137,10 +138,10 @@ def kitchen_context(b: dict) -> list[dict]:
             fp = f.get("footprint") or {}
             size = sorted(float(v) for v in fp.get("size") or [0, 0])
             drawn = f.get("type")
-            f.setdefault("drawn_type", drawn)
-            f.setdefault("drawn_footprint", copy.deepcopy(fp))
-            f.setdefault("drawn_front_deg", f.get("front_deg"))
-            f.setdefault("drawn_height", f.get("height"))
+            keep_drawn(f, "type", drawn, fill_silent=True)
+            keep_drawn(f, "footprint", copy.deepcopy(fp), fill_silent=True)
+            keep_drawn(f, "front_deg", f.get("front_deg"), fill_silent=True)
+            keep_drawn(f, "height", f.get("height"), fill_silent=True)
             if drawn == "kitchen_counter" and WARDROBE_DEPTH_M[0] <= size[0] <= WARDROBE_DEPTH_M[1] \
                     and size[1] >= 0.8 and _against_wall(f, room):
                 reason = (f"{f['id']}: a {size[1]:.2f} x {size[0]:.2f} m run along a wall of {room['id']} "
@@ -281,11 +282,11 @@ def _cell_tray(b: dict, room: dict, cell) -> Optional[dict]:
                   f"(R21: the drawing before a word; inferred)")
         f.update(type="shower", type_method="inferred", inferred=True, inferred_reason=reason, build=True)
         f.pop("not_built_reason", None)
-        f.setdefault("drawn_type", "unknown")
+        keep_drawn(f, "type", "unknown", fill_silent=True)
         if not IF._part_fits("shower", IF._footprint_part(f)) or not SZ.fits("shower", drawn, 0.05):
             got = IF.product_inside("shower", drawn)
             if got:
-                f.setdefault("drawn_footprint", copy.deepcopy(f["footprint"]))
+                keep_drawn(f, "footprint", copy.deepcopy(f["footprint"]), fill_silent=True)
                 f["footprint"] = dict(f["footprint"], size=[round(float(got[1][0]), 4), round(float(got[1][1]), 4)])
                 reason += (f"; the drawn size is outside the shower's ranges: the nearest real product inside it, "
                            f"{got[1][0]:.2f} x {got[1][1]:.2f} m, drawn_footprint kept")

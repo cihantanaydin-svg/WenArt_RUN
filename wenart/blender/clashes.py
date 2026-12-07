@@ -34,6 +34,7 @@ from typing import Optional
 
 from wenart import geometry as G
 from wenart.furniture import fixture_seat as FS
+from wenart.drawn import keep_drawn
 
 CLASH_TOL_M = 0.03              # a cut under 3 cm is not visible (the S2 class tolerance)
 GAP_M = 0.02                    # a separated piece keeps this far from the other
@@ -410,7 +411,7 @@ def duplicate(f: dict, g: dict, sf: list, sg: list) -> bool:
 
 def _apply_move(members: list, dx: float, dy: float, decor: list, reason: str) -> None:
     for m in members:
-        m.setdefault("drawn_footprint", dict(m["footprint"]))
+        keep_drawn(m, "footprint", dict(m["footprint"]), fill_silent=True)
         m["footprint"] = _moved(m, dx, dy)["footprint"]
         m["adjusted_by_ai"] = {"by": "code", "rule": "architect F5", "reason": reason}
         for d in decor:
@@ -585,7 +586,7 @@ def apply_fixture(piece: dict, fix: dict, label: dict, decor: list) -> None:
     old = piece["footprint"]
     dx = float(fix["footprint"]["center"][0]) - float(old["center"][0])
     dy = float(fix["footprint"]["center"][1]) - float(old["center"][1])
-    piece.setdefault("drawn_footprint", dict(old))
+    keep_drawn(piece, "footprint", dict(old), fill_silent=True)
     piece["footprint"] = dict(fix["footprint"])
     if fix.get("how") == "seated" and fix.get("front_deg") is not None:
         piece["front_deg"] = fix["front_deg"]

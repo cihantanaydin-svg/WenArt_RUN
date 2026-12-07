@@ -78,6 +78,7 @@ import math
 from typing import Optional
 
 from wenart import geometry as G
+from wenart.drawn import keep_drawn
 
 WARDROBE_TYPES: tuple[str, ...] = ("wardrobe",)
 FRONTS: dict[str, str] = {"modern": "slats", "japandi": "slats", "scandinavian": "slats",
@@ -1022,7 +1023,7 @@ def apply(building: dict, style) -> tuple[dict, list[dict]]:
         fit = rec.pop("fit", None) or {}
         if fit.get("footprint"):
             old_fp = dict(f["footprint"])
-            f.setdefault("drawn_footprint", old_fp)
+            keep_drawn(f, "footprint", old_fp, fill_silent=True)
             f["footprint"] = dict(fit["footprint"])
             why = (f"the built-in run reaches its wall: {fit['why']} (a built-in goes from wall to wall or from a "
                    f"wall, never floats mid-wall; drawn_footprint kept)")

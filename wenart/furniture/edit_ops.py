@@ -254,6 +254,7 @@ from wenart.furniture import group_checks as GC
 from wenart.furniture import groups as GR
 from wenart.furniture import locked as LK
 from wenart.furniture import placer, plausibility as PL, schemas
+from wenart.drawn import keep_drawn
 
 EDIT_OPS = ("move", "rotate", "resize", "change_type", "swap_model", "add", "add_group", "remove",
             "relayout_room", "set_room_type",
@@ -452,10 +453,10 @@ def _label(item: dict, before: dict, args: dict, fields: list[str]) -> None:
     """``adjusted_by_ai`` (first old values kept over several edits; the earlier records under ``previous``) and, on a
     drawn piece, the drawn values."""
     if _drawn(item):
-        item.setdefault("drawn_type", before.get("type"))
-        item.setdefault("drawn_footprint", copy.deepcopy(before.get("footprint")))
-        item.setdefault("drawn_front_deg", before.get("front_deg"))
-        item.setdefault("drawn_height", before.get("height"))
+        keep_drawn(item, "type", before.get("type"), fill_silent=True)
+        keep_drawn(item, "footprint", copy.deepcopy(before.get("footprint")), fill_silent=True)
+        keep_drawn(item, "front_deg", before.get("front_deg"), fill_silent=True)
+        keep_drawn(item, "height", before.get("height"), fill_silent=True)
     old = item.get("adjusted_by_ai") or {}
     changed = dict(old.get("changed") or {})
     for f in fields:
