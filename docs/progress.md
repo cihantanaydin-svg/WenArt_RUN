@@ -10773,3 +10773,78 @@ the second pod started (lesson UL710). Open points for the user's review: the RC
 reach L1; region r17 is a cluster of 18 area diagrams, read as one drawing; KANAL DETAYI r12 and r14 stay site plans;
 the Hol area of RC3; 52 findings on L0 in `drawings/compare_L0.jpg`, most of them minor wall-line offsets. Spend today
 $1.85 of $30; project total about $505 of $1000.
+### Round P1: a CPU pre-flight for every project (7 Dec 2026; builder, CPU only, no pod)
+
+User request (UL710, 7 Dec 2026): "We are encountering too many mistakes in every brand new project." real26 cost three
+reading rounds and a pod that died in the build on a stair row without a `reason` (R26-C). Everything that CPU can run
+of the pod's structure profile now runs first, on the pod's own stage functions (no second pipeline).
+
+**Use.** `python -m wenart.preflight run --project <p> [--work W] [--blender PATH]` (also `--projects a,b`, `--all-real`
+without real08, `--all`; each project of a multi-project run in its own process). Stages, stop at the first one that
+fails (the log tail is in the report): `reading` (sheets, pipeline, committed seeds, `--no-ai`) → `self_check`
+(`reading_check check --sheets`) → `cpu_stages` (style, fit, assets, decor with AI off, refit, through the
+orchestrator functions) → `stair_walk` (`stair_access.fix_arrivals`) → `build` (bare Blender build,
+`WENART_BARE_BUILD`, Blender 5.2.2, 4 preview samples) → `topdown` (one Cycles CPU image per built level, 2 samples)
+→ `structural` (RC17, build warnings, architect and scene checks on the built scene). Output
+`preflight/<p>/preflight.md|json`: verdict `ready` | `fix before a pod run` | `crashed at <stage>`, per-stage status and
+time, counts, images. `preflight summary --work W --out results/preflight/<date>.md` writes the table.
+The assets stage runs offline when the proxy blocks the texture hosts (`WENART_ASSETS_OFFLINE=1`, an error at once
+instead of 3 tries per file); a building of more than 6 levels builds without the build's own CPU previews
+(`WENART_BUILD_NO_PREVIEW=1`; 5 min a level on a CPU, real03 with 14 levels timed out at 3600 s).
+
+**Test case real26.** On `6e07a39c` (before R26-C): `crashed at build` in 379 s, log tail `--variant base: 'reason'`,
+the stair walk had already noted "row without a reason: f_L0_007, f_L0_008". On head `85500975`: `fix before a pod
+run` (564 s): 5 levels, 5 top-downs, 4 of 7 stairs open (2 RC17 `stair_blocked` critical on the built scene).
+
+**Measured (CPU, 4 cores shared with other runs, so times are inflated).**
+
+| project | verdict | stage reached | levels | top-downs | critical | major | time |
+|---|---|---|---|---|---|---|---|
+| real01 | ready | structural | 1 | 1 | 0 | 0 | 90 s |
+| real02 | ready | structural | 4 | 3 | 0 | 8 | 821 s |
+| real03 | ready | structural | 14 | 14 | 0 | 4 | 2287 s |
+| real04 | ready | structural | 4 | 3 | 0 | 8 | 1020 s |
+| real06 | ready | structural | 2 | 2 | 0 | 2 | 401 s |
+| real07 | ready | structural | 2 | 2 | 0 | 4 | 535 s |
+| real09 | crashed at cpu_stages | cpu_stages | 5 | - | 0 | 7 | 258 s |
+| real10 | crashed at cpu_stages | cpu_stages | 10 | - | 0 | 13 | 965 s |
+| real11 | fix before a pod run | reading | - | - | - | - | 767 s |
+| real12 | fix before a pod run | reading | - | - | - | - | 1651 s |
+| real13 | fix before a pod run | structural | 8 | 8 | 1 | 23 | 1732 s |
+| real14 | fix before a pod run | structural | 9 | 9 | 9 | 68 | 4994 s |
+| real15 | fix before a pod run | structural | 2 | 2 | 0 | 7 | 993 s |
+| real16 | ready | structural | 3 | 3 | 0 | 4 | 2854 s |
+| real17 | fix before a pod run | structural | 6 | 6 | 0 | 9 | 846 s |
+| real18 | ready | structural | 6 | 6 | 0 | 10 | 892 s |
+| real19 | fix before a pod run | structural | 4 | 4 | 3 | 2 | 453 s |
+| real20 | ready | structural | 5 | 5 | 0 | 5 | 292 s |
+| real21 | ready | structural | 5 | 5 | 0 | 8 | 684 s |
+| real26 | fix before a pod run | structural | 5 | 5 | 0 | 10 | 564 s |
+| synthetic-43-storey-twice | ready | structural | 5 | 4 (built levels) | 0 | 0 | 159 s |
+| synthetic-44-frame-walls | ready | structural | 1 | 1 | 0 | 1 | 135 s |
+
+real02 and real04 ran before the "views of built levels" fix (their variant level has no view; 3 of 4).
+
+**What it found (for the next rounds, not fixed here).**
+- real09 and real10 `crashed at cpu_stages` in the refit locked check: a drawn shower (`drawn_front_deg` None, front
+  180) is turned to 90 by `bath_details.shower_entry` in the rules decor, and the locked check reports
+  `drawn_front_deg None != the drawn front 180.0` (real09 1 piece, real10 7 pieces, one per level). A pod run with
+  AI decor may avoid it; the rules path does not: a real crash risk.
+- real11 and real12: the reading stops (`needs review`; real11 fails the building JSON schema, `rooms/N/evidence/2`
+  missing `file`).
+- real13, real19: RC2 floors that do not stack (critical); real14: 9 critical, 4 stairs open; real15, real17, real26:
+  stairs without a reading that leads into both floors.
+
+**What it cannot cover (GPU only, listed in every report).** Vision servers and seeds, the layout and AI decor
+stages, the agent and Argus, the Cycles GPU renders (exterior, interior, final), polish, asset and library downloads
+that need a route the cloud proxy does not give (the stage runs offline), and every later phase.
+
+**Gate.** `python -m wenart.preflight run --all-real --work W`, then `python -m wenart.preflight gate --work W`: exit 1
+on a worse verdict or a new crash against `results/preflight/latest.md` (`--update` stores it only when it holds;
+a partial run keeps the other rows). Stored now: `results/preflight/latest.md` and `results/preflight/2026-12-07.md`
+(22 projects). A worse verdict (real01 changed to crashed in a copy) gives `WORSE: real01: ready -> crashed at build`
+and exit 1. CLAUDE.md "Engineering conventions" carries the rule; lesson UL712.
+
+**Tests.** `tests/test_roundP1_preflight_20261207.py` (19): stage order and stop at the first failure, report and summary
+formats on a tiny fixture project, gate logic, project sets, the stair-row-without-reason check, the offline switch,
+and the whole pre-flight on `synthetic-44-frame-walls` through Blender (skipped without Blender).
