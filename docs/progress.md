@@ -11180,3 +11180,15 @@ the per-project budget and a run over its budget to the console (`over_budget`),
 **Tests** `tests/test_roundP3_fuzz_20261207.py` (45 after the follow-up, one marked `slow`: a project of every compatible pair, 26 sets, about 80 s).
 CLAUDE.md: the fuzz gate runs with `score --gate`. Lesson UL715. Next: one round per finding above, each starting from
 `fuzz --minimise` and a new weak project built from the transforms.
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus, high): accept with follow-ups; the builder did the eight in
+`724530e7` (the worst row corrected: fuzz-20261207-44 reads every wall, room and door shifted by the dimension chain's
+offset, so the frame/origin rule is the cause; the double-wall caveat answered with the reviewer's table, a reader fault, the
+truth right; titles moved by a convention in the sheet extent; the fuzz reads with `regress.read_project`, the sheet stage is
+the pre-flight's; a planted minimiser test; the budget on the console). Gates on clean worktrees: targeted tests at
+`9ff6ba32` 2106 passed, 3 known base failures (generality, lessons x2); at `724530e7` 510 passed, 21 xfailed, 1 known base failure (generality); reading score `--fresh
+--gate` holds (synthetic overall 98.5, overall 98.7); fuzz gate at `9ff6ba32` holds against commit `85032906` (mean 93.74, 44 failing, 252 s) and at `724530e7` holds (mean 93.74, 44 failing, 255 s, no project over 90 s) against the stored seed 20261207 x 100;
+synthetic regress exit 0, no fall; real regress only the nine stale baselines regress (real03, 06, 07, 10, 12, 15, 17, 19, 21), every real reading record-for-record identical to the P2 gate. Decision: merged, fast-forward to `724530e7`. The fuzz's findings are the next
+rounds' causes, in this order: the frame/origin rule when a dimension chain stands in for a missing outer wall (35 to 37),
+the double facade read without an unrelated shaft wall (56.67), a far repeat inside a sheet frame (50.34), the outer chain
+with a frame on an upper floor (66.44).
