@@ -315,9 +315,22 @@ def test_minimise_keeps_both_when_the_failure_needs_both():
         F.minimise(sel, _rec({"level_missed": 1}), fake, kind="door_missed", log=lambda *_: None)
 
 
-def test_minimise_on_a_real_reading(tmp_path):
-    """house + partial_windows + two conventions that read fine: the minimal combination is partial_windows alone (the
-    SALON's window that only its size tag shows is a known miss of the reader), with its DXF written."""
+def _planted(monkeypatch, fails_with: str, kind: str = "window_missed"):
+    """Replace the reading and the score of ``F.evaluate`` by a planted failure: the projects are still generated (their DXF
+    is written), but a selection fails with ``kind`` exactly when ``fails_with`` is among its conventions, whatever the reader
+    does today: the test is about the minimiser and its files, not about a miss of the reader that a fix will remove."""
+    def evaluate(sel, root, readings):
+        F.generate(sel, root)
+        failing = fails_with in sel.conventions
+        return {"name": sel.name, "base": sel.base, "conventions": sel.conventions, "total": 97.5 if failing else 100.0,
+                "inferred_beyond": 0, "kinds": {kind: 1} if failing else {}, "seconds": 0.1, "error": None}
+    monkeypatch.setattr(F, "evaluate", evaluate)
+
+
+def test_minimise_on_a_planted_failure(tmp_path, monkeypatch):
+    """stair + partial_windows + two conventions that never fail: the minimal combination is partial_windows alone on the
+    simplest base, with its DXF and its json written (the failure is planted, so a fix of the reader cannot break the test)."""
+    _planted(monkeypatch, "partial_windows")
     sel = F.Selection("fuzz-min-1", 1, 1, "stair", {"partial_windows": CV.REGISTRY["partial_windows"].defaults(),
                                                     "spaced_labels": {"which": "alternate"},
                                                     "dimension_chain": {"where": "inner"}})
@@ -327,13 +340,49 @@ def test_minimise_on_a_real_reading(tmp_path):
     assert list(doc["conventions"]) == ["partial_windows"] and doc["base"] == "house"
     assert doc["target"] == "window_missed" and "window_missed" in doc["result"]["kinds"]
     assert (tmp_path / "minimal" / "fuzz-min-1-min" / FC.DXF_FILE).is_file()
+    assert not list((tmp_path / "projects").glob("*-try*")), "the trial projects are removed"
 
 
-def test_minimise_of_a_project_that_does_not_fail(tmp_path):
+def test_minimise_of_a_project_that_does_not_fail(tmp_path, monkeypatch):
+    _planted(monkeypatch, "no_such_convention")
     sel = F.Selection("fuzz-min-2", 1, 2, "house", {"plain_layers": {}})
     F.generate(sel, tmp_path / "projects")
     assert F.minimise_project("fuzz-min-2", tmp_path, log=lambda *_: None) == 2
     assert F.minimise_project("fuzz-no-such", tmp_path, log=lambda *_: None) == 2
+
+
+@pytest.mark.parametrize("base", ["house", "stair", "upper", "terrace"])
+def test_a_moved_title_never_lands_on_the_sheet_frame(base):
+    """The title that a dimension chain pushed down (``plan.title_at``) is inside the frame and no frame line crosses it
+    (fuzz-20261207-3: the title sat on the inner top line of the title strip)."""
+    from shapely.geometry import LineString, box
+    project = CV.build("t", base, {"dimension_chain": {"where": "outer"}, "sheet_frame": CV.REGISTRY["sheet_frame"].defaults()})
+    tb = CV.title_box(project.plans[0])
+    assert tb is not None
+    frame = [LineString(p.pts + [p.pts[0]]) for p in project.sheet_prims if p.layer == CV.FRAME_LAYER and p.kind == "poly"]
+    assert frame
+    title = box(*tb)
+    assert not any(line.intersects(title) for line in frame)
+    outer = Polygon(project.sheet_prims[[p.layer for p in project.sheet_prims].index(CV.FRAME_LAYER)].pts)
+    assert outer.contains(title)
+
+
+def test_a_title_at_its_default_place_stays_out_of_the_extent():
+    """The extent of the committed projects does not move: a default title is not part of it (byte-equal synthetic-44)."""
+    project = CV.build("t", "house", {})
+    assert CV.title_box(project.plans[0]) is None
+    assert CV.sheet_extent(project, titles=True) == CV.sheet_extent(project)
+
+
+def test_over_budget_lines_name_every_slow_project_and_the_slow_run():
+    slow = dict(_rec({}), name="fuzz-1-7", seconds=F.PROJECT_SECONDS + 5)
+    fast = dict(_rec({}), name="fuzz-1-8", seconds=3.0)
+    lines = F.over_budget([slow, fast], 100.0, 100)
+    assert len(lines) == 1 and "fuzz-1-7" in lines[0] and "fuzz-1-8" not in lines[0]
+    run = F.over_budget([fast], F.BUDGET_MINUTES * 60 * 2, 100)
+    assert len(run) == 1 and "the run took" in run[0]
+    assert F.over_budget([fast], F.BUDGET_MINUTES * 60 * 2, 200) == []        # the budget scales with the count
+    assert F.over_budget([fast], 10.0, 100) == []
 
 
 # --------------------------------------------------------------------------------------------------------------------

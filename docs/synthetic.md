@@ -448,7 +448,8 @@ draws N seeded points of the matrix (`fuzz-<S>-<k>`), reads each with the regres
 reading score's matcher against the generated truth; `--minimise <project>` drops conventions one at a time and writes the
 smallest failing combination with its DXF (the next round's weak project); `--gate` / `--update` compare with and store
 `results/fuzz/latest.json` (seed 20261207, count 100) and its report `results/fuzz/<date>.md`. The fuzz reports; a finding
-is a cause for a later round, never fixed in the round that finds it.
+is a cause for a later round, never fixed in the round that finds it. A plan-level convention changes only the first plan (p0), so on the
+`upper` and `terrace` bases the stair kind can differ between the floors: the truth is consistent per level, the drawing is unrealistic.
 
 ## Coordinate conventions
 

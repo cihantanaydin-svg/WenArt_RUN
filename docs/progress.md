@@ -11140,16 +11140,43 @@ stair_invented 5, level_missed 3.
 
 | project | minimal failing combination | score | kinds |
 |---|---|---|---|
-| fuzz-20261207-72, -44, -51, -76 (4 of 4 with both) | dimension_chain + partial_walls(north) | 35 to 37 | every kind, rooms 7 to 9 each way: chains and a missing north wall make the reader take the wrong outline |
-| fuzz-20261207-29, -30, -92, -6 | double_wall(shaft=False) alone | 56.67 (house) | room, door, window, wall missed; the double facade without its shaft wall no longer closes |
-| fuzz-20261207-81 | copies(far_repeat) + sheet_frame | 50.24 | level_invented, 12 rooms invented: the frame spans both copies |
+| fuzz-20261207-72, -44, -51, -76 (4 of 4 with both) | dimension_chain + partial_walls(north) | 35 to 37 | every kind, rooms 7 to 9 each way: **a frame / origin fault, not missing walls or rooms** (see below) |
+| fuzz-20261207-29, -30, -92, -6 | double_wall(shaft=False) alone | 56.67 (house) | room, door, window, wall missed: **a reader fault** (the double-facade reading depends on an unrelated shaft wall; the truth is right, see below) |
+| fuzz-20261207-81 | copies(far_repeat) + sheet_frame | 50.34 | level_invented, 12 rooms invented: the frame spans both copies |
 | fuzz-20261207-3 | dimension_chain(outer) + sheet_frame on `upper` | 66.44 | level, 6 rooms, 6 doors, 10 walls missed |
 | fuzz-20261207-11 | double_wall + axis_grid | 83.19 | rooms, doors, stair |
 
 Known base findings reappear (partial_windows: the SALON's tag-only window, window_missed; balcony_element: door_missed/window_invented).
-Caveat for the next rounds: the minimal combinations come from generated truth; read the DXF (`results`-style work folder, `fuzz --minimise`
-writes it) before a rule is built, in case a convention's truth is wrong (double_wall without its shaft wall is the first to check).
 
-**Tests** `tests/test_roundP3_fuzz_20261207.py` (39, one marked `slow`: a project of every compatible pair, 26 sets, about 80 s).
+**The cause of the worst row (review of the same day, checked on fuzz-20261207-44).** The reader finds 27 of 27 walls, 11 of 11 rooms
+and 12 of 12 doors, but every level is shifted by (+0.9, +0.9) m, the offset of the total dimension chain: the vertical walls read at
+x = 1.025, 4.9, 7.4, 7.9, 9.4, 12.775 against 0.125, 4.0, 6.5, 7.0, 8.5, 11.875 in the truth, the horizontal ones at y = 1.024, 5.3, 6.7
+against 0.125, 4.4, 5.8. With the north wall missing the reader takes its origin from the dimension lines, and the score does not realign
+by a translation, so every element misses by 0.9 m. The cause is the frame / origin rule of the reader, not its walls or rooms: the
+next round's cause for this row.
+
+**The double_wall caveat is answered (review of the same day).** `house + double_wall` generated with the shaft wall and without it: the
+DXFs differ in the shaft wall only, and the truths differ only by that wall and the room it cut. The reading:
+
+| double_wall | score | walls | rooms | doors |
+|---|---|---|---|---|
+| shaft wall drawn (`shaft=True`) | 100 | 11 of 11 | 6 of 6 | 7 of 7 |
+| shaft wall not drawn (`shaft=False`) | 56.67 | 5 of 10 | 0 of 6 | 3 of 7 |
+
+A reader fault (the double-facade reading depends on an unrelated shaft wall); the generated truth is right. The caveat stays for every
+other finding: read the DXF (`fuzz --minimise` writes it) before a rule is built.
+
+**What the fuzz does not see (listed under what only the pre-flight covers).** It reads with `regress.read_project`, the reading of the
+score and the regression set, not through the orchestrator with the sheet analysis as the pre-flight does. The outcomes of the sheet
+stage (a frame or a copy that stops the project at review, a sheet split) are not seen by the fuzz; only `wenart.preflight` covers them.
+
+**Follow-up commit (review of the same day).** `conventions.sheet_extent(project, titles=True)` now includes the box of a title that a
+convention moved (`title_box`: `plan.title_at` set, as the outer dimension chain does), so a title never lands on the frame (fuzz-20261207-3:
+the ground-floor title sat on the inner top line of the title strip); a title at its default place stays out of the extent, so the
+committed synthetic-44 stays byte-equal (all 36 failure projects regenerate byte-equal). The draw and `results/fuzz/latest.json` are
+unchanged; the four projects whose frame moves (fuzz-20261207-3, -26, -59, -74) score the same as stored. `fuzz` prints the projects over
+the per-project budget and a run over its budget to the console (`over_budget`), also in the gate. The minimiser test plants its failure.
+
+**Tests** `tests/test_roundP3_fuzz_20261207.py` (45 after the follow-up, one marked `slow`: a project of every compatible pair, 26 sets, about 80 s).
 CLAUDE.md: the fuzz gate runs with `score --gate`. Lesson UL715. Next: one round per finding above, each starting from
 `fuzz --minimise` and a new weak project built from the transforms.

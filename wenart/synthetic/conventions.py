@@ -506,9 +506,22 @@ def sheet_frame_prims(x0: float, y0: float, x1: float, y1: float, layer: str = F
     return out
 
 
-def sheet_extent(project: FailureProject) -> tuple:
+def title_box(plan: Plan) -> Optional[tuple]:
+    """The sheet box (x0, y0, x1, y1, metres) of a plan's title and its scale note when the title has been moved from its
+    default place below the plan (``plan.title_at``, plan metres from the plan origin, text from its insertion point to the right: a dimension
+    chain pushes it down), else None: a title at its default place stays out of the extent on purpose (the frame of the
+    committed synthetic-44 is drawn without it, and the byte-equal test keeps it so); 0.32 m a letter at the title height."""
+    if not plan.title or not plan.title_at:
+        return None
+    w = max(len(plan.title) * 0.32, 2.0)
+    ax, ay = plan.origin[0] + plan.title_at[0], plan.origin[1] + plan.title_at[1]
+    return ax, ay - 0.6, ax + w, ay + 0.4
+
+
+def sheet_extent(project: FailureProject, titles: bool = False) -> tuple:
     """The sheet box (x0, y0, x1, y1, metres) of the walls and the primitives of every plan and the sheet primitives (a
-    circle or an arc by its radius): what a frame or a copy must clear."""
+    circle or an arc by its radius): what a frame or a copy must clear. ``titles``: also the boxes of the titles that were
+    moved from their default place (``title_box``), so that a title never lands on the frame."""
     xs, ys = [], []
     for plan in project.plans:
         bx0, by0, bx1, by1 = plan.bounds()
@@ -518,6 +531,10 @@ def sheet_extent(project: FailureProject) -> tuple:
             for q in p.pts:
                 xs += [plan.origin[0] + q[0] - p.radius, plan.origin[0] + q[0] + p.radius]
                 ys += [plan.origin[1] + q[1] - p.radius, plan.origin[1] + q[1] + p.radius]
+        box = title_box(plan) if titles else None
+        if box:
+            xs += [box[0], box[2]]
+            ys += [box[1], box[3]]
     for p in project.sheet_prims:
         for q in p.pts:
             xs += [q[0] - p.radius, q[0] + p.radius]
@@ -530,7 +547,7 @@ def sheet_frame(project: FailureProject, *, layer: str = FRAME_LAYER, pitch: flo
     window), a double line and a title strip, 1 m round the plans' walls (3 m below, 1.5 m above: the strip and the title).
     The frame closes in every label (a rectangle round the whole plan always does): it must not be read as walls
     (synthetic-44, round R26-B: real26 took the frame for the walls and left the drawn ones out)."""
-    x0, y0, x1, y1 = sheet_extent(project)
+    x0, y0, x1, y1 = sheet_extent(project, titles=True)
     project.sheet_prims += sheet_frame_prims(x0 - 1.0, y0 - 3.0, x1 + 1.0, y1 + 1.5, layer, pitch, strip)
 
 

@@ -26,8 +26,12 @@ it fixes nothing (one cause per round: what it finds is the next rounds' causes)
 
 How: a project name is ``fuzz-<seed>-<k>`` and ``draw(seed, k)`` is a pure function of both (``random.Random`` seeded with the
 text), so the same seed and count give the same projects and the same bytes. A project over ``PROJECT_SECONDS`` is listed in
-the report, a run over ``BUDGET_MINUTES`` too: nothing is skipped silently. A reading that raises is a result
-(``crashed``, score 0), never an abort.
+the report and on the console, a run over ``BUDGET_MINUTES`` too: nothing is skipped silently. A reading that raises is a
+result (``crashed``, score 0), never an abort.
+
+What the fuzz does not see (only the pre-flight, ``wenart.preflight``, covers it): it reads with ``regress.read_project``, the
+reading of the score and the regression set, and not through the orchestrator with the sheet analysis the pre-flight runs. The
+outcomes of the sheet stage (a frame or a copy that stops the project at review, a sheet split) are therefore not seen here.
 """
 from __future__ import annotations
 
@@ -262,6 +266,17 @@ def worst(results: list, n: int = 10) -> list:
     """The ``n`` lowest-scoring projects (ties: more failing kinds first, then the name), only the failing ones."""
     bad = [r for r in results if _failing(r)]
     return sorted(bad, key=lambda r: (r["total"], -sum(r["kinds"].values()), r["name"]))[:n]
+
+
+def over_budget(results: list, seconds: float, count: int) -> list:
+    """The console lines of the time budget: every project over ``PROJECT_SECONDS`` and the run over its budget (pure); the same
+    facts as the report's, so that nothing about time is only in a file."""
+    out = [f"over budget: {r['name']} read in {r['seconds']:.0f} s (limit {PROJECT_SECONDS:.0f} s)"
+           for r in results if r["seconds"] > PROJECT_SECONDS]
+    if seconds > BUDGET_MINUTES * 60 * max(count, 1) / 100:
+        out.append(f"over budget: the run took {seconds:.0f} s ({seconds / 60:.1f} min; budget {BUDGET_MINUTES:.0f} min at 100 "
+                   f"projects)")
+    return out
 
 
 def report(results: list, *, seed: int, count: int, seconds: float, commit: Optional[str] = None, date: Optional[str] = None,
@@ -557,6 +572,9 @@ def main(argv=None) -> int:
                                                       indent=1) + "\n", encoding="utf-8")
     print(f"fuzz: {len(results)} projects in {seconds:.0f} s, mean {_mean([r['total'] for r in results]):.2f}, "
           f"{sum(_failing(r) for r in results)} failing, report {out / 'fuzz_report.md'}")
+    slow = over_budget(results, seconds, args.count)
+    if slow or gate:
+        print("\n".join(slow) if slow else f"time: no project over {PROJECT_SECONDS:.0f} s, the run within its budget")
     bad = falls(stored, results) if gate else []
     if gate:
         if stored is None:
