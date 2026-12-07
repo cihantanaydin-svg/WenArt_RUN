@@ -5639,6 +5639,8 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                             f"{f['layer'] or '-'}): {f['strokes']} strokes (frame and title block at the frame edge) "
                             f"are not plan geometry")
         ex.report["sheet_frames"] = [{k: v for k, v in f.items() if k != "stroke_ids"} for f in frames]
+    block_frame_notes = list(ex.notes)                  # R26-B review: the recursive read below starts without them
+    block_frame_report = list(ex.report.get("sheet_frames") or [])
     ex.report["page_strokes"] = page.strokes      # 12 Nov 2026: the completion rules read the drawing (drawn_strokes)
     is_raster = page.source_kind.startswith("raster")
     if is_raster:
@@ -5688,9 +5690,12 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             ex.report["stroke_roles"] = dict(rec)
 
     # 3. Walls and openings (G2's order, tests/_real01_page.py g2_chain).
-    n_page_warnings = len(page.warnings)
+    n_page_warnings, n_wall_notes, n_wall_records = len(page.warnings), len(page.wall_notes), len(page.wall_records)
     prims = W.wall_primitives(page, s, dim_stroke_ids, decisions=decisions)
     ex.warnings.extend(f"{where}: {w}" for w in page.warnings[n_page_warnings:])     # R26-B: conflicts the wall reader logs
+    ex.notes.extend(f"{where}: {n}" for n in page.wall_notes[n_wall_notes:])        # R26-B: its frame and revote decisions
+    if page.wall_records[n_wall_records:]:
+        ex.report["wall_records"] = list(page.wall_records[n_wall_records:])
     # Round R26-B (7 Dec 2026, rule ``sheet_frame``): a sheet frame drawn as free strokes (closed rectangles round the whole
     # plan, a double line, a title strip; real26) that the wall-layer vote left out and confirmed (the walls of another
     # layer lie well inside it) is no plan geometry: never a wall, never a room boundary, no stroke of the reading. The
@@ -5699,16 +5704,20 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     if free:
         drop = {i for f in free for i in f["stroke_ids"]}
         clean = dataclasses.replace(page, strokes=[st for st in page.strokes if st.id not in drop], frames_confirmed=[],
-                                    warnings=list(page.warnings[:n_page_warnings]))
+                                    warnings=list(page.warnings[:n_page_warnings]),
+                                    wall_notes=list(page.wall_notes[:n_wall_notes]),
+                                    wall_records=list(page.wall_records[:n_wall_records]))
         ex = extract(clean, level_id, file_rel, answers=answers, no_ai=no_ai, rec_dir=rec_dir, raster=raster,
                      evidence_only=evidence_only, origin=origin, rules_building=rules_building)
+        ex.notes[0:0] = block_frame_notes                   # the block frame of the first pass (review item 6)
         for f in free:
             ex.notes.append(f"{where}: sheet frame drawn as {f['seeds']} closed rectangle(s) on layer '{f['layer']}' "
                             f"(rule sheet_frame): {f['strokes']} strokes (frame, double line, title strip) span the "
                             f"drawing, no stroke crosses them and {f['touches']} touch them; the walls of another "
-                            f"layer lie well inside them: not plan geometry")
-        ex.report.setdefault("sheet_frames", []).extend(
-            {k: v for k, v in f.items() if k != "stroke_ids"} for f in free)
+                            f"layer lie {f.get('margin_m', 0.0):.1f} m or more inside them: not plan geometry")
+        ex.report["sheet_frames"] = block_frame_report + [
+            {k: v for k, v in f.items() if k != "stroke_ids"} for f in free] + [
+            f for f in ex.report.get("sheet_frames", []) if f not in block_frame_report]
         return ex
 
     def walls_of(prims_in: list) -> tuple:

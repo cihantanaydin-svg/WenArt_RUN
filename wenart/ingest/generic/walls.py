@@ -73,6 +73,7 @@ OUTLINE_MIN_LENGTH_M = 0.4
 OUTLINE_NOT_WALL_ROLES = frozenset({"furniture", "sanitary", "stair", "door", "window", "glass", "dimension", "axis",
                                     "text", "site", "sill", "section"})   # 21 Nov 2026: a box on such a layer is no wall
 OUTLINE_CONFIDENCE = 0.8
+THIN_CONFLICT_ROLES = frozenset({"furniture", "sanitary"})   # the roles whose layers log the thin-polygon conflict
 THIN_POLYGON_LENGTH_FACTOR = 3.0   # round R26-B: a closed thin polygon is at least this many times longer than wide
 TEXT_FRAME_SHARE = 0.4         # 4 Nov 2026 (real17): a thin closed outline whose text fills this share of it frames it
 DXF_HATCH_CONFIDENCE = 0.95
@@ -251,8 +252,26 @@ def wall_primitives(page: GenericPage, units_to_m: float, dimension_ids: frozens
     prims.extend(_dark_fills(page, s, used, owners))
     prims.extend(_outline_walls(page, s, used))
     if page.wall_mask is None and not page.source_kind.startswith("raster"):
-        prims = face_pair_walls(page, s, prims, dimension_ids, decisions)[0]
+        prims, choice = face_pair_walls(page, s, prims, dimension_ids, decisions)
+        page.wall_notes.extend(_vote_notes(choice))
     return prims
+
+
+def _vote_notes(choice: dict) -> list[str]:
+    """The decisions of the wall-layer vote that no wall carries (a frame kept, a frame left out, a paper-room revote that
+    stood), as evidence notes for the reading (round R26-B review: they were lost with the choice dict)."""
+    out = []
+    kept = choice.get("frames_kept")
+    if kept:
+        out.append("sheet frame kept as a wall candidate (rule sheet_frame): layer(s) "
+                   + ", ".join(repr(f["layer"]) for f in kept["frames"]) + f"; {kept['reason']}")
+    if choice.get("frame_confirmed"):
+        out.append(f"sheet frame (rule sheet_frame): {choice['frame_confirmed']}")
+    rv = choice.get("wall_layer_revote")
+    if rv:
+        out.append(f"wall_layer_revote: {rv['reason']} (room {rv['room_m2']:.0f} m2, labelled rooms {rv['labelled_m2']:.0f} m2); "
+                   f"result: {rv['result']}")
+    return out
 
 
 def _entity_base(stroke_id: str) -> str:
@@ -1042,17 +1061,18 @@ def _outline_walls(page: GenericPage, s: float, used: set) -> list[WallPrim]:
             continue
         roles = LN.layer_roles(getattr(st, "layer", None))
         if roles & OUTLINE_NOT_WALL_ROLES and not roles & set(LN.WALL_ROLES):
+            named = sorted(roles & THIN_CONFLICT_ROLES)
             # 21 Nov 2026 (dataset bench, 'wall read with another thickness': a 0.58 m wardrobe box on 'A-TEFRIS' beside a
             # wall read as one 0.77 m wall): a box on a layer whose name says furniture, sanitary ware, a stair, a door
             # or a window is that thing, never wall material
             # Round R26-B (7 Dec 2026): a closed polygon of a wall's size (0.05-0.60 m wide, >= 3 x longer) on such a layer is a
             # conflict of the layer's name with its geometry: logged, never silently dropped
-            thin = Polygon(_scale_pts(st.pts, s))
-            if thin.is_valid and thin.area > 0:
+            thin = Polygon(_scale_pts(st.pts, s)) if named else None
+            if thin is not None and thin.is_valid and thin.area > 0:
                 lo, hi = sorted(_rect_sides(thin.minimum_rotated_rectangle))
                 if OUTLINE_WIDTH_M[0] <= lo <= OUTLINE_WIDTH_M[1] and hi >= THIN_POLYGON_LENGTH_FACTOR * lo \
                         and hi >= OUTLINE_MIN_LENGTH_M:
-                    conflicts.setdefault(getattr(st, "layer", None) or "-", []).append(st.id)
+                    conflicts.setdefault((getattr(st, "layer", None) or "-", tuple(named)), []).append(st.id)
             continue
         poly = Polygon(_scale_pts(st.pts, s))
         if not poly.is_valid or poly.area <= 0:
@@ -1062,11 +1082,14 @@ def _outline_walls(page: GenericPage, s: float, used: set) -> list[WallPrim]:
         if not (OUTLINE_WIDTH_M[0] <= min(sides) <= OUTLINE_WIDTH_M[1] and max(sides) >= OUTLINE_MIN_LENGTH_M):
             continue
         cands.append((st, poly))
-    for layer, ids in conflicts.items():
+    for (layer, named), ids in conflicts.items():
+        what = " and ".join("sanitary ware" if r == "sanitary" else r for r in named)
+        page.wall_records.append({"kind": "thin_polygon_layer", "layer": layer, "roles": list(named), "count": len(ids),
+                                  "stroke_ids": list(ids)})
         page.warnings.append(f"conflict (rule thin_polygon_layer): {len(ids)} closed polygon(s) of a wall's size (0.05-0.60 m "
                              f"wide, >= {THIN_POLYGON_LENGTH_FACTOR:g} x longer) lie on layer '{layer}', whose name says "
-                             f"furniture, sanitary ware, a stair, a door or a window: read as that, not as walls "
-                             f"({', '.join(ids[:3])}{' ...' if len(ids) > 3 else ''})")
+                             f"{what}: read as that, not as walls ({', '.join(ids[:3])}{' ...' if len(ids) > 3 else ''}; "
+                             f"every id in the report's wall_records)")
     if not cands:
         return []
     others = [st for st in page.strokes if st.pts]
@@ -2253,16 +2276,17 @@ def _existing_covers(prims: list[WallPrim], elems: list[_Element]) -> Optional[t
     return (share, ratio) if share >= EXISTING_ALONG and ratio >= EXISTING_AREA else None
 
 
-def _held_faces(anchors: list[tuple[float, float]], geoms: list) -> list[int]:
-    """Per separate face of a layer's walls (and their door and window bridges) that holds a label: how many labels it
-    holds."""
+def face_stats(anchors: list[tuple[float, float]], geoms: list) -> tuple[list[int], list]:
+    """``(held, holes)`` of a layer's walls (and their door and window bridges): the faces (holes of the union) and, per
+    face that holds a label, how many labels it holds. One pass for ``counted_rooms``, ``encloses_all_labels`` and the
+    paper-room test (round R26-B review: they each rebuilt the faces)."""
     polys = [g.buffer(PAIR_TOUCH_M / 2.0, join_style=2) for g in geoms if g is not None and not g.is_empty]
-    if not polys or not anchors:
-        return []
+    if not polys:
+        return [], []
     u = unary_union(polys)
     holes = [Polygon(r) for part in getattr(u, "geoms", [u]) if part.geom_type == "Polygon" for r in part.interiors]
-    if not holes:
-        return []
+    if not holes or not anchors:
+        return [], holes
     tree = STRtree(holes)
     held: dict[int, int] = {}
     for a in anchors:
@@ -2271,48 +2295,79 @@ def _held_faces(anchors: list[tuple[float, float]], geoms: list) -> list[int]:
             if holes[int(i)].contains(pt):
                 held[int(i)] = held.get(int(i), 0) + 1
                 break
-    return list(held.values())
+    return list(held.values()), holes
+
+
+def rooms_of(held: list[int], n_labels: int) -> int:
+    """The rooms of ``face_stats``' ``held`` counts: one face that holds every label of a plan of two labels or more (a
+    ring round the whole plan: a balcony outline, a sheet frame) puts none of them apart and counts for nothing."""
+    if len(held) == 1 and n_labels >= 2 and held[0] >= n_labels:
+        return 0
+    return len(held)
+
+
+def one_face_of(held: list[int], n_labels: int) -> bool:
+    """True when one face holds every label (>= 2) of the plan (see ``rooms_of``)."""
+    return len(held) == 1 and n_labels >= 2 and held[0] >= n_labels
 
 
 def separate_rooms(anchors: list[tuple[float, float]], geoms: list) -> int:
     """How many separate faces of a layer's walls (and their door and window bridges) hold a room label: the walls of a
     plan part its labels into rooms; an outline around the building (balconies, railings) holds them all in one."""
-    return len(_held_faces(anchors, geoms))
+    return len(face_stats(anchors, geoms)[0])
 
 
 def counted_rooms(anchors: list[tuple[float, float]], geoms: list) -> int:
     """``separate_rooms`` for the wall-layer vote (round R26-B, 7 Dec 2026): rooms count when they are separated from one
-    another. One face that holds every label of a plan of two labels or more (a ring round the whole plan: a balcony
-    outline, a sheet frame) puts none of them apart and counts for nothing (the evidence note says so,
-    ``encloses_all_labels``)."""
-    held = _held_faces(anchors, geoms)
-    if len(held) == 1 and len(anchors) >= 2 and held[0] >= len(anchors):
-        return 0
-    return len(held)
+    another; one face that holds every label counts for nothing (``rooms_of``; the evidence note says so)."""
+    return rooms_of(face_stats(anchors, geoms)[0], len(anchors))
 
 
 def encloses_all_labels(anchors: list[tuple[float, float]], geoms: list) -> bool:
     """True when one face of the layer's walls holds every label (>= 2) of the plan (see ``counted_rooms``)."""
-    held = _held_faces(anchors, geoms)
-    return len(held) == 1 and len(anchors) >= 2 and held[0] >= len(anchors)
+    return one_face_of(face_stats(anchors, geoms)[0], len(anchors))
 
 
+FRAME_LABEL_OUT_SHARE = 0.25   # ... and this share of the labels inside the frame (one outdoor label of many is no evidence)
+FRAME_LABEL_TOL_M = 0.5        # a label this far outside the chosen walls' box (the frame's plan has none)
 FRAME_WALL_MARGIN_M = 1.0      # round R26-B: the walls of a frame's plan lie at least this far inside it, on every side
 
 
-def _frame_hugs_walls(elems: list, frames: list, s: float) -> Optional[str]:
-    """Why a frame is no frame (a reason), or None: the chosen walls' box lies less than ``FRAME_WALL_MARGIN_M`` inside the
-    frame's box on some side (the frame is the building's own outline)."""
+def _walls_box(elems: list) -> Optional[tuple]:
     polys = [e.polygon for e in elems]
-    if not polys:
+    return unary_union(polys).bounds if polys else None
+
+
+def _frame_margin_m(elems: list, frame: dict, s: float) -> Optional[float]:
+    """How far (m) the chosen walls' box lies inside the frame's box: the smallest gap on any side."""
+    box = _walls_box(elems)
+    if box is None:
         return None
-    x0, y0, x1, y1 = unary_union(polys).bounds
+    b = [v * s for v in frame["box"]]
+    return min(box[0] - b[0], box[1] - b[1], b[2] - box[2], b[3] - box[3])
+
+
+def _frame_hugs_walls(elems: list, frames: list, s: float, anchors=()) -> Optional[str]:
+    """Why a frame is no frame (a reason), or None: the chosen walls' box lies less than ``FRAME_WALL_MARGIN_M`` inside the
+    frame's box on some side (the frame is the building's own outline), or ``FRAME_LABEL_OUT_SHARE`` of the room labels inside the frame lie outside
+    the chosen walls' box by more than ``FRAME_LABEL_TOL_M`` (a sheet frame bounds no labelled room: the rectangle is the
+    building's wall ring and the walls found are only a part of the plan)."""
+    box = _walls_box(elems)
+    if box is None:
+        return None
     for f in frames:
-        b = [v * s for v in f["box"]]
-        gaps = (x0 - b[0], y0 - b[1], b[2] - x1, b[3] - y1)
-        if min(gaps) < FRAME_WALL_MARGIN_M:
-            return (f"the chosen walls lie {min(gaps):.2f} m inside the rectangle on layer '{f['layer']}' (under "
+        gap = _frame_margin_m(elems, f, s)
+        if gap < FRAME_WALL_MARGIN_M:
+            return (f"the chosen walls lie {gap:.2f} m inside the rectangle on layer '{f['layer']}' (under "
                     f"{FRAME_WALL_MARGIN_M:g} m): it is the building's outline, not a sheet frame")
+        b = [v * s for v in f["box"]]
+        inside = [a for a in anchors if b[0] <= a[0] <= b[2] and b[1] <= a[1] <= b[3]]
+        tol = FRAME_LABEL_TOL_M
+        out = [a for a in inside if not (box[0] - tol <= a[0] <= box[2] + tol and box[1] - tol <= a[1] <= box[3] + tol)]
+        if inside and len(out) >= FRAME_LABEL_OUT_SHARE * len(inside):
+            return (f"{len(out)} of the {len(inside)} room labels inside the rectangle on layer '{f['layer']}' lie outside "
+                    f"the chosen walls' box by more than {tol:g} m (the walls lie {gap:.2f} m inside it): a sheet frame "
+                    f"bounds no labelled room, it is the building's outline")
     return None
 
 
@@ -2320,19 +2375,14 @@ PAPER_FACTOR = 2.0             # round R26-B: a room larger than this times the 
 PAPER_MIN_M2 = 20.0            # ... and larger than this
 
 
-def _paper_room(labels: list, anchors: list, geoms: list) -> Optional[tuple[float, float]]:
-    """``(room m2, labelled m2)`` when a face of the layer's walls holds a label and is larger than ``PAPER_FACTOR`` times
-    the plan's labelled rooms together (the area texts of the labels; labels without one count as the mean of those with
-    one; needs an area text on at least half of the labels), else None."""
+def _paper_room(labels: list, anchors: list, holes: list) -> Optional[tuple[float, float]]:
+    """``(room m2, labelled m2)`` when a face (``face_stats`` holes) holds a label and is larger than ``PAPER_FACTOR``
+    times the plan's labelled rooms together (the area texts of the labels; labels without one count as the mean of those
+    with one; needs an area text on at least half of the labels), else None."""
     known = [b.area_m2 for b in labels if getattr(b, "area_m2", None)]
     if not known or len(known) * 2 < len(labels):
         return None
     labelled = sum(known) * len(labels) / len(known)
-    polys = [g.buffer(PAIR_TOUCH_M / 2.0, join_style=2) for g in geoms if g is not None and not g.is_empty]
-    if not polys:
-        return None
-    u = unary_union(polys)
-    holes = [Polygon(r) for part in getattr(u, "geoms", [u]) if part.geom_type == "Polygon" for r in part.interiors]
     best = 0.0
     for h in holes:
         if any(h.contains(Point(a)) for a in anchors):
@@ -2600,14 +2650,15 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
         elems = _network(pairs, columns)
         geoms = [e.polygon for e in elems] + _gap_bridges(pairs)
         hits = closed_in(anchors, geoms)
-        rooms = counted_rooms(anchors, geoms)
-        one_face = encloses_all_labels(anchors, geoms)
+        held, holes = face_stats(anchors, geoms)
+        rooms = rooms_of(held, len(anchors))
+        one_face = one_face_of(held, len(anchors))
         widths = sorted({round(p.width, 3) for p in pairs if p.primary})
         through, meet = grid_crossings(pairs)
         grid = through >= GRID_CROSS_MIN and through >= GRID_CROSS_SHARE * max(meet, 1)
         rows.append({"layer": layer, "closed_in": sum(hits), "pair_share": round(paired / max(long_lines, 1), 3),
                      "pairs": sum(1 for p in pairs if p.primary), "widths_m": widths[:8],
-                     "crossings": [through, meet], "grid": grid, "rooms": rooms, "one_face": one_face, "_elems": elems,
+                     "crossings": [through, meet], "grid": grid, "rooms": rooms, "one_face": one_face, "_elems": elems, "_holes": holes,
                      "_pairs": pairs, "_spans": [sp for sp in edge_spans if id(sp[0]) not in dropped],
                      "_cand": cand})
     # An axis grid closes in the rooms too (real10's double-line axes, 0.10 m apart, closed in 8 of 9 labels and beat
@@ -2617,7 +2668,7 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
     # close in enough labels, the one parting them into the most separate rooms wins.
     rows.sort(key=lambda r: (r["grid"], r["closed_in"] < need, -r["rooms"], -r["closed_in"], -r["pair_share"],
                              -r["pairs"], r["layer"]))
-    choice["layers"] = [{k: v for k, v in r.items() if k not in ("_elems", "_spans", "_cand")} for r in rows]
+    choice["layers"] = [{k: v for k, v in r.items() if k not in ("_elems", "_spans", "_cand", "_holes")} for r in rows]
     decided = bool(rows) and labels and not rows[0]["grid"] and rows[0]["closed_in"] >= need
     if decided and document and rows[0]["layer"] not in document \
             and rows[0]["closed_in"] - 1 < LAYER_EXPLAINS * (len(labels) - 1):
@@ -2643,14 +2694,14 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
         best = rows[0] if rows and not rows[0]["grid"] else None
         if best is None:
             return with_frames("no other layer has face pairs: the frame stays the walls' candidate")
-        hugged = _frame_hugs_walls(best["_elems"], found_frames, s)
+        hugged = _frame_hugs_walls(best["_elems"], found_frames, s, anchors)
         if hugged:
             return with_frames(hugged)
         out = rerun()
         top = (out[1].get("layers") or [None])[0]
         if not (out[1].get("used") and top and top["layer"] in {f["layer"] for f in found_frames} and top.get("one_face")):
             return with_frames("the frame layer parts the labels into rooms: it is not a ring round the plan", out)
-        page.frames_confirmed = [dict(f) for f in found_frames]
+        page.frames_confirmed = [dict(f, margin_m=round(_frame_margin_m(best["_elems"], f, s), 2)) for f in found_frames]
         choice["frame_confirmed"] = (f"no layer closes in >= {LAYER_EXPLAINS:.0%} of the labels without the frame, but the "
                                      f"frame layer '{top['layer']}' is a ring that holds all {len(labels)} labels in one face "
                                      f"and the best other wall layer '{best['layer']}' ({best['closed_in']}) lies well "
@@ -2669,7 +2720,7 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
     win = rows[0] if decided else picked[0]
     runner = (rows[1] if len(rows) > 1 else None) if decided else None
     if found_frames:
-        hugged = _frame_hugs_walls(win["_elems"], found_frames, s)
+        hugged = _frame_hugs_walls(win["_elems"], found_frames, s, anchors)
         if hugged:
             return with_frames(hugged)
     # 2 Nov 2026 (real03): the structure drawing's outline layer ('D BLOK_STA_NK$0$MYD - IZ-1', 0.30-0.35 m concrete
@@ -2689,15 +2740,20 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
         return prims, choice
     # Round R26-B (7 Dec 2026): the chosen layer builds a room larger than the plan's labelled rooms together (a paper
     # room: a ring that is no wall, a frame the frame rule missed): the vote runs again without that layer, logged
-    paper = _paper_room(labels, anchors, [e.polygon for e in win["_elems"]] + _gap_bridges(win["_pairs"]))
+    paper = _paper_room(labels, anchors, win["_holes"])
     if paper is not None and win["layer"] not in exclude_layers:
         revote = {"layer": win["layer"], "room_m2": paper[0], "labelled_m2": paper[1],
                   "reason": f"layer '{win['layer']}' builds a room of {paper[0]:.0f} m2 round the labels; the plan's "
                             f"labelled rooms together are {paper[1]:.0f} m2: a room of paper"}
-        prims2, choice2 = face_pair_walls(page, units_to_m, prims, dimension_ids, decisions,
+        # probed without the decision log: when nothing else decides, this call goes on and records once
+        prims2, choice2 = face_pair_walls(page, units_to_m, prims, dimension_ids, None,
                                           exclude_layers=frozenset(exclude_layers) | {win["layer"]},
                                           keep_frames=keep_frames)
         if choice2.get("used"):
+            if decisions is not None:
+                prims2, choice2 = face_pair_walls(page, units_to_m, prims, dimension_ids, decisions,
+                                                  exclude_layers=frozenset(exclude_layers) | {win["layer"]},
+                                                  keep_frames=keep_frames)
             choice2["wall_layer_revote"] = dict(revote, result=f"layer '{choice2['layers'][0]['layer']}' chosen without it")
             return prims2, choice2
         choice["wall_layer_revote"] = dict(revote, result="no other layer decides: the vote stands")
@@ -2710,7 +2766,8 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
         note += (f"; axis grid layer(s) {', '.join(repr(g) for g in grids)} never chosen (their pieces cross straight "
                  f"through each other)")
     if found_frames:
-        note += ("; sheet frame left out (never a wall, never a room boundary; the walls lie well inside it): "
+        note += ("; sheet frame left out (never a wall, never a room boundary; the walls lie "
+                 + ", ".join(f"{_frame_margin_m(win['_elems'], f, s):.1f} m" for f in found_frames) + " inside it): "
                  + ", ".join(f"layer {f['layer']!r} box {f['box']}" for f in found_frames))
     one = [r["layer"] for r in rows if r.get("one_face")]
     if one:
@@ -2815,7 +2872,7 @@ def face_pair_walls(page: GenericPage, units_to_m: float, prims: list[WallPrim],
         note += (f"; {len({e.ids[0] for e in cols})} columns join the walls ({left:.2f} m² of them standing out of "
                  f"the wall bands not modelled)")
     if found_frames:
-        page.frames_confirmed = [dict(f) for f in found_frames]
+        page.frames_confirmed = [dict(f, margin_m=round(_frame_margin_m(win["_elems"], f, s), 2)) for f in found_frames]
     choice.update(used=True, layer=win["layer"], runner_up=runner["layer"] if runner else None, note=note,
                   reason="face pairs close in the labelled rooms" if decided else "the document's other plans",
                   also=[r["layer"] for r in also])

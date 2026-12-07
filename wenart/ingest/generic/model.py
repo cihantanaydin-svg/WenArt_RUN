@@ -100,3 +100,8 @@ class GenericPage:
     # Round R26-B (7 Dec 2026): the sheet frames drawn as free strokes that the wall-layer vote left out and confirmed
     # (``frame.frame_strokes``: layer, box, counts, ``stroke_ids``); ``core.extract`` drops their strokes after the vote
     frames_confirmed: list = field(default_factory=list)
+    # Round R26-B review (7 Dec 2026): what the wall reader decided that no wall carries (``walls._vote_notes``: a frame kept
+    # or left out, a paper-room revote) as notes, and its structured records (the thin-polygon conflicts with every id);
+    # ``core.extract`` carries both into the reading
+    wall_notes: list = field(default_factory=list)
+    wall_records: list = field(default_factory=list)

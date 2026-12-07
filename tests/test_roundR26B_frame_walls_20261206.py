@@ -307,3 +307,114 @@ def test_g_the_walls_inside_the_frame_confirm_it(tmp_path):
     vote(page)
     assert [f["layer"] for f in page.frames_confirmed] == [FRAME_LAYER]
     assert page.frames_confirmed[0]["stroke_ids"]
+
+
+# ------------------------------------------------------------------------------------------------------------- (h)
+# Review of round R26-B (7 Dec 2026): the outer walls of an open plan are no frame; kept and re-vote decisions reach the reading
+def _open_plan_with_core(tmp_path, windows=True, furniture=300):
+    """A 10 x 8 m house whose outer wall is a closed double rectangle on one layer (the outermost stroke), a free-standing 2 x
+    2 m core 3 m inside on another layer, labels, 3 windows, a door leaf and its swing, furniture strokes."""
+    doc = ezdxf.new("R2000")
+    doc.header["$INSUNITS"] = 5
+    msp = doc.modelspace()
+    for box in ((0, 0, 1000, 800), (25, 25, 975, 775)):
+        x0, y0, x1, y1 = box
+        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "OUTER"})
+    for box in ((400, 300, 600, 500), (415, 315, 585, 485)):
+        x0, y0, x1, y1 = box
+        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "CORE"})
+    for text, at in (("SALON", (150, 400)), ("WC", (500, 400)), ("MUTFAK", (800, 400))):
+        msp.add_text(text, dxfattribs={"height": 15, "layer": "TXT", "insert": at})
+    for k in range(furniture):
+        msp.add_line((120 + 0.5 * k, 600), (120 + 0.5 * k, 700), dxfattribs={"layer": "FURN"})
+    if windows:
+        for x in (150, 650, 850):
+            msp.add_line((x, 0), (x, 25), dxfattribs={"layer": "WIN"})
+            msp.add_line((x + 100, 0), (x + 100, 25), dxfattribs={"layer": "WIN"})
+            msp.add_line((x, 12), (x + 100, 12), dxfattribs={"layer": "WIN"})
+    msp.add_line((200, 25), (200, 105), dxfattribs={"layer": "DOOR"})
+    msp.add_arc((200, 25), 80, 0, 90, dxfattribs={"layer": "DOOR"})
+    path = tmp_path / "open.dxf"
+    doc.saveas(path)
+    return dxf_generic.read_page(str(path), "open.dxf")
+
+
+def test_h_the_outer_walls_of_an_open_plan_with_windows_and_a_door_are_no_frame(tmp_path):
+    page = _open_plan_with_core(tmp_path)
+    assert FRM.frame_strokes(page.strokes) == []                 # 3 windows, a door leaf and its swing touch the ring
+    ex = CORE.extract(page, "L0", "open.dxf", no_ai=True)
+    assert not ex.report.get("sheet_frames") and len(ex.walls) == 4
+    assert {w.evidence.get("layer") for w in ex.walls} == {"OUTER"}
+
+
+def test_h_a_door_swing_touching_the_ring_is_counted():
+    strokes = [rect_stroke("F1", (0, 0, 1000, 800), "R"), rect_stroke("F2", (25, 25, 975, 775), "R")]
+    strokes += [line_stroke(f"L{k}", (100 + k, 300), (100 + k, 400), "X") for k in range(10)]
+    assert FRM.frame_strokes(strokes)                            # a frame: nothing touches it
+    swing = Stroke(id="A1", kind="arc", pts=[(280, 25), (260, 60), (230, 90), (200, 105)], layer="D",
+                   arc={"center": (200, 25), "radius": 80, "start_deg": 0, "end_deg": 90})
+    leaf = line_stroke("D1", (200, 25), (200, 105), "D")
+    tick = line_stroke("T1", (600, 25), (600, 5), "D")
+    assert FRM.frame_strokes(strokes + [swing, leaf, tick]) == []     # three strokes touch the inner line: its walls
+
+
+def test_h_a_ring_with_labels_outside_the_chosen_walls_is_kept_whatever_touches_it(tmp_path):
+    """No window touches the ring (a plan of its outer wall only) but a label lies outside the only other walls (the core):
+    a sheet frame bounds no labelled room, the ring stays the walls' candidate (logged) and the walls are built."""
+    page = _open_plan_with_core(tmp_path, windows=False)
+    ex = CORE.extract(page, "L0", "open.dxf", no_ai=True)
+    assert not ex.report.get("sheet_frames") and len(ex.walls) >= 4
+    assert any("sheet frame kept as a wall candidate" in n and "room labels" in n for n in ex.notes)
+
+
+def test_h_the_kept_frame_reaches_the_notes_with_its_margin(tmp_path):
+    plan = base_house()
+    sheet = [Prim(p.kind, p.layer, [(q[0] + 10.0, q[1] + 10.0) for q in p.pts], closed=p.closed)
+             for p in frame_prims(-0.3, -0.3, 12.3, 9.3)]
+    page = read(tmp_path, FailureProject("x", "x", "x", "x", [plan], [GROUND], BRIEF, sheet_prims=sheet))
+    ex = CORE.extract(page, "L0", "plan.dxf", no_ai=True)
+    kept = [n for n in ex.notes if "sheet frame kept" in n]
+    assert len(kept) == 1 and "building's outline" in kept[0] and "0.3" in kept[0] and FRAME_LAYER in kept[0]
+
+
+def test_h_a_standing_revote_reaches_the_notes_with_its_areas(tmp_path):
+    page = read(tmp_path, basement(drop=("e3", "i4", "i6"), ticks=8, areas=True))
+    ex = CORE.extract(page, "L-1", "plan.dxf", no_ai=True)
+    rv = [n for n in ex.notes if "wall_layer_revote" in n]
+    assert len(rv) == 1 and "m2" in rv[0] and "the vote stands" in rv[0] and "a room of paper" in rv[0]
+
+
+def test_h_the_thin_polygon_conflict_names_its_role_and_keeps_every_id(tmp_path):
+    plan = base_house()
+    box = lambda x, y: Prim("poly", "MOBILYA", [(x, y), (x + 3.0, y), (x + 3.0, y + 0.3), (x, y + 0.3)], closed=True)
+    plan.prims += [box(1.0, 1.0), box(1.0, 6.5), box(5.0, 6.5), box(5.0, 7.5), box(6.5, 6.5)]
+    page = read(tmp_path, FailureProject("x", "x", "x", "x", [plan], [GROUND], BRIEF))
+    W.wall_primitives(page, float(page.units_to_m or 0.01))
+    rec = [r for r in page.wall_records if r["kind"] == "thin_polygon_layer"]
+    assert len(rec) == 1 and rec[0]["roles"] == ["furniture"] and rec[0]["count"] == 5 and len(rec[0]["stroke_ids"]) == 5
+    assert any("whose name says furniture" in w for w in page.warnings)
+
+
+def test_h_a_polygon_on_a_dimension_or_stair_layer_logs_no_conflict(tmp_path):
+    plan = base_house()
+    plan.prims += [Prim("poly", "OLCU", [(1.0, 1.0), (4.0, 1.0), (4.0, 1.3), (1.0, 1.3)], closed=True),
+                   Prim("poly", "MERDIVEN", [(1.0, 2.0), (4.0, 2.0), (4.0, 2.3), (1.0, 2.3)], closed=True)]
+    page = read(tmp_path, FailureProject("x", "x", "x", "x", [plan], [GROUND], BRIEF))
+    W.wall_primitives(page, float(page.units_to_m or 0.01))
+    assert not [w for w in page.warnings if "thin_polygon_layer" in w] and not page.wall_records
+
+
+def test_h_core_keeps_the_block_frame_notes_when_a_free_frame_is_dropped(tmp_path, monkeypatch):
+    page = read(tmp_path, basement())
+    fake = {"entity": "INSERT:1", "block": "TITLE", "layer": "TB", "strokes": 3, "stroke_ids": [], "frame_box": [0, 0, 1, 1]}
+    calls = {"n": 0}
+
+    def once(p):
+        calls["n"] += 1
+        return [fake] if calls["n"] == 1 else []
+
+    monkeypatch.setattr(CORE.FR, "frame_blocks", once)
+    ex = CORE.extract(page, "L-1", "plan.dxf", no_ai=True)
+    assert calls["n"] == 2                                       # the page was read again without the free frame
+    assert any("sheet frame block INSERT:1" in n for n in ex.notes) and any("sheet frame drawn as" in n for n in ex.notes)
+    assert [f.get("entity") or f.get("layer") for f in ex.report["sheet_frames"]] == ["INSERT:1", FRAME_LAYER]

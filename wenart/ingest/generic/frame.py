@@ -116,17 +116,17 @@ def frame_blocks(page: GenericPage) -> list[dict]:
 # - seeds: closed axis-aligned rectangles (unfilled, one layer) that span >= ``FRAME_COVER`` of the drawing's extent both
 #   ways; the frame of a layer is its seeds and its other rectangles and straight strokes that lie wholly in the edge band
 #   of the extent (``FRAME_COMPONENT_BAND`` of the shorter side: the inner line of a double frame, the title strip);
-# - no stroke crosses a seed, and at most ``FRAME_TOUCHES_MIN`` or ``FRAME_TOUCHES_REL`` of the strokes of other layers
+# - no stroke crosses a seed (arcs, the door swings, count), and at most ``FRAME_TOUCHES_MAX`` strokes of other layers
 #   touch one (within ``FRAME_TOUCH_REL`` of the shorter side): a building's outer walls carry windows, doors and
-#   partitions that end on them, a frame carries nothing;
+#   partitions that end on them (a window is 3 strokes, a door leaf and its swing 2), a frame carries nothing (every
+#   free-stroke frame measured on 60 projects touches 0);
 # - the frame holds the drawing: another stroke has its centre inside the largest seed.
 # A frame is never a wall, never a room boundary (``core.extract`` drops its strokes) and is recorded in the region
 # features (``frame_layer``, ``frame_box``) and in ``ex.report["sheet_frames"]``.
 
 FRAME_COMPONENT_BAND = 0.25
 FRAME_TOUCH_REL = 0.0015
-FRAME_TOUCHES_MIN = 3
-FRAME_TOUCHES_REL = 0.05
+FRAME_TOUCHES_MAX = 2          # round R26-B review: an absolute cap (a frame carries nothing; a stray tick or two)
 
 
 def _layer_of(st: Stroke) -> str:
@@ -147,7 +147,7 @@ def frame_strokes(strokes) -> list[dict]:
     from shapely.geometry import LineString
     from shapely.strtree import STRtree
 
-    strokes = [st for st in strokes if st.pts and len(st.pts) >= 2 and st.fill is None and st.arc is None]
+    strokes = [st for st in strokes if st.pts and len(st.pts) >= 2 and st.fill is None]
     if len(strokes) < 8:
         return []
     boxes = [st.bbox() for st in strokes]
@@ -198,7 +198,7 @@ def frame_strokes(strokes) -> list[dict]:
                 crossings += 1
             if _layer_of(strokes[k]) != key:
                 touches += 1
-        if crossings or touches > max(FRAME_TOUCHES_MIN, FRAME_TOUCHES_REL * len(others)):
+        if crossings or touches > FRAME_TOUCHES_MAX:
             continue
         big = max((_rect(strokes[k]) for k in seed_idx), key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
         holds = any(big[0] <= (boxes[k][0] + boxes[k][2]) / 2.0 <= big[2]
