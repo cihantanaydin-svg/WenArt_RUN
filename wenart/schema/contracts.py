@@ -1,0 +1,229 @@
+"""Record contracts (round P2, 7 Dec 2026): the shapes of the records one stage writes and a later stage reads, written once.
+
+Why: the crashes round P1's pre-flight found were reader crashes: a stage wrote a record in a shape the next one did not
+expect (R26-C: a stair row with status ``open`` and no ``reason`` killed the build; D1: ``drawn_front_deg`` None where the
+locked check wanted the drawn front). A contract names the key a consumer relies on, so the writer fails (or the replay,
+``python -m wenart.replay run``, which checks every stored reading and every stage output) before a pod does.
+
+Form: a pure-Python check module, not a JSON schema, for three reasons: (1) it runs inside Blender's Python, which has no
+``jsonschema`` (``stair_access`` runs in the build); (2) it states rules a schema cannot (a ``reason`` that is a non-empty
+text; a key required for two of four statuses); (3) every problem is one line that names the record and the key
+(``f_L0_057: drawn_front_deg: ...``), the form the replay's report and a stage's error use. The building schema
+(``building.schema.json``) stays the check of the JSON's types; the contracts add what the consumers rely on beyond them.
+
+Only contracts the code relies on are here, each with its consumer in the comment. Every ``check_*`` function returns a
+list of problems (empty = holds); ``enforce`` raises ``ContractError`` with all of them.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
+STAIR_STATUSES = ("ok", "fixed", "open", "not judged")
+RECORD_LISTS = ("walls", "openings", "rooms", "furniture", "decor", "levels")   # the lists whose items may carry adjusted_by_ai
+
+
+class ContractError(ValueError):
+    """A record breaks a contract; the message lists every problem (record, key, what is wrong)."""
+
+
+def enforce(problems: list, what: str) -> None:
+    """Raise ``ContractError`` naming ``what`` and every problem (no-op for an empty list)."""
+    if problems:
+        shown = "\n".join(f"  {p}" for p in problems[:40])
+        more = f"\n  ... and {len(problems) - 40} more" if len(problems) > 40 else ""
+        raise ContractError(f"{what}: {len(problems)} record contract problem(s):\n{shown}{more}")
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _text(v) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _id(rec) -> str:
+    if isinstance(rec, dict):
+        return str(rec.get("id") or rec.get("stair") or "?")
+    return "?"
+
+
+# ---------------------------------------------------------------------------------------------------- stair rows
+def check_stair_row(row, where: str = "stair_access") -> list:
+    """One row of ``stair_access.fix_arrivals()["stairs"]``. Consumers: ``build._stair_access_rows`` (``status``, and
+    ``reason`` of a fixed or open row: a missing one killed a pod build, R26-C; ``found`` / ``change`` for the text),
+    ``architect_details.stair_walks`` (``found``, ``change``, ``before`` / ``after`` of a fixed row, ``tried[].reading`` of
+    an open one)."""
+    if not isinstance(row, dict):
+        return [f"{where}: a row is {type(row).__name__}, not a record"]
+    name = f"{where} stair {row.get('stair')}"
+    out = []
+    if not _text(row.get("stair")):
+        out.append(f"{where}: a row has no stair id (stair: {row.get('stair')!r})")
+    status = row.get("status")
+    if status not in STAIR_STATUSES:
+        out.append(f"{name}: status {status!r} is none of {', '.join(STAIR_STATUSES)}")
+        return out
+    if not _text(row.get("level_id")):
+        out.append(f"{name}: level_id is missing")
+    if status in ("fixed", "open"):
+        if not _text(row.get("reason")):
+            out.append(f"{name}: a {status} row needs a reason (text), got {row.get('reason')!r}")
+        if not _text(row.get("found")):
+            out.append(f"{name}: a {status} row needs found (text), got {row.get('found')!r}")
+    if status == "fixed" and not _text(row.get("change")):
+        out.append(f"{name}: a fixed row needs change (text), got {row.get('change')!r}")
+    if status == "open":
+        for i, t in enumerate(row.get("tried") or []):
+            if not (isinstance(t, dict) and _text(t.get("reading"))):
+                out.append(f"{name}: tried[{i}] needs a reading (text)")
+    return out
+
+
+def check_stair_access(result) -> list:
+    """The whole ``fix_arrivals`` result: ``stairs`` a list of rows, ``fixed`` and ``open`` counts that equal the rows."""
+    if not isinstance(result, dict) or not isinstance(result.get("stairs"), list):
+        return ["stair_access: the result has no list of stair rows"]
+    out = []
+    for row in result["stairs"]:
+        out += check_stair_row(row)
+    for key in ("fixed", "open"):
+        n = sum(1 for r in result["stairs"] if isinstance(r, dict) and r.get("status") == key)
+        if result.get(key) != n:
+            out.append(f"stair_access: {key} is {result.get(key)!r}, the rows hold {n}")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- adjusted_by_ai
+def check_adjusted(rec, where: str) -> list:
+    """An ``adjusted_by_ai`` record. Consumers: ``furniture.locked._changed_piece_problems`` (a piece without a ``reason``
+    is refused: "adjusted_by_ai without a reason"; ``changed`` names the keys the stage changed), ``locked.merge_code_label``
+    (``changed``, ``previous``), the reports (``by``, ``reason``). Project rule: every change is labelled with its reason."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: adjusted_by_ai is {type(rec).__name__}, not a record"]
+    out = []
+    if not _text(rec.get("reason")):
+        out.append(f"{where}: adjusted_by_ai needs a reason (text), got {rec.get('reason')!r}")
+    for key, kind in (("by", str), ("rule", str), ("crop", str), ("stage", str)):
+        if rec.get(key) is not None and not isinstance(rec[key], kind):
+            out.append(f"{where}: adjusted_by_ai.{key} is {type(rec[key]).__name__}, not {kind.__name__}")
+    if rec.get("changed") is not None and not isinstance(rec["changed"], dict):
+        out.append(f"{where}: adjusted_by_ai.changed is {type(rec['changed']).__name__}, not a record")
+    if rec.get("previous") is not None and not isinstance(rec["previous"], list):
+        out.append(f"{where}: adjusted_by_ai.previous is {type(rec['previous']).__name__}, not a list")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- drawn_* keys
+def _footprint_problems(fp, where: str) -> list:
+    if not isinstance(fp, dict):
+        return [f"{where}: is {type(fp).__name__}, not a footprint"]
+    out = []
+    c, s = fp.get("center"), fp.get("size")
+    if not (isinstance(c, (list, tuple)) and len(c) >= 2 and all(_num(v) for v in c[:2])):
+        out.append(f"{where}.center is {c!r}, not [x, y]")
+    if not (isinstance(s, (list, tuple)) and len(s) >= 2 and all(_num(v) for v in s[:2])):
+        out.append(f"{where}.size is {s!r}, not [width, depth]")
+    if fp.get("rotation_deg") is not None and not _num(fp["rotation_deg"]):
+        out.append(f"{where}.rotation_deg is {fp.get('rotation_deg')!r}, not a number")
+    return out
+
+
+def check_drawn_piece(piece) -> list:
+    """The ``drawn_*`` keys of a furniture piece (round D1: the key present with None means "the drawing is silent", a
+    missing key "not recorded yet"). Consumers: ``furniture.locked.drawn_value`` / ``_drawn_holds`` / ``drawn_silent`` (a
+    value the locked check compares: a number or None for ``drawn_front_deg`` and ``drawn_height``, a text or None for
+    ``drawn_type``), ``furniture.placer.drawn_piece`` (``drawn_footprint``: center, size)."""
+    if not isinstance(piece, dict):
+        return []
+    pid = _id(piece)
+    out = []
+    for key in ("drawn_front_deg", "drawn_height"):
+        if key in piece and piece[key] is not None and not _num(piece[key]):
+            out.append(f"{pid}: {key} is {piece[key]!r}, not a number or None")
+    if "drawn_type" in piece and piece["drawn_type"] is not None and not _text(piece["drawn_type"]):
+        out.append(f"{pid}: drawn_type is {piece['drawn_type']!r}, not a text or None")
+    if "drawn_footprint" in piece and piece["drawn_footprint"] is not None:
+        out += _footprint_problems(piece["drawn_footprint"], f"{pid}: drawn_footprint")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- evidence
+def check_evidence_entry(ev, where: str) -> list:
+    """One evidence entry. Consumers: the reports and the reading check (``file``, ``method``, ``confidence`` are read
+    for every element; ``building.schema.json $defs/evidence`` requires them, Blender's Python cannot check that)."""
+    if not isinstance(ev, dict):
+        return [f"{where}: an evidence entry is {type(ev).__name__}, not a record"]
+    out = []
+    if not _text(ev.get("file")):
+        out.append(f"{where}: 'file' is a required property of an evidence entry (got {ev.get('file')!r})")
+    if ev.get("method") not in EVIDENCE_METHODS:
+        out.append(f"{where}: method {ev.get('method')!r} is none of {', '.join(EVIDENCE_METHODS)}")
+    c = ev.get("confidence")
+    if not (_num(c) and 0.0 <= float(c) <= 1.0):
+        out.append(f"{where}: confidence {c!r} is not a number from 0 to 1")
+    return out
+
+
+def check_evidence_list(rec, where: str, required: bool = True) -> list:
+    """A record's ``evidence`` list (a room's included): a list of entries, at least one when ``required`` (the project rule:
+    every wall, door, window, room, piece and label carries evidence). Consumer: the reading check's evidence rules, the
+    reports' "where it comes from" line (``evidence[0]``)."""
+    ev = rec.get("evidence") if isinstance(rec, dict) else None
+    if ev is None:
+        return [f"{where}: evidence is missing"] if required else []
+    if not isinstance(ev, list):
+        return [f"{where}: evidence is {type(ev).__name__}, not a list"]
+    if required and not ev:
+        return [f"{where}: evidence is an empty list"]
+    out = []
+    for i, e in enumerate(ev):
+        out += check_evidence_entry(e, f"{where}/evidence/{i}")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- levels
+def check_level(level, where: Optional[str] = None) -> list:
+    """A level record. Consumers: the build (``level["id"]``, ``level["elevation"]``, ``level["ceiling_height"]`` are
+    indexed, not read with a default: a missing key is a ``KeyError`` in ``build.main``), ``stair_access._elev`` and the
+    slab plan (``elevation`` a number to sort by), ``views`` (``id``)."""
+    if not isinstance(level, dict):
+        return [f"{where or 'levels'}: a level is {type(level).__name__}, not a record"]
+    name = where or f"level {level.get('id')}"
+    out = []
+    if not _text(level.get("id")):
+        out.append(f"{name}: id is missing")
+    for key in ("elevation", "ceiling_height"):
+        if not _num(level.get(key)):
+            out.append(f"{name}: {key} is {level.get(key)!r}, not a number")
+    if _num(level.get("ceiling_height")) and level["ceiling_height"] <= 0:
+        out.append(f"{name}: ceiling_height {level['ceiling_height']!r} is not above 0")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- the building
+def check_building(building) -> list:
+    """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
+    of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
+    problems name the record and the key; a stage calls ``enforce(check_building(b), ...)`` when it writes."""
+    if not isinstance(building, dict):
+        return ["building: not a record"]
+    out = []
+    for i, level in enumerate(building.get("levels") or []):
+        out += check_level(level, f"levels/{i} {_id(level)}")
+        out += check_evidence_list(level, f"levels/{i} {_id(level)}", required=False)
+    for key in RECORD_LISTS:
+        for i, rec in enumerate(building.get(key) or []):
+            if not isinstance(rec, dict):
+                out.append(f"{key}/{i}: a record is {type(rec).__name__}")
+                continue
+            where = f"{key}/{i} {_id(rec)}"
+            out += check_adjusted(rec.get("adjusted_by_ai"), where)
+            if key != "levels":
+                out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
+            if key == "furniture":
+                out += check_drawn_piece(rec)
+    return out

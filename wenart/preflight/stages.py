@@ -35,8 +35,10 @@ def blender_path(ctx: Context) -> Optional[str]:
     return None
 
 
-def orchestrator(ctx: Context):
-    """The project's orchestrator (made once per context): structure profile, ``<work>/outputs``, no servers."""
+def orchestrator(ctx: Context, runner=None):
+    """The project's orchestrator (made once per context): structure profile, ``<work>/outputs``, no servers.
+    ``runner`` (round P2, ``wenart.replay``): the orchestrator's command runner, default its subprocess runner; the
+    replay passes one that runs the stage commands in this process."""
     if "orch" not in ctx.data:
         from wenart.run import scheduler as SC
 
@@ -44,7 +46,8 @@ def orchestrator(ctx: Context):
         opts = SC.RunOptions(projects=[ctx.project], results=work / "results", outputs=work / "outputs",
                              profile="structure", job_dir=work / "job", assets=work / "assets",
                              logs_dir=work / "logs", job_id="preflight")
-        orch = SC.Orchestrator(opts, out=lambda line: ctx.data.setdefault("log", []).append(line))
+        extra = {} if runner is None else {"runner": runner}
+        orch = SC.Orchestrator(opts, out=lambda line: ctx.data.setdefault("log", []).append(line), **extra)
         orch.setup()
         ctx.data["orch"] = orch
         ctx.data["pr"] = orch.runs[0]

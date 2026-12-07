@@ -113,7 +113,8 @@ LEVELS_CODE = ("wenart/levels/**", "wenart/blender/**", "wenart/canonical.py", "
                "wenart/furniture/mugs.py",            # ... and the decor its mugs (UL213)
                "wenart/furniture/room_schemes.py",    # 31 Oct 2026: feature_walls reads its PANEL_FEATURES
                "wenart/furniture/small_items.py",     # 31 Oct 2026 (UL228): the build reads the small items' picks
-               "wenart/drawn.py")                     # 7 Dec 2026 (round D1): keep_drawn, used by every stage that edits a piece
+               "wenart/drawn.py",                     # 7 Dec 2026 (round D1): keep_drawn, used by every stage that edits a piece
+               "wenart/schema/contracts.py")          # 7 Dec 2026 (round P2): building.save checks the record contracts
 # Milestone 12 (track G): the groups (groups.yaml), the group checks, the room program and the solver; plausibility
 # runs the group checks, so every stage that scores a room reaches them.
 # Integration of the fix round after P4b (17 Oct 2026): program.duplicate_anchor reads edit_ops.family_host_of (a
@@ -180,7 +181,7 @@ VISION_CODE = ("wenart/vision_check/**", "wenart/views.py", "wenart/recognition/
                "wenart/gate/detect.py", "wenart/furniture/decor.py")
 # gate calibrate (polish venv) + validate: the gate package (thresholds.yaml, models.yaml, validation.yaml
 # included) and what it imports for the views, the expected objects and the scene geometry.
-GATE_CODE = ("wenart/gate/**", "wenart/drawn.py", "wenart/vision_check/expected.py", "wenart/views.py", "wenart/canonical.py",
+GATE_CODE = ("wenart/gate/**", "wenart/drawn.py", "wenart/schema/contracts.py", "wenart/vision_check/expected.py", "wenart/views.py", "wenart/canonical.py",
              "wenart/building.py", "wenart/textfold.py", "wenart/units.py",   # 27 Oct 2026: wenart.levels.outdoor (architect cover_space)
              "wenart/blender/door_spacing.py", "wenart/furniture/fixture_seat.py", "wenart/furniture/fixture_use.py",   # 27 Oct 2026: M12, the seat rule
              # 29 Oct 2026 (UL116-UL127): the doors' states and the see-through wardrobes (camsearch, looks, openings);

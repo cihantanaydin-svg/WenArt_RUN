@@ -766,10 +766,24 @@ def validate(building: dict) -> None:
         raise jsonschema.ValidationError("building JSON is invalid:\n" + "\n".join(errors))
 
 
+def contract_errors(building: dict, schema_errors: Optional[list] = None) -> list[str]:
+    """The record contracts (``wenart.schema.contracts``) the building breaks, without the ones the schema already
+    names (the same ``<path>:`` prefix, e.g. ``rooms/74/evidence/2``): round P2, 7 Dec 2026."""
+    from wenart.schema import contracts as K
+
+    seen = {e.split(":", 1)[0] for e in (validation_errors(building) if schema_errors is None else schema_errors)}
+    return [p for p in K.check_building(building) if p.split(":", 1)[0] not in seen]
+
+
 def save(building: dict, path: str | Path, check: bool = True) -> Path:
-    """Write the building JSON (UTF-8, indented, stable key order). Validates first by default."""
+    """Write the building JSON (UTF-8, indented, stable key order). Validates first by default: the schema and (round
+    P2, 7 Dec 2026) the record contracts a later stage relies on (``wenart/schema/contracts.py``); a stage that writes
+    a record in a shape its consumers do not read fails here, naming the record and the key."""
     if check:
+        from wenart.schema import contracts as K
+
         validate(building)
+        K.enforce(K.check_building(building), f"{Path(path).name}")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(building, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

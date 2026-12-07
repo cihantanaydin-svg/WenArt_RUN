@@ -1,0 +1,12 @@
+{
+  "_note": "Findings the stored readings hold today (round P2, 7 Dec 2026). A failed consumer whose every problem matches an entry is listed as 'known' in every replay summary and does not fail the run; an entry that no longer matches is stale and fails the run (remove it when its cause is fixed). Each entry names the project, the consumer, a text of the problem and the reason.",
+  "findings": [
+    {
+      "project": "real11",
+      "consumer": "reading_contract",
+      "match": "/evidence/",
+      "reason": "wenart/ingest/twins.py (the shaft trim of a lift shaft room) appends an evidence entry {method, confidence, rule, note} with no 'file'; the building schema requires it, so the reading's own validation sets real11 to needs_review (15 entries, rooms/N/evidence/2). A later round fixes the writer (the entry needs the room's own evidence file) and removes this entry.",
+      "since": "2026-12-07"
+    }
+  ]
+}

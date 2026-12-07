@@ -3707,6 +3707,9 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     from wenart.ingest.generic import stroke_roles as SR
     SR.public_layers(building)
     errors = B.validation_errors(building)
+    # round P2 (7 Dec 2026): the record contracts of wenart/schema/contracts.py (the shapes the later stages read), named
+    # by record and key like the schema's own errors; the ones the schema already names are not listed twice
+    errors = errors + [f"contract {e}" for e in B.contract_errors(building, errors)]
     if errors:
         building["status"] = "needs_review"
         build.review_reasons.append("building JSON failed schema validation")

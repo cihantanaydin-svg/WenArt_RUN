@@ -243,6 +243,8 @@ FINGERPRINT_CODE = ("wenart/blender/*.py", "wenart/style/*.py", "wenart/geometry
                     "wenart/levels/columns.py",
                     # 7 Dec 2026 (round D1): keep_drawn records the drawn values the build's edits change
                     "wenart/drawn.py",
+                    # 7 Dec 2026 (round P2): the record contracts (stair_access checks its rows, building.save the building)
+                    "wenart/schema/contracts.py",
                     # 27 Oct 2026: the stairs' walk check (stair_access.walk_graph) reads the fixed equipment types
                     "wenart/furniture/schemas.py", "wenart/furniture/placer.py", "wenart/furniture/doorway.py",   # 2 Nov 2026: F2's doorway measure
                     "wenart/synthetic/__init__.py", "wenart/synthetic/blocks.py",
@@ -744,6 +746,8 @@ def _stair_access_rows(out: dict) -> None:
     and an assumed item, an open one a warning. 7 Dec 2026 (round R26-C): a row without a key never kills the build
     (an open row without ``reason`` did, in a pod): the missing key is a warning naming the stair, the row's
     ``found`` text stands in."""
+    for problem in (out.get("stair_access") or {}).get("contract_problems") or []:   # round P2: the writer's own check
+        out["warnings"].append(f"stair access: contract: {problem}")
     for row in (out.get("stair_access") or {}).get("stairs") or []:
         status = row.get("status")
         if status not in ("fixed", "open"):

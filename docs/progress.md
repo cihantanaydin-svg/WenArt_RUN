@@ -10965,3 +10965,98 @@ the previous reading left None. Decision: merged, fast-forward to `8b8c463a`. Op
 accepted when the source is silent), N4 (`merge_code_label` keeps the earliest `changed` value), N5 (one note can reach two
 reports). Next: the fresh pre-flight baseline at this commit (`results/preflight/latest.md`, `gate --update`), then round P2
 (the stage consumers replayed over every stored reading).
+
+### Round P2: the stage consumers replayed over every stored reading (7 Dec 2026)
+
+Builder round, CPU only, no pod, no Blender. User request (UL710, measure 2; lesson UL714): "We are encountering too many
+mistakes in every brand new project". The crashes the pre-flight found (R26-C: a stair row without a reason killed the
+build; D1: a drawn value left as None refused the building) are reader crashes: a later stage reads a record an earlier stage
+wrote in a shape it did not expect. They show in seconds when every consumer runs over every stored reading.
+
+**Corpus.** `results/readings/<project>.json.gz` (the reading stage's `building.json`, gzip level 9, compact JSON,
+`project.source_folder` stored as `projects/<id>`), `<project>.sheets.json.gz` (every sheets file is under the 100 KB limit:
+2 to 26 KB), `index.json` (repo commit `e6e4fbc4`, readings made at pipeline commit `acd95e6d` = round D1, date) and
+`known.json`. 63 projects: the 20 real projects of the regression set (real08 is left out: reads over 30 min, `preflight.left_out`)
+and the 43 synthetic ones; 4.0 MB for the buildings, 0.4 MB for the sheets (4.1 MB on disk). The readings are the D1 gate's
+(`gate_d1/regress_*`), made at the code of this base (the diff to `e6e4fbc4` is docs only).
+`python -m wenart.replay corpus --work W [--update]` collects them from a pre-flight work folder: without `--update` it
+reports `same / differs / new` (a canonical comparison: volatile keys do not count) and writes nothing (exit 1 on a difference).
+
+**Replay.** `python -m wenart.replay run [--projects a,b] [--work W] [--jobs N] [--deep] [--bare]`: per project, one process, the
+orchestrator's own stages with its runner hook set to a runner that runs `python -m <module>` as `<module>.main(args)` in
+the process (same commands, records, fingerprints and logs as the pod), then the pure readers of `build.py`. 24 consumers a
+project: `reading_contract` (building schema, record contracts, sheets schema), `style`, `fit`, `assets` (offline), `decor`
+(rules, AI off), `refit` (with the locked check), `output_contracts`, `stair_walk` (`fix_arrivals` and the build's reader of its
+rows), `rc17`, `build.bare_building`, `build.prepare_once.full` and `.variants` (the variant, door checks, roof, slabs, stair
+walk, site), `build.load_style`, `doors_as_designed`, `seat_on_walls`, `clear_wall_items`, `parquet`, `furniture_building`,
+`referenced_assets`, `summaries` (site, unverified items, shower headroom, open-sky rooms, variants, ceiling voids),
+`level_stairs`, `level_roof` (roof cut, openings through the roof, pieces over the sloped ceiling, decor under the roof),
+`wall_plates`, `looks`. Opt in: `--deep` (`prepare`, the architect's default search: 130 s for real10), `--bare` (`prepare_once`
+of the structure profile's bare building: the site plan costs 8 to 30 s a project; the bare building itself is always checked
+against the schema and the contracts). Output `<work>/replay/<p>/replay.json|md` (per consumer ok / warning / known / failed /
+skipped, the traceback and the record a crash was reading), `summary.md|json`; exit 1 on a failure, on a stale known finding.
+A reading that needs review (real11, real12) stops the pod: the later consumers are `skipped` with that reason.
+
+**Contracts.** `wenart/schema/contracts.py`, a pure-Python check module (not JSON schema: it runs inside Blender's Python, which
+has no `jsonschema`, it states rules a schema cannot, and each problem is one line naming record and key). Contracts, each with
+its consumer in the docstring: a `stair_access` row (a fixed or open row needs `found` and `reason`, a fixed one `change`,
+`tried[].reading`: `build._stair_access_rows`, architect K4), `adjusted_by_ai` (a `reason`, `changed` a record: `locked`),
+the `drawn_*` keys of a piece (D1's silent None allowed), an evidence entry and a record's evidence list, a level record
+(`id`, `elevation`, `ceiling_height`: `build.main` indexes them). Checked where a stage writes: `building.save` (fit, layout,
+decor, decor_ai: raises `ContractError` naming record and key, the schema's own paths not repeated), the pipeline's own
+validation (a contract problem sets the reading to `needs_review` like a schema error; none of the 63 stored readings has one
+that the schema did not already name), `stair_access.fix_arrivals` (`contract_problems`, a warning in the build, never a
+crash). `wenart/schema/contracts.py` is in the build fingerprint, `LEVELS_CODE` and `GATE_CODE`.
+
+**Measured** (4 cores shared with a pre-flight run of another session, so the times are inflated; `--jobs 4`, without
+`--bare`): the whole corpus 914 s (15 min), CPU time 3051 s; without real03 the other 62 projects hold 2138 s of CPU time
+(about 9 min on 4 cores). Over the 10-minute target, listed by the summary: real03 alone, 914 s (14 levels: decor 647 s, refit
+137 s, fit 41 s). Before the bare prepare was made opt in: 1016 s.
+
+| project | verdict | ok | warning | known | failed | skipped | seconds |
+|---|---|---|---|---|---|---|---|
+| real01 | ok | 22 | 2 | 0 | 0 | 0 | 14.9 |
+| real02 | ok | 22 | 2 | 0 | 0 | 0 | 85.5 |
+| real03 | ok | 22 | 2 | 0 | 0 | 0 | 913.9 |
+| real04 | ok | 22 | 2 | 0 | 0 | 0 | 55.0 |
+| real06 | ok | 22 | 2 | 0 | 0 | 0 | 62.6 |
+| real07 | ok | 22 | 2 | 0 | 0 | 0 | 25.7 |
+| real09 | ok | 22 | 2 | 0 | 0 | 0 | 43.6 |
+| real10 | ok | 22 | 2 | 0 | 0 | 0 | 141.8 |
+| real11 | known | 0 | 0 | 1 | 0 | 23 | 1.5 |
+| real12 | ok | 1 | 0 | 0 | 0 | 23 | 0.2 |
+| real13 | ok | 22 | 2 | 0 | 0 | 0 | 93.9 |
+| real14 | ok | 22 | 2 | 0 | 0 | 0 | 223.2 |
+| real15 | ok | 22 | 2 | 0 | 0 | 0 | 134.7 |
+| real16 | ok | 22 | 2 | 0 | 0 | 0 | 73.2 |
+| real17 | ok | 22 | 2 | 0 | 0 | 0 | 56.7 |
+| real18 | ok | 22 | 2 | 0 | 0 | 0 | 43.4 |
+| real19 | ok | 22 | 2 | 0 | 0 | 0 | 33.6 |
+| real20 | ok | 24 | 0 | 0 | 0 | 0 | 42.8 |
+| real21 | ok | 22 | 2 | 0 | 0 | 0 | 65.1 |
+| real26 | ok | 22 | 2 | 0 | 0 | 0 | 32.9 |
+| 43 synthetic | ok | 22 to 24 | 0 to 2 | 0 | 0 | 0 | 7.7 to 40.6 (907 s together) |
+
+The two warnings are the offline asset stage: `fit` and `refit` report "N model download(s) failed: parametric fallback"
+(the replay has no route to the library hosts; the pods have). real11 is the one known finding: its reading holds 15
+evidence entries with no `file` (`twins.py`, the shaft trim of a lift shaft room), which the building schema refuses, so
+the reading's own validation sets it to `needs_review`; listed in `results/readings/known.json` with its reason, a later
+round fixes the writer and removes the entry. No consumer crashed on any stored reading: the replay found no reader crash
+in the corpus today; its value is the net for the next change (a test that injects the R26-C stair row and the D1 lost
+front fails it, naming consumer and record).
+
+**What the replay covers and what only the pre-flight covers.** Replay: the pod's reading consumers on a stored reading
+(schema, contracts), the style, fit, rules decor and refit stages with the locked check, the stair walk, RC17, and every
+pure reader of `build.py` before it makes geometry. Only the pre-flight (`wenart.preflight`): a reading made fresh from
+the drawings, the Blender build and its geometry (`shell`, `furniture`, `lighting`, `cameras` and every function that needs
+`bpy`), the top-down views, the scene checks, the build's own warnings; only a pod: the vision servers (layout, AI decor,
+the AI recognition answers), the agent, Argus, the Cycles renders, library and texture downloads (the replay runs offline,
+so a model that needs a download is built as its parametric fallback).
+
+**Tests.** `tests/test_roundP2_replay_20261207.py` (20 + 1 opt in): the corpus files and index, stable bytes, the `corpus`
+command (reports a difference, rewrites only with `--update`, ignores a volatile key), the replay of `synthetic-04` and
+`synthetic-25-stair-edge` with every consumer ok, the report files, the runner, a reading that needs review stops the
+replay, a stair row without a `reason` fails `stair_walk` naming the stair, a silent drawn front turned by a rule passes
+(real09, D1's case), a lost drawn front fails the refit naming the piece and key, known and stale findings, the contracts, the
+`building.save` enforcement, and (`WENART_REPLAY_FULL=1`, marker `slow`) the replay of the whole committed corpus. CLAUDE.md:
+the replay runs before every commit that touches a stage. Lesson UL714.

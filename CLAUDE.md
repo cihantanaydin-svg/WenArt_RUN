@@ -225,6 +225,9 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   wenart.preflight run --all-real --work W`: reading, self-check, fit, decor, refit, stair walk, bare Blender build,
   top-downs, RC17 on the built scene); a round ships only when `python -m wenart.preflight gate --work W` finds no verdict
   worse than `results/preflight/latest.md` and no new crash (`--update` after it holds); `scripts/gpu_run.py run` refuses a `RUN_PROJECTS` project stored as `crashed at ...` unless `--preflight-ok`.
+  The replay (`python -m wenart.replay run`, round P2, lesson UL714: every stage consumer over the stored readings of
+  `results/readings/`, minutes for the whole set, no Blender) runs before every commit that touches a stage; the pre-flight
+  before every pod. A record a stage writes and a later stage reads has a contract in `wenart/schema/contracts.py`.
 - Every new request or correction of the user becomes a lesson (`python -m wenart.agent.lessons add "..."`,
   `wenart/blender/architect_lessons.json`); the architect checks the lessons on every project (user request of 25 Oct
   2026).

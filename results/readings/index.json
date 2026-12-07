@@ -1,0 +1,643 @@
+{
+ "made_utc": "2026-12-07T16:53:27Z",
+ "repo_commit": "e6e4fbc4",
+ "pipeline_commits": [
+  "acd95e6d"
+ ],
+ "left_out": [
+  "real08"
+ ],
+ "note": "test",
+ "projects": {
+  "real01": {
+   "status": "ok",
+   "bytes_gz": 11228,
+   "levels": 1,
+   "walls": 13,
+   "rooms": 9,
+   "furniture": 20,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 1994
+  },
+  "real02": {
+   "status": "ok",
+   "bytes_gz": 182257,
+   "levels": 4,
+   "walls": 63,
+   "rooms": 38,
+   "furniture": 226,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 5917
+  },
+  "real03": {
+   "status": "ok",
+   "bytes_gz": 482941,
+   "levels": 14,
+   "walls": 1795,
+   "rooms": 750,
+   "furniture": 2043,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 4417
+  },
+  "real04": {
+   "status": "ok",
+   "bytes_gz": 182844,
+   "levels": 4,
+   "walls": 63,
+   "rooms": 38,
+   "furniture": 226,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 8738
+  },
+  "real06": {
+   "status": "ok",
+   "bytes_gz": 74911,
+   "levels": 2,
+   "walls": 75,
+   "rooms": 13,
+   "furniture": 56,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 8538
+  },
+  "real07": {
+   "status": "ok",
+   "bytes_gz": 62723,
+   "levels": 2,
+   "walls": 123,
+   "rooms": 20,
+   "furniture": 70,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 10594
+  },
+  "real09": {
+   "status": "ok",
+   "bytes_gz": 110170,
+   "levels": 5,
+   "walls": 301,
+   "rooms": 76,
+   "furniture": 109,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 11028
+  },
+  "real10": {
+   "status": "ok",
+   "bytes_gz": 499577,
+   "levels": 10,
+   "walls": 1723,
+   "rooms": 208,
+   "furniture": 644,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 15657
+  },
+  "real11": {
+   "status": "needs_review",
+   "bytes_gz": 350457,
+   "levels": 10,
+   "walls": 1096,
+   "rooms": 248,
+   "furniture": 938,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 6862
+  },
+  "real12": {
+   "status": "needs_review",
+   "bytes_gz": 3072,
+   "levels": 0,
+   "walls": 0,
+   "rooms": 0,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 22837
+  },
+  "real13": {
+   "status": "ok",
+   "bytes_gz": 209446,
+   "levels": 8,
+   "walls": 443,
+   "rooms": 91,
+   "furniture": 305,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 12780
+  },
+  "real14": {
+   "status": "ok",
+   "bytes_gz": 451253,
+   "levels": 9,
+   "walls": 748,
+   "rooms": 220,
+   "furniture": 575,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 23291
+  },
+  "real15": {
+   "status": "ok",
+   "bytes_gz": 147353,
+   "levels": 2,
+   "walls": 165,
+   "rooms": 39,
+   "furniture": 154,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 12065
+  },
+  "real16": {
+   "status": "ok",
+   "bytes_gz": 128863,
+   "levels": 3,
+   "walls": 299,
+   "rooms": 78,
+   "furniture": 220,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 10198
+  },
+  "real17": {
+   "status": "ok",
+   "bytes_gz": 103362,
+   "levels": 6,
+   "walls": 385,
+   "rooms": 98,
+   "furniture": 122,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 14201
+  },
+  "real18": {
+   "status": "ok",
+   "bytes_gz": 123985,
+   "levels": 6,
+   "walls": 318,
+   "rooms": 94,
+   "furniture": 141,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 12408
+  },
+  "real19": {
+   "status": "ok",
+   "bytes_gz": 51112,
+   "levels": 4,
+   "walls": 280,
+   "rooms": 82,
+   "furniture": 44,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 5015
+  },
+  "real20": {
+   "status": "ok",
+   "bytes_gz": 39475,
+   "levels": 5,
+   "walls": 202,
+   "rooms": 78,
+   "furniture": 15,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 4614
+  },
+  "real21": {
+   "status": "ok",
+   "bytes_gz": 70721,
+   "levels": 5,
+   "walls": 327,
+   "rooms": 225,
+   "furniture": 75,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 4427
+  },
+  "real26": {
+   "status": "ok",
+   "bytes_gz": 91671,
+   "levels": 5,
+   "walls": 251,
+   "rooms": 43,
+   "furniture": 102,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 12879
+  },
+  "synthetic-01": {
+   "status": "ok",
+   "bytes_gz": 5795,
+   "levels": 2,
+   "walls": 16,
+   "rooms": 10,
+   "furniture": 13,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2843
+  },
+  "synthetic-02": {
+   "status": "ok",
+   "bytes_gz": 9722,
+   "levels": 1,
+   "walls": 7,
+   "rooms": 5,
+   "furniture": 16,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 973
+  },
+  "synthetic-03": {
+   "status": "ok",
+   "bytes_gz": 6732,
+   "levels": 3,
+   "walls": 28,
+   "rooms": 19,
+   "furniture": 21,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2880
+  },
+  "synthetic-04": {
+   "status": "ok",
+   "bytes_gz": 4847,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 5,
+   "furniture": 21,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2683
+  },
+  "synthetic-05": {
+   "status": "ok",
+   "bytes_gz": 6650,
+   "levels": 1,
+   "walls": 14,
+   "rooms": 9,
+   "furniture": 26,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2441
+  },
+  "synthetic-06": {
+   "status": "ok",
+   "bytes_gz": 6231,
+   "levels": 1,
+   "walls": 9,
+   "rooms": 6,
+   "furniture": 11,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2352
+  },
+  "synthetic-07": {
+   "status": "ok",
+   "bytes_gz": 12992,
+   "levels": 4,
+   "walls": 24,
+   "rooms": 11,
+   "furniture": 18,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 5870
+  },
+  "synthetic-08-spaced-labels": {
+   "status": "ok",
+   "bytes_gz": 5769,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2883
+  },
+  "synthetic-09-jamb-stubs": {
+   "status": "ok",
+   "bytes_gz": 5791,
+   "levels": 1,
+   "walls": 12,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2171
+  },
+  "synthetic-10-glazed-facade": {
+   "status": "ok",
+   "bytes_gz": 5839,
+   "levels": 1,
+   "walls": 11,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2207
+  },
+  "synthetic-11-dimension-chains": {
+   "status": "ok",
+   "bytes_gz": 5957,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2215
+  },
+  "synthetic-12-mirrored-halves": {
+   "status": "ok",
+   "bytes_gz": 5977,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 8,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2163
+  },
+  "synthetic-13-typical-floor": {
+   "status": "ok",
+   "bytes_gz": 10888,
+   "levels": 7,
+   "walls": 70,
+   "rooms": 42,
+   "furniture": 7,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 4663
+  },
+  "synthetic-14-elevation-title": {
+   "status": "ok",
+   "bytes_gz": 6920,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 1,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2637
+  },
+  "synthetic-15-winder-stair": {
+   "status": "ok",
+   "bytes_gz": 6546,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 1,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2436
+  },
+  "synthetic-16-open-recess": {
+   "status": "ok",
+   "bytes_gz": 5784,
+   "levels": 1,
+   "walls": 13,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2177
+  },
+  "synthetic-17-garage-lift": {
+   "status": "ok",
+   "bytes_gz": 6057,
+   "levels": 1,
+   "walls": 14,
+   "rooms": 7,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2205
+  },
+  "synthetic-18-sheet-frame": {
+   "status": "ok",
+   "bytes_gz": 7184,
+   "levels": 2,
+   "walls": 20,
+   "rooms": 12,
+   "furniture": 2,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2799
+  },
+  "synthetic-19-symmetric-house": {
+   "status": "ok",
+   "bytes_gz": 5274,
+   "levels": 1,
+   "walls": 9,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2201
+  },
+  "synthetic-20-glazed-corner": {
+   "status": "ok",
+   "bytes_gz": 6325,
+   "levels": 1,
+   "walls": 13,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2204
+  },
+  "synthetic-21-parapet": {
+   "status": "ok",
+   "bytes_gz": 9301,
+   "levels": 3,
+   "walls": 28,
+   "rooms": 14,
+   "furniture": 3,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 3938
+  },
+  "synthetic-22-curved-stair": {
+   "status": "ok",
+   "bytes_gz": 6581,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 1,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2357
+  },
+  "synthetic-23-size-tags": {
+   "status": "ok",
+   "bytes_gz": 5968,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2197
+  },
+  "synthetic-24-sliding-windows": {
+   "status": "ok",
+   "bytes_gz": 5748,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2215
+  },
+  "synthetic-25-stair-edge": {
+   "status": "ok",
+   "bytes_gz": 6243,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 1,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2375
+  },
+  "synthetic-26-corner-shower": {
+   "status": "ok",
+   "bytes_gz": 6329,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 2,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2204
+  },
+  "synthetic-28-stair-edge-run": {
+   "status": "ok",
+   "bytes_gz": 6316,
+   "levels": 1,
+   "walls": 11,
+   "rooms": 6,
+   "furniture": 1,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2380
+  },
+  "synthetic-29-upper-floor-door": {
+   "status": "ok",
+   "bytes_gz": 8609,
+   "levels": 2,
+   "walls": 23,
+   "rooms": 13,
+   "furniture": 2,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 3950
+  },
+  "synthetic-30-fire-stair": {
+   "status": "ok",
+   "bytes_gz": 10835,
+   "levels": 4,
+   "walls": 40,
+   "rooms": 24,
+   "furniture": 8,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 4361
+  },
+  "synthetic-31-plain-layers": {
+   "status": "ok",
+   "bytes_gz": 5226,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2414
+  },
+  "synthetic-32-sliding-window-tag": {
+   "status": "ok",
+   "bytes_gz": 5701,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2249
+  },
+  "synthetic-33-double-wall": {
+   "status": "ok",
+   "bytes_gz": 6284,
+   "levels": 1,
+   "walls": 11,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2214
+  },
+  "synthetic-34-open-passage": {
+   "status": "ok",
+   "bytes_gz": 6610,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2206
+  },
+  "synthetic-35-grille-slot": {
+   "status": "ok",
+   "bytes_gz": 6991,
+   "levels": 1,
+   "walls": 14,
+   "rooms": 8,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2280
+  },
+  "synthetic-36-light-well-piers": {
+   "status": "ok",
+   "bytes_gz": 6402,
+   "levels": 1,
+   "walls": 12,
+   "rooms": 9,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2202
+  },
+  "synthetic-37-narrow-door": {
+   "status": "ok",
+   "bytes_gz": 8338,
+   "levels": 2,
+   "walls": 21,
+   "rooms": 12,
+   "furniture": 3,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 3789
+  },
+  "synthetic-38-cut-line-openings": {
+   "status": "ok",
+   "bytes_gz": 6109,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2191
+  },
+  "synthetic-39-partial-windows": {
+   "status": "ok",
+   "bytes_gz": 5613,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 7,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2207
+  },
+  "synthetic-40-far-repeat": {
+   "status": "ok",
+   "bytes_gz": 5738,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 6,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2478
+  },
+  "synthetic-41-balcony-doors": {
+   "status": "ok",
+   "bytes_gz": 7275,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 7,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2226
+  },
+  "synthetic-42-balcony-mixed": {
+   "status": "ok",
+   "bytes_gz": 7201,
+   "levels": 1,
+   "walls": 10,
+   "rooms": 7,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2227
+  },
+  "synthetic-43-storey-twice": {
+   "status": "ok",
+   "bytes_gz": 13427,
+   "levels": 5,
+   "walls": 41,
+   "rooms": 20,
+   "furniture": 5,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 4517
+  },
+  "synthetic-44-frame-walls": {
+   "status": "ok",
+   "bytes_gz": 5326,
+   "levels": 1,
+   "walls": 8,
+   "rooms": 2,
+   "furniture": 0,
+   "pipeline_commit": "acd95e6d",
+   "sheets": 2197
+  }
+ }
+}

@@ -1171,6 +1171,13 @@ def fix_arrivals(building: dict) -> dict:
             out["stairs"].append(row)
             if row["status"] == "fixed":
                 items = planned(building, level)      # the other stairs of the level see this one as it is now
+    # round P2 (7 Dec 2026): the rows against their contract (wenart/schema/contracts.py: the keys ``build._stair_access_rows``
+    # and the architect's K4 read); a row that breaks it is named here, never a crash in a later stage
+    from wenart.schema import contracts as K
+
+    problems = K.check_stair_access(out)
+    if problems:
+        out["contract_problems"] = problems
     return out
 
 
