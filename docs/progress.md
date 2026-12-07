@@ -10721,3 +10721,15 @@ score 100.0. Files: `projects/synthetic-44-frame-walls/`, the entry in `weak_pro
 `thin_polygon_layer` is new (real02 and real04 7 each, real17 3, real15 1; the first R26-B version gave 11, 11, 4, 1, and 7 on real13 by
 logging dimension, text and stair layers too), the kept-frame note on real02 and real04, and on real26 the warnings fall from 300 to 260
 (the levels have walls now).
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus 5.5, high): accept with fixes; the blocking items (an
+open plan whose outer wall is the outermost stroke lost all its walls as a "frame", reproduced on a fixture; the "frame
+kept" and "re-vote stands" decisions never reached the reading) and seven smaller items were applied in the second commit.
+Gates in clean checkouts of the round rebased on Fable_2nd: tests 1115 passed, 21 expected failures, 4 failures identical
+on the base (real04's sheet tests, two fixround tests); `score --fresh --gate` on 42 synthetic projects 98.5 (was 98.4),
+synthetic-44 100.0, holds against 381016c0; synthetic regress clean; real regress (real08 left out) REGRESSED only on the
+nine stale baselines; the gate readings equal the readings after round R26-A except real20 (202 walls, 78 rooms; the
+builder's documented gain, for the user's look) and real26 (5 levels, 251 walls, 43 rooms, 76 openings: L-1 25 walls / 4
+rooms, L0 56 / 8, L1-L3 unchanged; self-check ready, 0 critical, 10 major). Accepted and merged (cherry-picks 80a9600e,
+e3641e4b); results/reading_baseline/real26.json is the machine's reading, not the user's acceptance. real26 passes its
+self-check: its structure pod runs next (user, 6 Dec 2026: "fix the reading first, then run real26").
