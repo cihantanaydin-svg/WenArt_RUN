@@ -10951,3 +10951,17 @@ section of `completion_report.md`), `scheduler.rollback_locked` (one job-log lin
 report's `notes`) use `locked.check_with_notes`; `locked.check` keeps its old return for other callers. Open, later
 follow-ups: N3, the `silent and got is None` acceptance stays as built (a final None is accepted when the source is silent);
 N4, `merge_code_label` keeps the earliest `changed` value (None for the turned showers' front).
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus, high): accept with follow-ups; the builder did them
+(`98a6d996`: `drawn.py` in `LEVELS_CODE`, `GATE_CODE` and the build fingerprint, the locked-check notes reach the layout, the job
+log and the drawn vision check; `0e9c9bef` of round P1: the pre-flight's left-out projects are data in `defaults.yaml`). Gates
+on a clean worktree at the merge candidate: targeted tests 871 passed, 1 known failure (bath/shower locked check, fails on the
+base too); the follow-up test set 466 passed, 2 known failures, none of them names `drawn.py` or the pre-flight; reading score
+`--fresh --gate` holds (synthetic overall 98.5, overall 98.7, no user correction lost); synthetic regress 43 of 43 ok; real
+regress: REGRESSED only on the nine stale baselines (real03, 06, 07, 10, 12, 15, 17, 19, 21, unchanged since before this
+round, waiting for the user's acceptance), the other eleven ok; the readings of all 20 real projects equal the previous gate's
+(round R26-B) record for record except the D1 effect itself: in real10, 29 pieces carry a drawn height and a drawn front where
+the previous reading left None. Decision: merged, fast-forward to `8b8c463a`. Open for a later round: N3 (a final None is
+accepted when the source is silent), N4 (`merge_code_label` keeps the earliest `changed` value), N5 (one note can reach two
+reports). Next: the fresh pre-flight baseline at this commit (`results/preflight/latest.md`, `gate --update`), then round P2
+(the stage consumers replayed over every stored reading).
