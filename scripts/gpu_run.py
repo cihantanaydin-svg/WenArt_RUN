@@ -1043,9 +1043,58 @@ def leave_running_on_signal(result: str, pod_status: str | None, stop_on_signal:
     return result == SIGNAL_RESULT and pod_status == "RUNNING" and not stop_on_signal
 
 
+PREFLIGHT_STORED = ROOT / "results" / "preflight" / "latest.md"
+
+
+def preflight_rows(path=None) -> dict:
+    """``{project: verdict}`` of the stored CPU pre-flight summary (``results/preflight/latest.md``; its table's first
+    two columns), ``{}`` when the file is missing."""
+    path = Path(path or PREFLIGHT_STORED)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    rows = {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
+        if len(cells) >= 2 and cells[0] != "project" and not cells[0].startswith("---"):
+            rows[cells[0]] = cells[1]
+    return rows
+
+
+def preflight_check(env=None, path=None, environ=None) -> tuple:
+    """``(refusals, warnings)`` for the projects of ``RUN_PROJECTS`` (a ``--env RUN_PROJECTS=...`` item, else the process
+    environment): a project whose stored pre-flight verdict is ``crashed at ...`` is refused (user request of 7 Dec 2026,
+    lesson UL712; ``--preflight-ok`` overrides); a project without a row only gets a warning. Pure apart from the read."""
+    value = next((str(e).split("=", 1)[1] for e in env or [] if str(e).startswith("RUN_PROJECTS=")), None)
+    if value is None:
+        value = (environ if environ is not None else os.environ).get("RUN_PROJECTS", "")
+    projects = [x for x in re.split(r"[\s,]+", value or "") if x]
+    rows = preflight_rows(path)
+    refusals, warnings = [], []
+    for p in projects:
+        verdict = rows.get(p)
+        if verdict is None:
+            warnings.append(f"{p}: the CPU pre-flight has not run for it (no row in results/preflight/latest.md): "
+                            f"python -m wenart.preflight run --project {p}")
+        elif verdict.startswith("crashed at"):
+            refusals.append(f"{p}: stored pre-flight verdict '{verdict}': fix the crash first (python -m wenart.preflight "
+                            f"run --project {p}, read preflight/{p}/preflight.md), or pass --preflight-ok")
+    return refusals, warnings
+
+
 def cmd_run(a: argparse.Namespace) -> int:
     """``run``: one pod for the job; a pod whose container never starts (``NO_CONTAINER``) is replaced by a new one,
     at most ``CONTAINER_RETRIES`` times."""
+    refusals, warnings = preflight_check(getattr(a, "env", None))
+    for w in warnings:
+        print(f"warning: {w}")
+    if refusals and not getattr(a, "preflight_ok", False):
+        for r in refusals:
+            print(f"refused: {r}")
+        return 2
+    for r in refusals:
+        print(f"warning (--preflight-ok): {r}")
     rc = 1
     a._skip_gpus = set(getattr(a, "_skip_gpus", set()) or set())
     attempt = fallbacks = 0
@@ -1462,6 +1511,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="start while another wenart pod is live (only with the user's OK; one pod at a time otherwise)")
     r.add_argument("--drive-upload", action="store_true",
                    help="pass the RunPod secret rclone_conf: the job uploads the 3D files to Google Drive")
+    r.add_argument("--preflight-ok", action="store_true",
+                   help="run a project whose stored CPU pre-flight verdict is 'crashed at ...' (results/preflight/latest.md)")
     r.add_argument("--over-5-ok", action="store_true",
                    help="the user OK'd a pod whose worst case is over $5 (CLAUDE.md: ask before any action over $5)")
     r.add_argument("--repo-url", default="https://github.com/cihantanaydin-svg/WenArt_RUN.git")

@@ -198,7 +198,8 @@ COUNT_KEYS = ("levels", "walls", "rooms", "openings", "stairs", "stairs_reaching
 
 
 # ---------------------------------------------------------------------------------------------------- summary, gate
-SUMMARY_HEAD = ("project", "verdict", "stage reached", "levels", "walls", "critical", "major", "time")
+SUMMARY_HEAD = ("project", "verdict", "stage reached", "levels", "top-downs", "walls", "critical", "major", "time")
+STAGE_ORDER = ("reading", "self_check", "cpu_stages", "stair_walk", "build", "topdown", "structural")
 
 
 def summary_rows(reports: list) -> list:
@@ -207,7 +208,7 @@ def summary_rows(reports: list) -> list:
     for r in sorted(reports, key=lambda x: x["project"]):
         c = r.get("counts") or {}
         rows.append([r["project"], r["verdict"], r["stage_reached"], str(c.get("levels", "-")),
-                     str(c.get("walls", "-")), str(c.get("critical", "-")), str(c.get("major", "-")),
+                     str(c.get("topdowns", "-")), str(c.get("walls", "-")), str(c.get("critical", "-")), str(c.get("major", "-")),
                      f"{float(r.get('seconds') or 0):.0f} s"])
     return rows
 
@@ -233,22 +234,39 @@ def merged_text(stored: dict, reports: list, title: str = "Pre-flight summary") 
 
 
 def parse_summary(text: str) -> dict:
-    """``{project: {"verdict", "stage reached", ...}}`` of a summary's markdown table (pure)."""
+    """``{project: {"verdict", "stage reached", ...}}`` of a summary's markdown table (pure); the columns are read from
+    the table's own header row, so a summary of an older layout still parses."""
     out: dict = {}
+    head = None
     for line in text.splitlines():
         if not line.startswith("|") or line.startswith("|---"):
             continue
         cells = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(cells) < len(SUMMARY_HEAD) or cells[0] == SUMMARY_HEAD[0]:
+        if cells[0] == SUMMARY_HEAD[0]:
+            head = cells
             continue
-        out[cells[0]] = dict(zip(SUMMARY_HEAD, cells))
+        if head and len(cells) >= len(head):
+            out[cells[0]] = dict(zip(head, cells))
     return out
+
+
+def _int(x):
+    try:
+        return int(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _stage_index(name) -> int:
+    return STAGE_ORDER.index(name) if name in STAGE_ORDER else -1
 
 
 def gate(stored: dict, new: dict) -> tuple[list, list]:
     """``(failures, notes)`` of the new verdicts against the stored ones (pure; both ``{project: {"verdict": ...}}``):
-    a failure is a verdict that got worse (``rank``), which includes every new crash and a crash at another stage;
-    notes: projects only in one of the two, improvements, a critical count that rose."""
+    a failure is a verdict that got worse (``rank``), which includes every new crash and a crash at another stage; in the
+    same verdict also a stage reached that moved earlier (structural -> reading) and levels or top-downs written that fell
+    below the stored row (7 Dec 2026, P1 review). Notes: projects only in one of the two, improvements, a critical count
+    that rose."""
     failures, notes = [], []
     for p in sorted(new):
         n = new[p]
@@ -263,6 +281,15 @@ def gate(stored: dict, new: dict) -> tuple[list, list]:
             notes.append(f"{p}: better: {old['verdict']} -> {n['verdict']}")
         elif a == 2 and old["verdict"] != n["verdict"]:
             failures.append(f"{p}: {old['verdict']} -> {n['verdict']} (another crash)")
+        else:
+            so, sn = _stage_index(old.get("stage reached")), _stage_index(n.get("stage reached"))
+            if a < 2 and so >= 0 and sn >= 0 and sn < so:
+                failures.append(f"{p}: stage reached {old.get('stage reached')} -> {n.get('stage reached')} "
+                                f"(same verdict: {n['verdict']})")
+            for key in ("levels", "top-downs"):
+                x, y = _int(old.get(key)), _int(n.get(key))
+                if x is not None and y is not None and y < x:
+                    failures.append(f"{p}: {key} {x} -> {y} (same verdict: {n['verdict']})")
         try:
             if int(n.get("critical")) > int(old.get("critical")):
                 notes.append(f"{p}: critical findings {old.get('critical')} -> {n.get('critical')}")

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,16 @@ LEFT_OUT = ("real08",)                  # left out of every set, as everywhere
 CHILD_TIMEOUT_S = 3 * 3600
 
 
+def default_work() -> Path:
+    """The work folder when ``--work`` is not given: under the session's scratch area when the environment names one
+    (``$WENART_PREFLIGHT_WORK``, ``$CLAUDE_SCRATCHPAD``), else ``<repo>/outputs/preflight/`` (git-ignored); never a bare
+    folder in the system's temporary directory."""
+    env = (os.environ.get("WENART_PREFLIGHT_WORK") or os.environ.get("CLAUDE_SCRATCHPAD") or "").strip()
+    root = Path(env) / "preflight_work" if env else REPO / "outputs" / "preflight"
+    root.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%dT%H%M%S_"), dir=str(root)))
+
+
 def project_set(kind: str) -> list:
     """``real`` / ``all``: the projects of the reading regression set (``results/reading_baseline/``), real08 left out."""
     names = sorted(p.stem for p in BASELINE_DIR.glob("*.json") if p.stem not in LEFT_OUT)
@@ -30,6 +42,8 @@ def run_one(project: str, work: Path, blender, sheets: bool, fresh: bool) -> dic
     from wenart.preflight import stages as ST
 
     work = Path(work)
+    # everything stays under --work: the orchestrator's set-aside folder for old outputs too (never <repo>/../outputs-archive)
+    os.environ["WENART_OUTPUTS_ARCHIVE"] = str(work / "outputs-archive")
     ctx = PF.Context(project=project, work=work, blender=blender)
     ctx.data["sheets"] = sheets
     if fresh:
@@ -40,32 +54,63 @@ def run_one(project: str, work: Path, blender, sheets: bool, fresh: bool) -> dic
     return rep
 
 
-def run_child(project: str, work: Path, blender, sheets: bool, fresh: bool) -> dict:
-    """One project in its own process (a killed or crashed process is that project's crash, never the whole run's)."""
-    cmd = [sys.executable, "-m", "wenart.preflight", "run", "--project", project, "--work", str(work), "--child"]
-    if blender:
-        cmd += ["--blender", str(blender)]
-    if not sheets:
-        cmd.append("--no-sheets")
-    if fresh:
-        cmd.append("--fresh")
+def stop_group(proc: subprocess.Popen, grace: float = 20.0) -> None:
+    """Stop the child and everything it started (Blender runs in its own process of the child's session): SIGTERM to the
+    child's process group, SIGKILL after ``grace`` s. Never by name."""
+    try:
+        pgid = os.getpgid(proc.pid)
+    except OSError:
+        pgid = None
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            if pgid is not None:
+                os.killpg(pgid, sig)
+            else:
+                proc.send_signal(sig)
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=grace if sig == signal.SIGTERM else 10)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def run_child(project: str, work: Path, blender, sheets: bool, fresh: bool, cmd=None, timeout=None) -> dict:
+    """One project in its own process (a killed or crashed process is that project's crash, never the whole run's).
+    The child gets its own session; on the timeout its whole process group is stopped. The report of an earlier run in
+    the same work folder is deleted first, so a child that dies without writing one is a crash, never the old verdict.
+    ``cmd`` (tests) replaces the child's command line."""
+    if cmd is None:
+        cmd = [sys.executable, "-m", "wenart.preflight", "run", "--project", project, "--work", str(work), "--child"]
+        if blender:
+            cmd += ["--blender", str(blender)]
+        if not sheets:
+            cmd.append("--no-sheets")
+        if fresh:
+            cmd.append("--fresh")
     t0 = time.monotonic()
     log = Path(work) / "preflight" / project / "child.log"
     log.parent.mkdir(parents=True, exist_ok=True)
+    path = log.parent / "preflight.json"
+    path.unlink(missing_ok=True)
+    rc = None
     with open(log, "wb") as fh:
+        proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=str(REPO), start_new_session=True,
+                                env={**os.environ, "PYTHONPATH": str(REPO)})
         try:
-            rc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=str(REPO), timeout=CHILD_TIMEOUT_S,
-                                env={**__import__("os").environ, "PYTHONPATH": str(REPO)}).returncode
+            rc = proc.wait(timeout=timeout or CHILD_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            rc = -9
-    path = Path(work) / "preflight" / project / "preflight.json"
+            stop_group(proc)
+            rc = f"timeout ({timeout or CHILD_TIMEOUT_S} s), its process group stopped"
     if path.is_file() and rc in (0, 1, 2):
         return json.loads(path.read_text(encoding="utf-8"))
-    rep = {"project": project, "verdict": PF.VERDICT_CRASH + "runner", "reasons": [f"the process ended with {rc}"],
+    why = f"the process ended with {rc}, no report"
+    rep = {"project": project, "verdict": PF.VERDICT_CRASH + "runner", "reasons": [why],
            "stage_reached": "-", "seconds": round(time.monotonic() - t0, 1), "counts": {}, "images": [],
            "gpu_only": list(PF.GPU_ONLY),
            "stages": [{"name": "runner", "status": "failed", "seconds": 0.0, "counts": {}, "images": [],
-                       "note": f"the pre-flight process ended with {rc}", "log_tail": PF.tail_of(log)}]}
+                       "note": why, "log_tail": PF.tail_of(log)}]}
     ctx = PF.Context(project=project, work=Path(work))
     PF.write_report(ctx, rep)
     return rep
@@ -97,7 +142,7 @@ def main(argv=None) -> int:
     r.add_argument("--projects", help="comma separated")
     r.add_argument("--all-real", action="store_true", help="the real projects of the regression set (real08 left out)")
     r.add_argument("--all", action="store_true", help="every project of the regression set (real08 left out)")
-    r.add_argument("--work", default=None, help="work folder (default: a new temporary folder)")
+    r.add_argument("--work", default=None, help="work folder (default: a new folder under $CLAUDE_SCRATCHPAD, else outputs/preflight/)")
     r.add_argument("--blender", default=None, help="the Blender 5.2.2 binary (default $WENART_BLENDER, "
                                                    "/home/user/tools/blender/blender)")
     r.add_argument("--no-sheets", action="store_true", help="skip the self-check's comparison sheets")
@@ -125,7 +170,7 @@ def main(argv=None) -> int:
         if not names:
             print("preflight run: give --project, --projects, --all-real or --all")
             return 2
-        work = Path(a.work) if a.work else Path(tempfile.mkdtemp(prefix="preflight_"))
+        work = Path(a.work) if a.work else default_work()
         print(f"preflight work folder: {work}", flush=True)
         reports = []
         for p in names:

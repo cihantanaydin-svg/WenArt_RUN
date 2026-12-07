@@ -101,8 +101,8 @@ def test_summary_table_format_and_round_trip():
                                                                     walls=900, critical=2, major=7, seconds=640),
             _report("real20", "crashed at build", reached="build", levels=4)]
     text = PF.summary_text(reps)
-    assert text.splitlines()[2] == "| project | verdict | stage reached | levels | walls | critical | major | time |"
-    assert "| real14 | fix before a pod run | structural | 9 | 900 | 2 | 7 | 640 s |" in text
+    assert text.splitlines()[2] == "| project | verdict | stage reached | levels | top-downs | walls | critical | major | time |"
+    assert "| real14 | fix before a pod run | structural | 9 | - | 900 | 2 | 7 | 640 s |" in text
     parsed = PF.parse_summary(text)
     assert set(parsed) == {"real14", "real20", "real26"}
     assert parsed["real26"]["verdict"] == "ready" and parsed["real20"]["stage reached"] == "build"
@@ -225,3 +225,116 @@ def test_assets_offline_switch_fails_every_request_at_once(monkeypatch):
     with pytest.raises(web.NetworkError):
         web.download("https://example.invalid/x", Path("/nonexistent/never_written.bin"))
     assert calls == []
+
+
+# ------------------------------------------------------------------------- P1 review follow-ups (7 Dec 2026)
+def _same_verdict_rows(rows):
+    reps = []
+    for p, reached, levels, topdowns in rows:
+        r = _report(p, "ready", reached=reached, levels=levels)
+        r["counts"]["topdowns"] = topdowns
+        reps.append(r)
+    return PF.parse_summary(PF.summary_text(reps))
+
+
+def test_gate_fails_on_an_earlier_stage_or_fewer_levels_and_top_downs_in_the_same_verdict():
+    stored = _same_verdict_rows([("a", "structural", 5, 5), ("b", "structural", 5, 5), ("c", "structural", 5, 5),
+                                 ("d", "structural", 5, 5)])
+    new = _same_verdict_rows([("a", "reading", 5, 5), ("b", "structural", 4, 5), ("c", "structural", 5, 3),
+                              ("d", "structural", 6, 6)])
+    failures, notes = PF.gate(stored, new)
+    assert [f.split(":")[0] for f in failures] == ["a", "b", "c"]
+    assert "stage reached structural -> reading" in failures[0] and "levels 5 -> 4" in failures[1]
+    assert "top-downs 5 -> 3" in failures[2]
+
+
+def test_gate_keeps_a_missing_row_as_a_note_and_reads_an_older_stored_layout():
+    old_layout = ("# Pre-flight summary\n\n| project | verdict | stage reached | levels | walls | critical | major | time |\n"
+                  "|---|---|---|---|---|---|---|---|\n| a | ready | structural | 5 | 40 | 0 | 1 | 95 s |\n")
+    stored = PF.parse_summary(old_layout)
+    new = _same_verdict_rows([("a", "structural", 5, 5), ("b", "structural", 2, 2)])
+    failures, notes = PF.gate(stored, new)
+    assert failures == [] and any("b: not in the stored summary" in n for n in notes)
+
+
+def test_a_child_that_dies_without_a_report_is_a_crash_not_the_old_verdict(tmp_path):
+    folder = tmp_path / "preflight" / "p1"
+    folder.mkdir(parents=True)
+    (folder / "preflight.json").write_text(json.dumps(_report("p1", "ready")), encoding="utf-8")
+    rep = CLI.run_child("p1", tmp_path, None, False, False, cmd=[__import__("sys").executable, "-c", "raise SystemExit(1)"])
+    assert rep["verdict"] == "crashed at runner" and "ended with 1, no report" in rep["reasons"][0]
+    assert json.loads((folder / "preflight.json").read_text(encoding="utf-8"))["verdict"] == "crashed at runner"
+
+
+def test_the_timeout_stops_the_whole_process_group(tmp_path):
+    import sys
+    import time as _t
+
+    pidfile = tmp_path / "grandchild.pid"
+    code = ("import subprocess, sys, time\n"
+            "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])\n"
+            f"open({str(pidfile)!r}, 'w').write(str(p.pid))\n"
+            "time.sleep(600)\n")
+    rep = CLI.run_child("p2", tmp_path, None, False, False, cmd=[sys.executable, "-c", code], timeout=3)
+    assert rep["verdict"] == "crashed at runner" and "timeout" in rep["reasons"][0]
+    pid = int(pidfile.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            break
+        _t.sleep(0.1)
+    else:
+        os.kill(pid, 9)
+        pytest.fail("the grandchild process still runs after the timeout")
+    try:
+        os.waitpid(pid, os.WNOHANG)
+    except OSError:
+        pass
+
+
+def test_the_default_work_folder_is_under_the_scratch_area_or_the_repo_never_the_system_temp(tmp_path, monkeypatch):
+    monkeypatch.delenv("WENART_PREFLIGHT_WORK", raising=False)
+    monkeypatch.setenv("CLAUDE_SCRATCHPAD", str(tmp_path))
+    assert tmp_path in CLI.default_work().parents
+    monkeypatch.delenv("CLAUDE_SCRATCHPAD")
+    monkeypatch.setattr(CLI, "REPO", tmp_path / "repo")
+    work = CLI.default_work()
+    assert (tmp_path / "repo" / "outputs" / "preflight") in work.parents
+
+
+def test_the_outputs_archive_of_a_preflight_run_stays_under_work(tmp_path, monkeypatch):
+    monkeypatch.setattr(PF, "run_stages", lambda stages, ctx, *a, **k: PF.report(ctx, [], 0.0))
+    monkeypatch.delenv("WENART_OUTPUTS_ARCHIVE", raising=False)
+    CLI.run_one(SMALLEST, tmp_path, None, False, False)
+    assert os.environ["WENART_OUTPUTS_ARCHIVE"] == str(tmp_path / "outputs-archive")
+    monkeypatch.delenv("WENART_OUTPUTS_ARCHIVE")
+
+
+def _gpu_run_module():
+    import importlib.util
+    import sys
+
+    if "gpu_run" in sys.modules:
+        return sys.modules["gpu_run"]
+    spec = importlib.util.spec_from_file_location("gpu_run", Path(__file__).resolve().parents[1] / "scripts" / "gpu_run.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["gpu_run"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_gpu_run_refuses_a_stored_crash_and_warns_without_a_row(tmp_path, capsys, monkeypatch):
+    G = _gpu_run_module()
+    latest = tmp_path / "latest.md"
+    latest.write_text(PF.summary_text([_report("good", "ready"), _report("bad", "crashed at build", reached="build"),
+                                       _report("fixme", "fix before a pod run")]), encoding="utf-8")
+    refusals, warnings = G.preflight_check(["RUN_PROJECTS=good bad fixme new"], path=latest)
+    assert len(refusals) == 1 and refusals[0].startswith("bad:") and "--preflight-ok" in refusals[0]
+    assert len(warnings) == 1 and warnings[0].startswith("new:") and "has not run" in warnings[0]
+    assert G.preflight_check([], path=latest, environ={"RUN_PROJECTS": "good,fixme"}) == ([], [])
+    assert G.preflight_check([], path=tmp_path / "missing.md", environ={}) == ([], [])
+    args = G.argparse.Namespace(env=["RUN_PROJECTS=bad"], preflight_ok=False)
+    monkeypatch.setattr(G, "PREFLIGHT_STORED", latest)
+    assert G.cmd_run(args) == 2          # refused before any RunPod call
+    assert "refused: bad:" in capsys.readouterr().out

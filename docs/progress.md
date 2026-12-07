@@ -10823,9 +10823,15 @@ run` (564 s): 5 levels, 5 top-downs, 4 of 7 stairs open (2 RC17 `stair_blocked` 
 | synthetic-43-storey-twice | ready | structural | 5 | 4 (built levels) | 0 | 0 | 159 s |
 | synthetic-44-frame-walls | ready | structural | 1 | 1 | 0 | 1 | 135 s |
 
-real02 and real04 ran before the "views of built levels" fix (their variant level has no view; 3 of 4).
+real02 and real04: 3 top-downs of 3 built levels (the 4th reading level is a variant level that is not in the base
+build); `ready` under the current logic.
+
+The stored baseline (`results/preflight/latest.md`, `2026-12-07.md`) was stitched from several work folders (parallel
+workers, re-runs of single projects with later code); one fresh run at the merge commit replaces it.
 
 **What it found (for the next rounds, not fixed here).**
+- G1, open pod blockers: real09 and real10 crash in the refit locked check (a drawn shower with
+  `drawn_front_deg` None turned to 90 by `bath_details.shower_entry`) until the next round fixes the cause.
 - real09 and real10 `crashed at cpu_stages` in the refit locked check: a drawn shower (`drawn_front_deg` None, front
   180) is turned to 90 by `bath_details.shower_entry` in the rules decor, and the locked check reports
   `drawn_front_deg None != the drawn front 180.0` (real09 1 piece, real10 7 pieces, one per level). A pod run with
@@ -10848,3 +10854,13 @@ and exit 1. CLAUDE.md "Engineering conventions" carries the rule; lesson UL712.
 **Tests.** `tests/test_roundP1_preflight_20261207.py` (19): stage order and stop at the first failure, report and summary
 formats on a tiny fixture project, gate logic, project sets, the stair-row-without-reason check, the offline switch,
 and the whole pre-flight on `synthetic-44-frame-walls` through Blender (skipped without Blender).
+
+**Review follow-ups (7 Dec 2026, commit after 24ccd90e).** F1: a child that dies without a report in a reused work
+folder is a crash (`the process ended with <rc>, no report`; the old `preflight.json` is deleted first). F2: the child
+runs in its own session, on `CHILD_TIMEOUT_S` its whole process group is stopped (SIGTERM, then SIGKILL; never by name).
+F3: the default work folder is under `$WENART_PREFLIGHT_WORK` / `$CLAUDE_SCRATCHPAD`, else `outputs/preflight/`; the
+orchestrator's `WENART_OUTPUTS_ARCHIVE` is set under `--work`. F4: in the same verdict the gate also fails when the stage
+reached moves earlier or levels or top-downs fall below the stored row (the summary table has a `top-downs` column; an
+older stored layout still parses; a missing row stays a note). G3: `scripts/gpu_run.py run` reads
+`results/preflight/latest.md` for the projects of `RUN_PROJECTS`: `crashed at ...` is refused unless `--preflight-ok`,
+a project without a row gets a warning.
