@@ -10592,3 +10592,18 @@ Every other project has no repeated plan, section or site title. `street_words` 
    ARASI PİYESİ' stands in r1, r2 and r14 (site plans); r10 and r11 are elevations. So the attic is drawn only inside r17: no one-line class
    error, nothing changed; it needs the split of r17 (open item 3).
 6. `results/reading_baseline/real26.json` is not stored (the reading is not right until open item 1 is closed); real08 is not read.
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus 5.5, high): accept with fixes; the three blocking widenings
+(twin sections and roof plans with a north arrow would have become site plans; the sheet-text exclusion erased real site
+evidence on real17; the schedule class could swallow a plan whose wall test and door swings fail) and five smaller items were
+applied in the third commit. Gates in clean checkouts: on the first commit, tests 812 passed, 21 expected failures, 4
+failures identical on the base (real04's sheet tests, two lessons tests); `score --fresh --gate` 98.4, holds against
+381016c0; synthetic regress clean; real regress (real08 left out) REGRESSED only on the nine stale baselines; the gate
+readings equal the readings after round S1 except real04 (+1 conflict), real11 (10 levels, the new L7 attic plan, 1096
+walls), real16 (+2 conflicts) and real26 (5 levels L-1, L0 r4, L1-L3, 184 walls, 36 rooms, self-check ready, 0 critical, 8
+major). On the fixed commit: round and sheets tests 407 passed with only the two real04 failures; score 98.4 holding; the
+builder's 62-project sheets-stage comparison repeated by the coordinator: 57 projects identical, 5 differ only in the
+`street_words` feature of regions with no plan features (real04, real15, real16, real17, real26), no class, level or
+conflict change. Accepted and merged (cherry-picks 6d73d774, 7700187d, 621360df). real26 is still not ready for its pod:
+L0 (r4) reads 9 walls and L-1 (r3) 5, both the sheet frame (round R26-B, under way). For the user's look: real11's new L7 and
+r13, real16's r2/r10 and real26's r17 as split problems.
