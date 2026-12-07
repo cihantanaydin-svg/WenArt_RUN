@@ -188,3 +188,7 @@ levels:
   plinth_min: 0.15                 # the facade plinth is at least this high
   mark_tol: 0.02                   # L4: built floors and ground vs the marks
   parapet: 0.30                    # flat_cut roof (a single drawn ground floor): the parapet above the roof slab (our assumption)
+
+# The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
+preflight:
+  left_out: [real08]               # reads over 30 min on a CPU

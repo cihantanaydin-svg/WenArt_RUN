@@ -17,7 +17,17 @@ from wenart import preflight as PF
 REPO = Path(__file__).resolve().parents[2]
 BASELINE_DIR = REPO / "results" / "reading_baseline"
 STORED = REPO / "results" / "preflight" / "latest.md"
-LEFT_OUT = ("real08",)                  # left out of every set, as everywhere
+DEFAULTS_PATH = REPO / "wenart" / "defaults.yaml"
+
+
+def left_out() -> tuple:
+    """The projects every set leaves out: ``preflight.left_out`` of ``wenart/defaults.yaml`` (data, not code)."""
+    import yaml
+
+    data = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}
+    return tuple(str(n) for n in ((data.get("preflight") or {}).get("left_out") or ()))
+
+
 CHILD_TIMEOUT_S = 3 * 3600
 
 
@@ -32,8 +42,10 @@ def default_work() -> Path:
 
 
 def project_set(kind: str) -> list:
-    """``real`` / ``all``: the projects of the reading regression set (``results/reading_baseline/``), real08 left out."""
-    names = sorted(p.stem for p in BASELINE_DIR.glob("*.json") if p.stem not in LEFT_OUT)
+    """``real`` / ``all``: the projects of the reading regression set (``results/reading_baseline/``) without the ones
+    ``left_out()`` names."""
+    skip = left_out()
+    names = sorted(p.stem for p in BASELINE_DIR.glob("*.json") if p.stem not in skip)
     return [n for n in names if kind == "all" or n.startswith("real")]
 
 
@@ -140,8 +152,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="the pre-flight of one or several projects")
     r.add_argument("--project")
     r.add_argument("--projects", help="comma separated")
-    r.add_argument("--all-real", action="store_true", help="the real projects of the regression set (real08 left out)")
-    r.add_argument("--all", action="store_true", help="every project of the regression set (real08 left out)")
+    r.add_argument("--all-real", action="store_true", help="the real projects of the regression set (the projects left out in defaults.yaml are not run)")
+    r.add_argument("--all", action="store_true", help="every project of the regression set (the projects left out in defaults.yaml are not run)")
     r.add_argument("--work", default=None, help="work folder (default: a new folder under $CLAUDE_SCRATCHPAD, else outputs/preflight/)")
     r.add_argument("--blender", default=None, help="the Blender 5.2.2 binary (default $WENART_BLENDER, "
                                                    "/home/user/tools/blender/blender)")

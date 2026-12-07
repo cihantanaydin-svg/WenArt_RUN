@@ -10883,6 +10883,12 @@ D1 replaces it (`gate --update`), because D1 changes the real09 / real10 verdict
 variant only and skips the layout, so a variant build crash or a layout-only record is not covered yet (F5, a later
 round); the two pod blockers real09 and real10 (the shower whose drawn front is None, round D1) stay refused by
 `gpu_run.py run` until D1 lands.
+
+**Generality follow-up (7 Dec 2026, round D1 review).** The projects every pre-flight set leaves out are data: `preflight.left_out`
+in `wenart/defaults.yaml` (`[real08]`, "reads over 30 min on a CPU"), read by `project_set()`; the help texts name none, so
+`tests/test_generality.py` no longer lists `wenart/preflight/__main__.py`. Still open and not from this round: the same test names
+projects in `reading_check/critic.py`, `critic_checks.py`, `ranker.py` and `stroke_role_train.py`.
+
 ### Round D1: a code rule never leaves a drawn value as None (7 Dec 2026; builder, CPU only, no pod)
 
 **Cause (one).** The CPU pre-flight of round P1 stopped real09 and real10 at `cpu_stages`: the refit's locked check
