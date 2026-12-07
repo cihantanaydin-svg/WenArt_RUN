@@ -11063,3 +11063,19 @@ replay, a stair row without a `reason` fails `stair_walk` naming the stair, a si
 (real09, D1's case), a lost drawn front fails the refit naming the piece and key, known and stale findings, the contracts, the
 `building.save` enforcement, and (`WENART_REPLAY_FULL=1`, marker `slow`) the replay of the whole committed corpus. CLAUDE.md:
 the replay runs before every commit that touches a stage. Lesson UL714.
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus, high): accept with follow-ups, nothing must-fix; the
+builder did the twelve in `08cf04d1` (the contracts' differences from the schema in the module docstring with a test that
+every corpus reading and the stage outputs of two projects pass them, the budget docstring, real11's known entry narrowed
+to its exact finding, the verdict `stops at review` for a reading that needs review, a test of a stale known entry, exact
+assertions, the index note, the sizes, one line per contract problem, `BLENDER_CODE`, the CLAUDE.md sentence). The stair row
+stays a warning in the build (R26-C) and a failure in the replay. Gates on clean worktrees: targeted tests at `06c3a65d`
+520 passed, 1 known base failure (run_stages import closure); at `08cf04d1` 285 passed, 3 known base failures (run_stages,
+blender_look closure, generality), none names the replay, the contracts or the corpus; reading score `--fresh --gate`
+holds (synthetic overall 98.5, overall 98.7); synthetic regress 43 of 43 without a regression (26 of them have no committed
+baseline yet: `baseline written`, unchanged since before this round); real regress: REGRESSED only on the nine stale
+baselines (real03, 06, 07, 10, 12, 15, 17, 19, 21, waiting for the user's acceptance); the readings of all 20 real projects
+equal the D1 gate's record for record. Decision: merged, fast-forward to `08cf04d1`. Open: real11's 15 evidence entries
+without `file` (the shaft trim of `ingest/twins.py`, a later round), real03's replay time (914 s of a 600 s budget, listed),
+the 26 synthetic projects without a committed regress baseline. Next: round P3 (the generator combines the drawings'
+conventions on purpose).
