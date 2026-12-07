@@ -421,14 +421,15 @@ def compare(base: dict, new: dict) -> list[str]:
     return out
 
 
-def read_project(project: str, work: Path) -> Path:
-    """The CPU reading of ``projects/<project>`` into ``work/<project>`` (no AI answers)."""
+def read_project(project: str, work: Path, projects_dir: Optional[Path] = None) -> Path:
+    """The CPU reading of ``projects/<project>`` into ``work/<project>`` (no AI answers). ``projects_dir``: another
+    folder that holds the project (the seeded fuzz of ``wenart.synthetic.fuzz`` writes its projects into a work folder)."""
     from wenart.ingest import pipeline as PL
 
     out = Path(work) / project
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    PL.run_project(PROJECTS_DIR / project, out, no_ai=True)
+    PL.run_project((Path(projects_dir) if projects_dir is not None else PROJECTS_DIR) / project, out, no_ai=True)
     return out
 
 

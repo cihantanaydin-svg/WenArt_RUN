@@ -437,6 +437,19 @@ two-stub jambs (09), glazed facades and corners (10, 20), dimension chains (11),
 other side), typical floors and sections naming storeys (13), plans titled by elevation (14), winder and curved stairs
 (15, 22), open recesses (16), garages and lift shafts (17), sheet frames with several titles (18), parapets (21).
 
+## The matrix of conventions and the seeded fuzz (7 Dec 2026, round P3, lesson UL715)
+
+`wenart/synthetic/conventions.py` holds every convention the weak projects draw as a transform of a `Plan` or a
+`FailureProject`, with its axes (the first value is the weak project's), the truth it implies, the base plans it can be drawn
+on (`house`, `stair`, `upper`, `terrace`) and the pairs it cannot be combined with and why (`conflict`; `python -m
+wenart.synthetic fuzz --matrix` prints them). The weak projects (24 to 44) call these transforms and stay byte-equal to
+their committed files (`tests/test_roundP3_fuzz_20261207.py`). `python -m wenart.synthetic fuzz --seed S --count N --out W`
+draws N seeded points of the matrix (`fuzz-<S>-<k>`), reads each with the regression set's reading and scores it with the
+reading score's matcher against the generated truth; `--minimise <project>` drops conventions one at a time and writes the
+smallest failing combination with its DXF (the next round's weak project); `--gate` / `--update` compare with and store
+`results/fuzz/latest.json` (seed 20261207, count 100) and its report `results/fuzz/<date>.md`. The fuzz reports; a finding
+is a cause for a later round, never fixed in the round that finds it.
+
 ## Coordinate conventions
 
 | Frame | Units | Origin | Axes | Where |

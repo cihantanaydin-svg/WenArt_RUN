@@ -111,11 +111,10 @@ def project_09() -> FailureProject:
     way real10's drafter drew them: on one side of the gap the wall faces stop open and two short stubs stand side by
     side across the wall (7 cm and 3 cm, 5 cm long, the frame and its stop), on the other side the wall faces stop
     open with a frame cap (one line across the wall end on KAPI). The doors are drawn as usual (arc and leaf)."""
+    from wenart.synthetic import conventions as CV
+
     plan = base_house()
-    plan.walls = [Wall(w.id, w.a, w.b, 0.16) if w.id.startswith("i") else w for w in plan.walls]
-    for op in plan.openings:
-        if op.kind == "door" and op.wall.startswith("i"):
-            op.jamb_start, op.jamb_end = ("cap", "stubs") if op.hinge == "start" else ("stubs", "cap")
+    CV.jamb_stubs(plan)
     return FailureProject("synthetic-09-jamb-stubs", "jamb_stubs", "UL301",
                           "door jambs drawn as two short stubs side by side and as frame caps at open wall ends",
                           [plan], [GROUND], BRIEF)
@@ -152,26 +151,11 @@ def project_11() -> FailureProject:
     and 0.3 m inside the walls of the SALON and the ÇOCUK ODASI, each with 7 cm tick circles, slashes, extension
     lines and lengths in centimetres; and a grid of solid axis lines on AKS through the wall centres with lettered
     and numbered bubbles at both ends. None of it is a wall, a window or a room."""
+    from wenart.synthetic import conventions as CV
+
     plan = base_house()
-    W, H = 12.0, 9.0
-    xs_bottom = [0.0, 1.2, 2.8, 4.2, 5.8, 6.925, 7.075, 8.8, 10.2, 12.0]
-    xs_top = [0.0, 1.4, 2.6, 3.925, 4.075, 4.95, 5.55, 6.425, 6.575, 8.5, 9.9, 12.0]
-    ys_left = [0.0, 1.5, 2.9, 4.325, 4.475, 4.6, 5.6, 5.725, 5.875, 9.0]
-    ys_right = [0.0, 1.6, 2.8, 4.325, 4.475, 6.1, 7.1, 9.0]
-    plan.prims += FC.dim_chain(xs_bottom, (-0.3,), "x", ext_from=-0.05)
-    plan.prims += FC.dim_chain([0.0, W], (-0.9,), "x")
-    plan.prims += FC.dim_chain(xs_top, (H + 0.3,), "x", ext_from=H + 0.05)
-    plan.prims += FC.dim_chain([0.0, W], (H + 0.9,), "x")
-    plan.prims += FC.dim_chain(ys_left, (-0.3,), "y", ext_from=-0.05)
-    plan.prims += FC.dim_chain([0.0, H], (-0.9,), "y")
-    plan.prims += FC.dim_chain(ys_right, (W + 0.3,), "y", ext_from=W + 0.05)
-    plan.prims += FC.dim_chain([0.0, H], (W + 0.9,), "y")
-    # inside chains, 0.3 m from the inner faces: along the SALON's facade and the ÇOCUK ODASI's right wall
-    plan.prims += FC.dim_chain([0.25, 1.2, 2.8, 4.2, 5.8, 6.925], (0.25 + 0.3,), "x")
-    plan.prims += FC.dim_chain([4.475, 6.1, 7.1, 8.75], (W - 0.25 - 0.3,), "y")
-    plan.prims += FC.axis_grid([0.125, 4.0, 7.0, 11.875], [0.125, 4.4, 8.875], (-2.0, -2.0, W + 2.0, H + 2.0),
-                               ["1", "2", "3", "4"], ["A", "B", "C"])
-    plan.title_at = (6.0, -3.6)
+    CV.dimension_chain(plan)
+    CV.axis_grid(plan)
     return FailureProject("synthetic-11-dimension-chains", "dimension_chains", "UL296",
                           "dimension chains outside and inside the walls with tick circles and slashes, and an axis "
                           "grid with bubbles", [plan], [GROUND], BRIEF, extra_truth={"lessons": ["UL261", "UL296"]})

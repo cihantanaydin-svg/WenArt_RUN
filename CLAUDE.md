@@ -227,6 +227,7 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   worse than `results/preflight/latest.md` and no new crash (`--update` after it holds); `scripts/gpu_run.py run` refuses a `RUN_PROJECTS` project stored as `crashed at ...` unless `--preflight-ok`.
   The replay (`python -m wenart.replay run`, round P2, lesson UL714: the CPU stage consumers over the stored readings of
   `results/readings/`, minutes for the whole set, no Blender) runs before every commit that touches a stage. A record a stage writes and a later stage reads has a contract in `wenart/schema/contracts.py`.
+  The seeded fuzz of the reading (round P3, lesson UL715: `python -m wenart.synthetic fuzz --gate --seed 20261207 --count 100 --out W`, the matrix of the drawings' conventions x the base plans against `results/fuzz/latest.json`, `--update` after it holds) runs with `score --gate` in every round gate.
 - Every new request or correction of the user becomes a lesson (`python -m wenart.agent.lessons add "..."`,
   `wenart/blender/architect_lessons.json`); the architect checks the lessons on every project (user request of 25 Oct
   2026).

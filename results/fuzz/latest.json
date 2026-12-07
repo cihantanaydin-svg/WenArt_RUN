@@ -1,0 +1,1833 @@
+{
+ "commit": "850329063b848c2d2949a54e1e9f4fee01658d8c",
+ "count": 100,
+ "date": "2026-12-07",
+ "note": "Per-project scores of the seeded fuzz (python -m wenart.synthetic fuzz --gate --seed S --count N) at the stored commit: the same seed and count draw the same projects. The gate fails when a project falls past the synthetic tolerance of the reading score, the mean falls, or a failing kind appears that the stored project did not have. --update stores it after the gate holds.",
+ "projects": {
+  "fuzz-20261207-0": {
+   "base": "upper",
+   "conventions": {
+    "partial_walls": {
+     "missing": "north"
+    },
+    "partial_windows": {
+     "salon_tag": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 99.5
+  },
+  "fuzz-20261207-1": {
+   "base": "terrace",
+   "conventions": {
+    "balcony_element": {
+     "as_block": false,
+     "count": 2
+    },
+    "dimension_chain": {
+     "where": "outer"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "window_invented": 2
+   },
+   "total": 98.48
+  },
+  "fuzz-20261207-10": {
+   "base": "house",
+   "conventions": {
+    "balcony_element": {
+     "as_block": false,
+     "count": 2
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "window_invented": 2
+   },
+   "total": 96.88
+  },
+  "fuzz-20261207-11": {
+   "base": "terrace",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": false
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 6,
+    "opening_invented": 2,
+    "room_missed": 3,
+    "stair_missed": 1,
+    "wall_invented": 2,
+    "wall_missed": 7
+   },
+   "total": 83.19
+  },
+  "fuzz-20261207-12": {
+   "base": "terrace",
+   "conventions": {
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-13": {
+   "base": "house",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-14": {
+   "base": "house",
+   "conventions": {
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-15": {
+   "base": "terrace",
+   "conventions": {
+    "copies": {
+     "gap": 14.0,
+     "kind": "storey_twice"
+    },
+    "sheet_frame": {
+     "layer": "A-ANNO",
+     "pitch": 0.2,
+     "strip": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-16": {
+   "base": "upper",
+   "conventions": {
+    "copies": {
+     "gap": 14.0,
+     "kind": "far_repeat"
+    },
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "room_invented": 1
+   },
+   "total": 98.9
+  },
+  "fuzz-20261207-17": {
+   "base": "stair",
+   "conventions": {
+    "axis_grid": {
+     "grid": "single"
+    },
+    "cut_line_openings": {
+     "decoys": true,
+     "sliding_leaf": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-18": {
+   "base": "upper",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 99.5
+  },
+  "fuzz-20261207-19": {
+   "base": "terrace",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "balcony_element": {
+     "as_block": true,
+     "count": 2
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "window_invented": 2
+   },
+   "total": 98.48
+  },
+  "fuzz-20261207-2": {
+   "base": "terrace",
+   "conventions": {
+    "jamb_stubs": {
+     "thickness": 0.14
+    },
+    "sliding_openings": {
+     "kitchen": "sliding",
+     "salon_pair": "door_tag",
+     "sashes": false
+    },
+    "title_marks": {
+     "mark": "plain",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "wall_invented": 3
+   },
+   "total": 99.68
+  },
+  "fuzz-20261207-20": {
+   "base": "house",
+   "conventions": {
+    "axis_grid": {
+     "grid": "single"
+    },
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-21": {
+   "base": "house",
+   "conventions": {
+    "copies": {
+     "gap": 22.0,
+     "kind": "far_repeat"
+    },
+    "partial_walls": {
+     "missing": "north"
+    },
+    "sheet_frame": {
+     "layer": "glass",
+     "pitch": 0.1,
+     "strip": false
+    },
+    "title_marks": {
+     "mark": "plain",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-22": {
+   "base": "stair",
+   "conventions": {
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "stair_edge": {
+     "run": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "room_invented": 1
+   },
+   "total": 96.25
+  },
+  "fuzz-20261207-23": {
+   "base": "upper",
+   "conventions": {
+    "balcony_element": {
+     "as_block": false,
+     "count": 3
+    },
+    "stair": {
+     "kind": "u_landing"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 3,
+    "window_invented": 3
+   },
+   "total": 97.54
+  },
+  "fuzz-20261207-24": {
+   "base": "stair",
+   "conventions": {
+    "axis_grid": {
+     "grid": "single"
+    },
+    "plain_layers": {},
+    "sliding_openings": {
+     "kitchen": "sliding",
+     "salon_pair": "none",
+     "sashes": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-25": {
+   "base": "house",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": false
+    },
+    "stair_edge": {
+     "run": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 3,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-26": {
+   "base": "terrace",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "sheet_frame": {
+     "layer": "glass",
+     "pitch": 0.1,
+     "strip": false
+    },
+    "title_marks": {
+     "mark": "elevation_only",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 1,
+    "level_missed": 1,
+    "room_missed": 2,
+    "stair_missed": 1,
+    "wall_missed": 8,
+    "window_missed": 2
+   },
+   "total": 86.35
+  },
+  "fuzz-20261207-27": {
+   "base": "house",
+   "conventions": {
+    "open_passage": {
+     "decoys": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-28": {
+   "base": "stair",
+   "conventions": {
+    "copies": {
+     "gap": 22.0,
+     "kind": "far_repeat"
+    },
+    "furniture_arcs": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-29": {
+   "base": "stair",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.04,
+     "shaft": false
+    },
+    "jamb_stubs": {
+     "thickness": 0.16
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 6,
+    "opening_invented": 1,
+    "room_missed": 6,
+    "stair_missed": 1,
+    "wall_invented": 2,
+    "wall_missed": 8,
+    "window_invented": 1,
+    "window_missed": 3
+   },
+   "total": 41.88
+  },
+  "fuzz-20261207-3": {
+   "base": "upper",
+   "conventions": {
+    "dimension_chain": {
+     "where": "outer"
+    },
+    "sheet_frame": {
+     "layer": "A-ANNO",
+     "pitch": 0.1,
+     "strip": true
+    },
+    "title_marks": {
+     "mark": "bracket",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 6,
+    "level_missed": 1,
+    "room_missed": 6,
+    "stair_missed": 1,
+    "wall_missed": 10,
+    "window_missed": 9
+   },
+   "total": 66.44
+  },
+  "fuzz-20261207-30": {
+   "base": "house",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": false
+    },
+    "open_passage": {
+     "decoys": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 5,
+    "opening_invented": 2,
+    "opening_missed": 1,
+    "room_missed": 6,
+    "wall_invented": 2,
+    "wall_missed": 6,
+    "window_missed": 3
+   },
+   "total": 53.76
+  },
+  "fuzz-20261207-31": {
+   "base": "terrace",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": false,
+     "sliding_leaf": true
+    },
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "room_invented": 1
+   },
+   "total": 99.11
+  },
+  "fuzz-20261207-32": {
+   "base": "upper",
+   "conventions": {
+    "furniture_arcs": {},
+    "open_passage": {
+     "decoys": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "opening_invented": 1,
+    "window_missed": 1
+   },
+   "total": 98.86
+  },
+  "fuzz-20261207-33": {
+   "base": "terrace",
+   "conventions": {
+    "furniture_arcs": {},
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-34": {
+   "base": "upper",
+   "conventions": {
+    "plain_layers": {},
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.1,
+     "strip": false
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "stair_missed": 1
+   },
+   "total": 93.75
+  },
+  "fuzz-20261207-35": {
+   "base": "upper",
+   "conventions": {
+    "copies": {
+     "gap": 22.0,
+     "kind": "storey_twice"
+    },
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "stair_edge": {
+     "run": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "room_invented": 1
+   },
+   "total": 98.9
+  },
+  "fuzz-20261207-36": {
+   "base": "upper",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_invented": 5,
+    "door_missed": 5,
+    "wall_invented": 6,
+    "wall_missed": 6,
+    "window_invented": 10,
+    "window_missed": 10
+   },
+   "total": 85.86
+  },
+  "fuzz-20261207-37": {
+   "base": "stair",
+   "conventions": {
+    "sliding_openings": {
+     "kitchen": "lift",
+     "salon_pair": "window_tag",
+     "sashes": false
+    },
+    "stair": {
+     "kind": "u_winder"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-38": {
+   "base": "stair",
+   "conventions": {
+    "copies": {
+     "gap": 22.0,
+     "kind": "far_repeat"
+    },
+    "dimension_chain": {
+     "where": "outer"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-39": {
+   "base": "terrace",
+   "conventions": {
+    "copies": {
+     "gap": 14.0,
+     "kind": "storey_twice"
+    },
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "partial_windows": {
+     "salon_tag": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 99.57
+  },
+  "fuzz-20261207-4": {
+   "base": "terrace",
+   "conventions": {
+    "furniture_arcs": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-40": {
+   "base": "stair",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": true,
+     "sliding_leaf": false
+    },
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.2,
+     "strip": true
+    },
+    "spaced_labels": {
+     "which": "all"
+    },
+    "title_marks": {
+     "mark": "elevation_only",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-41": {
+   "base": "upper",
+   "conventions": {
+    "sliding_openings": {
+     "kitchen": "lift",
+     "salon_pair": "none",
+     "sashes": true
+    },
+    "stair_edge": {
+     "run": false
+    },
+    "title_marks": {
+     "mark": "bracket",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-42": {
+   "base": "stair",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "sliding_openings": {
+     "kitchen": "none",
+     "salon_pair": "window_tag",
+     "sashes": false
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-43": {
+   "base": "terrace",
+   "conventions": {
+    "sliding_openings": {
+     "kitchen": "lift",
+     "salon_pair": "none",
+     "sashes": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-44": {
+   "base": "terrace",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_invented": 12,
+    "door_missed": 12,
+    "room_invented": 8,
+    "room_missed": 8,
+    "stair_invented": 3,
+    "stair_missed": 3,
+    "wall_invented": 27,
+    "wall_missed": 27,
+    "window_invented": 17,
+    "window_missed": 17
+   },
+   "total": 36.36
+  },
+  "fuzz-20261207-45": {
+   "base": "stair",
+   "conventions": {
+    "sheet_frame": {
+     "layer": "glass",
+     "pitch": 0.2,
+     "strip": false
+    },
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-46": {
+   "base": "stair",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-47": {
+   "base": "upper",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-48": {
+   "base": "stair",
+   "conventions": {
+    "axis_grid": {
+     "grid": "single"
+    },
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.2,
+     "strip": true
+    },
+    "sliding_openings": {
+     "kitchen": "none",
+     "salon_pair": "none",
+     "sashes": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-49": {
+   "base": "upper",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-5": {
+   "base": "upper",
+   "conventions": {
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-50": {
+   "base": "terrace",
+   "conventions": {
+    "plain_layers": {},
+    "sheet_frame": {
+     "layer": "A-ANNO",
+     "pitch": 0.2,
+     "strip": false
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-51": {
+   "base": "terrace",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "double_wall": {
+     "cavity": 0.04,
+     "shaft": false
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_invented": 13,
+    "door_missed": 13,
+    "room_invented": 8,
+    "room_missed": 8,
+    "stair_invented": 3,
+    "stair_missed": 3,
+    "wall_invented": 27,
+    "wall_missed": 27,
+    "window_invented": 15,
+    "window_missed": 15
+   },
+   "total": 36.36
+  },
+  "fuzz-20261207-52": {
+   "base": "stair",
+   "conventions": {
+    "axis_grid": {
+     "grid": "single"
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-53": {
+   "base": "terrace",
+   "conventions": {
+    "spaced_labels": {
+     "which": "all"
+    },
+    "title_marks": {
+     "mark": "elevation_only",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 1,
+    "level_missed": 1,
+    "room_missed": 2,
+    "stair_missed": 1,
+    "wall_missed": 8,
+    "window_missed": 2
+   },
+   "total": 86.35
+  },
+  "fuzz-20261207-54": {
+   "base": "stair",
+   "conventions": {
+    "plain_layers": {},
+    "stair": {
+     "kind": "curved"
+    },
+    "stair_edge": {
+     "run": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-55": {
+   "base": "upper",
+   "conventions": {
+    "balcony_element": {
+     "as_block": true,
+     "count": 2
+    },
+    "spaced_labels": {
+     "which": "alternate"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "window_invented": 2
+   },
+   "total": 98.34
+  },
+  "fuzz-20261207-56": {
+   "base": "terrace",
+   "conventions": {
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-57": {
+   "base": "house",
+   "conventions": {
+    "furniture_arcs": {},
+    "sheet_frame": {
+     "layer": "A-ANNO",
+     "pitch": 0.1,
+     "strip": false
+    },
+    "sliding_openings": {
+     "kitchen": "none",
+     "salon_pair": "none",
+     "sashes": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-58": {
+   "base": "terrace",
+   "conventions": {
+    "balcony_element": {
+     "as_block": true,
+     "count": 2
+    },
+    "copies": {
+     "gap": 14.0,
+     "kind": "storey_twice"
+    },
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "window_invented": 4
+   },
+   "total": 97.92
+  },
+  "fuzz-20261207-59": {
+   "base": "house",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "sheet_frame": {
+     "layer": "glass",
+     "pitch": 0.2,
+     "strip": true
+    },
+    "stair": {
+     "kind": "curved"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-6": {
+   "base": "terrace",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": false
+    },
+    "open_passage": {
+     "decoys": false
+    },
+    "plain_layers": {},
+    "title_marks": {
+     "mark": "plain",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 5,
+    "opening_invented": 2,
+    "opening_missed": 1,
+    "room_missed": 6,
+    "stair_missed": 1,
+    "wall_invented": 2,
+    "wall_missed": 6,
+    "window_missed": 3
+   },
+   "total": 80.77
+  },
+  "fuzz-20261207-60": {
+   "base": "upper",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": true
+    },
+    "stair": {
+     "kind": "u_winder"
+    },
+    "title_marks": {
+     "mark": "elevation_only",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 99.5
+  },
+  "fuzz-20261207-61": {
+   "base": "stair",
+   "conventions": {
+    "partial_walls": {
+     "missing": "north"
+    },
+    "partial_windows": {
+     "salon_tag": true
+    },
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 97.5
+  },
+  "fuzz-20261207-62": {
+   "base": "upper",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": false
+    },
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "title_marks": {
+     "mark": "plain",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "opening_invented": 2,
+    "room_missed": 2,
+    "stair_missed": 1,
+    "wall_invented": 2,
+    "wall_missed": 6
+   },
+   "total": 82.56
+  },
+  "fuzz-20261207-63": {
+   "base": "house",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": true,
+     "sliding_leaf": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-64": {
+   "base": "terrace",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 99.57
+  },
+  "fuzz-20261207-65": {
+   "base": "upper",
+   "conventions": {
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-66": {
+   "base": "house",
+   "conventions": {
+    "copies": {
+     "gap": 14.0,
+     "kind": "far_repeat"
+    },
+    "open_passage": {
+     "decoys": false
+    },
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.1,
+     "strip": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-67": {
+   "base": "stair",
+   "conventions": {
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.2,
+     "strip": true
+    },
+    "spaced_labels": {
+     "which": "alternate"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-68": {
+   "base": "stair",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": true,
+     "sliding_leaf": false
+    },
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "room_invented": 1
+   },
+   "total": 96.25
+  },
+  "fuzz-20261207-69": {
+   "base": "stair",
+   "conventions": {
+    "dimension_chain": {
+     "where": "outer"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-7": {
+   "base": "terrace",
+   "conventions": {
+    "stair": {
+     "kind": "u_winder"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-70": {
+   "base": "house",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "furniture_arcs": {},
+    "stair_edge": {
+     "run": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-71": {
+   "base": "stair",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": true
+    },
+    "plain_layers": {},
+    "title_marks": {
+     "mark": "plain",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 97.5
+  },
+  "fuzz-20261207-72": {
+   "base": "upper",
+   "conventions": {
+    "copies": {
+     "gap": 14.0,
+     "kind": "far_repeat"
+    },
+    "dimension_chain": {
+     "where": "both"
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_invented": 11,
+    "door_missed": 11,
+    "room_invented": 7,
+    "room_missed": 7,
+    "stair_invented": 2,
+    "stair_missed": 2,
+    "wall_invented": 19,
+    "wall_missed": 19,
+    "window_invented": 15,
+    "window_missed": 15
+   },
+   "total": 35.42
+  },
+  "fuzz-20261207-73": {
+   "base": "stair",
+   "conventions": {
+    "dimension_chain": {
+     "where": "outer"
+    },
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-74": {
+   "base": "terrace",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "furniture_arcs": {},
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.2,
+     "strip": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-75": {
+   "base": "upper",
+   "conventions": {
+    "plain_layers": {},
+    "sliding_openings": {
+     "kitchen": "none",
+     "salon_pair": "none",
+     "sashes": true
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-76": {
+   "base": "terrace",
+   "conventions": {
+    "dimension_chain": {
+     "where": "outer"
+    },
+    "partial_walls": {
+     "missing": "north"
+    },
+    "partial_windows": {
+     "salon_tag": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "door_invented": 12,
+    "door_missed": 12,
+    "room_invented": 9,
+    "room_missed": 9,
+    "stair_invented": 3,
+    "stair_missed": 3,
+    "wall_invented": 27,
+    "wall_missed": 27,
+    "window_invented": 14,
+    "window_missed": 14
+   },
+   "total": 36.9
+  },
+  "fuzz-20261207-77": {
+   "base": "house",
+   "conventions": {
+    "jamb_stubs": {
+     "thickness": 0.14
+    },
+    "sheet_frame": {
+     "layer": "glass",
+     "pitch": 0.1,
+     "strip": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "wall_invented": 4
+   },
+   "total": 98.72
+  },
+  "fuzz-20261207-78": {
+   "base": "upper",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 2,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-79": {
+   "base": "stair",
+   "conventions": {
+    "jamb_stubs": {
+     "thickness": 0.14
+    },
+    "spaced_labels": {
+     "which": "alternate"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "wall_invented": 4
+   },
+   "total": 98.96
+  },
+  "fuzz-20261207-8": {
+   "base": "upper",
+   "conventions": {
+    "partial_windows": {
+     "salon_tag": true
+    },
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "window_missed": 1
+   },
+   "total": 99.5
+  },
+  "fuzz-20261207-80": {
+   "base": "upper",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "jamb_stubs": {
+     "thickness": 0.14
+    },
+    "spaced_labels": {
+     "which": "alternate"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "wall_invented": 4
+   },
+   "total": 99.43
+  },
+  "fuzz-20261207-81": {
+   "base": "stair",
+   "conventions": {
+    "copies": {
+     "gap": 22.0,
+     "kind": "far_repeat"
+    },
+    "cut_line_openings": {
+     "decoys": true,
+     "sliding_leaf": false
+    },
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.1,
+     "strip": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_invented": 10,
+    "level_invented": 2,
+    "room_invented": 12,
+    "stair_invented": 2,
+    "wall_invented": 20,
+    "window_invented": 28
+   },
+   "total": 50.34
+  },
+  "fuzz-20261207-82": {
+   "base": "stair",
+   "conventions": {
+    "furniture_arcs": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-83": {
+   "base": "house",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": false,
+     "sliding_leaf": true
+    },
+    "stair_edge": {
+     "run": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-84": {
+   "base": "terrace",
+   "conventions": {
+    "sheet_frame": {
+     "layer": "A-ANNO",
+     "pitch": 0.1,
+     "strip": false
+    },
+    "title_marks": {
+     "mark": "plain",
+     "suffix": "scale"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-85": {
+   "base": "terrace",
+   "conventions": {
+    "plain_layers": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-86": {
+   "base": "terrace",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": true,
+     "sliding_leaf": false
+    },
+    "dimension_chain": {
+     "where": "outer"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-87": {
+   "base": "stair",
+   "conventions": {
+    "dimension_chain": {
+     "where": "both"
+    },
+    "partial_windows": {
+     "salon_tag": false
+    },
+    "spaced_labels": {
+     "which": "all"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 2,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-88": {
+   "base": "upper",
+   "conventions": {
+    "dimension_chain": {
+     "where": "outer"
+    },
+    "furniture_arcs": {}
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-89": {
+   "base": "upper",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": true
+    },
+    "plain_layers": {},
+    "title_marks": {
+     "mark": "elevation_only",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-9": {
+   "base": "terrace",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-90": {
+   "base": "upper",
+   "conventions": {
+    "sheet_frame": {
+     "layer": "PAFTA",
+     "pitch": 0.2,
+     "strip": false
+    },
+    "spaced_labels": {
+     "which": "alternate"
+    },
+    "stair_edge": {
+     "run": false
+    },
+    "title_marks": {
+     "mark": "elevation_only",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-91": {
+   "base": "house",
+   "conventions": {
+    "copies": {
+     "gap": 14.0,
+     "kind": "storey_twice"
+    },
+    "partial_windows": {
+     "salon_tag": false
+    },
+    "spaced_labels": {
+     "which": "alternate"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 3,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-92": {
+   "base": "upper",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": false
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 6,
+    "opening_invented": 2,
+    "room_missed": 6,
+    "stair_missed": 1,
+    "wall_invented": 2,
+    "wall_missed": 8,
+    "window_missed": 3
+   },
+   "total": 75.56
+  },
+  "fuzz-20261207-93": {
+   "base": "terrace",
+   "conventions": {
+    "double_wall": {
+     "cavity": 0.08,
+     "shaft": false
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 6,
+    "opening_invented": 2,
+    "room_missed": 3,
+    "stair_missed": 1,
+    "wall_invented": 2,
+    "wall_missed": 7
+   },
+   "total": 83.19
+  },
+  "fuzz-20261207-94": {
+   "base": "upper",
+   "conventions": {
+    "open_passage": {
+     "decoys": true
+    },
+    "partial_walls": {
+     "missing": "north"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-95": {
+   "base": "stair",
+   "conventions": {
+    "balcony_element": {
+     "as_block": false,
+     "count": 2
+    },
+    "furniture_arcs": {},
+    "title_marks": {
+     "mark": "bracket",
+     "suffix": "none"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 2,
+    "window_invented": 2
+   },
+   "total": 96.88
+  },
+  "fuzz-20261207-96": {
+   "base": "house",
+   "conventions": {
+    "axis_grid": {
+     "grid": "full"
+    },
+    "dimension_chain": {
+     "where": "inner"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  },
+  "fuzz-20261207-97": {
+   "base": "terrace",
+   "conventions": {
+    "partial_walls": {
+     "missing": "north_and_corridor_end"
+    },
+    "spaced_labels": {
+     "which": "all"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 1,
+   "kinds": {
+    "room_invented": 1
+   },
+   "total": 99.11
+  },
+  "fuzz-20261207-98": {
+   "base": "stair",
+   "conventions": {
+    "balcony_element": {
+     "as_block": true,
+     "count": 1
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {
+    "door_missed": 1,
+    "window_invented": 1
+   },
+   "total": 98.43
+  },
+  "fuzz-20261207-99": {
+   "base": "house",
+   "conventions": {
+    "cut_line_openings": {
+     "decoys": false,
+     "sliding_leaf": true
+    },
+    "furniture_arcs": {},
+    "spaced_labels": {
+     "which": "all"
+    }
+   },
+   "error": null,
+   "inferred_beyond": 0,
+   "kinds": {},
+   "total": 100.0
+  }
+ },
+ "seconds": 272.9,
+ "seed": 20261207,
+ "tolerance": {
+  "overall": 0.5,
+  "project": 2.0
+ },
+ "truth_kind": "fuzz_v1"
+}

@@ -63,45 +63,20 @@ corrections and the reading checks, each as a share), built on the failure-class
 """
 from __future__ import annotations
 
-import math
-
+from wenart.synthetic import conventions as CV
 from wenart.synthetic import failure_classes as FC
 from wenart.synthetic.failure_classes import FailureProject, Prim, StairTruth, TruthLevel, r6
 from wenart.synthetic.failure_projects import BRIEF, GROUND, base_house, stair_house, terrace_plan, upper_floor
 
-SASH_T = 0.025               # m, a sash profile across the wall
-SASH_OVERLAP = 0.07          # m, the two sashes overlap at the meeting rail
-
-
-def sliding_window_prims(plan, op) -> list:
-    """Two sashes of a sliding window in ``op``'s gap on the window layer: each a thin rectangle on its own track
-    (a quarter of the wall thickness either side of the axis), meeting with ``SASH_OVERLAP`` in the middle."""
-    w = plan.wall(op.wall)
-    s0, s1 = op.s - op.width / 2, op.s + op.width / 2
-    mid = (s0 + s1) / 2
-    q = w.t / 4
-    out = []
-    for (a, b), track in (((s0, mid + SASH_OVERLAP / 2), -q), ((mid - SASH_OVERLAP / 2, s1), q)):
-        lo, hi = track - SASH_T / 2, track + SASH_T / 2
-        out.append(Prim("poly", FC.L_WINDOW, [w.at(a, lo), w.at(b, lo), w.at(b, hi), w.at(a, hi)], closed=True))
-    return out
+# the conventions the projects draw live in ``wenart.synthetic.conventions`` (round P3); these names stay for the
+# projects that draw them inline
+sliding_window_prims = CV.sliding_window_prims
+_tag = CV.tag
 
 
 def project_24() -> FailureProject:
     plan = base_house()
-    for op in plan.openings:
-        if op.id in ("w_salon1", "w_yatak1", "w_cocuk1"):
-            op.draw_symbol = False
-            plan.prims += sliding_window_prims(plan, op)
-        if op.id == "d_mutfak":
-            op.kind = "sliding"
-        if op.id == "w_salon2":
-            # the same sashes on the window layer with a door-high size tag beside them: a sliding door to the garden
-            op.draw_symbol = False
-            op.truth_type = "door"
-            plan.prims += sliding_window_prims(plan, op)
-            at = plan.wall(op.wall).at(op.s)
-            plan.prims.append(Prim("text", FC.L_TEXT, [(r6(at[0]), r6(at[1] + 0.45))], text="160/220", height=0.12))
+    CV.sliding_openings(plan)
     return FailureProject("synthetic-24-sliding-windows", "sliding_windows", "UL346",
                           "sliding windows (two sashes on two tracks on the window layer), a pair tagged door-high, "
                           "a sliding door on the door layer", [plan], [GROUND], BRIEF,
@@ -110,27 +85,7 @@ def project_24() -> FailureProject:
 
 def project_25() -> FailureProject:
     plan = base_house()
-    x0, x1, going = 2.6, 6.6, 0.25              # 16 treads: 17 risers of 0.176 m over a 3.00 m storey
-    y_wall = 4.4 - FC.INT_T / 2 - 0.05          # 5 cm clear of the inner wall's face
-    y_edge = y_wall - 1.0                        # a 1.0 m wide flight
-    prims = [Prim("poly", FC.L_STAIR, [(x0, y_edge), (x1, y_edge), (x1, y_wall), (x0, y_wall)], closed=True)]
-    for k in range(1, int(round((x1 - x0) / going))):
-        x = r6(x0 + k * going)
-        prims.append(Prim("line", FC.L_STAIR, [(x, y_edge), (x, y_wall)]))
-    ym = (y_edge + y_wall) / 2
-    prims += [Prim("line", FC.L_STAIR, [(x0 + 0.1, ym), (x1 - 0.1, ym)]),
-              Prim("line", FC.L_STAIR, [(x1 - 0.1, ym), (x1 - 0.25, ym + 0.08)]),
-              Prim("line", FC.L_STAIR, [(x1 - 0.1, ym), (x1 - 0.25, ym - 0.08)])]
-    # the open side: the stringer and balustrade as two parallel lines 5 cm apart on the wall layer, free at both ends
-    prims += [Prim("line", FC.L_WALL, [(x0, r6(y_edge)), (x1, r6(y_edge))]),
-              Prim("line", FC.L_WALL, [(x0, r6(y_edge - 0.05)), (x1, r6(y_edge - 0.05))])]
-    plan.prims += prims
-    n = int(round((x1 - x0) / going))
-    plan.stairs.append(StairTruth("s_{L}_001", "straight", ((x0 + x1) / 2, ym), n + 1,
-                                  extra={"treads": n, "box": [FC.rp((x0, y_edge)), FC.rp((x1, y_wall))]}))
-    for lb in plan.labels:
-        if lb.text == "SALON":
-            lb.at = (2.0, 1.6)
+    CV.stair_edge(plan)
     return FailureProject("synthetic-25-stair-edge", "stair_edge", "UL315",
                           "a straight flight whose open side (stringer and balustrade) is drawn as two lines on the "
                           "wall layer", [plan], [GROUND], BRIEF,
@@ -139,20 +94,7 @@ def project_25() -> FailureProject:
 
 def project_26() -> FailureProject:
     plan = base_house()
-    t2 = FC.INT_T / 2
-    # BANYO: x 4.0..6.5, y 5.8..9.0 (inner faces x 4.075..6.425, y 5.875..8.875); the shower in its top-right corner
-    cx, cy, r = 6.425, 8.875, 0.80
-    shower = [Prim("arc", "VITRIFIYE", [(cx, cy)], radius=r, angles=(180.0, 270.0)),
-              Prim("line", "VITRIFIYE", [(cx - r, cy), (cx, cy)]),
-              Prim("line", "VITRIFIYE", [(cx, cy - r), (cx, cy)]),
-              Prim("arc", "VITRIFIYE", [(cx, cy)], radius=r - 0.05, angles=(180.0, 270.0))]
-    # MUTFAK: x 0..4.0, y 5.8..9.0 (inner faces x 0.125..3.925, y 5.875..8.875); a quarter-round corner cabinet
-    kx, ky, kr = 0.125, 8.875, 0.60
-    cabinet = [Prim("arc", "TEFRIS", [(kx, ky)], radius=kr, angles=(270.0, 360.0)),
-               Prim("line", "TEFRIS", [(kx, ky - kr), (kx, ky)]),
-               Prim("line", "TEFRIS", [(kx, ky), (kx + kr, ky)])]
-    plan.prims += shower + cabinet
-    _ = t2
+    CV.furniture_arcs(plan)
     return FailureProject("synthetic-26-corner-shower", "furniture_arcs", "UL321",
                           "a quarter-circle corner shower and a quarter-round corner cabinet beside window gaps: "
                           "curves that are no door swings", [plan], [GROUND], BRIEF,
@@ -164,14 +106,11 @@ def project_31() -> FailureProject:
     base flat with every layer renamed L1, L2 ... (layer 0 kept), so no layer name says wall, door, window or text.
     Truth: the base house (6 rooms, 6 doors, 9 windows), as with the named layers."""
     plan = base_house()
-    return FailureProject("synthetic-31-plain-layers", "plain_layers", "S5",
-                          "the base flat with its layers renamed L1, L2 ...: the layer names say nothing", [plan],
-                          [GROUND], BRIEF, extra_truth={"weak_kind": "layer_names"}, plain_layers=True)
-
-
-def _tag(plan, op, text: str, off: tuple) -> Prim:
-    at = plan.wall(op.wall).at(op.s)
-    return Prim("text", FC.L_TEXT, [(r6(at[0] + off[0]), r6(at[1] + off[1]))], text=text, height=0.12)
+    project = FailureProject("synthetic-31-plain-layers", "plain_layers", "S5",
+                             "the base flat with its layers renamed L1, L2 ...: the layer names say nothing", [plan],
+                             [GROUND], BRIEF, extra_truth={"weak_kind": "layer_names"})
+    CV.plain_layers(project)
+    return project
 
 
 def project_29() -> FailureProject:
@@ -251,17 +190,8 @@ def project_32() -> FailureProject:
     sliding door for the lift"): synthetic-24's flat with the SALON's second window drawn as a pair of sliding leaves on
     the door layer KAPI with the window-high tag '160/140' beside it (truth: a window), and the MUTFAK turned into the
     lift (ASANSÖR) whose sliding door on KAPI carries '90/210' (truth: a door)."""
-    from wenart.synthetic.failure_projects import _relabel
-
     plan = base_house()
-    _relabel(plan, {"MUTFAK": "ASANSÖR"})
-    for op in plan.openings:
-        if op.id == "w_salon2":
-            op.kind, op.truth_type = "sliding", "window"
-            plan.prims.append(_tag(plan, op, "160/140", (0.0, 0.45)))
-        if op.id == "d_mutfak":
-            op.kind = "sliding"
-            plan.prims.append(_tag(plan, op, "90/210", (0.0, 0.40)))
+    CV.sliding_openings(plan, sashes=False, salon_pair="window_tag", kitchen="lift")
     return FailureProject("synthetic-32-sliding-window-tag", "sliding_window_tag", "S6",
                           "door-layer sliding leaves with a window-high tag (a window) beside a lift's tagged sliding "
                           "door (a door)", [plan], [GROUND], BRIEF,
@@ -275,48 +205,11 @@ def project_28() -> FailureProject:
     the SALON | YATAK ODASI wall (one wall piece in the drawing). Truth: the stair, the partition beyond the flight is a
     wall, no wall along the flight."""
     plan = base_house()
-    going, n = 0.25, 16
-    x_end = 7.0 - FC.INT_T / 2                   # the face of i3 (SALON | YATAK ODASI)
-    x1 = x_end - 1.5                             # the flight's top end, 1.5 m short of i3
-    x0 = x1 - n * going
-    y_wall = 4.4 - FC.INT_T / 2 - 0.05          # 5 cm clear of the inner wall's face
-    y_edge = y_wall - 1.0                        # a 1.0 m wide flight
-    t = 0.10
-    prims = [Prim("poly", FC.L_STAIR, [(r6(x0), y_edge), (r6(x1), y_edge), (r6(x1), y_wall), (r6(x0), y_wall)],
-                  closed=True)]
-    for k in range(1, n):
-        x = r6(x0 + k * going)
-        prims.append(Prim("line", FC.L_STAIR, [(x, y_edge), (x, y_wall)]))
-    ym = (y_edge + y_wall) / 2
-    prims += [Prim("line", FC.L_STAIR, [(r6(x0 + 0.1), ym), (r6(x1 - 0.1), ym)]),
-              Prim("line", FC.L_STAIR, [(r6(x1 - 0.1), ym), (r6(x1 - 0.25), ym + 0.08)]),
-              Prim("line", FC.L_STAIR, [(r6(x1 - 0.1), ym), (r6(x1 - 0.25), ym - 0.08)])]
-    # the open side and the partition: two lines 0.10 m apart on the wall layer from the flight's foot to i3's face
-    prims += [Prim("line", FC.L_WALL, [(r6(x0), r6(y_edge)), (r6(x_end), r6(y_edge))]),
-              Prim("line", FC.L_WALL, [(r6(x0), r6(y_edge - t)), (r6(x_end), r6(y_edge - t))])]
-    plan.prims += prims
-    # the partition stands in the truth; its faces are the two lines above (not drawn a second time)
-    plan.walls.append(FC.Wall("p1", (r6(x1), r6(y_edge - t / 2)), (r6(x_end), r6(y_edge - t / 2)), t, drawn=False))
-    plan.stairs.append(StairTruth("s_{L}_001", "straight", ((x0 + x1) / 2, ym), n + 1,
-                                  extra={"treads": n, "box": [FC.rp((x0, y_edge)), FC.rp((x1, y_wall))]}))
-    for lb in plan.labels:
-        if lb.text == "SALON":
-            lb.at = (2.0, 1.6)
+    CV.stair_edge(plan, run=True)
     return FailureProject("synthetic-28-stair-edge-run", "stair_edge_run", "S2",
                           "a straight flight whose open side (stringer and balustrade) runs on past its top end as the "
                           "faces of a 0.10 m partition: one wall piece in the drawing", [plan], [GROUND], BRIEF,
                           extra_truth={"weak_kind": "wall_invented", "records": ["C0053"]})
-
-
-def _leaf_pieces(y0: float, y1: float, x0: float, x1: float, gaps: list) -> list:
-    """The closed outlines of one facade leaf (y0..y1) from x0 to x1 on the wall layer, cut at ``gaps``."""
-    out, x = [], x0
-    for g0, g1 in sorted(gaps) + [(x1, x1)]:
-        if g0 - x > 1e-6:
-            out.append(Prim("poly", FC.L_WALL, [(r6(x), r6(y0)), (r6(g0), r6(y0)), (r6(g0), r6(y1)),
-                                                (r6(x), r6(y1))], closed=True))
-        x = g1
-    return out
 
 
 def project_33() -> FailureProject:
@@ -327,53 +220,11 @@ def project_33() -> FailureProject:
     both leaves; the YATAK ODASI has a 0.10 m shaft wall 0.15 m inside the facade, parallel to it. Truth: one facade
     wall of the total thickness (0.34 m), one window, one door, the shaft wall a wall of its own."""
     plan = base_house()
-    inner_t, cavity, outer_t = 0.20, 0.04, 0.10
-    total = inner_t + cavity + outer_t
-    e1 = plan.wall("e1")
-    e1.a, e1.b, e1.t, e1.drawn = (0.0, r6(total / 2)), (12.0, r6(total / 2)), r6(total), False
-    plan.wall("i3").a = (7.0, r6(total))         # SALON | YATAK ODASI ends on the inner leaf's face
-    plan.openings = [op for op in plan.openings if op.id != "w_yatak1"]
-    gaps = []
-    for op in plan.openings:
-        if op.wall != "e1":
-            continue
-        if op.id == "w_salon1":                  # the sliding window: two sashes on two tracks in the inner leaf
-            op.draw_symbol = False
-            s0, s1 = op.s - op.width / 2, op.s + op.width / 2
-            mid, yc, q = (s0 + s1) / 2, outer_t + cavity + inner_t / 2, inner_t / 4
-            for (a, b), track in (((s0, mid + 0.035), yc - q), ((mid - 0.035, s1), yc + q)):
-                lo, hi = track - 0.0125, track + 0.0125
-                plan.prims.append(Prim("poly", FC.L_WINDOW, [(r6(a), r6(lo)), (r6(b), r6(lo)), (r6(b), r6(hi)),
-                                                             (r6(a), r6(hi))], closed=True))
-        if op.id == "w_salon2":                  # a swung door to the garden through both leaves
-            op.kind, op.width, op.hinge, op.side = "door", 0.9, "start", 1
-        gaps.append((op.s - op.width / 2, op.s + op.width / 2))
-    x0, x1 = FC.EXT_T, 12.0 - FC.EXT_T           # the inner faces of e4 and e2
-    plan.prims += _leaf_pieces(outer_t + cavity, total, x0, x1, gaps)      # the inner leaf
-    plan.prims += _leaf_pieces(0.0, outer_t, x0, x1, gaps)                 # the outer skin
-    # the shaft wall: 0.10 m thick, 0.15 m inside the facade's inner face, from x 9.5 to e2's inner face
-    ys = r6(total + 0.15 + 0.05)
-    plan.walls.append(FC.Wall("sh1", (9.5, ys), (x1, ys), 0.10))
+    CV.double_wall(plan)
     return FailureProject("synthetic-33-double-wall", "double_wall", "UL362",
                           "a facade drawn as two leaves (0.20 m, a 0.04 m cavity, 0.10 m) with a sliding window and a "
                           "door through both, and a shaft wall 0.15 m inside it", [plan], [GROUND], BRIEF,
                           extra_truth={"weak_kind": "opening_invented", "records": ["C0086"]})
-
-
-def _hatch(x0: float, y0: float, x1: float, y1: float, pitch: float = 0.25) -> list:
-    """Floor hatch: 45-degree lines ``pitch`` apart on TARAMA, clipped to the box (the drafter's tile hatch)."""
-    from shapely.geometry import LineString, box
-
-    clip, out, k = box(x0, y0, x1, y1), [], 0
-    while True:
-        c = x0 - (y1 - y0) + k * pitch          # the line y - y0 = x - c
-        if c > x1:
-            return out
-        seg = LineString([(c, y0), (c + (y1 - y0) + (x1 - x0), y1 + (x1 - x0))]).intersection(clip)
-        if seg.length > 0.05:
-            (a, b) = list(seg.coords)[0], list(seg.coords)[-1]
-            out.append(Prim("line", "TARAMA", [(r6(a[0]), r6(a[1])), (r6(b[0]), r6(b[1]))]))
-        k += 1
 
 
 def project_34() -> FailureProject:
@@ -387,22 +238,7 @@ def project_34() -> FailureProject:
     BANYO's openings with a head, the facade gap the window the reader closes the outline with; none of the three an
     open passage."""
     plan = base_house()
-    plan.openings = [op for op in plan.openings if op.id not in ("d_salon", "d_mutfak", "d_banyo")]
-    x_end = 7.0 - FC.INT_T / 2                  # the face of i3 (SALON | YATAK ODASI)
-    x0 = 4.6                                     # the corridor's lower partition ends here, short of i3
-    plan.openings += [
-        FC.Opening("p_salon", "opening", "i1", r6((x0 + x_end) / 2), r6(x_end - x0), draw_symbol=False,
-                   truth_attrs={"open_passage": True}),
-        FC.Opening("g_beam", "opening", "i2", 2.0, 1.2, draw_symbol=False, truth_attrs={"open_passage": False}),
-        FC.Opening("g_banyo", "opening", "i2", 5.2, 0.8, draw_symbol=False, truth_attrs={"open_passage": False}),
-        FC.Opening("g_facade", "opening", "e4", 1.6, 0.8, draw_symbol=False, truth_type="window",   # e4: s = 9 - y
-                   truth_attrs={"open_passage": False}),
-    ]
-    h = FC.INT_T / 2
-    plan.prims += [Prim("line", "KIRIS", [(1.4, r6(5.8 - h)), (2.6, r6(5.8 - h))], linetype="DASHED"),
-                   Prim("line", "KIRIS", [(1.4, r6(5.8 + h)), (2.6, r6(5.8 + h))], linetype="DASHED")]
-    plan.prims += _hatch(x0 + 0.1, 3.9, x_end - 0.1, 4.9)
-    plan.prims += FC.axis_grid([], [4.4], (-2.0, -2.0, 14.0, 11.0), [], ["B"])
+    CV.open_passage(plan)
     return FailureProject("synthetic-34-open-passage", "open_passage", "UL363",
                           "a partition ending short of the next wall with nothing in the gap but hatch and an axis (an "
                           "open passage up to the ceiling), beside a gap under a dashed beam, a bathroom's empty way in "
@@ -622,26 +458,7 @@ def project_38() -> FailureProject:
     two decoys that the rule must leave as wall (truth: no opening there): a column drawn on the cut layer in the
     corridor wall and a bare 0.80 m span of cut lines in an outer wall."""
     plan = base_house()
-    for op in plan.openings:
-        op.cut_lines = True
-        op.jamb_start = op.jamb_end = "open"
-        if op.id == "d_banyo":
-            op.kind, op.width, op.draw_symbol, op.leaf_beside = "sliding", 0.8, False, True
-            op.leaf_len = 1.2               # not real17's 1.3 x: the rule must not be tuned to one leaf length
-    # round C1 review (fixes 1 and 3): two gaps of the wall faces the cut layer also closes, that are no openings (truth
-    # "absent": the wall is solid there): a column drawn on the cut layer in the corridor wall (a stroke across each end:
-    # a closed box), and a bare 0.80 m span of the cut lines in an outer wall with no symbol (listed for review, never
-    # built: a hole in the facade)
-    # four more windows with cut lines keep the census share well above the 0.80 gate (0.86)
-    plan.openings += [FC.Opening("w_yatak3", "window", "e2", 3.6, 0.5, cut_lines=True, jamb_start="open", jamb_end="open"),
-                      FC.Opening("w_cocuk3", "window", "e2", 7.9, 0.8, cut_lines=True, jamb_start="open", jamb_end="open"),
-                      FC.Opening("w_salon4", "window", "e4", 8.0, 0.8, cut_lines=True, jamb_start="open", jamb_end="open"),
-                      FC.Opening("w_mutfak2", "window", "e3", 0.9, 0.6, cut_lines=True, jamb_start="open", jamb_end="open")]
-    plan.openings += [
-        FC.Opening("x_column", "opening", "i1", 10.5, 0.5, draw_symbol=False, truth_type="absent", cut_lines=True,
-                box_on_cut=True, jamb_start="open", jamb_end="open"),
-        FC.Opening("x_outer", "opening", "e1", 8.0, 0.8, draw_symbol=False, truth_type="absent", cut_lines=True,
-                jamb_start="open", jamb_end="open")]
+    CV.cut_line_openings(plan)
     return FailureProject("synthetic-38-cut-line-openings", "cut_line_openings", "UL697",
                           "every opening marked by two cut lines along the wall faces on a wall layer; the BANYO's "
                           "sliding door drawn as a leaf beside the wall and a door word, nothing in the gap",
@@ -665,21 +482,7 @@ def project_39() -> FailureProject:
     Negated (``absent: true``): a window of the DEPO and one of the BANYO at the places the rule would put one, so a window
     inferred there is a false positive."""
     plan = base_house()
-    keep = {"w_yatak1", "w_yatak2", "w_salon1", "w_banyo"}
-    plan.openings = [o for o in plan.openings if o.kind != "window" or o.id in keep]
-    for o in plan.openings:
-        if o.id == "w_salon1":                  # in the truth, not on the plan: the tag is all the drawing shows
-            o.draw_symbol = o.cut = False
-        elif o.id == "w_banyo":                 # negated: nothing is drawn, the truth says no window here
-            o.draw_symbol = o.cut = False
-            o.truth_absent = True
-    plan.prims.append(FC.Prim("text", FC.L_TEXT, [(1.4, 0.75)], text="160/140", height=0.2))
-    # the DEPO: the corner behind the corridor's end (x 8.5-12, y 4.4-5.8), closed by the corridor's upper wall run on (i2), one
-    # door from the corridor; the negated window sits in the middle of its exterior face
-    plan.walls = [FC.Wall("i2", (0.0, 5.8), (12.0, 5.8), FC.INT_T) if w.id == "i2" else w for w in plan.walls]
-    plan.labels.append(FC.Label("DEPO", (10.25, 5.1)))
-    plan.openings.append(FC.Opening("d_depo", "door", "i6", 0.7, 0.8, hinge="start", side=-1))
-    plan.openings.append(FC.Opening("w_depo", "window", "e2", 5.1, 1.0, draw_symbol=False, cut=False, truth_absent=True))
+    CV.partial_windows(plan)
     return FailureProject("synthetic-39-partial-windows", "partial_windows", "UL701",
                           "a flat whose plan draws two windows (the YATAK ODASI's) and leaves the MUTFAK and the ÇOCUK "
                           "ODASI silent; the SALON's window is only a size tag (drawn, not read); the DEPO and the "
@@ -698,63 +501,14 @@ def project_40() -> FailureProject:
     (6 rooms, 6 doors, 9 windows) and the copy's walls as ``absent`` entries (a wall built there is an ``absent_hit``). A
     brief answer ``this_floor`` for the copy (``wall_parts``) builds it as a wing: the second case, in the round's tests."""
     main = base_house("p0", (10.0, 10.0), "ZEMİN KAT PLANI")
-    twin = base_house("p1", (36.0, 10.0), None)
-    level = TruthLevel("L0", "Zemin Kat", 0.0, 0, "p0", decoys=("p1",))
-    return FailureProject("synthetic-40-far-repeat", "far_repeat", "UL702",
-                          "the flat drawn twice on one sheet, the second copy 14 m from the first with no title: R1 "
-                          "refuses it (another building, a variant or another floor) and it must leave the level whole",
-                          [main, twin], [level], BRIEF,
-                          extra_truth={"weak_kind": "part_repeat", "records": []})
-
-
-ELEMENT_BLOCK, ELEMENT_LAYER = "E7", "ALU"       # a drafter's neutral names: nothing says door or window
-BALCONY_DEPTH = 1.3                               # m, deeper than a service balcony (1.0 m)
-
-
-def _balcony(plan, p0: tuple, p1: tuple, normal: tuple) -> None:
-    """A balcony off a facade run ``p0`` -> ``p1`` (on the facade's outer face, building metres) standing out
-    ``BALCONY_DEPTH`` m along ``normal``: its edge a closed outline on the layer BALKON (no walls: real03's way), its word
-    and its stated area written inside."""
-    length = math.dist(p0, p1)
-    d = ((p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length)
-    depth = BALCONY_DEPTH
-    corners = [(r6(p0[0] + d[0] * a + normal[0] * o), r6(p0[1] + d[1] * a + normal[1] * o))
-               for a, o in ((0.0, 0.0), (length, 0.0), (length, depth), (0.0, depth))]
-    mid = (r6(p0[0] + d[0] * length / 2 + normal[0] * depth * 0.55), r6(p0[1] + d[1] * length / 2 + normal[1] * depth * 0.55))
-    plan.prims.append(Prim("poly", "BALKON", corners, closed=True))
-    plan.labels += [FC.Label("BALKON", mid, height=0.15),
-                    FC.Label(f"{length * depth:.2f} m2".replace(".", ","), (mid[0], r6(mid[1] - 0.25)), height=0.12)]
-
-
-def _element(plan, oid: str, wall: str, at: tuple, width: float, truth_type: str = "door") -> None:
-    """The drawing's element in a facade gap: the four lines of a window across the gap, in the block E7 on the neutral
-    layer ALU (every instance of one name is one block definition: the drawing's own element); the truth says
-    ``truth_type``."""
-    op = FC.place(plan, oid, "window", wall, at, width, draw_symbol=False)
-    op.truth_type = truth_type
-    w = plan.wall(wall)
-    s0, s1 = op.s - width / 2, op.s + width / 2
-    h = w.t / 2
-    plan.prims += [Prim("line", ELEMENT_LAYER, [w.at(s0, o), w.at(s1, o)], block=ELEMENT_BLOCK)
-                   for o in (-h, -h / 3, h / 3, h)]
-
-
-def _balcony_flat() -> tuple:
-    """The base flat with three balconies, each 1.3 m deep (the YATAK ODASI's off the right facade, the ÇOCUK ODASI's off the
-    upper one, the SALON's off the lower one); the windows of the three balcony gaps are taken out (the cases place their
-    openings). Returns the plan and the width."""
-    plan = base_house()
-    width = 12.0
-    plan.openings = [o for o in plan.openings if o.id not in ("w_yatak2", "w_cocuk1", "w_salon2")]
-    # a seventh room (the DEPO of synthetic-39, behind the corridor's end) so that the wall layer still closes round 70 % of
-    # the labels with the three balcony words outside the walls
-    plan.walls = [FC.Wall("i2", (0.0, 5.8), (12.0, 5.8), FC.INT_T) if w.id == "i2" else w for w in plan.walls]
-    plan.labels.append(FC.Label("DEPO", (10.25, 5.1)))
-    plan.openings.append(FC.Opening("d_depo", "door", "i6", 0.7, 0.8, hinge="start", side=-1))
-    _balcony(plan, (width, 1.0), (width, 3.4), (1.0, 0.0))
-    _balcony(plan, (9.0, 9.0), (11.0, 9.0), (0.0, 1.0))
-    _balcony(plan, (4.0, 0.0), (6.0, 0.0), (0.0, -1.0))
-    return plan, width
+    project = FailureProject("synthetic-40-far-repeat", "far_repeat", "UL702",
+                             "the flat drawn twice on one sheet, the second copy 14 m from the first with no title: R1 "
+                             "refuses it (another building, a variant or another floor) and it must leave the level whole",
+                             [main], [TruthLevel("L0", "Zemin Kat", 0.0, 0, "p0")], BRIEF,
+                             extra_truth={"weak_kind": "part_repeat", "records": []})
+    CV.copies(project, kind="far_repeat", gap=14.0)
+    project.extra_truth.pop("copies", None)          # the weak project's truth files carry no copies note
+    return project
 
 
 def project_41() -> FailureProject:
@@ -764,10 +518,8 @@ def project_41() -> FailureProject:
     say neither door nor window), no swing, no size tag, and the element stands nowhere else (the other windows are drawn on
     PENCERE). The reader reads them as windows. The drawing has no door onto any balcony, so the element is how it draws
     its balcony door (rule R27-CONV). Truth: three doors onto the balconies, the base flat's other openings as they are."""
-    plan, width = _balcony_flat()
-    _element(plan, "d_balkon1", "e2", (width - 0.125, 2.2), 1.6)
-    _element(plan, "d_balkon2", "e3", (10.0, 8.875), 1.4)
-    _element(plan, "d_balkon3", "e1", (5.0, 0.125), 1.6)
+    plan = base_house()
+    CV.balcony_element(plan)
     return FailureProject("synthetic-41-balcony-doors", "balcony_doors", "UL703",
                           "three 1.3 m deep balconies, each reached only through one element drawn the same way (a block "
                           "with neutral names, no swing, nowhere else): the drawing's balcony door",
@@ -780,10 +532,11 @@ def project_42() -> FailureProject:
     through the element of synthetic-41 (block 'E7'). The drawing does not draw its balcony doors one way: no convention, the
     rule of 12 Nov 2026 stays (a window becomes a balcony door only with a door's swing drawn at it). Truth: one door and two
     windows."""
-    plan, width = _balcony_flat()
+    plan = base_house()
+    width = CV.balcony_flat(plan)
     FC.place(plan, "d_balkon1", "door", "e2", (width - 0.125, 2.2), 0.9, hinge="start", side=1)
-    _element(plan, "w_balkon2", "e3", (10.0, 8.875), 1.4, truth_type="window")
-    _element(plan, "w_balkon3", "e1", (5.0, 0.125), 1.6, truth_type="window")
+    CV.element(plan, "w_balkon2", "e3", (10.0, 8.875), 1.4, truth_type="window")
+    CV.element(plan, "w_balkon3", "e1", (5.0, 0.125), 1.6, truth_type="window")
     return FailureProject("synthetic-42-balcony-mixed", "balcony_mixed", "UL703",
                           "three 1.3 m deep balconies, one with a swung door and two through the same neutral block: a "
                           "mixed drawing, the windows stay windows. POLICY TRUTH, not a drawn fact: the two windows are "
@@ -810,14 +563,14 @@ def _storey_set(row_y: float, copy: bool) -> list:
     each titled with its level mark in a bracket (``copy``: the set drawn again, the first floor without its BANYO | MERDİVEN
     wall ``i5``, a revision)."""
     p = "c" if copy else "p"
-    g = stair_house(f"{p}0", (10.0, row_y), "(+0.00) ZEMİN KAT PLANI")
-    u = stair_house(f"{p}1", (30.0, row_y), "(+3.00) 1. KAT PLANI")
+    g = stair_house(f"{p}0", (10.0, row_y), CV.mark_title("ZEMİN KAT PLANI", 0.0, "bracket"))
+    u = stair_house(f"{p}1", (30.0, row_y), CV.mark_title("1. KAT PLANI", 3.0, "bracket"))
     upper_floor(u)
     if copy:
         u.walls = [w for w in u.walls if w.id != "i5"]
     t = terrace_plan(f"{p}2", (50.0, row_y))
-    t.title = "(+6.00) TERAS KATI PLANI"
-    r = _roof_plan(f"{p}3", (70.0, row_y), "(+9.00) TERAS KATI PLANI")
+    t.title = CV.mark_title("TERAS KATI PLANI", 6.0, "bracket")
+    r = _roof_plan(f"{p}3", (70.0, row_y), CV.mark_title("TERAS KATI PLANI", 9.0, "bracket"))
     return [g, u, t, r]
 
 
@@ -838,7 +591,7 @@ def project_43() -> FailureProject:
     no storey of its own)."""
     first = _storey_set(40.0, False)         # the upper row is read first (sheet reading order: top to bottom)
     again = _storey_set(10.0, True)
-    alt = stair_house("a0", (10.0, 70.0), "(+0.00) ZEMİN KAT PLANI (Açık mutfak)")
+    alt = stair_house("a0", (10.0, 70.0), CV.mark_title("ZEMİN KAT PLANI", 0.0, "bracket", "(Açık mutfak)"))
     alt.walls = [w for w in alt.walls if w.id != "i4"]
     levels = [TruthLevel("L0", "Zemin Kat", 0.0, 0, "p0"), TruthLevel("L0b", "Zemin Kat", 0.0, 0, "a0"),
               TruthLevel("L1", "1. Kat", 3.0, 1, "p1"),
@@ -852,17 +605,6 @@ def project_43() -> FailureProject:
                                        "copy_revision": {"L1": "c1"}, "alternative": {"L0": "a0"}})
 
 
-def _sheet_frame(x0: float, y0: float, x1: float, y1: float, layer: str = "glass") -> list:
-    """A sheet frame as real26 draws it: an outer rectangle on one layer, a second 0.20 m inside it (a double line) and a title
-    strip 1.8 m deep along the bottom edge (two more rectangles), all closed polylines (sheet metres)."""
-    d, strip = 0.2, 1.8
-    return [Prim("poly", layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], closed=True),
-            Prim("poly", layer, [(x0 + d, y0 + d), (x1 - d, y0 + d), (x1 - d, y1 - d), (x0 + d, y1 - d)], closed=True),
-            Prim("poly", layer, [(x0, y0), (x1, y0), (x1, y0 + strip), (x0, y0 + strip)], closed=True),
-            Prim("poly", layer, [(x0 + d, y0 + d), (x1 - d, y0 + d), (x1 - d, y0 + strip - d), (x0 + d, y0 + strip - d)],
-                 closed=True)]
-
-
 def project_44() -> FailureProject:
     """synthetic-44-frame-walls (7 Dec 2026, round R26-B; real26's basement and ground floor): the base flat inside a sheet
     frame drawn as closed rectangles on the layer 'glass' (a double line 0.20 m apart and a title strip, 14.0 x 13.5 m, the
@@ -872,21 +614,13 @@ def project_44() -> FailureProject:
     held every label and the drawn walls were left out. Truth: the base flat without the two walls, no frame wall, no paper
     room."""
     plan = base_house()
-    plan.walls = [w for w in plan.walls if w.id not in ("e3", "i6")]
-    plan.openings = [o for o in plan.openings if o.wall not in ("e3", "i6")]
-    # the rooms that stay closed are the truth's rooms: an opening that touches none of them lies in the part of the flat
-    # drawn on another sheet (the truth checks that every opening touches a room)
-    from shapely.geometry import Point as _Pt
-    faces = FC.room_faces(plan)
-    plan.openings = [o for o in plan.openings
-                     if any(f.distance(_Pt(plan.wall(o.wall).at(o.s))) <= 0.2 for f in faces)]
-    frame = _sheet_frame(-1.0, -3.0, 13.0, 10.5)
-    sheet = [Prim(p.kind, p.layer, [(q[0] + 10.0, q[1] + 10.0) for q in p.pts], closed=p.closed) for p in frame]
-    return FailureProject("synthetic-44-frame-walls", "frame_walls", "UL709",
-                          "the flat with its north wall not drawn inside a sheet frame (a double line and a title strip on "
-                          "one layer, the plan's own box): the frame closes in every label, the drawn walls 5 of 6",
-                          [plan], [GROUND], BRIEF, sheet_prims=sheet,
-                          extra_truth={"weak_kind": "wall_invented", "records": []})
+    CV.partial_walls(plan)
+    project = FailureProject("synthetic-44-frame-walls", "frame_walls", "UL709",
+                             "the flat with its north wall not drawn inside a sheet frame (a double line and a title strip on "
+                             "one layer, the plan's own box): the frame closes in every label, the drawn walls 5 of 6",
+                             [plan], [GROUND], BRIEF, extra_truth={"weak_kind": "wall_invented", "records": []})
+    CV.sheet_frame(project)
+    return project
 
 
 PROJECTS = (("opening_type", project_24),("wall_invented", project_25), ("door_invented", project_26),

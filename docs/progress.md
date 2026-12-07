@@ -11079,3 +11079,77 @@ equal the D1 gate's record for record. Decision: merged, fast-forward to `08cf04
 without `file` (the shaft trim of `ingest/twins.py`, a later round), real03's replay time (914 s of a 600 s budget, listed),
 the 26 synthetic projects without a committed regress baseline. Next: round P3 (the generator combines the drawings'
 conventions on purpose).
+
+### Round P3: the generator combines the drawings' conventions on purpose (7 Dec 2026)
+
+Builder round, CPU only, no pod, no reading change. User request (UL710, measure 3; lesson UL715): "We are encountering too many
+mistakes in every brand new project". Every weak project so far was built by hand after a real project failed; the failures come
+from combinations of conventions the generator knew one at a time. P3 draws the combinations on purpose and reports what breaks.
+
+**Matrix** (`wenart/synthetic/conventions.py`, `python -m wenart.synthetic fuzz --matrix`): 18 conventions x 4 base plans (`house`
+the 12 x 9 m flat, `stair` the stair house, `upper` stair house + first floor + section, `terrace` that + roof terrace plan).
+Plan-level conventions apply to the ground plan `p0`; the first axis value is the weak project's.
+
+| convention | axes |
+|---|---|
+| stair | kind: u_winder, u_landing, curved |
+| double_wall | cavity 0.04 / 0.08; shaft wall yes / no |
+| open_passage | decoys yes / no |
+| partial_windows | the SALON's window shown only by its tag: yes / no |
+| balcony_element | count 3 / 1 / 2; block / plain lines |
+| sliding_openings | sashes yes / no; salon pair: door tag / window tag / none; kitchen: sliding / lift / none |
+| cut_line_openings | sliding leaf yes / no; decoys yes / no |
+| stair_edge | run-on partition no / yes |
+| furniture_arcs | none |
+| jamb_stubs | wall thickness 0.16 / 0.14 |
+| dimension_chain | both / outer / inner |
+| axis_grid | full / single |
+| spaced_labels | all / alternate |
+| partial_walls | north and corridor end / north missing |
+| title_marks (project) | mark: bracket / elevation only / plain; bracket suffix none / scale |
+| copies (project) | far repeat / storey twice; gap 14 / 22 m |
+| sheet_frame (project) | layer glass / PAFTA / A-ANNO; line pitch 0.2 / 0.1; title strip yes / no |
+| plain_layers (project) | none |
+
+27 pairs cannot be drawn together (126 can); each has its reason in the registry (two conventions that change the same opening,
+wall or label; a rule that keys on a layer name and plain layers; positions drawn from the 0.15 m inner walls and a convention that
+changes them). The weak projects 24 to 44 call the transforms; all 36 failure-class projects regenerate byte-equal (test), and each
+convention at its default axes on the base flat draws the weak project's DXF and truth (13 cases).
+
+**Command** `fuzz --seed S --count N --out W [--conventions a,b] [--base ...] [--jobs J]`, `--minimise <project> [--kind K]`,
+`--gate [--update]`, `--matrix`. Reading: `regress.read_project` (it gained a `projects_dir` argument), match: `score.reading_for` +
+`score.match`; the gate reuses `score.falls` (synthetic tolerance 2.0 per project, 0.5 for the mean) plus a new failing kind and a
+crash. Stored: `results/fuzz/latest.json` (seed 20261207, count 100, commit 85032906), report `results/fuzz/2026-12-07.md`.
+
+**Run** (seed 20261207, count 100, 4 cores shared with a pre-flight run): **273 s** (4.5 min, budget 15 min; a second run of the
+gate gave the same 273 s and the same scores); slowest project 13.8 s; none over 90 s. Mean score 93.74; 56 of 100 projects at 100
+with no failing kind, 44 failing, 0 crashed. Failing kinds (projects): door_missed 23, window_missed 21, wall_invented 17,
+wall_missed 15, window_invented 15, room_missed 14, stair_missed 14, room_invented 11, opening_invented 8, door_invented 6,
+stair_invented 5, level_missed 3.
+
+| convention | projects | mean | | convention | projects | mean |
+|---|---|---|---|---|---|---|
+| double_wall | 9 | 70.81 | | partial_windows | 13 | 94.54 |
+| dimension_chain | 18 | 82.34 | | cut_line_openings | 9 | 93.97 |
+| partial_walls | 20 | 83.95 | | title_marks | 15 | 93.07 |
+| jamb_stubs | 5 | 87.73 | | sheet_frame | 18 | 94.20 |
+| open_passage | 6 | 88.90 | | plain_layers | 16 | 97.08 |
+| copies | 12 | 90.09 | | the other seven | 9 to 15 | 97.9 to 99.96 |
+
+**Worst combinations, minimised** (the findings; each is the cause of a later round, none is fixed here):
+
+| project | minimal failing combination | score | kinds |
+|---|---|---|---|
+| fuzz-20261207-72, -44, -51, -76 (4 of 4 with both) | dimension_chain + partial_walls(north) | 35 to 37 | every kind, rooms 7 to 9 each way: chains and a missing north wall make the reader take the wrong outline |
+| fuzz-20261207-29, -30, -92, -6 | double_wall(shaft=False) alone | 56.67 (house) | room, door, window, wall missed; the double facade without its shaft wall no longer closes |
+| fuzz-20261207-81 | copies(far_repeat) + sheet_frame | 50.24 | level_invented, 12 rooms invented: the frame spans both copies |
+| fuzz-20261207-3 | dimension_chain(outer) + sheet_frame on `upper` | 66.44 | level, 6 rooms, 6 doors, 10 walls missed |
+| fuzz-20261207-11 | double_wall + axis_grid | 83.19 | rooms, doors, stair |
+
+Known base findings reappear (partial_windows: the SALON's tag-only window, window_missed; balcony_element: door_missed/window_invented).
+Caveat for the next rounds: the minimal combinations come from generated truth; read the DXF (`results`-style work folder, `fuzz --minimise`
+writes it) before a rule is built, in case a convention's truth is wrong (double_wall without its shaft wall is the first to check).
+
+**Tests** `tests/test_roundP3_fuzz_20261207.py` (39, one marked `slow`: a project of every compatible pair, 26 sets, about 80 s).
+CLAUDE.md: the fuzz gate runs with `score --gate`. Lesson UL715. Next: one round per finding above, each starting from
+`fuzz --minimise` and a new weak project built from the transforms.
