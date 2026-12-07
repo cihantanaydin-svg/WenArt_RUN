@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import os
 import shutil
 import sys
 import time
@@ -137,11 +138,22 @@ def _parse(url: str, body: bytes, length: Optional[int], parse: Callable):
                              f"{type(exc).__name__}: {exc}") from exc
 
 
+OFFLINE_ENV = "WENART_ASSETS_OFFLINE"   # 7 Dec 2026 (round P1, the CPU pre-flight): a machine with no route to the asset hosts
+
+
+def offline() -> bool:
+    """``WENART_ASSETS_OFFLINE`` in ``1 / true / yes / on``: nothing is fetched, every request fails at once (the
+    pre-flight on a machine whose network allows no asset host: three tries per file took minutes per project)."""
+    return str(os.environ.get(OFFLINE_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def get_bytes(url: str, timeout: float = TIMEOUT_S, *, tries: int = TRIES, opener: Optional[Callable] = None,
               sleep: Callable = time.sleep, parse: Optional[Callable] = None):
     """GET a URL and return the body (or ``parse(body)``); raises ``HTTPStatusError`` / ``NetworkError`` /
     ``IncompleteBody`` after ``tries`` tries (a 4xx at once). ``opener`` (default ``urllib.request.urlopen``) and
     ``sleep`` are injectable (tests). A ``ValueError`` of ``parse`` (a cut JSON answer) counts as a cut body."""
+    if offline():
+        raise NetworkError(f"{url}: not fetched ({OFFLINE_ENV}=1)")
     opener = opener or urllib.request.urlopen
     tries = max(1, int(tries))
     for n in range(1, tries + 1):
@@ -180,6 +192,8 @@ def download(url: str, path: Path, expected_md5: Optional[str] = None, timeout: 
              tries: int = TRIES, opener: Optional[Callable] = None, sleep: Callable = time.sleep) -> Path:
     """Stream a URL into ``path`` (via ``path.part``), check ``Content-Length`` and the md5 when given; a short body,
     a connection error, a 429 / 5xx or an md5 mismatch is tried again (after an md5 mismatch with ``fresh_url``)."""
+    if offline():
+        raise NetworkError(f"{url}: not fetched ({OFFLINE_ENV}=1)")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")

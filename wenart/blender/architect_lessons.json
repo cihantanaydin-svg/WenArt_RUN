@@ -7008,6 +7008,16 @@
    "request": "A stair row the build reads is complete: every open or fixed row of stair_access.fix_arrivals carries a reason (the cannot-be-reached branch too), and the build's reader never dies on a missing key (it warns naming the stair and uses the found text). Found on real26's structure pod z7by7fqg9g66hu (7 Dec 2026): an open row without reason raised KeyError in the Blender build, so no scene and no renders were made. General rule for every project: a reader of a stage's rows must not turn a missing field into a failed pod.",
    "lesson": "A stair row the build reads is complete: every open or fixed row of stair_access.fix_arrivals carries a reason (the cannot-be-reached branch too), and the build's reader never dies on a missing key (it warns naming the stair and uses the found text). Found on real26's structure pod z7by7fqg9g66hu (7 Dec 2026): an open row without reason raised KeyError in the Blender build, so no scene and no renders were made. General rule for every project: a reader of a stage's rows must not turn a missing field into a failed pod.",
    "question": null
+  },
+  {
+   "id": "UL712",
+   "date": "2026-12-07",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "The CPU pre-flight is a gate of every round (lesson UL710, round P1): python -m wenart.preflight run runs a project through the pod's own CPU stage functions (reading, self-check, fit, assets, decor with the rules, refit, the stair walk, the bare Blender build, the top-down of every level, RC17 on the built building) and reports ready, fix before a pod run, or crashed at <stage> with the log tail; python -m wenart.preflight gate fails when a project's verdict is worse than results/preflight/latest.md. A stage the pod runs and the pre-flight cannot (the vision servers, the GPU renders) is listed in every report; every new pod stage that can run on the CPU is added to the pre-flight in the round that adds it (user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix').",
+   "lesson": "The CPU pre-flight is a gate of every round (lesson UL710, round P1): python -m wenart.preflight run runs a project through the pod's own CPU stage functions (reading, self-check, fit, assets, decor with the rules, refit, the stair walk, the bare Blender build, the top-down of every level, RC17 on the built building) and reports ready, fix before a pod run, or crashed at <stage> with the log tail; python -m wenart.preflight gate fails when a project's verdict is worse than results/preflight/latest.md. A stage the pod runs and the pre-flight cannot (the vision servers, the GPU renders) is listed in every report; every new pod stage that can run on the CPU is added to the pre-flight in the round that adds it (user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix').",
+   "question": null
   }
  ]
 }

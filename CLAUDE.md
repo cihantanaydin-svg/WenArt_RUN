@@ -220,6 +220,11 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   --sheets`) before any pod run. Before committing a reading change run the regression set (`python -m
   wenart.reading_check regress`); every project read and every structural correction of the user adds to it
   (`results/reading_baseline/`, `--update` after the user accepts a change).
+- Pre-flight (user request of 7 Dec 2026: "We are encountering too many mistakes in every brand new project"; lesson
+  UL712): every project passes a CPU pre-flight before any pod run, on the pod's own stage functions (`python -m
+  wenart.preflight run --all-real --work W`: reading, self-check, fit, decor, refit, stair walk, bare Blender build,
+  top-downs, RC17 on the built scene); a round ships only when `python -m wenart.preflight gate --work W` finds no verdict
+  worse than `results/preflight/latest.md` and no new crash (`--update` after it holds).
 - Every new request or correction of the user becomes a lesson (`python -m wenart.agent.lessons add "..."`,
   `wenart/blender/architect_lessons.json`); the architect checks the lessons on every project (user request of 25 Oct
   2026).
