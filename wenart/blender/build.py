@@ -738,14 +738,17 @@ def _stair_access_rows(out: dict) -> None:
     for row in (out.get("stair_access") or {}).get("stairs") or []:
         status = row.get("status")
         if status not in ("fixed", "open"):
+            if status not in ("ok", "not judged"):
+                out["warnings"].append(f"stair access: row of stair {row.get('stair')} has status {status!r}: "
+                                       f"not read")
             continue
         stair = row.get("stair")
-        found = row.get("found") or row.get("change") or "no reason recorded"
+        found = row.get("found") or row.get("change") or f"stair {stair}"
         reason = row.get("reason")
         if not reason:
             out["warnings"].append(f"stair access: the {status} row of stair {stair} has no reason (a gap in "
                                    f"wenart/blender/stair_access.py; the found text stands in)")
-            reason = found
+            reason = row.get("found") or row.get("change") or "no reason recorded"
         if status == "fixed":
             change = row.get("change") or found
             out["warnings"].append(f"architect K4: {change}")
