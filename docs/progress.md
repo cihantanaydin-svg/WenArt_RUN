@@ -10750,3 +10750,12 @@ a missing `reason` (or `change`) is a warning naming the stair, the row's `found
 **Tests.** `tests/test_roundR26C_stair_row_reason_20261207.py` (4): the open row of a stair under a room of the level
 above has a reason; every row has the documented keys; the reader warns and goes on for a row without a reason and
 keeps a given reason. No ingest code touched: no regress and no reading score needed.
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus 5.5, high): accept, no blocking item; three small items
+(an unknown row status is now a warning, no repeated text when reason and found are both missing, a test through
+`prepare_once`) came as a follow-up commit. Gates: round, stair and contract tests 81 passed; the bare Blender build of
+real26's pod building (`building_final.json` of pod z7by7fqg9g66hu) repeated here on CPU with Blender 5.2.2 and shapely
+2.1.2 (installed as on the pod): on the commit before the fix it stops with the same `--variant base: 'reason'` in 25 s;
+on the fix it runs to the end in 4 min 46 s, exit 0, five top-downs (L-1 to L3), 251 walls. Accepted and merged
+(cherry-picks of 85500975 and e4cde8f7). This local build is the proof for round P1 (the CPU pre-flight of every project,
+lesson UL710): the real26 pod starts again on this commit.
