@@ -10759,3 +10759,17 @@ real26's pod building (`building_final.json` of pod z7by7fqg9g66hu) repeated her
 on the fix it runs to the end in 4 min 46 s, exit 0, five top-downs (L-1 to L3), 251 walls. Accepted and merged
 (cherry-picks of 85500975 and e4cde8f7). This local build is the proof for round P1 (the CPU pre-flight of every project,
 lesson UL710): the real26 pod starts again on this commit.
+
+### real26 structure run (7 Dec 2026): second pod succeeds
+
+Pod teu3q3u2usap7i (RTX PRO 6000, 21 min, $0.94, exit 0) on commit 700c0502: sheets 33 s, build 177 s, render 103 s,
+top-downs done. The reading (after S1, R26-A, R26-B) gives five levels L-1 to L3 with 251 walls, 43 rooms and 76
+openings, reference plan L0 (r4), self-check ready (0 critical, 10 major). Outputs: six exterior Cycles views, five
+top-downs, `final_report.md`, `sheets_report.md`, `ATTRIBUTION.md`. Delivered to the user as two zips
+(`outputs/zips_20261206/real26_structure.zip`, the structure pack of `reading_check zip`, and `real26_everything.zip`
+with final/, renders/, the reading with its debug images and the job log). The first pod of the day (z7by7fqg9g66hu,
+20 min, $0.91) failed on the stair-access row without a reason, fixed in round R26-C and proven here on CPU before
+the second pod started (lesson UL710). Open points for the user's review: the RC17 stairs f_L0_007 and f_L0_008 do not
+reach L1; region r17 is a cluster of 18 area diagrams, read as one drawing; KANAL DETAYI r12 and r14 stay site plans;
+the Hol area of RC3; 52 findings on L0 in `drawings/compare_L0.jpg`, most of them minor wall-line offsets. Spend today
+$1.85 of $30; project total about $505 of $1000.
