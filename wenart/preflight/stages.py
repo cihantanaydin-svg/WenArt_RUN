@@ -19,6 +19,7 @@ from typing import Optional
 from wenart.preflight import Context, Stage, StageResult, tail_of
 
 DEFAULT_BLENDER = "/home/user/tools/blender/blender"
+PREVIEW_MAX_LEVELS = 6       # a building of more levels builds without its own previews (5 min a level on a CPU)
 PREVIEW_SAMPLES = 4          # the build's top-down previews: the smoke profile's 4 samples (S.SMOKE_PREVIEW_SAMPLES)
 TOPDOWN_RES = 1000
 TOPDOWN_SAMPLES = 2          # Cycles on the CPU (Blender's Workbench needs an OpenGL context: none here)
@@ -260,8 +261,13 @@ def build(ctx: Context) -> StageResult:
     if exe is None:
         return StageResult("failed", f"no Blender: give --blender or set WENART_BLENDER (default {DEFAULT_BLENDER})")
     orch, pr = orchestrator(ctx)
-    keep = {k: os.environ.get(k) for k in ("WENART_BLENDER", "WENART_BARE_BUILD", "WENART_PREVIEW_CPU")}
-    os.environ.update({"WENART_BLENDER": exe, "WENART_BARE_BUILD": "1", "WENART_PREVIEW_CPU": "1"})
+    keep = {k: os.environ.get(k) for k in ("WENART_BLENDER", "WENART_BARE_BUILD", "WENART_PREVIEW_CPU",
+                                           "WENART_BUILD_NO_PREVIEW")}
+    levels = len((read_json(pr.out / "building_final.json") or {}).get("levels") or [])
+    env = {"WENART_BLENDER": exe, "WENART_BARE_BUILD": "1", "WENART_PREVIEW_CPU": "1"}
+    if levels > PREVIEW_MAX_LEVELS:
+        env["WENART_BUILD_NO_PREVIEW"] = "1"
+    os.environ.update(env)
     tools = orch.tools
     orch.tools = dataclasses.replace(tools, smoke=True)      # S.preview_samples: 4 samples (nothing else reads it here)
     try:
@@ -287,7 +293,8 @@ def build(ctx: Context) -> StageResult:
         return StageResult("failed", "the build wrote no scene.blend", log_tail=tail_of(scene / "build.log"))
     warns = man.get("warnings") or []
     return StageResult("ok", f"scene.blend, {len(man.get('objects') or [])} object(s), {len(warns)} warning(s) "
-                             f"(scene_manifest.json)")
+                             f"(scene_manifest.json)" + ("; the build's own previews left out (more than "
+                                                         f"{PREVIEW_MAX_LEVELS} levels)" if "WENART_BUILD_NO_PREVIEW" in env else ""))
 
 
 def topdown(ctx: Context) -> StageResult:

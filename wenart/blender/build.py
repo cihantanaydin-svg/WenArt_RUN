@@ -315,7 +315,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--cameras-extra", action="store_true",
                         help="Milestone 13: with --cameras-from also run the search for every room and add those "
                              "cameras with the suffix _s (env WENART_CAMERAS_EXTRA=1)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    # 7 Dec 2026 (round P1, the CPU pre-flight): ``WENART_BUILD_NO_PREVIEW=1`` leaves the build's own top-down previews
+    # out (a building of 14 levels took 5 min a preview on a CPU; on a pod they are GPU work)
+    if str(os.environ.get("WENART_BUILD_NO_PREVIEW") or "").strip().lower() in ("1", "true", "yes", "on"):
+        args.no_preview = True
+    return args
 
 
 # --------------------------------------------------------------------------
