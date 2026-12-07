@@ -11192,3 +11192,11 @@ synthetic regress exit 0, no fall; real regress only the nine stale baselines re
 rounds' causes, in this order: the frame/origin rule when a dimension chain stands in for a missing outer wall (35 to 37),
 the double facade read without an unrelated shaft wall (56.67), a far repeat inside a sheet frame (50.34), the outer chain
 with a frame on an upper floor (66.44).
+
+**Pre-flight baseline refreshed (7 Dec 2026).** `python -m wenart.preflight run --all-real --fresh` on a clean worktree at
+`e6e4fbc4` (after D1), then `gate` against the stored summary: 20 projects, 0 worse; real09 and real10 better (crashed at the
+build → ready). `gate --update` stores it in `results/preflight/latest.md`: ready real01, 02, 03, 04, 06, 07, 09, 10, 16, 18, 20,
+21; fix before a pod run real11 and real12 (reading needs review), real13 (RC2: L4 does not stack on L0 by 2.95 m, 1 critical,
+5 open stairs), real14 (sheets need review: the terrace storey split in two by its marks, 9 critical, 4 open stairs), real15
+(1 open stair), real17 (3 open stairs), real19 (RC2: L1 and L2 do not stack, 3 critical, 3 open stairs), real26 (4 open stairs,
+RC17 stair blocked, 2 critical). These eight are the pre-flight's own verdicts on the current pipeline, each a next-round cause.
