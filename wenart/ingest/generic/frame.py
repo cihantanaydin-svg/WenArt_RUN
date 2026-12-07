@@ -105,3 +105,107 @@ def frame_blocks(page: GenericPage) -> list[dict]:
                     "stroke_ids": [strokes[k].id for k in idx], "frame_box": [round(v, 3) for v in frame],
                     "strokes": len(idx)})
     return out
+
+
+# --- Round R26-B (7 Dec 2026, real26's basement and ground floor): the frame drawn as free strokes -----------------
+#
+# real26 draws its sheet frame as closed rectangles on the layer 'glass' (a double line 0.20 m apart round the plan, with
+# a title strip below); no block holds them, so ``frame_blocks`` finds nothing. The wall-layer vote
+# (``walls.face_pair_walls``) took the frame for the walls (a rectangle round the whole plan "closes in" every label), the
+# drawn walls became furniture candidates and the reading held one room of paper. Rule ``sheet_frame`` (geometry only):
+# - seeds: closed axis-aligned rectangles (unfilled, one layer) that span >= ``FRAME_COVER`` of the drawing's extent both
+#   ways; the frame of a layer is its seeds and its other rectangles and straight strokes that lie wholly in the edge band
+#   of the extent (``FRAME_COMPONENT_BAND`` of the shorter side: the inner line of a double frame, the title strip);
+# - no stroke crosses a seed, and at most ``FRAME_TOUCHES_MIN`` or ``FRAME_TOUCHES_REL`` of the strokes of other layers
+#   touch one (within ``FRAME_TOUCH_REL`` of the shorter side): a building's outer walls carry windows, doors and
+#   partitions that end on them, a frame carries nothing;
+# - the frame holds the drawing: another stroke has its centre inside the largest seed.
+# A frame is never a wall, never a room boundary (``core.extract`` drops its strokes) and is recorded in the region
+# features (``frame_layer``, ``frame_box``) and in ``ex.report["sheet_frames"]``.
+
+FRAME_COMPONENT_BAND = 0.25
+FRAME_TOUCH_REL = 0.0015
+FRAME_TOUCHES_MIN = 3
+FRAME_TOUCHES_REL = 0.05
+
+
+def _layer_of(st: Stroke) -> str:
+    from wenart.ingest.generic import walls as W
+    return W._layer_key(st)
+
+
+def _segments(st: Stroke) -> list:
+    pts = list(st.pts)
+    if st.closed and len(pts) > 2:
+        pts = pts + [pts[0]]
+    return [(a, b) for a, b in zip(pts, pts[1:]) if a != b]
+
+
+def frame_strokes(strokes) -> list[dict]:
+    """The sheet frames drawn as free strokes (see the section comment): ``[{"layer", "box", "stroke_ids", "strokes",
+    "seeds", "touches", "method": "closed_rectangles"}]`` in page units; ``box`` is the largest seed's box."""
+    from shapely.geometry import LineString
+    from shapely.strtree import STRtree
+
+    strokes = [st for st in strokes if st.pts and len(st.pts) >= 2 and st.fill is None and st.arc is None]
+    if len(strokes) < 8:
+        return []
+    boxes = [st.bbox() for st in strokes]
+    px0, py0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    px1, py1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    pw, ph = px1 - px0, py1 - py0
+    if pw <= 0 or ph <= 0:
+        return []
+    layers: dict[str, list[int]] = {}
+    seeds: dict[str, list[int]] = {}
+    for k, st in enumerate(strokes):
+        r = _rect(st)
+        if r is not None and r[2] - r[0] >= FRAME_COVER * pw and r[3] - r[1] >= FRAME_COVER * ph:
+            seeds.setdefault(_layer_of(st), []).append(k)
+    if not seeds:
+        return []
+    for k, st in enumerate(strokes):
+        layers.setdefault(_layer_of(st), []).append(k)
+    out = []
+    short = min(pw, ph)
+    band = FRAME_COMPONENT_BAND * short
+    touch = FRAME_TOUCH_REL * short
+    for key, seed_idx in seeds.items():
+        comp = set(seed_idx)
+        for k in layers[key]:
+            b = boxes[k]
+            in_band = b[2] <= px0 + band or b[0] >= px1 - band or b[3] <= py0 + band or b[1] >= py1 - band
+            # a member of the frame component runs the whole width or height of the drawing (the double line, the title
+            # strip and its dividers); a short stroke in the band (a window's glass line) is the plan's, never the frame's
+            spans = b[2] - b[0] >= FRAME_COVER * pw or b[3] - b[1] >= FRAME_COVER * ph
+            if k not in comp and in_band and spans and (_rect(strokes[k]) is not None or len(strokes[k].pts) == 2):
+                comp.add(k)
+        seed_lines = [LineString(sg) for k in seed_idx for sg in _segments(strokes[k])]
+        if not seed_lines:
+            continue
+        tree = STRtree(seed_lines)
+        others = [k for k in range(len(strokes)) if k not in comp]
+        touches = crossings = 0
+        for k in others:
+            segs = _segments(strokes[k])
+            if not segs:
+                continue
+            probes = [LineString(sg) for sg in segs[:64]]
+            near = tree.query(probes, predicate="dwithin", distance=touch)
+            if not len(near[0]):
+                continue
+            if len(tree.query(probes, predicate="crosses")[0]):
+                crossings += 1
+            if _layer_of(strokes[k]) != key:
+                touches += 1
+        if crossings or touches > max(FRAME_TOUCHES_MIN, FRAME_TOUCHES_REL * len(others)):
+            continue
+        big = max((_rect(strokes[k]) for k in seed_idx), key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
+        holds = any(big[0] <= (boxes[k][0] + boxes[k][2]) / 2.0 <= big[2]
+                    and big[1] <= (boxes[k][1] + boxes[k][3]) / 2.0 <= big[3] for k in others)
+        if not holds:
+            continue
+        out.append({"layer": key, "box": [round(v, 3) for v in big],
+                    "stroke_ids": [strokes[k].id for k in sorted(comp)], "strokes": len(comp),
+                    "seeds": len(seed_idx), "touches": touches, "crossings": crossings, "method": "closed_rectangles"})
+    return out

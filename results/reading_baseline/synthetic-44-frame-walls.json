@@ -1,0 +1,106 @@
+{
+ "project": "synthetic-44-frame-walls",
+ "status": "ok",
+ "heights": {
+  "L0": {
+   "elevation": 0.0,
+   "source": null
+  }
+ },
+ "datum": null,
+ "slabs": {
+  "sl_L0": 0.0
+ },
+ "entrances": {
+  "d_L0_002": "steps"
+ },
+ "levels": [
+  "L0"
+ ],
+ "levels_left_out": [],
+ "low_confidence": {
+  "L0": [
+   "plan.dxf: outer walls do not close: room label 'MUTFAK' at (12.00, 17.37) m lies inside the walls' hull but in no closed face",
+   "plan.dxf: outer walls do not close: room label 'BANYO' at (15.25, 17.37) m lies inside the walls' hull but in no closed face",
+   "plan.dxf: outer walls do not close: room label 'ÇOCUK ODASI' at (19.25, 17.37) m lies inside the walls' hull but in no closed face",
+   "plan.dxf: outer walls do not close: room label 'HOL' at (15.00, 15.07) m lies inside the walls' hull but in no closed face"
+  ]
+ },
+ "per_level": {
+  "L0": {
+   "rooms": 2,
+   "walls": 8,
+   "doors": 2,
+   "windows": 5,
+   "openings": 0,
+   "room_area": 46.3
+  }
+ },
+ "check": {
+  "verdict": "ready",
+  "counts": {
+   "critical": 0,
+   "major": 1,
+   "minor": 4,
+   "advisory": {
+    "major": 1,
+    "minor": 0,
+    "info": 1
+   },
+   "regulations": {
+    "minor": 0,
+    "info": 0
+   }
+  },
+  "stacking": {}
+ },
+ "structure": {
+  "levels": {
+   "L0": {
+    "floor": 0.0,
+    "floor_source": null,
+    "ceiling": 2.7,
+    "ceiling_source": "assumed_default"
+   }
+  },
+  "section": {
+   "regions": [],
+   "cut_axis": null,
+   "cut_at": null,
+   "flipped": null
+  },
+  "roof": {
+   "type": "flat",
+   "type_source": "assumed",
+   "pitches": [],
+   "ridge": null,
+   "ridge_method": null,
+   "eaves": null,
+   "eaves_method": null,
+   "ridge_lines": 0,
+   "built": {
+    "eaves": 3.0,
+    "ridge": 3.0,
+    "pitch": 0.0,
+    "ridge_dir": null,
+    "raise": null
+   }
+  },
+  "stairs": {},
+  "slabs": {
+   "sl_L0": {
+    "stair_voids": 0,
+    "voids": 0,
+    "void_m2": 0.0,
+    "clipped": [],
+    "headroom_short": [],
+    "not_stacked": [],
+    "outline": null
+   }
+  },
+  "door_steps": [],
+  "typical_checks": null,
+  "upper_support": [],
+  "stairs_blocked": []
+ }
+}

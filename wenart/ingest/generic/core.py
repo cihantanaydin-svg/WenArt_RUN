@@ -5688,7 +5688,28 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             ex.report["stroke_roles"] = dict(rec)
 
     # 3. Walls and openings (G2's order, tests/_real01_page.py g2_chain).
+    n_page_warnings = len(page.warnings)
     prims = W.wall_primitives(page, s, dim_stroke_ids, decisions=decisions)
+    ex.warnings.extend(f"{where}: {w}" for w in page.warnings[n_page_warnings:])     # R26-B: conflicts the wall reader logs
+    # Round R26-B (7 Dec 2026, rule ``sheet_frame``): a sheet frame drawn as free strokes (closed rectangles round the whole
+    # plan, a double line, a title strip; real26) that the wall-layer vote left out and confirmed (the walls of another
+    # layer lie well inside it) is no plan geometry: never a wall, never a room boundary, no stroke of the reading. The
+    # page is read again without its strokes, so every later stage sees the drawing as if the frame were not there.
+    free = list(getattr(page, "frames_confirmed", None) or [])
+    if free:
+        drop = {i for f in free for i in f["stroke_ids"]}
+        clean = dataclasses.replace(page, strokes=[st for st in page.strokes if st.id not in drop], frames_confirmed=[],
+                                    warnings=list(page.warnings[:n_page_warnings]))
+        ex = extract(clean, level_id, file_rel, answers=answers, no_ai=no_ai, rec_dir=rec_dir, raster=raster,
+                     evidence_only=evidence_only, origin=origin, rules_building=rules_building)
+        for f in free:
+            ex.notes.append(f"{where}: sheet frame drawn as {f['seeds']} closed rectangle(s) on layer '{f['layer']}' "
+                            f"(rule sheet_frame): {f['strokes']} strokes (frame, double line, title strip) span the "
+                            f"drawing, no stroke crosses them and {f['touches']} touch them; the walls of another "
+                            f"layer lie well inside them: not plan geometry")
+        ex.report.setdefault("sheet_frames", []).extend(
+            {k: v for k, v in f.items() if k != "stroke_ids"} for f in free)
+        return ex
 
     def walls_of(prims_in: list) -> tuple:
         """``(mask, walls, wall_info, wall_strokes, non_wall)`` of a set of wall primitives."""

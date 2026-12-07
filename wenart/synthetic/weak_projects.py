@@ -56,6 +56,10 @@ corrections and the reading checks, each as a share), built on the failure-class
   without one wall: a revision), and the ground floor's open-kitchen alternative titled with a bracket name
   '(+0.00) ZEMİN KAT PLANI (Açık mutfak)'. Truth: four storeys at 0, 3, 6 and 9 m, the copies no storeys, the alternative
   the variant level L0b beside L0.
+- ``synthetic-44-frame-walls`` (round R26-B, real26's basement and ground floor): the base flat without its north wall and the
+  corridor's end, inside a sheet frame drawn as four closed rectangles on the layer 'glass' (a double line 0.20 m apart, a title
+  strip) at the plan's own box. The frame closes in all 6 labels, the drawn walls in 5: the vote took the frame, one room of
+  paper held every label. Truth: the drawn walls and the rooms they close, no frame wall.
 """
 from __future__ import annotations
 
@@ -848,10 +852,47 @@ def project_43() -> FailureProject:
                                        "copy_revision": {"L1": "c1"}, "alternative": {"L0": "a0"}})
 
 
+def _sheet_frame(x0: float, y0: float, x1: float, y1: float, layer: str = "glass") -> list:
+    """A sheet frame as real26 draws it: an outer rectangle on one layer, a second 0.20 m inside it (a double line) and a title
+    strip 1.8 m deep along the bottom edge (two more rectangles), all closed polylines (sheet metres)."""
+    d, strip = 0.2, 1.8
+    return [Prim("poly", layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], closed=True),
+            Prim("poly", layer, [(x0 + d, y0 + d), (x1 - d, y0 + d), (x1 - d, y1 - d), (x0 + d, y1 - d)], closed=True),
+            Prim("poly", layer, [(x0, y0), (x1, y0), (x1, y0 + strip), (x0, y0 + strip)], closed=True),
+            Prim("poly", layer, [(x0 + d, y0 + d), (x1 - d, y0 + d), (x1 - d, y0 + strip - d), (x0 + d, y0 + strip - d)],
+                 closed=True)]
+
+
+def project_44() -> FailureProject:
+    """synthetic-44-frame-walls (7 Dec 2026, round R26-B; real26's basement and ground floor): the base flat inside a sheet
+    frame drawn as closed rectangles on the layer 'glass' (a double line 0.20 m apart and a title strip, 14.0 x 13.5 m, the
+    plan's own box), the walls drawn as face lines on DUVAR with the north wall and the corridor's end not there (a plan whose
+    north side is drawn on another sheet): the wall layer closes in 5 of the 6 labels, the frame in all 6, because a
+    rectangle round the whole plan closes in every label. Before the round the frame was chosen as the walls: one room of paper
+    held every label and the drawn walls were left out. Truth: the base flat without the two walls, no frame wall, no paper
+    room."""
+    plan = base_house()
+    plan.walls = [w for w in plan.walls if w.id not in ("e3", "i6")]
+    plan.openings = [o for o in plan.openings if o.wall not in ("e3", "i6")]
+    # the rooms that stay closed are the truth's rooms: an opening that touches none of them lies in the part of the flat
+    # drawn on another sheet (the truth checks that every opening touches a room)
+    from shapely.geometry import Point as _Pt
+    faces = FC.room_faces(plan)
+    plan.openings = [o for o in plan.openings
+                     if any(f.distance(_Pt(plan.wall(o.wall).at(o.s))) <= 0.2 for f in faces)]
+    frame = _sheet_frame(-1.0, -3.0, 13.0, 10.5)
+    sheet = [Prim(p.kind, p.layer, [(q[0] + 10.0, q[1] + 10.0) for q in p.pts], closed=p.closed) for p in frame]
+    return FailureProject("synthetic-44-frame-walls", "frame_walls", "UL709",
+                          "the flat with its north wall not drawn inside a sheet frame (a double line and a title strip on "
+                          "one layer, the plan's own box): the frame closes in every label, the drawn walls 5 of 6",
+                          [plan], [GROUND], BRIEF, sheet_prims=sheet,
+                          extra_truth={"weak_kind": "wall_invented", "records": []})
+
+
 PROJECTS = (("opening_type", project_24),("wall_invented", project_25), ("door_invented", project_26),
             ("stair_edge_run", project_28), ("upper_floor_door", project_29), ("fire_stair", project_30),
             ("layer_names", project_31), ("sliding_window_tag", project_32), ("double_wall", project_33),
             ("open_passage", project_34), ("grille_slot", project_35), ("light_well_piers", project_36),
             ("narrow_door", project_37), ("cut_line_openings", project_38),
             ("partial_windows", project_39), ("far_repeat", project_40), ("balcony_doors", project_41),
-            ("balcony_mixed", project_42), ("storey_twice", project_43))
+            ("balcony_mixed", project_42), ("storey_twice", project_43), ("frame_walls", project_44))

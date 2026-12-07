@@ -10607,3 +10607,92 @@ builder's 62-project sheets-stage comparison repeated by the coordinator: 57 pro
 conflict change. Accepted and merged (cherry-picks 6d73d774, 7700187d, 621360df). real26 is still not ready for its pod:
 L0 (r4) reads 9 walls and L-1 (r3) 5, both the sheet frame (round R26-B, under way). For the user's look: real11's new L7 and
 r13, real16's r2/r10 and real26's r17 as split problems.
+### Round R26-B: the sheet frame wins the wall-layer vote (7 Dec 2026; builder, CPU only, no pod)
+
+**The cause (real26's basement r3 and ground floor r4).** The drawn walls are on `DUVAR-1` (face lines: 97 wall pairs on r4), the
+sheet frame is on `glass`: two closed rectangles 0.20 m apart (21.3 x 30.0 m, the whole page of the region) and a title strip. The
+wall-layer vote asks, per layer, in how many room labels 32 rays from the label are closed in by the layer's walls. A rectangle
+round the whole plan closes in every label; the drawn walls close in 4 of 8 (r4: need 5.6) and 3 of 4 (r3, with the document layer
+`glass` inherited from r4, the "fragile" clause). So `glass` won, the frame became the walls (5 walls / 9 walls, one room of paper
+of 580 m2 per level) and the drawn walls were left out (RC4 67.9 m and 57.6 m of drawn wall not built). The `DUVAR-1` lines are open
+face lines, not closed thin polygons; the `glass` layer also holds window lines (the glass lines of the window blocks).
+
+**Measured first** (`measure.py`: the vote of the new code on every read region of 60 projects, stored readings; real01 r1 is a PDF
+the harness cannot clip: 1 error). 144 regions read, the vote used in 124, a frame candidate in 25 regions (17 with the vote used).
+`before.py` runs the same regions with the frame kept (the base rule).
+
+| Project | Region | Level | Labels | Chosen (closes in / separate rooms / pair share) | Runner-up (closes in) | Frame candidate (layer) | Base: chosen | New: frame, chosen |
+|---|---|---|---|---|---|---|---|---|
+| real26 | r3 | L-1 | 4 | `DUVAR-1` (3 / 0 / 0.93) | hatch_conc (0) | `glass` | `glass` in the pipeline (document layer `glass` from r4; alone `DUVAR-1`) | left out, `DUVAR-1` |
+| real26 | r4 | L0 | 8 | none decides (`DUVAR-1` 4, need 5.6) | hatch_conc (0) | `glass` | **`glass` (the frame)** | left out (confirmed: a ring, one face holds all 8), then `DUVAR-1` by the document's layers |
+| real26 | r5, r6, r7 | L1-L3 | 14 | `DUVAR-1` (12 / 4 / 0.84) | SERAMİK TARAMA (1) | `glass` | `DUVAR-1` | left out, `DUVAR-1` (same) |
+| real02, real04 | r5, r18 | L1 | 6 | `DBM_w_sld` (6 / 6 / 0.98) | Deko_Zemin Seramik5 (0) | `_P3_S_Duvar_Ç` | `DBM_w_sld` | kept: the chosen walls lie 0.50 m inside it (under 1 m), the building's outline (`frames_kept`) |
+| real13 | r9 | L1 | 17 | `SIVA` (13 / 4 / 0.78) | DUVAR (13) | `MERBAS` | `SIVA` | left out, `SIVA` (same) |
+| real15 | r3 | L1 | 23 | `Z_sıva` (17 / 13 / 0.94) | Z_ duvar (17) | `KALIN` | `Z_sıva` | left out, same |
+| real17 | r5, r6, r7 | L1, L3, L4 | 21 / 21 / 11 | `DUVAR` (21 / 5-6 / 0.93-0.97) | tarama ıslak zemin (4), duvar-kesim (6), kolon (0) | `YAZILAR` | `DUVAR` | left out, same |
+| real19 | r4, r5, r6 | L1-L3 | 18 / 28 / 26 | `DUVAR` (14, 22, 21 / 12-18 / 0.98) | kolon (1) | `Y-IMAR` | `DUVAR` | left out, same |
+| real20 | r1 | L0-L4 | 16 | `DUVAR` (13 / 6 / 0.79) | DOT (1) | `ROL_CEPHE` (a double line, 2 strokes, the page's own extent) | `DUVAR` | left out, same layer; L1-L4 differ (below) |
+| synthetic-04, -07 | r2, r4 | L3, L1 | 5, 2 | stroke style / `AR_w_sld` | style / `A_Pencere` | a pen style / `A_Cati` | same | PDF styles; unchanged |
+| real03 r1, real17 r3-r4, synthetic-01, -03 | - | - | - | vote not used (sections, elevations, PDFs) | - | `MYD - LEJAND`, `YAZILAR`, pen styles | - | no wall decision involved |
+
+The frame won the vote (the chosen layer, frame kept) in 1 of the 124 voted regions when the vote runs alone (real26 r4) and in
+the pipeline in 2 (r3 too, through the document layer). In every other region the frame layer is the runner-up or no candidate. The
+other frame layers (`MERBAS`, `KALIN`, `YAZILAR`, `Y-IMAR`, `ROL_CEPHE`) are sheet frames on a layer of their own: the walls lie well
+inside, the vote result is the same and the strokes are dropped. The two `_P3_S_Duvar_Ç` rectangles are a plan's own outline 0.5 m
+outside its walls: not a frame.
+
+**Rules (general: `generic/frame.py`, `walls.py`, `core.py`, `model.py`, `sheets/classify.py`; no project, layer or block name).**
+
+| # | Rule | Where |
+|---|---|---|
+| 1 | A sheet frame is recognised from strokes (`frame.frame_strokes`): closed rectangles that span >= 90% of the drawing's width and height (seeds); members: the strokes of their layer that run the whole width or height inside the band at the page edge (the double line, the title strip and its dividers; a short stroke such as a window's glass line is not a member); no stroke crosses it, only a few strokes of other layers touch it. | `frame.py` |
+| 2 | The frame is never a wall layer's face line or a room boundary. It is left out of the vote and confirmed (the page is read again without its strokes in `core.extract`, evidence rule `sheet_frame`) when the walls of another layer lie >= 1 m inside it on every side (`FRAME_WALL_MARGIN_M`): the vote decided without it, or nothing decides but the frame layer, voting with it, is a ring that holds all labels in one face and the best other layer lies inside. Else the frame stays a candidate (an outer wall drawn as one closed rectangle is no frame): `frames_kept`, with the reason. | `walls.face_pair_walls`, `core.extract` |
+| 3 | One face that holds all (>= 3) labels is no evidence of separate rooms: `counted_rooms` counts it 0, `encloses_all_labels` marks `one_face`; the evidence note says "not counted". | `walls.py` |
+| 4 | A chosen layer whose largest room is larger than `PAPER_FACTOR` x the labelled rooms together by their area texts (and >= `PAPER_MIN_M2`) is a paper room: the vote runs again without that layer, logged `wall_layer_revote`. | `walls.py` |
+| 5 | A closed polygon of a wall's size (0.05-0.60 m wide, >= 3 x longer) is a wall stroke, never a furniture candidate; on a furniture, sanitary, stair, door or window layer it is logged as the conflict `thin_polygon_layer` (`_outline_walls` and the face-pair reader already took such polygons as wall strokes; only the conflict log is new). | `walls._outline_walls` |
+| 6 | The region features carry `frame_layer`, `frame_box`, `frame_size_m` (candidates only; no decision reads them). | `sheets/classify.py` |
+
+Found while measuring: the first version of rule 1 took every two-point stroke in the outer quarter of the page on the frame layer
+as a frame member. real26's four window glass lines on `glass` were dropped with the frame and L0 lost its 11 extra glazed-facade
+walls (44 instead of 56 walls, L-1 windows 0). Members must span the drawing.
+
+**real26 before / after** (`regress --update`, no AI answers).
+
+| | Before (`68734f80`) | After |
+|---|---|---|
+| L-1 (r3) | 5 walls (`glass`), 2 rooms, 609.7 m2 | 25 walls (`DUVAR-1`: 17 face pairs, 8 glazed facade), 4 rooms, 100.5 m2, 1 door, 5 windows, 2 openings; no paper room |
+| L0 (r4) | 9 walls, 3 rooms, 609.7 m2 | 56 walls (33 face pairs, 13 glazed facade, 8 room-outline closures, 1 wide gap, 1 sub-space wall), 8 rooms, 90.4 m2, 5 doors, 6 windows, 2 openings |
+| L1, L2, L3 | 57 / 58 / 55 walls, 10 / 10 / 11 rooms | unchanged |
+| RC4 (drawn walls not built) on L-1, L0 | 67.9 m, 57.6 m | none |
+| Check | ready, 0 critical, 8 major | ready, 0 critical, 10 major (RC3 area texts, RC11 size tags, RC14 / RC16 stairs: the two levels have walls now) |
+| Low confidence | none stored (levels were built from the frame) | none |
+
+**Gates.**
+
+| Gate | Result |
+|---|---|
+| `tests/test_roundR26B_frame_walls_20261206.py` (new, 21 tests: the frame from strokes and its refusals, the vote with and without the frame, one face counted for nothing, a plan without a frame and the base flat read as before, thin polygons, the paper-room re-vote, `core.extract` drops the strokes, the features, a frame that hugs the walls is kept) | 21 passed |
+| Ingest, sheets, classify, round, truth, synthetic, lessons, brief, contracts and reading tests (`test_generic_*`, `test_m11_*`, `test_m13_ingest_fixround`, `test_outline_walls`, `test_pipeline`, `test_real10_reading`, `test_sheets_*`, `test_classify`, R26-A, R26-B, `test_truth_derived_20261106`, `test_synthetic_failure_classes_20261104`, `test_lessons`, `test_brief`, `test_m10_contracts`, `test_m11_contracts`, `test_reading_20261103b`, `test_reading_20261104`) | 1213 passed, 21 xfailed, 7 failed: `test_m13_ingest_fixround` x2 (they fail on `68734f80` too), `test_sheets_real04` x2 and `test_lessons` x2 (known base failures of R26-A: UL330, next lesson id), and `test_truth_openings_sit_on_their_walls_and_between_rooms[synthetic-44]` (a fault of the new project, fixed: openings that touch no closed room are not drawn); the affected files re-run: 494 passed |
+| Full `regress` (real01-real21 without real08, real26, 16 synthetic projects): levels, walls, rooms, openings, furniture per level against the `68734f80` readings | identical on real01-real19, real21 and all 16 synthetic projects; real26 changed as above; real20 L1-L4 differ (below). `REGRESSED` only on the known stale baselines (real03, 06, 07, 10, 12, 15, 17, 19, 21), their readings identical to the base |
+| `score --fresh --gate`, 42 synthetic projects with a truth file (synthetic-02 left out) | synthetic overall (gated) 98.5 (98.4 before); GATE holds against `381016c0`; synthetic-44 100.0; no project below its stored entry |
+
+**real20 L1-L4 (the one other reading that changed).** r1 carries a double-line sheet frame on `ROL_CEPHE` (2 closed rectangles, the
+page's own extent, nothing crosses or touches it). With its strokes out the thin-partition rule finds 4 more walls (`w7_thin_partition`
+on `DUVAR`, x 14.8-16.2 m, y 3.5-7.1 m) and a `Balkon` room on L1-L4: 39 -> 43 walls, 15 -> 16 rooms per level; L0 is identical. It
+looks like a gain (a balcony partition read), but the user has not seen it.
+
+**Synthetic class `synthetic-44-frame-walls`** (`weak_projects.project_44`, UL709): the base flat without its north wall and the
+corridor's end, inside a sheet frame on `glass` (a double line and a title strip, the plan's own box). The base code reads 13 walls
+(5 of them the frame) and 7 rooms (two unlabelled `Alan` rooms); the new code reads the truth (8 walls, 2 rooms, 2 doors, 5 windows),
+score 100.0. Files: `projects/synthetic-44-frame-walls/`, the entry in `weak_projects.PROJECTS` and in the failure-class test list,
+`results/reading_truth/` (`truth build`), `results/reading_baseline/` (`regress --update`).
+
+**Open items.**
+1. r4's `DUVAR-1` closes in only 4 of 8 labels; L0's walls come from the face pairs, the glazed-facade rule, the room-outline closure and
+   the document's layer choice. Its self-check still says RC3 'Hol' 4.8 m2 against 7.33 m2 and two walls on no drawn line.
+2. PDF projects are not measured by the DXF harness (their frames come from stroke styles); the frame rule runs on them too and changed
+   nothing in synthetic-01, 03, 04, 07.
+3. `frame_layer` / `frame_box` are candidates only; no sheets decision reads them yet.
+4. real20 L1-L4 (above) waits for the user's eyes. real26's stairs (RC17: f_L0_006 and f_L0_007 do not reach L1) are the next problem of
+   that project, not of this round.
+5. `results/reading_baseline/real26.json` is the machine's reading (0 critical in the self-check), not the user's acceptance.

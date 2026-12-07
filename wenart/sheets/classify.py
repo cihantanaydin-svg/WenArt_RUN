@@ -135,6 +135,16 @@ def features(region: Region, mpu: Optional[float]) -> dict:
     if mpu:
         f["wall_pairs"] = sum(1 for d in pairs if 0.05 <= d * mpu <= 0.6)
     f["closed_rectangles"] = sum(1 for e in region.ents if e.rect is not None)
+    # Round R26-B (7 Dec 2026, rule ``sheet_frame``): a frame drawn as free strokes round the whole drawing is recorded here
+    # (never a wall, never a room boundary: ``generic.core.extract`` drops it); the region's box may use it
+    from wenart.ingest.generic import frame as GF
+    frame = GF.frame_strokes(region.strokes())
+    if frame:
+        f["frame_layer"] = frame[0]["layer"]
+        f["frame_box"] = frame[0]["box"]
+        if mpu:
+            f["frame_size_m"] = [round((frame[0]["box"][2] - frame[0]["box"][0]) * mpu, 3),
+                                 round((frame[0]["box"][3] - frame[0]["box"][1]) * mpu, 3)]
     if region.cls not in PLAN_CLASSES or region.class_method != "title":
         f["window_rows"] = _window_rows(region, mpu)
     big = largest_polyline(region, mpu)

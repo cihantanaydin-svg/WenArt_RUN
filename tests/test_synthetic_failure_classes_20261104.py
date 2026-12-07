@@ -138,6 +138,8 @@ EXPECTED_NAMES = [
     "synthetic-42-balcony-mixed",
     # 6 Dec 2026: a storey drawn twice, two storeys under one label (round S1, UL707)
     "synthetic-43-storey-twice",
+    # 7 Dec 2026: the sheet frame that won the wall-layer vote (round R26-B, UL709)
+    "synthetic-44-frame-walls",
 ]
 
 
