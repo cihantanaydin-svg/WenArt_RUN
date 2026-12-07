@@ -10864,3 +10864,22 @@ reached moves earlier or levels or top-downs fall below the stored row (the summ
 older stored layout still parses; a missing row stays a note). G3: `scripts/gpu_run.py run` reads
 `results/preflight/latest.md` for the projects of `RUN_PROJECTS`: `crashed at ...` is refused unless `--preflight-ok`,
 a project without a row gets a warning.
+
+**Coordinator gates and decision (7 Dec 2026).** Reviewer (Opus 5.5, high): accept with follow-ups, nothing blocking;
+the five follow-ups came as one commit (aeb5babe): a child that dies before writing its report is a crash, never the old
+report (F1); the child runs in its own session and its whole process group is stopped on timeout, no Blender orphan (F2);
+the work folder stays under the scratch area or `outputs/preflight/`, nothing goes to `../outputs-archive` (F3); within
+one verdict an earlier stage reached, fewer levels or fewer top-downs count as worse (F4); `scripts/gpu_run.py run`
+refuses a `RUN_PROJECTS` project stored as `crashed at ...` unless `--preflight-ok` (G3). Gates: the round's tests 71
+passed with `test_gpu_run.py` (25 with the Blender run on synthetic-44 before the follow-up); the targeted CPU tests of
+the touched modules (`test_blender_build`, `test_build_speed`, `test_blender_look`, `test_assets`, `test_models_assets`,
+`test_fetch_results_job`) 82 passed, 41 skipped, the one failure the known pre-existing
+`test_fingerprint_code_covers_the_build_import_closure`; no ingest code touched, so no reading regress or score. The gate
+itself was tried against the builder's mixed work folder and exits 1 with four `WORSE` lines (real03 ready to crashed at
+build from the run before the preview fix, real14 structural to reading from an earlier run, synthetic-43 ready to fix),
+which is the expected answer to stale reports. Accepted and merged (fast-forward to 944ad69f). Open after the merge:
+the stored summary is stitched from several work folders; one fresh `run --all-real --fresh` at the merge commit of round
+D1 replaces it (`gate --update`), because D1 changes the real09 / real10 verdicts; the pre-flight builds the base
+variant only and skips the layout, so a variant build crash or a layout-only record is not covered yet (F5, a later
+round); the two pod blockers real09 and real10 (the shower whose drawn front is None, round D1) stay refused by
+`gpu_run.py run` until D1 lands.
