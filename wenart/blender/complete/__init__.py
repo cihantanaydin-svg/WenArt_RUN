@@ -16,7 +16,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 | 2 | ``f1_stair_arrival`` | ``stairs`` | an open stair: continues on the next stair, gets a landing and a passage to the main floor |
 | 3 | ``f1_roof_cover`` | ``roofs`` | a flat roof over the top storey where none is read; a stored outline grows to the top storey's rooms |
 | 4 | ``f1_hull_closed`` | ``hulls`` | an outer wall end that leaves an unexplained gap is closed along the line of a wall or at an L corner, never on a free diagonal |
-| 6 | ``f1_door_landing`` | ``landings`` | a landing room outside a door of an upper storey that steps onto nothing |
+| 6 | ``f1_door_landing`` | ``landings`` | E1's option for a drawn door of an upper storey that steps onto nothing: a landing room outside it |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
 works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
@@ -43,6 +43,7 @@ BUILTIN = {
     "hull_line_tol_m": 0.10, "hull_corner_min_deg": 20.0, "hull_column_max_m": 0.45, "hull_overshoot_m": 0.50,
     "hull_back_m": 0.30, "hull_short_m": 0.30, "hull_room_m": 0.60, "hull_recess_m": 0.30,
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
+    "landing_door_min_m": 0.70, "landing_door_max_m": 3.00,
 }
 
 FILE = "wenart.blender.complete"          # the ``file`` of a completion's evidence entry (no drawing: the rule)
@@ -91,7 +92,7 @@ def log_lines(records: list) -> list:
 def run(vb: dict, out: dict, stage: str) -> list:
     """Run the completions of ``stage`` on the build's building ``vb`` (in place: ``vb`` is the build's own copy) and
     put their lines into ``out["warnings"]`` and ``out["assumed"]``; returns the new records. Stages (the order the build
-    needs): ``slabs`` (before the slab plan; the hull and the door landings first, then the slabs), ``roof`` (before the roof model). A crash of a rule is a warning, never a stop of the build."""
+    needs): ``slabs`` (before the slab plan: the hull first, then the slabs), ``landing_slabs`` (after the architect's answers: the landings E1's option ``door_landing`` made are logged and floored), ``roof`` (before the roof model). A crash of a rule is a warning, never a stop of the build."""
     from wenart.ingest import rule_guards as RG
 
     made: list = []
@@ -108,11 +109,16 @@ def run(vb: dict, out: dict, stage: str) -> list:
 
         if RG.active("f1_hull_closed", vb):
             step("f1_hull_closed", HU.complete)
-        if RG.active("f1_door_landing", vb):
-            from wenart.blender.complete import landings as LA
 
-            step("f1_door_landing", LA.complete)
+        if RG.active("f1_slab_cover", vb):
+            step("f1_slab_cover", S.complete)
+    if stage == "landing_slabs":
+        # E1's option ``door_landing`` was carried out (``architect_actions.act_door_landing``): its records are logged
+        # here and the new rooms get their floor (the slab completion is idempotent)
+        from wenart.blender.complete import slabs as S
 
+        seen = {c.get("id") for c in out.get("completions") or []}
+        made.extend(c for c in vb.get("completions") or [] if c.get("rule") == "f1_door_landing" and c.get("id") not in seen)
         if RG.active("f1_slab_cover", vb):
             step("f1_slab_cover", S.complete)
     if stage == "roof":

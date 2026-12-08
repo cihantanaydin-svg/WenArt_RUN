@@ -11342,15 +11342,22 @@ w_L0_029), 9 are recesses (real10's 1.72 m on every storey, synthetic-16 open-re
 1.13 m w_L1_039 / w_L1_070 over its tip past w_L1_070). real06's 2.25 m diagonal (w_L0_006 / w_L0_024) ends in a column stub. The reviewer's samples: real13 L0 to
 L4 (the 1.3 m wall outside w_L1_005, between two 0.2 m stubs): no closure; real26 L1 to L3: only the 0.23 m join remains; real21 and real06: none. The rule stays on. Tests in `tests/test_roundF1_complete_20261208.py`.
 
-**Item 6: a door above the ground gets what it steps onto (`f1_door_landing`, `complete/landings.py`, lesson UL723).** The
-reading check's rule 1 (`structure.doors_into_air`) names a door in an outer wall of an upper storey that has no balcony or
-terrace of its storey and no lower roof outside it. The build now completes a landing room (type `balcony`, `inferred`,
-`door_landing` in `building["completions"]`) outside that door: 1.2 m deep from the wall's outer face, the door's width plus
-0.3 m on each side wide, cut back to the free ground outside the other walls and rooms of the storey; the slab completion
-(`f1_slab_cover`, run right after it in the same stage) gives it a floor and the balcony machinery its guard. Measured on the
-stored readings: 5 doors (real11 1, real13 3, real14 1), all 5 get a landing of 1.5 to 3.3 m2. A door at the ground (its
-threshold over the terrain) is not touched: its steps and plinth come from the level marks (the build's own terrain rule), so
-"steps" are not built by this rule. Tests in `tests/test_roundF1_complete_20261208.py`.
+**Item 6: a door above the ground gets what it steps onto (`f1_door_landing`, `complete/landings.py`, lessons UL723 and UL725).**
+First version landed every door the reading check's rule 1 (`structure.doors_into_air`) names, in the build, before E1 asked:
+the review of 8 Dec 2026 found that unsound (on the old real06 it would have built 6 balconies, among them d_L1_001 with no
+drawn evidence, 2.15 m, and d_L1_010, 0.45 m, which the user's 26 Oct review turned into windows). Now the build lands nothing
+on its own. The landing is an option of E1 (`door_landing`, `architect_actions.act_door_landing`, `architect.review_outside_door_landings`),
+offered and carried out only for a door with drawn door evidence (`drawn_door_evidence`: swing arc, block or leaves) and a
+width of 0.70 to 3.00 m (`landing_door_min_m`, `landing_door_max_m`); the default of E1 stays the French window with a guard.
+An answer that is not the user's is refused by its premise otherwise (`premise_refusal_door_landing`). The landing is a room
+(type `balcony`, `inferred`, `door_landing` in `building["completions"]`), 1.2 m deep from the wall's outer face, the door's
+width plus 0.3 m on each side wide, cut back to the free ground; after the answers the build logs it and floors it
+(`complete.run(..., "landing_slabs")`, then the slabs are planned again). The two older tests that had to switch the rule off
+(`test_architect_decides_20261026`, `test_inspector_20261026`) run with it on again and pass. Measured: on the old real06 E1
+still asks d_L1_007 and d_L1_011 (drawn arcs) with `french_window`, `door_landing`, `keep`, default French window, d_L1_001,
+d_L1_005 and d_L1_010 are settled as before; on the stored readings 5 doors qualify (real11 1, real13 3, real14 1: all drawn,
+all 0.8 to 2.24 m, all can be landed), none lands unless E1 is answered so. A door at the ground (its threshold over the
+terrain) is not touched. Tests in `tests/test_roundF1_complete_20261208.py`.
 
 **Item 5: a storey missing from the plans, built from the section or the typical floor: left out in this round (no
 switch, no code).** The measure came first. On the stored readings of the 20 real projects no building has a storey the plans

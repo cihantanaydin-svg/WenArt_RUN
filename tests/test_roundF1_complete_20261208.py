@@ -427,35 +427,64 @@ def test_the_hull_switch_turns_the_rule_off_and_is_registered(monkeypatch):
 
 
 # ---------------------------------------------------------------------------------------------------- item 6: door landings
-def door_house(x=7.0):
+def door_house(x=7.0, width=0.9, drawn=True):
     b = house()
-    b["openings"] = [{"id": "dd", "type": "door", "level_id": "L1", "wall_id": "wL10", "center": [x, 0.0], "width": 0.9,
-                      "status": "verified", "evidence": ev()}]
+    evidence = ev()
+    if drawn:
+        evidence[0]["entity"] = "ARC:1A2B"               # a drawn swing arc: drawn door evidence
+    b["openings"] = [{"id": "dd", "type": "door", "level_id": "L1", "wall_id": "wL10", "center": [x, 0.0], "width": width,
+                      "status": "verified", "evidence": evidence}]
     return b
 
 
-def test_a_door_of_an_upper_storey_that_steps_onto_nothing_gets_a_landing_room():
+def answer_landing(b, door="dd", by="user"):
+    from wenart.blender import architect_actions as AA
+
+    return AA.apply_answers(b, {f"E1:{door}": {"option": "door_landing", "by": by}})
+
+
+def test_the_build_never_lands_a_door_on_its_own_only_e1s_option_does():
     from wenart.reading_check import structure as S
 
     b = door_house()
     assert [f["element_ids"] for f in S.doors_into_air(b)] == [["dd"]]
     rooms0 = copy.deepcopy(b["rooms"])
     out = {"warnings": [], "assumed": []}
-    made = [m for m in CO.run(b, out, "slabs") if m["rule"] == "f1_door_landing"]
-    assert [m["kind"] for m in made] == ["door_landing"] and b["rooms"][:len(rooms0)] == rooms0
+    made = CO.run(b, out, "slabs")
+    assert not [m for m in made if m["rule"] == "f1_door_landing"] and b["rooms"] == rooms0     # nothing before E1
+    rec = answer_landing(b)[0]
+    assert rec["ok"] and rec["option"] == "door_landing" and b["rooms"][:len(rooms0)] == rooms0
     land = next(r for r in b["rooms"] if r["id"] == "r_L1_landing_1")
     assert land["room_type"] == "balcony" and land["inferred"] is True and land["inference"]["door"] == "dd"
     assert land["evidence"][0]["method"] == "inferred" and 1.0 < land["area_computed"] <= 1.8 * 1.2 + 1e-6
     ys = [q[1] for q in land["polygon"]]
     assert max(ys) <= -0.1 + 1e-6 and min(ys) >= -1.3 - 1e-6          # outside the wall, 1.2 m deep from its outer face
+    made = CO.run(b, out, "landing_slabs")                              # logged and floored after the answers
+    assert [m["kind"] for m in made if m["rule"] == "f1_door_landing"] == ["door_landing"]
+    assert any("completion f1_door_landing" in w for w in out["warnings"])
     assert S.doors_into_air(b) == [] and K.check_completions(b) == []
     assert any(g["room_id"] == "r_L1_landing_1" for g in CS.slab_gaps(b)) is False   # the slab completion floored it
+    assert CO.run(b, out, "landing_slabs") == []                       # idempotent
+
+
+def test_a_door_without_drawn_evidence_or_outside_the_door_range_gets_no_landing_not_even_asked():
+    from wenart.blender import architect_actions as AA
+
+    for kw in (dict(drawn=False), dict(drawn=False, width=2.15), dict(width=0.45), dict(width=3.5)):
+        b = door_house(**kw)
+        rec = answer_landing(b)[0]
+        assert not rec["ok"], kw
+        assert not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]
+        assert AA.premise_refusal_door_landing(b["openings"][0]) is not None, kw
+        # the AI's own pick is refused by its premise before the action
+        assert AA.premise_refusal(AA.Plan(b), "E1", "door_landing", "dd", {}, {"by": "ai"}) is not None
+    assert AA.premise_refusal_door_landing(door_house()["openings"][0]) is None
 
 
 def test_a_door_onto_a_balcony_or_with_no_free_ground_gets_no_landing():
     b = door_house(x=3.5)                                              # the drawn balcony (x 2..5) is outside it
-    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
-    assert not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]
+    rec = answer_landing(b)[0]
+    assert not rec["ok"] and not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]
 
 
 def test_the_landing_switch_turns_the_rule_off_and_is_registered(monkeypatch):
@@ -464,7 +493,7 @@ def test_the_landing_switch_turns_the_rule_off_and_is_registered(monkeypatch):
     assert "f1_door_landing" in RG.RULES and "f1_door_landing" not in RG.STAGED and RG.active("f1_door_landing", {})
     monkeypatch.setenv("WENART_RULES_OFF", "f1_door_landing")
     b = door_house()
-    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    assert not answer_landing(b)[0]["ok"]
     assert not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]
 
 
@@ -529,3 +558,24 @@ def test_columns_overshoots_backed_facades_recesses_and_rooms_less_gaps_stay_ope
     for rt, label in (("garage", "Garage"), ("living", "Carport"), ("living", "Otopark"), ("porch", "x")):
         b = level(base + gap, rooms=[room("r", "L0", rect(0.2, 0.2, 9.8, 5.8)), room("c", "L0", rect(4.2, -2, 5.8, 0), rt, label)])
         assert HU.gaps(b) == [], (rt, label)                                   # carport, garage, parking, porch are open air
+
+
+def test_e1_offers_the_landing_for_a_drawn_door_beside_the_french_window_and_keeps_its_default():
+    """Review of 8 Dec 2026: on the old real06 (26 Oct review: the doors of the upper floor over the air) E1 still asks
+    d_L1_007 and d_L1_011 (drawn swing arcs), the French window with a guard stays the default, the landing is an
+    option; the doors without drawn evidence (d_L1_001, 2.15 m, and the gaps) are never offered one."""
+    import json
+    from pathlib import Path
+
+    from wenart.blender import build as BB
+
+    b = json.loads((Path(__file__).parent / "fixtures" / "real06_building_20261025.json").read_text(encoding="utf-8"))
+    b["project"]["source_folder"] = "projects/no_such_project"
+    prep = BB.prepare(b, "base", None)
+    e1 = next(q for q in prep["architect"]["questions"] if q.get("id") == "E1")
+    asked = {a["element"]: a for a in e1["answers"] if a.get("options")}
+    assert {"d_L1_007", "d_L1_011"} <= set(asked)
+    for oid in ("d_L1_007", "d_L1_011"):
+        assert [o["choice"] for o in asked[oid]["options"]] == ["french_window", "door_landing", "keep"]
+        assert asked[oid]["default"] == "french_window"
+    assert not [r for r in prep["building"]["rooms"] if str(r["id"]).startswith("r_L1_landing")]   # nothing on its own

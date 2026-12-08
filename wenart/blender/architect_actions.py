@@ -103,6 +103,8 @@ ACTIONS = {
     "door_to_window": "a reading error: nothing is outside this door or gap: a window at the floor's sill (same width "
                       "and head)",
     "french_window": "a French window: kept full height with a guard (the house's balustrade) across its whole width (1.10 m high)",
+    "door_landing": "a drawn door of an upper floor that steps onto nothing gets a landing outside it: a balcony room 1.2 m "
+                    "deep, the door's width plus 0.3 m a side, with a floor and the house's guard (inferred; round F1)",
     "snap_threshold": "the door stands on its floor: its threshold at the floor of the rooms it joins",
     "mount_fixture": "the fixture at its working height (a wall-hung basin's rim at 0.85 m)",
     "move_piece": "move the piece to the nearest free place in its room, clear of the doorway or window",
@@ -1600,6 +1602,31 @@ def act_french_window(plan: Plan, key: str, ans: dict, door_id: str):
                                                                          f"a guard"}
     _mark(o, "adjusted_by_ai", key, ans, f"a French window: a guard {GUARD_TOP_M:.2f} m high across its width")
     return True, f"{door_id}: a guard across its width"
+
+
+def act_door_landing(plan: Plan, key: str, ans: dict, door_id: str):
+    """E1's option for a drawn door that steps onto nothing (round F1, review of 8 Dec 2026): a landing room outside it
+    (``complete.landings.land_door``: a drawn door only, a width inside the door range, free ground outside). The new room
+    joins the plan; its floor comes with ``complete.run(..., "landing_slabs")`` after the answers. The user's own answer
+    is not checked against the premise here (``premise_refusal`` does it for the others)."""
+    from wenart.blender.complete import landings as LA
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("f1_door_landing", plan.b):
+        return False, "the rule f1_door_landing is switched off"
+    rec, text = LA.land_door(plan.b, door_id, answer=key)
+    if rec is None:
+        return False, text
+    room = next(r for r in plan.b["rooms"] if r.get("id") == text)
+    plan.rooms.append(room)
+    plan.room[room["id"]] = room
+    xs, ys = [p[0] for p in room["polygon"]], [p[1] for p in room["polygon"]]
+    plan._boxes[room["id"]] = (min(xs), min(ys), max(xs), max(ys))
+    plan._by_level.setdefault(room.get("level_id"), []).append(room)
+    o = plan.openings.get(door_id)
+    if o is not None:
+        _mark(o, "adjusted_by_ai", key, ans, f"a landing {room['id']} outside the door")
+    return True, rec["reason"]
 
 
 # --------------------------------------------------------------------------
@@ -3476,6 +3503,17 @@ NO_DAYLIGHT_TYPES = ("storage", "technical", "shaft", "closet", "store")
 LIVED_IN_TYPES = ("living", "bedroom", "kitchen", "dining", "office", "study")
 
 
+def premise_refusal_door_landing(o: dict) -> Optional[str]:
+    """Why the door ``o`` is given no landing (pure), else None: only a drawn door (``drawn_door_evidence``) with a width
+    inside the door range (``complete.landing_door_min_m`` to ``landing_door_max_m``)."""
+    from wenart.blender import complete as C
+    from wenart.blender.complete import landings as LA
+
+    if not drawn_door_evidence(o):
+        return f"{o.get('id')} has no drawn door evidence: only a drawn door is given a landing"
+    return LA.door_range(o, C.params())
+
+
 def premise_refusal(plan: Plan, rule: str, opt: str, target: Optional[str], params: dict, ans: dict) -> Optional[str]:
     """Why an answer that is not the user's is not carried out because what it rests on is not true in this reading
     (pure; 27 Nov 2026, audit rules R02 and R17, like ``c1_refusal``), else None:
@@ -3483,6 +3521,8 @@ def premise_refusal(plan: Plan, rule: str, opt: str, target: Optional[str], para
     - ``door_to_window`` / ``pass_through`` on a drawn door (``drawn_door_evidence``): a drawn door is never made a
       window or a hatch; ``door_to_window`` (E1, O2) on an opening with something outside to step onto (an outdoor
       space, a balcony or terrace room, a platform at its floor: ``landing_outside``);
+    - ``door_landing`` (F1) on a door with no drawn door evidence or a width outside the door range
+      (``premise_refusal_door_landing``);
     - ``french_window`` on an opening onto such a landing at its floor: no drop, no guard;
     - ``move_window_to_outer_wall`` on a window between two rooms with no window evidence (``window_evidence``): never
       a new facade window the elevations do not show (it is read again as a passage);
@@ -3497,6 +3537,12 @@ def premise_refusal(plan: Plan, rule: str, opt: str, target: Optional[str], para
       sanitary ware and a drawn kitchen run are never moved because of a window."""
     if ans.get("by", "user") == "user":
         return None
+    if opt == "door_landing":
+        oid = params.get("door_id") or target
+        o = plan.openings.get(oid)
+        if o is None or o.get("type") != "door":
+            return f"no door {oid}"
+        return premise_refusal_door_landing(o)
     if opt in ("door_to_window", "pass_through", "french_window"):
         oid = params.get("door_id") or target
         o = plan.openings.get(oid)
@@ -3816,6 +3862,8 @@ def apply_answers(building: dict, answers: dict, head_limit=None, replay: Option
                     ok, text = act_door_to_window(plan, key, ans, params.get("door_id") or target)
                 elif opt == "french_window":
                     ok, text = act_french_window(plan, key, ans, params.get("door_id") or target)
+                elif opt == "door_landing":
+                    ok, text = act_door_landing(plan, key, ans, params.get("door_id") or target)
                 elif opt == "snap_threshold":
                     ok, text = act_snap_threshold(plan, key, ans, params.get("door_id") or target)
                 elif opt == "mount_fixture":

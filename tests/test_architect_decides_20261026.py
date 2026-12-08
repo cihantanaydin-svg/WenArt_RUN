@@ -133,9 +133,7 @@ def test_a_refused_ai_pick_is_asked_again_with_the_reason(tmp_path):
     assert rec["retried"] >= 1
 
 
-def test_the_ai_looks_at_each_floor_and_decides(tmp_path, monkeypatch):
-    # round F1: the landing completion answers E1:d_L1_001 (a door onto nothing) before the architect asks it
-    monkeypatch.setenv("WENART_RULES_OFF", "f1_door_landing")
+def test_the_ai_looks_at_each_floor_and_decides(tmp_path):
     b = _real06()
     (tmp_path / "building_final.json").write_text(json.dumps(b), encoding="utf-8")
     (tmp_path / "renders").mkdir()

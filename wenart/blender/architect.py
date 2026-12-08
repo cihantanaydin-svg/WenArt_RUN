@@ -1622,12 +1622,16 @@ def review_outside_door_landings(building: dict, prep: Optional[dict] = None) ->
         # 27 Nov 2026 (audit rule R17 a): a drawn door (its swing arc, door block, leaves or door tag) is never made a
         # window: a French window with a guard, or kept
         drawn = None if gap else AA.drawn_door_evidence(o)
-        opts = ([AA.option("french_window")] if drawn else [AA.option("door_to_window"), AA.option("french_window")]) \
-            + [AA.option("keep")]
+        opts = ([AA.option("french_window")] if drawn else [AA.option("door_to_window"), AA.option("french_window")])
+        # 8 Dec 2026 (round F1, review of item 6): a drawn door with a door's width may get a landing outside it, as
+        # an answer of this question (``complete.landings``); the default stays the French window with a guard
+        if drawn and AA.premise_refusal_door_landing(o) is None:
+            opts.append(AA.option("door_landing"))
+        opts.append(AA.option("keep"))
         q["answers"].append({"element": oid, "found": f"{oid} is {what} {over}, with nothing outside to step on"
                              + (f" ({drawn})" if drawn else ""),
                              "change": None, "open": True,
-                             "ask": (f"Is {oid} a French window with a guard (a drawn door stays a door), or kept?"
+                             "ask": (f"Is {oid} a French window with a guard or a door with a landing (a drawn door stays a door), or kept?"
                                      if drawn else f"Is {oid} a window (a drawing or reading error), or a French window "
                                                    f"with a guard?"),
                              "options": opts, "where": g["where"],
