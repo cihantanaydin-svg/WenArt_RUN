@@ -124,6 +124,18 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   and the horizon are always in the image. Vegetation and site assets are audited like furniture.
 
 ## Evidence and inference rules (user OK of 9 Oct 2026, Milestone 11)
+- Hypothesise, then verify (user decision of 8 Dec 2026, "go ahead" on `docs/roadmap_structure.md`; replaces the
+  no-hallucination rule): a model may propose the building (region class, storey and its elevation, stacking, which
+  drawn lines are walls, notations or frames, stairs from storey to storey, and completions where the drawing is silent:
+  a slab under every room, a stair through every storey it serves, a roof, an outer hull closed along the drawn lines,
+  a storey from the section); code measures every proposal against the drawing's geometry and texts; what the drawing
+  confirms is `from_documents`, what it does not contradict is built and labelled `inferred` (with the model, the round
+  and the reason), what it contradicts is rejected with the reason. A proposal never moves or deletes a drawn line the
+  checks confirm; the model never types coordinates, it points at drawn things and code resolves them. The rule reader
+  is the draft and the measuring instrument, kept behind a switch. The structure may rest on vision
+  (`g3_structure_without_vision` is withdrawn). A frontier (closed) model may read and judge the drawings (the renders,
+  the furniture solver and the library stay open-source); its key lives in the environment's secrets, never in the chat
+  or the repo; the open-weight path on the pod stays the fallback.
 - Source geometry (DWG/DXF entities, vector PDF paths) is the anchor for walls, openings, room outlines and
   levels. The AI may override it only for a clear error (e.g. a 5 cm gap in an outer wall, a duplicated wall, a
   door off its wall); it logs the reason and the evidence, and the item is marked `corrected_by_ai`.
@@ -158,7 +170,7 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   Every reader decision is a candidate with a score and a margin (its confidence); a ranker trained on the user's
   corrections and, where the code is undecided, the vision model may decide between code-built candidates (gap kind,
   wall or notation, inside or outside, stair or grid, region class), logged with `decided_by` and the margin; geometry
-  still comes only from the drawings (AI never draws a wall). A level is never left out while it has a scale, a
+  still comes only from the drawings (AI never draws a wall; from 8 Dec 2026 it may propose and complete, see the first bullet). A level is never left out while it has a scale, a
   transform and walls: it is built with `reading_confidence: low` and its reasons (`failed_levels: build_marked`, the
   default). Every correction of the user becomes a record in `results/reading_corrections.jsonl`, and each applicable
   revision a truth entry in `results/reading_truth/`; a real project's truth is the user's screenshot revisions only
@@ -176,13 +188,13 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   giving detailed reviews as long as the user wants (accept or reject is only for the machine's own findings).
 
 ## Engineering conventions
-- Open-weight models and open-source tools only; library models of any licence by default (`licence_mode: relaxed`,
+- Open-weight models and open-source tools only, except a frontier model for reading and judging the drawings (user decision of 8 Dec 2026, `docs/roadmap_structure.md`); library models of any licence by default (`licence_mode: relaxed`,
   user decision of 24 Oct 2026), flagged in the catalogue, in `docs/plan.md` and in `ATTRIBUTION.md`. GPL
   tools (Blender and its add-ons, LibreDWG, Infinigen's GPL submodule) run as installed programs; no GPL code is
   copied into this repository.
 - Cameras keep the Milestone 11 policy (18 mm / 16 mm lenses, 1.25 m) in Milestone 13 (user decision of 12 Oct
   2026); exterior views of long, low buildings may use a wider or tilted framing (user OK of 22 Oct 2026); AI
-  polish stays off in Milestone 13 (2 Nov 2026: kept off for now, the user decides later); the interior sky is windows-only, +3.5 stops, by default (user decision of 23 Oct
+  polish stays off in Milestone 13 (2 Nov 2026: kept off for now; 8 Dec 2026: on from phase 3 of `docs/roadmap_structure.md` with a gate on walls and openings only); the interior sky is windows-only, +3.5 stops, by default (user decision of 23 Oct
   2026).
 - Verify model IDs, versions and flags against official sources; never invent them.
 - Before / after (user rule of 25 Oct 2026, replaces the Milestone 13 rule of 24 Oct 2026): every before / after
