@@ -3,8 +3,8 @@
     python -m wenart.read_bakeoff build --out W                 # CPU, deterministic: items.json, truth.json, reading.json, images/
     python -m wenart.read_bakeoff run --arm rules --out W
     python -m wenart.read_bakeoff run --arm pod --key qwen|glm|agent --server http://host:port --out W   # or --serve on the pod
-    python -m wenart.read_bakeoff export --out W --arm session  # packet.md: questions, schemas and image paths, no labels
-    python -m wenart.read_bakeoff import --out W --arm session --answers answers.json
+    python -m wenart.read_bakeoff export --out W --arm session [--to DIR]   # DIR: only packet.md and the images, anonymous ids
+    python -m wenart.read_bakeoff import --out W --arm session --answers answers.json    # the ids of the packet (or real ones)
     python -m wenart.read_bakeoff summary --out W               # per arm, per question kind, per source
     python -m wenart.read_bakeoff review --out W                # review.md: images and every arm's answer side by side
     python -m wenart.read_bakeoff grade --out W --item ID --arm ARM --verdict right|wrong|partial
@@ -53,6 +53,7 @@ def main(argv=None) -> int:
     e = sub.add_parser("export", help="packet.md of the session arm")
     e.add_argument("--out", required=True)
     e.add_argument("--arm", default="session", choices=("session",))
+    e.add_argument("--to", default=None, help="the packet folder (default <out>/packet): packet.md and images only")
     e.add_argument("--kinds", default=None)
     e.add_argument("--limit", type=int, default=None)
 
@@ -79,8 +80,6 @@ def main(argv=None) -> int:
     if a.cmd == "build":
         from wenart.read_bakeoff import build as BD
         work = Path(a.work) if a.work else out / "_work"
-        out.mkdir(parents=True, exist_ok=True)
-        (out / ".gitignore").write_text("_work/\n", encoding="utf-8")
         BD.build(out, work=work, only=_kinds(a.only), synthetic=not a.no_synthetic, fuzz_items=a.fuzz_items)
         return 0
     from wenart.read_bakeoff import arms as AR
@@ -102,8 +101,8 @@ def main(argv=None) -> int:
                    job_dir=Path(a.job_dir) if a.job_dir else None, logs_dir=Path(a.logs_dir) if a.logs_dir else None)
         return 0
     if a.cmd == "export":
-        path = AR.export_packet(out, _kinds(a.kinds), a.limit)
-        print(f"packet: {path} ({len(AR.load_items(out, _kinds(a.kinds), a.limit))} items)")
+        path = AR.export_packet(out, a.to, _kinds(a.kinds), a.limit)
+        print(f"packet: {path} ({len(AR.load_items(out, _kinds(a.kinds), a.limit))} items; the id map is {out / AR.IDMAP})")
         return 0
     if a.cmd == "import":
         rep = AR.import_answers(out, a.arm, Path(a.answers))

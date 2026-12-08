@@ -11226,11 +11226,17 @@ six weeks, pods about $60, frontier API about $150 to $250 if allowed. Four deci
 
 **Round P0: the reading bake-off (8 Dec 2026).** Phase 0 of `docs/roadmap_structure.md`: can a model answer the reader's
 open questions from a picture, and how often is the reader's own answer right? New package `wenart/read_bakeoff/` (build,
-run, export, import, summary, review, grade). 90 questions in nine kinds (region class, storey, same or two, stacking,
+run, export, import, summary, review, grade). 92 questions in nine kinds (region class, storey, same or two, stacking,
 wall or notation, opening type, stair, completion, rooms) from four sources (26 sheets, 24 loop findings, 12 of the user's
-revisions, 28 synthetic fuzz projects), 46 with a label; each has a strict JSON schema, one or two images (red marks,
-1568 px max) and asks for no coordinates. Three arms, no closed model and no API key anywhere: `rules` (the stored
-reading's own answers; 49 percent on the 46 labelled, on a sample biased toward its failures), `pod` (the open models
-qwen, glm and agent on the pod's vLLM, `scripts/jobs/read_bakeoff.sh`, registered in `scripts/gpu_run.py`), `session` (a
-blind `packet.md` and `import` of answers.json). Tests in `tests/test_read_bakeoff.py`. No pod was started; the pod arm and
-the session arm are run by the coordinator.
+revisions, 30 synthetic fuzz elements, each one of a different base plan, level and element), 42 with a label (Q4 has none:
+its anchors are checked against the drawing's own texts and block names and reported apart); each question has a strict
+JSON schema and one or two images (black linework, red only for the mark, 1568 px max) and asks for no coordinates.
+Review round: the level frame is the transform the building was made with (the page's), not the sheets region's (they
+differ by 1.5 to 5 m on 64 of 133 stored levels; doors sit on door arcs only under the page's), loop rings snap to the
+opening or stair of the reading or the finding is dropped, synthetic crops use the generator's units and origin, the
+items carry nothing the reader decided (it is in `reading.json`), the session packet is a separate folder with anonymous
+ids. Three arms, no closed model and no API key anywhere: `rules` (the stored reading's own answers; 34 percent on the 42
+labelled, on a sample biased toward its failures), `pod` (the open models qwen, glm and agent on the pod's vLLM,
+`scripts/jobs/read_bakeoff.sh`, registered in `scripts/gpu_run.py`; the pod answers the committed items in
+`results/read_bakeoff/p0` and never builds), `session` (`export --to DIR`, `import`). Tests in `tests/test_read_bakeoff.py`.
+No pod was started; the pod arm and the session arm are run by the coordinator.

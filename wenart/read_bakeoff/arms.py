@@ -18,8 +18,9 @@ model and no web API is used anywhere: the arms are the rules, open models on th
 """
 from __future__ import annotations
 
+import hashlib
 import json
-import os
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +30,7 @@ from typing import Callable, Iterable, Optional
 from wenart.read_bakeoff import schemas as S
 
 ITEMS, READING = "items.json", "reading.json"
-PACKET = "packet.md"
+PACKET, IDMAP = "packet.md", "idmap.json"
 POD_MAX_TOKENS = 1500
 POD_IMAGE_SIDE = 1568
 
@@ -68,7 +69,7 @@ def arms_present(out: Path) -> list:
     """The arm files of a folder, rules first, then the others by name."""
     names = []
     for p in sorted(Path(out).glob("*.json")):
-        if p.name in (ITEMS, READING, "truth.json", "grades.json"):
+        if p.name in (ITEMS, READING, IDMAP, "truth.json", "grades.json"):
             continue
         try:
             d = read_json(p)
@@ -216,52 +217,74 @@ def _gpu_mem_mib() -> Optional[int]:
 # ------------------------------------------------------------------------------------------------------------ session
 PACKET_HEAD = """# Reading bake-off: the packet for the session arm
 
-Answer every item below from its images alone (open the files under `images/`; paths are relative to this folder).
+Answer every item below from its images alone (the files under `images/`; paths are relative to this folder).
 Put the answers in one JSON file, an object from item id to answer object, each answer valid against the item's schema:
 
-    {"q1-...": {"region_class": "floor_plan", "reason": "..."}, "q5-...": {...}}
+    {"p001": {"region_class": "floor_plan", "reason": "..."}, "p002": {...}}
 
-Then `python -m wenart.read_bakeoff import --out <this folder> --arm session --answers answers.json`.
-Do not open `items.json`, `truth.json` or `reading.json` before answering: they hold labels and the reader's answers.
+Then `python -m wenart.read_bakeoff import --out <the bake-off folder> --arm session --answers answers.json`.
+This folder holds nothing else: no labels, no answers of the reader, no evidence. Do not open the bake-off folder's
+`items.json`, `truth.json` or `reading.json` before answering.
 """
 
 
-def export_packet(out: Path, kinds=None, limit=None) -> Path:
-    """``packet.md``: every item with its question, the paths of its images and its strict answer schema (no label, no
-    reader answer, no evidence)."""
+def anonymous_ids(items: list) -> dict:
+    """``{real id: p001, ...}``: numbered in the order of a hash of the real id, so that neither the number nor the order
+    tells the source, the kind or the project of an item; the same items give the same numbers."""
+    order = sorted((i["id"] for i in items), key=lambda x: hashlib.sha1(x.encode("utf-8")).hexdigest())
+    return {iid: f"p{n + 1:03d}" for n, iid in enumerate(order)}
+
+
+def export_packet(out: Path, to: Optional[Path] = None, kinds=None, limit=None) -> Path:
+    """The blind packet of the session arm in its own folder ``to`` (default ``<out>/packet``): ``packet.md`` (every item
+    with its question, its image paths and its strict answer schema) and the images copied under anonymous names
+    (``images/p001-1.jpg``). The map from the anonymous ids to the real ones is ``<out>/idmap.json``, not in ``to``; items
+    carry no label, no reader answer and no evidence."""
     out = Path(out)
+    to = Path(to) if to else out / "packet"
+    items = load_items(out)
+    ids = anonymous_ids(items)
+    chosen = {i["id"] for i in load_items(out, kinds, limit)}
+    if (to / "images").exists():
+        shutil.rmtree(to / "images")
+    (to / "images").mkdir(parents=True, exist_ok=True)
+    write_json(out / IDMAP, {pid: iid for iid, pid in ids.items()})
     lines = [PACKET_HEAD]
-    items = load_items(out, kinds, limit)
-    for it in items:
-        lines += ["", f"## {it['id']}  ({it['number']} {it['kind']})", "", it["prompt"], ""]
-        for lab, img in zip(it["labels"], it["images"]):
-            lines.append(f"- {lab} `{img}`")
+    for it in sorted((i for i in items if i["id"] in chosen), key=lambda i: ids[i["id"]]):
+        pid = ids[it["id"]]
+        lines += ["", f"## {pid}  ({it['number']} {it['kind']})", "", it["prompt"], ""]
+        for n, (lab, img) in enumerate(zip(it["labels"], it["images"]), 1):
+            name = f"images/{pid}-{n}{Path(img).suffix}"
+            shutil.copyfile(out / img, to / name)
+            lines.append(f"- {lab} `{name}`")
         lines += ["", "Answer schema:", "", "```json", json.dumps(it["schema"], ensure_ascii=False), "```"]
-    path = out / PACKET
+    path = to / PACKET
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
 def import_answers(out: Path, arm: str, answers_path: Path) -> dict:
-    """Load ``{item id: answer}`` into ``<out>/<arm>.json`` (an arm called ``session``): each answer is validated against
-    its item's schema; an invalid one, and an id that is no item, is reported and skipped. Returns
-    ``{"stored": n, "invalid": {id: [errors]}, "unknown": [ids]}``."""
+    """Load ``{item id: answer}`` into ``<out>/<arm>.json`` (an arm called ``session``): the ids are the packet's anonymous
+    ids (``idmap.json``) or real ones; each answer is validated against its item's schema; an invalid one, and an id that
+    is no item, is reported and skipped. Returns ``{"stored": n, "invalid": {id: [errors]}, "unknown": [ids]}``."""
     out = Path(out)
     raw = read_json(answers_path)
     if isinstance(raw, dict) and isinstance(raw.get("answers"), dict) and "arm" in raw:
         raw = {k: (v.get("answer") if isinstance(v, dict) and "answer" in v else v) for k, v in raw["answers"].items()}
+    idmap = read_json(out / IDMAP) if (out / IDMAP).exists() else {}
     items = {i["id"]: i for i in load_items(out)}
     data = load_arm(out, arm)
     data["model"] = data.get("model") or "session (read from the packet's images)"
     report: dict = {"stored": 0, "invalid": {}, "unknown": []}
-    for iid, ans in sorted(raw.items()):
+    for key, ans in sorted(raw.items()):
+        iid = idmap.get(key, key)
         item = items.get(iid)
         if item is None:
-            report["unknown"].append(iid)
+            report["unknown"].append(key)
             continue
         errs = S.validate(item["kind"], ans)
         if errs:
-            report["invalid"][iid] = errs
+            report["invalid"][key] = errs
             continue
         data["answers"][iid] = record(ans, [], seconds=None)
         report["stored"] += 1

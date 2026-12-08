@@ -3,8 +3,9 @@ highlights on top.
 
 What: ``DxfDoc`` loads one DXF once (``ezdxf.recover``, as ``preview_from_dxf``), indexes the model space entities by
 bounding box and draws only the entities that touch a window (a 60,000-entity file would cost 25 s per call otherwise);
-the figure is the same (white paper, the ezdxf matplotlib backend, axes off, limits = the window). Highlights: DXF
-entities by handle, a ring around a point, a segment, all in red, drawn after the drawing. The long side of every image is
+the figure is the same (white paper, black linework whatever the CAD colours, the ezdxf matplotlib backend, axes off,
+limits = the window). Highlights: DXF entities by handle, a ring around a point, a segment, all in red, drawn after the
+drawing: red is only ever the mark. The long side of every image is
 at most ``LONG_SIDE`` = 1568 px (the size the frontier models take without resizing) and the file is a JPEG of
 quality ``QUALITY``: the same input gives the same bytes.
 
@@ -160,6 +161,19 @@ class DxfDoc:
                     out.add(s.upper())
         return sorted(out)[:limit]
 
+    def blocks_in(self, window: Sequence[float], limit: int = 400) -> list:
+        """The distinct block names (upper-cased) of the INSERTs whose centre lies inside the window (symbols: a stair or a
+        lift block names itself)."""
+        out: set = set()
+        for e, box in self.index:
+            if e.dxftype() == "INSERT" and window[0] <= (box[0] + box[2]) / 2 <= window[2] \
+                    and window[1] <= (box[1] + box[3]) / 2 <= window[3]:
+                try:
+                    out.add(str(e.dxf.name).upper())
+                except Exception:
+                    continue
+        return sorted(out)[:limit]
+
     def has_handle(self, handle: str) -> bool:
         return self.doc.entitydb.get(handle) is not None
 
@@ -185,7 +199,7 @@ class DxfDoc:
         import matplotlib.pyplot as plt
         from matplotlib.patches import Circle
         from ezdxf.addons.drawing import Frontend, RenderContext
-        from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
+        from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
         from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
         from PIL import Image
 
@@ -198,7 +212,9 @@ class DxfDoc:
         ax.set_axis_off()
         ctx = RenderContext(self.doc)
         ctx.set_current_layout(self.msp)
-        config = Configuration(background_policy=BackgroundPolicy.WHITE)
+        # white paper and black linework whatever the CAD colours are: ACI 7 is white on a white background and a red CAD line
+        # would clash with the red mark, so red is only ever the highlight
+        config = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK)
         frontend = Frontend(ctx, MatplotlibBackend(ax, adjust_figure=False), config=config)
         frontend.draw_entities(self.entities_in(window))
         for h in handles:

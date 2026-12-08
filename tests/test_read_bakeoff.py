@@ -43,6 +43,7 @@ def make_fixture(root: Path) -> dict:
             wall_handles.append(msp.add_line(a, b).dxf.handle)
         msp.add_text("PLAN", dxfattribs={"insert": (x0 + 20, 1100), "height": 20})
         msp.add_text("SALON", dxfattribs={"insert": (x0 + 100, 1150), "height": 20})
+        msp.add_text("STAIR", dxfattribs={"insert": (x0 + 300, 1150), "height": 20})
     msp.add_text("GRID A", dxfattribs={"insert": (1100, 900), "height": 20})
     doc.saveas(str(projects / "p1.dxf"))
 
@@ -210,6 +211,17 @@ def test_parse_handles_forms_of_the_evidence():
     assert RN.parse_handles(None) == []
 
 
+def test_level_frame_is_the_transform_the_building_was_made_with_not_the_sheets_regions():
+    sheets = {"regions": [{"id": "r1", "file": "a.dxf", "box": [0, 0, 9, 9], "transform_to_building": [0.01, 0, -10, 0, 0.01, -10]}]}
+    building = {"levels": [{"id": "L0", "order": 0, "region_id": "r1"}, {"id": "L1", "order": 1, "region_id": "r1"}],
+                "documents": [{"file": "a.dxf", "pages": [{"level_id": "L0", "region_id": "r1",
+                                                          "transform_to_building": [0.01, 0, -12, 0, 0.01, -9]}]}]}
+    r = RD.Reading("p", building, sheets)
+    assert r.frame("L0").transform == [0.01, 0, -12, 0, 0.01, -9]            # the page's, registered after the sheets stage
+    assert r.frame("L1").transform == [0.01, 0, -10, 0, 0.01, -10]           # no page: the region's
+    assert r.frame("L0").file == "a.dxf" and r.frame("L0").box == [0, 0, 9, 9]
+
+
 def test_frame_inverts_the_transform():
     fr = RD.Frame("L0", "r1", "f.dxf", [0.01, 0.0, -10.0, 0.0, 0.01, -10.0])
     x, y = fr.to_dxf((2.0, 1.0))
@@ -236,9 +248,21 @@ def test_build_makes_items_of_every_kind_with_images_and_evidence(built):
         ev = it["evidence"]
         assert ev["project"] == "p1"
         assert ev.get("region") or ev.get("regions") or ev.get("candidates")
-        if it["source"] in ("loop", "truth"):
+        if it["source"] in ("loop", "revision"):
             assert ev["level"] and ev["window_dxf"] and ev["place_m"]
         json.dumps(it)
+
+
+SECRET_KEYS = ("decision", "rule", "margin", "decided_by", "final_answer", "reader_ok", "cause", "finding", "finding_kind",
+               "correction", "truth_entry", "flagged_by", "levels", "truth", "truth_not", "answer")
+
+
+def keys_of(node) -> set:
+    if isinstance(node, dict):
+        return set(node) | {k for v in node.values() for k in keys_of(v)}
+    if isinstance(node, list):
+        return {k for v in node for k in keys_of(v)}
+    return set()
 
 
 def test_build_items_carry_no_label_and_no_reader_answer(built):
@@ -246,6 +270,32 @@ def test_build_items_carry_no_label_and_no_reader_answer(built):
     truth = json.loads((built["out"] / "truth.json").read_text(encoding="utf-8"))
     assert truth and all(k in v for v in truth.values() for k in ("truth", "truth_not", "truth_source"))
     assert '"truth"' not in text and "reader:" not in text and "the model says so" not in text
+    items = items_of(built["out"])
+    for it in items:                       # the evidence too: what the reader decided is not in an item
+        leaked = keys_of(it["evidence"]) & set(SECRET_KEYS)
+        assert not leaked, (it["id"], leaked)
+        assert not (set(it) & set(SECRET_KEYS))
+    for needle in ("balcony_missing", "gap_kind", "storeys split", "C1"):
+        assert needle not in text
+    reading = json.loads((built["out"] / "reading.json").read_text(encoding="utf-8"))
+    priv = [v["private"] for v in reading.values() if v.get("private")]
+    assert any("decision" in x for x in priv) and any("truth_entry" in x for x in priv) and any("flagged_by" in x for x in priv)
+
+
+def test_build_leaves_no_unreferenced_image_and_keeps_the_work_out_of_the_output_images(built):
+    out = built["out"]
+    used = {img for it in items_of(out) for img in it["images"]}
+    on_disk = {p.relative_to(out).as_posix() for p in (out / "images").rglob("*") if p.is_file()}
+    assert on_disk == used                                          # the Q2 thumbnails live in the work folder
+    assert (out / ".gitignore").read_text(encoding="utf-8").strip() == "_work/"
+
+
+def test_rebuilding_wipes_stale_images(tmp_path):
+    out = tmp_path / "out"
+    (out / "images").mkdir(parents=True)
+    (out / "images" / "stale.jpg").write_bytes(b"x")
+    build_fixture(tmp_path / "src", out)
+    assert not (out / "images" / "stale.jpg").exists()
 
 
 def test_build_is_deterministic_two_builds_are_byte_equal(built, tmp_path):
@@ -274,6 +324,17 @@ def test_build_labels_come_from_the_users_revisions_and_the_anchor_check(built):
     assert {"opening_type": ["window"]} in [t["truth_not"] for t in q6]          # an absent window
     q4 = [t for k, t in by_src["sheets"] if k == S.Q4][0]
     assert "anchor_check" in q4 and "GRID A" in q4["anchor_check"]["texts"] and q4["anchor_check"]["stair"]
+    assert not q4["anchor_check"]["lift"] and "room_labels" not in q4["anchor_check"]   # the drawing only, never the reading
+    counts = BD.counts_of(B_items_from(built["out"]))
+    assert counts[S.Q4]["labelled"] == 0                                           # Q4 has no accuracy
+
+
+def B_items_from(out: Path):
+    it = B.Items()
+    for i in items_of(out):
+        it.items[i["id"]] = i
+    it.truth = json.loads((out / "truth.json").read_text(encoding="utf-8"))
+    return it
 
 
 def test_build_skips_what_it_cannot_make_and_lists_it(built):
@@ -306,6 +367,7 @@ def test_rules_arm_follows_the_stored_decisions():
               "levels": [{"copies": [{"region": "r1", "base": "r2", "verdict": "identical"}]}]}
     a = RD.rules_storey(sheets, sheets["regions"][0], ["r2"])
     assert a == {"storey_name": "Zemin Kat", "elevation_m": 0.5, "repeat_of": 1, "reason": "reader: level L0 by None"}
+    assert RD.rules_storey({"levels": []}, {"id": "r9"}, []) is None          # nothing decided: the item abstains
     assert RD.rules_same_or_two(sheets, "r1", "r2")["relation"] == "same_storey_drawn_twice"
     assert RD.mark_of("(+21.50) TERAS") == 21.5 and RD.mark_of("ZEMIN") is None
 
@@ -351,19 +413,29 @@ def test_pod_arm_records_a_failed_call_as_an_error_not_an_abort(built, tmp_path)
     assert len(d["answers"]) == 3 and all(a["answer"] is None and a["errors"] for a in d["answers"].values())
 
 
-def test_session_arm_exports_a_blind_packet_and_imports_validated_answers(built, tmp_path):
+def test_session_arm_exports_a_blind_packet_in_its_own_folder_and_imports_validated_answers(built, tmp_path):
     import shutil
     out = tmp_path / "ses"
     shutil.copytree(built["out"], out)
-    packet = AR.export_packet(out)
+    to = tmp_path / "to_session"
+    packet = AR.export_packet(out, to)
+    assert packet == to / "packet.md"
     text = packet.read_text(encoding="utf-8")
     items = items_of(out)
-    for it in items:
-        assert f"## {it['id']}" in text and it["images"][0] in text
-    assert "```json" in text and "truth" not in text.replace("Do not open `items.json`, `truth.json`", "")
+    ids = json.loads((out / "idmap.json").read_text(encoding="utf-8"))
+    assert sorted(ids.values()) == sorted(i["id"] for i in items) and all(re.fullmatch(r"p\d{3}", k) for k in ids)
+    # only packet.md and images/ in the folder; no real id, no source, no project, no label anywhere in it
+    names = sorted(p.relative_to(to).as_posix() for p in to.rglob("*") if p.is_file())
+    assert "packet.md" in names and all(n == "packet.md" or re.fullmatch(r"images/p\d{3}-\d\.jpg", n) for n in names)
+    for pid in ids:
+        assert f"## {pid}" in text and f"images/{pid}-1.jpg" in text
+    assert "```json" in text and "truth" not in text.replace("`truth.json`", "")
     assert "reader:" not in text and "the model says so" not in text
-    good = {i["id"]: dict(S.EMPTY_ANSWERS[i["kind"]]) for i in items[:4]}
-    bad_id = items[4]["id"]
+    assert not any(iid in text for iid in ids.values())
+    assert not (to / "idmap.json").exists()
+    inv = {v: k for k, v in ids.items()}
+    good = {inv[i["id"]]: dict(S.EMPTY_ANSWERS[i["kind"]]) for i in items[:4]}
+    bad_id = inv[items[4]["id"]]
     good[bad_id] = {"nonsense": 1}
     good["no-such-item"] = {"x": 1}
     path = tmp_path / "answers.json"
@@ -371,10 +443,19 @@ def test_session_arm_exports_a_blind_packet_and_imports_validated_answers(built,
     rep = AR.import_answers(out, "session", path)
     assert rep["stored"] == 4 and list(rep["invalid"]) == [bad_id] and rep["unknown"] == ["no-such-item"]
     d = json.loads((out / "session.json").read_text(encoding="utf-8"))
-    assert d["arm"] == "session" and len(d["answers"]) == 4
+    assert d["arm"] == "session" and set(d["answers"]) == {i["id"] for i in items[:4]}      # stored under the real ids
     assert AR.arms_present(out) == ["session"]
     AR.run_rules(out)
     assert AR.arms_present(out) == ["rules", "session"]
+
+
+def test_session_packet_order_and_ids_do_not_tell_the_source():
+    items = [{"id": f"q6-{src}-{n}"} for src in ("fuzz", "real", "sheets") for n in range(5)]
+    ids = AR.anonymous_ids(items)
+    assert ids == AR.anonymous_ids(list(reversed(items)))                    # a pure function of the ids
+    order = [next(src for src in ("fuzz", "real", "sheets") if f"-{src}-" in iid)
+             for _pid, iid in sorted((pid, iid) for iid, pid in ids.items())]
+    assert order != sorted(order)                                            # the sources are mixed in the numbering
 
 
 # ------------------------------------------------------------------------------------------------------------ scoring
@@ -399,11 +480,32 @@ def test_scorer_exact_enums_and_forbidden_values():
 
 
 def test_scorer_rooms_count_within_one_and_names_by_overlap():
-    t = entry({"room_count": 2, "room_names": ["Salon", "Mutfak"]})
+    t = entry({"room_count": 4, "room_names": ["Salon", "Mutfak"]})
     assert SC.score_answer(item(S.Q9), t, {"room_count": 3, "room_names": ["SALON", "mutfak"]}) == 1.0
-    assert SC.score_answer(item(S.Q9), t, {"room_count": 5, "room_names": ["Salon", "Mutfak"]}) == 0.5
-    assert SC.score_answer(item(S.Q9), t, {"room_count": 2, "room_names": ["Salon"]}) == 0.75
+    assert SC.score_answer(item(S.Q9), t, {"room_count": 6, "room_names": ["Salon", "Mutfak"]}) == 0.5
+    assert SC.score_answer(item(S.Q9), t, {"room_count": 4, "room_names": ["Salon"]}) == 0.75
     assert SC.norm("İŞLİK Ödası") == SC.norm("islik odasi")
+
+
+def test_scorer_room_count_is_exact_for_one_or_two_rooms_and_zero_is_always_wrong():
+    one = entry({"room_count": 1, "room_names": ["Salon"]})
+    assert SC.score_answer(item(S.Q9), one, {"room_count": 1, "room_names": ["Salon"]}) == 1.0
+    assert SC.score_answer(item(S.Q9), one, {"room_count": 2, "room_names": ["Salon"]}) == 0.5   # the count is wrong
+    assert SC.score_answer(item(S.Q9), one, {"room_count": 0, "room_names": ["Salon"]}) == 0.5
+    two = entry({"room_count": 2})
+    assert SC.score_answer(item(S.Q9), two, {"room_count": 3}) == 0.0
+    assert SC.score_answer(item(S.Q9), two, {"room_count": 1}) == 0.0
+    assert SC.field_score(S.Q9, "room_count", 1, 0) == 0.0 and SC.field_score(S.Q9, "room_count", 5, 4) == 1.0
+
+
+def test_scorer_a_list_of_truth_values_accepts_any_of_them():
+    door = entry({"opening_type": ["door", "balcony_door"]})
+    assert SC.score_answer(item(S.Q6), door, {"opening_type": "balcony_door"}) == 1.0
+    assert SC.score_answer(item(S.Q6), door, {"opening_type": "door"}) == 1.0
+    assert SC.score_answer(item(S.Q6), door, {"opening_type": "window"}) == 0.0
+    curved = entry({"stair_kind": ["spiral", "winder"]})
+    assert SC.score_answer(item(S.Q7), curved, {"stair_kind": "winder"}) == 1.0
+    assert SC.score_answer(item(S.Q7), curved, {"stair_kind": "U"}) == 0.0
 
 
 def test_scorer_storey_and_stair_fields():
@@ -414,19 +516,23 @@ def test_scorer_storey_and_stair_fields():
     assert SC.score_answer(item(S.Q7), s, {"stair_kind": "U", "connects": ["zemin"]}) == 0.75
 
 
-def test_scorer_stacking_is_the_share_of_named_anchors_that_exist():
-    check = {"texts": ["A", "B", "SALON"], "room_labels": ["MUTFAK"], "stair": True, "lift": False}
+def test_scorer_stacking_has_no_accuracy_only_the_anchor_check_apart():
+    check = {"texts": ["A", "B", "SALON", "MUTFAK"], "stair": True, "lift": False}
     t = entry(check=check)
+    one = {"shared_anchors": [{"kind": "grid_axis", "name": "A"}], "upper_plan_placement": "same_place"}
+    assert SC.score_answer(item(S.Q4), t, one) is None                 # no label: it is no accuracy
+    assert SC.has_label(t) is False
+    assert SC.anchor_score(t, one) == 1.0 and SC.anchor_score(None, one) is None
+    assert SC.anchor_score(t, None) == 0.0
+    both = entry({"upper_plan_placement": "shifted"}, check=check)
+    assert SC.score_answer(item(S.Q4), both, one) == 0.0                # a placement truth, if one is ever given
     ans = {"shared_anchors": [{"kind": "grid_axis", "name": "A"}, {"kind": "grid_axis", "name": "Z"},
                               {"kind": "stair", "name": "stair"}, {"kind": "lift_shaft", "name": "lift"}],
            "upper_plan_placement": "same_place"}
-    assert SC.score_answer(item(S.Q4), t, ans) == 0.5
-    assert SC.score_answer(item(S.Q4), t, {"shared_anchors": [], "upper_plan_placement": "unclear"}) == 0.0
-    assert SC.score_answer(item(S.Q4), t, {"shared_anchors": [{"kind": "named_room", "name": "Mutfak"}],
-                                           "upper_plan_placement": "same_place"}) == 1.0
-    both = entry({"upper_plan_placement": "shifted"}, check=check)
-    assert SC.score_answer(item(S.Q4), both, {"shared_anchors": [{"kind": "grid_axis", "name": "A"}],
-                                              "upper_plan_placement": "same_place"}) == 0.5
+    assert SC.anchor_score(t, ans) == 0.5
+    assert SC.anchor_score(t, {"shared_anchors": [], "upper_plan_placement": "unclear"}) == 0.0
+    assert SC.anchor_score(t, {"shared_anchors": [{"kind": "named_room", "name": "Mutfak"}],
+                               "upper_plan_placement": "same_place"}) == 1.0
 
 
 # ---------------------------------------------------------------------------------------- summary, grade, review
@@ -453,13 +559,14 @@ def test_summary_grade_and_review_treat_every_arm_the_same(built, tmp_path, caps
     with pytest.raises(KeyError):
         SC.grade(out, "nope", "session", "right")
     with pytest.raises(KeyError):
-        SC.grade(out, unlabelled["id"], "claude", "right")
+        SC.grade(out, unlabelled["id"], "nosuch", "right")
     with pytest.raises(ValueError):
         SC.grade(out, unlabelled["id"], "session", "maybe")
     data = SC.summary(out)
     text = (out / "summary.md").read_text(encoding="utf-8")
     assert "| session | opening_type |" in text and "| rules | opening_type |" in text
     assert "### By source" in text and "dollar" not in text.lower() and "$" not in text
+    assert "| rules | revision |" in text and "Q4 anchor check" in text
     sess = [r for r in data["session"] if r["item"] in truth and SC.has_label(truth[r["item"]])]
     assert sess and all(r["score"] == 1.0 for r in sess)
     assert any(r["grade"] == 1.0 for r in data["session"]) and any(r["grade"] == 0.5 for r in data["rules"])
@@ -489,7 +596,7 @@ def test_synthetic_candidates_compare_the_reading_with_the_exact_truth():
     r = RD.Reading("syn", building, sheets, origin="synthetic")
     c = SY.candidates(r, truth)
     q6 = {tag: (payload["truth"], ok) for _lv, tag, payload, ok in c[S.Q6]}
-    assert q6["d1"] == ({"opening_type": "door"}, False)           # read as an opening: wrong type
+    assert q6["d1"] == ({"opening_type": ["door", "balcony_door"]}, False)     # read as an opening: wrong type
     assert q6["wi1"] == ({"opening_type": "window"}, False)        # missed
     q5 = {tag: (payload["truth"] or payload["truth_not"], ok) for _lv, tag, payload, ok in c[S.Q5]}
     assert q5["tw1"][1] is True and q5["tw2"][1] is False
@@ -497,6 +604,79 @@ def test_synthetic_candidates_compare_the_reading_with_the_exact_truth():
     q7 = {tag: ok for _lv, tag, _p, ok in c[S.Q7]}
     assert q7 == {"s1": False}                                      # an unknown kind is no question
     assert c[S.Q9][0][3] is True and c[S.Q9][0][2]["truth"]["room_names"] == ["SALON"]
+
+
+def small_reading(label="SALON", opening="door", stair_turn="U", opening_x=2.0, tr=(0.01, 0, 0, 0, 0.01, 0)):
+    building = {"levels": [{"id": "L0", "order": 0, "region_id": "r1"}],
+                "walls": [], "openings": [{"id": "o1", "level_id": "L0", "type": opening, "center": [opening_x, 0.0]}],
+                "rooms": [{"id": "ro", "level_id": "L0", "label": label, "polygon": [[0, 0], [4, 0], [4, 3], [0, 3]]}],
+                "furniture": [{"id": "f1", "level_id": "L0", "type": "stair", "footprint": {"center": [3.0, 5.0]},
+                               "stair": {"turn": stair_turn, "direction": [1, 0]}}]}
+    sheets = {"regions": [{"id": "r1", "file": "plan.dxf", "transform_to_building": list(tr),
+                           "box": [0, 0, 500, 500]}]}
+    return RD.Reading("syn", building, sheets, origin="synthetic")
+
+
+def test_synthetic_vocabulary_balcony_door_curved_stair_and_the_turkish_dotted_i():
+    r = small_reading(label="Salon", opening="door")
+    truth = {"per_level": {"L0": {
+        "doors": [{"id": "d1", "center": [2.0, 0.0], "type": "door"}],
+        "stairs": [{"id": "s1", "kind": "curved", "center": [3.0, 5.0]}],
+        "rooms": [{"id": "r", "label": "SALON", "polygon": [[0, 0], [4, 0], [4, 3], [0, 3]]},
+                  {"id": "r2", "label": "İ\u015eLİK", "polygon": [[0, 0], [4, 0], [4, 3], [0, 3]]}]}}}
+    c = SY.candidates(r, truth)
+    d = c[S.Q6][0]
+    assert d[2]["truth"] == {"opening_type": ["door", "balcony_door"]} and d[3] is True      # a balcony door answers a door
+    assert c[S.Q7][0][2]["truth"] == {"stair_kind": ["spiral", "winder"]}
+    r2 = small_reading(label="islik")
+    r2.building["furniture"][0]["stair"] = {"turn": None, "turn_winders": 3, "direction": [1, 0]}
+    c2 = SY.candidates(r2, {"per_level": {"L0": {"rooms": [
+        {"id": "r2", "label": "İ\u015eLİK", "polygon": [[0, 0], [4, 0], [4, 3], [0, 3]]}],
+        "stairs": [{"id": "s1", "kind": "curved", "center": [3.0, 5.0]}]}}})
+    assert c2[S.Q9][0][3] is True                                    # dotted capital I against a plain i: the same room
+    assert c2[S.Q7][0][3] is True                                    # a winder read for a curved stair
+
+
+def test_synthetic_candidates_look_up_the_reading_where_the_truth_element_is_in_the_readers_frame():
+    # the reader's frame is shifted 1 m from the plan's metres: the truth door at (2, 0) is at (3, 0) in the reading
+    r = small_reading(opening_x=3.0, tr=(0.01, 0, -9.0, 0, 0.01, -10.0))
+    truth = {"drawing": {"file": "plan.dxf", "units_per_metre": 100.0,
+                         "plans": [{"key": "p0", "origin_m": [10.0, 10.0], "levels": ["L0"]}]},
+             "per_level": {"L0": {"doors": [{"id": "d1", "center": [2.0, 0.0], "type": "door"}]}}}
+    c = SY.candidates(r, truth)
+    assert c[S.Q6][0][3] is True and c[S.Q6][0][2]["place"] == [2.0, 0.0]
+
+
+def test_synthetic_pick_takes_one_item_per_element_across_convention_variants():
+    cands = [(f"fuzz-{k}", "L0", "d1", {"key": "upper:L0:door:d1"}, False) for k in range(5)]
+    cands += [(f"fuzz-{k}", "L0", "d2", {"key": "upper:L0:door:d2"}, False) for k in range(5)]
+    got = SY.pick(cands, 10)
+    assert sorted(c[2] for c in got) == ["d1", "d2"]
+
+
+def test_synthetic_items_are_placed_on_the_element_with_the_generators_units_and_origin(tmp_path):
+    """The ring of a synthetic crop sits on its element: every door and window of the generated drawing has linework at
+    the place the truth frame gives (the reader's transform is off by about 1 m on some of these projects)."""
+    from wenart.synthetic import fuzz as FZ
+
+    for k in (1, 23):
+        sel = FZ.draw(20261207, k)
+        FZ.generate(sel, tmp_path)
+        truth = json.loads((tmp_path / sel.name / "truth" / "reading_truth.json").read_text(encoding="utf-8"))
+        frames = SY.truth_frames(truth)
+        doc = RN.DxfDoc(tmp_path / sel.name / "plan.dxf")
+        checked = 0
+        for lv, per in truth["per_level"].items():
+            fr = frames[lv]
+            for key in ("doors", "windows"):
+                for e in per.get(key) or []:
+                    if not e.get("center") or e.get("absent"):
+                        continue
+                    x, y = fr.to_dxf(e["center"])
+                    h = 0.3 / fr.metres_per_unit
+                    assert doc.entities_in((x - h, y - h, x + h, y + h)), (sel.name, lv, e["id"], (x, y))
+                    checked += 1
+        assert checked >= 4
 
 
 def test_synthetic_pick_mixes_failures_and_controls():
@@ -522,6 +702,7 @@ def test_job_script_is_valid_bash_and_registered_with_the_runner():
     text = job.read_text(encoding="utf-8")
     assert "set -Eeuo pipefail" in text and "trap" in text and "--arm pod" in text and "--serve" in text
     assert "ANTHROPIC" not in text
+    assert "--max-model-len" not in text and "--gpu-memory-utilization" not in text       # servers.py sets them
     import importlib.util
     spec = importlib.util.spec_from_file_location("gpu_run_for_test", REPO / "scripts" / "gpu_run.py")
     mod = importlib.util.module_from_spec(spec)
@@ -533,6 +714,56 @@ def test_job_script_is_valid_bash_and_registered_with_the_runner():
 def test_cli_lists_the_arms_and_commands():
     from wenart.read_bakeoff import cli
     with pytest.raises(SystemExit):
-        cli.main(["run", "--arm", "claude", "--out", "x"])           # no such arm
+        cli.main(["run", "--arm", "nosuch", "--out", "x"])           # no such arm
     with pytest.raises(SystemExit):
         cli.main([])
+
+
+# ------------------------------------------------------------------------------------------------------------ render
+def test_render_draws_all_linework_dark_and_leaves_red_to_the_mark(tmp_path):
+    import ezdxf
+    from PIL import Image
+
+    doc = ezdxf.new("R2010")
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (10, 0), dxfattribs={"color": 7})                       # ACI 7 is white on a white page
+    msp.add_line((0, 4), (10, 4), dxfattribs={"color": 1})                       # a red CAD line must not look like the mark
+    msp.add_line((0, 8), (10, 8), dxfattribs={"true_color": 0xE6194B})
+    doc.saveas(str(tmp_path / "t.dxf"))
+    dxf = RN.DxfDoc(tmp_path / "t.dxf")
+    dxf.render((-1, -2, 11, 10), tmp_path / "plain.jpg")
+    px = Image.open(tmp_path / "plain.jpg").convert("RGB")
+    w, h = px.size
+    pts = [px.getpixel((x, y)) for x in range(w) for y in range(h)]
+    assert sum(1 for c in pts if sum(c) < 200) > 300                             # the colour-7 line is dark
+    assert not any(c[0] > 150 and c[1] < 110 and c[2] < 130 for c in pts)        # no red anywhere without a highlight
+    dxf.render((-1, -2, 11, 10), tmp_path / "ringed.jpg", rings=[(5.0, 4.0, 1.5)])
+    px2 = Image.open(tmp_path / "ringed.jpg").convert("RGB")
+    assert any(c[0] > 180 and c[1] < 90 and c[2] < 110 for c in px2.getdata())   # the mark is red
+
+
+def test_region_classes_of_the_reader_map_to_the_questions_classes():
+    for given, want in (("schedule", "table"), ("alternative_floor_plan", "floor_plan"), ("furniture_plan", "floor_plan"),
+                        ("roof_plan", "site_plan"), ("elevation", "elevation"), ("strange", "other")):
+        assert RD.rules_region_class({"class": given})["region_class"] == want
+
+
+# ------------------------------------------------------------------------------------------------------- loop snapping
+def test_loop_places_snap_to_the_element_asked_about_or_are_dropped():
+    r = small_reading()
+    r.building["walls"] = [{"id": "w1", "level_id": "L0", "start": [0.0, 0.0], "end": [4.0, 0.0]}]
+
+    def f(kind, place, **kw):
+        return dict({"level": "L0", "place": place, "kind": kind, "element_ids": []}, **kw)
+    # Q6: the named opening, else the nearest within a metre, else dropped (a wall line or a room's middle is no opening)
+    assert B.snap_loop_place(S.Q6, f("x", [9, 9], element_ids=["o1"]), r) == [2.0, 0.0]
+    assert B.snap_loop_place(S.Q6, f("x", [2.4, 0.3]), r) == [2.0, 0.0]
+    assert B.snap_loop_place(S.Q6, f("x", [3.5, 0.1]), r) is None
+    assert B.snap_loop_place(S.Q6, f("x", [2.0, 1.5]), r) is None
+    # Q7: the nearest stair of the reading; a stair the reading lacks, a lift or a room's middle is no stair question
+    assert B.snap_loop_place(S.Q7, f("stair_no_landing_door", [3.5, 4.5]), r) == [3.0, 5.0]
+    assert B.snap_loop_place(S.Q7, f("stair_missing", [9.0, 9.0]), r) is None
+    assert B.snap_loop_place(S.Q7, f("lift_missing", [3.0, 5.0]), r) is None
+    assert B.snap_loop_place(S.Q7, f("storey_no_stair_access", [3.0, 5.0]), r) is None
+    assert B.snap_loop_place(S.Q7, f("stair_no_landing_door", [9.0, 9.0]), r) is None
+    assert B.snap_loop_place(S.Q9, f("room_missing", [1.0, 1.0]), r) == [1.0, 1.0]

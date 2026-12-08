@@ -52,6 +52,10 @@ class Frame:
         x, y = point[0] - tx, point[1] - ty
         return ((d * x - b * y) / det, (-c * x + a * y) / det)
 
+    def to_building(self, point: Sequence[float]) -> tuple:
+        a, b, tx, c, d, ty = self.transform
+        return (a * point[0] + b * point[1] + tx, c * point[0] + d * point[1] + ty)
+
     def window(self, point: Sequence[float], half_m: float) -> Optional[tuple]:
         p = self.to_dxf(point)
         if p is None:
@@ -73,6 +77,10 @@ class Reading:
 
     # ---------------------------------------------------------------------------------------------------- frames
     def _frames(self) -> dict:
+        """The frame of each level: the transform the BUILDING was made with (``documents[].pages[].transform_to_building``,
+        after the registration of the levels on each other), and only where a level has no page the transform of its sheets
+        region (``sheets.regions[].transform_to_building``, before that registration: on about half of the stored levels it
+        differs by 1.5 to 5 m, and the doors of the building sit on door arcs of the drawing only under the page's)."""
         regions = {r["id"]: r for r in (self.sheets.get("regions") or [])}
         pages: dict = {}
         for doc in self.building.get("documents") or []:
@@ -82,16 +90,14 @@ class Reading:
         out: dict = {}
         for lv in self.building.get("levels") or []:
             lid = lv["id"]
-            reg = regions.get(lv.get("region_id") or "")
-            tr = (reg or {}).get("transform_to_building")
-            if reg and tr:
-                out[lid] = Frame(lid, reg["id"], reg.get("file"), list(tr), reg.get("box"))
-                continue
+            reg = regions.get(lv.get("region_id") or "") or {}
             cands = pages.get(lid) or []
             pick = next((p for p in cands if p.get("region_id") == lv.get("region_id")), cands[0] if cands else None)
             if pick:
-                out[lid] = Frame(lid, pick.get("region_id"), pick.get("_file"), list(pick["transform_to_building"]),
-                                 pick.get("region_box"))
+                out[lid] = Frame(lid, pick.get("region_id") or reg.get("id"), pick.get("_file") or reg.get("file"),
+                                 list(pick["transform_to_building"]), pick.get("region_box") or reg.get("box"))
+            elif reg and reg.get("transform_to_building"):
+                out[lid] = Frame(lid, reg["id"], reg.get("file"), list(reg["transform_to_building"]), reg.get("box"))
         return out
 
     def frame(self, level_id: str) -> Optional[Frame]:
@@ -161,15 +167,21 @@ def region_title(region: dict) -> str:
     return str(((region.get("title") or {}).get("text")) or "")
 
 
+# The reader's finer classes mapped to the nearest class of the question (a class it has no word for is "other").
+CLASS_MAP = {"schedule": "table", "alternative_floor_plan": "floor_plan", "furniture_plan": "floor_plan",
+             "roof_plan": "site_plan"}
+
+
 def rules_region_class(region: dict) -> dict:
-    cls = region.get("class")
+    cls = CLASS_MAP.get(region.get("class"), region.get("class"))
     return {"region_class": cls if cls in S.REGION_CLASSES else "other",
             "reason": f"reader: {region.get('class_method') or 'rule'}, confidence {region.get('class_confidence')}"}
 
 
-def rules_storey(sheets: dict, region: dict, candidates: Sequence[str]) -> dict:
+def rules_storey(sheets: dict, region: dict, candidates: Sequence[str]) -> Optional[dict]:
     """What the sheets stage decided for a plan region: its level's label, the mark of its title, and the candidate
-    (by number in ``candidates``) it was merged into as a copy."""
+    (by number in ``candidates``) it was merged into as a copy. None when it decided nothing (no name, no mark, no copy):
+    the item then carries the empty answer marked abstained."""
     lv = region.get("level") or {}
     title = region_title(region)
     name = str(lv.get("label") or title or "")
@@ -181,6 +193,8 @@ def rules_storey(sheets: dict, region: dict, candidates: Sequence[str]) -> dict:
         for cp in L.get("copies") or []:
             if cp.get("region") == region["id"] and cp.get("base") in candidates:
                 repeat = candidates.index(cp["base"]) + 1
+    if not name and mark is None and repeat is None:
+        return None
     return {"storey_name": name, "elevation_m": None if mark is None else float(mark), "repeat_of": repeat,
             "reason": f"reader: level {lv.get('id')} by {lv.get('method')}"}
 

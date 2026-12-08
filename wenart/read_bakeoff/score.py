@@ -5,11 +5,13 @@ What: ``score_answer`` gives one answer a score in [0, 1] against an item's trut
 - enums and strings: exact (text compared without case, accents and spacing); ``truth_not``: the answer is not one of the
   forbidden values;
 - Q2 storey: the fields the truth holds (name, elevation within 1 cm, repeat number);
-- Q4 stacking: the share of the named anchors that exist in the drawing (grid labels and room names are texts of the two
-  regions, a stair or a lift shaft is a stair or a lift of both storeys in the stored reading), 0 when none is named,
-  averaged with the placement when the truth holds one;
+- a truth value that is a list is a set of accepted answers (a balcony door drawn as a window set is a door or a
+  balcony door; a curved stair is a spiral or a winder);
+- Q4 stacking: no accuracy (the drawing holds no truth of how two storeys lie on each other); the share of the named
+  anchors that exist in the two regions' own texts and block names is a separate check (``anchor_score``);
 - Q7 stair: kind exact, the side and the storeys by name where the truth holds them;
-- Q9 rooms: the count within 1, the names by set overlap (Jaccard).
+- Q9 rooms: the count exact when the truth is one or two rooms (within 1 above), a count of 0 is always wrong when the
+  truth is one room or more; the names by set overlap (Jaccard).
 
 ``summary`` tables per arm and kind: items answered, labelled items and their mean score, the human grades (right 1,
 partial 0.5, wrong 0), seconds per item, tokens; and the same by source. An answer that is missing or invalid on a
@@ -48,21 +50,28 @@ def field_score(kind: str, name: str, truth_value, answer_value) -> float:
             return 1.0 if truth_value is None and answer_value is None else 0.0
         return 1.0 if abs(float(truth_value) - float(answer_value)) <= 0.011 else 0.0
     if name == "room_count":
-        return 1.0 if abs(int(truth_value) - int(answer_value)) <= 1 else 0.0
+        if answer_value is None:
+            return 0.0
+        t, a = int(truth_value), int(answer_value)
+        if t >= 1 and a == 0:
+            return 0.0
+        return 1.0 if abs(t - a) <= (0 if t <= 2 else 1) else 0.0
     if name in ("room_names", "connects"):
         return jaccard(truth_value or [], answer_value or [])
+    if isinstance(truth_value, list):
+        return 1.0 if norm(answer_value) in {norm(v) for v in truth_value} else 0.0
     if isinstance(truth_value, str):
         return 1.0 if norm(truth_value) == norm(answer_value) else 0.0
     return 1.0 if truth_value == answer_value else 0.0
 
 
 def anchor_share(answer: dict, check: dict) -> float:
-    """Q4: the share of the named anchors that exist in the two plans (0 when none is named)."""
+    """Q4: the share of the named anchors that exist in the two plans' own texts and block names (0 when none is named).
+    A stair or a lift shaft needs a text or a block name of it in both plans (``check['stair']``, ``check['lift']``)."""
     anchors = answer.get("shared_anchors") or []
     if not anchors:
         return 0.0
-    texts = [norm(t) for t in check.get("texts") or []]
-    rooms = [norm(t) for t in check.get("room_labels") or []]
+    pool = [norm(t) for t in check.get("texts") or []]
     ok = 0
     for a in anchors:
         kind, name = a.get("kind"), norm(a.get("name"))
@@ -71,18 +80,25 @@ def anchor_share(answer: dict, check: dict) -> float:
         elif kind == "lift_shaft":
             ok += 1 if check.get("lift") else 0
         elif name:
-            pool = texts + rooms
             hit = name in pool or (len(name) >= 3 and any(name in t for t in pool if len(t) <= 40))
             ok += 1 if hit else 0
     return ok / len(anchors)
+
+
+def anchor_score(entry: Optional[dict], answer: Optional[dict]) -> Optional[float]:
+    """The Q4 anchor check of one answer (None for an item without the check); reported apart from the accuracy."""
+    check = (entry or {}).get("anchor_check")
+    if check is None:
+        return None
+    return 0.0 if answer is None else anchor_share(answer, check)
 
 
 def score_answer(item: dict, entry: Optional[dict], answer: Optional[dict]) -> Optional[float]:
     """Score of ``answer`` on ``item`` against its truth entry; None when the item is not labelled."""
     if not entry:
         return None
-    truth, not_in, check = entry.get("truth") or {}, entry.get("truth_not") or {}, entry.get("anchor_check")
-    if not truth and not not_in and not check:
+    truth, not_in = entry.get("truth") or {}, entry.get("truth_not") or {}
+    if not truth and not not_in:
         return None
     if answer is None:
         return 0.0
@@ -91,8 +107,6 @@ def score_answer(item: dict, entry: Optional[dict], answer: Optional[dict]) -> O
         parts.append(field_score(item["kind"], name, tv, answer.get(name)))
     for name, bad in not_in.items():
         parts.append(0.0 if answer.get(name) in bad else 1.0)
-    if check is not None and item["kind"] == S.Q4:
-        parts.append(anchor_share(answer, check))
     return sum(parts) / len(parts) if parts else None
 
 
@@ -108,7 +122,7 @@ def load_truth(out: Path) -> dict:
 
 
 def has_label(entry: Optional[dict]) -> bool:
-    """A truth entry with a field or a forbidden value (the Q4 anchor check alone is no label of the placement)."""
+    """A truth entry with a field or a forbidden value (the Q4 anchor check alone is no label: it is no accuracy)."""
     return bool(entry and (entry.get("truth") or entry.get("truth_not")))
 
 
@@ -132,7 +146,8 @@ def collect(out: Path) -> dict:
             ans = rec.get("answer")
             g = (grades.get(iid) or {}).get(arm)
             lst.append({"item": iid, "kind": it["kind"], "source": it["source"], "answered": ans is not None,
-                        "score": score_answer(it, truth.get(iid), ans), "grade": VERDICTS.get(g),
+                        "score": score_answer(it, truth.get(iid), ans), "anchor": anchor_score(truth.get(iid), ans),
+                        "grade": VERDICTS.get(g),
                         "seconds": rec.get("seconds"), "prompt": rec.get("prompt_tokens"),
                         "completion": rec.get("completion_tokens"), "error": bool(rec.get("errors"))})
         rows[arm] = lst
@@ -181,6 +196,12 @@ def summary(out: Path) -> dict:
     lines += table_for(rows, lambda r: r["kind"], kinds, "By question kind")
     lines += [""] + table_for(rows, lambda r: r["source"], sources, "By source")
     lines += [""] + table_for(rows, lambda r: "all", ["all"], "All items")
+    anchors = [(arm, [r["anchor"] for r in lst if r["anchor"] is not None]) for arm, lst in rows.items()]
+    if any(v for _a, v in anchors):
+        lines += ["", "### Q4 anchor check (not in the accuracy)", "",
+                  "The share of the anchors an arm names that exist in the two plans' own texts and block names.", "",
+                  "| arm | items | anchors found |", "|---|---|---|"]
+        lines += [f"| {arm} | {len(v)} | {pct(mean(v))} |" for arm, v in anchors if v]
     text = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(text, encoding="utf-8")
     data = {arm: lst for arm, lst in rows.items()}

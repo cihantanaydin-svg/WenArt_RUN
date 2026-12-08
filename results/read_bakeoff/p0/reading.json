@@ -1,0 +1,1282 @@
+{
+ "q1-real11-r1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: geometry, confidence 0.7",
+   "region_class": "floor_plan"
+  }
+ },
+ "q1-real11-r13": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: geometry, confidence 0.7",
+   "region_class": "site_plan"
+  }
+ },
+ "q1-real12-r11": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: geometry, confidence 0.7",
+   "region_class": "floor_plan"
+  }
+ },
+ "q1-real12-r12": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: geometry, confidence 0.9",
+   "region_class": "title_block"
+  }
+ },
+ "q1-real13-r1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: title, confidence 0.99",
+   "region_class": "section"
+  }
+ },
+ "q1-real13-r10": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: title, confidence 0.99",
+   "region_class": "floor_plan"
+  }
+ },
+ "q1-real14-r1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: title, confidence 0.99",
+   "region_class": "site_plan"
+  }
+ },
+ "q1-real14-r2": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: title, confidence 0.7",
+   "region_class": "floor_plan"
+  }
+ },
+ "q1-real15-r1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: title, confidence 0.99",
+   "region_class": "floor_plan"
+  }
+ },
+ "q1-real17-r1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: geometry, confidence 0.7",
+   "region_class": "site_plan"
+  }
+ },
+ "q1-real19-r1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: none, confidence 0.0",
+   "region_class": "other"
+  }
+ },
+ "q1-real26-r12": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: geometry, confidence 0.7",
+   "region_class": "site_plan"
+  }
+ },
+ "q2-real11-r1": {
+  "abstained": true,
+  "answer": {
+   "elevation_m": null,
+   "reason": "no reading",
+   "repeat_of": null,
+   "storey_name": ""
+  }
+ },
+ "q2-real12-r11": {
+  "abstained": true,
+  "answer": {
+   "elevation_m": null,
+   "reason": "no reading",
+   "repeat_of": null,
+   "storey_name": ""
+  }
+ },
+ "q2-real13-r10": {
+  "abstained": false,
+  "answer": {
+   "elevation_m": 7.9,
+   "reason": "reader: level L2 by title",
+   "repeat_of": null,
+   "storey_name": "2. Kat"
+  }
+ },
+ "q2-real14-r20": {
+  "abstained": false,
+  "answer": {
+   "elevation_m": 0.5,
+   "reason": "reader: level L0 by title",
+   "repeat_of": 5,
+   "storey_name": "Zemin Kat"
+  }
+ },
+ "q2-real15-r1": {
+  "abstained": false,
+  "answer": {
+   "elevation_m": null,
+   "reason": "reader: level L0 by title",
+   "repeat_of": null,
+   "storey_name": "Zemin Kat"
+  }
+ },
+ "q2-real17-r3": {
+  "abstained": false,
+  "answer": {
+   "elevation_m": null,
+   "reason": "reader: level L-1 by title",
+   "repeat_of": null,
+   "storey_name": "Bodrum Kat"
+  }
+ },
+ "q3-real14-r27-r28": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: levels L7 and L8",
+   "relation": "two_storeys"
+  },
+  "private": {
+   "flagged_by": "storey split by marks (the copy)"
+  }
+ },
+ "q3-real14-r9-r10": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: levels L7 and L8",
+   "relation": "two_storeys"
+  },
+  "private": {
+   "flagged_by": "storey split by marks"
+  }
+ },
+ "q4-real11-r12-r3": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: registration axis_grid",
+   "shared_anchors": [
+    {
+     "kind": "stair",
+     "name": "stair"
+    }
+   ],
+   "upper_plan_placement": "shifted"
+  },
+  "private": {
+   "levels": [
+    "L6",
+    "L7"
+   ]
+  }
+ },
+ "q4-real12-r1-r3": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: registration none",
+   "shared_anchors": [],
+   "upper_plan_placement": "unclear"
+  },
+  "private": {
+   "levels": [
+    "L-2",
+    "L0"
+   ]
+  }
+ },
+ "q4-real13-r11-r12": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: registration stair",
+   "shared_anchors": [
+    {
+     "kind": "stair",
+     "name": "stair"
+    }
+   ],
+   "upper_plan_placement": "shifted"
+  },
+  "private": {
+   "levels": [
+    "L3",
+    "L4"
+   ]
+  }
+ },
+ "q4-real14-r9-r10": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: registration outline_icp",
+   "shared_anchors": [
+    {
+     "kind": "stair",
+     "name": "stair"
+    }
+   ],
+   "upper_plan_placement": "shifted"
+  },
+  "private": {
+   "levels": [
+    "L7",
+    "L8"
+   ]
+  }
+ },
+ "q4-real15-r1-r3": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: registration outline_icp",
+   "shared_anchors": [
+    {
+     "kind": "stair",
+     "name": "stair"
+    }
+   ],
+   "upper_plan_placement": "shifted"
+  },
+  "private": {
+   "levels": [
+    "L0",
+    "L1"
+   ]
+  }
+ },
+ "q4-real17-r6-r7": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: registration axis_grid",
+   "shared_anchors": [
+    {
+     "kind": "stair",
+     "name": "stair"
+    }
+   ],
+   "upper_plan_placement": "shifted"
+  },
+  "private": {
+   "levels": [
+    "L3",
+    "L4"
+   ]
+  }
+ },
+ "q5-fuzz-20261207-0-L1-560009": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall at the place"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "w_L1_001"
+  }
+ },
+ "q5-fuzz-20261207-1-L0-573a93": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall at the place"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "w_L0_001"
+  }
+ },
+ "q5-fuzz-20261207-11-L0-56e57a": {
+  "abstained": false,
+  "answer": {
+   "line_class": "notation",
+   "reason": "reader: no built wall at the place"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "w_L0_007"
+  }
+ },
+ "q5-fuzz-20261207-16-L0-fb4482": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "w_L0_009"
+  }
+ },
+ "q5-fuzz-20261207-22-L0-a913b4": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "w_L0_010"
+  }
+ },
+ "q5-fuzz-20261207-26-L2-ffdea9": {
+  "abstained": false,
+  "answer": {
+   "line_class": "notation",
+   "reason": "reader: no built wall at the place"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "w_L2_001"
+  }
+ },
+ "q5-fuzz-20261207-29-L0-f33dc8": {
+  "abstained": false,
+  "answer": {
+   "line_class": "notation",
+   "reason": "reader: no built wall at the place"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "w_L0_002"
+  }
+ },
+ "q5-real07-L1-740532": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall at the place"
+  },
+  "private": {
+   "correction": "C0051",
+   "truth_entry": "u_C0051_1"
+  }
+ },
+ "q5-real09-L0-812214": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall at the place"
+  },
+  "private": {
+   "correction": "C0001",
+   "truth_entry": "u_C0001_1"
+  }
+ },
+ "q5-real10-L-2-c2c61d": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: a built wall at the place"
+  },
+  "private": {
+   "correction": "C0068",
+   "truth_entry": "u_C0068_1"
+  }
+ },
+ "q5-real11-L-1-dbf390": {
+  "abstained": false,
+  "answer": {
+   "line_class": "notation",
+   "reason": "reader: the decision logged for this line set"
+  },
+  "private": {
+   "cause": "room_merged",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.989,
+    "rule": "notation_layer"
+   },
+   "finding": "loop/real11#RC14:mirror_twins:L-1:r_L-1_apt_girisi|judge",
+   "finding_kind": "mirror_twins"
+  }
+ },
+ "q5-real14-L0-4d9c79": {
+  "abstained": false,
+  "answer": {
+   "line_class": "notation",
+   "reason": "reader: the decision logged for this line set"
+  },
+  "private": {
+   "cause": "room_merged",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.8512,
+    "rule": "wall_chosen_layer"
+   },
+   "finding": "loop/real14#RC18:room_min_size:L0:r_L0_e_yat_od_2|judge",
+   "finding_kind": "room_min_size"
+  }
+ },
+ "q5-real15-L1-f1a273": {
+  "abstained": false,
+  "answer": {
+   "line_class": "notation",
+   "reason": "reader: the decision logged for this line set"
+  },
+  "private": {
+   "cause": "slab",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.7318,
+    "rule": "flight"
+   },
+   "finding": "loop/real15#RC17:slab_beyond_walls:L1:2.8,16.8|judge",
+   "finding_kind": "slab_beyond_walls"
+  }
+ },
+ "q5-real17-L-1-110907": {
+  "abstained": false,
+  "answer": {
+   "line_class": "wall",
+   "reason": "reader: the decision logged for this line set"
+  },
+  "private": {
+   "cause": "stair",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "wall",
+    "kind": "thin_wall",
+    "margin": null,
+    "rule": "w7_thin_partition"
+   },
+   "finding": "loop/real17/L-1#text|plausibility|P7:r_L-1_wc",
+   "finding_kind": "storey_no_stair_access"
+  }
+ },
+ "q6-fuzz-20261207-0-L0-18acab": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "closed_wall",
+   "reason": "reader: no opening within 0.6 m"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "win_L0_001"
+  }
+ },
+ "q6-fuzz-20261207-0-L0-4faca7": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "door",
+   "reason": "reader: d_L0_007 door"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "d_L0_007"
+  }
+ },
+ "q6-fuzz-20261207-1-L0-25216e": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "window",
+   "reason": "reader: win_L0_008 window"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "d_L0_008"
+  }
+ },
+ "q6-fuzz-20261207-1-L0-4faca7": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "door",
+   "reason": "reader: d_L0_007 door"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "d_L0_007"
+  }
+ },
+ "q6-fuzz-20261207-10-L0-25216e": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "window",
+   "reason": "reader: win_L0_008 window"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "d_L0_008"
+  }
+ },
+ "q6-fuzz-20261207-10-L0-aa1662": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "door",
+   "reason": "reader: d_L0_005 door"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "d_L0_006"
+  }
+ },
+ "q6-fuzz-20261207-11-L0-aa1662": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "closed_wall",
+   "reason": "reader: no opening within 0.6 m"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "d_L0_006"
+  }
+ },
+ "q6-fuzz-20261207-23-L0-25216e": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "window",
+   "reason": "reader: win_L0_008 window"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "d_L0_008"
+  }
+ },
+ "q6-fuzz-20261207-26-L2-e218f5": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "closed_wall",
+   "reason": "reader: no opening within 0.6 m"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "d_L2_001"
+  }
+ },
+ "q6-fuzz-20261207-29-L0-cc8df5": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "closed_wall",
+   "reason": "reader: no opening within 0.6 m"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "d_L0_001"
+  }
+ },
+ "q6-real06-L1-edb8f3": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "door",
+   "reason": "reader: d_L1_004 door"
+  },
+  "private": {
+   "correction": "C0064",
+   "truth_entry": "u_C0064_1"
+  }
+ },
+ "q6-real11-L0-218d32": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "door",
+   "reason": "reader: d_L0_007 door"
+  },
+  "private": {
+   "cause": "opening_type",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "wall",
+    "kind": "wall_or_notation",
+    "margin": 0.8104,
+    "rule": "layer_not_chosen"
+   },
+   "finding": "loop/real11#RC14:core_door:L0:d_L0_007,r_L0_yatak_odasi_2|judge",
+   "finding_kind": "core_door"
+  }
+ },
+ "q6-real13-L3-c6ad5b": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "door",
+   "reason": "reader: d_L3_001 door"
+  },
+  "private": {
+   "cause": "opening_type",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "door",
+    "kind": "gap_kind",
+    "margin": null,
+    "rule": "door_swing_arc"
+   },
+   "finding": "loop/real13#RC14:core_door:L3:d_L3_001,r_L3_cocuk_odasi|judge",
+   "finding_kind": "core_door"
+  }
+ },
+ "q6-real14-L1-8ea188": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "opening",
+   "reason": "reader: o_L1_004 opening"
+  },
+  "private": {
+   "cause": "opening_type",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "opening",
+    "kind": "gap_kind",
+    "margin": null,
+    "rule": "end_gap_open"
+   },
+   "finding": "loop/real14/L1|compare|q26",
+   "finding_kind": "opening_type_differs"
+  }
+ },
+ "q6-real15-L0-9fd02b": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "opening",
+   "reason": "reader: o_L0_008 opening"
+  },
+  "private": {
+   "cause": "opening_type",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "opening",
+    "kind": "gap_kind",
+    "margin": null,
+    "rule": "open_wide"
+   },
+   "finding": "loop/real15/L0|compare|q19",
+   "finding_kind": "opening_type_differs"
+  }
+ },
+ "q6-real15-L1-19d6c5": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "closed_wall",
+   "reason": "reader: no opening within 1.2 m"
+  },
+  "private": {
+   "correction": "C0097",
+   "truth_entry": "u_C0097_1"
+  }
+ },
+ "q6-real17-L0-129d4b": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "window",
+   "reason": "reader: win_L0_004 window"
+  },
+  "private": {
+   "correction": "C0038",
+   "truth_entry": "u_C0038_1"
+  }
+ },
+ "q6-real17-L4-e04116": {
+  "abstained": false,
+  "answer": {
+   "opening_type": "opening",
+   "reason": "reader: o_L4_002 opening"
+  },
+  "private": {
+   "cause": "opening_type",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "dropped",
+    "kind": "gap_kind",
+    "margin": null,
+    "rule": "unclassified"
+   },
+   "finding": "loop/real17/L4|compare|q24",
+   "finding_kind": "opening_type_differs"
+  }
+ },
+ "q7-fuzz-20261207-1-L1-5cae38": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "right",
+   "connects": [
+    "1. Kat",
+    "Teras Katı"
+   ],
+   "reason": "reader: f_L1_001 U",
+   "stair_kind": "U"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "s_L1_001"
+  }
+ },
+ "q7-fuzz-20261207-10-L0-fd76a2": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "right",
+   "connects": [
+    "Zemin Kat"
+   ],
+   "reason": "reader: f_L0_001 other",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "s_L0_001"
+  }
+ },
+ "q7-fuzz-20261207-26-L2-ef1a60": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "",
+   "connects": [],
+   "reason": "reader: no stair within 3 m",
+   "stair_kind": "not_a_stair"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "s_L2_001"
+  }
+ },
+ "q7-fuzz-20261207-29-L0-fd76a2": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "",
+   "connects": [],
+   "reason": "reader: no stair within 3 m",
+   "stair_kind": "not_a_stair"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "s_L0_001"
+  }
+ },
+ "q7-fuzz-20261207-3-L0-fd76a2": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "",
+   "connects": [],
+   "reason": "reader: no stair within 3 m",
+   "stair_kind": "not_a_stair"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "s_L0_001"
+  }
+ },
+ "q7-fuzz-20261207-34-L1-5cae38": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "",
+   "connects": [],
+   "reason": "reader: no stair within 3 m",
+   "stair_kind": "not_a_stair"
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "s_L1_001"
+  }
+ },
+ "q7-real06-L0-b6831d": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "top",
+   "connects": [
+    "Ground floor",
+    "Level 1"
+   ],
+   "reason": "reader: f_L0_001 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "correction": "C0063",
+   "truth_entry": "u_C0063_1"
+  }
+ },
+ "q7-real07-L0-2443ac": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "left",
+   "connects": [
+    "Zemin Kat",
+    "1. Kat"
+   ],
+   "reason": "reader: f_L0_012 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "correction": "C0054",
+   "truth_entry": "u_C0054_1"
+  }
+ },
+ "q7-real09-L2-174acb": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "top",
+   "connects": [
+    "2. Normal Kat",
+    "Çatı Katı"
+   ],
+   "reason": "reader: f_L2_008 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "correction": "C0013",
+   "truth_entry": "u_C0013_1"
+  }
+ },
+ "q7-real10-L1-714345": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "top",
+   "connects": [
+    "1. Normal Kat",
+    "2. Normal Kat"
+   ],
+   "reason": "reader: f_L1_023 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "cause": "stair",
+   "decision": null,
+   "finding": "loop/real10/L1#text|plausibility|P6:f_L1_023",
+   "finding_kind": "stair_no_landing_door"
+  }
+ },
+ "q7-real10-L1-c8130e": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "bottom",
+   "connects": [
+    "1. Normal Kat",
+    "2. Normal Kat"
+   ],
+   "reason": "reader: f_L1_024 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "cause": "stair",
+   "decision": null,
+   "finding": "loop/real10#RC18:stair_width:L1:f_L1_024|judge",
+   "finding_kind": "stair_width"
+  }
+ },
+ "q7-real10-L2-cadf39": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "top",
+   "connects": [
+    "2. Normal Kat",
+    "3. Normal Kat"
+   ],
+   "reason": "reader: f_L2_023 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "cause": "stair",
+   "decision": null,
+   "finding": "loop/real10/L1#text|plausibility|P6:f_L1_023@L2",
+   "finding_kind": "stair_no_landing_door"
+  }
+ },
+ "q7-real19-L0-6707b1": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "top",
+   "connects": [
+    "Zemin Kat",
+    "1. Kat"
+   ],
+   "reason": "reader: f_L0_006 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "cause": "stair",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.9784,
+    "rule": "wide_band"
+   },
+   "finding": "loop/real19/L0#text|plausibility|P6:f_L0_006",
+   "finding_kind": "stair_no_landing_door"
+  }
+ },
+ "q7-real19-L1-a71e96": {
+  "abstained": false,
+  "answer": {
+   "climbs_toward": "top",
+   "connects": [
+    "1. Kat",
+    "2. Kat"
+   ],
+   "reason": "reader: f_L1_004 U",
+   "stair_kind": "winder"
+  },
+  "private": {
+   "cause": "stair",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.9784,
+    "rule": "wide_band"
+   },
+   "finding": "loop/real19/L1#text|plausibility|P6:f_L1_004",
+   "finding_kind": "stair_no_landing_door"
+  }
+ },
+ "q8-real11-L-1-8d3153": {
+  "abstained": false,
+  "answer": {
+   "door_steps_onto": "no_door",
+   "reason": "reader: slab outline and doors",
+   "under": "terrace_open_to_sky"
+  },
+  "private": {
+   "cause": "slab",
+   "decision": null,
+   "finding": "loop/real11/L-1#text|plausibility|P9:os_L-1_teras_2",
+   "finding_kind": "balcony_no_door"
+  }
+ },
+ "q8-real13-L1-d650da": {
+  "abstained": false,
+  "answer": {
+   "door_steps_onto": "yes",
+   "reason": "reader: slab outline and doors",
+   "under": "nothing_drawn"
+  },
+  "private": {
+   "cause": "slab",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "dropped",
+    "kind": "gap_kind",
+    "margin": null,
+    "rule": "unclassified"
+   },
+   "finding": "loop/real13#RC17:door_into_air:L1:d_L1_010|judge",
+   "finding_kind": "door_into_air"
+  }
+ },
+ "q8-real14-L0-ee5211": {
+  "abstained": false,
+  "answer": {
+   "door_steps_onto": "no_door",
+   "reason": "reader: slab outline and doors",
+   "under": "terrace_open_to_sky"
+  },
+  "private": {
+   "cause": "slab",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.179,
+    "rule": "notation_layer"
+   },
+   "finding": "loop/real14/L0#text|plausibility|P9:os_L0_teras_1",
+   "finding_kind": "balcony_no_door"
+  }
+ },
+ "q8-real15-L1-93f953": {
+  "abstained": false,
+  "answer": {
+   "door_steps_onto": "no_door",
+   "reason": "reader: slab outline and doors",
+   "under": "slab"
+  },
+  "private": {
+   "cause": "slab",
+   "decision": null,
+   "finding": "loop/real15#RC17:slab_beyond_walls:L1:8.1,9.5|judge",
+   "finding_kind": "slab_beyond_walls"
+  }
+ },
+ "q8-real17-L1-36f2d8": {
+  "abstained": false,
+  "answer": {
+   "door_steps_onto": "yes",
+   "reason": "reader: slab outline and doors",
+   "under": "slab"
+  },
+  "private": {
+   "cause": "slab",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "wall",
+    "kind": "wall_or_notation",
+    "margin": 0.0682,
+    "rule": "layer_not_chosen"
+   },
+   "finding": "loop/real17/L1|inventory|balcony_missing:19",
+   "finding_kind": "balcony_missing"
+  }
+ },
+ "q9-fuzz-20261207-0-L1-2f9d53": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 1,
+   "room_names": [
+    "Ebeveyn Yatak Odası"
+   ]
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "r_L1_001"
+  }
+ },
+ "q9-fuzz-20261207-1-L0-0ea76d": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 1,
+   "room_names": [
+    "Merdiven"
+   ]
+  },
+  "private": {
+   "reader_ok": true,
+   "truth_entry": "r_L0_007"
+  }
+ },
+ "q9-fuzz-20261207-16-L0-940d3b": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 0,
+   "room_names": []
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "r_L0xp2_001"
+  }
+ },
+ "q9-fuzz-20261207-26-L2-fa50f1": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 0,
+   "room_names": []
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "r_L2_001"
+  }
+ },
+ "q9-fuzz-20261207-29-L0-57a233": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 0,
+   "room_names": []
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "r_L0_001"
+  }
+ },
+ "q9-fuzz-20261207-3-L0-57a233": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 0,
+   "room_names": []
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "r_L0_001"
+  }
+ },
+ "q9-fuzz-20261207-30-L0-57a233": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms inside the outline",
+   "room_count": 0,
+   "room_names": []
+  },
+  "private": {
+   "reader_ok": false,
+   "truth_entry": "r_L0_001"
+  }
+ },
+ "q9-real07-L0-535464": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 3,
+   "room_names": [
+    "Garaj",
+    "Hol",
+    "Ütü Od."
+   ]
+  },
+  "private": {
+   "correction": "C0044",
+   "truth_entry": "u_C0044_1"
+  }
+ },
+ "q9-real09-L-1-e172cc": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 5,
+   "room_names": [
+    "Kat Holü",
+    "Kat Holü",
+    "Merdiven",
+    "Yatak O.",
+    "Yatak O."
+   ]
+  },
+  "private": {
+   "correction": "C0006",
+   "truth_entry": "u_C0006_1"
+  }
+ },
+ "q9-real10-L0-5ff802": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 5,
+   "room_names": [
+    "Asansör",
+    "Banyo",
+    "Banyo",
+    "Kat Holü",
+    "Merdiven"
+   ]
+  },
+  "private": {
+   "correction": "C0017",
+   "truth_entry": "u_C0017_1"
+  }
+ },
+ "q9-real11-L0-083d5c": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 6,
+   "room_names": [
+    "Banyo",
+    "Cocuk Odası",
+    "Cocuk Odası",
+    "Dus",
+    "Hol",
+    "Yatak Odası"
+   ]
+  },
+  "private": {
+   "cause": "room_merged",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "open",
+    "kind": "gap_kind",
+    "margin": null,
+    "rule": "open_wide"
+   },
+   "finding": "loop/real11#RC14:mirror_twins:L0:r_L0_hol,r_L0_hol_2|judge",
+   "finding_kind": "mirror_twins"
+  }
+ },
+ "q9-real13-L3-ccc4ca": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 5,
+   "room_names": [
+    "Banyo",
+    "Eb.yatak Odası",
+    "Hidrolik Asansör 4 Kişiliktir",
+    "Hol",
+    "Kat Holü"
+   ]
+  },
+  "private": {
+   "cause": "room_merged",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.996,
+    "rule": "layer_not_chosen"
+   },
+   "finding": "loop/real13#RC18:room_min_size:L3:r_L3_banyo_2|judge",
+   "finding_kind": "room_min_size"
+  }
+ },
+ "q9-real14-L4-e2b710": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 12,
+   "room_names": [
+    "Banyo",
+    "Banyo",
+    "Depo",
+    "Depo",
+    "E.yat.od.",
+    "E.yat.od.",
+    "Elek.şoh. Asansör",
+    "Hava Bacası",
+    "Koridor",
+    "WC",
+    "Y.banyo Elek.şoh.",
+    "Y.banyo Elek.şoh."
+   ]
+  },
+  "private": {
+   "cause": "room_merged",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "notation",
+    "kind": "wall_or_notation",
+    "margin": 0.9996,
+    "rule": "layer_not_chosen"
+   },
+   "finding": "loop/real14#RC14:room_type_area:L4:r_L4_elek_soh_asansor|judge",
+   "finding_kind": "room_type_area"
+  }
+ },
+ "q9-real15-L1-748b98": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 4,
+   "room_names": [
+    "Banyo",
+    "Koridor",
+    "Yatak Od.",
+    "Yatak Od."
+   ]
+  },
+  "private": {
+   "cause": "room_merged",
+   "decision": {
+    "decided_by": "rule",
+    "final_answer": "door",
+    "kind": "gap_kind",
+    "margin": -0.1672,
+    "rule": "doorless"
+   },
+   "finding": "loop/real15#RC14:room_type_area:L1:r_L1_oda_5|judge",
+   "finding_kind": "room_type_area"
+  }
+ },
+ "q9-real17-L0-f40a70": {
+  "abstained": false,
+  "answer": {
+   "reason": "reader: rooms touching the ring",
+   "room_count": 2,
+   "room_names": [
+    "Dükkan",
+    "Dükkan"
+   ]
+  },
+  "private": {
+   "cause": "room_missing",
+   "decision": null,
+   "finding": "loop/real17/L0|compare|q4",
+   "finding_kind": "room_missing"
+  }
+ }
+}

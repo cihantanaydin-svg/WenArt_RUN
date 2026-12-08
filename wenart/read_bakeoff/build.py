@@ -11,11 +11,17 @@ of ``schemas``) from
 
 Nothing is sent anywhere; the DWG files are converted with LibreDWG as the pre-flight does (``wenart.ingest.dwg``) into
 ``<work>/dxf``. The same inputs give the same bytes (``items.json``, ``truth.json``, ``reading.json`` and every image).
+
+What is committed (``results/read_bakeoff/p0``): ``items.json``, ``truth.json``, ``reading.json``, ``build_report.md`` and
+``images/`` (every file of it is shown by an item). ``_work/`` (DXF conversions, the generated fuzz projects, the
+thumbnails of the Q2 sheets) is never committed; ``images/`` is wiped at the start of a build, so a rebuild leaves nothing
+stale. The pod never builds: it answers the committed items.
 """
 from __future__ import annotations
 
 import collections
 import json
+import shutil
 from pathlib import Path
 from typing import Optional
 
@@ -161,6 +167,13 @@ def real_picks(readings: dict, fix: list, findings: list, truth_files: dict, log
         keep.add(p)
     for kind, fs in cands.items():
         fs = [f for f in fs if f["project"] in keep and readings[f["project"]].frame(f["level"]) is not None]
+        if kind in (S.Q6, S.Q7):                      # the ring goes on the element asked about, or the finding is dropped
+            snapped = []
+            for f in fs:
+                place = B.snap_loop_place(kind, f, readings[f["project"]])
+                if place is not None:
+                    snapped.append(dict(f, place=place))
+            fs = snapped
         pick = SEL.balanced(fs, SEL.LOOP_PER_KIND, lambda f: f["project"], first=fix, key=lambda f: f["id"])
         for f in pick:
             by_project[f["project"]]["loop"].append((kind, f))
@@ -178,8 +191,7 @@ def counts_of(items: B.Items) -> dict:
         its = [i for i in items.items.values() if i["kind"] == k]
         out[k] = {"items": len(its),
                   "labelled": sum(1 for i in its if (items.truth.get(i["id"]) or {}).get("truth")
-                                  or (items.truth.get(i["id"]) or {}).get("truth_not")
-                                  or (items.truth.get(i["id"]) or {}).get("anchor_check")),
+                                  or (items.truth.get(i["id"]) or {}).get("truth_not")),
                   "by_source": dict(sorted(collections.Counter(i["source"] for i in its).items()))}
     return out
 
@@ -195,7 +207,9 @@ def report_text(items: B.Items) -> str:
     lab = sum(v["labelled"] for v in c.values())
     src = collections.Counter(i["source"] for i in items.items.values())
     lines += ["", f"Total {tot} items, {lab} labelled; by source: " + ", ".join(f"{s} {n}" for s, n in sorted(src.items())) + ".",
-              "", f"Skipped picks: {len(items.skipped)}"]
+              "", "Labelled = a truth value or a forbidden value exists (an accuracy is scored). Q4 has none: it carries an "
+              "anchor check against the drawing's own texts and block names, reported apart. The same synthetic element "
+              "under several drawing conventions is one item.", "", f"Skipped picks: {len(items.skipped)}"]
     for s in items.skipped:
         lines.append(f"- {json.dumps(s, ensure_ascii=False, sort_keys=True)}")
     return "\n".join(lines) + "\n"
@@ -213,8 +227,11 @@ def build(out: Path, *, root: Path = REPO_ROOT, readings_dir: Optional[Path] = N
     preflight = Path(preflight or root / "results" / "preflight" / "latest.md")
     loop_findings = Path(loop_findings or root / "results" / "loop" / "2026-12-06" / "findings.json")
     truth_dir = Path(truth_dir or root / "results" / "reading_truth")
-    work = Path(work or out / "work")
+    work = Path(work or out / "_work")
     out.mkdir(parents=True, exist_ok=True)
+    (out / ".gitignore").write_text("_work/\n", encoding="utf-8")
+    if (out / "images").exists():
+        shutil.rmtree(out / "images")
     items = B.Items()
 
     fix = SEL.fix_projects(preflight) if preflight.exists() else []
@@ -237,7 +254,7 @@ def build(out: Path, *, root: Path = REPO_ROOT, readings_dir: Optional[Path] = N
     for p in sorted(picks):
         n = sum(len(v) for v in picks[p].values())
         log(f"{p}: {n} picks")
-        job = B.ProjectJob(items, out, readings[p], dxf_resolver(p, projects_dir, work, log), log)
+        job = B.ProjectJob(items, out, readings[p], dxf_resolver(p, projects_dir, work, log), log, work=work)
         try:
             run_project(job, picks[p], log)
         finally:
