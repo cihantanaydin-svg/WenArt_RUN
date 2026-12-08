@@ -691,3 +691,45 @@ def test_argus_names_the_completion_lines_a_kind_of_their_own():
         assert (rule, kind) == ("completion", "completion") and kind in AK.KINDS and meaning
     assert AP.classify("completion f1_hull_closed could not run: ValueError: x")[0] == "failed"
     assert AK.KINDS["completion"]["guards"] and AK.cause_info("completion")["audit_kind"] == "completion"
+
+
+def test_the_stair_passage_thresholds_are_named_in_the_complete_block_not_literals():
+    """Review of 8 Dec 2026: the wall probe's literals of ``complete/stairs._passage`` live in ``defaults.yaml``."""
+    import re
+    from pathlib import Path
+
+    src = (Path(CO.__file__).parent / "stairs.py").read_text(encoding="utf-8")
+    body = src[src.index("def _passage("):src.index("def own_floor(")]
+    names = ("stair_probe_half_min_m", "stair_probe_inset_m", "stair_wall_extra_m", "stair_wall_reach_m",
+             "stair_wall_thickness_m", "stair_door_edge_m")
+    block = yaml.safe_load(open(Path(CO.__file__).parent.parent.parent / "defaults.yaml", encoding="utf-8"))["complete"]
+    for n in names:
+        assert n in CO.BUILTIN and n in block and f'p["{n}"]' in body, n
+    assert not re.search(r"[-+*/<>] *0\.\d+\b", re.sub(r'p\["[a-z_0-9]+"\]', "", body)), "a numeric literal is left in _passage"
+
+
+def test_a_passage_cut_in_a_drawn_wall_is_also_a_k4_question_named_with_the_wall():
+    """Review of 8 Dec 2026: a confirmed line that changes is at least a question. The passage stays (the wall is never moved
+    or deleted), K4 asks about it with the wall's id, its safe default is to keep it, and the log holds the wall id."""
+    from wenart.blender import architect as AR
+    from wenart.blender import architect_actions as AA
+    from wenart.blender import architect_details as AD
+    from wenart.blender import stair_access as SA
+
+    b = stair_house()
+    walls = copy.deepcopy(b["walls"])
+    res = SA.fix_arrivals(b)
+    row = next(r for r in res["stairs"] if r["stair"] == "st0")
+    assert row["status"] == "fixed" and row["passages"] == [{"opening": row["passages"][0]["opening"], "wall": "w_L1_mid",
+                                                              "width": 0.9}]
+    assert b["walls"] == walls
+    assert b["completions"][0]["measured"] == {"stair": "st0", "wall": "w_L1_mid"}
+    q = AD.stair_walks({"stair_access": res})
+    asked = [a for a in q["answers"] if a.get("open")]
+    assert [a["element"] for a in asked] == ["w_L1_mid"] and "w_L1_mid" in asked[0]["found"] + asked[0]["ask"]
+    assert [o["choice"] for o in asked[0]["options"]] == ["keep"] and asked[0]["default"] == "keep" and q["status"] == "open"
+    assert any(a["element"] == "st0" and a["change"] for a in q["answers"])           # the stair's own answer stays
+    got = AR.defaults_of({"questions": [dict(q, id="K4")]}, {})                         # the architect answers it: keep
+    assert got["K4:w_L1_mid"]["option"] == "keep" and got["K4:w_L1_mid"]["by"] == "architect"
+    plan = AA.Plan(b)
+    assert AA.resolve_how(plan, "w_L1_mid", None) == ("w_L1_mid", "id")

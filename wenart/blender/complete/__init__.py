@@ -38,6 +38,8 @@ BUILTIN = {
     "stair_continue_share": 0.50, "stair_patch_margin_m": 0.30, "stair_door_width_m": 0.90, "stair_door_height_m": 2.10,
     "stair_door_search_m": 3.0, "stair_door_step_m": 0.10, "stair_wall_gap_m": 0.10,
     "stair_floor_min_m2": 20.0, "stair_bridge_max_m": 6.0,
+    "stair_probe_half_min_m": 0.15, "stair_probe_inset_m": 0.05, "stair_wall_extra_m": 0.20, "stair_wall_reach_m": 0.50,
+    "stair_wall_thickness_m": 0.20, "stair_door_edge_m": 0.10,
     "roof_tol_m": 0.30, "roof_room_min_m2": 0.50,
     "hull_join_m": 0.05, "hull_gap_max_m": 3.0, "hull_open_m": 0.50, "hull_inset_m": 0.15,
     "hull_line_tol_m": 0.10, "hull_corner_min_deg": 20.0, "hull_column_max_m": 0.45, "hull_overshoot_m": 0.50,

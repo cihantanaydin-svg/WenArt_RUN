@@ -332,6 +332,16 @@ def stair_walks(prep: dict) -> dict:
         if row.get("status") == "fixed":
             _ans(q, element, row.get("found") or "", row.get("change"), before=row.get("before"),
                  after=row.get("after"))
+            # F1 review (8 Dec 2026): a passage cut out of a drawn, confirmed wall changes a confirmed line: at least a
+            # question, named with the wall's id; the passage stays (the safe default is to keep it), the wall is never moved
+            for ps in row.get("passages") or []:
+                if ps.get("wall"):
+                    _open(q, str(ps["wall"]), f"stair {element}: a passage of {float(ps.get('width') or 0):.2f} m "
+                          f"({ps.get('opening')}) is cut out of the drawn wall {ps['wall']} (completed, inferred)",
+                          f"Is the passage {ps.get('opening')} in wall {ps['wall']} the way people walk from stair "
+                          f"{element} into the floor? The wall is drawn; only the opening is added.",
+                          [AA.option("keep", "keep the passage: the wall stays as drawn, only an opening is cut")],
+                          default="keep")
         elif row.get("status") == "arrives_on_floor":    # F1 review: judged a floor of its own, nothing changed
             _ans(q, element, f"{row.get('found') or ''}; {row.get('reason') or ''}".strip("; "))
         elif row.get("status") == "open":

@@ -118,7 +118,9 @@ def _passage(SA, b: dict, side: dict, graph: dict, area, p: dict, pid: str, end:
         return None
     plan = AA.Plan(b)
     width = float(p["stair_door_width_m"])
-    half = max(0.15, width / 2.0 - 0.05)
+    half = max(float(p["stair_probe_half_min_m"]), width / 2.0 - float(p["stair_probe_inset_m"]))
+    extra, reach = float(p["stair_wall_extra_m"]), float(p["stair_wall_reach_m"])
+    thick, edge = float(p["stair_wall_thickness_m"]), float(p["stair_door_edge_m"])
     search = float(p["stair_door_search_m"])
     step = float(p["stair_door_step_m"])
     gap = float(p["stair_wall_gap_m"])
@@ -129,20 +131,20 @@ def _passage(SA, b: dict, side: dict, graph: dict, area, p: dict, pid: str, end:
         if w.get("level_id") != lid:
             continue
         a, u, length = AA.Plan.axis(w)
-        if length < width + 0.2:
+        if length < width + extra:
             continue
         ax, ay = a
         bx, by = ax + u[0] * length, ay + u[1] * length
         # distance of the area from the wall's line
         dx, dy = bx - ax, by - ay
         t0 = max(0.0, min(length, ((centre.x - ax) * u[0] + (centre.y - ay) * u[1])))
-        if math.hypot(centre.x - (ax + u[0] * t0), centre.y - (ay + u[1] * t0)) > search + 0.5:
+        if math.hypot(centre.x - (ax + u[0] * t0), centre.y - (ay + u[1] * t0)) > search + reach:
             continue
         n = (-u[1], u[0])
-        face = float(w.get("thickness") or 0.2) / 2.0
+        face = float(w.get("thickness") or thick) / 2.0
         near = [o for o in b.get("openings") or [] if o.get("wall_id") == w.get("id")]
-        t = width / 2.0 + 0.1
-        while t <= length - width / 2.0 - 0.1:
+        t = width / 2.0 + edge
+        while t <= length - width / 2.0 - edge:
             c = (ax + u[0] * t, ay + u[1] * t)
             d = math.hypot(c[0] - centre.x, c[1] - centre.y)
             if d <= search and all(abs(plan.t_of(w, o["center"]) - t) >= (float(o.get("width") or 0.9) + width) / 2.0 + gap
@@ -246,6 +248,9 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
         return {"ok": False, "reason": "", "rec": rec, "records": []}
     building["rooms"] = b["rooms"]
     building["openings"] = b["openings"]
-    records = [C.record(building, RULE, kind, level["id"], ids, reason, {"stair": pid}) for kind, ids, reason in steps]
+    wall_of = {o.get("id"): o.get("wall_id") for o in b["openings"]}
+    records = [C.record(building, RULE, kind, level["id"], ids, reason,
+                        {"stair": pid, **({"wall": wall_of.get(ids[0])} if kind == "stair_passage" else {})})
+               for kind, ids, reason in steps]       # a passage names the drawn wall it is cut in (K4 asks about it)
     return {"ok": True, "reason": "; ".join(r["reason"] for r in records), "rec": rec, "records": records,
             "own_floor_only": all(kind == "stair_own_floor" for kind, _ids, _reason in steps)}

@@ -11402,3 +11402,11 @@ the road plan. No lesson is added for it: the rule does not exist yet.
 - Fix 8 (Argus): a `completion` problem kind (`audit/kinds.KINDS`, with its stage boundary and guards) and a first rule `completion` in
   `audit/process.WARN_RULES` (`completion f1_<rule>: ...` lines, info, kind `completion`), so the build's completion lines are no longer
   classified other / info; "completion f1_x could not run" stays a failed step. Test: `test_argus_names_the_completion_lines_a_kind_of_their_own`.
+- Fix 9 (literals): the six literals of `complete/stairs._passage` (probe half-width 0.15 and inset 0.05, wall margin 0.2, wall reach 0.5,
+  default thickness 0.2, clearance from the wall ends 0.1) are `stair_probe_half_min_m`, `stair_probe_inset_m`, `stair_wall_extra_m`,
+  `stair_wall_reach_m`, `stair_wall_thickness_m`, `stair_door_edge_m` in the `complete:` block of `defaults.yaml` and in `BUILTIN` (pinned by
+  the existing test). Test: `test_the_stair_passage_thresholds_are_named_in_the_complete_block_not_literals`.
+- K4 question for a stair passage: `stair_access.fix_arrivals` puts `passages` (opening, wall id, width) on the row and the record
+  `stair_passage` carries `measured.wall`; `architect_details.stair_walks` raises an open K4 question for the drawn wall (element = the wall id,
+  option keep, default keep: the passage stays, the wall is never moved) beside the stair's own answer. Test:
+  `test_a_passage_cut_in_a_drawn_wall_is_also_a_k4_question_named_with_the_wall`.

@@ -1170,6 +1170,12 @@ def fix_arrivals(building: dict) -> dict:
                 from wenart.blender import complete as CO
 
                 done = CO.stair_ends(building, piece, level, items, row["found"])
+                # review of 8 Dec 2026: a passage cuts an opening out of a drawn wall the checks confirmed: K4 asks about
+                # it too (``architect_details.stair_walks``), named with the wall's id
+                built = {i for r in (done or {}).get("records") or [] if r.get("kind") == "stair_passage"
+                         for i in r.get("items") or []}
+                row["passages"] = [{"opening": o["id"], "wall": o.get("wall_id"), "width": o.get("width")}
+                                   for o in building.get("openings") or [] if o.get("id") in built]
                 if done and done.get("ok") and done.get("own_floor_only"):
                     # review of 8 Dec 2026: a floor judged a floor of its own is a judgement, nothing is built: its own
                     # status, with the area of the floor in the reason, never "fixed"
