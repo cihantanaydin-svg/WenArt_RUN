@@ -11391,3 +11391,6 @@ the road plan. No lesson is added for it: the rule does not exist yet.
   17 closed by the completion, 10 open): 5 closed by a continuation, 7 by a passage, 1 by both, 1 by a floor of its own plus a
   passage, 3 by a floor of its own alone (real13 f_L-3_004 and f_L3_010, real19 f_L0_006: these are now `arrives_on_floor`,
   not `fixed`), none by a landing. Test: `test_a_stair_judged_a_floor_of_its_own_is_no_fix_it_has_its_own_status`.
+- Fix 6 (contract): `contracts.COMPLETION_KINDS` lists the real kinds (slab, slab_piece, stair_continues, stair_landing, stair_passage,
+  stair_own_floor, roof_flat, roof_outline, hull_wall, door_landing) and `check_completion` checks `kind` against it. Test:
+  `test_the_contract_checks_the_kind_against_the_kinds_the_completions_make` (also reads the kinds out of the complete modules).

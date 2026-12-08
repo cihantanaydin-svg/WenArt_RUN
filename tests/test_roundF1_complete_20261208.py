@@ -641,3 +641,20 @@ def test_a_stair_judged_a_floor_of_its_own_is_no_fix_it_has_its_own_status(monke
     assert q["answers"][0]["element"] == "st0" and not q["answers"][0].get("open") and not q["answers"][0].get("change")
     bad = dict(res, stairs=[dict(row, reason="")])
     assert any("needs a reason" in x for x in K.check_stair_access(bad))
+
+
+def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
+    """Review of 8 Dec 2026: ``COMPLETION_KINDS`` lists the real kinds and ``check_completion`` checks ``kind`` against it."""
+    import re
+    from pathlib import Path
+
+    rec = {"id": "cp_x_001", "rule": "f1_slab_cover", "kind": "a_made_up_kind", "level_id": "L1", "items": ["sl_L1"],
+           "label": "inferred", "inferred": True, "reason": "r", "evidence": [{"file": "x", "method": "inferred",
+                                                                            "confidence": 1.0, "rule": "f1_slab_cover"}]}
+    assert any("a_made_up_kind" in p and "none of" in p for p in K.check_completion(rec))
+    assert not any("none of" in p for p in K.check_completion(dict(rec, kind="hull_wall")))
+    src = "\n".join(p.read_text(encoding="utf-8") for p in sorted(Path(CO.__file__).parent.glob("*.py")))
+    made = set(re.findall(r'record\([^,()]+, RULE, "([a-z_]+)"', src)) | set(re.findall(r'\("(stair_[a-z_]+)", \[', src))
+    assert made and made <= set(K.COMPLETION_KINDS), made - set(K.COMPLETION_KINDS)
+    assert {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor", "roof_flat",
+            "roof_outline", "hull_wall", "door_landing"} == set(K.COMPLETION_KINDS)
