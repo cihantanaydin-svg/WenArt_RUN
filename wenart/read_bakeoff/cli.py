@@ -18,6 +18,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from wenart.read_bakeoff import arms as AR
 from wenart.read_bakeoff import schemas as S
 
 
@@ -52,14 +53,14 @@ def main(argv=None) -> int:
 
     e = sub.add_parser("export", help="packet.md of the session arm")
     e.add_argument("--out", required=True)
-    e.add_argument("--arm", default="session", choices=("session",))
+    e.add_argument("--arm", default="session", type=AR.session_arm, help="session or session_<name>")
     e.add_argument("--to", default=None, help="the packet folder (default <out>/packet): packet.md and images only")
     e.add_argument("--kinds", default=None)
     e.add_argument("--limit", type=int, default=None)
 
     i = sub.add_parser("import", help="load answers.json into an arm (session)")
     i.add_argument("--out", required=True)
-    i.add_argument("--arm", default="session", choices=("session",))
+    i.add_argument("--arm", default="session", type=AR.session_arm, help="session or session_<name>")
     i.add_argument("--answers", required=True)
 
     s = sub.add_parser("summary", help="per arm and kind: accuracy on labelled items, grades, seconds, tokens")
@@ -82,7 +83,6 @@ def main(argv=None) -> int:
         work = Path(a.work) if a.work else out / "_work"
         BD.build(out, work=work, only=_kinds(a.only), synthetic=not a.no_synthetic, fuzz_items=a.fuzz_items)
         return 0
-    from wenart.read_bakeoff import arms as AR
     from wenart.read_bakeoff import score as SC
     if a.cmd == "run":
         if a.arm == "rules":

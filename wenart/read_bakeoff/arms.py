@@ -31,6 +31,21 @@ from wenart.read_bakeoff import schemas as S
 
 ITEMS, READING = "items.json", "reading.json"
 PACKET, IDMAP = "packet.md", "idmap.json"
+SESSION_PREFIX = "session_"
+
+
+def is_session_arm(name: str) -> bool:
+    """``session`` or ``session_<who>`` (letters, digits, hyphen, underscore): one arm file per answering model."""
+    import re
+    return name == "session" or bool(re.fullmatch(r"session_[A-Za-z0-9][A-Za-z0-9_-]*", str(name)))
+
+
+def session_arm(name: str) -> str:
+    """argparse type: the name of a session arm."""
+    if not is_session_arm(name):
+        import argparse
+        raise argparse.ArgumentTypeError(f"{name!r} is not a session arm: use 'session' or 'session_<name>'")
+    return name
 POD_MAX_TOKENS = 1500
 POD_IMAGE_SIDE = 1568
 
@@ -239,7 +254,8 @@ def export_packet(out: Path, to: Optional[Path] = None, kinds=None, limit=None) 
     """The blind packet of the session arm in its own folder ``to`` (default ``<out>/packet``): ``packet.md`` (every item
     with its question, its image paths and its strict answer schema) and the images copied under anonymous names
     (``images/p001-1.jpg``). The map from the anonymous ids to the real ones is ``<out>/idmap.json``, not in ``to``; items
-    carry no label, no reader answer and no evidence."""
+    carry no label, no reader answer and no evidence. The packet and the id map do not depend on the arm: every session arm
+    (``session``, ``session_<name>``) answers the same packet and imports through the same id map."""
     out = Path(out)
     to = Path(to) if to else out / "packet"
     items = load_items(out)
@@ -268,6 +284,8 @@ def import_answers(out: Path, arm: str, answers_path: Path) -> dict:
     ids (``idmap.json``) or real ones; each answer is validated against its item's schema; an invalid one, and an id that
     is no item, is reported and skipped. Returns ``{"stored": n, "invalid": {id: [errors]}, "unknown": [ids]}``."""
     out = Path(out)
+    if not is_session_arm(arm):
+        raise ValueError(f"{arm!r} is not a session arm: use 'session' or 'session_<name>'")
     raw = read_json(answers_path)
     if isinstance(raw, dict) and isinstance(raw.get("answers"), dict) and "arm" in raw:
         raw = {k: (v.get("answer") if isinstance(v, dict) and "answer" in v else v) for k, v in raw["answers"].items()}

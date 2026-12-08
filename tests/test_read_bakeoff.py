@@ -449,6 +449,39 @@ def test_session_arm_exports_a_blind_packet_in_its_own_folder_and_imports_valida
     assert AR.arms_present(out) == ["rules", "session"]
 
 
+def test_several_session_arms_share_one_packet_and_are_listed_apart(built, tmp_path, capsys):
+    import shutil
+
+    from wenart.read_bakeoff import cli
+    out = tmp_path / "multi"
+    shutil.copytree(built["out"], out)
+    assert AR.is_session_arm("session") and AR.is_session_arm("session_opus") and AR.is_session_arm("session_fable-5.1".replace(".", ""))
+    assert not AR.is_session_arm("pod-qwen") and not AR.is_session_arm("session_") and not AR.is_session_arm("sessions")
+    to = tmp_path / "pk"
+    assert cli.main(["export", "--out", str(out), "--arm", "session_opus", "--to", str(to)]) == 0
+    first = ((to / "packet.md").read_bytes(), (out / "idmap.json").read_bytes())
+    assert cli.main(["export", "--out", str(out), "--arm", "session_fable", "--to", str(to)]) == 0
+    assert first == ((to / "packet.md").read_bytes(), (out / "idmap.json").read_bytes())      # the same packet, the same map
+    ids = json.loads((out / "idmap.json").read_text(encoding="utf-8"))
+    items = {i["id"]: i for i in items_of(out)}
+    for arm in ("session_opus", "session_fable"):
+        ans = {pid: dict(S.EMPTY_ANSWERS[items[iid]["kind"]]) for pid, iid in list(ids.items())[:3]}
+        path = tmp_path / f"{arm}.json"
+        path.write_text(json.dumps(ans), encoding="utf-8")
+        assert cli.main(["import", "--out", str(out), "--arm", arm, "--answers", str(path)]) == 0
+    assert AR.arms_present(out) == ["session_fable", "session_opus"]
+    AR.run_rules(out)
+    assert AR.arms_present(out) == ["rules", "session_fable", "session_opus"]
+    SC.summary(out)
+    text = (out / "summary.md").read_text(encoding="utf-8")
+    assert "| session_opus |" in text and "| session_fable |" in text
+    assert "| session_opus |" in SC.review(out, everything=True).read_text(encoding="utf-8")
+    with pytest.raises(SystemExit):
+        cli.main(["import", "--out", str(out), "--arm", "pod-qwen", "--answers", str(path)])
+    with pytest.raises(ValueError):
+        AR.import_answers(out, "claude", path)
+
+
 def test_session_packet_order_and_ids_do_not_tell_the_source():
     items = [{"id": f"q6-{src}-{n}"} for src in ("fuzz", "real", "sheets") for n in range(5)]
     ids = AR.anonymous_ids(items)
