@@ -21,18 +21,16 @@ outside every slab piece of their level (empty after the completion; a stair wel
 from __future__ import annotations
 
 import copy
-import re
 from typing import Optional
 
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
+from wenart import textfold as TF
 from wenart.blender import complete as CO
+from wenart.blender import outdoor as OD
 
 RULE = "f1_slab_cover"
-# a label that means the room is open to the floors (a void, a light well, a lift or air shaft): folded text, word starts
-VOID_RE = re.compile(r"(?<![a-z])(?:void|bosluk|boslugu|light ?well|lightwell|aydinlik|isiklik|lichthof|lichtschacht|"
-                     r"luftraum|hava bacasi|asansor boslugu|courette)")
 
 
 def _poly(points) -> Optional[Polygon]:
@@ -76,8 +74,10 @@ def is_open_to_floors(room: dict, p: dict) -> bool:
     sub = _fold(room.get("room_subtype")).replace(" ", "_")
     if sub in {_fold(t) for t in p["slab_no_types"]}:
         return True
-    label = _fold(room.get("label"))
-    return bool(label and VOID_RE.search(label) and not re.search(r"(?<![a-z])asansor(?! boslugu)", label))
+    # R19, one check for voids (review of 8 Dec 2026): the architect's (``outdoor.is_void``: light wells and air shafts by
+    # type or label) and the reading's (``textfold.is_void_label``: a gallery, a bosluk, 'open to below', 'double height',
+    # 'vide'; a lift's shaft is none), the two that the slab plan and the sheets reader use too
+    return bool(OD.is_void(room) or TF.is_void_label(room.get("label")))
 
 
 def level_rooms(building: dict, level_id: str, p: dict) -> list:

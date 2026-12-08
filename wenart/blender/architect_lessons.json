@@ -7148,6 +7148,16 @@
    "request": "Door landing (F1 review, 8 Dec 2026): the build never lands a door on its own; the landing is option door_landing of question E1 (the default stays the French window with a guard), offered and carried out only for a door with drawn door evidence (swing arc, block or leaves) and a width of 0.70 to 3.00 m that opens into the air; the new balcony room is inferred and floored after the answers. wenart/blender/complete/landings.py, architect_actions.act_door_landing.",
    "lesson": "Door landing (F1 review, 8 Dec 2026): the build never lands a door on its own; the landing is option door_landing of question E1 (the default stays the French window with a guard), offered and carried out only for a door with drawn door evidence (swing arc, block or leaves) and a width of 0.70 to 3.00 m that opens into the air; the new balcony room is inferred and floored after the answers. wenart/blender/complete/landings.py, architect_actions.act_door_landing.",
    "question": null
+  },
+  {
+   "id": "UL726",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
+   "lesson": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
+   "question": null
   }
  ]
 }

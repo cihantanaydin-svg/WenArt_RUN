@@ -579,3 +579,22 @@ def test_e1_offers_the_landing_for_a_drawn_door_beside_the_french_window_and_kee
         assert [o["choice"] for o in asked[oid]["options"]] == ["french_window", "door_landing", "keep"]
         assert asked[oid]["default"] == "french_window"
     assert not [r for r in prep["building"]["rooms"] if str(r["id"]).startswith("r_L1_landing")]   # nothing on its own
+
+
+def test_the_void_check_is_the_one_of_the_reading_and_the_architect():
+    """Review of 8 Dec 2026 (R19: one check for voids): a bare GALERI, 'open to below', 'double height', 'vide', 'void'
+    are voids (no slab under them); a lift's shaft ('ASANSOR BOSLUGU') is none; a light well or air shaft by label
+    (outdoor.is_void) is one. ``slabs.is_open_to_floors`` asks ``textfold.is_void_label`` (the one ``wenart.building``
+    re-exports) and ``outdoor.is_void``."""
+    from wenart import building as BL
+    from wenart import textfold as TF
+    from wenart.blender import outdoor as OD
+
+    assert BL.is_void_label is TF.is_void_label and BL.english_keyword_re is TF.english_keyword_re
+    p = CO.params()
+    for label in ("GALERİ", "Galeri Boşluğu", "Open to below", "DOUBLE HEIGHT", "Vide", "Void", "Luftraum"):
+        assert CS.is_open_to_floors(room("x", "L1", rect(0, 0, 2, 2), "unknown", label), p), label
+    for label in ("Salon", "Galerie", "ASANSÖR BOŞLUĞU", "Asansor"):
+        assert not CS.is_open_to_floors(room("x", "L1", rect(0, 0, 2, 2), "living", label), p), label
+    well = room("w", "L1", rect(0, 0, 2, 2), "other", "Aydınlık")
+    assert OD.is_void(well) and CS.is_open_to_floors(well, p)

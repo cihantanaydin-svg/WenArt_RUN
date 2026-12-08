@@ -11371,3 +11371,8 @@ nothing the build can verify. Building it now would be a half-built rule with no
 stage (where the section and the plans are both read, with the regression set and the reading score as the gate), phase 2 of
 the road plan. No lesson is added for it: the rule does not exist yet.
 
+**Review of 8 Dec 2026: fixes of round F1** (one line each, one commit each; items 4 and 6 above are the rebuilt versions).
+- Fix 3 (R19, one check for voids): `complete/slabs.is_open_to_floors` asks `outdoor.is_void` (light wells and air shafts by
+  type or label) and `textfold.is_void_label` (the check of `wenart.building`, moved to `wenart.textfold` because Blender's
+  Python has no jsonschema; `building` re-exports it). The regex of the first version missed a bare GALERI, "open to below",
+  "double height" and "vide". Test: `test_the_void_check_is_the_one_of_the_reading_and_the_architect`.
