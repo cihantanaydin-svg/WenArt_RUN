@@ -7108,6 +7108,26 @@
    "request": "Complete, don't refuse (F1 item 3, 8 Dec 2026): a building with no roof read gets a flat roof over its top storey as a completion (labelled inferred, rule f1_roof_cover, listed in building['completions']), not a bare warning; a read roof keeps its planes, type and heights, and a stored outline that leaves rooms of the top storey outside it grows to the hull of outline and rooms (outline_before kept). Rooms typed shaft, void or light well and open-air rooms need no roof. wenart/blender/complete/roofs.py.",
    "lesson": "Complete, don't refuse (F1 item 3, 8 Dec 2026): a building with no roof read gets a flat roof over its top storey as a completion (labelled inferred, rule f1_roof_cover, listed in building['completions']), not a bare warning; a read roof keeps its planes, type and heights, and a stored outline that leaves rooms of the top storey outside it grows to the hull of outline and rooms (outline_before kept). Rooms typed shaft, void or light well and open-air rooms need no roof. wenart/blender/complete/roofs.py.",
    "question": null
+  },
+  {
+   "id": "UL722",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse (F1 item 4, 8 Dec 2026): an outer wall end that hangs in the air up to 3 m from another outer wall's free end, with no door, window or passage symbol within 0.5 m, no open-air room beside it, no wall crossing and no room cut by the line, is a lost wall, not an opening: the build closes it with an inferred wall on the straight line between the ends (as thick and as high as the walls it joins, rule f1_hull_closed); drawn walls never move; a longer gap is a side drawn open. wenart/blender/complete/hulls.py.",
+   "lesson": "Complete, don't refuse (F1 item 4, 8 Dec 2026): an outer wall end that hangs in the air up to 3 m from another outer wall's free end, with no door, window or passage symbol within 0.5 m, no open-air room beside it, no wall crossing and no room cut by the line, is a lost wall, not an opening: the build closes it with an inferred wall on the straight line between the ends (as thick and as high as the walls it joins, rule f1_hull_closed); drawn walls never move; a longer gap is a side drawn open. wenart/blender/complete/hulls.py.",
+   "question": null
+  },
+  {
+   "id": "UL723",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse (F1 item 6, 8 Dec 2026): a door of an upper storey that steps onto nothing (reading check RC17 door_into_air: no balcony or terrace, not the roof below) gets a landing room (type balcony, 1.2 m deep, door width plus 0.3 m a side, cut back to free ground), inferred with the door id, rule f1_door_landing, floored by the slab completion; a door at the ground keeps the terrain rule's steps. wenart/blender/complete/landings.py.",
+   "lesson": "Complete, don't refuse (F1 item 6, 8 Dec 2026): a door of an upper storey that steps onto nothing (reading check RC17 door_into_air: no balcony or terrace, not the roof below) gets a landing room (type balcony, 1.2 m deep, door width plus 0.3 m a side, cut back to free ground), inferred with the door id, rule f1_door_landing, floored by the slab completion; a door at the ground keeps the terrain rule's steps. wenart/blender/complete/landings.py.",
+   "question": null
   }
  ]
 }

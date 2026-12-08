@@ -11324,3 +11324,25 @@ that is not the top one (a setback roof) is not built in this round: no stored r
 section or the site plan: the reader's roof record is kept as read (`roof.apply_override` and `roof.roof_model` as before).
 Tests in `tests/test_roundF1_complete_20261208.py`.
 
+**Item 4: the outer hull closed along the drawn lines (`f1_hull_closed`, `complete/hulls.py`, lesson UL722).** Two outer
+walls of a storey whose ends hang in the air (touching no other wall, 5 cm plus half the other wall's thickness) at most
+3.0 m apart, mutually the nearest free ends, with no door, window or passage symbol within 0.5 m of the line between them,
+no open-air room (balcony, terrace, porch, ...) beside it, no wall crossing it and no room cut by it, are an unexplained gap:
+the build adds a wall on the straight line between the two ends, as thick and as high as the walls it joins, `exterior`,
+labelled `inferred` (ids of the two walls, the gap's length, the rule) and listed as `hull_wall` in `building["completions"]`.
+A drawn wall is never moved or deleted; a longer gap is a side drawn open and stays. Measured on the stored readings (whole
+buildings): 66 gaps over 10 real projects and 2 synthetic ones (real06 5, real10 14 over its storeys, real11 3, real13 10,
+real14 7, real17 4, real19 10, real21 4, real26 7; the synthetic open-recess and frame-wall projects 1 each: they are
+builds' inputs only, the reading and its score are not changed). The reading's own `building.json` is not changed (the
+regression set and the reading score measure the reading as before). Tests in `tests/test_roundF1_complete_20261208.py`.
+
+**Item 6: a door above the ground gets what it steps onto (`f1_door_landing`, `complete/landings.py`, lesson UL723).** The
+reading check's rule 1 (`structure.doors_into_air`) names a door in an outer wall of an upper storey that has no balcony or
+terrace of its storey and no lower roof outside it. The build now completes a landing room (type `balcony`, `inferred`,
+`door_landing` in `building["completions"]`) outside that door: 1.2 m deep from the wall's outer face, the door's width plus
+0.3 m on each side wide, cut back to the free ground outside the other walls and rooms of the storey; the slab completion
+(`f1_slab_cover`, run right after it in the same stage) gives it a floor and the balcony machinery its guard. Measured on the
+stored readings: 5 doors (real11 1, real13 3, real14 1), all 5 get a landing of 1.5 to 3.3 m2. A door at the ground (its
+threshold over the terrain) is not touched: its steps and plinth come from the level marks (the build's own terrain rule), so
+"steps" are not built by this rule. Tests in `tests/test_roundF1_complete_20261208.py`.
+

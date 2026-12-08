@@ -215,3 +215,10 @@ complete:
   stair_bridge_max_m: 6.0          # ... a landing room reaches towards the nearest main floor by a strip, if it is this near
   roof_tol_m: 0.30                 # f1_roof_cover: a room of the roof's storey this close outside the stored roof outline is under it
   roof_room_min_m2: 0.50           # ... a room with less than this outside the outline does not grow it
+  hull_join_m: 0.05                # f1_hull_closed: an outer wall's end this close to another wall (plus its half thickness) is joined
+  hull_gap_max_m: 3.0              # ... two free ends this far apart or less are a gap (a longer one is a side left open)
+  hull_open_m: 0.50                # ... a door, window or passage symbol, or an open-air room, this close to the gap explains it
+  hull_inset_m: 0.15               # ... a gap whose line cuts a room by more than 5 cm (rooms shrunk by this) is no hull
+  landing_depth_m: 1.20            # f1_door_landing: the landing outside a door that steps onto nothing is this deep ...
+  landing_side_m: 0.30             # ... the door's width plus this on each side wide ...
+  landing_min_m2: 0.60             # ... and is not built when the free ground outside holds less than this

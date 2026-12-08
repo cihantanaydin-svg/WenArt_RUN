@@ -1,4 +1,4 @@
-"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Items 1-3: a slab under every room,
+"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Items 1-4 and 6: a slab under every room,
 balcony and terrace (``wenart.blender.complete.slabs``); the contracts, the switch, the pre-flight's count."""
 from __future__ import annotations
 
@@ -362,3 +362,107 @@ def test_the_roof_switch_turns_the_rule_off_and_is_registered(monkeypatch):
     b = house()
     b["roof"] = None
     assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == [] and b["roof"] is None
+
+
+# ---------------------------------------------------------------------------------------------------- item 4: the hull
+def hull_house(gap=1.0):
+    """One storey 10 x 6 m: its south outer wall has a gap of ``gap`` m in the middle (two walls with free ends)."""
+    def w(wid, a, b):
+        d = wall(wid, "L0", a, b)
+        d["exterior"] = True
+        d["height"] = 2.7
+        return d
+    x0, x1 = 5 - gap / 2, 5 + gap / 2
+    return {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}],
+            "rooms": [room("r0", "L0", rect(0.1, 0.1, 9.9, 5.9))],
+            "walls": [w("s1", (0, 0), (x0, 0)), w("s2", (x1, 0), (10, 0)), w("e", (10, 0), (10, 6)),
+                      w("n", (10, 6), (0, 6)), w("wst", (0, 6), (0, 0))],
+            "openings": [], "furniture": [], "slabs": []}
+
+
+def test_an_unexplained_gap_in_the_outer_hull_is_closed_with_an_inferred_wall():
+    from wenart.blender.complete import hulls as HU
+
+    b = hull_house()
+    drawn = copy.deepcopy(b["walls"])
+    assert [(g["wall_a"], g["wall_b"]) for g in HU.gaps(b)] == [("s1", "s2")]
+    made = CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    new = [x for x in b["walls"] if x.get("inferred")]
+    assert len(new) == 1 and b["walls"][:5] == drawn                 # the drawn walls are kept as they are
+    assert new[0]["exterior"] is True and new[0]["thickness"] == 0.2 and new[0]["height"] == 2.7
+    assert sorted(new[0]["start"] + new[0]["end"]) == [0.0, 0.0, 4.5, 5.5] or abs(new[0]["end"][0] - new[0]["start"][0]) == 1.0
+    assert new[0]["evidence"][0]["method"] == "inferred" and new[0]["inference"]["rule"] == "f1_hull_closed"
+    assert [m["kind"] for m in made if m["rule"] == "f1_hull_closed"] == ["hull_wall"] and K.check_completions(b) == []
+    assert HU.gaps(b) == []                                           # a second run finds nothing to close
+
+
+def test_a_gap_with_a_door_a_balcony_or_too_long_is_not_closed():
+    from wenart.blender.complete import hulls as HU
+
+    b = hull_house()
+    b["openings"] = [{"id": "d1", "type": "door", "level_id": "L0", "wall_id": "s1", "center": [5.0, 0.0], "width": 0.9}]
+    assert HU.gaps(b) == []                                           # a door symbol in the gap explains it
+    b = hull_house()
+    b["rooms"].append(room("bal", "L0", rect(4, -2, 6, 0), "balcony"))
+    assert HU.gaps(b) == []                                           # an open-air room beside it explains it
+    assert HU.gaps(hull_house(gap=3.5)) == []                         # a long open side is drawn open
+
+
+def test_a_gap_whose_line_cuts_a_room_is_not_closed():
+    from wenart.blender.complete import hulls as HU
+
+    b = hull_house()
+    b["rooms"] = [room("r0", "L0", rect(0.1, 0.1, 9.9, 5.9)), room("r1", "L0", rect(4.0, -0.5, 6.0, 0.5))]
+    assert HU.gaps(b) == []
+
+
+def test_the_hull_switch_turns_the_rule_off_and_is_registered(monkeypatch):
+    from wenart.ingest import rule_guards as RG
+
+    assert "f1_hull_closed" in RG.RULES and "f1_hull_closed" not in RG.STAGED and RG.active("f1_hull_closed", {})
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_hull_closed")
+    b = hull_house()
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    assert not [x for x in b["walls"] if x.get("inferred")]
+
+
+# ---------------------------------------------------------------------------------------------------- item 6: door landings
+def door_house(x=7.0):
+    b = house()
+    b["openings"] = [{"id": "dd", "type": "door", "level_id": "L1", "wall_id": "wL10", "center": [x, 0.0], "width": 0.9,
+                      "status": "verified", "evidence": ev()}]
+    return b
+
+
+def test_a_door_of_an_upper_storey_that_steps_onto_nothing_gets_a_landing_room():
+    from wenart.reading_check import structure as S
+
+    b = door_house()
+    assert [f["element_ids"] for f in S.doors_into_air(b)] == [["dd"]]
+    rooms0 = copy.deepcopy(b["rooms"])
+    out = {"warnings": [], "assumed": []}
+    made = [m for m in CO.run(b, out, "slabs") if m["rule"] == "f1_door_landing"]
+    assert [m["kind"] for m in made] == ["door_landing"] and b["rooms"][:len(rooms0)] == rooms0
+    land = next(r for r in b["rooms"] if r["id"] == "r_L1_landing_1")
+    assert land["room_type"] == "balcony" and land["inferred"] is True and land["inference"]["door"] == "dd"
+    assert land["evidence"][0]["method"] == "inferred" and 1.0 < land["area_computed"] <= 1.8 * 1.2 + 1e-6
+    ys = [q[1] for q in land["polygon"]]
+    assert max(ys) <= -0.1 + 1e-6 and min(ys) >= -1.3 - 1e-6          # outside the wall, 1.2 m deep from its outer face
+    assert S.doors_into_air(b) == [] and K.check_completions(b) == []
+    assert any(g["room_id"] == "r_L1_landing_1" for g in CS.slab_gaps(b)) is False   # the slab completion floored it
+
+
+def test_a_door_onto_a_balcony_or_with_no_free_ground_gets_no_landing():
+    b = door_house(x=3.5)                                              # the drawn balcony (x 2..5) is outside it
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    assert not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]
+
+
+def test_the_landing_switch_turns_the_rule_off_and_is_registered(monkeypatch):
+    from wenart.ingest import rule_guards as RG
+
+    assert "f1_door_landing" in RG.RULES and "f1_door_landing" not in RG.STAGED and RG.active("f1_door_landing", {})
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_door_landing")
+    b = door_house()
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    assert not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]

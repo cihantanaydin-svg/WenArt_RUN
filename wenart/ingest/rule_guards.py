@@ -280,6 +280,10 @@ RULES = {
     "f1_roof_cover": (("F1-ROOF",), "a roof over the top storey where none is read: a flat roof (assumed height and outline), "
                                     "and a stored roof outline that leaves rooms of the top storey outside it grows to "
                                     "them; a drawn roof's planes never change"),
+    "f1_hull_closed": (("F1-HULL",), "the outer hull closed along the drawn lines: a wall on the straight line between two outer "
+                                     "wall ends that leave a gap no door, window, passage symbol or open-air room explains"),
+    "f1_door_landing": (("F1-LANDING",), "a door of an upper storey that steps onto nothing (no balcony, terrace or lower roof "
+                                         "outside it) gets a landing room outside it, which the slab completion floors"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)
