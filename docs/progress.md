@@ -11346,3 +11346,15 @@ stored readings: 5 doors (real11 1, real13 3, real14 1), all 5 get a landing of 
 threshold over the terrain) is not touched: its steps and plinth come from the level marks (the build's own terrain rule), so
 "steps" are not built by this rule. Tests in `tests/test_roundF1_complete_20261208.py`.
 
+**Item 5: a storey missing from the plans, built from the section or the typical floor: left out in this round (no
+switch, no code).** The measure came first. On the stored readings of the 20 real projects no building has a storey the plans
+lack that the build could see: the elevations of the levels have no gap larger than one storey (the steps are 2.5 to 4.0 m
+everywhere; the 0.0 steps of real02 and real04 are variants of one floor), the level marks (KOT) all sit on a level that
+exists (the marks far from every level are attic, parapet, threshold and ground marks of an existing level), and the one
+reading that names storeys it left out (real12: "2. Bodrum Kat", order -2, no building walls found) has no built level at
+all, so it stops at the reading and a storey cannot be copied from a typical floor there. The section's storey count is not
+stored in the building record (the reader keeps its roof and heights only), so a storey "from the section" would be built on
+nothing the build can verify. Building it now would be a half-built rule with no case to test it on; it belongs to the reading
+stage (where the section and the plans are both read, with the regression set and the reading score as the gate), phase 2 of
+the road plan. No lesson is added for it: the rule does not exist yet.
+
