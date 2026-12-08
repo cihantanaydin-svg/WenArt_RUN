@@ -11200,3 +11200,15 @@ build → ready). `gate --update` stores it in `results/preflight/latest.md`: re
 5 open stairs), real14 (sheets need review: the terrace storey split in two by its marks, 9 critical, 4 open stairs), real15
 (1 open stair), real17 (3 open stairs), real19 (RC2: L1 and L2 do not stack, 3 critical, 3 open stairs), real26 (4 open stairs,
 RC17 stair blocked, 2 critical). These eight are the pre-flight's own verdicts on the current pipeline, each a next-round cause.
+
+**A learned reader for the structure: proposal (8 Dec 2026).** User: "Deterministic code for the structure is not working
+out good, find a better alternative." The coordinator's diagnosis and recommendation are in `docs/reading_alternative.md`
+(lesson UL716). The facts: 107,000 lines of reading code, 1,358 tuned thresholds, 96 rule switches, 18 reading rounds since
+2 Nov each fixing one convention; the independent Swiss Dwellings bench at walls F1 0.75 and unmoved (86.91) over the last
+four checkpoints; the real drawings with their layer names stripped read at 33 to 77; the fuzz fails 44 of 100; the
+Milestone 14 learned deciders starved (26 corrections per model) and changing nothing. The failures are classification
+(which lines are walls, which region is the plan, which storey), not geometry. Proposed: (A) a primitive labeller, a
+small transformer over the drawing's own lines trained on the synthetic generator and the CC BY 4.0 Swiss set, CPU at
+read time; (B) the pod's vision model as the sheet reader with code verification; (C) the Milestone 14 decider fed with
+the same data. Geometry still only from the drawing. Four phases, 3 to 4 pods, about $25 to $35. Waiting for the user's
+decision on the three points of §6.
