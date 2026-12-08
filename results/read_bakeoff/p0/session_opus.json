@@ -1,0 +1,1348 @@
+{
+ "answers": {
+  "q1-real11-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region is titled \"A-A KESİTİ\" and cuts vertically through the storeys from \"2.BODRUM KAT\" to \"TERAS KAT\".",
+    "region_class": "section"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real11-r13": {
+   "abstained": false,
+   "answer": {
+    "reason": "It is the roof outline with \"CATI EGIMI %35\" slope arrows, \"MAHYA KOTU\", \"YAGMUR DERESI\" gutters and \"BINA TABAN HATTI\" footprint lines.",
+    "region_class": "site_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real12-r11": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region shows two vertical cuts with storey levels and stair flights and is titled \"KESİTLER\".",
+    "region_class": "section"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real12-r12": {
+   "abstained": false,
+   "answer": {
+    "reason": "Four facade views with storey level lines and ground lines, each labelled \"... CEPHE\".",
+    "region_class": "elevation"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real13-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The main view is a vertical cut titled \"A-A KESITI O: 1/50\" with storey labels from \"3.BODRUM KAT\" up to \"ÇATI KAT\".",
+    "region_class": "section"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real13-r10": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region shows one storey of two flats with walls, doors, kitchens, stairs and grid bubbles, with a MAHAL LISTESI room table beside it.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real14-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The sheet is titled \"VAZIYET PLANI 1/200\" and \"YERLESIM PLANI 1/200\" with \"YOL\", \"PARK\", \"OTOPARK\" and the blocks on the plot.",
+    "region_class": "site_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real14-r2": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region shows one storey's rooms, doors and furniture with grid bubbles and the title (+0.50)ZEMIN PLANI & O:1/50.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real15-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region is one storey with rooms, cars, furniture and grid lines, titled ZEMIN KAT PLANI.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real17-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region is a whole sheet that mixes a symbol legend \"KULLANILACAK ÖZEL İŞARETLER\", a title block \"İSKİ\", a site plan \"KOMŞU PARSEL\", \"B-B KESİTİ\" and \"DETAY\".",
+    "region_class": "other"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real19-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "It shows two building outlines on a plot, labelled \"B BLOK 19582\" and \"A BLOK 19581\" with \"OTURUM\" (footprint) areas.",
+    "region_class": "site_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q1-real26-r12": {
+   "abstained": false,
+   "answer": {
+    "reason": "The region is titled \"VAZIYET VE KANAL PLANI OLCEK : 1/200\" with the plot, streets \"1160 SOKAK\" and level marks.",
+    "region_class": "site_plan"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q2-real11-r1": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The region is titled \"A-A KESİTİ ÖLÇEK 1/50\", a section through all floors from \"2.BODRUM KAT\" to \"TERAS KAT\", not a single storey plan, and no thumbnail is a copy of it.",
+    "repeat_of": null,
+    "storey_name": "A-A KESİTİ"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q2-real12-r11": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The region is titled \"KESİTLER\" and shows two vertical sections, not a storey plan, so it names no single storey and repeats none of the numbered plan thumbnails.",
+    "repeat_of": null,
+    "storey_name": "KESİTLER"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q2-real13-r10": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "No title text is drawn for this typical apartment floor (only \"+2.50\" and \"+7.90\" marks), and its layout matches thumbnail 1 exactly.",
+    "repeat_of": 1,
+    "storey_name": "not written"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q2-real14-r20": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": 0.5,
+    "reason": "The title (+0.50)ZEMIN PLANI O:1/50 matches thumbnail 5 (+0.50)ZEMIN PLANI & O:1/50, which shows the same plan.",
+    "repeat_of": 5,
+    "storey_name": "(+0.50)ZEMIN PLANI"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q2-real15-r1": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The title reads ZEMIN KAT PLANI with no elevation mark, and the only other plan, thumbnail 1, is the 1. KAT PLANI, a different storey.",
+    "repeat_of": null,
+    "storey_name": "ZEMIN KAT PLANI"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q2-real17-r3": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": -2.8,
+    "reason": "The plan shows \"DEPO\" rooms with the mark \"-2.80 BODRUM KAT\", and none of the thumbnails (shops, apartment floors, roof) repeats it.",
+    "repeat_of": null,
+    "storey_name": "BODRUM KAT"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q3-real14-r27-r28": {
+   "abstained": false,
+   "answer": {
+    "reason": "The titles read \"(+21.50) TERAS KAT PLANI\" and \"(+24.00) TERAS KAT PLANI\": the first shows the stair room with its stair, the second the roof over it with \"ANTEN\", so they are two levels one above the other.",
+    "relation": "two_storeys"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q3-real14-r9-r10": {
+   "abstained": false,
+   "answer": {
+    "reason": "The titles \"(+21.50) TERAS KAT PLANI\" and \"(+24.00) TERAS KAT PLANI\" show different levels, the second being the roof over the first with an \"ANTEN\" on it.",
+    "relation": "two_storeys"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q4-real11-r12-r3": {
+   "abstained": false,
+   "answer": {
+    "reason": "Both plans carry the grid bubbles 4, 6, 7, 8, 9, 10, 12 and C, D, F, G and the section marks A and B in the same places, and the twin stairs sit on the same axes.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "4"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "6"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "7"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "8"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "9"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "10"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "12"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "C"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "D"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "F"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "G"
+     },
+     {
+      "kind": "stair",
+      "name": "twin stairs between axes 6 and 10"
+     },
+     {
+      "kind": "other",
+      "name": "section marks A and B"
+     }
+    ],
+    "upper_plan_placement": "same_place"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q4-real12-r1-r3": {
+   "abstained": false,
+   "answer": {
+    "reason": "Both plans sit in the same frame with the plot points \"6\", \"7\", \"13\", \"14\", \"17\", \"18\", the section arrows \"A\" and the \"ASANSÖR\" and stair cores at matching places.",
+    "shared_anchors": [
+     {
+      "kind": "other",
+      "name": "plot corner points 6, 7, 13, 14, 17, 18"
+     },
+     {
+      "kind": "other",
+      "name": "section mark A-A"
+     },
+     {
+      "kind": "stair",
+      "name": "corner stair cores and the two front stairs"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "ASANSÖR"
+     }
+    ],
+    "upper_plan_placement": "same_place"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q4-real13-r11-r12": {
+   "abstained": false,
+   "answer": {
+    "reason": "Both plans show the same unlabelled grid bubbles and the same stairs \"MER: 16(16.87x25)\" and \"MER: 15(20x25)\" in the same positions, with matching core dimension chains.",
+    "shared_anchors": [
+     {
+      "kind": "stair",
+      "name": "MER: 16(16.87x25)"
+     },
+     {
+      "kind": "stair",
+      "name": "MER: 15(20x25)"
+     }
+    ],
+    "upper_plan_placement": "same_place"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q4-real14-r9-r10": {
+   "abstained": false,
+   "answer": {
+    "reason": "(+21.50) TERAS KAT PLANI and (+24.00) TERAS KAT PLANI share the same B-B and A-A section marks, the same overall dimensions 2350 and 1125 and the same outline, with no grid labels written.",
+    "shared_anchors": [
+     {
+      "kind": "other",
+      "name": "section line B-B"
+     },
+     {
+      "kind": "other",
+      "name": "section line A-A"
+     },
+     {
+      "kind": "other",
+      "name": "outline of the terrace and roof edge"
+     }
+    ],
+    "upper_plan_placement": "same_place"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q4-real15-r1-r3": {
+   "abstained": false,
+   "answer": {
+    "reason": "ZEMIN KAT PLANI and 1. KAT PLANI carry the same lettered and numbered grid bubbles in the same order and the same stair, so the upper plan lies in the same place.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "A"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "B"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "C"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "D"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "E"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "F"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "G"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "H"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "K"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "1"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "2"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "3"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "4"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "5"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "6"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "7"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "8"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "9"
+     },
+     {
+      "kind": "stair",
+      "name": "straight stair between grid lines 3 and 6"
+     }
+    ],
+    "upper_plan_placement": "same_place"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q4-real17-r6-r7": {
+   "abstained": false,
+   "answer": {
+    "reason": "Both plans carry the same grid bubbles \"1\"-\"6\" and \"A\"-\"I\", the same stair \"(17X17.64Rh=300/27)\" and the lift core at the same axes.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "1"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "2"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "3"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "4"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "5"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "6"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "A"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "B"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "C"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "D"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "E"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "F"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "G"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "H"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "I"
+     },
+     {
+      "kind": "stair",
+      "name": "winder stair 17X17.64"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "ASANSÖR"
+     },
+     {
+      "kind": "other",
+      "name": "3023.SK.NO:32 / HALİL FAHRİ ORMAN CAD.NO:101"
+     }
+    ],
+    "upper_plan_placement": "same_place"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-0-L1-560009": {
+   "abstained": false,
+   "answer": {
+    "line_class": "notation",
+    "reason": "The red line runs just outside the bottom outer wall of \"1. KAT PLANI\" and is crossed by short tick marks, as a dimension line is."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-1-L0-573a93": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red line follows the bottom outer wall of ZEMIN KAT PLANI along SALON and YATAK ODASI, between its drawn faces."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-11-L0-56e57a": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red line runs inside the thin partition between MUTFAK and BANYO, between its two drawn faces, so it is the wall's centre line."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-16-L0-fb4482": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red line is the face of the wall between the \"MERDİVEN\" stair room and the space below it, continuing the drawn wall stub."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-22-L0-a913b4": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red line is the face of the wall under the \"MERDİVEN\" stair, continuing the drawn wall stub."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-26-L2-ffdea9": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red line follows the bottom outer wall of the \"+6.00 KOTU KAT PLANI\" around \"TERAS\"."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-fuzz-20261207-29-L0-f33dc8": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red line runs along the outer wall on the right of ZEMIN KAT PLANI, between its two faces, beside MERDIVEN and YATAK ODASI."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real07-L1-740532": {
+   "abstained": false,
+   "answer": {
+    "line_class": "other",
+    "reason": "The red line closes the doorless passage dimensioned \"80\" between \"GİYİNME-SOYUNMA\" and \"YATAK OD.\" and has no wall thickness, so it reads as an opening edge rather than a wall."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real09-L0-812214": {
+   "abstained": false,
+   "answer": {
+    "line_class": "other",
+    "reason": "The red line runs along the window frame/sill line through the glazed opening and on into the wall body below \"150\", not a wall face of its own."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real10-L-2-c2c61d": {
+   "abstained": false,
+   "answer": {
+    "line_class": "notation",
+    "reason": "The red line runs on grid axis \"A\" between the two faces of the \"B.A.P\" wall, so it is the axis line, not a wall face."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real11-L-1-dbf390": {
+   "abstained": false,
+   "answer": {
+    "line_class": "notation",
+    "reason": "The red lines are dimension lines with ticks carrying the texts 360, 260, 190 and 150 along the APT.GIRISI ramp."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real14-L0-4d9c79": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red lines follow the faces of the partition next to the K180/210 shower room where it ends at the hall, so they are wall faces."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real15-L1-f1a273": {
+   "abstained": false,
+   "answer": {
+    "line_class": "other",
+    "reason": "The red set is a small box with crossed diagonals outside the facade wall, a shaft or flue symbol, not a wall or notation."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q5-real17-L-1-110907": {
+   "abstained": false,
+   "answer": {
+    "line_class": "notation",
+    "reason": "The red line carries tick marks and the dimension text 10 over the WC, so it is a dimension line."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-0-L0-18acab": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "window",
+    "reason": "A gap in the outer wall of \"SALON\" marked \"160/140\", a window size with a parapet height."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-0-L0-4faca7": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The ring marks a wall gap with a door leaf and a quarter-circle swing into \"DEPO\"."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-1-L0-25216e": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "The glazed unit marked 120 in the outer wall leads from the bedroom (ODASI) straight onto the BALKON 3,12 m2."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-1-L0-4faca7": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The ring marks a wall gap with a door leaf and a quarter-circle swing into \"DEPO\"."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-10-L0-25216e": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "A three-line glazed frame symbol fills the wall between the room and the \"BALKON 3,12 m2\", the only link to that balcony."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-10-L0-aa1662": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "A swing leaf and quarter arc are drawn in the wall gap between \"MERDİVEN\" and the hall."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-11-L0-aa1662": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "A gap between \"MERDIVEN\" and \"OL\" carries a door leaf with its quarter-circle swing arc."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-23-L0-25216e": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "A three-line glazed frame symbol fills the wall between the room and the \"BALKON 3,12 m2\", the only link to that balcony."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-26-L2-e218f5": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "A door leaf with its swing arc is drawn in the wall gap of \"MERDİVEN\"."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-fuzz-20261207-29-L0-cc8df5": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "A door leaf with its quarter swing arc is drawn in the wall gap below \"MUTFAK\"."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real06-L1-edb8f3": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "A door leaf with a swing arc labelled K1-80/210 sits in the wall between DUS and SOYUNMA ODASI."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real11-L0-218d32": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The ring sits on the wall gap with a door leaf and swing arc labelled \"90/220\"."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real13-L3-c6ad5b": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "A gap in the wall line with a dashed door leaf and swing arc opens from the hall into the kitchen."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real14-L1-8ea188": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The ring marks a gap between two wall stubs at the stair landing, with no door leaf, swing arc or window lines."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real15-L0-9fd02b": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "The glazed sliding unit labelled CK3 410/240 opens from the living room onto the tiled terrace."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real15-L1-19d6c5": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "closed_wall",
+    "reason": "The ring marks a hatched solid pier between window \"P1\" and window \"P2\", where the wall is closed."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real17-L0-129d4b": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "A full-height glazed sliding unit marked \"470/240\" fills the outer wall, a glazed door, not a parapet window."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q6-real17-L4-e04116": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "closed_wall",
+    "reason": "The ring marks the \"H.B 50X50\" shaft, whose wall toward \"ANTRE\" is drawn solid, with no gap or door swing."
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-fuzz-20261207-1-L1-5cae38": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "left",
+    "connects": [],
+    "reason": "Two parallel flights joined by a landing at the right end, and the walking line ends in an arrowhead at the left of the upper flight; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-fuzz-20261207-10-L0-fd76a2": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [],
+    "reason": "Radial treads numbered 1 to 18 round a central newel in MERDIVEN make a spiral stair climbing from 1 at the bottom to 18 at the top; no storey names are written.",
+    "stair_kind": "spiral"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-fuzz-20261207-26-L2-ef1a60": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "left",
+    "connects": [],
+    "reason": "Two parallel flights joined by a landing at the right in \"MERDİVEN\", and the walking-line arrowhead points left on the upper flight; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-fuzz-20261207-29-L0-fd76a2": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "left",
+    "connects": [],
+    "reason": "Two parallel flights in MERDIVEN joined by a turn, with the run line ending in an arrowhead on the upper flight pointing left; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-fuzz-20261207-3-L0-fd76a2": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "left",
+    "connects": [],
+    "reason": "Two parallel flights in \"MERDIVEN\" with a turning chevron at the right end and the arrowhead at the left end of the upper flight; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-fuzz-20261207-34-L1-5cae38": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "left",
+    "connects": [],
+    "reason": "Two parallel flights joined by a landing at the right in \"MERDİVEN\", and the walking-line arrowhead points left; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real06-L0-b6831d": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "bottom",
+    "connects": [],
+    "reason": "Steps 1-9 run up one flight and 10-18 back down the other on either side of a central wall, and the arrow at step 18 points down toward \"ANTRE\"; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real07-L0-2443ac": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "right",
+    "connects": [],
+    "reason": "Steps numbered 1-9 on the lower flight and 10-18 on the upper flight, \"18 (27.5x16.66)\", with the arrow pointing right at step 18; no storey names are written.",
+    "stair_kind": "U"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real09-L2-174acb": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "left",
+    "connects": [],
+    "reason": "Numbered treads \"1\" to \"16\" turn twice through diagonal winder treads around the stair well beside \"ANTRE\", ending at \"16\" on the left; no storey names are written.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real10-L1-714345": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "bottom",
+    "connects": [],
+    "reason": "The treads numbered \"1\" to \"17\" fan as winders around a central newel next to the \"asansör\", the arrow at \"17\" points to the bottom, and no storey names are written.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real10-L1-c8130e": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [],
+    "reason": "Treads 1 to 16 turn half round with fanned winder steps 6 to 10 and no landing, and the arrow at 16 points to the top; no storey names are written.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real10-L2-cadf39": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "right",
+    "connects": [],
+    "reason": "Radiating winder treads numbered \"1\" to \"17\" wrap around a central well, ending at \"17\" with the arrow mark on the right; no storey names are written.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real19-L0-6707b1": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "bottom",
+    "connects": [],
+    "reason": "The steps numbered \"1\" to \"17\" turn around a central newel on radial winder treads, the arrow at \"16\"/\"17\" points to the bottom, and no storey names are written at the stair.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q7-real19-L1-a71e96": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "bottom",
+    "connects": [],
+    "reason": "Steps numbered 1-17 turn round a central newel on radiating winder treads, and the arrow at steps 16-17 points down; no storey names are written.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q8-real11-L-1-8d3153": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "yes",
+    "reason": "The marked area is the outdoor \"TERAS 5.00M2\" outside the bedroom, reached by the door at its edge.",
+    "under": "terrace_open_to_sky"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q8-real13-L1-d650da": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "yes",
+    "reason": "The ringed area is the tiled inner hall of the flat, a built floor, and the dashed door swings at its edge open onto that floor.",
+    "under": "slab"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q8-real14-L0-ee5211": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "no_door",
+    "reason": "The marked area carries the outdoor tile hatch outside the walls and only a window \"P3130/150\" and the \"H.KOMBI\" corner touch it, no door.",
+    "under": "terrace_open_to_sky"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q8-real15-L1-93f953": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "no_door",
+    "reason": "The ring sits on a roof surface drawn with slope hatch lines and filled drainage arrows (dimension \"763\"), a built slab with no door drawn at its edge.",
+    "under": "slab"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q8-real17-L1-36f2d8": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "yes",
+    "reason": "The ring covers the tiled interior rooms \"ANTRE\", \"WC\" and \"BANYO\" whose \"80/210\" doors open onto that floor.",
+    "under": "slab"
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-0-L1-2f9d53": {
+   "abstained": false,
+   "answer": {
+    "reason": "The ring encloses one room labelled \"EBEVEYN YATAK ODASI\" with one door to \"HOL\".",
+    "room_count": 1,
+    "room_names": [
+     "EBEVEYN YATAK ODASI"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-1-L0-0ea76d": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked area is one walled room labelled \"MERDİVEN\" holding the stair flights and its door.",
+    "room_count": 1,
+    "room_names": [
+     "MERDİVEN"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-16-L0-940d3b": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked outline encloses one room labelled \"SALON\", separated by a wall and door from \"HOL\".",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-26-L2-fa50f1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The ring encloses one L-shaped space labelled \"TERAS\"; the \"MERDİVEN\" room sits outside it.",
+    "room_count": 1,
+    "room_names": [
+     "TERAS"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-29-L0-57a233": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked outline encloses one room labelled \"SALON\" with its doors to \"HOL\" and outside.",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-3-L0-57a233": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red outline encloses one room labelled SALON, with no inner walls.",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-fuzz-20261207-30-L0-57a233": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked outline encloses a single room labelled \"SALON\" on the \"ZEMİN KAT PLANI\".",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real07-L0-535464": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked outline is a single room labelled \"GARAJ A:14.40m²\" with a car drawn in it.",
+    "room_count": 1,
+    "room_names": [
+     "GARAJ"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real09-L-1-e172cc": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked area is one unlabelled stair hall holding the stair numbered \"1\" to \"15\", between the doors \"K:100/210\".",
+    "room_count": 1,
+    "room_names": []
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real10-L0-5ff802": {
+   "abstained": false,
+   "answer": {
+    "reason": "The marked area is one stair hall: the winder stair numbered \"1\" to \"17\" and its landing in front, with no room name written.",
+    "room_count": 1,
+    "room_names": []
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real11-L0-083d5c": {
+   "abstained": false,
+   "answer": {
+    "reason": "The ring is centred on the corridor labelled \"HOL 5.80 M2\", and the neighbouring room labels (COCUK ODASI, BANYO) lie outside it.",
+    "room_count": 1,
+    "room_names": [
+     "HOL"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real13-L3-ccc4ca": {
+   "abstained": false,
+   "answer": {
+    "reason": "The ring covers a wardrobe niche, a bathroom with WC, basin and shower tray, and a lift shaft between hatched walls, with no room names written inside it.",
+    "room_count": 3,
+    "room_names": []
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real14-L4-e2b710": {
+   "abstained": false,
+   "answer": {
+    "reason": "Six small wet rooms (two with shower and \"ELEK SOH\", two with WC and shower behind \"K180/210\" doors, two with squat toilets) surround a hatched shaft, and none has a written room name.",
+    "room_count": 6,
+    "room_names": []
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real15-L1-748b98": {
+   "abstained": false,
+   "answer": {
+    "reason": "The ring holds an unlabelled tiled balcony behind the glazed door \"CK3 200/220\" and part of the bedroom with its bed; neither carries a written name.",
+    "room_count": 2,
+    "room_names": []
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  },
+  "q9-real17-L0-f40a70": {
+   "abstained": false,
+   "answer": {
+    "reason": "The ring holds only the shop entrance labelled \"DÜKKAN GİRİŞİ\" with its three steps \"(3X17.64Rh=56/27)\" and door \"100/210\"; \"DÜKKAN\" is outside the ring.",
+    "room_count": 1,
+    "room_names": [
+     "DÜKKAN GİRİŞİ"
+    ]
+   },
+   "completion_tokens": null,
+   "errors": [],
+   "prompt_tokens": null,
+   "seconds": null
+  }
+ },
+ "arm": "session_opus",
+ "model": "session (read from the packet's images)",
+ "revision": null,
+ "wall_s": 0.0
+}

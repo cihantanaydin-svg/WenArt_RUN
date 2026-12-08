@@ -11250,3 +11250,12 @@ images confirmed every fix (marks on their elements, legible linework, no leak i
 as follow-ups: dedupe synthetic items by the drawn plan not the base label (two near-duplicate pairs stay), log the identity
 fallback in the synthetic mappers, let Q5 truth `wall` accept `double_wall_one`. Next: the session arm (blind subagents
 on the exported packet), the pod arm (one pod, 60 min cap), summary and review page, then the phase 2 model decision.
+
+**P0 bake-off results (8 Dec 2026, `results/read_bakeoff/p0/RESULTS.md`).** Seven arms on the 92 items: rules 34%
+on the 42 labelled items; the pod's open models qwen 48%, glm 58%, agent 58% (stairs 11% for all three; pod
+nltt20z0qirgzg, 14 min, $0.64); the session arms Sonnet 5.5 71%, Opus 5.5 81%, Fable 5.1 81% (four blind subagents
+each on the anonymised packet). Stairs 89% and openings 92% for Opus and Fable against 22% and 46% for the rules.
+Weak kind for everyone: wall or notation (50 to 70%), the thin single-line partitions along a grid line in the synthetic
+crops, which an image alone cannot settle. Decision: phase 2's reasoning reader is Opus 5.5 in the session (Fable the
+coordinator and judge, Sonnet for the bulk questions); the pod keeps the open models as checkers only. Summary and
+review page in the same folder; the coordinator's grades of the 12 disputed unlabelled items in `grades.json`.

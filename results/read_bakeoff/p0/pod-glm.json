@@ -1,0 +1,1322 @@
+{
+ "answers": {
+  "q1-real11-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows a vertical cut through the building with multiple storeys labeled (e.g., ZEMIN KAT, 1.BODRUM KAT, 1.NORMAL KAT, TERAS KAT) and internal structural elements like stairs and rooms, which is characteristic of a section view.",
+    "region_class": "section"
+   },
+   "completion_tokens": 77,
+   "errors": [],
+   "prompt_tokens": 2601,
+   "seconds": 4.879
+  },
+  "q1-real11-r13": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows labeled areas like 'ORTAK TERAS' (common terrace) and 'BINA TABAN HATTI' (building base line), typical of a floor plan of one storey.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": 58,
+   "errors": [],
+   "prompt_tokens": 3273,
+   "seconds": 4.211
+  },
+  "q1-real12-r11": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows a vertical cut through the building with multiple storeys and interior elements like staircases and structural grids, which is characteristic of a section view.",
+    "region_class": "section"
+   },
+   "completion_tokens": 47,
+   "errors": [],
+   "prompt_tokens": 1201,
+   "seconds": 2.864
+  },
+  "q1-real12-r12": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows facade - like views of the building with horizontal lines representing floors and vertical lines representing the building's structure, which is characteristic of an elevation.",
+    "region_class": "elevation"
+   },
+   "completion_tokens": 48,
+   "errors": [],
+   "prompt_tokens": 697,
+   "seconds": 2.905
+  },
+  "q1-real13-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing is labeled 'A-A KESİTİ' which means 'A-A Section' in Turkish, indicating it is a vertical cut through the building.",
+    "region_class": "section"
+   },
+   "completion_tokens": 49,
+   "errors": [],
+   "prompt_tokens": 1257,
+   "seconds": 2.892
+  },
+  "q1-real13-r10": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows a detailed layout of rooms and spaces on a single level with dimensions, furniture symbols, and architectural elements typical of a floor plan of one storey.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": 50,
+   "errors": [],
+   "prompt_tokens": 2321,
+   "seconds": 2.87
+  },
+  "q1-real14-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows labels like 'VAZİYET PLANI' (layout plan) and 'YERLEŞİM PLANI' (placement plan) with building footprints, streets, and site boundaries, which are characteristic of a site plan.",
+    "region_class": "site_plan"
+   },
+   "completion_tokens": 69,
+   "errors": [],
+   "prompt_tokens": 1761,
+   "seconds": 4.356
+  },
+  "q1-real14-r2": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing is labeled '(+0.50)ZEMIN PLANI & Ö:1/50' which indicates a ground floor plan.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": 46,
+   "errors": [],
+   "prompt_tokens": 3217,
+   "seconds": 2.795
+  },
+  "q1-real15-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing is labeled 'ZEMIN KAT PLANI' (ground floor plan) and shows a layout of rooms and spaces on one storey of a building, including furniture and structural elements typical of a floor plan.",
+    "region_class": "floor_plan"
+   },
+   "completion_tokens": 62,
+   "errors": [],
+   "prompt_tokens": 2769,
+   "seconds": 2.976
+  },
+  "q1-real17-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows a vertical cut through the building with multiple storeys labeled (e.g., 1. KAT, 2. KAT, etc.) and structural details, identified as 'B-B KESİTİ' (B-B Section) at the bottom.",
+    "region_class": "section"
+   },
+   "completion_tokens": 72,
+   "errors": [],
+   "prompt_tokens": 3161,
+   "seconds": 3.782
+  },
+  "q1-real19-r1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows labeled blocks 'B BLOK 19582' and 'A BLOK 19581' with area measurements, which are typical of a title block on an architect's sheet frame.",
+    "region_class": "title_block"
+   },
+   "completion_tokens": 59,
+   "errors": [],
+   "prompt_tokens": 1425,
+   "seconds": 2.966
+  },
+  "q1-real26-r12": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows a plot with building outlines, street elements, and site - related measurements, labeled as 'VAZİYET VE KANAL PLANI' (Site and Drainage Plan) which is typical for a site plan.",
+    "region_class": "site_plan"
+   },
+   "completion_tokens": 65,
+   "errors": [],
+   "prompt_tokens": 2769,
+   "seconds": 3.026
+  },
+  "q2-real11-r1": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The drawing is labeled 'A - Akesiti' at the bottom, and it is a sectional view (A-A kesiti) rather than a floor plan, so it does not repeat any of the numbered floor plans in Image 2.",
+    "repeat_of": null,
+    "storey_name": "A - Akesiti"
+   },
+   "completion_tokens": 89,
+   "errors": [],
+   "prompt_tokens": 4137,
+   "seconds": 5.052
+  },
+  "q2-real12-r11": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "Image 1 is a sectional view, not a floor plan, so it does not have a storey name, elevation mark, or repeat of another plan region as per the question's criteria for floor plans.",
+    "repeat_of": null,
+    "storey_name": "null"
+   },
+   "completion_tokens": 77,
+   "errors": [],
+   "prompt_tokens": 2737,
+   "seconds": 3.85
+  },
+  "q2-real13-r10": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The drawing shows the title text 'MAHAL LİSTESİ' and the plan region is the main floor plan without any elevation mark or indication of repetition.",
+    "repeat_of": null,
+    "storey_name": "MAHAL LİSTESİ"
+   },
+   "completion_tokens": 74,
+   "errors": [],
+   "prompt_tokens": 3857,
+   "seconds": 3.66
+  },
+  "q2-real14-r20": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": 0.5,
+    "reason": "The title text at the bottom of Image 1 is \"(+0.50)ZEMIN PLANI Ö:1/50\", and there is no indication that it repeats another plan region in the set.",
+    "repeat_of": null,
+    "storey_name": "(+0.50)ZEMIN PLANI"
+   },
+   "completion_tokens": 90,
+   "errors": [],
+   "prompt_tokens": 4753,
+   "seconds": 5.101
+  },
+  "q2-real15-r1": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The drawing shows the title text 'ZEMIN KAT PLANI' which identifies the storey, and there is no elevation mark or indication of repetition with another plan region.",
+    "repeat_of": null,
+    "storey_name": "ZEMIN KAT PLANI"
+   },
+   "completion_tokens": 79,
+   "errors": [],
+   "prompt_tokens": 3291,
+   "seconds": 5.707
+  },
+  "q2-real17-r3": {
+   "abstained": false,
+   "answer": {
+    "elevation_m": null,
+    "reason": "The drawing shows 'DEPO' as the storey name, with no elevation mark, and no indication it repeats another plan region.",
+    "repeat_of": null,
+    "storey_name": "DEPO"
+   },
+   "completion_tokens": 63,
+   "errors": [],
+   "prompt_tokens": 3966,
+   "seconds": 4.124
+  },
+  "q3-real14-r27-r28": {
+   "abstained": false,
+   "answer": {
+    "reason": "The text at the bottom of each image shows different elevation marks (+21.50) and (+24.00), indicating they are different storey levels of the same building.",
+    "relation": "revision_of_one_storey"
+   },
+   "completion_tokens": 54,
+   "errors": [],
+   "prompt_tokens": 6228,
+   "seconds": 3.849
+  },
+  "q3-real14-r9-r10": {
+   "abstained": false,
+   "answer": {
+    "reason": "The text at the bottom of each image shows different elevation marks: \"(+21.50) TERAS KAT PLANI\" for Image 1 and \"(+24.00) TERAS KAT PLANI\" for Image 2, indicating they are different storeys.",
+    "relation": "two_storeys"
+   },
+   "completion_tokens": 73,
+   "errors": [],
+   "prompt_tokens": 6228,
+   "seconds": 4.768
+  },
+  "q4-real11-r12-r3": {
+   "abstained": false,
+   "answer": {
+    "reason": "The upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. The upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. The upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "A"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "B"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "C"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "D"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "E"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "F"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "G"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "H"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "K"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "L"
+     },
+     {
+      "kind": "stair",
+      "name": "ASANSÖR"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "ASANSÖR"
+     },
+     {
+      "kind": "named_room",
+      "name": "SALON"
+     }
+    ],
+    "upper_plan_placement": "shifted"
+   },
+   "completion_tokens": 352,
+   "errors": [],
+   "prompt_tokens": 5475,
+   "seconds": 15.594
+  },
+  "q4-real12-r1-r3": {
+   "abstained": false,
+   "answer": {
+    "reason": "The upper plan shows landscaping and different room layouts, with the grid and anchors shifted relative to the lower plan's car parking and building structure.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "1, 6, 7, 13, 14"
+     },
+     {
+      "kind": "stair",
+      "name": "BITMISKOT KABAKOT"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "JAHAM"
+     },
+     {
+      "kind": "named_room",
+      "name": "BITMISKOT KABAKOT"
+     }
+    ],
+    "upper_plan_placement": "shifted"
+   },
+   "completion_tokens": 160,
+   "errors": [],
+   "prompt_tokens": 4915,
+   "seconds": 6.418
+  },
+  "q4-real13-r11-r12": {
+   "abstained": false,
+   "answer": {
+    "reason": "The upper plan is drawn in a shifted position relative to the lower one, as indicated by the different arrangement and location of rooms and structural elements, while grid lines and stair/lift shafts serve as shared anchors.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "vertical grid lines"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "horizontal grid lines"
+     },
+     {
+      "kind": "stair",
+      "name": "stair"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "lift shaft"
+     },
+     {
+      "kind": "named_room",
+      "name": "kitchen"
+     }
+    ],
+    "upper_plan_placement": "shifted"
+   },
+   "completion_tokens": 173,
+   "errors": [],
+   "prompt_tokens": 4355,
+   "seconds": 7.627
+  },
+  "q4-real14-r9-r10": {
+   "abstained": false,
+   "answer": {
+    "reason": "The terras area and the grid axes are in the same position in both plans, but the interior rooms above the terras are shifted relative to the lower storey's interior rooms.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "the horizontal axis labeled 632-1125-613"
+     },
+     {
+      "kind": "grid_axis",
+      "name": "the vertical axis labeled 2105-515-170"
+     },
+     {
+      "kind": "named_room",
+      "name": "terras"
+     }
+    ],
+    "upper_plan_placement": "shifted"
+   },
+   "completion_tokens": 145,
+   "errors": [],
+   "prompt_tokens": 6259,
+   "seconds": 5.706
+  },
+  "q4-real15-r1-r3": {
+   "abstained": false,
+   "answer": {
+    "reason": "The upper plan is shifted as indicated by the different layout of rooms and the stair location relative to the lower plan, with no rotation or mirroring.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "1-13"
+     },
+     {
+      "kind": "stair",
+      "name": "stair"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "lift shaft"
+     },
+     {
+      "kind": "named_room",
+      "name": "bedroom"
+     }
+    ],
+    "upper_plan_placement": "shifted"
+   },
+   "completion_tokens": 139,
+   "errors": [],
+   "prompt_tokens": 5587,
+   "seconds": 4.568
+  },
+  "q4-real17-r6-r7": {
+   "abstained": false,
+   "answer": {
+    "reason": "The grid axis labels and room names are in the same positions, but the overall layout is shifted horizontally and vertically compared to the lower plan, as seen in the different room dimensions and positions.",
+    "shared_anchors": [
+     {
+      "kind": "grid_axis",
+      "name": "A, B, C, D, E, F, G, H, I"
+     },
+     {
+      "kind": "stair",
+      "name": "ASANSOR"
+     },
+     {
+      "kind": "lift_shaft",
+      "name": "ASANSOR"
+     },
+     {
+      "kind": "named_room",
+      "name": "SALON"
+     }
+    ],
+    "upper_plan_placement": "shifted"
+   },
+   "completion_tokens": 164,
+   "errors": [],
+   "prompt_tokens": 5699,
+   "seconds": 6.481
+  },
+  "q5-fuzz-20261207-0-L1-560009": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red highlighted line set is at the bottom edge of the floor plan, which represents the outer boundary of the building's floor, corresponding to a wall's face or centre line as per the plan's structure and labeling."
+   },
+   "completion_tokens": 60,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 1.613
+  },
+  "q5-fuzz-20261207-1-L0-573a93": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red highlighted line set runs along the bottom edge of the floor plan, corresponding to the outer boundary of the building, which represents a wall's face or centre line in architectural plans."
+   },
+   "completion_tokens": 53,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 1.513
+  },
+  "q5-fuzz-20261207-11-L0-56e57a": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red highlighted line is a vertical line separating the 'MUTFAK' and 'BANYO' rooms, which is consistent with a wall's centre line in a plan drawing."
+   },
+   "completion_tokens": 54,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 1.516
+  },
+  "q5-fuzz-20261207-16-L0-fb4482": {
+   "abstained": false,
+   "answer": {
+    "line_class": "notation",
+    "reason": "The red highlighted line is a horizontal line without any structural or functional representation typical of walls, stairs, railings, or furniture, matching the description of notation such as dimension lines or grid lines."
+   },
+   "completion_tokens": 55,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 1.461
+  },
+  "q5-fuzz-20261207-22-L0-a913b4": {
+   "abstained": false,
+   "answer": {
+    "line_class": "notation",
+    "reason": "The red highlighted line is a horizontal line without any structural or functional representation of a wall, stair, railing, or furniture, and matches the description of a notation such as a dimension, grid line, or text underline."
+   },
+   "completion_tokens": 60,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 2.807
+  },
+  "q5-fuzz-20261207-26-L2-ffdea9": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red highlighted line set is at the bottom edge of the main area labeled 'TERAS' (terrace) in the floor plan, which represents a wall's face or centre line for the terrace boundary."
+   },
+   "completion_tokens": 58,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 2.81
+  },
+  "q5-fuzz-20261207-29-L0-f33dc8": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red highlighted line set is along the edge of the building plan, representing a wall's face or centre line, as it borders the rooms and is a structural boundary in the floor plan."
+   },
+   "completion_tokens": 54,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 2.736
+  },
+  "q5-real07-L1-740532": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The red highlighted line set is located between the 'GİYINME-SOYUNMA' (changing room) and 'BANYO' (bathroom) areas, consistent with a wall separating these spaces in the plan."
+   },
+   "completion_tokens": 64,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 2.749
+  },
+  "q5-real09-L0-812214": {
+   "abstained": false,
+   "answer": {
+    "line_class": "railing",
+    "reason": "The red highlighted line set is located in the area labeled 'BALKON' (balcony) in the plan, which is consistent with the appearance and typical representation of a railing in such architectural plans."
+   },
+   "completion_tokens": 59,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 3.485
+  },
+  "q5-real10-L-2-c2c61d": {
+   "abstained": false,
+   "answer": {
+    "line_class": "double_wall_one",
+    "reason": "The red highlighted lines are drawn as two parallel lines representing the two faces of a single wall, consistent with the 'double_wall_one' definition."
+   },
+   "completion_tokens": 47,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 1.704
+  },
+  "q5-real11-L-1-dbf390": {
+   "abstained": false,
+   "answer": {
+    "line_class": "double_wall_one",
+    "reason": "The red highlighted lines are two parallel lines representing the two faces of a single wall, as seen in architectural plans where double walls are drawn with two lines."
+   },
+   "completion_tokens": 49,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 3.019
+  },
+  "q5-real14-L0-4d9c79": {
+   "abstained": false,
+   "answer": {
+    "line_class": "wall",
+    "reason": "The highlighted red line set is part of the wall structure, as indicated by the surrounding wall dimensions and the typical representation of a wall's face or centre line in architectural plans."
+   },
+   "completion_tokens": 51,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 2.804
+  },
+  "q5-real15-L1-f1a273": {
+   "abstained": false,
+   "answer": {
+    "line_class": "furniture",
+    "reason": "The highlighted red line set is a square with cross lines, which is a common symbol for a cabinet or similar furniture in architectural plans."
+   },
+   "completion_tokens": 44,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 2.635
+  },
+  "q5-real17-L-1-110907": {
+   "abstained": false,
+   "answer": {
+    "line_class": "furniture",
+    "reason": "The red highlighted line set is within the WC (water closet) room, corresponding to the outline of a fixture (likely a sink or countertop) which is furniture."
+   },
+   "completion_tokens": 51,
+   "errors": [],
+   "prompt_tokens": 3307,
+   "seconds": 3.101
+  },
+  "q6-fuzz-20261207-0-L0-18acab": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a gap in the wall line, and the text '160/140' near it suggests a passage or opening rather than a door, window, or other specific feature."
+   },
+   "completion_tokens": 55,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.709
+  },
+  "q6-fuzz-20261207-0-L0-4faca7": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a rectangular gap in the wall line, which is typical for a door in architectural plans."
+   },
+   "completion_tokens": 39,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.483
+  },
+  "q6-fuzz-20261207-1-L0-25216e": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "The red ring marks an area labeled 'BALKON' (balcony) with '12 m2', indicating a glazed door to the balcony."
+   },
+   "completion_tokens": 51,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.166
+  },
+  "q6-fuzz-20261207-1-L0-4faca7": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a rectangular gap in the wall line, which is typical for a door in architectural plans."
+   },
+   "completion_tokens": 39,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 1.63
+  },
+  "q6-fuzz-20261207-10-L0-25216e": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "The red ring marks the area between 'ODASI' and 'BALKON' with the label 'BALKON' indicating a connection to a balcony, so it is a balcony door."
+   },
+   "completion_tokens": 59,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.476
+  },
+  "q6-fuzz-20261207-10-L0-aa1662": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a circular shape with rectangular indentations on the sides, which is typical of a door symbol in architectural plans."
+   },
+   "completion_tokens": 40,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.564
+  },
+  "q6-fuzz-20261207-11-L0-aa1662": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a gap in the wall line without a door, window, or other feature, indicating an opening (doorless passage)."
+   },
+   "completion_tokens": 42,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.418
+  },
+  "q6-fuzz-20261207-23-L0-25216e": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "balcony_door",
+    "reason": "The red ring marks the area between 'ODASI' and 'BALKON' with the label 'BALKON' indicating a connection to a balcony, so it is a balcony door."
+   },
+   "completion_tokens": 59,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.968
+  },
+  "q6-fuzz-20261207-26-L2-e218f5": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a circular shape with two small rectangular projections at the bottom, which is a typical symbol for a door in architectural plans."
+   },
+   "completion_tokens": 45,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.328
+  },
+  "q6-fuzz-20261207-29-L0-cc8df5": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a gap in the wall line, which is represented as an opening (a doorless passage) in the plan."
+   },
+   "completion_tokens": 41,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.084
+  },
+  "q6-real06-L1-edb8f3": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a symbol representing a door, as indicated by the door - like shape within the red circle in the plan."
+   },
+   "completion_tokens": 43,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 2.075
+  },
+  "q6-real11-L0-218d32": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a doorless passage (opening) as indicated by the wall line and lack of door elements in the marked area"
+   },
+   "completion_tokens": 44,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.264
+  },
+  "q6-real13-L3-c6ad5b": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a doorless passage (opening) as indicated by the dashed line and lack of door symbol in the wall line."
+   },
+   "completion_tokens": 41,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.202
+  },
+  "q6-real14-L1-8ea188": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a gap in the wall line with no door or window symbol, indicating a doorless passage."
+   },
+   "completion_tokens": 40,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.215
+  },
+  "q6-real15-L0-9fd02b": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a circular element labeled 'CK3 410/240' within a wall line, which is consistent with a door symbol in architectural plans."
+   },
+   "completion_tokens": 50,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.661
+  },
+  "q6-real15-L1-19d6c5": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "opening",
+    "reason": "The red ring marks a doorless passage (opening) as indicated by the lack of a door symbol and the presence of a clear gap in the wall line within the red circle."
+   },
+   "completion_tokens": 53,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.677
+  },
+  "q6-real17-L0-129d4b": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "closed_wall",
+    "reason": "The red ring marks a solid wall section with no opening, as indicated by the absence of a door/window symbol and the text '470/240' suggesting a solid wall element"
+   },
+   "completion_tokens": 55,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 3.711
+  },
+  "q6-real17-L4-e04116": {
+   "abstained": false,
+   "answer": {
+    "opening_type": "door",
+    "reason": "The red ring marks a rectangular shape with dimensions '50X50' and is located in the wall line between 'BANYO WC' and 'ANTRE' areas, which is typical for a door in a floor plan."
+   },
+   "completion_tokens": 63,
+   "errors": [],
+   "prompt_tokens": 3293,
+   "seconds": 4.739
+  },
+  "q7-fuzz-20261207-1-L1-5cae38": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "MERDİVEN",
+     "YATAK ODASI"
+    ],
+    "reason": "The red ring marks a straight stair with an up arrow pointing toward the top of the drawing, connecting the MERDİVEN and YATAK ODASI rooms as indicated by the labels.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 90,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 5.451
+  },
+  "q7-fuzz-20261207-10-L0-fd76a2": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "MERDİVEN",
+     "DEPO"
+    ],
+    "reason": "The red ring marks a fan - shaped stair with multiple steps radiating from a central point, which is characteristic of a winder stair, and it is located between the MERDİVEN and DEPO areas.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": 93,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.935
+  },
+  "q7-fuzz-20261207-26-L2-ef1a60": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "right",
+    "connects": [
+     "MERDİVEN"
+    ],
+    "reason": "The red ring encloses a rectangular structure with vertical lines representing risers and horizontal lines representing treads, typical of a straight stair, and an arrow pointing right indicating upward direction toward the right side of the drawing.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 89,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.882
+  },
+  "q7-fuzz-20261207-29-L0-fd76a2": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "MERDİVEN",
+     "YATAK ODASI"
+    ],
+    "reason": "The red ring marks a straight stair with an up arrow pointing toward the top of the drawing, connecting the MERDİVEN and YATAK ODASI rooms as indicated by the plan labels.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 91,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.273
+  },
+  "q7-fuzz-20261207-3-L0-fd76a2": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "MERDİVEN",
+     "YATAK ODASI"
+    ],
+    "reason": "The red ring encloses a rectangular structure with parallel lines and arrows indicating upward movement, labeled within the plan as a stair between the named rooms.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 81,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 2.826
+  },
+  "q7-fuzz-20261207-34-L1-5cae38": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "MERDİVEN",
+     "YATAK ODASI"
+    ],
+    "reason": "The red ring marks a straight stair with an up arrow pointing toward the top of the drawing, connecting the MERDİVEN and YATAK ODASI rooms as indicated by the labels.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 90,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.865
+  },
+  "q7-real06-L0-b6831d": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "ANTRE",
+     "MUTFAK"
+    ],
+    "reason": "The red ring encloses a rectangular structure with numbered steps (1-18) and is labeled near the bottom as 'ANTRE' and to the left as 'MUTFAK', indicating a straight stair between these two rooms.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 96,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.894
+  },
+  "q7-real07-L0-2443ac": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "HOL",
+     "ANTRE"
+    ],
+    "reason": "The red ring encloses a straight stair with an up arrow pointing toward the top of the drawing, connecting the labeled rooms HOL and ANTRE.",
+    "stair_kind": "straight"
+   },
+   "completion_tokens": 76,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 2.752
+  },
+  "q7-real09-L2-174acb": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "ANTRE"
+    ],
+    "reason": "The red ring encloses a labeled 'ANTRE' area with no stair - related symbols or text indicating a stair structure",
+    "stair_kind": "not_a_stair"
+   },
+   "completion_tokens": 72,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.316
+  },
+  "q7-real10-L1-714345": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "asansör"
+    ],
+    "reason": "The red ring encloses a fan - shaped stair with multiple steps radiating from a central opening, which is characteristic of a winder stair, and the up arrow points toward the top of the drawing.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": 87,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.547
+  },
+  "q7-real10-L1-c8130e": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "mutfak"
+    ],
+    "reason": "The red ring encloses a central structure with multiple radial steps, typical of a winder stair, and the drawing shows it within the 'mutfak' (kitchen) area.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": 84,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.521
+  },
+  "q7-real10-L2-cadf39": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "asansör"
+    ],
+    "reason": "The red ring encloses a fan - shaped stair with multiple steps radiating from a central opening, which is characteristic of a winder stair, and the up arrow points toward the top of the drawing.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": 87,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.423
+  },
+  "q7-real19-L0-6707b1": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "not specified in drawing",
+     "not specified in drawing"
+    ],
+    "reason": "The red ring encloses a stair with multiple steps radiating from a central column, which is characteristic of a winder stair.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": 78,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 3.287
+  },
+  "q7-real19-L1-a71e96": {
+   "abstained": false,
+   "answer": {
+    "climbs_toward": "top",
+    "connects": [
+     "not_a_stair",
+     "not_a_stair"
+    ],
+    "reason": "The red ring marks a stair with multiple steps radiating from a central column, which is characteristic of a winder stair, and the up arrow points toward the top of the drawing.",
+    "stair_kind": "winder"
+   },
+   "completion_tokens": 89,
+   "errors": [],
+   "prompt_tokens": 3312,
+   "seconds": 4.536
+  },
+  "q8-real11-L-1-8d3153": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "no",
+    "reason": "The red ring marks an area labeled 'TERAS 5.00M2' which is a terrace, and there is no door drawn at its edge.",
+    "under": "terrace_open_to_sky"
+   },
+   "completion_tokens": 63,
+   "errors": [],
+   "prompt_tokens": 3320,
+   "seconds": 2.228
+  },
+  "q8-real13-L1-d650da": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "yes",
+    "reason": "The red ring marks a room with a built floor (slab) indicated by grid lines and furniture inside, and a door is drawn at its edge stepping onto this floor.",
+    "under": "slab"
+   },
+   "completion_tokens": 62,
+   "errors": [],
+   "prompt_tokens": 3320,
+   "seconds": 2.125
+  },
+  "q8-real14-L0-ee5211": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "yes",
+    "reason": "The red ring marks a patterned area with text like 'Č.W.' and 'M.B.' inside, which is a built floor (slab) in a room, and a door edge is drawn at its bottom with a step onto this floor.",
+    "under": "slab"
+   },
+   "completion_tokens": 78,
+   "errors": [],
+   "prompt_tokens": 3320,
+   "seconds": 3.513
+  },
+  "q8-real15-L1-93f953": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "no",
+    "reason": "The red ring encloses an area with vertical lines and the label '76B', which is a built floor slab, and there is no door drawn at its edge.",
+    "under": "slab"
+   },
+   "completion_tokens": 61,
+   "errors": [],
+   "prompt_tokens": 3320,
+   "seconds": 4.261
+  },
+  "q8-real17-L1-36f2d8": {
+   "abstained": false,
+   "answer": {
+    "door_steps_onto": "no",
+    "reason": "The red ring marks the ANTRE (entrance hall) area with a built floor (slab) indicated by the grid pattern and room labeling, and no door is drawn at its edge.",
+    "under": "slab"
+   },
+   "completion_tokens": 66,
+   "errors": [],
+   "prompt_tokens": 3320,
+   "seconds": 5.111
+  },
+  "q9-fuzz-20261207-0-L1-2f9d53": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area with the text 'EBEVEYN YATAK ODASI' inside it, showing one room.",
+    "room_count": 1,
+    "room_names": [
+     "EBEVEYN YATAK ODASI"
+    ]
+   },
+   "completion_tokens": 56,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.433
+  },
+  "q9-fuzz-20261207-1-L0-0ea76d": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing the text 'MERDİVEN' which is the only named room inside the marked area.",
+    "room_count": 1,
+    "room_names": [
+     "MERDİVEN"
+    ]
+   },
+   "completion_tokens": 49,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.313
+  },
+  "q9-fuzz-20261207-16-L0-940d3b": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing the text 'SALON', showing one room named SALON inside the marked area.",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": 47,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.298
+  },
+  "q9-fuzz-20261207-26-L2-fa50f1": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing shows two labeled areas inside the red ring: 'TERAS' and 'MERDİVEN'.",
+    "room_count": 2,
+    "room_names": [
+     "TERAS",
+     "MERDİVEN"
+    ]
+   },
+   "completion_tokens": 50,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.288
+  },
+  "q9-fuzz-20261207-29-L0-57a233": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing the text 'SALON' inside it, showing one room named SALON.",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": 47,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 2.976
+  },
+  "q9-fuzz-20261207-3-L0-57a233": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing the text 'SALON' which is the only room name visible within that marked area.",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": 48,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 2.794
+  },
+  "q9-fuzz-20261207-30-L0-57a233": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area labeled 'SALON' in the drawing, showing only one room named SALON inside it.",
+    "room_count": 1,
+    "room_names": [
+     "SALON"
+    ]
+   },
+   "completion_tokens": 49,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.301
+  },
+  "q9-real07-L0-535464": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing the labeled room 'GARAJ' as shown in the drawing.",
+    "room_count": 1,
+    "room_names": [
+     "GARAJ"
+    ]
+   },
+   "completion_tokens": 43,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.163
+  },
+  "q9-real09-L-1-e172cc": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing numbered sections labeled 1 through 14, with sections 1-11 and 12-13 being separate rooms as indicated by the numbers and layout.",
+    "room_count": 11,
+    "room_names": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12"
+    ]
+   },
+   "completion_tokens": 88,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 4.111
+  },
+  "q9-real10-L0-5ff802": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring marks an area containing two labeled sections: 'asansör' (elevator) and 'banyo' (bathroom), as written in the drawing.",
+    "room_count": 2,
+    "room_names": [
+     "asansör",
+     "banyo"
+    ]
+   },
+   "completion_tokens": 63,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.678
+  },
+  "q9-real11-L0-083d5c": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring encloses areas labeled 'COCUK ODASI' (appearing twice), 'HOL', 'BANYO', and 'DUS' as per the text in the drawing.",
+    "room_count": 4,
+    "room_names": [
+     "COCUK ODASI",
+     "HOL",
+     "BANYO",
+     "DUS"
+    ]
+   },
+   "completion_tokens": 78,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 3.109
+  },
+  "q9-real13-L3-ccc4ca": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring encloses areas with symbols and labels typical of bathroom (sink, toilet), bedroom (bed shape), and kitchen (stove, counter) features, and the text 'MER: 16(16.87x/25)' and 'MER: 15(20x/25)' near these areas indicate distinct room types.",
+    "room_count": 3,
+    "room_names": [
+     "bathroom",
+     "bedroom",
+     "kitchen"
+    ]
+   },
+   "completion_tokens": 98,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 2.747
+  },
+  "q9-real14-L4-e2b710": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring area contains four distinct sections labeled with names like 'BOSCHET' and 'ELEKSOH'.",
+    "room_count": 4,
+    "room_names": [
+     "BOSCHET",
+     "ELEKSOH",
+     "ELEKSOH"
+    ]
+   },
+   "completion_tokens": 64,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 2.2
+  },
+  "q9-real15-L1-748b98": {
+   "abstained": false,
+   "answer": {
+    "reason": "The red ring encloses a large rectangular area with a bed symbol and a smaller adjacent area with a toilet and sink symbol, labeled as bedroom and bathroom respectively.",
+    "room_count": 2,
+    "room_names": [
+     "bedroom",
+     "bathroom"
+    ]
+   },
+   "completion_tokens": 57,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 2.083
+  },
+  "q9-real17-L0-f40a70": {
+   "abstained": false,
+   "answer": {
+    "reason": "The drawing inside the red ring shows three labeled rooms named 1, 2, 3, as indicated by the text labels next to the room divisions.",
+    "room_count": 3,
+    "room_names": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "completion_tokens": 58,
+   "errors": [],
+   "prompt_tokens": 3264,
+   "seconds": 1.249
+  }
+ },
+ "arm": "pod-glm",
+ "model": "zai-org/GLM-4.6V-Flash",
+ "revision": "411bb4d77144a3f03accbf4b780f5acb8b7cde4e",
+ "server": {
+  "gpu_mem_mib": 97887,
+  "key": "glm",
+  "model": "zai-org/GLM-4.6V-Flash",
+  "ok": true,
+  "seconds_to_ready": 80.0,
+  "seqs": 8,
+  "url": "http://127.0.0.1:8001/v1"
+ },
+ "wall_s": 122.4
+}

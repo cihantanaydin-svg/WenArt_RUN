@@ -1,0 +1,110 @@
+{
+ "q2-real13-r10": {
+  "pod-agent": "wrong",
+  "pod-glm": "partial",
+  "pod-qwen": "partial",
+  "rules": "right",
+  "session_fable": "right",
+  "session_opus": "partial",
+  "session_sonnet": "partial"
+ },
+ "q5-real11-L-1-dbf390": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "partial",
+  "rules": "partial",
+  "session_fable": "right",
+  "session_opus": "partial",
+  "session_sonnet": "partial"
+ },
+ "q5-real14-L0-4d9c79": {
+  "pod-agent": "right",
+  "pod-glm": "right",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "right",
+  "session_opus": "right",
+  "session_sonnet": "right"
+ },
+ "q5-real17-L-1-110907": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "wrong",
+  "rules": "right",
+  "session_fable": "right",
+  "session_opus": "wrong",
+  "session_sonnet": "right"
+ },
+ "q6-real14-L1-8ea188": {
+  "pod-agent": "wrong",
+  "pod-glm": "right",
+  "pod-qwen": "right",
+  "rules": "right",
+  "session_fable": "right",
+  "session_opus": "right",
+  "session_sonnet": "wrong"
+ },
+ "q6-real17-L4-e04116": {
+  "pod-agent": "wrong",
+  "pod-glm": "right",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "right",
+  "session_opus": "partial",
+  "session_sonnet": "right"
+ },
+ "q7-real10-L1-714345": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "right",
+  "session_opus": "right",
+  "session_sonnet": "wrong"
+ },
+ "q7-real10-L2-cadf39": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "right",
+  "session_opus": "wrong",
+  "session_sonnet": "wrong"
+ },
+ "q7-real19-L0-6707b1": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "right",
+  "session_opus": "right",
+  "session_sonnet": "wrong"
+ },
+ "q8-real11-L-1-8d3153": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "partial",
+  "rules": "right",
+  "session_fable": "partial",
+  "session_opus": "partial",
+  "session_sonnet": "right"
+ },
+ "q9-real11-L0-083d5c": {
+  "pod-agent": "wrong",
+  "pod-glm": "wrong",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "partial",
+  "session_opus": "right",
+  "session_sonnet": "right"
+ },
+ "q9-real13-L3-ccc4ca": {
+  "pod-agent": "wrong",
+  "pod-glm": "right",
+  "pod-qwen": "wrong",
+  "rules": "wrong",
+  "session_fable": "right",
+  "session_opus": "right",
+  "session_sonnet": "partial"
+ }
+}
