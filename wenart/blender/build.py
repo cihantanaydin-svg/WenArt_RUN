@@ -2056,6 +2056,9 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
         out["door_checks"]["over_void"] = DV.voids_check(vb, out["slabs"], "build",
                                                          lambda m: out["warnings"].append(m),
                                                          stair_z=_stair_heads(vb, out["slabs"]))
+    # 8 Dec 2026 (round F1, item 3, f1_roof_cover): a roof over the top storey where none is read (wenart/blender/complete/roofs.py)
+    from wenart.blender import complete as CO
+    CO.run(vb, out, "roof")
     roof_in = vb.get("roof") if isinstance(vb.get("roof"), dict) else R.flat_roof(vb)
     if not isinstance(vb.get("roof"), dict):
         out["warnings"].append("roof: null (no roof evidence): a flat roof over the top level, assumed")

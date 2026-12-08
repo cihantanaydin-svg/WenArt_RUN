@@ -213,3 +213,5 @@ complete:
   stair_wall_gap_m: 0.10           # ... clear of the openings drawn in that wall by this much
   stair_floor_min_m2: 20.0         # ... a stair's floor this large (or with an entrance door to the outside) is a floor of its own, no pocket
   stair_bridge_max_m: 6.0          # ... a landing room reaches towards the nearest main floor by a strip, if it is this near
+  roof_tol_m: 0.30                 # f1_roof_cover: a room of the roof's storey this close outside the stored roof outline is under it
+  roof_room_min_m2: 0.50           # ... a room with less than this outside the outline does not grow it

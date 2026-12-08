@@ -11309,3 +11309,18 @@ above does not depend on it); the question stays open for phase 2's reader arm. 
 beyond a stair drawn on the storey below (a stair the texts name for a storey that draws none) is not built in this round.
 Tests in `tests/test_roundF1_complete_20261208.py`.
 
+**Item 3: a roof over the top storey (`f1_roof_cover`, `complete/roofs.py`, lesson UL721).** The build already had a flat
+default (`roof: null` became `roof.flat_roof` with a warning, assumed); that is now a completion: a building with no roof
+read (none drawn, none in a section or on a site plan) gets a flat roof over its top storey, labelled `inferred` with the
+rule and the reason (`roof_flat`), listed in `building["completions"]`, no longer a bare warning. A roof that is read keeps
+what is read: drawn planes, type and heights never change. Where its stored outline leaves rooms of the top storey outside
+it (an inhabited room with 0.5 m2 or more farther than 0.30 m outside), the outline grows to the hull of the outline and
+those rooms (`roof_outline`, `outline_before` kept). A roof with no stored outline is derived from the top storey's walls
+and covers its rooms by construction. Measured on the stored readings (whole buildings): every project but real11 and real19 already
+carries a roof record, and the rooms of the top storey are under it, so the rule changes no stored reading but those two
+(`roof_flat`); the indoor rooms of lower storeys that nothing covers (real13 5, real03 and real21 rooms typed shaft, real26 one wc under no storey) are
+stair wells and shafts open to the sky by design (`open_sky_rooms`), no roof is added over them. A roof over a storey
+that is not the top one (a setback roof) is not built in this round: no stored reading needs one. Drawn roof from the
+section or the site plan: the reader's roof record is kept as read (`roof.apply_override` and `roof.roof_model` as before).
+Tests in `tests/test_roundF1_complete_20261208.py`.
+

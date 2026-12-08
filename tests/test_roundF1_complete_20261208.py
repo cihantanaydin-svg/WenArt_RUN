@@ -1,4 +1,4 @@
-"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Items 1-2: a slab under every room,
+"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Items 1-3: a slab under every room,
 balcony and terrace (``wenart.blender.complete.slabs``); the contracts, the switch, the pre-flight's count."""
 from __future__ import annotations
 
@@ -317,3 +317,48 @@ def test_the_stair_switch_is_registered_and_on():
 
     assert "f1_stair_arrival" in RG.RULES and "f1_stair_arrival" not in RG.STAGED
     assert RG.active("f1_stair_arrival", {})
+
+
+# ---------------------------------------------------------------------------------------------------- item 3: the roof
+def test_a_building_with_no_roof_read_gets_a_flat_roof_over_its_top_storey():
+    from wenart.blender import roof as R
+
+    b = house()
+    b["roof"] = None
+    out = {"warnings": [], "assumed": []}
+    made = CO.run(b, out, "roof")
+    assert [m["kind"] for m in made] == ["roof_flat"] and made[0]["level_id"] == "L1"
+    assert b["roof"]["type"] == "flat" and b["roof"]["over_level_id"] == "L1" and b["roof"]["inferred"] is True
+    assert b["roof"]["evidence"][0]["method"] == "inferred" and b["roof"]["inference"]["rule"] == "f1_roof_cover"
+    assert any("f1_roof_cover" in w for w in out["warnings"]) and K.check_completions(b) == []
+    assert R.roof_model(b["roof"], b)["over_level_id"] == "L1"       # the roof model builds it
+    assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == []   # a second run makes nothing
+
+
+def test_a_stored_roof_outline_that_leaves_top_rooms_out_grows_and_keeps_the_planes():
+    b = house()
+    planes = [{"id": "p1", "points": [[0, 0, 3], [8, 0, 3], [8, 6, 4], [0, 6, 4]]}]
+    b["roof"] = {"type": "shed", "over_level_id": "L1", "outline": rect(0, 0, 8, 6), "planes": copy.deepcopy(planes)}
+    made = CO.run(b, {"warnings": [], "assumed": []}, "roof")
+    assert [m["kind"] for m in made] == ["roof_outline"] and "r1" in made[0]["items"]
+    xs = [q[0] for q in b["roof"]["outline"]]
+    assert max(xs) == 10 and b["roof"]["outline_before"] == rect(0, 0, 8, 6) and b["roof"]["planes"] == planes
+    assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == []
+
+
+def test_a_roof_that_covers_its_rooms_and_a_balcony_or_shaft_off_it_change_nothing():
+    b = house()
+    b["roof"] = {"type": "flat", "over_level_id": "L1", "outline": rect(-0.2, -0.2, 10.2, 6.2), "planes": []}
+    assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == []      # the balcony is open air: no roof
+    b["rooms"].append(room("sh", "L1", rect(11, 0, 12, 1), "shaft"))
+    assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == []
+
+
+def test_the_roof_switch_turns_the_rule_off_and_is_registered(monkeypatch):
+    from wenart.ingest import rule_guards as RG
+
+    assert "f1_roof_cover" in RG.RULES and "f1_roof_cover" not in RG.STAGED and RG.active("f1_roof_cover", {})
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_roof_cover")
+    b = house()
+    b["roof"] = None
+    assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == [] and b["roof"] is None

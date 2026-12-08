@@ -14,6 +14,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 |---|---|---|---|
 | 1 | ``f1_slab_cover`` | ``slabs`` | a slab under every room, balcony and terrace of every built level |
 | 2 | ``f1_stair_arrival`` | ``stairs`` | an open stair: continues on the next stair, gets a landing and a passage to the main floor |
+| 3 | ``f1_roof_cover`` | ``roofs`` | a flat roof over the top storey where none is read; a stored outline grows to the top storey's rooms |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
 works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
@@ -35,6 +36,7 @@ BUILTIN = {
     "stair_continue_share": 0.50, "stair_patch_margin_m": 0.30, "stair_door_width_m": 0.90, "stair_door_height_m": 2.10,
     "stair_door_search_m": 3.0, "stair_door_step_m": 0.10, "stair_wall_gap_m": 0.10,
     "stair_floor_min_m2": 20.0, "stair_bridge_max_m": 6.0,
+    "roof_tol_m": 0.30, "roof_room_min_m2": 0.50,
 }
 
 FILE = "wenart.blender.complete"          # the ``file`` of a completion's evidence entry (no drawing: the rule)
@@ -83,7 +85,7 @@ def log_lines(records: list) -> list:
 def run(vb: dict, out: dict, stage: str) -> list:
     """Run the completions of ``stage`` on the build's building ``vb`` (in place: ``vb`` is the build's own copy) and
     put their lines into ``out["warnings"]`` and ``out["assumed"]``; returns the new records. Stages (the order the build
-    needs): ``slabs`` (before the slab plan). A crash of a rule is a warning, never a stop of the build."""
+    needs): ``slabs`` (before the slab plan), ``roof`` (before the roof model). A crash of a rule is a warning, never a stop of the build."""
     from wenart.ingest import rule_guards as RG
 
     made: list = []
@@ -99,6 +101,11 @@ def run(vb: dict, out: dict, stage: str) -> list:
 
         if RG.active("f1_slab_cover", vb):
             step("f1_slab_cover", S.complete)
+    if stage == "roof":
+        from wenart.blender.complete import roofs as RF
+
+        if RG.active("f1_roof_cover", vb):
+            step("f1_roof_cover", RF.complete)
     for line, rec in zip(log_lines(made), made):
         out["warnings"].append(line)
         out["assumed"].append({"object": (rec["items"] or [rec["id"]])[0], "field": rec["kind"], "value": rec["rule"],

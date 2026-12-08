@@ -277,6 +277,9 @@ RULES = {
     "f1_stair_arrival": (("F1-STAIR",), "an open stair (an end in a room cut off from the main floor, on no floor, or on the "
                                         "foot of the next stair) is completed: it continues up the next stair, gets a "
                                         "landing where the storey draws none and a passage to the main floor"),
+    "f1_roof_cover": (("F1-ROOF",), "a roof over the top storey where none is read: a flat roof (assumed height and outline), "
+                                    "and a stored roof outline that leaves rooms of the top storey outside it grows to "
+                                    "them; a drawn roof's planes never change"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)
