@@ -15,7 +15,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 | 1 | ``f1_slab_cover`` | ``slabs`` | a slab under every room, balcony and terrace of every built level |
 | 2 | ``f1_stair_arrival`` | ``stairs`` | an open stair: continues on the next stair, gets a landing and a passage to the main floor |
 | 3 | ``f1_roof_cover`` | ``roofs`` | a flat roof over the top storey where none is read; a stored outline grows to the top storey's rooms |
-| 4 | ``f1_hull_closed`` | ``hulls`` | a wall on the line between two outer wall ends that leave an unexplained gap |
+| 4 | ``f1_hull_closed`` | ``hulls`` | an outer wall end that leaves an unexplained gap is closed along the line of a wall or at an L corner, never on a free diagonal |
 | 6 | ``f1_door_landing`` | ``landings`` | a landing room outside a door of an upper storey that steps onto nothing |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
@@ -40,6 +40,8 @@ BUILTIN = {
     "stair_floor_min_m2": 20.0, "stair_bridge_max_m": 6.0,
     "roof_tol_m": 0.30, "roof_room_min_m2": 0.50,
     "hull_join_m": 0.05, "hull_gap_max_m": 3.0, "hull_open_m": 0.50, "hull_inset_m": 0.15,
+    "hull_line_tol_m": 0.10, "hull_corner_min_deg": 20.0, "hull_column_max_m": 0.45, "hull_overshoot_m": 0.50,
+    "hull_back_m": 0.30, "hull_short_m": 0.30, "hull_room_m": 0.60, "hull_recess_m": 0.30,
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
 }
 

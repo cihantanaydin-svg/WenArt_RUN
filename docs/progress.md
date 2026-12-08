@@ -11324,17 +11324,23 @@ that is not the top one (a setback roof) is not built in this round: no stored r
 section or the site plan: the reader's roof record is kept as read (`roof.apply_override` and `roof.roof_model` as before).
 Tests in `tests/test_roundF1_complete_20261208.py`.
 
-**Item 4: the outer hull closed along the drawn lines (`f1_hull_closed`, `complete/hulls.py`, lesson UL722).** Two outer
-walls of a storey whose ends hang in the air (touching no other wall, 5 cm plus half the other wall's thickness) at most
-3.0 m apart, mutually the nearest free ends, with no door, window or passage symbol within 0.5 m of the line between them,
-no open-air room (balcony, terrace, porch, ...) beside it, no wall crossing it and no room cut by it, are an unexplained gap:
-the build adds a wall on the straight line between the two ends, as thick and as high as the walls it joins, `exterior`,
-labelled `inferred` (ids of the two walls, the gap's length, the rule) and listed as `hull_wall` in `building["completions"]`.
-A drawn wall is never moved or deleted; a longer gap is a side drawn open and stays. Measured on the stored readings (whole
-buildings): 66 gaps over 10 real projects and 2 synthetic ones (real06 5, real10 14 over its storeys, real11 3, real13 10,
-real14 7, real17 4, real19 10, real21 4, real26 7; the synthetic open-recess and frame-wall projects 1 each: they are
-builds' inputs only, the reading and its score are not changed). The reading's own `building.json` is not changed (the
-regression set and the reading score measure the reading as before). Tests in `tests/test_roundF1_complete_20261208.py`.
+**Item 4: the outer hull closed along the drawn lines (`f1_hull_closed`, `complete/hulls.py`, lessons UL722 and UL724).** First
+version closed the straight line between two free ends; the review of 8 Dec 2026 found it unsound (53 of 64 closures lay on
+neither wall's line, 27 longer than 0.5 m: free diagonals across an entrance corner, a wall 0.35 m outside a facade, a sliver
+from an overshoot tip). Rebuilt: a gap closes only (a) on the line of one of the two walls (the other end within 0.10 m of that
+line, ahead of the free end: `line`) or (b) by extending both walls to the point where their lines cross, at least 20 degrees
+apart, ahead of both ends and 3.0 m in all (an L corner: `corner`); never a free diagonal. Not closed: an end that is a column
+(a wall piece of at most 0.45 m, or a drawn column) or an overshoot tip (the wall crosses another within 0.5 m of its end); a
+line a parallel wall within 0.30 m already backs (the facade behind two stubs); a recess (another wall ends at the line inside
+its span); a line with an opening of the storey (read, merged or unverified openings, the drawing's door and window symbols)
+within 0.5 m; an open-air room beside it (balcony, terrace, porch, garage, carport, parking, entrance by type or label); a wall
+crossing it; a room it would cut; and, for a closure over 0.30 m, no room behind it. Re-measured on the stored readings: 66
+candidate gaps before, 8 closures now (real17 3, real19 3, real26 2, all 0.16 to 0.23 m: wall ends that stop a few cm short
+of their neighbour); the 58 that no longer close: 25 end in a column or stub (the 0.2 m stubs of real13, real26, real06 and
+others), 20 have no line of either wall that closes them (the 2.5 m diagonal across real19's entrance corner w_L0_002 /
+w_L0_029), 9 are recesses (real10's 1.72 m on every storey, synthetic-16 open-recess), 4 end in an overshoot tip (real21's
+1.13 m w_L1_039 / w_L1_070 over its tip past w_L1_070). real06's 2.25 m diagonal (w_L0_006 / w_L0_024) ends in a column stub. The reviewer's samples: real13 L0 to
+L4 (the 1.3 m wall outside w_L1_005, between two 0.2 m stubs): no closure; real26 L1 to L3: only the 0.23 m join remains; real21 and real06: none. The rule stays on. Tests in `tests/test_roundF1_complete_20261208.py`.
 
 **Item 6: a door above the ground gets what it steps onto (`f1_door_landing`, `complete/landings.py`, lesson UL723).** The
 reading check's rule 1 (`structure.doors_into_air`) names a door in an outer wall of an upper storey that has no balcony or

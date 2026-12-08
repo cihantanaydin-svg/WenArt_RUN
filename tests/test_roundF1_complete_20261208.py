@@ -466,3 +466,66 @@ def test_the_landing_switch_turns_the_rule_off_and_is_registered(monkeypatch):
     b = door_house()
     CO.run(b, {"warnings": [], "assumed": []}, "slabs")
     assert not [r for r in b["rooms"] if r["id"].startswith("r_L1_landing")]
+
+
+# ---- review of 8 Dec 2026: the hull closes only along a wall's line or at an L corner, never on a free diagonal
+def ext_wall(wid, a, b, t=0.2):
+    d = wall(wid, "L0", a, b)
+    d["exterior"] = True
+    d["thickness"] = t
+    return d
+
+
+def test_a_free_diagonal_is_never_built():
+    from wenart.blender.complete import hulls as HU
+
+    # two ends 1.5 m apart on different lines that are parallel (no crossing ahead of both, none on the other's line)
+    b = {"levels": [{"id": "L0", "elevation": 0.0}], "rooms": [], "openings": [], "furniture": [],
+         "walls": [ext_wall("a", (0, 0), (4, 0)), ext_wall("b", (5.2, 0.9), (9, 0.9))]}
+    rej = []
+    assert HU.gaps(b, rejects=rej) == [] and "free diagonal" in rej[0]["reason"]
+
+
+def test_an_l_corner_closes_by_extending_both_walls_and_a_line_gap_on_the_line_of_a_wall():
+    from wenart.blender.complete import hulls as HU
+
+    b = {"levels": [{"id": "L0", "elevation": 0.0}], "openings": [], "furniture": [],
+         "rooms": [room("r", "L0", rect(0.3, 0.3, 3.7, 3.7))],
+         "walls": [ext_wall("a", (0, 0), (3.0, 0)), ext_wall("b", (4, 1.0), (4, 4)), ext_wall("c", (4, 4), (0, 4)),
+                   ext_wall("d", (0, 4), (0, 0))]}
+    g = HU.gaps(b)
+    assert [(x["kind"], x["wall_a"], x["wall_b"]) for x in g] == [("corner", "a", "b")]
+    assert g[0]["points"][1] == pytest.approx([4.0, 0.0])
+    made = CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    new = [w for w in b["walls"] if w.get("inferred")]
+    assert len(new) == 2 and all(w["inference"]["kind"] == "corner" for w in new)
+    assert [m["kind"] for m in made if m["rule"] == "f1_hull_closed"] == ["hull_wall"]
+
+
+def test_columns_overshoots_backed_facades_recesses_and_rooms_less_gaps_stay_open():
+    from wenart.blender.complete import hulls as HU
+
+    def level(walls, rooms=None, **extra):
+        b = {"levels": [{"id": "L0", "elevation": 0.0}], "openings": [], "furniture": [],
+             "rooms": rooms if rooms is not None else [room("r", "L0", rect(0.2, 0.2, 9.8, 5.8))], "walls": walls}
+        b.update(extra)
+        return b
+
+    base = [ext_wall("n", (10, 6), (0, 6)), ext_wall("e", (10, 0), (10, 6)), ext_wall("w", (0, 6), (0, 0))]
+    gap = [ext_wall("s1", (0, 0), (4.5, 0)), ext_wall("s2", (5.5, 0), (10, 0))]
+    assert len(HU.gaps(level(base + gap))) == 1                                # the plain gap on the wall's line closes
+    rej = []
+    assert HU.gaps(level(base + [ext_wall("s1", (0, 0), (4.5, 0)), ext_wall("s2", (5.5, 0), (5.7, 0))]), rejects=rej) == []
+    assert "column or stub" in rej[0]["reason"]                                # a 0.2 m piece is a column: an open edge
+    assert HU.gaps(level(base + gap + [ext_wall("f", (4.0, 0.15), (6.0, 0.15))])) == []     # a facade behind it backs it
+    over = [ext_wall("s1", (0, 0), (5.3, 0)), ext_wall("x", (5.0, -1.0), (5.0, 1.0)), ext_wall("s2", (5.9, 0), (10, 0))]
+    assert HU.gaps(level(base + over)) == []                                   # the tip past the crossing wall
+    recess = gap + [ext_wall("r1", (4.6, 0.12), (4.6, 2.0)), ext_wall("r2", (5.4, 0.12), (5.4, 2.0))]
+    assert all(g["length"] < 0.5 for g in HU.gaps(level(base + recess)))      # a drawn niche stays open (only stub joins)
+    assert max(g["length"] for g in HU.gaps(level(base + gap))) == 1.0         # ... the same gap with no niche closes
+    assert HU.gaps(level(base + gap, rooms=[])) == []                          # no room behind the line
+    g = level(base + gap, symbols=[{"id": "sy", "kind": "door_arc", "level_id": "L0", "footprint": {"center": [5.0, 0.2]}}])
+    assert HU.gaps(g) == []                                                    # the drawing's own door symbol explains it
+    for rt, label in (("garage", "Garage"), ("living", "Carport"), ("living", "Otopark"), ("porch", "x")):
+        b = level(base + gap, rooms=[room("r", "L0", rect(0.2, 0.2, 9.8, 5.8)), room("c", "L0", rect(4.2, -2, 5.8, 0), rt, label)])
+        assert HU.gaps(b) == [], (rt, label)                                   # carport, garage, parking, porch are open air
