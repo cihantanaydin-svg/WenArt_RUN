@@ -673,3 +673,21 @@ def test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_l
         covered = {p.relative_to(root).as_posix() for p in ST._code_files(S.STAGES[name].code, root)}
         assert "wenart/reading_check/structure.py" in covered, name
         assert {"wenart/textfold.py", "wenart/ingest/rule_guards.py", "wenart/blender/complete/landings.py"} <= covered
+
+
+def test_argus_names_the_completion_lines_a_kind_of_their_own():
+    """Review of 8 Dec 2026: the build's completion lines are kind ``completion``, not other / info; a rule that could
+    not run is still a failed step."""
+    from wenart.audit import kinds as AK
+    from wenart.audit import process as AP
+
+    b = house()
+    out = {"warnings": [], "assumed": []}
+    CO.run(b, out, "slabs")
+    lines = [w for w in out["warnings"] if w.startswith("completion f1_")]
+    assert lines
+    for line in lines:
+        rule, sev, kind, meaning = AP.classify(line)
+        assert (rule, kind) == ("completion", "completion") and kind in AK.KINDS and meaning
+    assert AP.classify("completion f1_hull_closed could not run: ValueError: x")[0] == "failed"
+    assert AK.KINDS["completion"]["guards"] and AK.cause_info("completion")["audit_kind"] == "completion"

@@ -11399,3 +11399,6 @@ the road plan. No lesson is added for it: the rule does not exist yet.
   Test: `test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import`. Note: `tests/test_run_stages.py::
   test_code_lists_cover_the_import_closure` already fails on the base commit b6a304a5 (the sheets stage misses `wenart/agent`, `wenart/reading_check`
   and others), before round F1; it is not changed here.
+- Fix 8 (Argus): a `completion` problem kind (`audit/kinds.KINDS`, with its stage boundary and guards) and a first rule `completion` in
+  `audit/process.WARN_RULES` (`completion f1_<rule>: ...` lines, info, kind `completion`), so the build's completion lines are no longer
+  classified other / info; "completion f1_x could not run" stays a failed step. Test: `test_argus_names_the_completion_lines_a_kind_of_their_own`.
