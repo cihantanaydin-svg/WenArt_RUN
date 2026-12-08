@@ -11259,3 +11259,29 @@ Weak kind for everyone: wall or notation (50 to 70%), the thin single-line parti
 crops, which an image alone cannot settle. Decision: phase 2's reasoning reader is Opus 5.5 in the session (Fable the
 coordinator and judge, Sonnet for the bulk questions); the pod keeps the open models as checkers only. Summary and
 review page in the same folder; the coordinator's grades of the 12 disputed unlabelled items in `grades.json`.
+
+## Round F1: complete, don't refuse (phase 1)
+
+Phase 1 of `docs/roadmap_structure.md` (8 Dec 2026; the founding rule of CLAUDE.md: hypothesise, then verify). General
+rules of the build (`wenart/blender/complete/`, one module per item, every one behind a switch `f1_*` of
+`wenart/ingest/rule_guards.py`, all on) so that a building is never left incomplete where the drawing is silent. Every
+completion is built, labelled `inferred` (evidence `method: inferred` with the rule and the reason), listed in
+`building["completions"]` (contract `contracts.check_completions`) and in the build's warnings and assumed items;
+none moves or deletes a drawn line the checks confirm. They run in `build.prepare_once` (before the slab plan), so
+`scene/building_built.json` carries them; the reading's own `building.json` does not change, so the reading score and
+the regression set measure the reading as before. The pre-flight counts `stairs open` and `slabs missing` per project.
+
+**Item 1: a slab under every room, balcony and terrace (`f1_slab_cover`, `complete/slabs.py`, lesson UL719).** The loop's 275
+open "slab" findings are doors with nothing to stand on, balconies and floors whose slab does not reach them. Measured on the
+stored readings of the 20 real projects (whole buildings only): 74 rooms have a floor outside every slab piece of their level
+(real16 46: its drawn slab for L0 and L1 is the basement's; real19 14; real13, real14, real15, real17, real07, real09, real11:
+a balcony, a terrace or a room the wall outline leaves out). The rule grows the floor slab of the level to those rooms (a room
+with `slab_piece_min_m2` or more outside the outline by `slab_tol_m`; rooms typed or labelled void, light well, air shaft or
+lift shaft are no floor; a stair well, a void or a light well keeps its opening), closes the added rooms over the walls between
+them (`slab_close_m`), keeps the drawn outline in `outline_before`, and puts a part that is no part of the outline in
+`extra_outlines` (`shell.slab_plan` builds it as a piece of its own, `sl_<id>_x<k>`). A level with rooms and no slab entry gets
+one (`inferred`). Result on the stored readings: 74 rooms off the slab, 0 after. Pre-flight: new counts `slabs missing` (the
+rooms outside every slab piece of the built building, `complete.slabs.slab_gaps`) and `stairs open` in the summary table, both
+in the verdict and in the gate (a stored count that rises fails); the replay's `build.prepare_once` consumers check it and the
+completions' contract. Tests in `tests/test_roundF1_complete_20261208.py`.
+

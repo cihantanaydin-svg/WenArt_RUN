@@ -1,0 +1,103 @@
+"""Complete, don't refuse (round F1, 8 Dec 2026; phase 1 of ``docs/roadmap_structure.md``; the founding rule "hypothesise,
+then verify" of CLAUDE.md, user decision of 8 Dec 2026).
+
+What: where the drawing is silent, the build completes the building like an architect would, and says so. Every completion
+is built, labelled ``inferred`` (``inferred: true``, evidence ``method: inferred`` with the rule and the reason), listed in
+``building["completions"]`` (a record per change, contract ``wenart.schema.contracts.check_completions``) and logged by the
+build (warnings, assumed items). A completion never moves or deletes a drawn line the checks confirm: it adds, or grows what
+it adds to (a slab outline, an inferred roof); the drawn value stays in the record (``drawn_*``, ``outline_before``).
+
+The rules, one module each (round F1 builds them one commit at a time), every one behind a switch (``rule_guards.RULES``,
+all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches one off):
+
+| # | switch | module | what it completes |
+|---|---|---|---|
+| 1 | ``f1_slab_cover`` | ``slabs`` | a slab under every room, balcony and terrace of every built level |
+
+Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
+works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
+(``slabs.slab_gaps`` and the stair walk) and the replay's ``prepare_once`` consumer see the same. The reading's own
+``building.json`` is not changed (the regression set and the reading score measure the reading, not its completion).
+
+How: pure Python and shapely (Blender's Python has no PyYAML, no jsonschema: the thresholds are ``BUILTIN``, a copy of the
+``complete:`` block of ``wenart/defaults.yaml`` that a test pins). No project, layer or block name anywhere; no AI.
+"""
+from __future__ import annotations
+
+import copy
+from typing import Optional
+
+# A copy of the ``complete:`` block of wenart/defaults.yaml (tests pin it): the code runs where PyYAML is missing.
+BUILTIN = {
+    "slab_tol_m": 0.05, "slab_close_m": 0.30, "slab_piece_min_m2": 0.25, "slab_room_min_m2": 0.25, "slab_thickness_m": 0.20,
+    "slab_no_types": ["void", "light_well", "lightwell", "air_shaft", "shaft", "well", "atrium_void"],
+}
+
+FILE = "wenart.blender.complete"          # the ``file`` of a completion's evidence entry (no drawing: the rule)
+CONFIDENCE = 0.6                          # a completion is a hypothesis the checks did not contradict, not a reading
+
+
+def params() -> dict:
+    """The thresholds (``BUILTIN`` over ``defaults.yaml``'s ``complete:`` block where PyYAML and the file are there)."""
+    out = copy.deepcopy(BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        data = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}
+        out.update(copy.deepcopy(data.get("complete") or {}))
+    except (ImportError, OSError):
+        pass
+    return out
+
+
+def evidence(rule: str, reason: str, **extra) -> dict:
+    """An evidence entry of a completion (``method: inferred``; the rule and the reason as text)."""
+    out = {"file": FILE, "method": "inferred", "confidence": CONFIDENCE, "rule": rule, "note": reason}
+    out.update(extra)
+    return out
+
+
+def record(building: dict, rule: str, kind: str, level_id: Optional[str], items: list, reason: str,
+           measured: Optional[dict] = None, by: str = "complete") -> dict:
+    """Add a completion record to ``building["completions"]`` and return it. ``items`` are the ids of what it made or
+    changed; ``reason`` says why in one line (the build's warning and the report use it as it is)."""
+    rows = building.setdefault("completions", [])
+    short = rule[3:] if rule.startswith("f1_") else rule
+    rec = {"id": f"cp_{short}_{len(rows) + 1:03d}", "rule": rule, "kind": kind, "level_id": level_id,
+           "items": [str(i) for i in items], "label": "inferred", "inferred": True, "by": by, "reason": reason,
+           "measured": dict(measured or {}), "evidence": [evidence(rule, reason)]}
+    rows.append(rec)
+    return rec
+
+
+def log_lines(records: list) -> list:
+    """The build's warning lines of the completions (``completion F1 <rule>: <reason>``)."""
+    return [f"completion {r['rule']}: {r['reason']}" for r in records]
+
+
+def run(vb: dict, out: dict, stage: str) -> list:
+    """Run the completions of ``stage`` on the build's building ``vb`` (in place: ``vb`` is the build's own copy) and
+    put their lines into ``out["warnings"]`` and ``out["assumed"]``; returns the new records. Stages (the order the build
+    needs): ``slabs`` (before the slab plan). A crash of a rule is a warning, never a stop of the build."""
+    from wenart.ingest import rule_guards as RG
+
+    made: list = []
+
+    def step(rule: str, fn) -> None:
+        try:
+            made.extend(fn(vb, params()))
+        except Exception as exc:  # noqa: BLE001 - shapely's errors too: a rule that cannot run is named, the build goes on
+            out["warnings"].append(f"completion {rule} could not run: {type(exc).__name__}: {exc}")
+
+    if stage == "slabs":
+        from wenart.blender.complete import slabs as S
+
+        if RG.active("f1_slab_cover", vb):
+            step("f1_slab_cover", S.complete)
+    for line, rec in zip(log_lines(made), made):
+        out["warnings"].append(line)
+        out["assumed"].append({"object": (rec["items"] or [rec["id"]])[0], "field": rec["kind"], "value": rec["rule"],
+                               "reason": rec["reason"], "kind": "completion", "parent": rec["id"]})
+    out["completions"] = list(vb.get("completions") or [])
+    return made

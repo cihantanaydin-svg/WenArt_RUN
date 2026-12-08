@@ -2043,6 +2043,10 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
     # 20 Nov 2026 (pre-pod review R03-02 / BP-02): every building of more than one level gets its slabs planned
     # (slab_plan derives a missing slab from the level's wall outline, assumed, with its stair openings)
     if building_all.get("slabs") or len(vb.get("levels") or []) > 1:
+        # 8 Dec 2026 (round F1, phase 1 of docs/roadmap_structure.md: complete, don't refuse): a slab under every room,
+        # balcony and terrace of every level, before the slabs are planned (wenart/blender/complete/slabs.py)
+        from wenart.blender import complete as CO
+        CO.run(vb, out, "slabs")
         out["slabs"] = shell.slab_plan(vb, vb["levels"], float(slab_t), bool(slab_assumed))
         out["warnings"] += out["slabs"]["warnings"]
         out["assumed"] += out["slabs"]["assumed"]

@@ -268,6 +268,12 @@ RULES = {
     "margin_join": (("R45", "R46"), "the stacked lines of a margin note are read as one text before its words count"),
     "party_guards": (("R46",), "a side the reading did not fully build is no party wall; a derived or inferred opening "
                                "whose span crosses a party line is refused"),
+    # 8 Dec 2026 (round F1, phase 1 of docs/roadmap_structure.md: complete, don't refuse; user decision "go ahead"): the
+    # completions of ``wenart/blender/complete``; each one is built and labelled ``inferred`` (never silently), none
+    # moves or deletes a confirmed drawn line; all on by default
+    "f1_slab_cover": (("F1-SLAB",), "a slab under every room, balcony and terrace of every built level: the floor slab "
+                                    "of a storey grows to the rooms the drawn or derived slab leaves off it (a void, a "
+                                    "stair well or a light well keeps its opening)"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)

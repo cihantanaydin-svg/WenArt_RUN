@@ -101,8 +101,9 @@ def test_summary_table_format_and_round_trip():
                                                                     walls=900, critical=2, major=7, seconds=640),
             _report("real20", "crashed at build", reached="build", levels=4)]
     text = PF.summary_text(reps)
-    assert text.splitlines()[2] == "| project | verdict | stage reached | levels | top-downs | walls | critical | major | time |"
-    assert "| real14 | fix before a pod run | structural | 9 | - | 900 | 2 | 7 | 640 s |" in text
+    assert text.splitlines()[2] == ("| project | verdict | stage reached | levels | top-downs | walls | critical | major | stairs open | "
+                                     "slabs missing | time |")   # round F1 (8 Dec 2026): two counts the phase gate reads
+    assert "| real14 | fix before a pod run | structural | 9 | - | 900 | 2 | 7 | - | - | 640 s |" in text
     parsed = PF.parse_summary(text)
     assert set(parsed) == {"real14", "real20", "real26"}
     assert parsed["real26"]["verdict"] == "ready" and parsed["real20"]["stage reached"] == "build"

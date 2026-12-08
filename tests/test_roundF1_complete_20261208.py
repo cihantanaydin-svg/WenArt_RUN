@@ -1,0 +1,220 @@
+"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Item 1: a slab under every room,
+balcony and terrace (``wenart.blender.complete.slabs``); the contracts, the switch, the pre-flight's count."""
+from __future__ import annotations
+
+import copy
+
+import pytest
+import yaml
+
+from wenart import preflight as PF
+from wenart.blender import complete as CO
+from wenart.blender import shell
+from wenart.blender.complete import slabs as CS
+from wenart.schema import contracts as K
+
+
+def rect(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def ev():
+    return [{"file": "t.dxf", "method": "vector", "confidence": 1.0}]
+
+
+def room(rid, lid, poly, rtype="living", label=None):
+    return {"id": rid, "level_id": lid, "label": label or rtype, "room_type": rtype, "polygon": poly,
+            "area_computed": 1.0, "has_documented_furniture": False, "status": "verified", "evidence": ev()}
+
+
+def wall(wid, lid, a, b):
+    return {"id": wid, "level_id": lid, "start": list(a), "end": list(b), "thickness": 0.2, "status": "verified",
+            "evidence": ev()}
+
+
+def slab(lid, below, outline, z, openings=None):
+    return {"id": f"sl_{lid}", "below_level_id": below, "above_level_id": lid, "z_top": z, "thickness": 0.2,
+            "thickness_source": "assumed_default", "outline": outline, "openings": openings or [], "variants": [],
+            "status": "assumed", "evidence": ev()}
+
+
+def house():
+    """Two storeys, 10 x 6 m; the upper slab is drawn 10 x 6, its balcony (3 x 2 m) stands outside it."""
+    b = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}, {"id": "L1", "elevation": 3.0, "ceiling_height": 2.7}],
+         "rooms": [room("r0", "L0", rect(0, 0, 10, 6)), room("r1", "L1", rect(0, 0, 10, 6)),
+                   room("bal", "L1", rect(2, -2, 5, 0), "balcony", "Balkon")],
+         "walls": [wall(f"w{lid}{i}", lid, a, c) for lid in ("L0", "L1") for i, (a, c) in enumerate(
+             [((0, 0), (10, 0)), ((10, 0), (10, 6)), ((10, 6), (0, 6)), ((0, 6), (0, 0))])],
+         "openings": [], "furniture": [],
+         "slabs": [slab("L0", None, rect(-0.1, -0.1, 10.1, 6.1), 0.0), slab("L1", "L0", rect(-0.1, -0.1, 10.1, 6.1), 3.0)]}
+    return b
+
+
+def test_balcony_off_the_slab_gets_one_and_the_record_says_why():
+    b = house()
+    before = copy.deepcopy(b["slabs"][1]["outline"])
+    assert [g["room_id"] for g in CS.slab_gaps(b)] == ["bal"]
+    out = {"warnings": [], "assumed": []}
+    made = CO.run(b, out, "slabs")
+    assert len(made) == 1 and made[0]["rule"] == "f1_slab_cover" and made[0]["label"] == "inferred"
+    assert made[0]["level_id"] == "L1" and "bal" in made[0]["reason"]
+    assert CS.slab_gaps(b) == []
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert s1["outline_before"] == before                      # the drawn outline stays in the record
+    assert s1["inferred"] is True and s1["completed"][0]["rooms"] == ["bal"]
+    assert any(e["method"] == "inferred" and e["rule"] == "f1_slab_cover" for e in s1["evidence"])
+    assert any("completion f1_slab_cover" in w for w in out["warnings"])
+    assert out["assumed"][0]["kind"] == "completion" and out["completions"] == b["completions"]
+    assert K.check_completions(b) == []
+    assert not [s for s in b["slabs"] if s["above_level_id"] == "L0" and s.get("completed")]   # a covered level is untouched
+
+
+def test_the_drawn_outline_is_never_cut():
+    from shapely.geometry import Polygon
+
+    b = house()
+    old = Polygon(b["slabs"][1]["outline"])
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    new = Polygon(next(s for s in b["slabs"] if s["above_level_id"] == "L1")["outline"])
+    assert new.buffer(1e-6).contains(old)
+
+
+def test_a_second_run_makes_nothing():
+    b = house()
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    n = len(b["completions"])
+    assert CO.run(b, {"warnings": [], "assumed": []}, "slabs") == []
+    assert len(b["completions"]) == n
+
+
+def test_a_void_a_light_well_and_a_shaft_get_no_slab():
+    b = house()
+    b["rooms"] += [room("well", "L1", rect(12, 0, 14, 2), "light_well", "Aydinlik"),
+                   room("v", "L1", rect(12, 3, 14, 5), "unknown", "Salon bosluk"),
+                   room("sh", "L1", rect(15, 0, 16, 1), "shaft", "Asansor")]
+    assert [g["room_id"] for g in CS.slab_gaps(b)] == ["bal"]
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert s1["completed"][0]["rooms"] == ["bal"]
+
+
+def test_a_stair_well_in_the_slab_stays_open():
+    b = house()
+    hole = {"id": "sv_L1_001", "kind": "stair_void", "furniture_id": "f", "polygon": rect(4, 2, 6, 4), "source": "derived"}
+    b["slabs"][1]["openings"] = [hole]
+    b["rooms"].append(room("stairroom", "L1", rect(3.5, 1.5, 6.5, 4.5), "stair"))
+    assert [g["room_id"] for g in CS.slab_gaps(b)] == ["bal"]
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert s1["openings"] == [hole]
+
+
+def test_a_level_without_a_slab_entry_gets_one_that_covers_its_rooms():
+    b = house()
+    b["slabs"] = [b["slabs"][0]]                              # none under L1
+    b["rooms"][2]["polygon"] = rect(2, -2, 5, 0)
+    made = CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert made and s1["inferred"] and s1["below_level_id"] == "L0" and s1["z_top"] == 3.0
+    assert CS.slab_gaps(b) == []
+    assert K.check_completions(b) == []
+
+
+def test_a_terrace_apart_from_the_storey_is_a_piece_of_its_own_in_the_slab_plan():
+    b = house()
+    b["rooms"].append(room("far", "L1", rect(20, 0, 24, 3), "terrace", "Teras"))
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert len(s1["extra_outlines"]) == 1 and K.check_completions(b) == []
+    plan = shell.slab_plan(b, b["levels"])
+    ids = [r["id"] for r in plan["slabs"]]
+    assert "sl_L1" in ids and "sl_L1_x1" in ids
+    extra = next(r for r in plan["slabs"] if r["id"] == "sl_L1_x1")
+    assert extra["extra_of"] == "sl_L1" and extra["voids"] == [] and extra["z_top"] == 3.0
+    assert plan["by_level"]["L1"]["under"]["id"] == "sl_L1"        # the level's own slab stays the one the others read
+    verts, faces = shell.slab_solid(extra)
+    assert verts and faces
+
+
+def test_rooms_the_walls_leave_out_close_over_the_walls_between_them_into_one_piece():
+    b = house()
+    b["slabs"][1]["outline"] = rect(40, 40, 41, 41)           # the drawn slab belongs to nothing here
+    b["rooms"] = [r for r in b["rooms"] if r["id"] != "bal"] + [room("a", "L1", rect(0, 0, 4.9, 6)), room("c", "L1", rect(5.1, 0, 10, 6))]
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert len(s1["extra_outlines"]) == 1                     # the old outline and one piece for the two rooms
+    assert CS.slab_gaps(b) == []
+
+
+def test_the_switch_turns_the_rule_off(monkeypatch):
+    b = house()
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_slab_cover")
+    assert CO.run(b, {"warnings": [], "assumed": []}, "slabs") == []
+    assert [g["room_id"] for g in CS.slab_gaps(b)] == ["bal"]
+    b2 = house()
+    monkeypatch.delenv("WENART_RULES_OFF")
+    b2["project"] = {"brief": {"rules_off": ["F1-SLAB"]}}
+    assert CO.run(b2, {"warnings": [], "assumed": []}, "slabs") == []
+
+
+def test_the_rule_is_on_by_default_and_registered():
+    from wenart.ingest import rule_guards as RG
+
+    assert "f1_slab_cover" in RG.RULES and "f1_slab_cover" not in RG.STAGED
+    assert RG.active("f1_slab_cover", {})
+
+
+def test_a_sliver_of_a_room_over_the_edge_gets_no_slab():
+    b = house()
+    b["rooms"].append(room("sliver", "L1", rect(10.1, 0, 10.3, 1), "bedroom"))     # 0.2 m2, under the piece minimum
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    s1 = next(s for s in b["slabs"] if s["above_level_id"] == "L1")
+    assert s1["completed"][0]["rooms"] == ["bal"]
+
+
+def test_builtin_thresholds_equal_the_defaults_yaml_block():
+    data = yaml.safe_load(CO.__file__.replace("wenart/blender/complete/__init__.py", "wenart/defaults.yaml")
+                          and open(CO.__file__.replace("blender/complete/__init__.py", "defaults.yaml"), encoding="utf-8").read())
+    assert data["complete"] == CO.BUILTIN
+
+
+def test_the_contract_names_a_completion_that_is_not_labelled():
+    rec = {"id": "cp_x_001", "rule": "f1_slab_cover", "kind": "slab_piece", "level_id": "L1", "items": ["sl_L1"],
+           "label": "drawn", "inferred": False, "reason": "", "evidence": []}
+    problems = K.check_completion(rec)
+    assert any("labelled inferred" in p for p in problems) and any("reason" in p for p in problems)
+    assert any("evidence is missing" in p for p in problems)
+    assert K.check_completions({"completions": "x"}) == ["completions: is str, not a list"]
+    bad = {"slabs": [{"id": "s", "extra_outlines": [[[0, 0], [1, 1]]], "completed": [{"x": 1}]}]}
+    assert len(K.check_completions(bad)) == 2
+
+
+def test_the_preflight_counts_missing_slabs_and_the_gate_fails_when_they_rise():
+    rep = {"project": "p", "verdict": "ready", "stage_reached": "structural", "seconds": 1.0,
+           "counts": {"levels": 2, "topdowns": 2, "walls": 8, "critical": 0, "major": 0, "stairs_open": 0,
+                      "slabs_missing": 0}}
+    text = PF.summary_text([rep])
+    assert "stairs open" in text and "slabs missing" in text
+    new = PF.parse_summary(text)
+    worse = dict(new["p"], **{"slabs missing": "2"})
+    failures, _ = PF.gate(new, {"p": worse})
+    assert failures == ["p: slabs missing 0 -> 2"]
+    # an older stored summary without the columns never fails on them
+    old = {"p": {k: v for k, v in new["p"].items() if k not in ("stairs open", "slabs missing")}}
+    assert PF.gate(old, {"p": worse})[0] == []
+    v, why = PF.verdict_of([], {"slabs_missing": 3})
+    assert v == PF.VERDICT_FIX and any("no slab" in r for r in why)
+
+
+def test_completeness_counts_the_gaps_of_a_whole_building_only():
+    from wenart.preflight import stages as PS
+
+    b = house()
+    gaps, made = PS.completeness(b)
+    assert len(gaps) == 1 and made == 0
+    CO.run(b, {"warnings": [], "assumed": []}, "slabs")
+    gaps, made = PS.completeness(b)
+    assert gaps == [] and made == 1
+    single = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}], "rooms": [room("r", "L0", rect(0, 0, 3, 3))],
+              "walls": [], "openings": []}
+    assert PS.completeness(single)[0] == []                    # not a whole building: no slab plan, no gap

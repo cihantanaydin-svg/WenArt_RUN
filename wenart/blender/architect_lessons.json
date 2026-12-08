@@ -7078,6 +7078,16 @@
    "request": "A pod never needs Claude or any closed model, it is a hard rule (user, 8 Dec 2026): the frontier reading and judging happen only in a Claude Code session before the pod; no API key in the project; pod jobs call open-weight models only.",
    "lesson": "A pod never needs Claude or any closed model, it is a hard rule (user, 8 Dec 2026): the frontier reading and judging happen only in a Claude Code session before the pod; no API key in the project; pod jobs call open-weight models only.",
    "question": null
+  },
+  {
+   "id": "UL719",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse, item 1 (round F1, 8 Dec 2026, user decision 'go ahead' on docs/roadmap_structure.md phase 1): every room, balcony and terrace of every built level has a slab under it. The build grows the floor slab of a storey to the rooms the drawn or derived slab leaves off it (wenart/blender/complete/slabs.py, switch f1_slab_cover), labelled inferred with its reason and the rule, listed in building['completions'] and in the build's warnings; a void, a light well, an air or lift shaft and a stair well keep their opening; the drawn outline is never cut (outline_before kept). The pre-flight counts rooms with no slab under them (slabs missing) and its gate fails when the count rises. General rule: a room is a floor unless its type or label says it is open to the floors below.",
+   "lesson": "Complete, don't refuse, item 1 (round F1, 8 Dec 2026, user decision 'go ahead' on docs/roadmap_structure.md phase 1): every room, balcony and terrace of every built level has a slab under it. The build grows the floor slab of a storey to the rooms the drawn or derived slab leaves off it (wenart/blender/complete/slabs.py, switch f1_slab_cover), labelled inferred with its reason and the rule, listed in building['completions'] and in the build's warnings; a void, a light well, an air or lift shaft and a stair well keep their opening; the drawn outline is never cut (outline_before kept). The pre-flight counts rooms with no slab under them (slabs missing) and its gate fails when the count rises. General rule: a room is a floor unless its type or label says it is open to the floors below.",
+   "question": null
   }
  ]
 }

@@ -215,6 +215,70 @@ def check_level(level, where: Optional[str] = None) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- completions
+COMPLETION_KINDS = ("slab_piece", "slab")        # round F1: the kinds the completions of wenart/blender/complete make
+
+
+def check_completion(rec, where: str = "completions") -> list:
+    """One completion record (round F1, ``wenart.blender.complete.record``). Consumers: the build's warnings and assumed
+    items (``rule``, ``reason``), the pre-flight's completeness count and the report (``kind``, ``level_id``, ``items``), the
+    reading check's evidence rule (``evidence`` with ``method: inferred``). Project rule: every completion is labelled
+    ``inferred`` with its reason and the rule that made it, never silently."""
+    if not isinstance(rec, dict):
+        return [f"{where}: a completion is {type(rec).__name__}, not a record"]
+    name = f"{where} {_id(rec)}"
+    out = []
+    if not _text(rec.get("id")):
+        out.append(f"{name}: id is missing")
+    for key in ("rule", "kind", "reason"):
+        if not _text(rec.get(key)):
+            out.append(f"{name}: {key} is {rec.get(key)!r}, not a text")
+    if rec.get("label") != "inferred" or rec.get("inferred") is not True:
+        out.append(f"{name}: a completion is labelled inferred (label {rec.get('label')!r}, inferred "
+                   f"{rec.get('inferred')!r})")
+    if not isinstance(rec.get("items"), list):
+        out.append(f"{name}: items is {type(rec.get('items')).__name__}, not a list")
+    ev = rec.get("evidence")
+    if not isinstance(ev, list) or not ev:
+        out.append(f"{name}: evidence is missing")
+    else:
+        for i, e in enumerate(ev):
+            out += check_evidence_entry(e, f"{name}/evidence/{i}")
+        if not any(isinstance(e, dict) and e.get("method") == "inferred" for e in ev):
+            out.append(f"{name}: no evidence entry of method inferred")
+    return out
+
+
+def check_completions(building) -> list:
+    """The ``completions`` list of a building (absent = none made) and the completed slabs (``extra_outlines``: rings of
+    points; ``completed``: the rule's records)."""
+    if not isinstance(building, dict):
+        return []
+    out = []
+    rows = building.get("completions")
+    if rows is not None and not isinstance(rows, list):
+        return [f"completions: is {type(rows).__name__}, not a list"]
+    seen = set()
+    for i, rec in enumerate(rows or []):
+        out += check_completion(rec, f"completions/{i}")
+        rid = rec.get("id") if isinstance(rec, dict) else None
+        if rid in seen:
+            out.append(f"completions/{i}: id {rid!r} is used twice")
+        seen.add(rid)
+    for s in building.get("slabs") or []:
+        if not isinstance(s, dict):
+            continue
+        for k, ring in enumerate(s.get("extra_outlines") or []):
+            if not (isinstance(ring, (list, tuple)) and len(ring) >= 3
+                    and all(isinstance(q, (list, tuple)) and len(q) >= 2 and _num(q[0]) and _num(q[1]) for q in ring)):
+                out.append(f"slab {_id(s)}: extra_outlines/{k} is not a ring of at least 3 points")
+        if s.get("completed") is not None and not (isinstance(s["completed"], list)
+                                                   and all(isinstance(c, dict) and _text(c.get("reason"))
+                                                           for c in s["completed"])):
+            out.append(f"slab {_id(s)}: completed is not a list of records with a reason")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
@@ -237,4 +301,5 @@ def check_building(building) -> list:
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
                 out += check_drawn_piece(rec)
+    out += check_completions(building)
     return out

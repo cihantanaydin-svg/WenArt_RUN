@@ -242,7 +242,17 @@ def _prepare_once(ctx: Ctx, source: dict, variant: str, key: str) -> Result:
            f"{len(sa.get('stairs') or [])} stair row(s)"
     if sa.get("error"):
         return Result(FAILED, f"stair_access: {sa['error']}", problems=[f"stair_access: {sa['error']}"])
-    return Result(OK, note, {"seconds": round(time.time() - t0, 1)})
+    # round F1 (8 Dec 2026): the completions against their contract, and the completeness of the planned building
+    from wenart.preflight import stages as PS
+    from wenart.schema import contracts as K
+
+    problems = [f"completions: {p}" for p in K.check_completions(prep["building"])]
+    gaps, made = PS.completeness(prep["building"])
+    problems += [f"slab: {g['room_id']} on {g['level_id']} has {g['off_m2']} m2 off every slab piece" for g in gaps]
+    counts = {"seconds": round(time.time() - t0, 1), "completions": made, "slabs_missing": len(gaps)}
+    if problems:
+        return Result(FAILED, f"{len(problems)} problem(s): {problems[0]}"[:400], counts, problems)
+    return Result(OK, note + f", {made} completion(s)", counts)
 
 
 def prepare_bare(ctx: Ctx) -> Result:

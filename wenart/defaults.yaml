@@ -192,3 +192,15 @@ levels:
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:
   left_out: [real08]               # reads over 30 min on a CPU
+
+# Round F1 (8 Dec 2026, phase 1 of docs/roadmap_structure.md: complete, don't refuse): the thresholds of the completions
+# of wenart/blender/complete (a copy is BUILTIN in wenart/blender/complete/__init__.py: Blender's Python has no PyYAML;
+# tests/test_roundF1_complete_20261208.py pins the two). Every completion is built and labelled `inferred`; the rules
+# stand behind the switches f1_* of wenart/ingest/rule_guards.py (all on).
+complete:
+  slab_tol_m: 0.05                 # f1_slab_cover: a room this close inside the slab's outline is covered
+  slab_close_m: 0.30               # ... rooms that are added close over the walls between them (the width of a wall)
+  slab_piece_min_m2: 0.25          # ... a room with less than this off the slab gets no slab piece (a sliver of an outline)
+  slab_room_min_m2: 0.25           # ... a room under this area is no floor (a shaft's sliver, a drawing artefact)
+  slab_thickness_m: 0.20           # ... the thickness of a slab the completion makes (the brief's slab_thickness wins at the build)
+  slab_no_types: [void, light_well, lightwell, air_shaft, shaft, well, atrium_void]   # rooms of these types are open to the floors: no slab under them
