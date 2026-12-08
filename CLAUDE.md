@@ -134,8 +134,9 @@ Plan: `docs/plan.md`. Status: `docs/progress.md`. GPU spending: `docs/gpu-log.md
   checks confirm; the model never types coordinates, it points at drawn things and code resolves them. The rule reader
   is the draft and the measuring instrument, kept behind a switch. The structure may rest on vision
   (`g3_structure_without_vision` is withdrawn). A frontier (closed) model may read and judge the drawings (the renders,
-  the furniture solver and the library stay open-source); its key lives in the environment's secrets, never in the chat
-  or the repo; the open-weight path on the pod stays the fallback.
+  the furniture solver and the library stay open-source); it runs only in a Claude Code session, before the pod (user hard rule of 8 Dec 2026: a pod never
+  needs Claude or any closed model; no API key in the project; the pod runs open-weight models only and receives a
+  finished reading).
 - Source geometry (DWG/DXF entities, vector PDF paths) is the anchor for walls, openings, room outlines and
   levels. The AI may override it only for a clear error (e.g. a 5 cm gap in an outer wall, a duplicated wall, a
   door off its wall); it logs the reason and the evidence, and the item is marked `corrected_by_ai`.
