@@ -598,3 +598,21 @@ def test_the_void_check_is_the_one_of_the_reading_and_the_architect():
         assert not CS.is_open_to_floors(room("x", "L1", rect(0, 0, 2, 2), "living", label), p), label
     well = room("w", "L1", rect(0, 0, 2, 2), "other", "Aydınlık")
     assert OD.is_void(well) and CS.is_open_to_floors(well, p)
+
+
+def test_a_roof_grows_to_the_union_of_the_top_rooms_not_their_convex_hull():
+    """Review of 8 Dec 2026: an L-shaped storey gets no roof over the notch of its terrace."""
+    from shapely.geometry import Point, Polygon
+
+    b = house()
+    b["rooms"] = [r for r in b["rooms"] if r["level_id"] != "L1"] + [
+        room("a", "L1", rect(0, 0, 10, 3)), room("b", "L1", rect(0, 3, 4, 6)), room("far", "L1", rect(30, 30, 33, 33))]
+    b["roof"] = {"type": "flat", "over_level_id": "L1", "outline": rect(0, 0, 8, 3), "planes": []}
+    made = CO.run(b, {"warnings": [], "assumed": []}, "roof")
+    assert [m["kind"] for m in made] == ["roof_outline"]
+    poly = Polygon(b["roof"]["outline"])
+    assert abs(poly.area - 42.0) < 0.2                                  # the L: 10 x 3 and 4 x 3 (the hull would be 48)
+    assert not poly.contains(Point(9, 5)) and poly.contains(Point(2, 5)) and poly.contains(Point(9, 1))
+    assert b["roof"]["outline_before"] == rect(0, 0, 8, 3)
+    assert made[0]["measured"]["left_apart"] == ["far"] and "far" in made[0]["reason"]   # touches nothing: named, not joined
+    assert K.check_completions(b) == []

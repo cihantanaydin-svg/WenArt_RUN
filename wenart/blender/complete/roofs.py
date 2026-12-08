@@ -5,15 +5,17 @@ completed with a flat roof over its top storey (``roof.flat_roof``; height, outl
 ``roof.derive``), labelled ``inferred`` with the rule and the reason, listed in ``building["completions"]`` (before this
 round the build only warned "roof: null"). A roof that is read keeps what is read (drawn planes, type, heights); when its
 stored outline leaves rooms of the top storey outside it (a room of an inhabited type with at least ``roof_room_min_m2`` of
-its floor farther than ``roof_tol_m`` outside), the outline grows to the convex hull of the outline and those rooms
-(``outline_before`` and ``completed_by`` kept on the roof record; the drawn planes are never changed). A roof without a stored
+its floor farther than ``roof_tol_m`` outside), the outline grows to the union of the outline and those rooms (not their
+convex hull: an L-shaped storey gets no roof over the notch of its terrace; a room that touches nothing of the outline within
+``roof_tol_m`` stays outside and is named in the record) (``outline_before`` and ``completed_by`` kept on the roof record; the drawn planes are never changed). A roof without a stored
 outline is derived from the top storey's walls and covers its rooms by construction. Pure (shapely); no AI; no project name."""
 from __future__ import annotations
 
 import copy
 from typing import Optional
 
-from shapely.geometry import MultiPoint, Polygon
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
 
 from wenart.blender import complete as C
 
@@ -81,19 +83,29 @@ def complete(vb: dict, p: Optional[dict] = None) -> list:
         return made
     rows = off_rooms(vb, roof, p)
     if rows:
-        pts = [(float(x), float(y)) for x, y, *_ in roof["outline"]]
-        for rid, _ in rows:
-            room = next(r for r in vb["rooms"] if r["id"] == rid)
-            pts += [(float(x), float(y)) for x, y, *_ in room["polygon"]]
-        hull = MultiPoint(pts).convex_hull
+        tol = float(p["roof_tol_m"])
+        base = _poly(roof["outline"])
+        rp = {rid: _poly(next(r for r in vb["rooms"] if r["id"] == rid)["polygon"]) for rid, _ in rows}
+        # the union, its hairline gaps closed (a room that leaves a few cm to the outline): the outline stays one polygon
+        merged = unary_union([q.buffer(tol / 2.0, join_style=2) for q in [base] + [q for q in rp.values() if q is not None]]).buffer(-tol / 2.0, join_style=2)
+        parts = [g for g in ([merged] if merged.geom_type == "Polygon" else list(getattr(merged, "geoms", [])))
+                 if g.geom_type == "Polygon" and g.area > 1e-6]
+        keep = next((g for g in parts if g.intersects(base)), None)
+        if keep is None:
+            return made
+        apart = [rid for rid, _ in rows if rp[rid] is None or rp[rid].intersection(keep).area < 0.5 * rp[rid].area]
+        rows = [(rid, a) for rid, a in rows if rid not in apart]
+        if not rows:
+            return made
         roof = copy.deepcopy(roof)
         roof["outline_before"] = copy.deepcopy(roof["outline"])
-        roof["outline"] = [[round(x, 3), round(y, 3)] for x, y in list(hull.exterior.coords)[:-1]]
+        roof["outline"] = [[round(x, 3), round(y, 3)] for x, y in list(keep.exterior.coords)[:-1]]
         reason = (f"the roof's outline leaves {len(rows)} room(s) of {roof.get('over_level_id')} outside it "
-                  f"({', '.join(r for r, _ in rows[:4])}{' ...' if len(rows) > 4 else ''}): it grows to the hull of the outline "
-                  f"and those rooms; the drawn planes stay ({RULE})")
+                  f"({', '.join(r for r, _ in rows[:4])}{' ...' if len(rows) > 4 else ''}): it grows to the union of the outline "
+                  f"and those rooms; the drawn planes stay ({RULE})"
+                  + (f"; {', '.join(apart)} touch nothing of the outline and stay outside it" if apart else ""))
         roof["completed_by"] = {"rule": RULE, "reason": reason, "rooms": [r for r, _ in rows]}
         vb["roof"] = roof
         made.append(C.record(vb, RULE, "roof_outline", roof.get("over_level_id"), ["roof"] + [r for r, _ in rows], reason,
-                             {"rooms": dict(rows)}))
+                             {"rooms": dict(rows), "left_apart": apart}))
     return made

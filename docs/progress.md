@@ -11376,3 +11376,9 @@ the road plan. No lesson is added for it: the rule does not exist yet.
   type or label) and `textfold.is_void_label` (the check of `wenart.building`, moved to `wenart.textfold` because Blender's
   Python has no jsonschema; `building` re-exports it). The regex of the first version missed a bare GALERI, "open to below",
   "double height" and "vide". Test: `test_the_void_check_is_the_one_of_the_reading_and_the_architect`.
+- Fix 4 (roof outline): `complete/roofs.complete` grows a stored outline to the union of the outline and the top-storey
+  rooms it leaves out (hairline gaps of `roof_tol_m` closed), not their convex hull, so an L-shaped storey gets no roof over the
+  notch of its terrace; a room that touches nothing of the outline stays outside and is named (`measured.left_apart`, in the
+  reason). Measured on the 126 stored readings: the growth fires on none (69 have no roof read and get the flat roof of item 3,
+  the others cover their rooms), so the change is measured as no change there; the L-shaped test pins it (area 42 m2, the hull
+  was 48). Test: `test_a_roof_grows_to_the_union_of_the_top_rooms_not_their_convex_hull`.

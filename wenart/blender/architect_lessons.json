@@ -7158,6 +7158,16 @@
    "request": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
    "lesson": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
    "question": null
+  },
+  {
+   "id": "UL727",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Roof outline (F1 review, 8 Dec 2026): a stored roof outline that leaves top-storey rooms out grows to the union of the outline and those rooms, never to their convex hull (an L-shaped storey gets no roof over the notch of its terrace); a room that touches nothing of the outline stays outside and is named. wenart/blender/complete/roofs.py.",
+   "lesson": "Roof outline (F1 review, 8 Dec 2026): a stored roof outline that leaves top-storey rooms out grows to the union of the outline and those rooms, never to their convex hull (an L-shaped storey gets no roof over the notch of its terrace); a room that touches nothing of the outline stays outside and is named. wenart/blender/complete/roofs.py.",
+   "question": null
   }
  ]
 }
