@@ -7058,6 +7058,16 @@
    "request": "Deterministic code for the structure is not working out good, find a better alternative (user, 8 Dec 2026). The reader's failures are classification, not geometry: a learned reader is proposed in docs/reading_alternative.md (a primitive labeller trained on the synthetic generator and Swiss Dwellings, the VLM as the sheet reader, the Milestone 14 decider fed with that data); geometry still comes only from the drawing, the AI never draws a wall; the sealed Swiss set and the strip-the-names measure are gates of every reading round.",
    "lesson": "Deterministic code for the structure is not working out good, find a better alternative (user, 8 Dec 2026). The reader's failures are classification, not geometry: a learned reader is proposed in docs/reading_alternative.md (a primitive labeller trained on the synthetic generator and Swiss Dwellings, the VLM as the sheet reader, the Milestone 14 decider fed with that data); geometry still comes only from the drawing, the AI never draws a wall; the sealed Swiss set and the strip-the-names measure are gates of every reading round.",
    "question": null
+  },
+  {
+   "id": "UL717",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Think bigger: a major change of the solution, the initial rules may change; three months and the structure renders are still terrible; the no-hallucination rule may be relaxed (user, 8 Dec 2026). Road plan in docs/roadmap_structure.md: hypothesise then verify (a model proposes, code measures against the drawing; completions where the drawing is silent are built and labelled inferred, never an override of a confirmed drawn line); a frontier model may read and judge if the user allows it; complete-don't-refuse rules first (slabs, stairs through their storeys, roofs, closed hulls, storeys from the section); the rules become the draft and the instrument.",
+   "lesson": "Think bigger: a major change of the solution, the initial rules may change; three months and the structure renders are still terrible; the no-hallucination rule may be relaxed (user, 8 Dec 2026). Road plan in docs/roadmap_structure.md: hypothesise then verify (a model proposes, code measures against the drawing; completions where the drawing is silent are built and labelled inferred, never an override of a confirmed drawn line); a frontier model may read and judge if the user allows it; complete-don't-refuse rules first (slabs, stairs through their storeys, roofs, closed hulls, storeys from the section); the rules become the draft and the instrument.",
+   "question": null
   }
  ]
 }

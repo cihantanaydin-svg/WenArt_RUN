@@ -11212,3 +11212,14 @@ small transformer over the drawing's own lines trained on the synthetic generato
 read time; (B) the pod's vision model as the sheet reader with code verification; (C) the Milestone 14 decider fed with
 the same data. Geometry still only from the drawing. Four phases, 3 to 4 pods, about $25 to $35. Waiting for the user's
 decision on the three points of §6.
+
+**Road plan: from an exact reader to a reasoning reader (8 Dec 2026).** User: "Think bigger ... maybe we need to change
+the initial rules ... it might be time to allow some [hallucination] ... investigate deeply and come out with a road plan."
+Investigation and plan in `docs/roadmap_structure.md` (lesson UL717). Measured: 918 open contradictions of the vision loop
+across 17 projects (slab 275, stair 207, opening type 84, rooms merged 72); the reader gets 85 to 95 percent of every
+project and refuses to guess the rest, so every building has holes; real14's 36 regions are read right and its two
+terrace floors are placed 3.92 m off and left unclosed, questions one look at the plan images answers. Proposed principle:
+hypothesise, then verify (a model proposes storeys, stacking, wall or notation, stairs and completions; code measures
+them against the drawing; completions are built and labelled `inferred`). Options compared (complete-don't-refuse,
+reasoning reader with a frontier or open VLM, looks, review step, learned labeller, more rules); four phases over about
+six weeks, pods about $60, frontier API about $150 to $250 if allowed. Four decisions asked of the user (§7). Nothing built.
