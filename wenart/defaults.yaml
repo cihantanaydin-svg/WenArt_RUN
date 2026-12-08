@@ -225,12 +225,12 @@ complete:
   hull_gap_max_m: 3.0              # ... two free ends this far apart or less are a gap (a longer one is a side left open)
   hull_open_m: 0.50                # ... a door, window or passage symbol, or an open-air room, this close to the gap explains it
   hull_inset_m: 0.15               # ... a gap whose line cuts a room by more than 5 cm (rooms shrunk by this) is no hull
-  hull_line_tol_m: 0.10            # ... a gap closes on a wall's line only when the other end lies within this of that line
+  hull_line_angle_deg: 5.0         # ... a gap closes on a wall's line only when the other end lies within this angle of that line (ahead of the free end)
+  hull_line_tol_m: 0.10            # ... the crossing point of an L corner may lie this far behind an end (the two ends already meet)
   hull_corner_min_deg: 20.0        # ... two walls whose lines cross at least this far apart close at the corner (an L), never as a free diagonal
   hull_column_max_m: 0.45          # ... a wall piece this short is a column: its end is an open edge, no gap
   hull_overshoot_m: 0.50           # ... a wall end this far past a wall it crosses is an overshoot tip, no gap end
   hull_back_m: 0.30                # ... a parallel wall within this of the new line (over half of it) already backs the facade
-  hull_short_m: 0.30               # ... a closure this short or shorter is a join (a stub's end), the room and recess checks do not apply
   hull_room_m: 0.60                # ... a longer closure needs a room (not open-air) within this of it: a wall closes something
   hull_recess_m: 0.30              # ... another wall ending this close to the line, inside its span, makes it a recess mouth: kept open
   landing_depth_m: 1.20            # f1_door_landing: the landing outside a door that steps onto nothing is this deep ...

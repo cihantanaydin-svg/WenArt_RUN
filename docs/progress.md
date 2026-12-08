@@ -11410,3 +11410,21 @@ the road plan. No lesson is added for it: the rule does not exist yet.
   `stair_passage` carries `measured.wall`; `architect_details.stair_walks` raises an open K4 question for the drawn wall (element = the wall id,
   option keep, default keep: the passage stays, the wall is never moved) beside the stair's own answer. Test:
   `test_a_passage_cut_in_a_drawn_wall_is_also_a_k4_question_named_with_the_wall`.
+- Fix 10 (second review, hull): `hulls._closures` tests `line` by angle, not by length: the other end lies within
+  `hull_line_angle_deg` (5 degrees, `defaults.yaml` and BUILTIN) of wall A's line ahead of its free end, and the closure runs on
+  A's line to the foot of that end (never a chamfer); `corner` is taken whenever both are found. `hull_line_tol_m` stays only as the
+  slack of a corner's crossing point. `hull_short_m` is gone: the room-behind and recess checks now apply to every closure. The
+  K4 passage question (`stair_access.fix_arrivals` row `passages`) names only drawn walls (an inferred wall is skipped).
+  Re-measured on the stored readings (before: 8 closures, 7 of them 24 to 54 degrees off the wall's line; now: 3):
+
+  | project level | before | now |
+  |---|---|---|
+  | real17 L1, L2 (w_L1_006 / w_L1_044) | line 0.164 m chamfer | not closed: recess (other walls end at the gap) |
+  | real17 L4 (w_L4_029 / w_L4_062) | corner 0.224 m | not closed: no room behind the line |
+  | real19 L0 (w_L0_024 / w_L0_046) | line 0.161 m chamfer | corner 0.224 m |
+  | real19 L2 (w_L2_031 / w_L2_073) | line 0.156 m chamfer | corner 0.219 m |
+  | real19 L3 (w_L3_007 / w_L3_054) | line 0.157 m chamfer | corner 0.221 m |
+  | real26 L1, L2 (w_L1_020 / w_L1_065) | line 0.23 m / 0.222 m chamfer | not closed: recess |
+
+  Tests: `test_a_near_miss_l_corner_is_a_corner_not_a_chamfer_and_a_line_is_an_angle_not_a_length`,
+  `test_the_room_behind_and_the_recess_checks_apply_to_a_short_closure_too`, `test_k4_asks_about_a_passage_only_in_a_drawn_wall`.

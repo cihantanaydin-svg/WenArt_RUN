@@ -1174,8 +1174,9 @@ def fix_arrivals(building: dict) -> dict:
                 # it too (``architect_details.stair_walks``), named with the wall's id
                 built = {i for r in (done or {}).get("records") or [] if r.get("kind") == "stair_passage"
                          for i in r.get("items") or []}
+                drawn = {w["id"] for w in building.get("walls") or [] if not w.get("inferred")}   # K4 asks about drawn walls only
                 row["passages"] = [{"opening": o["id"], "wall": o.get("wall_id"), "width": o.get("width")}
-                                   for o in building.get("openings") or [] if o.get("id") in built]
+                                   for o in building.get("openings") or [] if o.get("id") in built and o.get("wall_id") in drawn]
                 if done and done.get("ok") and done.get("own_floor_only"):
                     # review of 8 Dec 2026: a floor judged a floor of its own is a judgement, nothing is built: its own
                     # status, with the area of the floor in the reason, never "fixed"

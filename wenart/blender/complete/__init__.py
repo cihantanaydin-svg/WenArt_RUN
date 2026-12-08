@@ -42,8 +42,8 @@ BUILTIN = {
     "stair_wall_thickness_m": 0.20, "stair_door_edge_m": 0.10,
     "roof_tol_m": 0.30, "roof_room_min_m2": 0.50,
     "hull_join_m": 0.05, "hull_gap_max_m": 3.0, "hull_open_m": 0.50, "hull_inset_m": 0.15,
-    "hull_line_tol_m": 0.10, "hull_corner_min_deg": 20.0, "hull_column_max_m": 0.45, "hull_overshoot_m": 0.50,
-    "hull_back_m": 0.30, "hull_short_m": 0.30, "hull_room_m": 0.60, "hull_recess_m": 0.30,
+    "hull_line_angle_deg": 5.0, "hull_line_tol_m": 0.10, "hull_corner_min_deg": 20.0, "hull_column_max_m": 0.45, "hull_overshoot_m": 0.50,
+    "hull_back_m": 0.30, "hull_room_m": 0.60, "hull_recess_m": 0.30,
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
     "landing_door_min_m": 0.70, "landing_door_max_m": 3.00,
 }

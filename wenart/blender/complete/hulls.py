@@ -4,7 +4,7 @@ of 8 Dec 2026: the first version closed free diagonals).
 Two outer walls of a storey that end in the air a short way from each other (``free_ends``) leave a gap. The gap is closed
 only along a drawn line, never on a free diagonal:
 
-- ``line``: the end of wall B lies on the line of wall A, ahead of A's free end (within ``hull_line_tol_m``): one wall on A's
+- ``line``: the end of wall B lies within ``hull_line_angle_deg`` of the line of wall A, ahead of A's free end: one wall on A's
   line from A's end to B's end (or the same from B's side);
 - ``corner``: the lines of the two walls (at least ``hull_corner_min_deg`` apart) cross at a point ahead of both free ends,
   each end at most ``hull_gap_max_m`` from it and the two together at most that: both walls are extended to the crossing (an
@@ -140,7 +140,7 @@ def _recess(line, wa, wb, segs: list, p: dict) -> bool:
         for q in (so.coords[0], so.coords[-1]):
             if line.distance(Point(q)) <= reach and line.distance(Point(q)) > 0.0:
                 t = (q[0] - x0) * u[0] + (q[1] - y0) * u[1]
-                if -widen <= t <= ln + widen and ln > float(p["hull_short_m"]):
+                if -widen <= t <= ln + widen:
                     return True
     return False
 
@@ -151,12 +151,14 @@ def _closures(wa, pa, da, wb, pb, db, p: dict) -> list:
     line_tol = float(p["hull_line_tol_m"])
     ab = (pb[0] - pa[0], pb[1] - pa[1])
     dist = math.hypot(*ab)
+    tan = math.tan(math.radians(float(p["hull_line_angle_deg"])))
     for (w1, p1, d1, p2) in ((wa, pa, da, pb), (wb, pb, db, pa)):
         v = (p2[0] - p1[0], p2[1] - p1[1])
         ahead = v[0] * d1[0] + v[1] * d1[1]
         side = abs(v[0] * d1[1] - v[1] * d1[0])
-        if ahead > 0 and side <= line_tol:
-            out.append(("line", [list(p1), list(p2)], dist))
+        if ahead > 0 and side <= ahead * tan:           # an angle, not a length: a 0.1 m side on a 0.2 m gap is no line
+            # the wall goes on along its own line to the foot of the other end, never a chamfer off the line
+            out.append(("line", [list(p1), [p1[0] + d1[0] * ahead, p1[1] + d1[1] * ahead]], ahead))
             break
     # an L corner: the two lines cross ahead of both ends
     cross = da[0] * db[1] - da[1] * db[0]
@@ -228,7 +230,8 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                 if not cl:
                     reject(lid, wa, wb, "no line of either wall closes it (a free diagonal is never built)")
                     continue
-                kind, pts, length = min(cl, key=lambda c: c[2])
+                # an L corner (both walls extended to where their lines cross) wins over a line closure when both are found
+                kind, pts, length = min(cl, key=lambda c: (c[0] != "corner", c[2]))
                 cands.append((length, i, j, wa, wb, kind, pts))
         used = set()
         for length, i, j, wa, wb, kind, pts in sorted(cands, key=lambda c: c[0]):
@@ -247,7 +250,7 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                     why = "the line would cut a room"
                 elif _recess(line, wa, wb, segs, p):
                     why = "a recess: other walls run into the gap and stop at it (a drawn niche, kept open)"
-                elif line.length > float(p["hull_short_m"]) and not any(
+                elif not any(
                         line.distance(Polygon(r["polygon"])) <= float(p["hull_room_m"]) for r in building.get("rooms") or []
                         if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3 and not _open_air(r)):
                     why = "no room lies behind the line (a wall that closes nothing)"

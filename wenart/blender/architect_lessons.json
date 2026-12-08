@@ -7188,6 +7188,16 @@
    "request": "A confirmed line that changes is at least a question (F1 review, 8 Dec 2026): a stair passage cut out of a drawn wall stays (the wall is never moved or deleted) and K4 asks about it with the wall's id (default keep); the completion record names the wall. wenart/blender/complete/stairs.py, architect_details.stair_walks.",
    "lesson": "A confirmed line that changes is at least a question (F1 review, 8 Dec 2026): a stair passage cut out of a drawn wall stays (the wall is never moved or deleted) and K4 asks about it with the wall's id (default keep); the completion record names the wall. wenart/blender/complete/stairs.py, architect_details.stair_walks.",
    "question": null
+  },
+  {
+   "id": "UL730",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
+   "lesson": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
+   "question": null
   }
  ]
 }

@@ -733,3 +733,53 @@ def test_a_passage_cut_in_a_drawn_wall_is_also_a_k4_question_named_with_the_wall
     assert got["K4:w_L1_mid"]["option"] == "keep" and got["K4:w_L1_mid"]["by"] == "architect"
     plan = AA.Plan(b)
     assert AA.resolve_how(plan, "w_L1_mid", None) == ("w_L1_mid", "id")
+
+
+def test_a_near_miss_l_corner_is_a_corner_not_a_chamfer_and_a_line_is_an_angle_not_a_length():
+    """Second review of 8 Dec 2026: ``line`` is tested by angle (``hull_line_angle_deg``), a 0.08 m side on a 0.15 m gap is
+    no line; ``corner`` wins whenever both are found; a ``line`` closure lies on wall A's line to the foot of B's end."""
+    from wenart.blender.complete import hulls as HU
+
+    def box(bx, by):
+        return {"levels": [{"id": "L0", "elevation": 0.0}], "openings": [], "furniture": [],
+                "rooms": [room("r", "L0", rect(0.3, 0.3, 2.9, 3.7))],
+                "walls": [ext_wall("a", (0, 0), (3.0, 0)), ext_wall("b", (bx, by), (3.15, 4.0)), ext_wall("c", (3.15, 4), (0, 4)),
+                          ext_wall("d", (0, 4), (0, 0))]}
+
+    g = HU.gaps(box(3.15, 0.08))                 # the old absolute 0.10 m test took the 0.17 m chamfer (28 degrees off the line)
+    assert [(x["kind"], x["wall_a"], x["wall_b"]) for x in g] == [("corner", "a", "b")]
+    assert g[0]["points"][1] == pytest.approx([3.15, 0.0]) and g[0]["length"] == pytest.approx(0.23)
+    p = CO.params()
+    assert p["hull_line_angle_deg"] == 5.0 and "hull_short_m" not in p
+    # a wall's own line: B's end 0.05 m off the line 1.5 m ahead (1.9 degrees): the wall goes on to the foot of B's end
+    line = HU._closures({"id": "a"}, (3.0, 0.0), (1.0, 0.0), {"id": "b"}, (4.5, 0.05), (-1.0, 0.0), p)
+    assert [(k, pts[-1]) for k, pts, _ in line] == [("line", [4.5, 0.0])]
+    # both found: the corner is the one taken (walls at 45 degrees cross ahead of both ends while B's end is near A's line)
+    both = HU._closures({"id": "a"}, (3.0, 0.0), (1.0, 0.0), {"id": "b"}, (3.4, 0.01), (0.0, -1.0), p)
+    assert sorted(k for k, _, _ in both) == ["corner", "line"]
+
+
+def test_the_room_behind_and_the_recess_checks_apply_to_a_short_closure_too():
+    from wenart.blender.complete import hulls as HU
+
+    base = [ext_wall("n", (10, 6), (0, 6)), ext_wall("e", (10, 0), (10, 6)), ext_wall("w", (0, 6), (0, 0))]
+    short = [ext_wall("s1", (0, 0), (4.9, 0)), ext_wall("s2", (5.1, 0), (10, 0))]        # a 0.2 m gap
+    levels = [{"id": "L0", "elevation": 0.0}]
+    room_in = [room("r", "L0", rect(0.2, 0.2, 9.8, 5.8))]
+    ok = {"levels": levels, "openings": [], "furniture": [], "rooms": room_in, "walls": base + short}
+    assert len(HU.gaps(ok)) == 1
+    assert HU.gaps(dict(ok, rooms=[])) == []                                              # no room behind a 0.2 m closure
+    recess = short + [ext_wall("r1", (5.0, 0.12), (5.0, 2.0))]                            # a niche's side wall ends at it
+    assert HU.gaps(dict(ok, walls=base + recess)) == []
+
+
+def test_k4_asks_about_a_passage_only_in_a_drawn_wall():
+    from wenart.blender import stair_access as SA
+
+    b = stair_house()
+    for w in b["walls"]:
+        if w["id"] == "w_L1_mid":
+            w["inferred"] = True                                                              # a wall the build itself made
+    res = SA.fix_arrivals(b)
+    row = next(r for r in res["stairs"] if r["stair"] == "st0")
+    assert row["status"] == "fixed" and row["passages"] == []
