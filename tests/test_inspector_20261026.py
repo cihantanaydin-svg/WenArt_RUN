@@ -93,7 +93,8 @@ def test_the_final_round_takes_a_visitor_major_and_writes_the_inspectors_report(
     assert "What the AI inspector saw" in md and "knee height" in md
 
 
-def test_the_model_review_measures_what_the_user_saw_on_the_old_real06_model():
+def test_the_model_review_measures_what_the_user_saw_on_the_old_real06_model(monkeypatch):
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_door_landing")      # round F1: the landing answers the M4 door finding
     """26 Oct 2026 (user: "reviewing the 3d model itself could be better"): the review of real06's model of 25 Oct as
     it was built finds every first-look problem, with the element and the number: the doors 0.5 m up, the basins at
     knee height, the upper-floor doors and gaps onto nothing, the empty kitchen, the four dining tables, two window
