@@ -11223,3 +11223,14 @@ hypothesise, then verify (a model proposes storeys, stacking, wall or notation, 
 them against the drawing; completions are built and labelled `inferred`). Options compared (complete-don't-refuse,
 reasoning reader with a frontier or open VLM, looks, review step, learned labeller, more rules); four phases over about
 six weeks, pods about $60, frontier API about $150 to $250 if allowed. Four decisions asked of the user (§7). Nothing built.
+
+**Round P0: the reading bake-off (8 Dec 2026).** Phase 0 of `docs/roadmap_structure.md`: can a model answer the reader's
+open questions from a picture, and how often is the reader's own answer right? New package `wenart/read_bakeoff/` (build,
+run, export, import, summary, review, grade). 90 questions in nine kinds (region class, storey, same or two, stacking,
+wall or notation, opening type, stair, completion, rooms) from four sources (26 sheets, 24 loop findings, 12 of the user's
+revisions, 28 synthetic fuzz projects), 46 with a label; each has a strict JSON schema, one or two images (red marks,
+1568 px max) and asks for no coordinates. Three arms, no closed model and no API key anywhere: `rules` (the stored
+reading's own answers; 49 percent on the 46 labelled, on a sample biased toward its failures), `pod` (the open models
+qwen, glm and agent on the pod's vLLM, `scripts/jobs/read_bakeoff.sh`, registered in `scripts/gpu_run.py`), `session` (a
+blind `packet.md` and `import` of answers.json). Tests in `tests/test_read_bakeoff.py`. No pod was started; the pod arm and
+the session arm are run by the coordinator.
