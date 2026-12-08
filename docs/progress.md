@@ -11240,3 +11240,13 @@ labelled, on a sample biased toward its failures), `pod` (the open models qwen, 
 `scripts/jobs/read_bakeoff.sh`, registered in `scripts/gpu_run.py`; the pod answers the committed items in
 `results/read_bakeoff/p0` and never builds), `session` (`export --to DIR`, `import`). Tests in `tests/test_read_bakeoff.py`.
 No pod was started; the pod arm and the session arm are run by the coordinator.
+
+**Coordinator gates and decision (P0, 8 Dec 2026).** Builder Sonnet 5.5 (high), reviewer Opus 5.5 (high): the first
+diff was rejected on six points (white-on-white render, synthetic rings off by about 1 m through the reader's transform,
+truth vocabulary and the Turkish İ, evidence leaking into the items, Q4 scored against the reading, Q9 count scoring);
+the builder fixed all six and found the page-versus-region transform bug itself; a second Opus look at the code and nine
+images confirmed every fix (marks on their elements, legible linework, no leak in `items.json`). Gates: the bake-off tests
+52 passed; the wider CPU set 119 passed with the two known base failures only. Merged onto Fable_2nd. Not blocking, kept
+as follow-ups: dedupe synthetic items by the drawn plan not the base label (two near-duplicate pairs stay), log the identity
+fallback in the synthetic mappers, let Q5 truth `wall` accept `double_wall_one`. Next: the session arm (blind subagents
+on the exported packet), the pod arm (one pod, 60 min cap), summary and review page, then the phase 2 model decision.
