@@ -176,7 +176,9 @@ def test_prepare_the_whole_building():
     # no roof evidence (roof: null): an assumed flat roof over the top level
     flat = B.prepare(dict(EXAMPLE, roof=None), "base")
     assert flat["roof"]["type"] == "flat" and flat["roof"]["over_level_id"] == "L1"
-    assert any("flat roof over the top level" in w for w in flat["warnings"])
+    # round F1 (8 Dec 2026, f1_roof_cover): the flat roof is a completion, labelled inferred, no longer a bare warning
+    assert any("flat roof over the top storey L1" in w and "f1_roof_cover" in w for w in flat["warnings"])
+    assert [c["kind"] for c in flat["completions"] if c["rule"] == "f1_roof_cover"] == ["roof_flat"]
     assert B.interior_camera_fields({"name": "c"}, ALT) == {"name": "c", "kind": "interior", "variant": ALT,
                                                              "view": None, "sides": [], "region_id": None,
                                                              "dropped_reason": None}
