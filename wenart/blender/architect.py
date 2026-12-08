@@ -1625,7 +1625,8 @@ def review_outside_door_landings(building: dict, prep: Optional[dict] = None) ->
         opts = ([AA.option("french_window")] if drawn else [AA.option("door_to_window"), AA.option("french_window")])
         # 8 Dec 2026 (round F1, review of item 6): a drawn door with a door's width may get a landing outside it, as
         # an answer of this question (``complete.landings``); the default stays the French window with a guard
-        if drawn and AA.premise_refusal_door_landing(o) is None:
+        from wenart.ingest import rule_guards as RG
+        if drawn and RG.active("f1_door_landing", building) and AA.premise_refusal_door_landing(o) is None:
             opts.append(AA.option("door_landing"))
         opts.append(AA.option("keep"))
         q["answers"].append({"element": oid, "found": f"{oid} is {what} {over}, with nothing outside to step on"

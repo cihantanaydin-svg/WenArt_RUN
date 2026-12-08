@@ -50,9 +50,12 @@ def land_door(vb: dict, door_id: str, p: Optional[dict] = None, answer: str = ""
     record; ``(None, why)`` when none is built: no such door, no drawn door evidence, a width outside the door range, a
     door that steps onto something or at the ground, a zone with no free ground."""
     from wenart.blender import architect_actions as AA
+    from wenart.ingest import rule_guards as RG
     from wenart.reading_check import structure as S
 
     p = p or C.params()
+    if not RG.active("f1_door_landing", vb):
+        return None, "the rule f1_door_landing is switched off"
     o = next((x for x in vb.get("openings") or [] if x.get("id") == door_id), None)
     if o is None or o.get("type") != "door":
         return None, f"no door {door_id}"

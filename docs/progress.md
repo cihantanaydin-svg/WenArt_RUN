@@ -11428,3 +11428,4 @@ the road plan. No lesson is added for it: the rule does not exist yet.
 
   Tests: `test_a_near_miss_l_corner_is_a_corner_not_a_chamfer_and_a_line_is_an_angle_not_a_length`,
   `test_the_room_behind_and_the_recess_checks_apply_to_a_short_closure_too`, `test_k4_asks_about_a_passage_only_in_a_drawn_wall`.
+- Fix 11 (rule-guard test): the landing rule asks its key where it now runs: `landings.land_door` asks `RG.active("f1_door_landing", vb)` and E1 offers `door_landing` only while the rule is on (`architect.review_outside_door_landings`); `tests/test_rule_guards_20261112.py` reads `complete/landings.py` too (dated comment). The key stays in `RULES`.

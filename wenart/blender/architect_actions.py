@@ -1610,10 +1610,7 @@ def act_door_landing(plan: Plan, key: str, ans: dict, door_id: str):
     joins the plan; its floor comes with ``complete.run(..., "landing_slabs")`` after the answers. The user's own answer
     is not checked against the premise here (``premise_refusal`` does it for the others)."""
     from wenart.blender.complete import landings as LA
-    from wenart.ingest import rule_guards as RG
 
-    if not RG.active("f1_door_landing", plan.b):
-        return False, "the rule f1_door_landing is switched off"
     rec, text = LA.land_door(plan.b, door_id, answer=key)
     if rec is None:
         return False, text
