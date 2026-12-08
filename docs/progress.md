@@ -11394,3 +11394,8 @@ the road plan. No lesson is added for it: the rule does not exist yet.
 - Fix 6 (contract): `contracts.COMPLETION_KINDS` lists the real kinds (slab, slab_piece, stair_continues, stair_landing, stair_passage,
   stair_own_floor, roof_flat, roof_outline, hull_wall, door_landing) and `check_completion` checks `kind` against it. Test:
   `test_the_contract_checks_the_kind_against_the_kinds_the_completions_make` (also reads the kinds out of the complete modules).
+- Fix 7 (fingerprint): `wenart/reading_check/structure.py` is in `BLENDER_CODE` (`wenart/run/stages.py`), because `complete/landings.py`
+  imports it; a change in it changes the build, render and export fingerprints. It imports without jsonschema and PyYAML (checked).
+  Test: `test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import`. Note: `tests/test_run_stages.py::
+  test_code_lists_cover_the_import_closure` already fails on the base commit b6a304a5 (the sheets stage misses `wenart/agent`, `wenart/reading_check`
+  and others), before round F1; it is not changed here.

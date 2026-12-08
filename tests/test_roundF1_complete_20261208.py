@@ -658,3 +658,18 @@ def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
     assert made and made <= set(K.COMPLETION_KINDS), made - set(K.COMPLETION_KINDS)
     assert {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor", "roof_flat",
             "roof_outline", "hull_wall", "door_landing"} == set(K.COMPLETION_KINDS)
+
+
+def test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import():
+    """Review of 8 Dec 2026: ``complete/landings.py`` imports ``reading_check.structure``; a change in it must change the
+    fingerprint of the stages that build (BLENDER_CODE)."""
+    from pathlib import Path
+
+    from wenart.run import stages as S
+    from wenart.run import state as ST
+
+    root = Path(__file__).resolve().parent.parent
+    for name in ("build", "render", "export"):
+        covered = {p.relative_to(root).as_posix() for p in ST._code_files(S.STAGES[name].code, root)}
+        assert "wenart/reading_check/structure.py" in covered, name
+        assert {"wenart/textfold.py", "wenart/ingest/rule_guards.py", "wenart/blender/complete/landings.py"} <= covered
