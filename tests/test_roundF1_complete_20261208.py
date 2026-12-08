@@ -616,3 +616,28 @@ def test_a_roof_grows_to_the_union_of_the_top_rooms_not_their_convex_hull():
     assert b["roof"]["outline_before"] == rect(0, 0, 8, 3)
     assert made[0]["measured"]["left_apart"] == ["far"] and "far" in made[0]["reason"]   # touches nothing: named, not joined
     assert K.check_completions(b) == []
+
+
+def test_a_stair_judged_a_floor_of_its_own_is_no_fix_it_has_its_own_status(monkeypatch):
+    from wenart.blender import architect_details as AD
+    from wenart.blender import build as BB
+    from wenart.blender import stair_access as SA
+
+    p = CO.params()
+    p["stair_door_search_m"] = 0.1                                      # no wall position within reach ...
+    p["stair_floor_min_m2"] = 2.0                                       # ... and the hall's floor is large enough
+    monkeypatch.setattr(CO, "params", lambda: dict(p))
+    b = stair_house()
+    res = SA.fix_arrivals(b)
+    row = next(r for r in res["stairs"] if r["stair"] == "st0")
+    assert row["status"] == "arrives_on_floor" and row["change"] is None
+    assert "a floor of its own of" in row["reason"] and "m2" in row["reason"] and row["completed"]
+    assert res["fixed"] == 0 and res["open"] == 0 and res["arrives_on_floor"] == 1
+    assert K.check_stair_access(res) == [] and [c["kind"] for c in b["completions"]] == ["stair_own_floor"]
+    out = {"stair_access": res, "warnings": [], "assumed": []}
+    BB._stair_access_rows(out)
+    assert any("a floor of its own" in w for w in out["warnings"]) and out["assumed"][0]["field"] == "stair_floor"
+    q = AD.stair_walks({"stair_access": res})
+    assert q["answers"][0]["element"] == "st0" and not q["answers"][0].get("open") and not q["answers"][0].get("change")
+    bad = dict(res, stairs=[dict(row, reason="")])
+    assert any("needs a reason" in x for x in K.check_stair_access(bad))

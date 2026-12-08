@@ -11382,3 +11382,12 @@ the road plan. No lesson is added for it: the rule does not exist yet.
   reason). Measured on the 126 stored readings: the growth fires on none (69 have no roof read and get the flat roof of item 3,
   the others cover their rooms), so the change is measured as no change there; the L-shaped test pins it (area 42 m2, the hull
   was 48). Test: `test_a_roof_grows_to_the_union_of_the_top_rooms_not_their_convex_hull`.
+- Fix 5 (a floor of its own is no fix): `complete/stairs.complete_ends` returns `own_floor_only` and
+  `stair_access.fix_arrivals` gives a stair that only got the "floor of its own" judgement (nothing built) its own status
+  `arrives_on_floor` (reason: the area of the floor), counted in `result["arrives_on_floor"]`, never `fixed`; the contract
+  (`STAIR_STATUSES`, `check_stair_access`), the build's rows (`_stair_access_rows`: a warning and an assumed item
+  `stair_floor`), K4 (`architect_details.stair_walks`: an answer, no change) and the pre-flight (`stairs_reaching`) know
+  it. Measured with `fix_arrivals` on the base variant of the stored readings (stair rows: 122 ok,
+  17 closed by the completion, 10 open): 5 closed by a continuation, 7 by a passage, 1 by both, 1 by a floor of its own plus a
+  passage, 3 by a floor of its own alone (real13 f_L-3_004 and f_L3_010, real19 f_L0_006: these are now `arrives_on_floor`,
+  not `fixed`), none by a landing. Test: `test_a_stair_judged_a_floor_of_its_own_is_no_fix_it_has_its_own_status`.

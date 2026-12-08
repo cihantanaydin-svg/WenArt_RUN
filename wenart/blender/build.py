@@ -750,7 +750,7 @@ def _stair_access_rows(out: dict) -> None:
         out["warnings"].append(f"stair access: contract: {problem}")
     for row in (out.get("stair_access") or {}).get("stairs") or []:
         status = row.get("status")
-        if status not in ("fixed", "open"):
+        if status not in ("fixed", "open", "arrives_on_floor"):
             if status not in ("ok", "not judged"):
                 out["warnings"].append(f"stair access: row of stair {row.get('stair')} has status {status!r}: "
                                        f"not read")
@@ -762,7 +762,11 @@ def _stair_access_rows(out: dict) -> None:
             out["warnings"].append(f"stair access: the {status} row of stair {stair} has no reason (a gap in "
                                    f"wenart/blender/stair_access.py; the found text stands in)")
             reason = row.get("found") or row.get("change") or "no reason recorded"
-        if status == "fixed":
+        if status == "arrives_on_floor":      # F1 review: a floor of its own is judged, nothing is built or changed
+            out["warnings"].append(f"architect K4: {found}; {reason}")
+            out["assumed"].append({"object": stair, "field": "stair_floor", "value": "a floor of its own",
+                                   "reason": reason, "kind": "stair_access", "parent": stair})
+        elif status == "fixed":
             change = row.get("change") or found
             out["warnings"].append(f"architect K4: {change}")
             out["assumed"].append({"object": stair, "field": "stair_reading", "value": change,

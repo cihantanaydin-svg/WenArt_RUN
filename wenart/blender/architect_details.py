@@ -332,6 +332,8 @@ def stair_walks(prep: dict) -> dict:
         if row.get("status") == "fixed":
             _ans(q, element, row.get("found") or "", row.get("change"), before=row.get("before"),
                  after=row.get("after"))
+        elif row.get("status") == "arrives_on_floor":    # F1 review: judged a floor of its own, nothing changed
+            _ans(q, element, f"{row.get('found') or ''}; {row.get('reason') or ''}".strip("; "))
         elif row.get("status") == "open":
             tried = "; ".join(t["reading"] for t in row.get("tried") or []) or "no other reading"
             _open(q, element, f"{row.get('found')}; tried: {tried}",

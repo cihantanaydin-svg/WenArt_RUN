@@ -30,7 +30,7 @@ from __future__ import annotations
 from typing import Optional
 
 EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
-STAIR_STATUSES = ("ok", "fixed", "open", "not judged")
+STAIR_STATUSES = ("ok", "fixed", "open", "arrives_on_floor", "not judged")   # arrives_on_floor: F1 review, a floor of its own
 RECORD_LISTS = ("walls", "openings", "rooms", "furniture", "decor", "levels")   # the lists whose items may carry adjusted_by_ai
 
 
@@ -78,7 +78,7 @@ def check_stair_row(row, where: str = "stair_access") -> list:
         return out
     if not _text(row.get("level_id")):
         out.append(f"{name}: level_id is missing")
-    if status in ("fixed", "open"):
+    if status in ("fixed", "open", "arrives_on_floor"):
         if not _text(row.get("reason")):
             out.append(f"{name}: a {status} row needs a reason (text), got {row.get('reason')!r}")
         if not _text(row.get("found")):
@@ -99,8 +99,10 @@ def check_stair_access(result) -> list:
     out = []
     for row in result["stairs"]:
         out += check_stair_row(row)
-    for key in ("fixed", "open"):
+    for key in ("fixed", "open", "arrives_on_floor"):
         n = sum(1 for r in result["stairs"] if isinstance(r, dict) and r.get("status") == key)
+        if key == "arrives_on_floor" and key not in result:      # a result of an older writer has no such count
+            continue
         if result.get(key) != n:
             out.append(f"stair_access: {key} is {result.get(key)!r}, the rows hold {n}")
     return out

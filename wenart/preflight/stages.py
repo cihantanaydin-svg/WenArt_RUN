@@ -243,8 +243,9 @@ def stair_walk(ctx: Context) -> StageResult:
     by: dict = {}
     for r in rows:
         by[r.get("status")] = by.get(r.get("status"), 0) + 1
-    reaching = by.get("ok", 0) + by.get("fixed", 0)
-    no_reason = [str(r.get("stair")) for r in rows if r.get("status") in ("fixed", "open") and not r.get("reason")]
+    reaching = by.get("ok", 0) + by.get("fixed", 0) + by.get("arrives_on_floor", 0)
+    no_reason = [str(r.get("stair")) for r in rows
+                 if r.get("status") in ("fixed", "open", "arrives_on_floor") and not r.get("reason")]
     counts = {"stairs": len(rows), "stairs_reaching": reaching, "stairs_open": by.get("open", 0)}
     note = f"{len(rows)} stair(s)" + (": " + ", ".join(f"{n} {k}" for k, n in sorted(by.items(), key=lambda kv: str(kv[0])))
                                       if rows else "")

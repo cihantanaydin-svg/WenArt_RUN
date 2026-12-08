@@ -1106,7 +1106,7 @@ def fix_arrivals(building: dict) -> dict:
     "after", "tried"}], "fixed", "open"}``. Every row has ``stair``, ``level_id``, ``up_level_id``, ``status``,
     ``change`` and ``found``; every ``fixed`` and every ``open`` row also has ``reason`` (the build's reader needs it:
     7 Dec 2026, round R26-C)."""
-    out = {"stairs": [], "fixed": 0, "open": 0}
+    out = {"stairs": [], "fixed": 0, "open": 0, "arrives_on_floor": 0}
     levels = sorted(building.get("levels") or [], key=_elev)
     for level in levels:
         if level_above(building, level) is None:
@@ -1170,7 +1170,13 @@ def fix_arrivals(building: dict) -> dict:
                 from wenart.blender import complete as CO
 
                 done = CO.stair_ends(building, piece, level, items, row["found"])
-                if done and done.get("ok"):
+                if done and done.get("ok") and done.get("own_floor_only"):
+                    # review of 8 Dec 2026: a floor judged a floor of its own is a judgement, nothing is built: its own
+                    # status, with the area of the floor in the reason, never "fixed"
+                    row.update(status="arrives_on_floor", change=None, reason=done["reason"],
+                               walk=_summary(done["rec"]), completed=[r["id"] for r in done["records"]])
+                    out["arrives_on_floor"] += 1
+                elif done and done.get("ok"):
                     row.update(status="fixed", change=f"completed: {done['reason']}", reason=done["reason"],
                                walk=_summary(done["rec"]), completed=[r["id"] for r in done["records"]])
                     out["fixed"] += 1

@@ -20,7 +20,9 @@ measured on the walk graph, a step stays only when the end then leads into the m
 
 4. a floor of its own: no wall position within reach joins the end's floor to the main floor, and that floor is large
    (``stair_floor_min_m2``) or has an entrance door to the outside (a stair hall, a storage hall, a terrace with its own
-   access): it is judged a floor of its own (``kind: stair_own_floor``), the way a twin house's floor is.
+   access): it is judged a floor of its own (``kind: stair_own_floor``), the way a twin house's floor is. This builds
+   nothing: it is a judgement, not a fix. The build's row of a stair that only got this judgement says
+   ``arrives_on_floor`` (review of 8 Dec 2026), never ``fixed``, and its reason names the area of the floor.
 
 A drawn wall is never moved or deleted; a passage cuts an opening in it, the way a door does. A change that does not lead
 the end into the main floor is not kept. No project, layer or block name; no AI. Pure (shapely)."""
@@ -245,4 +247,5 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
     building["rooms"] = b["rooms"]
     building["openings"] = b["openings"]
     records = [C.record(building, RULE, kind, level["id"], ids, reason, {"stair": pid}) for kind, ids, reason in steps]
-    return {"ok": True, "reason": "; ".join(r["reason"] for r in records), "rec": rec, "records": records}
+    return {"ok": True, "reason": "; ".join(r["reason"] for r in records), "rec": rec, "records": records,
+            "own_floor_only": all(kind == "stair_own_floor" for kind, _ids, _reason in steps)}
