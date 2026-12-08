@@ -1,4 +1,4 @@
-"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Item 1: a slab under every room,
+"""Round F1 (8 Dec 2026): complete, don't refuse (phase 1 of docs/roadmap_structure.md). Items 1-2: a slab under every room,
 balcony and terrace (``wenart.blender.complete.slabs``); the contracts, the switch, the pre-flight's count."""
 from __future__ import annotations
 
@@ -218,3 +218,102 @@ def test_completeness_counts_the_gaps_of_a_whole_building_only():
     single = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7}], "rooms": [room("r", "L0", rect(0, 0, 3, 3))],
               "walls": [], "openings": []}
     assert PS.completeness(single)[0] == []                    # not a whole building: no slab plan, no gap
+
+
+# ---------------------------------------------------------------------------------------------------- item 2: stairs
+def stair_house():
+    """The stair test house (tests/test_stair_access_20261027.py) with its hall cut off: no door from the hall (west) to
+    the two bedrooms (east, joined by a door), so the stair arrives in a pocket."""
+    from tests.test_stair_access_20261027 import _house, _room, _stair_data, _wall
+
+    b = _house(_stair_data(assumed=False), upper_stair=True)
+    b["openings"] = [o for o in b["openings"] if o["id"] != "d_hb"]
+    b["rooms"] = [r for r in b["rooms"] if r["id"] != "b1"] + [_room("b1", "L1", 2.7, 0.0, 6.0, 2.5, "bedroom"),
+                                                                 _room("b2", "L1", 2.7, 2.7, 6.0, 5.0, "bedroom")]
+    b["walls"].append(_wall("w_L1_b", "L1", (2.6, 2.6), (6.0, 2.6)))
+    b["openings"].append({"id": "d_bb", "type": "door", "level_id": "L1", "wall_id": "w_L1_b", "center": [4.5, 2.6],
+                          "width": 0.9})
+    return b
+
+
+def test_a_stair_that_arrives_in_a_pocket_gets_a_passage_to_the_main_floor():
+    from wenart.blender import stair_access as SA
+
+    b = stair_house()
+    walls = copy.deepcopy(b["walls"])
+    drawn = [o["id"] for o in b["openings"]]
+    res = SA.fix_arrivals(b)
+    row = next(r for r in res["stairs"] if r["stair"] == "st0")
+    assert row["status"] == "fixed" and res["open"] == 0 and "f1_stair_arrival" in row["reason"]
+    new = [o for o in b["openings"] if o["id"] not in drawn]
+    assert len(new) == 1 and new[0]["inferred"] is True and new[0]["type"] == "opening"
+    assert new[0]["inference"]["rule"] == "f1_stair_arrival" and new[0]["evidence"][0]["method"] == "inferred"
+    assert new[0]["wall_id"] == "w_L1_mid" and abs(new[0]["width"] - 0.9) < 1e-9
+    assert b["walls"] == walls                                         # no drawn wall is moved or deleted
+    assert [c["kind"] for c in b["completions"]] == ["stair_passage"] and K.check_completions(b) == []
+    assert K.check_stair_access(res) == []
+    again = SA.fix_arrivals(b)                                         # a second run: the stair is ok now
+    assert again["open"] == 0 and next(r for r in again["stairs"] if r["stair"] == "st0")["status"] == "ok"
+
+
+def test_the_stair_passage_switch_turns_the_rule_off(monkeypatch):
+    from wenart.blender import stair_access as SA
+
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_stair_arrival")
+    b = stair_house()
+    res = SA.fix_arrivals(b)
+    assert res["open"] == 1 and not b.get("completions") and len(b["openings"]) == 2
+
+
+def test_no_wall_within_reach_leaves_the_stair_open_unless_its_floor_is_its_own():
+    from wenart.blender import stair_access as SA
+    from wenart.blender.complete import stairs as ST
+
+    b = stair_house()
+    piece = next(f for f in b["furniture"] if f["id"] == "st0")
+    level = b["levels"][0]
+    items = SA.planned(b, level)
+    p = CO.params()
+    p["stair_door_search_m"] = 0.1
+    done = ST.complete_ends(copy.deepcopy(b), piece, level, items, "test", p)
+    assert done["ok"] is False and done["records"] == []
+    p["stair_floor_min_m2"] = 2.0                                      # the hall's floor is then a floor of its own
+    b2 = copy.deepcopy(b)
+    done = ST.complete_ends(b2, piece, level, SA.planned(b2, level), "test", p)
+    assert done["ok"] is True and [r["kind"] for r in done["records"]] == ["stair_own_floor"]
+    assert len(b2["openings"]) == len(b["openings"])                   # nothing is cut
+
+
+def test_an_end_on_no_floor_gets_a_landing_room_of_type_stair():
+    from wenart.blender import stair_access as SA
+
+    b = stair_house()
+    b["rooms"] = [r for r in b["rooms"] if r["id"] != "h1"]            # L1 draws nothing where the stair arrives
+    res = SA.fix_arrivals(b)
+    kinds = [c["kind"] for c in b.get("completions") or []]
+    assert "stair_landing" in kinds
+    land = next(r for r in b["rooms"] if r["id"].startswith("r_L1_stair_landing"))
+    assert land["room_type"] == "stair" and land["inferred"] is True and land["evidence"][0]["method"] == "inferred"
+    assert not any(r["status"] == "open" for r in res["stairs"] if r["stair"] == "st0")
+
+
+def test_an_arrival_on_the_foot_of_the_next_stair_is_a_continuation(monkeypatch):
+    from shapely.geometry import box
+    from wenart.blender import stair_access as SA
+    from wenart.blender.complete import stairs as ST
+
+    b = stair_house()
+    rec = {"ends": {"arrival": box(0.1, 3.0, 1.1, 4.0)}}
+    up = [{"piece": {"id": "st9"}, "plan": {"flights": [1]}}]
+    monkeypatch.setattr(SA, "planned", lambda building, level: up)
+    monkeypatch.setattr(SA, "stair_area", lambda plan: box(0.1, 3.2, 1.1, 5.0))
+    assert ST.continues(SA, b, b["levels"][0], rec, CO.params()) == "st9"
+    monkeypatch.setattr(SA, "stair_area", lambda plan: box(3.0, 3.2, 4.0, 5.0))
+    assert ST.continues(SA, b, b["levels"][0], rec, CO.params()) is None
+
+
+def test_the_stair_switch_is_registered_and_on():
+    from wenart.ingest import rule_guards as RG
+
+    assert "f1_stair_arrival" in RG.RULES and "f1_stair_arrival" not in RG.STAGED
+    assert RG.active("f1_stair_arrival", {})

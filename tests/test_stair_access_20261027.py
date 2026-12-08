@@ -164,7 +164,8 @@ def test_m9_and_argus_see_the_cut_off_stair_and_its_house_score_counts_it():
     assert not [f for f in MR.stair_walks(fixed)[0] if f["severity"] == "critical"]
 
 
-def test_argus_reads_the_stair_warnings_of_the_build():
+def test_argus_reads_the_stair_warnings_of_the_build(monkeypatch):
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_stair_arrival")      # round F1: the K4 reading itself, no completion
     from wenart.audit import process as PR
     fixed = SA.fix_arrivals(_house())["stairs"][0]
     assert PR.classify(f"architect K4: {fixed['change']}")[:3] == ("stair_reading", "info", "other")
@@ -175,7 +176,8 @@ def test_argus_reads_the_stair_warnings_of_the_build():
         == "stair_reading"
 
 
-def test_a_drawn_stair_no_reading_connects_stays_and_is_asked():
+def test_a_drawn_stair_no_reading_connects_stays_and_is_asked(monkeypatch):
+    monkeypatch.setenv("WENART_RULES_OFF", "f1_stair_arrival")      # round F1: the K4 reading itself, no completion
     b = _house(_stair_data(assumed=False, landing_assumed=False), opening_source="drawn")
     out = SA.fix_arrivals(b)
     (row,) = out["stairs"]

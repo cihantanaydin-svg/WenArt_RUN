@@ -1164,9 +1164,20 @@ def fix_arrivals(building: dict) -> dict:
                 out["fixed"] += 1
                 break
             else:
-                row.update(status="open", reason="no other reading of the stair leads into both floors: the drawing "
-                                                 "is kept (needs review)")
-                out["open"] += 1
+                # 8 Dec 2026 (round F1, item 2, f1_stair_arrival): complete, don't refuse: an end in a room cut off from the
+                # main floor, on no floor, or on the foot of the next stair gets what an architect adds (a continuation,
+                # a landing, a passage), labelled inferred; the drawn lines stay
+                from wenart.blender import complete as CO
+
+                done = CO.stair_ends(building, piece, level, items, row["found"])
+                if done and done.get("ok"):
+                    row.update(status="fixed", change=f"completed: {done['reason']}", reason=done["reason"],
+                               walk=_summary(done["rec"]), completed=[r["id"] for r in done["records"]])
+                    out["fixed"] += 1
+                else:
+                    row.update(status="open", reason="no other reading of the stair leads into both floors: the drawing "
+                                                     "is kept (needs review)")
+                    out["open"] += 1
             row["tried"] = tried
             out["stairs"].append(row)
             if row["status"] == "fixed":

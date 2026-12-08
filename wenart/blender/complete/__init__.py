@@ -13,6 +13,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 | # | switch | module | what it completes |
 |---|---|---|---|
 | 1 | ``f1_slab_cover`` | ``slabs`` | a slab under every room, balcony and terrace of every built level |
+| 2 | ``f1_stair_arrival`` | ``stairs`` | an open stair: continues on the next stair, gets a landing and a passage to the main floor |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
 works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
@@ -31,6 +32,9 @@ from typing import Optional
 BUILTIN = {
     "slab_tol_m": 0.05, "slab_close_m": 0.30, "slab_piece_min_m2": 0.25, "slab_room_min_m2": 0.25, "slab_thickness_m": 0.20,
     "slab_no_types": ["void", "light_well", "lightwell", "air_shaft", "shaft", "well", "atrium_void"],
+    "stair_continue_share": 0.50, "stair_patch_margin_m": 0.30, "stair_door_width_m": 0.90, "stair_door_height_m": 2.10,
+    "stair_door_search_m": 3.0, "stair_door_step_m": 0.10, "stair_wall_gap_m": 0.10,
+    "stair_floor_min_m2": 20.0, "stair_bridge_max_m": 6.0,
 }
 
 FILE = "wenart.blender.complete"          # the ``file`` of a completion's evidence entry (no drawing: the rule)
@@ -101,3 +105,19 @@ def run(vb: dict, out: dict, stage: str) -> list:
                                "reason": rec["reason"], "kind": "completion", "parent": rec["id"]})
     out["completions"] = list(vb.get("completions") or [])
     return made
+
+
+def stair_ends(vb: dict, piece: dict, level: dict, items: list, why: str) -> Optional[dict]:
+    """Item 2: complete the ends of an open stair (``stairs.complete_ends``; None when the switch is off). Called by
+    ``stair_access.fix_arrivals`` for a stair no other reading of its flights leads into the floors."""
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("f1_stair_arrival", vb):
+        return None
+    from wenart.blender.complete import stairs as ST
+
+    try:
+        return ST.complete_ends(vb, piece, level, items, why, params())
+    except Exception as exc:  # noqa: BLE001 - a rule that cannot run is named, the stair stays open
+        return {"ok": False, "reason": f"completion f1_stair_arrival could not run: {type(exc).__name__}: {exc}",
+                "rec": None, "records": []}

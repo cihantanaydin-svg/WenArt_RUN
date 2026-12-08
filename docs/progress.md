@@ -11285,3 +11285,27 @@ rooms outside every slab piece of the built building, `complete.slabs.slab_gaps`
 in the verdict and in the gate (a stored count that rises fails); the replay's `build.prepare_once` consumers check it and the
 completions' contract. Tests in `tests/test_roundF1_complete_20261208.py`.
 
+**Item 2: an open stair is completed (`f1_stair_arrival`, `complete/stairs.py`, lesson UL720).** `stair_access.fix_arrivals`
+named 20 stairs "open" on the stored readings of the 20 real projects (real13 5, real14 4, real15 1, real17 3, real19 3,
+real26 4): an end in a room cut off from the main floor (stair hall, lobby, terrace: 12), an arrival on the foot of the next
+stair (4), an arrival on no floor (2), a stair that does not stack (2). When no other reading of the flights leads into the
+floors, the architect now completes the stair, in this order, each step measured on the walk graph and kept only when the
+ends then lead into the floors: (1) the arrival lies on the foot of the stair that goes on up from there: the stair
+continues (`stair_continues`, nothing built); (2) the storey draws no floor at the end: a landing room of type `stair`
+over the end and a strip towards the nearest main floor (`stair_landing`); (3) a wall cuts the end's floor off: a passage
+of 0.90 m in the nearest wall position within 3 m that has the end's floor on one side and a main floor on the other,
+clear of the drawn openings (`stair_passage`, an `opening` record, `inferred`, with the stair, the end and the rule); (4)
+no wall position within reach and the floor is large (20 m2) or has an entrance door to the outside: it is a floor of its own
+(`stair_own_floor`, the way a twin house's floor is; nothing is cut). A drawn wall is never moved or deleted. Result on
+the stored readings: 20 open stairs, 5 after (real13 f_L-2_008 and real14 f_L6_001 arrive in empty space 4 m or more from
+any main floor with other rooms between; real13 f_L-1_001 starts in a stair hall whose door the stair itself covers; real26
+f_L0_007 and f_L0_008 do not stack with the plan above and start on no room: a reading question, listed, not completed).
+Thresholds in `defaults.yaml` `complete:` (`stair_*`), the switch registered as `F1-STAIR`. Up-arrow reading (P0 items
+q7-real10-L1-714345, q7-real10-L2-cadf39, q7-real19-L0-6707b1): the reader's `stair.direction` is the direction of the
+first numbered flight (treads 1 up), which agrees with the tread numbers; the P0 truth asks where the drawn arrow points,
+and on a U stair the arrow sits on the arriving flight, the opposite way. The reader is not changed in this round (no
+arrow direction is recorded: a change of the reader needs the regression set and the reading score, and the completion
+above does not depend on it); the question stays open for phase 2's reader arm. The stair "through every storey it serves"
+beyond a stair drawn on the storey below (a stair the texts name for a storey that draws none) is not built in this round.
+Tests in `tests/test_roundF1_complete_20261208.py`.
+
