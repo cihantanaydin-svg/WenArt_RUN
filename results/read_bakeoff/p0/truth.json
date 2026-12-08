@@ -1,0 +1,1262 @@
+{
+ "q4-real11-r12-r3": {
+  "anchor_check": {
+   "lift": false,
+   "stair": false,
+   "texts": [
+    "%%% 35",
+    "+0.00",
+    "+2.50",
+    "+20.50",
+    "+23.50",
+    "+23.50 KOTU SACAK  IZDUSUMU",
+    "+23.50 KOTU SACAK IZDUSUMU",
+    "+24.20",
+    "+24.40",
+    "+24.70",
+    "+25.40",
+    "+26.56 KOTU",
+    "0.85 M",
+    "1",
+    "1.30 M",
+    "10",
+    "10.00M2",
+    "100",
+    "100/220",
+    "105",
+    "11",
+    "11.50M2",
+    "110",
+    "110 X 80 CM",
+    "110/160",
+    "115",
+    "12",
+    "120",
+    "120/120",
+    "125",
+    "13",
+    "13.00M2",
+    "130",
+    "130/160",
+    "135",
+    "135/160",
+    "1380",
+    "14",
+    "14.50M2",
+    "140",
+    "140/150",
+    "145",
+    "15",
+    "15.50M2",
+    "150",
+    "150/160",
+    "155",
+    "16",
+    "16.50M2",
+    "160",
+    "165",
+    "1680",
+    "17",
+    "17.00M2",
+    "17.30M2",
+    "170",
+    "18",
+    "180",
+    "185",
+    "190",
+    "1900",
+    "1940",
+    "195",
+    "2",
+    "20",
+    "200",
+    "205",
+    "215",
+    "220",
+    "220/150",
+    "220/160",
+    "2200",
+    "2240",
+    "225",
+    "230",
+    "235",
+    "240",
+    "240/220",
+    "25",
+    "250",
+    "260",
+    "265",
+    "270",
+    "285",
+    "290",
+    "295",
+    "3",
+    "3.00M2",
+    "3.50 M2",
+    "30",
+    "300",
+    "305",
+    "310",
+    "315",
+    "320",
+    "325",
+    "330",
+    "335",
+    "340",
+    "35",
+    "360",
+    "37.5",
+    "385",
+    "390",
+    "4",
+    "4.00 M2",
+    "40",
+    "400",
+    "410",
+    "420",
+    "425",
+    "430",
+    "435",
+    "440",
+    "445",
+    "45",
+    "450",
+    "46.00M2",
+    "460",
+    "470",
+    "490",
+    "495",
+    "5",
+    "5.50M2",
+    "5.80 M2",
+    "50",
+    "50/220",
+    "50/40",
+    "50/50",
+    "500",
+    "510",
+    "52.00M2",
+    "520",
+    "535",
+    "55",
+    "560",
+    "595",
+    "6",
+    "6.00M2",
+    "60",
+    "60/60",
+    "600",
+    "620",
+    "645",
+    "65",
+    "665",
+    "670",
+    "690",
+    "7",
+    "70",
+    "70 X 70 CM",
+    "75",
+    "760",
+    "8",
+    "80",
+    "80 CM DUVAR  MOTIF",
+    "80/160",
+    "80/220",
+    "80/240",
+    "8463 ADA 11 PARSEL",
+    "85",
+    "9",
+    "9.80M2",
+    "90",
+    "90/220",
+    "910",
+    "95",
+    "A",
+    "ANTRE",
+    "AS.MAK.DAIRESI",
+    "ASANSOR",
+    "B",
+    "B:25",
+    "BALKON",
+    "BANYO",
+    "BINA TABAN HATTI",
+    "BUL.MK.",
+    "BUZDOLABI",
+    "C",
+    "C BLOK",
+    "CAM.MK.",
+    "CATI",
+    "CELIK ANK.",
+    "COCUK ODASI",
+    "D",
+    "DUS",
+    "E",
+    "EGIMI",
+    "ELK.SOF.",
+    "F",
+    "G",
+    "GALERI",
+    "GEMICI",
+    "GIRIS",
+    "H",
+    "H.B.",
+    "H: 1.20 CM",
+    "H:16.6",
+    "H:17.6",
+    "H:18.75",
+    "HAVALANDIRMA",
+    "HOL",
+    "IZDUSUMU",
+    "K",
+    "KAPAGI",
+    "KAPI",
+    "KAT KAL.",
+    "KAT:300",
+    "KIRIS UZERI",
+    "KOMBI",
+    "KURTARMA  KAPAGI",
+    "L",
+    "LPG.",
+    "M",
+    "MAHYA  IZDUSUMU",
+    "MERDIVEN",
+    "MERDIVENI",
+    "MOTIF",
+    "MOTIF  DUVARI",
+    "MUTFAK",
+    "ORTAK TERAS",
+    "PANJURLU",
+    "PARAPET:100CM",
+    "PARAPET:150CM",
+    "PARAPET:70CM",
+    "PARAPET:80CM",
+    "PARAPET:90CM",
+    "PENCERE",
+    "PENCERE YAN",
+    "R:16",
+    "R:17",
+    "R:18",
+    "SACAK",
+    "SAFT",
+    "SALON",
+    "SURGULU KAPI",
+    "TESISAT DUVARI",
+    "VESTIYER",
+    "Y.ODA",
+    "YAGMUR  DERESI",
+    "YATAK ODASI",
+    "YUKLUK",
+    "YUKSEKLIGI"
+   ]
+  },
+  "truth": {},
+  "truth_not": {},
+  "truth_source": "anchor check against the texts and block names of the two regions (no accuracy)"
+ },
+ "q4-real12-r1-r3": {
+  "anchor_check": {
+   "lift": true,
+   "stair": false,
+   "texts": [
+    "+0,10",
+    "--4966 M--",
+    "--5098 M--",
+    "--6089 M--",
+    "--6508 M--",
+    "-8.00 KOTU KAT PLANI",
+    "...",
+    "00",
+    "1",
+    "1.BODRUM",
+    "10",
+    "100",
+    "100/210",
+    "100/220",
+    "1000",
+    "1005",
+    "1059",
+    "1060",
+    "11",
+    "110",
+    "1125",
+    "1127",
+    "113",
+    "1133",
+    "1135",
+    "1145",
+    "115",
+    "1163",
+    "1175",
+    "1185",
+    "12",
+    "121",
+    "1220",
+    "1235",
+    "125",
+    "1290",
+    "13",
+    "132",
+    "1340",
+    "1350",
+    "1355",
+    "1369",
+    "1372",
+    "1375",
+    "14",
+    "140",
+    "1430",
+    "145",
+    "1494",
+    "15",
+    "150",
+    "154",
+    "16",
+    "165",
+    "1660",
+    "17",
+    "170",
+    "1720",
+    "1775",
+    "18",
+    "180",
+    "1800",
+    "19",
+    "190",
+    "194",
+    "2",
+    "2. BODRUM KAT PLANI",
+    "20",
+    "200",
+    "205",
+    "2090",
+    "21",
+    "22",
+    "220",
+    "228",
+    "23",
+    "230",
+    "234",
+    "238",
+    "24",
+    "240",
+    "25",
+    "2515",
+    "2520",
+    "270",
+    "2835",
+    "290",
+    "3",
+    "30",
+    "300",
+    "305",
+    "31",
+    "310",
+    "3125",
+    "3135",
+    "3220",
+    "3265",
+    "3340",
+    "345",
+    "350",
+    "3530",
+    "355",
+    "3565",
+    "370",
+    "375",
+    "380",
+    "4",
+    "40",
+    "400",
+    "400X600",
+    "405",
+    "410",
+    "415",
+    "422",
+    "424",
+    "430",
+    "4327",
+    "4358",
+    "440",
+    "45",
+    "465",
+    "4654",
+    "470",
+    "475",
+    "4759",
+    "492",
+    "4981",
+    "499",
+    "5",
+    "500",
+    "505",
+    "513",
+    "515",
+    "530",
+    "535",
+    "565",
+    "575",
+    "590",
+    "6",
+    "60",
+    "600",
+    "605",
+    "608",
+    "610",
+    "615",
+    "632",
+    "640",
+    "645",
+    "648",
+    "660",
+    "670",
+    "680",
+    "7",
+    "70",
+    "70/210",
+    "725",
+    "727",
+    "735",
+    "8",
+    "805",
+    "851",
+    "855",
+    "875",
+    "880",
+    "881",
+    "9",
+    "90/210",
+    "915",
+    "921",
+    "925",
+    "939",
+    "95",
+    "970",
+    "990",
+    "<= EĞİM %%%3",
+    "<= EĞİM %%%5",
+    "<= RAMPA EĞİM %%%8",
+    "A",
+    "A1'",
+    "A2",
+    "A3",
+    "A3'",
+    "A5'",
+    "A6",
+    "A7",
+    "ANKASTRE",
+    "ARAÇ ASANSÖRÜ",
+    "ASANSÖR",
+    "ASMA",
+    "ASPİRATÖR",
+    "B  : 25CM",
+    "B  : 29 CM",
+    "B  : 29CM",
+    "B  : 30CM",
+    "B2",
+    "B2'",
+    "B3",
+    "B3'",
+    "B5'",
+    "B6",
+    "B7",
+    "BODRUM KAT IZI",
+    "BOYALI BORU",
+    "BUZDOLABI",
+    "C2",
+    "C2'",
+    "C3",
+    "C3'",
+    "C5'",
+    "C6",
+    "C7",
+    "D2",
+    "D2'",
+    "D3",
+    "D3'",
+    "D5'",
+    "D6",
+    "D7",
+    "DEMİR KAPI",
+    "DUŞ",
+    "E'3'",
+    "E'5'",
+    "E2",
+    "E3",
+    "E3'",
+    "E5'",
+    "E6",
+    "E7",
+    "EGZOS BORUSU",
+    "ELEKTRO-STATİK",
+    "ENGELLİ",
+    "F1",
+    "F2'",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F8",
+    "FİLTRE MEKANİK",
+    "FİLİTRELİ",
+    "G1",
+    "G10",
+    "G2'",
+    "G3",
+    "G4",
+    "G6",
+    "G8",
+    "GALERİ İZİ",
+    "H  : 300 CM",
+    "H  : 300CM",
+    "H  : 400CM",
+    "H'10",
+    "H1",
+    "H10",
+    "H2'",
+    "H2''",
+    "H3",
+    "H4",
+    "H4'",
+    "H6",
+    "H8",
+    "HAVA SIZDIRMAZ E",
+    "HAVALANDIRMA",
+    "HR : 15,78 CM",
+    "HR : 15,79CM",
+    "HR : 16,00 CM",
+    "HR : 16,00CM",
+    "HR : 16,66CM",
+    "I1",
+    "I10",
+    "I2'",
+    "I2''",
+    "I4'",
+    "I6'",
+    "I8'",
+    "J1'",
+    "J3'",
+    "JENARATÖR",
+    "K",
+    "K11",
+    "K6",
+    "K9",
+    "KARBON",
+    "KATA",
+    "KLOZET",
+    "KURANGLEZ",
+    "L1'",
+    "L2'",
+    "L3",
+    "L3'",
+    "L5'",
+    "L6",
+    "LAVABO",
+    "M10",
+    "M11",
+    "M9",
+    "M²",
+    "NORMAL KAT İZİ",
+    "NÜKLEER TİP HEPA",
+    "OCAK",
+    "R  : 19",
+    "R  : 24",
+    "R  : 25",
+    "SIKIŞTIRILMIŞ TOPRAK 90 CM",
+    "SÜZGEÇ",
+    "YANGIN MERD.",
+    "ZEMİN KAT PLANI",
+    "_OBLIQUE",
+    "±0,00",
+    "±0.00 KOTU KAT PLANI",
+    "ÇIKIŞ",
+    "ÇİZİM ADI",
+    "Ö : 1/100",
+    "Ø 30 FİLTRE UÇLU",
+    "ÜSTTE",
+    "İNİŞ",
+    "ŞİKLİ"
+   ]
+  },
+  "truth": {},
+  "truth_not": {},
+  "truth_source": "anchor check against the texts and block names of the two regions (no accuracy)"
+ },
+ "q4-real13-r11-r12": {
+  "anchor_check": {
+   "lift": false,
+   "stair": false,
+   "texts": [
+    "64",
+    "7",
+    "A$C0A661DCC",
+    "A$C0DA2061A",
+    "A$C1DEE1548",
+    "A$C23A00404",
+    "A$C58F6273A",
+    "A$C5B516741",
+    "A$C6AC850BE",
+    "A$C71E2632D",
+    "A$C734559A5",
+    "AKRİLİK B.",
+    "ANTRE-HOL",
+    "B2",
+    "BALKON",
+    "BANYO+WC",
+    "D3",
+    "DAİRE GİR. HOL.",
+    "DUVAR",
+    "DÖŞEME",
+    "FAYANS",
+    "K2",
+    "KLZ1",
+    "KOTBLK04",
+    "LAMİNANT",
+    "LAV1",
+    "M",
+    "MAHAL ADI",
+    "MAHAL LİSTESİ",
+    "MER: 15(20X/25)",
+    "MER: 16(16.87X/25)",
+    "MERMER",
+    "MUTFAK",
+    "PLAS. BOYA",
+    "PLAS.AS.TAV.",
+    "PLAS.BOYA",
+    "SALON",
+    "SERAMİK",
+    "TAV.PLAS.",
+    "TAVAN",
+    "TELEVİZYON APARAT",
+    "Y.ODASI",
+    "ÇOCUK ODASI"
+   ]
+  },
+  "truth": {},
+  "truth_not": {},
+  "truth_source": "anchor check against the texts and block names of the two regions (no accuracy)"
+ },
+ "q4-real14-r9-r10": {
+  "anchor_check": {
+   "lift": false,
+   "stair": false,
+   "texts": [
+    "(+21.50)  TERAS KAT PLANI Ö:1/50",
+    "(+24.00)  TERAS KAT PLANI Ö:1/50",
+    "A",
+    "A$C5E2C1EC0",
+    "ANTEN",
+    "AQZ",
+    "B",
+    "D",
+    "G",
+    "K",
+    "K1 80/210",
+    "KLOZET",
+    "KOT",
+    "LAVABO",
+    "NEW BLOCK",
+    "NEWBLOCK4",
+    "OCAK",
+    "ÖU"
+   ]
+  },
+  "truth": {},
+  "truth_not": {},
+  "truth_source": "anchor check against the texts and block names of the two regions (no accuracy)"
+ },
+ "q4-real15-r1-r3": {
+  "anchor_check": {
+   "lift": false,
+   "stair": true,
+   "texts": [
+    "(17X 17.65 / 28)",
+    "02",
+    "03",
+    "1",
+    "1. KAT PLANI",
+    "1/50",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "199",
+    "2",
+    "27884 ADA 1 PARSEL",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "A",
+    "ACIKLAMA",
+    "AFGEGWGW",
+    "AFGWEGW",
+    "AFGWGWG",
+    "AFGWSEGWS",
+    "AFWGHWG",
+    "AHŞAP PARKE",
+    "ALÇI ASMA TAVAN",
+    "ALÇI SIVA",
+    "ARABA4",
+    "ASFWFGWG",
+    "ASWGHEWRGHW",
+    "AWGWGWGHW",
+    "B",
+    "BALKON",
+    "BANYO",
+    "BASAMAK:25",
+    "BUZDOLABI1",
+    "C",
+    "D",
+    "DFHGJ",
+    "DOSEME",
+    "DUVAR",
+    "DUVARLARI  VE TAVANLARI",
+    "DİKDÖRTGEN SEHPA",
+    "E",
+    "E.Y.ODASI",
+    "ED",
+    "ERTRET",
+    "EVYE 5",
+    "F",
+    "FAFA",
+    "FAFAFAFAFAFAF",
+    "FGHJYTJK",
+    "FWGFWGWGW",
+    "G",
+    "GARDOLAP 2",
+    "GHJGKGHK",
+    "GRSGFDS",
+    "H",
+    "HOL+ANTRE",
+    "I",
+    "J",
+    "K",
+    "K2",
+    "K80-10",
+    "KADAR SERAMİK YAPILACAK",
+    "KANEPE 3LÜ",
+    "KANEPE TEK",
+    "KLO",
+    "L",
+    "LISTESI",
+    "MAHAL",
+    "MERDİVEN",
+    "MERMER",
+    "MUTFAK",
+    "NO:",
+    "O. ODASI",
+    "OCAK 1",
+    "PAFTA",
+    "PLASTİK BOYA",
+    "PVC ASMA TAVAN",
+    "QWER",
+    "REGEE",
+    "RETER",
+    "RIHT:17.65",
+    "SALON",
+    "SATEN",
+    "SERAMIK  33X33",
+    "SFGWEGHWG",
+    "SÜZZZZZZ",
+    "TAVAN",
+    "TEXTURE DIŞ CEPHE BOYASI",
+    "TUM DUVARLAR TAVANA",
+    "WERERTE",
+    "XFGJYHK",
+    "YATAK 1",
+    "YATAK 2",
+    "ZEMİN KAT PLANI",
+    "_ARCHTICK",
+    "Ç.Y.ODASI",
+    "ÖLÇEK"
+   ]
+  },
+  "truth": {},
+  "truth_not": {},
+  "truth_source": "anchor check against the texts and block names of the two regions (no accuracy)"
+ },
+ "q4-real17-r6-r7": {
+  "anchor_check": {
+   "lift": false,
+   "stair": false,
+   "texts": [
+    "+12.50",
+    "+13.50",
+    "+9.50",
+    "100/120",
+    "100/210",
+    "130/210",
+    "150/140",
+    "3.NOR.KAT",
+    "300/210",
+    "3023.SK.NO:32",
+    "5 NOLU DAİREYE AİT Ç.A.P.",
+    "50/60",
+    "500236",
+    "50505",
+    "50X100",
+    "50X50",
+    "6 NOLU DAİREYE AİT Ç.A.P.",
+    "6CM DEPREM DERZI",
+    "70/140",
+    "80/210",
+    "90/210",
+    "90091099123",
+    "A: 3.11 M2",
+    "A:1.45M2",
+    "A:1.76M2",
+    "A:1.88M2",
+    "A:12.23M2",
+    "A:12.45M2",
+    "A:12.88M2",
+    "A:13 M2",
+    "A:13.52M2",
+    "A:13.8M2",
+    "A:15.28M2",
+    "A:2.05M2",
+    "A:22.49M2",
+    "A:24.19M2",
+    "A:24.22M2",
+    "A:27.46M2",
+    "A:3.29M2",
+    "A:3.51M2",
+    "A:3.60M2",
+    "A:3.78M2",
+    "A:3.79M2",
+    "A:3.84M2",
+    "A:4.07M2",
+    "A:4.12M2",
+    "A:4.97M2",
+    "A:5.23M2",
+    "A:5.58M2",
+    "A:6.00M2",
+    "A:6.64M2",
+    "A:7.19M2",
+    "A:8.98M2",
+    "A:9.11M2",
+    "A:9.34M2",
+    "A:9.64M2",
+    "ACİL ÇIKIŞ",
+    "AKS-NO",
+    "ANTRE",
+    "ASANSÖR",
+    "BALKON",
+    "BANYO",
+    "BANYO WC",
+    "BUZDLB2",
+    "DUS-1",
+    "DUŞ",
+    "EE",
+    "EVYE-2",
+    "FIRIN-3",
+    "FM-DOOR1",
+    "FM-DOOR2",
+    "FM-DOOR5",
+    "FM-WIN1",
+    "FM-WIN2",
+    "G$C086A00F8",
+    "G$C5A3F1A31",
+    "G$C5DD4B624",
+    "G$C65F05AB8",
+    "G$C729CBDBC",
+    "G$CEA8B4DE4",
+    "G$CF8BF0782",
+    "GÜVERCINLI",
+    "H.B",
+    "HALİL FAHRİ ORMAN CAD.NO:101",
+    "HELA-2",
+    "KLOZET-3",
+    "KOLONLAR 444",
+    "LAV-1",
+    "MAKİNE DAİRESİ",
+    "MUTFAK",
+    "ODA",
+    "PLATFORM",
+    "S.ODASI",
+    "SALON",
+    "SALON+M.NİŞİ",
+    "SÜRGÜ KAPI",
+    "TERAS",
+    "WC",
+    "YAĞMUR OLUĞU",
+    "Ç.A.P. PLANI",
+    "ŞAFT"
+   ]
+  },
+  "truth": {},
+  "truth_not": {},
+  "truth_source": "anchor check against the texts and block names of the two regions (no accuracy)"
+ },
+ "q5-fuzz-20261207-0-L1-560009": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-fuzz-20261207-1-L0-573a93": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-fuzz-20261207-11-L0-56e57a": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-fuzz-20261207-16-L0-fb4482": {
+  "truth": {},
+  "truth_not": {
+   "line_class": [
+    "wall"
+   ]
+  },
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-fuzz-20261207-22-L0-a913b4": {
+  "truth": {},
+  "truth_not": {
+   "line_class": [
+    "wall"
+   ]
+  },
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-fuzz-20261207-26-L2-ffdea9": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-fuzz-20261207-29-L0-f33dc8": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q5-real07-L1-740532": {
+  "truth": {},
+  "truth_not": {
+   "line_class": [
+    "wall"
+   ]
+  },
+  "truth_source": "the user's revision C0051 (removed)"
+ },
+ "q5-real09-L0-812214": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0001 (present)"
+ },
+ "q5-real10-L-2-c2c61d": {
+  "truth": {
+   "line_class": "wall"
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0068 (present)"
+ },
+ "q6-fuzz-20261207-0-L0-18acab": {
+  "truth": {
+   "opening_type": "window"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-0-L0-4faca7": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-1-L0-25216e": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-1-L0-4faca7": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-10-L0-25216e": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-10-L0-aa1662": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-11-L0-aa1662": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-23-L0-25216e": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-26-L2-e218f5": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-fuzz-20261207-29-L0-cc8df5": {
+  "truth": {
+   "opening_type": [
+    "door",
+    "balcony_door"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q6-real06-L1-edb8f3": {
+  "truth": {},
+  "truth_not": {
+   "opening_type": [
+    "window"
+   ]
+  },
+  "truth_source": "the user's revision C0064 (removed)"
+ },
+ "q6-real15-L1-19d6c5": {
+  "truth": {},
+  "truth_not": {
+   "opening_type": [
+    "door"
+   ]
+  },
+  "truth_source": "the user's revision C0097 (removed)"
+ },
+ "q6-real17-L0-129d4b": {
+  "truth": {
+   "opening_type": "window"
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0038 (present)"
+ },
+ "q7-fuzz-20261207-1-L1-5cae38": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q7-fuzz-20261207-10-L0-fd76a2": {
+  "truth": {
+   "stair_kind": [
+    "spiral",
+    "winder"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q7-fuzz-20261207-26-L2-ef1a60": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q7-fuzz-20261207-29-L0-fd76a2": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q7-fuzz-20261207-3-L0-fd76a2": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q7-fuzz-20261207-34-L1-5cae38": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q7-real06-L0-b6831d": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0063 (present)"
+ },
+ "q7-real07-L0-2443ac": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0054 (present)"
+ },
+ "q7-real09-L2-174acb": {
+  "truth": {
+   "stair_kind": "U"
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0013 (present)"
+ },
+ "q9-fuzz-20261207-0-L1-2f9d53": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "EBEVEYN YATAK ODASI"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-fuzz-20261207-1-L0-0ea76d": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "MERDİVEN"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-fuzz-20261207-16-L0-940d3b": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "SALON"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-fuzz-20261207-26-L2-fa50f1": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "TERAS"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-fuzz-20261207-29-L0-57a233": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "SALON"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-fuzz-20261207-3-L0-57a233": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "SALON"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-fuzz-20261207-30-L0-57a233": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "SALON"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "exact truth of the generated drawing"
+ },
+ "q9-real07-L0-535464": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "Garaj"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0044 (present)"
+ },
+ "q9-real09-L-1-e172cc": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "Merdiven"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0006 (present)"
+ },
+ "q9-real10-L0-5ff802": {
+  "truth": {
+   "room_count": 1,
+   "room_names": [
+    "Kat Holü"
+   ]
+  },
+  "truth_not": {},
+  "truth_source": "the user's revision C0017 (present)"
+ }
+}

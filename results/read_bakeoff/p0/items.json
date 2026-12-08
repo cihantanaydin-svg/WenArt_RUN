@@ -1,0 +1,5506 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "q1-real11-r1",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real11",
+   "level": null,
+   "images": [
+    "images/real11/region-r1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "region": "r1",
+    "file": "real11.dwg",
+    "sheet": "s1",
+    "box": [
+     277.879,
+     -396.981,
+     278.417,
+     -396.282
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real11-r13",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real11",
+   "level": null,
+   "images": [
+    "images/real11/region-r13.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "region": "r13",
+    "file": "real11.dwg",
+    "sheet": "s1",
+    "box": [
+     277.385,
+     -396.828,
+     277.878,
+     -396.344
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real12-r11",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real12",
+   "level": null,
+   "images": [
+    "images/real12/region-r11.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real12",
+    "region": "r11",
+    "file": "real12.dwg",
+    "sheet": "s1",
+    "box": [
+     43180.863,
+     -25544.954,
+     43185.376,
+     -25543.526
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real12-r12",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real12",
+   "level": null,
+   "images": [
+    "images/real12/region-r12.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real12",
+    "region": "r12",
+    "file": "real12.dwg",
+    "sheet": "s1",
+    "box": [
+     43185.372,
+     -25544.954,
+     43194.54,
+     -25543.526
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real13-r1",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real13",
+   "level": null,
+   "images": [
+    "images/real13/region-r1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real13",
+    "region": "r1",
+    "file": "real13.dwg",
+    "sheet": "s1",
+    "box": [
+     68380.002,
+     -24290.684,
+     77052.078,
+     -21390.684
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real13-r10",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real13",
+   "level": null,
+   "images": [
+    "images/real13/region-r10.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real13",
+    "region": "r10",
+    "file": "real13.dwg",
+    "sheet": "s1",
+    "box": [
+     60421.063,
+     -23627.34,
+     62933.419,
+     -21942.064
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real14-r1",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real14",
+   "level": null,
+   "images": [
+    "images/real14/region-r1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "region": "r1",
+    "file": "real14.dwg",
+    "sheet": "s1",
+    "box": [
+     -253.014,
+     8729.341,
+     6601.023,
+     12107.115
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real14-r2",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real14",
+   "level": null,
+   "images": [
+    "images/real14/region-r2.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "region": "r2",
+    "file": "real14.dwg",
+    "sheet": "s1",
+    "box": [
+     6699.886,
+     8729.341,
+     10230.142,
+     12107.115
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real15-r1",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real15",
+   "level": null,
+   "images": [
+    "images/real15/region-r1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "region": "r1",
+    "file": "real15.dwg",
+    "sheet": "s1",
+    "box": [
+     779867.643,
+     4159408.755,
+     783337.643,
+     4163651.372
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real17-r1",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real17",
+   "level": null,
+   "images": [
+    "images/real17/region-r1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "region": "r1",
+    "file": "real17.dwg",
+    "sheet": "s1",
+    "box": [
+     421692.46,
+     4539405.231,
+     424433.202,
+     4542295.7
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real19-r1",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real19",
+   "level": null,
+   "images": [
+    "images/real19/region-r1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real19",
+    "region": "r1",
+    "file": "real19.dwg",
+    "sheet": "s1",
+    "box": [
+     5494.054,
+     2155.572,
+     10033.431,
+     3948.96
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q1-real26-r12",
+   "kind": "region_class",
+   "source": "sheets",
+   "project": "real26",
+   "level": null,
+   "images": [
+    "images/real26/region-r12.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real26",
+    "region": "r12",
+    "file": "real26.dwg",
+    "sheet": "s1",
+    "box": [
+     43650.742,
+     40426.636,
+     46103.677,
+     43426.636
+    ]
+   },
+   "number": "Q1",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region_class": {
+      "type": "string",
+      "enum": [
+       "floor_plan",
+       "section",
+       "elevation",
+       "site_plan",
+       "detail",
+       "legend",
+       "title_block",
+       "table",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "region_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is one region of a sheet of an architect's CAD drawing set, drawn from the DXF. Which kind of region is it? Classes: floor_plan (a plan of one storey), section (a vertical cut through the building), elevation (a facade view), site_plan (plot, garden, street, the building's roof outline), detail (a construction detail), legend (symbol key or notes), title_block (a sheet frame's title box), table (a schedule), other.\n\nImage 1: one region of a sheet, drawn from the DXF.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q2-real11-r1",
+   "kind": "storey",
+   "source": "sheets",
+   "project": "real11",
+   "level": null,
+   "images": [
+    "images/real11/region-r1.jpg",
+    "images/real11/thumbs-r1.jpg"
+   ],
+   "labels": [
+    "Image 1: the plan region.",
+    "Image 2: the other plan regions of the sheet, numbered:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "region": "r1",
+    "candidates": [
+     "r3",
+     "r2",
+     "r12",
+     "r11",
+     "r10",
+     "r9",
+     "r8",
+     "r7"
+    ],
+    "file": "real11.dwg"
+   },
+   "number": "Q2",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "storey_name": {
+      "type": "string"
+     },
+     "elevation_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repeat_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "storey_name",
+     "elevation_m",
+     "repeat_of",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a floor-plan region of a drawing set. Give the storey it shows: its name as written on the drawing (title text), its elevation mark in metres if one is written for it (else null), and whether it is a repeat (a copy or the same storey drawn again) of another plan region of the same sheet: image 2 shows the other plan regions of the sheet as numbered thumbnails; give the number of the one it repeats, or null if it repeats none.\n\nImage 2 numbers 1 to 8.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q2-real12-r11",
+   "kind": "storey",
+   "source": "sheets",
+   "project": "real12",
+   "level": null,
+   "images": [
+    "images/real12/region-r11.jpg",
+    "images/real12/thumbs-r11.jpg"
+   ],
+   "labels": [
+    "Image 1: the plan region.",
+    "Image 2: the other plan regions of the sheet, numbered:"
+   ],
+   "evidence": {
+    "project": "real12",
+    "region": "r11",
+    "candidates": [
+     "r9",
+     "r8",
+     "r7",
+     "r6",
+     "r5",
+     "r4",
+     "r3",
+     "r2"
+    ],
+    "file": "real12.dwg"
+   },
+   "number": "Q2",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "storey_name": {
+      "type": "string"
+     },
+     "elevation_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repeat_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "storey_name",
+     "elevation_m",
+     "repeat_of",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a floor-plan region of a drawing set. Give the storey it shows: its name as written on the drawing (title text), its elevation mark in metres if one is written for it (else null), and whether it is a repeat (a copy or the same storey drawn again) of another plan region of the same sheet: image 2 shows the other plan regions of the sheet as numbered thumbnails; give the number of the one it repeats, or null if it repeats none.\n\nImage 2 numbers 1 to 8.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q2-real13-r10",
+   "kind": "storey",
+   "source": "sheets",
+   "project": "real13",
+   "level": null,
+   "images": [
+    "images/real13/region-r10.jpg",
+    "images/real13/thumbs-r10.jpg"
+   ],
+   "labels": [
+    "Image 1: the plan region.",
+    "Image 2: the other plan regions of the sheet, numbered:"
+   ],
+   "evidence": {
+    "project": "real13",
+    "region": "r10",
+    "candidates": [
+     "r11",
+     "r9",
+     "r8",
+     "r12",
+     "r7",
+     "r6",
+     "r5"
+    ],
+    "file": "real13.dwg"
+   },
+   "number": "Q2",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "storey_name": {
+      "type": "string"
+     },
+     "elevation_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repeat_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "storey_name",
+     "elevation_m",
+     "repeat_of",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a floor-plan region of a drawing set. Give the storey it shows: its name as written on the drawing (title text), its elevation mark in metres if one is written for it (else null), and whether it is a repeat (a copy or the same storey drawn again) of another plan region of the same sheet: image 2 shows the other plan regions of the sheet as numbered thumbnails; give the number of the one it repeats, or null if it repeats none.\n\nImage 2 numbers 1 to 7.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q2-real14-r20",
+   "kind": "storey",
+   "source": "sheets",
+   "project": "real14",
+   "level": null,
+   "images": [
+    "images/real14/region-r20.jpg",
+    "images/real14/thumbs-r20.jpg"
+   ],
+   "labels": [
+    "Image 1: the plan region.",
+    "Image 2: the other plan regions of the sheet, numbered:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "region": "r20",
+    "candidates": [
+     "r21",
+     "r22",
+     "r23",
+     "r24",
+     "r2",
+     "r3",
+     "r25",
+     "r4"
+    ],
+    "file": "real14.dwg"
+   },
+   "number": "Q2",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "storey_name": {
+      "type": "string"
+     },
+     "elevation_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repeat_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "storey_name",
+     "elevation_m",
+     "repeat_of",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a floor-plan region of a drawing set. Give the storey it shows: its name as written on the drawing (title text), its elevation mark in metres if one is written for it (else null), and whether it is a repeat (a copy or the same storey drawn again) of another plan region of the same sheet: image 2 shows the other plan regions of the sheet as numbered thumbnails; give the number of the one it repeats, or null if it repeats none.\n\nImage 2 numbers 1 to 8.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q2-real15-r1",
+   "kind": "storey",
+   "source": "sheets",
+   "project": "real15",
+   "level": null,
+   "images": [
+    "images/real15/region-r1.jpg",
+    "images/real15/thumbs-r1.jpg"
+   ],
+   "labels": [
+    "Image 1: the plan region.",
+    "Image 2: the other plan regions of the sheet, numbered:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "region": "r1",
+    "candidates": [
+     "r3"
+    ],
+    "file": "real15.dwg"
+   },
+   "number": "Q2",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "storey_name": {
+      "type": "string"
+     },
+     "elevation_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repeat_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "storey_name",
+     "elevation_m",
+     "repeat_of",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a floor-plan region of a drawing set. Give the storey it shows: its name as written on the drawing (title text), its elevation mark in metres if one is written for it (else null), and whether it is a repeat (a copy or the same storey drawn again) of another plan region of the same sheet: image 2 shows the other plan regions of the sheet as numbered thumbnails; give the number of the one it repeats, or null if it repeats none.\n\nImage 2 numbers 1 to 1.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q2-real17-r3",
+   "kind": "storey",
+   "source": "sheets",
+   "project": "real17",
+   "level": null,
+   "images": [
+    "images/real17/region-r3.jpg",
+    "images/real17/thumbs-r3.jpg"
+   ],
+   "labels": [
+    "Image 1: the plan region.",
+    "Image 2: the other plan regions of the sheet, numbered:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "region": "r3",
+    "candidates": [
+     "r4",
+     "r5",
+     "r6",
+     "r7"
+    ],
+    "file": "real17.dwg"
+   },
+   "number": "Q2",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "storey_name": {
+      "type": "string"
+     },
+     "elevation_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repeat_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "storey_name",
+     "elevation_m",
+     "repeat_of",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a floor-plan region of a drawing set. Give the storey it shows: its name as written on the drawing (title text), its elevation mark in metres if one is written for it (else null), and whether it is a repeat (a copy or the same storey drawn again) of another plan region of the same sheet: image 2 shows the other plan regions of the sheet as numbered thumbnails; give the number of the one it repeats, or null if it repeats none.\n\nImage 2 numbers 1 to 4.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q3-real14-r27-r28",
+   "kind": "same_or_two",
+   "source": "sheets",
+   "project": "real14",
+   "level": null,
+   "images": [
+    "images/real14/region-r27.jpg",
+    "images/real14/region-r28.jpg"
+   ],
+   "labels": [
+    "Image 1:",
+    "Image 2:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "regions": [
+     "r27",
+     "r28"
+    ]
+   },
+   "number": "Q3",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "relation": {
+      "type": "string",
+      "enum": [
+       "same_storey_drawn_twice",
+       "revision_of_one_storey",
+       "two_storeys"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "relation",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are two floor-plan regions of one drawing set whose elevation marks are close together. Are they: same_storey_drawn_twice (one storey drawn two times, e.g. two copies of a sheet), revision_of_one_storey (one storey, the second plan a later or changed version of the first), or two_storeys (two different storeys, one above the other)?\n\nImage 1 and image 2 are the two plan regions.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q3-real14-r9-r10",
+   "kind": "same_or_two",
+   "source": "sheets",
+   "project": "real14",
+   "level": null,
+   "images": [
+    "images/real14/region-r9.jpg",
+    "images/real14/region-r10.jpg"
+   ],
+   "labels": [
+    "Image 1:",
+    "Image 2:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "regions": [
+     "r9",
+     "r10"
+    ]
+   },
+   "number": "Q3",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "relation": {
+      "type": "string",
+      "enum": [
+       "same_storey_drawn_twice",
+       "revision_of_one_storey",
+       "two_storeys"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "relation",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are two floor-plan regions of one drawing set whose elevation marks are close together. Are they: same_storey_drawn_twice (one storey drawn two times, e.g. two copies of a sheet), revision_of_one_storey (one storey, the second plan a later or changed version of the first), or two_storeys (two different storeys, one above the other)?\n\nImage 1 and image 2 are the two plan regions.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q4-real11-r12-r3",
+   "kind": "stacking",
+   "source": "sheets",
+   "project": "real11",
+   "level": "L7",
+   "images": [
+    "images/real11/region-r12.jpg",
+    "images/real11/region-r3.jpg"
+   ],
+   "labels": [
+    "Image 1: the lower storey.",
+    "Image 2: the upper storey."
+   ],
+   "evidence": {
+    "project": "real11",
+    "regions": [
+     "r12",
+     "r3"
+    ]
+   },
+   "number": "Q4",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shared_anchors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "grid_axis",
+          "stair",
+          "lift_shaft",
+          "named_room",
+          "other"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "upper_plan_placement": {
+      "type": "string",
+      "enum": [
+       "same_place",
+       "shifted",
+       "mirrored",
+       "rotated",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shared_anchors",
+     "upper_plan_placement",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are the plans of two neighbouring storeys (image 1 the lower, image 2 the upper). Name the anchors both plans share that fix how the upper plan lies on the lower one: grid axis labels (name them as written), the stair, the lift shaft, a named room (name it as written). Then say whether the upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. Never give coordinates.\n\nImage 1 is the lower storey's plan, image 2 the upper storey's.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q4-real12-r1-r3",
+   "kind": "stacking",
+   "source": "sheets",
+   "project": "real12",
+   "level": "L0",
+   "images": [
+    "images/real12/region-r1.jpg",
+    "images/real12/region-r3.jpg"
+   ],
+   "labels": [
+    "Image 1: the lower storey.",
+    "Image 2: the upper storey."
+   ],
+   "evidence": {
+    "project": "real12",
+    "regions": [
+     "r1",
+     "r3"
+    ]
+   },
+   "number": "Q4",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shared_anchors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "grid_axis",
+          "stair",
+          "lift_shaft",
+          "named_room",
+          "other"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "upper_plan_placement": {
+      "type": "string",
+      "enum": [
+       "same_place",
+       "shifted",
+       "mirrored",
+       "rotated",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shared_anchors",
+     "upper_plan_placement",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are the plans of two neighbouring storeys (image 1 the lower, image 2 the upper). Name the anchors both plans share that fix how the upper plan lies on the lower one: grid axis labels (name them as written), the stair, the lift shaft, a named room (name it as written). Then say whether the upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. Never give coordinates.\n\nImage 1 is the lower storey's plan, image 2 the upper storey's.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q4-real13-r11-r12",
+   "kind": "stacking",
+   "source": "sheets",
+   "project": "real13",
+   "level": "L4",
+   "images": [
+    "images/real13/region-r11.jpg",
+    "images/real13/region-r12.jpg"
+   ],
+   "labels": [
+    "Image 1: the lower storey.",
+    "Image 2: the upper storey."
+   ],
+   "evidence": {
+    "project": "real13",
+    "regions": [
+     "r11",
+     "r12"
+    ]
+   },
+   "number": "Q4",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shared_anchors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "grid_axis",
+          "stair",
+          "lift_shaft",
+          "named_room",
+          "other"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "upper_plan_placement": {
+      "type": "string",
+      "enum": [
+       "same_place",
+       "shifted",
+       "mirrored",
+       "rotated",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shared_anchors",
+     "upper_plan_placement",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are the plans of two neighbouring storeys (image 1 the lower, image 2 the upper). Name the anchors both plans share that fix how the upper plan lies on the lower one: grid axis labels (name them as written), the stair, the lift shaft, a named room (name it as written). Then say whether the upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. Never give coordinates.\n\nImage 1 is the lower storey's plan, image 2 the upper storey's.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q4-real14-r9-r10",
+   "kind": "stacking",
+   "source": "sheets",
+   "project": "real14",
+   "level": "L8",
+   "images": [
+    "images/real14/region-r9.jpg",
+    "images/real14/region-r10.jpg"
+   ],
+   "labels": [
+    "Image 1: the lower storey.",
+    "Image 2: the upper storey."
+   ],
+   "evidence": {
+    "project": "real14",
+    "regions": [
+     "r9",
+     "r10"
+    ]
+   },
+   "number": "Q4",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shared_anchors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "grid_axis",
+          "stair",
+          "lift_shaft",
+          "named_room",
+          "other"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "upper_plan_placement": {
+      "type": "string",
+      "enum": [
+       "same_place",
+       "shifted",
+       "mirrored",
+       "rotated",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shared_anchors",
+     "upper_plan_placement",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are the plans of two neighbouring storeys (image 1 the lower, image 2 the upper). Name the anchors both plans share that fix how the upper plan lies on the lower one: grid axis labels (name them as written), the stair, the lift shaft, a named room (name it as written). Then say whether the upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. Never give coordinates.\n\nImage 1 is the lower storey's plan, image 2 the upper storey's.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q4-real15-r1-r3",
+   "kind": "stacking",
+   "source": "sheets",
+   "project": "real15",
+   "level": "L1",
+   "images": [
+    "images/real15/region-r1.jpg",
+    "images/real15/region-r3.jpg"
+   ],
+   "labels": [
+    "Image 1: the lower storey.",
+    "Image 2: the upper storey."
+   ],
+   "evidence": {
+    "project": "real15",
+    "regions": [
+     "r1",
+     "r3"
+    ]
+   },
+   "number": "Q4",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shared_anchors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "grid_axis",
+          "stair",
+          "lift_shaft",
+          "named_room",
+          "other"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "upper_plan_placement": {
+      "type": "string",
+      "enum": [
+       "same_place",
+       "shifted",
+       "mirrored",
+       "rotated",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shared_anchors",
+     "upper_plan_placement",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are the plans of two neighbouring storeys (image 1 the lower, image 2 the upper). Name the anchors both plans share that fix how the upper plan lies on the lower one: grid axis labels (name them as written), the stair, the lift shaft, a named room (name it as written). Then say whether the upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. Never give coordinates.\n\nImage 1 is the lower storey's plan, image 2 the upper storey's.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q4-real17-r6-r7",
+   "kind": "stacking",
+   "source": "sheets",
+   "project": "real17",
+   "level": "L4",
+   "images": [
+    "images/real17/region-r6.jpg",
+    "images/real17/region-r7.jpg"
+   ],
+   "labels": [
+    "Image 1: the lower storey.",
+    "Image 2: the upper storey."
+   ],
+   "evidence": {
+    "project": "real17",
+    "regions": [
+     "r6",
+     "r7"
+    ]
+   },
+   "number": "Q4",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shared_anchors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "grid_axis",
+          "stair",
+          "lift_shaft",
+          "named_room",
+          "other"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "upper_plan_placement": {
+      "type": "string",
+      "enum": [
+       "same_place",
+       "shifted",
+       "mirrored",
+       "rotated",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shared_anchors",
+     "upper_plan_placement",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Images 1 and 2 are the plans of two neighbouring storeys (image 1 the lower, image 2 the upper). Name the anchors both plans share that fix how the upper plan lies on the lower one: grid axis labels (name them as written), the stair, the lift shaft, a named room (name it as written). Then say whether the upper plan is drawn in the same place as the lower, shifted, mirrored, or rotated, or unclear. Never give coordinates.\n\nImage 1 is the lower storey's plan, image 2 the upper storey's.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-0-L1-560009",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-0",
+   "level": "L1",
+   "images": [
+    "images/fuzz-20261207-0/q5-fuzz-20261207-0-L1-560009.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-0",
+    "level": "L1",
+    "place_m": [
+     6.0,
+     0.125
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     2520.0,
+     -67.5,
+     4680.0,
+     2092.5
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-1-L0-573a93",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-1",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-1/q5-fuzz-20261207-1-L0-573a93.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-1",
+    "level": "L0",
+    "place_m": [
+     6.0,
+     0.125
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     520.0,
+     -67.5,
+     2680.0,
+     2092.5
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-11-L0-56e57a",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-11",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-11/q5-fuzz-20261207-11-L0-56e57a.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-11",
+    "level": "L0",
+    "place_m": [
+     4.0,
+     7.4
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1100.0,
+     1440.0,
+     1700.0,
+     2040.0
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-16-L0-fb4482",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-16",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-16/q5-fuzz-20261207-16-L0-fb4482.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-16",
+    "level": "L0",
+    "place_m": [
+     10.13,
+     5.8
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1713.0,
+     1280.0,
+     2313.0,
+     1880.0
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-22-L0-a913b4",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-22",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-22/q5-fuzz-20261207-22-L0-a913b4.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-22",
+    "level": "L0",
+    "place_m": [
+     10.13,
+     5.8
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1713.0,
+     1280.0,
+     2313.0,
+     1880.0
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-26-L2-ffdea9",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-26",
+   "level": "L2",
+   "images": [
+    "images/fuzz-20261207-26/q5-fuzz-20261207-26-L2-ffdea9.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-26",
+    "level": "L2",
+    "place_m": [
+     6.0,
+     0.1
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     4520.0,
+     -70.0,
+     6680.0,
+     2090.0
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-fuzz-20261207-29-L0-f33dc8",
+   "kind": "wall_or_notation",
+   "source": "synthetic",
+   "project": "fuzz-20261207-29",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-29/q5-fuzz-20261207-29-L0-f33dc8.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-29",
+    "level": "L0",
+    "place_m": [
+     11.875,
+     4.5
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1377.5,
+     640.0,
+     2997.5,
+     2260.0
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real07-L1-740532",
+   "kind": "wall_or_notation",
+   "source": "revision",
+   "project": "real07",
+   "level": "L1",
+   "images": [
+    "images/real07/q5-real07-L1-740532.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real07",
+    "level": "L1",
+    "place_m": [
+     7.542,
+     8.14
+    ],
+    "region": "r3",
+    "file": "real07.dwg",
+    "window_dxf": [
+     3908.573,
+     -3054.176,
+     3908.693,
+     -3054.056
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real09-L0-812214",
+   "kind": "wall_or_notation",
+   "source": "revision",
+   "project": "real09",
+   "level": "L0",
+   "images": [
+    "images/real09/q5-real09-L0-812214.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real09",
+    "level": "L0",
+    "place_m": [
+     18.1,
+     0.38
+    ],
+    "region": "r3",
+    "file": "real09.dwg",
+    "window_dxf": [
+     9538.458,
+     -1431.664,
+     9538.578,
+     -1431.544
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real10-L-2-c2c61d",
+   "kind": "wall_or_notation",
+   "source": "revision",
+   "project": "real10",
+   "level": "L-2",
+   "images": [
+    "images/real10/q5-real10-L-2-c2c61d.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real10",
+    "level": "L-2",
+    "place_m": [
+     5.756,
+     1.91
+    ],
+    "region": "r10",
+    "file": "real10.dwg",
+    "window_dxf": [
+     2016.555,
+     13721.902,
+     2016.835,
+     13722.182
+    ],
+    "handles": []
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real11-L-1-dbf390",
+   "kind": "wall_or_notation",
+   "source": "loop",
+   "project": "real11",
+   "level": "L-1",
+   "images": [
+    "images/real11/q5-real11-L-1-dbf390.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "level": "L-1",
+    "place_m": [
+     12.99,
+     12.13
+    ],
+    "region": "r4",
+    "file": "real11.dwg",
+    "window_dxf": [
+     272.003,
+     -396.571,
+     272.176,
+     -396.399
+    ],
+    "handles": [
+     "329D84",
+     "329D88",
+     "329E96",
+     "333426"
+    ]
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real14-L0-4d9c79",
+   "kind": "wall_or_notation",
+   "source": "loop",
+   "project": "real14",
+   "level": "L0",
+   "images": [
+    "images/real14/q5-real14-L0-4d9c79.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "level": "L0",
+    "place_m": [
+     8.58,
+     17.07
+    ],
+    "region": "r2",
+    "file": "real14.dwg",
+    "window_dxf": [
+     7977.096,
+     10907.231,
+     8577.096,
+     11507.231
+    ],
+    "handles": [
+     "16A45A",
+     "16A554"
+    ]
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real15-L1-f1a273",
+   "kind": "wall_or_notation",
+   "source": "loop",
+   "project": "real15",
+   "level": "L1",
+   "images": [
+    "images/real15/q5-real15-L1-f1a273.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "level": "L1",
+    "place_m": [
+     2.8,
+     16.8
+    ],
+    "region": "r3",
+    "file": "real15.dwg",
+    "window_dxf": [
+     784180.125,
+     4161478.755,
+     784780.125,
+     4162078.755
+    ],
+    "handles": [
+     "14DF46",
+     "14DF47"
+    ]
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q5-real17-L-1-110907",
+   "kind": "wall_or_notation",
+   "source": "loop",
+   "project": "real17",
+   "level": "L-1",
+   "images": [
+    "images/real17/q5-real17-L-1-110907.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "level": "L-1",
+    "place_m": [
+     18.262,
+     10.158
+    ],
+    "region": "r3",
+    "file": "real17.dwg",
+    "window_dxf": [
+     389749.067,
+     4540169.318,
+     390349.067,
+     4540769.318
+    ],
+    "handles": [
+     "E339"
+    ]
+   },
+   "number": "Q5",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "line_class": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "double_wall_one",
+       "notation",
+       "furniture",
+       "stair",
+       "railing",
+       "other"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "line_class",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. One set of lines is highlighted in red. What is it? wall (a wall's face or centre line, hatched wall), double_wall_one (the two faces of ONE wall drawn as two lines), notation (a dimension, hatch, grid line, frame, text underline or similar), furniture, stair, railing, other.\n\nImage 1: a crop of a plan; the highlighted line set is drawn in red.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-0-L0-18acab",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-0",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-0/q6-fuzz-20261207-0-L0-18acab.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-0",
+    "level": "L0",
+    "place_m": [
+     2.0,
+     0.125
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     950.0,
+     762.5,
+     1450.0,
+     1262.5
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-0-L0-4faca7",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-0",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-0/q6-fuzz-20261207-0-L0-4faca7.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-0",
+    "level": "L0",
+    "place_m": [
+     8.5,
+     5.1
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1600.0,
+     1260.0,
+     2100.0,
+     1760.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-1-L0-25216e",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-1",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-1/q6-fuzz-20261207-1-L0-25216e.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-1",
+    "level": "L0",
+    "place_m": [
+     11.875,
+     2.2
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1937.5,
+     970.0,
+     2437.5,
+     1470.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-1-L0-4faca7",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-1",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-1/q6-fuzz-20261207-1-L0-4faca7.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-1",
+    "level": "L0",
+    "place_m": [
+     8.5,
+     5.1
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1600.0,
+     1260.0,
+     2100.0,
+     1760.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-10-L0-25216e",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-10",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-10/q6-fuzz-20261207-10-L0-25216e.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-10",
+    "level": "L0",
+    "place_m": [
+     11.875,
+     2.2
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1937.5,
+     970.0,
+     2437.5,
+     1470.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-10-L0-aa1662",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-10",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-10/q6-fuzz-20261207-10-L0-aa1662.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-10",
+    "level": "L0",
+    "place_m": [
+     7.5,
+     5.8
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1500.0,
+     1330.0,
+     2000.0,
+     1830.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-11-L0-aa1662",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-11",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-11/q6-fuzz-20261207-11-L0-aa1662.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-11",
+    "level": "L0",
+    "place_m": [
+     7.5,
+     5.8
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1500.0,
+     1330.0,
+     2000.0,
+     1830.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-23-L0-25216e",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-23",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-23/q6-fuzz-20261207-23-L0-25216e.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-23",
+    "level": "L0",
+    "place_m": [
+     11.875,
+     2.2
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1937.5,
+     970.0,
+     2437.5,
+     1470.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-26-L2-e218f5",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-26",
+   "level": "L2",
+   "images": [
+    "images/fuzz-20261207-26/q6-fuzz-20261207-26-L2-e218f5.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-26",
+    "level": "L2",
+    "place_m": [
+     7.5,
+     5.8
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     5500.0,
+     1330.0,
+     6000.0,
+     1830.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-fuzz-20261207-29-L0-cc8df5",
+   "kind": "opening_type",
+   "source": "synthetic",
+   "project": "fuzz-20261207-29",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-29/q6-fuzz-20261207-29-L0-cc8df5.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-29",
+    "level": "L0",
+    "place_m": [
+     0.125,
+     5.1
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     762.5,
+     1260.0,
+     1262.5,
+     1760.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real06-L1-edb8f3",
+   "kind": "opening_type",
+   "source": "revision",
+   "project": "real06",
+   "level": "L1",
+   "images": [
+    "images/real06/q6-real06-L1-edb8f3.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real06",
+    "level": "L1",
+    "place_m": [
+     6.376,
+     9.275
+    ],
+    "region": "r4",
+    "file": "real06.dwg",
+    "window_dxf": [
+     182769.704,
+     101811.985,
+     182769.804,
+     101812.085
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real11-L0-218d32",
+   "kind": "opening_type",
+   "source": "loop",
+   "project": "real11",
+   "level": "L0",
+   "images": [
+    "images/real11/q6-real11-L0-218d32.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "level": "L0",
+    "place_m": [
+     5.995,
+     12.38
+    ],
+    "region": "r6",
+    "file": "real11.dwg",
+    "window_dxf": [
+     272.542,
+     -396.561,
+     272.642,
+     -396.461
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real13-L3-c6ad5b",
+   "kind": "opening_type",
+   "source": "loop",
+   "project": "real13",
+   "level": "L3",
+   "images": [
+    "images/real13/q6-real13-L3-c6ad5b.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real13",
+    "level": "L3",
+    "place_m": [
+     11.92,
+     4.476
+    ],
+    "region": "r11",
+    "file": "real13.dwg",
+    "window_dxf": [
+     64231.0,
+     -23106.405,
+     64731.0,
+     -22606.405
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real14-L1-8ea188",
+   "kind": "opening_type",
+   "source": "loop",
+   "project": "real14",
+   "level": "L1",
+   "images": [
+    "images/real14/q6-real14-L1-8ea188.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "level": "L1",
+    "place_m": [
+     17.357,
+     6.175
+    ],
+    "region": "r3",
+    "file": "real14.dwg",
+    "window_dxf": [
+     12562.705,
+     9980.0,
+     13062.705,
+     10480.0
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real15-L0-9fd02b",
+   "kind": "opening_type",
+   "source": "loop",
+   "project": "real15",
+   "level": "L0",
+   "images": [
+    "images/real15/q6-real15-L0-9fd02b.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "level": "L0",
+    "place_m": [
+     0.15,
+     21.28
+    ],
+    "region": "r1",
+    "file": "real15.dwg",
+    "window_dxf": [
+     780445.2,
+     4161959.2,
+     780945.2,
+     4162459.2
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real15-L1-19d6c5",
+   "kind": "opening_type",
+   "source": "revision",
+   "project": "real15",
+   "level": "L1",
+   "images": [
+    "images/real15/q6-real15-L1-19d6c5.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "level": "L1",
+    "place_m": [
+     5.215,
+     25.169
+    ],
+    "region": "r3",
+    "file": "real15.dwg",
+    "window_dxf": [
+     784470.227,
+     4162351.098,
+     784970.227,
+     4162851.098
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real17-L0-129d4b",
+   "kind": "opening_type",
+   "source": "revision",
+   "project": "real17",
+   "level": "L0",
+   "images": [
+    "images/real17/q6-real17-L0-129d4b.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "level": "L0",
+    "place_m": [
+     9.152,
+     9.505
+    ],
+    "region": "r4",
+    "file": "real17.dwg",
+    "window_dxf": [
+     391433.431,
+     4540105.731,
+     391933.431,
+     4540605.731
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q6-real17-L4-e04116",
+   "kind": "opening_type",
+   "source": "loop",
+   "project": "real17",
+   "level": "L4",
+   "images": [
+    "images/real17/q6-real17-L4-e04116.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "level": "L4",
+    "place_m": [
+     14.27,
+     20.606
+    ],
+    "region": "r7",
+    "file": "real17.dwg",
+    "window_dxf": [
+     399562.898,
+     4541215.801,
+     400062.898,
+     4541715.801
+    ],
+    "handles": []
+   },
+   "number": "Q6",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "opening_type": {
+      "type": "string",
+      "enum": [
+       "door",
+       "window",
+       "balcony_door",
+       "opening",
+       "closed_wall",
+       "lift_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "opening_type",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a gap or a symbol in a wall line. What is it? door, window, balcony_door (a glazed door to a balcony or terrace), opening (a doorless passage), closed_wall (nothing: the wall is solid there), lift_door.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-fuzz-20261207-1-L1-5cae38",
+   "kind": "stair",
+   "source": "synthetic",
+   "project": "fuzz-20261207-1",
+   "level": "L1",
+   "images": [
+    "images/fuzz-20261207-1/q7-fuzz-20261207-1-L1-5cae38.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-1",
+    "level": "L1",
+    "place_m": [
+     10.2,
+     7.325
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     3520.0,
+     1232.5,
+     4520.0,
+     2232.5
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-fuzz-20261207-10-L0-fd76a2",
+   "kind": "stair",
+   "source": "synthetic",
+   "project": "fuzz-20261207-10",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-10/q7-fuzz-20261207-10-L0-fd76a2.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-10",
+    "level": "L0",
+    "place_m": [
+     10.85,
+     7.35
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1585.0,
+     1235.0,
+     2585.0,
+     2235.0
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-fuzz-20261207-26-L2-ef1a60",
+   "kind": "stair",
+   "source": "synthetic",
+   "project": "fuzz-20261207-26",
+   "level": "L2",
+   "images": [
+    "images/fuzz-20261207-26/q7-fuzz-20261207-26-L2-ef1a60.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-26",
+    "level": "L2",
+    "place_m": [
+     10.2,
+     7.325
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     5520.0,
+     1232.5,
+     6520.0,
+     2232.5
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-fuzz-20261207-29-L0-fd76a2",
+   "kind": "stair",
+   "source": "synthetic",
+   "project": "fuzz-20261207-29",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-29/q7-fuzz-20261207-29-L0-fd76a2.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-29",
+    "level": "L0",
+    "place_m": [
+     10.2,
+     7.325
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1520.0,
+     1232.5,
+     2520.0,
+     2232.5
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-fuzz-20261207-3-L0-fd76a2",
+   "kind": "stair",
+   "source": "synthetic",
+   "project": "fuzz-20261207-3",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-3/q7-fuzz-20261207-3-L0-fd76a2.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-3",
+    "level": "L0",
+    "place_m": [
+     10.2,
+     7.325
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1520.0,
+     1232.5,
+     2520.0,
+     2232.5
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-fuzz-20261207-34-L1-5cae38",
+   "kind": "stair",
+   "source": "synthetic",
+   "project": "fuzz-20261207-34",
+   "level": "L1",
+   "images": [
+    "images/fuzz-20261207-34/q7-fuzz-20261207-34-L1-5cae38.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-34",
+    "level": "L1",
+    "place_m": [
+     10.2,
+     7.325
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     3520.0,
+     1232.5,
+     4520.0,
+     2232.5
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real06-L0-b6831d",
+   "kind": "stair",
+   "source": "revision",
+   "project": "real06",
+   "level": "L0",
+   "images": [
+    "images/real06/q7-real06-L0-b6831d.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real06",
+    "level": "L0",
+    "place_m": [
+     4.676,
+     12.938
+    ],
+    "region": "r3",
+    "file": "real06.dwg",
+    "window_dxf": [
+     182769.249,
+     101812.008,
+     182769.449,
+     101812.208
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real07-L0-2443ac",
+   "kind": "stair",
+   "source": "revision",
+   "project": "real07",
+   "level": "L0",
+   "images": [
+    "images/real07/q7-real07-L0-2443ac.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real07",
+    "level": "L0",
+    "place_m": [
+     8.668,
+     4.541
+    ],
+    "region": "r2",
+    "file": "real07.dwg",
+    "window_dxf": [
+     3908.084,
+     -3054.288,
+     3908.284,
+     -3054.088
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real09-L2-174acb",
+   "kind": "stair",
+   "source": "revision",
+   "project": "real09",
+   "level": "L2",
+   "images": [
+    "images/real09/q7-real09-L2-174acb.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real09",
+    "level": "L2",
+    "place_m": [
+     7.27,
+     5.73
+    ],
+    "region": "r4",
+    "file": "real09.dwg",
+    "window_dxf": [
+     9538.838,
+     -1431.597,
+     9539.038,
+     -1431.397
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real10-L1-714345",
+   "kind": "stair",
+   "source": "loop",
+   "project": "real10",
+   "level": "L1",
+   "images": [
+    "images/real10/q7-real10-L1-714345.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real10",
+    "level": "L1",
+    "place_m": [
+     12.112,
+     9.023
+    ],
+    "region": "r8",
+    "file": "real10.dwg",
+    "window_dxf": [
+     2017.864,
+     13722.084,
+     2018.064,
+     13722.284
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real10-L1-c8130e",
+   "kind": "stair",
+   "source": "loop",
+   "project": "real10",
+   "level": "L1",
+   "images": [
+    "images/real10/q7-real10-L1-c8130e.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real10",
+    "level": "L1",
+    "place_m": [
+     11.197,
+     4.09
+    ],
+    "region": "r8",
+    "file": "real10.dwg",
+    "window_dxf": [
+     2017.845,
+     13721.986,
+     2018.045,
+     13722.186
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real10-L2-cadf39",
+   "kind": "stair",
+   "source": "loop",
+   "project": "real10",
+   "level": "L2",
+   "images": [
+    "images/real10/q7-real10-L2-cadf39.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real10",
+    "level": "L2",
+    "place_m": [
+     12.112,
+     9.023
+    ],
+    "region": "r8",
+    "file": "real10.dwg",
+    "window_dxf": [
+     2017.864,
+     13722.084,
+     2018.064,
+     13722.284
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real19-L0-6707b1",
+   "kind": "stair",
+   "source": "loop",
+   "project": "real19",
+   "level": "L0",
+   "images": [
+    "images/real19/q7-real19-L0-6707b1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real19",
+    "level": "L0",
+    "place_m": [
+     11.622,
+     7.841
+    ],
+    "region": "r3",
+    "file": "real19.dwg",
+    "window_dxf": [
+     12209.03,
+     -549.47,
+     13209.03,
+     450.53
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q7-real19-L1-a71e96",
+   "kind": "stair",
+   "source": "loop",
+   "project": "real19",
+   "level": "L1",
+   "images": [
+    "images/real19/q7-real19-L1-a71e96.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real19",
+    "level": "L1",
+    "place_m": [
+     9.875,
+     10.04
+    ],
+    "region": "r4",
+    "file": "real19.dwg",
+    "window_dxf": [
+     8428.674,
+     -3165.863,
+     9428.674,
+     -2165.863
+    ],
+    "handles": []
+   },
+   "number": "Q7",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "stair_kind": {
+      "type": "string",
+      "enum": [
+       "straight",
+       "L",
+       "U",
+       "winder",
+       "spiral",
+       "ramp",
+       "not_a_stair"
+      ]
+     },
+     "climbs_toward": {
+      "type": "string"
+     },
+     "connects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stair_kind",
+     "climbs_toward",
+     "connects",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a stair (or what may be one). Give its kind (straight, L, U, winder, spiral, ramp, or not_a_stair), where its up arrow points (the named room, or the side of the drawing: top, bottom, left, right) and the storeys it connects, as named on the drawing.\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q8-real11-L-1-8d3153",
+   "kind": "completion",
+   "source": "loop",
+   "project": "real11",
+   "level": "L-1",
+   "images": [
+    "images/real11/q8-real11-L-1-8d3153.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "level": "L-1",
+    "place_m": [
+     21.179,
+     15.665
+    ],
+    "region": "r4",
+    "file": "real11.dwg",
+    "window_dxf": [
+     272.136,
+     -396.565,
+     272.376,
+     -396.325
+    ],
+    "handles": []
+   },
+   "number": "Q8",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "under": {
+      "type": "string",
+      "enum": [
+       "slab",
+       "void",
+       "terrace_open_to_sky",
+       "nothing_drawn"
+      ]
+     },
+     "door_steps_onto": {
+      "type": "string",
+      "enum": [
+       "yes",
+       "no",
+       "no_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "under",
+     "door_steps_onto",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a room, balcony or terrace area. What is under it, as the drawing shows: slab (a built floor), void (an opening in the floor), terrace_open_to_sky (outdoor floor, no roof), nothing_drawn? And does a door drawn at its edge step onto something there (yes / no), or is no door drawn at its edge (no_door)?\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q8-real13-L1-d650da",
+   "kind": "completion",
+   "source": "loop",
+   "project": "real13",
+   "level": "L1",
+   "images": [
+    "images/real13/q8-real13-L1-d650da.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real13",
+    "level": "L1",
+    "place_m": [
+     5.16,
+     5.92
+    ],
+    "region": "r9",
+    "file": "real13.dwg",
+    "window_dxf": [
+     57993.01,
+     -23311.995,
+     59193.01,
+     -22111.995
+    ],
+    "handles": []
+   },
+   "number": "Q8",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "under": {
+      "type": "string",
+      "enum": [
+       "slab",
+       "void",
+       "terrace_open_to_sky",
+       "nothing_drawn"
+      ]
+     },
+     "door_steps_onto": {
+      "type": "string",
+      "enum": [
+       "yes",
+       "no",
+       "no_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "under",
+     "door_steps_onto",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a room, balcony or terrace area. What is under it, as the drawing shows: slab (a built floor), void (an opening in the floor), terrace_open_to_sky (outdoor floor, no roof), nothing_drawn? And does a door drawn at its edge step onto something there (yes / no), or is no door drawn at its edge (no_door)?\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q8-real14-L0-ee5211",
+   "kind": "completion",
+   "source": "loop",
+   "project": "real14",
+   "level": "L0",
+   "images": [
+    "images/real14/q8-real14-L0-ee5211.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "level": "L0",
+    "place_m": [
+     20.29,
+     18.879
+    ],
+    "region": "r2",
+    "file": "real14.dwg",
+    "window_dxf": [
+     8815.63,
+     10900.45,
+     10015.63,
+     12100.45
+    ],
+    "handles": []
+   },
+   "number": "Q8",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "under": {
+      "type": "string",
+      "enum": [
+       "slab",
+       "void",
+       "terrace_open_to_sky",
+       "nothing_drawn"
+      ]
+     },
+     "door_steps_onto": {
+      "type": "string",
+      "enum": [
+       "yes",
+       "no",
+       "no_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "under",
+     "door_steps_onto",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a room, balcony or terrace area. What is under it, as the drawing shows: slab (a built floor), void (an opening in the floor), terrace_open_to_sky (outdoor floor, no roof), nothing_drawn? And does a door drawn at its edge step onto something there (yes / no), or is no door drawn at its edge (no_door)?\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q8-real15-L1-93f953",
+   "kind": "completion",
+   "source": "loop",
+   "project": "real15",
+   "level": "L1",
+   "images": [
+    "images/real15/q8-real15-L1-93f953.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "level": "L1",
+    "place_m": [
+     8.07,
+     9.54
+    ],
+    "region": "r3",
+    "file": "real15.dwg",
+    "window_dxf": [
+     784405.727,
+     4160438.198,
+     785605.727,
+     4161638.198
+    ],
+    "handles": []
+   },
+   "number": "Q8",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "under": {
+      "type": "string",
+      "enum": [
+       "slab",
+       "void",
+       "terrace_open_to_sky",
+       "nothing_drawn"
+      ]
+     },
+     "door_steps_onto": {
+      "type": "string",
+      "enum": [
+       "yes",
+       "no",
+       "no_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "under",
+     "door_steps_onto",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a room, balcony or terrace area. What is under it, as the drawing shows: slab (a built floor), void (an opening in the floor), terrace_open_to_sky (outdoor floor, no roof), nothing_drawn? And does a door drawn at its edge step onto something there (yes / no), or is no door drawn at its edge (no_door)?\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q8-real17-L1-36f2d8",
+   "kind": "completion",
+   "source": "loop",
+   "project": "real17",
+   "level": "L1",
+   "images": [
+    "images/real17/q8-real17-L1-36f2d8.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "level": "L1",
+    "place_m": [
+     12.95,
+     20.118
+    ],
+    "region": "r5",
+    "file": "real17.dwg",
+    "window_dxf": [
+     394002.44,
+     4540817.031,
+     395202.44,
+     4542017.031
+    ],
+    "handles": []
+   },
+   "number": "Q8",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "under": {
+      "type": "string",
+      "enum": [
+       "slab",
+       "void",
+       "terrace_open_to_sky",
+       "nothing_drawn"
+      ]
+     },
+     "door_steps_onto": {
+      "type": "string",
+      "enum": [
+       "yes",
+       "no",
+       "no_door"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "under",
+     "door_steps_onto",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks a room, balcony or terrace area. What is under it, as the drawing shows: slab (a built floor), void (an opening in the floor), terrace_open_to_sky (outdoor floor, no roof), nothing_drawn? And does a door drawn at its edge step onto something there (yes / no), or is no door drawn at its edge (no_door)?\n\nImage 1: a crop of a plan; the red ring marks the place.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-0-L1-2f9d53",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-0",
+   "level": "L1",
+   "images": [
+    "images/fuzz-20261207-0/q9-fuzz-20261207-0-L1-2f9d53.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-0",
+    "level": "L1",
+    "place_m": [
+     3.587,
+     2.288
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     2875.0,
+     745.0,
+     3842.5,
+     1712.5
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-1-L0-0ea76d",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-1",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-1/q9-fuzz-20261207-1-L0-0ea76d.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-1",
+    "level": "L0",
+    "place_m": [
+     8.942,
+     6.833
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     1507.5,
+     1322.5,
+     2325.0,
+     2140.0
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-16-L0-940d3b",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-16",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-16/q9-fuzz-20261207-16-L0-940d3b.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-16",
+    "level": "L0",
+    "place_m": [
+     71.988,
+     2.288
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     7715.0,
+     745.0,
+     8682.5,
+     1712.5
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-26-L2-fa50f1",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-26",
+   "level": "L2",
+   "images": [
+    "images/fuzz-20261207-26/q9-fuzz-20261207-26-L2-fa50f1.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-26",
+    "level": "L2",
+    "place_m": [
+     6.787,
+     5.537
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     4870.0,
+     720.0,
+     6330.0,
+     2180.0
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-29-L0-57a233",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-29",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-29/q9-fuzz-20261207-29-L0-57a233.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-29",
+    "level": "L0",
+    "place_m": [
+     3.585,
+     2.33
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     875.0,
+     749.5,
+     1842.0,
+     1716.5
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-3-L0-57a233",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-3",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-3/q9-fuzz-20261207-3-L0-57a233.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-3",
+    "level": "L0",
+    "place_m": [
+     3.587,
+     2.288
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     875.0,
+     745.0,
+     1842.5,
+     1712.5
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-fuzz-20261207-30-L0-57a233",
+   "kind": "rooms",
+   "source": "synthetic",
+   "project": "fuzz-20261207-30",
+   "level": "L0",
+   "images": [
+    "images/fuzz-20261207-30/q9-fuzz-20261207-30-L0-57a233.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "fuzz-20261207-30",
+    "level": "L0",
+    "place_m": [
+     3.587,
+     2.353
+    ],
+    "region": null,
+    "file": "plan.dxf",
+    "window_dxf": [
+     875.0,
+     751.5,
+     1842.5,
+     1719.0
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real07-L0-535464",
+   "kind": "rooms",
+   "source": "revision",
+   "project": "real07",
+   "level": "L0",
+   "images": [
+    "images/real07/q9-real07-L0-535464.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real07",
+    "level": "L0",
+    "place_m": [
+     1.16,
+     3.48
+    ],
+    "region": "r2",
+    "file": "real07.dwg",
+    "window_dxf": [
+     3907.957,
+     -3054.302,
+     3908.143,
+     -3054.117
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real09-L-1-e172cc",
+   "kind": "rooms",
+   "source": "revision",
+   "project": "real09",
+   "level": "L-1",
+   "images": [
+    "images/real09/q9-real09-L-1-e172cc.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real09",
+    "level": "L-1",
+    "place_m": [
+     10.63,
+     5.43
+    ],
+    "region": "r2",
+    "file": "real09.dwg",
+    "window_dxf": [
+     9537.665,
+     -1431.57,
+     9537.799,
+     -1431.436
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real10-L0-5ff802",
+   "kind": "rooms",
+   "source": "revision",
+   "project": "real10",
+   "level": "L0",
+   "images": [
+    "images/real10/q9-real10-L0-5ff802.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real10",
+    "level": "L0",
+    "place_m": [
+     11.207,
+     8.766
+    ],
+    "region": "r8",
+    "file": "real10.dwg",
+    "window_dxf": [
+     2017.869,
+     13722.097,
+     2018.022,
+     13722.249
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real11-L0-083d5c",
+   "kind": "rooms",
+   "source": "loop",
+   "project": "real11",
+   "level": "L0",
+   "images": [
+    "images/real11/q9-real11-L0-083d5c.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real11",
+    "level": "L0",
+    "place_m": [
+     5.93,
+     10.68
+    ],
+    "region": "r6",
+    "file": "real11.dwg",
+    "window_dxf": [
+     272.481,
+     -396.655,
+     272.701,
+     -396.435
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real13-L3-ccc4ca",
+   "kind": "rooms",
+   "source": "loop",
+   "project": "real13",
+   "level": "L3",
+   "images": [
+    "images/real13/q9-real13-L3-ccc4ca.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real13",
+    "level": "L3",
+    "place_m": [
+     7.55,
+     8.97
+    ],
+    "region": "r11",
+    "file": "real13.dwg",
+    "window_dxf": [
+     63494.01,
+     -22956.995,
+     64594.01,
+     -21856.995
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real14-L4-e2b710",
+   "kind": "rooms",
+   "source": "loop",
+   "project": "real14",
+   "level": "L4",
+   "images": [
+    "images/real14/q9-real14-L4-e2b710.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real14",
+    "level": "L4",
+    "place_m": [
+     8.79,
+     14.13
+    ],
+    "region": "r6",
+    "file": "real14.dwg",
+    "window_dxf": [
+     22213.701,
+     10475.55,
+     23313.701,
+     11575.55
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real15-L1-748b98",
+   "kind": "rooms",
+   "source": "loop",
+   "project": "real15",
+   "level": "L1",
+   "images": [
+    "images/real15/q9-real15-L1-748b98.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real15",
+    "level": "L1",
+    "place_m": [
+     9.26,
+     24.87
+    ],
+    "region": "r3",
+    "file": "real15.dwg",
+    "window_dxf": [
+     784574.726,
+     4162021.198,
+     785674.726,
+     4163121.198
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  },
+  {
+   "id": "q9-real17-L0-f40a70",
+   "kind": "rooms",
+   "source": "loop",
+   "project": "real17",
+   "level": "L0",
+   "images": [
+    "images/real17/q9-real17-L0-f40a70.jpg"
+   ],
+   "labels": [
+    "Image 1:"
+   ],
+   "evidence": {
+    "project": "real17",
+    "level": "L0",
+    "place_m": [
+     5.483,
+     16.45
+    ],
+    "region": "r4",
+    "file": "real17.dwg",
+    "window_dxf": [
+     390766.531,
+     4540500.231,
+     391866.531,
+     4541600.231
+    ],
+    "handles": []
+   },
+   "number": "Q9",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "room_count": {
+      "type": "integer"
+     },
+     "room_names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "room_count",
+     "room_names",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "prompt": "Image 1 is a crop of a plan. The red ring marks an area. How many separate rooms does the drawing show inside it, and what are their names as written?\n\nImage 1: a crop of a plan; the red mark shows the area.\n\nAnswer only from what the drawing shows. Never give coordinates or numbers read off the picture: name places, rooms, anchors and storeys as the drawing writes them. Give a short reason (one sentence) quoting the drawn text or the symbol that decided it. Answer with the JSON object only."
+  }
+ ]
+}
