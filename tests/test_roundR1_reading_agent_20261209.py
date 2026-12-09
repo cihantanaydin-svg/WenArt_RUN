@@ -576,3 +576,13 @@ def test_review7_the_two_faces_of_one_wall_are_found_by_geometry_only():
     assert VF.wall_pair(_Cx(["d"]), thing, g) is None                 # a notation is no second face
     assert VF.wall_pair(_Cx(["e"]), thing, g) is None                 # its draft role "wall" alone confirms nothing
     assert VF.wall_pair(_Cx(["f"]), thing, g)[0] == "f"               # a verified built wall does
+
+
+def test_pass2_s4_values_the_pipeline_only_records_are_marked_in_the_verdict():
+    note = lambda eff: VF.NOT_APPLIED in VF.accepted_note("m", eff)  # noqa: E731
+    assert note({"op": "completion", "completion": "roof_flat"}) and note({"op": "completion", "completion": "terrain"})
+    assert note({"op": "completion", "completion": "stair_landing"})
+    assert note({"op": "completion", "completion": "none", "veto_kinds": ["roof_flat"]})        # a veto of no slab
+    assert not note({"op": "completion", "completion": "slab"}) and not note({"op": "completion", "completion": "slab_piece"})
+    assert not note({"op": "completion", "completion": "none", "veto_kinds": ["slab"]})
+    assert note({"op": "opening_type", "type": "closed"}) and not note({"op": "opening_type", "type": "window"})

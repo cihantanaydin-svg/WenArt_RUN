@@ -1007,11 +1007,23 @@ RECORDED_OPS = ("line_role", "stacking_anchor", "keep")
 NOT_APPLIED = "accepted, not applied in this round (recorded)"
 
 
+def recorded_only(effect: dict) -> bool:
+    """A decision of a kind the pipeline reads, but a value of it it only records in this round (``agent_reading.keep_completions``
+    and ``retype_opening``): a completion other than a slab or a veto of a slab (a roof, terrain, stair, hull: the build planner
+    decides) and an opening turned to ``closed``."""
+    if effect.get("op") == "completion":
+        kind = effect.get("completion")
+        if kind in ("slab", "slab_piece"):
+            return False
+        return not (kind == "none" and {"slab", "slab_piece"} & set(effect.get("veto_kinds") or []))
+    return effect.get("op") == "opening_type" and effect.get("type") == "closed"
+
+
 def accepted_note(msg: str, effect: Optional[dict]) -> str:
     """What the verdict message must not hide (review of 9 Dec 2026): a kind the pipeline only records is accepted but changes
     nothing yet; a storey's measured elevation is not pinned (the pipeline takes the level word only)."""
     op = (effect or {}).get("op")
-    if op in RECORDED_OPS:
+    if op in RECORDED_OPS or recorded_only(effect or {}):
         return f"{msg} [{NOT_APPLIED}]"
     if op == "storey" and (effect or {}).get("elevation") is not None:
         return f"{msg} [the verified elevation {effect['elevation']:+.2f} m is recorded, not pinned: the level word is taken]"
@@ -1063,7 +1075,7 @@ def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list,
         out += ["| proposal | kind | verdict | changes the draft | what the drawing says |", "|---|---|---|---|---|"]
         out += [f"| {v['id']} | {v['kind']} | {v['verdict']} | {'yes' if v['changes_draft'] else 'no'} | {v['message'].replace('|', '/')[:260]} |"
                 for v in acc]
-        rec = [v for v in acc if (v.get("effect") or {}).get("op") in RECORDED_OPS]
+        rec = [v for v in acc if (v.get("effect") or {}).get("op") in RECORDED_OPS or recorded_only(v.get("effect") or {})]
         if rec:
             out += ["", f"{len(rec)} of these ({', '.join(v['id'] for v in rec)}) are {NOT_APPLIED}: the pipeline keeps them as findings "
                     f"and does not act on them yet."]
