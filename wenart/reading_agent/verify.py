@@ -634,8 +634,44 @@ def v_stair_route(cx: Ctx, rec: dict):
 
 
 # ------------------------------------------------------------------------------------------------------ completion
+def slab_obstacles(cx: Ctx, lid: Optional[str], room_id: Optional[str] = None) -> dict:
+    """What a slab must not cover on a level (review of 9 Dec 2026), measured on the reading: ``voids`` = rooms open to the floors
+    (type or label: a void, a light well, double height; the slab plan's own ``is_open_to_floors``), ``wells`` = stair footprints over
+    a room by at least ``slab_stair_overlap_m2``; both with their areas. ``room_id`` limits it to one room."""
+    from shapely.affinity import rotate
+    from shapely.geometry import Polygon, box
+
+    from wenart.blender import complete as CO
+    from wenart.blender.complete import slabs as SL
+
+    cp = CO.params()
+    src, p = cx.src, cx.p
+    rooms = [r for r in src.rooms.values() if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3
+             and (room_id is None or r.get("id") == room_id)]
+    voids = [{"room": r["id"], "label": r.get("label"), "type": r.get("room_type")} for r in rooms if SL.is_open_to_floors(r, cp)]
+    boxes = []
+    for s in src.stairs.values():
+        if s.get("level_id") != lid:
+            continue
+        fp = s.get("footprint") or {}
+        c, size = fp.get("center"), fp.get("size")
+        if not c or not size:
+            continue
+        b = box(c[0] - size[0] / 2.0, c[1] - size[1] / 2.0, c[0] + size[0] / 2.0, c[1] + size[1] / 2.0)
+        boxes.append((s["id"], rotate(b, float(fp.get("rotation_deg") or 0.0), origin=tuple(c))))
+    wells = []
+    for r in rooms:
+        g = Polygon(r["polygon"])
+        g = g if g.is_valid else g.buffer(0)
+        for sid, b in boxes:
+            a = g.intersection(b).area
+            if a >= p["slab_stair_overlap_m2"]:
+                wells.append({"room": r["id"], "stair": sid, "overlap_m2": r3(a)})
+    return {"rooms": len(rooms), "voids": voids, "wells": wells}
+
+
 def v_completion(cx: Ctx, rec: dict):
-    src = cx.src
+    src, p = cx.src, cx.p
     ref = rec["points_at"][0]
     kind = rec["answer"]["completion"]
     t = cx.thing(ref, "level", "room", "region", "stair", "opening", "wall")
@@ -647,9 +683,30 @@ def v_completion(cx: Ctx, rec: dict):
     if kind == "none":
         effect["vetoes"] = [c.get("id") for c in here]
         effect["veto_kinds"] = sorted({str(c.get("kind")) for c in here})
+        if not here:
+            return INFERRED, f"the planner makes no completion at {ref}: nothing to veto", checks, effect, False
+        slabby = bool({"slab", "slab_piece"} & set(effect["veto_kinds"]))
+        if slabby and t.kind != "room":
+            # review of 9 Dec 2026: a veto of a level drops every slab of it; the drawing's evidence is a room's, so a veto is one room's
+            ob = slab_obstacles(cx, lid)
+            checks.append(chk("veto_is_one_room", False, t.kind, "a room",
+                              f"{ob['rooms']} rooms, {len(ob['voids'])} open to the floors, {len(ob['wells'])} stair wells on {lid}"))
+            return REJECTED, (f"{ref} is a {t.kind}: a veto of the slabs of a whole level drops every floor of {lid} ({ob['rooms']} rooms; "
+                              f"{len(ob['voids'])} open to the floors, {len(ob['wells'])} stair wells); point at the one room that has none"), \
+                checks, effect, True
+        if slabby:
+            ob = slab_obstacles(cx, lid, ref)
+            evidence = bool(ob["voids"] or ob["wells"])
+            checks += [chk("room_open_to_the_floors", bool(ob["voids"]), [v["type"] or v["label"] for v in ob["voids"]]),
+                       chk("stair_well_in_the_room", bool(ob["wells"]), [w["overlap_m2"] for w in ob["wells"]], p["slab_stair_overlap_m2"])]
+            effect["evidence"] = ob
+            if evidence:
+                what = "open to the floors" if ob["voids"] else f"a stair well ({ob['wells'][0]['overlap_m2']} m2 of stair {ob['wells'][0]['stair']})"
+                return FROM_DOCUMENTS, f"{ref} is {what}: no slab under it is what the drawing shows", checks, effect, True
+            return INFERRED, (f"{ref} has no void mark and no stair well in the reading: its slab is vetoed for this one room only "
+                              f"(inferred)"), checks, effect, True
         return INFERRED, (f"the planner makes {len(here)} completion(s) at {ref}: " + ", ".join(c.get("kind", "?") for c in here)
-                          + "; they are vetoed" if here else f"the planner makes no completion at {ref}: nothing to veto"), \
-            checks, effect, bool(here)
+                          + "; they are vetoed"), checks, effect, True
     if same:
         return INFERRED, f"the planner makes this {kind} at {ref} already ({same[0].get('id')}): the proposal confirms it", \
             checks, effect | {"confirms": [c.get("id") for c in same]}, False
@@ -675,7 +732,16 @@ def v_completion(cx: Ctx, rec: dict):
                     if room is not None and sp.is_valid and room.is_valid and room.area > 0 and sp.intersection(room).area / room.area > 0.95:
                         checks.append(chk("not_covered_by_a_slab", False, s.get("id")))
                         return REJECTED, f"{ref} lies inside the slab {s.get('id')} of {lid} already", checks, effect, True
-        return INFERRED, f"{ref} on {lid}: no slab covers it in the reading; a slab is completed (inferred)", checks, effect, True
+        ob = slab_obstacles(cx, lid, ref if t.kind == "room" else None)
+        effect["obstacles"] = ob
+        checks += [chk("no_void_covered", not ob["voids"], [v["type"] or v["label"] for v in ob["voids"]]),
+                   chk("no_stair_well_covered", not ob["wells"], [w["overlap_m2"] for w in ob["wells"]], p["slab_stair_overlap_m2"])]
+        if ob["voids"] or ob["wells"]:
+            why = (f"{len(ob['voids'])} room(s) open to the floors ({', '.join(v['room'] for v in ob['voids'][:3])})" if ob["voids"]
+                   else f"a stair well ({ob['wells'][0]['overlap_m2']} m2 of stair {ob['wells'][0]['stair']} in {ob['wells'][0]['room']})")
+            return REJECTED, f"a slab at {ref} would cover {why}", checks, effect, True
+        return INFERRED, (f"{ref} on {lid}: no slab covers it in the reading; no void and no stair well is in the way "
+                          f"({ob['rooms']} room(s) measured); a slab is completed (inferred)"), checks, effect, True
     if kind.startswith("stair"):
         stairs = [s for s in src.stairs.values() if s.get("level_id") == lid]
         ok = t.kind == "stair" or bool(stairs)

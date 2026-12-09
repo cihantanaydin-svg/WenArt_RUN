@@ -65,6 +65,8 @@ BUILTIN = {
     # apply (wenart.ingest.agent_reading)
     "apply_door_height_m": 2.1, "apply_window_height_m": 1.2, "apply_window_sill_m": 0.9, "apply_place_tol_m": 0.35,
     "agent_storey_confidence": 0.55,
+    # completion (review of 9 Dec 2026)
+    "slab_stair_overlap_m2": 0.25,
 }
 
 

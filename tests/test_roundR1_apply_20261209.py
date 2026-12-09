@@ -58,6 +58,7 @@ def applied(packet, tmp_path_factory):
         _prop("open_bad", "opening_type", ["d_L0_004"], {"type": "window"}, "a window"),
         _prop("open_same", "opening_type", ["d_L0_004"], {"type": "door"}, "a door"),
         _prop("comp_slab", "completion", ["L3"], {"completion": "slab"}, "floor under the top storey"),
+        _prop("comp_roof", "completion", ["L3"], {"completion": "roof_flat"}, "the top storey has no roof"),
         _prop("comp_bad", "completion", ["L1"], {"completion": "roof_flat"}, "a roof"),
         _prop("class_same", "region_class", ["r2"], {"class": "floor_plan"}, "the title names a plan"),
         _prop("class_bad", "region_class", ["r3"], {"class": "section"}, "looks like a section"),
@@ -99,9 +100,9 @@ def test_an_accepted_file_is_written_only_from_accepted_proposals_and_passes_its
     doc = json.loads((applied.out / "accepted.json").read_text(encoding="utf-8"))
     assert C.check_accepted(doc) == []
     ids = {d["id"] for d in doc["decisions"]}
-    assert {"stair_ok", "open_ok", "comp_slab", "class_same", "open_same"} <= ids
-    assert not ({"stair_bad", "open_bad", "comp_bad", "class_bad"} & ids)
-    assert {r["id"] for r in doc["rejected"]} == {"stair_bad", "open_bad", "comp_bad", "class_bad"}
+    assert {"stair_ok", "open_ok", "comp_roof", "class_same", "open_same"} <= ids
+    assert not ({"stair_bad", "open_bad", "comp_bad", "class_bad", "comp_slab"} & ids)       # comp_slab: it would cover a stair well
+    assert {r["id"] for r in doc["rejected"]} == {"stair_bad", "open_bad", "comp_bad", "class_bad", "comp_slab"}
     assert all(d["decided_by"] == "agent" and d["model"] == "test reader" and d["round"] == 1 for d in doc["decisions"])
     assert applied.res["published"] is None
 
@@ -126,12 +127,14 @@ def test_a_decision_the_draft_already_holds_is_confirmed_and_changes_nothing(app
     assert op["type"] == "door" and "adjusted_by_ai" not in op
 
 
-def test_a_slab_decision_lands_in_the_build_and_a_rejected_one_changes_nothing(applied):
+def test_a_slab_decision_lands_in_the_build_and_a_rejected_one_changes_nothing(applied, tmp_path):
     out = {o["id"]: o for o in applied.building["agent_reading"]["decisions"]}
-    assert out["comp_slab"]["outcome"] == "applied"
-    assert [r["id"] for r in applied.building["agent_completions"]] == ["comp_slab"]
-    assert applied.building["agent_completions"][0]["action"] == "slab" and applied.building["agent_completions"][0]["model"] == "test reader"
-    assert "comp_bad" not in out and "stair_bad" not in out and "open_bad" not in out
+    assert out["comp_roof"]["outcome"] == "recorded"                      # a roof is the build planner's rule
+    assert "comp_slab" not in out and "comp_bad" not in out and "stair_bad" not in out and "open_bad" not in out
+    doc = _accepted({"op": "completion", "target": "r_L0_hol", "level": "L0", "completion": "slab"})
+    b, _ = P.run_project(PROJECTS / PROJECT, tmp_path, no_ai=True, agent_pins=doc)
+    assert [r["id"] for r in b["agent_completions"]] == ["x0"]
+    assert b["agent_completions"][0]["action"] == "slab" and b["agent_completions"][0]["model"] == "m"
 
 
 def test_the_counts_the_gate_reads_add_up_and_the_building_still_passes_its_contracts(applied):
@@ -271,10 +274,14 @@ def test_the_slab_rule_reads_a_veto_and_a_forced_slab_of_the_agent():
     assert [r["id"] for r, _ in SL.level_rooms(b, "L0", p)] == ["r_a", "r_b"]
     b["agent_completions"] = [{"id": "v", "action": "none", "level": "L0", "target": "r_b"}]
     assert [r["id"] for r, _ in SL.level_rooms(b, "L0", p)] == ["r_a"]
-    b["agent_completions"] = [{"id": "v", "action": "none", "level": "L0", "target": "L0"}]
-    assert SL.level_rooms(b, "L0", p) == []
-    b["agent_completions"] = [{"id": "f", "action": "slab", "level": "L0", "target": "r_w"}]
-    assert [r["id"] for r, _ in SL.level_rooms(b, "L0", p)] == ["r_a", "r_b", "r_w"]
+    b["agent_completions"] = [{"id": "v", "action": "none", "level": "L0", "target": "L0"}]         # a level's veto drops no slab
+    assert [r["id"] for r, _ in SL.level_rooms(b, "L0", p)] == ["r_a", "r_b"]
+    b["agent_completions"] = [{"id": "f", "action": "slab", "level": "L0", "target": "r_w"}]         # a void is never floored
+    assert [r["id"] for r, _ in SL.level_rooms(b, "L0", p)] == ["r_a", "r_b"]
+    b["rooms"].append({"id": "r_s", "level_id": "L0", "polygon": [[20, 0], [20.3, 0], [20.3, 0.3], [20, 0.3]], "room_type": "wc", "label": "WC"})
+    assert "r_s" not in [r["id"] for r, _ in SL.level_rooms(b, "L0", p)]                           # 0.09 m2: under the minimum
+    b["agent_completions"] = [{"id": "f", "action": "slab", "level": "L0", "target": "r_s"}]
+    assert "r_s" in [r["id"] for r, _ in SL.level_rooms(b, "L0", p)]
     b["agent_completions"] = [{"id": "f", "action": "slab", "level": "L1", "target": "r_w"}]       # another level: nothing
     assert [r["id"] for r, _ in SL.level_rooms(b, "L0", p)] == ["r_a", "r_b"]
 
@@ -283,9 +290,10 @@ def test_a_veto_that_names_no_slab_and_a_target_the_build_does_not_know_are_reco
     b = _building()
     decs = [_decision(id="v1", effect={"op": "completion", "target": "L0", "level": "L0", "completion": "none", "veto_kinds": ["roof_flat"]}),
             _decision(id="v2", effect={"op": "completion", "target": "r_zzz", "level": "L0", "completion": "slab"}),
-            _decision(id="v3", effect={"op": "completion", "target": "r_b", "level": "L0", "completion": "none", "veto_kinds": ["slab"]})]
+            _decision(id="v3", effect={"op": "completion", "target": "r_b", "level": "L0", "completion": "none", "veto_kinds": ["slab"]}),
+            _decision(id="v4", effect={"op": "completion", "target": "L0", "level": "L0", "completion": "none", "veto_kinds": ["slab"]})]
     outs = AGR.keep_completions(b, decs)
-    assert [o["outcome"] for o in outs] == ["recorded", "recorded", "applied"]
+    assert [o["outcome"] for o in outs] == ["recorded", "recorded", "applied", "failed"]
     assert [r["id"] for r in b["agent_completions"]] == ["v3"]
 
 
@@ -484,3 +492,46 @@ def test_a_finding_whose_place_is_no_point_is_asked_without_one(packet):
     src = Source.from_packet(packet, PROJECTS)
     assert QS._place_of(src, "L0", [], 5) is None and QS._place_of(src, "L0", [], True) is None
     assert QS._place_of(src, "L0", [], [1.0, 2.5]) == [1.0, 2.5] and QS._place_of(src, "L0", [], [1.0, True]) is None
+
+
+# ---------------------------------------------------------------------------------------------------- review of 9 Dec 2026
+def _cx(packet, completions=(), slabs=False):
+    from wenart.reading_agent.source import Source
+
+    src = Source.from_packet(packet, PROJECTS)
+    if not slabs:
+        src.building["slabs"] = []
+    draft = json.loads((packet / "draft.json").read_text(encoding="utf-8"))
+    cx = VF.Ctx(src, draft, [], VF.params())
+    cx.completions = list(completions)
+    return cx
+
+
+def _comp(ref, kind):
+    return {"id": "c", "kind": "completion", "points_at": [ref], "answer": {"completion": kind}, "reason": "r", "confidence": 0.5}
+
+
+def test_review1_a_veto_of_a_whole_level_is_rejected_and_a_rooms_veto_carries_its_evidence(packet):
+    planner = [{"id": "c1", "kind": "slab", "level": "L0", "items": ["r_L0_salon", "r_L0_merdiven"]}]
+    cx = _cx(packet, planner)
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("L0", "none"))
+    assert verdict == VF.REJECTED and "drops every floor of L0" in msg and "stair wells" in msg
+    assert any(c["name"] == "veto_is_one_room" and not c["ok"] for c in checks) and "evidence" not in effect
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_merdiven", "none"))
+    assert verdict == VF.FROM_DOCUMENTS and "stair well" in msg and effect["evidence"]["wells"][0]["overlap_m2"] > 0.25
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_salon", "none"))
+    assert verdict == VF.INFERRED and "one room only" in msg and not effect["evidence"]["voids"] and not effect["evidence"]["wells"]
+
+
+def test_review1_a_forced_slab_over_a_stair_well_or_a_void_is_rejected_with_the_numbers(packet):
+    cx = _cx(packet)
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_merdiven", "slab"))
+    assert verdict == VF.REJECTED and "stair well" in msg and effect["obstacles"]["wells"][0]["overlap_m2"] >= 8.0
+    assert any(c["name"] == "no_stair_well_covered" and not c["ok"] for c in checks)
+    verdict, msg, _, effect, _ = VF.v_completion(cx, _comp("L0", "slab"))                     # a level target: its stair is under the slab
+    assert verdict == VF.REJECTED and effect["obstacles"]["rooms"] == 6
+    verdict, msg, _, effect, _ = VF.v_completion(cx, _comp("r_L0_salon", "slab"))
+    assert verdict == VF.INFERRED and "no void and no stair well" in msg
+    cx.src.rooms["r_L0_salon"]["room_type"] = "void"                                            # a room open to the floors
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_salon", "slab"))
+    assert verdict == VF.REJECTED and "open to the floors" in msg and effect["obstacles"]["voids"]

@@ -418,6 +418,10 @@ def keep_completions(building: dict, decs: list) -> list:
                                                                                                    or "the planner makes none")
                                    + "): only the slab rule reads a veto in this round"))
                 continue
+            if e.get("target") in {lv.get("id") for lv in building.get("levels") or []}:
+                out.append(outcome(dec, "failed", f"a veto names a level ({e.get('target')}): it would drop every slab of it; only a room's "
+                                                  f"veto is read"))
+                continue
             row = {"id": dec["id"], "action": "none", "level": e.get("level"), "target": e.get("target"),
                    "vetoes": list(e.get("vetoes") or [])}
         elif e.get("completion") in ("slab", "slab_piece"):
