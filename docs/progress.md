@@ -11450,3 +11450,32 @@ corner), 1 `f1_roof_cover` (real19: no roof read, a flat roof over L3). No landi
 windows). Looks: real19 reads as one closed block with a flat roof and no missing corner; real13 L-1 shows the stairs
 arriving on the floor; real06 and real17 unchanged by F1 (no completion fired). The first renders went to the user.
 Next: phase 2 (the reasoning reader with Opus 5.5 before the pod, item 5 storeys from the section, the hull follow-ups).
+
+## Round R1: the reasoning reader's harness (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md` (9 Dec 2026; the founding rule of CLAUDE.md "hypothesise, then verify"; the bake-off of
+`results/read_bakeoff/p0/RESULTS.md` chose Opus 5.5 as the reader). A CPU harness, `wenart/reading_agent/`
+(`python -m wenart.reading_agent <cmd>`), through which a model that runs OUTSIDE the pipeline (an agent of a Claude Code
+session: files and images in, one JSON file out) reads a project's drawings on top of the rule reader's draft; code verifies
+every proposal. No module of the package imports a model API, an HTTP client or a key (a test reads the imports); a model name is
+data only (the `model` field of a proposals file). Thresholds: the `reading_agent:` block of `wenart/defaults.yaml` (`BUILTIN` in
+`wenart/reading_agent/__init__.py`, pinned by a test). Lessons UL731 (the harness) and UL732 (no closed model on the pod).
+Tests: `tests/test_roundR1_reading_agent_20261209.py`, on the synthetic project `synthetic-43-storey-twice` (a set of plans drawn
+twice, a bracket-named alternative, terrace and roof plans under one label) read by the pipeline's own stages.
+
+**Item 1: `packet` (`reading_agent/packet.py:make`).** `packet --project P --out W/P [--round n] [--reading DIR]` writes
+`packet.md` (the task, the ids the reader may point at, the proposals' format, the regions and levels, the first questions),
+`images/` (every sheet at 2200 px with its regions boxed and named; every region cropped with a banner of id, class, method, level and
+title; a crop per stair with the draft's direction drawn in red; a crop per question, the first 60 drawn, the rest show their region's
+image), `images.json` (file, window in DXF units, size and banner height of each image: a pixel box `image:<name>:x0,y0,x1,y1`
+resolves to drawn things through `Source.image_box`), `draft.json` (regions with class and title, levels with elevation, label source,
+registration, copies; per level the walls as id rows and, for a fresh reading, the wall-or-notation decisions as line sets
+`ls_<level>_<n>` with role, rule, decider and margin and the weak gap decisions `gp_<level>_<n>`; openings, rooms, stairs with from, to
+and direction, level marks, the self-check's findings, the loop's open findings of the project from the latest
+`results/loop/<date>/findings.json`, and the completions the build's planner would make: `prepare_once` on a copy), `questions.json`
+(self-check findings, open loop findings balanced over their causes, weak decisions, levels with `reading_confidence: low`, stairs
+with an assumed direction or a finding, completions, regions no title or geometry rule decided: each with id, kind, ids, place, the
+draft's answer, the proposal kind that answers it and a crop) and `tools.md`. `reading/` inside the packet holds the reading it was made
+from (`building.json`, `sheets.json`, `converted/` DXF, `reading_check/`): the stored reading of `results/readings` by default, or a
+fresh output folder with `--reading` (only a fresh one holds the decisions, so line sets and gap questions need it). Round n > 1
+copies `round<n-1>/feedback.md`. Switch: none for the packet (it reads, it changes nothing). Replaces nothing.

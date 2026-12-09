@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-08",
+ "updated": "2026-12-09",
  "lessons": [
   {
    "id": "UL01",
@@ -7197,6 +7197,26 @@
    "checks": [],
    "request": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
    "lesson": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
+   "question": null
+  },
+  {
+   "id": "UL731",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "The reasoning reader's harness (round R1, 9 Dec 2026, phase 2 of docs/roadmap_structure.md): a model that runs outside the pipeline reads a packet (wenart.reading_agent packet: sheets, region crops, stair crops, draft.json by id, questions.json, tools.md) and writes one proposals.json; code measures every proposal against the drawing (verify), keeps what the drawing confirms (from_documents) or does not contradict (inferred, with the model, the round and the reason) and rejects the rest with the measurement; the accepted reading is what the pod receives. The rule reader stays the draft and the measuring instrument; a proposal never moves or deletes a drawn line the checks confirm; the model never types coordinates, it points at ids or a pixel box on a named packet image.",
+   "lesson": "The reasoning reader's harness (round R1, 9 Dec 2026, phase 2 of docs/roadmap_structure.md): a model that runs outside the pipeline reads a packet (wenart.reading_agent packet: sheets, region crops, stair crops, draft.json by id, questions.json, tools.md) and writes one proposals.json; code measures every proposal against the drawing (verify), keeps what the drawing confirms (from_documents) or does not contradict (inferred, with the model, the round and the reason) and rejects the rest with the measurement; the accepted reading is what the pod receives. The rule reader stays the draft and the measuring instrument; a proposal never moves or deletes a drawn line the checks confirm; the model never types coordinates, it points at ids or a pixel box on a named packet image.",
+   "question": null
+  },
+  {
+   "id": "UL732",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A pod never needs Claude or any closed model (user hard rule of 8 Dec 2026): no pipeline module imports or calls a model API, an HTTP client or a key; no anthropic package, no key in the project. The frontier model reads and judges the drawings only in a Claude Code session, before the pod, through files (packet in, proposals.json out); the pod receives the finished accepted reading (results/reading_agent/<project>/, switch p2_agent_reading) and runs open-weight models only. A model name appears in code only as data (the model field of a proposals file) and in labels.",
+   "lesson": "A pod never needs Claude or any closed model (user hard rule of 8 Dec 2026): no pipeline module imports or calls a model API, an HTTP client or a key; no anthropic package, no key in the project. The frontier model reads and judges the drawings only in a Claude Code session, before the pod, through files (packet in, proposals.json out); the pod receives the finished accepted reading (results/reading_agent/<project>/, switch p2_agent_reading) and runs open-weight models only. A model name appears in code only as data (the model field of a proposals file) and in labels.",
    "question": null
   }
  ]

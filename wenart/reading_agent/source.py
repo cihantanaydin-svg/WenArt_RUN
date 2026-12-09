@@ -1,0 +1,621 @@
+"""One project's reading with its drawings: what the reader may point at and what code resolves it to.
+
+What: ``Source`` loads a reading (a stored one of ``results/readings`` or a fresh pipeline output folder: ``building.json``,
+``sheets.json``, ``reading_check/``, ``converted/``) and the drawings it was made from. ``Source.resolve(ref)`` turns an id
+the reader names into a ``Thing`` in the drawing's own frame (DXF units, metres per unit, the building's metres where the
+level has a frame): a region id, a level id, a wall id, an opening id, a stair id, a room id, a level-mark id, a line-set id
+(``ls_<level>_<n>``, the reader's wall-or-notation decisions of a level), a gap decision id (``gp_<level>_<n>``), a text or
+entity handle of the drawing (``TEXT:C476E`` or ``C476E``) and a pixel box on a named packet image
+(``image:<name>:x0,y0,x1,y1``). The reader never types a coordinate: it points, code resolves.
+
+Why: the model decides and the code measures (docs/roadmap_structure.md §3): vision models are good at what a sheet means
+and bad at coordinates. Every proposal, every measurement and every crop of the harness goes through this one resolver.
+
+How: pure reading of the files; the drawings are read by ``wenart.read_bakeoff.render.DxfDoc`` (``ezdxf``), loaded once,
+with its model space indexed by bounding box. No model API, no HTTP, no key.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import re
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable, Optional, Sequence
+
+from wenart.read_bakeoff import readings as RD
+from wenart.read_bakeoff import render as RN
+
+REPO = Path(__file__).resolve().parents[2]
+TEXT_TYPES = ("TEXT", "MTEXT", "ATTRIB", "ATTDEF")
+LINE_KINDS = ("wall_or_notation", "wall_fill", "thin_wall", "wall_join", "wall_part", "opening_wall")
+IMAGE_RE = re.compile(r"^image:([^:]+):(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$")
+HANDLE_ID_RE = re.compile(r"^(?:[A-Z]+:)?([0-9A-Fa-f]{1,12})$")
+
+
+class ResolveError(KeyError):
+    """The reader named something that is not in the reading or the drawing."""
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else "unresolved"
+
+
+@dataclass
+class Thing:
+    """A drawn thing the reader pointed at, in the drawing's own frame."""
+    id: str
+    kind: str                                   # region level wall opening stair room level_mark line_set gap text entity image_box
+    level: Optional[str] = None
+    region: Optional[str] = None
+    file: Optional[str] = None
+    mpu: Optional[float] = None                 # metres per DXF unit
+    points: list = field(default_factory=list)  # DXF points: one = a place, several = a line or an outline
+    bpoints: list = field(default_factory=list)  # the same in the building's metres (where the level has a frame)
+    box: Optional[tuple] = None                 # DXF box
+    handles: list = field(default_factory=list)
+    text: Optional[str] = None
+    closed: bool = False
+    data: dict = field(default_factory=dict)    # the record the thing was made from
+
+    def centre(self) -> Optional[tuple]:
+        pts = self.points or ([((self.box[0] + self.box[2]) / 2, (self.box[1] + self.box[3]) / 2)] if self.box else [])
+        if not pts:
+            return None
+        return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+
+    def bcentre(self) -> Optional[tuple]:
+        if not self.bpoints:
+            return None
+        return (sum(p[0] for p in self.bpoints) / len(self.bpoints), sum(p[1] for p in self.bpoints) / len(self.bpoints))
+
+    def brief(self) -> dict:
+        out = {"id": self.id, "kind": self.kind}
+        for key in ("level", "region", "file"):
+            if getattr(self, key):
+                out[key] = getattr(self, key)
+        if self.text is not None:
+            out["text"] = self.text
+        if self.bpoints:
+            out["at_m"] = [round(self.bpoints[0][0], 3), round(self.bpoints[0][1], 3)] if len(self.bpoints) == 1 \
+                else [[round(p[0], 3), round(p[1], 3)] for p in self.bpoints[:6]]
+        return out
+
+
+def read_json(path: Path):
+    path = Path(path)
+    if path.suffix == ".gz":
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_json(path: Path, data, sort_keys: bool = False) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=sort_keys) + "\n", encoding="utf-8")
+    return path
+
+
+def box_of(points: Sequence[Sequence[float]]) -> Optional[tuple]:
+    if not points:
+        return None
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def box_contains(box: Sequence[float], p: Sequence[float]) -> bool:
+    return box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]
+
+
+def seg_point_dist(p, a, b) -> float:
+    return RD.dist_to_segment(p, a, b)
+
+
+def poly_area(poly: Sequence[Sequence[float]]) -> float:
+    s = 0.0
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        s += x1 * y2 - x2 * y1
+    return abs(s) / 2.0
+
+
+# ------------------------------------------------------------------------------------------------------ the source
+class Source:
+    """One project's reading and drawings (the module docstring)."""
+
+    def __init__(self, project: str, building: dict, sheets: dict, reading_dir: Optional[Path] = None,
+                 projects_dir: Optional[Path] = None, images: Optional[dict] = None):
+        self.project = project
+        self.building = building
+        self.sheets = sheets or {}
+        self.reading_dir = Path(reading_dir) if reading_dir else None
+        self.projects_dir = Path(projects_dir) if projects_dir else REPO / "projects"
+        self.images = images or {}                          # name -> {file, window, size, banner_px, region, level}
+        self.reading = RD.Reading(project, building, self.sheets)
+        self.regions = {r["id"]: r for r in self.sheets.get("regions") or []}
+        self.levels = {lv["id"]: lv for lv in building.get("levels") or []}
+        self.sheet_levels = {lv["id"]: lv for lv in self.sheets.get("levels") or []}
+        self.walls = {w["id"]: w for w in building.get("walls") or [] if w.get("id")}
+        self.openings = {o["id"]: o for o in building.get("openings") or [] if o.get("id")}
+        self.rooms = {r["id"]: r for r in building.get("rooms") or [] if r.get("id")}
+        self.marks = {m["id"]: m for m in building.get("level_marks") or [] if m.get("id")}
+        self.stairs = {f["id"]: f for f in building.get("furniture") or []
+                       if f.get("id") and f.get("type") in ("stair", "ramp")}
+        self._docs: dict = {}
+        self._decisions: dict = {}
+        self._line_sets: dict = {}
+
+    # ------------------------------------------------------------------------------------------------ opening
+    @classmethod
+    def open(cls, project: str, reading: Optional[Path] = None, projects_dir: Optional[Path] = None) -> "Source":
+        """``reading`` None: the stored reading ``results/readings/<project>``; a folder with ``building.json`` (a fresh pipeline
+        output or a packet's ``reading/``); a folder with ``<project>.json.gz`` (a corpus)."""
+        folder = Path(reading) if reading else REPO / "results" / "readings"
+        if (folder / "building.json").is_file():
+            building = read_json(folder / "building.json")
+            sp = folder / "sheets.json"
+            sheets = read_json(sp) if sp.is_file() else {}
+            return cls(project, building, sheets, folder, projects_dir)
+        gz = folder / f"{project}.json.gz"
+        if not gz.is_file():
+            raise FileNotFoundError(f"no reading of {project} in {folder} (building.json or {project}.json.gz)")
+        building = read_json(gz)
+        sg = folder / f"{project}.sheets.json.gz"
+        sheets = read_json(sg) if sg.is_file() else {}
+        return cls(project, building, sheets, None, projects_dir)
+
+    @classmethod
+    def from_packet(cls, packet: Path, projects_dir: Optional[Path] = None) -> "Source":
+        packet = Path(packet)
+        manifest = read_json(packet / "packet.json")
+        src = cls.open(manifest["project"], packet / "reading", projects_dir)
+        ip = packet / "images.json"
+        src.images = read_json(ip) if ip.is_file() else {}
+        src.packet = packet
+        return src
+
+    packet: Optional[Path] = None
+
+    # ------------------------------------------------------------------------------------------------ drawings
+    def files(self) -> list:
+        out = []
+        for d in self.building.get("documents") or []:
+            if d.get("file") and d["file"] not in out:
+                out.append(d["file"])
+        for d in self.sheets.get("documents") or []:
+            if d.get("file") and d["file"] not in out:
+                out.append(d["file"])
+        return out
+
+    def dxf_path(self, file: Optional[str]) -> Optional[Path]:
+        """The DXF of a document: ``converted/<stem>.dxf`` of the reading folder, else the project's own DXF, else the DWG converted
+        once into the reading folder (LibreDWG, as the pipeline does)."""
+        if not file:
+            return None
+        stem = Path(file).stem
+        if self.reading_dir is not None:
+            cand = self.reading_dir / "converted" / f"{stem}.dxf"
+            if cand.is_file():
+                return cand
+        own = self.projects_dir / self.project / file
+        if own.suffix.lower() == ".dxf" and own.is_file():
+            return own
+        if own.suffix.lower() == ".dwg" and own.is_file() and self.reading_dir is not None:
+            from wenart.ingest import dwg
+            try:
+                return dwg.convert(own, self.reading_dir / "converted").dxf_path
+            except Exception:  # noqa: BLE001 - the converter is missing or fails: the drawing is not available, said by the caller
+                return None
+        return None
+
+    def ensure_converted(self) -> list:
+        """Convert every DWG of the project into the reading folder (before the self-check, which looks for ``converted/``);
+        returns the files that have no drawing."""
+        return [f for f in self.files() if self.dxf_path(f) is None]
+
+    def doc(self, file: Optional[str]) -> Optional[RN.DxfDoc]:
+        key = file or ""
+        if key not in self._docs:
+            path = self.dxf_path(file)
+            self._docs[key] = RN.DxfDoc(path) if path else None
+        return self._docs[key]
+
+    def docs(self) -> list:
+        return [(f, self.doc(f)) for f in self.files() if self.doc(f) is not None]
+
+    # ------------------------------------------------------------------------------------------------ frames
+    def frame(self, level_id: Optional[str]):
+        return self.reading.frame(level_id) if level_id else None
+
+    def to_dxf(self, level_id: str, bp: Sequence[float]) -> Optional[tuple]:
+        fr = self.frame(level_id)
+        return fr.to_dxf(bp) if fr else None
+
+    def to_building(self, level_id: str, p: Sequence[float]) -> Optional[tuple]:
+        fr = self.frame(level_id)
+        return fr.to_building(p) if fr else None
+
+    def level_region(self, level_id: str) -> Optional[str]:
+        fr = self.frame(level_id)
+        if fr and fr.region_id:
+            return fr.region_id
+        lv = self.levels.get(level_id) or {}
+        return lv.get("region_id")
+
+    def mpu_of(self, region_id: Optional[str], level_id: Optional[str] = None) -> Optional[float]:
+        r = self.regions.get(region_id or "") or {}
+        if r.get("metres_per_unit"):
+            return float(r["metres_per_unit"])
+        fr = self.frame(level_id)
+        return fr.metres_per_unit if fr else None
+
+    def region_at(self, file: Optional[str], p: Sequence[float]) -> Optional[str]:
+        """The smallest region of ``file`` whose box holds the DXF point."""
+        best = None
+        for rid, r in self.regions.items():
+            if file and r.get("file") != file or not r.get("box") or not box_contains(r["box"], p):
+                continue
+            area = (r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1])
+            if best is None or area < best[0]:
+                best = (area, rid)
+        return best[1] if best else None
+
+    def level_of_region(self, region_id: Optional[str]) -> Optional[str]:
+        r = self.regions.get(region_id or "") or {}
+        lid = (r.get("level") or {}).get("id")
+        if lid:
+            return lid
+        for lv in self.levels.values():
+            if lv.get("region_id") == region_id:
+                return lv["id"]
+        return None
+
+    def next_level(self, level_id: str) -> Optional[str]:
+        order = [lv["id"] for lv in sorted(self.levels.values(), key=lambda v: v.get("order", 0))]
+        i = order.index(level_id) if level_id in order else None
+        return order[i + 1] if i is not None and i + 1 < len(order) else None
+
+    # ------------------------------------------------------------------------------------------------ decisions
+    def decisions(self, level_id: str) -> list:
+        """The reader's decision records of a level (``reading_check/decisions_<level>.json``: a fresh reading), [] for a stored one."""
+        if level_id not in self._decisions:
+            recs: list = []
+            if self.reading_dir is not None:
+                p = self.reading_dir / "reading_check" / f"decisions_{level_id}.json"
+                if p.is_file():
+                    try:
+                        recs = list(read_json(p).get("records") or [])
+                    except (OSError, ValueError):
+                        recs = []
+            self._decisions[level_id] = recs
+        return self._decisions[level_id]
+
+    def line_sets(self, level_id: str) -> list:
+        """The wall-or-notation decisions of a level as line sets: ``[{id, level, entity, layer, role, rule, rule_answer,
+        decided_by, margin, rule_confidence, line, place, kind}]`` (ids ``ls_<level>_<n>``, in the file's order)."""
+        if level_id not in self._line_sets:
+            out = []
+            n = 0
+            for rec in self.decisions(level_id):
+                if rec.get("kind") not in LINE_KINDS or not (rec.get("line") or rec.get("place")):
+                    continue
+                n += 1
+                out.append({"id": f"ls_{level_id}_{n:03d}", "level": level_id, "entity": rec.get("id"),
+                            "layer": rec.get("layer"), "role": rec.get("final_answer"), "kind": rec.get("kind"),
+                            "rule": rec.get("rule"), "rule_answer": rec.get("rule_answer"),
+                            "decided_by": rec.get("decided_by"), "margin": rec.get("margin"),
+                            "rule_confidence": rec.get("rule_confidence"), "line": rec.get("line"),
+                            "place": rec.get("place"), "length": (rec.get("features") or {}).get("length")})
+            self._line_sets[level_id] = out
+        return self._line_sets[level_id]
+
+    def gap_decisions(self, level_id: str) -> list:
+        out = []
+        n = 0
+        for rec in self.decisions(level_id):
+            if rec.get("kind") != "gap_kind" or not rec.get("place"):
+                continue
+            n += 1
+            out.append({"id": f"gp_{level_id}_{n:03d}", "level": level_id, "place": rec.get("place"),
+                        "rule": rec.get("rule"), "rule_answer": rec.get("rule_answer"),
+                        "final_answer": rec.get("final_answer"), "decided_by": rec.get("decided_by"),
+                        "margin": rec.get("margin"), "rule_confidence": rec.get("rule_confidence"),
+                        "width": (rec.get("features") or {}).get("width")})
+        return out
+
+    def covering_wall(self, level_id: str, bp: Sequence[float], reach: float = 0.3) -> Optional[str]:
+        best = None
+        for w in self.reading.of_level("walls", level_id):
+            if not (w.get("start") and w.get("end")):
+                continue
+            d = seg_point_dist(bp, w["start"], w["end"])
+            if d <= max(reach, float(w.get("thickness") or 0) / 2) and (best is None or d < best[0]):
+                best = (d, w["id"])
+        return best[1] if best else None
+
+    # ------------------------------------------------------------------------------------------------ texts and layers
+    def texts_in(self, file: Optional[str], box: Sequence[float], limit: int = 200) -> list:
+        """The text entities whose centre lies in the DXF box: ``[{id, text, at, layer, height}]``, ids ``TEXT:<handle>``."""
+        doc = self.doc(file)
+        if doc is None:
+            return []
+        out = []
+        for e, b in doc.index:
+            if e.dxftype() not in TEXT_TYPES:
+                continue
+            c = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+            if not box_contains(box, c):
+                continue
+            s = RN._text_of(e)
+            if not s:
+                continue
+            try:
+                layer = str(e.dxf.layer)
+            except Exception:  # noqa: BLE001
+                layer = ""
+            h = float(e.dxf.get("height", 0) or e.dxf.get("char_height", 0) or 0)
+            out.append({"id": f"{e.dxftype()}:{e.dxf.handle}", "text": s, "at": [round(c[0], 3), round(c[1], 3)],
+                        "layer": layer, "height": round(h, 3)})
+        out.sort(key=lambda t: (-t["at"][1], t["at"][0]))
+        return out[:limit]
+
+    def entities_in(self, file: Optional[str], box: Sequence[float]) -> list:
+        doc = self.doc(file)
+        return doc.entities_in(box) if doc is not None else []
+
+    def entity_thing(self, ref: str) -> Optional[Thing]:
+        m = HANDLE_ID_RE.match(ref)
+        if not m:
+            return None
+        handle = m.group(1).upper()
+        for file, doc in self.docs():
+            e = doc.doc.entitydb.get(handle)
+            if e is None:
+                continue
+            box = RN._bbox_of(e, None)
+            if box is None:
+                continue
+            c = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+            rid = self.region_at(file, c)
+            lid = self.level_of_region(rid)
+            mpu = self.mpu_of(rid, lid)
+            t = Thing(id=f"{e.dxftype()}:{handle}", kind="text" if e.dxftype() in TEXT_TYPES else "entity", level=lid,
+                      region=rid, file=file, mpu=mpu, points=[c], box=tuple(box), handles=[handle],
+                      text=RN._text_of(e) or None)
+            if lid:
+                bp = self.to_building(lid, c)
+                if bp:
+                    t.bpoints = [bp]
+            try:
+                t.data = {"layer": str(e.dxf.layer), "dxftype": e.dxftype()}
+            except Exception:  # noqa: BLE001
+                t.data = {"dxftype": e.dxftype()}
+            return t
+        return None
+
+    # ------------------------------------------------------------------------------------------------ resolve
+    def _dxf_pts(self, level_id: str, bpts: Iterable[Sequence[float]]) -> list:
+        out = []
+        for bp in bpts:
+            p = self.to_dxf(level_id, bp)
+            if p is not None:
+                out.append(tuple(p))
+        return out
+
+    def _level_thing(self, tid: str, kind: str, level: str, bpts: list, data: dict, closed: bool = False,
+                     handles: Optional[list] = None, text: Optional[str] = None) -> Thing:
+        fr = self.frame(level)
+        pts = self._dxf_pts(level, bpts)
+        rid = fr.region_id if fr else None
+        return Thing(id=tid, kind=kind, level=level, region=rid, file=fr.file if fr else None,
+                     mpu=fr.metres_per_unit if fr else None, points=pts, bpoints=[tuple(p) for p in bpts],
+                     box=box_of(pts), closed=closed, handles=handles or [], text=text, data=data)
+
+    def resolve(self, ref: str) -> Thing:
+        """The drawn thing a reference names (the module docstring); ``ResolveError`` says what is wrong with a bad one."""
+        ref = str(ref).strip()
+        if not ref:
+            raise ResolveError("empty reference")
+        if ref.startswith("image:"):
+            return self.image_box(ref)
+        if ref in self.regions:
+            r = self.regions[ref]
+            box = tuple(r["box"]) if r.get("box") else None
+            return Thing(id=ref, kind="region", level=self.level_of_region(ref), region=ref, file=r.get("file"),
+                         mpu=r.get("metres_per_unit"), box=box,
+                         points=[((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)] if box else [], data=r)
+        if ref in self.levels:
+            lv = self.levels[ref]
+            rid = self.level_region(ref)
+            r = self.regions.get(rid or "") or {}
+            box = tuple(r["box"]) if r.get("box") else None
+            return Thing(id=ref, kind="level", level=ref, region=rid, file=r.get("file"),
+                         mpu=self.mpu_of(rid, ref), box=box,
+                         points=[((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)] if box else [], data=lv)
+        if ref in self.walls:
+            w = self.walls[ref]
+            hs: list = []
+            for ev in w.get("evidence") or []:
+                hs += RN.parse_handles(str(ev.get("entity") or ""))
+            return self._level_thing(ref, "wall", w.get("level_id"), [tuple(w["start"]), tuple(w["end"])], w,
+                                     handles=hs[:RN.MAX_HIGHLIGHT_HANDLES])
+        if ref in self.openings:
+            o = self.openings[ref]
+            hs = []
+            for ev in o.get("evidence") or []:
+                hs += RN.parse_handles(str(ev.get("entity") or ""))
+            return self._level_thing(ref, "opening", o.get("level_id"), [tuple(o["center"])], o,
+                                     handles=hs[:RN.MAX_HIGHLIGHT_HANDLES])
+        if ref in self.stairs:
+            f = self.stairs[ref]
+            fp = f.get("footprint") or {}
+            c = fp.get("center") or [0, 0]
+            sx, sy = (fp.get("size") or [0, 0])[:2]
+            hs = []
+            for ev in f.get("evidence") or []:
+                hs += RN.parse_handles(str(ev.get("entity") or ""))
+            half = max(sx, sy) / 2.0
+            return self._level_thing(ref, "stair", f.get("level_id"),
+                                     [(c[0] - half, c[1] - half), (c[0] + half, c[1] + half)], f,
+                                     handles=hs[:RN.MAX_HIGHLIGHT_HANDLES])
+        if ref in self.rooms:
+            rm = self.rooms[ref]
+            return self._level_thing(ref, "room", rm.get("level_id"), [tuple(p) for p in rm.get("polygon") or []], rm,
+                                     closed=True, text=rm.get("label"))
+        if ref in self.marks:
+            m = self.marks[ref]
+            hs = []
+            for ev in m.get("evidence") or []:
+                hs += RN.parse_handles(str(ev.get("entity") or ""))
+            return self._level_thing(ref, "level_mark", m.get("level_id"), [tuple(m["point"])] if m.get("point") else [],
+                                     m, handles=hs, text=m.get("raw"))
+        m = re.match(r"^ls_(.+)_(\d{3,})$", ref)
+        if m and m.group(1) in self.levels:
+            for ls in self.line_sets(m.group(1)):
+                if ls["id"] == ref:
+                    pts = [tuple(p) for p in (ls.get("line") or [])] or ([tuple(ls["place"])] if ls.get("place") else [])
+                    return self._level_thing(ref, "line_set", ls["level"], pts, ls, text=ls.get("layer"))
+            raise ResolveError(f"line set {ref}: the reading of {m.group(1)} has no such decision (a stored reading holds none; "
+                               f"point at a wall id instead)")
+        m = re.match(r"^gp_(.+)_(\d{3,})$", ref)
+        if m and m.group(1) in self.levels:
+            for gp in self.gap_decisions(m.group(1)):
+                if gp["id"] == ref:
+                    return self._level_thing(ref, "gap", gp["level"], [tuple(gp["place"])], gp)
+            raise ResolveError(f"gap {ref}: the reading of {m.group(1)} has no such decision")
+        t = self.entity_thing(ref)
+        if t is not None:
+            return t
+        raise ResolveError(f"{ref}: no region, level, wall, opening, stair, room, level mark, line set, gap, text or entity of "
+                           f"{self.project} has this id")
+
+    def exists(self, ref: str) -> bool:
+        try:
+            self.resolve(ref)
+            return True
+        except ResolveError:
+            return False
+
+    # ------------------------------------------------------------------------------------------------ image boxes
+    def image_box(self, ref: str) -> Thing:
+        m = IMAGE_RE.match(ref)
+        if not m:
+            raise ResolveError(f"{ref}: a pixel box is image:<name>:x0,y0,x1,y1 (pixels of the packet image)")
+        name = m.group(1)
+        info = self.images.get(name)
+        if info is None:
+            raise ResolveError(f"{ref}: the packet has no image named {name} (see images.json)")
+        x0, y0, x1, y1 = (float(v) for v in m.groups()[1:])
+        w, h = info["size"]
+        banner = info.get("banner_px", 0)
+        if not (0 <= min(x0, x1) and max(x0, x1) <= w and 0 <= min(y0, y1) and max(y0, y1) <= h):
+            raise ResolveError(f"{ref}: the box lies outside the image ({w} x {h} px)")
+        wx0, wy0, wx1, wy1 = info["window"]
+        ph = h - banner
+
+        def px(xp, yp):
+            return (wx0 + xp / w * (wx1 - wx0), wy1 - (yp - banner) / ph * (wy1 - wy0))
+        a, b = px(min(x0, x1), max(y0, y1)), px(max(x0, x1), min(y0, y1))
+        box = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+        rid = info.get("region") or self.region_at(info.get("file"), ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2))
+        lid = info.get("level") or self.level_of_region(rid)
+        t = Thing(id=ref, kind="image_box", level=lid, region=rid, file=info.get("file"), mpu=self.mpu_of(rid, lid),
+                  box=box, points=[((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)])
+        if lid:
+            bps = [self.to_building(lid, (box[0], box[1])), self.to_building(lid, (box[2], box[3]))]
+            if all(bps):
+                t.bpoints = [tuple(p) for p in bps]
+        return t
+
+    # ------------------------------------------------------------------------------------------------ what lies at a thing
+    def things_in(self, thing: Thing, reach_m: float = 0.0, limit: int = 40) -> list:
+        """The reading's own items (walls, openings, stairs, rooms, line sets, level marks) near a thing, by id, nearest first,
+        and the texts and layers of the drawing in its box: how a pixel box is resolved to drawn things."""
+        from shapely.geometry import LineString, Point, Polygon
+        from shapely.geometry import box as sbox
+
+        out: list = []
+        lid = thing.level
+        if thing.bpoints and lid:
+            lo = (min(p[0] for p in thing.bpoints) - reach_m, min(p[1] for p in thing.bpoints) - reach_m)
+            hi = (max(p[0] for p in thing.bpoints) + reach_m, max(p[1] for p in thing.bpoints) + reach_m)
+            win = sbox(lo[0], lo[1], hi[0], hi[1])
+            cen = Point((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2)
+
+            def hit(pts):
+                if not pts:
+                    return None
+                g = Point(pts[0]) if len(pts) == 1 else LineString(pts)
+                return round(g.distance(cen), 3) if g.intersects(win) else None
+            for w in self.reading.of_level("walls", lid):
+                d = hit([tuple(w["start"]), tuple(w["end"])]) if w.get("start") and w.get("end") else None
+                if d is not None:
+                    out.append((d, w["id"], "wall"))
+            for o in self.reading.of_level("openings", lid):
+                d = hit([tuple(o["center"])]) if o.get("center") else None
+                if d is not None:
+                    out.append((d, o["id"], "opening"))
+            for f in self.reading.of_level("furniture", lid):
+                if f.get("type") in ("stair", "ramp"):
+                    c = (f.get("footprint") or {}).get("center")
+                    d = hit([tuple(c)]) if c else None
+                    if d is not None:
+                        out.append((d, f["id"], "stair"))
+            for ls in self.line_sets(lid):
+                pts = [tuple(p) for p in (ls.get("line") or [])] or ([tuple(ls["place"])] if ls.get("place") else [])
+                d = hit(pts)
+                if d is not None:
+                    out.append((d, ls["id"], "line_set"))
+            for rm in self.reading.of_level("rooms", lid):
+                poly = rm.get("polygon")
+                if poly and len(poly) >= 3:
+                    pg = Polygon(poly)
+                    if pg.is_valid and pg.intersects(win):
+                        out.append((round(pg.distance(cen), 3), rm["id"], "room"))
+            for m in self.marks.values():
+                if m.get("level_id") == lid and m.get("point"):
+                    d = hit([tuple(m["point"])])
+                    if d is not None:
+                        out.append((d, m["id"], "level_mark"))
+        out.sort(key=lambda t: (t[0], t[1]))
+        return [{"id": i, "kind": k, "distance_m": round(d, 3)} for d, i, k in out[:limit]]
+
+    # ------------------------------------------------------------------------------------------------ distances
+    def metres_between(self, a: Thing, b: Thing) -> Optional[float]:
+        """The distance of two things' centres in metres: in the building's metres where both have them, else in DXF units times
+        the metres per unit when they share a drawing file; None when they are not comparable."""
+        ca, cb = a.bcentre(), b.bcentre()
+        if ca and cb:
+            return math.hypot(ca[0] - cb[0], ca[1] - cb[1])
+        pa, pb = a.centre(), b.centre()
+        if pa and pb and a.file == b.file and (a.mpu or b.mpu):
+            return math.hypot(pa[0] - pb[0], pa[1] - pb[1]) * float(a.mpu or b.mpu)
+        return None
+
+
+# ------------------------------------------------------------------------------------------------------ the reading dir
+def copy_reading(src_dir: Path, dest: Path) -> None:
+    """A fresh pipeline output into a packet's ``reading/``: ``building.json``, ``sheets.json``, the reading check's files and
+    the converted drawings (a link where the file is large)."""
+    src_dir, dest = Path(src_dir), Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in ("building.json", "sheets.json"):
+        if (src_dir / name).is_file():
+            shutil.copy2(src_dir / name, dest / name)
+    rc = src_dir / "reading_check"
+    if rc.is_dir():
+        (dest / "reading_check").mkdir(exist_ok=True)
+        for f in sorted(rc.glob("*.json")):
+            if f.name.startswith("decisions_") or f.name in ("reading_check.json", "conventions.json"):
+                shutil.copy2(f, dest / "reading_check" / f.name)
+    conv = src_dir / "converted"
+    if conv.is_dir():
+        (dest / "converted").mkdir(exist_ok=True)
+        for f in sorted(conv.glob("*.dxf")):
+            target = dest / "converted" / f.name
+            if not target.exists():
+                shutil.copy2(f, target)
