@@ -612,7 +612,8 @@ def test_review3_the_verify_pins_the_region_and_a_changed_document_or_commit_is_
 
 
 def test_review5_a_recorded_decision_is_warned_about_in_the_run(tmp_path):
-    doc = _accepted({"op": "line_role", "target": "w1", "role": "notation", "level": "L0"}, {"op": "keep"})
+    # round R2 item 6 applies line_role; the ops a run only records are the anchor (the sheets stage's) and keep
+    doc = _accepted({"op": "stacking_anchor", "levels": ["L0", "L1"]}, {"op": "keep"})
     warns: list = []
     outs = AGR.apply_building({"levels": []}, doc, [], warns.append)
     assert [o["outcome"] for o in outs] == ["recorded", "recorded"]
