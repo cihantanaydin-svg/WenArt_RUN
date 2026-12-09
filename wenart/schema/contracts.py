@@ -491,6 +491,8 @@ def check_anchor_effect(e: dict, where: str) -> list:
     pr = e.get("pair_rotation")
     if pr is not None and (not isinstance(pr, dict) or not isinstance(pr.get("ok"), bool)):
         out.append(f"{where}: effect.pair_rotation is not a record with a true or false ok")
+    if e.get("measured") is not None and not isinstance(e["measured"], bool):
+        out.append(f"{where}: effect.measured is not true or false")
     cm = e.get("centres_m")
     if cm is not None and not (isinstance(cm, dict) and all(isinstance(cm.get(k), (list, tuple)) and len(cm[k]) == 2
                                                            and all(_num(v) for v in cm[k]) for k in ("a", "b"))):

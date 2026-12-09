@@ -226,13 +226,18 @@ def _decision(did, a_region, b_region, a_at, b_at, thing_a, thing_b):
                        "anchor_b": {"thing": thing_b, "level": b_region.level["id"], "region": b_region.id, "pin": pin(b_region), "at": b_at}}}
 
 
-def _pin_case(b_tf, decs_at, pair_rotation=None):
+def _pin_case(b_tf, decs_at, pair_rotation=None, measured=None, counts=None):
     ref = _fake_region("r1", [1, 0, 0, 0, 1, 0], Polygon([(0, 0), (20, 0), (20, 10), (0, 10)]), "L0", 0, "Zemin Kat")
     low = _fake_region("r2", [1, 0, 0, 0, 1, 0], None, "L0", 0, "Zemin Kat", box=(30, 0, 40, 10))
     up = _fake_region("r3", b_tf, Polygon([(0, 0), (20, 0), (20, 10), (0, 10)]), "L1", 1, "1. Kat", box=(60, 0, 70, 10))
     outlines = {"r1": ref.outline, "r3": up.outline}
     # reference drawing: unit scale, building = drawing; the upper storey's drawing is its own with its own offset in b_tf
     decs = [_decision(f"d{i}", ref, up, a, b, f"ta{i}", f"tb{i}") for i, (a, b) in enumerate(decs_at)]
+    for d in decs:
+        if measured is not None:
+            d["effect"]["measured"] = measured
+        if counts:
+            d["effect"]["wall_overlap"] = {"drawn_walls": counts}
     if pair_rotation is not None:
         for d in decs:
             d["effect"]["pair_rotation"] = pair_rotation
@@ -343,7 +348,7 @@ def test_item1_the_accepted_contract_checks_the_anchor_places():
 
 
 # ------------------------------------------------------------------------------------------- the turn is measured by the verifier
-def _walls_cx(lower, upper):
+def _walls_cx(lower, upper, rooms=()):
     """A source with two storeys of drawn walls (``[(a, b), ...]`` in building metres) and a verifier context."""
     from wenart.reading_agent import BUILTIN
     from wenart.reading_agent.source import Source
@@ -353,7 +358,7 @@ def _walls_cx(lower, upper):
         for i, (a, b) in enumerate(segs):
             walls.append({"id": f"w_{lid}_{i + 1:03d}", "level_id": lid, "start": list(a), "end": list(b), "thickness": 0.2,
                           "evidence": [{"method": "vector", "file": "x.dxf", "entity": f"LINE:{i}"}]})
-    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}], "walls": walls, "rooms": [],
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}], "walls": walls, "rooms": list(rooms),
          "openings": [], "furniture": [], "level_marks": [], "documents": [], "site": {}}
     return VF.Ctx(Source("p", b, {}), {"self_check": {"findings": []}, "loop_findings": {"rows": []}, "completions": []}, [], dict(BUILTIN))
 
@@ -476,3 +481,78 @@ def test_review_b3_anchors_that_rest_on_each_other_are_refused():
                                           _decision("d1", b, a, [1.0, 1.0], [1.0, 1.0], "t2", "t3")]}
     out = AGR.pin_registration([ref, a, b], ref, {}, pins, [])
     assert {o["outcome"] for o in out} == {"failed"} and "rest on each other" in out[0]["message"]
+
+
+# ---------------------------------------------------------------------------------------------------- review of 9 Dec 2026: S1 anchors
+def _room_anchor_cx(lower, upper, shift):
+    """Two storeys of drawn walls and one room on each (centres 5, 5 and 5 + shift): the anchor is the pair of rooms."""
+    sq = lambda x, y: [[x - 2, y - 2], [x + 2, y - 2], [x + 2, y + 2], [x - 2, y + 2]]      # noqa: E731
+    return _walls_cx(lower, upper, [{"id": "r_L0_001", "level_id": "L0", "room_type": "stair", "label": "A", "polygon": sq(5.0, 5.0)},
+                                    {"id": "r_L1_001", "level_id": "L1", "room_type": "stair", "label": "A",
+                                     "polygon": sq(5.0 + shift[0], 5.0 + shift[1])}])
+
+
+def _room_anchor(cx):
+    return VF.v_stacking_anchor(cx, {"id": "a", "kind": "stacking_anchor", "points_at": ["r_L0_001", "r_L1_001"],
+                                     "answer": {"levels": ["L0", "L1"]}})
+
+
+def test_review_s1_a_measured_shift_without_gain_that_no_other_placement_agrees_with_is_rejected():
+    far = _house(lambda q: (q[0] + 100.0, q[1]))                       # the upper walls lie nowhere near the lower: no shift of 3 m measures
+    verdict, msg, checks, effect, _ = _room_anchor(_room_anchor_cx(_house(), far, (3.0, 0.0)))
+    assert verdict == VF.REJECTED and "none of the other placements agrees" in msg, msg
+    assert effect["measured"] is True
+    assert not next(c for c in checks if c["name"] == "a_measure_supports_the_shift")["ok"]
+    # the same shift that does lift the overlap stays an inference (it is measured, nothing else agrees)
+    verdict, msg, _, effect, _ = _room_anchor(_room_anchor_cx(_house(), _house(lambda q: (q[0] + 3.0, q[1])), (3.0, 0.0)))
+    assert verdict == VF.INFERRED and effect["measured"] is True and effect["wall_overlap"]["after"] > effect["wall_overlap"]["before"] + 0.2
+
+
+def test_review_s1_with_too_few_drawn_walls_the_verdict_says_not_measured_and_the_pin_is_not_applied():
+    few = _house()[:2]
+    verdict, msg, _, effect, changes = _room_anchor(_room_anchor_cx(few, few, (3.0, 0.0)))
+    assert verdict == VF.INFERRED and effect["measured"] is False and "too few to measure" in msg and changes is True
+    up, ref, out, warnings, _ = _pin_case([1, 0, 3.0, 0, 1, 1.0], [([5.0, 5.0], [5.0, 5.0])], measured=False)
+    assert out[0]["outcome"] == "recorded" and "not measured" in out[0]["message"], out
+    assert up.registration["method"] == "outline_icp" and up.transform_to_building[2] == 3.0          # nothing moved
+    assert any("not measured" in w for w in warnings)
+    # a decision of an earlier round says nothing about it: it is applied, but the registration does not count as measured
+    up, _, out, _, _ = _pin_case([1, 0, 3.0, 0, 1, 1.0], [([5.0, 5.0], [5.0, 5.0])])
+    assert out[0]["outcome"] == "applied" and up.registration["agent"]["measured"] is False
+    # drawn wall counts without the flag are read against anchor_walls_min
+    up, _, out, _, _ = _pin_case([1, 0, 3.0, 0, 1, 1.0], [([5.0, 5.0], [5.0, 5.0])],
+                                 counts={"L0": {"drawn": 12}, "L1": {"drawn": 2}})
+    assert out[0]["outcome"] == "recorded"
+    up, _, out, _, _ = _pin_case([1, 0, 3.0, 0, 1, 1.0], [([5.0, 5.0], [5.0, 5.0])], measured=True)
+    assert out[0]["outcome"] == "applied" and up.registration["agent"]["measured"] is True
+
+
+def test_review_s1_a_registration_holds_for_an_agent_anchor_only_when_it_was_measured():
+    from wenart.ingest import pipeline as P
+
+    base = {"method": "agent_anchor", "residual_m": 4.0}
+    assert P.registration_holds(dict(base, agent={"measured": True})) is True
+    assert P.registration_holds(dict(base, agent={"measured": False})) is False        # falls to the residual of a placed level
+    assert P.registration_holds(dict(base)) is False
+    assert P.registration_holds(dict(base, residual_m=0.4)) is True                    # a small residual holds as for any placed level
+    assert P.registration_holds({"method": "reference"}) is True
+
+
+def test_review_s1_of_two_anchors_the_verdict_says_which_was_used_and_how_the_other_stands():
+    # the second anchor lies 0.02 m off the first one's placement: confirmed within; a third one 1.5 m off: differs by
+    up, _, out, _, _ = _pin_case([1, 0, 3.0, 0, 1, 1.0], [([5.0, 5.0], [5.0, 5.0]), ([8.0, 5.0], [8.0, 5.02]), ([2.0, 5.0], [2.0, 6.5])])
+    assert [o["outcome"] for o in out] == ["applied"] * 3
+    assert "d0 is the anchor used" in out[0]["message"]
+    assert "d0 is the anchor used" in out[1]["message"] and "confirmed within 0.020 m" in out[1]["message"], out[1]["message"]
+    assert "differs by 1.50 m" in out[2]["message"], out[2]["message"]
+    # one anchor: nothing to say about the others
+    _, _, one, _, _ = _pin_case([1, 0, 3.0, 0, 1, 1.0], [([5.0, 5.0], [5.0, 5.0])])
+    assert "anchor used" not in one[0]["message"]
+
+
+def test_review_s1_the_contract_checks_the_measured_flag():
+    d = {"id": "d", "kind": "stacking_anchor", "label": "inferred", "model": "m", "round": 1, "reason": "r", "message": "m", "decided_by": "agent",
+         "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"], "measured": "yes"}}
+    assert any("effect.measured" in x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [d]}))
+    d["effect"]["measured"] = False
+    assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [d]}) == []

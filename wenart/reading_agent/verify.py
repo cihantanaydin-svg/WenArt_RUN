@@ -459,6 +459,7 @@ def v_stacking_anchor(cx: Ctx, rec: dict):
     effect["wall_overlap"] = {"before": r3(before), "after": r3(after), "drawn_walls": counts}
     effect["candidates"] = cands
     measured = min(len(da), len(db)) >= p["anchor_walls_min"]
+    effect["measured"] = bool(measured)                      # review of 9 Dec 2026 (S1): a pin is applied only when the drawn walls measured it
     agree = [c for c in cands if c["agrees_with_the_anchor"]]
     best = max(cands, key=lambda c: c["overlap"], default=None)
     checks.append(chk("drawn_walls_measure_it", measured, [len(da), len(db)], p["anchor_walls_min"],
@@ -473,6 +474,13 @@ def v_stacking_anchor(cx: Ctx, rec: dict):
         return REJECTED, (f"the registered frames put {ta.id} and {tb.id} {d:.2f} m apart; moving {lb} onto {la} changes the overlap of the "
                           f"drawn walls ({len(da)} and {len(db)}; inferred walls left out) from {before:.2f} to {after:.2f}: it falls"
                           + cand_note), checks, effect, True
+    if measured and gain < p["anchor_gain_min"] and not agree:
+        # review of 9 Dec 2026 (S1): nothing measures this shift (no gain on the drawn walls, no other placement of the rule reader
+        # lies where it puts the storey): it is a guess, not an inference
+        checks.append(chk("a_measure_supports_the_shift", False, r3(gain), p["anchor_gain_min"],
+                          "no gain in the overlap of the drawn walls and no other placement agrees"))
+        return REJECTED, (f"shifting {lb} by {d:.2f} m moves the overlap of the drawn walls only from {before:.2f} to {after:.2f} (a gain under "
+                          f"{p['anchor_gain_min']:.2f}) and none of the other placements agrees with it" + cand_note), checks, effect, True
     if measured and gain >= p["anchor_gain_min"] and agree:
         return FROM_DOCUMENTS, (f"{ta.id} and {tb.id} are {d:.2f} m apart in the registered frames; shifting {lb} by {d:.2f} m lifts the "
                                 f"overlap of the drawn walls from {before:.2f} to {after:.2f} and {', '.join(c['name'] for c in agree)} of the rule "

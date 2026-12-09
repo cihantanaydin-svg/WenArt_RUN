@@ -2286,8 +2286,10 @@ def registration_holds(reg: Optional[dict]) -> bool:
     from wenart.sheets import register as RGS
     if not isinstance(reg, dict):
         return True
-    if reg.get("method") in ("reference", RGS.AGENT_METHOD):
-        return True                      # round R2: a storey the reasoning reader's anchor placed (measured on the drawn walls)
+    if reg.get("method") == "reference":
+        return True
+    if reg.get("method") == RGS.AGENT_METHOD and (reg.get("agent") or {}).get("measured") is True:
+        return True                      # round R2: a storey the reasoning reader's anchor placed AND the drawn walls measured (S1)
     res = reg.get("residual_m")
     if res is None:
         return False

@@ -247,6 +247,18 @@ def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
     return out
 
 
+def anchor_measured(effect: dict, q: dict) -> Optional[bool]:
+    """Review of 9 Dec 2026 (S1): whether the verifier measured the anchor on the drawn walls: ``effect["measured"]``, else the drawn
+    wall counts of its two levels against ``anchor_walls_min``; None where the decision says nothing about it (a file of an earlier round)."""
+    m = (effect or {}).get("measured")
+    if isinstance(m, bool):
+        return m
+    counts = ((effect or {}).get("wall_overlap") or {}).get("drawn_walls") or {}
+    n = [int(counts[lv]["drawn"]) for lv in (effect or {}).get("levels") or []
+         if isinstance(counts.get(lv), dict) and counts[lv].get("drawn") is not None]
+    return min(n) >= q["anchor_walls_min"] if len(n) == 2 else None
+
+
 def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict], warnings: list) -> list:
     """Round R2 (9 Dec 2026, item 1): the reasoning reader's accepted ``stacking_anchor`` decisions act on the registration the sheets
     stage just made. An anchor is two drawn things (a stair, a text) of two storeys that are one place; each carries its region (matched
@@ -295,6 +307,12 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         if why:
             out.append(outcome(dec, "failed", why))
             warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: {why}")
+            continue
+        if anchor_measured(e, q) is False:
+            note = (f"not measured: fewer than {q['anchor_walls_min']} drawn walls on a storey of the pair, so the overlap of the drawn "
+                    f"walls says nothing about this shift; the anchor is recorded and {rb.id} is not moved")
+            out.append(outcome(dec, "recorded", note))
+            warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: {note}")
             continue
         groups.setdefault(rb.id, []).append((dec, ra, rb, a, b))
 
@@ -353,6 +371,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         level_id = (rb.level or {}).get("id")
         group = [rb]                         # the region the anchor stands on; a variant of the storey is registered (and pinned) by its own anchor
         agent = {"model": dec0.get("model"), "round": dec0.get("round"), "label": dec0.get("label"),
+                 "measured": anchor_measured(dec0.get("effect") or {}, q) is True,
                  "decisions": [d["id"] for d in used],
                  "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
                  "reason": str(dec0.get("reason") or "")[:300]}
@@ -368,12 +387,29 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         warnings.append(f"registration: {moved} ({level_id}) placed by the reasoning reader ({dec0.get('model')}, round {dec0.get('round')}, "
                         f"{dec0.get('label')}; decided_by agent): anchors {'; '.join(agent['anchors'])}, moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m"
                         + (f", turned {d_theta:+.3f} degrees" if abs(d_theta) > 1e-9 else "") + note)
-        for dec, *_ in pairs:
+        for dec, (pa, pb), *_ in pairs:
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
                        "was": recs[0].get("was"), "regions": [r.id for r in group]}
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
-                               + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note, changed))
+                               + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
+                               + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
     return out
+
+
+def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict) -> str:
+    """Review of 9 Dec 2026 (S1): of several anchors of one pair of storeys, the first one moves the storey; the verdict of each says
+    which was used and how the other stands against the placement: ``confirmed within`` (its two things lie within ``anchor_confirm_m``
+    of each other after the move) or ``differs by`` (the metres they still lie apart)."""
+    if n < 2:
+        return ""
+    if dec is used:
+        return f"; {dec['id']} is the anchor used"
+    import math
+
+    gap = math.hypot(pa[0] - pb[0] - shift[0], pa[1] - pb[1] - shift[1])
+    if gap <= q["anchor_confirm_m"]:
+        return f"; {used['id']} is the anchor used; this one is confirmed within {gap:.3f} m of it"
+    return f"; {used['id']} is the anchor used; this one differs by {gap:.2f} m from it"
 
 
 def np_pair(pa, pb):
