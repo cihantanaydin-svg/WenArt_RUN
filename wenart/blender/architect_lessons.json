@@ -7288,6 +7288,16 @@
    "request": "Round R2 item 6 (9 Dec 2026): the reasoning reader's line_role decisions act on the reading (a wall on a drawn pair the wall reader left as notation; a wall that is only a notation pair removed, but never one a room needs or an opening stands in), and it may add a room (label from a text, the closed face of the walls round it, area inside a named range) and a door or window at a gap or symbol that exists; each carries its evidence, model, round and reason.",
    "lesson": "Round R2 item 6 (9 Dec 2026): the reasoning reader's line_role decisions act on the reading (a wall on a drawn pair the wall reader left as notation; a wall that is only a notation pair removed, but never one a room needs or an opening stands in), and it may add a room (label from a text, the closed face of the walls round it, area inside a named range) and a door or window at a gap or symbol that exists; each carries its evidence, model, round and reason.",
    "question": null
+  },
+  {
+   "id": "UL740",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R2 item 7 (9 Dec 2026): a point that a model gave is not the drawing's place. A packet question that has no element (a loop finding of a plan kind) is placed by the model's point only when code finds it on the level's plan (within loop_place_reach_m of the hull of its walls, rooms and outdoor spaces, tested on a level with at least loop_place_walls_min walls); off the plan the place is dropped and the region image is shown, never a ring on a title block. A region that holds two drawing titles apart (region_split_texts_min, region_split_gap_m) is a recorded question, not a guess.",
+   "lesson": "Round R2 item 7 (9 Dec 2026): a point that a model gave is not the drawing's place. A packet question that has no element (a loop finding of a plan kind) is placed by the model's point only when code finds it on the level's plan (within loop_place_reach_m of the hull of its walls, rooms and outdoor spaces, tested on a level with at least loop_place_walls_min walls); off the plan the place is dropped and the region image is shown, never a ring on a title block. A region that holds two drawing titles apart (region_split_texts_min, region_split_gap_m) is a recorded question, not a guess.",
+   "question": null
   }
  ]
 }

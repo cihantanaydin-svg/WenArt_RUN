@@ -96,7 +96,8 @@ def loop_rows(findings: list, limit: int = 300) -> list:
         rows.append({"id": f.get("id"), "level": f.get("level"), "place": f.get("place"), "check": f.get("check"),
                      "kind": f.get("kind"), "cause": f.get("cause"), "status": f.get("status") or "open",
                      "description": str(f.get("description") or "")[:240], "element_ids": list(f.get("element_ids") or [])[:8],
-                     "confidence": f.get("confidence"), "crop": f.get("crop")})
+                     "confidence": f.get("confidence"), "crop": f.get("crop"),
+                     "point_from_drawing": bool(f.get("point_from_drawing"))})
     rows.sort(key=lambda r: (r["status"] != "open", str(r["level"]), str(r["cause"]), str(r["id"])))
     return rows[:limit]
 

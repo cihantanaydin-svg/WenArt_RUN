@@ -394,6 +394,32 @@ class Source:
         out.sort(key=lambda t: (-t["at"][1], t["at"][0]))
         return out[:limit]
 
+    def plan_footprint(self, level_id: str):
+        """``(hull, n_walls)``: the convex hull (shapely, building metres) of the level's walls, rooms and outdoor spaces, and
+        the number of its walls; ``(None, n)`` when the level holds under three points. Cached."""
+        cache = self.__dict__.setdefault("_footprints", {})
+        if level_id in cache:
+            return cache[level_id]
+        pts = []
+        nw = 0
+        for w in self.walls.values():
+            if w.get("level_id") == level_id and w.get("start") and w.get("end"):
+                nw += 1
+                pts += [tuple(w["start"][:2]), tuple(w["end"][:2])]
+        for r in self.rooms.values():
+            if r.get("level_id") == level_id:
+                pts += [tuple(q[:2]) for q in r.get("polygon") or [] if len(q) >= 2]
+        for o in ((self.building.get("site") or {}).get("outdoor_spaces") or []):
+            if isinstance(o, dict) and o.get("level_id") == level_id:
+                pts += [tuple(q[:2]) for q in o.get("polygon") or [] if len(q) >= 2]
+        hull = None
+        if len(set(pts)) >= 3:
+            from shapely.geometry import MultiPoint
+
+            hull = MultiPoint(pts).convex_hull
+        cache[level_id] = (hull, nw)
+        return cache[level_id]
+
     def entities_in(self, file: Optional[str], box: Sequence[float]) -> list:
         doc = self.doc(file)
         return doc.entities_in(box) if doc is not None else []

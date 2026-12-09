@@ -258,6 +258,10 @@ reading_agent:
   margin_low: 0.45                 # a decision whose margin is under this is a question
   rule_confidence_low: 0.65        # ... or whose rule's confidence is under this
   loop_questions_max: 40           # the structure loop's open findings asked, balanced over their causes
+  loop_place_reach_m: 0.5          # a loop finding with no element: its point must lie within this of the level's plan, else off the plan (round R2)
+  loop_place_walls_min: 20         # ... tested only on a level that holds at least this many walls (a barely read level has no plan to test against)
+  region_split_texts_min: 2        # a region holds two drawings when this many title texts (a plan name, a storey) sit in it, apart (round R2)
+  region_split_gap_m: 3.0          # ... the two title texts lie at least this far apart (metres)
   decision_questions_max: 60       # weak decisions asked (line sets and gaps), the weakest first
   draft_lines_max: 400             # walls and line sets listed per level in draft.json (the rest counted)
   draft_findings_max: 300          # self-check and loop findings listed in draft.json

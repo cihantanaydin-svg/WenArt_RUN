@@ -14,9 +14,17 @@ answer and the proposal kind that answers it:
 | ``stair`` | a stair with an assumed direction or turn, a finding or a completion | ``stair_route`` |
 | ``completion`` | a completion the build would make (F1) | ``completion`` |
 | ``region`` | a region class no title and no geometry rule decided | ``region_class`` |
+| ``region_split`` | a region that holds two drawings (two different title texts, apart: a plan and a roof plan in one box) | none: recorded only (round R2) |
 
 Why: the packet asks first what the pipeline knows it does not know, with the draft's answer and a crop, so the reader's time
 goes where the rule reader is unsure; everything else in the draft it may still change by proposal.
+
+A loop finding's point is the vision model's, never the drawing's (round R2, real19: the model's balcony, lift and stair points
+lay on the title block above the plan, and the crop drew its ring there). A finding with no element and a plan kind
+(``PLACE_KINDS``) gets ``place_check``: ``on_plan`` when its point lies within ``loop_place_reach_m`` of the level's plan (the hull
+of its walls, rooms and outdoor spaces), ``off_plan`` when it does not (the place is dropped, kept as ``place_stored``, and the
+question shows its region's image instead of a ring on blank paper), ``unknown`` when the level holds under
+``loop_place_walls_min`` walls (a barely read level has no plan to test against).
 
 How: pure; the order is the order of the reader's attention (critical findings, completions, stairs, low levels, major findings,
 loop findings by cause, weak decisions, regions); the images are drawn for the first ``max_question_images`` questions.
@@ -29,8 +37,10 @@ from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
                 "region": "region_class", "level_low": "storey"}
-PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "self_check_major", "loop_finding", "line_set", "gap",
-            "region", "self_check_other")
+PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "region_split", "self_check_major", "loop_finding",
+            "line_set", "gap", "region", "self_check_other")
+# the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
+PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
 
 
 def _prio(q: dict) -> int:
@@ -54,6 +64,60 @@ def _place_of(src: Source, level: Optional[str], ids: list, place) -> Optional[l
             c = t.bcentre()
             return [round(c[0], 3), round(c[1], 3)]
     return None
+
+
+def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
+    """Whether a loop finding's own point lies on the drawn plan (pure but for shapely): ``None`` when the finding needs no
+    test (an element names it, its point was moved to a drawn text, or its kind is not a plan kind), else ``{state, distance_m}``
+    with ``state`` ``on_plan`` | ``off_plan`` | ``unknown`` (the module docstring)."""
+    pl = row.get("place")
+    lid = row.get("level")
+    if row.get("element_ids") or row.get("point_from_drawing") or row.get("kind") not in PLACE_KINDS or not lid:
+        return None
+    if not (isinstance(pl, (list, tuple)) and len(pl) == 2):
+        return None
+    hull, nw = src.plan_footprint(lid)
+    if hull is None or nw < p["loop_place_walls_min"]:
+        return {"state": "unknown", "distance_m": None, "walls": nw}
+    from shapely.geometry import Point
+
+    d = float(hull.distance(Point(float(pl[0]), float(pl[1]))))
+    return {"state": "on_plan" if d <= p["loop_place_reach_m"] else "off_plan", "distance_m": round(d, 2), "walls": nw}
+
+
+def region_splits(src: Source, draft: dict, p: dict) -> list:
+    """The regions that hold two drawings (pure): per read region, the texts whose words name a drawing (``titles.class_of``:
+    a plan, a roof plan, a section ...), distinct after folding, with at least ``region_split_texts_min`` of them lying at least
+    ``region_split_gap_m`` apart (the region's own title is one of them). ``[{region, level, titles: [{id, text, class, at}]}]``
+    with ``at`` in drawing units."""
+    from wenart.sheets import titles as TT
+
+    out = []
+    for r in draft.get("regions") or []:
+        if r.get("use") == "ignored" or r.get("class") not in ("floor_plan", "roof_plan") or not r.get("box"):
+            continue
+        try:
+            texts = src.texts_in(r.get("file"), r["box"], limit=400)
+        except Exception:  # noqa: BLE001 - a drawing the reader cannot open
+            continue
+        mpu = (src.regions.get(r["id"]) or {}).get("metres_per_unit") or 0.01
+        found: dict = {}
+        for t in texts:
+            c = TT.class_of(t["text"])
+            if c is None or c[0] == "detail":
+                continue
+            found.setdefault(TT.fold(t["text"]), dict(t, cls=c[0]))
+        rows = sorted(found.values(), key=lambda t: (-t["at"][1], t["at"][0]))
+        if len(rows) < p["region_split_texts_min"]:
+            continue
+        gap_u = p["region_split_gap_m"] / mpu
+        far = [t for t in rows if any(((t["at"][0] - u["at"][0]) ** 2 + (t["at"][1] - u["at"][1]) ** 2) ** 0.5 >= gap_u
+                                      for u in rows if u is not t)]
+        if len(far) < p["region_split_texts_min"]:
+            continue
+        out.append({"region": r["id"], "level": r.get("level"),
+                    "titles": [{"id": t["id"], "text": t["text"], "class": t["cls"], "at": t["at"]} for t in far[:6]]})
+    return out
 
 
 def _loop_pick(rows: list, limit: int) -> list:
@@ -95,9 +159,17 @@ def build(src: Source, draft: dict, p: dict) -> list:
             segments=[[list(map(float, a)), list(map(float, b))] for a, b in (f.get("pieces") or []) if a and b][:6])
     # the loop's open findings
     for r in _loop_pick(draft["loop_findings"]["rows"], p["loop_questions_max"]):
-        add("loop_finding", r.get("level"), list(r.get("element_ids") or []), r.get("place"),
+        chk = place_check(src, r, p)
+        place = r.get("place")
+        extra: dict = {}
+        if chk:
+            extra["place_check"] = chk
+            if chk["state"] == "off_plan":
+                extra["place_stored"] = place
+                place = None
+        add("loop_finding", r.get("level"), list(r.get("element_ids") or []), place,
             {"check": r.get("check"), "kind": r.get("kind"), "cause": r.get("cause")}, r.get("description") or "",
-            loop_id=r.get("id"), crop=r.get("crop"))
+            loop_id=r.get("id"), crop=r.get("crop"), **extra)
     # weak decisions
     n = 0
     weak = []
@@ -167,6 +239,11 @@ def build(src: Source, draft: dict, p: dict) -> list:
     for c in draft["completions"]:
         add("completion", c.get("level"), list(c.get("items") or [])[:6] or [c["id"]], None,
             {"rule": c["rule"], "kind": c["kind"], "label": c["label"]}, c["reason"], completion=c["id"])
+    # a region that holds two drawings: recorded only (no proposal kind answers it)
+    for sp in region_splits(src, draft, p):
+        add("region_split", sp["level"], [sp["region"]], None, {"titles": sp["titles"]},
+            f"region {sp['region']} holds {len(sp['titles'])} drawing titles apart: "
+            + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in sp["titles"][:4]), region=sp["region"])
     # regions no rule decided
     for r in draft["regions"]:
         if r.get("use") == "ignored" and r.get("class") in ("detail", "title_block", "legend", "table", "schedule"):

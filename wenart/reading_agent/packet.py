@@ -201,6 +201,11 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              f"(date {draft['loop_findings'].get('date')})",
              f"- completions the build would make: {len(draft['completions'])}",
              f"- {len(qs)} questions: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())), "",
+             "A `loop_finding`'s point is the vision model's own, not the drawing's. When code finds it more than "
+             f"{params()['loop_place_reach_m']} m off the level's plan (`place_check.state` `off_plan`) the question has no place "
+             "and no ring (the old point is `place_stored`); trust such a finding by its words and the region image, not by its point. "
+             "A `region_split` question names a region that holds two drawings (its two title texts): it is recorded, no proposal "
+             "kind answers it; `question_answer` with `as: keep` records that you saw it.", "",
              "## The ids you may point at", "",
              "| id | what | where it is described |", "|---|---|---|",
              "| `r<n>` | a region of a sheet | `draft.json` `regions` |",

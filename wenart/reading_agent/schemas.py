@@ -137,7 +137,7 @@ EXAMPLES = {
                             "answer": {"level_name": "3. Kat", "repeat_plan": "r5"},
                             "reason": "the section marks a third floor that no plan draws; the typical floor repeats",
                             "confidence": 0.6},
-    "finding_verdict": {"id": "p011", "kind": "finding_verdict", "points_at": ["w_L1_014", "TEXT:C476E"],
+    "finding_verdict": {"id": "p011", "kind": "finding_verdict", "points_at": ["TEXT:C4A1", "TEXT:C476E"],
                         "answer": {"finding": "sc004", "verdict": "false", "because": "the wall the finding misses is built and its room text is drawn"},
                         "reason": "the finding says the wall is not built; the reading holds it at the place and the drawing names its room",
                         "confidence": 0.8},

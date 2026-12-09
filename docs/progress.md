@@ -11677,3 +11677,27 @@ out of the counts and the verdict; `reading_check/loop.py` has the status in `ST
   type; applied by cutting the opening in the nearest wall within `opening_wall_reach_m` (an opening there already is confirmed or
   retyped).
 Contracts: `check_accepted` needs the new effects' keys. Tests: `tests/test_roundR2_findings_20261209.py` (synthetic two-room house).
+
+**Item 7: the packet's loop-finding places and the `region_split` question** (lesson UL740; `wenart/reading_agent/questions.py`).
+- 7a, the cause. The stored real19 packet drew 14 loop-finding crops with the ring on the title block above the plan ("A BLOK 19581").
+  Checked in the loop's stored input: the level frame, box and page transform are the same as the packet's, and the drawn labels
+  (`drawn_labels`) lie in the right place (BALKON 18.7, 15.8 m). The point is the vision model's own: for the inventory findings
+  without an element (balcony, lift, stair missing) the model answered a normalised point that lies on blank paper (x 0 to 4 m, y 15 to 18 m,
+  while the plan spans 22 m), and `findings.json` stores that point as `place`; the loop moves a point to a drawn text only for a
+  room label (`label_check`, `point_from_drawing`). The 33 findings that have an element id were placed right (0 to 1.3 m from the
+  element). So the packet trusted a point nobody had checked against the drawing.
+- 7a, the rule. `questions.place_check`: a loop finding with no element id, no `point_from_drawing` and a plan kind (`PLACE_KINDS`:
+  balcony, lift, stair, room, mirror twin missing) is tested against the level's plan (`Source.plan_footprint`: hull of its walls, rooms and
+  outdoor spaces). Within `loop_place_reach_m` (0.5) of it: `on_plan`. Farther: `off_plan`, the place is dropped (kept as `place_stored`),
+  `question_images` shows the region image instead of a ring on blank paper. A level with fewer than `loop_place_walls_min` (20) walls has no
+  plan to test against: `unknown`, the place stays. `plan_not_read`, `entrance_missing` and the like lie outside the walls by definition and are not tested.
+  Measured on the stored packets: real19 9 of 13 untested-element findings are `off_plan` (distances 0.56 to 2.9 m), 4 stay `on_plan` (0.18 to
+  0.49 m; at least the lift point of L1 is still on the margin of the plan: the test is a lower bound, not a proof); real13: 0 off, 4 on, 4 unknown
+  (its L-1 has 10 walls). The loop row of the draft carries `point_from_drawing`.
+- 7b. `questions.region_splits`: a read plan or roof-plan region whose texts hold at least `region_split_texts_min` (2) distinct
+  drawing titles (`sheets.titles.class_of`: a plan, a roof plan; a detail-scale title does not count; the same folded text twice counts once) that lie at least
+  `region_split_gap_m` (3.0 m) apart is a `region_split` question with the title texts (ids, text, class, place). No proposal kind
+  answers it (`answer_kind` none, `question_answer` with `as: keep` records that it was seen); it sorts before the major findings.
+  Measured: no stored real19 or real13 region holds two titles (0 questions); the stored readings of the other projects have no DXF in this
+  checkout, so they could not be scanned. Thresholds in `defaults.yaml reading_agent:` and `BUILTIN` (the packet.md paragraph names both
+  questions). Tests: `tests/test_roundR2_packet_20261209.py` (11).
