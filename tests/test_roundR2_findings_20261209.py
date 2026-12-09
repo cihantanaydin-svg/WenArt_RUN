@@ -27,7 +27,8 @@ def _building5():
                       {"id": "w_L0_009", "level_id": "L0", "start": [40.0, 50.0], "end": [46.0, 50.0], "thickness": 0.2}],
             "rooms": [{"id": "r_L0_001", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(3, 3, 7, 7)},
                       {"id": "r_L0_002", "level_id": "L0", "room_type": "hall", "label": "ANTRE", "polygon": sq(7, 3, 10, 7)},
-                      {"id": "r_L0_003", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(40, 50, 44, 54)}]}
+                      {"id": "r_L0_003", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(40, 50, 44, 54)},
+                      {"id": "r_L0_004", "level_id": "L0", "room_type": "bedroom", "label": "Oda", "polygon": sq(4, 4, 6, 6)}]}
 
 
 def _finding_cx(severity="major", status=None, place=(5.0, 5.0), kind="room_missing", check="inventory", source="loop", level="L0", message=None,
@@ -107,7 +108,9 @@ def test_item5_a_kind_without_a_rule_is_recorded_and_refutes_nothing():
 def test_item5_a_critical_finding_needs_two_fitting_evidence_ids():
     cx = _finding_cx(severity="critical")
     assert _fv(cx, ["r_L0_001"])[0] == VF.REJECTED
-    assert _fv(cx, ["r_L0_001", "r_L0_001"])[0] != VF.REJECTED
+    assert _fv(cx, ["r_L0_001", "r_L0_004"])[0] != VF.REJECTED                  # two different rooms of that label hold the place
+    verdict, msg, checks, effect, _ = _fv(cx, ["r_L0_001", "r_L0_001"])                # one id twice is one piece of evidence
+    assert verdict == VF.REJECTED and effect["evidence"] == ["r_L0_001"] and "1 of the evidence ids fit" in msg, msg
 
 
 def test_item5_the_thresholds_of_the_fit_rules_are_named():

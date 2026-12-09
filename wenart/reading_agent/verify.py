@@ -1689,7 +1689,8 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     a = rec["answer"]
     fid, verdict, because = a["finding"], a["verdict"], a["because"]
     got = finding_of(cx, fid)
-    effect = {"op": "finding_verdict", "target": fid, "finding": fid, "verdict": verdict, "because": because, "evidence": list(rec["points_at"])}
+    points = list(dict.fromkeys(rec["points_at"]))                # pass 2 (S1): one id twice is one piece of evidence
+    effect = {"op": "finding_verdict", "target": fid, "finding": fid, "verdict": verdict, "because": because, "evidence": points}
     if got is None:
         raise Reject(f"{fid} is no finding of this packet (self-check {len((cx.draft.get('self_check') or {}).get('findings') or [])}, "
                      f"loop {len((cx.draft.get('loop_findings') or {}).get('rows') or [])})")
@@ -1711,7 +1712,7 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     ids = set(row.get("element_ids") or [])
     place = row.get("place")
     fit, why = [], []
-    for ref in rec["points_at"]:
+    for ref in points:
         t = cx.thing(ref)
         effect.setdefault("evidence_kinds", {})[ref] = t.kind
         c = t.bcentre()
