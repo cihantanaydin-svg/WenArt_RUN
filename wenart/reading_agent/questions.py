@@ -100,7 +100,7 @@ def region_splits(src: Source, draft: dict, p: dict) -> list:
             texts = src.texts_in(r.get("file"), r["box"], limit=400)
         except Exception:  # noqa: BLE001 - a drawing the reader cannot open
             continue
-        mpu = (src.regions.get(r["id"]) or {}).get("metres_per_unit") or 0.01
+        mpu = (src.regions.get(r["id"]) or {}).get("metres_per_unit") or p["region_mpu_default"]
         found: dict = {}
         for t in texts:
             c = TT.class_of(t["text"])

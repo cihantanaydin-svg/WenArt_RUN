@@ -51,7 +51,8 @@ RECORDED_OPS = ("keep",)
 OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
-RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35, "pin_box_tol": 0.01}   # fallback: defaults.yaml reading_agent: apply_*
+RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35, "pin_box_tol": 0.01,
+          "reach_min_m": 1.0, "top_of_stair_above_share": 0.2}   # fallback: defaults.yaml reading_agent: apply_*
 
 
 def params() -> dict:
@@ -61,8 +62,10 @@ def params() -> dict:
 
         p = P()
         for k in out:
-            if "apply_" + k in p:
-                out[k] = p["apply_" + k]
+            for name in ("apply_" + k, k):
+                if name in p:
+                    out[k] = p[name]
+                    break
     except Exception:  # noqa: BLE001 - the copy above is the fallback
         pass
     return out
@@ -639,7 +642,7 @@ def _stair_piece(building: dict, e: dict, p: dict):
     piece = next((f for f in stairs if f.get("id") == e.get("stair")), None)
     if piece is None:
         piece = _near(e.get("level"), e.get("place"), stairs, lambda x: (x.get("footprint") or {}).get("center"),
-                      max(p["place_tol_m"], 1.0))
+                      max(p["place_tol_m"], p["reach_min_m"]))
     return piece
 
 
@@ -683,7 +686,7 @@ def top_flight(building: dict, dec: dict, p: dict) -> dict:
     lower = next((f for f in building.get("furniture") or [] if f.get("id") == e.get("top_of") and f.get("type") in ("stair", "ramp")), None)
     if lower is None:
         lower = _near(meas.get("level"), meas.get("place"), [f for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp")],
-                      lambda x: (x.get("footprint") or {}).get("center"), max(p["place_tol_m"], 1.0))
+                      lambda x: (x.get("footprint") or {}).get("center"), max(p["place_tol_m"], p["reach_min_m"]))
     if lower is None:
         return outcome(dec, "not_found", f"the lower stair {e.get('top_of')} of {meas.get('level')} is not in this reading")
     if piece.get("build") is False and (piece.get("stair") or {}).get("top_of") == lower["id"]:
@@ -691,7 +694,7 @@ def top_flight(building: dict, dec: dict, p: dict) -> dict:
     above = meas.get("level_above")
     if above:
         over = [f["id"] for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp") and f.get("level_id") == above
-                and f is not piece and _overlap_share(f, piece) > 0.2]
+                and f is not piece and _overlap_share(f, piece) > p["top_of_stair_above_share"]]
         if over:
             return outcome(dec, "failed", f"{above} has the stair {over[0]} over {piece['id']} in this reading: it continues, it does not end on "
                                           f"{piece.get('level_id')}; nothing is changed")
@@ -748,7 +751,7 @@ def _turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     piece = next((f for f in stairs if f.get("id") == e.get("stair")), None)
     if piece is None:
         piece = _near(e.get("level"), e.get("place"), stairs, lambda x: (x.get("footprint") or {}).get("center"),
-                      max(p["place_tol_m"], 1.0))
+                      max(p["place_tol_m"], p["reach_min_m"]))
     if piece is None:
         return outcome(dec, "not_found", f"no stair of {e.get('level')} stands at {e.get('stair')}")
     data = piece.get("stair") if isinstance(piece.get("stair"), dict) else {}

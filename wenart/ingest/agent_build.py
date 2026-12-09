@@ -62,7 +62,7 @@ def room_needing(building: dict, wall: dict, p: dict) -> Optional[str]:
     from shapely.geometry import LineString, Polygon
 
     seg = LineString([tuple(wall["start"]), tuple(wall["end"])])
-    reach = max(p["line_notation_room_need_m"], float(wall.get("thickness") or 0.0) / 2.0 + 0.05)
+    reach = max(p["line_notation_room_need_m"], float(wall.get("thickness") or 0.0) / 2.0 + p["line_wall_pad_m"])
     for r in building.get("rooms") or []:
         if r.get("level_id") != wall.get("level_id") or len(r.get("polygon") or []) < 3:
             continue
@@ -91,7 +91,7 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3)
         for w in walls:
-            if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + 0.03) >= p["line_wall_overlap_share"]:
+            if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
                 return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already")
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
@@ -114,7 +114,7 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
             rec = _record(decisions, lid, e.get("entities"))
             line = (rec or {}).get("line")
             if line:
-                match = [w for w in walls if _along(line, w, max(0.1, float(w.get("thickness") or 0.0)) / 2.0 + 0.05) >= p["line_wall_overlap_share"]]
+                match = [w for w in walls if _along(line, w, max(p["line_wall_thickness_min_m"], float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_pad_m"]) >= p["line_wall_overlap_share"]]
                 target = match[0] if len(match) == 1 else None
         if target is None:
             return AR.outcome(dec, "not_found", f"no wall of {lid} stands on {e.get('target')}")
@@ -143,7 +143,7 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict) ->
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     if not walls:
         return None, None, f"{lid} has no wall to close a room with"
-    thick = sorted(float(w.get("thickness") or 0.2) for w in walls)[len(walls) // 2]
+    thick = sorted(float(w.get("thickness") or p["build_wall_thickness_m"]) for w in walls)[len(walls) // 2]
     faces = list(polygonize(unary_union([LineString([tuple(w["start"]), tuple(w["end"])]) for w in walls])))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
@@ -211,15 +211,16 @@ def add_opening(building: dict, dec: dict, params: dict) -> dict:
         return AR.retype_opening(building, dict(dec, effect=dict(e, op="opening_type", target=near["id"])), AR.params())
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     wall = min(walls, key=lambda w: _seg_dist(at, w["start"], w["end"]), default=None)
-    if wall is None or _seg_dist(at, wall["start"], wall["end"]) > float(wall.get("thickness") or 0.2) / 2.0 + p["opening_wall_reach_m"]:
+    if wall is None or _seg_dist(at, wall["start"], wall["end"]) > float(wall.get("thickness") or p["build_wall_thickness_m"]) / 2.0 + p["opening_wall_reach_m"]:
         return AR.outcome(dec, "failed", f"no wall of {lid} lies within {p['opening_wall_reach_m']:.1f} m of {e.get('target')}: nothing to cut it in")
     (x0, y0), (x1, y1) = wall["start"], wall["end"]
     ln = _wall_length(wall)
     t = max(0.0, min(1.0, ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)))
     centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
     width = float(e.get("width") or p["opening_width_door_m" if kind == "door" else "opening_width_window_m"])
-    width = round(min(max(width, 0.6), max(0.6, ln - 0.2)), 3)
-    h = float(wall.get("height") or 2.8)
+    wmin = p["build_opening_width_min_m"]
+    width = round(min(max(width, wmin), max(wmin, ln - p["build_opening_margin_m"])), 3)
+    h = float(wall.get("height") or p["build_wall_height_m"])
     rp = AR.params()
     n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
     ev = AR.evidence(dec, "reading_agent_opening")

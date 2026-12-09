@@ -387,7 +387,7 @@ def candidate_shifts(cx: Ctx, level: str) -> list:
     here = reg.get("shift_m")
     out = []
     for name, c in sorted((reg.get("candidates") or {}).items()):
-        if not here or not c.get("shift_m") or abs(float(c.get("rotation_deg") or 0.0) - float(reg.get("rotation_deg") or 0.0)) > 0.5:
+        if not here or not c.get("shift_m") or abs(float(c.get("rotation_deg") or 0.0) - float(reg.get("rotation_deg") or 0.0)) > cx.p["candidate_rotation_tol_deg"]:
             continue
         out.append((name, (float(c["shift_m"][0]) - float(here[0]), float(c["shift_m"][1]) - float(here[1]))))
     return out

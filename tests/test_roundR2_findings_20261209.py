@@ -361,3 +361,36 @@ def test_item6_the_contracts_name_the_new_effects():
         "id": "d", "decided_by": "agent", "label": "inferred", "model": "m", "reason": "r", "message": "x", "round": 1,
         "effect": {"op": "opening_add", "target": "gp_L0_001", "level": "L0"}}]})
     assert any("effect.type is missing" in x for x in bad) and any("effect.place is missing" in x for x in bad)
+
+
+# ---------------------------------------------------------------------------------------------------- review of 9 Dec 2026: S3 named thresholds
+def test_review_s3_the_thresholds_of_the_builders_are_named_and_read_where_they_act(monkeypatch):
+    import wenart.reading_agent as RA
+    from pathlib import Path
+
+    import yaml
+
+    from wenart.ingest import agent_build as AB
+
+    keys = ("apply_reach_min_m", "line_wall_pad_m", "line_wall_confirm_pad_m", "line_wall_thickness_min_m", "build_wall_thickness_m",
+            "build_wall_height_m", "build_opening_width_min_m", "build_opening_margin_m", "candidate_rotation_tol_deg", "region_mpu_default")
+    y = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]
+    for k in keys:
+        assert y[k] == RA.BUILTIN[k], k
+    got = AGR.params()
+    assert got["reach_min_m"] == y["apply_reach_min_m"] and got["top_of_stair_above_share"] == y["top_of_stair_above_share"]
+    src = Path(AB.__file__).read_text(encoding="utf-8")
+    for literal in ("or 2.8", "max(width, 0.6)", "+ 0.03)", "or 0.2)", "max(0.1,"):
+        assert literal not in src, literal
+    # the builder reads them: a wider least opening, a lower default wall height
+    eff = {"target": "gp_L0_001", "level": "L0", "type": "door", "place": [3.0, 1.5], "width": 0.5, "gap": "gp_L0_001"}
+    b = _house6()
+    AGR.apply_building(b, {"project": "p", "decisions": [_dec6("opening_add", eff, label="inferred", did="oa")]})
+    assert b["openings"][-1]["width"] == 0.6
+    real = RA.params
+    monkeypatch.setattr(RA, "params", lambda *a, **k: dict(real(*a, **k), build_opening_width_min_m=1.2, build_wall_height_m=1.9))
+    b2 = _house6()
+    b2["walls"][4].pop("height", None)
+    AGR.apply_building(b2, {"project": "p", "decisions": [_dec6("opening_add", eff, label="inferred", did="oa")]})
+    o = b2["openings"][-1]
+    assert o["width"] == 1.2 and o["height"] == 1.9
