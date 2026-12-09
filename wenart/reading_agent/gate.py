@@ -9,12 +9,13 @@ the pipeline's own code:
 | number | before | after | how |
 |---|---|---|---|
 | loop findings | the open findings of the project in the latest ``results/loop/<date>/findings.json`` | those still open | ``loop.stale_check``: a finding the new reading's facts contradict, and the packet's reading's did not, is ``stale`` (the loop's own refresh logic) |
-| self-check findings | the packet's ``self_check`` | the re-run's ``reading_check.json`` | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
+| phase-2 target | | | yes when the loop's open findings fall by more than half (not measured without open findings) |
+| self-check findings | the ``reading_check.json`` of the UNPINNED re-run at the same code (``<project>/unpinned/``; the packet's reading may be of older code) | the pinned re-run's ``reading_check.json`` (missing: not measured) | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
 | decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found) |
 | corrections of the user | the truth's score of the packet's reading | of the re-run | ``score.score_project`` on both: an entry satisfied before and not after, or a synthetic total that fell by more than ``GATE_PROJECT_DROP``, falls |
 
 A project ``holds`` when no new critical or major self-check finding appears and no correction of the user is lost; otherwise it
-``falls`` with the reasons. The gate writes ``gate.md`` (a table) and ``gate.json`` and returns a non-zero status when a project falls.
+``falls`` with the reasons (a worse building status counts: ``ok`` -> ``needs_review``). The gate writes ``gate.md`` (a table) and ``gate.json`` and returns a non-zero status when a project falls.
 It never stores a baseline and never edits a reading.
 """
 from __future__ import annotations
@@ -25,10 +26,12 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from wenart.reading_agent.source import read_json, write_json
+from wenart.reading_agent.source import read_json, read_json_or_none, write_json
 
 GATE_NAME = "gate.json"
 SEVERE = ("critical", "major")
+STATUS_RANK = {"ok": 0, "needs_review": 1}          # the building's status: a higher rank is worse
+OFF_RULE = "p2_agent_reading"
 
 
 def sha256_of(path: Path) -> Optional[str]:
@@ -55,7 +58,7 @@ def _fkey(f: dict) -> tuple:
 def _self_check(before: dict, rerun: Path) -> dict:
     from wenart.reading_agent import draft as DR
 
-    after_doc = read_json(rerun / "reading_check" / "reading_check.json")
+    after_doc = read_json_or_none(rerun / "reading_check" / "reading_check.json")
     after = {"verdict": (after_doc or {}).get("verdict"), "counts": (after_doc or {}).get("counts") or {},
              "findings": DR.check_rows(after_doc, 10 ** 6) if after_doc else []}
     b = {_fkey(f): f for f in (before or {}).get("findings") or []}
@@ -74,8 +77,8 @@ def _self_check(before: dict, rerun: Path) -> dict:
 def _facts(folder: Path) -> dict:
     from wenart.reading_check import critic_checks as CC
 
-    b = read_json(folder / "building.json") or {}
-    sh = read_json(folder / "sheets.json") or {}
+    b = read_json_or_none(folder / "building.json") or {}
+    sh = read_json_or_none(folder / "sheets.json") or {}
     levels = {x["id"] for x in b.get("levels") or [] if x.get("id")}
     return CC.facts_for_levels(folder, b, sh, levels, read_pages=False)[0]
 
@@ -152,29 +155,84 @@ def _truth(project: str, before_dir: Path, after_dir: Path, tmp: Path, truth_dir
     return out
 
 
+def _code_of(folder: Path) -> Optional[str]:
+    return (read_json_or_none(Path(folder) / "sheets.json") or {}).get("code_commit")
+
+
+def unpinned_reading(folder: Path, project: str, rerun: Path, projects_dir: Optional[Path] = None) -> tuple:
+    """The "before" of the gate: the ingest of the project WITHOUT the agent's decisions, at the same code as the pinned re-run
+    (``<project>/unpinned/``, kept while its commit equals the re-run's; the packet's reading may be of older code, so its numbers
+    would mix the code's change with the agent's). Returns ``(folder, how)``."""
+    dest = Path(folder) / "unpinned"
+    want = _code_of(rerun)
+    if (dest / "building.json").is_file() and (want is None or _code_of(dest) == want):
+        return dest, "kept"
+    if dest.is_symlink():
+        dest = Path(folder) / "unpinned_run"
+    import os
+
+    from wenart.ingest import pipeline as PL
+
+    old = os.environ.get("WENART_RULES_OFF")
+    os.environ["WENART_RULES_OFF"] = ",".join(x for x in (old, OFF_RULE) if x)
+    try:
+        PL.run_project((Path(projects_dir) if projects_dir else Path("projects")) / project, dest, no_ai=True)
+    finally:
+        if old is None:
+            os.environ.pop("WENART_RULES_OFF", None)
+        else:
+            os.environ["WENART_RULES_OFF"] = old
+    return dest, "run"
+
+
+def _status(folder: Path) -> Optional[str]:
+    return (read_json_or_none(Path(folder) / "building.json") or {}).get("status")
+
+
 def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_dir: Optional[Path] = None,
-                 truth_dir: Optional[Path] = None, tmp: Optional[Path] = None) -> dict:
+                 truth_dir: Optional[Path] = None, tmp: Optional[Path] = None, projects_dir: Optional[Path] = None) -> dict:
     folder = Path(work) / project
     rounds = rounds_of(folder)
     if not rounds:
         return {"project": project, "holds": None, "why": ["no applied round (run `apply` first)"]}
     n = round_n or rounds[-1]
     rdir = folder / f"round{n}" / "apply"
-    res = read_json(rdir / "apply.json") or {}
+    res = read_json_or_none(rdir / "apply.json") or {}
     row = {"project": project, "round": n, "model": res.get("model"), "counts": res.get("counts") or {}, "why": []}
     rr = res.get("rerun")
     if not rr:
         row.update(holds=None, why=["the stages were not run again (no accepted decision, or --no-rerun)"])
         return row
     rerun = rdir / "rerun"
-    draft = read_json(folder / "draft.json") or {}
     row["decisions"] = {"accepted": row["counts"].get("accepted"), "changes_draft": row["counts"].get("changes_draft"),
                         "outcomes": rr.get("counts") or {}}
-    row["self_check"] = _self_check(draft.get("self_check"), rerun)
+    if not (rerun / "reading_check" / "reading_check.json").is_file():
+        row.update(holds=None, why=["the re-run wrote no reading_check.json: its self-check is not measured, so the round is not judged"])
+        return row
+    try:
+        before, how = unpinned_reading(folder, project, rerun, projects_dir)
+    except Exception as exc:  # noqa: BLE001 - no baseline, no judgement
+        row.update(holds=None, why=[f"the unpinned baseline could not be made: {type(exc).__name__}: {str(exc)[:160]}"])
+        return row
+    row["baseline"] = {"folder": before.as_posix(), "how": how, "code": _code_of(before), "rerun_code": _code_of(rerun)}
+    before_check = read_json_or_none(before / "reading_check" / "reading_check.json")
+    if before_check is None:
+        row.update(holds=None, why=["the unpinned baseline wrote no reading_check.json: nothing to compare the self-check with"])
+        return row
+    from wenart.reading_agent import draft as DR
+
+    row["self_check"] = _self_check({"verdict": before_check.get("verdict"), "counts": before_check.get("counts"),
+                                     "findings": DR.check_rows(before_check, 10 ** 6)}, rerun)
     with tempfile.TemporaryDirectory(prefix="reading_gate_") as t:
         t = Path(tmp or t)
-        row["loop"] = _loop(project, folder / "reading", rerun, loop_dir)
-        row["truth"] = _truth(project, folder / "reading", rerun, t, truth_dir)
+        row["loop"] = _loop(project, before, rerun, loop_dir)
+        row["truth"] = _truth(project, before, rerun, t, truth_dir)
+    sb, sa = _status(before), _status(rerun)
+    row["building_status"] = {"before": sb, "after": sa, "worse": STATUS_RANK.get(sa, 0) > STATUS_RANK.get(sb, 0)}
+    lp = row["loop"]
+    row["loop"]["target_met"] = (lp["open_after"] < lp["open_before"] / 2.0) if lp.get("evaluated") and lp.get("open_before") else None
+    if row["building_status"]["worse"]:
+        row["why"].append(f"the building status is worse: {sb} -> {sa}")
     if row["self_check"]["new_severe"]:
         row["why"].append("new critical or major self-check finding(s): " + ", ".join(map(str, row["self_check"]["new_severe"])))
     if row["truth"]["lost"]:
@@ -184,10 +242,12 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
     return row
 
 
-def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, loop_dir=None, truth_dir=None, out=None) -> dict:
+def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, loop_dir=None, truth_dir=None, out=None,
+         projects_dir=None) -> dict:
     work = Path(work)
     names = projects or sorted(p.name for p in work.glob("*") if (p / "packet.json").is_file())
-    rows = [gate_project(work, p, round_n, Path(loop_dir) if loop_dir else None, Path(truth_dir) if truth_dir else None) for p in names]
+    rows = [gate_project(work, p, round_n, Path(loop_dir) if loop_dir else None, Path(truth_dir) if truth_dir else None,
+                         projects_dir=Path(projects_dir) if projects_dir else None) for p in names]
     doc = {"version": 1, "work": work.as_posix(), "projects": rows,
            "falls": [r["project"] for r in rows if r.get("holds") is False],
            "holds": [r["project"] for r in rows if r.get("holds")], "not_measured": [r["project"] for r in rows if r.get("holds") is None]}
@@ -207,19 +267,23 @@ def _counts(c: dict) -> str:
 
 def table_md(doc: dict) -> str:
     lines = ["# Reading agent gate", "",
-             "| project | round | accepted | changes draft | outcomes | loop open before -> after | self-check findings before -> after "
-             "(new / gone) | user corrections before -> after | verdict |", "|---|---|---|---|---|---|---|---|---|"]
+             "| project | round | accepted | changes draft | outcomes | loop open before -> after | phase-2 target (loop open findings fall by "
+             "more than half) | self-check findings before -> after (new / gone) | building status | user corrections before -> after | "
+             "verdict |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in doc["projects"]:
         if r.get("holds") is None:
-            lines.append(f"| {r['project']} | | | | | | | | not measured: {'; '.join(r['why'])} |")
+            lines.append(f"| {r['project']} | | | | | | | | | | not measured: {'; '.join(r['why'])} |")
             continue
         d, sc, lp, tr = r["decisions"], r["self_check"], r["loop"], r["truth"]
         loop = f"{lp['open_before']} -> {lp['open_after']}" + (f" ({len(lp['stale'])} stale)" if lp["stale"] else "") \
             if lp["evaluated"] else f"not evaluated ({lp.get('note')})"
         truth = f"{tr['before']} -> {tr['after']}" + (f"; lost {', '.join(tr['lost'])}" if tr["lost"] else "") if tr["measured"] \
             else f"not measured ({tr.get('note')})"
-        lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'])} | {loop} | "
-                     f"{sc['before']['findings']} -> {sc['after']['findings']} ({len(sc['new'])} / {len(sc['gone'])}) | {truth} | "
+        met = {True: "yes", False: "no", None: "not measured"}[lp.get("target_met")]
+        bs = r.get("building_status") or {}
+        lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'])} | {loop} | {met} | "
+                     f"{sc['before']['findings']} -> {sc['after']['findings']} ({len(sc['new'])} / {len(sc['gone'])}) | "
+                     f"{bs.get('before')} -> {bs.get('after')} | {truth} | "
                      f"{'holds' if r['holds'] else 'FALLS: ' + '; '.join(r['why'])} |")
     lines += ["", f"holds: {', '.join(doc['holds']) or 'none'}; falls: {', '.join(doc['falls']) or 'none'}; "
                   f"not measured: {', '.join(doc['not_measured']) or 'none'}", ""]

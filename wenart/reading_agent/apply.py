@@ -29,7 +29,7 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from wenart.reading_agent.source import read_json, write_json
+from wenart.reading_agent.source import read_json, read_json_or_none, write_json
 
 ACCEPTED_NAME = "accepted.json"
 ACCEPTED_VERSION = 1
@@ -77,8 +77,8 @@ def rerun(project: str, doc: dict, out: Path, projects_dir: Optional[Path] = Non
     out.mkdir(parents=True, exist_ok=True)
     building, build = PL.run_project(pd, out, no_ai=True, agent_pins=doc)
     reading = building.get("agent_reading") or {}
-    sheets = read_json(out / "sheets.json") or {}
-    after = self_check_of(read_json(out / "reading_check" / "reading_check.json"))
+    sheets = read_json_or_none(out / "sheets.json") or {}
+    after = self_check_of(read_json_or_none(out / "reading_check" / "reading_check.json"))
     return {"building_status": building.get("status"), "outcomes": reading.get("decisions") or [], "counts": reading.get("counts") or {},
             "sheet_outcomes": (sheets.get("agent_reading") or {}).get("outcomes") or [], "self_check_after": after,
             "agent_completions": building.get("agent_completions") or [], "summary": AGR.summary_md(reading.get("decisions") or [])}
@@ -105,7 +105,7 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
     write_json(out / ACCEPTED_NAME, doc)
     res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"],
            "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None}
-    draft = read_json(packet / "draft.json") or {}
+    draft = read_json_or_none(packet / "draft.json") or {}
     res["self_check_before"] = self_check_of(draft.get("self_check"))
     if do_rerun and doc["decisions"]:
         res["rerun"] = rerun(project, doc, out / "rerun", projects_dir)

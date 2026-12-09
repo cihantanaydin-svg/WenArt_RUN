@@ -91,6 +91,17 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def read_json_or_none(path: Path):
+    """``read_json`` that answers None for a file that is not there or not JSON (a record a stage may not have written)."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        return read_json(path)
+    except (OSError, ValueError):
+        return None
+
+
 def write_json(path: Path, data, sort_keys: bool = False) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

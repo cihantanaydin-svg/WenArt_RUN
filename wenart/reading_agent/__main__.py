@@ -61,6 +61,7 @@ def main(argv=None) -> int:
     gt.add_argument("--round", type=int, default=None, dest="round_n")
     gt.add_argument("--loop-dir", default=None, help="the structure loop's results (default: results/loop)")
     gt.add_argument("--out", default=None, help="where gate.md and gate.json go (default: the work folder)")
+    gt.add_argument("--projects-dir", default=None, help="the folder of the project folders (default: projects/)")
 
     pb = sub.add_parser("publish", help="copy accepted.json to results/reading_agent/<project>/ (only after the gate of the round holds)")
     pb.add_argument("--work", required=True)
@@ -107,7 +108,8 @@ def main(argv=None) -> int:
     if args.cmd == "gate":
         from wenart.reading_agent import gate as GT
 
-        doc = GT.gate(Path(args.work), [p for p in (args.projects or "").split(",") if p] or None, args.round_n, args.loop_dir, None, args.out)
+        doc = GT.gate(Path(args.work), [p for p in (args.projects or "").split(",") if p] or None, args.round_n, args.loop_dir, None, args.out,
+                      args.projects_dir)
         print((Path(args.out) if args.out else Path(args.work)).joinpath("gate.md").read_text(encoding="utf-8"))
         return 1 if doc["falls"] else 0
     if args.cmd == "check":

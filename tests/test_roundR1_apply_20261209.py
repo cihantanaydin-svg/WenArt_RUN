@@ -450,6 +450,7 @@ def _work(tmp, packet, name="w"):
     folder.mkdir(parents=True)
     for f in ("packet.json", "draft.json", "reading"):
         (folder / f).symlink_to((packet / f).resolve())
+    (folder / "unpinned").symlink_to((packet / "reading").resolve())            # the packet's reading: made at this code, unpinned
     return w, folder
 
 
@@ -599,3 +600,31 @@ def test_review5_a_recorded_decision_is_warned_about_in_the_run(tmp_path):
     outs = AGR.apply_building({"levels": []}, doc, [], warns.append)
     assert [o["outcome"] for o in outs] == ["recorded", "recorded"]
     assert len(warns) == 2 and all("recorded" in w for w in warns)
+
+
+def test_review8_the_gate_measures_against_an_unpinned_rerun_and_says_not_measured_without_a_self_check(packet, applied, tmp_path):
+    from wenart.reading_agent import gate as GT
+
+    w, folder = _work(tmp_path, packet)
+    (folder / "round1").symlink_to((applied.tmp / "round1").resolve())
+    row = GT.gate(w)["projects"][0]
+    assert row["baseline"]["how"] == "kept" and row["baseline"]["code"] == row["baseline"]["rerun_code"]
+    assert row["building_status"]["before"] == row["building_status"]["after"] and row["building_status"]["worse"] is False
+    assert "target_met" in row["loop"] and "phase-2 target" in (w / "gate.md").read_text(encoding="utf-8")
+    # a worse building status falls
+    import shutil
+
+    w2, f2 = _work(tmp_path, packet, "w2")
+    rd = f2 / "round1"
+    shutil.copytree(applied.tmp / "round1", rd, symlinks=True)
+    bpath = rd / "apply" / "rerun" / "building.json"
+    b = json.loads(bpath.read_text(encoding="utf-8"))
+    b["status"] = "needs_review"
+    bpath.write_text(json.dumps(b), encoding="utf-8")
+    row2 = GT.gate(w2)["projects"][0]
+    assert row2["holds"] is False and any("building status is worse" in x for x in row2["why"])
+    # the re-run has no reading_check.json: not measured (no crash)
+    (rd / "apply" / "rerun" / "reading_check" / "reading_check.json").unlink()
+    row3 = GT.gate(w2)["projects"][0]
+    assert row3["holds"] is None and "reading_check.json" in row3["why"][0]
+    assert C.check_gate({"projects": [row3], "falls": [], "holds": []}) == []
