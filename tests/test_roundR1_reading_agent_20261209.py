@@ -378,7 +378,7 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
     res7, v7, _ = _verify(packet07, PROJECT_SECTION, props7, tmp_path, "round1c")
     assert v7["sx_ok"]["verdict"] == VF.INFERRED and v7["sx_ok"]["effect"]["op"] == "storey_from_section", v7["sx_ok"]["message"]
     assert v7["sx_ok"]["effect"]["elevation"] == pytest.approx(6.0)
-    assert v7["sx_drawn"]["verdict"] == VF.REJECTED and "draws it" in v7["sx_drawn"]["message"]
+    assert v7["sx_drawn"]["verdict"] == VF.REJECTED and "above the ground floor (order 0)" in v7["sx_drawn"]["message"]
     assert v7["sx_plan"]["verdict"] == VF.REJECTED and "not a section" in v7["sx_plan"]["message"]
     assert v7["sx_site"]["verdict"] == VF.REJECTED and "no floor plan" in v7["sx_site"]["message"]
     del src
@@ -586,3 +586,16 @@ def test_pass2_s4_values_the_pipeline_only_records_are_marked_in_the_verdict():
     assert not note({"op": "completion", "completion": "slab"}) and not note({"op": "completion", "completion": "slab_piece"})
     assert not note({"op": "completion", "completion": "none", "veto_kinds": ["slab"]})
     assert note({"op": "opening_type", "type": "closed"}) and not note({"op": "opening_type", "type": "window"})
+
+
+def test_pass2_s7_the_ground_floor_is_no_storey_above_the_ground_floor(packet07, tmp_path):
+    word = [_prop("sx_zero", "storey_from_section", ["r6"], {"level_name": "Zemin Kat", "repeat_plan": "r3"})]
+    _, v, _ = _verify(packet07, PROJECT_SECTION, word, tmp_path, "s7")
+    assert v["sx_zero"]["verdict"] == VF.REJECTED and "no storey above the ground floor (order 0)" in v["sx_zero"]["message"]
+    chk0 = [c for c in v["sx_zero"]["checks"] if c["name"] == "level_name_has_an_order"][0]
+    assert chk0["ok"] is False and chk0["value"] == 0
+    from wenart.ingest import agent_reading as AGR
+
+    doc = {"decisions": [{"id": "x", "effect": {"op": "storey_from_section", "section_region": "r6", "level_name": "Zemin Kat",
+                                                  "repeat_plan": "r3"}}]}
+    assert AGR.storey_decisions(doc) == []

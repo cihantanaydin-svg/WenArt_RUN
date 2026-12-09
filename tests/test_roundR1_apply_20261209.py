@@ -668,9 +668,14 @@ def test_review9_a_stair_turn_is_applied_only_when_the_asked_side_is_reached(rea
 
     monkeypatch.setattr(SA, "flip", fake_flip)
     dec["effect"]["climbs_toward"] = AGR.OPPOSITE[have]
-    out = AGR.turn_stair(building, dec, AGR.params())
-    assert out["outcome"] == "failed" and "not carried out as asked" in out["message"]
-    assert piece["adjusted_by_ai"]["by"] == "agent" and piece["adjusted_by_ai"]["decision"] == "s1"
+    warns: list = []
+    slabs0 = building.get("slabs")
+    out = AGR.turn_stair(building, dec, AGR.params(), warns.append)
+    # pass 2: "failed" means nothing changed: the direction is back, the attempt stays as a label and a warning
+    assert out["outcome"] == "failed" and "not carried out" in out["message"] and "put back" in out["message"]
+    assert json.dumps(piece["stair"]["direction"]) == before and building.get("slabs") is slabs0
+    assert piece["adjusted_by_ai"]["by"] == "agent" and piece["adjusted_by_ai"]["decision"] == "s1" and piece["adjusted_by_ai"]["reverted"]
+    assert piece["adjusted_by_ai"]["changed"] == {} and warns and "put back" in warns[0]
 
 
 def test_pass2_s1_the_other_regions_of_a_decision_are_pinned_and_checked_too():

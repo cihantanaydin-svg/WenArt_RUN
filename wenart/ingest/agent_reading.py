@@ -334,8 +334,8 @@ def storey_decisions(pins: Optional[dict], regions: Optional[list] = None) -> li
         if order is None:
             lw = LV.level_of(str(e.get("level_name") or ""))
             order = lw.order if lw is not None else None
-        if order is None or order < 0:
-            continue
+        if order is None or order < 1:
+            continue                                                       # not a storey above the ground floor
         out.append({"id": dec["id"], "level_name": e["level_name"], "order": int(order), "repeat_plan": e["repeat_plan"],
                     "section": e.get("section_region"), "pitch_m": e.get("pitch_m"), "elevation": e.get("elevation"),
                     "message": str(dec.get("message") or "")[:200], "model": dec.get("model"), "round": dec.get("round"),
@@ -484,6 +484,7 @@ def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
         return outcome(dec, "failed", f"{piece['id']} climbs {have or 'nowhere'}; a turn gives {OPPOSITE.get(have) or 'nothing'}, not "
                                        f"{e['climbs_toward']}: the stair is left as it is")
     before = {"direction": copy.deepcopy(data.get("direction")), "direction_assumed": data.get("direction_assumed")}
+    snapshot, slabs0 = copy.deepcopy(piece), building.get("slabs")        # ``flip`` changes the piece in place and replaces the slabs
     ok, text = SA.flip(building, piece, why=f"the reasoning reader ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}",
                        rule="reading_agent_stair_route")
     data = piece.get("stair") if isinstance(piece.get("stair"), dict) else {}
@@ -491,12 +492,22 @@ def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     if not ok:
         return outcome(dec, "failed", text)
     changed = {"direction": [before["direction"], data.get("direction")]}
+    if now != e["climbs_toward"]:
+        # the flip lands elsewhere than asked: put the stair back as it was (``failed`` means nothing changed); the label keeps the
+        # attempt on the piece and the warning in the run's log
+        piece.clear()
+        piece.update(snapshot)
+        building["slabs"] = slabs0
+        piece["adjusted_by_ai"] = {**(piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}),
+                                   **adjusted(dec, "reading_agent_stair_route", {}), "reverted": True,
+                                   "tried": {"direction": [before["direction"], changed["direction"][1]], "asked": e["climbs_toward"]}}
+        msg = (f"{piece['id']}: a turn would land on {now}, the reader asked {e['climbs_toward']}: the decision is not carried out, the stair "
+               f"is put back as it was ({have}); the attempt stays on the piece as adjusted_by_ai (reverted): {text}")
+        if warn:
+            warn(f"reasoning reader {dec.get('id')} (stair_route): {msg}")
+        return outcome(dec, "failed", msg)
     piece["adjusted_by_ai"] = {**(piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}),
                                **adjusted(dec, "reading_agent_stair_route", changed)}
-    if now != e["climbs_toward"]:
-        # the piece did change (and is labelled): the decision is not carried out as asked, and the outcome says what happened
-        return outcome(dec, "failed", f"{piece['id']}: turned {have} -> {now}, the reader asked {e['climbs_toward']}: the decision is not "
-                                       f"carried out as asked; the piece stays labelled adjusted_by_ai: {text}", changed)
     return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now}: {text}", {"direction": [before["direction"], data.get("direction")]})
 
 

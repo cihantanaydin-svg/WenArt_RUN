@@ -914,9 +914,9 @@ def v_storey_from_section(cx: Ctx, rec: dict):
         return REJECTED, f"{plan} is no floor plan of a level ({pr.get('class')})", checks, effect, True
     mine = LV.level_of(name)
     order = mine.order if mine else None
-    checks.append(chk("level_name_has_an_order", order is not None and order >= 0, order, "a storey above the ground floor"))
-    if order is None or order < 0:
-        return REJECTED, (f"the level word {name!r} names no storey above the ground floor (no order): the pipeline cannot place it"), \
+    checks.append(chk("level_name_has_an_order", order is not None and order >= 1, order, "a storey above the ground floor (order 1 or more)"))
+    if order is None or order < 1:
+        return REJECTED, (f"the level word {name!r} names no storey above the ground floor (order {order}): the pipeline cannot place it"), \
             checks, effect, True
     drawn = [lv for lv in src.levels.values() if (mine is not None and lv.get("order") == order and lv.get("label"))]
     checks.append(chk("no_plan_draws_it", not drawn, [lv["id"] for lv in drawn]))
