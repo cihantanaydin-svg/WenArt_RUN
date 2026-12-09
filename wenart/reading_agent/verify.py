@@ -1702,6 +1702,8 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
     key = row.get("kind") if source == "loop" else row.get("check")
     rule = FIT_RULES.get(str(key))
+    if rule is fit_elevation_mark and row.get("section_floor_m") is None:
+        rule = None                  # pass 2 (S2): a finding that does not carry the section's value cannot be compared with a mark
     effect["fit_rule"] = key if rule else None
     checks.append(chk("a_fit_rule_exists", rule is not None, key))
     if rule is None:
@@ -1824,7 +1826,8 @@ def fit_landing_door(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
 
 def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
     """``RC9`` (the section against the level): the evidence is a level mark of the finding's level whose value gives the model's
-    elevation within ``finding_mark_tol_m`` and lies nearer to it than the section's value the finding used."""
+    elevation within ``finding_mark_tol_m`` and lies nearer to it than the section's value the finding used (the finding's own field
+    ``section_floor_m``, written by the self-check that emits it; a finding without it has no rule: the verdict is recorded only)."""
     if t.kind != "level_mark":
         return f"it is a {t.kind}, not a level mark"
     lv = cx.src.levels.get(row.get("level") or "") or {}
@@ -1834,9 +1837,11 @@ def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
     gap = abs(float(value) - float(lv["elevation"]))
     if gap > cx.p["finding_mark_tol_m"]:
         return f"the mark {float(value):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
-    m = re.search(r"puts the floor at (-?\d+(?:\.\d+)?) m", str(row.get("message") or ""))
-    if m and abs(float(m.group(1)) - float(lv["elevation"])) <= gap:
-        return f"the section's {float(m.group(1)):+.2f} m the finding used is not farther from the model than this mark"
+    sec = row.get("section_floor_m")
+    if sec is None:
+        return "the finding carries no section value to compare the mark with"
+    if abs(float(sec) - float(lv["elevation"])) <= gap:
+        return f"the section's {float(sec):+.2f} m the finding used is not farther from the model than this mark"
     return None
 
 

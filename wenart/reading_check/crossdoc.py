@@ -780,7 +780,8 @@ def rc9(building: dict, sheets: dict, storeys: Optional[dict] = None, storey_el:
         if v is not None and abs(v - float(lv.get("elevation") or 0.0)) > LEVEL_TOL_M:
             out.append(_finding("RC9", "major", lv["id"], f"{lv['id']}: {sec_src} puts the floor at {v:.2f} m, the "
                                 f"model at {float(lv.get('elevation') or 0):.2f} m "
-                                f"({lv.get('elevation_source') or 'source unknown'})", [sec_src, f"level {lv['id']}"]))
+                                f"({lv.get('elevation_source') or 'source unknown'})", [sec_src, f"level {lv['id']}"],
+                                section_floor_m=round(float(v), 4)))
     if not secs and levels:
         out.append(_finding("RC9", "info", None, f"no section read: the heights of {len(levels)} level(s) are assumed or "
                             f"from the plans; the storeys are checked against each other only", ["levels"]))

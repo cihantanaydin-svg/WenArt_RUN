@@ -34,11 +34,11 @@ def _building5():
 
 
 def _finding_cx(severity="major", status=None, place=(5.0, 5.0), kind="room_missing", check="inventory", source="loop", level="L0", message=None,
-                description="the drawing labels 'ODA' here; the reading has no room there", ids=()):
+                description="the drawing labels 'ODA' here; the reading has no room there", ids=(), **extra):
     from wenart.reading_agent.source import Source
 
     row = {"id": "f_001", "check": check, "kind": kind, "severity": severity, "level": level, "message": message or description,
-           "description": description, "element_ids": list(ids), "place": list(place) if place else None, "advisory": False}
+           "description": description, "element_ids": list(ids), "place": list(place) if place else None, "advisory": False, **extra}
     if status:
         row["status"] = status
     draft = {"self_check": {"findings": [row] if source == "self_check" else []},
@@ -71,14 +71,22 @@ def test_item5_evidence_that_fits_the_kind_refutes_and_a_near_id_that_does_not_f
 def test_item5_a_finding_of_a_whole_level_needs_the_rule_and_the_level_and_a_wrong_level_is_refused():
     # RC9: a level mark that gives the model's elevation and lies nearer to it than the section's value the finding used
     msg = "L1: section A puts the floor at 4.50 m, the model at 3.00 m (level_mark)"
-    cx = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg)
+    cx = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg, section_floor_m=4.5)
     verdict, m, _, effect, _ = _fv(cx, ["lm_1"])
     assert verdict != VF.REJECTED and effect["fit_rule"] == "RC9", m
     # the mark that IS the section's value does not refute it; a level that is not the finding's does not either
     assert _fv(cx, ["lm_2"])[0] == VF.REJECTED
     assert _fv(cx, ["w_L0_001"])[0] == VF.REJECTED
-    cx_none = _finding_cx(check="RC9", source="self_check", kind=None, level=None, place=None, message=msg, description=msg)
+    cx_none = _finding_cx(check="RC9", source="self_check", kind=None, level=None, place=None, message=msg, description=msg, section_floor_m=4.5)
     assert _fv(cx_none, ["lm_1"])[0] == VF.REJECTED                      # no level: nothing is "on the level"
+    # review pass 2 (S2): the section's value is the finding's own field; the message text is not parsed, and without the field the
+    # verdict is recorded only
+    bare = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg)
+    verdict, m, _, effect, changes = _fv(bare, ["lm_1"])
+    assert verdict == VF.INFERRED and changes is False and effect["fit_rule"] is None and "no fit rule" in m
+    # a section value nearer to the model than the mark does not make the mark evidence against it
+    near = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg, section_floor_m=3.01)
+    assert _fv(near, ["lm_1"])[0] == VF.REJECTED
 
 
 def test_item5_a_door_finding_needs_a_door_of_a_landing_room_and_a_mirror_twin_needs_the_twin_room():
@@ -550,3 +558,17 @@ def test_review_p2_s3_a_room_must_hold_the_finding_place_or_lie_within_the_reach
     far = _finding_cx(description="the drawing labels 'SALON' here; no room")
     far.p = dict(far.p, finding_evidence_reach_m=8.0)
     assert VF.fit_room_label(far, far.draft["loop_findings"]["rows"][0], far.thing("r_L0_006")) is None
+
+
+def test_review_p2_s2_the_rc9_finding_carries_the_section_value_as_a_field_and_the_packet_row_keeps_it():
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_check import crossdoc as CD
+
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0, "elevation_source": "plan"}],
+         "walls": [], "rooms": [], "openings": [], "furniture": []}
+    sheets = {"heights": {"section_regions": ["r1"], "levels": [{"level_id": "L0", "floor_z": {"value": 0.0, "method": "vector"}},
+                                                               {"level_id": "L1", "floor_z": {"value": 4.5, "method": "vector"}}]}}
+    found = [f for f in CD.rc9(b, sheets) if f["level_id"] == "L1" and "puts the floor at" in f["message"]]
+    assert found and found[0]["section_floor_m"] == 4.5
+    rows = DR.check_rows({"findings": found})
+    assert rows[0]["section_floor_m"] == 4.5
