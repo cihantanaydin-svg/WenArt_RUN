@@ -43,7 +43,7 @@ def _prio(q: dict) -> int:
 
 
 def _place_of(src: Source, level: Optional[str], ids: list, place) -> Optional[list]:
-    if place and len(place) == 2 and all(isinstance(v, (int, float)) for v in place):
+    if isinstance(place, (list, tuple)) and len(place) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in place):
         return [round(float(place[0]), 3), round(float(place[1]), 3)]
     for i in ids:
         try:

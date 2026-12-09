@@ -474,3 +474,13 @@ def test_the_gate_cli_returns_one_when_a_project_falls(packet, applied, tmp_path
     (folder / "round1").symlink_to((applied.tmp / "round1").resolve())
     assert main(["gate", "--work", str(w)]) == 1
     assert "| synthetic-43-storey-twice | 1 |" in capsys.readouterr().out
+
+
+def test_a_finding_whose_place_is_no_point_is_asked_without_one(packet):
+    """real13's stored self-check had a finding with a bare number as its place: the packet crashed before this."""
+    from wenart.reading_agent import questions as QS
+    from wenart.reading_agent.source import Source
+
+    src = Source.from_packet(packet, PROJECTS)
+    assert QS._place_of(src, "L0", [], 5) is None and QS._place_of(src, "L0", [], True) is None
+    assert QS._place_of(src, "L0", [], [1.0, 2.5]) == [1.0, 2.5] and QS._place_of(src, "L0", [], [1.0, True]) is None
