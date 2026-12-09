@@ -88,7 +88,7 @@ def find(project: str, out_dir=None, explicit=None) -> Optional[Path]:
     return None
 
 
-def load(project: str, out_dir=None, explicit=None, building: Optional[dict] = None, warn=None) -> Optional[dict]:
+def load(project: str, out_dir=None, explicit=None, building: Optional[dict] = None, warn=None, project_dir=None) -> Optional[dict]:
     """The accepted decisions of ``project`` or None: no file, the switch off (unless named explicitly), a file of another
     project or one the contract refuses (said through ``warn``, never fatal)."""
     if isinstance(explicit, dict):
@@ -119,7 +119,57 @@ def load(project: str, out_dir=None, explicit=None, building: Optional[dict] = N
         if warn:
             warn(f"the reasoning reader's decisions of {project} are not used: " + "; ".join(problems[:3]))
         return None
+    if warn and project_dir is not None:
+        for line in drift(doc, project_dir):
+            warn(line)
     return doc
+
+
+def drift(doc: dict, project_dir) -> list:
+    """What changed since the reader read: a document of the project that is no longer the one the reader read (its fingerprint),
+    or a reading made by other code (review of 9 Dec 2026). Warnings only: a pin still has to match its region's box and title
+    (``region_matches``) to be applied."""
+    out = []
+    was = doc.get("documents") or {}
+    if was:
+        from wenart.sheets import file_fingerprint
+
+        base = Path(project_dir)
+        for rel, sha in sorted(was.items()):
+            f = base / rel
+            if not f.is_file():
+                out.append(f"the reasoning reader's decisions: the document {rel} the reader read is gone from the project")
+            elif file_fingerprint(f).get("sha256") != sha:
+                out.append(f"the reasoning reader's decisions: the document {rel} is not the one the reader read (its fingerprint changed)")
+    commit = doc.get("reading_commit")
+    if commit:
+        try:
+            from wenart.replay.corpus import git_head
+
+            now = git_head(REPO)
+        except Exception:  # noqa: BLE001 - no git: nothing to compare
+            now = None
+        if now and not (str(now).startswith(str(commit)) or str(commit).startswith(str(now))):
+            out.append(f"the reasoning reader's decisions were made on a reading of commit {str(commit)[:10]}; this reading is of {str(now)[:10]}: "
+                       f"each pinned region is matched by its box and title before it is applied")
+    return out
+
+
+def region_matches(r, e: dict, tol: float = 0.01) -> Optional[str]:
+    """None when region ``r`` of this reading is the region the decision was measured on (the pinned box within ``tol`` of its size
+    and the same title text), else why not. A decision without a pin (a file of an older round) is not checked."""
+    pin = e.get("pin")
+    if not isinstance(pin, dict):
+        return None
+    box, mine = pin.get("box"), getattr(r, "box", None)
+    if box and mine is not None:
+        w = max(abs(box[2] - box[0]), abs(box[3] - box[1]), 1e-6)
+        if any(abs(float(a) - float(b)) > max(tol * w, 0.01) for a, b in zip(box, mine)):
+            return f"the box of {r.id} in this reading {[round(float(v), 2) for v in mine]} is not the pinned box {list(box)}"
+    title = (getattr(r, "title", None) or {}).get("text")
+    if pin.get("title") and str(title or "").strip() != str(pin["title"]).strip():
+        return f"the title of {r.id} in this reading is {title!r}, the decision was measured on {pin['title']!r}"
+    return None
 
 
 def digest(pins: Optional[dict]) -> Optional[str]:
@@ -166,6 +216,11 @@ def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
         if r is None:
             out.append(outcome(dec, "not_found", f"region {e.get('region')} is not in this reading of the sheets"))
             continue
+        why = region_matches(r, e)
+        if why:
+            out.append(outcome(dec, "failed", f"refused: {why}"))
+            warnings.append(f"{r.file} {r.id}: the reasoning reader's {e['op']} decision {dec['id']} is refused: {why}")
+            continue
         if r.cls == e["class"]:
             out.append(outcome(dec, "confirmed", f"{r.id} is {r.cls} ({r.class_method}) already"))
             continue
@@ -196,7 +251,7 @@ def user_levels(regions: list, pins: Optional[dict]) -> list:
     for dec in decisions(pins, "storey", "repeat_of"):
         e = dec["effect"]
         r = by_id.get(e.get("region"))
-        if r is None or getattr(r, "box", None) is None:
+        if r is None or getattr(r, "box", None) is None or region_matches(r, e):
             continue
         if r.title and LV.level_of(str(r.title.get("text") or "")) is not None:
             continue                                                       # the drawing's own title names the level
@@ -221,6 +276,10 @@ def level_outcomes(regions: list, entries: list, pins: Optional[dict], warnings:
         r = by_id.get(e.get("region"))
         if r is None:
             out.append(outcome(dec, "not_found", f"region {e.get('region')} is not in this reading of the sheets"))
+        elif region_matches(r, e):
+            why = region_matches(r, e)
+            out.append(outcome(dec, "failed", f"refused: {why}"))
+            warnings.append(f"{r.file} {r.id}: the reasoning reader's {e['op']} decision {dec['id']} is refused: {why}")
         elif dec["id"] not in listed:
             out.append(outcome(dec, "recorded", f"{r.id} has a level word in its title ({(r.title or {}).get('text')!r}): the "
                                                f"drawing decides"))

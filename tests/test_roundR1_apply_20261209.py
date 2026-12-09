@@ -535,3 +535,36 @@ def test_review1_a_forced_slab_over_a_stair_well_or_a_void_is_rejected_with_the_
     cx.src.rooms["r_L0_salon"]["room_type"] = "void"                                            # a room open to the floors
     verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_salon", "slab"))
     assert verdict == VF.REJECTED and "open to the floors" in msg and effect["obstacles"]["voids"]
+
+
+def test_review3_a_pin_with_a_box_or_title_that_is_not_the_regions_in_this_reading_is_refused(tmp_path):
+    r = SimpleNamespace(id="r2", box=[20, 0, 30, 10], title={"text": "PLAN"}, file="a.dxf", cls="other", class_method="none",
+                        class_confidence=0.0, status="unverified", ai=[], evidence=[], sheet=None)
+    same = {"op": "region_class", "region": "r2", "class": "section", "pin": {"box": [20.0, 0.0, 30.0, 10.0], "title": "PLAN"}}
+    moved = {"op": "region_class", "region": "r2", "class": "section", "pin": {"box": [120, 0, 130, 10], "title": "PLAN"}}
+    retitled = {"op": "region_class", "region": "r2", "class": "section", "pin": {"box": [20, 0, 30, 10], "title": "SECTION A-A"}}
+    assert AGR.region_matches(r, same) is None and AGR.region_matches(r, {"op": "region_class"}) is None
+    assert "not the pinned box" in AGR.region_matches(r, moved) and "title" in AGR.region_matches(r, retitled)
+    warns: list = []
+    outs = AGR.apply_classes([r], _accepted(moved, retitled), warns)
+    assert [o["outcome"] for o in outs] == ["failed", "failed"] and r.cls == "other"
+    assert all(o["message"].startswith("refused:") for o in outs) and len(warns) == 2
+    outs = AGR.apply_classes([r], _accepted(same), warns)
+    assert outs[0]["outcome"] == "applied" and r.cls == "section"
+    # a storey decision with a moved box makes no plan level and says so
+    bare = SimpleNamespace(id="r2", box=[20, 0, 30, 10], title={"text": "PLAN"}, file="a.dxf")
+    st = _accepted({"op": "storey", "region": "r2", "level_name": "2. Kat", "pin": {"box": [0, 0, 5, 5], "title": "PLAN"}})
+    assert AGR.user_levels([bare], st) == []
+    assert AGR.level_outcomes([bare], [], st, warns)[0]["outcome"] == "failed"
+
+
+def test_review3_the_verify_pins_the_region_and_a_changed_document_or_commit_is_warned(applied, packet, tmp_path):
+    doc = json.loads((applied.out / "accepted.json").read_text(encoding="utf-8"))
+    pin = applied.verdicts["class_same"]["effect"]["pin"]
+    assert pin["box"] and len(pin["box"]) == 4 and pin["title"]
+    assert [d for d in doc["decisions"] if d["id"] == "class_same"][0]["effect"]["pin"] == pin
+    assert doc["documents"] and all(len(v) == 64 for v in doc["documents"].values())
+    assert AGR.drift(doc, PROJECTS / PROJECT) == [x for x in AGR.drift(doc, PROJECTS / PROJECT) if "commit" in x]
+    fake = dict(doc, documents={"no-such-file.pdf": "0" * 64}, reading_commit="0000000")
+    lines = AGR.drift(fake, PROJECTS / PROJECT)
+    assert any("gone from the project" in x for x in lines) and any("commit 0000000" in x for x in lines)

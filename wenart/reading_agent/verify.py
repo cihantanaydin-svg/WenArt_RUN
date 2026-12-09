@@ -119,6 +119,14 @@ def norm_texts(rows: list, title: str = "") -> set:
     return out
 
 
+def region_pin(cx, rid: str) -> dict:
+    """What the pipeline matches a pinned region against when it reads the drawings again (review of 9 Dec 2026): the region's own
+    drawing box (DXF units), its title text and its file. An id alone is a position in the reader's list, not an identity."""
+    r = cx.src.regions.get(rid) or {}
+    box = r.get("box")
+    return {"box": [round(float(v), 3) for v in box] if box else None, "title": cx.title_of(rid) or None, "file": r.get("file")}
+
+
 # ------------------------------------------------------------------------------------------------------ region_class
 def v_region_class(cx: Ctx, rec: dict):
     p, src = cx.p, cx.src
@@ -134,7 +142,7 @@ def v_region_class(cx: Ctx, rec: dict):
     plan_evidence = labels >= p["plan_room_labels_min"] and pairs >= p["plan_wall_pairs_min"]
     checks = [chk("draft_class", True, have), chk("title_class", True, tcls),
               chk("room_labels", True, labels), chk("wall_pairs", True, pairs), chk("door_swings", True, swings)]
-    effect = {"op": "region_class", "region": rid, "class": want, "was": have}
+    effect = {"op": "region_class", "region": rid, "class": want, "was": have, "pin": region_pin(cx, rid)}
     if want == have:
         why = f"the draft reads it the same ({r.get('class_method')}, confidence {r.get('class_confidence')})"
         return FROM_DOCUMENTS, f"{rid} is {want}: {why}", checks, effect, False
@@ -237,7 +245,7 @@ def v_storey(cx: Ctx, rec: dict):
     ans = rec["answer"]
     name = ans["level_name"]
     checks = [chk("region_class", cls in STOREY_CLASSES, cls, "a plan")]
-    effect = {"op": "storey", "region": rid, "level_name": name}
+    effect = {"op": "storey", "region": rid, "level_name": name, "pin": region_pin(cx, rid)}
     if cls not in STOREY_CLASSES:
         return REJECTED, f"{rid} is a {cls}: a storey is named on a plan (propose region_class first)", checks, effect, True
     mine = LV.level_of(name)
@@ -285,7 +293,7 @@ def v_repeat_of(cx: Ctx, rec: dict):
     p = cx.p
     rid, other = rec["points_at"][0], rec["answer"]["repeat_of"]
     a, b = cx.region(rid), cx.region(other)
-    effect = {"op": "repeat_of", "region": rid, "of": other}
+    effect = {"op": "repeat_of", "region": rid, "of": other, "pin": region_pin(cx, rid), "of_pin": region_pin(cx, other)}
     checks = [chk("two_regions", rid != other, rid, other)]
     if rid == other:
         return REJECTED, "a region cannot repeat itself", checks, effect, True
@@ -987,7 +995,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                                                                     if v["verdict"] != REJECTED}
     result = {"version": VERDICTS_VERSION, "project": project, "round": n, "model": (doc or {}).get("model"),
               "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"),
-              "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts}
+              "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts}
     write_json(out / VERDICTS_NAME, result)
     (out / FEEDBACK_NAME).write_text(feedback_md(project, n, doc, verdicts, rejected_whole, draft, qs, answered), encoding="utf-8")
     if doc is not None:

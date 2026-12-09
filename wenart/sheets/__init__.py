@@ -304,7 +304,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md): the decisions of the reasoning reader that code measured
     # against the drawing (``ingest.agent_reading``): region classes here, storeys through ``assign_levels`` below
     from wenart.ingest import agent_reading as AGR
-    pins = AGR.load(project_dir.name, out_dir, agent_pins, warn=warnings.append)
+    pins = AGR.load(project_dir.name, out_dir, agent_pins, warn=warnings.append, project_dir=project_dir)
     agent_outcomes = AGR.apply_classes(regions, pins, warnings) if pins else []
     for r in regions:
         if r.kind != "raster":

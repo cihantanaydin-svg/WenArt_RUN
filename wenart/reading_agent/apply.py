@@ -51,7 +51,7 @@ def accepted_doc(verdicts: dict, packet: Optional[Path] = None) -> dict:
     rows = decisions_of(verdicts)
     return {"version": ACCEPTED_VERSION, "project": verdicts["project"], "round": verdicts["round"],
             "model": verdicts.get("model") or "reader", "reading_commit": verdicts.get("reading_commit"),
-            "packet_source": verdicts.get("packet_source"), "decided_by": "agent", "decisions": rows,
+            "documents": verdicts.get("documents") or {}, "packet_source": verdicts.get("packet_source"), "decided_by": "agent", "decisions": rows,
             "rejected": [{"id": v["id"], "kind": v["kind"], "message": v["message"]}
                          for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected"],
             "counts": {"accepted": len(rows), "from_documents": sum(1 for r in rows if r["label"] == "from_documents"),

@@ -260,6 +260,7 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
     return {"project": src.project, "source": source_kind, "version": 1,
             "reading_commit": src.sheets.get("code_commit") or (src.building.get("project") or {}).get("pipeline_commit"),
             "status": src.building.get("status"),
+            "documents": {i["file"]: i["sha256"] for i in src.sheets.get("inputs") or [] if i.get("sha256")},
             "columns": {"walls": ["id", "x0", "y0", "x1", "y1", "thickness", "status"],
                         "openings": ["id", "type", "wall", "x", "y", "width", "status"],
                         "rooms": ["id", "label", "room_type", "area_m2", "area_label_m2"]},

@@ -3681,7 +3681,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     from wenart.sheets import elevation_data as ELD   # 30 Nov 2026 (round 5c-B, B4, R11): elevations as data: the
     ELD.apply(build)                                  # copies' facade openings, the attic's eaves key (listed)
     from wenart.ingest import agent_reading as AGR     # 9 Dec 2026 (round R1): the reasoning reader's decisions, measured
-    pins = AGR.load(project_dir.name, out_dir, getattr(build, "agent_pins", None), building, build.warn)
+    pins = AGR.load(project_dir.name, out_dir, getattr(build, "agent_pins", None), building, build.warn, project_dir=project_dir)
     if pins:                                          # against the drawing before they come here (``wenart.reading_agent``)
         AGR.apply_building(building, pins, ((build.sheets or sheets or {}).get("agent_reading") or {}).get("outcomes"), build.warn)
     # 28 Nov 2026 (round 5b fix-up): the upper floors past the walls under them are judged by R16's one rule inside the
