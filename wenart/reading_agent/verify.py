@@ -812,6 +812,10 @@ def v_storey_from_section(cx: Ctx, rec: dict):
         return REJECTED, f"{plan} is no floor plan of a level ({pr.get('class')})", checks, effect, True
     mine = LV.level_of(name)
     order = mine.order if mine else None
+    checks.append(chk("level_name_has_an_order", order is not None and order >= 0, order, "a storey above the ground floor"))
+    if order is None or order < 0:
+        return REJECTED, (f"the level word {name!r} names no storey above the ground floor (no order): the pipeline cannot place it"), \
+            checks, effect, True
     drawn = [lv for lv in src.levels.values() if (mine is not None and lv.get("order") == order and lv.get("label"))]
     checks.append(chk("no_plan_draws_it", not drawn, [lv["id"] for lv in drawn]))
     if drawn:
@@ -848,12 +852,16 @@ def v_storey_from_section(cx: Ctx, rec: dict):
         rise = value - float(base.get("elevation") or 0)
         okr = p["storey_min_m"] <= rise <= p["storey_max_m"] * (1 + max(0, (order or 1) - (base.get("order") or 0) - 1))
         checks.append(chk("storey_height", okr, r3(rise), [p["storey_min_m"], p["storey_max_m"]]))
+        if not okr:
+            return REJECTED, (f"the mark {value:+.2f} m is {rise:.2f} m above {plan_level} ({float(base.get('elevation') or 0):+.2f} m): a "
+                              f"storey rises {p['storey_min_m']:.1f} to {p['storey_max_m']:.1f} m (check storey_height failed)"), checks, effect, True
     else:
         top = max((lv for lv in src.levels.values() if lv.get("elevation") is not None), key=lambda lv: lv["elevation"], default=None)
         ftf = float((base.get("floor_to_floor") or {}).get("value") or 0) if isinstance(base.get("floor_to_floor"), dict) else 0.0
         if top is not None and ftf:
             value = float(top["elevation"]) + ftf
             effect.update({"elevation": r3(value), "elevation_from": "storey_height"})
+        effect["fallback"] = "default storey height"
     effect["typical_level"] = plan_level
     effect["order"] = order
     be, bo = base.get("elevation"), base.get("order")
@@ -863,7 +871,8 @@ def v_storey_from_section(cx: Ctx, rec: dict):
             effect["pitch_m"] = r3(pitch)
     checks.append(chk("section_names_the_storey", names_it, name))
     msg = (f"{name!r} is named in {ids[0]}" if names_it else f"{name!r} is not written in {ids[0]}") + \
-        (f"; elevation {value:+.2f} m" if value is not None else "; no elevation: the storey height of the typical floor is used")
+        (f"; elevation {value:+.2f} m" if value is not None else "; no elevation") + \
+        ("; no mark is read (check marks_read failed), fallback: default storey height of the typical floor" if effect.get("fallback") else "")
     return INFERRED, msg + f"; no plan draws it: built from the typical floor {plan_level}", checks, effect, True
 
 

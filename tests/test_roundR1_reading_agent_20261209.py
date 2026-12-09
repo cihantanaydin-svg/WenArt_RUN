@@ -488,3 +488,29 @@ def test_review5_the_recorded_kinds_of_verify_are_those_the_pipeline_only_record
 
     assert tuple(VF.RECORDED_OPS) == tuple(AGR.RECORDED_OPS)
     assert VF.accepted_note("m", {"op": "keep"}).endswith("(recorded)]") and VF.accepted_note("m", {"op": "region_class"}) == "m"
+
+
+def test_review6_a_storey_from_a_section_fails_on_a_storey_height_that_does_not_fit_and_names_its_fallback(packet07, tmp_path):
+    src = SR.Source.from_packet(packet07, PROJECTS)
+    # no mark named: accepted inferred with the fallback named in the effect and the message
+    _, v, _ = _verify(packet07, PROJECT_SECTION, [_prop("sx_none", "storey_from_section", ["r6"], {"level_name": "2. Kat", "repeat_plan": "r3"})],
+                      tmp_path, "r6a")
+    assert v["sx_none"]["verdict"] == VF.INFERRED and v["sx_none"]["effect"]["fallback"] == "default storey height"
+    assert "fallback: default storey height" in v["sx_none"]["message"] and "marks_read failed" in v["sx_none"]["message"]
+    # a level word that names no storey order is refused, not guessed
+    word = [_prop("sx_word", "storey_from_section", ["r6"], {"level_name": "Mezzanine of the east wing", "repeat_plan": "r3"}),
+            _prop("sx_below", "storey_from_section", ["r6"], {"level_name": "Bodrum Kat", "repeat_plan": "r3"})]
+    _, v, _ = _verify(packet07, PROJECT_SECTION, word, tmp_path, "r6b")
+    assert v["sx_word"]["verdict"] == VF.REJECTED and "no storey above the ground floor" in v["sx_word"]["message"]
+    assert v["sx_below"]["verdict"] == VF.REJECTED
+    # the mark gives a storey height that does not fit: the failed check rejects it
+    draft = json.loads((packet07 / "draft.json").read_text(encoding="utf-8"))
+    qs = json.loads((packet07 / "questions.json").read_text(encoding="utf-8"))["questions"]
+    src.marks["lm_top"] = {"id": "lm_top", "value": 6.0, "relative": True, "kind": "slab_top", "level_id": None, "evidence": []}
+    rec = {"id": "sx", "kind": "storey_from_section", "points_at": ["r6", "lm_top"], "answer": {"level_name": "2. Kat", "repeat_plan": "r3"},
+           "reason": "r", "confidence": 0.8}
+    verdict, msg, checks, effect, _ = VF.v_storey_from_section(VF.Ctx(src, draft, qs, RA.params()), rec)
+    assert verdict == VF.INFERRED and "fallback" not in effect and effect["elevation"] == 6.0, msg
+    tight = dict(RA.params(), storey_max_m=0.5)
+    verdict, msg, checks, effect, _ = VF.v_storey_from_section(VF.Ctx(src, draft, qs, tight), rec)
+    assert verdict == VF.REJECTED and "storey_height failed" in msg and any(c["name"] == "storey_height" and not c["ok"] for c in checks), msg
