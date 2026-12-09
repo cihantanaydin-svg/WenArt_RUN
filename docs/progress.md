@@ -11709,3 +11709,6 @@ Contracts: `check_accepted` needs the new effects' keys. Tests: `tests/test_roun
   Measured: no stored real19 or real13 region holds two titles (0 questions); the stored readings of the other projects have no DXF in this
   checkout, so they could not be scanned. Thresholds in `defaults.yaml reading_agent:` and `BUILTIN` (the packet.md paragraph names both
   questions). Tests: `tests/test_roundR2_packet_20261209.py` (11).
+
+**Review of 9 Dec 2026: fixes of round R2**
+- B1 (the turn): the ingest refuses a rotated region transform (`pipeline._region_origin`), so a turn from two anchors dropped the level to its own frame (the stored real13 reruns: every L4 wall moved by one constant shift, not turned). `agent_reading.pin_registration` never applies a turn now: the shift only; the verifier's `pair_rotation` (this pair of decisions only, no borrowing from another pair) stays a recorded measurement, named in the verdict message and in the outcome note (`register.TURN_NOT_APPLIED`). Tests: `tests/test_roundR2_reading_agent_20261209.py` (turned pin leaves a shift only; `_region_origin` refuses a turned and accepts a shifted transform; another pair's measure is not borrowed).

@@ -253,29 +253,48 @@ def test_item1_one_anchor_gives_a_translation_only():
     assert warnings and "decided_by agent" in warnings[0] and "(-3.000, -1.000)" in warnings[0]
 
 
-def test_item1_two_anchors_far_enough_apart_give_the_rotation():
+def test_item1_two_anchors_far_enough_apart_record_the_turn_and_move_by_the_shift_only():
+    """Review of 9 Dec 2026 (B1): the ingest refuses a rotated region transform, so the turn is never applied, even when measured ok."""
     th = math.radians(2.0)
-    # the upper drawing turned 2 degrees and moved: two anchors 8 m apart on both storeys
     c, s = math.cos(th), math.sin(th)
-    up, ref, out, warnings, _ = _pin_case([c, -s, 1.0, s, c, -2.0], [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])],
-                                          pair_rotation={"ok": True, "deg": -2.0, "why": "the turn keeps the overlap"})
-    # the anchors are drawn at (2,5),(10,5) in the upper drawing; in the building they are where the transform puts them
+    ok = {"ok": True, "deg": -2.0, "why": "the turn keeps the overlap", "with": ["d0", "d1"]}
+    up, ref, out, warnings, _ = _pin_case([c, -s, 1.0, s, c, -2.0], [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])], pair_rotation=ok)
     assert [o["outcome"] for o in out] == ["applied", "applied"], out
-    assert abs(up.registration["agent"]["rotation_deg"]) > 1.0               # a turn of about 2 degrees back
-    assert up.transform_to_building[0] == pytest.approx(1.0, abs=1e-3)       # the turn undone: the drawing's axes are the reference's
-    assert up.transform_to_building[3] == pytest.approx(0.0, abs=1e-3)
+    assert up.registration["agent"]["rotation_deg"] == 0.0 and up.registration["rotation_deg"] == pytest.approx(0.0)
+    # the transform keeps the drawing's own turn (shift only): the off-diagonal terms are the drawing's, not undone
+    assert up.transform_to_building[1] == pytest.approx(-s, abs=1e-6) and up.transform_to_building[3] == pytest.approx(s, abs=1e-6)
+    assert "recorded only" in out[0]["message"] and "keeps the overlap" in out[0]["message"]
+    assert any("recorded only" in w for w in warnings)
 
 
-def test_item1_the_turn_is_applied_only_when_the_verifier_measured_it():
+def test_item1_a_registration_that_stays_a_shift_is_one_the_ingest_accepts_and_a_turned_one_is_refused():
+    from wenart.ingest import pipeline as P
+
+    th = math.radians(2.0)
+    rec = SimpleNamespace(region_id="r1", region_transform=[math.cos(th), -math.sin(th), 1.0, math.sin(th), math.cos(th), -2.0],
+                          units_override=1.0, format="dxf")
+    assert P._region_origin(rec)[1] == "a rotated or skewed registration"
+    rec.region_transform = [1.0, 0.0, 1.0, 0.0, 1.0, -2.0]
+    assert P._region_origin(rec) == ((-1.0, 2.0), None)
+
+
+def test_item1_a_measure_of_another_pair_is_not_borrowed():
+    th = math.radians(2.0)
+    c, s = math.cos(th), math.sin(th)
+    other = {"ok": True, "deg": -2.0, "why": "belongs to d7 and d8", "with": ["d7", "d8"]}
+    up, _, out, _, _ = _pin_case([c, -s, 1.0, s, c, -2.0], [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])], pair_rotation=other)
+    assert "belongs to d7" not in out[0]["message"] and "not measured against the drawn walls" in out[0]["message"]
+
+
+def test_item1_the_turn_is_recorded_with_the_verifiers_reason_when_it_falls():
     th = math.radians(2.0)
     c, s = math.cos(th), math.sin(th)
     anchors = [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])]
-    # no measure recorded (a file of an older round): the shift only, and the message says why
     up, _, out, _, _ = _pin_case([c, -s, 1.0, s, c, -2.0], anchors)
-    assert up.registration["agent"]["rotation_deg"] == 0.0 and "did not measure it" in out[0]["message"] and "no rotation" in out[0]["message"]
-    # measured and the overlap falls: the shift only, with the verifier's reason
+    assert up.registration["agent"]["rotation_deg"] == 0.0 and "not measured against the drawn walls" in out[0]["message"]
     up, _, out, _, _ = _pin_case([c, -s, 1.0, s, c, -2.0], anchors,
-                                 pair_rotation={"ok": False, "deg": -2.0, "why": "the turn lowers the overlap of the drawn walls from 0.58 to 0.10"})
+                                 pair_rotation={"ok": False, "deg": -2.0, "with": ["d0", "d1"],
+                                                "why": "the turn lowers the overlap of the drawn walls from 0.58 to 0.10"})
     assert up.registration["agent"]["rotation_deg"] == 0.0 and "lowers the overlap" in out[0]["message"]
 
 

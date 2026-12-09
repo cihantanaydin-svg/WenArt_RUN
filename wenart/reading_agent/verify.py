@@ -524,10 +524,12 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
             else:
                 rec["ok"] = True
                 rec["why"] = f"the turn keeps the overlap of the drawn walls ({t_only:.2f} to {t_rot:.2f})"
+        rec["applied"] = False
+        rec["note"] = RG.TURN_NOT_APPLIED
         for v in (rows[0], v1):
             v["effect"]["pair_rotation"] = rec
             v["message"] = (v.get("message") or "") + (f"; with {rec['with'][1] if v is rows[0] else rec['with'][0]} a turn of "
-                                                         f"{rec['deg']:+.2f} degrees: {rec['why']}" if rec["deg"] is not None
+                                                         f"{rec['deg']:+.2f} degrees: {rec['why']} ({RG.TURN_NOT_APPLIED})" if rec["deg"] is not None
                                                          else f"; no turn from the second anchor: {rec['why']}")
 
 

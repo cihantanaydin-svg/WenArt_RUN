@@ -251,8 +251,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
     """Round R2 (9 Dec 2026, item 1): the reasoning reader's accepted ``stacking_anchor`` decisions act on the registration the sheets
     stage just made. An anchor is two drawn things (a stair, a text) of two storeys that are one place; each carries its region (matched
     by its box and title, ``region_matches``) and its place in the drawing. In the registered frames the upper one is moved onto the
-    lower one (``sheets.register.pin_level``): the translation always, the rotation only when two anchors of the same pair of storeys,
-    far enough apart, give it (a turn over ``anchor_rotation_max_deg`` or two vectors of different lengths gives none). The lower
+    lower one (``sheets.register.pin_level``): the translation always; the turn two anchors of one pair of storeys give is recorded
+    (``register.TURN_NOT_APPLIED``), never applied, until the ingest honours a rotated region transform. The lower
     storeys first, so a chain (L0-L1, then L1-L2) moves each storey on the one already placed. Only the region the anchor stands on moves (a variant plan
     of the same storey has its own registration and its own anchor). Returns the outcomes (``applied``, ``confirmed`` when the anchors lie within ``anchor_confirm_m``
     already, ``failed`` with the reason, ``recorded`` for a file with no drawn places); nothing is silent: each applied move is a
@@ -318,14 +318,14 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             dec1, (pa1, pb1), _, _ = distinct[0]
             ang, note = RG.anchor_rotation(pa0, pb0, pa1, pb1, q)
             if ang is not None:
-                # the turn is applied only when the verifier measured it against the drawn walls and the overlap did not fall
-                # (a turn from two stair centres that differ by a few cm is mostly noise: real13 L4, overlap 0.43 -> 0.10)
-                pr = (dec1.get("effect") or {}).get("pair_rotation") or (dec0.get("effect") or {}).get("pair_rotation") or {}
-                if pr.get("ok") is True:
-                    d_theta, used = ang, [dec0, dec1]
-                else:
-                    note = (f"; the two anchors turn the storey {ang:+.2f} degrees, but "
-                            + (pr.get("why") or "the verifier did not measure it against the drawn walls") + ": no rotation")
+                # review of 9 Dec 2026 (B1): the ingest refuses a rotated region transform (``pipeline._region_origin``: the level then
+                # falls back to its own frame), so a turn is never applied; the verifier's measure of it (``pair_rotation``, of THIS pair
+                # of decisions only) is recorded in the note
+                pr = (dec1.get("effect") or {}).get("pair_rotation") or {}
+                if sorted(pr.get("with") or []) != sorted([dec0["id"], dec1["id"]]):
+                    pr = {}
+                note = (f"; the two anchors turn the storey {ang:+.2f} degrees ("
+                        + (pr.get("why") or "not measured against the drawn walls") + f"): {RG.TURN_NOT_APPLIED}")
         mag = math.hypot(*shift)
         if mag > q["anchor_shift_max_m"]:
             for dec, *_ in pairs:

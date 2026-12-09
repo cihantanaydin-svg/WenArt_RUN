@@ -1474,6 +1474,10 @@ def building_point(region, p) -> Optional[tuple]:
     return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
 
 
+TURN_NOT_APPLIED = ("recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the "
+                    "shift alone")
+
+
 def anchor_rotation(pa0, pb0, pa1, pb1, q: dict) -> tuple:
     """``(degrees or None, note)``: the turn a second stacking anchor gives (round R2). The anchors are two places of the lower storey
     (``pa0``, ``pa1``) and the two places of the upper storey that are the same things (``pb0``, ``pb1``), all in building metres. None
