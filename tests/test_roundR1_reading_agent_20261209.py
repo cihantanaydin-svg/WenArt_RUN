@@ -18,6 +18,7 @@ import yaml
 
 from wenart import reading_agent as RA
 from wenart.ingest import pipeline as P
+from wenart.reading_agent import measure as MS
 from wenart.reading_agent import packet as PK
 from wenart.reading_agent import source as SR
 
@@ -135,6 +136,76 @@ def test_packet_md_names_the_proposal_kinds_and_the_rules_of_the_answer(packet):
                  "completion", "storey_from_section", "question_answer"):
         assert f"`{kind}`" in text, kind
     assert "never type a coordinate" in text and "rejected whole" in text
+
+
+# ----------------------------------------------------------------------------------------------- item 2: measure
+@pytest.fixture()
+def msrc(packet, tmp_path):
+    out = tmp_path / PROJECT
+    shutil.copytree(packet, out)
+    return SR.Source.from_packet(out, PROJECTS), out
+
+
+def test_measure_distance_is_the_metres_between_two_drawn_things(msrc):
+    src, out = msrc
+    wall = src.walls["w_L0_001"]
+    opening = next(o for o in src.openings.values() if o["level_id"] == "L0")
+    res = MS.measure(src, "distance", wall["id"], opening["id"], packet=out)
+    cx = ((wall["start"][0] + wall["end"][0]) / 2, (wall["start"][1] + wall["end"][1]) / 2)
+    want = ((cx[0] - opening["center"][0]) ** 2 + (cx[1] - opening["center"][1]) ** 2) ** 0.5
+    assert res["centre_distance_m"] == pytest.approx(want, abs=0.002) and res["nearest_m"] <= res["centre_distance_m"]
+    assert MS.measure(src, "distance", wall["id"], None, packet=out)["error"].startswith("distance needs --to")
+
+
+def test_measure_area_of_a_room_equals_its_polygon_and_a_region_is_a_box(msrc):
+    src, out = msrc
+    room = next(iter(src.rooms.values()))
+    res = MS.measure(src, "area", room["id"], packet=out)
+    from wenart.reading_agent.source import poly_area
+    assert res["area_m2"] == pytest.approx(poly_area(room["polygon"]), abs=0.002)
+    assert MS.measure(src, "area", "r3", packet=out)["area_m2"] > 0
+    assert "error" in MS.measure(src, "area", next(iter(src.walls)), packet=out)         # a wall is no closed outline
+
+
+def test_measure_text_and_layers_read_the_drawing_at_a_place(msrc):
+    src, out = msrc
+    room = next(iter(src.rooms.values()))
+    res = MS.measure(src, "text", room["id"], packet=out)
+    assert res["count"] >= 1 and all(t["id"].startswith(("TEXT:", "MTEXT:", "ATTRIB:", "ATTDEF:")) for t in res["texts"])
+    lay = MS.measure(src, "layers", next(iter(src.walls)), packet=out)
+    assert lay["layer_count"] >= 1 and all({"layer", "name_means", "entities", "types", "ids"} <= set(r) for r in lay["layers"])
+    assert sum(r["entities"] for r in lay["layers"]) >= 1
+
+
+def test_measure_lines_lists_the_line_sets_with_their_deciders_and_the_walls(msrc):
+    src, out = msrc
+    res = MS.measure(src, "lines", "w_L0_001", packet=out)
+    assert res["line_sets"] and all({"id", "role", "decided_by", "margin"} <= set(r) for r in res["line_sets"])
+    assert any(w["id"] == "w_L0_001" for w in res["walls"])
+
+
+def test_measure_zoom_writes_a_packet_image_that_resolves_a_pixel_box(msrc):
+    src, out = msrc
+    res = MS.measure(src, "zoom", "w_L0_001", packet=out)
+    assert (out / res["image"]).is_file() and res["name"] == "zoom-001"
+    again = SR.Source.from_packet(out, PROJECTS)
+    assert res["name"] in again.images
+    w, h = res["size"]
+    t = again.resolve(f"image:{res['name']}:0,{again.images[res['name']]['banner_px']},{w},{h}")
+    assert t.kind == "image_box" and t.file
+    assert MS.measure(again, "zoom", "w_L0_001", packet=out)["name"] == "zoom-002"
+
+
+def test_measure_refuses_what_it_cannot_resolve_and_the_cli_prints_json(msrc, capsys):
+    src, out = msrc
+    assert "error" in MS.measure(src, "text", "w_L9_999", packet=out)
+    assert "error" in MS.measure(src, "nonsense", "w_L0_001", packet=out)
+    from wenart.reading_agent import __main__ as CLI
+    code = CLI.main(["measure", "--project", PROJECT, "--packet", str(out), "--what", "area", "--at", "r3",
+                     "--projects-dir", str(PROJECTS)])
+    assert code == 0 and json.loads(capsys.readouterr().out)["area_m2"] > 0
+    code = CLI.main(["measure", "--project", PROJECT, "--packet", str(out), "--what", "text", "--at", "zzz"])
+    assert code == 1
 
 
 # ---------------------------------------------------------------------------------------------- rules of the package

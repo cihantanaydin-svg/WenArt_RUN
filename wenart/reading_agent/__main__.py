@@ -1,6 +1,7 @@
 """``python -m wenart.reading_agent <cmd>``: the reasoning reader's harness (round R1, phase 2 of docs/roadmap_structure.md).
 
     packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
+    measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
 The reader (a person or an agent of a Claude Code session) runs outside the pipeline: it reads the packet and writes one
 ``proposals.json``. No command here calls a model, an HTTP service or needs a key.
@@ -26,7 +27,25 @@ def main(argv=None) -> int:
     pk.add_argument("--loop-dir", default=None, help="the structure loop's results (default: results/loop)")
     pk.add_argument("--refresh-check", action="store_true", help="run the self-check again even when the packet has its result")
 
+    ms = sub.add_parser("measure", help="measure one thing of the drawing (JSON out)")
+    ms.add_argument("--project", required=True)
+    ms.add_argument("--packet", required=True, help="the packet folder (W/<project>)")
+    ms.add_argument("--what", required=True, choices=["distance", "area", "text", "layers", "zoom", "lines"])
+    ms.add_argument("--at", required=True, help="an id of the draft, a handle, or image:<name>:x0,y0,x1,y1")
+    ms.add_argument("--to", default=None, help="the second id (distance; a zoom that holds both)")
+    ms.add_argument("--projects-dir", default=None)
+
     args = ap.parse_args(argv)
+    if args.cmd == "measure":
+        import json
+
+        from wenart.reading_agent import measure as MS
+        from wenart.reading_agent.source import Source
+
+        src = Source.from_packet(Path(args.packet), Path(args.projects_dir) if args.projects_dir else None)
+        res = MS.measure(src, args.what, args.at, args.to, packet=Path(args.packet))
+        print(json.dumps(res, indent=1, ensure_ascii=False))
+        return 1 if "error" in res else 0
     if args.cmd == "packet":
         from wenart.reading_agent import packet as PK
 

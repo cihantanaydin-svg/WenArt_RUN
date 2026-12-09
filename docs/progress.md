@@ -11479,3 +11479,13 @@ draft's answer, the proposal kind that answers it and a crop) and `tools.md`. `r
 from (`building.json`, `sheets.json`, `converted/` DXF, `reading_check/`): the stored reading of `results/readings` by default, or a
 fresh output folder with `--reading` (only a fresh one holds the decisions, so line sets and gap questions need it). Round n > 1
 copies `round<n-1>/feedback.md`. Switch: none for the packet (it reads, it changes nothing). Replaces nothing.
+
+**Item 2: `measure` (`wenart/reading_agent/measure.py`).** `python -m wenart.reading_agent measure --project P --packet W/P --what
+distance|area|text|layers|zoom|lines --at <id | image:<name>:x0,y0,x1,y1> [--to <id>]` prints JSON (exit 1 with `{"error": ...}` for an id
+or a question it cannot answer; it never guesses). `distance`: centres in the building's metres and the nearest points of the two
+outlines; `area`: a room's polygon, a region's box or a closed polyline in m2, plus the area texts (`NN m2`) inside it; `text`: the
+drawing's texts at a place (id `TEXT:<handle>`, layer, height, the elevation a text reads as); `layers`: the layers of the entities at a
+place with what the layer name means (`layer_names.name_role`), counts, types and entity ids; `lines`: the line sets at a place with
+role, rule, decider and margin, and the built walls there; `zoom`: a new packet image `images/zoom-<n>.jpg` (entry added to
+`images.json`, so a pixel box on it resolves like on any packet image). Thresholds in `defaults.yaml reading_agent:` (`reach_m`,
+`line_reach_m`, `texts_max`, `things_max`, `zoom_pad_m`). Pure measurement: no switch, no decision, no model. 6 new tests.
