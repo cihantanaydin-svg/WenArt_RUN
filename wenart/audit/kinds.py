@@ -69,6 +69,15 @@ KINDS = {
                         "stayed unanswered",
                 "arises": "scheduler",
                 "guards": ["process (P*)"]},
+    # 8 Dec 2026 (round F1 review: the build's "completion f1_..." lines were classified other / info): what the build
+    # completes where the drawing is silent (a slab, a stair passage, a roof, a hull wall, a landing), built, labelled
+    # inferred and listed, never a refusal; the kind exists so the report counts it and the problem log sees it recur
+    "completion": {"what": "a part the build completed where the drawing is silent (a slab under a balcony, a passage "
+                           "or landing for a stair, a roof, a wall closing the hull, a door's landing): built and "
+                           "labelled inferred with the rule and the reason",
+                   "arises": "build (complete.run, stair_access.fix_arrivals), E1's door_landing",
+                   "guards": ["contracts.check_completions", "preflight completeness (slabs missing, stairs open)",
+                              "process (WARN_RULES completion)"]},
     "other": {"what": "not classified yet: a new kind to name", "arises": "-", "guards": []},
 }
 

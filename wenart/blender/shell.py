@@ -3911,6 +3911,13 @@ def slab_plan(building: dict, levels: list[dict], brief_thickness: float = 0.20,
                    "outline": outline, "voids": voids, "above_level_id": lv["id"],
                    "below_level_id": below["id"] if below else None, "source": source,
                    "status": s.get("status") or "verified", "evidence": s.get("evidence") or [], "assumed": notes}
+            # 8 Dec 2026 (round F1, ``wenart.blender.complete.slabs``): the slab grown to the rooms it left off keeps
+            # the parts that are no part of its outline as pieces of their own (a terrace beside the storey)
+            extra = [geom2d.ccw(x) for x in s.get("extra_outlines") or [] if len(x or []) >= 3]
+            if extra:
+                rec["extra_outlines"] = extra
+            for done in s.get("completed") or []:
+                notes.append(f"completed (inferred): {done.get('reason')}")
         else:
             outline, method = geom2d.wall_outline([w for w in building["walls"] if w["level_id"] == lv["id"]])
             if len(outline) < 3:
@@ -3967,6 +3974,10 @@ def slab_plan(building: dict, levels: list[dict], brief_thickness: float = 0.20,
         for note in rec["assumed"]:
             assumed.append({"object": rec["id"], "field": "slab", "value": rec["thickness"], "reason": note})
         records.append(rec)
+        for k, piece in enumerate(rec.get("extra_outlines") or [], start=1):
+            records.append(dict(rec, id=f"{rec['id']}_x{k}", outline=piece, voids=[], stairs=[], extra_of=rec["id"],
+                                assumed=[f"a piece of {rec['id']} beyond its outline (round F1, inferred)"],
+                                extra_outlines=[]))
         by_level[lv["id"]]["under"] = rec
         if below is not None:
             by_level[below["id"]]["above"] = rec

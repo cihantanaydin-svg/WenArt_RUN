@@ -268,6 +268,22 @@ RULES = {
     "margin_join": (("R45", "R46"), "the stacked lines of a margin note are read as one text before its words count"),
     "party_guards": (("R46",), "a side the reading did not fully build is no party wall; a derived or inferred opening "
                                "whose span crosses a party line is refused"),
+    # 8 Dec 2026 (round F1, phase 1 of docs/roadmap_structure.md: complete, don't refuse; user decision "go ahead"): the
+    # completions of ``wenart/blender/complete``; each one is built and labelled ``inferred`` (never silently), none
+    # moves or deletes a confirmed drawn line; all on by default
+    "f1_slab_cover": (("F1-SLAB",), "a slab under every room, balcony and terrace of every built level: the floor slab "
+                                    "of a storey grows to the rooms the drawn or derived slab leaves off it (a void, a "
+                                    "stair well or a light well keeps its opening)"),
+    "f1_stair_arrival": (("F1-STAIR",), "an open stair (an end in a room cut off from the main floor, on no floor, or on the "
+                                        "foot of the next stair) is completed: it continues up the next stair, gets a "
+                                        "landing where the storey draws none and a passage to the main floor"),
+    "f1_roof_cover": (("F1-ROOF",), "a roof over the top storey where none is read: a flat roof (assumed height and outline), "
+                                    "and a stored roof outline that leaves rooms of the top storey outside it grows to "
+                                    "them; a drawn roof's planes never change"),
+    "f1_hull_closed": (("F1-HULL",), "the outer hull closed along the drawn lines: a wall on the straight line between two outer "
+                                     "wall ends that leave a gap no door, window, passage symbol or open-air room explains"),
+    "f1_door_landing": (("F1-LANDING",), "a door of an upper storey that steps onto nothing (no balcony, terrace or lower roof "
+                                         "outside it) gets a landing room outside it, which the slab completion floors"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)

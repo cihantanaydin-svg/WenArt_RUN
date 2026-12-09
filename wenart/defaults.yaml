@@ -192,3 +192,49 @@ levels:
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:
   left_out: [real08]               # reads over 30 min on a CPU
+
+# Round F1 (8 Dec 2026, phase 1 of docs/roadmap_structure.md: complete, don't refuse): the thresholds of the completions
+# of wenart/blender/complete (a copy is BUILTIN in wenart/blender/complete/__init__.py: Blender's Python has no PyYAML;
+# tests/test_roundF1_complete_20261208.py pins the two). Every completion is built and labelled `inferred`; the rules
+# stand behind the switches f1_* of wenart/ingest/rule_guards.py (all on).
+complete:
+  slab_tol_m: 0.05                 # f1_slab_cover: a room this close inside the slab's outline is covered
+  slab_close_m: 0.30               # ... rooms that are added close over the walls between them (the width of a wall)
+  slab_piece_min_m2: 0.25          # ... a room with less than this off the slab gets no slab piece (a sliver of an outline)
+  slab_room_min_m2: 0.25           # ... a room under this area is no floor (a shaft's sliver, a drawing artefact)
+  slab_thickness_m: 0.20           # ... the thickness of a slab the completion makes (the brief's slab_thickness wins at the build)
+  slab_no_types: [void, light_well, lightwell, air_shaft, shaft, well, atrium_void]   # rooms of these types are open to the floors: no slab under them
+  stair_continue_share: 0.50       # f1_stair_arrival: an arrival this much on the footprint of the next stair continues up there
+  stair_patch_margin_m: 0.30       # ... a landing room over an end the storey draws no floor at, this much wider than the end
+  stair_door_width_m: 0.90         # ... the passage cut in the wall between a stair's floor and the main floor
+  stair_door_height_m: 2.10        # ... its height
+  stair_door_search_m: 3.0         # ... the nearest wall position this far from the stair's end, no farther
+  stair_door_step_m: 0.10          # ... positions tried along a wall at this pitch
+  stair_wall_gap_m: 0.10           # ... clear of the openings drawn in that wall by this much
+  stair_floor_min_m2: 20.0         # ... a stair's floor this large (or with an entrance door to the outside) is a floor of its own, no pocket
+  stair_bridge_max_m: 6.0          # ... a landing room reaches towards the nearest main floor by a strip, if it is this near
+  stair_probe_half_min_m: 0.15     # ... a passage is tried with a probe at least this wide on each side of its centre (half of it) ...
+  stair_probe_inset_m: 0.05        # ... otherwise half the passage width less this
+  stair_wall_extra_m: 0.20         # ... only a wall longer than the passage plus this takes one
+  stair_wall_reach_m: 0.50         # ... walls whose nearest point is within the search distance plus this are looked at
+  stair_wall_thickness_m: 0.20     # ... a wall of no stored thickness is taken this thick
+  stair_door_edge_m: 0.10          # ... a passage keeps this clear of the wall's ends
+  roof_tol_m: 0.30                 # f1_roof_cover: a room of the roof's storey this close outside the stored roof outline is under it
+  roof_room_min_m2: 0.50           # ... a room with less than this outside the outline does not grow it
+  hull_join_m: 0.05                # f1_hull_closed: an outer wall's end this close to another wall (plus its half thickness) is joined
+  hull_gap_max_m: 3.0              # ... two free ends this far apart or less are a gap (a longer one is a side left open)
+  hull_open_m: 0.50                # ... a door, window or passage symbol, or an open-air room, this close to the gap explains it
+  hull_inset_m: 0.15               # ... a gap whose line cuts a room by more than 5 cm (rooms shrunk by this) is no hull
+  hull_line_angle_deg: 5.0         # ... a gap closes on a wall's line only when the other end lies within this angle of that line (ahead of the free end)
+  hull_line_tol_m: 0.10            # ... the crossing point of an L corner may lie this far behind an end (the two ends already meet)
+  hull_corner_min_deg: 20.0        # ... two walls whose lines cross at least this far apart close at the corner (an L), never as a free diagonal
+  hull_column_max_m: 0.45          # ... a wall piece this short is a column: its end is an open edge, no gap
+  hull_overshoot_m: 0.50           # ... a wall end this far past a wall it crosses is an overshoot tip, no gap end
+  hull_back_m: 0.30                # ... a parallel wall within this of the new line (over half of it) already backs the facade
+  hull_room_m: 0.60                # ... a longer closure needs a room (not open-air) within this of it: a wall closes something
+  hull_recess_m: 0.30              # ... another wall ending this close to the line, inside its span, makes it a recess mouth: kept open
+  landing_depth_m: 1.20            # f1_door_landing: the landing outside a door that steps onto nothing is this deep ...
+  landing_side_m: 0.30             # ... the door's width plus this on each side wide ...
+  landing_min_m2: 0.60             # ... and is not built when the free ground outside holds less than this
+  landing_door_min_m: 0.70         # ... only a door this wide (a narrower opening is no door) ...
+  landing_door_max_m: 3.00         # ... to this wide (a wider one is a facade glazing), with drawn door evidence (E1's option door_landing)

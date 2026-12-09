@@ -68,7 +68,7 @@ FACT_LINES = 140               # project fact lines in the case file
 MESSAGE_CHARS = 320
 CAUSES = ("reading", "recognition", "fit", "layout", "decor", "agent", "architect", "site", "roof", "build",
           "cameras", "render", "library", "scheduler", "unknown")
-FIX_ARCH = ("door_to_window", "french_window", "raise_sill", "widen_door", "interior_glazing", "high_window",
+FIX_ARCH = ("door_to_window", "french_window", "door_landing", "raise_sill", "widen_door", "interior_glazing", "high_window",
             "pass_through", "gap_to_door", "window_to_door", "snap_threshold", "retype_room", "enlarge_windows",
             "move_piece", "mount_fixture", "remove_piece",
             # 27 Oct 2026 (user: "make argus fix these by itself"): an outdoor space's guard and cover

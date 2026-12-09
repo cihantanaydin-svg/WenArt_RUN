@@ -243,8 +243,9 @@ def stair_walk(ctx: Context) -> StageResult:
     by: dict = {}
     for r in rows:
         by[r.get("status")] = by.get(r.get("status"), 0) + 1
-    reaching = by.get("ok", 0) + by.get("fixed", 0)
-    no_reason = [str(r.get("stair")) for r in rows if r.get("status") in ("fixed", "open") and not r.get("reason")]
+    reaching = by.get("ok", 0) + by.get("fixed", 0) + by.get("arrives_on_floor", 0)
+    no_reason = [str(r.get("stair")) for r in rows
+                 if r.get("status") in ("fixed", "open", "arrives_on_floor") and not r.get("reason")]
     counts = {"stairs": len(rows), "stairs_reaching": reaching, "stairs_open": by.get("open", 0)}
     note = f"{len(rows)} stair(s)" + (": " + ", ".join(f"{n} {k}" for k, n in sorted(by.items(), key=lambda kv: str(kv[0])))
                                       if rows else "")
@@ -373,8 +374,26 @@ def structural(ctx: Context) -> StageResult:
     if arch:
         parts.append(f"architect.json: {len(arch.get('findings') or arch.get('items') or [])} item(s)")
     crit = [f"{f['rule']} {f.get('level_id')}: {f['message']}"[:140] for f in finds if f["severity"] in SEVERE]
-    note = "; ".join(parts) + (": " + "; ".join(crit[:3]) if crit else "")
-    return StageResult("review" if crit else "ok", note)
+    # round F1 (8 Dec 2026): the completeness of the built building: a room with no slab under it is a missing slab
+    gaps, made = completeness(built)
+    parts.append(f"{len(gaps)} room(s) with no slab under them, {made} completion(s) made")
+    gap_text = [f"{g['room_id']} on {g['level_id']} ({g['off_m2']} m2 off the slab)" for g in gaps[:3]]
+    note = "; ".join(parts) + (": " + "; ".join(crit[:3]) if crit else "") \
+        + ("; no slab: " + ", ".join(gap_text) if gaps else "")
+    return StageResult("review" if crit or gaps else "ok", note,
+                       counts={"slabs_missing": len(gaps), "completions": made})
+
+
+def completeness(built: dict) -> tuple:
+    """``(slab gaps, completions made)`` of a built building (round F1): ``wenart.blender.complete.slabs.slab_gaps`` (the
+    rooms whose floor lies outside every slab piece of their level; none for a building that is not whole) and the length
+    of ``building["completions"]``."""
+    from wenart.blender import build as BB
+    from wenart.blender.complete import slabs as CS
+
+    if not BB.is_whole_building(built):
+        return [], len(built.get("completions") or [])
+    return CS.slab_gaps(built), len(built.get("completions") or [])
 
 
 STAGES = [

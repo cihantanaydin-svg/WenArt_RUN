@@ -138,23 +138,9 @@ _ROOM_TYPE_KEYWORDS = _TURKISH_ROOM_KEYWORDS + _ENGLISH_ROOM_KEYWORDS
 # whose label means a void over the floor below (a gallery space, double height) has no floor of its own: its outline
 # is an opening in its level's floor slab (``sheets.to_building``: kind ``void``, source ``drawn``) with guards on its
 # free edges; it is typed ``shaft`` (never furnished). Turkish words at the start of a word, the others whole words.
-VOID_WORDS_TURKISH = ("galeri", "bosluk", "boslug")
-VOID_WORDS = ("void", "open to below", "double height", "luftraum", "vide", "vacio", "doble altura", "vuoto",
-              "doppia altezza")
-
-
-def is_void_label(label: Optional[str]) -> bool:
-    """A room label that means a void over the floor below (``VOID_WORDS``). 19 Nov 2026 (review A3, OA3-03 (2): real13's
-    'ASANSÖR BOŞLUĞU', the lift's shaft and pit, became a slab void and its room an unlabelled 'Oda'): a lift's void is
-    its shaft, no void label."""
-    if not label:
-        return False
-    text = fold_ascii(str(label)).lower()
-    if any(re.search(rf"(?<![a-z]){w}", text) for w in LIFT_KEYWORDS):
-        return False
-    if any(re.search(rf"(?<![a-z]){w}(?!e)", text) for w in VOID_WORDS_TURKISH):   # not 'Galerie' (a mezzanine)
-        return True
-    return any(english_keyword_re(w).search(text) for w in VOID_WORDS)
+VOID_WORDS_TURKISH = _textfold.VOID_WORDS_TURKISH      # 8 Dec 2026: the words and the check live in wenart.textfold
+VOID_WORDS = _textfold.VOID_WORDS
+is_void_label = _textfold.is_void_label
 # English words for the bathroom rule: a bath or shower word together with a toilet word is a
 # bathroom (``Bath+ Toilet``, ``Bath/WC``); Turkish labels keep wc first (``Banyo/WC`` -> wc).
 _ENGLISH_BATH_WORDS = ("bath", "bath room", "shower")
@@ -169,7 +155,7 @@ _TURKISH_LETTERS = set("çğıöşüÇĞİÖŞÜ")
 # documented kitchen pieces stay kitchen pieces), ``Kitchen & Dining`` a kitchen.
 ROOM_TYPE_PRIORITY = ("wc", "bathroom", "storage", "balcony", "stair", "shaft", "garage", "technical", "bedroom", "living",
                       "kitchen", "dining", "prayer", "hall", "other")
-LIFT_KEYWORDS = {"asansor", "lift", "elevator"}
+LIFT_KEYWORDS = _textfold.LIFT_KEYWORDS
 # 12 Nov 2026 (round-2 review, G1): '<word> ODASI' with one of these words is a technical room, never furnished
 TECHNICAL_ODASI_WORDS = ("pano", "elk", "elektrik", "kazan", "jenerator", "trafo", "pompa", "siginak", "tesisat",
                          "makine", "makina", "arsiv", "depo", "hidrofor", "kalorifer", "ups", "server")
@@ -224,11 +210,7 @@ HALL_AS_LIVING_MIN_AREA = 9.0
 HALL_AS_LIVING_MAX_ASPECT = 2.5
 
 
-def english_keyword_re(keyword: str) -> re.Pattern:
-    """Whole-word pattern for an English keyword on ``fold_ascii`` text (see ``_ENGLISH_ROOM_KEYWORDS``)."""
-    words = [re.escape(w) for w in keyword.split()]
-    body = r"[\s\-_]*".join(words)
-    return re.compile(rf"(?<![a-z]){body}(?:s|es)?(?![a-z])")
+english_keyword_re = _textfold.english_keyword_re
 
 
 _ENGLISH_PATTERNS = [(english_keyword_re(k), k, t) for k, t in _ENGLISH_ROOM_KEYWORDS]

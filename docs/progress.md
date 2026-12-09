@@ -11259,3 +11259,173 @@ Weak kind for everyone: wall or notation (50 to 70%), the thin single-line parti
 crops, which an image alone cannot settle. Decision: phase 2's reasoning reader is Opus 5.5 in the session (Fable the
 coordinator and judge, Sonnet for the bulk questions); the pod keeps the open models as checkers only. Summary and
 review page in the same folder; the coordinator's grades of the 12 disputed unlabelled items in `grades.json`.
+
+## Round F1: complete, don't refuse (phase 1)
+
+Phase 1 of `docs/roadmap_structure.md` (8 Dec 2026; the founding rule of CLAUDE.md: hypothesise, then verify). General
+rules of the build (`wenart/blender/complete/`, one module per item, every one behind a switch `f1_*` of
+`wenart/ingest/rule_guards.py`, all on) so that a building is never left incomplete where the drawing is silent. Every
+completion is built, labelled `inferred` (evidence `method: inferred` with the rule and the reason), listed in
+`building["completions"]` (contract `contracts.check_completions`) and in the build's warnings and assumed items;
+none moves or deletes a drawn line the checks confirm. They run in `build.prepare_once` (before the slab plan), so
+`scene/building_built.json` carries them; the reading's own `building.json` does not change, so the reading score and
+the regression set measure the reading as before. The pre-flight counts `stairs open` and `slabs missing` per project.
+
+**Item 1: a slab under every room, balcony and terrace (`f1_slab_cover`, `complete/slabs.py`, lesson UL719).** The loop's 275
+open "slab" findings are doors with nothing to stand on, balconies and floors whose slab does not reach them. Measured on the
+stored readings of the 20 real projects (whole buildings only): 74 rooms have a floor outside every slab piece of their level
+(real16 46: its drawn slab for L0 and L1 is the basement's; real19 14; real13, real14, real15, real17, real07, real09, real11:
+a balcony, a terrace or a room the wall outline leaves out). The rule grows the floor slab of the level to those rooms (a room
+with `slab_piece_min_m2` or more outside the outline by `slab_tol_m`; rooms typed or labelled void, light well, air shaft or
+lift shaft are no floor; a stair well, a void or a light well keeps its opening), closes the added rooms over the walls between
+them (`slab_close_m`), keeps the drawn outline in `outline_before`, and puts a part that is no part of the outline in
+`extra_outlines` (`shell.slab_plan` builds it as a piece of its own, `sl_<id>_x<k>`). A level with rooms and no slab entry gets
+one (`inferred`). Result on the stored readings: 74 rooms off the slab, 0 after. Pre-flight: new counts `slabs missing` (the
+rooms outside every slab piece of the built building, `complete.slabs.slab_gaps`) and `stairs open` in the summary table, both
+in the verdict and in the gate (a stored count that rises fails); the replay's `build.prepare_once` consumers check it and the
+completions' contract. Tests in `tests/test_roundF1_complete_20261208.py`.
+
+**Item 2: an open stair is completed (`f1_stair_arrival`, `complete/stairs.py`, lesson UL720).** `stair_access.fix_arrivals`
+named 20 stairs "open" on the stored readings of the 20 real projects (real13 5, real14 4, real15 1, real17 3, real19 3,
+real26 4): an end in a room cut off from the main floor (stair hall, lobby, terrace: 12), an arrival on the foot of the next
+stair (4), an arrival on no floor (2), a stair that does not stack (2). When no other reading of the flights leads into the
+floors, the architect now completes the stair, in this order, each step measured on the walk graph and kept only when the
+ends then lead into the floors: (1) the arrival lies on the foot of the stair that goes on up from there: the stair
+continues (`stair_continues`, nothing built); (2) the storey draws no floor at the end: a landing room of type `stair`
+over the end and a strip towards the nearest main floor (`stair_landing`); (3) a wall cuts the end's floor off: a passage
+of 0.90 m in the nearest wall position within 3 m that has the end's floor on one side and a main floor on the other,
+clear of the drawn openings (`stair_passage`, an `opening` record, `inferred`, with the stair, the end and the rule); (4)
+no wall position within reach and the floor is large (20 m2) or has an entrance door to the outside: it is a floor of its own
+(`stair_own_floor`, the way a twin house's floor is; nothing is cut). A drawn wall is never moved or deleted. Result on
+the stored readings: 20 open stairs, 5 after (real13 f_L-2_008 and real14 f_L6_001 arrive in empty space 4 m or more from
+any main floor with other rooms between; real13 f_L-1_001 starts in a stair hall whose door the stair itself covers; real26
+f_L0_007 and f_L0_008 do not stack with the plan above and start on no room: a reading question, listed, not completed).
+Thresholds in `defaults.yaml` `complete:` (`stair_*`), the switch registered as `F1-STAIR`. Up-arrow reading (P0 items
+q7-real10-L1-714345, q7-real10-L2-cadf39, q7-real19-L0-6707b1): the reader's `stair.direction` is the direction of the
+first numbered flight (treads 1 up), which agrees with the tread numbers; the P0 truth asks where the drawn arrow points,
+and on a U stair the arrow sits on the arriving flight, the opposite way. The reader is not changed in this round (no
+arrow direction is recorded: a change of the reader needs the regression set and the reading score, and the completion
+above does not depend on it); the question stays open for phase 2's reader arm. The stair "through every storey it serves"
+beyond a stair drawn on the storey below (a stair the texts name for a storey that draws none) is not built in this round.
+Tests in `tests/test_roundF1_complete_20261208.py`.
+
+**Item 3: a roof over the top storey (`f1_roof_cover`, `complete/roofs.py`, lesson UL721).** The build already had a flat
+default (`roof: null` became `roof.flat_roof` with a warning, assumed); that is now a completion: a building with no roof
+read (none drawn, none in a section or on a site plan) gets a flat roof over its top storey, labelled `inferred` with the
+rule and the reason (`roof_flat`), listed in `building["completions"]`, no longer a bare warning. A roof that is read keeps
+what is read: drawn planes, type and heights never change. Where its stored outline leaves rooms of the top storey outside
+it (an inhabited room with 0.5 m2 or more farther than 0.30 m outside), the outline grows to the hull of the outline and
+those rooms (`roof_outline`, `outline_before` kept). A roof with no stored outline is derived from the top storey's walls
+and covers its rooms by construction. Measured on the stored readings (whole buildings): every project but real11 and real19 already
+carries a roof record, and the rooms of the top storey are under it, so the rule changes no stored reading but those two
+(`roof_flat`); the indoor rooms of lower storeys that nothing covers (real13 5, real03 and real21 rooms typed shaft, real26 one wc under no storey) are
+stair wells and shafts open to the sky by design (`open_sky_rooms`), no roof is added over them. A roof over a storey
+that is not the top one (a setback roof) is not built in this round: no stored reading needs one. Drawn roof from the
+section or the site plan: the reader's roof record is kept as read (`roof.apply_override` and `roof.roof_model` as before).
+Tests in `tests/test_roundF1_complete_20261208.py`.
+
+**Item 4: the outer hull closed along the drawn lines (`f1_hull_closed`, `complete/hulls.py`, lessons UL722 and UL724).** First
+version closed the straight line between two free ends; the review of 8 Dec 2026 found it unsound (53 of 64 closures lay on
+neither wall's line, 27 longer than 0.5 m: free diagonals across an entrance corner, a wall 0.35 m outside a facade, a sliver
+from an overshoot tip). Rebuilt: a gap closes only (a) on the line of one of the two walls (the other end within 0.10 m of that
+line, ahead of the free end: `line`) or (b) by extending both walls to the point where their lines cross, at least 20 degrees
+apart, ahead of both ends and 3.0 m in all (an L corner: `corner`); never a free diagonal. Not closed: an end that is a column
+(a wall piece of at most 0.45 m, or a drawn column) or an overshoot tip (the wall crosses another within 0.5 m of its end); a
+line a parallel wall within 0.30 m already backs (the facade behind two stubs); a recess (another wall ends at the line inside
+its span); a line with an opening of the storey (read, merged or unverified openings, the drawing's door and window symbols)
+within 0.5 m; an open-air room beside it (balcony, terrace, porch, garage, carport, parking, entrance by type or label); a wall
+crossing it; a room it would cut; and, for a closure over 0.30 m, no room behind it. Re-measured on the stored readings: 66
+candidate gaps before, 8 closures now (real17 3, real19 3, real26 2, all 0.16 to 0.23 m: wall ends that stop a few cm short
+of their neighbour); the 58 that no longer close: 25 end in a column or stub (the 0.2 m stubs of real13, real26, real06 and
+others), 20 have no line of either wall that closes them (the 2.5 m diagonal across real19's entrance corner w_L0_002 /
+w_L0_029), 9 are recesses (real10's 1.72 m on every storey, synthetic-16 open-recess), 4 end in an overshoot tip (real21's
+1.13 m w_L1_039 / w_L1_070 over its tip past w_L1_070). real06's 2.25 m diagonal (w_L0_006 / w_L0_024) ends in a column stub. The reviewer's samples: real13 L0 to
+L4 (the 1.3 m wall outside w_L1_005, between two 0.2 m stubs): no closure; real26 L1 to L3: only the 0.23 m join remains; real21 and real06: none. The rule stays on. Tests in `tests/test_roundF1_complete_20261208.py`.
+
+**Item 6: a door above the ground gets what it steps onto (`f1_door_landing`, `complete/landings.py`, lessons UL723 and UL725).**
+First version landed every door the reading check's rule 1 (`structure.doors_into_air`) names, in the build, before E1 asked:
+the review of 8 Dec 2026 found that unsound (on the old real06 it would have built 6 balconies, among them d_L1_001 with no
+drawn evidence, 2.15 m, and d_L1_010, 0.45 m, which the user's 26 Oct review turned into windows). Now the build lands nothing
+on its own. The landing is an option of E1 (`door_landing`, `architect_actions.act_door_landing`, `architect.review_outside_door_landings`),
+offered and carried out only for a door with drawn door evidence (`drawn_door_evidence`: swing arc, block or leaves) and a
+width of 0.70 to 3.00 m (`landing_door_min_m`, `landing_door_max_m`); the default of E1 stays the French window with a guard.
+An answer that is not the user's is refused by its premise otherwise (`premise_refusal_door_landing`). The landing is a room
+(type `balcony`, `inferred`, `door_landing` in `building["completions"]`), 1.2 m deep from the wall's outer face, the door's
+width plus 0.3 m on each side wide, cut back to the free ground; after the answers the build logs it and floors it
+(`complete.run(..., "landing_slabs")`, then the slabs are planned again). The two older tests that had to switch the rule off
+(`test_architect_decides_20261026`, `test_inspector_20261026`) run with it on again and pass. Measured: on the old real06 E1
+still asks d_L1_007 and d_L1_011 (drawn arcs) with `french_window`, `door_landing`, `keep`, default French window, d_L1_001,
+d_L1_005 and d_L1_010 are settled as before; on the stored readings 5 doors qualify (real11 1, real13 3, real14 1: all drawn,
+all 0.8 to 2.24 m, all can be landed), none lands unless E1 is answered so. A door at the ground (its threshold over the
+terrain) is not touched. Tests in `tests/test_roundF1_complete_20261208.py`.
+
+**Item 5: a storey missing from the plans, built from the section or the typical floor: left out in this round (no
+switch, no code).** The measure came first. On the stored readings of the 20 real projects no building has a storey the plans
+lack that the build could see: the elevations of the levels have no gap larger than one storey (the steps are 2.5 to 4.0 m
+everywhere; the 0.0 steps of real02 and real04 are variants of one floor), the level marks (KOT) all sit on a level that
+exists (the marks far from every level are attic, parapet, threshold and ground marks of an existing level), and the one
+reading that names storeys it left out (real12: "2. Bodrum Kat", order -2, no building walls found) has no built level at
+all, so it stops at the reading and a storey cannot be copied from a typical floor there. The section's storey count is not
+stored in the building record (the reader keeps its roof and heights only), so a storey "from the section" would be built on
+nothing the build can verify. Building it now would be a half-built rule with no case to test it on; it belongs to the reading
+stage (where the section and the plans are both read, with the regression set and the reading score as the gate), phase 2 of
+the road plan. No lesson is added for it: the rule does not exist yet.
+
+**Review of 8 Dec 2026: fixes of round F1** (one line each, one commit each; items 4 and 6 above are the rebuilt versions).
+- Fix 3 (R19, one check for voids): `complete/slabs.is_open_to_floors` asks `outdoor.is_void` (light wells and air shafts by
+  type or label) and `textfold.is_void_label` (the check of `wenart.building`, moved to `wenart.textfold` because Blender's
+  Python has no jsonschema; `building` re-exports it). The regex of the first version missed a bare GALERI, "open to below",
+  "double height" and "vide". Test: `test_the_void_check_is_the_one_of_the_reading_and_the_architect`.
+- Fix 4 (roof outline): `complete/roofs.complete` grows a stored outline to the union of the outline and the top-storey
+  rooms it leaves out (hairline gaps of `roof_tol_m` closed), not their convex hull, so an L-shaped storey gets no roof over the
+  notch of its terrace; a room that touches nothing of the outline stays outside and is named (`measured.left_apart`, in the
+  reason). Measured on the 126 stored readings: the growth fires on none (69 have no roof read and get the flat roof of item 3,
+  the others cover their rooms), so the change is measured as no change there; the L-shaped test pins it (area 42 m2, the hull
+  was 48). Test: `test_a_roof_grows_to_the_union_of_the_top_rooms_not_their_convex_hull`.
+- Fix 5 (a floor of its own is no fix): `complete/stairs.complete_ends` returns `own_floor_only` and
+  `stair_access.fix_arrivals` gives a stair that only got the "floor of its own" judgement (nothing built) its own status
+  `arrives_on_floor` (reason: the area of the floor), counted in `result["arrives_on_floor"]`, never `fixed`; the contract
+  (`STAIR_STATUSES`, `check_stair_access`), the build's rows (`_stair_access_rows`: a warning and an assumed item
+  `stair_floor`), K4 (`architect_details.stair_walks`: an answer, no change) and the pre-flight (`stairs_reaching`) know
+  it. Measured with `fix_arrivals` on the base variant of the stored readings (stair rows: 122 ok,
+  17 closed by the completion, 10 open): 5 closed by a continuation, 7 by a passage, 1 by both, 1 by a floor of its own plus a
+  passage, 3 by a floor of its own alone (real13 f_L-3_004 and f_L3_010, real19 f_L0_006: these are now `arrives_on_floor`,
+  not `fixed`), none by a landing. Test: `test_a_stair_judged_a_floor_of_its_own_is_no_fix_it_has_its_own_status`.
+- Fix 6 (contract): `contracts.COMPLETION_KINDS` lists the real kinds (slab, slab_piece, stair_continues, stair_landing, stair_passage,
+  stair_own_floor, roof_flat, roof_outline, hull_wall, door_landing) and `check_completion` checks `kind` against it. Test:
+  `test_the_contract_checks_the_kind_against_the_kinds_the_completions_make` (also reads the kinds out of the complete modules).
+- Fix 7 (fingerprint): `wenart/reading_check/structure.py` is in `BLENDER_CODE` (`wenart/run/stages.py`), because `complete/landings.py`
+  imports it; a change in it changes the build, render and export fingerprints. It imports without jsonschema and PyYAML (checked).
+  Test: `test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import`. Note: `tests/test_run_stages.py::
+  test_code_lists_cover_the_import_closure` already fails on the base commit b6a304a5 (the sheets stage misses `wenart/agent`, `wenart/reading_check`
+  and others), before round F1; it is not changed here.
+- Fix 8 (Argus): a `completion` problem kind (`audit/kinds.KINDS`, with its stage boundary and guards) and a first rule `completion` in
+  `audit/process.WARN_RULES` (`completion f1_<rule>: ...` lines, info, kind `completion`), so the build's completion lines are no longer
+  classified other / info; "completion f1_x could not run" stays a failed step. Test: `test_argus_names_the_completion_lines_a_kind_of_their_own`.
+- Fix 9 (literals): the six literals of `complete/stairs._passage` (probe half-width 0.15 and inset 0.05, wall margin 0.2, wall reach 0.5,
+  default thickness 0.2, clearance from the wall ends 0.1) are `stair_probe_half_min_m`, `stair_probe_inset_m`, `stair_wall_extra_m`,
+  `stair_wall_reach_m`, `stair_wall_thickness_m`, `stair_door_edge_m` in the `complete:` block of `defaults.yaml` and in `BUILTIN` (pinned by
+  the existing test). Test: `test_the_stair_passage_thresholds_are_named_in_the_complete_block_not_literals`.
+- K4 question for a stair passage: `stair_access.fix_arrivals` puts `passages` (opening, wall id, width) on the row and the record
+  `stair_passage` carries `measured.wall`; `architect_details.stair_walks` raises an open K4 question for the drawn wall (element = the wall id,
+  option keep, default keep: the passage stays, the wall is never moved) beside the stair's own answer. Test:
+  `test_a_passage_cut_in_a_drawn_wall_is_also_a_k4_question_named_with_the_wall`.
+- Fix 10 (second review, hull): `hulls._closures` tests `line` by angle, not by length: the other end lies within
+  `hull_line_angle_deg` (5 degrees, `defaults.yaml` and BUILTIN) of wall A's line ahead of its free end, and the closure runs on
+  A's line to the foot of that end (never a chamfer); `corner` is taken whenever both are found. `hull_line_tol_m` stays only as the
+  slack of a corner's crossing point. `hull_short_m` is gone: the room-behind and recess checks now apply to every closure. The
+  K4 passage question (`stair_access.fix_arrivals` row `passages`) names only drawn walls (an inferred wall is skipped).
+  Re-measured on the stored readings (before: 8 closures, 7 of them 24 to 54 degrees off the wall's line; now: 3):
+
+  | project level | before | now |
+  |---|---|---|
+  | real17 L1, L2 (w_L1_006 / w_L1_044) | line 0.164 m chamfer | not closed: recess (other walls end at the gap) |
+  | real17 L4 (w_L4_029 / w_L4_062) | corner 0.224 m | not closed: no room behind the line |
+  | real19 L0 (w_L0_024 / w_L0_046) | line 0.161 m chamfer | corner 0.224 m |
+  | real19 L2 (w_L2_031 / w_L2_073) | line 0.156 m chamfer | corner 0.219 m |
+  | real19 L3 (w_L3_007 / w_L3_054) | line 0.157 m chamfer | corner 0.221 m |
+  | real26 L1, L2 (w_L1_020 / w_L1_065) | line 0.23 m / 0.222 m chamfer | not closed: recess |
+
+  Tests: `test_a_near_miss_l_corner_is_a_corner_not_a_chamfer_and_a_line_is_an_angle_not_a_length`,
+  `test_the_room_behind_and_the_recess_checks_apply_to_a_short_closure_too`, `test_k4_asks_about_a_passage_only_in_a_drawn_wall`.
+- Fix 11 (rule-guard test): the landing rule asks its key where it now runs: `landings.land_door` asks `RG.active("f1_door_landing", vb)` and E1 offers `door_landing` only while the rule is on (`architect.review_outside_door_landings`); `tests/test_rule_guards_20261112.py` reads `complete/landings.py` too (dated comment). The key stays in `RULES`.

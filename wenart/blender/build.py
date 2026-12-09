@@ -750,7 +750,7 @@ def _stair_access_rows(out: dict) -> None:
         out["warnings"].append(f"stair access: contract: {problem}")
     for row in (out.get("stair_access") or {}).get("stairs") or []:
         status = row.get("status")
-        if status not in ("fixed", "open"):
+        if status not in ("fixed", "open", "arrives_on_floor"):
             if status not in ("ok", "not judged"):
                 out["warnings"].append(f"stair access: row of stair {row.get('stair')} has status {status!r}: "
                                        f"not read")
@@ -762,7 +762,11 @@ def _stair_access_rows(out: dict) -> None:
             out["warnings"].append(f"stair access: the {status} row of stair {stair} has no reason (a gap in "
                                    f"wenart/blender/stair_access.py; the found text stands in)")
             reason = row.get("found") or row.get("change") or "no reason recorded"
-        if status == "fixed":
+        if status == "arrives_on_floor":      # F1 review: a floor of its own is judged, nothing is built or changed
+            out["warnings"].append(f"architect K4: {found}; {reason}")
+            out["assumed"].append({"object": stair, "field": "stair_floor", "value": "a floor of its own",
+                                   "reason": reason, "kind": "stair_access", "parent": stair})
+        elif status == "fixed":
             change = row.get("change") or found
             out["warnings"].append(f"architect K4: {change}")
             out["assumed"].append({"object": stair, "field": "stair_reading", "value": change,
@@ -2043,6 +2047,10 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
     # 20 Nov 2026 (pre-pod review R03-02 / BP-02): every building of more than one level gets its slabs planned
     # (slab_plan derives a missing slab from the level's wall outline, assumed, with its stair openings)
     if building_all.get("slabs") or len(vb.get("levels") or []) > 1:
+        # 8 Dec 2026 (round F1, phase 1 of docs/roadmap_structure.md: complete, don't refuse): a slab under every room,
+        # balcony and terrace of every level, before the slabs are planned (wenart/blender/complete/slabs.py)
+        from wenart.blender import complete as CO
+        CO.run(vb, out, "slabs")
         out["slabs"] = shell.slab_plan(vb, vb["levels"], float(slab_t), bool(slab_assumed))
         out["warnings"] += out["slabs"]["warnings"]
         out["assumed"] += out["slabs"]["assumed"]
@@ -2052,6 +2060,9 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
         out["door_checks"]["over_void"] = DV.voids_check(vb, out["slabs"], "build",
                                                          lambda m: out["warnings"].append(m),
                                                          stair_z=_stair_heads(vb, out["slabs"]))
+    # 8 Dec 2026 (round F1, item 3, f1_roof_cover): a roof over the top storey where none is read (wenart/blender/complete/roofs.py)
+    from wenart.blender import complete as CO
+    CO.run(vb, out, "roof")
     roof_in = vb.get("roof") if isinstance(vb.get("roof"), dict) else R.flat_roof(vb)
     if not isinstance(vb.get("roof"), dict):
         out["warnings"].append("roof: null (no roof evidence): a flat roof over the top level, assumed")
@@ -2104,8 +2115,13 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
         out["architect_answers"] = {k: v for k, v in out["architect_answers"].items() if k not in idle}
     # 27 Oct 2026: an answer that read a stair the other way (``flip_stair``) cut its floor opening again: the slabs are
     # planned again with it (their new notes only; the first plan's are listed already)
-    if (building_all.get("slabs") or len(vb.get("levels") or []) > 1) and any(
-            r.get("ok") and r.get("option") == "flip_stair" and r.get("change") for r in out["architect_applied"]):
+    # 8 Dec 2026 (round F1, review of item 6): a landing an answer (E1's ``door_landing``) made is logged and floored first
+    landed = any(r.get("ok") and r.get("option") == "door_landing" and r.get("change") for r in out["architect_applied"])
+    if landed:
+        from wenart.blender import complete as CO
+        CO.run(vb, out, "landing_slabs")
+    if (building_all.get("slabs") or len(vb.get("levels") or []) > 1) and (landed or any(
+            r.get("ok") and r.get("option") == "flip_stair" and r.get("change") for r in out["architect_applied"])):
         out["slabs"] = shell.slab_plan(vb, vb["levels"], float(slab_t), bool(slab_assumed))
         out["warnings"] += [w for w in out["slabs"]["warnings"] if w not in out["warnings"]]
         out["assumed"] += [a for a in out["slabs"]["assumed"] if a not in out["assumed"]]

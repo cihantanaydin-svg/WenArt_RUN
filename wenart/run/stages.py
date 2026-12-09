@@ -100,7 +100,9 @@ LOWSPP_SAMPLES = 4
 # (wenart/style/**); the site and roof use wenart/geometry.py.
 BLENDER_CODE = ("wenart/blender/**", "wenart/canonical.py", "wenart/views.py", "wenart/brief.py",
                 "wenart/defaults.yaml", "wenart/style/**", "wenart/geometry.py", "wenart/__init__.py", "wenart/drawn.py",
-                "wenart/schema/contracts.py")
+                "wenart/schema/contracts.py",
+                "wenart/textfold.py", "wenart/ingest/rule_guards.py",    # 8 Dec 2026 (F1): wenart/blender/complete reads both
+                "wenart/reading_check/structure.py")                     # ... and landings.py reads the reading check's rule 1
 # Milestone 12 (track L): the level inference (wenart.levels.model) runs in the pipeline and reaches the site,
 # shell and geometry helpers of wenart.blender (function-level imports), and through them the catalogue and the
 # size table: every stage whose closure reaches wenart.levels lists all of it.

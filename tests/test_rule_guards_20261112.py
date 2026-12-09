@@ -67,14 +67,18 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += (ROOT / "generic" / "cut_lines.py").read_text(encoding="utf-8")
     # 6 Dec 2026 (round W1): the wall parts' rule asks its key in its own module
     src += (ROOT / "parts_whole.py").read_text(encoding="utf-8")
+    # 8 Dec 2026 (round F1): the completions of the build ask their keys in wenart/blender/complete
+    src += (ROOT.parent / "blender" / "complete" / "__init__.py").read_text(encoding="utf-8")
+    # 8 Dec 2026 (round F1, second review): the door landing is E1's option; ``land_door`` asks its key where it now runs
+    src += (ROOT.parent / "blender" / "complete" / "landings.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
     assert asked == set(RULES := RG.RULES), sorted(set(RULES) ^ asked)
     # (the audit of 26 Nov 2026 numbers its rules apart: 'A-R08', 'A-R09', 'A-R16'; round G3's rules carry their
     # round's ids: 'G3-W7', 'G3-TIE' ...; round G4's 'G4-DRAFT' ...; robustness round R1's 'R1-OUTLINE' ...; round A's
-    # 'RA-SR', 'RA-WIN' ...; round A2's 'RA2-BLOCK' ...; round B2's 'RB2-CHECK'; round B3's 'RB3-PASSAGE', 'RB3-FACADE-T' ...; round C1's 'RC1-CUTLINE'; round C2b's 'RC2B-WINDOW'; round B1's 'R27-CONV')
-    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d(?:-CONV)?|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?|RC[12]B?-[A-Z]+|W1-[A-Z]+", i) for i in ids) and what
+    # 'RA-SR', 'RA-WIN' ...; round A2's 'RA2-BLOCK' ...; round B2's 'RB2-CHECK'; round B3's 'RB3-PASSAGE', 'RB3-FACADE-T' ...; round C1's 'RC1-CUTLINE'; round C2b's 'RC2B-WINDOW'; round B1's 'R27-CONV'; round F1's 'F1-SLAB')
+    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d(?:-CONV)?|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?|RC[12]B?-[A-Z]+|W1-[A-Z]+|F1-[A-Z]+", i) for i in ids) and what
                for ids, what in RULES.values())
 
 

@@ -134,6 +134,8 @@ def verdict_of(rows: list, counts: Optional[dict] = None) -> tuple[str, list]:
         reasons.append(f"the reading's self-check holds {counts['critical']} critical finding(s)")
     if counts.get("stairs_open"):
         reasons.append(f"{counts['stairs_open']} stair(s) stay open (do not lead into both floors)")
+    if counts.get("slabs_missing"):
+        reasons.append(f"{counts['slabs_missing']} room(s) have no slab under them")
     return (VERDICT_FIX if reasons else VERDICT_READY), reasons
 
 
@@ -193,12 +195,13 @@ def write_report(ctx: Context, rep: dict) -> Path:
     return d
 
 
-COUNT_KEYS = ("levels", "walls", "rooms", "openings", "stairs", "stairs_reaching", "stairs_open", "topdowns",
-              "critical", "major")
+COUNT_KEYS = ("levels", "walls", "rooms", "openings", "stairs", "stairs_reaching", "stairs_open", "slabs_missing",
+              "completions", "topdowns", "critical", "major")
 
 
 # ---------------------------------------------------------------------------------------------------- summary, gate
-SUMMARY_HEAD = ("project", "verdict", "stage reached", "levels", "top-downs", "walls", "critical", "major", "time")
+SUMMARY_HEAD = ("project", "verdict", "stage reached", "levels", "top-downs", "walls", "critical", "major",
+                "stairs open", "slabs missing", "time")
 STAGE_ORDER = ("reading", "self_check", "cpu_stages", "stair_walk", "build", "topdown", "structural")
 
 
@@ -209,6 +212,7 @@ def summary_rows(reports: list) -> list:
         c = r.get("counts") or {}
         rows.append([r["project"], r["verdict"], r["stage_reached"], str(c.get("levels", "-")),
                      str(c.get("topdowns", "-")), str(c.get("walls", "-")), str(c.get("critical", "-")), str(c.get("major", "-")),
+                     str(c.get("stairs_open", "-")), str(c.get("slabs_missing", "-")),
                      f"{float(r.get('seconds') or 0):.0f} s"])
     return rows
 
@@ -295,5 +299,10 @@ def gate(stored: dict, new: dict) -> tuple[list, list]:
                 notes.append(f"{p}: critical findings {old.get('critical')} -> {n.get('critical')}")
         except (TypeError, ValueError):
             pass
+        # round F1 (8 Dec 2026): a count that is stored and rises is a failure (the older summaries have no such column)
+        for key in ("stairs open", "slabs missing"):
+            x, y = _int(old.get(key)), _int(n.get(key))
+            if x is not None and y is not None and y > x:
+                failures.append(f"{p}: {key} {x} -> {y}")
     notes += [f"{p}: stored, not run now" for p in sorted(set(stored) - set(new))]
     return failures, notes

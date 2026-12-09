@@ -7078,6 +7078,126 @@
    "request": "A pod never needs Claude or any closed model, it is a hard rule (user, 8 Dec 2026): the frontier reading and judging happen only in a Claude Code session before the pod; no API key in the project; pod jobs call open-weight models only.",
    "lesson": "A pod never needs Claude or any closed model, it is a hard rule (user, 8 Dec 2026): the frontier reading and judging happen only in a Claude Code session before the pod; no API key in the project; pod jobs call open-weight models only.",
    "question": null
+  },
+  {
+   "id": "UL719",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse, item 1 (round F1, 8 Dec 2026, user decision 'go ahead' on docs/roadmap_structure.md phase 1): every room, balcony and terrace of every built level has a slab under it. The build grows the floor slab of a storey to the rooms the drawn or derived slab leaves off it (wenart/blender/complete/slabs.py, switch f1_slab_cover), labelled inferred with its reason and the rule, listed in building['completions'] and in the build's warnings; a void, a light well, an air or lift shaft and a stair well keep their opening; the drawn outline is never cut (outline_before kept). The pre-flight counts rooms with no slab under them (slabs missing) and its gate fails when the count rises. General rule: a room is a floor unless its type or label says it is open to the floors below.",
+   "lesson": "Complete, don't refuse, item 1 (round F1, 8 Dec 2026, user decision 'go ahead' on docs/roadmap_structure.md phase 1): every room, balcony and terrace of every built level has a slab under it. The build grows the floor slab of a storey to the rooms the drawn or derived slab leaves off it (wenart/blender/complete/slabs.py, switch f1_slab_cover), labelled inferred with its reason and the rule, listed in building['completions'] and in the build's warnings; a void, a light well, an air or lift shaft and a stair well keep their opening; the drawn outline is never cut (outline_before kept). The pre-flight counts rooms with no slab under them (slabs missing) and its gate fails when the count rises. General rule: a room is a floor unless its type or label says it is open to the floors below.",
+   "question": null
+  },
+  {
+   "id": "UL720",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse (F1 item 2, 8 Dec 2026, user decision on docs/roadmap_structure.md): a stair that no other reading of its flights leads into the floors is completed, not left open. In order: the arrival on the foot of the next stair is a continuation; an end the storey draws no floor at gets a landing room (type stair) and a strip to the main floor; an end cut off by a wall gets a 0.90 m passage in the nearest wall position within 3 m that joins its floor to the main floor; a large floor (20 m2) or one with an entrance door to the outside is a floor of its own. Every step is measured on the walk graph, labelled inferred (rule f1_stair_arrival, switch F1-STAIR), listed in building['completions']; a drawn wall is never moved or deleted. wenart/blender/complete/stairs.py.",
+   "lesson": "Complete, don't refuse (F1 item 2, 8 Dec 2026, user decision on docs/roadmap_structure.md): a stair that no other reading of its flights leads into the floors is completed, not left open. In order: the arrival on the foot of the next stair is a continuation; an end the storey draws no floor at gets a landing room (type stair) and a strip to the main floor; an end cut off by a wall gets a 0.90 m passage in the nearest wall position within 3 m that joins its floor to the main floor; a large floor (20 m2) or one with an entrance door to the outside is a floor of its own. Every step is measured on the walk graph, labelled inferred (rule f1_stair_arrival, switch F1-STAIR), listed in building['completions']; a drawn wall is never moved or deleted. wenart/blender/complete/stairs.py.",
+   "question": null
+  },
+  {
+   "id": "UL721",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse (F1 item 3, 8 Dec 2026): a building with no roof read gets a flat roof over its top storey as a completion (labelled inferred, rule f1_roof_cover, listed in building['completions']), not a bare warning; a read roof keeps its planes, type and heights, and a stored outline that leaves rooms of the top storey outside it grows to the hull of outline and rooms (outline_before kept). Rooms typed shaft, void or light well and open-air rooms need no roof. wenart/blender/complete/roofs.py.",
+   "lesson": "Complete, don't refuse (F1 item 3, 8 Dec 2026): a building with no roof read gets a flat roof over its top storey as a completion (labelled inferred, rule f1_roof_cover, listed in building['completions']), not a bare warning; a read roof keeps its planes, type and heights, and a stored outline that leaves rooms of the top storey outside it grows to the hull of outline and rooms (outline_before kept). Rooms typed shaft, void or light well and open-air rooms need no roof. wenart/blender/complete/roofs.py.",
+   "question": null
+  },
+  {
+   "id": "UL722",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse (F1 item 4, 8 Dec 2026): an outer wall end that hangs in the air up to 3 m from another outer wall's free end, with no door, window or passage symbol within 0.5 m, no open-air room beside it, no wall crossing and no room cut by the line, is a lost wall, not an opening: the build closes it with an inferred wall on the straight line between the ends (as thick and as high as the walls it joins, rule f1_hull_closed); drawn walls never move; a longer gap is a side drawn open. wenart/blender/complete/hulls.py.",
+   "lesson": "Complete, don't refuse (F1 item 4, 8 Dec 2026): an outer wall end that hangs in the air up to 3 m from another outer wall's free end, with no door, window or passage symbol within 0.5 m, no open-air room beside it, no wall crossing and no room cut by the line, is a lost wall, not an opening: the build closes it with an inferred wall on the straight line between the ends (as thick and as high as the walls it joins, rule f1_hull_closed); drawn walls never move; a longer gap is a side drawn open. wenart/blender/complete/hulls.py.",
+   "question": null
+  },
+  {
+   "id": "UL723",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Complete, don't refuse (F1 item 6, 8 Dec 2026): a door of an upper storey that steps onto nothing (reading check RC17 door_into_air: no balcony or terrace, not the roof below) gets a landing room (type balcony, 1.2 m deep, door width plus 0.3 m a side, cut back to free ground), inferred with the door id, rule f1_door_landing, floored by the slab completion; a door at the ground keeps the terrain rule's steps. wenart/blender/complete/landings.py.",
+   "lesson": "Complete, don't refuse (F1 item 6, 8 Dec 2026): a door of an upper storey that steps onto nothing (reading check RC17 door_into_air: no balcony or terrace, not the roof below) gets a landing room (type balcony, 1.2 m deep, door width plus 0.3 m a side, cut back to free ground), inferred with the door id, rule f1_door_landing, floored by the slab completion; a door at the ground keeps the terrain rule's steps. wenart/blender/complete/landings.py.",
+   "question": null
+  },
+  {
+   "id": "UL724",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Hull completion (F1 review, 8 Dec 2026): the outer hull is closed only along a drawn line (on the line of one of the two walls, or by extending both to the L corner where their lines cross), never on a free diagonal; a column stub, an overshoot tip, a facade already behind, a recess, a drawn opening or door symbol, an open-air room (carport, garage, porch ...) or a missing room behind it leave the gap as drawn. wenart/blender/complete/hulls.py.",
+   "lesson": "Hull completion (F1 review, 8 Dec 2026): the outer hull is closed only along a drawn line (on the line of one of the two walls, or by extending both to the L corner where their lines cross), never on a free diagonal; a column stub, an overshoot tip, a facade already behind, a recess, a drawn opening or door symbol, an open-air room (carport, garage, porch ...) or a missing room behind it leave the gap as drawn. wenart/blender/complete/hulls.py.",
+   "question": null
+  },
+  {
+   "id": "UL725",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Door landing (F1 review, 8 Dec 2026): the build never lands a door on its own; the landing is option door_landing of question E1 (the default stays the French window with a guard), offered and carried out only for a door with drawn door evidence (swing arc, block or leaves) and a width of 0.70 to 3.00 m that opens into the air; the new balcony room is inferred and floored after the answers. wenart/blender/complete/landings.py, architect_actions.act_door_landing.",
+   "lesson": "Door landing (F1 review, 8 Dec 2026): the build never lands a door on its own; the landing is option door_landing of question E1 (the default stays the French window with a guard), offered and carried out only for a door with drawn door evidence (swing arc, block or leaves) and a width of 0.70 to 3.00 m that opens into the air; the new balcony room is inferred and floored after the answers. wenart/blender/complete/landings.py, architect_actions.act_door_landing.",
+   "question": null
+  },
+  {
+   "id": "UL726",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
+   "lesson": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
+   "question": null
+  },
+  {
+   "id": "UL727",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Roof outline (F1 review, 8 Dec 2026): a stored roof outline that leaves top-storey rooms out grows to the union of the outline and those rooms, never to their convex hull (an L-shaped storey gets no roof over the notch of its terrace); a room that touches nothing of the outline stays outside and is named. wenart/blender/complete/roofs.py.",
+   "lesson": "Roof outline (F1 review, 8 Dec 2026): a stored roof outline that leaves top-storey rooms out grows to the union of the outline and those rooms, never to their convex hull (an L-shaped storey gets no roof over the notch of its terrace); a room that touches nothing of the outline stays outside and is named. wenart/blender/complete/roofs.py.",
+   "question": null
+  },
+  {
+   "id": "UL728",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A floor of its own is no fix (F1 review, 8 Dec 2026): a stair end whose floor the completion only judges a floor of its own (large, or with an entrance door) builds nothing, so its row says arrives_on_floor with the area of the floor, never fixed; fixed means a continuation, landing or passage was built. wenart/blender/complete/stairs.py, stair_access.fix_arrivals.",
+   "lesson": "A floor of its own is no fix (F1 review, 8 Dec 2026): a stair end whose floor the completion only judges a floor of its own (large, or with an entrance door) builds nothing, so its row says arrives_on_floor with the area of the floor, never fixed; fixed means a continuation, landing or passage was built. wenart/blender/complete/stairs.py, stair_access.fix_arrivals.",
+   "question": null
+  },
+  {
+   "id": "UL729",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A confirmed line that changes is at least a question (F1 review, 8 Dec 2026): a stair passage cut out of a drawn wall stays (the wall is never moved or deleted) and K4 asks about it with the wall's id (default keep); the completion record names the wall. wenart/blender/complete/stairs.py, architect_details.stair_walks.",
+   "lesson": "A confirmed line that changes is at least a question (F1 review, 8 Dec 2026): a stair passage cut out of a drawn wall stays (the wall is never moved or deleted) and K4 asks about it with the wall's id (default keep); the completion record names the wall. wenart/blender/complete/stairs.py, architect_details.stair_walks.",
+   "question": null
+  },
+  {
+   "id": "UL730",
+   "date": "2026-12-08",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
+   "lesson": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
+   "question": null
   }
  ]
 }

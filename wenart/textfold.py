@@ -1,6 +1,8 @@
 """Text folding without dependencies (29 Oct 2026): ``fold_ascii`` here, so code that runs inside Blender's own Python
 (no jsonschema: ``wenart.building`` imports it at the top) folds room labels too (``door_states``, ``wardrobe_fronts``).
-``wenart.building.fold_ascii`` is this function."""
+``wenart.building.fold_ascii`` is this function. 8 Dec 2026 (round F1 review, R19: one check for voids): ``is_void_label``
+and the words it reads live here too (``wenart.building`` re-exports them), so ``wenart.blender.complete.slabs`` asks the
+same question as the slab plan and the sheets reader."""
 from __future__ import annotations
 
 import re
@@ -39,3 +41,35 @@ def slugify(text: str) -> str:
     folded = fold_ascii(text)
     slug = re.sub(r"[^a-z0-9]+", "_", folded).strip("_")
     return slug or "room"
+
+
+# --- one check for a void label (moved from wenart.building, 8 Dec 2026: the F1 slab completion runs in Blender too)
+LIFT_KEYWORDS = {"asansor", "lift", "elevator"}
+# 3 Nov 2026 (real09, user: "each duplex flat has its inner stair and a 'galeri' void over the floor below"): a room
+# whose label means a void over the floor below (a gallery space, double height) has no floor of its own: its outline
+# is an opening in its level's floor slab (``sheets.to_building``: kind ``void``, source ``drawn``) with guards on its
+# free edges; it is typed ``shaft`` (never furnished). Turkish words at the start of a word, the others whole words.
+VOID_WORDS_TURKISH = ("galeri", "bosluk", "boslug")
+VOID_WORDS = ("void", "open to below", "double height", "luftraum", "vide", "vacio", "doble altura", "vuoto",
+              "doppia altezza")
+
+
+def english_keyword_re(keyword: str) -> "re.Pattern":
+    """Whole-word pattern for an English keyword on ``fold_ascii`` text (see ``wenart.building._ENGLISH_ROOM_KEYWORDS``)."""
+    words = [re.escape(w) for w in keyword.split()]
+    body = r"[\s\-_]*".join(words)
+    return re.compile(rf"(?<![a-z]){body}(?:s|es)?(?![a-z])")
+
+
+def is_void_label(label) -> bool:
+    """A room label that means a void over the floor below (``VOID_WORDS``). 19 Nov 2026 (review A3, OA3-03 (2): real13's
+    'ASANSÖR BOŞLUĞU', the lift's shaft and pit, became a slab void and its room an unlabelled 'Oda'): a lift's void is
+    its shaft, no void label."""
+    if not label:
+        return False
+    text = fold_ascii(str(label)).lower()
+    if any(re.search(rf"(?<![a-z]){w}", text) for w in LIFT_KEYWORDS):
+        return False
+    if any(re.search(rf"(?<![a-z]){w}(?!e)", text) for w in VOID_WORDS_TURKISH):   # not 'Galerie' (a mezzanine)
+        return True
+    return any(english_keyword_re(w).search(text) for w in VOID_WORDS)

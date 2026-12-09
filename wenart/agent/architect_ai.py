@@ -51,7 +51,7 @@ AI_RULE = "AI"                  # the key prefix of the AI's own decisions: ``AI
 # The actions the AI may take on an element of its own (``look``): element kind -> actions. Never on a drawn piece's
 # existence (CLAUDE.md: a drawn piece is removed only when clearly not furniture: the agent's tools judge that).
 LOOK_ACTIONS = {
-    "opening": ("door_to_window", "french_window", "raise_sill", "widen_door", "interior_glazing", "high_window",
+    "opening": ("door_to_window", "french_window", "door_landing", "raise_sill", "widen_door", "interior_glazing", "high_window",
                 "pass_through", "gap_to_door", "window_to_door", "snap_threshold",
                 # 29 Oct 2026: a bathroom window over a basin (H2)
                 "basin_sill",

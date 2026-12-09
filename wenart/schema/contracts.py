@@ -30,7 +30,7 @@ from __future__ import annotations
 from typing import Optional
 
 EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
-STAIR_STATUSES = ("ok", "fixed", "open", "not judged")
+STAIR_STATUSES = ("ok", "fixed", "open", "arrives_on_floor", "not judged")   # arrives_on_floor: F1 review, a floor of its own
 RECORD_LISTS = ("walls", "openings", "rooms", "furniture", "decor", "levels")   # the lists whose items may carry adjusted_by_ai
 
 
@@ -78,7 +78,7 @@ def check_stair_row(row, where: str = "stair_access") -> list:
         return out
     if not _text(row.get("level_id")):
         out.append(f"{name}: level_id is missing")
-    if status in ("fixed", "open"):
+    if status in ("fixed", "open", "arrives_on_floor"):
         if not _text(row.get("reason")):
             out.append(f"{name}: a {status} row needs a reason (text), got {row.get('reason')!r}")
         if not _text(row.get("found")):
@@ -99,8 +99,10 @@ def check_stair_access(result) -> list:
     out = []
     for row in result["stairs"]:
         out += check_stair_row(row)
-    for key in ("fixed", "open"):
+    for key in ("fixed", "open", "arrives_on_floor"):
         n = sum(1 for r in result["stairs"] if isinstance(r, dict) and r.get("status") == key)
+        if key == "arrives_on_floor" and key not in result:      # a result of an older writer has no such count
+            continue
         if result.get(key) != n:
             out.append(f"stair_access: {key} is {result.get(key)!r}, the rows hold {n}")
     return out
@@ -215,6 +217,74 @@ def check_level(level, where: Optional[str] = None) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- completions
+# round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
+COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
+                    "roof_flat", "roof_outline", "hull_wall", "door_landing")
+
+
+def check_completion(rec, where: str = "completions") -> list:
+    """One completion record (round F1, ``wenart.blender.complete.record``). Consumers: the build's warnings and assumed
+    items (``rule``, ``reason``), the pre-flight's completeness count and the report (``kind``, ``level_id``, ``items``), the
+    reading check's evidence rule (``evidence`` with ``method: inferred``). Project rule: every completion is labelled
+    ``inferred`` with its reason and the rule that made it, never silently."""
+    if not isinstance(rec, dict):
+        return [f"{where}: a completion is {type(rec).__name__}, not a record"]
+    name = f"{where} {_id(rec)}"
+    out = []
+    if not _text(rec.get("id")):
+        out.append(f"{name}: id is missing")
+    for key in ("rule", "kind", "reason"):
+        if not _text(rec.get(key)):
+            out.append(f"{name}: {key} is {rec.get(key)!r}, not a text")
+    if _text(rec.get("kind")) and rec["kind"] not in COMPLETION_KINDS:
+        out.append(f"{name}: kind {rec['kind']!r} is none of {', '.join(COMPLETION_KINDS)}")
+    if rec.get("label") != "inferred" or rec.get("inferred") is not True:
+        out.append(f"{name}: a completion is labelled inferred (label {rec.get('label')!r}, inferred "
+                   f"{rec.get('inferred')!r})")
+    if not isinstance(rec.get("items"), list):
+        out.append(f"{name}: items is {type(rec.get('items')).__name__}, not a list")
+    ev = rec.get("evidence")
+    if not isinstance(ev, list) or not ev:
+        out.append(f"{name}: evidence is missing")
+    else:
+        for i, e in enumerate(ev):
+            out += check_evidence_entry(e, f"{name}/evidence/{i}")
+        if not any(isinstance(e, dict) and e.get("method") == "inferred" for e in ev):
+            out.append(f"{name}: no evidence entry of method inferred")
+    return out
+
+
+def check_completions(building) -> list:
+    """The ``completions`` list of a building (absent = none made) and the completed slabs (``extra_outlines``: rings of
+    points; ``completed``: the rule's records)."""
+    if not isinstance(building, dict):
+        return []
+    out = []
+    rows = building.get("completions")
+    if rows is not None and not isinstance(rows, list):
+        return [f"completions: is {type(rows).__name__}, not a list"]
+    seen = set()
+    for i, rec in enumerate(rows or []):
+        out += check_completion(rec, f"completions/{i}")
+        rid = rec.get("id") if isinstance(rec, dict) else None
+        if rid in seen:
+            out.append(f"completions/{i}: id {rid!r} is used twice")
+        seen.add(rid)
+    for s in building.get("slabs") or []:
+        if not isinstance(s, dict):
+            continue
+        for k, ring in enumerate(s.get("extra_outlines") or []):
+            if not (isinstance(ring, (list, tuple)) and len(ring) >= 3
+                    and all(isinstance(q, (list, tuple)) and len(q) >= 2 and _num(q[0]) and _num(q[1]) for q in ring)):
+                out.append(f"slab {_id(s)}: extra_outlines/{k} is not a ring of at least 3 points")
+        if s.get("completed") is not None and not (isinstance(s["completed"], list)
+                                                   and all(isinstance(c, dict) and _text(c.get("reason"))
+                                                           for c in s["completed"])):
+            out.append(f"slab {_id(s)}: completed is not a list of records with a reason")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
@@ -237,4 +307,5 @@ def check_building(building) -> list:
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
                 out += check_drawn_piece(rec)
+    out += check_completions(building)
     return out
