@@ -137,6 +137,25 @@ def run(vb: dict, out: dict, stage: str) -> list:
     return made
 
 
+def agent_vetoes(building: dict, stair_id: Optional[str] = None, door_id: Optional[str] = None) -> list:
+    """The reasoning reader's accepted vetoes of stair completions (round R2, item 4: ``building["agent_completions"]``, rows of action
+    ``veto_completion`` written by ``wenart.ingest.agent_reading.keep_completions``) that name this stair or this door:
+    ``[{"id", "kinds", "stairs", "doors", "reason", "model", "round"}]``."""
+    out = []
+    for row in building.get("agent_completions") or []:
+        if not isinstance(row, dict) or row.get("action") != "veto_completion":
+            continue
+        if (stair_id is not None and stair_id in (row.get("stairs") or [])) or (door_id is not None and door_id in (row.get("doors") or [])):
+            out.append(row)
+    return out
+
+
+def veto_line(row: dict, what: str) -> str:
+    """The build log's line of a completion the reasoning reader's veto skipped."""
+    return (f"completion skipped by the reasoning reader's veto {row.get('id')} ({row.get('model')}, round {row.get('round')}): {what}: "
+            f"{row.get('reason') or 'no reason given'}")
+
+
 def stair_ends(vb: dict, piece: dict, level: dict, items: list, why: str) -> Optional[dict]:
     """Item 2: complete the ends of an open stair (``stairs.complete_ends``; None when the switch is off). Called by
     ``stair_access.fix_arrivals`` for a stair no other reading of its flights leads into the floors."""

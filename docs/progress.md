@@ -11632,3 +11632,17 @@ above draws rooms over `top_of_room_share` of it and no stair or open space over
 risers fit. Applied by `agent_reading.top_flight`: the upper record is `build: false` and `stair.top_of`, the lower one
 `stair.continues_as`, both `adjusted_by_ai`; the slab above loses the opening of the upper record and carries the evidence rule
 `stair_ends_below` the shell reads. Test on a synthetic three-storey reading.
+
+**Item 4: the vetoes of the stair completions applied** (`stair_own_floor`, `stair_passage`, `stair_continues`, `stair_landing`,
+`door_landing`; lesson UL737). A `completion` answer `none` names the planner's completion by its id (`cp_...`), by the id of its
+question or by the stair id (or a door id for a landing). `verify.py:v_stair_veto` measures the stair's two ends on the walk graphs with
+the registration the file's verified stacking anchors pin (`arrival_after_pin`; the verdict loop measures the anchors first,
+`Ctx.pins`): a veto of an own floor, a passage or a landing holds when the arrival lies in a stair hall or in a room that reaches the
+main floor and the start floor is ok; a veto of a continuation holds when the arrival no longer lies on the foot of the next stair;
+else it is rejected with the room and the pocket. `v_door_veto` holds when the reading's own rule (`doors_into_air`) finds something
+outside the door. Applied: `agent_reading.keep_completions` writes a `veto_completion` row (`kinds`, `stairs`, `doors`, `reason`,
+`model`, `round`) into `building["agent_completions"]` (contract `check_agent_completions`, `check_veto_effect`); the build reads it
+in `complete/stairs.py:complete_ends` and `complete/landings.py:land_door` (`complete.agent_vetoes`): the vetoed completion is skipped,
+the stair's row says so (`agent_vetoed`, the reason in the build log) and `building["agent_completion_skips"]` lists it; the drawing
+is kept. Tests: the F1 stair house (a stair that arrives in a pocket), with and without a veto, with the upper level laid 3 m off and
+the pin that moves it back.

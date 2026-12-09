@@ -208,10 +208,24 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
     steps = []                          # (kind, ids, reason)
     cont = None
     owned: set = set()
+    # round R2 (item 4): the reasoning reader's accepted vetoes of this stair's completions (``agent_completions``): a vetoed kind is
+    # skipped, the reason goes to the build log (``skipped``); the drawing is kept as it is
+    vetoes = C.agent_vetoes(building, stair_id=pid)
+    vetoed = {k: row for row in vetoes for k in row.get("kinds") or []}
+    skipped: list = []
+
+    def skip(kind: str, end: str) -> bool:
+        row = vetoed.get(kind)
+        if row is not None:
+            skipped.append({"kind": kind, "stair": pid, "end": end, "veto": row.get("id"), "reason": C.veto_line(row, f"{kind} of stair {pid}")})
+        return row is not None
+
     for end in ENDS:
         if rec[end]["ok"] is not False:
             continue
         if end == "arrival":
+            if "stair_continues" in vetoed and continues(SA, b, level, rec, p) and skip("stair_continues", end):
+                continue
             cont = continues(SA, b, level, rec, p)
             if cont:
                 steps.append(("stair_continues", [pid, cont],
@@ -221,6 +235,8 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
         side, graph = _graph(SA, b, level, items, end)
         area = rec["ends"][end]
         if rec[end]["floor_m2"] < SA.STEP_OFF_M2:
+            if skip("stair_landing", end):
+                continue
             room = _landing(SA, b, side, graph, area, p, pid, end, why)
             if room is None:
                 continue
@@ -231,10 +247,12 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
                 continue
             side, graph = _graph(SA, b, level, items, end)
             area = rec["ends"][end]
+        if skip("stair_passage", end):
+            continue
         o = _passage(SA, b, side, graph, area, p, pid, end, why)
         if o is None:
             own = own_floor(SA, graph, area, p)
-            if own:
+            if own and not skip("stair_own_floor", end):
                 owned.add(end)
                 steps.append(("stair_own_floor", [pid], f"stair {pid}: {why}; no wall position within "
                               f"{float(p['stair_door_search_m']):.1f} m joins its {end} floor to the main floor, and it is "
@@ -244,8 +262,10 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
         steps.append(("stair_passage", [o["id"]], o["inference"]["reason"]))
         rec = SA.assess(b, piece, level, items)
     ok = all(rec[e]["ok"] is not False or (e == "arrival" and cont) or e in owned for e in ENDS)
+    if skipped:
+        building.setdefault("agent_completion_skips", []).extend(s_ for s_ in skipped if s_ not in building.get("agent_completion_skips", []))
     if not ok or not steps:
-        return {"ok": False, "reason": "", "rec": rec, "records": []}
+        return {"ok": False, "reason": "; ".join(sorted({s_["reason"] for s_ in skipped})), "rec": rec, "records": [], "skipped": skipped}
     building["rooms"] = b["rooms"]
     building["openings"] = b["openings"]
     wall_of = {o.get("id"): o.get("wall_id") for o in b["openings"]}
@@ -253,4 +273,4 @@ def complete_ends(building: dict, piece: dict, level: dict, items: list, why: st
                         {"stair": pid, **({"wall": wall_of.get(ids[0])} if kind == "stair_passage" else {})})
                for kind, ids, reason in steps]       # a passage names the drawn wall it is cut in (K4 asks about it)
     return {"ok": True, "reason": "; ".join(r["reason"] for r in records), "rec": rec, "records": records,
-            "own_floor_only": all(kind == "stair_own_floor" for kind, _ids, _reason in steps)}
+            "own_floor_only": all(kind == "stair_own_floor" for kind, _ids, _reason in steps), "skipped": skipped}

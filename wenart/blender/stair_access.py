@@ -1188,8 +1188,12 @@ def fix_arrivals(building: dict) -> dict:
                                walk=_summary(done["rec"]), completed=[r["id"] for r in done["records"]])
                     out["fixed"] += 1
                 else:
+                    skipped = (done or {}).get("skipped") or []
                     row.update(status="open", reason="no other reading of the stair leads into both floors: the drawing "
-                                                     "is kept (needs review)")
+                                                     "is kept (needs review)"
+                                                     + ("; " + "; ".join(sorted({x["reason"] for x in skipped})) if skipped else ""))
+                    if skipped:
+                        row["agent_vetoed"] = [x["veto"] for x in skipped]
                     out["open"] += 1
             row["tried"] = tried
             out["stairs"].append(row)

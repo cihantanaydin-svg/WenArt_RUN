@@ -7,9 +7,12 @@ completions. No pod, no model, no network.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from wenart.ingest import agent_reading as AGR
+from wenart.schema import contracts as C
 from wenart.reading_agent import verify as VF
 from wenart.reading_agent.source import Source
 
@@ -233,3 +236,164 @@ def test_item3_apply_changes_nothing_when_the_level_above_holds_a_stair_over_the
     dec = _top_decision()
     dec["effect"]["top_of_measured"] = {"level": "L0", "place": None}
     assert AGR.apply_building(building, {"project": "p", "decisions": [dec]})[0]["outcome"] == "not_found"
+
+
+# ============================================================================================================ item 4
+# the vetoes of the stair completions are applied: verify measures the arrival (after the pinned registration), the build skips the
+# completion and says so in its log
+def _house_ok():
+    """The F1 stair test house after its passage is cut (the way the build completes it): the stair from L0 arrives on the main floor of L1."""
+    from wenart.blender import stair_access as SA
+
+    b = _house_pocket()
+    SA.fix_arrivals(b)
+    b.pop("completions", None)
+    return b
+
+
+def _house_pocket():
+    from tests.test_roundF1_complete_20261208 import stair_house
+    return stair_house()
+
+
+def _shift_level(b, level, dx, dy):
+    """The rooms, walls and openings of ``level`` laid ``(dx, dy)`` off (a registration error the test makes)."""
+    for r in b["rooms"]:
+        if r.get("level_id") == level:
+            r["polygon"] = [[x + dx, y + dy] for x, y in r["polygon"]]
+    for w in b["walls"]:
+        if w.get("level_id") == level:
+            w["start"], w["end"] = [w["start"][0] + dx, w["start"][1] + dy], [w["end"][0] + dx, w["end"][1] + dy]
+    for o in b["openings"]:
+        if o.get("level_id") == level and o.get("center"):
+            o["center"] = [o["center"][0] + dx, o["center"][1] + dy]
+    return b
+
+
+def _veto_cx(building, kind="stair_own_floor", stair="st0", pins=None):
+    from wenart.reading_agent.source import Source
+
+    comp = {"id": "cp_stair_arrival_001", "rule": "f1_stair_arrival", "kind": kind, "level": "L0", "items": [stair], "reason": f"stair {stair}: x",
+            "label": "inferred"}
+    cx = VF.Ctx(Source("p", building, {}), {"completions": [comp]}, [{"id": "q004", "kind": "completion", "completion": comp["id"]}], VF.params())
+    cx.pins = dict(pins or {})
+    return cx
+
+
+def _veto(cx, ref):
+    return VF.v_completion(cx, {"id": "v", "kind": "completion", "points_at": [ref], "answer": {"completion": "none"}})
+
+
+def test_item4_a_veto_of_stair_own_floor_holds_when_the_arrival_reaches_the_main_floor_named_by_stair_completion_or_question_id():
+    for ref in ("st0", "cp_stair_arrival_001", "q004"):
+        verdict, msg, checks, effect, changes = _veto(_veto_cx(_house_ok()), ref)
+        assert verdict == VF.FROM_DOCUMENTS, (ref, msg)
+        assert effect["veto_stairs"] == ["st0"] and effect["veto_kinds"] == ["stair_own_floor"] and effect["vetoes"] == ["cp_stair_arrival_001"]
+        assert changes is True and VF.NOT_APPLIED not in VF.accepted_note(msg, effect)             # applied, no longer "recorded"
+
+
+def test_item4_a_veto_is_refused_when_the_arrival_is_a_pocket_and_holds_after_the_pinned_registration():
+    pocket = _house_pocket()
+    verdict, msg, checks, effect, _ = _veto(_veto_cx(pocket, "stair_passage"), "st0")
+    assert verdict == VF.REJECTED and "pocket" in msg and effect["stair_measured"]["st0"]["arrival"]["ok"] is False
+    # the same hall laid 3 m east of the stair: measured unpinned the stair arrives on no floor of the main one; with the pin that moves
+    # the upper level back by 3 m the arrival lies in the room that reaches the main floor
+    off = _shift_level(_house_ok(), "L1", 3.0, 0.0)
+    assert _veto(_veto_cx(off), "st0")[0] == VF.REJECTED
+    verdict, msg, checks, effect, _ = _veto(_veto_cx(off, pins={"L1": (-3.0, 0.0)}), "st0")
+    assert verdict == VF.FROM_DOCUMENTS and effect["stair_measured"]["st0"]["shift_m"] == [-3.0, 0.0] and "after the pinned shift" in msg
+    assert any(c["note"].startswith("measured with the pinned registration") for c in checks if c.get("note"))
+
+
+def test_item4_the_verdict_loop_measures_the_anchors_first_so_a_veto_sees_the_pin(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_verdict(cx, rec):
+        seen.setdefault("order", []).append(rec["kind"])
+        if rec["kind"] == "stacking_anchor":
+            return {"id": rec["id"], "kind": "stacking_anchor", "points_at": rec["points_at"], "verdict": VF.FROM_DOCUMENTS, "changes_draft": True,
+                    "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"], "shift_m": [-3.0, 0.0]}}
+        seen["pins"] = dict(cx.pins)
+        return {"id": rec["id"], "kind": rec["kind"], "points_at": rec["points_at"], "verdict": VF.INFERRED, "changes_draft": False, "effect": None}
+    monkeypatch.setattr(VF, "verdict_of", fake_verdict)
+    doc = {"project": "p", "model": "m", "round": 1, "proposals": [
+        {"id": "a", "kind": "completion", "points_at": ["st0"], "answer": {"completion": "none"}, "reason": "r", "confidence": 0.5},
+        {"id": "b", "kind": "stacking_anchor", "points_at": ["x", "y"], "answer": {"levels": ["L0", "L1"]}, "reason": "r", "confidence": 0.5}]}
+    monkeypatch.setattr(VF.SC, "load", lambda path: doc)
+    packet = tmp_path / "pk"
+    packet.mkdir()
+    (packet / "draft.json").write_text("{}", encoding="utf-8")
+    (packet / "questions.json").write_text('{"questions": []}', encoding="utf-8")
+    monkeypatch.setattr(VF, "Source", SimpleNamespace(from_packet=lambda *a, **k: SimpleNamespace(ensure_converted=lambda: None)))
+    try:
+        VF.verify("p", packet, tmp_path / "pr.json", tmp_path / "out", projects_dir=tmp_path)
+    except Exception:                                          # the harness around the loop is not what this test is about
+        pass
+    assert seen.get("order", [None])[0] == "stacking_anchor" and seen.get("pins") == {"L1": (-3.0, 0.0)}
+
+
+def test_item4_a_veto_of_a_door_landing_holds_when_something_is_outside_the_door(monkeypatch):
+    from wenart.reading_check import structure as S
+    from wenart.reading_agent.source import Source
+
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "walls": [], "rooms": [], "furniture": [], "level_marks": [], "documents": [],
+         "openings": [{"id": "d1", "type": "door", "level_id": "L0", "wall_id": "w1", "center": [1.0, 1.0], "width": 0.9}]}
+    cx = VF.Ctx(Source("p", b, {}), {"completions": []}, [], VF.params())
+    monkeypatch.setattr(S, "doors_into_air", lambda building, shapes=None: [])
+    verdict, msg, *_ = _veto(cx, "d1")
+    assert verdict == VF.FROM_DOCUMENTS and "no landing" in msg
+    monkeypatch.setattr(S, "doors_into_air", lambda building, shapes=None: [{"element_ids": ["d1"], "message": "door d1 has nothing outside"}])
+    verdict, msg, checks, effect, _ = _veto(cx, "d1")
+    assert verdict == VF.REJECTED and "steps onto nothing" in msg and effect["veto_doors"] == ["d1"]
+
+
+def _veto_decision(kinds, stairs=(), doors=()):
+    return {"id": "v1", "kind": "completion", "label": "from_documents", "model": "m", "round": 1, "reason": "the arrival is on the main floor",
+            "message": "m", "confidence": 0.8,
+            "effect": {"op": "completion", "target": "st0", "level": "L0", "completion": "none", "vetoes": ["cp_stair_arrival_001"],
+                       "veto_kinds": list(kinds), "veto_stairs": list(stairs), "veto_doors": list(doors)}}
+
+
+def test_item4_applied_the_veto_becomes_a_row_the_build_reads_and_the_contract_holds():
+    b = _house_pocket()
+    got = AGR.apply_building(b, {"project": "p", "decisions": [_veto_decision(["stair_passage"], ["st0"])]})
+    assert got[0]["outcome"] == "applied" and "stair_passage" in got[0]["message"]
+    row = b["agent_completions"][0]
+    assert row["action"] == "veto_completion" and row["stairs"] == ["st0"] and row["kinds"] == ["stair_passage"] and row["model"] == "m"
+    assert C.check_agent_completions(b) == [] and C.check_veto_effect(_veto_decision(["stair_passage"], ["st0"])["effect"], "x") == []
+    assert C.check_veto_effect({"veto_kinds": ["stair_passage"]}, "x")                           # a veto that names nothing is a problem
+    from wenart.blender.complete import slabs as SL
+    assert SL.agent_slabs(b, "L0") == (set(), set())                                              # the slab rule does not read it
+    unknown = AGR.apply_building(_house_pocket(), {"project": "p", "decisions": [_veto_decision(["stair_passage"], ["nope"])]})
+    assert unknown[0]["outcome"] == "not_found"
+
+
+def test_item4_the_build_skips_the_vetoed_completion_and_logs_the_reason():
+    from wenart.blender import stair_access as SA
+
+    plain = _house_pocket()
+    assert SA.fix_arrivals(plain)["open"] == 0 and any(c["kind"] == "stair_passage" for c in plain["completions"])      # without a veto: built
+    b = _house_pocket()
+    AGR.apply_building(b, {"project": "p", "decisions": [_veto_decision(["stair_passage"], ["st0"])]})
+    drawn = len(b["openings"])
+    res = SA.fix_arrivals(b)
+    row = next(r for r in res["stairs"] if r["stair"] == "st0")
+    assert row["status"] == "open" and row["agent_vetoed"] == ["v1"] and "vetoed" not in row["reason"].split(":")[0]
+    assert "skipped by the reasoning reader's veto v1" in row["reason"] and "the arrival is on the main floor" in row["reason"]
+    assert len(b["openings"]) == drawn and not b.get("completions")                                  # nothing was cut
+    assert b["agent_completion_skips"][0]["kind"] == "stair_passage" and b["agent_completion_skips"][0]["veto"] == "v1"
+    # a veto of another kind leaves the passage to be made
+    other = _house_pocket()
+    AGR.apply_building(other, {"project": "p", "decisions": [_veto_decision(["stair_continues"], ["st0"])]})
+    assert SA.fix_arrivals(other)["open"] == 0 and any(c["kind"] == "stair_passage" for c in other["completions"])
+
+
+def test_item4_a_vetoed_door_landing_builds_no_landing():
+    from wenart.blender.complete import landings as LA
+
+    b = {"openings": [{"id": "d1", "type": "door", "level_id": "L1"}], "rooms": [], "levels": [], "walls": [],
+         "agent_completions": [{"id": "v9", "action": "veto_completion", "kinds": ["door_landing"], "doors": ["d1"], "model": "m", "round": 1,
+                                "reason": "a terrace stands outside"}]}
+    rec, why = LA.land_door(b, "d1")
+    assert rec is None and "skipped by the reasoning reader's veto v9" in why and "a terrace stands outside" in why
+    assert b["agent_completion_skips"][0]["door"] == "d1"

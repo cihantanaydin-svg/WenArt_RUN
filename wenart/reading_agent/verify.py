@@ -74,6 +74,7 @@ class Ctx:
         self.questions = {q["id"]: q for q in questions}
         self.regions = {r["id"]: r for r in draft.get("regions") or []}
         self.completions = list(draft.get("completions") or [])
+        self.pins: dict = {}            # round R2 (item 4): level id -> the shift (m) a verified stacking anchor of this file pins it by
 
     # ------------------------------------------------------------------------------------------------ helpers
     def thing(self, ref: str, *kinds) -> Thing:
@@ -1070,11 +1071,155 @@ def slab_obstacles(cx: Ctx, lid: Optional[str], room_id: Optional[str] = None) -
     return {"rooms": len(rooms), "voids": voids, "wells": wells}
 
 
+STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")
+
+
+def completion_named(cx: Ctx, ref: str) -> Optional[dict]:
+    """The planner's completion a reference names: its own id (``cp_...``) or the id of the question that asks about it."""
+    for c in cx.completions:
+        if c.get("id") == ref:
+            return c
+    q = cx.questions.get(ref)
+    if q and q.get("completion"):
+        return next((c for c in cx.completions if c.get("id") == q["completion"]), None)
+    return None
+
+
+def completion_stair(c: dict) -> Optional[str]:
+    """The stair a stair completion is about: its record's ``stair``, its measurement's, or the first id of its items / reason."""
+    if c.get("stair") or (c.get("measured") or {}).get("stair"):
+        return c.get("stair") or c["measured"]["stair"]
+    if c.get("kind") in ("stair_own_floor", "stair_continues") and c.get("items"):
+        return str(c["items"][0])
+    m = re.match(r"stair (\S+?):", str(c.get("reason") or ""))
+    return m.group(1) if m else None
+
+
+def arrival_after_pin(cx: Ctx, pid: str) -> dict:
+    """Round R2 (item 4): where the stair ``pid`` arrives and starts, measured on the walk graphs of its two floors with the level
+    above moved by the shifts the verified stacking anchors of this file pin (``cx.pins``): ``{"judged", "arrival", "start",
+    "continues", "shift_m", "up_level"}``; ``judged`` false with the ``note`` when the stair cannot be walked in this reading."""
+    import copy
+
+    from shapely import affinity
+
+    from wenart.blender import stair_access as SA
+    from wenart.blender.complete import stairs as CS
+
+    b = copy.deepcopy(cx.src.building)
+    piece = next((f for f in b.get("furniture") or [] if f.get("id") == pid), None)
+    level = next((lv for lv in b.get("levels") or [] if lv.get("id") == (piece or {}).get("level_id")), None)
+    if piece is None or level is None:
+        return {"judged": False, "note": f"{pid} is no stair of this reading"}
+    rec = SA.assess(b, piece, level)
+    if not rec.get("judged"):
+        return {"judged": False, "note": rec.get("note") or "not judged"}
+    up = rec["up_level_id"]
+    dx, dy = cx.pins.get(up, (0.0, 0.0))
+    lx, ly = cx.pins.get(level["id"], (0.0, 0.0))
+    shift = (dx - lx, dy - ly)
+    ends = {k: (affinity.translate(v, -shift[0], -shift[1]) if hasattr(v, "is_empty") else v) for k, v in rec["ends"].items()}
+    items = SA.planned(b, level)
+    arrival = SA.reach(SA.walk_graph(b, SA.level_above(b, level), tops=SA._tops(items)), ends["arrival"])
+    start = SA.reach(SA.walk_graph(b, level, items=items), ends["start"])
+    moved = dict(rec, ends=ends)
+    try:
+        cont = CS.continues(SA, b, level, moved, CO_params())
+    except Exception:  # noqa: BLE001 - a stair whose continuation cannot be measured has none here
+        cont = None
+    room = next((r for r in b.get("rooms") or [] if r.get("id") == arrival.get("room")), None)
+    return {"judged": True, "arrival": arrival, "start": start, "continues": cont, "up_level": up,
+            "shift_m": [r3(shift[0]), r3(shift[1])], "arrival_room_type": (room or {}).get("room_type"),
+            "arrival_room_label": (room or {}).get("label")}
+
+
+def CO_params() -> dict:
+    from wenart.blender import complete as CO
+    return CO.params()
+
+
+def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict] = None):
+    """Round R2 (item 4): a ``completion`` answer ``none`` at a stair completion of the planner (``stair_own_floor``,
+    ``stair_passage``, ``stair_continues``, ``stair_landing``), named by the completion's id, its question's id or the stair's id.
+    Code measures the stair's two ends on the walk graphs with the registration the file's verified stacking anchors pin
+    (``arrival_after_pin``): a veto of ``stair_own_floor`` or ``stair_passage`` holds when the arrival lies in a stair hall or in a
+    room that reaches the main floor (and the start floor ok); a veto of ``stair_continues`` holds when the arrival no longer lies
+    on the foot of the next stair. Applied: the build's completion is skipped with the reason in the build log
+    (``agent_reading.keep_completions``, read by ``wenart.blender.complete.stairs``)."""
+    sp = cx.p
+    kinds = sorted({str(c.get("kind")) for c in comps})
+    stairs = sorted({s for s in (completion_stair(c) for c in comps) if s})
+    t = None
+    level = comps[0].get("level")
+    effect = {"op": "completion", "target": ref, "level": level, "completion": "none", "vetoes": [c.get("id") for c in comps],
+              "veto_kinds": kinds, "veto_stairs": stairs}
+    effect.update(extra or {})
+    checks = [chk("planner_completions_here", True, [c.get("id") for c in comps]), chk("names_a_stair", bool(stairs), stairs)]
+    if not stairs:
+        return REJECTED, f"{ref}: the completion names no stair in this reading", checks, effect, True
+    held, why, seen = [], [], {}
+    for sid in stairs:
+        m = arrival_after_pin(cx, sid)
+        seen[sid] = {k: (v if k not in ("arrival", "start") else {kk: v[kk] for kk in ("ok", "floor_m2", "main", "room") if kk in v})
+                     for k, v in m.items()} if m.get("judged") else m
+        if not m.get("judged"):
+            why.append(f"{sid} cannot be walked in this reading ({m.get('note')})")
+            continue
+        hall = str(m.get("arrival_room_type") or "") == "stair" or "merdiven" in str(m.get("arrival_room_label") or "").casefold() \
+            or "stair" in str(m.get("arrival_room_label") or "").casefold()
+        reaches = m["arrival"].get("ok") is True and m["start"].get("ok") is not False
+        ok = True
+        for c in comps:
+            if completion_stair(c) != sid:
+                continue
+            if c["kind"] == "stair_continues":
+                ok = ok and m.get("continues") is None
+            else:
+                ok = ok and (hall or reaches)
+        shifted = m["shift_m"] != [0.0, 0.0]
+        checks.append(chk(f"{sid}_arrival_is_walkable_after_the_pin" if "stair_continues" not in kinds else f"{sid}_no_longer_continues", ok,
+                          {"arrival_room": m["arrival"].get("room"), "ok": m["arrival"].get("ok"), "floor_m2": m["arrival"].get("floor_m2"),
+                           "hall": hall, "continues": m.get("continues"), "shift_m": m["shift_m"]}, None,
+                          "measured with the pinned registration" if shifted else "measured on the reading as it stands (no anchor pinned)"))
+        (held if ok else why).append(sid if ok else
+                                     f"{sid} arrives on {m['up_level']} in {m['arrival'].get('room') or 'no room'}"
+                                     + (f", on the foot of {m['continues']}" if m.get("continues") else "")
+                                     + (": a pocket" if m["arrival"].get("ok") is False else ""))
+    effect["stair_measured"] = seen
+    if why:
+        return REJECTED, (f"a veto of {', '.join(kinds)} at {ref} is refused: " + "; ".join(why)
+                          + " (the arrival does not reach the main floor, or still lies on the next stair, in the registration the file pins)"), \
+            checks, effect, True
+    return FROM_DOCUMENTS, (f"{', '.join(held)}: the arrival lies where the visitor reaches the main floor of the level above"
+                            + (f" after the pinned shift {seen[held[0]].get('shift_m')} m" if seen[held[0]].get("shift_m") not in ([0.0, 0.0], None) else "")
+                            + f"; the completion {', '.join(kinds)} is not needed"), checks, effect, True
+
+
+def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):
+    """Round R2 (item 4): ``completion`` ``none`` at a door: no landing (``door_landing``) outside it. Holds when the reading's own rule
+    (``reading_check.structure.doors_into_air``) finds something to step onto outside the door."""
+    from wenart.reading_check import structure as S
+
+    effect = {"op": "completion", "target": ref, "level": t.level, "completion": "none", "vetoes": [], "veto_kinds": ["door_landing"],
+              "veto_doors": [ref]}
+    found = [f for f in S.doors_into_air(cx.src.building) if (f.get("element_ids") or [None])[0] == ref]
+    checks = [chk("something_outside_the_door", not found, [f.get("message") for f in found][:1])]
+    if found:
+        return REJECTED, f"{ref} steps onto nothing in this reading: {found[0]['message']}", checks, effect, True
+    return FROM_DOCUMENTS, f"{ref}: the reading has something outside the door to step onto (a balcony, a terrace or a roof): no landing", \
+        checks, effect, True
+
+
 def v_completion(cx: Ctx, rec: dict):
     src, p = cx.src, cx.p
     ref = rec["points_at"][0]
     kind = rec["answer"]["completion"]
+    named = completion_named(cx, ref)
+    if kind == "none" and named is not None and named.get("kind") in STAIR_VETO_KINDS:
+        return v_stair_veto(cx, rec, [named], ref)
     t = cx.thing(ref, "level", "room", "region", "stair", "opening", "wall")
+    if kind == "none" and t.kind == "opening" and (t.data.get("type") == "door"):
+        return v_door_veto(cx, rec, t, ref)
     lid = t.level
     effect = {"op": "completion", "target": ref, "level": lid, "completion": kind}
     here = [c for c in cx.completions if ref in (c.get("items") or []) or (c.get("level") == lid and t.kind in ("level", "region"))]
@@ -1085,6 +1230,9 @@ def v_completion(cx: Ctx, rec: dict):
         effect["veto_kinds"] = sorted({str(c.get("kind")) for c in here})
         if not here:
             return INFERRED, f"the planner makes no completion at {ref}: nothing to veto", checks, effect, False
+        stairy = [c for c in here if c.get("kind") in STAIR_VETO_KINDS]
+        if stairy and len(stairy) == len(here):
+            return v_stair_veto(cx, rec, stairy, ref)
         slabby = bool({"slab", "slab_piece"} & set(effect["veto_kinds"]))
         if slabby and t.kind != "room":
             # review of 9 Dec 2026: a veto of a level drops every slab of it; the drawing's evidence is a room's, so a veto is one room's
@@ -1297,7 +1445,7 @@ def recorded_only(effect: dict) -> bool:
         kind = effect.get("completion")
         if kind in ("slab", "slab_piece"):
             return False
-        return not (kind == "none" and {"slab", "slab_piece"} & set(effect.get("veto_kinds") or []))
+        return not (kind == "none" and ({"slab", "slab_piece"} | set(STAIR_VETO_KINDS)) & set(effect.get("veto_kinds") or []))
     return effect.get("op") == "opening_type" and effect.get("type") == "closed"
 
 
@@ -1416,7 +1564,15 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     if doc is not None:
         src.ensure_converted()
         cx = Ctx(src, draft, qs, p)
-        verdicts = [verdict_of(cx, rec) for rec in doc["proposals"]]
+        # round R2 (item 4): the stacking anchors are measured first, so that the stair vetoes see the registration they pin
+        done: dict = {}
+        for i, rec in sorted(enumerate(doc["proposals"]), key=lambda x: x[1]["kind"] != "stacking_anchor"):
+            done[i] = verdict_of(cx, rec)
+            v = done[i]
+            if v["kind"] == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and (v.get("effect") or {}).get("shift_m"):
+                e = v["effect"]
+                cx.pins[e["levels"][1]] = (float(e["shift_m"][0]), float(e["shift_m"][1]))
+        verdicts = [done[i] for i in range(len(doc["proposals"]))]
     counts = Counter(v["verdict"] for v in verdicts)
     answered = {ref for v in verdicts for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
                                                                     if v["verdict"] != REJECTED}

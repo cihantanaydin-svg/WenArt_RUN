@@ -59,6 +59,12 @@ def land_door(vb: dict, door_id: str, p: Optional[dict] = None, answer: str = ""
     o = next((x for x in vb.get("openings") or [] if x.get("id") == door_id), None)
     if o is None or o.get("type") != "door":
         return None, f"no door {door_id}"
+    veto = C.agent_vetoes(vb, door_id=door_id)           # round R2 (item 4): the reasoning reader's veto of this door's landing
+    if any("door_landing" in (v.get("kinds") or []) for v in veto):
+        row = next(v for v in veto if "door_landing" in (v.get("kinds") or []))
+        vb.setdefault("agent_completion_skips", []).append({"kind": "door_landing", "door": door_id, "veto": row.get("id"),
+                                                            "reason": C.veto_line(row, f"landing of door {door_id}")})
+        return None, C.veto_line(row, f"landing of door {door_id}")
     drawn = AA.drawn_door_evidence(o)
     if not drawn:
         return None, f"{door_id} has no drawn door evidence (no swing arc, block or leaves): it is never given a landing"

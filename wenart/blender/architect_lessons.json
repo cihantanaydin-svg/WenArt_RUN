@@ -7258,6 +7258,16 @@
    "request": "Round R2 (9 Dec 2026, phase 2): the reasoning reader's stacking_anchor, stair_route riser reading and top_of proposals act on the reading. A stacking anchor pins the upper level's registration (translation always, rotation only from two anchors) through the sheets stage; verify measures the drawn walls only and rejects only when the drawn-wall overlap falls. The riser check of a stair reads the drawn treads (numbered treads, the stair note n x h = H, winders included) before the draft's count, and a stair whose count is below the drawn numbers is corrected (adjusted_by_ai). A stair drawn on its own plan that is the top flight of the stair below is one stair: not built twice, no opening in the slab above.",
    "lesson": "Round R2 (9 Dec 2026, phase 2): the reasoning reader's stacking_anchor, stair_route riser reading and top_of proposals act on the reading. A stacking anchor pins the upper level's registration (translation always, rotation only from two anchors) through the sheets stage; verify measures the drawn walls only and rejects only when the drawn-wall overlap falls. The riser check of a stair reads the drawn treads (numbered treads, the stair note n x h = H, winders included) before the draft's count, and a stair whose count is below the drawn numbers is corrected (adjusted_by_ai). A stair drawn on its own plan that is the top flight of the stair below is one stair: not built twice, no opening in the slab above.",
    "question": null
+  },
+  {
+   "id": "UL737",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R2 item 4 (9 Dec 2026): the reasoning reader's veto of a stair completion (stair_own_floor, stair_passage, stair_continues, stair_landing, door_landing) is applied when verify measures the stair's arrival (after the registration the same file pins) and finds it on the main floor of the level above or in a stair hall; the build then skips that completion and logs the reason; the drawing is kept.",
+   "lesson": "Round R2 item 4 (9 Dec 2026): the reasoning reader's veto of a stair completion (stair_own_floor, stair_passage, stair_continues, stair_landing, door_landing) is applied when verify measures the stair's arrival (after the registration the same file pins) and finds it on the main floor of the level above or in a stair hall; the build then skips that completion and logs the reason; the drawing is kept.",
+   "question": null
   }
  ]
 }

@@ -433,6 +433,24 @@ def check_accepted(doc) -> list:
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
+        if e["op"] == "completion" and e.get("completion") == "none" and ({"stair_own_floor", "stair_passage", "stair_continues", "stair_landing",
+                                                                           "door_landing"} & set(e.get("veto_kinds") or [])):
+            out += check_veto_effect(e, where)
+        if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
+            out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+    return out
+
+
+def check_veto_effect(e: dict, where: str) -> list:
+    """A veto of a stair completion (round R2, item 4; ``wenart.ingest.agent_reading.keep_completions``, read by
+    ``wenart.blender.complete.stairs``): ``veto_kinds`` and the stair ids (``veto_stairs``) or door ids (``veto_doors``) it names."""
+    out = []
+    for key in ("veto_stairs", "veto_doors"):
+        v = e.get(key)
+        if v is not None and not (isinstance(v, list) and all(_text(x) for x in v)):
+            out.append(f"{where}: effect.{key} is not a list of ids")
+    if not (e.get("veto_stairs") or e.get("veto_doors")):
+        out.append(f"{where}: a veto of a stair completion names no stair or door (effect.veto_stairs / veto_doors)")
     return out
 
 
@@ -485,4 +503,35 @@ def check_building(building) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_completions(building)
+    out += check_agent_completions(building)
+    return out
+
+
+def check_agent_completions(building) -> list:
+    """``building["agent_completions"]`` (round R1/R2, ``agent_reading.keep_completions``; read by ``complete.slabs.agent_slabs``,
+    ``complete.stairs`` and ``complete.landings``): rows of ``action`` ``slab`` or ``none`` (a ``target`` room or level) and
+    ``veto_completion`` (``kinds`` and ``stairs`` / ``doors``), each with an ``id`` used once."""
+    rows = building.get("agent_completions")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        return [f"agent_completions: is {type(rows).__name__}, not a list"]
+    out, seen = [], set()
+    for i, row in enumerate(rows):
+        where = f"agent_completions/{i}"
+        if not isinstance(row, dict):
+            out.append(f"{where}: not a record")
+            continue
+        if not _text(row.get("id")) or row["id"] in seen:
+            out.append(f"{where}: id is missing or used twice")
+        seen.add(row.get("id"))
+        if row.get("action") not in ("slab", "none", "veto_completion"):
+            out.append(f"{where}: action {row.get('action')!r} is none of slab, none, veto_completion")
+        elif row["action"] == "veto_completion":
+            if not (isinstance(row.get("kinds"), list) and row["kinds"]):
+                out.append(f"{where}: a veto_completion row has no kinds")
+            if not (row.get("stairs") or row.get("doors")):
+                out.append(f"{where}: a veto_completion row names no stair or door")
+        elif not _text(row.get("target")):
+            out.append(f"{where}: target is missing")
     return out

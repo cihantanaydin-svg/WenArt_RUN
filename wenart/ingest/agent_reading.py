@@ -732,6 +732,9 @@ def _turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now}: {text}", {"direction": [before["direction"], data.get("direction")]})
 
 
+STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")
+
+
 def keep_completions(building: dict, decs: list) -> list:
     """``building["agent_completions"]``: the slabs the agent forces and the vetoes it gives, read by ``wenart.blender.complete``
     (``slabs``): ``[{"id", "action": "slab"|"none", "level", "target", "kind", "items", "reason", "model", "round", "label"}]``."""
@@ -740,6 +743,26 @@ def keep_completions(building: dict, decs: list) -> list:
     have = {r.get("id") for r in rows}
     for dec in decs:
         e = dec["effect"]
+        stair_kinds = sorted(set(e.get("veto_kinds") or []) & set(STAIR_VETO_KINDS))
+        if e.get("completion") == "none" and stair_kinds and (e.get("veto_stairs") or e.get("veto_doors")):
+            # round R2 (item 4): a veto of a stair completion (or of a door's landing) is read by the build's stair completion
+            # (``complete.stairs.complete_ends``, ``landings.land_door``): it is skipped, the reason goes to the build log
+            stairs = {f.get("id") for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp")}
+            doors = {o.get("id") for o in building.get("openings") or [] if o.get("type") == "door"}
+            names = [x for x in (e.get("veto_stairs") or []) if x in stairs] + [x for x in (e.get("veto_doors") or []) if x in doors]
+            if not names:
+                out.append(outcome(dec, "not_found", f"{', '.join((e.get('veto_stairs') or []) + (e.get('veto_doors') or []))} is no stair or "
+                                                    f"door of this reading: the veto of {', '.join(stair_kinds)} reads nothing"))
+                continue
+            if dec["id"] not in have:
+                rows.append({"id": dec["id"], "action": "veto_completion", "level": e.get("level"), "target": e.get("target"),
+                             "kinds": stair_kinds, "stairs": [x for x in names if x in stairs], "doors": [x for x in names if x in doors],
+                             "vetoes": list(e.get("vetoes") or []), "model": dec.get("model"), "round": dec.get("round"),
+                             "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300]})
+            if not ({"slab", "slab_piece"} & set(e.get("veto_kinds") or [])):
+                out.append(outcome(dec, "applied", f"the build skips the {', '.join(stair_kinds)} completion of {', '.join(names)}: "
+                                                   f"read by the stair completion, the reason goes to the build log"))
+                continue
         if e.get("completion") == "none":
             if not ({"slab", "slab_piece"} & set(e.get("veto_kinds") or [])):
                 out.append(outcome(dec, "recorded", "the veto names no slab completion here (" + (", ".join(e.get("veto_kinds") or [])
