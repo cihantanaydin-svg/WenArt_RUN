@@ -383,7 +383,7 @@ def check_gate(doc) -> list:
 
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
-                "completion", "storey_from_section", "keep")
+                "completion", "storey_from_section", "finding_verdict", "keep")
 
 
 def check_accepted(doc) -> list:
@@ -429,15 +429,39 @@ def check_accepted(doc) -> list:
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
+                "finding_verdict": ("finding", "verdict", "because", "evidence"),
                 "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
+        if e["op"] == "finding_verdict":
+            out += check_finding_effect(e, where)
         if e["op"] == "completion" and e.get("completion") == "none" and ({"stair_own_floor", "stair_passage", "stair_continues", "stair_landing",
                                                                            "door_landing"} & set(e.get("veto_kinds") or [])):
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+    return out
+
+
+FINDING_VERDICT_VALUES = ("false", "by_design")
+FINDING_STATUSES_AGENT = ("refuted_by_agent",)
+
+
+def check_finding_effect(e: dict, where: str) -> list:
+    """A ``finding_verdict`` decision (round R2, item 5; ``wenart.ingest.agent_reading.refute_findings``, read by
+    ``wenart.reading_check`` and ``wenart.reading_check.loop``): the finding's id, the verdict, the reason, the evidence ids (never
+    empty: a verdict without evidence is refused) and the finding's fingerprint (check, level, message, element ids, place) the
+    reading check matches it by on a new reading."""
+    out = []
+    if e.get("verdict") not in FINDING_VERDICT_VALUES:
+        out.append(f"{where}: effect.verdict is {e.get('verdict')!r}, none of {', '.join(FINDING_VERDICT_VALUES)}")
+    ev = e.get("evidence")
+    if not (isinstance(ev, list) and ev and all(_text(x) for x in ev)):
+        out.append(f"{where}: effect.evidence is empty or not a list of ids (a verdict without evidence is refused)")
+    fp = e.get("fingerprint")
+    if not (isinstance(fp, dict) and _text(fp.get("check")) and _text(fp.get("message")) and fp.get("source") in ("self_check", "loop")):
+        out.append(f"{where}: effect.fingerprint is missing its source, check or message (how the finding is found again)")
     return out
 
 

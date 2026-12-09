@@ -70,8 +70,8 @@ INFO = "info"
 # model said was missing, or the drawing's own texts say the model's point is wrong), ``unverified`` (an element id or a
 # point the code cannot find in the reading or the drawing), ``stale`` (the finding was true of an older reading; the
 # current reading no longer has it)
-STATUSES = ("open", "by_design", "refuted_by_code", "unverified", "stale")
-STATUS_FIELDS = ("status", "status_reason", "refuted_by", "by_design", "label_check", "other_region",
+STATUSES = ("open", "by_design", "refuted_by_code", "refuted_by_agent", "unverified", "stale")
+STATUS_FIELDS = ("status", "status_reason", "refuted_by", "decided_by", "by_design", "label_check", "other_region",
                  "point_from_drawing")
 
 # ============================================================================================ the cause table
@@ -1102,8 +1102,28 @@ def mark_stale(recs: list, current: Path, log=print) -> int:
     return n
 
 
+def mark_refuted_by_agent(recs: list, rows: list) -> int:
+    """Round R2 (item 5): the open findings the reasoning reader's accepted ``finding_verdict`` rows name
+    (``reading_agent apply``: ``finding_verdicts.json``; ``fingerprint.source`` ``loop``, matched by the finding's id, else by its check,
+    kind and level) get ``status: refuted_by_agent`` with the evidence ids and the reason; a cause counts only open findings, so they
+    leave it. Returns how many were marked."""
+    n = 0
+    for row in rows or []:
+        fp = (row or {}).get("fingerprint") or {}
+        if fp.get("source") != "loop":
+            continue
+        for r in recs:
+            if (r.get("status") or "open") != "open":
+                continue
+            if r.get("id") == (row.get("finding") or fp.get("id")):
+                r.update({"status": "refuted_by_agent", "status_reason": f"{row.get('verdict')}: {row.get('because')}",
+                          "refuted_by": list(row.get("evidence") or []), "decided_by": "agent", "agent_verdict": row.get("id")})
+                n += 1
+    return n
+
+
 def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: int = 10,
-                current: Optional[Path] = None) -> dict:
+                current: Optional[Path] = None, agent_verdicts: Optional[Path] = None) -> dict:
     """The cause queue of a findings file (pure but for the files; the module docstring). Round L2: every finding has a
     ``status`` (``STATUSES``); a cause's ``open`` count is what a structure round can close, the other statuses are listed
     beside it and never counted as open causes; with ``current`` (a folder of newer readings) the open findings that the
@@ -1117,6 +1137,8 @@ def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: in
         recs.append(dict(f, cause=cause, table_row=row, status=f.get("status") or "open"))
     if current is not None:
         mark_stale(recs, Path(current))
+    if agent_verdicts is not None and Path(agent_verdicts).is_file():
+        mark_refuted_by_agent(recs, json.loads(Path(agent_verdicts).read_text(encoding="utf-8")).get("verdicts") or [])
     by_cause: dict = {}
     for r in recs:
         by_cause.setdefault(r["cause"], []).append(r)
@@ -1242,7 +1264,8 @@ def queue_table(q: dict) -> str:
 def _cmd_queue(args) -> int:
     f = Path(args.findings)
     q = build_queue(f, Path(args.previous) if args.previous else None, top=args.top,
-                    current=Path(args.current) if args.current else None)
+                    current=Path(args.current) if args.current else None,
+                    agent_verdicts=Path(args.agent_verdicts) if args.agent_verdicts else None)
     out = Path(args.out) if args.out else f.parent
     out.mkdir(parents=True, exist_ok=True)
     (out / "queue.json").write_text(json.dumps(q, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -1284,6 +1307,8 @@ def main(argv: Optional[list] = None) -> int:
     q.add_argument("--top", type=int, default=10, help="causes written out with crops")
     q.add_argument("--current", default=None, help="a folder of newer readings (<dir>/<project>/building.json): open "
                    "findings the current reading no longer supports are marked stale (round L2)")
+    q.add_argument("--agent-verdicts", default=None, help="finding_verdicts.json of a reading_agent apply: the findings the reasoning "
+                   "reader refuted with evidence are marked refuted_by_agent (round R2)")
     args = ap.parse_args(argv)
     if args.cmd == "prepare":
         from wenart.reading_check import critic as CR

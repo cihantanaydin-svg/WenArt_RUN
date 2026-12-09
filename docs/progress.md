@@ -11646,3 +11646,15 @@ in `complete/stairs.py:complete_ends` and `complete/landings.py:land_door` (`com
 the stair's row says so (`agent_vetoed`, the reason in the build log) and `building["agent_completion_skips"]` lists it; the drawing
 is kept. Tests: the F1 stair house (a stair that arrives in a pocket), with and without a veto, with the upper level laid 3 m off and
 the pin that moves it back.
+
+**Item 5: `finding_verdict`** (lesson UL738). `{"finding", "verdict": "false|by_design", "because"}` with `points_at` = the evidence ids
+(`reading_agent/schemas.py`; a verdict with no evidence id is refused whole by the format). `verify.py:v_finding_verdict`: the finding is
+one of the packet's (self-check `sc...` or the loop's), every evidence id resolves (a pixel box must hold drawn things), and enough
+of them FIT the claim (one of the finding's own element ids, or within `finding_evidence_reach_m` of its place on its level;
+`finding_evidence_min`, `finding_critical_evidence_min` for a critical finding); a finding that is not open any more is confirmed. The
+effect carries the finding's fingerprint (check, level, message, element ids, place), since the self-check's `sc` ids follow the sort
+order. Applied: `agent_reading.refute_finding` keeps the verdict in `building["agent_finding_verdicts"]`; `reading_check.agent_verdicts`
+gives the matching self-check finding `status: refuted_by_agent` (with `refuted_by`, `status_reason`, `decided_by: agent`) and leaves it
+out of the counts and the verdict; `reading_check/loop.py` has the status in `STATUSES` and `mark_refuted_by_agent` (`build_queue
+--agent-verdicts` reads the `finding_verdicts.json` that `apply` writes). Contract `check_finding_effect`. Tests:
+`tests/test_roundR2_findings_20261209.py`.

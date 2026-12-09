@@ -732,6 +732,24 @@ def _turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now}: {text}", {"direction": [before["direction"], data.get("direction")]})
 
 
+def refute_finding(building: dict, dec: dict) -> dict:
+    """Round R2 (item 5): ``finding_verdict``: a verified verdict that a finding is false or by design is kept in
+    ``building["agent_reading"]["finding_verdicts"]`` (written with the building) with the evidence ids and the reason; the reading
+    check (``reading_check.agent_verdicts``) gives the matching finding the status ``refuted_by_agent`` and leaves it out of its counts,
+    the structure loop (``loop.mark_refuted_by_agent``) does the same for its own findings. Nothing in the reading changes."""
+    e = dec["effect"]
+    if not e.get("evidence"):
+        return outcome(dec, "failed", "a verdict without evidence is refused")
+    rows = building.setdefault("agent_finding_verdicts", [])
+    if any(r.get("id") == dec["id"] for r in rows):
+        return outcome(dec, "confirmed", f"{e['finding']} is {e['verdict']} already")
+    rows.append({"id": dec["id"], "finding": e["finding"], "source": e.get("source"), "verdict": e["verdict"], "because": e.get("because"),
+                 "evidence": list(e["evidence"]), "fingerprint": e.get("fingerprint"), "status": "refuted_by_agent", "decided_by": "agent",
+                 "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300]})
+    return outcome(dec, "applied", f"{e['finding']} ({e.get('source')}) is {e['verdict']}: its status becomes refuted_by_agent, "
+                                   f"evidence {', '.join(e['evidence'][:4])}")
+
+
 STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")
 
 
@@ -812,6 +830,8 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(turn_stair(building, dec, p, warn))
             elif op == "completion":
                 comp.append(dec)
+            elif op == "finding_verdict":
+                outs.append(refute_finding(building, dec))
             elif op in RECORDED_OPS:
                 what = {"line_role": "the wall reader's pair decision is made inside the rule reader; the decision is recorded and "
                                       "measured by the gate, not pinned in this round",

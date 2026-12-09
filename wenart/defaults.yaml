@@ -324,6 +324,9 @@ reading_agent:
   riser_count_below: 1            # verify stair_route: the draft's riser count may be this many too high ...
   riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
   rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
+  finding_evidence_reach_m: 3.0   # verify finding_verdict: an evidence id fits a finding when it lies within this distance of the finding's place (or is one of its element ids)
+  finding_evidence_min: 1         # ... and at least this many evidence ids fit
+  finding_critical_evidence_min: 2  # ... two for a critical finding
   top_of_overlap_share: 0.5       # verify stair_route top_of: two stairs of two storeys stand in one place when their footprints share this much of the smaller ...
   top_of_arrival_tol_m: 1.0       # ... or the lower stair's arrival lies this close to the upper stair's foot
   top_of_room_share: 0.5          # verify stair_route top_of: the rooms of the level above must cover this share of the stair's footprint

@@ -7268,6 +7268,16 @@
    "request": "Round R2 item 4 (9 Dec 2026): the reasoning reader's veto of a stair completion (stair_own_floor, stair_passage, stair_continues, stair_landing, door_landing) is applied when verify measures the stair's arrival (after the registration the same file pins) and finds it on the main floor of the level above or in a stair hall; the build then skips that completion and logs the reason; the drawing is kept.",
    "lesson": "Round R2 item 4 (9 Dec 2026): the reasoning reader's veto of a stair completion (stair_own_floor, stair_passage, stair_continues, stair_landing, door_landing) is applied when verify measures the stair's arrival (after the registration the same file pins) and finds it on the main floor of the level above or in a stair hall; the build then skips that completion and logs the reason; the drawing is kept.",
    "question": null
+  },
+  {
+   "id": "UL738",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R2 item 5 (9 Dec 2026): a finding of the self-check or the structure loop can be refuted by the reasoning reader only with evidence: ids of drawn or read things at the finding's place (two for a critical one); code checks they exist and fit; the finding's status becomes refuted_by_agent (kept in the list with the evidence and the reason, left out of the counts); a verdict without evidence is refused.",
+   "lesson": "Round R2 item 5 (9 Dec 2026): a finding of the self-check or the structure loop can be refuted by the reasoning reader only with evidence: ids of drawn or read things at the finding's place (two for a critical one); code checks they exist and fit; the finding's status becomes refuted_by_agent (kept in the list with the evidence and the reason, left out of the counts); a verdict without evidence is refused.",
+   "question": null
   }
  ]
 }

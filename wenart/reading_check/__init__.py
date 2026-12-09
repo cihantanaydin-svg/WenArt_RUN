@@ -886,10 +886,14 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         f["advisory"] = True
     findings += regulations
     advisory = cross + sense + vision + structural
-    counts = {s: sum(1 for f in findings if f["severity"] == s and not f.get("advisory"))
+    refuted = agent_verdicts(findings, building)              # round R2 (item 5): findings the reasoning reader refuted, with evidence
+    counts = {s: sum(1 for f in findings if f["severity"] == s and not f.get("advisory") and f.get("status") != AGENT_STATUS)
               for s in ("critical", "major", "minor")}
-    counts["advisory"] = {s: sum(1 for f in advisory if f["severity"] == s) for s in ("major", "minor", "info")}
-    counts["regulations"] = {s: sum(1 for f in regulations if f["severity"] == s) for s in ("minor", "info")}
+    counts["advisory"] = {s: sum(1 for f in advisory if f["severity"] == s and f.get("status") != AGENT_STATUS)
+                          for s in ("major", "minor", "info")}
+    counts["regulations"] = {s: sum(1 for f in regulations if f["severity"] == s and f.get("status") != AGENT_STATUS) for s in ("minor", "info")}
+    if refuted["rows"]:
+        counts["refuted_by_agent"] = len(refuted["matched"])
     # 6 Nov 2026 (real21, UL331): what the reading inferred where the documents are silent (the storeys, the windows)
     try:
         from wenart.ingest import completion as CP
@@ -898,10 +902,35 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         inferred = {"error": f"{type(exc).__name__}: {str(exc)[:200]}"}
     return {"project": (building.get("project") or {}).get("id"), "levels_checked": checked, "reference": ref,
             "conventions": conv, "inferred": inferred,
-            "findings": findings, "counts": counts, "notes": notes,
+            "findings": findings, "counts": counts, "notes": notes, "agent_verdicts": refuted,
             "verdict": "ready" if not counts["critical"] else "fix before a pod run",
             "levels": [lv["id"] for lv in building.get("levels") or []],
             "levels_left_out": [lo.get("label") for lo in building.get("levels_left_out") or []]}
+
+
+AGENT_STATUS = "refuted_by_agent"
+
+
+def agent_verdicts(findings: list, building: dict) -> dict:
+    """Round R2 (item 5): the findings the reasoning reader's accepted ``finding_verdict`` decisions
+    (``building["agent_finding_verdicts"]``, ``wenart.ingest.agent_reading.refute_finding``) name get ``status: refuted_by_agent`` with
+    ``refuted_by`` (the evidence ids), ``status_reason`` and ``decided_by: agent``; a refuted finding stays in the list and leaves the
+    counts and the verdict. A finding is found again by its check, level and message (the ``sc`` ids follow the sort order).
+    ``{"rows", "matched", "unmatched"}``."""
+    rows = [r for r in building.get("agent_finding_verdicts") or [] if isinstance(r, dict) and (r.get("fingerprint") or {}).get("source") == "self_check"]
+    matched, unmatched = [], []
+    for r in rows:
+        fp = r["fingerprint"]
+        hit = next((f for f in findings if f.get("status") != AGENT_STATUS and f.get("check") == fp.get("check")
+                    and (f.get("level_id") or None) == (fp.get("level") or None)
+                    and str(f.get("message") or "")[:300] == str(fp.get("message") or "")[:300]), None)
+        if hit is None:
+            unmatched.append(r["id"])
+            continue
+        hit.update({"status": AGENT_STATUS, "status_reason": f"{r.get('verdict')}: {r.get('because')}", "refuted_by": list(r.get("evidence") or []),
+                    "decided_by": "agent", "agent_verdict": r["id"]})
+        matched.append({"verdict": r["id"], "finding": r.get("finding"), "check": hit.get("check")})
+    return {"rows": [r["id"] for r in rows], "matched": matched, "unmatched": unmatched}
 
 
 def _note_conventions(conv: dict, lid: str, page, anchors: dict, sheets: dict, pg: dict, building: dict) -> None:
@@ -1040,8 +1069,10 @@ def write(out_dir, result: dict) -> Path:
     for f in sorted(result["findings"], key=lambda f: (0 if f["check"] == "RC7" else 1, order.get(f["severity"], 3),
                                                        1 if f.get("advisory") else 0, f["check"],
                                                        str(f.get("level_id")), _place(f))):
-        lines.append(f"| {f['check']} {f['name']}{' (advisory)' if f.get('advisory') else ''} | {f['severity']} | "
-                     f"{f.get('level_id') or '-'} | {f['message'].replace('|', '/')} |")
+        lines.append(f"| {f['check']} {f['name']}{' (advisory)' if f.get('advisory') else ''} | {f['severity']}"
+                     f"{' (refuted by the agent)' if f.get('status') == AGENT_STATUS else ''} | "
+                     f"{f.get('level_id') or '-'} | {f['message'].replace('|', '/')}"
+                     f"{' [' + str(f.get('status_reason')) + '; evidence ' + ', '.join(f.get('refuted_by') or []) + ']' if f.get('status') == AGENT_STATUS else ''} |")
     if result.get("notes"):
         lines += ["", "Notes:"] + [f"- {n}" for n in result["notes"]]
     lines += inferred_lines(result.get("inferred") or {})

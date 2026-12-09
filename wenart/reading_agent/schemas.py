@@ -23,7 +23,7 @@ from typing import Optional
 from wenart.schema.contracts import COMPLETION_KINDS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "question_answer")
+         "storey_from_section", "finding_verdict", "question_answer")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture")
@@ -31,6 +31,7 @@ OPENING_TYPES = ("door", "window", "opening", "closed")
 DIRECTIONS = ("up", "down", "left", "right")
 COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
+FINDING_VERDICTS = ("false", "by_design")
 
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
 IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")
@@ -104,6 +105,7 @@ SPEC = {
     "stair_route": ((1, 1), {"from": _idv, "to": _idv, "direction": _enum(DIRECTIONS)}),
     "completion": ((1, 1), {"completion": _enum(COMPLETIONS)}),
     "storey_from_section": ((1, 12), {"level_name": _txt, "repeat_plan": _idv}),
+    "finding_verdict": ((1, 6), {"finding": _idv, "verdict": _enum(FINDING_VERDICTS), "because": _txt}),
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
 }
 OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv}}
@@ -132,6 +134,10 @@ EXAMPLES = {
                             "answer": {"level_name": "3. Kat", "repeat_plan": "r5"},
                             "reason": "the section marks a third floor that no plan draws; the typical floor repeats",
                             "confidence": 0.6},
+    "finding_verdict": {"id": "p011", "kind": "finding_verdict", "points_at": ["w_L1_014", "TEXT:C476E"],
+                        "answer": {"finding": "sc004", "verdict": "false", "because": "the wall the finding misses is built and its room text is drawn"},
+                        "reason": "the finding says the wall is not built; the reading holds it at the place and the drawing names its room",
+                        "confidence": 0.8},
     "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
                         "answer": {"question": "q012", "as": "line_role", "answer": {"role": "wall"}},
                         "reason": "the line bounds a room and lies on the wall layer", "confidence": 0.9},
@@ -366,6 +372,8 @@ def _answer_cell(kind: str) -> str:
                        '(code checks that the lower stair arrives where this one stands and that the level above has a room over it)',
         "completion": '`{"completion": "' + _alt(COMPLETIONS) + '"}` (`none`: no completion here; the reason says why)',
         "storey_from_section": '`{"level_name": "3. Kat", "repeat_plan": "<plan region id>"}`',
+        "finding_verdict": '`{"finding": "<finding id, sc... or the loop\'s>", "verdict": "' + _alt(FINDING_VERDICTS) + '", "because": '
+                           '"<a short text>"}` (the finding is false, or a rule of the reader decided it on purpose)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
     }[kind]
@@ -377,6 +385,8 @@ POINTS_CELL = {
     "line_role": "a line-set id (`ls_...`) or a wall id", "opening_type": "an opening id or a gap id (`gp_...`)",
     "stair_route": "a stair id", "completion": "a room, level or region id",
     "storey_from_section": "the section region id, then the level texts or marks it reads",
+    "finding_verdict": "the EVIDENCE: the ids of the drawn or read things at the finding's place that show it false (a wall, a room, a text, "
+                       "a line set); at least one, two for a critical finding",
     "question_answer": "the question's own ids",
 }
 

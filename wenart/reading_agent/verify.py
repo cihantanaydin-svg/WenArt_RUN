@@ -1409,6 +1409,76 @@ def v_storey_from_section(cx: Ctx, rec: dict):
 
 
 # ------------------------------------------------------------------------------------------------------ question_answer
+def finding_of(cx: Ctx, fid: str) -> Optional[tuple]:
+    """``(source, row)`` of a finding of the packet: the self-check's (``sc...``) or the structure loop's, else None."""
+    for r in (cx.draft.get("self_check") or {}).get("findings") or []:
+        if r.get("id") == fid:
+            return "self_check", r
+    for r in (cx.draft.get("loop_findings") or {}).get("rows") or []:
+        if r.get("id") == fid:
+            return "loop", r
+    return None
+
+
+def finding_print(source: str, row: dict) -> dict:
+    """What identifies a finding across readings (the self-check's ``sc`` ids follow the sort order, they are not stable): its check,
+    level, message and place; ``reading_check`` matches the same on the new reading (``agent_verdicts``)."""
+    return {"source": source, "id": row.get("id"), "check": row.get("check"), "level": row.get("level"), "message": str(row.get("message") or row.get("description") or "")[:300],
+            "element_ids": list(row.get("element_ids") or [])[:12], "place": row.get("place")}
+
+
+def v_finding_verdict(cx: Ctx, rec: dict):
+    """Round R2 (item 5): ``finding_verdict`` says a finding of the self-check or the loop is ``false`` (the reading holds what the
+    finding says is missing, or the drawing says otherwise) or ``by_design`` (a rule of the reader decided it). The EVIDENCE is
+    ``points_at``: ids of drawn or read things. Code checks that every id resolves, that enough of them FIT the claim (they are one of
+    the finding's own element ids, or lie within ``finding_evidence_reach_m`` of its place on its level; ``finding_evidence_min``,
+    ``finding_critical_evidence_min`` for a critical one) and that a pixel box holds drawn things. A verdict without evidence never
+    gets here (the format needs one id); one whose evidence does not fit is rejected. Applied: the finding's status becomes
+    ``refuted_by_agent`` (``reading_check``, ``loop``), with the evidence ids and the reason."""
+    p = cx.p
+    a = rec["answer"]
+    fid, verdict, because = a["finding"], a["verdict"], a["because"]
+    got = finding_of(cx, fid)
+    effect = {"op": "finding_verdict", "target": fid, "finding": fid, "verdict": verdict, "because": because, "evidence": list(rec["points_at"])}
+    if got is None:
+        raise Reject(f"{fid} is no finding of this packet (self-check {len((cx.draft.get('self_check') or {}).get('findings') or [])}, "
+                     f"loop {len((cx.draft.get('loop_findings') or {}).get('rows') or [])})")
+    source, row = got
+    effect.update(source=source, level=row.get("level"), fingerprint=finding_print(source, row))
+    checks = [chk("finding_exists", True, fid, None, source)]
+    status = row.get("status") or "open"
+    if status != "open":
+        return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
+    ids = set(row.get("element_ids") or [])
+    place = row.get("place")
+    fit, why = [], []
+    for ref in rec["points_at"]:
+        t = cx.thing(ref)
+        if t.kind == "image_box" and not cx.src.things_in(t, 0.5, limit=5):
+            why.append(f"{ref} holds no drawn thing")
+            continue
+        near = None
+        c = t.bcentre()
+        if c is not None and isinstance(place, (list, tuple)) and len(place) == 2:
+            near = math.hypot(c[0] - float(place[0]), c[1] - float(place[1]))
+        on_level = row.get("level") in (None, t.level)
+        ok = ref in ids or (on_level and near is not None and near <= p["finding_evidence_reach_m"])
+        if not ok and not ids and place is None and row.get("level") and t.level == row.get("level"):
+            ok = True                                      # a finding of a whole level, evidence on that level
+        (fit if ok else why).append(ref if ok else f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
+                                    + ("" if on_level else f" and on {t.level}, not {row.get('level')}"))
+        effect.setdefault("evidence_kinds", {})[ref] = t.kind
+    need = p["finding_critical_evidence_min"] if row.get("severity") == "critical" else p["finding_evidence_min"]
+    checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,
+                      f"within {p['finding_evidence_reach_m']:.1f} m of the finding's place, or one of its element ids"))
+    if len(fit) < need:
+        return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} (it needs {need}"
+                          + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
+    drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "line_set", "gap", "level_mark", "image_box") for r in fit)
+    msg = f"{fid} ({row.get('check') or row.get('kind')}) is {verdict}: {len(fit)} evidence id(s) at its place ({', '.join(fit[:3])}); {because}"
+    return (FROM_DOCUMENTS if drawn else INFERRED), msg, checks, effect, True
+
+
 def v_question_answer(cx: Ctx, rec: dict):
     a = rec["answer"]
     q = cx.questions.get(a["question"])
@@ -1428,7 +1498,8 @@ def v_question_answer(cx: Ctx, rec: dict):
 
 DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
-            "storey_from_section": v_storey_from_section, "question_answer": v_question_answer}
+            "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
+            "question_answer": v_question_answer}
 
 
 # ------------------------------------------------------------------------------------------------------ the run

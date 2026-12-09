@@ -65,7 +65,12 @@ def accepted_doc(verdicts: dict, packet: Optional[Path] = None) -> dict:
 
 def self_check_of(doc: Optional[dict]) -> dict:
     doc = doc or {}
-    return {"verdict": doc.get("verdict"), "counts": doc.get("counts") or {}, "findings": len(doc.get("findings") or [])}
+    rows = doc.get("findings") or []
+    out = {"verdict": doc.get("verdict"), "counts": doc.get("counts") or {},
+           "findings": sum(1 for f in rows if f.get("status") != "refuted_by_agent")}       # round R2 (item 5): a refuted finding is no finding
+    if any(f.get("status") == "refuted_by_agent" for f in rows):
+        out["refuted_by_agent"] = sum(1 for f in rows if f.get("status") == "refuted_by_agent")
+    return out
 
 
 def rerun(project: str, doc: dict, out: Path, projects_dir: Optional[Path] = None) -> dict:
@@ -103,6 +108,11 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
     if problems:
         raise ValueError("the accepted decisions break their contract: " + "; ".join(problems[:3]))
     write_json(out / ACCEPTED_NAME, doc)
+    verdict_rows = [{"id": d["id"], "finding": d["effect"]["finding"], "verdict": d["effect"]["verdict"], "because": d["effect"].get("because"),
+                     "evidence": d["effect"]["evidence"], "fingerprint": d["effect"].get("fingerprint"), "model": d.get("model"),
+                     "round": d.get("round")} for d in doc["decisions"] if d["effect"].get("op") == "finding_verdict"]
+    if verdict_rows:            # round R2 (item 5): what the structure loop reads (``loop.mark_refuted_by_agent``)
+        write_json(out / "finding_verdicts.json", {"project": project, "round": doc["round"], "model": doc["model"], "verdicts": verdict_rows})
     res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"],
            "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None}
     draft = read_json_or_none(packet / "draft.json") or {}

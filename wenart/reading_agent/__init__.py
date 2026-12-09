@@ -76,7 +76,7 @@ BUILTIN = {
     "tread_numbers_min": 5, "tread_numbers_max": 40, "tread_numbers_share": 0.75, "riser_count_below": 1, "riser_count_above": 2,
     "rise_note_tol_m": 0.25,
     # round R2, item 3: a stair that tops a lower stair
-    "top_of_overlap_share": 0.5, "top_of_arrival_tol_m": 1.0, "top_of_room_share": 0.5, "top_of_stair_above_share": 0.2,
+    "finding_evidence_reach_m": 3.0, "finding_evidence_min": 1, "finding_critical_evidence_min": 2, "top_of_overlap_share": 0.5, "top_of_arrival_tol_m": 1.0, "top_of_room_share": 0.5, "top_of_stair_above_share": 0.2,
 }
 
 

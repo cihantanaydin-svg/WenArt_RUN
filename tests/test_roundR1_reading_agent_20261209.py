@@ -237,13 +237,13 @@ def _doc(*proposals):
 
 
 def test_every_kind_has_a_valid_example_and_the_format_text_names_it():
-    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 10
+    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 11   # R2 item 5: finding_verdict
     for kind, ex in SC.EXAMPLES.items():
         assert ex["kind"] == kind
         assert SC.problems(_doc(ex)) == [], kind
         assert f"`{kind}`" in SC.FORMAT_MD
     text = json.dumps(_doc(*SC.EXAMPLES.values()), indent=1)
-    assert len(SC.parse(text)["proposals"]) == 10
+    assert len(SC.parse(text)["proposals"]) == 11
     from wenart.schema import contracts as C
     assert C.check_proposals(_doc(*SC.EXAMPLES.values())) == []
 
