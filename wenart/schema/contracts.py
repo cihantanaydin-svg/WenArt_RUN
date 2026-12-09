@@ -449,7 +449,7 @@ FINDING_STATUSES_AGENT = ("refuted_by_agent",)       # the status of a finding t
 # the statuses a structure-loop finding may carry (``wenart.reading_check.loop.STATUSES`` is pinned equal by a test)
 FINDING_STATUSES = ("open", "by_design", "refuted_by_code", "refuted_by_agent", "unverified", "stale")
 LINE_ROLES_NON_WALL = ("notation", "frame", "stair_edge", "furniture")          # ``agent_build.NON_WALL``
-STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")   # ``agent_reading.STAIR_VETO_KINDS``
+STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")   # the one definition: agent_reading and verify import it
 
 
 def check_finding_effect(e: dict, where: str) -> list:

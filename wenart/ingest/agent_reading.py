@@ -15,7 +15,7 @@ the ingest stage have a place for a decision, they ask it for the decisions of t
 | ``stair_route`` | the same | a stair whose rise direction is assumed is turned to the proposed one (``stair_access.flip``: only where the flipped reading arrives) |
 | ``completion`` | the same, into ``building["agent_completions"]`` read by the build's F1 slab rule | a slab forced under a room, or a room's completions vetoed (``none``) |
 | ``storey_from_section`` | the sheets stage (``wenart.sheets.storeys``, the agent rung of the evidence ladder: after every drawn document, before the type default) | a storey no plan draws, copied from the top drawn plan (the typical floor the proposal names), label ``inferred``, ``reading_confidence: low`` (``mark_levels``), its pitch from the section's marks |
-| ``stacking_anchor`` | the sheets stage, right after the registration (``pin_registration``, round R2) | the upper level's registration is moved by the translation (and turned, only from two anchors) that lays its anchor on the lower's, through ``sheets.register.pin_level`` (method ``agent_anchor``) |
+| ``stacking_anchor`` | the sheets stage, right after the registration (``pin_registration``, round R2) | the upper level's registration is moved by the translation that lays its anchor on the lower's, through ``sheets.register.pin_level`` (method ``agent_anchor``); an anchor the drawn walls did not measure moves nothing; the turn two anchors give is measured and RECORDED only (the ingest refuses a rotated region transform, ``pipeline._region_origin``) |
 | ``line_role`` | the same (``agent_build.set_line_role``, round R2) | ``wall``: a wall on the drawn pair the wall reader left as notation; ``notation``: the wall that is only that pair is removed when no room needs it and no opening stands in it |
 | ``room_add``, ``opening_add`` | the same (``agent_build``, round R2) | a room from a label text and the closed face of the walls round it; a door or window cut in the wall at a gap |
 | ``finding_verdict`` | the same (``refute_finding``, round R2), read by the reading check and the loop | the finding's status becomes ``refuted_by_agent`` |
@@ -829,7 +829,7 @@ def refute_finding(building: dict, dec: dict) -> dict:
                                    f"evidence {', '.join(e['evidence'][:4])}")
 
 
-STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")
+from wenart.schema.contracts import STAIR_VETO_KINDS            # one definition (pass 2, S5): the contract's
 
 
 def keep_completions(building: dict, decs: list) -> list:

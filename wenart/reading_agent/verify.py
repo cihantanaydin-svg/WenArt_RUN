@@ -493,9 +493,10 @@ def v_stacking_anchor(cx: Ctx, rec: dict):
 
 def pair_rotations(cx: Ctx, done: dict) -> None:
     """Round R2: two accepted anchors of one pair of storeys that name different things give a turn (``register.anchor_rotation``);
-    the turn is measured against the drawn walls like the shift, and ``effect["pair_rotation"]`` of both decisions says whether it
-    may be applied (``ok``: measured on enough drawn walls and the overlap does not fall by more than ``anchor_overlap_drop`` against
-    the shift alone). Without it the pipeline applies the shift only."""
+    the turn is measured against the drawn walls like the shift, and ``effect["pair_rotation"]`` of both decisions records whether it
+    would hold (``ok``: measured on enough drawn walls and the overlap does not fall by more than ``anchor_overlap_drop`` against the
+    shift alone). It is a measurement ONLY (``applied: false``): the ingest refuses a rotated region transform
+    (``pipeline._region_origin``), so the pipeline always applies the shift alone and keeps the turn in its note."""
     from wenart.sheets import register as RG
 
     groups: dict = {}
@@ -1153,7 +1154,7 @@ def slab_obstacles(cx: Ctx, lid: Optional[str], room_id: Optional[str] = None) -
     return {"rooms": len(rooms), "voids": voids, "wells": wells}
 
 
-STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")
+from wenart.schema.contracts import STAIR_VETO_KINDS            # one definition (pass 2, S5): the contract's
 
 
 def completion_named(cx: Ctx, ref: str) -> Optional[dict]:

@@ -572,3 +572,14 @@ def test_review_p2_s2_the_rc9_finding_carries_the_section_value_as_a_field_and_t
     assert found and found[0]["section_floor_m"] == 4.5
     rows = DR.check_rows({"findings": found})
     assert rows[0]["section_floor_m"] == 4.5
+
+
+def test_review_p2_s5_the_veto_kinds_are_defined_once_and_the_texts_say_the_turn_is_recorded_only():
+    import inspect
+
+    assert AGR.STAIR_VETO_KINDS is C.STAIR_VETO_KINDS and VF.STAIR_VETO_KINDS is C.STAIR_VETO_KINDS
+    assert "RECORDED only" in AGR.__doc__ and "turned, only from two anchors" not in AGR.__doc__
+    assert "ONLY" in VF.pair_rotations.__doc__ and "may be applied" not in VF.pair_rotations.__doc__
+    # no bare tolerance in the fit rules (the 0.05 of the first version is gone)
+    for fn in (VF.fit_room_label, VF.fit_landing_door, VF.fit_elevation_mark, VF._room_holding):
+        assert "0.05" not in inspect.getsource(fn), fn.__name__
