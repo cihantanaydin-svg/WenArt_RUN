@@ -207,6 +207,8 @@ complete:
   stair_continue_share: 0.50       # f1_stair_arrival: an arrival this much on the footprint of the next stair continues up there
   stair_patch_margin_m: 0.30       # ... a landing room over an end the storey draws no floor at, this much wider than the end
   stair_door_width_m: 0.90         # ... the passage cut in the wall between a stair's floor and the main floor
+  fallback_opening_width_m: 0.90   # every completion: the width of a drawn opening that records none (a door), when the clear gaps are measured
+  fallback_wall_thickness_m: 0.20  # ... and the thickness of a drawn wall that records none
   stair_door_height_m: 2.10        # ... its height
   stair_door_search_m: 3.0         # ... the nearest wall position this far from the stair's end, no farther
   stair_door_step_m: 0.10          # ... positions tried along a wall at this pitch

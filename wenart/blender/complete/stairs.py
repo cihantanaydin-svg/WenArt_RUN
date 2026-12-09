@@ -147,7 +147,7 @@ def _passage(SA, b: dict, side: dict, graph: dict, area, p: dict, pid: str, end:
         while t <= length - width / 2.0 - edge:
             c = (ax + u[0] * t, ay + u[1] * t)
             d = math.hypot(c[0] - centre.x, c[1] - centre.y)
-            if d <= search and all(abs(plan.t_of(w, o["center"]) - t) >= (float(o.get("width") or 0.9) + width) / 2.0 + gap
+            if d <= search and all(abs(plan.t_of(w, o["center"]) - t) >= (float(o.get("width") or p["fallback_opening_width_m"]) + width) / 2.0 + gap
                                    for o in near if o.get("center")):
                 groups = []
                 for sgn in (1.0, -1.0):

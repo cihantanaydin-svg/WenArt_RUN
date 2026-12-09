@@ -89,14 +89,14 @@ def land_door(vb: dict, door_id: str, p: Optional[dict] = None, answer: str = ""
     c = o["center"]
     if (pl[0] - c[0]) * n[0] + (pl[1] - c[1]) * n[1] < 0:        # the side the door opens to (outside the outline)
         n = (-n[0], -n[1])
-    half_t = float(w.get("thickness") or 0.2) / 2.0
-    hw = float(o.get("width") or 0.9) / 2.0 + side
+    half_t = float(w.get("thickness") or p["fallback_wall_thickness_m"]) / 2.0
+    hw = float(o.get("width") or p["fallback_opening_width_m"]) / 2.0 + side
     a0 = (c[0] + n[0] * half_t, c[1] + n[1] * half_t)
     a1 = (c[0] + n[0] * (half_t + depth), c[1] + n[1] * (half_t + depth))
     zone = Polygon([(a0[0] - u[0] * hw, a0[1] - u[1] * hw), (a0[0] + u[0] * hw, a0[1] + u[1] * hw),
                     (a1[0] + u[0] * hw, a1[1] + u[1] * hw), (a1[0] - u[0] * hw, a1[1] - u[1] * hw)])
     cut = [q for q in (_poly(r.get("polygon") or []) for r in rooms if r.get("level_id") == lid) if q is not None]
-    cut += [LineString([tuple(ww["start"][:2]), tuple(ww["end"][:2])]).buffer(float(ww.get("thickness") or 0.2) / 2.0,
+    cut += [LineString([tuple(ww["start"][:2]), tuple(ww["end"][:2])]).buffer(float(ww.get("thickness") or p["fallback_wall_thickness_m"]) / 2.0,
                                                                                cap_style=2)
             for ww in walls.values() if ww.get("level_id") == lid and ww.get("start") and ww.get("end")
             and ww["id"] != w["id"]]

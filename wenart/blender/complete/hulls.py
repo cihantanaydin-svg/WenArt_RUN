@@ -299,7 +299,7 @@ def complete(vb: dict, p: Optional[dict] = None) -> list:
             wid = f"w_{g['level_id']}_f1_{n}"
             new = {"id": wid, "level_id": g["level_id"], "start": [round(a[0], 4), round(a[1], 4)],
                    "end": [round(b[0], 4), round(b[1], 4)],
-                   "thickness": float(wa.get("thickness") or wb.get("thickness") or 0.2),
+                   "thickness": float(wa.get("thickness") or wb.get("thickness") or p["fallback_wall_thickness_m"]),
                    "height": wa.get("height") or wb.get("height"), "exterior": True, "status": "unverified",
                    "inferred": True,
                    "inference": {"rule": RULE, "reason": reason, "wall_a": g["wall_a"], "wall_b": g["wall_b"],

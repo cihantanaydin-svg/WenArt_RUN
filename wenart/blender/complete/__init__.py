@@ -46,6 +46,7 @@ BUILTIN = {
     "hull_back_m": 0.30, "hull_room_m": 0.60, "hull_recess_m": 0.30,
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
     "landing_door_min_m": 0.70, "landing_door_max_m": 3.00,
+    "fallback_opening_width_m": 0.90, "fallback_wall_thickness_m": 0.20,
 }
 
 FILE = "wenart.blender.complete"          # the ``file`` of a completion's evidence entry (no drawing: the rule)
