@@ -331,7 +331,10 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # 6 Nov 2026 (real21, user: "all floors needs to be done"): the storeys the documents do not draw, counted by the
     # evidence ladder; the top drawn plan stands for them through the typical-floor copies (wenart/sheets/storeys.py)
     from wenart.sheets import storeys as ST
-    storeys_json = ST.infer(plans, regions, docs, values, warnings, conflict, storeys, project_dir)
+    storeys_json = ST.infer(plans, regions, docs, values, warnings, conflict, storeys, project_dir,
+                            agent=AGR.storey_decisions(pins) if pins else None)
+    if pins:
+        agent_outcomes += AGR.storey_outcomes(pins, storeys_json, warnings)
     levels_json, variants_json = VR.group(plans, values.get("variants", "all"), conflict, warnings,
                                           plan_copies=values.get("plan_copies") or None)
     read_plans = [r for r in plans if r.use == "read" and r.level is not None]

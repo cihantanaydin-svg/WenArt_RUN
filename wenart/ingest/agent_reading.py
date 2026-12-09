@@ -14,7 +14,7 @@ the ingest stage have a place for a decision, they ask it for the decisions of t
 | ``opening_type`` | the ingest's end (``apply_building``) | a built opening is retyped door, window or opening |
 | ``stair_route`` | the same | a stair whose rise direction is assumed is turned to the proposed one (``stair_access.flip``: only where the flipped reading arrives) |
 | ``completion`` | the same, into ``building["agent_completions"]`` read by the build's F1 slab rule | a slab forced under a room, or a room's completions vetoed (``none``) |
-| ``storey_from_section`` | the sheets stage (``wenart.sheets.storeys``, the agent rung) | a storey no plan draws, copied from the typical floor the proposal names |
+| ``storey_from_section`` | the sheets stage (``wenart.sheets.storeys``, the agent rung of the evidence ladder: after every drawn document, before the type default) | a storey no plan draws, copied from the top drawn plan (the typical floor the proposal names), label ``inferred``, ``reading_confidence: low`` (``mark_levels``), its pitch from the section's marks |
 | ``line_role``, ``stacking_anchor``, ``keep`` | recorded only | the decision is kept in the reading's summary; the wall reader's pair decisions and the registration are made inside the rule reader and are not pinned in this round |
 
 Every outcome is recorded (``applied``, ``confirmed``, ``recorded``, ``failed``, ``not_found``) in ``sheets.json`` (``agent_reading``) and
@@ -240,6 +240,71 @@ def level_outcomes(regions: list, entries: list, pins: Optional[dict], warnings:
     return out
 
 
+def storey_decisions(pins: Optional[dict]) -> list:
+    """The ``storey_from_section`` decisions as the storeys' evidence ladder takes them (``wenart.sheets.storeys``: the agent
+    rung): ``[{id, level_name, order, repeat_plan, section, pitch_m, message, model, round, confidence, label}]``; one whose level
+    word names no order is left to ``storey_outcomes`` (failed)."""
+    from wenart.sheets import levels as LV
+
+    out = []
+    for dec in decisions(pins, "storey_from_section"):
+        e = dec["effect"]
+        order = e.get("order")
+        if order is None:
+            lw = LV.level_of(str(e.get("level_name") or ""))
+            order = lw.order if lw is not None else None
+        if order is None or order < 0:
+            continue
+        out.append({"id": dec["id"], "level_name": e["level_name"], "order": int(order), "repeat_plan": e["repeat_plan"],
+                    "section": e.get("section_region"), "pitch_m": e.get("pitch_m"), "elevation": e.get("elevation"),
+                    "message": str(dec.get("message") or "")[:200], "model": dec.get("model"), "round": dec.get("round"),
+                    "confidence": dec.get("confidence"), "label": dec.get("label")})
+    return out
+
+
+def storey_outcomes(pins: Optional[dict], storeys: Optional[dict], warnings: list) -> list:
+    """What became of the ``storey_from_section`` decisions (``storeys.infer`` records it in ``rec["agent"]``)."""
+    got = {o["id"]: o for o in (storeys or {}).get("agent") or []}
+    out = []
+    for dec in decisions(pins, "storey_from_section"):
+        o = got.get(dec["id"])
+        if o is None:
+            out.append(outcome(dec, "failed", f"{dec['effect'].get('level_name')!r} names no storey above the ground floor"))
+            continue
+        ch = {"level": o["level"], "label": dec["effect"].get("level_name"), "from_region": dec["effect"].get("repeat_plan")} \
+            if o["outcome"] == "applied" else None
+        out.append(outcome(dec, o["outcome"], o["message"], ch))
+        if o["outcome"] == "applied":
+            warnings.append(f"storey {o['level']} '{dec['effect'].get('level_name')}': built from the typical floor "
+                            f"{dec['effect'].get('repeat_plan')} by the reasoning reader ({dec.get('model')}, round {dec.get('round')}, "
+                            f"{dec.get('label')}): {dec.get('reason')}")
+    return out
+
+
+def mark_levels(building: dict, pins: Optional[dict]) -> list:
+    """``reading_confidence: low``, its reason and an ``inferred`` evidence entry on every level the agent rung of the storey
+    ladder built (``level_inference.storeys.inferred``, rule ``agent``); returns the level ids."""
+    storeys = (building.get("level_inference") or {}).get("storeys") or {}
+    by_dec = {d["effect"].get("level_name"): d for d in decisions(pins, "storey_from_section")}
+    out = []
+    for item in storeys.get("inferred") or []:
+        if item.get("rule") != "agent":
+            continue
+        lv = next((x for x in building.get("levels") or [] if x.get("id") == item.get("level_id")), None)
+        if lv is None:
+            continue
+        dec = by_dec.get(item.get("label")) or next(iter(by_dec.values()), {})
+        lv["reading_confidence"] = "low"
+        reason = (f"{lv['id']} '{lv.get('label')}' is no drawn plan: the reasoning reader read it in a section and code measured it; it is "
+                  f"built from the typical floor {item.get('copy_of_region')} (inferred)")
+        lv["reading_review"] = list(lv.get("reading_review") or []) + [reason]
+        lv.setdefault("evidence", []).append(evidence(dec, "reading_agent_storey_from_section") if dec else
+                                              {"file": "wenart.reading_agent", "method": "inferred", "confidence": 0.5,
+                                               "rule": "reading_agent_storey_from_section", "note": reason})
+        out.append(lv["id"])
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------ the building
 def _near(level: str, place, items: list, key: str, tol: float):
     best = None
@@ -405,8 +470,9 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
         except Exception as exc:  # noqa: BLE001 - one decision that cannot be applied never stops the reading
             outs.append(outcome(dec, "failed", f"{type(exc).__name__}: {str(exc)[:160]}"))
     outs += keep_completions(building, comp)
+    marked = mark_levels(building, pins)
     building["agent_reading"] = {"version": 1, "model": pins.get("model"), "round": pins.get("round"), "source": pins.get("_path"),
-                                 "decided_by": "agent", "counts": {k: sum(1 for o in outs if o["outcome"] == k) for k in OUTCOMES},
+                                 "decided_by": "agent", "levels_marked_low": marked, "counts": {k: sum(1 for o in outs if o["outcome"] == k) for k in OUTCOMES},
                                  "decisions": outs}
     for o in outs:
         if warn and o["outcome"] in ("applied", "failed", "not_found"):

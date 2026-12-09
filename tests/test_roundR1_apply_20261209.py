@@ -295,3 +295,117 @@ def test_the_thresholds_the_apply_uses_are_in_defaults_yaml():
     p = AGR.params()
     for k in ("door_height_m", "window_height_m", "window_sill_m", "place_tol_m"):
         assert p[k] == RA.params()["apply_" + k] == RA.BUILTIN["apply_" + k]
+
+
+# ---------------------------------------------------------------------------------------------------- item 6: storey_from_section
+def _agent(order=1, name="1. Kat", plan="r1", pitch=3.0, sid="s1"):
+    return {"id": sid, "level_name": name, "order": order, "repeat_plan": plan, "section": "r9", "pitch_m": pitch, "message": "measured",
+            "model": "test reader", "round": 1, "confidence": 0.7, "label": "inferred"}
+
+
+def _infer_with(agent, extra=()):
+    from tests.test_completion_20261106 import docs_of, plan_region
+    from wenart.sheets import storeys as ST
+
+    region = plan_region(rid="r1")
+    warns, confl = [], []
+    rec = ST.infer([region], [region], docs_of(region, extra=extra), {}, warns, lambda *a: confl.append(a) or "sc", {}, None, agent=agent)
+    return rec, region, warns
+
+
+def test_the_agent_rung_builds_a_storey_no_plan_draws_from_the_top_drawn_plan_and_labels_it_inferred():
+    rec, region, warns = _infer_with([_agent(1, "1. Kat"), _agent(2, "2. Kat", sid="s2")])
+    assert rec["rule"] == "agent" and rec["count"] == 3 and rec["guess"] is False
+    got = {i["level_id"]: i for i in rec["inferred"]}
+    assert set(got) == {"L1", "L2"} and all(i["rule"] == "agent" and i["copy_of_region"] == "r1" for i in got.values())
+    assert [i["label"] for i in rec["inferred"]] == ["1. Kat", "2. Kat"]               # the labels the reader read in the section
+    assert region.level["typical"]["ids"] == ["L0", "L1", "L2"] and region.level["typical"]["inferred"] == ["L1", "L2"]
+    assert rec["pitch_m"] == 3.0 and [r["rung"] for r in rec["ladder"]][-2:] == ["agent", "type_default"]
+    assert [o["outcome"] for o in rec["agent"]] == ["applied", "applied"]
+
+
+def test_the_documents_outrank_the_agent_rung_and_a_wrong_typical_floor_or_a_drawn_storey_fails_with_the_reason():
+    from tests.test_completion_20261106 import txt
+
+    rec, _, _ = _infer_with([_agent(1)], extra=[txt("Z+3")])
+    assert rec["rule"] == "title" and rec["count"] == 4                                  # a drawn text counts the storeys
+    assert rec["agent"][0]["outcome"] == "confirmed" and "title counts 4" in rec["agent"][0]["message"]
+    rec, _, _ = _infer_with([_agent(1, plan="r7")])
+    assert rec["agent"][0]["outcome"] == "failed" and "copies of the top drawn plan r1" in rec["agent"][0]["message"]
+    rec, _, _ = _infer_with([_agent(0, "Zemin Kat")])
+    assert rec["agent"][0]["outcome"] == "failed" and "L0 is drawn" in rec["agent"][0]["message"]
+    assert rec["count"] is None and not rec["inferred"]
+
+
+def test_storey_decisions_take_the_order_from_the_level_word_and_the_levels_are_marked_low():
+    eff = {"op": "storey_from_section", "section_region": "r9", "level_name": "2. Kat", "repeat_plan": "r1"}
+    doc = _accepted(eff)
+    got = AGR.storey_decisions(doc)
+    assert [(g["id"], g["order"], g["repeat_plan"], g["section"]) for g in got] == [("x0", 2, "r1", "r9")]
+    building = {"levels": [{"id": "L2", "label": "2. Kat", "evidence": []}, {"id": "L0", "label": "Zemin Kat"}],
+                "level_inference": {"storeys": {"inferred": [{"level_id": "L2", "label": "2. Kat", "rule": "agent", "copy_of_region": "r1"},
+                                                              {"level_id": "L1", "label": "1. Kat", "rule": "title"}]}}}
+    assert AGR.mark_levels(building, doc) == ["L2"]
+    lv = building["levels"][0]
+    assert lv["reading_confidence"] == "low" and "typical floor r1" in lv["reading_review"][0]
+    assert lv["evidence"][-1]["method"] == "inferred" and "reading_agent" in lv["evidence"][-1]["rule"]
+    assert "reading_confidence" not in building["levels"][1]
+
+
+def test_without_a_decision_the_ladder_has_no_agent_rung():
+    from wenart.sheets import storeys as ST
+
+    rungs, _ = ST.ladder({}, {}, [], [], None, {"lifts": 0, "flat_words": 0, "kitchens": 0, "stairs": 0, "stair_words": 0}, 1)
+    assert "agent" not in [r["rung"] for r in rungs]
+
+
+@pytest.fixture(scope="module")
+def applied07(tmp_path_factory):
+    """synthetic-07: a section, a site plan and the elevations; its top storey is an attic that is drawn."""
+    name = "synthetic-07"
+    if not (PROJECTS / name).exists():
+        pytest.skip("synthetic-07 not present")
+    tmp = tmp_path_factory.mktemp("r1apply07")
+    reading = tmp / "reading"
+    reading.mkdir()
+    P.run_project(PROJECTS / name, reading, no_ai=True)
+    pk = tmp / "packet"
+    PK.make(name, pk, reading=reading, projects_dir=PROJECTS, loop_dir=pk / "no_loop", log=lambda *_: None)
+    props = [_prop("sx_ok", "storey_from_section", ["r6"], {"level_name": "2. Kat", "repeat_plan": "r3"}, "the section names a second floor")]
+    path = tmp / "proposals.json"
+    path.write_text(json.dumps({"model": "test reader", "round": 1, "project": name, "proposals": props}), encoding="utf-8")
+    vdir = tmp / "round1"
+    VF.verify(name, pk, path, vdir, PROJECTS)
+    res = AP.apply(name, pk, vdir / "verdicts.json", vdir / "apply", PROJECTS)
+    return SimpleNamespace(res=res, vdir=vdir, verdicts={v["id"]: v for v in json.loads((vdir / "verdicts.json").read_text())["verdicts"]})
+
+
+def test_verify_gives_the_new_storey_its_order_and_the_apply_refuses_it_where_the_top_of_the_building_is_drawn(applied07):
+    eff = applied07.verdicts["sx_ok"]["effect"]
+    assert applied07.verdicts["sx_ok"]["label"] == "inferred" and eff["order"] == 2 and eff["repeat_plan"] == "r3"
+    out = {o["id"]: o for o in applied07.res["rerun"]["outcomes"]}
+    assert out["sx_ok"]["outcome"] == "failed" and "top of the building is drawn" in out["sx_ok"]["message"]
+
+
+def test_end_to_end_a_storey_the_plans_do_not_draw_is_built_from_the_typical_floor_inferred_and_low(tmp_path):
+    name = "synthetic-19-symmetric-house"
+    if not (PROJECTS / name).exists():
+        pytest.skip("synthetic-19 not present")
+    doc = {"version": 1, "project": name, "round": 1, "model": "test reader",
+           "decisions": [_decision(id="sx1", kind="storey_from_section", points_at=["r1"], label="inferred",
+                                   effect={"op": "storey_from_section", "section_region": "r1", "level_name": "1. Kat", "repeat_plan": "r1",
+                                           "pitch_m": 3.0})]}
+    assert C.check_accepted(doc) == []
+    b, _ = P.run_project(PROJECTS / name, tmp_path, no_ai=True, agent_pins=doc)
+    lv = {x["id"]: x for x in b["levels"]}
+    assert set(lv) == {"L0", "L1"} and lv["L1"]["label"] == "1. Kat" and lv["L1"]["reading_confidence"] == "low"
+    assert lv["L1"]["elevation"] == 3.0 and "reading_confidence" not in lv["L0"]            # the pitch the section's marks gave
+    assert lv["L1"]["typical_of"] and any(e["method"] == "inferred" for e in lv["L1"]["evidence"])
+    walls = {k: sum(1 for w in b["walls"] if w["level_id"] == k) for k in lv}
+    assert walls["L1"] == walls["L0"] > 0                                                   # walls copied from the typical floor
+    out = {o["id"]: o for o in b["agent_reading"]["decisions"]}
+    assert out["sx1"]["outcome"] == "applied" and b["agent_reading"]["levels_marked_low"] == ["L1"]
+    assert b["level_inference"]["storeys"]["inferred"][0]["rule"] == "agent"
+    assert C.check_building(b) == []
+    plain, _ = P.run_project(PROJECTS / name, tmp_path / "plain", no_ai=True)
+    assert [x["id"] for x in plain["levels"]] == ["L0"] and "agent_reading" not in plain       # no pin, no change

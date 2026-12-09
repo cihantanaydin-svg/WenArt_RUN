@@ -64,6 +64,7 @@ BUILTIN = {
     "window_width_min_m": 0.3, "section_marks_min": 1, "schedule_area_texts_min": 4,
     # apply (wenart.ingest.agent_reading)
     "apply_door_height_m": 2.1, "apply_window_height_m": 1.2, "apply_window_sill_m": 0.9, "apply_place_tol_m": 0.35,
+    "agent_storey_confidence": 0.55,
 }
 
 

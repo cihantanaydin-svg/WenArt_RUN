@@ -296,3 +296,4 @@ reading_agent:
   apply_window_height_m: 1.2      # apply opening_type: a door retyped as a window gets this height ...
   apply_window_sill_m: 0.9        # apply opening_type: ... and this sill
   apply_place_tol_m: 0.35         # apply: a built opening is found at the proposal's place within this when its id differs
+  agent_storey_confidence: 0.55   # storeys: the evidence ladder's agent rung (a storey the reasoning reader read in a section; the title, area table and section texts outrank it)

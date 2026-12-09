@@ -430,12 +430,15 @@ def floor_role(gross: Optional[float], ground: Optional[float], typical: Optiona
 # --------------------------------------------------------------------------------------------------- the ladder
 def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gross: Optional[float],
            signals: dict, drawn_count: int, answers: Optional[dict] = None,
-           drawn_all: Optional[int] = None, near=None, dwg: Optional[dict] = None) -> tuple[list, dict]:
+           drawn_all: Optional[int] = None, near=None, dwg: Optional[dict] = None,
+           agent: Optional[list] = None) -> tuple[list, dict]:
     """``(rungs, areas)`` (pure): every rung of the evidence ladder with what it found, ``{"rung", "count" | None,
     "confidence", "evidence", "note"}``, in trust order (``drawn_count``: the drawn storeys at and above the ground,
     ``drawn_all`` with the basements); ``areas`` the area table's ground, typical, total and parcel
     items; ``dwg``: what the drawing's unused block definitions say (``dwg_blocks.read``), the rung before the type
-    default."""
+    default; ``agent`` (9 Dec 2026, round R1): the storeys the reasoning reader read in a section that no plan draws
+    (``ingest.agent_reading.storey_decisions``, measured by ``reading_agent.verify``), a rung after every drawn document and
+    before the type default: the title, the area table, the zoning and the section's own texts outrank it."""
     rungs = []
     drawn_all = drawn_count if drawn_all is None else drawn_all
     user = values.get("storeys")
@@ -516,6 +519,17 @@ def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gro
                       "basement_floors_m": list(dwg.get("basement_floors_m") or []),
                       "confidence": CONFIDENCE["dwg_blocks"], "evidence": list(dwg.get("evidence") or [])[:4],
                       "note": dwg.get("note")})
+    if agent:
+        from wenart.reading_agent import params as _agent_params
+
+        top = max(a["order"] for a in agent)
+        rungs.append({"rung": "agent", "count": top + 1 if 1 <= top + 1 <= COUNT_MAX else None,
+                      "confidence": float(_agent_params()["agent_storey_confidence"]),
+                      "pitch_m": next((a["pitch_m"] for a in agent if a.get("pitch_m")), None),
+                      "evidence": [{"rule": "reading_agent", "region_id": a.get("section"), "text": a.get("message") or a["level_name"],
+                                    "model": a.get("model"), "round": a.get("round")} for a in agent][:4],
+                      "note": "the reasoning reader read " + ", ".join(f"'{a['level_name']}'" for a in agent) + " in a section "
+                              "(no plan draws " + ("it" if len(agent) == 1 else "them") + "; measured by code, inferred)"})
     matches = bool(floor_role(gross, g, ty) and floor_role(gross, g, ty)["role"] == "typical")
     kind = building_type(signals, matches)
     rungs.append({"rung": "type_default", "count": TYPE_DEFAULTS.get(kind) if kind else None,
@@ -561,8 +575,41 @@ def _own_orders(r) -> list:
 
 
 def infer(plans: list, regions: list, docs: list, values: dict, warnings: list, conflict: Callable,
-          section_storeys: Optional[dict] = None, project_dir: Optional[Path] = None) -> Optional[dict]:
-    """The storeys record (the module docstring); the plans' levels are extended in place. None when no plan is read."""
+          section_storeys: Optional[dict] = None, project_dir: Optional[Path] = None,
+          agent: Optional[list] = None) -> Optional[dict]:
+    """The storeys record (the module docstring); the plans' levels are extended in place. None when no plan is read.
+    ``agent`` (round R1): the reasoning reader's ``storey_from_section`` decisions (``[{id, level_name, order, repeat_plan, section,
+    pitch_m, ...}]``); ``rec["agent"]`` says what became of each (``applied``, ``confirmed``, ``failed`` with the reason)."""
+    rec = _infer(plans, regions, docs, values, warnings, conflict, section_storeys, project_dir, agent)
+    if agent:
+        rec = rec if rec is not None else {"count": None, "rule": None, "inferred": [], "note": "no plan is read"}
+        rec["agent"] = agent_outcomes(rec, agent)
+    return rec
+
+
+def agent_outcomes(rec: dict, agent: list) -> list:
+    """What became of each agent decision (pure): ``applied`` when the agent rung built its storey, ``confirmed`` when another
+    rung or a drawn plan has it, else ``failed`` with the reason the record gives."""
+    built = {i["level_id"]: i for i in rec.get("inferred") or [] if i.get("rule") == "agent"}
+    out = []
+    for a in agent:
+        lid = B.level_id(a["order"])
+        if lid in built:
+            out.append({"id": a["id"], "outcome": "applied", "level": lid, "message": f"{lid} '{built[lid].get('label')}' is built from the "
+                                                                                      f"typical floor {built[lid].get('copy_of_region')} (inferred)"})
+        elif a.get("skipped"):
+            out.append({"id": a["id"], "outcome": "failed", "message": a["skipped"]})
+        elif rec.get("rule") not in (None, "agent") and rec.get("count") and a["order"] < int(rec["count"]):
+            out.append({"id": a["id"], "outcome": "confirmed", "level": lid, "message": f"{rec['rule'].replace('_', ' ')} counts "
+                                                                                       f"{rec['count']} storeys: {lid} is built by it"})
+        else:
+            out.append({"id": a["id"], "outcome": "failed", "message": rec.get("note") or "no storey was built"})
+    return out
+
+
+def _infer(plans: list, regions: list, docs: list, values: dict, warnings: list, conflict: Callable,
+           section_storeys: Optional[dict] = None, project_dir: Optional[Path] = None,
+           agent: Optional[list] = None) -> Optional[dict]:
     read = [r for r in plans if r.use == "read" and r.level]
     if not read:
         return None
@@ -584,15 +631,25 @@ def infer(plans: list, regions: list, docs: list, values: dict, warnings: list, 
     pre_drawn = sorted({o for r in read for o in _own_orders(r) if o >= 0})
     every = {o for r in read for o in _own_orders(r)}
     answers = _project_answers(project_dir)
+    # the reasoning reader's storeys: only those whose typical floor is the plan this mechanism copies (the top drawn plan)
+    usable = []
+    for a in agent or []:
+        if a["repeat_plan"] != base.id:
+            a["skipped"] = (f"the typical floor the reader names is {a['repeat_plan']}; the storeys the documents do not draw are "
+                            f"copies of the top drawn plan {base.id}")
+        elif a["order"] in every:
+            a["skipped"] = f"{B.level_id(a['order'])} is drawn"
+        else:
+            usable.append(a)
     rungs, areas = ladder(values, names, sections, texts, gross, signals, len(pre_drawn),
-                          answers, drawn_all=len(every), near=(base.file, base.box))
+                          answers, drawn_all=len(every), near=(base.file, base.box), agent=usable)
     if not any(x.get("count") for x in rungs if x["rung"] != "type_default"):
         # 20 Nov 2026 (R03-01): no drawn document counts the storeys: the drawing's unused block definitions of the
         # same building may (read only now: it parses the file once more)
         dwg = dwg_rung(docs, base)
         if dwg is not None:
             rungs, areas = ladder(values, names, sections, texts, gross, signals, len(pre_drawn), answers,
-                                  drawn_all=len(every), near=(base.file, base.box), dwg=dwg)
+                                  drawn_all=len(every), near=(base.file, base.box), dwg=dwg, agent=usable)
     g = areas["ground"]["value"] if areas["ground"] else None
     ty = areas["typical"]["value"] if areas["typical"] else None
     role = floor_role(gross, g, ty)
@@ -650,6 +707,9 @@ def infer(plans: list, regions: list, docs: list, values: dict, warnings: list, 
         chosen = {"rung": "area_table", "count": have, "confidence": CONFIDENCE["area_table"] / 2, "evidence": [],
                   "note": "the typical floor stands over a ground floor (no count in the documents)"}
     count = int(chosen["count"])
+    if chosen["rung"] == "agent":
+        for a in usable:
+            names.setdefault(a["order"], a["level_name"])         # the label the reader read in the section
     rec.update(count=count, rule=chosen["rung"], confidence=round(float(chosen["confidence"]), 2),
                guess=chosen["rung"] == "type_default", rule_note=chosen.get("note"))
     if chosen.get("pitch_m"):

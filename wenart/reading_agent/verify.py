@@ -765,6 +765,12 @@ def v_storey_from_section(cx: Ctx, rec: dict):
             value = float(top["elevation"]) + ftf
             effect.update({"elevation": r3(value), "elevation_from": "storey_height"})
     effect["typical_level"] = plan_level
+    effect["order"] = order
+    be, bo = base.get("elevation"), base.get("order")
+    if value is not None and be is not None and order is not None and bo is not None and order != bo:
+        pitch = (float(value) - float(be)) / (order - bo)
+        if p["storey_min_m"] <= pitch <= p["storey_max_m"]:
+            effect["pitch_m"] = r3(pitch)
     checks.append(chk("section_names_the_storey", names_it, name))
     msg = (f"{name!r} is named in {ids[0]}" if names_it else f"{name!r} is not written in {ids[0]}") + \
         (f"; elevation {value:+.2f} m" if value is not None else "; no elevation: the storey height of the typical floor is used")
