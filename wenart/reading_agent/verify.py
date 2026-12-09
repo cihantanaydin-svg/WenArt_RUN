@@ -845,19 +845,24 @@ TREAD_NOTE_RE = re.compile(r"(?<![\d.,])(\d{1,2})\s*[xX\u00d7*]\s*(\d{1,2}(?:[.,
 TREAD_NUMBER_RE = re.compile(r"^\s*(\d{1,2})\s*$")
 
 
-def scan_treads(cx: Ctx, t: Thing) -> dict:
+def scan_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     """The treads the DRAWING numbers or states around a stair, read from its texts (round R2, item 2): ``{"note": {...} | None,
     "numbers": {...} | None}``. ``note``: a stair note ``n x h`` (h in centimetres, ``tread_note_h_cm``) within ``tread_note_reach_m``:
     n risers of h. ``numbers``: whole-number texts within ``tread_text_pad_m`` of the footprint that form a run 1..N (at least
-    ``tread_numbers_min`` distinct, at least ``tread_numbers_share`` of N present): N risers."""
+    ``tread_numbers_min`` distinct, at least ``tread_numbers_share`` of N present): N risers.
+    Review of 9 Dec 2026 (S2): of the notes in reach the NEAREST one to the stair is taken, and, when the storey ``rise`` (metres) is
+    known, the nearest one whose n x h fits it within ``rise_note_tol_m``; a note that fits nothing is not read and is named in
+    ``ignored`` (it may be a note of another stair or of a ramp)."""
     p = cx.p
-    out = {"note": None, "numbers": None}
+    out = {"note": None, "numbers": None, "ignored": []}
     if not (t.file and t.box and t.mpu):
         return out
     pad = p["tread_text_pad_m"] / t.mpu
     near = cx.src.texts_in(t.file, (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad), limit=400)
     reach = p["tread_note_reach_m"] / t.mpu
     wide = cx.src.texts_in(t.file, (t.box[0] - reach, t.box[1] - reach, t.box[2] + reach, t.box[3] + reach), limit=800)
+    mid = ((t.box[0] + t.box[2]) / 2.0, (t.box[1] + t.box[3]) / 2.0)
+    notes = []
     for x in wide:
         m = TREAD_NOTE_RE.search(x["text"])
         if not m:
@@ -865,16 +870,22 @@ def scan_treads(cx: Ctx, t: Thing) -> dict:
         n, h = int(m.group(1)), float(m.group(2).replace(",", "."))
         lo, hi = p["tread_note_h_cm"]
         if lo <= h <= hi and p["tread_note_n"][0] <= n <= p["tread_note_n"][1]:
-            out["note"] = {"risers": n, "riser_m": round(h / 100.0, 4), "text_id": x["id"],
-                           "source": f"the stair note {x['text'].strip()[:40]!r} ({x['id']}): {n} risers of {h:g} cm"}
-            break
+            notes.append((math.hypot(x["at"][0] - mid[0], x["at"][1] - mid[1]) * t.mpu, x["id"], n, h, x))
+    for dist, _, n, h, x in sorted(notes, key=lambda r: r[:2]):
+        if rise is not None and abs(n * h / 100.0 - float(rise)) > p["rise_note_tol_m"]:
+            out["ignored"].append(f"{x['text'].strip()[:40]!r} ({x['id']}): {n} x {h:g} cm = {n * h / 100.0:.2f} m, {dist:.1f} m from the stair, "
+                                  f"the storey rises {float(rise):.2f} m")
+            continue
+        out["note"] = {"risers": n, "riser_m": round(h / 100.0, 4), "text_id": x["id"],
+                       "source": f"the stair note {x['text'].strip()[:40]!r} ({x['id']}): {n} risers of {h:g} cm"}
+        break
     vals = sorted({int(m.group(1)) for x in near for m in [TREAD_NUMBER_RE.match(x["text"])] if m and 1 <= int(m.group(1)) <= p["tread_numbers_max"]})
     if len(vals) >= p["tread_numbers_min"] and vals[0] == 1 and len(vals) / vals[-1] >= p["tread_numbers_share"]:
         out["numbers"] = {"risers": vals[-1], "source": f"the numbered treads 1 to {vals[-1]} in the drawing ({len(vals)} numbers read)"}
     return out
 
 
-def drawn_treads(cx: Ctx, t: Thing) -> dict:
+def drawn_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     """How many risers a stair has (round R2, item 2), from what the drawing says before what the draft counted: the stair note
     (``n x h = H``: the record's ``formula`` or one found in the drawing), else the numbered treads (winders included: the numbers
     run through the turn; the record's ``steps_drawn`` or the run found in the drawing, the higher), else the draft's own count of
@@ -888,7 +899,8 @@ def drawn_treads(cx: Ctx, t: Thing) -> dict:
     base = {"draft_count": draft, "straight_lines": lines, "winders": winders, "flights": len(flights),
             "steps_drawn": st.get("steps_drawn")}
     f = st.get("formula") or {}
-    got = scan_treads(cx, t)
+    got = scan_treads(cx, t, rise)
+    base["ignored_notes"] = list(got.get("ignored") or [])
     if f.get("risers"):
         note_rise = f.get("rise_m") or (float(f["risers"]) * float(f["riser_m"]) if f.get("riser_m") else None)
         return dict(base, risers=int(f["risers"]), kind="note", note_rise_m=r3(note_rise),
@@ -950,12 +962,13 @@ def v_stair_route(cx: Ctx, rec: dict):
         checks.append(chk("elevations_known", False, [e0, e1]))
         return REJECTED, f"{fr} or {to} has no elevation to measure the rise", checks, effect, True
     rise = float(e1) - float(e0)
-    tr = drawn_treads(cx, t)
+    tr = drawn_treads(cx, t, rise)
     risers = int(tr["risers"])
     h = rise / risers if risers else None
+    ignored = ("; not read (it fits no storey rise): " + "; ".join(tr["ignored_notes"])) if tr.get("ignored_notes") else ""
     effect["rise_m"] = r3(rise)
     effect["riser_m"] = r3(h)
-    effect["risers"] = {k: tr.get(k) for k in ("risers", "kind", "source", "draft_count", "steps_drawn", "winders", "note_rise_m")}
+    effect["risers"] = {k: tr.get(k) for k in ("risers", "kind", "source", "draft_count", "steps_drawn", "winders", "note_rise_m", "ignored_notes")}
     # a count the drawing gives (a note, numbered treads) above what the stair record holds corrects it (apply: ``steps_drawn``)
     held = int(tr.get("steps_drawn") or 0) or int(tr["draft_count"])
     corrected = tr["kind"] != "draft" and risers > held
@@ -968,7 +981,7 @@ def v_stair_route(cx: Ctx, rec: dict):
         okh, _, how = riser_band(cx, rise, tr)
         checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
         if not okh:
-            return REJECTED, f"{how} is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m", checks, effect, True
+            return REJECTED, f"{how} is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m{ignored}", checks, effect, True
         if tr.get("note_rise_m"):
             okn = abs(float(tr["note_rise_m"]) - rise) <= p["rise_note_tol_m"]
             checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(tr["note_rise_m"]), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
@@ -978,13 +991,13 @@ def v_stair_route(cx: Ctx, rec: dict):
     from_documents_side = have_side is not None and not assumed
     if side == have_side and from_documents_side:
         return FROM_DOCUMENTS, (f"{ref}: the drawing's numbered treads climb {side}; {fr} to {to} fits {h:.3f} m risers ({risers} risers: "
-                                f"{tr['source']})" if h else f"{ref}: the drawing climbs {side}"), \
+                                f"{tr['source']}){ignored}" if h else f"{ref}: the drawing climbs {side}{ignored}"), \
             checks, effect, (fr, to) != (own, src.next_level(own or "")) or corrected
     if side != have_side and from_documents_side:
         checks.append(chk("direction_read_from_the_drawing", False, have_side, side))
-        return REJECTED, f"the drawn tread numbering of {ref} climbs {have_side}, not {side}", checks, effect, True
+        return REJECTED, f"the drawn tread numbering of {ref} climbs {have_side}, not {side}{ignored}", checks, effect, True
     return INFERRED, (f"{ref}: no up arrow or tread numbers are drawn; {side} is not contradicted"
-                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "")), checks, effect, True
+                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "") + ignored), checks, effect, True
 
 
 def stair_polygon(f: dict):
@@ -1088,7 +1101,7 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     # the lower stair's own risers: its storey is the one below this stair's
     e0, e1 = src.levels[low.level].get("elevation"), src.levels[own].get("elevation")
     if e0 is not None and e1 is not None and float(e1) > float(e0):
-        tr = drawn_treads(cx, low)
+        tr = drawn_treads(cx, low, float(e1) - float(e0))
         okh, h, how = riser_band(cx, float(e1) - float(e0), tr)
         checks.append(chk("lower_stair_risers_fit", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
         effect["lower_riser_m"] = r3(h)

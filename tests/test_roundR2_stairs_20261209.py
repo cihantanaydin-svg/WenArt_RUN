@@ -129,6 +129,29 @@ def test_item2_numbers_in_the_drawing_form_a_run_only_when_most_of_them_are_ther
     assert tr["kind"] == "numbers" and tr["risers"] == 17 and tr["steps_drawn"] == 9
 
 
+def test_review_s2_the_nearest_note_that_fits_the_storey_is_read_and_a_note_that_fits_nothing_is_named():
+    stair = {"flights": [{"lines": 4}, {"lines": 4}], "direction": [0.0, 1.0], "direction_assumed": False}
+    near = {"id": "TEXT:N1", "text": "12 x 17 = 2.04", "at": [530.0, 540.0], "layer": "L", "height": 0.2}      # 0.10 m from the stair, 2.04 m rise
+    far = {"id": "TEXT:F1", "text": "17 x 17.5 = 2.98", "at": [600.0, 530.0], "layer": "L", "height": 0.2}      # 0.70 m, 2.98 m rise
+    cx = _stair_ctx(stair, rise=3.0, texts=[far, near], drawing=True)
+    t = cx.thing("f_L0_001", "stair")
+    assert VF.scan_treads(cx, t)["note"]["text_id"] == "TEXT:N1"                          # no storey given: the nearest note
+    got = VF.scan_treads(cx, t, 3.0)
+    assert got["note"]["text_id"] == "TEXT:F1" and got["note"]["risers"] == 17            # the storey is 3.0 m: the nearer note fits nothing
+    assert len(got["ignored"]) == 1 and "TEXT:N1" in got["ignored"][0] and "2.04 m" in got["ignored"][0]
+    verdict, msg, _, effect, _ = _route(cx)
+    assert verdict != VF.REJECTED and effect["risers"]["risers"] == 17 and effect["risers"]["kind"] == "note", msg
+    assert "not read (it fits no storey rise)" in msg and "TEXT:N1" in msg and effect["risers"]["ignored_notes"] == got["ignored"]
+    # the order of the drawing's texts does not decide: the distance does
+    assert VF.scan_treads(_stair_ctx(stair, texts=[near, far], drawing=True), t, 3.0)["note"]["text_id"] == "TEXT:F1"
+    # a note that fits nothing is no stair note: the draft count stands and the note is named
+    only = _stair_ctx(stair, rise=3.0, texts=[near], drawing=True)
+    verdict, msg, _, effect, _ = _route(only)
+    assert effect["risers"]["kind"] == "draft" and "TEXT:N1" in msg and effect["risers"]["ignored_notes"]
+    # two notes that fit: the nearer wins
+    both = _stair_ctx(stair, rise=3.0, texts=[far, dict(far, id="TEXT:F2", text="17 x 17 = 2.89", at=[540.0, 530.0])], drawing=True)
+    assert VF.scan_treads(both, both.thing("f_L0_001", "stair"), 3.0)["note"]["text_id"] == "TEXT:F2"
+
 # ============================================================================================================ item 3
 # a stair drawn on its own plan that is the top flight of the stair from the level below
 def _top_ctx(upper_center=(5.0, 5.0), rooms_above=True, stair_above=False, void_above=False):
