@@ -651,12 +651,151 @@ def self_check_walls(cx: Ctx, effect: dict, ref: str) -> Optional[str]:
     return None
 
 
+def box_lines(cx: Ctx, t: Thing, pad_m: float = 0.0) -> tuple:
+    """``(window, rows)``: the straight drawn lines inside a picture box (or round a drawn entity), by code. ``window`` is the box as a shapely
+    rectangle in building metres (grown by ``pad_m``); ``rows`` are ``{"seg", "entity", "layer", "inside"}``: every LINE or polyline
+    segment of the drawing that meets it, with the length of it inside. A reader's box names where to look, code reads what is drawn."""
+    from shapely.geometry import LineString
+    from shapely.geometry import box as sbox
+
+    src = cx.src
+    if t.kind == "entity":
+        segs = src.entity_segments(t)
+        pts = [q for s in segs for q in s]
+    else:
+        pts = list(t.bpoints)
+    if not (pts and t.level and t.file and t.box):
+        return None, []
+    x0, y0 = min(q[0] for q in pts) - pad_m, min(q[1] for q in pts) - pad_m
+    x1, y1 = max(q[0] for q in pts) + pad_m, max(q[1] for q in pts) + pad_m
+    win = sbox(x0, y0, x1, y1)
+    mpu = t.mpu or 1.0
+    grow = (pad_m + 0.5) / mpu
+    rows = []
+    for e in src.entities_in(t.file, (t.box[0] - grow, t.box[1] - grow, t.box[2] + grow, t.box[3] + grow)):
+        try:
+            layer = str(e.dxf.layer)
+        except Exception:  # noqa: BLE001
+            layer = ""
+        for a, b in src.segments_of(e, t.level):
+            inside = LineString([a, b]).intersection(win).length
+            if inside > 0:
+                rows.append({"seg": (a, b), "entity": f"{e.dxftype()}:{e.dxf.handle}", "layer": layer, "inside": inside})
+    return win, rows
+
+
+def wall_from_lines(cx: Ctx, win, rows: list, lid) -> Optional[dict]:
+    """The wall the drawn lines of a box make (round R3, item 6): the best parallel PAIR (within ``line_pair_angle_deg``, ``line_wall_thickness_m``
+    apart, overlapping over ``line_box_wall_min_m`` and ``line_pair_overlap_share`` of the shorter), its centre line the middle between the
+    faces and its width their gap; else the longest SINGLE line at least ``line_box_wall_min_m`` inside the box, its width the level's wall
+    thickness. ``{"line", "width", "pair", "entities", "layers", "length"}`` or None when the box holds no line of wall length."""
+    from shapely.geometry import LineString
+
+    p = cx.p
+    need = p["line_box_wall_min_m"]
+    clipped = []
+    for r in rows:
+        g = LineString(r["seg"]).intersection(win)
+        if g.geom_type == "LineString" and g.length >= need:
+            clipped.append(dict(r, cut=(tuple(g.coords[0]), tuple(g.coords[-1])), length=g.length))
+    if not clipped:
+        return None
+    best = None
+    lo, hi = p["line_wall_thickness_m"]
+    for i, a in enumerate(clipped):
+        (ax0, ay0), (ax1, ay1) = a["cut"]
+        ux, uy = (ax1 - ax0) / a["length"], (ay1 - ay0) / a["length"]
+        for b in clipped[i + 1:]:
+            (bx0, by0), (bx1, by1) = b["cut"]
+            vx, vy = (bx1 - bx0) / b["length"], (by1 - by0) / b["length"]
+            if abs(ux * vy - uy * vx) > math.sin(math.radians(p["line_pair_angle_deg"])):
+                continue
+            gap = abs((bx0 - ax0) * uy - (by0 - ay0) * ux)
+            if not lo <= gap <= hi:
+                continue
+            sa = sorted(((bx0 - ax0) * ux + (by0 - ay0) * uy, (bx1 - ax0) * ux + (by1 - ay0) * uy))
+            s0, s1 = max(0.0, sa[0]), min(a["length"], sa[1])
+            overlap = s1 - s0
+            if overlap < need or overlap < p["line_pair_overlap_share"] * min(a["length"], b["length"]):
+                continue
+            side = ((bx0 - ax0) * -uy + (by0 - ay0) * ux)
+            sign = 1.0 if side >= 0 else -1.0
+            nx, ny = -uy * sign * gap / 2.0, ux * sign * gap / 2.0
+            line = [[ax0 + ux * s0 + nx, ay0 + uy * s0 + ny], [ax0 + ux * s1 + nx, ay0 + uy * s1 + ny]]
+            if best is None or overlap > best["length"]:
+                best = {"line": line, "width": gap, "pair": True, "entities": [a["entity"], b["entity"]], "layers": [a["layer"], b["layer"]], "length": overlap}
+    if best:
+        return best
+    a = max(clipped, key=lambda r: r["length"])
+    walls = sorted(float(w.get("thickness") or 0) for w in cx.src.building.get("walls") or [] if w.get("level_id") == lid and w.get("thickness"))
+    return {"line": [list(a["cut"][0]), list(a["cut"][1])], "width": walls[len(walls) // 2] if walls else p["build_wall_thickness_m"], "pair": False,
+            "entities": [a["entity"]], "layers": [a["layer"]], "length": a["length"]}
+
+
+def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = None):
+    """Round R3 (item 6): ``line_role`` ``wall`` on a picture box (or a drawn entity, or a ``hull_wall`` completion that names a line): code reads
+    the drawn lines of the box (``box_lines``), makes the wall of them (``wall_from_lines``: a parallel pair, else a single line at the level's wall
+    thickness), and measures it as the R2 wall decision does: it must not cut a room (``line_cuts_room_share``), lie on a layer that holds no walls
+    (text, dimension, furniture, hatch, axis) or stand already (a built wall along it). ``from_documents`` when the lines lie on a wall layer,
+    ``inferred`` otherwise; rejected when the box holds no line of ``line_box_wall_min_m``. Applied: ``agent_build.set_line_role`` builds the wall
+    from the lines the verdict carries."""
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest.generic import layer_names as LN
+
+    p = cx.p
+    ref = rec["points_at"][0]
+    role = rec["answer"].get("role", "wall")
+    lid = t.level
+    effect = {"op": "line_role", "target": ref, "level": lid, "role": role, "was": "", "from_box": True}
+    if completion:
+        effect["completion"] = completion
+    checks = [chk("box_has_a_place", bool(lid and (t.bpoints or t.box)), lid)]
+    if role != "wall":
+        return REJECTED, (f"{ref} is a picture box or a drawn entity: only the role wall can be answered on it (point at the line set or the wall "
+                          f"of a line that is no wall)"), checks, effect, True
+    if not lid:
+        return REJECTED, f"{ref} has no place in the building frame", checks, effect, True
+    win, rows = box_lines(cx, t, p["line_pair_gap_max_m"] if t.kind == "entity" else 0.0)
+    made = wall_from_lines(cx, win, rows, lid) if win is not None else None
+    checks.append(chk("a_line_of_wall_length", made is not None, len(rows), p["line_box_wall_min_m"],
+                      f"{len(rows)} drawn line segment(s) meet the box"))
+    if made is None:
+        return REJECTED, f"{ref}: the box holds no drawn line of wall length ({p['line_box_wall_min_m']:.1f} m): there is no line to build a wall on", \
+            checks, effect, True
+    from shapely.geometry import LineString
+
+    g = LineString([tuple(q) for q in made["line"]])
+    layers = [x for x in made["layers"] if x]
+    on_wall_layer = bool(layers) and all(LN.draws_walls(x) for x in layers)
+    bad = [x for x in layers if LN.name_role(x) in ("text", "dimension", "furniture", "hatch", "axis")]
+    effect.update(line=[[round(q[0], 4), round(q[1], 4)] for q in made["line"]], width=r3(made["width"]), pair=made["pair"], entities=",".join(made["entities"]),
+                  layer=layers[0] if layers else None, layers=layers, length_m=r3(made["length"]))
+    checks.append(chk("layer_can_hold_a_wall", not bad, bad or [LN.name_role(x) for x in layers]))
+    if bad:
+        return REJECTED, f"the lines of {ref} lie on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
+    _, cut = room_bound(cx, g, lid)
+    checks.append(chk("does_not_cut_a_room", cut < p["line_cuts_room_share"], r3(cut), p["line_cuts_room_share"]))
+    if cut >= p["line_cuts_room_share"]:
+        return REJECTED, f"the line of {ref} runs inside a room over {cut:.0%} of its length: a wall does not cut a room", checks, effect, True
+    for w in cx.src.reading.of_level("walls", lid):
+        if w.get("start") and w.get("end") and AB._along(made["line"], w, max(made["width"], float(w.get("thickness") or 0.0)) / 2.0
+                                                          + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
+            checks.append(chk("no_wall_stands_there", False, w.get("id")))
+            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    what = (f"a drawn pair {made['width']:.2f} m apart" if made["pair"] else f"a single drawn line (a wall of the level's {made['width']:.2f} m)")
+    how = f"on the wall layer {layers[0]}" if on_wall_layer else f"on layer {layers[0] if layers else '?'}"
+    return (FROM_DOCUMENTS if on_wall_layer else INFERRED), (f"{ref}: {what}, {made['length']:.1f} m long, {how}; it cuts no room"
+                                                             + (f" (the completion {completion} names this line)" if completion else "")), checks, effect, True
+
+
 def v_line_role(cx: Ctx, rec: dict):
     from shapely.geometry import Polygon
 
     p, src = cx.p, cx.src
     ref = rec["points_at"][0]
-    t = cx.thing(ref, "line_set", "wall")
+    t = cx.thing(ref, "line_set", "wall", "image_box", "entity")
+    if t.kind in ("image_box", "entity"):
+        return v_line_role_box(cx, rec, t)
     role = rec["answer"]["role"]
     lid = t.level
     draft_role = "wall" if t.kind == "wall" else (t.data.get("role") or "")
@@ -1435,6 +1574,20 @@ def v_completion(cx: Ctx, rec: dict):
     named = completion_named(cx, ref)
     if kind == "none" and named is not None and named.get("kind") in STAIR_VETO_KINDS:
         return v_stair_veto(cx, rec, [named], ref)
+    if kind == "hull_wall":
+        # round R3 (item 6): a hull wall the reader proposes where a line is drawn names that line (a line set, a picture box or a drawn
+        # entity): the same code path as a wall decision, the wall is built from the drawn lines
+        try:
+            probe = src.resolve(ref)
+        except ResolveError:
+            probe = None
+        if probe is not None and probe.kind in ("line_set", "image_box", "entity"):
+            rec2 = dict(rec, answer={"role": "wall"})
+            if probe.kind == "line_set":
+                res = v_line_role(cx, rec2)
+                res[3]["completion"] = "hull_wall"
+                return res
+            return v_line_role_box(cx, rec2, probe, completion="hull_wall")
     t = cx.thing(ref, "level", "room", "region", "stair", "opening", "wall")
     if kind == "none" and t.kind == "opening" and (t.data.get("type") == "door"):
         return v_door_veto(cx, rec, t, ref)

@@ -11832,3 +11832,16 @@ side in one wall (gap at most `opening_merge_gap_m`), of the answered type, each
 (`agent_build.merge_openings`, labelled `from_documents`; the two it replaced are kept in `building["agent_merged_openings"]`, contract
 `check_agent_merged_openings`; op `opening_merge` in `ACCEPTED_OPS`). New thresholds (`defaults.yaml` `reading_agent:` and `BUILTIN`):
 `room_area_text_tol` 0.3, `opening_merge_gap_m` 0.15, `opening_merge_width_m` [1.2, 3.0]. Tests: `test_item5_*`.
+
+**Item 6: a wall from a picture box** (lesson UL746; `verify.py:box_lines`, `wall_from_lines`, `v_line_role_box`, `v_line_role`, `v_completion`,
+`schemas.py`, `ingest/agent_build.py:set_line_role`). `line_role` (role `wall` only) may point at an `image:` box or a drawn entity where the draft
+built no wall: code reads the straight drawn lines that meet the box (`box_lines`), makes the wall of them (`wall_from_lines`: the best parallel
+pair within `line_pair_angle_deg`, `line_wall_thickness_m` apart and overlapping at least `line_box_wall_min_m` and `line_pair_overlap_share`, its
+centre line the middle between the faces and its width their gap; else the longest single line of at least `line_box_wall_min_m` inside the box at
+the level's median wall thickness) and measures it as the R2 wall decision does. `from_documents` when every layer of the lines draws walls,
+`inferred` otherwise; `rejected` when the box holds no line of wall length, a layer is a text, dimension, furniture, hatch or axis layer, or the line
+cuts a room (`line_cuts_room_share`); `inferred` with no change when a wall stands on it already. The verdict's effect carries the line, width and
+entity ids (`from_box`), so `agent_build.set_line_role` builds the wall without a record of the wall reader (method `vector`, the label says how sure
+the reading is). A `hull_wall` completion whose `points_at` is a line set, a picture box or a drawn entity is answered by the same code path
+(the effect keeps `completion: hull_wall`). New threshold (`defaults.yaml` `reading_agent:` and `BUILTIN`): `line_box_wall_min_m` 0.8. Tests:
+`test_item6_*` (8).

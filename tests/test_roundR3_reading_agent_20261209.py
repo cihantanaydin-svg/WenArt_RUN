@@ -724,3 +724,136 @@ def _notag():
     b = _merge_building()
     b["openings"][1].pop("size_tag")
     return b
+
+
+# ---------------------------------------------------------------------------------------------------- item 6: line_role on a picture box
+
+
+def _ent(handle, layer, a, b):
+    import types
+
+    e = types.SimpleNamespace(dxf=types.SimpleNamespace(layer=layer, handle=handle), segs=[(a, b)])
+    e.dxftype = lambda: "LINE"
+    return e
+
+
+def _cx6(lines, building=None):
+    """A context whose source holds the given drawn lines ``(handle, layer, a, b)`` (building metres = drawing units)."""
+    ents = [_ent(*ln) for ln in lines]
+    cx = _cx5(building or _box_building())
+    cx.src.entities_in = lambda file, box: ents
+    cx.src.segments_of = lambda e, level: list(e.segs)
+    return cx
+
+
+def _ibox(x0=9.0, y0=-1.0, x1=11.0, y1=5.0):
+    return SR.Thing(id="ib_L0_001", kind="image_box", level="L0", file="f.dxf", mpu=1.0, box=(x0, y0, x1, y1),
+                    bpoints=[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+
+
+def _line_role(cx, t, ref="ib_L0_001", role="wall"):
+    from wenart.reading_agent import verify as VF
+
+    cx.thing = lambda r, *kinds: t
+    return VF.v_line_role(cx, {"id": "l", "kind": "line_role", "points_at": [ref], "answer": {"role": role}})
+
+
+def test_item6_a_pair_in_a_box_on_a_wall_layer_is_a_wall_from_documents():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx6([("A1", "WALL", (9.9, 0.0), (9.9, 4.0)), ("A2", "WALL", (10.1, 0.0), (10.1, 4.0))])
+    verdict, msg, checks, effect, changes = _line_role(cx, _ibox())
+    assert verdict == VF.FROM_DOCUMENTS, msg
+    assert changes and effect["op"] == "line_role" and effect["from_box"] and effect["pair"]
+    assert abs(effect["width"] - 0.2) < 1e-6 and effect["length_m"] > 3.9
+    xs = {round(q[0], 3) for q in effect["line"]}
+    assert xs == {10.0}, "the centre line is the middle between the faces"
+    assert effect["entities"] == "LINE:A1,LINE:A2"
+
+
+def test_item6_a_single_line_gets_the_levels_wall_thickness_and_is_inferred():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx6([("A1", "0", (10.0, 0.0), (10.0, 4.0))])
+    verdict, msg, checks, effect, changes = _line_role(cx, _ibox())
+    assert verdict == VF.INFERRED and changes, msg
+    assert effect["pair"] is False and abs(effect["width"] - 0.2) < 1e-6, "the median thickness of the level's walls"
+    assert effect["entities"] == "LINE:A1"
+
+
+def test_item6_no_line_of_wall_length_is_rejected():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx6([("A1", "WALL", (10.0, 0.0), (10.0, 0.4))])
+    verdict, msg, checks, effect, changes = _line_role(cx, _ibox())
+    assert verdict == VF.REJECTED and "no drawn line of wall length" in msg
+    assert _line_role(_cx6([]), _ibox())[0] == VF.REJECTED, "an empty box"
+
+
+def test_item6_a_line_on_a_layer_that_holds_no_walls_or_cutting_a_room_is_rejected():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx6([("A1", "DIM", (10.0, 0.0), (10.0, 4.0))])
+    verdict, msg, *_ = _line_role(cx, _ibox())
+    assert verdict == VF.REJECTED and "dimension" in msg
+    b = _box_building()
+    b["rooms"] = [{"id": "r_L0_a", "level_id": "L0", "room_type": "living", "label": "Salon", "polygon": _sq(9, 0, 12, 4)}]
+    cx = _cx6([("A1", "WALL", (10.0, 0.0), (10.0, 4.0))], b)
+    verdict, msg, *_ = _line_role(cx, _ibox())
+    assert verdict == VF.REJECTED and "cut a room" in msg, msg
+
+
+def test_item6_a_wall_that_stands_already_is_not_built_again_and_other_roles_are_refused_on_a_box():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx6([("A1", "WALL", (5.0, 0.2), (5.0, 4.8))])
+    verdict, msg, checks, effect, changes = _line_role(cx, _ibox(4.0, -1.0, 6.0, 6.0))
+    assert verdict == VF.INFERRED and not changes and "stands on" in msg
+    assert _line_role(_cx6([("A1", "WALL", (10.0, 0.0), (10.0, 4.0))]), _ibox(), role="notation")[0] == VF.REJECTED
+
+
+def test_item6_a_hull_wall_completion_that_names_a_line_goes_the_same_way():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx6([("A1", "WALL", (9.9, 0.0), (9.9, 4.0)), ("A2", "WALL", (10.1, 0.0), (10.1, 4.0))])
+    t = _ibox()
+    cx.src.resolve = lambda ref: t
+    cx.thing = lambda ref, *kinds: t
+    verdict, msg, checks, effect, changes = VF.v_completion(cx, {"id": "c", "kind": "completion", "points_at": ["ib_L0_001"],
+                                                                 "answer": {"completion": "hull_wall"}})
+    assert verdict == VF.FROM_DOCUMENTS and changes, msg
+    assert effect["op"] == "line_role" and effect["completion"] == "hull_wall" and effect["from_box"]
+    assert "hull_wall" in msg
+    cx2 = _cx6([])
+    cx2.src.resolve = lambda ref: t
+    cx2.thing = lambda ref, *kinds: t
+    assert VF.v_completion(cx2, {"id": "c", "kind": "completion", "points_at": ["ib_L0_001"], "answer": {"completion": "hull_wall"}})[0] == VF.REJECTED
+
+
+def test_item6_the_decision_builds_the_wall_from_the_lines_the_verdict_carries():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import apply as AP
+    from wenart.schema import contracts as C
+
+    cx = _cx6([("A1", "WALL", (9.9, 0.0), (9.9, 4.0)), ("A2", "WALL", (10.1, 0.0), (10.1, 4.0))])
+    verdict, msg, checks, effect, changes = _line_role(cx, _ibox())
+    dec = {"id": "p9", "kind": "line_role", "label": "from_documents", "reason": msg, "effect": effect, "reason_given": msg, "confidence": 0.8}
+    b = _box_building()
+    out = AB.set_line_role(b, dec, {}, None)
+    assert out["outcome"] == "applied", out
+    new = [w for w in b["walls"] if w["id"].startswith("w_L0_a")]
+    assert len(new) == 1 and abs(new[0]["thickness"] - 0.2) < 1e-6
+    assert abs(new[0]["start"][0] - 10.0) < 1e-6 and abs(new[0]["end"][0] - 10.0) < 1e-6
+    assert new[0]["evidence"][0]["method"] == "vector"
+    assert AB.set_line_role(b, dec, {}, None)["outcome"] == "confirmed", "the wall stands now"
+    doc = AP.accepted_doc({"project": "p", "round": 1, "model": "m", "verdicts": [
+        {"id": "p9", "kind": "line_role", "points_at": ["ib_L0_001"], "answer": {"role": "wall"}, "reason_given": "r", "confidence": 0.8,
+         "verdict": "accepted_from_documents", "label": "from_documents", "message": msg, "effect": effect, "changes_draft": True}]})
+    assert C.check_accepted(doc) == [], C.check_accepted(doc)
+
+
+def test_item6_the_answer_form_names_a_box_for_a_line_role_and_a_line_for_a_hull_wall():
+    from wenart.reading_agent import schemas as SC
+
+    text = SC.format_md()
+    assert "pixel box on the drawn line or pair" in text and "`hull_wall`: the drawn line or pair" in text

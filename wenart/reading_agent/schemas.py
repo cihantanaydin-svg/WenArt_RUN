@@ -407,8 +407,10 @@ def _answer_cell(kind: str) -> str:
 POINTS_CELL = {
     "region_class": "a region id", "storey": "the plan region's id", "repeat_of": "a region id",
     "stacking_anchor": "two drawn ids that are the same place (stairs, grid texts, columns)",
-    "line_role": "a line-set id (`ls_...`) or a wall id", "opening_type": "an opening id or a gap id (`gp_...`)",
-    "stair_route": "a stair id", "completion": "a room, level or region id",
+    "line_role": "a line-set id (`ls_...`) or a wall id; or, for a wall the draft missed, a pixel box on the drawn line or pair (role `wall` only: code "
+                 "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity", "opening_type": "an opening id or a gap id (`gp_...`)",
+    "stair_route": "a stair id", "completion": "a room, level or region id; `hull_wall`: the drawn line or pair the hull wall stands on (a pixel box or "
+                  "a line-set id), code builds it as a wall decision",
     "storey_from_section": "the section region id, then the level texts or marks it reads",
     "finding_verdict": "the EVIDENCE: the ids of the drawn or read things at the finding's place that show it false (a wall, a room, a text, "
                        "a line set); at least one, two for a critical finding. What fits depends on the kind (code measures it): a room or the label's text "

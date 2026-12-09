@@ -81,7 +81,13 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     if role == "wall" and was != "wall":
-        rec = _record(decisions, lid, e.get("entities"))
+        if e.get("from_box") and e.get("line"):
+            # round R3 (item 6): the drawn lines the code resolved in a picture box (a pair or a single line): the verdict carries them, no
+            # decision record of the wall reader is needed
+            rec = {"id": e.get("entities"), "line": e["line"], "layer": e.get("layer"), "rule": "drawn lines in a picture box",
+                   "features": {"width": e.get("width")}}
+        else:
+            rec = _record(decisions, lid, e.get("entities"))
         if rec is None or not rec.get("line"):
             return AR.outcome(dec, "recorded", f"{e.get('target')}: the wall reader's pair record is not in this run (a stored reading holds "
                                               f"none); the decision is recorded")

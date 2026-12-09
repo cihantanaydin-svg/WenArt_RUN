@@ -7348,6 +7348,16 @@
    "request": "Round R3 item 5 (9 Dec 2026): the reader sees the rooms and openings the drawing holds. An MTEXT has a box (insert, char_height, width, attachment point) and is indexed like a TEXT, so its id resolves. A label is a name or a code with or without an area text on any text layer (<letters> <area>); a room_add on such a label must close a face of that area (room_area_text_tol). Where no label is drawn the reader points at a picture box and answers {type: <room type>}: code closes the face from the built and the drawn walls (wall-layer pairs the reader left as notation), checks the type's area range, names the room by its role name marked inferred (label_inferred, label_role) and keeps the dimension texts of the box as evidence. An opening_add that points at two openings side by side in one wall whose drawn size tags sum to one double door (100/220 + 50/220) becomes one opening of the drawn type and width (opening_merge, agent_merged_openings keeps the two it replaced).",
    "lesson": "Round R3 item 5 (9 Dec 2026): the reader sees the rooms and openings the drawing holds. An MTEXT has a box (insert, char_height, width, attachment point) and is indexed like a TEXT, so its id resolves. A label is a name or a code with or without an area text on any text layer (<letters> <area>); a room_add on such a label must close a face of that area (room_area_text_tol). Where no label is drawn the reader points at a picture box and answers {type: <room type>}: code closes the face from the built and the drawn walls (wall-layer pairs the reader left as notation), checks the type's area range, names the room by its role name marked inferred (label_inferred, label_role) and keeps the dimension texts of the box as evidence. An opening_add that points at two openings side by side in one wall whose drawn size tags sum to one double door (100/220 + 50/220) becomes one opening of the drawn type and width (opening_merge, agent_merged_openings keeps the two it replaced).",
    "question": null
+  },
+  {
+   "id": "UL746",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A wall the reader sees on a drawing but the draft missed is answered by a picture box or a line, not by a made-up coordinate: code reads the drawn lines in the box (a parallel pair gives centre and width, a single line takes the level's wall thickness), labels it from_documents on a wall layer and inferred otherwise, and rejects it when no line of wall length is there, on a text, dimension, furniture, hatch or axis layer, or when it cuts a room. A hull_wall completion that names a drawn line goes the same path (round R3, item 6).",
+   "lesson": "A wall the reader sees on a drawing but the draft missed is answered by a picture box or a line, not by a made-up coordinate: code reads the drawn lines in the box (a parallel pair gives centre and width, a single line takes the level's wall thickness), labels it from_documents on a wall layer and inferred otherwise, and rejects it when no line of wall length is there, on a text, dimension, furniture, hatch or axis layer, or when it cuts a room. A hull_wall completion that names a drawn line goes the same path (round R3, item 6).",
+   "question": null
   }
  ]
 }
