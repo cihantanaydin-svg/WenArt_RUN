@@ -356,6 +356,14 @@ reading_agent:
   finding_mark_tol_m: 0.05        # verify finding_verdict (an elevation finding): a level mark agrees with the model's elevation within this
   finding_landing_room_types: [hall, stair, corridor]   # ... a door finding (lift or landing door): the door belongs to a room of one of these types
   finding_critical_evidence_min: 2  # ... two for a critical finding
+  finding_piece_reach_m: 0.3      # round R3 (RC4): a drawn line is evidence against an unbuilt-wall finding when it lies within this of one of the finding's pieces ...
+  finding_edge_reach_m: 0.3       # ... and lies within this of the edge of an outdoor space or a site item of the level (a single line, on no wall layer)
+  finding_core_reach_m: 1.0       # round R3 (RC14): the lift or shaft room (or its drawn word) on the named level lies within this of the lift's place
+  finding_flat_door_min_m: 0.9    # round R3 (lift_door_into_flat, stair_no_landing_door): a flat's entrance door is at least this wide and carries a drawn size tag ...
+  finding_flat_doors_min: 2       # ... a room that holds this many of them (or the stair) is the landing, not a flat's room
+  finding_table_rows_min: 4       # round R3 (room_missing, plan_not_read): a label is a schedule table's when this many texts stand in its column ...
+  finding_table_align_m: 0.4      # ... aligned within this (metres on the drawing), each with a number in its row
+  finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
   top_of_overlap_share: 0.5       # verify stair_route top_of: two stairs of two storeys stand in one place when their footprints share this much of the smaller ...
   top_of_arrival_tol_m: 1.0       # ... or the lower stair's arrival lies this close to the upper stair's foot
   top_of_room_share: 0.5          # verify stair_route top_of: the rooms of the level above must cover this share of the stair's footprint

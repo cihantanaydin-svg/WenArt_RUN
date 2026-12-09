@@ -1742,7 +1742,7 @@ def core_continuity(building: dict) -> list:
                 out.append(_finding("core_continuity", "major", lv["id"],
                                     f"the lift {r['id']} '{_label(r) or '-'}' on {lv['id']} has no lift {where} it on "
                                     f"{storeys[j]['id']}: the core does not continue through the storeys",
-                                    _centre(r), [r["id"]]))
+                                    _centre(r), [r["id"]], other_level=storeys[j]["id"], where=where))
     return out
 
 

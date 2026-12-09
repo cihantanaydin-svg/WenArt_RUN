@@ -63,7 +63,7 @@ def check_rows(res: dict, limit: int = 300) -> list:
         row = {"check": f.get("check"), "severity": f.get("severity"), "level": f.get("level_id"),
                "message": str(f.get("message") or "")[:300], "advisory": bool(f.get("advisory")),
                "element_ids": list(f.get("element_ids") or [])[:12], "place": f.get("place")}
-        for k in ("offset_m", "missing_m", "rule", "pieces", "section_floor_m"):
+        for k in ("offset_m", "missing_m", "rule", "pieces", "section_floor_m", "other_level", "where", "at", "text", "claim"):
             if f.get(k) is not None:
                 row[k] = f[k] if k != "pieces" else f[k][:6]
         row["_n"] = i

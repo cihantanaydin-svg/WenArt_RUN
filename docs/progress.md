@@ -11778,3 +11778,25 @@ carries the packet id, `asked_as` and, for a loop finding, `loop_id`; `finding_v
 `loop.mark_refuted_by_agent` matches) and the fingerprint keeps `id` (the loop's) and `packet_id`. A question that is no finding (a stair, a
 gap ...) is refused with the reason. The id format stays strict for the model; the map is code's. The R2 packet test that indexed the draft's loop
 rows by `id` now indexes by `loop_id`. Tests: `test_item2_*`.
+
+**Item 3: fit rules for the finding kinds the readers met** (lesson UL743; `reading_agent/fit.py`, `verify.py:v_finding_verdict`, `source.py`,
+`reading_check/__init__.py`, `reading_check/sense.py`, `draft.py:check_rows`). A `finding_verdict` refutes a finding only when the evidence it
+points at FITS the claim (`FIT_RULES`); round R2 had rules for room labels, landing doors and the RC9 elevation. The key of a rule is the
+loop's `kind` or the self-check's `check:claim` (`fit.rule_key`: the finding's `claim` or `rule`). New rules: **RC4** (`fit_edge_of_outdoor`: a
+single drawn line, on no wall layer, with no parallel partner at wall-face distance, at one of the finding's pieces and along the edge of an
+outdoor space or a site item of the level; the wall-layer pairs the fresh real19 reading holds are measured and rejected, not forced);
+**RC14 core continuity** (`fit_core_continues`: the lift or shaft room, or a text naming a lift, on the OTHER storey the finding now names
+in `other_level`, within `finding_core_reach_m` of the lift); **RC6 label outside** and **RC7 label in no closed face** (`fit_label_has_face`:
+a room of the label whose outline holds the label's place; the emitters add `claim`, `text` and `at`, the RC6 ones parsed from the
+warning); **lift_door_into_flat** and **stair_no_landing_door** (`fit_landing_room`, after the door rule: the room that holds the lift door
+or the stair is a landing when it holds two or more flat entrance doors, wide with a drawn size tag, or, for a lift door, the stair);
+**room_missing / plan_not_read / mirror_twin_missing** (`fit_label_in_table`, after the room rule: the label's text stands in a schedule
+table, `finding_table_rows_min` lettered rows aligned in its column with a number beside each); **lift_missing, stair_missing,
+balcony_missing** (`fit_element_within_reach`: the element within `finding_evidence_reach_m`, or, when the R2 `place_check` says the loop's
+point lies off the plan, the plan itself: any drawn thing of the level, recorded as `place_off_plan`). A key may hold several rules (any one
+passes). Evidence on another level counts where the finding names it (`other_level`), a finding of no level takes evidence on any (RC6),
+and a schedule table's text, which lies outside every plan, counts for the room kinds. Outdoor spaces (`os_...`) and the site's other items
+(`sa_...`, platforms, paving, parking, pools) can now be pointed at (`outdoor_space`, `site_item` things). A kind still without a rule (the
+level-wide RC7, balcony_no_door ...) stays recorded only. Thresholds in `defaults.yaml` `reading_agent:` and `BUILTIN`:
+`finding_piece_reach_m` 0.3, `finding_edge_reach_m` 0.3, `finding_core_reach_m` 1.0, `finding_flat_door_min_m` 0.9, `finding_flat_doors_min` 2,
+`finding_table_rows_min` 4, `finding_table_align_m` 0.4, `finding_table_reach_m` 12. Tests: `test_item3_*`.

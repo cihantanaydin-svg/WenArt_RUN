@@ -30,6 +30,7 @@ from wenart.read_bakeoff import render as RN
 
 REPO = Path(__file__).resolve().parents[2]
 TEXT_TYPES = ("TEXT", "MTEXT", "ATTRIB", "ATTDEF")
+SITE_LISTS = ("areas", "platforms", "paving", "grass", "parking", "pools", "boundary_walls", "decor")   # round R3: the site's lists of drawn items
 LINE_KINDS = ("wall_or_notation", "wall_fill", "thin_wall", "wall_join", "wall_part", "opening_wall")
 IMAGE_RE = re.compile(r"^image:([^:]+):(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$")
 HANDLE_ID_RE = re.compile(r"^(?:[A-Z]+:)?([0-9A-Fa-f]{1,12})$")
@@ -156,6 +157,11 @@ class Source:
         self.marks = {m["id"]: m for m in building.get("level_marks") or [] if m.get("id")}
         self.stairs = {f["id"]: f for f in building.get("furniture") or []
                        if f.get("id") and f.get("type") in ("stair", "ramp")}
+        # round R3 (item 3): the site's outdoor spaces and its other drawn areas have ids the loop and the self-check name
+        site = building.get("site") if isinstance(building.get("site"), dict) else {}
+        self.spaces = {x["id"]: x for x in site.get("outdoor_spaces") or [] if isinstance(x, dict) and x.get("id")}
+        self.site_items = {x["id"]: x for key in SITE_LISTS for x in site.get(key) or []
+                           if isinstance(x, dict) and x.get("id") and x["id"] not in self.spaces}
         self._docs: dict = {}
         self._decisions: dict = {}
         self._line_sets: dict = {}
@@ -454,6 +460,33 @@ class Source:
             return t
         return None
 
+    def segments_of(self, e, level_id: str) -> list:
+        """The straight segments of a LINE, LWPOLYLINE or POLYLINE entity in the building's metres of a level (``[]`` for another type)."""
+        typ = e.dxftype()
+        try:
+            if typ == "LINE":
+                pts, closed = [tuple(e.dxf.start)[:2], tuple(e.dxf.end)[:2]], False
+            elif typ == "LWPOLYLINE":
+                pts, closed = [tuple(q) for q in e.get_points("xy")], bool(e.closed)
+            elif typ == "POLYLINE":
+                pts, closed = [tuple(v.dxf.location)[:2] for v in e.vertices], bool(e.is_closed)
+            else:
+                return []
+        except Exception:  # noqa: BLE001 - a malformed entity has no segments
+            return []
+        bps = [self.to_building(level_id, q) for q in pts]
+        if not bps or not all(bps):
+            return []
+        bps = [tuple(q) for q in bps]
+        segs = list(zip(bps, bps[1:])) + ([(bps[-1], bps[0])] if closed and len(bps) > 2 else [])
+        return [(a, b) for a, b in segs if math.dist(a, b) > 0]
+
+    def entity_segments(self, t: Thing) -> list:
+        """The segments of the entity a thing stands for (``segments_of``), ``[]`` when it is none or its drawing is not open."""
+        doc = self.doc(t.file) if (t.file and t.handles and t.level) else None
+        e = doc.doc.entitydb.get(t.handles[0]) if doc is not None else None
+        return self.segments_of(e, t.level) if e is not None else []
+
     # ------------------------------------------------------------------------------------------------ resolve
     def _dxf_pts(self, level_id: str, bpts: Iterable[Sequence[float]]) -> list:
         out = []
@@ -530,6 +563,16 @@ class Source:
                 hs += RN.parse_handles(str(ev.get("entity") or ""))
             return self._level_thing(ref, "level_mark", m.get("level_id"), [tuple(m["point"])] if m.get("point") else [],
                                      m, handles=hs, text=m.get("raw"))
+        for pool, kind in ((self.spaces, "outdoor_space"), (self.site_items, "site_item")):
+            if ref in pool:
+                x = pool[ref]
+                lid = x.get("level_id")
+                poly = [tuple(q[:2]) for q in x.get("polygon") or [] if len(q) >= 2]
+                if not poly and x.get("start") and x.get("end"):
+                    poly = [tuple(x["start"][:2]), tuple(x["end"][:2])]
+                if lid in self.levels and poly:
+                    return self._level_thing(ref, kind, lid, poly, x, closed=len(poly) >= 3, text=x.get("label"))
+                raise ResolveError(f"{ref} is a {kind} of the site with no level or no outline: it cannot be pointed at")
         m = re.match(r"^ls_(.+)_(\d{3,})$", ref)
         if m and m.group(1) in self.levels:
             for ls in self.line_sets(m.group(1)):
@@ -547,7 +590,7 @@ class Source:
         t = self.entity_thing(ref)
         if t is not None:
             return t
-        raise ResolveError(f"{ref}: no region, level, wall, opening, stair, room, level mark, line set, gap, text or entity of "
+        raise ResolveError(f"{ref}: no region, level, wall, opening, stair, room, outdoor space, site item, level mark, line set, gap, text or entity of "
                            f"{self.project} has this id")
 
     def exists(self, ref: str) -> bool:

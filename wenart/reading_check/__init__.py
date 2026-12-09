@@ -659,6 +659,9 @@ def is_closure_wall(wall: dict) -> bool:
     return any(isinstance(e, dict) and e.get("rule") == CLOSURE_RULE for e in wall.get("evidence") or [])
 
 
+LABEL_OUTSIDE_RE = re.compile(r"room label '([^']{1,80})' at \((-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\) m lies outside the building")
+
+
 def low_confidence_findings(building: dict) -> list:
     """RC7 (pure): per level with ``reading_confidence: low`` one major finding with its ``reading_review`` reasons;
     per room label the level left in no closed face (``reading_places``) and per outline-closure wall one minor
@@ -703,9 +706,11 @@ def low_confidence_findings(building: dict) -> list:
             else:
                 text = (f"place {n}: room label '{p.get('text') or '?'}' at ({p['at'][0]:.2f}, {p['at'][1]:.2f}) m in no "
                         f"closed face: {p.get('note') or 'the walls around that room do not close'}")
+            # round R3 (item 3): the claim a label place makes, so that a verdict can be fitted to it (``reading_agent.fit``)
             out.append(_finding("RC7", severity, lid, text, place=n,
                                 at=[round(float(p["at"][0]), 2), round(float(p["at"][1]), 2)],
-                                kind=p.get("kind"), text=p.get("text")))
+                                kind=p.get("kind"), text=p.get("text"),
+                                claim=None if p.get("kind") == "undecided_gap" else "label_in_no_face"))
     return out
 
 
@@ -739,7 +744,11 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
                 continue                                # 4 Nov 2026: a reason a low-confidence level carries is RC7's
             if "lies outside the building" in w and any(f"'{n}'" in w for n in carried_names):
                 continue
-            findings.append(_finding("RC6", "major", None, w[:300]))
+            extra = {}
+            m = LABEL_OUTSIDE_RE.search(w)                 # round R3 (item 3): the label and its place, for a verdict's fit rule
+            if m:
+                extra = {"claim": "label_outside", "text": m.group(1), "at": [float(m.group(2)), float(m.group(3))]}
+            findings.append(_finding("RC6", "major", None, w[:300], **extra))
     # 3 Nov 2026 (real10 structure run 20261103-073227-full built nothing: sheets.json failed its schema on the new
     # registration methods, and a pod's sheets stage stops a project whose sheets need review): the sheets' own
     # review reasons are critical

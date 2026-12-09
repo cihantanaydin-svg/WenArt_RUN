@@ -396,7 +396,10 @@ POINTS_CELL = {
     "stair_route": "a stair id", "completion": "a room, level or region id",
     "storey_from_section": "the section region id, then the level texts or marks it reads",
     "finding_verdict": "the EVIDENCE: the ids of the drawn or read things at the finding's place that show it false (a wall, a room, a text, "
-                       "a line set); at least one, two for a critical finding",
+                       "a line set); at least one, two for a critical finding. What fits depends on the kind (code measures it): a room or the label's text "
+                       "for a room finding, the lift or shaft room on the OTHER storey for a core that does not continue, a single drawn line at the edge of "
+                       "an outdoor space (`os_...`) for unbuilt wall, a room that holds two flat entrance doors or the stair for a landing, the element "
+                       "itself for a missing lift, stair or balcony, a schedule table's text for a label no room was read for",
     "room_add": "the text id of the room's name (a drawn label no room covers)",
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol",
     "question_answer": "the question's own ids",

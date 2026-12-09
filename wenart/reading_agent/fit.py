@@ -1,0 +1,358 @@
+"""The fit rules of ``finding_verdict`` for more finding kinds (round R3, item 3).
+
+A verdict says a finding of the self-check or the loop is ``false`` or ``by_design`` and points at drawn or read things. Code
+refutes the finding only when the thing FITS what the finding claims: a rule per finding kind says what is evidence against it
+(``verify.v_finding_verdict`` runs it for every id the reader gave). A kind with no rule is recorded, it refutes nothing. The
+rules of round R2 (``verify.fit_room_label``, ``fit_landing_door``, ``fit_elevation_mark``) stay in ``verify``; these are the ones
+of round R3. The key of a rule is the loop's ``kind``, the self-check's ``check`` or ``check:claim`` (``claim`` or ``rule`` of
+the finding: a check says what its finding claims in a field of its own, ``rule_key``).
+
+A rule is a function ``(cx, row, thing) -> None | why``; a key may hold several (a tuple): the thing fits when one passes.
+Nothing here names a project, a layer or a block: layers are read by their role (``layer_names.draws_walls``), rooms by their type
+and their label's words, doors by their drawn size tags.
+"""
+from __future__ import annotations
+
+import math
+import re
+from typing import Optional
+
+LEVEL_FREE = frozenset({"RC6:label_outside"})                   # a finding of no level (a warning of the whole reading): evidence may be on any level
+TEXT_OFF_PLAN = frozenset({"room_missing", "plan_not_read", "mirror_twin_missing"})   # a schedule table lies outside every plan: its text has no level
+PLACE_WAIVER = frozenset({"lift_missing", "stair_missing", "balcony_missing"})   # a loop point off the plan (``questions.place_check``) is no drawn thing
+
+
+def rule_key(source: str, row: dict, rules: dict) -> str:
+    """The key of the fit rule of a finding: a loop finding's ``kind``; a self-check finding's ``check:claim`` or ``check:rule`` when
+    the rules have one, else its ``check``."""
+    if source == "loop":
+        return str(row.get("kind"))
+    check = str(row.get("check"))
+    for part in (row.get("claim"), row.get("rule")):
+        if part and f"{check}:{part}" in rules:
+            return f"{check}:{part}"
+    return check
+
+
+def evidence_level(row: dict, key: str) -> Optional[str]:
+    """The level the evidence lies on: the other storey of a continuity finding, else the finding's own."""
+    return row.get("other_level") or row.get("level")
+
+
+def level_ok(row: dict, key: str, t) -> bool:
+    lv = evidence_level(row, key)
+    if lv is None:
+        return key in LEVEL_FREE
+    if t.level == lv:
+        return True
+    return t.level is None and t.kind == "text" and key in TEXT_OFF_PLAN
+
+
+def point_of(row: dict):
+    """The point a finding stands at, building metres: its ``place`` when that is a pair (a number is a place's number), else ``at``."""
+    for k in ("place", "at"):
+        v = row.get(k)
+        if isinstance(v, (list, tuple)) and len(v) == 2:
+            return float(v[0]), float(v[1])
+    return None
+
+
+# ------------------------------------------------------------------------------------------------------ geometry of a thing
+def _segments(cx, t) -> list:
+    """The straight segments of a drawn line thing in building metres: a line set's line, a LINE or polyline entity's."""
+    if t.kind == "line_set":
+        pts = list(t.bpoints)
+        return [(a, b) for a, b in zip(pts, pts[1:]) if math.dist(a, b) > 0]
+    if t.kind == "entity" and t.handles:
+        return cx.src.entity_segments(t)
+    return []
+
+
+def _neighbour_segments(cx, t, reach_m: float) -> list:
+    """The segments of every drawn line within ``reach_m`` of the thing's box (any layer), building metres."""
+    if t.box is None or not t.file or not t.level:
+        return []
+    pad = reach_m / (t.mpu or 1.0)
+    box = (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad)
+    out = []
+    for e in cx.src.entities_in(t.file, box):
+        out += cx.src.segments_of(e, t.level)
+    return out
+
+
+def _site_edges(cx, level: str) -> list:
+    """The edges (shapely lines, building metres) of the outdoor spaces and the other site items of a level."""
+    from shapely.geometry import LineString
+
+    out = []
+    for pool in (cx.src.spaces, cx.src.site_items):
+        for x in pool.values():
+            if x.get("level_id") != level:
+                continue
+            poly = [tuple(q[:2]) for q in x.get("polygon") or [] if len(q) >= 2]
+            if len(poly) >= 3:
+                out.append(LineString(poly + [poly[0]]))
+            elif x.get("start") and x.get("end"):
+                out.append(LineString([tuple(x["start"][:2]), tuple(x["end"][:2])]))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ RC4
+def fit_edge_of_outdoor(cx, row: dict, t) -> Optional[str]:
+    """``RC4`` (drawn wall face the model does not build): the evidence is a single drawn line, with no parallel partner a wall's two
+    faces would be, on no wall layer, that lies along the edge of an outdoor space or a site item of the level and within
+    ``finding_piece_reach_m`` of one of the finding's pieces: the edge of a balcony or a terrace is no wall."""
+    from shapely.geometry import LineString, Point
+
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.reading_check import paired
+
+    p = cx.p
+    if t.kind not in ("entity", "line_set"):
+        return f"it is a {t.kind}, not a drawn line"
+    layer = str((t.data or {}).get("layer") or "")
+    if layer and LN.draws_walls(layer):
+        return f"it lies on the layer {layer!r}, which draws walls"
+    segs = _segments(cx, t)
+    if not segs:
+        return "it is no straight line"
+    pieces = [LineString(pc) for pc in row.get("pieces") or [] if len(pc) == 2]
+    if not pieces:
+        return "the finding carries no pieces to compare it with"
+    lines = [LineString(s) for s in segs]
+    near = min(a.distance(b) for a in lines for b in pieces)
+    if near > p["finding_piece_reach_m"]:
+        return f"it lies {near:.2f} m from the finding's pieces (it must lie within {p['finding_piece_reach_m']:.2f} m)"
+    mine = set(segs)
+    others = [o for o in _neighbour_segments(cx, t, 0.7) if o not in mine]
+    if others and mine & set(paired(list(segs) + others)):
+        return "it has a parallel partner at wall-face distance: it is a wall's face, not a single line"
+    edges = _site_edges(cx, row.get("level"))
+    if not edges:
+        return f"{row.get('level')} has no outdoor space or site item to lie at the edge of"
+    reach = p["finding_edge_reach_m"]
+    for e in edges:
+        if all(e.distance(Point(c)) <= reach for ln in lines for c in ln.coords):
+            return None
+    return f"it lies at the edge of no outdoor space or site item of {row.get('level')} (within {reach:.2f} m)"
+
+
+# ------------------------------------------------------------------------------------------------------ RC14
+def fit_core_continues(cx, row: dict, t) -> Optional[str]:
+    """``RC14:core_continuity`` (a lift with no lift above or below it): the evidence is the lift or shaft room, or a drawn text that
+    names a lift, on the OTHER storey the finding names (``other_level``), within ``finding_core_reach_m`` of the lift's place."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import completion as CP
+    from wenart.reading_check import sense as SN
+
+    pt = point_of(row)
+    if pt is None:
+        return "the finding has no place to compare with"
+    reach = cx.p["finding_core_reach_m"]
+    if t.kind == "room":
+        rm = t.data or {}
+        if not (CP.is_lift(rm) or SN.sense_type(rm) == "lift" or rm.get("room_type") == "shaft"):
+            return f"the room {t.id} {t.text!r} is no lift or shaft room"
+        poly = rm.get("polygon") or []
+        if len(poly) < 3:
+            return "the room has no outline"
+        g = Polygon(poly)
+        d = float((g if g.is_valid else g.buffer(0)).distance(Point(pt)))
+    elif t.kind == "text":
+        if not CP.is_lift({"label": t.text}):
+            return f"the text {t.text!r} names no lift"
+        c = t.bcentre()
+        if c is None:
+            return "the text has no place on the level"
+        d = math.dist(c, pt)
+    else:
+        return f"it is a {t.kind}, not a lift or shaft room or a text that names one"
+    if d > reach:
+        return f"it lies {d:.1f} m from the lift's place (within {reach:.1f} m)"
+    return None
+
+
+# ------------------------------------------------------------------------------------------------------ RC6 and RC7
+def fit_label_has_face(cx, row: dict, t) -> Optional[str]:
+    """``RC6:label_outside`` and ``RC7:label_in_no_face`` (a room label that lies outside the building or in no closed face): the
+    evidence is a room of the reading labelled with the same words, or a drawn text of the label that lies inside such a room, whose
+    outline HOLDS the label's place (``at`` of the finding)."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.reading_agent import verify as V
+
+    label, at = row.get("text"), row.get("at")
+    if not label or not (isinstance(at, (list, tuple)) and len(at) == 2):
+        return "the finding carries no label and place to compare with"
+    want = V._label_words(label)
+    if not want:
+        return "the label has no word"
+    if t.kind == "room":
+        rooms = [t.data]
+    elif t.kind == "text":
+        if V._label_words(t.text) != want:
+            return f"the text {t.text!r} is not the label {label!r}"
+        lv = row.get("level")
+        rooms = [rm for rm in cx.src.rooms.values() if (lv is None or rm.get("level_id") == lv) and V._label_words(rm.get("label")) == want]
+    else:
+        return f"it is a {t.kind}, not a room or the label's text"
+    for rm in rooms:
+        if V._label_words(rm.get("label")) != want or (row.get("level") and rm.get("level_id") != row.get("level")):
+            continue
+        poly = rm.get("polygon") or []
+        if len(poly) >= 3:
+            g = Polygon(poly)
+            if (g if g.is_valid else g.buffer(0)).distance(Point(float(at[0]), float(at[1]))) <= 0.0:
+                return None
+    return f"no room labelled {label!r} has an outline that holds ({float(at[0]):.2f}, {float(at[1]):.2f})"
+
+
+# ------------------------------------------------------------------------------------------------------ landing rooms
+def flat_doors(cx, rm: dict) -> list:
+    """The doors of a room's outline that are a flat's entrance: wide enough (``finding_flat_door_min_m``) and with a drawn size tag
+    (no lift door)."""
+    from shapely.geometry import Point, Polygon
+
+    poly = rm.get("polygon") or []
+    if len(poly) < 3:
+        return []
+    g = Polygon(poly)
+    g = g if g.is_valid else g.buffer(0)
+    out = []
+    for o in cx.src.openings.values():
+        if o.get("level_id") != rm.get("level_id") or o.get("type") != "door" or o.get("lift_door") or not o.get("center"):
+            continue
+        if float(o.get("width") or 0) < cx.p["finding_flat_door_min_m"] or not (o.get("size_tag") or o.get("door_tags")):
+            continue
+        if g.distance(Point(o["center"][:2])) <= cx.p["opening_wall_reach_m"]:
+            out.append(o["id"])
+    return out
+
+
+def _subject_point(cx, row: dict):
+    """Where a landing finding stands: the lift door's or the stair's centre (its own element), else its place."""
+    for eid in row.get("element_ids") or []:
+        o = cx.src.openings.get(eid)
+        if o and o.get("center"):
+            return tuple(o["center"][:2])
+        f = cx.src.stairs.get(eid)
+        if f and (f.get("footprint") or {}).get("center"):
+            return tuple(f["footprint"]["center"][:2])
+    return point_of(row)
+
+
+def fit_landing_room(cx, row: dict, t) -> Optional[str]:
+    """``lift_door_into_flat``, ``stair_no_landing_door`` (a landing that is a flat's room): the evidence is the room that holds the
+    lift door or the stair and is a landing after all: it holds ``finding_flat_doors_min`` or more of a flat's entrance doors (wide, with
+    size tags), or, for a lift door, the stair (a stair hall)."""
+    from shapely.geometry import Point, Polygon
+
+    if t.kind != "room":
+        return f"it is a {t.kind}, not a room"
+    rm = t.data or {}
+    poly = rm.get("polygon") or []
+    pt = _subject_point(cx, row)
+    if len(poly) < 3 or pt is None or rm.get("level_id") != row.get("level"):
+        return "the room has no outline on the finding's level"
+    g = Polygon(poly)
+    g = g if g.is_valid else g.buffer(0)
+    if g.distance(Point(pt)) > cx.p["opening_wall_reach_m"]:
+        return f"the room {t.id} does not hold the {'stair' if row.get('kind') == 'stair_no_landing_door' else 'lift door'}"
+    doors = flat_doors(cx, rm)
+    if len(doors) >= cx.p["finding_flat_doors_min"]:
+        return None
+    if row.get("kind") == "lift_door_into_flat":
+        for f in cx.src.stairs.values():
+            c = (f.get("footprint") or {}).get("center")
+            if f.get("level_id") == row.get("level") and c and g.contains(Point(c[:2])):
+                return None
+    return (f"the room {t.id} holds {len(doors)} entrance door(s) of {cx.p['finding_flat_door_min_m']:.1f} m or more with size tags "
+            f"(it needs {cx.p['finding_flat_doors_min']})" + (" and no stair" if row.get("kind") == "lift_door_into_flat" else ""))
+
+
+# ------------------------------------------------------------------------------------------------------ schedule tables
+_NUMBER = re.compile(r"^\W*\d+(?:[.,]\d+)?\s*(?:m2|m²|mt2)?\W*$", re.I)
+
+
+def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
+    """``room_missing``, ``plan_not_read``, ``mirror_twin_missing`` (a label no room was read for): the evidence is the label's own
+    drawn text when it stands in a schedule table, which is no plan: ``finding_table_rows_min`` or more texts of letters stand
+    in its column (aligned within ``finding_table_align_m``), each with a number in its own row to the right."""
+    from wenart.reading_agent import verify as V
+
+    label = V._finding_label(row)
+    if not label:
+        return "the finding names no room label"
+    if t.kind != "text" or V._label_words(t.text) != V._label_words(label):
+        return f"it is a {t.kind}{' ' + repr(t.text) if t.text else ''}, not the text of the label {label!r}"
+    if not t.points:
+        return "the text has no place"
+    mpu = t.mpu or cx.p["region_mpu_default"]
+    cx0, cy0 = t.points[0]
+    reach = cx.p["finding_table_reach_m"] / mpu
+    tol = cx.p["finding_table_align_m"] / mpu
+    texts = cx.src.texts_in(t.file, (cx0 - reach, cy0 - reach, cx0 + reach, cy0 + reach), limit=600)
+    numbers = [x for x in texts if _NUMBER.match(x["text"] or "")]
+    column = []
+    for x in texts:
+        if abs(x["at"][0] - cx0) > tol or not re.search(r"[^\W\d_]", x["text"] or ""):
+            continue
+        if any(abs(n["at"][1] - x["at"][1]) <= tol and n["at"][0] > x["at"][0] for n in numbers):
+            column.append(x)
+    ys = sorted({round(x["at"][1] / max(tol, 1e-9)) for x in column})
+    if len(ys) < cx.p["finding_table_rows_min"]:
+        return (f"{len(ys)} row(s) of letters with a number beside them stand in its column (a schedule table has "
+                f"{cx.p['finding_table_rows_min']} or more)")
+    return None
+
+
+# ------------------------------------------------------------------------------------------------------ elements the reading holds
+def fit_element_within_reach(cx, row: dict, t) -> Optional[str]:
+    """``lift_missing``, ``stair_missing``, ``balcony_missing`` (the drawing has one here, the reading has none within reach): the
+    evidence is the element itself, within ``finding_evidence_reach_m`` of the finding's place (the generic test): a lift or shaft
+    room (or the text that names one), a stair, an outdoor space or a room of a balcony's type."""
+    from wenart.ingest import completion as CP
+    from wenart.reading_check import sense as SN
+
+    kind = row.get("kind")
+    rm = t.data or {}
+    if kind == "lift_missing":
+        if t.kind == "room" and (CP.is_lift(rm) or SN.sense_type(rm) == "lift"):
+            return None
+        if t.kind == "text" and CP.is_lift({"label": t.text}):
+            return None
+        return f"it is a {t.kind}{' ' + repr(t.text) if t.text else ''}, not a lift room or the text of one"
+    if kind == "stair_missing":
+        if t.kind == "stair" or (t.kind == "room" and rm.get("room_type") == "stair"):
+            return None
+        return f"it is a {t.kind}, not a stair or a stair room"
+    if kind == "balcony_missing":
+        if t.kind == "outdoor_space" or (t.kind == "room" and rm.get("room_type") in ("balcony", "terrace", "loggia", "outdoor")):
+            return None
+        return f"it is a {t.kind}, not an outdoor space"
+    return f"{kind} has no element rule"
+
+
+def room_rules() -> tuple:
+    from wenart.reading_agent import verify as V
+
+    return (V.fit_room_label, fit_label_in_table)
+
+
+def landing_rules() -> tuple:
+    from wenart.reading_agent import verify as V
+
+    return (V.fit_landing_door, fit_landing_room)
+
+
+def rules() -> dict:
+    """The rules of this module by key (``verify.FIT_RULES`` takes them over)."""
+    r = room_rules()
+    l = landing_rules()
+    return {"RC4": fit_edge_of_outdoor, "RC14:core_continuity": fit_core_continues,
+            "RC6:label_outside": fit_label_has_face, "RC7:label_in_no_face": fit_label_has_face,
+            "room_missing": r, "plan_not_read": r, "mirror_twin_missing": r,
+            "lift_door_into_flat": l, "stair_no_landing_door": l,
+            "lift_missing": fit_element_within_reach, "stair_missing": fit_element_within_reach,
+            "balcony_missing": fit_element_within_reach}

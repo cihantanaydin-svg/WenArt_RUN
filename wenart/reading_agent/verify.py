@@ -29,7 +29,9 @@ from pathlib import Path
 from typing import Optional
 
 from wenart.read_bakeoff import readings as RD
+from wenart.reading_agent import fit as FT
 from wenart.reading_agent import params
+from wenart.reading_agent import questions as Q
 from wenart.reading_agent import schemas as SC
 from wenart.reading_agent.draft import page_side
 from wenart.reading_agent.measure import AREA_TEXT_RE
@@ -1718,7 +1720,7 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     status = row.get("status") or "open"
     if status != "open":
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
-    key = row.get("kind") if source == "loop" else row.get("check")
+    key = FT.rule_key(source, row, FIT_RULES)           # round R3 (item 3): the kind, or check:claim
     rule = FIT_RULES.get(str(key))
     if rule is fit_elevation_mark and row.get("section_floor_m") is None:
         rule = None                  # pass 2 (S2): a finding that does not carry the section's value cannot be compared with a mark
@@ -1730,7 +1732,17 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         return INFERRED, (f"{fid} is of kind {key}, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing "
                           f"(rules: {', '.join(sorted(FIT_RULES))})"), checks, effect, False
     ids = set(row.get("element_ids") or [])
-    place = row.get("place")
+    place = FT.point_of(row)
+    waived = None
+    if source == "loop" and key in FT.PLACE_WAIVER:
+        # round R3 (item 3): a loop point the plan does not hold (the R2 ``place_check``, off_plan) has nothing near it: the finding's claim
+        # is about a point off the drawing, so the evidence is the plan itself, a drawn thing of the level, wherever it lies
+        waived = Q.place_check(cx.src, row, p)
+        if not (waived and waived.get("state") == "off_plan"):
+            waived = None
+        else:
+            effect["place_check"] = waived
+            checks.append(chk("place_off_plan", True, waived.get("distance_m"), waived.get("reach_m"), "questions.place_check"))
     fit, why = [], []
     for ref in points:
         t = cx.thing(ref)
@@ -1746,13 +1758,13 @@ def v_finding_verdict(cx: Ctx, rec: dict):
                 near = float((g if g.is_valid else g.buffer(0)).distance(Point(float(place[0]), float(place[1]))))
             elif c is not None:
                 near = math.hypot(c[0] - float(place[0]), c[1] - float(place[1]))
-        here = row.get("level") is not None and t.level == row.get("level")
-        located = place is None or not (isinstance(place, (list, tuple)) and len(place) == 2)    # a finding of a whole level: the level is its place
-        if not (ref in ids or (here and ((located and not ids) or (near is not None and near <= p["finding_evidence_reach_m"])))):
+        here = FT.level_ok(row, key, t)
+        located = place is None     # a finding of a whole level: the level is its place
+        if not (ref in ids or (here and (waived is not None or (located and not ids) or (near is not None and near <= p["finding_evidence_reach_m"])))):
             why.append(f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
                        + ("" if here else f" and on {t.level}, not {row.get('level')}"))
             continue
-        bad = rule(cx, row, t)
+        bad = None if waived is not None else run_rule(rule, cx, row, t)   # off the plan: the plan is the evidence, no element is wanted
         (why if bad else fit).append(f"{ref}: {bad}" if bad else ref)
     need = p["finding_critical_evidence_min"] if row.get("severity") == "critical" else p["finding_evidence_min"]
     checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,
@@ -1863,8 +1875,21 @@ def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
     return None
 
 
-FIT_RULES = {"room_missing": fit_room_label, "plan_not_read": fit_room_label, "mirror_twin_missing": fit_room_label,
-             "lift_door_into_flat": fit_landing_door, "stair_no_landing_door": fit_landing_door, "RC9": fit_elevation_mark}
+def run_rule(rule, cx: Ctx, row: dict, t: Thing) -> Optional[str]:
+    """A fit rule, or a tuple of them (the thing fits when one passes; else every reason)."""
+    if not isinstance(rule, tuple):
+        return rule(cx, row, t)
+    reasons = []
+    for r in rule:
+        bad = r(cx, row, t)
+        if bad is None:
+            return None
+        reasons.append(bad)
+    return " | ".join(dict.fromkeys(reasons))
+
+
+FIT_RULES = {"RC9": fit_elevation_mark}
+FIT_RULES.update(FT.rules())            # round R3 (item 3): the rules of ``reading_agent.fit`` (the room, landing and elevation rules of round R2 stay here)
 
 
 def v_question_answer(cx: Ctx, rec: dict):

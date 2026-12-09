@@ -235,3 +235,212 @@ def test_item2_finding_verdicts_json_carries_the_loops_own_id_for_a_loop_finding
     C.enforce(C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": rows}), "finding_verdicts.json")
     recs = [dict(_loop_finding(), status="open")]
     assert LP.mark_refuted_by_agent(recs, rows) == 1 and recs[0]["status"] == "refuted_by_agent"
+
+
+# ================================================================================================================ item 3: fit rules
+from types import SimpleNamespace  # noqa: E402
+
+
+def _b3():
+    def room(rid, lv, label, rtype, x0, y0, x1, y1):
+        return {"id": rid, "level_id": lv, "room_type": rtype, "label": label, "polygon": _sq(x0, y0, x1, y1)}
+
+    def door(oid, lv, c, w=1.0, tag=True, **kw):
+        o = {"id": oid, "level_id": lv, "type": "door", "center": c, "width": w}
+        if tag:
+            o["size_tag"] = {"text": "100/210", "w": w}
+        o.update(kw)
+        return o
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}],
+            "walls": [], "level_marks": [], "documents": [],
+            "rooms": [room("r_L0_hall", "L0", "HOL", "hall", 0, 0, 6, 6), room("r_L0_lift", "L0", "Lift", "shaft", 6, 0, 8, 2),
+                      room("r_L1_lift", "L1", "Lift", "shaft", 6, 0, 8, 2), room("r_L1_bed", "L1", "Bedroom", "bedroom", 10, 0, 14, 4),
+                      room("r_L1_hall", "L1", "HOL", "hall", 0, 0, 6, 6), room("r_L1_sala", "L1", "Salon", "living", 20, 0, 26, 6)],
+            "openings": [door("d_a", "L0", [0.0, 3.0]), door("d_b", "L0", [6.0, 4.0]), door("d_c", "L0", [3.0, 0.0], w=0.8, tag=False),
+                         door("d_lift", "L0", [6.0, 1.0], w=1.4, tag=False, lift_door=True), door("d_x", "L1", [0.0, 3.0]),
+                         door("d_sala", "L1", [20.0, 3.0])],
+            "furniture": [{"id": "f_L1_s", "type": "stair", "level_id": "L1", "footprint": {"center": [3.0, 3.0], "size": [1.0, 3.0]}}],
+            "site": {"outdoor_spaces": [{"id": "os_L0_bal", "level_id": "L0", "kind": "balcony", "label": "Balcony",
+                                         "polygon": _sq(0, -2, 4, 0)}]}}
+
+
+def _cx3(sc=(), loop=()):
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    src = Source("p", _b3(), {})
+    rows = [dict(r, id=f"sc{k + 1:03d}", advisory=False, severity=r.get("severity", "major")) for k, r in enumerate(sc)]
+    draft = {"self_check": {"findings": rows}, "per_level": {}, "levels": [], "stairs": [], "completions": [], "regions": [],
+             "loop_findings": {"open": len(loop), "rows": DR.loop_rows([_loop_finding(**l) for l in loop])}}
+    return VF.Ctx(src, draft, [], VF.params())
+
+
+def _v3(cx, finding, evidence, verdict="false"):
+    from wenart.reading_agent import verify as VF
+
+    return VF.v_finding_verdict(cx, {"id": "f", "kind": "finding_verdict", "points_at": list(evidence),
+                                     "answer": {"finding": finding, "verdict": verdict, "because": "the drawing says so"}})
+
+
+def _ids3(cx):
+    return {r["loop_id"]: r["id"] for r in cx.draft["loop_findings"]["rows"]}
+
+
+def test_item3_the_rule_of_a_finding_is_its_kind_or_its_check_and_claim():
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import verify as VF
+
+    assert FT.rule_key("loop", {"kind": "lift_missing"}, VF.FIT_RULES) == "lift_missing"
+    assert FT.rule_key("self_check", {"check": "RC14", "rule": "core_continuity"}, VF.FIT_RULES) == "RC14:core_continuity"
+    assert FT.rule_key("self_check", {"check": "RC7", "claim": "label_in_no_face"}, VF.FIT_RULES) == "RC7:label_in_no_face"
+    assert FT.rule_key("self_check", {"check": "RC7", "claim": None}, VF.FIT_RULES) == "RC7", "a level's low confidence has no rule: the check alone"
+    assert FT.rule_key("self_check", {"check": "RC4"}, VF.FIT_RULES) == "RC4"
+    cx = _cx3(sc=[{"check": "RC7", "level": "L0", "message": "m", "element_ids": [], "place": 3}])
+    verdict, msg, checks, effect, changes = _v3(cx, "sc001", ["r_L0_hall"])
+    assert effect["fit_rule"] is None and not changes and "recorded only" in msg, "a kind still without a rule stays recorded only"
+
+
+def test_item3_outdoor_spaces_and_site_items_can_be_pointed_at():
+    t = SR.Source("p", _b3(), {}).resolve("os_L0_bal")
+    assert t.kind == "outdoor_space" and t.level == "L0" and t.closed and len(t.bpoints) == 4
+
+
+def _rc4_cx(segments, spaces=True):
+    """A stub of what ``fit_edge_of_outdoor`` asks of the source: the line's segments, the lines around it, the site's edges."""
+    sq = _sq(0, -2, 4, 0)
+    src = SimpleNamespace(spaces={"os_L0_bal": {"id": "os_L0_bal", "level_id": "L0", "polygon": sq}} if spaces else {}, site_items={},
+                          entity_segments=lambda t: segments, entities_in=lambda f, b: [], segments_of=lambda e, lv: [])
+    return SimpleNamespace(p=RA.params(), src=src)
+
+
+def _line_thing(layer, tid="LINE:1"):
+    return SR.Thing(id=tid, kind="entity", level="L0", file="f.dxf", mpu=0.01, box=(0, 0, 10, 10), handles=["1"],
+                    data={"layer": layer, "dxftype": "LINE"})
+
+
+def test_item3_rc4_a_single_line_on_the_edge_of_an_outdoor_space_is_no_wall():
+    from wenart.reading_agent import fit as FT
+
+    row = {"check": "RC4", "level": "L0", "pieces": [[[0.0, 0.0], [4.0, 0.0]]]}
+    edge = [((0.0, -0.05), (4.0, -0.05))]
+    assert FT.fit_edge_of_outdoor(_rc4_cx(edge), row, _line_thing("railing")) is None
+    assert "draws walls" in FT.fit_edge_of_outdoor(_rc4_cx(edge), row, _line_thing("A-WALL"))
+    away = [((1.0, 5.0), (3.0, 5.0))]
+    assert "edge" in FT.fit_edge_of_outdoor(_rc4_cx(away), dict(row, pieces=[[[1.0, 5.0], [3.0, 5.0]]]), _line_thing("railing"))
+    assert "pieces" in FT.fit_edge_of_outdoor(_rc4_cx(edge), dict(row, pieces=[[[20.0, 20.0], [24.0, 20.0]]]), _line_thing("railing"))
+    assert "no outdoor space" in FT.fit_edge_of_outdoor(_rc4_cx(edge, spaces=False), row, _line_thing("railing"))
+    assert "no straight line" in FT.fit_edge_of_outdoor(_rc4_cx([]), row, _line_thing("railing"))
+    assert "not a drawn line" in FT.fit_edge_of_outdoor(_rc4_cx(edge), row, SR.Thing(id="w", kind="wall", level="L0"))
+
+
+def test_item3_rc4_a_line_with_a_parallel_partner_is_a_wall_face_not_a_single_line():
+    from wenart.reading_agent import fit as FT
+
+    row = {"check": "RC4", "level": "L0", "pieces": [[[0.0, 0.0], [4.0, 0.0]]]}
+    cx = _rc4_cx([((0.0, -0.05), (4.0, -0.05))])
+    cx.src.entities_in = lambda f, b: ["e"]
+    cx.src.segments_of = lambda e, lv: [((0.0, 0.15), (4.0, 0.15))]            # the other face, 0.2 m away
+    assert "parallel partner" in FT.fit_edge_of_outdoor(cx, row, _line_thing("railing"))
+
+
+def test_item3_rc14_the_lift_or_shaft_room_on_the_named_level_refutes_a_missing_core():
+    cx = _cx3(sc=[{"check": "RC14", "rule": "core_continuity", "level": "L0", "message": "the lift r_L0_lift on L0 has no lift above it on L1",
+                   "element_ids": ["r_L0_lift"], "place": [7.0, 1.0], "other_level": "L1", "where": "above"}])
+    verdict, msg, checks, effect, changes = _v3(cx, "sc001", ["r_L1_lift"])
+    assert verdict != "rejected" and effect["fit_rule"] == "RC14:core_continuity", msg
+    verdict, msg, *_ = _v3(cx, "sc001", ["r_L1_bed"])
+    assert verdict == "rejected", msg
+    verdict, msg, *_ = _v3(cx, "sc001", ["r_L1_hall"])
+    assert verdict == "rejected", "a hall of the other storey is no lift"
+
+
+def test_item3_the_emitters_carry_the_fields_the_rules_need():
+    from wenart.reading_check import LABEL_OUTSIDE_RE, low_confidence_findings
+    from wenart.reading_check import sense as SN
+
+    b = _b3()
+    b["rooms"] = [r for r in b["rooms"] if r["id"] != "r_L1_lift"]
+    b["rooms"][1].update(room_type="shaft", label="Lift")
+    out = SN.core_continuity(b)
+    assert out and all(f.get("other_level") in ("L0", "L1") and f.get("where") in ("above", "below") for f in out), out
+    m = LABEL_OUTSIDE_RE.search("real.dwg r6: room label 'X Y' at (539.20, -222.20) m lies outside the building (outside the plot)")
+    assert m and m.groups() == ("X Y", "539.20", "-222.20")
+    lv = {"id": "L0", "reading_places": [{"at": [1.0, 2.0], "text": "HOL", "kind": "label"}, {"at": [3.0, 4.0], "kind": "undecided_gap", "text": "door"}]}
+    fs = low_confidence_findings({"levels": [lv], "walls": []})
+    assert [f.get("claim") for f in fs] == ["label_in_no_face", None]
+
+
+def test_item3_a_label_that_a_closed_face_holds_refutes_the_label_findings():
+    row = {"check": "RC7", "claim": "label_in_no_face", "level": "L0", "message": "place 1: room label 'HOL' in no closed face",
+           "element_ids": [], "place": 1, "at": [3.0, 3.0], "text": "HOL"}
+    cx = _cx3(sc=[row, dict(row, message="place 2: far", at=[30.0, 30.0])])
+    v, msg, checks, effect, ch = _v3(cx, "sc001", ["r_L0_hall"])
+    assert v != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", msg
+    v, msg, *_ = _v3(cx, "sc002", ["r_L0_hall"])
+    assert v == "rejected", "the room does not hold a place 30 m away"
+    v, msg, *_ = _v3(cx, "sc001", ["r_L0_lift"])
+    assert v == "rejected", "a room of another name is no evidence for the label"
+    rc6 = dict(row, check="RC6", claim="label_outside", level=None, message="room label 'HOL' at (3.00, 3.00) m lies outside the building")
+    cx = _cx3(sc=[rc6])
+    v, msg, checks, effect, ch = _v3(cx, "sc001", ["r_L0_hall"])
+    assert v != "rejected" and effect["fit_rule"] == "RC6:label_outside", msg
+
+
+def test_item3_a_hall_that_holds_the_flat_doors_or_the_stair_is_a_landing():
+    lift = {"kind": "lift_door_into_flat", "level": "L0", "place": [6.0, 1.0], "element_ids": ["d_lift"]}
+    cx = _cx3(loop=[lift, dict(lift, id="loop/p/x", level="L1", element_ids=["d_x"], place=[0.0, 3.0]),
+                    dict(lift, id="loop/p/y", kind="stair_no_landing_door", element_ids=["f_L1_s"], level="L1", place=[3.0, 3.0]),
+                    dict(lift, id="loop/p/z", kind="stair_no_landing_door", element_ids=["d_sala"], level="L1", place=[20.0, 3.0])])
+    ids = _ids3(cx)
+    v, msg, checks, effect, ch = _v3(cx, ids[LOOP_ID], ["r_L0_hall"])
+    assert v != "rejected" and effect["fit_rule"] == "lift_door_into_flat", msg           # d_a and d_b: two flat doors of 1.0 m with size tags
+    v, msg, *_ = _v3(cx, ids["loop/p/x"], ["r_L1_hall"])
+    assert v != "rejected", "the L1 hall holds the stair: a stair hall (and d_x is its one door)"
+    v, msg, *_ = _v3(cx, ids["loop/p/y"], ["r_L1_hall"])
+    assert v == "rejected" and "1 entrance door" in msg, "a stair finding needs the flat doors: the stair is what the finding is about"
+    v, msg, *_ = _v3(cx, ids["loop/p/z"], ["r_L1_sala"])
+    assert v == "rejected" and "1 entrance door" in msg, msg
+    v, msg, *_ = _v3(cx, ids[LOOP_ID], ["d_c"])
+    assert v == "rejected", "a narrow door with no tag is evidence of nothing"
+
+
+def test_item3_a_label_in_a_schedule_table_is_no_room_missing():
+    from wenart.reading_agent import fit as FT
+
+    names = ["Hall", "Kitchen", "Bath", "Bed", "Salon"]
+    texts = [{"id": f"TEXT:{k}", "text": n, "at": [100.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k, n in enumerate(names)] \
+        + [{"id": f"TEXT:n{k}", "text": f"{10 + k}.5", "at": [110.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k in range(5)]
+    cx = SimpleNamespace(p=RA.params(), src=SimpleNamespace(texts_in=lambda f, b, limit=0: texts))
+    row = {"kind": "room_missing", "level": "L0", "description": "the drawing labels 'Kitchen' here; the reading has no room there"}
+    t = SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen")
+    assert FT.fit_label_in_table(cx, row, t) is None
+    cx.src.texts_in = lambda f, b, limit=0: texts[:2] + texts[5:7]
+    assert "row(s)" in FT.fit_label_in_table(cx, row, t)
+    assert "not the text" in FT.fit_label_in_table(cx, dict(row, description="labels 'Other' here"), t)
+
+
+def test_item3_an_element_within_reach_refutes_a_missing_element():
+    cx = _cx3(loop=[{"kind": "lift_missing", "level": "L1", "place": [7.5, 1.0], "element_ids": []},
+                    {"kind": "lift_missing", "level": "L1", "place": [60.0, 60.0], "element_ids": [], "id": "loop/p/far"},
+                    {"kind": "stair_missing", "level": "L1", "place": [3.0, 3.5], "element_ids": [], "id": "loop/p/st"},
+                    {"kind": "balcony_missing", "level": "L0", "place": [2.0, -1.0], "element_ids": [], "id": "loop/p/bal"}])
+    ids = _ids3(cx)
+    v, msg, checks, effect, ch = _v3(cx, ids[LOOP_ID], ["r_L1_lift"])
+    assert v != "rejected" and effect["fit_rule"] == "lift_missing", msg
+    assert _v3(cx, ids[LOOP_ID], ["r_L1_bed"])[0] == "rejected", "a bedroom is no lift"
+    v, msg, *_ = _v3(cx, ids["loop/p/far"], ["r_L1_lift"])
+    assert v == "rejected", "a lift 50 m from the point is not near it"
+    assert _v3(cx, ids["loop/p/st"], ["f_L1_s"])[0] != "rejected"
+    assert _v3(cx, ids["loop/p/bal"], ["os_L0_bal"])[0] != "rejected"
+
+
+def test_item3_a_loop_point_off_the_plan_needs_no_element_near_it():
+    from wenart.reading_agent import fit as FT
+
+    cx = _cx3(loop=[{"kind": "lift_missing", "level": "L1", "place": [300.0, 300.0], "element_ids": []}])
+    cx.p["loop_place_walls_min"] = 0
+    cx.src.plan_footprint = lambda lid: (__import__("shapely.geometry", fromlist=["box"]).box(0, 0, 26, 6), 12)
+    v, msg, checks, effect, ch = _v3(cx, "lf_001", ["r_L1_hall"])
+    assert v != "rejected" and effect["place_check"]["state"] == "off_plan" and any(c["name"] == "place_off_plan" for c in checks), msg
+    assert "lift_missing" in FT.PLACE_WAIVER and "room_missing" not in FT.PLACE_WAIVER
