@@ -97,7 +97,9 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
         wid = f"w_{lid}_a{n}"
         ev = AR.evidence(dec, "reading_agent_line_role")
-        ev.update(method="vector" if dec.get("label") == "from_documents" else "inferred", entity=rec.get("id"), layer=rec.get("layer"),
+        # review of 9 Dec 2026 (S4): the method is where the geometry comes from: strokes drawn on a layer of the file are ``vector``
+        # whatever the decision's label says (the label says how sure the reading of them is, ``inferred`` on the wall)
+        ev.update(method="vector" if rec.get("layer") and rec.get("id") else "inferred", entity=rec.get("id"), layer=rec.get("layer"),
                   note=f"the drawn pair {rec.get('id')} (layer {rec.get('layer')}, {width:.2f} m apart) that the wall reader left as "
                        f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}")
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
@@ -124,6 +126,18 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
         on = [o["id"] for o in building.get("openings") or [] if o.get("wall_id") == target["id"]]
         if on:
             return AR.outcome(dec, "failed", f"{target['id']} carries the opening(s) {', '.join(on[:3])}: it stays a wall")
+        # review of 9 Dec 2026 (S4): only the wall that is that pair is removed; a wall that runs on beyond the pair carries more
+        rec = _record(decisions, lid, e.get("entities"))
+        pair = (rec or {}).get("line")
+        if not pair:
+            return AR.outcome(dec, "recorded", f"{target['id']}: the wall reader's pair record is not in this run, so it cannot be shown that the "
+                                               f"wall is only that pair; the decision is recorded")
+        tol = max(p["line_wall_thickness_min_m"], float(target.get("thickness") or 0.0), float((rec.get("features") or {}).get("width") or 0.0)) / 2.0 \
+            + p["line_wall_pad_m"]
+        share = _along([tuple(target["start"]), tuple(target["end"])], {"start": pair[0], "end": pair[1]}, tol)
+        if share < p["line_wall_overlap_share"]:
+            return AR.outcome(dec, "failed", f"{target['id']} runs on beyond the drawn pair {rec.get('id')} (only {share:.0%} of it lies on the pair, "
+                                             f"at least {p['line_wall_overlap_share']:.0%}): it carries more than that pair, it stays a wall")
         building["walls"] = [w for w in building["walls"] if w is not target]
         building.setdefault("agent_removed_walls", []).append({"wall": target, "role": role, "decision": dec.get("id"), "model": dec.get("model"),
                                                               "round": dec.get("round"), "label": dec.get("label"),

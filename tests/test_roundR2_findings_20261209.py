@@ -394,3 +394,38 @@ def test_review_s3_the_thresholds_of_the_builders_are_named_and_read_where_they_
     AGR.apply_building(b2, {"project": "p", "decisions": [_dec6("opening_add", eff, label="inferred", did="oa")]})
     o = b2["openings"][-1]
     assert o["width"] == 1.2 and o["height"] == 1.9
+
+
+# ---------------------------------------------------------------------------------------------------- review of 9 Dec 2026: S4 line_role
+def test_review_s4_a_wall_that_runs_on_beyond_the_pair_is_not_removed_and_a_wall_without_the_record_is_only_recorded():
+    b = _house6()
+    b["walls"].append({"id": "w_L0_007", "level_id": "L0", "start": [0.5, 2.0], "end": [2.5, 2.0], "thickness": 0.2, "height": 2.7,
+                       "exterior": False, "status": "verified"})
+    recs = {"L0": [dict(RECS6["L0"][1], line=[[1.0, 2.0], [1.5, 2.0]], place=[1.25, 2.0])]}          # the pair is the middle quarter of it
+    dec = _dec6("line_role", {"target": "w_L0_007", "level": "L0", "role": "notation", "was": "wall", "entities": "LINE:B1+LINE:B2"}, did="long")
+    got = AGR.apply_building(b, {"project": "p", "decisions": [dec]}, decisions=recs)
+    assert got[0]["outcome"] == "failed" and "runs on beyond the drawn pair" in got[0]["message"], got
+    assert "w_L0_007" in {w["id"] for w in b["walls"]} and "agent_removed_walls" not in b
+    # the same wall with no pair record in the run: nothing shows it is only that pair
+    got = AGR.apply_building(b, {"project": "p", "decisions": [dec]})
+    assert got[0]["outcome"] == "recorded" and "only that pair" in got[0]["message"]
+    assert "w_L0_007" in {w["id"] for w in b["walls"]}
+    # the wall that is the pair (the existing stub) is removed
+    stub = _dec6("line_role", {"target": "w_L0_006", "level": "L0", "role": "notation", "was": "wall", "entities": "LINE:B1+LINE:B2"}, did="stub")
+    assert AGR.apply_building(b, {"project": "p", "decisions": [stub]}, decisions=RECS6)[0]["outcome"] == "applied"
+
+
+def test_review_s4_the_method_of_a_built_wall_comes_from_the_layer_of_its_lines_not_from_the_label():
+    for label in ("from_documents", "inferred"):
+        b = _house6()
+        dec = _dec6("line_role", {"target": "ls_L0_001", "level": "L0", "role": "wall", "was": "notation", "entities": "LINE:A1+LINE:A2",
+                                  "layer": "KOT"}, label=label)
+        assert AGR.apply_building(b, {"project": "p", "decisions": [dec]}, decisions=RECS6)[0]["outcome"] == "applied"
+        w = b["walls"][-1]
+        assert w["evidence"][0]["method"] == "vector" and w["evidence"][0]["layer"] == "KOT" and w["inferred"] is (label == "inferred")
+    # a pair record that names no layer: the lines are not shown to be drawn, whatever the label says
+    b = _house6()
+    bare = {"L0": [{k: v for k, v in RECS6["L0"][0].items() if k != "layer"}]}
+    dec = _dec6("line_role", {"target": "ls_L0_001", "level": "L0", "role": "wall", "was": "notation", "entities": "LINE:A1+LINE:A2"})
+    assert AGR.apply_building(b, {"project": "p", "decisions": [dec]}, decisions=bare)[0]["outcome"] == "applied"
+    assert b["walls"][-1]["evidence"][0]["method"] == "inferred"
