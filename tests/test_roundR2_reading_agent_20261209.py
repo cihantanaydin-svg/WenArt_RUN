@@ -440,3 +440,39 @@ def test_item1_an_anchor_that_comes_as_a_question_answer_is_measured_like_any_ot
             1: dict(_anchor_verdict("p2", ["ta1", "tb1"], a1, turned(a1)), kind="stacking_anchor")}
     VF.pair_rotations(cx, done)
     assert done[0]["effect"]["pair_rotation"]["ok"] is True
+
+
+def test_review_b3_a_downward_chain_is_pinned_from_the_level_it_rests_on_and_a_stair_layer_plan_follows():
+    """L-1 rests on L0 (the reference), L-2 rests on L-1: L-2 must move after L-1 (its order is lower, so a sort by level order puts it
+    first). A plan the rule reader laid on the stairs of L-1 (``stair_layer``) follows L-1's pin."""
+    box = {"r1": (0, 0, 10, 10), "r2": (30, 0, 40, 10), "r3": (60, 0, 70, 10), "r4": (90, 0, 100, 10)}
+    ref = _fake_region("r1", [1, 0, 0, 0, 1, 0], None, "L0", 0, "Zemin Kat", box=box["r1"])
+    mid = _fake_region("r2", [1, 0, 2.0, 0, 1, 0.0], None, "L-1", -1, "Bodrum", box=box["r2"])
+    low = _fake_region("r3", [1, 0, 5.0, 0, 1, 1.0], None, "L-2", -2, "2. Bodrum", box=box["r3"])
+    fol = _fake_region("r4", [1, 0, 7.0, 0, 1, 3.0], Polygon([(0, 0), (4, 0), (4, 4), (0, 4)]), "L-1b", -1, "Bodrum 2", box=box["r4"])
+    fol.registration = {"method": "stair_layer", "rotation_deg": 0.0, "shift_m": [7.0, 3.0], "residual_m": 0.5, "matched": 3,
+                        "stair_layer": {"target": "r2", "share": 0.9, "second": 0.1, "points": 40}}
+    d0 = _decision("d0", ref, mid, [5.0, 5.0], [5.0, 5.0], "ta0", "tb0")      # r2 is 2 m right of where the reference's anchor says
+    d1 = _decision("d1", mid, low, [8.0, 8.0], [8.0, 8.0], "ta1", "tb1")      # r3 rests on r2
+    pins = {"project": "x", "decisions": [d1, d0]}                           # the order of the file is the wrong way round too
+    warnings: list = []
+    outlines = {"r4": fol.outline}
+    out = AGR.pin_registration([ref, mid, low, fol], ref, outlines, pins, warnings)
+    assert {o["outcome"] for o in out} == {"applied"}, out
+    assert mid.transform_to_building[2] == pytest.approx(0.0) and mid.transform_to_building[5] == pytest.approx(0.0)
+    # r3's anchor (8, 8) lands on r2's anchor (8, 8) of the MOVED frame: the shift is (-5, -1), not (-3, -1)
+    assert low.transform_to_building[2] == pytest.approx(0.0) and low.transform_to_building[5] == pytest.approx(0.0)
+    assert fol.transform_to_building[2] == pytest.approx(5.0) and fol.transform_to_building[5] == pytest.approx(3.0)
+    assert fol.registration["followed"]["target"] == "r2" and fol.registration["method"] == "stair_layer"
+    assert outlines["r4"].bounds[0] == pytest.approx(-2.0)
+    assert any("r4 follows r2" in w for w in warnings)
+
+
+def test_review_b3_anchors_that_rest_on_each_other_are_refused():
+    a = _fake_region("r2", [1, 0, 2.0, 0, 1, 0.0], None, "L1", 1, "1. Kat", box=(30, 0, 40, 10))
+    b = _fake_region("r3", [1, 0, 5.0, 0, 1, 1.0], None, "L2", 2, "2. Kat", box=(60, 0, 70, 10))
+    ref = _fake_region("r1", [1, 0, 0, 0, 1, 0], None, "L0", 0, "Zemin Kat", box=(0, 0, 10, 10))
+    pins = {"project": "x", "decisions": [_decision("d0", a, b, [1.0, 1.0], [1.0, 1.0], "t0", "t1"),
+                                          _decision("d1", b, a, [1.0, 1.0], [1.0, 1.0], "t2", "t3")]}
+    out = AGR.pin_registration([ref, a, b], ref, {}, pins, [])
+    assert {o["outcome"] for o in out} == {"failed"} and "rest on each other" in out[0]["message"]

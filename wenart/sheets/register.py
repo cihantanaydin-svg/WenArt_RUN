@@ -1540,6 +1540,25 @@ def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, ag
     return rec
 
 
+def follow_level(r, outlines: dict, shift, target_id: str) -> None:
+    """Review of 9 Dec 2026 (B3): moves region ``r``, which the rule reader laid on the stairs of plan ``target_id``
+    (``stair_layer``), by the ``shift`` (metres) that plan was pinned by. The registration keeps its method and its
+    outline residual (both plans moved together); ``registration["followed"]`` records it."""
+    tf = list(r.transform_to_building)
+    tf[2], tf[5] = _r(tf[2] + float(shift[0])), _r(tf[5] + float(shift[1]))
+    r.transform_to_building = tf
+    poly = outlines.get(r.id)
+    if poly is not None:
+        outlines[r.id] = affinity.translate(poly, float(shift[0]), float(shift[1]))
+    reg = dict(r.registration or {})
+    old = reg.get("shift_m") or [0.0, 0.0]
+    reg["shift_m"] = [_r(old[0] + float(shift[0])), _r(old[1] + float(shift[1]))]
+    reg["followed"] = {"target": target_id, "shift_m": [_r(float(shift[0])), _r(float(shift[1]))]}
+    reg["note"] = (str(reg.get("note") or "") + f"; moved ({float(shift[0]):+.3f}, {float(shift[1]):+.3f}) m with {target_id}, "
+                   "which the reasoning reader's anchor pinned").lstrip("; ")
+    r.registration = reg
+
+
 def fit_ring(moving: Polygon, reference: Polygon, rotations=(0.0, 90.0, 180.0, 270.0)) -> dict:
     """The rotation (``rotations``, degrees) and shift that put the ring of ``moving`` on the ring of ``reference``
     (both metres; pure): the same trimmed ICP as ``register`` (the 80 % nearest points: a part of one ring the other

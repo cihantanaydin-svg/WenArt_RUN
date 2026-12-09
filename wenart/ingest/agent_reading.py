@@ -301,7 +301,22 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
     def order_of(r) -> int:
         return int((getattr(r, "level", None) or {}).get("order") or 0)
 
-    for rid in sorted(groups, key=lambda k: (order_of(by_id[k]), k)):
+    # review of 9 Dec 2026 (B3): a region moves only after the region it rests on has moved (a chain downward, L-1 on L0 then L-2 on
+    # L-1, as well as upward); the level's order only breaks ties
+    deps = {rid: {row[1].id for row in rows if row[1].id in groups and row[1].id != rid} for rid, rows in groups.items()}
+    sequence: list = []
+    pending = set(groups)
+    while pending:
+        ready = sorted((k for k in pending if not (deps[k] & pending)), key=lambda k: (order_of(by_id[k]), k))
+        if not ready:
+            for rid in sorted(pending):
+                for dec, *_ in groups[rid]:
+                    out.append(outcome(dec, "failed", f"the anchors of {', '.join(sorted(pending))} rest on each other: no order to place them in"))
+            break
+        sequence.append(ready[0])
+        pending.discard(ready[0])
+
+    for rid in sequence:
         rows = groups[rid]
         rb = by_id[rid]
         # positions in the frames as they stand now (the lower storeys moved already)
@@ -342,6 +357,13 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                  "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
                  "reason": str(dec0.get("reason") or "")[:300]}
         recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent) for r in group]
+        # a plan the rule reader laid on this plan's stairs (``stair_layer``) stands where it does: it follows the pin
+        # (unless it has an anchor of its own: that places it)
+        for fo in plans:
+            if fo is not rb and fo.id not in groups and (fo.registration or {}).get("method") == "stair_layer" \
+                    and ((fo.registration or {}).get("stair_layer") or {}).get("target") in {g.id for g in group}:
+                RG.follow_level(fo, outlines, shift, rb.id)
+                warnings.append(f"registration: {fo.id} follows {rb.id} (laid on its stairs), moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m")
         moved = ", ".join(r.id for r in group)
         warnings.append(f"registration: {moved} ({level_id}) placed by the reasoning reader ({dec0.get('model')}, round {dec0.get('round')}, "
                         f"{dec0.get('label')}; decided_by agent): anchors {'; '.join(agent['anchors'])}, moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m"
