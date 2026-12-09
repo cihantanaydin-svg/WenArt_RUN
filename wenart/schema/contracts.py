@@ -431,6 +431,34 @@ def check_accepted(doc) -> list:
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
                 "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
+        if e["op"] == "stacking_anchor":
+            out += check_anchor_effect(e, where)
+    return out
+
+
+def check_anchor_effect(e: dict, where: str) -> list:
+    """The drawn places of a ``stacking_anchor`` decision (round R2, ``wenart.ingest.agent_reading.pin_registration``): ``anchor_a``
+    (the lower storey's thing) and ``anchor_b`` (the upper's), each ``{thing, level, region, pin, at}`` with the region's pin (box and
+    title) and the place in the drawing's units. A file of round R1 has neither (the decision is then only recorded); one anchor
+    without the other, or a place that is no pair of numbers, is a problem."""
+    out = []
+    if not isinstance(e.get("levels"), list) or len(e["levels"]) != 2:
+        out.append(f"{where}: effect.levels is not the two level ids")
+    a, b = e.get("anchor_a"), e.get("anchor_b")
+    if a is None and b is None:
+        return out
+    for key, anc in (("anchor_a", a), ("anchor_b", b)):
+        if not isinstance(anc, dict):
+            out.append(f"{where}: effect.{key} is missing (an anchor names both of its things)")
+            continue
+        for k in ("thing", "region"):
+            if not _text(anc.get(k)):
+                out.append(f"{where}: effect.{key}.{k} is missing")
+        at = anc.get("at")
+        if not (isinstance(at, (list, tuple)) and len(at) == 2 and all(_num(v) for v in at)):
+            out.append(f"{where}: effect.{key}.at is {at!r}, not a place (two numbers)")
+        if anc.get("pin") is not None and not isinstance(anc["pin"], dict):
+            out.append(f"{where}: effect.{key}.pin is not a record")
     return out
 
 

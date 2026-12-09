@@ -15,7 +15,8 @@ the ingest stage have a place for a decision, they ask it for the decisions of t
 | ``stair_route`` | the same | a stair whose rise direction is assumed is turned to the proposed one (``stair_access.flip``: only where the flipped reading arrives) |
 | ``completion`` | the same, into ``building["agent_completions"]`` read by the build's F1 slab rule | a slab forced under a room, or a room's completions vetoed (``none``) |
 | ``storey_from_section`` | the sheets stage (``wenart.sheets.storeys``, the agent rung of the evidence ladder: after every drawn document, before the type default) | a storey no plan draws, copied from the top drawn plan (the typical floor the proposal names), label ``inferred``, ``reading_confidence: low`` (``mark_levels``), its pitch from the section's marks |
-| ``line_role``, ``stacking_anchor``, ``keep`` | recorded only | the decision is kept in the reading's summary; the wall reader's pair decisions and the registration are made inside the rule reader and are not pinned in this round |
+| ``stacking_anchor`` | the sheets stage, right after the registration (``pin_registration``, round R2) | the upper level's registration is moved by the translation (and turned, only from two anchors) that lays its anchor on the lower's, through ``sheets.register.pin_level`` (method ``agent_anchor``) |
+| ``line_role``, ``keep`` | recorded only | the decision is kept in the reading's summary; the wall reader's pair decisions are made inside the rule reader and are not pinned in this round |
 
 Every outcome is recorded (``applied``, ``confirmed``, ``recorded``, ``failed``, ``not_found``) in ``sheets.json`` (``agent_reading``) and
 ``building.json`` (``agent_reading``), never silently. A record the agent changed carries ``adjusted_by_ai`` (``by: agent``, the model,
@@ -42,8 +43,8 @@ ACCEPTED_NAME = "accepted.json"
 ENV_DIR = "WENART_READING_AGENT_DIR"
 REPO = Path(__file__).resolve().parents[2]
 RESULTS_DIR = REPO / "results" / "reading_agent"
-SHEET_OPS = ("region_class", "storey", "repeat_of", "storey_from_section")
-RECORDED_OPS = ("line_role", "stacking_anchor", "keep")
+SHEET_OPS = ("region_class", "storey", "repeat_of", "storey_from_section", "stacking_anchor")
+RECORDED_OPS = ("line_role", "keep")
 OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
@@ -241,6 +242,120 @@ def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
                         f"({dec.get('model')}, round {dec.get('round')}, {dec.get('label')}): {dec.get('reason')}")
         out.append(outcome(dec, "applied", f"{r.id}: {old['class']} -> {r.cls}", {"was": old}))
     return out
+
+
+def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict], warnings: list) -> list:
+    """Round R2 (9 Dec 2026, item 1): the reasoning reader's accepted ``stacking_anchor`` decisions act on the registration the sheets
+    stage just made. An anchor is two drawn things (a stair, a text) of two storeys that are one place; each carries its region (matched
+    by its box and title, ``region_matches``) and its place in the drawing. In the registered frames the upper one is moved onto the
+    lower one (``sheets.register.pin_level``): the translation always, the rotation only when two anchors of the same pair of storeys,
+    far enough apart, give it (a turn over ``anchor_rotation_max_deg`` or two vectors of different lengths gives none). The lower
+    storeys first, so a chain (L0-L1, then L1-L2) moves each storey on the one already placed. Only the region the anchor stands on moves (a variant plan
+    of the same storey has its own registration and its own anchor). Returns the outcomes (``applied``, ``confirmed`` when the anchors lie within ``anchor_confirm_m``
+    already, ``failed`` with the reason, ``recorded`` for a file with no drawn places); nothing is silent: each applied move is a
+    warning with the anchors and the shift in metres."""
+    import math
+
+    from wenart.sheets import register as RG
+
+    decs = decisions(pins, "stacking_anchor")
+    if not decs:
+        return []
+    from wenart.reading_agent import params as RAP
+
+    q = RAP()
+    by_id = {r.id: r for r in plans}
+    out: list = []
+    groups: dict = {}
+    for dec in decs:
+        e = dec["effect"]
+        a, b = e.get("anchor_a"), e.get("anchor_b")
+        if not (isinstance(a, dict) and isinstance(b, dict) and a.get("at") and b.get("at")):
+            out.append(outcome(dec, "recorded", "the decision names no drawn place (a file of round R1): the anchor is recorded"))
+            continue
+        ra, rb = by_id.get(a.get("region")), by_id.get(b.get("region"))
+        why = None
+        for r, anc in ((ra, a), (rb, b)):
+            if r is None:
+                why = f"region {anc.get('region')} is not a registered plan of this reading"
+                break
+            bad = region_matches(r, {"pin": anc.get("pin")})
+            if bad:
+                why = f"refused: {bad}"
+                break
+        if why is None and rb is reference:
+            why = f"{rb.id} is the reference plan: it never moves (pin the other storey onto it)"
+        if why is None and ra is rb:
+            why = "the two anchors stand on one region"
+        if why is None and (RG.building_point(ra, a["at"]) is None or RG.building_point(rb, b["at"]) is None or not rb.transform_to_building):
+            why = "a region has no registration"
+        if why:
+            out.append(outcome(dec, "failed", why))
+            warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: {why}")
+            continue
+        groups.setdefault(rb.id, []).append((dec, ra, rb, a, b))
+
+    def order_of(r) -> int:
+        return int((getattr(r, "level", None) or {}).get("order") or 0)
+
+    for rid in sorted(groups, key=lambda k: (order_of(by_id[k]), k)):
+        rows = groups[rid]
+        rb = by_id[rid]
+        # positions in the frames as they stand now (the lower storeys moved already)
+        pairs = []
+        for dec, ra, _, a, b in rows:
+            pa, pb = RG.building_point(ra, a["at"]), RG.building_point(rb, b["at"])
+            pairs.append((dec, np_pair(pa, pb), a, b))
+        dec0, (pa0, pb0), a0, b0 = pairs[0]
+        shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
+        d_theta, pivot, note = 0.0, pb0, ""
+        used = [dec0]
+        distinct = [x for x in pairs[1:] if (x[2].get("thing"), x[3].get("thing")) != (a0.get("thing"), b0.get("thing"))]
+        if distinct:
+            dec1, (pa1, pb1), _, _ = distinct[0]
+            va, vb = (pa1[0] - pa0[0], pa1[1] - pa0[1]), (pb1[0] - pb0[0], pb1[1] - pb0[1])
+            la, lb = math.hypot(*va), math.hypot(*vb)
+            if min(la, lb) < q["anchor_pair_min_m"]:
+                note = f"; a second anchor {min(la, lb):.2f} m from the first gives no rotation (under {q['anchor_pair_min_m']:.1f} m)"
+            elif abs(la - lb) > q["anchor_pair_length_tol"] * max(la, lb):
+                note = f"; the two anchors are {la:.2f} m and {lb:.2f} m apart on the two storeys: no rigid pair, no rotation"
+            else:
+                ang = math.degrees(math.atan2(va[1], va[0]) - math.atan2(vb[1], vb[0]))
+                ang = (ang + 180.0) % 360.0 - 180.0
+                if abs(ang) <= q["anchor_rotation_max_deg"]:
+                    d_theta, used = ang, [dec0, dec1]
+                else:
+                    note = f"; the two anchors turn the storey {ang:+.2f} degrees (over {q['anchor_rotation_max_deg']:.1f}): no rotation"
+        mag = math.hypot(*shift)
+        if mag > q["anchor_shift_max_m"]:
+            for dec, *_ in pairs:
+                out.append(outcome(dec, "failed", f"the anchors lie {mag:.2f} m apart (over {q['anchor_shift_max_m']:.0f} m): no registration error"))
+            continue
+        if mag <= q["anchor_confirm_m"] and abs(d_theta) < 1e-6:
+            for dec, *_ in pairs:
+                out.append(outcome(dec, "confirmed", f"{rb.id} stands on its anchor already ({mag:.3f} m)"))
+            continue
+        level_id = (rb.level or {}).get("id")
+        group = [rb]                         # the region the anchor stands on; a variant of the storey is registered (and pinned) by its own anchor
+        agent = {"model": dec0.get("model"), "round": dec0.get("round"), "label": dec0.get("label"),
+                 "decisions": [d["id"] for d in used],
+                 "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
+                 "reason": str(dec0.get("reason") or "")[:300]}
+        recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent) for r in group]
+        moved = ", ".join(r.id for r in group)
+        warnings.append(f"registration: {moved} ({level_id}) placed by the reasoning reader ({dec0.get('model')}, round {dec0.get('round')}, "
+                        f"{dec0.get('label')}; decided_by agent): anchors {'; '.join(agent['anchors'])}, moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m"
+                        + (f", turned {d_theta:+.3f} degrees" if abs(d_theta) > 1e-9 else "") + note)
+        for dec, *_ in pairs:
+            changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
+                       "was": recs[0].get("was"), "regions": [r.id for r in group]}
+            out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
+                               + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note, changed))
+    return out
+
+
+def np_pair(pa, pb):
+    return (tuple(float(v) for v in pa), tuple(float(v) for v in pb))
 
 
 def refused(by_id: dict, e: dict) -> Optional[str]:
@@ -461,7 +576,113 @@ def _side(vec) -> str:
 OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
 
 
+def _stair_piece(building: dict, e: dict, p: dict):
+    stairs = [f for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp")]
+    piece = next((f for f in stairs if f.get("id") == e.get("stair")), None)
+    if piece is None:
+        piece = _near(e.get("level"), e.get("place"), stairs, lambda x: (x.get("footprint") or {}).get("center"),
+                      max(p["place_tol_m"], 1.0))
+    return piece
+
+
+def correct_treads(building: dict, dec: dict, p: dict, out: dict) -> dict:
+    """Round R2 (item 2): the tread count the DRAWING gives (a stair note, numbered treads: ``effect["tread_count"]``) above what the
+    stair record holds is written to ``stair["steps_drawn"]`` (the count ``stair_steps`` and the rise checks read); the piece is
+    labelled ``adjusted_by_ai`` (by the agent, the model, the round, the reason; the count before in ``changed``). Only after the
+    stair route itself did not fail (a failed decision changes nothing). Returns the outcome (changed when the count was written)."""
+    e = dec["effect"]
+    tc = e.get("tread_count")
+    if not tc or out["outcome"] not in ("applied", "confirmed"):
+        return out
+    piece = _stair_piece(building, e, p)
+    if piece is None or not isinstance(piece.get("stair"), dict):
+        return out
+    data = piece["stair"]
+    have = int(data.get("steps_drawn") or 0)
+    if int(tc["drawn"]) <= have:
+        return out
+    data["steps_drawn"] = int(tc["drawn"])
+    changed = {"steps_drawn": [tc.get("was"), int(tc["drawn"])]}
+    prior = piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}
+    piece["adjusted_by_ai"] = {**prior, **adjusted(dec, "reading_agent_stair_treads", {**(prior.get("changed") or {}), **changed})}
+    msg = (f"{piece['id']}: {tc['drawn']} risers from the drawing ({tc.get('source')}), the record held "
+           f"{tc.get('was') or 'none drawn'} (draft count {tc.get('draft_count')})")
+    return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + msg, {**(out.get("changed") or {}), **changed})
+
+
+def top_flight(building: dict, dec: dict, p: dict) -> dict:
+    """Round R2 (item 3): ``stair_route`` with ``"to": "none"`` and ``"top_of"``: this stair, drawn on its own plan, is the top flight of
+    the stair from the level below. The two records become one stair from the lower level to this level: the upper drawing is not built
+    (``build: false``, the mechanism of ``to_building.arrival_only``: built once, from below), the lower stair keeps its own record
+    (``stair["continues_as"]``), the slab of the level above loses the opening for the upper record (an evidence entry of rule
+    ``stair_ends_below`` names it, as the shell reads it); both pieces are labelled ``adjusted_by_ai`` (by the agent, the model, the
+    round, the reason). Nothing is changed when either stair is not found, or when the level above holds a stair over it."""
+    e = dec["effect"]
+    piece = _stair_piece(building, e, p)
+    if piece is None:
+        return outcome(dec, "not_found", f"no stair of {e.get('level')} stands at {e.get('stair')}")
+    meas = e.get("top_of_measured") or {}
+    lower = next((f for f in building.get("furniture") or [] if f.get("id") == e.get("top_of") and f.get("type") in ("stair", "ramp")), None)
+    if lower is None:
+        lower = _near(meas.get("level"), meas.get("place"), [f for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp")],
+                      lambda x: (x.get("footprint") or {}).get("center"), max(p["place_tol_m"], 1.0))
+    if lower is None:
+        return outcome(dec, "not_found", f"the lower stair {e.get('top_of')} of {meas.get('level')} is not in this reading")
+    if piece.get("build") is False and (piece.get("stair") or {}).get("top_of") == lower["id"]:
+        return outcome(dec, "confirmed", f"{piece['id']} is the top of {lower['id']} already")
+    above = meas.get("level_above")
+    if above:
+        over = [f["id"] for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp") and f.get("level_id") == above
+                and f is not piece and _overlap_share(f, piece) > 0.2]
+        if over:
+            return outcome(dec, "failed", f"{above} has the stair {over[0]} over {piece['id']} in this reading: it continues, it does not end on "
+                                          f"{piece.get('level_id')}; nothing is changed")
+    before = {"build": piece.get("build"), "top_of": (piece.get("stair") or {}).get("top_of")}
+    piece["build"] = False
+    data = piece.setdefault("stair", {}) if isinstance(piece.get("stair"), dict) or piece.get("stair") is None else piece["stair"]
+    data["top_of"] = lower["id"]
+    piece["adjusted_by_ai"] = {**(piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}),
+                               **adjusted(dec, "reading_agent_stair_top_of", {"build": [before["build"], False], "top_of": [None, lower["id"]]})}
+    lstair = lower.setdefault("stair", {}) if isinstance(lower.get("stair"), dict) or lower.get("stair") is None else lower["stair"]
+    lstair["continues_as"] = piece["id"]
+    lower["adjusted_by_ai"] = {**(lower.get("adjusted_by_ai") if isinstance(lower.get("adjusted_by_ai"), dict) else {}),
+                               **adjusted(dec, "reading_agent_stair_top_of", {"continues_as": [None, piece["id"]]})}
+    removed = []
+    for slab in building.get("slabs") or []:
+        if slab.get("above_level_id") != above:
+            continue
+        keep = []
+        for o in slab.get("openings") or []:
+            (removed if o.get("furniture_id") == piece["id"] else keep).append(o)
+        slab["openings"] = keep
+        if piece["id"] in (slab.get("stairs") or []):
+            slab["stairs"] = [x for x in slab["stairs"] if x != piece["id"]]
+        slab.setdefault("evidence", []).append({
+            "file": "wenart.reading_agent", "method": "inferred", "confidence": float(dec.get("confidence") or 0.5), "entity": piece["id"],
+            "rule": "stair_ends_below", "model": dec.get("model"), "round": dec.get("round"),
+            "reason": f"the reasoning reader ({dec.get('model')}, round {dec.get('round')}): {piece['id']} is the top of {lower['id']} from "
+                      f"{lower.get('level_id')} and {above} draws rooms over it: no opening in this slab"})
+    return outcome(dec, "applied", f"{piece['id']} is the top flight of {lower['id']} ({lower.get('level_id')} to {piece.get('level_id')}): one stair, "
+                                   f"this drawing is not built, {len(removed)} slab opening(s) of {above} removed",
+                   {"build": [before["build"], False], "top_of": lower["id"], "openings_removed": [o.get("id") for o in removed]})
+
+
+def _overlap_share(a: dict, b: dict) -> float:
+    from wenart.reading_agent.verify import stair_polygon
+
+    pa, pb = stair_polygon(a), stair_polygon(b)
+    if pa is None or pb is None or pb.area <= 0:
+        return 0.0
+    return pa.intersection(pb).area / pb.area
+
+
 def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
+    if (dec.get("effect") or {}).get("top_of"):
+        return top_flight(building, dec, p)
+    return correct_treads(building, dec, p, _turn_stair(building, dec, p, warn))
+
+
+def _turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     from wenart.blender import stair_access as SA
 
     e = dec["effect"]

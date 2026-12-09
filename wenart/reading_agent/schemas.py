@@ -106,7 +106,7 @@ SPEC = {
     "storey_from_section": ((1, 12), {"level_name": _txt, "repeat_plan": _idv}),
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
 }
-OPTIONAL = {"storey": {"elevation": _elevation}}
+OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv}}
 
 EXAMPLES = {
     "region_class": {"id": "p001", "kind": "region_class", "points_at": ["r4"], "answer": {"class": "floor_plan"},
@@ -137,6 +137,14 @@ EXAMPLES = {
                         "reason": "the line bounds a room and lies on the wall layer", "confidence": 0.9},
 }
 
+
+# valid proposals of a kind that carry optional keys (round R2; a test checks them like EXAMPLES)
+EXTRA_EXAMPLES = {
+    "stair_route_top_of": {"id": "p011", "kind": "stair_route", "points_at": ["stair_L1_2"],
+                           "answer": {"from": "L1", "to": "none", "direction": "up", "top_of": "stair_L0_2"},
+                           "reason": "this is the top flight of the stair from L0; the section shows it only between the basements and the "
+                                     "level above has a room here", "confidence": 0.8},
+}
 
 # ------------------------------------------------------------------------------------------------------ the checks
 def _coordinates(node, where: str) -> list:
@@ -353,7 +361,9 @@ def _answer_cell(kind: str) -> str:
         "line_role": '`{"role": "' + _alt(LINE_ROLES) + '"}`',
         "opening_type": '`{"type": "' + _alt(OPENING_TYPES) + '"}`',
         "stair_route": '`{"from": "L0", "to": "L1", "direction": "' + _alt(DIRECTIONS) + '"}` (the way the first numbered '
-                       'flight climbs on the page)',
+                       'flight climbs on the page); a stair that is only the top flight of the stair from the level below, drawn again '
+                       'on its own plan: `{"from": "<its own level>", "to": "none", "direction": "up", "top_of": "<the lower stair id>"}` '
+                       '(code checks that the lower stair arrives where this one stands and that the level above has a room over it)',
         "completion": '`{"completion": "' + _alt(COMPLETIONS) + '"}` (`none`: no completion here; the reason says why)',
         "storey_from_section": '`{"level_name": "3. Kat", "repeat_plan": "<plan region id>"}`',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '

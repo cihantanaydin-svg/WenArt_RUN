@@ -7248,6 +7248,16 @@
    "request": "The reading agent's gate measures what the accepted decisions did before any pod run (round R1 item 7, 9 Dec 2026): python -m wenart.reading_agent gate --work W writes gate.md and gate.json per project: the loop's open findings before and after (loop.stale_check on the re-run's facts), the self-check's gone and new findings (a new critical or major one falls), the decisions changed and the pipeline's outcome of each, and the user's corrections that still hold (score_project on both readings; a lost entry or a fallen synthetic total falls). It stores no baseline.",
    "lesson": "The reading agent's gate measures what the accepted decisions did before any pod run (round R1 item 7, 9 Dec 2026): python -m wenart.reading_agent gate --work W writes gate.md and gate.json per project: the loop's open findings before and after (loop.stale_check on the re-run's facts), the self-check's gone and new findings (a new critical or major one falls), the decisions changed and the pipeline's outcome of each, and the user's corrections that still hold (score_project on both readings; a lost entry or a fallen synthetic total falls). It stores no baseline.",
    "question": null
+  },
+  {
+   "id": "UL736",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R2 (9 Dec 2026, phase 2): the reasoning reader's stacking_anchor, stair_route riser reading and top_of proposals act on the reading. A stacking anchor pins the upper level's registration (translation always, rotation only from two anchors) through the sheets stage; verify measures the drawn walls only and rejects only when the drawn-wall overlap falls. The riser check of a stair reads the drawn treads (numbered treads, the stair note n x h = H, winders included) before the draft's count, and a stair whose count is below the drawn numbers is corrected (adjusted_by_ai). A stair drawn on its own plan that is the top flight of the stair below is one stair: not built twice, no opening in the slab above.",
+   "lesson": "Round R2 (9 Dec 2026, phase 2): the reasoning reader's stacking_anchor, stair_route riser reading and top_of proposals act on the reading. A stacking anchor pins the upper level's registration (translation always, rotation only from two anchors) through the sheets stage; verify measures the drawn walls only and rejects only when the drawn-wall overlap falls. The riser check of a stair reads the drawn treads (numbered treads, the stair note n x h = H, winders included) before the draft's count, and a stair whose count is below the drawn numbers is corrected (adjusted_by_ai). A stair drawn on its own plan that is the top flight of the stair below is one stair: not built twice, no opening in the slab above.",
+   "question": null
   }
  ]
 }

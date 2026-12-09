@@ -347,6 +347,10 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     if reference is not None and reference.metres_per_unit:
         registrable = [r for r in read_plans if r.metres_per_unit]
         outlines = RG.register(registrable, reference, conflict, warnings)
+        if pins:
+            # round R2 (9 Dec 2026): the reasoning reader's accepted stacking anchors place the storeys the rule reader laid off their
+            # core (``agent_reading.pin_registration`` through ``register.pin_level``), before the stairs are checked against them
+            agent_outcomes += AGR.pin_registration(registrable, reference, outlines, pins, warnings)
         RG.stairs_check(registrable, conflict, warnings)
         _polyline_note(registrable, warnings)
     for r in read_plans:

@@ -11598,3 +11598,37 @@ CPU test set 16,656 passed, 21 failures, all in the known base list (two known o
 final commit: a mid-run artefact of the pass-2 thresholds commit); regress runs on. Merged on Fable_2nd by fast-forward.
 Next: the reader itself: packets of real19 and real13 on this commit, Opus 5.5 reads them in the session, verify, apply,
 gate, then the fix projects.
+
+
+## Round R2: the reader's proposals act (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md` (9 Dec 2026): the verified proposals of the reasoning reader (R1) now change the reading,
+through the stages' own code, with `decided_by` agent and the measured numbers in the log. Thresholds: `reading_agent:` of
+`wenart/defaults.yaml`, mirrored in `BUILTIN` (`wenart/reading_agent/__init__.py`, pinned by a test); contracts in
+`wenart/schema/contracts.py`; lesson UL736. Tests: `tests/test_roundR2_reading_agent_20261209.py` (item 1),
+`tests/test_roundR2_stairs_20261209.py` (items 2 to 4).
+
+**Item 1: `stacking_anchor` applied.** `sheets/register.py:pin_level` composes the pinned translation (and, from two anchors,
+rotation) into the region's `transform_to_building`, recomputes residual and matched against the reference ring and sets the method
+`agent_anchor` (`PLACED_METHODS`, `registration_holds` in `ingest/pipeline.py`); `register()` records the other candidates (grid,
+shaft walls, stair arcs, stair layer) in `registration["candidates"]`. `ingest/agent_reading.py:pin_registration` runs in
+`sheets/__init__.py` right after `RG.register`, so RC2 and the building's page transform read the pinned registration. Rotation
+only from two distinct anchors at least `anchor_pair_min_m` apart whose lengths agree within `anchor_pair_length_tol` and whose angle
+is at most `anchor_rotation_max_deg`; a shift over `anchor_shift_max_m` is refused. `verify.py:v_stacking_anchor` measures the
+overlap of the DRAWN walls only (never the inferred hull and parapet walls, `is_drawn_wall`) before and after the shift, compares the
+other candidates, rejects only when the drawn-wall overlap falls by more than `anchor_overlap_drop`; the verdict carries both
+overlaps and the counts (`anchor_walls_min`). Test: a synthetic project with a level shifted by code is moved back.
+
+**Item 2: the riser check reads the drawn treads.** `verify.py:drawn_treads` (stair note `n x h = H` of the record or scanned from
+the texts near the stair, then the numbered treads run when `tread_numbers_share` of 1..n are there, then the record's
+`steps_drawn`, else the draft's count: flights' lines + winders + 2 with the named band `riser_count_below` / `riser_count_above`);
+`riser_band` divides the storey's rise by the count and tests `riser_min_m` / `riser_max_m` and the note's rise within
+`rise_note_tol_m`. A draft count below the drawn numbers is corrected on apply (`agent_reading.correct_treads`, `steps_drawn`,
+`adjusted_by_ai` rule `reading_agent_stair_treads`). Test: a 17-tread winder stair over a 3.0 m storey (R1 rejected it).
+
+**Item 3: `stair_route` with `"to": "none"` and `"top_of"`.** `verify.py:v_stair_top_of`: the lower stair is on the storey just
+below, the two footprints share `top_of_overlap_share` (or the arrival lies within `top_of_arrival_tol_m` of the foot), the level
+above draws rooms over `top_of_room_share` of it and no stair or open space over it (`top_of_stair_above_share`), the lower stair's
+risers fit. Applied by `agent_reading.top_flight`: the upper record is `build: false` and `stair.top_of`, the lower one
+`stair.continues_as`, both `adjusted_by_ai`; the slab above loses the opening of the upper record and carries the evidence rule
+`stair_ends_below` the shell reads. Test on a synthetic three-storey reading.

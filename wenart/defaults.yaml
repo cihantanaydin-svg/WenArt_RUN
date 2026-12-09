@@ -306,3 +306,25 @@ reading_agent:
   slab_well_room_share: 0.3       # verify completion: a veto of a room's slab is "from the documents" for a stair well only when the well covers this share of the room
   slab_stair_overlap_m2: 0.25     # verify completion: a stair footprint covering this much of a room (m2) is a stair well: no slab is forced over it
   agent_storey_confidence: 0.55   # storeys: the evidence ladder's agent rung (a storey the reasoning reader read in a section; the title, area table and section texts outrank it)
+  anchor_overlap_drop: 0.02       # verify stacking_anchor: the drawn walls of the two storeys may overlap this much (share) less after the shift before it is rejected
+  anchor_walls_min: 4             # verify stacking_anchor: fewer drawn walls than this on a storey: the overlap says nothing (not measured)
+  anchor_shift_max_m: 25.0        # verify / apply stacking_anchor: two anchors this far apart are no registration error
+  anchor_pair_min_m: 2.0          # apply stacking_anchor: a second anchor gives a rotation only when this far from the first
+  anchor_rotation_max_deg: 5.0    # apply stacking_anchor: a rotation from two anchors is applied up to this turn
+  anchor_pair_length_tol: 0.03    # apply stacking_anchor: the two anchors' distance is the same on both storeys within this share
+  anchor_confirm_m: 0.05          # apply stacking_anchor: anchors this close already stand on each other (confirmed, nothing moves)
+  anchor_candidate_m: 0.5         # verify stacking_anchor: a candidate placement of the rule reader (grid, shaft walls, stair arcs, stair lines) agrees when within this
+  tread_text_pad_m: 0.5           # verify stair_route: whole-number texts this close to a stair's footprint are its numbered treads
+  tread_note_reach_m: 4.0         # verify stair_route: a stair note "n x h" is looked for this far around the stair
+  tread_note_h_cm: [10.0, 25.0]   # verify stair_route: the riser height h of a stair note, in centimetres (lowest, highest)
+  tread_note_n: [6, 30]           # verify stair_route: the riser count n of a stair note (fewest, most)
+  tread_numbers_min: 5            # verify stair_route: at least this many distinct tread numbers, starting at 1, make a run
+  tread_numbers_max: 40           # verify stair_route: a tread number is at most this
+  tread_numbers_share: 0.75       # verify stair_route: at least this share of 1..N must be read for a run of N numbers
+  riser_count_below: 1            # verify stair_route: the draft's riser count may be this many too high ...
+  riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
+  rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
+  top_of_overlap_share: 0.5       # verify stair_route top_of: two stairs of two storeys stand in one place when their footprints share this much of the smaller ...
+  top_of_arrival_tol_m: 1.0       # ... or the lower stair's arrival lies this close to the upper stair's foot
+  top_of_room_share: 0.5          # verify stair_route top_of: the rooms of the level above must cover this share of the stair's footprint
+  top_of_stair_above_share: 0.2   # verify stair_route top_of: a stair of the level above over more than this share of it means the stair continues

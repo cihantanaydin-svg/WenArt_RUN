@@ -356,8 +356,8 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
         assert v[pid]["verdict"] == VF.INFERRED and v[pid]["label"] == "inferred", (pid, v[pid]["message"])
     assert v["st_ok"]["effect"]["op"] == "storey" and v["st_ok"]["effect"]["level_name"] == "1. Kat"          # the storey is accepted (review)
     assert "assumed, not measured" in v["ot_assumed"]["message"]
-    # review 5: a kind the pipeline only records says so in the verdict, and a storey's verified elevation is not pinned
-    assert VF.NOT_APPLIED in v["lr_ok"]["message"] and VF.NOT_APPLIED in v["sa_ok"]["message"] and VF.NOT_APPLIED not in v["rc_ok"]["message"]
+    # review 5 (R2: stacking_anchor is applied now): a kind the pipeline only records says so in the verdict, and a storey's verified elevation is not pinned
+    assert VF.NOT_APPLIED in v["lr_ok"]["message"] and VF.NOT_APPLIED not in v["sa_ok"]["message"] and VF.NOT_APPLIED not in v["rc_ok"]["message"]
     assert "not pinned" in v["st_ok"]["message"]
     assert "not applied in this round" in (out / "feedback.md").read_text(encoding="utf-8")
     for pid in ("rc_bad", "st_bad", "rp_bad", "sa_bad", "lr_bad", "sr_bad", "cp_bad", "qa_bad"):

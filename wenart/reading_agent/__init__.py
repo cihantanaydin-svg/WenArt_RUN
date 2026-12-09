@@ -68,6 +68,15 @@ BUILTIN = {
     "agent_storey_confidence": 0.55,
     # completion (review of 9 Dec 2026)
     "slab_stair_overlap_m2": 0.25, "slab_well_room_share": 0.3,
+    # round R2, item 1: stacking anchors act on the registration
+    "anchor_overlap_drop": 0.02, "anchor_walls_min": 4, "anchor_shift_max_m": 25.0, "anchor_pair_min_m": 2.0,
+    "anchor_rotation_max_deg": 5.0, "anchor_pair_length_tol": 0.03, "anchor_confirm_m": 0.05, "anchor_candidate_m": 0.5,
+    # round R2, item 2: the riser check reads the drawn treads
+    "tread_text_pad_m": 0.5, "tread_note_reach_m": 4.0, "tread_note_h_cm": [10.0, 25.0], "tread_note_n": [6, 30],
+    "tread_numbers_min": 5, "tread_numbers_max": 40, "tread_numbers_share": 0.75, "riser_count_below": 1, "riser_count_above": 2,
+    "rise_note_tol_m": 0.25,
+    # round R2, item 3: a stair that tops a lower stair
+    "top_of_overlap_share": 0.5, "top_of_arrival_tol_m": 1.0, "top_of_room_share": 0.5, "top_of_stair_above_share": 0.2,
 }
 
 

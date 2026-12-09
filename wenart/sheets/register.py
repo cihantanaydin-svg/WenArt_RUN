@@ -98,7 +98,8 @@ STAIR_LAYER_SHARE = 0.5           # the share of them within MATCH_M of the plac
 STAIR_LAYER_FAR_M = 1.0           # another shift this far away (a mirrored twin stair) ...
 STAIR_LAYER_UNIQUE = 0.8          # ... fitting at least this share of the best one's raster score: ambiguous
 STAIR_LAYER_REFINE_M = 0.15       # nearest-point refinement: pairs within this
-PLACED_METHODS = ("reference", "stair", "stair_grid", "stair_layer", "shaft", "shaft_grid", "axis_grid")
+AGENT_METHOD = "agent_anchor"      # round R2 (9 Dec 2026): a level the reasoning reader's accepted stacking anchor placed (``pin_level``)
+PLACED_METHODS = ("reference", "stair", "stair_grid", "stair_layer", "shaft", "shaft_grid", "axis_grid", AGENT_METHOD)
 
 
 def enclosing_outlines(region, mpu: Optional[float], max_margin_m: Optional[float] = None) -> list:
@@ -1313,6 +1314,7 @@ def register(plans: list, reference, conflict: Callable, warnings: list) -> dict
         # 2 Nov 2026 (user: "align according to shaft"): the lift shaft first: the core's walls on the reference
         # core's, at the grid's rotation (else the sheet's, 0 degrees); the grid's exact shift when the two agree
         shaft = None
+        walls_shift = arcs_shift = None            # round R2: the other placements, kept in ``registration["candidates"]``
         lift = lift_anchor(r)
         if ref_core and lift is not None:
             theta_s = grid["rotation_deg"] if grid_ok else 0.0
@@ -1327,10 +1329,13 @@ def register(plans: list, reference, conflict: Callable, warnings: list) -> dict
                 warnings.append(f"registration: {r.id}: the lift core fits the reference's with an RMS of "
                                 f"{shaft['rms_m']:.3f} m (over {CORE_RESIDUAL_MAX_M} m): not used")
                 shaft = None
+            if shaft is not None:
+                walls_shift = list(shaft["shift"])
             # the core's stair, where both plans draw the same one, places the level exactly (the top floor's lift
             # machine room differs from the shaft below; the stair does not)
             stair = stair_fit(ref_eyes, stair_eyes(r, mpu, lift), theta_s) if ref_eyes else None
             if stair is not None:
+                arcs_shift = list(stair["shift"])
                 gap = round(float(math.dist(stair["shift"], shaft["shift"])), 4) if shaft is not None else None
                 shaft = dict(shaft or {"rms_m": None, "points": 0}, shift=stair["shift"], rotation_deg=theta_s,
                              stair=dict(stair, walls_gap_m=gap), method="stair")
@@ -1427,6 +1432,18 @@ def register(plans: list, reference, conflict: Callable, warnings: list) -> dict
                           "shift_m": [_r(t[0] - ref_t[0]), _r(t[1] - ref_t[1])], "residual_m": round(residual, 4),
                           "matched": matched, "stairs_aligned": None, "note": note}
         outlines[r.id] = affinity.affine_transform(poly, [a, -b, b, a, t[0], t[1]])
+        cands = {}
+        if grid_ok:
+            cands["grid"] = {"shift_m": [_r(grid["shift"][0]), _r(grid["shift"][1])], "rotation_deg": grid["rotation_deg"]}
+        if walls_shift is not None:
+            cands["shaft_walls"] = {"shift_m": [_r(walls_shift[0]), _r(walls_shift[1])], "rotation_deg": shaft["rotation_deg"]}
+        if arcs_shift is not None:
+            cands["stair_arcs"] = {"shift_m": [_r(arcs_shift[0]), _r(arcs_shift[1])], "rotation_deg": shaft["rotation_deg"]}
+        if stair_layer is not None:
+            cands["stair_layer"] = {"shift_m": [_r(stair_layer["shift"][0] - ref_t[0]), _r(stair_layer["shift"][1] - ref_t[1])],
+                                    "rotation_deg": stair_layer["rotation_deg"]}
+        if cands:
+            r.registration["candidates"] = cands
         if grid_ok:
             r.registration["grid_residual_m"] = grid["residual_m"]
             r.registration["grid_axes"] = grid["axes"]
@@ -1447,6 +1464,57 @@ def register(plans: list, reference, conflict: Callable, warnings: list) -> dict
                            "unresolved: each level is built as drawn")
             r.conflicts.append(cid)
     return outlines
+
+
+def building_point(region, p) -> Optional[tuple]:
+    """A point of the region's drawing (source units) in the registered building frame (metres); None without a transform."""
+    tf = getattr(region, "transform_to_building", None)
+    if not tf or p is None:
+        return None
+    return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
+
+
+def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, agent: dict) -> dict:
+    """Round R2 (9 Dec 2026, phase 2 of ``docs/roadmap_structure.md``): moves the registered region ``r`` as the reasoning reader's
+    accepted stacking anchor says, through this module's own registration records: its drawing turned by ``d_theta_deg`` about
+    ``pivot`` (building metres) and moved by ``shift`` (metres). ``transform_to_building``, ``registration`` (method
+    ``agent_anchor``; ``rotation_deg``, ``shift_m``, the outline ``residual_m`` and ``matched`` measured again against the
+    reference's outline; the placement before it in ``registration["agent"]["was"]``) and ``outlines`` change. Returns the record
+    ``registration["agent"]``. Pure arithmetic over what the rule reader registered; the decision and its checks are the caller's."""
+    tf = r.transform_to_building
+    m = np.array([[tf[0], tf[1]], [tf[3], tf[4]]], dtype=float)
+    t = np.array([tf[2], tf[5]], dtype=float)
+    th = math.radians(d_theta_deg)
+    rot = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
+    pv = np.asarray(pivot, dtype=float)
+    m2 = rot @ m
+    t2 = rot @ (t - pv) + pv + np.asarray(shift, dtype=float)
+    reg = dict(r.registration or {})
+    was = {k: reg.get(k) for k in ("method", "rotation_deg", "shift_m", "residual_m", "matched")}
+    r.transform_to_building = [_r(m2[0, 0]), _r(m2[0, 1]), _r(t2[0]), _r(m2[1, 0]), _r(m2[1, 1]), _r(t2[1])]
+    ref_t = np.array([reference.transform_to_building[2], reference.transform_to_building[5]], dtype=float)
+    poly = outlines.get(r.id)
+    if poly is not None:
+        poly = affinity.rotate(poly, d_theta_deg, origin=tuple(pv))
+        poly = affinity.translate(poly, float(shift[0]), float(shift[1]))
+        outlines[r.id] = poly
+        ref_poly = outlines.get(reference.id)
+        if ref_poly is not None:
+            pts = _points(poly, 1.0)
+            d = np.hypot(*(_nearest(LineString(ref_poly.exterior.coords), pts) - pts).T)
+            reg["residual_m"], reg["matched"] = round(float(np.sqrt(np.mean(d ** 2))), 4), int((d <= MATCH_M).sum())
+    reg.update({"method": AGENT_METHOD, "reference": reference.id,
+                "rotation_deg": round((float(was["rotation_deg"] or 0.0) + d_theta_deg) % 360.0, 4),
+                "shift_m": [_r(t2[0] - ref_t[0]), _r(t2[1] - ref_t[1])]})
+    rec = dict(agent, decided_by="agent", was=was, shift_m=[_r(float(shift[0])), _r(float(shift[1]))],
+               rotation_deg=round(float(d_theta_deg), 4))
+    reg["agent"] = rec
+    reg["note"] = ("placed by the reasoning reader's stacking anchor " + ", ".join(str(a) for a in agent.get("anchors") or [])
+                   + f": moved ({float(shift[0]):+.3f}, {float(shift[1]):+.3f}) m"
+                   + (f", turned {d_theta_deg:+.3f} degrees" if abs(d_theta_deg) > 1e-9 else "")
+                   + (f" (was {was['method']})" if was.get("method") else ""))
+    r.registration = reg
+    return rec
 
 
 def fit_ring(moving: Polygon, reference: Polygon, rotations=(0.0, 90.0, 180.0, 270.0)) -> dict:

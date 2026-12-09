@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Optional
@@ -332,12 +333,30 @@ def level_centre(cx: Ctx, t: Thing, level: str):
     return tuple(cx.src.to_building(level, c)) if c and cx.src.to_building(level, c) else None
 
 
-def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0)):
+def is_drawn_wall(w: dict) -> bool:
+    """A wall the drawing itself draws (round R2, item 1): not a completion (a hull wall, a parapet, a copy: ``inferred``) and with at
+    least one evidence entry that is no inference (``vector``, ``ocr``, ``derived``). Only these measure a registration: the
+    walls the pipeline adds along a hull follow the registration, they do not test it."""
+    if w.get("inferred"):
+        return False
+    ev = w.get("evidence") or []
+    return any(e.get("method") not in (None, "inferred") for e in ev) if ev else False
+
+
+def drawn_walls(cx: Ctx, level: str) -> tuple:
+    """``(drawn, inferred)`` walls with a start and an end on a level."""
+    ws = [w for w in cx.src.reading.of_level("walls", level) if w.get("start") and w.get("end")]
+    return [w for w in ws if is_drawn_wall(w)], [w for w in ws if not is_drawn_wall(w)]
+
+
+def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True):
+    """The buffered union of a level's walls (the drawn ones only by default), moved by ``shift`` (building metres)."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
 
+    drawn, other = drawn_walls(cx, level)
     geoms = [LineString([(w["start"][0] + shift[0], w["start"][1] + shift[1]), (w["end"][0] + shift[0], w["end"][1] + shift[1])])
-             for w in cx.src.reading.of_level("walls", level) if w.get("start") and w.get("end")]
+             for w in (drawn if drawn_only else drawn + other)]
     return unary_union([g.buffer(cx.p["wall_overlap_buffer_m"]) for g in geoms]) if geoms else None
 
 
@@ -345,6 +364,30 @@ def overlap(a, b) -> float:
     if a is None or b is None or a.is_empty or b.is_empty:
         return 0.0
     return a.intersection(b).area / max(min(a.area, b.area), 1e-9)
+
+
+def candidate_shifts(cx: Ctx, level: str) -> list:
+    """The other placements the rule reader found for a level (``registration["candidates"]``: the axis grid, the lift core's walls,
+    the core stair's arc sets, the stair lines), as ``[(name, (dx, dy))]``: the move in building metres from where the level stands to
+    where that candidate puts it; candidates of another rotation are left out. A reading made before round R2 stores none: then the
+    placement the rule reader chose (shaft, stair) is the only one known and is not listed again."""
+    rid = cx.src.level_region(level)
+    reg = (cx.src.regions.get(rid or "") or {}).get("registration") or {}
+    here = reg.get("shift_m")
+    out = []
+    for name, c in sorted((reg.get("candidates") or {}).items()):
+        if not here or not c.get("shift_m") or abs(float(c.get("rotation_deg") or 0.0) - float(reg.get("rotation_deg") or 0.0)) > 0.5:
+            continue
+        out.append((name, (float(c["shift_m"][0]) - float(here[0]), float(c["shift_m"][1]) - float(here[1]))))
+    return out
+
+
+def anchor_record(cx: Ctx, t: Thing, level: str) -> dict:
+    """What the pipeline needs to find an anchor again when it reads the drawings (round R2): the thing, its region with the pin that
+    region is matched by, and its place in the drawing (source units: code-resolved, never typed by the reader)."""
+    c = t.centre()
+    return {"thing": t.id, "kind": t.kind, "level": level, "region": t.region, "pin": region_pin(cx, t.region) if t.region else None,
+            "at": [round(float(c[0]), 4), round(float(c[1]), 4)] if c else None}
 
 
 def v_stacking_anchor(cx: Ctx, rec: dict):
@@ -377,24 +420,55 @@ def v_stacking_anchor(cx: Ctx, rec: dict):
         checks.append(chk("both_have_a_place", False, None, None, "no place in the building frames"))
         return REJECTED, "the two things have no place in the building frames", checks, effect, True
     d = math.hypot(pa[0] - pb[0], pa[1] - pb[1])
+    shift = (pa[0] - pb[0], pa[1] - pb[1])
     effect["distance_m"] = r3(d)
-    effect["shift_m"] = [r3(pa[0] - pb[0]), r3(pa[1] - pb[1])]
+    effect["shift_m"] = [r3(shift[0]), r3(shift[1])]
+    effect["anchor_a"], effect["anchor_b"] = anchor_record(cx, ta, la), anchor_record(cx, tb, lb)
     checks.append(chk("coincide_in_the_registered_frames", d <= p["anchor_m"], r3(d), p["anchor_m"]))
     if d <= p["anchor_m"]:
         return FROM_DOCUMENTS, f"{ta.id} on {la} and {tb.id} on {lb} are {d:.2f} m apart in the registered frames: they stack", \
             checks, effect, False
-    wa, wb = wall_union(cx, la), wall_union(cx, lb)
-    before = overlap(wa, wb)
-    after = overlap(wa, wall_union(cx, lb, (pa[0] - pb[0], pa[1] - pb[1])))
-    effect["wall_overlap"] = {"before": r3(before), "after": r3(after)}
+    checks.append(chk("shift_is_a_registration_error", d <= p["anchor_shift_max_m"], r3(d), p["anchor_shift_max_m"]))
+    if d > p["anchor_shift_max_m"]:
+        return REJECTED, f"{ta.id} and {tb.id} are {d:.2f} m apart: more than a registration error ({p['anchor_shift_max_m']:.0f} m)", \
+            checks, effect, True
+    # round R2: the shift is measured on the walls the drawing draws (never the hull and parapet walls the pipeline added: they follow
+    # the registration), against where the level stands and against the other placements the rule reader found
+    da, ia = drawn_walls(cx, la)
+    db, ib = drawn_walls(cx, lb)
+    counts = {la: {"drawn": len(da), "inferred_left_out": len(ia)}, lb: {"drawn": len(db), "inferred_left_out": len(ib)}}
+    wa = wall_union(cx, la)
+    before = overlap(wa, wall_union(cx, lb))
+    after = overlap(wa, wall_union(cx, lb, shift))
+    cands = []
+    for name, delta in candidate_shifts(cx, lb):
+        cands.append({"name": name, "delta_m": [r3(delta[0]), r3(delta[1])], "overlap": r3(overlap(wa, wall_union(cx, lb, delta))),
+                      "agrees_with_the_anchor": math.hypot(delta[0] - shift[0], delta[1] - shift[1]) <= p["anchor_candidate_m"]})
+    effect["wall_overlap"] = {"before": r3(before), "after": r3(after), "drawn_walls": counts}
+    effect["candidates"] = cands
+    measured = min(len(da), len(db)) >= p["anchor_walls_min"]
+    agree = [c for c in cands if c["agrees_with_the_anchor"]]
+    best = max(cands, key=lambda c: c["overlap"], default=None)
+    checks.append(chk("drawn_walls_measure_it", measured, [len(da), len(db)], p["anchor_walls_min"],
+                      f"drawn walls {la} {len(da)} (+{len(ia)} inferred left out), {lb} {len(db)} (+{len(ib)} inferred left out)"))
     gain = after - before
-    checks.append(chk("walls_overlap_better_after_the_shift", gain >= p["anchor_gain_min"], r3(gain), p["anchor_gain_min"],
-                      f"overlap {before:.2f} to {after:.2f}"))
-    if gain < p["anchor_gain_min"]:
-        return REJECTED, (f"the registered frames put {ta.id} and {tb.id} {d:.2f} m apart; moving {lb} onto {la} changes the wall "
-                          f"overlap from {before:.2f} to {after:.2f}: no better"), checks, effect, True
-    return INFERRED, (f"{ta.id} and {tb.id} are {d:.2f} m apart in the registered frames; shifting {lb} by {d:.2f} m lifts the wall "
-                      f"overlap from {before:.2f} to {after:.2f}"), checks, effect, True
+    drop_ok = (not measured) or gain >= -p["anchor_overlap_drop"]
+    checks.append(chk("drawn_wall_overlap_does_not_fall", drop_ok, r3(gain), -p["anchor_overlap_drop"],
+                      f"overlap of the drawn walls {before:.2f} to {after:.2f}"))
+    cand_note = ("; the other placements: " + ", ".join(f"{c['name']} {c['overlap']:.2f}" + (" (agrees)" if c["agrees_with_the_anchor"] else "")
+                                                       for c in cands)) if cands else ""
+    if not drop_ok:
+        return REJECTED, (f"the registered frames put {ta.id} and {tb.id} {d:.2f} m apart; moving {lb} onto {la} changes the overlap of the "
+                          f"drawn walls ({len(da)} and {len(db)}; inferred walls left out) from {before:.2f} to {after:.2f}: it falls"
+                          + cand_note), checks, effect, True
+    if measured and gain >= p["anchor_gain_min"] and agree:
+        return FROM_DOCUMENTS, (f"{ta.id} and {tb.id} are {d:.2f} m apart in the registered frames; shifting {lb} by {d:.2f} m lifts the "
+                                f"overlap of the drawn walls from {before:.2f} to {after:.2f} and {', '.join(c['name'] for c in agree)} of the rule "
+                                f"reader agree" + cand_note), checks, effect, True
+    return INFERRED, (f"{ta.id} and {tb.id} are {d:.2f} m apart in the registered frames; shifting {lb} by {d:.2f} m changes the overlap of the "
+                      + (f"drawn walls from {before:.2f} to {after:.2f}" if measured else f"drawn walls ({len(da)} and {len(db)}: too few to measure)")
+                      + cand_note + ("" if not best or best["overlap"] <= after + p["anchor_overlap_drop"] else
+                                     f"; {best['name']} would overlap more ({best['overlap']:.2f})")), checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ line_role
@@ -697,6 +771,88 @@ def v_opening_type(cx: Ctx, rec: dict):
 
 
 # ------------------------------------------------------------------------------------------------------ stair_route
+TREAD_NOTE_RE = re.compile(r"(?<![\d.,])(\d{1,2})\s*[xX\u00d7*]\s*(\d{1,2}(?:[.,]\d{1,2})?)(?![\d])")
+TREAD_NUMBER_RE = re.compile(r"^\s*(\d{1,2})\s*$")
+
+
+def scan_treads(cx: Ctx, t: Thing) -> dict:
+    """The treads the DRAWING numbers or states around a stair, read from its texts (round R2, item 2): ``{"note": {...} | None,
+    "numbers": {...} | None}``. ``note``: a stair note ``n x h`` (h in centimetres, ``tread_note_h_cm``) within ``tread_note_reach_m``:
+    n risers of h. ``numbers``: whole-number texts within ``tread_text_pad_m`` of the footprint that form a run 1..N (at least
+    ``tread_numbers_min`` distinct, at least ``tread_numbers_share`` of N present): N risers."""
+    p = cx.p
+    out = {"note": None, "numbers": None}
+    if not (t.file and t.box and t.mpu):
+        return out
+    pad = p["tread_text_pad_m"] / t.mpu
+    near = cx.src.texts_in(t.file, (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad), limit=400)
+    reach = p["tread_note_reach_m"] / t.mpu
+    wide = cx.src.texts_in(t.file, (t.box[0] - reach, t.box[1] - reach, t.box[2] + reach, t.box[3] + reach), limit=800)
+    for x in wide:
+        m = TREAD_NOTE_RE.search(x["text"])
+        if not m:
+            continue
+        n, h = int(m.group(1)), float(m.group(2).replace(",", "."))
+        lo, hi = p["tread_note_h_cm"]
+        if lo <= h <= hi and p["tread_note_n"][0] <= n <= p["tread_note_n"][1]:
+            out["note"] = {"risers": n, "riser_m": round(h / 100.0, 4), "text_id": x["id"],
+                           "source": f"the stair note {x['text'].strip()[:40]!r} ({x['id']}): {n} risers of {h:g} cm"}
+            break
+    vals = sorted({int(m.group(1)) for x in near for m in [TREAD_NUMBER_RE.match(x["text"])] if m and 1 <= int(m.group(1)) <= p["tread_numbers_max"]})
+    if len(vals) >= p["tread_numbers_min"] and vals[0] == 1 and len(vals) / vals[-1] >= p["tread_numbers_share"]:
+        out["numbers"] = {"risers": vals[-1], "source": f"the numbered treads 1 to {vals[-1]} in the drawing ({len(vals)} numbers read)"}
+    return out
+
+
+def drawn_treads(cx: Ctx, t: Thing) -> dict:
+    """How many risers a stair has (round R2, item 2), from what the drawing says before what the draft counted: the stair note
+    (``n x h = H``: the record's ``formula`` or one found in the drawing), else the numbered treads (winders included: the numbers
+    run through the turn; the record's ``steps_drawn`` or the run found in the drawing, the higher), else the draft's own count of
+    tread lines, winders and one riser per flight. ``{"risers", "kind", "source", "draft_count", "steps_drawn", "note_rise_m"}``;
+    ``kind`` is ``note``, ``numbers`` or ``draft`` (the only one that gets a tolerance band)."""
+    st = t.data.get("stair") or {}
+    flights = st.get("flights") or []
+    lines = sum(int(fl.get("lines") or 0) for fl in flights)
+    winders = int(st.get("winders") or 0)
+    draft = lines + winders + len(flights)
+    base = {"draft_count": draft, "straight_lines": lines, "winders": winders, "flights": len(flights),
+            "steps_drawn": st.get("steps_drawn")}
+    f = st.get("formula") or {}
+    got = scan_treads(cx, t)
+    if f.get("risers"):
+        note_rise = f.get("rise_m") or (float(f["risers"]) * float(f["riser_m"]) if f.get("riser_m") else None)
+        return dict(base, risers=int(f["risers"]), kind="note", note_rise_m=r3(note_rise),
+                    source=f"the stair note {str(f.get('text') or '')[:40]!r}: {int(f['risers'])} risers"
+                           + (f" of {float(f['riser_m']) * 100:g} cm" if f.get("riser_m") else ""))
+    if got["note"]:
+        n = got["note"]
+        return dict(base, risers=n["risers"], kind="note", source=n["source"], note_rise_m=r3(float(n["risers"]) * n["riser_m"]))
+    held = int(st.get("steps_drawn") or 0)
+    if got["numbers"] and got["numbers"]["risers"] > held:
+        return dict(base, risers=got["numbers"]["risers"], kind="numbers", source=got["numbers"]["source"])
+    if held:
+        return dict(base, risers=held, kind="numbers",
+                    source=f"the numbered treads (1 to {held}, {winders} winders and {lines} straight lines among them)")
+    return dict(base, risers=draft, kind="draft",
+                source=f"the draft's count ({lines} tread lines, {winders} winders, {len(flights)} flights)")
+
+
+def riser_band(cx: Ctx, rise: float, tr: dict) -> tuple:
+    """``(ok, riser_m, text)``: the storey's rise over the stair's risers lies in the riser band. A drawn count is divided as it
+    stands; the draft's count has the tolerance ``riser_count_below`` / ``riser_count_above`` (a flight drawn with L lines has L-1 to
+    L+2 risers, as ``levels.model.STAIR_RISERS_EXTRA``): it fits when any count in that range does."""
+    p = cx.p
+    n = int(tr["risers"])
+    if n <= 0:
+        return True, None, "no risers counted"
+    h = rise / n
+    if tr["kind"] != "draft":
+        return p["riser_min_m"] <= h <= p["riser_max_m"], h, f"{rise:.2f} m over {n} risers ({tr['source']})"
+    counts = [c for c in range(n - p["riser_count_below"], n + p["riser_count_above"] + 1) if c >= 1]
+    fits = [c for c in counts if p["riser_min_m"] <= rise / c <= p["riser_max_m"]]
+    return bool(fits), h, (f"{rise:.2f} m over {n} risers ({tr['source']}; any of {counts[0]} to {counts[-1]} would do)")
+
+
 def v_stair_route(cx: Ctx, rec: dict):
     p, src = cx.p, cx.src
     ref = rec["points_at"][0]
@@ -704,6 +860,8 @@ def v_stair_route(cx: Ctx, rec: dict):
     ans = rec["answer"]
     fr, to, side = ans["from"], ans["to"], ans["direction"]
     cx.level(fr)
+    if ans.get("top_of") or to == "none":
+        return v_stair_top_of(cx, rec, t)
     cx.level(to)
     st = t.data.get("stair") or {}
     own = t.level
@@ -722,30 +880,154 @@ def v_stair_route(cx: Ctx, rec: dict):
         checks.append(chk("elevations_known", False, [e0, e1]))
         return REJECTED, f"{fr} or {to} has no elevation to measure the rise", checks, effect, True
     rise = float(e1) - float(e0)
-    flights = st.get("flights") or []
-    treads = sum(int(fl.get("lines") or 0) for fl in flights)
-    risers = treads + len(flights)
+    tr = drawn_treads(cx, t)
+    risers = int(tr["risers"])
     h = rise / risers if risers else None
     effect["rise_m"] = r3(rise)
     effect["riser_m"] = r3(h)
+    effect["risers"] = {k: tr.get(k) for k in ("risers", "kind", "source", "draft_count", "steps_drawn", "winders", "note_rise_m")}
+    # a count the drawing gives (a note, numbered treads) above what the stair record holds corrects it (apply: ``steps_drawn``)
+    held = int(tr.get("steps_drawn") or 0) or int(tr["draft_count"])
+    corrected = tr["kind"] != "draft" and risers > held
+    if corrected:
+        effect["tread_count"] = {"was": tr.get("steps_drawn"), "draft_count": tr["draft_count"], "drawn": risers, "source": tr["source"]}
     checks.append(chk("goes_up", rise > 0, r3(rise), 0, f"{fr} {e0} m to {to} {e1} m"))
     if rise <= 0:
         return REJECTED, f"{to} stands {rise:.2f} m above {fr}: a stair must climb to a higher storey", checks, effect, True
     if h is not None:
-        okh = p["riser_min_m"] <= h <= p["riser_max_m"]
-        checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], f"{rise:.2f} m over {risers} risers"))
+        okh, _, how = riser_band(cx, rise, tr)
+        checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
         if not okh:
-            return REJECTED, f"{rise:.2f} m over {risers} risers is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m", \
-                checks, effect, True
+            return REJECTED, f"{how} is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m", checks, effect, True
+        if tr.get("note_rise_m"):
+            okn = abs(float(tr["note_rise_m"]) - rise) <= p["rise_note_tol_m"]
+            checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(tr["note_rise_m"]), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
+            if not okn:
+                return REJECTED, (f"the stair note rises {float(tr['note_rise_m']):.2f} m, the storey {fr} to {to} {rise:.2f} m "
+                                  f"(more than {p['rise_note_tol_m']} m apart)"), checks, effect, True
     from_documents_side = have_side is not None and not assumed
     if side == have_side and from_documents_side:
-        return FROM_DOCUMENTS, f"{ref}: the drawing's numbered treads climb {side}; {fr} to {to} fits {h:.3f} m risers" if h else \
-            f"{ref}: the drawing climbs {side}", checks, effect, (fr, to) != (own, src.next_level(own or ""))
+        return FROM_DOCUMENTS, (f"{ref}: the drawing's numbered treads climb {side}; {fr} to {to} fits {h:.3f} m risers ({risers} risers: "
+                                f"{tr['source']})" if h else f"{ref}: the drawing climbs {side}"), \
+            checks, effect, (fr, to) != (own, src.next_level(own or "")) or corrected
     if side != have_side and from_documents_side:
         checks.append(chk("direction_read_from_the_drawing", False, have_side, side))
         return REJECTED, f"the drawn tread numbering of {ref} climbs {have_side}, not {side}", checks, effect, True
     return INFERRED, (f"{ref}: no up arrow or tread numbers are drawn; {side} is not contradicted"
-                      + (f"; {fr} to {to} fits {h:.3f} m risers" if h else "")), checks, effect, True
+                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "")), checks, effect, True
+
+
+def stair_polygon(f: dict):
+    """A stair piece's footprint as a polygon (building metres; the box turned by its rotation), None without one."""
+    from shapely.affinity import rotate
+    from shapely.geometry import box
+
+    fp = f.get("footprint") or {}
+    c, size = fp.get("center"), fp.get("size")
+    if not c or not size:
+        return None
+    return rotate(box(c[0] - size[0] / 2.0, c[1] - size[1] / 2.0, c[0] + size[0] / 2.0, c[1] + size[1] / 2.0),
+                  float(fp.get("rotation_deg") or 0.0), origin=tuple(c))
+
+
+def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
+    """Round R2 (item 3): a ``stair_route`` with ``"to": "none"`` and ``"top_of": "<stair id>"`` says that this stair, drawn on its own
+    plan, is the top flight of the stair from the level below (the lower stair arrives where this one stands; the level above draws
+    a room over it, no stair well). Code measures: the two stairs are on two storeys one apart (the lower one's level is the one
+    below this stair's); they stand in the same place (their footprints share ``top_of_overlap_share`` of the smaller, or the lower
+    stair's arrival lies within ``top_of_arrival_tol_m`` of this stair's foot); the level above has rooms (no stair, no void) over
+    ``top_of_room_share`` of the footprint and no stair of its own over it; the lower stair's risers fit the rise between its level and
+    this one. Applied (``agent_reading.top_flight``): the two records become one stair from the lower level to this level; this
+    drawing is not built (``build: false``) and the slab above gets no stair opening for it."""
+    from shapely.geometry import Point, Polygon
+
+    p, src = cx.p, cx.src
+    ref = rec["points_at"][0]
+    ans = rec["answer"]
+    fr, to, top = ans["from"], ans["to"], ans.get("top_of")
+    own = t.level
+    effect = {"op": "stair_route", "stair": ref, "level": own, "from": fr, "to": "none", "climbs_toward": ans["direction"], "top_of": top,
+              "place": _place(t, "footprint")}
+    checks = [chk("to_none_with_top_of", bool(top) and to == "none", [to, top], "to none and top_of together")]
+    if not top or to != "none":
+        return REJECTED, ("a stair that tops a lower stair names it: {\"to\": \"none\", \"top_of\": \"<stair id>\"}"
+                          if not top else f"top_of goes with \"to\": \"none\", not {to!r}"), checks, effect, True
+    low = cx.thing(top, "stair")
+    same_storey = src.levels[fr].get("order") == (src.levels.get(own or "") or {}).get("order")
+    checks.append(chk("from_is_the_stair_storey", same_storey, fr, own))
+    if not same_storey:
+        return REJECTED, f"{ref} stands on {own}; the proposal starts it on {fr}", checks, effect, True
+    below = src.level_below(own or "")
+    checks.append(chk("lower_stair_is_one_storey_below", low.level == below and below is not None, low.level, below))
+    if low.level != below or below is None:
+        return REJECTED, (f"{top} stands on {low.level}, the storey under {own} is {below or 'none'}: a stair tops the stair of the storey "
+                          f"just below"), checks, effect, True
+    fa, fb = src.stairs.get(ref) or t.data, src.stairs.get(top) or low.data
+    pa, pb = stair_polygon(fa), stair_polygon(fb)
+    if pa is None or pb is None or pa.area <= 0 or pb.area <= 0:
+        checks.append(chk("both_have_a_footprint", False))
+        return REJECTED, f"{ref} or {top} has no footprint to compare", checks, effect, True
+    share = pa.intersection(pb).area / min(pa.area, pb.area)
+    sa, sb = fa.get("stair") or {}, fb.get("stair") or {}
+    flights_a, flights_b = sa.get("flights") or [], sb.get("flights") or []
+    gap = None
+    if flights_b and flights_a and sb.get("flights_ordered", True):
+        arrival, foot = flights_b[-1].get("end"), flights_a[0].get("start")
+        if arrival and foot:
+            gap = math.hypot(arrival[0] - foot[0], arrival[1] - foot[1])
+    here = share >= p["top_of_overlap_share"] or (gap is not None and gap <= p["top_of_arrival_tol_m"])
+    effect["top_of_measured"] = {"stair": top, "level": low.level, "overlap_share": r3(share), "arrival_gap_m": r3(gap),
+                                 "place": _place(low, "footprint")}
+    checks.append(chk("same_place", here, {"overlap_share": r3(share), "arrival_gap_m": r3(gap)},
+                      {"overlap_share": p["top_of_overlap_share"], "arrival_gap_m": p["top_of_arrival_tol_m"]}))
+    if not here:
+        return REJECTED, (f"{top} of {low.level} and {ref} of {own} do not stand in one place: their footprints share {share:.0%} (at least "
+                          f"{p['top_of_overlap_share']:.0%}) and the arrival of {top} is "
+                          + (f"{gap:.2f} m from the foot of {ref}" if gap is not None else "not known") + f" (at most {p['top_of_arrival_tol_m']:.1f} m)"), \
+            checks, effect, True
+    above = src.next_level(own or "")
+    rooms = [r for r in src.rooms.values() if r.get("level_id") == above and len(r.get("polygon") or []) >= 3] if above else []
+    from wenart.blender import complete as CO
+    from wenart.blender.complete import slabs as SL
+
+    cp = CO.params()
+    cover, voids = 0.0, []
+    for r in rooms:
+        g = Polygon(r["polygon"])
+        g = g if g.is_valid else g.buffer(0)
+        if r.get("room_type") == "stair" or SL.is_open_to_floors(r, cp):
+            if g.intersection(pa).area > 0.0:
+                voids.append(r["id"])
+            continue
+        cover += g.intersection(pa).area
+    room_share = cover / pa.area
+    over = [g["id"] for g in src.stairs.values() if g.get("level_id") == above and stair_polygon(g) is not None
+            and stair_polygon(g).intersection(pa).area > p["top_of_stair_above_share"] * pa.area]
+    effect["top_of_measured"].update({"level_above": above, "room_share_above": r3(room_share), "stairs_above": over, "wells_above": voids})
+    checks += [chk("level_above_has_rooms_over_it", above is not None and room_share >= p["top_of_room_share"], r3(room_share), p["top_of_room_share"],
+                   f"rooms of {above or 'no level'} over the footprint"),
+               chk("no_stair_well_above", not over and not voids, {"stairs": over, "wells": voids})]
+    if above is None:
+        return REJECTED, f"{own} is the top storey: no level above draws a room over {ref}", checks, effect, True
+    if over or voids:
+        return REJECTED, (f"{above} has " + (f"the stair {over[0]} over {ref}" if over else f"the open space {voids[0]} over {ref}")
+                          + f": the stair continues up, it does not end on {own}"), checks, effect, True
+    if room_share < p["top_of_room_share"]:
+        return REJECTED, (f"the rooms of {above} cover only {room_share:.0%} of {ref} (at least {p['top_of_room_share']:.0%}): no room "
+                          f"closes the stair above"), checks, effect, True
+    # the lower stair's own risers: its storey is the one below this stair's
+    e0, e1 = src.levels[low.level].get("elevation"), src.levels[own].get("elevation")
+    if e0 is not None and e1 is not None and float(e1) > float(e0):
+        tr = drawn_treads(cx, low)
+        okh, h, how = riser_band(cx, float(e1) - float(e0), tr)
+        checks.append(chk("lower_stair_risers_fit", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
+        effect["lower_riser_m"] = r3(h)
+        if not okh:
+            return REJECTED, f"the lower stair {top}: {how} is {h:.3f} m each; it cannot be the stair that arrives on {own}", checks, effect, True
+    msg = (f"{top} of {low.level} arrives where {ref} stands ({share:.0%} of the footprints shared"
+           + (f", {gap:.2f} m from the foot" if gap is not None else "") + f"); {above} draws rooms over {room_share:.0%} of it and no stair: "
+           f"{ref} is the top of the stair from {low.level}")
+    return FROM_DOCUMENTS, msg, checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ completion
@@ -1003,7 +1285,7 @@ DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_r
 
 # ------------------------------------------------------------------------------------------------------ the run
 # the kinds the pipeline only records in this round (``ingest.agent_reading.RECORDED_OPS``; a test keeps the two equal)
-RECORDED_OPS = ("line_role", "stacking_anchor", "keep")
+RECORDED_OPS = ("line_role", "keep")
 NOT_APPLIED = "accepted, not applied in this round (recorded)"
 
 
