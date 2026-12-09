@@ -870,7 +870,8 @@ def v_storey_from_section(cx: Ctx, rec: dict):
     ans = rec["answer"]
     name, plan = ans["level_name"], ans["repeat_plan"]
     sec = cx.region(ids[0])
-    effect = {"op": "storey_from_section", "section_region": ids[0], "level_name": name, "repeat_plan": plan}
+    effect = {"op": "storey_from_section", "section_region": ids[0], "level_name": name, "repeat_plan": plan,
+              "pin": region_pin(cx, ids[0]), "plan_pin": region_pin(cx, plan)}
     checks = [chk("section_class", sec.get("class") == "section", sec.get("class"), "section")]
     if sec.get("class") != "section":
         return REJECTED, f"{ids[0]} is a {sec.get('class')}, not a section", checks, effect, True

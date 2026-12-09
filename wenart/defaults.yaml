@@ -301,6 +301,7 @@ reading_agent:
   apply_door_height_m: 2.1        # apply opening_type: a window retyped as a door gets this height (the wall height decides where lower)
   apply_window_height_m: 1.2      # apply opening_type: a door retyped as a window gets this height ...
   apply_window_sill_m: 0.9        # apply opening_type: ... and this sill
+  apply_pin_box_tol: 0.01         # apply: a pinned region matches when its box is within this share of its size (and its title is the same)
   apply_place_tol_m: 0.35         # apply: a built opening is found at the proposal's place within this when its id differs
   slab_well_room_share: 0.3       # verify completion: a veto of a room's slab is "from the documents" for a stair well only when the well covers this share of the room
   slab_stair_overlap_m2: 0.25     # verify completion: a stair footprint covering this much of a room (m2) is a stair well: no slab is forced over it

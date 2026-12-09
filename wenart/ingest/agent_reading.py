@@ -47,7 +47,7 @@ RECORDED_OPS = ("line_role", "stacking_anchor", "keep")
 OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
-RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35}   # fallback: defaults.yaml reading_agent: apply_*
+RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35, "pin_box_tol": 0.01}   # fallback: defaults.yaml reading_agent: apply_*
 
 
 def params() -> dict:
@@ -155,12 +155,14 @@ def drift(doc: dict, project_dir) -> list:
     return out
 
 
-def region_matches(r, e: dict, tol: float = 0.01) -> Optional[str]:
-    """None when region ``r`` of this reading is the region the decision was measured on (the pinned box within ``tol`` of its size
-    and the same title text), else why not. A decision without a pin (a file of an older round) is not checked."""
-    pin = e.get("pin")
+def region_matches(r, e: dict, key: str = "pin") -> Optional[str]:
+    """None when region ``r`` of this reading is the region the decision was measured on (the pinned box within ``pin_box_tol`` of its
+    size and the same title text), else why not. ``key`` names the pin of the effect (``pin``, ``of_pin``, ``plan_pin``). A decision
+    without that pin (a file of an older round) is not checked."""
+    pin = e.get(key)
     if not isinstance(pin, dict):
         return None
+    tol = float(params()["pin_box_tol"])
     box, mine = pin.get("box"), getattr(r, "box", None)
     if box and mine is not None:
         w = max(abs(box[2] - box[0]), abs(box[3] - box[1]), 1e-6)
@@ -216,7 +218,7 @@ def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
         if r is None:
             out.append(outcome(dec, "not_found", f"region {e.get('region')} is not in this reading of the sheets"))
             continue
-        why = region_matches(r, e)
+        why = refused(by_id, e)
         if why:
             out.append(outcome(dec, "failed", f"refused: {why}"))
             warnings.append(f"{r.file} {r.id}: the reasoning reader's {e['op']} decision {dec['id']} is refused: {why}")
@@ -241,6 +243,21 @@ def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
     return out
 
 
+def refused(by_id: dict, e: dict) -> Optional[str]:
+    """Why a decision is refused: a region it names (its own, the one it repeats, the typical floor, the section) is not the region
+    of that id in this reading (``region_matches`` over every pin of the effect), or None."""
+    for key, rkey in (("pin", "region"), ("of_pin", "of"), ("plan_pin", "repeat_plan")):
+        if e.get(key) is None:
+            continue
+        r = by_id.get(e.get(rkey)) if key != "pin" or e.get("op") != "storey_from_section" else by_id.get(e.get("section_region"))
+        if r is None:
+            return f"region {e.get(rkey)} is not in this reading of the sheets"
+        why = region_matches(r, e, key)
+        if why:
+            return why
+    return None
+
+
 def user_levels(regions: list, pins: Optional[dict]) -> list:
     """Entries like the brief's ``plan_levels`` for the plans the drawing gives no level word: the storeys and repeats the
     agent decided (``{"box", "level", "agent"}``; ``assign_levels`` reads them for a plan with no level title)."""
@@ -251,7 +268,7 @@ def user_levels(regions: list, pins: Optional[dict]) -> list:
     for dec in decisions(pins, "storey", "repeat_of"):
         e = dec["effect"]
         r = by_id.get(e.get("region"))
-        if r is None or getattr(r, "box", None) is None or region_matches(r, e):
+        if r is None or getattr(r, "box", None) is None or refused(by_id, e):
             continue
         if r.title and LV.level_of(str(r.title.get("text") or "")) is not None:
             continue                                                       # the drawing's own title names the level
@@ -276,8 +293,8 @@ def level_outcomes(regions: list, entries: list, pins: Optional[dict], warnings:
         r = by_id.get(e.get("region"))
         if r is None:
             out.append(outcome(dec, "not_found", f"region {e.get('region')} is not in this reading of the sheets"))
-        elif region_matches(r, e):
-            why = region_matches(r, e)
+        elif refused(by_id, e):
+            why = refused(by_id, e)
             out.append(outcome(dec, "failed", f"refused: {why}"))
             warnings.append(f"{r.file} {r.id}: the reasoning reader's {e['op']} decision {dec['id']} is refused: {why}")
         elif dec["id"] not in listed:
@@ -301,15 +318,18 @@ def level_outcomes(regions: list, entries: list, pins: Optional[dict], warnings:
     return out
 
 
-def storey_decisions(pins: Optional[dict]) -> list:
+def storey_decisions(pins: Optional[dict], regions: Optional[list] = None) -> list:
     """The ``storey_from_section`` decisions as the storeys' evidence ladder takes them (``wenart.sheets.storeys``: the agent
     rung): ``[{id, level_name, order, repeat_plan, section, pitch_m, message, model, round, confidence, label}]``; one whose level
     word names no order is left to ``storey_outcomes`` (failed)."""
     from wenart.sheets import levels as LV
 
     out = []
+    by_id = {r.id: r for r in regions or []}
     for dec in decisions(pins, "storey_from_section"):
         e = dec["effect"]
+        if regions is not None and refused(by_id, e):
+            continue                                                       # left to ``storey_outcomes`` (failed: refused)
         order = e.get("order")
         if order is None:
             lw = LV.level_of(str(e.get("level_name") or ""))
@@ -323,11 +343,17 @@ def storey_decisions(pins: Optional[dict]) -> list:
     return out
 
 
-def storey_outcomes(pins: Optional[dict], storeys: Optional[dict], warnings: list) -> list:
+def storey_outcomes(pins: Optional[dict], storeys: Optional[dict], warnings: list, regions: Optional[list] = None) -> list:
     """What became of the ``storey_from_section`` decisions (``storeys.infer`` records it in ``rec["agent"]``)."""
     got = {o["id"]: o for o in (storeys or {}).get("agent") or []}
     out = []
+    by_id = {r.id: r for r in regions or []}
     for dec in decisions(pins, "storey_from_section"):
+        why = refused(by_id, dec["effect"]) if regions is not None else None
+        if why:
+            out.append(outcome(dec, "failed", f"refused: {why}"))
+            warnings.append(f"the reasoning reader's storey_from_section decision {dec['id']} is refused: {why}")
+            continue
         o = got.get(dec["id"])
         if o is None:
             out.append(outcome(dec, "failed", f"{dec['effect'].get('level_name')!r} names no storey above the ground floor"))

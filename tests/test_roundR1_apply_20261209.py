@@ -671,3 +671,26 @@ def test_review9_a_stair_turn_is_applied_only_when_the_asked_side_is_reached(rea
     out = AGR.turn_stair(building, dec, AGR.params())
     assert out["outcome"] == "failed" and "not carried out as asked" in out["message"]
     assert piece["adjusted_by_ai"]["by"] == "agent" and piece["adjusted_by_ai"]["decision"] == "s1"
+
+
+def test_pass2_s1_the_other_regions_of_a_decision_are_pinned_and_checked_too():
+    mk = lambda i, box, title: SimpleNamespace(id=i, box=box, title={"text": title}, file="a.dxf")  # noqa: E731
+    a, b = mk("r2", [20, 0, 30, 10], "PLAN"), mk("r3", [40, 0, 50, 10], "1. KAT PLANI")
+    pin = lambda r: {"box": list(r.box), "title": r.title["text"]}  # noqa: E731
+    good = {"op": "repeat_of", "region": "r2", "of": "r3", "pin": pin(a), "of_pin": pin(b)}
+    moved = dict(good, of_pin={"box": [400, 0, 410, 10], "title": "1. KAT PLANI"})
+    assert AGR.user_levels([a, b], _accepted(good))[0]["level"] == "1. KAT PLANI"
+    assert AGR.user_levels([a, b], _accepted(moved)) == []
+    out = AGR.level_outcomes([a, b], [], _accepted(moved), [])
+    assert out[0]["outcome"] == "failed" and "refused" in out[0]["message"] and "not the pinned box" in out[0]["message"]
+    # the section and the typical floor of a storey read from a section
+    sec = {"op": "storey_from_section", "section_region": "r2", "level_name": "2. Kat", "repeat_plan": "r3", "pin": pin(a), "plan_pin": pin(b)}
+    assert [d["id"] for d in AGR.storey_decisions(_accepted(sec), [a, b])] == ["x0"]
+    for bad in (dict(sec, pin={"box": [0, 0, 1, 1], "title": "PLAN"}), dict(sec, plan_pin={"box": list(b.box), "title": "ROOF"})):
+        doc = _accepted(bad)
+        assert AGR.storey_decisions(doc, [a, b]) == []
+        warns: list = []
+        out = AGR.storey_outcomes(doc, {}, warns, [a, b])
+        assert out[0]["outcome"] == "failed" and out[0]["message"].startswith("refused:") and warns
+    # the tolerance is a named key
+    assert AGR.params()["pin_box_tol"] == 0.01
