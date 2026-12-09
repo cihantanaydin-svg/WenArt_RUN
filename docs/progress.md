@@ -11521,3 +11521,27 @@ height); question_answer (the question exists and asks that kind). Thresholds: `
 `contracts.check_verdicts`. Also fixed: the packet's stair `to` skipped a same-order variant as "the next storey" (`Source.next_level`).
 Switch: none (verify only reads). 5 new tests (a right and a wrong proposal of every kind, the wall rule, the log, the whole-file refusal,
 the CLI).
+
+**Item 5: `apply` (`wenart/reading_agent/apply.py`, `wenart/ingest/agent_reading.py`).** `python -m wenart.reading_agent apply --project P
+--packet W/P --verdicts W/P/round<n>/verdicts.json --out W/P/round<n>/apply [--publish] [--no-rerun]` keeps the accepted proposals of a
+`verdicts.json` and writes `accepted.json` (contract `contracts.check_accepted`: one decision per accepted proposal, `decided_by: agent`, the
+model, the round, the reason, the label `from_documents` or `inferred`, the typed `effect`; the rejected ones listed, changing nothing). Then it
+runs the ingest (which runs the sheets stage) again into `<out>/rerun` with the decisions pinned (`pipeline.run_project(..., agent_pins=doc)`,
+`sheets.run(..., agent_pins=doc)`) and writes `apply.md` / `apply.json`: the outcome of every decision (`applied`, `confirmed`, `recorded`,
+`failed`, `not_found`) and the self-check before (the packet draft) and after. `--publish` copies `accepted.json` to
+`results/reading_agent/<project>/accepted.json`, where the pipeline finds it on its own (also `$WENART_READING_AGENT_DIR/<project>/` and
+`<out>/reading_agent/`; the pod gets the repository at the current commit: that is the transport). The stored reading of `results/readings/` and
+the fresh reading are never overwritten. The pipeline side is `agent_reading.py`: the sheets stage takes `region_class` (class_method `agent`,
+status `unverified` unless `from_documents`; the sheets schema enum has `agent`) and `storey` / `repeat_of` (entries like the brief's `plan_levels`
+for a plan whose title names no level; the title decides when it names one); the ingest's end takes `opening_type` (type, height and sill
+retyped, `assumed`, `adjusted_by_ai` with `by: agent`, the model, the round, the reason and `changed`, an evidence entry `method: inferred`),
+`stair_route` (an assumed rise direction turned with `stair_access.flip`, refused where the drawing draws the direction) and `completion` (a
+forced slab under a room or a level, or a veto of the slab rule, in `building["agent_completions"]`, read by `blender/complete/slabs.py:
+level_rooms`). `line_role`, `stacking_anchor`, `keep`, the other completion kinds, a gap that no opening was built from and a "closed" opening are
+recorded only (the wall reader's pair decisions and the registration live inside the rule reader; pinning them is a later round); every outcome
+is in `sheets.json` / `building.json` (`agent_reading`) and as a warning, never silent. Switch `p2_agent_reading` (`rule_guards.RULES`, on by
+default; no file means no change; `WENART_RULES_OFF=p2_agent_reading` ignores a repository file). The scheduler fingerprints include
+`wenart/reading_agent/**` and `results/reading_agent/**`; `sheets.inputs_of` carries the decisions so a pinned file re-runs the sheets stage.
+Thresholds `apply_door_height_m`, `apply_window_height_m`, `apply_window_sill_m`, `apply_place_tol_m` in `defaults.yaml reading_agent:` (pinned
+with `BUILTIN`). Also: `verify` effects carry `place` (opening, stair) and `veto_kinds`; `page_side` maps the reading's top / bottom to the
+proposal's up / down. Lesson UL733. Tests: `tests/test_roundR1_apply_20261209.py` (17).

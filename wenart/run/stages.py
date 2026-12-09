@@ -162,14 +162,14 @@ FIT_CODE = ("wenart/furniture/fit.py", "wenart/furniture/fixture_seat.py", "wena
             "wenart/furniture/sizes.py", "wenart/recognition/size_table.yaml",
             # Milestone 12 (track G): the fit reads the groups (built pieces, group tags); groups reach the group
             # checks, plausibility, the inference and through it the ingest, the sheets and the levels.
-            "wenart/furniture/infer.py", "wenart/furniture/plausibility.py", "wenart/ingest/**", "wenart/sheets/**",
+            "wenart/furniture/infer.py", "wenart/furniture/plausibility.py", "wenart/ingest/**", "wenart/reading_agent/**", "results/reading_agent/**", "wenart/sheets/**",
             "wenart/recognition/**", "wenart/brief.py", "wenart/defaults.yaml",
             "wenart/furniture/taste.py", "wenart/blender/outdoor.py",
             # 28 Oct 2026: the fit plans the kitchen runs, their hoods and the wall runs with the module builders
             "wenart/blender/modules.py") + GROUPS_CODE + LEVELS_CODE   # 25 Oct 2026
 # The pipeline (and pipeline_final): the vector, DXF/DWG and generic cores, the recognition questions and answers
 # (crops, size table, the two-pass rule, check.yaml's model ids and slugs) and the room-type table.
-PIPELINE_CODE = ("wenart/ingest/**", "wenart/sheets/**", "wenart/synthetic/**", "wenart/building.py", "wenart/textfold.py", "wenart/units.py",
+PIPELINE_CODE = ("wenart/ingest/**", "wenart/reading_agent/**", "results/reading_agent/**", "wenart/sheets/**", "wenart/synthetic/**", "wenart/building.py", "wenart/textfold.py", "wenart/units.py",
                  "wenart/furniture/fixture_seat.py", "wenart/furniture/fixture_use.py",            # 27 Oct 2026: the reading seats a drawn fixture
                  "wenart/geometry.py", "wenart/schema/**", "wenart/recognition/**", "wenart/furniture/__init__.py",
                  "wenart/furniture/schemas.py", "wenart/brief.py", "wenart/defaults.yaml", CHECK_YAML,
@@ -278,7 +278,7 @@ DECOR_CODE = ("wenart/furniture/decor.py", "wenart/furniture/mugs.py", "wenart/f
               "wenart/synthetic/**", "wenart/building.py", "wenart/textfold.py", "wenart/units.py", "wenart/geometry.py",
               "wenart/schema/**", "wenart/style/**", "wenart/recognition/**", "wenart/blender/**",
               "wenart/views.py",                         # M10: render.twin_rooms through views.brief_value
-              "wenart/ingest/**", "wenart/sheets/**",    # M10: complete.py's size-table check (as the layout's)
+              "wenart/ingest/**", "wenart/reading_agent/**", "results/reading_agent/**", "wenart/sheets/**",    # M10: complete.py's size-table check (as the layout's)
               "wenart/furniture/infer.py", "wenart/furniture/plausibility.py",
               "wenart/furniture/outdoor_sets.py",
               "wenart/furniture/tabletop.py", "wenart/furniture/ceiling_lights.py",
@@ -335,7 +335,7 @@ STAGE_LIST = (
            "wenart/blender/**",
            # M10 review fix #20: a type proposal must fit its drawn footprint (recognition.symbols' size table; its
            # answers module reaches the sheet questions, so the sheets and ingest packages are in the closure).
-           "wenart/ingest/**", "wenart/sheets/**", "wenart/synthetic/**",
+           "wenart/ingest/**", "wenart/reading_agent/**", "results/reading_agent/**", "wenart/sheets/**", "wenart/synthetic/**",
            # Milestone 11 (track B): the ingest closure now reaches the inference and plausibility rules.
            "wenart/furniture/infer.py", "wenart/furniture/plausibility.py") + LEVELS_CODE + GROUPS_CODE,
           ("building_furnished.json", "layout.json", "completion.json", "completion_report.md"), heavy=True),
@@ -399,7 +399,7 @@ AGENT_CODE = ("wenart/agent/**", "wenart/furniture/**", "wenart/blender/**", "we
               "wenart/audit/**",                                   # 26 Oct 2026: Argus, the auditor ...
               "wenart/vision_check/**", "wenart/report/__init__.py",  # ... its documents-vs-model line draws the plans
               "wenart/report/topdown_labels.py", "wenart/run/__init__.py",
-              "wenart/synthetic/**", "wenart/ingest/**", "wenart/sheets/**", "wenart/schema/**", "wenart/building.py",
+              "wenart/synthetic/**", "wenart/ingest/**", "wenart/reading_agent/**", "results/reading_agent/**", "wenart/sheets/**", "wenart/schema/**", "wenart/building.py",
               "wenart/textfold.py",
               "wenart/geometry.py", "wenart/units.py", "wenart/brief.py", "wenart/defaults.yaml", "wenart/views.py",
               "wenart/canonical.py", "wenart/run/servers.py", "wenart/__init__.py", CHECK_YAML)

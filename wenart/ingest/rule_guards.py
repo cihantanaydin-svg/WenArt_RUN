@@ -282,6 +282,11 @@ RULES = {
                                     "them; a drawn roof's planes never change"),
     "f1_hull_closed": (("F1-HULL",), "the outer hull closed along the drawn lines: a wall on the straight line between two outer "
                                      "wall ends that leave a gap no door, window, passage symbol or open-air room explains"),
+    # 9 Dec 2026 (round R1, phase 2 of docs/roadmap_structure.md): the reasoning reader's accepted decisions
+    # (``results/reading_agent/<project>/accepted.json``, ``wenart.ingest.agent_reading``); no file, no change
+    "p2_agent_reading": (("R1-AGENT",), "the decisions of the reasoning reader that code measured against the drawing (region "
+                                        "classes, storeys, opening types, stair directions, slab completions) are pinned in the "
+                                        "reading, each labelled decided_by agent with its model, round and reason"),
     "f1_door_landing": (("F1-LANDING",), "a door of an upper storey that steps onto nothing (no balcony, terrace or lower roof "
                                          "outside it) gets a landing room outside it, which the slab completion floors"),
 }

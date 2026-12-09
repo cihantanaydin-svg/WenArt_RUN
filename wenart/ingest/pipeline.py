@@ -2715,8 +2715,9 @@ def _sheets_for(project_dir: Path, out_dir: Path, build: ProjectBuild) -> Option
     import wenart.sheets as SH
 
     try:
+        agent = getattr(build, "agent_pins", None)
         doc = SH.load(out_dir)
-        if doc is not None and doc.get("inputs") == SH.inputs_of(project_dir):
+        if doc is not None and doc.get("inputs") == SH.inputs_of(project_dir, out_dir, agent):
             from wenart.ingest.generic import layer_names as LN
             for d in doc.get("documents") or []:            # 22 Nov 2026 (S5): the roles the geometry gave
                 if isinstance(d.get("layer_roles_geometry"), dict):
@@ -2724,7 +2725,7 @@ def _sheets_for(project_dir: Path, out_dir: Path, build: ProjectBuild) -> Option
             return doc
         if doc is not None:
             build.warn(f"{SH.SHEETS_JSON} was made from other documents or another brief: the sheets stage ran again")
-        return SH.run(project_dir, out_dir, no_ai=True).doc
+        return SH.run(project_dir, out_dir, no_ai=True, agent_pins=agent).doc
     except Exception as exc:  # noqa: BLE001 - the M2-M9 page path stays available
         build.warn(SHEETS_FAILED.format(error=f"{type(exc).__name__}: {exc}"))
         return None
@@ -3372,7 +3373,7 @@ def _pt(p) -> str:
 
 
 def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Callable] = None, answers=None,
-                no_ai: bool = False) -> tuple[dict, ProjectBuild]:
+                no_ai: bool = False, agent_pins=None) -> tuple[dict, ProjectBuild]:
     """Run the vector path on a project folder; writes building.json, report.md, debug images and (for generic
     pages with AI candidates) ``recognition/requests.json`` with the crops. Returns the building and the build
     state (questions, pending answers, review reasons)."""
@@ -3391,6 +3392,7 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     build.out_dir = out_dir
     asked = _asked_before(answers)              # read before this run rewrites requests.json
 
+    build.agent_pins = agent_pins
     sheets = _sheets_for(project_dir, out_dir, build)
     build.sheets = sheets if sheets and sheets.get("multi_region") else None
     if build.sheets is not None:
@@ -3678,6 +3680,10 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     TBW.stair_well_parts(building, build.warn)
     from wenart.sheets import elevation_data as ELD   # 30 Nov 2026 (round 5c-B, B4, R11): elevations as data: the
     ELD.apply(build)                                  # copies' facade openings, the attic's eaves key (listed)
+    from wenart.ingest import agent_reading as AGR     # 9 Dec 2026 (round R1): the reasoning reader's decisions, measured
+    pins = AGR.load(project_dir.name, out_dir, getattr(build, "agent_pins", None), building, build.warn)
+    if pins:                                          # against the drawing before they come here (``wenart.reading_agent``)
+        AGR.apply_building(building, pins, ((build.sheets or sheets or {}).get("agent_reading") or {}).get("outcomes"), build.warn)
     # 28 Nov 2026 (round 5b fix-up): the upper floors past the walls under them are judged by R16's one rule inside the
     # levels model (``outdoor_checks.upper_reach``), not here
     masters =[sorted(ws, key=lambda w: w.rank)[0] for ws in by_level.values()]

@@ -7218,6 +7218,16 @@
    "request": "A pod never needs Claude or any closed model (user hard rule of 8 Dec 2026): no pipeline module imports or calls a model API, an HTTP client or a key; no anthropic package, no key in the project. The frontier model reads and judges the drawings only in a Claude Code session, before the pod, through files (packet in, proposals.json out); the pod receives the finished accepted reading (results/reading_agent/<project>/, switch p2_agent_reading) and runs open-weight models only. A model name appears in code only as data (the model field of a proposals file) and in labels.",
    "lesson": "A pod never needs Claude or any closed model (user hard rule of 8 Dec 2026): no pipeline module imports or calls a model API, an HTTP client or a key; no anthropic package, no key in the project. The frontier model reads and judges the drawings only in a Claude Code session, before the pod, through files (packet in, proposals.json out); the pod receives the finished accepted reading (results/reading_agent/<project>/, switch p2_agent_reading) and runs open-weight models only. A model name appears in code only as data (the model field of a proposals file) and in labels.",
    "question": null
+  },
+  {
+   "id": "UL733",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "The reasoning reader's decisions are pinned, never typed into a reading (round R1 item 5, 9 Dec 2026): reading_agent apply keeps the proposals code accepted as results/reading_agent/<project>/accepted.json (contract check_accepted; decided_by agent with the model, the round and the reason; label from_documents or inferred) and the pipeline's own stages take them (wenart/ingest/agent_reading.py, switch p2_agent_reading): region classes and storeys in the sheets stage, opening types, stair directions and slab completions at the ingest's end. A decision is applied, confirmed, recorded, failed or not_found, every outcome in sheets.json and building.json; a drawn rise direction or a confirmed wall is never changed. The stored reading is never overwritten. What the rule reader decides inside (wall pairs, the registration) is recorded, not pinned.",
+   "lesson": "The reasoning reader's decisions are pinned, never typed into a reading (round R1 item 5, 9 Dec 2026): reading_agent apply keeps the proposals code accepted as results/reading_agent/<project>/accepted.json (contract check_accepted; decided_by agent with the model, the round and the reason; label from_documents or inferred) and the pipeline's own stages take them (wenart/ingest/agent_reading.py, switch p2_agent_reading): region classes and storeys in the sheets stage, opening types, stair directions and slab completions at the ingest's end. A decision is applied, confirmed, recorded, failed or not_found, every outcome in sheets.json and building.json; a drawn rise direction or a confirmed wall is never changed. The stored reading is never overwritten. What the rule reader decides inside (wall pairs, the registration) is recorded, not pinned.",
+   "question": null
   }
  ]
 }

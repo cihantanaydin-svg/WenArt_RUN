@@ -83,14 +83,32 @@ def is_open_to_floors(room: dict, p: dict) -> bool:
 def level_rooms(building: dict, level_id: str, p: dict) -> list:
     """``[(room, polygon)]``: the rooms of the level that need a slab under them."""
     out = []
+    veto, force = agent_slabs(building, level_id)
     for r in building.get("rooms") or []:
         if r.get("level_id") != level_id or len(r.get("polygon") or []) < 3:
             continue
         g = _poly(r["polygon"])
-        if g is None or g.area < p["slab_room_min_m2"] or is_open_to_floors(r, p):
+        if g is None or r.get("id") in veto or level_id in veto:
+            continue                                                       # the reasoning reader's veto (round R1)
+        if r.get("id") not in force and level_id not in force and (g.area < p["slab_room_min_m2"] or is_open_to_floors(r, p)):
             continue
         out.append((r, g))
     return out
+
+
+def agent_slabs(building: dict, level_id: str) -> tuple:
+    """``(veto, force)``: the targets (a room id or the level's id) the reasoning reader's accepted decisions (``building
+    ["agent_completions"]``, ``wenart.ingest.agent_reading``, round R1) take out of the slab rule, and the targets they force a slab
+    under (a room, or every room of a level, whatever its size or its opening to the floors); empty without a file."""
+    veto, force = set(), set()
+    for row in building.get("agent_completions") or []:
+        if not isinstance(row, dict) or row.get("level") not in (None, level_id):
+            continue
+        if row.get("action") == "none":
+            veto.add(row.get("target"))
+        elif row.get("action") == "slab":
+            force.add(row.get("target"))
+    return veto, force
 
 
 def slab_of(building: dict, level_id: str) -> Optional[dict]:

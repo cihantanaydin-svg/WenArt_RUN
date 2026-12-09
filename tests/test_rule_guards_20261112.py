@@ -71,6 +71,8 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += (ROOT.parent / "blender" / "complete" / "__init__.py").read_text(encoding="utf-8")
     # 8 Dec 2026 (round F1, second review): the door landing is E1's option; ``land_door`` asks its key where it now runs
     src += (ROOT.parent / "blender" / "complete" / "landings.py").read_text(encoding="utf-8")
+    # 9 Dec 2026 (round R1, phase 2): the reasoning reader's accepted decisions ask their key where the pipeline reads the file
+    src += (ROOT / "agent_reading.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()

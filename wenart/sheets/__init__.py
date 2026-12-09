@@ -84,9 +84,9 @@ def file_fingerprint(path: Path) -> dict:
     return {"size": path.stat().st_size, "sha256": h.hexdigest()}
 
 
-def inputs_of(project_dir: Path) -> list[dict]:
+def inputs_of(project_dir: Path, out_dir=None, agent_pins=None) -> list[dict]:
     """The documents and the brief a ``sheets.json`` was made from (the pipeline re-runs the stage when they
-    changed)."""
+    changed), and the reasoning reader's accepted decisions when there are some (round R1: ``ingest.agent_reading``)."""
     from wenart.ingest.classify import project_documents
 
     project_dir = Path(project_dir)
@@ -94,11 +94,17 @@ def inputs_of(project_dir: Path) -> list[dict]:
     brief = project_dir / "brief.yaml"
     if brief.is_file():
         files.append(brief)
-    return [{"file": p.relative_to(project_dir).as_posix(), **file_fingerprint(p)} for p in files]
+    out = [{"file": p.relative_to(project_dir).as_posix(), **file_fingerprint(p)} for p in files]
+    from wenart.ingest import agent_reading as AGR
+
+    pins = AGR.load(project_dir.name, out_dir, agent_pins)
+    if pins:
+        out.append({"file": "reading_agent/accepted.json", "digest": AGR.digest(pins)})
+    return out
 
 
 def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, debug: bool = True,
-        questions: bool = True) -> Result:
+        questions: bool = True, agent_pins=None) -> Result:
     from wenart import brief as BR
     from wenart.recognition import answers as A
     from wenart.sheets import classify as CL
@@ -295,6 +301,11 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
             pending = [] if no_ai else missing
         else:
             pending = [] if no_ai else [it["key"] for it in items]
+    # round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md): the decisions of the reasoning reader that code measured
+    # against the drawing (``ingest.agent_reading``): region classes here, storeys through ``assign_levels`` below
+    from wenart.ingest import agent_reading as AGR
+    pins = AGR.load(project_dir.name, out_dir, agent_pins, warn=warnings.append)
+    agent_outcomes = AGR.apply_classes(regions, pins, warnings) if pins else []
     for r in regions:
         if r.kind != "raster":
             CL.use_of(r)
@@ -308,7 +319,11 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # 3 Nov 2026 (real09): the storeys' floor elevations on the sections place the plans titled by an elevation
     storey_el = LV.storey_elevations([r for r in regions if r.cls == "section"], warnings)
     # 3 Nov 2026: the user's levels of the plans the drawing gives no level title (the brief's plan_levels)
-    LV.assign_levels(plans, needs_review, warnings, storeys, storey_el, user_levels=values.get("plan_levels") or [])
+    agent_levels = AGR.user_levels(regions, pins) if pins else []
+    LV.assign_levels(plans, needs_review, warnings, storeys, storey_el,
+                     user_levels=list(values.get("plan_levels") or []) + agent_levels)
+    if pins:
+        agent_outcomes += AGR.level_outcomes(regions, agent_levels, pins, warnings)
     # 6 Dec 2026 (round S1, real14: '(+21.50) TERAS KAT PLANI' and '(+24.00) TERAS KAT PLANI' became one level): plans of
     # one label whose level marks are a storey apart are two storeys (wenart/sheets/copies.py)
     from wenart.sheets import copies as CP
@@ -545,7 +560,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     doc_json = {
         "schema_version": "1.0", "kind": "sheets", "project": project_dir.name,
         "created_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "code_commit": _commit(),
-        "inputs": inputs_of(project_dir),
+        "inputs": inputs_of(project_dir, out_dir, agent_pins),
         "multi_region": multi,
         "documents": documents_json, "regions": [region_json(r) for r in regions], "stray": strays_json,
         "levels": levels_json, "variants": variants_json, "heights": heights_json, "exterior": exterior_json,
@@ -553,6 +568,9 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         "conflicts": conflicts, "warnings": list(dict.fromkeys(warnings)), "needs_review": needs_review,
         "questions": len(items), "answers": str(answers) if isinstance(answers, (str, Path)) else None,
     }
+    if pins:
+        doc_json["agent_reading"] = {"model": pins.get("model"), "round": pins.get("round"), "source": pins.get("_path"),
+                                     "outcomes": agent_outcomes}
     errors = validation_errors(doc_json)
     if errors:
         doc_json["warnings"].extend(f"schema: {e}" for e in errors[:20])

@@ -30,6 +30,7 @@ from typing import Optional
 from wenart.read_bakeoff import readings as RD
 from wenart.reading_agent import params
 from wenart.reading_agent import schemas as SC
+from wenart.reading_agent.draft import page_side
 from wenart.reading_agent.measure import AREA_TEXT_RE
 from wenart.reading_agent.source import ResolveError, Source, Thing, read_json, write_json
 from wenart.sheets import levels as LV
@@ -496,12 +497,26 @@ def gap_record(cx: Ctx, gid: str) -> Optional[dict]:
     return None
 
 
+def _place(t, how: str):
+    """Where a thing stands (metres, the reading's frame): the anchor ``ingest.agent_reading`` finds the built record by when the
+    id of a fresh reading differs from the id here."""
+    d = t.data if isinstance(t.data, dict) else {}
+    c = d.get("center") or d.get("place")
+    if c is None and isinstance(d.get("footprint"), dict):
+        c = d["footprint"].get("center")
+    if c is None and how == "footprint" and isinstance(d.get("footprint"), dict) and d["footprint"].get("polygon"):
+        pts = d["footprint"]["polygon"]
+        c = [sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts)]
+    return [round(float(c[0]), 3), round(float(c[1]), 3)] if c and len(c) >= 2 else None
+
+
 def v_opening_type(cx: Ctx, rec: dict):
     p = cx.p
     ref = rec["points_at"][0]
     t = cx.thing(ref, "opening", "gap")
     want = rec["answer"]["type"]
     effect = {"op": "opening_type", "target": ref, "level": t.level, "type": want}
+    effect["place"] = _place(t, "center")
     checks = []
     if t.kind == "opening":
         o = t.data
@@ -577,10 +592,11 @@ def v_stair_route(cx: Ctx, rec: dict):
     cx.level(to)
     st = t.data.get("stair") or {}
     own = t.level
-    have_side = RD.side_of(st.get("direction"))
+    have_side = page_side(st.get("direction")) or None
     assumed = bool(st.get("direction_assumed"))
     effect = {"op": "stair_route", "stair": ref, "level": own, "from": fr, "to": to, "climbs_toward": side, "was": have_side,
               "was_assumed": assumed}
+    effect["place"] = _place(t, "footprint")
     checks = [chk("draft_side", True, have_side, None, "assumed" if assumed else "read from the drawing")]
     same_storey = src.levels[fr].get("order") == (src.levels.get(own or "") or {}).get("order")
     checks.append(chk("from_is_the_stair_storey", same_storey, fr, own))
@@ -630,6 +646,7 @@ def v_completion(cx: Ctx, rec: dict):
     checks = [chk("planner_completions_here", True, [c.get("id") for c in here])]
     if kind == "none":
         effect["vetoes"] = [c.get("id") for c in here]
+        effect["veto_kinds"] = sorted({str(c.get("kind")) for c in here})
         return INFERRED, (f"the planner makes {len(here)} completion(s) at {ref}: " + ", ".join(c.get("kind", "?") for c in here)
                           + "; they are vetoed" if here else f"the planner makes no completion at {ref}: nothing to veto"), \
             checks, effect, bool(here)

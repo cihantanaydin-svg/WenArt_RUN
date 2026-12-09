@@ -62,6 +62,8 @@ BUILTIN = {
     "line_bound_room_m": 0.15, "line_bound_share": 0.6, "line_cuts_room_share": 0.5, "stair_edge_reach_m": 0.6,
     "frame_edge_share": 0.04, "door_sill_max_m": 0.3, "door_width_min_m": 0.55, "door_width_max_m": 2.6,
     "window_width_min_m": 0.3, "section_marks_min": 1, "schedule_area_texts_min": 4,
+    # apply (wenart.ingest.agent_reading)
+    "apply_door_height_m": 2.1, "apply_window_height_m": 1.2, "apply_window_sill_m": 0.9, "apply_place_tol_m": 0.35,
 }
 
 

@@ -292,3 +292,7 @@ reading_agent:
   window_width_min_m: 0.3         # verify opening_type: a window is at least this wide
   section_marks_min: 1            # verify storey_from_section: a section names a storey with at least this many marks
   schedule_area_texts_min: 4      # verify region_class: a region with this many area texts reads as a schedule
+  apply_door_height_m: 2.1        # apply opening_type: a window retyped as a door gets this height (the wall height decides where lower)
+  apply_window_height_m: 1.2      # apply opening_type: a door retyped as a window gets this height ...
+  apply_window_sill_m: 0.9        # apply opening_type: ... and this sill
+  apply_place_tol_m: 0.35         # apply: a built opening is found at the proposal's place within this when its id differs

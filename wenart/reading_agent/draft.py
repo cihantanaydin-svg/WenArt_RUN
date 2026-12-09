@@ -26,6 +26,11 @@ CHECK_NAME = "reading_check.json"
 SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "info": 3}
 
 
+def page_side(direction) -> str:
+    """The way a direction vector points on the page, in the words of the proposals (``up``, ``down``, ``left``, ``right``)."""
+    return {"top": "up", "bottom": "down"}.get(RD.side_of(direction), RD.side_of(direction))
+
+
 def r2(v):
     return round(float(v), 3) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
 
@@ -224,7 +229,7 @@ def stair_rows(src: Source) -> list:
         direction = st.get("direction")
         rows.append({"id": sid, "level": lid, "from": lid, "to": src.next_level(lid) if lid else None, "type": f.get("type"),
                      "kind": RD.stair_kind_of(f), "direction": [r2(direction[0]), r2(direction[1])] if direction else None,
-                     "climbs_toward": RD.side_of(direction), "direction_assumed": st.get("direction_assumed"),
+                     "climbs_toward": page_side(direction), "direction_assumed": st.get("direction_assumed"),
                      "turn": st.get("turn"), "turn_assumed": st.get("turn_assumed"), "flights": len(st.get("flights") or []),
                      "landing": bool(st.get("landing")), "center": [r2(v) for v in (fp.get("center") or [])],
                      "size": [r2(v) for v in (fp.get("size") or [])], "status": f.get("status"),

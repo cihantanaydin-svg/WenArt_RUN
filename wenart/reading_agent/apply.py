@@ -1,0 +1,141 @@
+"""``reading_agent apply``: the accepted proposals become pinned decisions, and the pipeline's stages run again with them
+(round R1, item 5; phase 2 of ``docs/roadmap_structure.md``).
+
+    python -m wenart.reading_agent apply --project P --packet W/P --verdicts W/P/round1/verdicts.json --out W/P/round1/apply
+                                         [--publish] [--no-rerun] [--projects-dir D]
+
+What it does
+  1. reads ``verdicts.json`` (contract ``check_verdicts``) and keeps every proposal code accepted (``accepted_from_documents``,
+     ``accepted_inferred``); a rejected one changes nothing;
+  2. writes ``accepted.json`` (contract ``check_accepted``): one decision per accepted proposal, ``decided_by: agent`` with the
+     model, the round and the reason, the label (``from_documents`` or ``inferred``) and the ``effect`` the pipeline takes;
+  3. unless ``--no-rerun``: runs the ingest (``pipeline.run_project``, which runs the sheets stage) into ``<out>/rerun`` with the
+     decisions pinned (``agent_pins``) and writes ``apply.md`` / ``apply.json``: what each decision became in the pipeline
+     (``applied``, ``confirmed``, ``recorded``, ``failed``, ``not_found``) and the reading's self-check before (the packet's draft)
+     and after;
+  4. with ``--publish``: copies ``accepted.json`` to ``results/reading_agent/<project>/accepted.json``, where the pipeline (a pod
+     run, replay, preflight) finds it. The stored reading in ``results/readings/`` is never overwritten.
+
+Pure Python, no model, no HTTP. ``apply`` never edits a reading by hand: every effect is the pipeline's own code taking the decision
+(``wenart.ingest.agent_reading``).
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Optional
+
+from wenart.reading_agent.source import read_json, write_json
+
+ACCEPTED_NAME = "accepted.json"
+ACCEPTED_VERSION = 1
+APPLY_NAME = "apply.json"
+
+
+def decisions_of(verdicts: dict) -> list:
+    """The accepted proposals of a ``verdicts.json`` as pinned decisions."""
+    out = []
+    for v in verdicts.get("verdicts") or []:
+        if v.get("verdict") == "rejected":
+            continue
+        out.append({"id": v["id"], "kind": v["kind"], "points_at": list(v.get("points_at") or []), "answer": v.get("answer"),
+                    "reason": str(v.get("reason_given") or v.get("message") or ""), "message": v["message"],
+                    "confidence": v.get("confidence"), "label": v["label"], "verdict": v["verdict"],
+                    "effect": v["effect"], "changes_draft": bool(v.get("changes_draft")), "decided_by": "agent",
+                    "model": verdicts.get("model") or "reader", "round": verdicts["round"]})
+    return out
+
+
+def accepted_doc(verdicts: dict, packet: Optional[Path] = None) -> dict:
+    rows = decisions_of(verdicts)
+    return {"version": ACCEPTED_VERSION, "project": verdicts["project"], "round": verdicts["round"],
+            "model": verdicts.get("model") or "reader", "reading_commit": verdicts.get("reading_commit"),
+            "packet_source": verdicts.get("packet_source"), "decided_by": "agent", "decisions": rows,
+            "rejected": [{"id": v["id"], "kind": v["kind"], "message": v["message"]}
+                         for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected"],
+            "counts": {"accepted": len(rows), "from_documents": sum(1 for r in rows if r["label"] == "from_documents"),
+                       "inferred": sum(1 for r in rows if r["label"] == "inferred"),
+                       "changes_draft": sum(1 for r in rows if r["changes_draft"]),
+                       "rejected": sum(1 for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected")}}
+
+
+def self_check_of(doc: Optional[dict]) -> dict:
+    doc = doc or {}
+    return {"verdict": doc.get("verdict"), "counts": doc.get("counts") or {}, "findings": len(doc.get("findings") or [])}
+
+
+def rerun(project: str, doc: dict, out: Path, projects_dir: Optional[Path] = None) -> dict:
+    """The ingest (with its sheets stage) over the project folder with ``doc`` pinned, into ``out``; the outcomes of every decision."""
+    from wenart.ingest import agent_reading as AGR
+    from wenart.ingest import pipeline as PL
+
+    pd = (Path(projects_dir) if projects_dir else Path("projects")) / project
+    out.mkdir(parents=True, exist_ok=True)
+    building, build = PL.run_project(pd, out, no_ai=True, agent_pins=doc)
+    reading = building.get("agent_reading") or {}
+    sheets = read_json(out / "sheets.json") or {}
+    after = self_check_of(read_json(out / "reading_check" / "reading_check.json"))
+    return {"building_status": building.get("status"), "outcomes": reading.get("decisions") or [], "counts": reading.get("counts") or {},
+            "sheet_outcomes": (sheets.get("agent_reading") or {}).get("outcomes") or [], "self_check_after": after,
+            "agent_completions": building.get("agent_completions") or [], "summary": AGR.summary_md(reading.get("decisions") or [])}
+
+
+def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = None, publish: bool = False,
+          do_rerun: bool = True, results_dir: Optional[Path] = None) -> dict:
+    """Write ``accepted.json`` (and with ``publish`` the repository's copy), run the stages again with it and report."""
+    from wenart.schema import contracts as C
+
+    packet, out = Path(packet), Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    vd = read_json(Path(verdicts))
+    problems = C.check_verdicts(vd)
+    if problems:
+        raise ValueError("verdicts.json is not a valid record: " + "; ".join(problems[:3]))
+    if vd["project"] != project:
+        raise ValueError(f"verdicts.json is of {vd['project']}, this is {project}")
+    if vd.get("rejected_whole"):
+        raise ValueError("the proposals file was rejected whole: nothing to apply")
+    doc = accepted_doc(vd, packet)
+    problems = C.check_accepted(doc)
+    if problems:
+        raise ValueError("the accepted decisions break their contract: " + "; ".join(problems[:3]))
+    write_json(out / ACCEPTED_NAME, doc)
+    res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"], "published": None,
+           "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None}
+    draft = read_json(packet / "draft.json") or {}
+    res["self_check_before"] = self_check_of(draft.get("self_check"))
+    if publish:
+        from wenart.ingest import agent_reading as AGR
+
+        target = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(out / ACCEPTED_NAME, target / ACCEPTED_NAME)
+        res["published"] = (target / ACCEPTED_NAME).as_posix()
+    if do_rerun and doc["decisions"]:
+        res["rerun"] = rerun(project, doc, out / "rerun", projects_dir)
+    write_json(out / APPLY_NAME, res)
+    (out / "apply.md").write_text(apply_md(res, doc), encoding="utf-8")
+    return res
+
+
+def apply_md(res: dict, doc: dict) -> str:
+    c = res["counts"]
+    lines = [f"# Apply: {res['project']}, round {res['round']} ({res['model']})", "",
+             f"{c['accepted']} accepted ({c['from_documents']} from_documents, {c['inferred']} inferred, {c['changes_draft']} change the "
+             f"draft), {c['rejected']} rejected (they change nothing).", ""]
+    if res.get("published"):
+        lines.append(f"Published to `{res['published']}`: the pipeline reads it (switch `p2_agent_reading`).")
+        lines.append("")
+    rr = res.get("rerun")
+    if rr is None:
+        lines.append("The stages were not run again (`--no-rerun`, or nothing accepted).")
+        return "\n".join(lines) + "\n"
+    oc = rr["counts"]
+    lines += [f"The ingest ran again with the decisions pinned: building status `{rr['building_status']}`; outcomes "
+              + ", ".join(f"{k} {v}" for k, v in oc.items() if v) + ".", ""]
+    b, a = res["self_check_before"], rr["self_check_after"]
+    lines += ["| self-check | before (the draft) | after (this run) |", "|---|---|---|",
+              f"| verdict | {b.get('verdict')} | {a.get('verdict')} |", f"| findings | {b.get('findings')} | {a.get('findings')} |", ""]
+    lines.append(rr["summary"])
+    return "\n".join(lines)

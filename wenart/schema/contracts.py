@@ -351,6 +351,58 @@ def check_verdicts(doc) -> list:
     return out
 
 
+ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
+                "completion", "storey_from_section", "keep")
+
+
+def check_accepted(doc) -> list:
+    """``results/reading_agent/<project>/accepted.json`` (round R1, item 5, ``wenart.reading_agent.apply``): the proposals code
+    accepted, with the effect each one asks of the pipeline. Producer: ``reading_agent apply``; consumers: ``wenart.ingest.
+    agent_reading`` (the sheets stage and the ingest's end), ``wenart.sheets.storeys`` (the agent rung), replay and preflight, the
+    gate. Every decision is ``decided_by: agent`` with the model, the round and the reason; its label is ``from_documents`` or
+    ``inferred`` (a rejected proposal never reaches this file)."""
+    if not isinstance(doc, dict):
+        return ["accepted: not a record"]
+    out = []
+    if not _text(doc.get("project")):
+        out.append("accepted: project is missing")
+    if not isinstance(doc.get("round"), int) or isinstance(doc.get("round"), bool) or doc["round"] < 1:
+        out.append(f"accepted: round is {doc.get('round')!r}, not an integer from 1")
+    if not _text(doc.get("model")):
+        out.append("accepted: model is missing")
+    rows = doc.get("decisions")
+    if not isinstance(rows, list):
+        return out + ["accepted: decisions is not a list"]
+    seen = set()
+    for i, d in enumerate(rows):
+        where = f"accepted/{i} {_id(d)}"
+        if not isinstance(d, dict):
+            out.append(f"{where}: not a record")
+            continue
+        if not _text(d.get("id")) or d["id"] in seen:
+            out.append(f"{where}: id is missing or used twice")
+        seen.add(d.get("id"))
+        if d.get("decided_by") != "agent":
+            out.append(f"{where}: decided_by is {d.get('decided_by')!r}, not 'agent'")
+        if d.get("label") not in ("from_documents", "inferred"):
+            out.append(f"{where}: label {d.get('label')!r} is neither from_documents nor inferred")
+        for k in ("model", "reason", "message"):
+            if not _text(d.get(k)):
+                out.append(f"{where}: {k} is missing")
+        if not isinstance(d.get("round"), int) or isinstance(d.get("round"), bool):
+            out.append(f"{where}: round is not an integer")
+        e = d.get("effect")
+        if not (isinstance(e, dict) and e.get("op") in ACCEPTED_OPS):
+            out.append(f"{where}: effect.op is none of {', '.join(ACCEPTED_OPS)}")
+            continue
+        need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
+                "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
+                "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
+                "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
+        out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys

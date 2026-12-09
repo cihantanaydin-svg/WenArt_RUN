@@ -1,0 +1,420 @@
+"""The ingest stage reads the reasoning reader's accepted decisions (round R1, item 5; phase 2 of ``docs/roadmap_structure.md``).
+
+What: a model outside the pipeline (an agent of a Claude Code session) proposes the reading of a project; ``wenart.reading_agent``
+measures every proposal against the drawing and writes the accepted ones to ``results/reading_agent/<project>/accepted.json``
+(contract ``wenart.schema.contracts.check_accepted``). This module is the pipeline's side of that file: where the sheets stage and
+the ingest stage have a place for a decision, they ask it for the decisions of the agent and take them, labelled
+``decided_by: agent`` with the model, the round and the reason of the proposal.
+
+| op | where it lands | what it changes |
+|---|---|---|
+| ``region_class`` | the sheets stage, after the title, geometry and AI classes (``apply_classes``) | the region's class (``class_method: agent``): a region read as no plan becomes a plan or the other way |
+| ``storey`` | the sheets stage, ``assign_levels`` (``user_levels``) | the level of a plan no title names (the way the brief's ``plan_levels`` do) |
+| ``repeat_of`` | the same | an untitled plan takes the level of the plan it repeats |
+| ``opening_type`` | the ingest's end (``apply_building``) | a built opening is retyped door, window or opening |
+| ``stair_route`` | the same | a stair whose rise direction is assumed is turned to the proposed one (``stair_access.flip``: only where the flipped reading arrives) |
+| ``completion`` | the same, into ``building["agent_completions"]`` read by the build's F1 slab rule | a slab forced under a room, or a room's completions vetoed (``none``) |
+| ``storey_from_section`` | the sheets stage (``wenart.sheets.storeys``, the agent rung) | a storey no plan draws, copied from the typical floor the proposal names |
+| ``line_role``, ``stacking_anchor``, ``keep`` | recorded only | the decision is kept in the reading's summary; the wall reader's pair decisions and the registration are made inside the rule reader and are not pinned in this round |
+
+Every outcome is recorded (``applied``, ``confirmed``, ``recorded``, ``failed``, ``not_found``) in ``sheets.json`` (``agent_reading``) and
+``building.json`` (``agent_reading``), never silently. A record the agent changed carries ``adjusted_by_ai`` (``by: agent``, the model,
+the round, the reason, ``changed``) and an evidence entry ``method: inferred``; the drawn value stays in ``changed``.
+
+Switch: ``p2_agent_reading`` (``rule_guards.RULES``, default on). With no file the rule reader runs as before; with the switch off
+(``WENART_RULES_OFF=p2_agent_reading``) a file in the repository or the environment is ignored (a file named explicitly is read).
+Where the file is looked for: the explicit path or folder, ``$WENART_READING_AGENT_DIR/<project>/``, ``<out>/reading_agent/``, then
+``results/reading_agent/<project>/`` of the repository (the pod gets the repository at the current commit: that is the transport).
+
+Pure Python, no model, no HTTP; the file is read as data.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Optional
+
+SWITCH = "p2_agent_reading"
+ACCEPTED_NAME = "accepted.json"
+ENV_DIR = "WENART_READING_AGENT_DIR"
+REPO = Path(__file__).resolve().parents[2]
+RESULTS_DIR = REPO / "results" / "reading_agent"
+SHEET_OPS = ("region_class", "storey", "repeat_of", "storey_from_section")
+RECORDED_OPS = ("line_role", "stacking_anchor", "keep")
+OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
+
+# the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
+RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35}   # fallback: defaults.yaml reading_agent: apply_*
+
+
+def params() -> dict:
+    out = dict(RETYPE)
+    try:
+        from wenart.reading_agent import params as P
+
+        p = P()
+        for k in out:
+            if "apply_" + k in p:
+                out[k] = p["apply_" + k]
+    except Exception:  # noqa: BLE001 - the copy above is the fallback
+        pass
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ finding the file
+def candidates(project: str, out_dir=None, explicit=None) -> list:
+    """The places the accepted file may stand, in order (existing or not)."""
+    out = []
+    if explicit:
+        p = Path(explicit) if not isinstance(explicit, dict) else None
+        if p is not None:
+            out.append(p if p.suffix == ".json" else p / ACCEPTED_NAME)
+    env = os.environ.get(ENV_DIR)
+    if env:
+        out += [Path(env) / project / ACCEPTED_NAME, Path(env) / ACCEPTED_NAME]
+    if out_dir is not None:
+        out.append(Path(out_dir) / "reading_agent" / ACCEPTED_NAME)
+    out.append(RESULTS_DIR / project / ACCEPTED_NAME)
+    return out
+
+
+def find(project: str, out_dir=None, explicit=None) -> Optional[Path]:
+    for p in candidates(project, out_dir, explicit):
+        if p.is_file():
+            return p
+    return None
+
+
+def load(project: str, out_dir=None, explicit=None, building: Optional[dict] = None, warn=None) -> Optional[dict]:
+    """The accepted decisions of ``project`` or None: no file, the switch off (unless named explicitly), a file of another
+    project or one the contract refuses (said through ``warn``, never fatal)."""
+    if isinstance(explicit, dict):
+        doc = explicit
+    else:
+        from wenart.ingest import rule_guards as RG
+
+        path = find(project, out_dir, explicit)
+        if path is None:
+            return None
+        if not explicit and not RG.active("p2_agent_reading", building):
+            if warn:
+                warn(f"{path.as_posix()}: the reasoning reader's decisions are not read ({SWITCH} is switched off)")
+            return None
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            if warn:
+                warn(f"{path.as_posix()} cannot be read ({type(exc).__name__}): the rule reader runs alone")
+            return None
+        doc["_path"] = path.as_posix()
+    from wenart.schema import contracts as C
+
+    problems = C.check_accepted(doc)
+    if doc.get("project") not in (None, project) and not problems:
+        problems = [f"accepted: the file is of {doc.get('project')}, this is {project}"]
+    if problems:
+        if warn:
+            warn(f"the reasoning reader's decisions of {project} are not used: " + "; ".join(problems[:3]))
+        return None
+    return doc
+
+
+def digest(pins: Optional[dict]) -> Optional[str]:
+    """A fingerprint of what a stage takes from the file (the sheets stage's inputs): None without a file."""
+    if not pins:
+        return None
+    keep = [{k: d.get(k) for k in ("id", "kind", "effect", "decided_by")} for d in pins.get("decisions") or []]
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def decisions(pins: Optional[dict], *ops) -> list:
+    return [d for d in (pins or {}).get("decisions") or [] if (d.get("effect") or {}).get("op") in ops]
+
+
+def outcome(dec: dict, what: str, message: str, changed: Optional[dict] = None) -> dict:
+    out = {"id": dec.get("id"), "kind": dec.get("kind"), "op": (dec.get("effect") or {}).get("op"), "outcome": what,
+           "message": message, "label": dec.get("label"), "decided_by": "agent", "model": dec.get("model"),
+           "round": dec.get("round"), "reason": dec.get("reason")}
+    if changed:
+        out["changed"] = changed
+    return out
+
+
+def adjusted(dec: dict, rule: str, changed: dict) -> dict:
+    """The ``adjusted_by_ai`` record of a thing the agent changed (contract ``check_adjusted``)."""
+    return {"by": "agent", "rule": rule, "model": dec.get("model"), "round": dec.get("round"), "decision": dec.get("id"),
+            "reason": str(dec.get("reason") or dec.get("message") or "the reasoning reader's decision")[:300], "changed": changed}
+
+
+def evidence(dec: dict, rule: str) -> dict:
+    return {"file": "wenart.reading_agent", "method": "inferred" if dec.get("label") == "inferred" else "derived",
+            "confidence": float(dec.get("confidence") or 0.5), "rule": rule, "model": dec.get("model"), "round": dec.get("round"),
+            "note": str(dec.get("message") or dec.get("reason") or "")[:300]}
+
+
+# ------------------------------------------------------------------------------------------------------ the sheets stage
+def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
+    """Region classes (``op: region_class``) on the sheets stage's regions after every other class decision; returns the outcomes."""
+    out = []
+    by_id = {r.id: r for r in regions}
+    for dec in decisions(pins, "region_class"):
+        e = dec["effect"]
+        r = by_id.get(e.get("region"))
+        if r is None:
+            out.append(outcome(dec, "not_found", f"region {e.get('region')} is not in this reading of the sheets"))
+            continue
+        if r.cls == e["class"]:
+            out.append(outcome(dec, "confirmed", f"{r.id} is {r.cls} ({r.class_method}) already"))
+            continue
+        old = {"class": r.cls, "class_method": r.class_method, "class_confidence": r.class_confidence, "status": r.status}
+        r.cls, r.class_method = e["class"], "agent"
+        r.class_confidence = round(min(float(dec.get("confidence") or 0.5), 0.9), 2)
+        r.status = "verified" if dec.get("label") == "from_documents" else "unverified"
+        r.ai.append({"pass": int(dec.get("round") or 1), "model": str(dec.get("model") or "agent"), "class": e["class"],
+                     "level_word": None, "variant_word": None, "confidence": r.class_confidence,
+                     "reason": str(dec.get("reason") or "")[:300]})
+        r.evidence.append({"file": r.file, "page": getattr(r.sheet, "page", None), "method": "ai", "confidence": r.class_confidence,
+                           "model": str(dec.get("model") or "agent"), "pass": int(dec.get("round") or 1),
+                           "rule": f"reading_agent_{dec.get('label')}", "text": str(dec.get("message") or "")[:200],
+                           "region_id": r.id})
+        warnings.append(f"{r.file} {r.id}: class {old['class']} ({old['class_method']}) -> {r.cls} by the reasoning reader "
+                        f"({dec.get('model')}, round {dec.get('round')}, {dec.get('label')}): {dec.get('reason')}")
+        out.append(outcome(dec, "applied", f"{r.id}: {old['class']} -> {r.cls}", {"was": old}))
+    return out
+
+
+def user_levels(regions: list, pins: Optional[dict]) -> list:
+    """Entries like the brief's ``plan_levels`` for the plans the drawing gives no level word: the storeys and repeats the
+    agent decided (``{"box", "level", "agent"}``; ``assign_levels`` reads them for a plan with no level title)."""
+    from wenart.sheets import levels as LV
+
+    by_id = {r.id: r for r in regions}
+    out = []
+    for dec in decisions(pins, "storey", "repeat_of"):
+        e = dec["effect"]
+        r = by_id.get(e.get("region"))
+        if r is None or getattr(r, "box", None) is None:
+            continue
+        if r.title and LV.level_of(str(r.title.get("text") or "")) is not None:
+            continue                                                       # the drawing's own title names the level
+        if e["op"] == "storey":
+            name = e.get("level_name")
+        else:
+            other = by_id.get(e.get("of"))
+            name = (other.title or {}).get("text") if other is not None and other.title else None
+            if name is None or LV.level_of(str(name)) is None:
+                continue
+        out.append({"box": list(r.box), "level": name, "agent": dec["id"], "region": r.id})
+    return out
+
+
+def level_outcomes(regions: list, entries: list, pins: Optional[dict], warnings: list) -> list:
+    """After ``assign_levels``: what became of each ``user_levels`` entry (the plan got its level, or it did not)."""
+    out = []
+    by_id = {r.id: r for r in regions}
+    listed = {en["agent"]: en for en in entries}
+    for dec in decisions(pins, "storey", "repeat_of"):
+        e = dec["effect"]
+        r = by_id.get(e.get("region"))
+        if r is None:
+            out.append(outcome(dec, "not_found", f"region {e.get('region')} is not in this reading of the sheets"))
+        elif dec["id"] not in listed:
+            out.append(outcome(dec, "recorded", f"{r.id} has a level word in its title ({(r.title or {}).get('text')!r}): the "
+                                               f"drawing decides"))
+        elif getattr(r, "user_level", None) and r.level:
+            r.ai.append({"pass": int(dec.get("round") or 1), "model": str(dec.get("model") or "agent"), "class": None,
+                         "level_word": str(listed[dec["id"]]["level"]), "variant_word": None,
+                         "confidence": float(dec.get("confidence") or 0.5), "reason": str(dec.get("reason") or "")[:300]})
+            r.level.setdefault("evidence", []).append({"file": r.file, "method": "ai", "confidence": float(dec.get("confidence") or 0.5),
+                                                       "model": str(dec.get("model") or "agent"), "pass": int(dec.get("round") or 1),
+                                                       "rule": f"reading_agent_{e['op']}", "text": str(dec.get("message") or "")[:200],
+                                                       "region_id": r.id})
+            warnings.append(f"{r.file} {r.id}: level {r.level['id']} {r.level['label']} by the reasoning reader "
+                            f"({dec.get('model')}, round {dec.get('round')}, {dec.get('label')}): {dec.get('reason')}")
+            out.append(outcome(dec, "applied", f"{r.id} is level {r.level['id']} ({r.level['label']})", {"level": r.level["id"]}))
+        else:
+            out.append(outcome(dec, "failed", f"{r.id}: the level word {listed[dec['id']]['level']!r} gave no level"))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ the building
+def _near(level: str, place, items: list, key: str, tol: float):
+    best = None
+    for it in items:
+        if it.get("level_id") != level:
+            continue
+        c = key(it)
+        if not c or place is None:
+            continue
+        d = ((c[0] - place[0]) ** 2 + (c[1] - place[1]) ** 2) ** 0.5
+        if d <= tol and (best is None or d < best[0]):
+            best = (d, it)
+    return best[1] if best else None
+
+
+def _opening_for(building: dict, e: dict, tol: float):
+    ops = building.get("openings") or []
+    o = next((x for x in ops if x.get("id") == e.get("target")), None)
+    place = e.get("place")
+    if o is not None and (place is None or o.get("center") is None or
+                          ((o["center"][0] - place[0]) ** 2 + (o["center"][1] - place[1]) ** 2) ** 0.5 <= tol):
+        return o
+    return _near(e.get("level"), place, ops, lambda x: x.get("center"), tol)
+
+
+def retype_opening(building: dict, dec: dict, p: dict) -> dict:
+    e = dec["effect"]
+    o = _opening_for(building, e, p["place_tol_m"])
+    if o is None:
+        if str(e.get("target") or "").startswith("gp_"):
+            return outcome(dec, "recorded", f"{e.get('target')} is a gap the rule reader did not build as an opening (its gap kind is "
+                                            f"decided inside the reader and is not pinned in this round): recorded for the gate")
+        return outcome(dec, "not_found", f"no built opening of {e.get('level')} stands at {e.get('target')} / {e.get('place')}")
+    want, have = e["type"], o.get("type")
+    if want == have:
+        return outcome(dec, "confirmed", f"{o['id']} is a {have} already")
+    if want == "closed":
+        return outcome(dec, "recorded", f"{o['id']}: 'closed' would remove the opening and close its wall: not pinned in this round")
+    wall = next((w for w in building.get("walls") or [] if w.get("id") == o.get("wall_id")), None)
+    wall_h = float((wall or {}).get("height") or 2.8)
+    before = {k: o.get(k) for k in ("type", "height", "sill_height", "swing_side")}
+    o["type"] = want
+    if want == "window":
+        o["sill_height"] = p["window_sill_m"]
+        o["height"] = min(p["window_height_m"], wall_h - p["window_sill_m"])
+        o["swing_side"] = None
+    else:
+        o["sill_height"] = 0.0
+        o["height"] = min(p["door_height_m"], wall_h)
+    o["assumed"] = sorted(set(o.get("assumed") or []) | {"height", "sill_height"})
+    o["status"] = "unverified"
+    changed = {k: [before[k], o.get(k)] for k in before if before[k] != o.get(k)}
+    o["adjusted_by_ai"] = adjusted(dec, "reading_agent_opening_type", changed)
+    o.setdefault("evidence", []).append(evidence(dec, "reading_agent_opening_type"))
+    return outcome(dec, "applied", f"{o['id']}: {have} -> {want}", changed)
+
+
+def _side(vec) -> str:
+    if not vec:
+        return ""
+    x, y = vec[0], vec[1]
+    if abs(x) >= abs(y):
+        return "right" if x > 0 else "left"
+    return "up" if y > 0 else "down"
+
+
+def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
+    from wenart.blender import stair_access as SA
+
+    e = dec["effect"]
+    stairs = [f for f in building.get("furniture") or [] if f.get("type") in ("stair", "ramp")]
+    piece = next((f for f in stairs if f.get("id") == e.get("stair")), None)
+    if piece is None:
+        piece = _near(e.get("level"), e.get("place"), stairs, lambda x: (x.get("footprint") or {}).get("center"),
+                      max(p["place_tol_m"], 1.0))
+    if piece is None:
+        return outcome(dec, "not_found", f"no stair of {e.get('level')} stands at {e.get('stair')}")
+    data = piece.get("stair") if isinstance(piece.get("stair"), dict) else {}
+    have = _side(data.get("direction"))
+    if have == e["climbs_toward"]:
+        return outcome(dec, "confirmed", f"{piece['id']} climbs {have} already")
+    if data.get("direction_assumed", True) is False:
+        return outcome(dec, "failed", f"{piece['id']}: its rise direction is drawn ({data.get('direction_source') or 'an arrow or numbers'}); "
+                                       f"the drawing decides")
+    before = {"direction": copy.deepcopy(data.get("direction")), "direction_assumed": data.get("direction_assumed")}
+    ok, text = SA.flip(building, piece, why=f"the reasoning reader ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}",
+                       rule="reading_agent_stair_route")
+    data = piece.get("stair") if isinstance(piece.get("stair"), dict) else {}
+    now = _side(data.get("direction"))
+    if not ok:
+        return outcome(dec, "failed", text)
+    if now != e["climbs_toward"]:
+        return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now} (the reader asked {e['climbs_toward']}; the other reading "
+                                       f"does not arrive): {text}", {"direction": [before["direction"], data.get("direction")]})
+    piece["adjusted_by_ai"] = {**(piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}),
+                               **adjusted(dec, "reading_agent_stair_route", {"direction": [before["direction"], data.get("direction")]})}
+    return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now}: {text}", {"direction": [before["direction"], data.get("direction")]})
+
+
+def keep_completions(building: dict, decs: list) -> list:
+    """``building["agent_completions"]``: the slabs the agent forces and the vetoes it gives, read by ``wenart.blender.complete``
+    (``slabs``): ``[{"id", "action": "slab"|"none", "level", "target", "kind", "items", "reason", "model", "round", "label"}]``."""
+    out = []
+    rows = building.setdefault("agent_completions", [])
+    have = {r.get("id") for r in rows}
+    for dec in decs:
+        e = dec["effect"]
+        if e.get("completion") == "none":
+            if not ({"slab", "slab_piece"} & set(e.get("veto_kinds") or [])):
+                out.append(outcome(dec, "recorded", "the veto names no slab completion here (" + (", ".join(e.get("veto_kinds") or [])
+                                                                                                   or "the planner makes none")
+                                   + "): only the slab rule reads a veto in this round"))
+                continue
+            row = {"id": dec["id"], "action": "none", "level": e.get("level"), "target": e.get("target"),
+                   "vetoes": list(e.get("vetoes") or [])}
+        elif e.get("completion") in ("slab", "slab_piece"):
+            row = {"id": dec["id"], "action": "slab", "level": e.get("level"), "target": e.get("target")}
+        else:
+            out.append(outcome(dec, "recorded", f"a {e.get('completion')} at {e.get('target')} is the build planner's rule; it is "
+                                               f"recorded, the planner decides"))
+            continue
+        row.update(model=dec.get("model"), round=dec.get("round"), label=dec.get("label"), reason=str(dec.get("reason") or "")[:300])
+        known = {r.get("id") for r in building.get("rooms") or []} | {lv.get("id") for lv in building.get("levels") or []}
+        if row["target"] not in known:
+            out.append(outcome(dec, "recorded", f"{row['target']} is no built room or level of this reading: the slab rule cannot take it"))
+            continue
+        if dec["id"] not in have:
+            rows.append(row)
+        out.append(outcome(dec, "applied", f"{row['action']} at {row['target']} ({row['level']}) is read by the build's slab rule"))
+    return out
+
+
+def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None) -> list:
+    """The building-level decisions on the finished reading (in place); returns every outcome, the sheets stage's first, and
+    writes ``building["agent_reading"]``."""
+    if not pins:
+        return []
+    p = params()
+    outs = list(sheet_outcomes or [])
+    seen = {o["id"] for o in outs}
+    comp = []
+    for dec in pins.get("decisions") or []:
+        op = (dec.get("effect") or {}).get("op")
+        if dec["id"] in seen:
+            continue
+        try:
+            if op == "opening_type":
+                outs.append(retype_opening(building, dec, p))
+            elif op == "stair_route":
+                outs.append(turn_stair(building, dec, p, warn))
+            elif op == "completion":
+                comp.append(dec)
+            elif op in RECORDED_OPS:
+                what = {"line_role": "the wall reader's pair decision is made inside the rule reader; the decision is recorded and "
+                                      "measured by the gate, not pinned in this round",
+                        "stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
+                        "keep": "the draft's answer stands"}[op]
+                outs.append(outcome(dec, "recorded", what))
+            elif op in SHEET_OPS:
+                outs.append(outcome(dec, "recorded", f"{op} is taken by the sheets stage; it was not part of this run"))
+            else:
+                outs.append(outcome(dec, "failed", f"unknown op {op!r}"))
+        except Exception as exc:  # noqa: BLE001 - one decision that cannot be applied never stops the reading
+            outs.append(outcome(dec, "failed", f"{type(exc).__name__}: {str(exc)[:160]}"))
+    outs += keep_completions(building, comp)
+    building["agent_reading"] = {"version": 1, "model": pins.get("model"), "round": pins.get("round"), "source": pins.get("_path"),
+                                 "decided_by": "agent", "counts": {k: sum(1 for o in outs if o["outcome"] == k) for k in OUTCOMES},
+                                 "decisions": outs}
+    for o in outs:
+        if warn and o["outcome"] in ("applied", "failed", "not_found"):
+            warn(f"reasoning reader {o['id']} ({o['op']}): {o['outcome']}: {o['message']}")
+    return outs
+
+
+def summary_md(outs: list) -> str:
+    lines = ["| decision | op | outcome | what |", "|---|---|---|---|"]
+    lines += [f"| {o['id']} | {o['op']} | {o['outcome']} | {str(o['message'])[:140].replace('|', '/')} |" for o in outs]
+    return "\n".join(lines) + "\n"

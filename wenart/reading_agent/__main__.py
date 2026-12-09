@@ -2,6 +2,7 @@
 
     packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
     verify --project P --packet W/P --proposals F --out W/P/round<n>/   measure every proposal: verdicts.json, feedback.md, log
+    apply --project P --packet W/P --verdicts V --out W/P/round<n>/apply [--publish] [--no-rerun]   pin the accepted ones, run the stages again
     check --proposals F                                          read a proposals file: ok, or the lines of its faults (nothing is written)
     measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
@@ -44,6 +45,15 @@ def main(argv=None) -> int:
     vf.add_argument("--out", required=True, help="the round folder (W/<project>/round<n>/)")
     vf.add_argument("--projects-dir", default=None)
 
+    ap_ = sub.add_parser("apply", help="pin the accepted proposals and run the stages again with them")
+    ap_.add_argument("--project", required=True)
+    ap_.add_argument("--packet", required=True)
+    ap_.add_argument("--verdicts", required=True, help="verdicts.json of verify")
+    ap_.add_argument("--out", required=True, help="the apply folder (accepted.json, apply.md, rerun/)")
+    ap_.add_argument("--publish", action="store_true", help="copy accepted.json to results/reading_agent/<project>/ (where the pipeline reads it)")
+    ap_.add_argument("--no-rerun", action="store_true", help="write accepted.json only; do not run the ingest again")
+    ap_.add_argument("--projects-dir", default=None)
+
     ck = sub.add_parser("check", help="check a proposals file against the strict format")
     ck.add_argument("--proposals", required=True)
 
@@ -57,6 +67,18 @@ def main(argv=None) -> int:
             print("the file is rejected whole:\n" + "\n".join(res["rejected_whole"]))
             return 1
         print(f"verify {args.project}: {res['counts']} -> {args.out}")
+        return 0
+    if args.cmd == "apply":
+        from wenart.reading_agent import apply as AP
+
+        try:
+            res = AP.apply(args.project, Path(args.packet), Path(args.verdicts), Path(args.out),
+                           Path(args.projects_dir) if args.projects_dir else None, publish=args.publish, do_rerun=not args.no_rerun)
+        except ValueError as exc:
+            print(f"apply refused: {exc}")
+            return 1
+        print(f"apply {args.project}: {res['counts']} -> {args.out}"
+              + (f"; outcomes {res['rerun']['counts']}" if res.get("rerun") else ""))
         return 0
     if args.cmd == "check":
         from wenart.reading_agent import schemas as SC
