@@ -350,14 +350,24 @@ def drawn_walls(cx: Ctx, level: str) -> tuple:
     return [w for w in ws if is_drawn_wall(w)], [w for w in ws if not is_drawn_wall(w)]
 
 
-def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True):
-    """The buffered union of a level's walls (the drawn ones only by default), moved by ``shift`` (building metres)."""
+def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True, rotate=None):
+    """The buffered union of a level's walls (the drawn ones only by default), moved by ``shift`` (building metres); with ``rotate``
+    ``(degrees, pivot)`` turned about the pivot first (``p' = R (p - pivot) + pivot + shift``, as ``register.pin_level`` moves a storey)."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
 
     drawn, other = drawn_walls(cx, level)
-    geoms = [LineString([(w["start"][0] + shift[0], w["start"][1] + shift[1]), (w["end"][0] + shift[0], w["end"][1] + shift[1])])
-             for w in (drawn if drawn_only else drawn + other)]
+    if rotate:
+        c, s_ = math.cos(math.radians(rotate[0])), math.sin(math.radians(rotate[0]))
+        pv = rotate[1]
+
+        def mv(q):
+            x, y = q[0] - pv[0], q[1] - pv[1]
+            return (c * x - s_ * y + pv[0] + shift[0], s_ * x + c * y + pv[1] + shift[1])
+    else:
+        def mv(q):
+            return (q[0] + shift[0], q[1] + shift[1])
+    geoms = [LineString([mv(w["start"]), mv(w["end"])]) for w in (drawn if drawn_only else drawn + other)]
     return unary_union([g.buffer(cx.p["wall_overlap_buffer_m"]) for g in geoms]) if geoms else None
 
 
@@ -425,6 +435,7 @@ def v_stacking_anchor(cx: Ctx, rec: dict):
     effect["distance_m"] = r3(d)
     effect["shift_m"] = [r3(shift[0]), r3(shift[1])]
     effect["anchor_a"], effect["anchor_b"] = anchor_record(cx, ta, la), anchor_record(cx, tb, lb)
+    effect["centres_m"] = {"a": [round(float(pa[0]), 4), round(float(pa[1]), 4)], "b": [round(float(pb[0]), 4), round(float(pb[1]), 4)]}
     checks.append(chk("coincide_in_the_registered_frames", d <= p["anchor_m"], r3(d), p["anchor_m"]))
     if d <= p["anchor_m"]:
         return FROM_DOCUMENTS, f"{ta.id} on {la} and {tb.id} on {lb} are {d:.2f} m apart in the registered frames: they stack", \
@@ -470,6 +481,54 @@ def v_stacking_anchor(cx: Ctx, rec: dict):
                       + (f"drawn walls from {before:.2f} to {after:.2f}" if measured else f"drawn walls ({len(da)} and {len(db)}: too few to measure)")
                       + cand_note + ("" if not best or best["overlap"] <= after + p["anchor_overlap_drop"] else
                                      f"; {best['name']} would overlap more ({best['overlap']:.2f})")), checks, effect, True
+
+
+def pair_rotations(cx: Ctx, done: dict) -> None:
+    """Round R2: two accepted anchors of one pair of storeys that name different things give a turn (``register.anchor_rotation``);
+    the turn is measured against the drawn walls like the shift, and ``effect["pair_rotation"]`` of both decisions says whether it
+    may be applied (``ok``: measured on enough drawn walls and the overlap does not fall by more than ``anchor_overlap_drop`` against
+    the shift alone). Without it the pipeline applies the shift only."""
+    from wenart.sheets import register as RG
+
+    groups: dict = {}
+    for i in sorted(done):
+        v = done[i]
+        e = v.get("effect") or {}
+        if e.get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and e.get("centres_m") and e.get("shift_m"):
+            groups.setdefault(tuple(e["levels"]), []).append(v)
+    for (la, lb), rows in groups.items():
+        e0 = rows[0]["effect"]
+        distinct = [v for v in rows[1:] if tuple(v["effect"]["things"]) != tuple(e0["things"])]
+        if not distinct:
+            continue
+        v1 = distinct[0]
+        e1 = v1["effect"]
+        pa0, pb0 = e0["centres_m"]["a"], e0["centres_m"]["b"]
+        deg, note = RG.anchor_rotation(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+        rec: dict = {"with": [rows[0]["id"], v1["id"]], "deg": None if deg is None else r3(deg), "ok": False}
+        if deg is None:
+            rec["why"] = note.lstrip("; ")
+        else:
+            da, _ = drawn_walls(cx, la)
+            db, _ = drawn_walls(cx, lb)
+            wa = wall_union(cx, la)
+            shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
+            t_only = overlap(wa, wall_union(cx, lb, shift))
+            t_rot = overlap(wa, wall_union(cx, lb, shift, rotate=(deg, pb0)))
+            measured = min(len(da), len(db)) >= cx.p["anchor_walls_min"]
+            rec.update({"overlap_shift_only": r3(t_only), "overlap_with_turn": r3(t_rot)})
+            if not measured:
+                rec["why"] = f"too few drawn walls to measure it ({len(da)} and {len(db)})"
+            elif t_rot < t_only - cx.p["anchor_overlap_drop"]:
+                rec["why"] = f"the turn lowers the overlap of the drawn walls from {t_only:.2f} to {t_rot:.2f}"
+            else:
+                rec["ok"] = True
+                rec["why"] = f"the turn keeps the overlap of the drawn walls ({t_only:.2f} to {t_rot:.2f})"
+        for v in (rows[0], v1):
+            v["effect"]["pair_rotation"] = rec
+            v["message"] = (v.get("message") or "") + (f"; with {rec['with'][1] if v is rows[0] else rec['with'][0]} a turn of "
+                                                         f"{rec['deg']:+.2f} degrees: {rec['why']}" if rec["deg"] is not None
+                                                         else f"; no turn from the second anchor: {rec['why']}")
 
 
 # ------------------------------------------------------------------------------------------------------ line_role
@@ -1700,6 +1759,11 @@ def write_log(out: Path, project: str, doc: dict, verdicts: list, round_n: int) 
     log.save(final=True)
 
 
+def is_anchor_rec(rec: dict) -> bool:
+    """A proposal that is a stacking anchor, as its own kind or as a ``question_answer`` that answers a question as one."""
+    return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
+
+
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``."""
     packet, out = Path(packet), Path(out)
@@ -1724,12 +1788,15 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         cx = Ctx(src, draft, qs, p)
         # round R2 (item 4): the stacking anchors are measured first, so that the stair vetoes see the registration they pin
         done: dict = {}
-        for i, rec in sorted(enumerate(doc["proposals"]), key=lambda x: x[1]["kind"] != "stacking_anchor"):
+        # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
+        for i, rec in sorted(enumerate(doc["proposals"]), key=lambda x: not is_anchor_rec(x[1])):
             done[i] = verdict_of(cx, rec)
             v = done[i]
-            if v["kind"] == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and (v.get("effect") or {}).get("shift_m"):
+            if (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") \
+                    and (v.get("effect") or {}).get("shift_m"):
                 e = v["effect"]
                 cx.pins[e["levels"][1]] = (float(e["shift_m"][0]), float(e["shift_m"][1]))
+        pair_rotations(cx, done)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
     counts = Counter(v["verdict"] for v in verdicts)
     answered = {ref for v in verdicts for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts

@@ -487,6 +487,14 @@ def check_anchor_effect(e: dict, where: str) -> list:
     out = []
     if not isinstance(e.get("levels"), list) or len(e["levels"]) != 2:
         out.append(f"{where}: effect.levels is not the two level ids")
+    # the turn a second anchor gives is applied only when the verifier measured it (``pair_rotation.ok`` true)
+    pr = e.get("pair_rotation")
+    if pr is not None and (not isinstance(pr, dict) or not isinstance(pr.get("ok"), bool)):
+        out.append(f"{where}: effect.pair_rotation is not a record with a true or false ok")
+    cm = e.get("centres_m")
+    if cm is not None and not (isinstance(cm, dict) and all(isinstance(cm.get(k), (list, tuple)) and len(cm[k]) == 2
+                                                           and all(_num(v) for v in cm[k]) for k in ("a", "b"))):
+        out.append(f"{where}: effect.centres_m is not the two places a and b (two numbers each)")
     a, b = e.get("anchor_a"), e.get("anchor_b")
     if a is None and b is None:
         return out

@@ -1474,6 +1474,25 @@ def building_point(region, p) -> Optional[tuple]:
     return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
 
 
+def anchor_rotation(pa0, pb0, pa1, pb1, q: dict) -> tuple:
+    """``(degrees or None, note)``: the turn a second stacking anchor gives (round R2). The anchors are two places of the lower storey
+    (``pa0``, ``pa1``) and the two places of the upper storey that are the same things (``pb0``, ``pb1``), all in building metres. None
+    (with the reason) when the second anchor is under ``anchor_pair_min_m`` from the first, when the two distances differ by more
+    than ``anchor_pair_length_tol`` (no rigid pair), or when the turn is over ``anchor_rotation_max_deg``. Pure; the verifier measures
+    the drawn walls against the turn, the pipeline applies it only when that measure held."""
+    va, vb = (pa1[0] - pa0[0], pa1[1] - pa0[1]), (pb1[0] - pb0[0], pb1[1] - pb0[1])
+    la, lb = math.hypot(*va), math.hypot(*vb)
+    if min(la, lb) < q["anchor_pair_min_m"]:
+        return None, f"; a second anchor {min(la, lb):.2f} m from the first gives no rotation (under {q['anchor_pair_min_m']:.1f} m)"
+    if abs(la - lb) > q["anchor_pair_length_tol"] * max(la, lb):
+        return None, f"; the two anchors are {la:.2f} m and {lb:.2f} m apart on the two storeys: no rigid pair, no rotation"
+    ang = math.degrees(math.atan2(va[1], va[0]) - math.atan2(vb[1], vb[0]))
+    ang = (ang + 180.0) % 360.0 - 180.0
+    if abs(ang) > q["anchor_rotation_max_deg"]:
+        return None, f"; the two anchors turn the storey {ang:+.2f} degrees (over {q['anchor_rotation_max_deg']:.1f}): no rotation"
+    return ang, ""
+
+
 def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, agent: dict) -> dict:
     """Round R2 (9 Dec 2026, phase 2 of ``docs/roadmap_structure.md``): moves the registered region ``r`` as the reasoning reader's
     accepted stacking anchor says, through this module's own registration records: its drawing turned by ``d_theta_deg`` about

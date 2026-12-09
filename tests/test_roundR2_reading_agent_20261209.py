@@ -226,13 +226,16 @@ def _decision(did, a_region, b_region, a_at, b_at, thing_a, thing_b):
                        "anchor_b": {"thing": thing_b, "level": b_region.level["id"], "region": b_region.id, "pin": pin(b_region), "at": b_at}}}
 
 
-def _pin_case(b_tf, decs_at):
+def _pin_case(b_tf, decs_at, pair_rotation=None):
     ref = _fake_region("r1", [1, 0, 0, 0, 1, 0], Polygon([(0, 0), (20, 0), (20, 10), (0, 10)]), "L0", 0, "Zemin Kat")
     low = _fake_region("r2", [1, 0, 0, 0, 1, 0], None, "L0", 0, "Zemin Kat", box=(30, 0, 40, 10))
     up = _fake_region("r3", b_tf, Polygon([(0, 0), (20, 0), (20, 10), (0, 10)]), "L1", 1, "1. Kat", box=(60, 0, 70, 10))
     outlines = {"r1": ref.outline, "r3": up.outline}
     # reference drawing: unit scale, building = drawing; the upper storey's drawing is its own with its own offset in b_tf
     decs = [_decision(f"d{i}", ref, up, a, b, f"ta{i}", f"tb{i}") for i, (a, b) in enumerate(decs_at)]
+    if pair_rotation is not None:
+        for d in decs:
+            d["effect"]["pair_rotation"] = pair_rotation
     pins = {"project": "x", "decisions": decs}
     warnings: list = []
     del low
@@ -254,12 +257,26 @@ def test_item1_two_anchors_far_enough_apart_give_the_rotation():
     th = math.radians(2.0)
     # the upper drawing turned 2 degrees and moved: two anchors 8 m apart on both storeys
     c, s = math.cos(th), math.sin(th)
-    up, ref, out, warnings, _ = _pin_case([c, -s, 1.0, s, c, -2.0], [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])])
+    up, ref, out, warnings, _ = _pin_case([c, -s, 1.0, s, c, -2.0], [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])],
+                                          pair_rotation={"ok": True, "deg": -2.0, "why": "the turn keeps the overlap"})
     # the anchors are drawn at (2,5),(10,5) in the upper drawing; in the building they are where the transform puts them
     assert [o["outcome"] for o in out] == ["applied", "applied"], out
     assert abs(up.registration["agent"]["rotation_deg"]) > 1.0               # a turn of about 2 degrees back
     assert up.transform_to_building[0] == pytest.approx(1.0, abs=1e-3)       # the turn undone: the drawing's axes are the reference's
     assert up.transform_to_building[3] == pytest.approx(0.0, abs=1e-3)
+
+
+def test_item1_the_turn_is_applied_only_when_the_verifier_measured_it():
+    th = math.radians(2.0)
+    c, s = math.cos(th), math.sin(th)
+    anchors = [([2.0, 5.0], [2.0, 5.0]), ([10.0, 5.0], [10.0, 5.0])]
+    # no measure recorded (a file of an older round): the shift only, and the message says why
+    up, _, out, _, _ = _pin_case([c, -s, 1.0, s, c, -2.0], anchors)
+    assert up.registration["agent"]["rotation_deg"] == 0.0 and "did not measure it" in out[0]["message"] and "no rotation" in out[0]["message"]
+    # measured and the overlap falls: the shift only, with the verifier's reason
+    up, _, out, _, _ = _pin_case([c, -s, 1.0, s, c, -2.0], anchors,
+                                 pair_rotation={"ok": False, "deg": -2.0, "why": "the turn lowers the overlap of the drawn walls from 0.58 to 0.10"})
+    assert up.registration["agent"]["rotation_deg"] == 0.0 and "lowers the overlap" in out[0]["message"]
 
 
 def test_item1_a_second_anchor_too_close_or_two_different_distances_gives_no_rotation():
@@ -304,3 +321,103 @@ def test_item1_the_accepted_contract_checks_the_anchor_places():
     assert any("anchor_b is missing" in x for x in C.check_accepted(doc))
     d["effect"].pop("anchor_a")
     assert C.check_accepted(doc) == []                                # an older file: no places, recorded by the pipeline
+
+
+# ------------------------------------------------------------------------------------------- the turn is measured by the verifier
+def _walls_cx(lower, upper):
+    """A source with two storeys of drawn walls (``[(a, b), ...]`` in building metres) and a verifier context."""
+    from wenart.reading_agent import BUILTIN
+    from wenart.reading_agent.source import Source
+
+    walls = []
+    for lid, segs in (("L0", lower), ("L1", upper)):
+        for i, (a, b) in enumerate(segs):
+            walls.append({"id": f"w_{lid}_{i + 1:03d}", "level_id": lid, "start": list(a), "end": list(b), "thickness": 0.2,
+                          "evidence": [{"method": "vector", "file": "x.dxf", "entity": f"LINE:{i}"}]})
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}], "walls": walls, "rooms": [],
+         "openings": [], "furniture": [], "level_marks": [], "documents": [], "site": {}}
+    return VF.Ctx(Source("p", b, {}), {"self_check": {"findings": []}, "loop_findings": {"rows": []}, "completions": []}, [], dict(BUILTIN))
+
+
+def _house(move=lambda q: q):
+    segs = [((0, 0), (20, 0)), ((20, 0), (20, 10)), ((20, 10), (0, 10)), ((0, 10), (0, 0)), ((10, 0), (10, 10)), ((0, 5), (20, 5))]
+    return [(move(a), move(b)) for a, b in segs]
+
+
+def _anchor_verdict(vid, things, a, b):
+    shift = [a[0] - b[0], a[1] - b[1]]
+    return {"id": vid, "kind": "stacking_anchor", "verdict": VF.INFERRED, "changes_draft": True, "message": "shifts",
+            "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"], "things": things, "shift_m": shift,
+                       "centres_m": {"a": list(a), "b": list(b)}}}
+
+
+def test_item1_a_real_turn_is_measured_and_kept_and_a_noise_turn_is_refused():
+    th = math.radians(2.0)
+
+    def turned(q):                       # the upper storey: the lower turned 2 degrees about the origin and moved (1, -2)
+        return (math.cos(th) * q[0] - math.sin(th) * q[1] + 1.0, math.sin(th) * q[0] + math.cos(th) * q[1] - 2.0)
+
+    cx = _walls_cx(_house(), _house(turned))
+    a0, a1 = (2.0, 2.0), (18.0, 8.0)
+    done = {0: _anchor_verdict("p1", ["ta0", "tb0"], a0, turned(a0)), 1: _anchor_verdict("p2", ["ta1", "tb1"], a1, turned(a1))}
+    VF.pair_rotations(cx, done)
+    pr = done[0]["effect"]["pair_rotation"]
+    assert pr["ok"] is True and pr["deg"] == pytest.approx(-2.0, abs=0.01) and pr["overlap_with_turn"] > pr["overlap_shift_only"] + 0.2, pr
+    assert done[1]["effect"]["pair_rotation"] is pr and "a turn of -2.00 degrees" in done[0]["message"]
+
+    # the same pair of anchors on a storey that is only moved: the second anchor is read 0.35 m off (a drawn stair centre is not exact)
+    cx2 = _walls_cx(_house(), _house(lambda q: (q[0] + 1.0, q[1] - 2.0)))
+    b0, b1 = (a0[0] + 1.0, a0[1] - 2.0), (a1[0] + 1.0, a1[1] - 2.0 + 0.35)
+    done2 = {0: _anchor_verdict("p1", ["ta0", "tb0"], a0, b0), 1: _anchor_verdict("p2", ["ta1", "tb1"], a1, b1)}
+    VF.pair_rotations(cx2, done2)
+    pr2 = done2[0]["effect"]["pair_rotation"]
+    assert pr2["ok"] is False and pr2["deg"] != 0 and pr2["overlap_with_turn"] < pr2["overlap_shift_only"] - 0.02, pr2
+    assert "lowers the overlap" in pr2["why"]
+
+
+def test_item1_no_turn_for_one_anchor_the_same_things_twice_or_too_few_drawn_walls():
+    cx = _walls_cx(_house(), _house())
+    a0 = (2.0, 2.0)
+    one = {0: _anchor_verdict("p1", ["ta0", "tb0"], a0, a0)}
+    VF.pair_rotations(cx, one)
+    assert "pair_rotation" not in one[0]["effect"]
+    twice = {0: _anchor_verdict("p1", ["ta0", "tb0"], a0, a0), 1: _anchor_verdict("p2", ["ta0", "tb0"], a0, a0)}
+    VF.pair_rotations(cx, twice)
+    assert "pair_rotation" not in twice[0]["effect"]
+    close = {0: _anchor_verdict("p1", ["ta0", "tb0"], a0, a0), 1: _anchor_verdict("p2", ["ta1", "tb1"], (2.5, 2.0), (2.5, 2.0))}
+    VF.pair_rotations(cx, close)
+    assert close[0]["effect"]["pair_rotation"]["ok"] is False and "no rotation" in close[0]["effect"]["pair_rotation"]["why"]
+    few = _walls_cx(_house()[:2], _house()[:2])
+    th = math.radians(1.0)
+    b1 = (math.cos(th) * 18 - math.sin(th) * 8, math.sin(th) * 18 + math.cos(th) * 8)
+    d3 = {0: _anchor_verdict("p1", ["ta0", "tb0"], (0.0, 0.0), (0.0, 0.0)), 1: _anchor_verdict("p2", ["ta1", "tb1"], (18.0, 8.0), b1)}
+    VF.pair_rotations(few, d3)
+    assert d3[0]["effect"]["pair_rotation"]["ok"] is False and "too few drawn walls" in d3[0]["effect"]["pair_rotation"]["why"]
+
+
+def test_item1_the_contract_checks_the_turn_record_and_the_centres():
+    d = {"id": "d", "kind": "stacking_anchor", "label": "inferred", "model": "m", "round": 1, "reason": "r", "message": "m", "decided_by": "agent",
+         "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"], "pair_rotation": {"ok": True}, "centres_m": {"a": [1.0, 2.0], "b": [1.0, 2.5]},
+                    "anchor_a": {"thing": "a", "region": "r1", "at": [1.0, 2.0], "pin": {}}, "anchor_b": {"thing": "b", "region": "r2", "at": [1.0, 2.0]}}}
+    doc = {"project": "p", "round": 1, "model": "m", "decisions": [d]}
+    assert C.check_accepted(doc) == []
+    d["effect"]["pair_rotation"] = {"ok": "yes"}
+    d["effect"]["centres_m"] = {"a": [1.0], "b": [1.0, 2.5]}
+    got = C.check_accepted(doc)
+    assert any("pair_rotation" in x for x in got) and any("centres_m" in x for x in got), got
+
+
+def test_item1_an_anchor_that_comes_as_a_question_answer_is_measured_like_any_other():
+    assert VF.is_anchor_rec({"kind": "stacking_anchor"}) and VF.is_anchor_rec({"kind": "question_answer", "answer": {"as": "stacking_anchor"}})
+    assert not VF.is_anchor_rec({"kind": "question_answer", "answer": {"as": "keep"}}) and not VF.is_anchor_rec({"kind": "storey"})
+    th = math.radians(2.0)
+
+    def turned(q):
+        return (math.cos(th) * q[0] - math.sin(th) * q[1] + 1.0, math.sin(th) * q[0] + math.cos(th) * q[1] - 2.0)
+
+    cx = _walls_cx(_house(), _house(turned))
+    a0, a1 = (2.0, 2.0), (18.0, 8.0)
+    done = {0: dict(_anchor_verdict("p1", ["ta0", "tb0"], a0, turned(a0)), kind="question_answer"),
+            1: dict(_anchor_verdict("p2", ["ta1", "tb1"], a1, turned(a1)), kind="stacking_anchor")}
+    VF.pair_rotations(cx, done)
+    assert done[0]["effect"]["pair_rotation"]["ok"] is True

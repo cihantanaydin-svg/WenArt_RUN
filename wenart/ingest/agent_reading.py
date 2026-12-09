@@ -316,19 +316,16 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         distinct = [x for x in pairs[1:] if (x[2].get("thing"), x[3].get("thing")) != (a0.get("thing"), b0.get("thing"))]
         if distinct:
             dec1, (pa1, pb1), _, _ = distinct[0]
-            va, vb = (pa1[0] - pa0[0], pa1[1] - pa0[1]), (pb1[0] - pb0[0], pb1[1] - pb0[1])
-            la, lb = math.hypot(*va), math.hypot(*vb)
-            if min(la, lb) < q["anchor_pair_min_m"]:
-                note = f"; a second anchor {min(la, lb):.2f} m from the first gives no rotation (under {q['anchor_pair_min_m']:.1f} m)"
-            elif abs(la - lb) > q["anchor_pair_length_tol"] * max(la, lb):
-                note = f"; the two anchors are {la:.2f} m and {lb:.2f} m apart on the two storeys: no rigid pair, no rotation"
-            else:
-                ang = math.degrees(math.atan2(va[1], va[0]) - math.atan2(vb[1], vb[0]))
-                ang = (ang + 180.0) % 360.0 - 180.0
-                if abs(ang) <= q["anchor_rotation_max_deg"]:
+            ang, note = RG.anchor_rotation(pa0, pb0, pa1, pb1, q)
+            if ang is not None:
+                # the turn is applied only when the verifier measured it against the drawn walls and the overlap did not fall
+                # (a turn from two stair centres that differ by a few cm is mostly noise: real13 L4, overlap 0.43 -> 0.10)
+                pr = (dec1.get("effect") or {}).get("pair_rotation") or (dec0.get("effect") or {}).get("pair_rotation") or {}
+                if pr.get("ok") is True:
                     d_theta, used = ang, [dec0, dec1]
                 else:
-                    note = f"; the two anchors turn the storey {ang:+.2f} degrees (over {q['anchor_rotation_max_deg']:.1f}): no rotation"
+                    note = (f"; the two anchors turn the storey {ang:+.2f} degrees, but "
+                            + (pr.get("why") or "the verifier did not measure it against the drawn walls") + ": no rotation")
         mag = math.hypot(*shift)
         if mag > q["anchor_shift_max_m"]:
             for dec, *_ in pairs:

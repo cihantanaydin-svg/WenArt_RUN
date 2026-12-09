@@ -11618,6 +11618,14 @@ is at most `anchor_rotation_max_deg`; a shift over `anchor_shift_max_m` is refus
 overlap of the DRAWN walls only (never the inferred hull and parapet walls, `is_drawn_wall`) before and after the shift, compares the
 other candidates, rejects only when the drawn-wall overlap falls by more than `anchor_overlap_drop`; the verdict carries both
 overlaps and the counts (`anchor_walls_min`). Test: a synthetic project with a level shifted by code is moved back.
+Fix found by the re-apply of the stored real13 proposals (item 7 follow-up, same round): the turn a second anchor gives was applied
+unmeasured, and the drawn-wall overlap of real13 L3/L4 fell from 0.19 to 0.10 (a turn of 1.19 degrees from two stair centres that
+differ by 0.14 m over 6 m is mostly noise). Now `sheets/register.py:anchor_rotation` is the one rule for the turn (used by the verifier
+and the pipeline) and `verify.py:pair_rotations` measures the turn against the drawn walls like the shift (`effect.pair_rotation`:
+`ok`, `overlap_shift_only`, `overlap_with_turn`, `why`); `pin_registration` applies the turn only when `ok` is true, else the shift
+alone, with the reason in the outcome. The same follow-up fixed `verify()` taking an anchor that comes as a `question_answer` for no
+anchor (the order of the anchors first and the pins the stair vetoes read missed it): `is_anchor_rec`, and the verdict's effect op
+decides. Contract: `check_anchor_effect` checks `pair_rotation` and `centres_m`. Tests: `tests/test_roundR2_reading_agent_20261209.py`.
 
 **Item 2: the riser check reads the drawn treads.** `verify.py:drawn_treads` (stair note `n x h = H` of the record or scanned from
 the texts near the stair, then the numbered treads run when `tread_numbers_share` of 1..n are there, then the record's
