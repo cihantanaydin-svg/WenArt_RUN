@@ -556,3 +556,27 @@ def test_review_s1_the_contract_checks_the_measured_flag():
     assert any("effect.measured" in x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [d]}))
     d["effect"]["measured"] = False
     assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [d]}) == []
+
+
+def test_review_p2_s4_an_anchor_on_a_follower_waits_for_it_and_a_follower_of_a_follower_moves():
+    box = {"r1": (0, 0, 10, 10), "r2": (30, 0, 40, 10), "r4": (90, 0, 100, 10), "r5": (120, 0, 130, 10), "r6": (150, 0, 160, 10)}
+    ref = _fake_region("r1", [1, 0, 0, 0, 1, 0], None, "L0", 0, "Zemin Kat", box=box["r1"])
+    mid = _fake_region("r2", [1, 0, 2.0, 0, 1, 0.0], None, "L1", 1, "1. Kat", box=box["r2"])
+    fol = _fake_region("r4", [1, 0, 7.0, 0, 1, 3.0], None, "L1b", 1, "1. Kat B", box=box["r4"])
+    fol.registration = {"method": "stair_layer", "rotation_deg": 0.0, "shift_m": [7.0, 3.0], "residual_m": 0.5, "matched": 3,
+                        "stair_layer": {"target": "r2", "share": 0.9, "second": 0.1, "points": 40}}
+    top = _fake_region("r5", [1, 0, 10.0, 0, 1, 10.0], None, "L2", 2, "2. Kat", box=box["r5"])
+    fol2 = _fake_region("r6", [1, 0, 9.0, 0, 1, 5.0], None, "L1c", 1, "1. Kat C", box=box["r6"])
+    fol2.registration = {"method": "stair_layer", "rotation_deg": 0.0, "shift_m": [9.0, 5.0], "residual_m": 0.5, "matched": 3,
+                         "stair_layer": {"target": "r4", "share": 0.9, "second": 0.1, "points": 40}}
+    d0 = _decision("d0", ref, mid, [5.0, 5.0], [5.0, 5.0], "ta0", "tb0")       # r2 moves by (-2, 0)
+    d2 = _decision("d2", fol, top, [3.0, 3.0], [3.0, 3.0], "ta2", "tb2")       # r5 rests on r4, which follows r2
+    warnings: list = []
+    out = AGR.pin_registration([ref, mid, fol, top, fol2], ref, {}, {"project": "x", "decisions": [d2, d0]}, warnings)
+    assert {o["outcome"] for o in out} == {"applied"}, out
+    # r4 stands at (5, 3) after following r2; r5's anchor (3, 3) in the drawing of r4 is at (8, 6): r5 (10, 10) + (3, 3) = (13, 13) moves by (-5, -7)
+    assert fol.transform_to_building[2] == pytest.approx(5.0) and fol.transform_to_building[5] == pytest.approx(3.0)
+    assert top.transform_to_building[2] == pytest.approx(5.0) and top.transform_to_building[5] == pytest.approx(3.0)
+    # the plan laid on the follower follows too
+    assert fol2.transform_to_building[2] == pytest.approx(7.0) and fol2.transform_to_building[5] == pytest.approx(5.0)
+    assert fol2.registration["followed"]["target"] == "r4" and any("r6 follows r4" in w for w in warnings)

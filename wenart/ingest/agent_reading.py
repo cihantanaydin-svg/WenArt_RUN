@@ -251,15 +251,10 @@ def apply_classes(regions: list, pins: Optional[dict], warnings: list) -> list:
 
 
 def anchor_measured(effect: dict, q: dict) -> Optional[bool]:
-    """Review of 9 Dec 2026 (S1): whether the verifier measured the anchor on the drawn walls: ``effect["measured"]``, else the drawn
-    wall counts of its two levels against ``anchor_walls_min``; None where the decision says nothing about it (a file of an earlier round)."""
-    m = (effect or {}).get("measured")
-    if isinstance(m, bool):
-        return m
-    counts = ((effect or {}).get("wall_overlap") or {}).get("drawn_walls") or {}
-    n = [int(counts[lv]["drawn"]) for lv in (effect or {}).get("levels") or []
-         if isinstance(counts.get(lv), dict) and counts[lv].get("drawn") is not None]
-    return min(n) >= q["anchor_walls_min"] if len(n) == 2 else None
+    """``sheets.register.anchor_measured`` (the one rule, shared with the verifier)."""
+    from wenart.sheets import register as RG
+
+    return RG.anchor_measured(effect, q)
 
 
 def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict], warnings: list) -> list:
@@ -301,8 +296,6 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             if bad:
                 why = f"refused: {bad}"
                 break
-        if why is None and rb is reference:
-            why = f"{rb.id} is the reference plan: it never moves (pin the other storey onto it)"
         if why is None and ra is rb:
             why = "the two anchors stand on one region"
         if why is None and (RG.building_point(ra, a["at"]) is None or RG.building_point(rb, b["at"]) is None or not rb.transform_to_building):
@@ -311,10 +304,9 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             out.append(outcome(dec, "failed", why))
             warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: {why}")
             continue
-        if anchor_measured(e, q) is False:
-            note = (f"not measured: fewer than {q['anchor_walls_min']} drawn walls on a storey of the pair, so the overlap of the drawn "
-                    f"walls says nothing about this shift; the anchor is recorded and {rb.id} is not moved")
-            out.append(outcome(dec, "recorded", note))
+        state, note = RG.anchor_state(None, anchor_measured(e, q), rb is reference, q, rb.id)
+        if state != "applied":
+            out.append(outcome(dec, state, note))
             warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: {note}")
             continue
         groups.setdefault(rb.id, []).append((dec, ra, rb, a, b))
@@ -324,7 +316,23 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
 
     # review of 9 Dec 2026 (B3): a region moves only after the region it rests on has moved (a chain downward, L-1 on L0 then L-2 on
     # L-1, as well as upward); the level's order only breaks ties
-    deps = {rid: {row[1].id for row in rows if row[1].id in groups and row[1].id != rid} for rid, rows in groups.items()}
+    # (pass 2, S4) a region anchored on a plan that follows another (``stair_layer``) rests on the plan at the end of that chain
+    def follow_target(r):
+        reg = r.registration or {}
+        return None if r.id in groups or reg.get("method") != "stair_layer" else (reg.get("stair_layer") or {}).get("target")
+
+    def root_of(rid):
+        seen: set = set()
+        cur = by_id.get(rid)
+        while cur is not None and cur.id not in seen:
+            seen.add(cur.id)
+            nxt = follow_target(cur)
+            if nxt is None:
+                return cur.id
+            cur = by_id.get(nxt)
+        return None
+
+    deps = {rid: {root_of(row[1].id) for row in rows} & set(groups) - {rid} for rid, rows in groups.items()}
     sequence: list = []
     pending = set(groups)
     while pending:
@@ -362,14 +370,10 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                     pr = {}
                 note = (f"; the two anchors turn the storey {ang:+.2f} degrees ("
                         + (pr.get("why") or "not measured against the drawn walls") + f"): {RG.TURN_NOT_APPLIED}")
-        mag = math.hypot(*shift)
-        if mag > q["anchor_shift_max_m"]:
+        state, why = RG.anchor_state(shift, True, False, q, rb.id)
+        if state in ("failed", "confirmed"):
             for dec, *_ in pairs:
-                out.append(outcome(dec, "failed", f"the anchors lie {mag:.2f} m apart (over {q['anchor_shift_max_m']:.0f} m): no registration error"))
-            continue
-        if mag <= q["anchor_confirm_m"] and abs(d_theta) < 1e-6:
-            for dec, *_ in pairs:
-                out.append(outcome(dec, "confirmed", f"{rb.id} stands on its anchor already ({mag:.3f} m)"))
+                out.append(outcome(dec, state, why))
             continue
         level_id = (rb.level or {}).get("id")
         group = [rb]                         # the region the anchor stands on; a variant of the storey is registered (and pinned) by its own anchor
@@ -381,11 +385,19 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent) for r in group]
         # a plan the rule reader laid on this plan's stairs (``stair_layer``) stands where it does: it follows the pin
         # (unless it has an anchor of its own: that places it)
-        for fo in plans:
-            if fo is not rb and fo.id not in groups and (fo.registration or {}).get("method") == "stair_layer" \
-                    and ((fo.registration or {}).get("stair_layer") or {}).get("target") in {g.id for g in group}:
-                RG.follow_level(fo, outlines, shift, rb.id)
-                warnings.append(f"registration: {fo.id} follows {rb.id} (laid on its stairs), moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m")
+        # (pass 2, S4) and so does a plan laid on a plan that follows: the chain of followers moves with its first plan
+        moved_ids = {g.id for g in group}
+        grew = True
+        while grew:
+            grew = False
+            for fo in plans:
+                if fo.id not in moved_ids and fo.id not in groups and (fo.registration or {}).get("method") == "stair_layer" \
+                        and ((fo.registration or {}).get("stair_layer") or {}).get("target") in moved_ids:
+                    RG.follow_level(fo, outlines, shift, (fo.registration["stair_layer"]["target"]))
+                    moved_ids.add(fo.id)
+                    grew = True
+                    warnings.append(f"registration: {fo.id} follows {fo.registration['stair_layer']['target']} (laid on its stairs), "
+                                    f"moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m")
         moved = ", ".join(r.id for r in group)
         warnings.append(f"registration: {moved} ({level_id}) placed by the reasoning reader ({dec0.get('model')}, round {dec0.get('round')}, "
                         f"{dec0.get('label')}; decided_by agent): anchors {'; '.join(agent['anchors'])}, moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m"

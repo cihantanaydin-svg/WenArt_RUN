@@ -455,3 +455,59 @@ def test_review_b5_a_stair_hall_is_found_by_the_vocabulary_not_by_a_word_of_one_
 
     src = inspect.getsource(VF.v_stair_veto)
     assert "merdiven" not in src.casefold()
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 2, B1: one rule for pin_registration and compose_pins
+def _anchor_r(levels, shift, up=None, lo=None, measured=None):
+    e = {"op": "stacking_anchor", "levels": list(levels), "shift_m": list(shift)}
+    if measured is not None:
+        e["measured"] = measured
+    if up or lo:
+        e["anchor_a"], e["anchor_b"] = {"region": lo}, {"region": up}
+    return {"kind": "stacking_anchor", "verdict": VF.INFERRED, "effect": e}
+
+
+def test_review_p2_b1_an_unmeasured_anchor_in_a_chain_moves_nothing_and_the_next_one_places_the_level():
+    vs = [_anchor_v(("L0", "L1"), (3.0, 0.0)), _anchor_v(("L1", "L2"), (2.0, 0.0))]
+    assert VF.compose_pins(vs)["L2"] == pytest.approx((5.0, 0.0))
+    vs[0]["effect"]["measured"] = False                          # pin_registration records it ("not measured") and leaves L1 where it stands
+    pins = VF.compose_pins(vs)
+    assert "L1" not in pins and pins["L2"] == pytest.approx((2.0, 0.0))
+    # a measured anchor of the same region after the unmeasured one is the first that counts
+    vs.insert(1, _anchor_v(("L0", "L1"), (1.0, 0.0)))
+    assert VF.compose_pins(vs)["L1"] == pytest.approx((1.0, 0.0))
+
+
+def test_review_p2_b1_a_confirmed_anchor_moves_nothing_and_a_move_over_the_limit_is_refused_in_the_composed_frames():
+    pins = VF.compose_pins([_anchor_v(("L0", "L1"), (0.02, 0.0)), _anchor_v(("L1", "L2"), (2.0, 0.0))])
+    assert pins["L1"] == (0.0, 0.0) and pins["L2"] == pytest.approx((2.0, 0.0))          # within anchor_confirm_m: nothing moved, nothing carried on
+    far = VF.compose_pins([_anchor_v(("L0", "L1"), (30.0, 0.0)), _anchor_v(("L1", "L2"), (2.0, 0.0))])
+    assert far["L1"] == (0.0, 0.0) and far["L2"] == pytest.approx((2.0, 0.0))
+    # 20 m is a registration error on its own, but L2's composed move 20 + 10 = 30 m is not
+    chain = VF.compose_pins([_anchor_v(("L0", "L1"), (20.0, 0.0)), _anchor_v(("L1", "L2"), (10.0, 0.0))])
+    assert chain["L1"] == pytest.approx((20.0, 0.0)) and chain["L2"] == (0.0, 0.0)
+    # the same numbers through the pipeline: the same refusals (``register.anchor_state`` is the one rule)
+    from wenart.reading_agent import params as RAP
+    from wenart.sheets import register as RG
+
+    q = RAP()
+    assert RG.anchor_state((30.0, 0.0), True, False, q)[0] == "failed" and RG.anchor_state((0.02, 0.0), True, False, q)[0] == "confirmed"
+    assert RG.anchor_state((1.0, 0.0), False, False, q)[0] == "recorded" and RG.anchor_state((1.0, 0.0), True, True, q)[0] == "failed"
+    assert RG.anchor_state((1.0, 0.0), None, False, q)[0] == "applied"
+
+
+def test_review_p2_b1_the_reference_plan_never_moves_the_first_anchor_is_of_a_region_and_a_follower_carries_the_pin():
+    regions = {"r0": {"registration": {"method": "reference"}, "level": {"id": "L0"}},
+               "r1": {"registration": {"method": "outline_icp"}, "level": {"id": "L1"}},
+               "r1b": {"registration": {"method": "outline_icp"}, "level": {"id": "L1"}},
+               "r2": {"registration": {"method": "stair_layer", "stair_layer": {"target": "r1"}}, "level": {"id": "L2"}}}
+    src = SimpleNamespace(regions=regions, level_of_region=lambda rid: (regions.get(rid) or {}).get("level", {}).get("id"))
+    # an anchor that would move the reference plan is refused
+    assert all(v == (0.0, 0.0) for v in VF.compose_pins([_anchor_r(("L1", "L0"), (1.0, 0.0), up="r0", lo="r1")], src=src).values())
+    # two regions of one level: each region's first anchor places that region; the level's pin is the first region's
+    vs = [_anchor_r(("L0", "L1"), (1.0, 0.0), up="r1", lo="r0"), _anchor_r(("L0", "L1"), (4.0, 0.0), up="r1b", lo="r0"),
+          _anchor_r(("L0", "L1"), (9.0, 0.0), up="r1", lo="r0")]
+    assert VF.compose_pins(vs, src=src)["L1"] == (1.0, 0.0)
+    # the plan laid on r1's stairs (r2) stands where r1 does
+    pins = VF.compose_pins(vs[:1], src=src)
+    assert pins["L1"] == (1.0, 0.0) and pins["L2"] == (1.0, 0.0)

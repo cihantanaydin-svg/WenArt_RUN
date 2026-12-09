@@ -1540,6 +1540,42 @@ def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, ag
     return rec
 
 
+def anchor_measured(effect: dict, q: dict) -> Optional[bool]:
+    """Review of 9 Dec 2026 (S1): whether the verifier measured the anchor on the drawn walls: ``effect["measured"]``, else the drawn
+    wall counts of its two levels against ``anchor_walls_min``; None where the decision says nothing about it (a file of an earlier round)."""
+    m = (effect or {}).get("measured")
+    if isinstance(m, bool):
+        return m
+    counts = ((effect or {}).get("wall_overlap") or {}).get("drawn_walls") or {}
+    n = [int(counts[lv]["drawn"]) for lv in (effect or {}).get("levels") or []
+         if isinstance(counts.get(lv), dict) and counts[lv].get("drawn") is not None]
+    return min(n) >= q["anchor_walls_min"] if len(n) == 2 else None
+
+
+def anchor_state(shift, measured: Optional[bool], upper_is_reference: bool, q: dict, name: str = "the storey") -> tuple:
+    """Pass 2 of the review of 9 Dec 2026 (B1): the ONE rule for "is this stacking anchor applied, and by how much", used by
+    ``agent_reading.pin_registration`` (which moves the regions) and by ``verify.compose_pins`` (which tells the stair vetoes where the
+    levels will stand): ``(state, why)`` with ``state`` ``recorded`` (an anchor the drawn walls did not measure: nothing moves),
+    ``failed`` (the upper plan is the reference, which never moves, or the move is over ``anchor_shift_max_m``), ``confirmed`` (the move
+    is within ``anchor_confirm_m``: nothing moves) or ``applied``. ``shift`` is the move the region gets in the frames as they stand
+    when it is pinned (the anchor's own shift plus what the plan it rests on moved); None tests only what needs no shift."""
+    import math
+
+    if upper_is_reference:
+        return "failed", f"{name} is the reference plan: it never moves (pin the other storey onto it)"
+    if measured is False:
+        return "recorded", (f"not measured: fewer than {q['anchor_walls_min']} drawn walls on a storey of the pair, so the overlap of the drawn "
+                            f"walls says nothing about this shift; the anchor is recorded and {name} is not moved")
+    if shift is None:
+        return "applied", ""
+    mag = math.hypot(shift[0], shift[1])
+    if mag > q["anchor_shift_max_m"]:
+        return "failed", f"the anchors lie {mag:.2f} m apart (over {q['anchor_shift_max_m']:.0f} m): no registration error"
+    if mag <= q["anchor_confirm_m"]:
+        return "confirmed", f"{name} stands on its anchor already ({mag:.3f} m)"
+    return "applied", ""
+
+
 def follow_level(r, outlines: dict, shift, target_id: str) -> None:
     """Review of 9 Dec 2026 (B3): moves region ``r``, which the rule reader laid on the stairs of plan ``target_id``
     (``stair_layer``), by the ``shift`` (metres) that plan was pinned by. The registration keeps its method and its

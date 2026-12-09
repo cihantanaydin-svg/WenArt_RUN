@@ -1177,34 +1177,66 @@ def completion_stair(c: dict) -> Optional[str]:
     return m.group(1) if m else None
 
 
-def compose_pins(verdicts) -> dict:
-    """Review of 9 Dec 2026 (B2): ``{level id: (dx, dy)}``, how far the file's verified stacking anchors move each level from where the
-    registration put it, composed along the chain exactly as ``agent_reading.pin_registration`` does: an anchor's ``shift_m`` is measured
-    in the unpinned frames, so the level moves by it PLUS what the level it rests on moved (``levels = [lower, upper]``). An anchor that
-    changes nothing (the two things stack already) is in the chain too: its level still moves with the one it rests on. The first anchor
-    of a level places it; a cycle leaves its levels out."""
+def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
+    """``{level id: (dx, dy)}``: how far the file's verified stacking anchors move each level from where the registration put it, by the
+    SAME rules ``agent_reading.pin_registration`` applies (review of 9 Dec 2026, pass 2, B1; ``register.anchor_state``): an anchor the
+    drawn walls did not measure moves nothing, nor does one on the reference plan; the FIRST anchor of each region places it (not the first
+    of its level); the move is the anchor's own shift PLUS what the plan it rests on moved (a plan laid on stairs, ``stair_layer``, rests
+    on and moves with its target, a chain of them too); a move over ``anchor_shift_max_m`` or within ``anchor_confirm_m`` moves nothing;
+    anchors that rest on each other leave their levels out. ``src`` (the Source) gives the reference plan and the followers."""
+    from wenart.sheets import register as RG
+
+    p = p or params()
+    src = src if isinstance(getattr(src, "regions", None), dict) else None
     first: dict = {}
     for v in verdicts:
         e = v.get("effect") or {}
-        if e.get("op") == "stacking_anchor" and v.get("verdict") != REJECTED and e.get("shift_m") and len(e.get("levels") or []) == 2:
-            first.setdefault(e["levels"][1], (e["levels"][0], (float(e["shift_m"][0]), float(e["shift_m"][1]))))
+        if not (e.get("op") == "stacking_anchor" and v.get("verdict") != REJECTED and e.get("shift_m") and len(e.get("levels") or []) == 2):
+            continue
+        up = (e.get("anchor_b") or {}).get("region") or e["levels"][1]
+        lo = (e.get("anchor_a") or {}).get("region") or e["levels"][0]
+        is_ref = src is not None and (((src.regions.get(up) or {}).get("registration") or {}).get("method") == "reference")
+        if RG.anchor_state(None, RG.anchor_measured(e, p), is_ref, p)[0] != "applied":
+            continue
+        first.setdefault(up, (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1]))
+    follows: dict = {}
+    if src is not None:
+        for rid, r in src.regions.items():
+            reg = r.get("registration") or {}
+            if rid not in first and reg.get("method") == "stair_layer" and (reg.get("stair_layer") or {}).get("target"):
+                follows[rid] = reg["stair_layer"]["target"]
     out: dict = {}
 
-    def disp(lv: str, seen: tuple = ()):
-        if lv in out:
-            return out[lv]
-        if lv not in first or lv in seen:
-            return (0.0, 0.0) if lv not in seen else None
-        below, sh = first[lv]
-        d0 = disp(below, seen + (lv,))
-        if d0 is None:
+    def disp(key: str, seen: tuple = ()):
+        if key in out:
+            return out[key]
+        if key in seen:
             return None
-        out[lv] = (sh[0] + d0[0], sh[1] + d0[1])
-        return out[lv]
+        if key in first:
+            below, sh, _ = first[key]
+            d0 = disp(below, seen + (key,))
+            if d0 is None:
+                return None
+            tot = (sh[0] + d0[0], sh[1] + d0[1])
+            out[key] = tot if RG.anchor_state(tot, True, False, p)[0] == "applied" else (0.0, 0.0)
+        elif key in follows:
+            d0 = disp(follows[key], seen + (key,))
+            if d0 is None:
+                return None
+            out[key] = d0
+        else:
+            return (0.0, 0.0)
+        return out[key]
 
-    for lv in sorted(first):
-        disp(lv)
-    return out
+    levels: dict = {}
+    for key in sorted(set(first) | set(follows)):
+        d = disp(key)
+        if d is None:
+            continue
+        lv = first[key][2] if key in first else (src.level_of_region(key) if src is not None else None)
+        if lv:
+            levels.setdefault(lv, d)
+    return levels
 
 
 def pin_between(cx: Ctx, upper: str, lower: str) -> tuple:
@@ -1969,7 +2001,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
             done[i] = verdict_of(cx, rec)
             v = done[i]
             if (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
-                cx.pins = compose_pins([done[k] for k in sorted(done)])
+                cx.pins = compose_pins([done[k] for k in sorted(done)], cx.p, cx.src)
         pair_rotations(cx, done)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
     counts = Counter(v["verdict"] for v in verdicts)
