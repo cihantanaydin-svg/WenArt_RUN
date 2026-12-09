@@ -429,9 +429,9 @@ def test_the_queue_counts_open_findings_and_lists_the_other_statuses_beside_them
     p.write_text(json.dumps({"findings": recs}), encoding="utf-8")
     q = LP.build_queue(p)
     by = {c["cause"]: c for c in q["causes"]}
-    assert q["by_status"] == {"open": 2, "by_design": 2, "refuted_by_code": 3, "unverified": 1, "stale": 1}
+    assert q["by_status"] == {"open": 2, "by_design": 2, "refuted_by_code": 3, "refuted_by_agent": 0, "unverified": 1, "stale": 1}
     assert by["opening_missing"]["count"] == 4 and by["opening_missing"]["open"] == 1
-    assert by["opening_missing"]["by_status"] == {"open": 1, "by_design": 0, "refuted_by_code": 2, "unverified": 0, "stale": 1}
+    assert by["opening_missing"]["by_status"] == {"open": 1, "by_design": 0, "refuted_by_code": 2, "refuted_by_agent": 0, "unverified": 0, "stale": 1}
     assert by["slab"]["open"] == 0 and by["slab"]["by_status"]["by_design"] == 2 and by["slab"]["trusted"] == 0
     assert by["level_missing"]["open"] == 0 and by["room_missing"]["open"] == 1
     # the biggest open cause leads, whatever its total
@@ -486,7 +486,7 @@ def test_a_finding_of_an_older_reading_is_stale_only_when_the_current_reading_re
 
 def test_the_prompt_and_the_causes_name_the_new_classes():
     assert LP.cause_of({"call": "inventory", "kind": "plan_not_read"})[0] == "level_missing"
-    assert set(LP.STATUSES) == {"open", "by_design", "refuted_by_code", "unverified", "stale"}
+    assert set(LP.STATUSES) == {"open", "by_design", "refuted_by_code", "refuted_by_agent", "unverified", "stale"}
     assert K.cause_info("region_overlap")["what"]
 
 
