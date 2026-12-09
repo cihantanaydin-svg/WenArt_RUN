@@ -22,7 +22,8 @@ goes where the rule reader is unsure; everything else in the draft it may still 
 A loop finding's point is the vision model's, never the drawing's (round R2, real19: the model's balcony, lift and stair points
 lay on the title block above the plan, and the crop drew its ring there). A finding with no element and a plan kind
 (``PLACE_KINDS``) gets ``place_check``: ``on_plan`` when its point lies within ``loop_place_reach_m`` of the level's plan (the hull
-of its walls, rooms and outdoor spaces), ``off_plan`` when it does not (the place is dropped, kept as ``place_stored``, and the
+of its walls, rooms and outdoor spaces; a ``balcony_missing`` finding within ``loop_balcony_depth_m`` of it, a balcony being drawn outside
+the walls), ``off_plan`` when it does not (the place is dropped, kept as ``place_stored``, and the
 question shows its region's image instead of a ring on blank paper), ``unknown`` when the level holds under
 ``loop_place_walls_min`` walls (a barely read level has no plan to test against).
 
@@ -82,7 +83,10 @@ def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
     from shapely.geometry import Point
 
     d = float(hull.distance(Point(float(pl[0]), float(pl[1]))))
-    return {"state": "on_plan" if d <= p["loop_place_reach_m"] else "off_plan", "distance_m": round(d, 2), "walls": nw}
+    # a balcony is drawn outside the hull of the walls: its point may lie one balcony depth off the plan (``loop_balcony_depth_m``),
+    # every other plan kind within the plan reach (``loop_place_reach_m``)
+    reach = p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"]
+    return {"state": "on_plan" if d <= reach else "off_plan", "distance_m": round(d, 2), "walls": nw, "reach_m": reach}
 
 
 def region_splits(src: Source, draft: dict, p: dict) -> list:

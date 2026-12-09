@@ -51,7 +51,7 @@ BUILTIN = {
     "question_window_m": 6.0, "stair_pad_m": 1.5, "ring_m": 0.6, "max_question_images": 60, "region_crop_max": 80,
     # packet: which things are asked
     "margin_low": 0.45, "rule_confidence_low": 0.65, "loop_questions_max": 40, "decision_questions_max": 60,
-    "loop_place_reach_m": 0.5, "loop_place_walls_min": 20, "region_split_texts_min": 2, "region_split_gap_m": 3.0,
+    "loop_place_reach_m": 0.5, "loop_balcony_depth_m": 2.5, "loop_place_walls_min": 20, "region_split_texts_min": 2, "region_split_gap_m": 3.0,
     "draft_lines_max": 400, "draft_findings_max": 300,
     # measure
     "reach_m": 0.6, "line_reach_m": 0.35, "texts_max": 60, "things_max": 40, "zoom_pad_m": 0.5,

@@ -55,17 +55,30 @@ def test_item7a_a_point_off_the_plan_is_dropped_and_kept_as_place_stored():
 def test_item7a_a_point_on_the_plan_keeps_its_place():
     src = Source("p", _building(), {})
     for pt in ((10.0, 6.0), (10.0, 12.4)):                     # inside, and 0.4 m outside (inside the 0.5 m reach)
-        chk = Q.place_check(src, _row(place=pt), _p())
+        chk = Q.place_check(src, _row(kind="room_missing", place=pt), _p())
         assert chk["state"] == "on_plan", (pt, chk)
-    assert Q.place_check(src, _row(place=(10.0, 12.6)), _p())["state"] == "off_plan"
+    assert Q.place_check(src, _row(kind="room_missing", place=(10.0, 12.6)), _p())["state"] == "off_plan"
     q = next(x for x in Q.build(src, _draft([_row(place=(10.0, 6.0))]), _p()) if x["kind"] == "loop_finding")
     assert q["place"] == [10.0, 6.0] and "place_stored" not in q and q["place_check"]["state"] == "on_plan"
 
 
 def test_item7a_the_reach_is_a_named_threshold():
     src = Source("p", _building(), {})
-    assert Q.place_check(src, _row(place=(10.0, 13.5)), _p(loop_place_reach_m=2.0))["state"] == "on_plan"
-    assert Q.place_check(src, _row(place=(10.0, 13.5)), _p(loop_place_reach_m=0.5))["state"] == "off_plan"
+    assert Q.place_check(src, _row(kind="room_missing", place=(10.0, 13.5)), _p(loop_place_reach_m=2.0))["state"] == "on_plan"
+    assert Q.place_check(src, _row(kind="room_missing", place=(10.0, 13.5)), _p(loop_place_reach_m=0.5))["state"] == "off_plan"
+
+
+def test_review_s6_a_balcony_may_stand_one_named_depth_outside_the_walls_other_kinds_keep_the_plan_reach():
+    src = Source("p", _building(), {})
+    # 1.5 m outside the hull (12 m deep plan, point at y = 13.5): a balcony is drawn there, a room is not
+    assert Q.place_check(src, _row(kind="balcony_missing", place=(10.0, 13.5)), _p())["state"] == "on_plan"
+    assert Q.place_check(src, _row(kind="room_missing", place=(10.0, 13.5)), _p())["state"] == "off_plan"
+    chk = Q.place_check(src, _row(kind="balcony_missing", place=(10.0, 13.5)), _p())
+    assert chk["reach_m"] == _p()["loop_balcony_depth_m"] and Q.place_check(src, _row(kind="stair_missing", place=(10.0, 13.5)), _p())["reach_m"] == 0.5
+    # beyond the named depth (4 m off, the title block of the real19 case) it is off the plan again; the depth is a named threshold
+    assert Q.place_check(src, _row(kind="balcony_missing", place=(10.0, 16.0)), _p())["state"] == "off_plan"
+    assert Q.place_check(src, _row(kind="balcony_missing", place=(10.0, 16.0)), _p(loop_balcony_depth_m=5.0))["state"] == "on_plan"
+    assert Q.place_check(src, _row(kind="balcony_missing", place=(10.0, 13.5)), _p(loop_balcony_depth_m=1.0))["state"] == "off_plan"
 
 
 def test_item7a_findings_that_need_no_test_are_left_alone():

@@ -11608,13 +11608,14 @@ through the stages' own code, with `decided_by` agent and the measured numbers i
 `wenart/schema/contracts.py`; lesson UL736. Tests: `tests/test_roundR2_reading_agent_20261209.py` (item 1),
 `tests/test_roundR2_stairs_20261209.py` (items 2 to 4).
 
-**Item 1: `stacking_anchor` applied.** `sheets/register.py:pin_level` composes the pinned translation (and, from two anchors,
-rotation) into the region's `transform_to_building`, recomputes residual and matched against the reference ring and sets the method
+**Item 1: `stacking_anchor` applied.** `sheets/register.py:pin_level` composes the pinned translation into the region's `transform_to_building`, recomputes residual and matched against the reference ring and sets the method
 `agent_anchor` (`PLACED_METHODS`, `registration_holds` in `ingest/pipeline.py`); `register()` records the other candidates (grid,
 shaft walls, stair arcs, stair layer) in `registration["candidates"]`. `ingest/agent_reading.py:pin_registration` runs in
-`sheets/__init__.py` right after `RG.register`, so RC2 and the building's page transform read the pinned registration. Rotation
-only from two distinct anchors at least `anchor_pair_min_m` apart whose lengths agree within `anchor_pair_length_tol` and whose angle
-is at most `anchor_rotation_max_deg`; a shift over `anchor_shift_max_m` is refused. `verify.py:v_stacking_anchor` measures the
+`sheets/__init__.py` right after `RG.register`, so RC2 and the building's page transform read the pinned registration. A turn
+is given by two distinct anchors at least `anchor_pair_min_m` apart whose lengths agree within `anchor_pair_length_tol` and whose angle
+is at most `anchor_rotation_max_deg`, but it is only RECORDED: the ingest refuses a rotated region transform
+(`pipeline._region_origin`: "a rotated or skewed registration"), so `pin_registration` applies the shift alone and keeps the turn as a
+measurement in the outcome note and the verdict (`register.TURN_NOT_APPLIED`; review fix B1); a shift over `anchor_shift_max_m` is refused. `verify.py:v_stacking_anchor` measures the
 overlap of the DRAWN walls only (never the inferred hull and parapet walls, `is_drawn_wall`) before and after the shift, compares the
 other candidates, rejects only when the drawn-wall overlap falls by more than `anchor_overlap_drop`; the verdict carries both
 overlaps and the counts (`anchor_walls_min`). Test: a synthetic project with a level shifted by code is moved back.
@@ -11622,14 +11623,14 @@ Fix found by the re-apply of the stored real13 proposals (item 7 follow-up, same
 unmeasured, and the drawn-wall overlap of real13 L3/L4 fell from 0.19 to 0.10 (a turn of 1.19 degrees from two stair centres that
 differ by 0.14 m over 6 m is mostly noise). Now `sheets/register.py:anchor_rotation` is the one rule for the turn (used by the verifier
 and the pipeline) and `verify.py:pair_rotations` measures the turn against the drawn walls like the shift (`effect.pair_rotation`:
-`ok`, `overlap_shift_only`, `overlap_with_turn`, `why`); `pin_registration` applies the turn only when `ok` is true, else the shift
-alone, with the reason in the outcome. The same follow-up fixed `verify()` taking an anchor that comes as a `question_answer` for no
+`ok`, `overlap_shift_only`, `overlap_with_turn`, `why`, `applied: false`); `pin_registration` never applies the turn (review fix B1: the
+ingest cannot honour a rotated transform): it moves by the shift and records the measure of THIS pair of decisions in the outcome. The same follow-up fixed `verify()` taking an anchor that comes as a `question_answer` for no
 anchor (the order of the anchors first and the pins the stair vetoes read missed it): `is_anchor_rec`, and the verdict's effect op
 decides. Contract: `check_anchor_effect` checks `pair_rotation` and `centres_m`. Tests: `tests/test_roundR2_reading_agent_20261209.py`.
 
 **Item 2: the riser check reads the drawn treads.** `verify.py:drawn_treads` (stair note `n x h = H` of the record or scanned from
 the texts near the stair, then the numbered treads run when `tread_numbers_share` of 1..n are there, then the record's
-`steps_drawn`, else the draft's count: flights' lines + winders + 2 with the named band `riser_count_below` / `riser_count_above`);
+`steps_drawn`, else the draft's count: the tread lines + the winders + one riser per flight (not "+ 2") with the named band `riser_count_below` / `riser_count_above`);
 `riser_band` divides the storey's rise by the count and tests `riser_min_m` / `riser_max_m` and the note's rise within
 `rise_note_tol_m`. A draft count below the drawn numbers is corrected on apply (`agent_reading.correct_treads`, `steps_drawn`,
 `adjusted_by_ai` rule `reading_agent_stair_treads`). Test: a 17-tread winder stair over a 3.0 m storey (R1 rejected it).
@@ -11721,3 +11722,5 @@ Contracts: `check_accepted` needs the new effects' keys. Tests: `tests/test_roun
 - S3 (named thresholds): the literals of `agent_build.py` (wall pad 0.05 and 0.03, least thickness 0.1, default thickness 0.2, default wall height 2.8, least opening width 0.6 and margin 0.2), of `agent_reading.py` (the 1.0 m least reach three times, the 0.2 share of a stair above, now `top_of_stair_above_share`), `verify.candidate_shifts` (0.5 degrees) and `questions.region_splits` (metres per unit 0.01) are named in `defaults.yaml reading_agent:` (`apply_reach_min_m`, `line_wall_pad_m`, `line_wall_confirm_pad_m`, `line_wall_thickness_min_m`, `build_wall_thickness_m`, `build_wall_height_m`, `build_opening_width_min_m`, `build_opening_margin_m`, `candidate_rotation_tol_deg`, `region_mpu_default`) and mirrored in `BUILTIN` (the existing equality test pins them). Test: `tests/test_roundR2_findings_20261209.py::test_review_s3_*`.
 - S4 (`agent_build`): a notation removal on a wall id now checks what its docstring says: with the wall reader pair record the wall is removed only when at least `line_wall_overlap_share` of it lies on that pair (a wall that runs on beyond it: failed, "carries more than that pair"); without the record nothing shows it is only that pair, so the decision is recorded and the wall stays. The method of a built wall comes from the pair record (strokes with a layer and an id: `vector`; none: `inferred`), no longer from the decision label (the label stays on `inferred`). Tests: `tests/test_roundR2_findings_20261209.py::test_review_s4_*`.
 - S5 (contracts, `wenart/schema/contracts.py`): `building["agent_finding_verdicts"]` (`check_agent_finding_verdicts`, status from `FINDING_STATUSES_AGENT`, now used), `finding_verdicts.json` (`check_finding_verdicts_doc`: enforced when `reading_agent apply` writes it and when `loop.build_queue` reads it), the loop statuses (`FINDING_STATUSES`, pinned equal to `loop.STATUSES`; `check_loop_findings` after the agent marks them: a refuted finding names its evidence and verdict row), `agent_removed_walls` (`check_agent_removed_walls`, roles `LINE_ROLES_NON_WALL` pinned to `agent_build.NON_WALL`) and `agent_completion_skips` (`check_agent_completion_skips`, kinds `STAIR_VETO_KINDS` pinned to `agent_reading.STAIR_VETO_KINDS`); all four building keys are in `check_building`. Tests: `tests/test_roundR2_findings_20261209.py::test_review_s5_*`.
+- S6 (`place_check`): a `balcony_missing` finding is looked at against the plan with a reach of one named balcony depth outside the hull of the walls (`loop_balcony_depth_m`, 2.5 m), not the 0.5 m plan reach (a balcony is drawn outside the walls); every other plan kind keeps `loop_place_reach_m`; `place_check` carries the reach it used (`reach_m`); the packet text names both. Tests: `tests/test_roundR2_packet_20261209.py::test_review_s6_*` (the 0.5 m reach tests now use a room kind).
+- S7 (this note): the draft tread count is "tread lines + winders + one riser per flight", no longer "+ 2" (Item 2 above); Item 1 above now says that the ingest refuses a rotated region transform, so a turn from two anchors is recorded only (B1), and that `pin_level` is given a shift only by `pin_registration`.

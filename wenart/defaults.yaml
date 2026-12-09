@@ -259,6 +259,7 @@ reading_agent:
   rule_confidence_low: 0.65        # ... or whose rule's confidence is under this
   loop_questions_max: 40           # the structure loop's open findings asked, balanced over their causes
   loop_place_reach_m: 0.5          # a loop finding with no element: its point must lie within this of the level's plan, else off the plan (round R2)
+  loop_balcony_depth_m: 2.5        # ... a balcony_missing finding stands outside the plan by its depth: its point must lie within this of the level's plan (a balcony is drawn outside the hull of the walls)
   loop_place_walls_min: 20         # ... tested only on a level that holds at least this many walls (a barely read level has no plan to test against)
   region_split_texts_min: 2        # a region holds two drawings when this many title texts (a plan name, a storey) sit in it, apart (round R2)
   region_split_gap_m: 3.0          # ... the two title texts lie at least this far apart (metres)
