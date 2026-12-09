@@ -334,9 +334,9 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
         # line_role: a drawn wall that bounds a room stays a wall
         _prop("lr_ok", "line_role", ["ls_L0_033"], {"role": "notation"}),
         _prop("lr_bad", "line_role", ["w_L0_002"], {"role": "notation"}),
-        # opening_type: a window with a 0.9 m sill is no door
+        # opening_type: a window with a DRAWN 0.9 m sill is no door (see the assumed-value test); the reading's own default sill says nothing
         _prop("ot_ok", "opening_type", ["d_L0_004"], {"type": "door"}),
-        _prop("ot_bad", "opening_type", ["win_L0_001"], {"type": "door"}),
+        _prop("ot_assumed", "opening_type", ["win_L0_001"], {"type": "door"}),
         # stair_route: a stair climbs to a higher storey, and the risers must fit
         _prop("sr_ok", "stair_route", ["f_L0_001"], {"from": "L0", "to": "L1", "direction": "right"}),
         _prop("sr_bad", "stair_route", ["f_L0_001"], {"from": "L0", "to": "L0b", "direction": "right"}),
@@ -349,16 +349,18 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
     ]
     res, v, out = _verify(packet, PROJECT, props, tmp_path)
     assert res["rejected_whole"] == [] and len(v) == len(props)
-    for pid in ("rc_ok", "rp_ok", "sa_ok", "lr_ok", "ot_ok", "qa_ok"):
+    for pid in ("rc_ok", "rp_ok", "sa_ok", "lr_ok", "ot_ok", "qa_ok", "st_ok"):
         assert v[pid]["verdict"] == VF.FROM_DOCUMENTS and v[pid]["label"] == "from_documents", (pid, v[pid]["message"])
-    for pid in ("sr_ok", "cp_ok"):
+    for pid in ("sr_ok", "cp_ok", "ot_assumed"):
         assert v[pid]["verdict"] == VF.INFERRED and v[pid]["label"] == "inferred", (pid, v[pid]["message"])
-    for pid in ("rc_bad", "st_bad", "rp_bad", "sa_bad", "lr_bad", "ot_bad", "sr_bad", "cp_bad", "qa_bad"):
+    assert v["st_ok"]["effect"]["op"] == "storey" and v["st_ok"]["effect"]["level_name"] == "1. Kat"          # the storey is accepted (review)
+    assert "assumed, not measured" in v["ot_assumed"]["message"]
+    for pid in ("rc_bad", "st_bad", "rp_bad", "sa_bad", "lr_bad", "sr_bad", "cp_bad", "qa_bad"):
         assert v[pid]["verdict"] == VF.REJECTED and v[pid]["effect"] is None, (pid, v[pid]["message"])
         assert any(not c["ok"] for c in v[pid]["checks"]), pid
     assert "reads as floor_plan" in v["rc_bad"]["message"] and "section" in v["rc_bad"]["message"]
     assert "sizes differ" in v["rp_bad"]["message"] and "wall layer" in v["lr_bad"]["message"]
-    assert "0.90 m" in v["ot_bad"]["message"] and "0.00 m above" in v["sr_bad"]["message"] and "not the top" in v["cp_bad"]["message"]
+    assert "0.00 m above" in v["sr_bad"]["message"] and "not the top" in v["cp_bad"]["message"]
     # the storey whose elevation text belongs to the ground floor is refused with the stack that contradicts it
     wrong_text = _prop("st_text", "storey", ["r3"], {"level_name": "1. Kat", "elevation": {"from_text": title_of["r2"]}})
     _, v2, _ = _verify(packet, PROJECT, [wrong_text], tmp_path, "round1b")
@@ -451,3 +453,27 @@ def test_no_module_of_the_package_calls_a_model_an_http_client_or_a_key():
                 names = [node.module.split(".")[0]]
             assert not (set(names) & banned), f"{path.name} imports {names}"
         assert not re.search(r"api[_-]?key|ANTHROPIC|\bsk-[A-Za-z0-9]{8}", path.read_text(encoding="utf-8"), re.I), path.name
+
+
+def _opening_cx(opening, want):
+    """A stub context that resolves one opening (no reading needed): the check of ``opening_type`` is pure."""
+    class _Cx:
+        p = RA.params()
+
+        def thing(self, ref, *kinds):
+            return SR.Thing(id=ref, kind="opening", level="L0", data=opening)
+
+    return VF.v_opening_type(_Cx(), {"points_at": ["o1"], "answer": {"type": want}})
+
+
+def test_review2_a_drawn_sill_rejects_window_to_door_but_an_assumed_sill_only_notes_it():
+    drawn = {"type": "window", "width": 1.2, "sill_height": 0.9, "center": [1.0, 1.0], "assumed": ["height"]}
+    verdict, message, *_ = _opening_cx(drawn, "door")
+    assert verdict == VF.REJECTED and "drawn sill" in message
+    assumed = dict(drawn, assumed=["height", "sill_height"])
+    verdict, message, *_ = _opening_cx(assumed, "door")
+    assert verdict == VF.INFERRED and "assumed, not measured" in message and "sill_height" in message
+    # a drawn window layer is evidence whatever the sill says
+    layered = dict(assumed, evidence=[{"layer": "WINDOW", "text": ""}])
+    verdict, message, *_ = _opening_cx(layered, "door")
+    assert verdict == VF.REJECTED and "window" in message

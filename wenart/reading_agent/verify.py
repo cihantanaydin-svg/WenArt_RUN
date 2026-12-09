@@ -522,21 +522,37 @@ def v_opening_type(cx: Ctx, rec: dict):
         o = t.data
         have = o.get("type")
         effect["was"] = have
-        w, sill, swing = o.get("width"), o.get("sill_height"), o.get("swing_side")
-        checks += [chk("draft_type", True, have), chk("width_m", True, r3(w)), chk("sill_m", True, r3(sill)), chk("swing_drawn", True, bool(swing))]
+        # review of 9 Dec 2026: a value the reading only assumed (``assumed``: the default 0.9 m sill, a default width, a guessed swing
+        # side) is no measurement: it neither rejects nor confirms (as ``sense_rules._opening_refusal`` reads it)
+        assumed = set(o.get("assumed") or [])
+        w = o.get("width") if "width" not in assumed else None
+        sill = o.get("sill_height") if "sill_height" not in assumed else None
+        swing = o.get("swing_side") if "swing_side" not in assumed else None
+        from wenart.ingest import sense_rules as SRU
+
+        win_ev = SRU.window_evidence(o, [], plain=False)
+        said = [k for k in ("width", "sill_height", "swing_side") if k in assumed and o.get(k) is not None]
+        note = (" (assumed, not measured: " + ", ".join(said) + ")") if said else ""
+        checks += [chk("draft_type", True, have), chk("width_m", True, r3(w), None, "assumed" if "width" in assumed else ""),
+                   chk("sill_m", True, r3(sill), None, "assumed" if "sill_height" in assumed else ""),
+                   chk("swing_drawn", True, bool(swing), None, "assumed" if "swing_side" in assumed else ""),
+                   chk("window_evidence_drawn", True, win_ev)]
         if want == have:
-            return FROM_DOCUMENTS, f"{ref} is a {have} in the draft ({r3(w)} m wide, sill {'not read' if sill is None else str(r3(sill)) + ' m'})", checks, effect, False
+            return FROM_DOCUMENTS, f"{ref} is a {have} in the draft ({r3(w)} m wide, sill {'not read' if sill is None else str(r3(sill)) + ' m'}){note}", checks, effect, False
         if want == "door":
             bad = []
+            if win_ev:
+                bad.append(f"the drawing shows a window: {win_ev}")
             if sill is not None and sill > p["door_sill_max_m"]:
-                bad.append(f"its sill is {sill:.2f} m above the floor (a door at most {p['door_sill_max_m']:.2f})")
+                bad.append(f"its drawn sill is {sill:.2f} m above the floor (a door at most {p['door_sill_max_m']:.2f})")
             if w is not None and not p["door_width_min_m"] <= w <= p["door_width_max_m"]:
                 bad.append(f"it is {w:.2f} m wide (a door {p['door_width_min_m']:.2f} to {p['door_width_max_m']:.2f})")
-            checks.append(chk("fits_a_door", not bad, {"sill_m": r3(sill), "width_m": r3(w)}))
+            checks.append(chk("fits_a_door", not bad, {"sill_m": r3(sill), "width_m": r3(w), "window_evidence": win_ev}))
             if bad:
                 return REJECTED, f"{ref}: " + "; ".join(bad), checks, effect, True
-            return (FROM_DOCUMENTS if swing else INFERRED), (f"{ref}: sill {r3(sill)} m, width {r3(w)} m" +
-                                                          (", a swing is drawn" if swing else ", no swing is drawn")), checks, effect, True
+            return (FROM_DOCUMENTS if swing else INFERRED), (f"{ref}: sill {'not drawn' if sill is None else str(r3(sill)) + ' m'}, width "
+                                                          f"{'not drawn' if w is None else str(r3(w)) + ' m'}" +
+                                                          (", a swing is drawn" if swing else ", no swing is drawn") + note), checks, effect, True
         if want == "window":
             bad = []
             if swing and (sill or 0) <= p["door_sill_max_m"]:
@@ -546,11 +562,11 @@ def v_opening_type(cx: Ctx, rec: dict):
             checks.append(chk("fits_a_window", not bad, {"sill_m": r3(sill), "width_m": r3(w), "swing": bool(swing)}))
             if bad:
                 return REJECTED, f"{ref}: " + "; ".join(bad), checks, effect, True
-            return INFERRED, f"{ref}: width {r3(w)} m, sill {r3(sill)} m, no swing at the floor", checks, effect, True
+            return INFERRED, f"{ref}: width {'not drawn' if w is None else str(r3(w)) + ' m'}, sill {'not drawn' if sill is None else str(r3(sill)) + ' m'}, no swing at the floor{note}", checks, effect, True
         if swing:
             checks.append(chk("no_swing_drawn", False, True))
             return REJECTED, f"{ref} has a door swing drawn: it is no {want}", checks, effect, True
-        return INFERRED, f"{ref}: no swing drawn; nothing against {want}", checks, effect, True
+        return INFERRED, f"{ref}: no swing drawn; nothing against {want}{note}", checks, effect, True
     # a gap decision: its features are the drawing's evidence
     rec_g = gap_record(cx, ref)
     f = (rec_g or {}).get("features") or {}
