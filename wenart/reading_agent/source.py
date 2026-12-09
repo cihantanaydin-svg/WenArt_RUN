@@ -298,6 +298,18 @@ class Source:
         same = sorted((lv for lv in above if lv.get("order", 0) == nxt), key=lambda lv: (lv.get("variant") not in (None, "base"), lv["id"]))
         return same[0]["id"]
 
+    def level_below(self, level_id: str) -> Optional[str]:
+        """The storey under: the level of the next lower ``order`` (the base variant preferred); None for the lowest."""
+        mine = (self.levels.get(level_id) or {}).get("order")
+        if mine is None:
+            return None
+        below = [lv for lv in self.levels.values() if lv.get("order", 0) < mine]
+        if not below:
+            return None
+        nxt = max(lv.get("order", 0) for lv in below)
+        same = sorted((lv for lv in below if lv.get("order", 0) == nxt), key=lambda lv: (lv.get("variant") not in (None, "base"), lv["id"]))
+        return same[0]["id"]
+
     # ------------------------------------------------------------------------------------------------ decisions
     def decisions(self, level_id: str) -> list:
         """The reader's decision records of a level (``reading_check/decisions_<level>.json``: a fresh reading), [] for a stored one."""

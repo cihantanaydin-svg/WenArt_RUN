@@ -536,24 +536,41 @@ def _comp(ref, kind):
 
 
 def test_review1_a_veto_of_a_whole_level_is_rejected_and_a_rooms_veto_carries_its_evidence(packet):
-    planner = [{"id": "c1", "kind": "slab", "level": "L0", "items": ["r_L0_salon", "r_L0_merdiven"]}]
+    planner = [{"id": "c1", "kind": "slab", "level": "L0", "items": ["r_L0_salon", "r_L0_merdiven"]},
+               {"id": "c2", "kind": "slab", "level": "L1", "items": ["r_L1_merdiven"]}]
     cx = _cx(packet, planner)
     verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("L0", "none"))
     assert verdict == VF.REJECTED and "drops every floor of L0" in msg and "stair wells" in msg
     assert any(c["name"] == "veto_is_one_room" and not c["ok"] for c in checks) and "evidence" not in effect
+    # pass 2: a stair stands on its own level's slab and opens the slab of the level ABOVE: the stair room of the lowest level has
+    # a slab under it, so its veto is no drawn fact
     verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_merdiven", "none"))
-    assert verdict == VF.FROM_DOCUMENTS and "stair well" in msg and effect["evidence"]["wells"][0]["overlap_m2"] > 0.25
+    assert verdict == VF.INFERRED and "one room only" in msg and effect["evidence"]["wells"] == []
+    # the stair room of the level above is the well of the stair below: it covers 43 % of the room
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L1_merdiven", "none"))
+    assert verdict == VF.FROM_DOCUMENTS and "stair well" in msg and effect["evidence"]["wells"][0]["stair"] == "f_L0_001"
+    assert effect["evidence"]["wells"][0]["share"] >= VF.params()["slab_well_room_share"]
+    # a well that covers only a corner of the room: the slab plan cuts that opening, the veto would drop the rest of the floor
+    cx.p = dict(cx.p, slab_well_room_share=0.6)
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L1_merdiven", "none"))
+    assert verdict == VF.REJECTED and "opens only 43%" in msg and any(c["name"] == "stair_well_covers_the_room" and not c["ok"] for c in checks)
     verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_salon", "none"))
     assert verdict == VF.INFERRED and "one room only" in msg and not effect["evidence"]["voids"] and not effect["evidence"]["wells"]
 
 
 def test_review1_a_forced_slab_over_a_stair_well_or_a_void_is_rejected_with_the_numbers(packet):
     cx = _cx(packet)
+    # the lowest level has no well: a slab under its stair room (and under the level) is the floor the stair stands on
     verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L0_merdiven", "slab"))
+    assert verdict == VF.INFERRED and effect["obstacles"]["wells"] == []
+    verdict, msg, _, effect, _ = VF.v_completion(cx, _comp("L0", "slab"))
+    assert verdict == VF.INFERRED and effect["obstacles"]["rooms"] == 6 and effect["obstacles"]["wells"] == []
+    # an upper level: the stair of the level below opens its slab, a forced slab over that room or level is rejected
+    verdict, msg, checks, effect, _ = VF.v_completion(cx, _comp("r_L1_merdiven", "slab"))
     assert verdict == VF.REJECTED and "stair well" in msg and effect["obstacles"]["wells"][0]["overlap_m2"] >= 8.0
     assert any(c["name"] == "no_stair_well_covered" and not c["ok"] for c in checks)
-    verdict, msg, _, effect, _ = VF.v_completion(cx, _comp("L0", "slab"))                     # a level target: its stair is under the slab
-    assert verdict == VF.REJECTED and effect["obstacles"]["rooms"] == 6
+    verdict, msg, _, effect, _ = VF.v_completion(cx, _comp("L1", "slab"))
+    assert verdict == VF.REJECTED and effect["obstacles"]["wells"][0]["room"] == "r_L1_merdiven"
     verdict, msg, _, effect, _ = VF.v_completion(cx, _comp("r_L0_salon", "slab"))
     assert verdict == VF.INFERRED and "no void and no stair well" in msg
     cx.src.rooms["r_L0_salon"]["room_type"] = "void"                                            # a room open to the floors
