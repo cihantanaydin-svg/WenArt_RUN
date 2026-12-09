@@ -410,9 +410,56 @@ def line_geometry(t: Thing):
     return Point(pts[0]) if pts else None
 
 
+def room_bound(cx: Ctx, g, lid) -> tuple:
+    """``(bound, cut)``: the largest share of the line ``g`` that runs along a room outline (within ``line_bound_room_m``) and that
+    runs inside a room."""
+    from shapely.geometry import Polygon
+
+    rooms = [Polygon(rm["polygon"]) for rm in cx.src.reading.of_level("rooms", lid) if rm.get("polygon") and len(rm["polygon"]) >= 3]
+    rooms = [x if x.is_valid else x.buffer(0) for x in rooms]
+    length = g.length if g is not None and g.geom_type == "LineString" else 0.0
+    bound = cut = 0.0
+    if length > 0:
+        for pg in rooms:
+            bound = max(bound, g.intersection(pg.boundary.buffer(cx.p["line_bound_room_m"])).length / length)
+            cut = max(cut, g.intersection(pg.buffer(-cx.p["line_bound_room_m"])).length / length)
+    return bound, cut
+
+
+def layer_of(cx: Ctx, t: Thing) -> Optional[str]:
+    """The DXF layer of a line set, or of the first entity a built wall stands on."""
+    layer = t.data.get("layer") if t.kind == "line_set" else None
+    if layer is None and t.kind == "wall":
+        for ev in t.data.get("evidence") or []:
+            for h in str(ev.get("entity") or "").split(","):
+                d = cx.src.doc(ev.get("file"))
+                e = d.doc.entitydb.get(h.split(":")[-1]) if d else None
+                if e is not None:
+                    return str(e.dxf.layer)
+    return layer
+
+
+def wall_confirmed(cx: Ctx, o: Thing, og) -> Optional[str]:
+    """Why a line is a confirmed wall by itself (not by its draft role): a wall layer, a verified built wall, or a room it bounds
+    over ``line_bound_share`` of its length; None when none holds."""
+    from wenart.ingest.generic import layer_names as LN
+
+    layer = layer_of(cx, o)
+    if layer and LN.name_role(layer) == "wall":
+        return f"on the wall layer {layer}"
+    if o.kind == "wall" and o.data.get("status") == "verified":
+        return "a verified built wall"
+    bound, _ = room_bound(cx, og, o.level)
+    if bound >= cx.p["line_bound_share"]:
+        return f"bounds a room over {bound:.0%}"
+    return None
+
+
 def wall_pair(cx: Ctx, t: Thing, g):
     """The other face of a drawn wall: a wall-role line parallel to ``g`` (within ``line_pair_angle_deg``), ``line_pair_gap_min_m`` to
-    ``line_pair_gap_max_m`` away and facing it over ``line_pair_overlap_share`` of its length; ``(id, gap_m)`` or None."""
+    ``line_pair_gap_max_m`` away and facing it over ``line_pair_overlap_share`` of its length, and itself a confirmed wall
+    (``wall_confirmed``: its layer, a verified built wall or a room it bounds, not its draft role: two misread parallel lines
+    would protect each other); ``(id, gap_m, why)`` or None."""
     p = cx.p
     if g is None or g.geom_type != "LineString" or g.length <= 0 or not t.level:
         return None
@@ -438,7 +485,9 @@ def wall_pair(cx: Ctx, t: Thing, g):
         if not p["line_pair_gap_min_m"] <= gap <= p["line_pair_gap_max_m"]:
             continue
         if g.intersection(og.buffer(gap + 1e-3, cap_style=2)).length / g.length >= p["line_pair_overlap_share"]:
-            return it["id"], round(gap, 3)
+            why = wall_confirmed(cx, o, og)
+            if why:
+                return it["id"], round(gap, 3), why
     return None
 
 
@@ -468,25 +517,8 @@ def v_line_role(cx: Ctx, rec: dict):
               "entities": t.data.get("entity") if t.kind == "line_set" else [e.get("entity") for e in t.data.get("evidence") or []][:4],
               "layer": t.data.get("layer") if t.kind == "line_set" else None}
     g = line_geometry(t)
-    rooms = [Polygon(rm["polygon"]) for rm in src.reading.of_level("rooms", lid) if rm.get("polygon") and len(rm["polygon"]) >= 3]
-    rooms = [x if x.is_valid else x.buffer(0) for x in rooms]
-    length = g.length if g is not None and g.geom_type == "LineString" else 0.0
-    bound = cut = 0.0
-    if length > 0:
-        for pg in rooms:
-            bound = max(bound, g.intersection(pg.boundary.buffer(p["line_bound_room_m"])).length / length)
-            cut = max(cut, g.intersection(pg.buffer(-p["line_bound_room_m"])).length / length)
-    layer = t.data.get("layer") if t.kind == "line_set" else None
-    if layer is None and t.kind == "wall":
-        for ev in t.data.get("evidence") or []:
-            for h in str(ev.get("entity") or "").split(","):
-                d = src.doc(ev.get("file"))
-                e = d.doc.entitydb.get(h.split(":")[-1]) if d else None
-                if e is not None:
-                    layer = str(e.dxf.layer)
-                    break
-            if layer:
-                break
+    bound, cut = room_bound(cx, g, lid)
+    layer = layer_of(cx, t)
     from wenart.ingest.generic import layer_names as LN
     lrole = LN.name_role(layer) if layer else None
     checks = [chk("draft_role", True, draft_role), chk("layer", True, layer, None, f"the layer name reads as {lrole}" if lrole else ""),
@@ -508,7 +540,7 @@ def v_line_role(cx: Ctx, rec: dict):
             why.append("is a built wall the drawing confirms")
         pair = wall_pair(cx, t, g)
         if pair:
-            why.append(f"has a second wall face {pair[0]} {pair[1]:.2f} m away (a wall pair)")
+            why.append(f"has a second wall face {pair[0]} {pair[1]:.2f} m away ({pair[2]}: a wall pair)")
         rc4 = self_check_walls(cx, effect, ref)
         if rc4:
             why.append(f"is a drawn wall line the self-check lists ({rc4})")

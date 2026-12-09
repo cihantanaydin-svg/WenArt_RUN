@@ -12,6 +12,7 @@ import copy
 import json
 import re
 import shutil
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -541,9 +542,12 @@ def test_review7_the_two_faces_of_one_wall_are_found_by_geometry_only():
     from shapely.geometry import LineString
 
     thing = SR.Thing(id="a", kind="line_set", level="L0", bpoints=[(0, 0), (4, 0)], data={"role": "wall"})
-    parts = {"b": SR.Thing(id="b", kind="line_set", level="L0", bpoints=[(0.2, 0.2), (4, 0.2)], data={"role": "wall"}),
-             "c": SR.Thing(id="c", kind="line_set", level="L0", bpoints=[(0, 1.5), (4, 1.5)], data={"role": "wall"}),
-             "d": SR.Thing(id="d", kind="line_set", level="L0", bpoints=[(0, 0.2), (4, 0.2)], data={"role": "notation"})}
+    parts = {"b": SR.Thing(id="b", kind="line_set", level="L0", bpoints=[(0.2, 0.2), (4, 0.2)], data={"role": "wall", "layer": "A-WALL"}),
+             "c": SR.Thing(id="c", kind="line_set", level="L0", bpoints=[(0, 1.5), (4, 1.5)], data={"role": "wall", "layer": "A-WALL"}),
+             "d": SR.Thing(id="d", kind="line_set", level="L0", bpoints=[(0, 0.2), (4, 0.2)], data={"role": "notation", "layer": "A-WALL"}),
+             # pass 2: a parallel line that is only read as a wall by the draft, on a layer that says nothing, bounding no room
+             "e": SR.Thing(id="e", kind="line_set", level="L0", bpoints=[(0.1, 0.3), (4, 0.3)], data={"role": "wall", "layer": "XX-1"}),
+             "f": SR.Thing(id="f", kind="wall", level="L0", bpoints=[(0.1, 0.3), (4, 0.3)], data={"status": "verified"})}
 
     class _Src:
         def __init__(self, ids):
@@ -555,6 +559,11 @@ def test_review7_the_two_faces_of_one_wall_are_found_by_geometry_only():
         def resolve(self, ref):
             return parts[ref]
 
+        def doc(self, f):
+            return None
+
+        reading = SimpleNamespace(of_level=lambda key, lid: [])
+
     class _Cx:
         p = RA.params()
 
@@ -562,6 +571,8 @@ def test_review7_the_two_faces_of_one_wall_are_found_by_geometry_only():
             self.src = _Src(ids)
 
     g = LineString(thing.bpoints)
-    assert VF.wall_pair(_Cx(["b"]), thing, g) == ("b", 0.2)
+    assert VF.wall_pair(_Cx(["b"]), thing, g)[:2] == ("b", 0.2)
     assert VF.wall_pair(_Cx(["c"]), thing, g) is None                 # 1.5 m away: no second face
     assert VF.wall_pair(_Cx(["d"]), thing, g) is None                 # a notation is no second face
+    assert VF.wall_pair(_Cx(["e"]), thing, g) is None                 # its draft role "wall" alone confirms nothing
+    assert VF.wall_pair(_Cx(["f"]), thing, g)[0] == "f"               # a verified built wall does
