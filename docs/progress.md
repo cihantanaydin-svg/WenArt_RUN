@@ -11429,3 +11429,15 @@ the road plan. No lesson is added for it: the rule does not exist yet.
   Tests: `test_a_near_miss_l_corner_is_a_corner_not_a_chamfer_and_a_line_is_an_angle_not_a_length`,
   `test_the_room_behind_and_the_recess_checks_apply_to_a_short_closure_too`, `test_k4_asks_about_a_passage_only_in_a_drawn_wall`.
 - Fix 11 (rule-guard test): the landing rule asks its key where it now runs: `landings.land_door` asks `RG.active("f1_door_landing", vb)` and E1 offers `door_landing` only while the rule is on (`architect.review_outside_door_landings`); `tests/test_rule_guards_20261112.py` reads `complete/landings.py` too (dated comment). The key stays in `RULES`.
+
+**Coordinator gates and decision (F1, 8 and 9 Dec 2026).** Builder Sonnet 5.5 (high), reviewer Opus 5.5 (high) in two
+passes. First review: merge after fixes, two blocking (the hull closer walled porches and recesses: 53 of 64 closures off
+any wall line; the door landing built balconies where the user's review of real06 said the doors are windows, and ran
+before the architect's E1 rule) and seven smaller; the builder fixed all nine, then the chamfer the second review found
+(line closures now by angle, corners preferred, every closure checked for a room behind and a recess: 66 candidate gaps
+became 3 corner closures on real19), then one rule-guard test. Gates on the final code: pre-flight 20 projects, 0 worse,
+real15 and real17 better (stored with `--update`); score gate holds (synthetic 98.5, no real project falls); regress:
+the nine known stale baselines plus real08, which fails identically on the base commit (levels L0 to none, not F1's
+doing); full CPU test set 16,586 passed, the 18 known base failures and no new one; replay 62 of 62 (real03 over the
+time budget under load); fuzz gate holds. Item 5 (storeys from the section) stays with phase 2. Next: one structure pod
+to look at the completions, then phase 2.
