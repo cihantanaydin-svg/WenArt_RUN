@@ -1717,8 +1717,15 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         effect.setdefault("evidence_kinds", {})[ref] = t.kind
         c = t.bcentre()
         near = None
-        if c is not None and isinstance(place, (list, tuple)) and len(place) == 2:
-            near = math.hypot(c[0] - float(place[0]), c[1] - float(place[1]))
+        if isinstance(place, (list, tuple)) and len(place) == 2:
+            poly = t.data.get("polygon") if t.kind == "room" else None
+            if poly and len(poly) >= 3:                # pass 2 (S3): a room is as near as its outline, not its centre
+                from shapely.geometry import Point, Polygon
+
+                g = Polygon(poly)
+                near = float((g if g.is_valid else g.buffer(0)).distance(Point(float(place[0]), float(place[1]))))
+            elif c is not None:
+                near = math.hypot(c[0] - float(place[0]), c[1] - float(place[1]))
         here = row.get("level") is not None and t.level == row.get("level")
         located = place is None or not (isinstance(place, (list, tuple)) and len(place) == 2)    # a finding of a whole level: the level is its place
         if not (ref in ids or (here and ((located and not ids) or (near is not None and near <= p["finding_evidence_reach_m"])))):
@@ -1774,7 +1781,8 @@ def _room_holding(rooms: list, t: Thing, reach: float):
 
 def fit_room_label(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
     """``room_missing``, ``plan_not_read``, ``mirror_twin_missing``: the evidence is a room or a drawn text that carries the label the
-    finding names, on the finding's level, and the reading has a room of that label there (holding the text)."""
+    finding names, on the finding's level, and the reading has a room of that label there that HOLDS the finding's place (or whose
+    outline lies within ``finding_evidence_reach_m`` of it): the room itself, or the room that holds the text."""
     label = _finding_label(row)
     if not label:
         return "the finding names no room label"
@@ -1783,16 +1791,18 @@ def fit_room_label(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
     rooms = _rooms_with_label(cx, row.get("level"), label)
     if not rooms:
         return f"the reading has no room labelled {label!r} on {row.get('level')}"
-    if _room_holding(rooms, t, 0.0 if t.kind == "text" else 0.05) is None:
+    holder = next((rm for rm in rooms if rm.get("id") == t.id), None) if t.kind == "room" else _room_holding(rooms, t, 0.0)
+    if holder is None or len(holder.get("polygon") or []) < 3:
         return f"no room labelled {label!r} holds it"
     place = row.get("place")
-    if row.get("kind") == "mirror_twin_missing" and isinstance(place, (list, tuple)) and len(place) == 2:
+    if isinstance(place, (list, tuple)) and len(place) == 2:
         from shapely.geometry import Point, Polygon
 
-        ok = any(Polygon(rm["polygon"]).buffer(0).distance(Point(float(place[0]), float(place[1]))) <= cx.p["finding_evidence_reach_m"]
-                 for rm in rooms if len(rm.get("polygon") or []) >= 3)
-        if not ok:
-            return f"no room labelled {label!r} lies at the mirror place"
+        g = Polygon(holder["polygon"])
+        d = float((g if g.is_valid else g.buffer(0)).distance(Point(float(place[0]), float(place[1]))))
+        if d > cx.p["finding_evidence_reach_m"]:
+            return (f"the room {holder.get('id')} labelled {label!r} lies {d:.1f} m from the finding's place (it must hold it or lie within "
+                    f"{cx.p['finding_evidence_reach_m']:.1f} m)")
     return None
 
 

@@ -28,7 +28,9 @@ def _building5():
             "rooms": [{"id": "r_L0_001", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(3, 3, 7, 7)},
                       {"id": "r_L0_002", "level_id": "L0", "room_type": "hall", "label": "ANTRE", "polygon": sq(7, 3, 10, 7)},
                       {"id": "r_L0_003", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(40, 50, 44, 54)},
-                      {"id": "r_L0_004", "level_id": "L0", "room_type": "bedroom", "label": "Oda", "polygon": sq(4, 4, 6, 6)}]}
+                      {"id": "r_L0_004", "level_id": "L0", "room_type": "bedroom", "label": "Oda", "polygon": sq(4, 4, 6, 6)},
+                      {"id": "r_L0_005", "level_id": "L0", "room_type": "living", "label": "SALON", "polygon": sq(4, 4, 20, 20)},
+                      {"id": "r_L0_006", "level_id": "L0", "room_type": "living", "label": "SALON", "polygon": sq(9, 9, 12, 12)}]}
 
 
 def _finding_cx(severity="major", status=None, place=(5.0, 5.0), kind="room_missing", check="inventory", source="loop", level="L0", message=None,
@@ -533,3 +535,18 @@ def test_review_p2_b2_a_finding_kind_without_a_rule_leaves_no_count_and_no_loop_
     cx = _finding_cx(status="refuted_by_code")
     vd = _verdict_doc(cx, ["r_L0_001"])
     assert AP.finding_verdict_rows(AP.accepted_doc(vd)) == []
+
+
+def test_review_p2_s3_a_room_must_hold_the_finding_place_or_lie_within_the_reach_of_it_not_have_its_centre_there():
+    cx = _finding_cx(description="the drawing labels 'SALON' here; the reading has no room there")
+    # a large room that holds the place has its centre 9.9 m away: it fits (it was refused on the distance of its centre)
+    verdict, msg, *_ = _fv(cx, ["r_L0_005"])
+    assert verdict != VF.REJECTED, msg
+    # a room of that label 5.7 m from the place (its centre is nearer than that to nothing) does not
+    verdict, msg, *_ = _fv(cx, ["r_L0_006"])
+    assert verdict == VF.REJECTED and "from the finding" in msg, msg
+    # the reach is the named threshold
+    assert _fv(_finding_cx(description="the drawing labels 'SALON' here; no room"), ["r_L0_006"])[0] == VF.REJECTED
+    far = _finding_cx(description="the drawing labels 'SALON' here; no room")
+    far.p = dict(far.p, finding_evidence_reach_m=8.0)
+    assert VF.fit_room_label(far, far.draft["loop_findings"]["rows"][0], far.thing("r_L0_006")) is None
