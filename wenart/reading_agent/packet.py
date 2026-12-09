@@ -41,21 +41,39 @@ def git_head() -> Optional[str]:
     return gh(REPO)
 
 
-def materialise_reading(project: str, out: Path, reading: Optional[Path]) -> Path:
-    """The packet's ``reading/``: copied from a fresh output folder, or written from the stored reading (the corpus of
-    ``results/readings``); an existing ``reading/`` is kept (round 2 reads the same reading again)."""
+def materialise_reading(project: str, out: Path, reading: Optional[Path], *, stored: bool = False, work: Optional[Path] = None,
+                        round_n: int = 1, projects_dir: Optional[Path] = None, log=print, ingest=None) -> tuple:
+    """``(folder, kind, how)``: the packet's ``reading/`` and what it is. Round R3 (item 1): by default the packet runs on a FRESH reading
+    (``fresh.fresh_reading``: the project's own ingest at the current commit, the pre-flight's reading stage, into ``work``/``outputs``;
+    a ``work`` folder that already holds this project's reading at this commit is reused); ``reading`` names a folder (a fresh output or a
+    corpus) instead; ``stored`` takes the stored reading of ``results/readings`` (no line sets, no gap decisions). A later round
+    (``round_n`` > 1) reads the same ``reading/`` again. ``kind`` is ``fresh`` or ``stored``; ``how`` says where it came from."""
     dest = out / "reading"
-    if (dest / "building.json").is_file() and reading is None:
-        return dest
-    folder = Path(reading) if reading else REPO / "results" / "readings"
+    if (dest / "building.json").is_file() and reading is None and not stored and work is None and round_n > 1:
+        return dest, ("fresh" if any((dest / "reading_check").glob("decisions_*.json")) else "stored"), "kept (the same reading as round 1)"
+    if reading is not None:
+        folder = Path(reading)
+        how = f"named by --reading ({folder})"
+    elif stored:
+        folder = REPO / "results" / "readings"
+        how = "the stored reading of results/readings (--stored)"
+    else:
+        from wenart.reading_agent import fresh as FR
+
+        work_dir = Path(work) if work else out / "work"
+        folder, ran = FR.fresh_reading(project, work_dir, projects_dir, log=log, ingest=ingest)
+        shutil.rmtree(dest, ignore_errors=True)
+        copy_reading(folder, dest)
+        return dest, "fresh", f"the project's own ingest at commit {FR.reading_commit(folder)} ({ran}, work folder {work_dir})"
     if (folder / "building.json").is_file():
         shutil.rmtree(dest, ignore_errors=True)
         copy_reading(folder, dest)
-        return dest
+        fresh = any((dest / "reading_check").glob("decisions_*.json"))
+        return dest, ("fresh" if fresh else "stored"), how
     src = Source.open(project, folder)
     write_json(dest / "building.json", src.building)
     write_json(dest / "sheets.json", src.sheets)
-    return dest
+    return dest, "stored", how
 
 
 # ------------------------------------------------------------------------------------------------------ images
@@ -192,7 +210,11 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              "5. Anything else you see in the images that the draft got wrong: a line set that is a wall or a notation, an "
              "opening of another type, a completion the building needs.", "",
              "## What is in this packet", "",
-             f"- project `{project}`, reading `{draft.get('reading_commit')}` ({draft['source']}), status `{draft.get('status')}`",
+             f"- project `{project}`, reading `{draft.get('reading_commit')}` ({draft['source']}: {draft.get('reading_how') or '-'}), "
+             f"status `{draft.get('status')}`",
+             *([] if draft["source"] == "fresh" else
+               ["- **a STORED reading**: it holds no line sets (`ls_...`), no gap decisions (`gp_...`) and no pair records; a `line_role`, "
+                "an `opening_type` on a gap and an `opening_add` cannot be answered on it. Make the packet again without `--stored`."]),
              f"- {len(draft['regions'])} regions, {len(draft['levels'])} levels, {len(draft['stairs'])} stairs, "
              f"{sum(per['walls']['count'] for per in draft['per_level'].values())} walls",
              f"- self-check: verdict `{draft['self_check'].get('verdict')}`, {len(draft['self_check']['findings'])} findings"
@@ -257,16 +279,18 @@ Verify a proposals file (round `n`) with `python -m wenart.reading_agent verify 
 
 
 def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None, projects_dir: Optional[Path] = None,
-         loop_dir: Optional[Path] = None, refresh_check: bool = False, log=print) -> dict:
-    """Write the packet of ``project`` into ``out`` (the module docstring); returns its manifest."""
+         loop_dir: Optional[Path] = None, refresh_check: bool = False, log=print, stored: bool = False,
+         work: Optional[Path] = None, ingest=None) -> dict:
+    """Write the packet of ``project`` into ``out`` (the module docstring); returns its manifest. The reading is a fresh one by default
+    (``materialise_reading``); ``reading`` names one, ``stored`` takes the stored reading of ``results/readings``, ``work`` is the
+    pre-flight work folder to reuse (and to write the fresh reading into)."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     p = params()
-    rdir = materialise_reading(project, out, reading)
+    rdir, kind, how = materialise_reading(project, out, reading, stored=stored, work=work, round_n=round_n, projects_dir=projects_dir,
+                                          log=log, ingest=ingest)
     src = Source.open(project, rdir, projects_dir)
-    kind = "fresh" if (reading and (Path(reading) / "building.json").is_file()) else \
-        ("fresh" if (rdir / "reading_check").is_dir() and any((rdir / "reading_check").glob("decisions_*.json")) else "stored")
-    log(f"{project}: reading {len(src.walls)} walls, {len(src.openings)} openings, {len(src.regions)} regions ({kind})")
+    log(f"{project}: reading {len(src.walls)} walls, {len(src.openings)} openings, {len(src.regions)} regions ({kind}: {how})")
     missing = src.ensure_converted()
     if missing:
         log(f"{project}: no drawing for {', '.join(missing)} (the packet has no images of them)")
@@ -276,6 +300,7 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
     loop, loop_date, _ld = DR.latest_loop_findings(project, loop_dir)
     comps, note = DR.completions_of(src.building)
     draft = DR.build(src, check, loop, comps, p, loop_date, note, kind)
+    draft["reading_how"] = how
     qs = QS.build(src, draft, p)
     (out / "images").mkdir(exist_ok=True)
     for old in (out / "images").glob("*.jpg"):
@@ -300,8 +325,8 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
     write_json(out / "questions.json", {"version": 1, "project": project, "questions": qs})
     (out / "packet.md").write_text(packet_md(project, draft, qs, {}, round_n, regions), encoding="utf-8")
     (out / "tools.md").write_text(tools_md(project, out), encoding="utf-8")
-    manifest = {"version": PACKET_VERSION, "project": project, "round": round_n, "source": kind,
-                "code_commit": git_head(), "reading_commit": draft.get("reading_commit"),
+    manifest = {"version": PACKET_VERSION, "project": project, "round": round_n, "source": kind, "reading_kind": kind,
+                "reading_how": how, "code_commit": git_head(), "reading_commit": draft.get("reading_commit"),
                 "counts": {"regions": len(draft["regions"]), "levels": len(draft["levels"]), "stairs": len(draft["stairs"]),
                            "questions": len(qs), "images": len(im.manifest), "completions": len(comps),
                            "self_check_findings": len(draft["self_check"]["findings"]),

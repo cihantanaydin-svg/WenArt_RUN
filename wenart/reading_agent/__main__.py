@@ -1,6 +1,7 @@
 """``python -m wenart.reading_agent <cmd>``: the reasoning reader's harness (round R1, phase 2 of docs/roadmap_structure.md).
 
-    packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
+    packet --project P --out W/P [--round n] [--reading DIR | --stored] [--work W]   the reader's packet (packet.md, images, draft.json,
+                                                                  questions.json, tools.md) on a FRESH reading of the project by default
     verify --project P --packet W/P --proposals F --out W/P/round<n>/   measure every proposal: verdicts.json, feedback.md, log
     apply --project P --packet W/P --verdicts V --out W/P/round<n>/apply [--no-rerun]   pin the accepted ones, run the stages again
     gate --work W [--projects a,b] [--round n] [--out D]         what the decisions did: loop findings, self-check, the user's corrections (gate.md, gate.json)
@@ -26,8 +27,11 @@ def main(argv=None) -> int:
     pk.add_argument("--project", required=True)
     pk.add_argument("--out", required=True, help="the packet folder (W/<project>)")
     pk.add_argument("--round", type=int, default=1, dest="round_n", help="the round (2 and later adds feedback.md)")
-    pk.add_argument("--reading", default=None, help="a fresh reading folder (building.json, sheets.json) or a corpus folder "
-                                                     "(default: the stored reading of results/readings)")
+    pk.add_argument("--reading", default=None, help="a reading folder (building.json, sheets.json) or a corpus folder "
+                                                     "(default: a fresh reading: the project's own ingest at this commit)")
+    pk.add_argument("--stored", action="store_true", help="use the stored reading of results/readings (no line sets, no gap decisions)")
+    pk.add_argument("--work", default=None, help="the pre-flight's work folder: the fresh reading is read from W/outputs/<project> when it "
+                                                 "holds one at this commit, else made there (default: <out>/work)")
     pk.add_argument("--projects-dir", default=None, help="the folder of the project folders (default: projects/)")
     pk.add_argument("--loop-dir", default=None, help="the structure loop's results (default: results/loop)")
     pk.add_argument("--refresh-check", action="store_true", help="run the self-check again even when the packet has its result")
@@ -135,9 +139,13 @@ def main(argv=None) -> int:
     if args.cmd == "packet":
         from wenart.reading_agent import packet as PK
 
+        if args.stored and args.reading:
+            print("--stored and --reading name two readings: use one")
+            return 2
         m = PK.make(args.project, Path(args.out), round_n=args.round_n, reading=Path(args.reading) if args.reading else None,
                     projects_dir=Path(args.projects_dir) if args.projects_dir else None,
-                    loop_dir=Path(args.loop_dir) if args.loop_dir else None, refresh_check=args.refresh_check)
+                    loop_dir=Path(args.loop_dir) if args.loop_dir else None, refresh_check=args.refresh_check,
+                    stored=args.stored, work=Path(args.work) if args.work else None)
         print(f"packet {args.out}: {m['counts']}")
         return 0
     return 2

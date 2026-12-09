@@ -7298,6 +7298,16 @@
    "request": "Round R2 item 7 (9 Dec 2026): a point that a model gave is not the drawing's place. A packet question that has no element (a loop finding of a plan kind) is placed by the model's point only when code finds it on the level's plan (within loop_place_reach_m of the hull of its walls, rooms and outdoor spaces, tested on a level with at least loop_place_walls_min walls); off the plan the place is dropped and the region image is shown, never a ring on a title block. A region that holds two drawing titles apart (region_split_texts_min, region_split_gap_m) is a recorded question, not a guess.",
    "lesson": "Round R2 item 7 (9 Dec 2026): a point that a model gave is not the drawing's place. A packet question that has no element (a loop finding of a plan kind) is placed by the model's point only when code finds it on the level's plan (within loop_place_reach_m of the hull of its walls, rooms and outdoor spaces, tested on a level with at least loop_place_walls_min walls); off the plan the place is dropped and the region image is shown, never a ring on a title block. A region that holds two drawing titles apart (region_split_texts_min, region_split_gap_m) is a recorded question, not a guess.",
    "question": null
+  },
+  {
+   "id": "UL741",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R3 item 1 (9 Dec 2026): the reader reads a FRESH reading. The reading_agent packet runs the project's own ingest at the current commit (the pre-flight's reading stage) unless --reading names a reading or --stored asks for the stored one of results/readings (no line sets, no gap decisions, no section value on RC9 findings); a work folder that holds the project's reading at the same commit is reused; the packet names its reading's commit and kind (fresh or stored).",
+   "lesson": "Round R3 item 1 (9 Dec 2026): the reader reads a FRESH reading. The reading_agent packet runs the project's own ingest at the current commit (the pre-flight's reading stage) unless --reading names a reading or --stored asks for the stored one of results/readings (no line sets, no gap decisions, no section value on RC9 findings); a work folder that holds the project's reading at the same commit is reused; the packet names its reading's commit and kind (fresh or stored).",
+   "question": null
   }
  ]
 }

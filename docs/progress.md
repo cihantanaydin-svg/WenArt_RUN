@@ -11750,3 +11750,21 @@ round-1 proposals of the reader move real19 L1 to L3 and real13 L4 onto their co
 0.14 to 0.38, 0.19 to 0.43) and both self-checks go from "fix before a pod run" to "ready" (85 to 83, 282 to 265
 findings). Merged on Fable_2nd by fast-forward. Next: reader round 2 on fresh packets of real19 and real13 (finding
 verdicts, rooms, openings, walls), apply, gate, publish; then the fix projects and one structure pod.
+
+## Round R3: the reader on a fresh reading (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md` (9 Dec 2026), the builder's round after the reader's round 2 (`reader_reports.md`: what the reader
+could not express, or what code refused for a harness reason). Every rule is general (no project, layer or block name; a word of a
+language belongs to the vocabulary tables). Thresholds: `reading_agent:` of `wenart/defaults.yaml`, mirrored in `BUILTIN`
+(`wenart/reading_agent/__init__.py`, pinned by a test). Tests: `tests/test_roundR3_reading_agent_20261209.py`. Lessons UL741 and on.
+
+**Item 1: the packet runs on a fresh reading by default** (lesson UL741; `wenart/reading_agent/fresh.py`, `packet.py:materialise_reading`).
+`python -m wenart.reading_agent packet --project P --out W/P [--work W0]` runs the project's own ingest at the current commit (the pre-flight's
+reading stage, `wenart.preflight.stages.reading`: sheets, pipeline, pipeline_final) into `<work>/outputs/<P>` (default `<out>/work`), copies it
+to `<out>/reading/` and makes the packet from it: line sets (`ls_`), gap decisions (`gp_`), the wall pair records, `section_floor_m` on RC9
+findings and the decisions files are there. `--reading DIR` names a reading, `--stored` takes the stored one of `results/readings` (the packet
+then says so in `packet.md`). A `--work` folder that already holds this project's reading at the same commit (`sheets.json` `code_commit`) is
+reused (`fresh.reusable`, a prefix match of the short commits; "unknown" never matches). The manifest `packet.json` carries `reading_kind`
+(`fresh` | `stored`), `reading_how` and `reading_commit`; a later round (`--round 2`) reads the same `reading/` again. A `projects_dir` other
+than the repository's `projects/` is read by `pipeline.run_project`, the ingest the stages call. Tests: `test_item1_*` (the commit match, the
+reuse, the default, a named reading, `--stored`, round 2).
