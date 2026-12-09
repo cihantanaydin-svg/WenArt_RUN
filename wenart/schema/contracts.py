@@ -285,6 +285,17 @@ def check_completions(building) -> list:
     return out
 
 
+# ----------------------------------------------------------------------------------------------- reading agent (R1)
+def check_proposals(doc) -> list:
+    """The proposals file of the reasoning reader (round R1, ``wenart.reading_agent.schemas``). Producer: a Claude Code session
+    (outside the pipeline); consumers: ``reading_agent verify`` (every proposal measured), ``apply`` and the gate. The file is
+    closed: an unknown kind or key, a missing field, a number in an answer or a coordinate anywhere is a problem (the whole file is
+    refused). The rules live in ``schemas.problems``; this is the contract entry the stages call."""
+    from wenart.reading_agent import schemas as SC
+
+    return SC.problems(doc)
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys

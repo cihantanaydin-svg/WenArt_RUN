@@ -11489,3 +11489,14 @@ place with what the layer name means (`layer_names.name_role`), counts, types an
 role, rule, decider and margin, and the built walls there; `zoom`: a new packet image `images/zoom-<n>.jpg` (entry added to
 `images.json`, so a pixel box on it resolves like on any packet image). Thresholds in `defaults.yaml reading_agent:` (`reach_m`,
 `line_reach_m`, `texts_max`, `things_max`, `zoom_pad_m`). Pure measurement: no switch, no decision, no model. 6 new tests.
+
+**Item 3: the proposals file (`wenart/reading_agent/schemas.py`).** `proposals.json` = `{model, round, project, proposals[]}`; a proposal =
+`{id, kind, points_at, answer, reason, confidence}`; ten kinds (`region_class`, `storey`, `repeat_of`, `stacking_anchor`, `line_role`,
+`opening_type`, `stair_route`, `completion`, `storey_from_section`, `question_answer`), each with its `points_at` count and its closed
+answer (`SPEC`). Strict: an unknown kind or key, a missing field, a number or boolean in an answer, a coordinate-like key, a list of
+numbers or an `x, y` text anywhere, an id used twice, a reason over 300 characters, a confidence outside 0..1 reject the WHOLE file with
+every fault and its line (`Rejected`, `parse`, `load`, `proposal_lines`); a pixel box `image:<name>:x0,y0,x1,y1` of a packet image is the
+only place numbers may stand in `points_at`. `packet.md` takes its rules text (`FORMAT_MD`, now made from `SPEC`) and `EXAMPLES` (one valid
+proposal per kind, tested) from this module. Contract: `contracts.check_proposals` (producer: a Claude Code session; consumers: verify,
+apply, gate). CLI: `python -m wenart.reading_agent check --proposals F`. Switch: none (a format). 5 new tests: a valid example of every kind, a
+malformed proposal of every kind, coordinates, the line numbers, the packet's text.

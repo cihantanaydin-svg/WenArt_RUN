@@ -8,6 +8,7 @@ label), read by the pipeline's own stages and drawn from its DXF; no pod, no mod
 from __future__ import annotations
 
 import ast
+import copy
 import json
 import re
 import shutil
@@ -20,6 +21,7 @@ from wenart import reading_agent as RA
 from wenart.ingest import pipeline as P
 from wenart.reading_agent import measure as MS
 from wenart.reading_agent import packet as PK
+from wenart.reading_agent import schemas as SC
 from wenart.reading_agent import source as SR
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -206,6 +208,77 @@ def test_measure_refuses_what_it_cannot_resolve_and_the_cli_prints_json(msrc, ca
     assert code == 0 and json.loads(capsys.readouterr().out)["area_m2"] > 0
     code = CLI.main(["measure", "--project", PROJECT, "--packet", str(out), "--what", "text", "--at", "zzz"])
     assert code == 1
+
+
+# ----------------------------------------------------------------------------------------------- item 3: the proposals file
+def _doc(*proposals):
+    return {"model": "test reader", "round": 1, "project": PROJECT, "proposals": list(proposals)}
+
+
+def test_every_kind_has_a_valid_example_and_the_format_text_names_it():
+    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 10
+    for kind, ex in SC.EXAMPLES.items():
+        assert ex["kind"] == kind
+        assert SC.problems(_doc(ex)) == [], kind
+        assert f"`{kind}`" in SC.FORMAT_MD
+    text = json.dumps(_doc(*SC.EXAMPLES.values()), indent=1)
+    assert len(SC.parse(text)["proposals"]) == 10
+    from wenart.schema import contracts as C
+    assert C.check_proposals(_doc(*SC.EXAMPLES.values())) == []
+
+
+def _bad(kind, mutate):
+    ex = copy.deepcopy(SC.EXAMPLES[kind])
+    mutate(ex)
+    return SC.problems(_doc(ex))
+
+
+def test_a_malformed_proposal_of_every_kind_is_rejected_with_the_fault():
+    for kind in SC.KINDS:
+        assert _bad(kind, lambda e: e.update(kind="made_up")), kind                          # an unknown kind
+        assert _bad(kind, lambda e: e.pop("id")), kind                                       # a missing id
+        assert _bad(kind, lambda e: e["answer"].update(extra="x")), kind                     # an unknown answer key
+        assert _bad(kind, lambda e: e.update(confidence=1.5)), kind
+        assert _bad(kind, lambda e: e.update(reason="x" * 400)), kind
+        assert _bad(kind, lambda e: e.update(points_at=[])), kind
+        assert _bad(kind, lambda e: e.update(note="hello")), kind                            # an unknown proposal key
+        assert _bad(kind, lambda e: e["answer"].update(at_m=["1", "2"])), kind
+    assert any("number" in p for p in _bad("region_class", lambda e: e["answer"].update({"class": 3})))
+    assert any("one of" in p for p in _bad("region_class", lambda e: e["answer"].update({"class": "kitchen"})))
+    assert any("exactly one of" in p for p in _bad("storey", lambda e: e["answer"].update(elevation={"metres": "3.5"})))
+    assert any("number" in p for p in _bad("storey", lambda e: e["answer"].update(elevation={"from_text": 3.5})))
+    assert any("takes 2" in p for p in _bad("stacking_anchor", lambda e: e.update(points_at=["a"])))
+    assert any("keep" in p for p in _bad("question_answer", lambda e: e["answer"].update({"as": "keep"})))
+    assert any("one of" in p for p in _bad("stair_route", lambda e: e["answer"].update(direction="sideways")))
+
+
+def test_a_coordinate_anywhere_rejects_the_file_but_a_pixel_box_of_a_packet_image_is_fine():
+    assert _bad("repeat_of", lambda e: e["answer"].update(repeat_of="12.5, 3.25"))
+    assert _bad("repeat_of", lambda e: e.update(points_at=["r5", "(3.2; 4.1)"]))
+    assert _bad("line_role", lambda e: e["answer"].update(role="wall", start=["1", "2"]))
+    ok = copy.deepcopy(SC.EXAMPLES["line_role"])
+    ok["points_at"] = ["image:region-r3:120,80,340,200"]
+    assert SC.problems(_doc(ok)) == []
+
+
+def test_the_file_is_rejected_whole_with_the_line_of_the_fault():
+    good, bad = copy.deepcopy(SC.EXAMPLES["region_class"]), copy.deepcopy(SC.EXAMPLES["repeat_of"])
+    bad["answer"]["repeat_of"] = 7
+    text = '{\n "model": "m",\n "round": 1,\n "project": "p",\n "proposals": [\n' + json.dumps(good) + ',\n\n' + json.dumps(bad) + '\n]}'
+    with pytest.raises(SC.Rejected) as exc:
+        SC.parse(text)
+    assert "line 8:" in str(exc.value) and "line 6:" not in str(exc.value)
+    with pytest.raises(SC.Rejected) as exc:
+        SC.parse('{"model": "m",\n "round": 1,\n "project": "p",\n "proposals": [ {"id": "a" ')
+    assert "line 4:" in str(exc.value) and "not valid JSON" in str(exc.value)
+    dup = _doc(copy.deepcopy(SC.EXAMPLES["region_class"]), copy.deepcopy(SC.EXAMPLES["region_class"]))
+    assert any("used twice" in p for p in SC.problems(dup))
+    assert SC.problems([1, 2]) and SC.problems({"model": "m"}) and SC.problems(_doc()) == []
+    assert SC.problems(dict(_doc(), extra=1)) and SC.problems(dict(_doc(), round=0))
+
+
+def test_the_packet_takes_its_format_text_from_the_schema_module():
+    assert PK.FORMAT_MD == SC.FORMAT_MD
 
 
 # ---------------------------------------------------------------------------------------------- rules of the package

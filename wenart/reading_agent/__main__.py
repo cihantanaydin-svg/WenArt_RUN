@@ -1,6 +1,7 @@
 """``python -m wenart.reading_agent <cmd>``: the reasoning reader's harness (round R1, phase 2 of docs/roadmap_structure.md).
 
     packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
+    check --proposals F                                          read a proposals file: ok, or the lines of its faults (nothing is written)
     measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
 The reader (a person or an agent of a Claude Code session) runs outside the pipeline: it reads the packet and writes one
@@ -35,7 +36,20 @@ def main(argv=None) -> int:
     ms.add_argument("--to", default=None, help="the second id (distance; a zoom that holds both)")
     ms.add_argument("--projects-dir", default=None)
 
+    ck = sub.add_parser("check", help="check a proposals file against the strict format")
+    ck.add_argument("--proposals", required=True)
+
     args = ap.parse_args(argv)
+    if args.cmd == "check":
+        from wenart.reading_agent import schemas as SC
+
+        try:
+            doc = SC.load(args.proposals)
+        except SC.Rejected as exc:
+            print("\n".join(exc.problems))
+            return 1
+        print(f"ok: {len(doc['proposals'])} proposals")
+        return 0
     if args.cmd == "measure":
         import json
 

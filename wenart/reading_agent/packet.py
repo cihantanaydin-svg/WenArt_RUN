@@ -30,6 +30,7 @@ from wenart.reading_agent import PACKET_VERSION, params
 from wenart.reading_agent import draft as DR
 from wenart.reading_agent import images as IM
 from wenart.reading_agent import questions as QS
+from wenart.reading_agent.schemas import FORMAT_MD
 from wenart.reading_agent.source import REPO, Source, copy_reading, read_json, write_json
 
 SKIP_CROP_CLASSES = ("title_block",)
@@ -164,42 +165,6 @@ def question_images(src: Source, im: IM.Imager, qs: list, regions: dict, stairs:
 
 
 # ------------------------------------------------------------------------------------------------------ the text
-FORMAT_MD = """\
-## The proposals file
-
-Write ONE json file, `proposals.json`:
-
-```json
-{"model": "<your model name, free text>", "round": 1, "project": "<project>",
- "proposals": [
-  {"id": "p001", "kind": "region_class", "points_at": ["r4"], "answer": {"class": "floor_plan"},
-   "reason": "the title '2. KAT PLANI' and 40 room labels", "confidence": 0.9}
- ]}
-```
-
-Every proposal has `id` (unique in the file), `kind`, `points_at` (a non-empty list of ids of this packet, or pixel boxes
-`image:<image name>:x0,y0,x1,y1` on a packet image), `answer` (an object of text: NO numbers, NO coordinates), `reason` (one
-sentence, at most 300 characters) and `confidence` (0 to 1). A file with an unknown kind, a missing id, a number in an answer
-or a coordinate anywhere is rejected whole, with the line. You never type a coordinate: you point at ids; code resolves them.
-
-| kind | points_at | answer |
-|---|---|---|
-| `region_class` | a region id | `{"class": "floor_plan\\|section\\|elevation\\|site_plan\\|roof_plan\\|detail\\|title_block\\|legend\\|table\\|other\\|furniture_plan\\|alternative_floor_plan\\|3d_view\\|schedule"}` |
-| `storey` | the plan region's id | `{"level_name": "2. Kat", "elevation": {"from_text": "<text id>"}}` (or `{"from_mark": "<level mark id>"}`, or `{"same_as": "<level id>"}`; the key `elevation` is optional) |
-| `repeat_of` | a region id | `{"repeat_of": "<region id>"}` |
-| `stacking_anchor` | two drawn ids that are the same place (stairs, grid texts, columns) | `{"levels": ["L1", "L2"]}` (the level of each id, in order) |
-| `line_role` | a line-set id (`ls_...`) or a wall id | `{"role": "wall\\|notation\\|frame\\|stair_edge\\|furniture"}` |
-| `opening_type` | an opening id or a gap id (`gp_...`) | `{"type": "door\\|window\\|opening\\|closed"}` |
-| `stair_route` | a stair id | `{"from": "L0", "to": "L1", "direction": "up\\|down\\|left\\|right"}` (the way the first numbered flight climbs on the page) |
-| `completion` | a room, level or region id | `{"completion": "slab\\|stair_continues\\|stair_landing\\|stair_passage\\|roof_flat\\|hull_wall\\|door_landing\\|none"}` (`none`: no completion here; the reason says why) |
-| `storey_from_section` | the section region id and the level texts or marks it reads | `{"level_name": "3. Kat", "repeat_plan": "<plan region id>"}` |
-| `question_answer` | the question's own ids | `{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind's answer...}}` (`keep`: the draft is right) |
-
-What code does with a proposal: `accepted_from_documents` (the drawing's geometry and texts confirm it), `accepted_inferred`
-(nothing contradicts it: it is built, labelled `inferred`, with your model, the round and your reason) or `rejected` (a
-measurement contradicts it; the next round's `feedback.md` says which). A proposal never moves or deletes a drawn line the checks
-confirm: a wall that bounds a room, lies on a wall layer and is drawn by the document stays a wall.
-"""
 
 
 def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int, regions: dict) -> str:

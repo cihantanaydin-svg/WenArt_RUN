@@ -1,0 +1,404 @@
+"""The proposals file of the reasoning reader (round R1, item 3): strict, typed, one file out of a session.
+
+What: ``proposals.json`` holds ``{"model", "round", "project", "proposals": [...]}``. A proposal is ``{id, kind, points_at, answer,
+reason, confidence}`` of one of ten kinds (``KINDS``). ``parse(text)`` / ``load(path)`` return the document or raise ``Rejected``
+naming the line of the first fault; ``problems(doc)`` lists every fault (the contract of ``wenart/schema/contracts.py``,
+``check_proposals``, calls it).
+
+Why: the reader is a model outside the pipeline; its words must never reach the pipeline unchecked. The file is closed: an unknown
+kind, an unknown key, a missing id, a number in an answer or a coordinate anywhere rejects the WHOLE file (a half-trusted file is
+worse than a refused one: the reader sees the line and writes it again). The reader never types a coordinate: ``points_at`` holds
+ids of the packet (or a pixel box ``image:<name>:x0,y0,x1,y1`` on a packet image, resolved by code), ``answer`` holds words and ids.
+
+How: ``SPEC`` is the single description of the kinds (what ``points_at`` must be, which answer keys with which values); ``FORMAT_MD``
+(the packet's rules of the answer) and ``EXAMPLES`` (one valid proposal per kind, checked by a test) are made from it.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Optional
+
+from wenart.schema.contracts import COMPLETION_KINDS
+
+KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
+         "storey_from_section", "question_answer")
+REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
+                  "detail", "title_block", "legend", "schedule", "3d_view", "other")
+LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture")
+OPENING_TYPES = ("door", "window", "opening", "closed")
+DIRECTIONS = ("up", "down", "left", "right")
+COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
+ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
+
+ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
+IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")
+PROPOSAL_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}$")
+COORD_STRING_RE = re.compile(r"-?\d+(?:[.,]\d+)?\s*[,;]\s*-?\d+(?:[.,]\d+)?")
+COORD_KEYS = frozenset({"x", "y", "z", "xy", "xyz", "coord", "coords", "coordinate", "coordinates", "point", "points", "position",
+                        "pos", "at_m", "bbox", "box", "polygon", "outline", "line", "vertices", "start", "end", "center",
+                        "centre", "footprint", "offset", "translate", "move_to", "size", "width", "height", "length"})
+TOP_KEYS = ("model", "round", "project", "proposals")
+PROPOSAL_KEYS = ("id", "kind", "points_at", "answer", "reason", "confidence")
+REASON_MAX = 300
+TEXT_MAX = 120
+
+
+class Rejected(ValueError):
+    """The whole proposals file is refused; the message names the line (``line N: ...``) and the fault."""
+
+    def __init__(self, problems: list):
+        self.problems = list(problems)
+        super().__init__("proposals file rejected whole: " + "; ".join(self.problems[:12])
+                         + (f"; ... and {len(self.problems) - 12} more" if len(self.problems) > 12 else ""))
+
+
+# ------------------------------------------------------------------------------------------------------ value checks
+def _is_id(v) -> bool:
+    return isinstance(v, str) and bool(ID_RE.match(v))
+
+
+def _is_ref(v) -> bool:
+    return _is_id(v) or (isinstance(v, str) and bool(IMAGE_BOX_RE.match(v)))
+
+
+def _text(v) -> bool:
+    return isinstance(v, str) and 0 < len(v.strip()) <= TEXT_MAX
+
+
+def _enum(values):
+    def check(v, where):
+        return [] if isinstance(v, str) and v in values else [f"{where} is {v!r}, one of {', '.join(values)}"]
+    return check
+
+
+def _idv(v, where):
+    return [] if _is_id(v) else [f"{where} is {v!r}, not an id of the packet"]
+
+
+def _txt(v, where):
+    return [] if _text(v) else [f"{where} is {v!r}, not a text of 1 to {TEXT_MAX} characters"]
+
+
+def _elevation(v, where):
+    if not isinstance(v, dict) or len(v) != 1 or next(iter(v)) not in ELEVATION_KEYS:
+        return [f"{where} is {v!r}, an object with exactly one of {', '.join(ELEVATION_KEYS)} (an id, never a number)"]
+    return _idv(next(iter(v.values())), f"{where}.{next(iter(v))}")
+
+
+def _levels2(v, where):
+    if not isinstance(v, list) or len(v) != 2 or not all(_is_id(x) for x in v):
+        return [f"{where} is {v!r}, a list of the two level ids, one per drawn id of points_at, in order"]
+    return []
+
+
+# kind -> (points_at: (min, max), required answer keys {key: check})
+SPEC = {
+    "region_class": ((1, 1), {"class": _enum(REGION_CLASSES)}),
+    "storey": ((1, 1), {"level_name": _txt}),
+    "repeat_of": ((1, 1), {"repeat_of": _idv}),
+    "stacking_anchor": ((2, 2), {"levels": _levels2}),
+    "line_role": ((1, 1), {"role": _enum(LINE_ROLES)}),
+    "opening_type": ((1, 1), {"type": _enum(OPENING_TYPES)}),
+    "stair_route": ((1, 1), {"from": _idv, "to": _idv, "direction": _enum(DIRECTIONS)}),
+    "completion": ((1, 1), {"completion": _enum(COMPLETIONS)}),
+    "storey_from_section": ((1, 12), {"level_name": _txt, "repeat_plan": _idv}),
+    "question_answer": ((1, 6), {"question": _idv, "as": None}),
+}
+OPTIONAL = {"storey": {"elevation": _elevation}}
+
+EXAMPLES = {
+    "region_class": {"id": "p001", "kind": "region_class", "points_at": ["r4"], "answer": {"class": "floor_plan"},
+                     "reason": "the title names a storey plan and the region holds room labels", "confidence": 0.9},
+    "storey": {"id": "p002", "kind": "storey", "points_at": ["r4"],
+               "answer": {"level_name": "2. Kat", "elevation": {"from_mark": "lm_3"}},
+               "reason": "the title says second floor; the level mark beside it gives the elevation", "confidence": 0.8},
+    "repeat_of": {"id": "p003", "kind": "repeat_of", "points_at": ["r5"], "answer": {"repeat_of": "r4"},
+                  "reason": "the same outline and the same room names, drawn again on the next sheet", "confidence": 0.85},
+    "stacking_anchor": {"id": "p004", "kind": "stacking_anchor", "points_at": ["stair_L0_1", "stair_L1_1"],
+                        "answer": {"levels": ["L0", "L1"]}, "reason": "the same stair core on both storeys",
+                        "confidence": 0.8},
+    "line_role": {"id": "p005", "kind": "line_role", "points_at": ["ls_L0_012"], "answer": {"role": "notation"},
+                  "reason": "a dimension line beside the wall, no thickness", "confidence": 0.7},
+    "opening_type": {"id": "p006", "kind": "opening_type", "points_at": ["gp_L0_003"], "answer": {"type": "door"},
+                     "reason": "a door swing arc stands in the gap", "confidence": 0.75},
+    "stair_route": {"id": "p007", "kind": "stair_route", "points_at": ["stair_L0_1"],
+                    "answer": {"from": "L0", "to": "L1", "direction": "up"},
+                    "reason": "the tread numbers rise toward the top of the page", "confidence": 0.8},
+    "completion": {"id": "p008", "kind": "completion", "points_at": ["L1"], "answer": {"completion": "slab"},
+                   "reason": "the storey has rooms and no drawn floor slab", "confidence": 0.6},
+    "storey_from_section": {"id": "p009", "kind": "storey_from_section", "points_at": ["r7", "lm_4"],
+                            "answer": {"level_name": "3. Kat", "repeat_plan": "r5"},
+                            "reason": "the section marks a third floor that no plan draws; the typical floor repeats",
+                            "confidence": 0.6},
+    "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
+                        "answer": {"question": "q012", "as": "line_role", "answer": {"role": "wall"}},
+                        "reason": "the line bounds a room and lies on the wall layer", "confidence": 0.9},
+}
+
+
+# ------------------------------------------------------------------------------------------------------ the checks
+def _coordinates(node, where: str) -> list:
+    """A coordinate anywhere: a key that names one, a list of numbers, or a text that reads as an ``x, y`` pair."""
+    out = []
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if str(k).lower() in COORD_KEYS:
+                out.append(f"{where}.{k}: a coordinate-like key (you point at ids; code resolves them)")
+            out += _coordinates(v, f"{where}.{k}")
+    elif isinstance(node, list):
+        if len(node) >= 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in node):
+            out.append(f"{where}: a list of numbers (a coordinate)")
+        for i, v in enumerate(node):
+            out += _coordinates(v, f"{where}[{i}]")
+    elif isinstance(node, str) and COORD_STRING_RE.search(node) and not IMAGE_BOX_RE.match(node):
+        out.append(f"{where}: {node[:40]!r} reads as a coordinate pair")
+    return out
+
+
+def _leaves_are_text(node, where: str) -> list:
+    if isinstance(node, dict):
+        return [p for k, v in node.items() for p in _leaves_are_text(v, f"{where}.{k}")]
+    if isinstance(node, list):
+        return [p for i, v in enumerate(node) for p in _leaves_are_text(v, f"{where}[{i}]")]
+    if isinstance(node, str):
+        return []
+    return [f"{where} is {node!r}: an answer holds text only, no number, no boolean, no null"]
+
+
+def _answer_problems(kind: str, answer, where: str) -> list:
+    keys, optional = SPEC[kind][1], OPTIONAL.get(kind, {})
+    if not isinstance(answer, dict):
+        return [f"{where} is {type(answer).__name__}, not an object"]
+    out = _leaves_are_text(answer, where)
+    if out:
+        return out
+    for k in answer:
+        if k not in keys and k not in optional and not (kind == "question_answer" and k == "answer"):
+            out.append(f"{where}.{k}: unknown key for kind {kind} (keys: {', '.join(list(keys) + list(optional))})")
+    for k, check in keys.items():
+        if k not in answer:
+            out.append(f"{where}.{k}: missing")
+        elif check is not None:
+            out += check(answer[k], f"{where}.{k}")
+    for k, check in optional.items():
+        if k in answer:
+            out += check(answer[k], f"{where}.{k}")
+    if kind == "question_answer" and "as" in answer:
+        inner = answer["as"]
+        if inner == "keep":
+            if "answer" in answer:
+                out.append(f"{where}.answer: 'as': 'keep' takes no answer")
+        elif inner not in KINDS or inner == "question_answer":
+            out.append(f"{where}.as is {inner!r}, 'keep' or one of {', '.join(k for k in KINDS if k != 'question_answer')}")
+        elif "answer" not in answer:
+            out.append(f"{where}.answer: missing (the {inner} answer)")
+        else:
+            out += _answer_problems(inner, answer["answer"], f"{where}.answer")
+    return out
+
+
+def proposal_problems(rec, where: str) -> list:
+    """Every fault of one proposal (each starts with ``where``)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: a proposal is {type(rec).__name__}, not an object"]
+    out = []
+    for k in rec:
+        if k not in PROPOSAL_KEYS:
+            out.append(f"{where}.{k}: unknown key (a proposal has {', '.join(PROPOSAL_KEYS)})")
+    for k in PROPOSAL_KEYS:
+        if k not in rec:
+            out.append(f"{where}.{k}: missing")
+    out += _coordinates({k: v for k, v in rec.items() if k in ("answer", "points_at")}, where)
+    if "id" in rec and not (isinstance(rec["id"], str) and PROPOSAL_ID_RE.match(rec["id"])):
+        out.append(f"{where}.id is {rec['id']!r}, a short text of letters, digits, '_' and '-'")
+    kind = rec.get("kind")
+    if "kind" in rec and kind not in KINDS:
+        out.append(f"{where}.kind is {kind!r}, one of {', '.join(KINDS)}")
+    if "reason" in rec and not (isinstance(rec["reason"], str) and 0 < len(rec["reason"].strip()) <= REASON_MAX):
+        out.append(f"{where}.reason is not a sentence of 1 to {REASON_MAX} characters")
+    if "confidence" in rec:
+        c = rec["confidence"]
+        if isinstance(c, bool) or not isinstance(c, (int, float)) or not 0 <= c <= 1:
+            out.append(f"{where}.confidence is {c!r}, a number from 0 to 1")
+    if "points_at" in rec:
+        pts = rec["points_at"]
+        if not isinstance(pts, list) or not pts or not all(_is_ref(p) for p in pts):
+            out.append(f"{where}.points_at is {str(pts)[:60]!r}, a non-empty list of ids or image:<name>:x0,y0,x1,y1 boxes")
+        elif kind in SPEC and not SPEC[kind][0][0] <= len(pts) <= SPEC[kind][0][1]:
+            lo, hi = SPEC[kind][0]
+            out.append(f"{where}.points_at holds {len(pts)} ids, kind {kind} takes {lo if lo == hi else f'{lo} to {hi}'}")
+    if "answer" in rec and kind in SPEC:
+        out += _answer_problems(kind, rec["answer"], f"{where}.answer")
+    return out
+
+
+def problems(doc, lines: Optional[dict] = None) -> list:
+    """Every fault of a proposals document; ``lines`` (from ``proposal_lines``) prefixes each with ``line N:``."""
+    lines = lines or {}
+    out = []
+
+    def at(key, text):
+        n = lines.get(key)
+        return f"line {n}: {text}" if n else text
+
+    if not isinstance(doc, dict):
+        return [at("top", f"the file is {type(doc).__name__}, not an object")]
+    for k in doc:
+        if k not in TOP_KEYS:
+            out.append(at("top", f"{k}: unknown key (the file has {', '.join(TOP_KEYS)})"))
+    for k in TOP_KEYS:
+        if k not in doc:
+            out.append(at("top", f"{k}: missing"))
+    if "model" in doc and not _text(doc["model"]):
+        out.append(at("top", f"model is {doc['model']!r}, the name of your model as text"))
+    if "round" in doc and (isinstance(doc["round"], bool) or not isinstance(doc["round"], int) or doc["round"] < 1):
+        out.append(at("top", f"round is {doc['round']!r}, an integer from 1"))
+    if "project" in doc and not _is_id(doc["project"]):
+        out.append(at("top", f"project is {doc['project']!r}, a project name"))
+    props = doc.get("proposals")
+    if "proposals" in doc and not isinstance(props, list):
+        out.append(at("top", f"proposals is {type(props).__name__}, not a list"))
+        props = []
+    seen: dict = {}
+    for i, rec in enumerate(props or []):
+        name = (rec.get("id") if isinstance(rec, dict) and isinstance(rec.get("id"), str) else None) or f"#{i + 1}"
+        for p in proposal_problems(rec, f"proposal {name}"):
+            out.append(at(i, p))
+        if isinstance(rec, dict) and isinstance(rec.get("id"), str):
+            if rec["id"] in seen:
+                out.append(at(i, f"proposal {name}.id: used twice (first at proposal #{seen[rec['id']] + 1})"))
+            seen.setdefault(rec["id"], i)
+    return out
+
+
+# --------------------------------------------------------------------------------------------------- parse with lines
+def _skip(text: str, i: int) -> int:
+    while i < len(text) and text[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def proposal_lines(text: str) -> dict:
+    """The line of the document's start (``"top"``) and of each proposal (index -> line), 1-based, by scanning the top level once."""
+    dec = json.JSONDecoder()
+    out: dict = {}
+
+    def line(pos):
+        return text.count("\n", 0, pos) + 1
+    try:
+        i = _skip(text, 0)
+        out["top"] = line(i)
+        if text[i:i + 1] != "{":
+            return out
+        i = _skip(text, i + 1)
+        while i < len(text) and text[i] != "}":
+            key, i = dec.raw_decode(text, i)
+            i = _skip(text, i)
+            i = _skip(text, i + 1)                                   # the colon
+            if key == "proposals" and text[i:i + 1] == "[":
+                i = _skip(text, i + 1)
+                n = 0
+                while i < len(text) and text[i] != "]":
+                    out[n] = line(i)
+                    _, i = dec.raw_decode(text, i)
+                    n += 1
+                    i = _skip(text, i)
+                    if text[i:i + 1] == ",":
+                        i = _skip(text, i + 1)
+            else:
+                _, i = dec.raw_decode(text, i)
+            i = _skip(text, i)
+            if text[i:i + 1] == ",":
+                i = _skip(text, i + 1)
+    except (ValueError, IndexError):
+        pass
+    return out
+
+
+def parse(text: str) -> dict:
+    """The proposals document of ``text`` or ``Rejected`` (every fault names its line)."""
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise Rejected([f"line {exc.lineno}: not valid JSON ({exc.msg}, column {exc.colno})"]) from None
+    found = problems(doc, proposal_lines(text))
+    if found:
+        raise Rejected(found)
+    return doc
+
+
+def load(path) -> dict:
+    p = Path(path)
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Rejected([f"line 1: the file cannot be read ({exc})"]) from None
+    return parse(text)
+
+
+# -------------------------------------------------------------------------------------------------------- the text
+def _alt(values) -> str:
+    return "\\|".join(values)
+
+
+def _answer_cell(kind: str) -> str:
+    return {
+        "region_class": '`{"class": "' + _alt(REGION_CLASSES) + '"}`',
+        "storey": '`{"level_name": "2. Kat", "elevation": {"from_text": "<text id>"}}` (or `{"from_mark": "<level mark id>"}`, or '
+                  '`{"same_as": "<level id>"}`; the key `elevation` is optional)',
+        "repeat_of": '`{"repeat_of": "<region id>"}`',
+        "stacking_anchor": '`{"levels": ["L1", "L2"]}` (the level of each id, in order)',
+        "line_role": '`{"role": "' + _alt(LINE_ROLES) + '"}`',
+        "opening_type": '`{"type": "' + _alt(OPENING_TYPES) + '"}`',
+        "stair_route": '`{"from": "L0", "to": "L1", "direction": "' + _alt(DIRECTIONS) + '"}` (the way the first numbered '
+                       'flight climbs on the page)',
+        "completion": '`{"completion": "' + _alt(COMPLETIONS) + '"}` (`none`: no completion here; the reason says why)',
+        "storey_from_section": '`{"level_name": "3. Kat", "repeat_plan": "<plan region id>"}`',
+        "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
+                           '(`keep`: the draft is right)',
+    }[kind]
+
+
+POINTS_CELL = {
+    "region_class": "a region id", "storey": "the plan region's id", "repeat_of": "a region id",
+    "stacking_anchor": "two drawn ids that are the same place (stairs, grid texts, columns)",
+    "line_role": "a line-set id (`ls_...`) or a wall id", "opening_type": "an opening id or a gap id (`gp_...`)",
+    "stair_route": "a stair id", "completion": "a room, level or region id",
+    "storey_from_section": "the section region id, then the level texts or marks it reads",
+    "question_answer": "the question's own ids",
+}
+
+
+def format_md() -> str:
+    rows = "\n".join(f"| `{k}` | {POINTS_CELL[k]} | {_answer_cell(k)} |" for k in KINDS)
+    example = json.dumps({"model": "<your model name, free text>", "round": 1, "project": "<project>",
+                          "proposals": [EXAMPLES["region_class"]]}, ensure_ascii=False, indent=1)
+    return f"""\
+## The proposals file
+
+Write ONE json file, `proposals.json`:
+
+```json
+{example}
+```
+
+Every proposal has `id` (unique in the file), `kind`, `points_at` (a non-empty list of ids of this packet, or pixel boxes
+`image:<image name>:x0,y0,x1,y1` on a packet image), `answer` (an object of text: NO numbers, NO coordinates), `reason` (one
+sentence, at most {REASON_MAX} characters) and `confidence` (0 to 1). A file with an unknown kind, an unknown key, a missing id,
+a number in an answer or a coordinate anywhere is rejected whole, with the line. You never type a coordinate: you point at
+ids; code resolves them.
+
+| kind | points_at | answer |
+|---|---|---|
+{rows}
+
+What code does with a proposal: `accepted_from_documents` (the drawing's geometry and texts confirm it), `accepted_inferred`
+(nothing contradicts it: it is built, labelled `inferred`, with your model, the round and your reason) or `rejected` (a
+measurement contradicts it; the next round's `feedback.md` says which). A proposal never moves or deletes a drawn line the checks
+confirm: a wall that bounds a room, lies on a wall layer and is drawn by the document stays a wall.
+"""
+
+
+FORMAT_MD = format_md()
