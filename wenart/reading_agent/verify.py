@@ -410,6 +410,51 @@ def line_geometry(t: Thing):
     return Point(pts[0]) if pts else None
 
 
+def wall_pair(cx: Ctx, t: Thing, g):
+    """The other face of a drawn wall: a wall-role line parallel to ``g`` (within ``line_pair_angle_deg``), ``line_pair_gap_min_m`` to
+    ``line_pair_gap_max_m`` away and facing it over ``line_pair_overlap_share`` of its length; ``(id, gap_m)`` or None."""
+    p = cx.p
+    if g is None or g.geom_type != "LineString" or g.length <= 0 or not t.level:
+        return None
+    (x0, y0), (x1, y1) = g.coords[0], g.coords[-1]
+    ang = math.atan2(y1 - y0, x1 - x0)
+    for it in cx.src.things_in(t, p["line_pair_gap_max_m"], limit=80):
+        if it.get("kind") not in ("line_set", "wall") or it.get("id") == t.id:
+            continue
+        try:
+            o = cx.src.resolve(it["id"])
+        except ResolveError:
+            continue
+        if o.kind == "line_set" and (o.data.get("role") or "wall") != "wall":
+            continue                                                       # a notation is no second face
+        og = line_geometry(o)
+        if og is None or og.geom_type != "LineString" or og.length <= 0:
+            continue
+        (a0, b0), (a1, b1) = og.coords[0], og.coords[-1]
+        d = abs(math.atan2(b1 - b0, a1 - a0) - ang) % math.pi
+        if math.degrees(min(d, math.pi - d)) > p["line_pair_angle_deg"]:
+            continue
+        gap = g.distance(og)
+        if not p["line_pair_gap_min_m"] <= gap <= p["line_pair_gap_max_m"]:
+            continue
+        if g.intersection(og.buffer(gap + 1e-3, cap_style=2)).length / g.length >= p["line_pair_overlap_share"]:
+            return it["id"], round(gap, 3)
+    return None
+
+
+def self_check_walls(cx: Ctx, effect: dict, ref: str) -> Optional[str]:
+    """The id of the self-check's RC4 finding (a drawn wall the model does not build) that names this line's entities, or None."""
+    ents = effect.get("entities")
+    handles = {str(h).split(":")[-1] for x in (ents if isinstance(ents, list) else [ents]) if x for h in str(x).split(",")}
+    for f in (cx.draft.get("self_check") or {}).get("findings") or []:
+        if f.get("check") != "RC4":
+            continue
+        ids = {str(i).split(":")[-1] for i in f.get("element_ids") or []} | {str(i) for i in f.get("element_ids") or []}
+        if ref in ids or (handles & ids):
+            return f.get("id") or "RC4"
+    return None
+
+
 def v_line_role(cx: Ctx, rec: dict):
     from shapely.geometry import Polygon
 
@@ -452,13 +497,27 @@ def v_line_role(cx: Ctx, rec: dict):
             checks, effect, role != draft_role and role in NON_WALL and draft_role in NON_WALL
     if role in NON_WALL:                                           # a wall proposed as a notation, a frame ...
         drawn = (lrole == "wall") or t.data.get("status") == "verified" or t.kind == "wall"
-        confirmed = bound >= p["line_bound_share"] and drawn
-        checks.append(chk("a_confirmed_wall_stays", not confirmed, {"bounds_room_share": r3(bound), "wall_layer": lrole == "wall"},
+        # review of 9 Dec 2026: a drawn wall is protected by what the drawing says of it, not by the rooms alone (a level with no
+        # room read has none): a room it bounds, its wall layer, its second face, the self-check's drawn-walls finding
+        why = []
+        if bound >= p["line_bound_share"] and drawn:
+            why.append(f"bounds a room over {bound:.0%} of its length")
+        if lrole == "wall" and draft_role == "wall":
+            why.append(f"lies on a wall layer ({layer}) and the draft reads it as a wall")
+        if t.kind == "wall" and t.data.get("status") == "verified":
+            why.append("is a built wall the drawing confirms")
+        pair = wall_pair(cx, t, g)
+        if pair:
+            why.append(f"has a second wall face {pair[0]} {pair[1]:.2f} m away (a wall pair)")
+        rc4 = self_check_walls(cx, effect, ref)
+        if rc4:
+            why.append(f"is a drawn wall line the self-check lists ({rc4})")
+        confirmed = bool(why)
+        checks.append(chk("a_confirmed_wall_stays", not confirmed, {"bounds_room_share": r3(bound), "wall_layer": lrole == "wall",
+                                                                     "wall_pair": pair[0] if pair else None, "self_check": rc4},
                           p["line_bound_share"]))
         if confirmed:
-            return REJECTED, (f"{ref} bounds a room over {bound:.0%} of its length and lies on "
-                              f"{'a wall layer' if lrole == 'wall' else 'a drawn wall'} ({layer}): a confirmed wall stays a wall"), \
-                checks, effect, True
+            return REJECTED, f"{ref} " + "; ".join(why) + ": a confirmed wall stays a wall", checks, effect, True
         if role == "stair_edge":
             near = [x for x in src.things_in(t, p["stair_edge_reach_m"]) if x["kind"] == "stair"]
             checks.append(chk("stair_near", bool(near), len(near), 1))

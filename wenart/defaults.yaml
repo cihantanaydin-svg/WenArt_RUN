@@ -285,6 +285,10 @@ reading_agent:
   elevation_tol_m: 0.05           # verify storey: two elevations are the same within this
   line_bound_room_m: 0.15         # verify line_role: a line bounds a room when within this of its outline
   line_bound_share: 0.6           # verify line_role: ... over this share of its length
+  line_pair_gap_min_m: 0.04       # verify line_role: two parallel wall-role lines this far apart (at least) ...
+  line_pair_gap_max_m: 0.6        # ... and at most this are the two faces of one drawn wall: it stays a wall
+  line_pair_angle_deg: 3.0        # verify line_role: parallel within this angle
+  line_pair_overlap_share: 0.5    # verify line_role: ... and facing each other over this share of the line
   line_cuts_room_share: 0.5       # verify line_role: a wall inside a room over this share of its length cuts the room
   stair_edge_reach_m: 0.6         # verify line_role: a stair edge lies within this of a stair
   frame_edge_share: 0.04          # verify line_role: a frame lies within this share of its region's size of the region's edge

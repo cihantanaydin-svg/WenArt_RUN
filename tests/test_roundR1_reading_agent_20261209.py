@@ -514,3 +514,50 @@ def test_review6_a_storey_from_a_section_fails_on_a_storey_height_that_does_not_
     tight = dict(RA.params(), storey_max_m=0.5)
     verdict, msg, checks, effect, _ = VF.v_storey_from_section(VF.Ctx(src, draft, qs, tight), rec)
     assert verdict == VF.REJECTED and "storey_height failed" in msg and any(c["name"] == "storey_height" and not c["ok"] for c in checks), msg
+
+
+def test_review7_a_drawn_wall_stays_a_wall_on_a_level_with_no_room_read(packet, tmp_path):
+    src = SR.Source.from_packet(packet, PROJECTS)
+    draft = json.loads((packet / "draft.json").read_text(encoding="utf-8"))
+    qs = json.loads((packet / "questions.json").read_text(encoding="utf-8"))["questions"]
+    real_of_level = src.reading.of_level
+    src.reading.of_level = lambda key, lid: [] if key == "rooms" else real_of_level(key, lid)          # a level with no room read
+    cx = VF.Ctx(src, draft, qs, RA.params())
+    rec = {"id": "w", "kind": "line_role", "points_at": ["w_L0_002"], "answer": {"role": "notation"}, "reason": "r", "confidence": 0.8}
+    verdict, msg, checks, effect, _ = VF.v_line_role(cx, rec)
+    assert verdict == VF.REJECTED and "stays a wall" in msg and "bounds a room" not in msg, msg
+    assert any(c["name"] == "a_confirmed_wall_stays" and not c["ok"] for c in checks)
+    # the self-check's drawn-walls finding names the entity: a drawn wall line, whatever the rooms say
+    cx.draft = dict(draft, self_check={"findings": [{"id": "f1", "check": "RC4", "element_ids": ["TEXT:1F", "LINE:2A"]}]})
+    assert VF.self_check_walls(cx, {"entities": "LINE:2A"}, "ls_L0_999") == "f1"
+    assert VF.self_check_walls(cx, {"entities": ["LINE:3B"]}, "ls_L0_999") is None
+
+
+def test_review7_the_two_faces_of_one_wall_are_found_by_geometry_only():
+    from shapely.geometry import LineString
+
+    thing = SR.Thing(id="a", kind="line_set", level="L0", bpoints=[(0, 0), (4, 0)], data={"role": "wall"})
+    parts = {"b": SR.Thing(id="b", kind="line_set", level="L0", bpoints=[(0.2, 0.2), (4, 0.2)], data={"role": "wall"}),
+             "c": SR.Thing(id="c", kind="line_set", level="L0", bpoints=[(0, 1.5), (4, 1.5)], data={"role": "wall"}),
+             "d": SR.Thing(id="d", kind="line_set", level="L0", bpoints=[(0, 0.2), (4, 0.2)], data={"role": "notation"})}
+
+    class _Src:
+        def __init__(self, ids):
+            self.ids = ids
+
+        def things_in(self, t, reach, limit=40):
+            return [{"id": i, "kind": "line_set"} for i in self.ids]
+
+        def resolve(self, ref):
+            return parts[ref]
+
+    class _Cx:
+        p = RA.params()
+
+        def __init__(self, ids):
+            self.src = _Src(ids)
+
+    g = LineString(thing.bpoints)
+    assert VF.wall_pair(_Cx(["b"]), thing, g) == ("b", 0.2)
+    assert VF.wall_pair(_Cx(["c"]), thing, g) is None                 # 1.5 m away: no second face
+    assert VF.wall_pair(_Cx(["d"]), thing, g) is None                 # a notation is no second face
