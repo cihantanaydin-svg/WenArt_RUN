@@ -161,14 +161,20 @@ def _code_of(folder: Path) -> Optional[str]:
 
 def unpinned_reading(folder: Path, project: str, rerun: Path, projects_dir: Optional[Path] = None) -> tuple:
     """The "before" of the gate: the ingest of the project WITHOUT the agent's decisions, at the same code as the pinned re-run
-    (``<project>/unpinned/``, kept while its commit equals the re-run's; the packet's reading may be of older code, so its numbers
-    would mix the code's change with the agent's). Returns ``(folder, how)``."""
-    dest = Path(folder) / "unpinned"
+    (``<project>/unpinned/`` or ``unpinned_run/``, reused only while its commit equals the re-run's; the packet's reading may be of
+    older code, so its numbers would mix the code's change with the agent's). Returns ``(folder, how)``; raises ``ValueError`` when no
+    baseline of the re-run's code exists (the gate then says "not measured")."""
     want = _code_of(rerun)
-    if (dest / "building.json").is_file() and (want is None or _code_of(dest) == want):
-        return dest, "kept"
-    if dest.is_symlink():
-        dest = Path(folder) / "unpinned_run"
+    if not want:
+        raise ValueError("the pinned re-run does not say which code made it (no code_commit in its sheets.json): a baseline cannot be "
+                         "matched to it")
+    for name in ("unpinned", "unpinned_run"):
+        d = Path(folder) / name
+        if (d / "building.json").is_file() and _code_of(d) == want:
+            return d, "kept"
+    dest = Path(folder) / "unpinned"
+    if dest.is_symlink() or (dest / "building.json").is_file():
+        dest = Path(folder) / "unpinned_run"                                  # never overwrite a baseline somebody else made
     import os
 
     from wenart.ingest import pipeline as PL
@@ -182,6 +188,8 @@ def unpinned_reading(folder: Path, project: str, rerun: Path, projects_dir: Opti
             os.environ.pop("WENART_RULES_OFF", None)
         else:
             os.environ["WENART_RULES_OFF"] = old
+    if _code_of(dest) != want:
+        raise ValueError(f"the baseline ran at commit {_code_of(dest)}, the pinned re-run at {want}: the two are not of the same code")
     return dest, "run"
 
 

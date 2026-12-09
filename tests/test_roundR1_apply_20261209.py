@@ -694,3 +694,38 @@ def test_pass2_s1_the_other_regions_of_a_decision_are_pinned_and_checked_too():
         assert out[0]["outcome"] == "failed" and out[0]["message"].startswith("refused:") and warns
     # the tolerance is a named key
     assert AGR.params()["pin_box_tol"] == 0.01
+
+
+def test_pass2_s5_a_baseline_of_other_code_is_never_kept_and_a_rerun_is_reused(tmp_path, monkeypatch):
+    from wenart.ingest import pipeline as PL
+    from wenart.reading_agent import gate as GT
+
+    def make(d, commit):
+        (d / "reading_check").mkdir(parents=True, exist_ok=True)
+        (d / "building.json").write_text("{}", encoding="utf-8")
+        (d / "sheets.json").write_text(json.dumps({"code_commit": commit} if commit else {}), encoding="utf-8")
+
+    folder, rerun = tmp_path / "p", tmp_path / "rerun"
+    folder.mkdir()
+    make(rerun, None)
+    with pytest.raises(ValueError, match="does not say which code"):
+        GT.unpinned_reading(folder, "p", rerun)                       # no commit to match: not measured, whatever is lying there
+    make(rerun, "aaa")
+    make(folder / "unpinned", "old")                                  # a stale baseline is not kept
+    calls = []
+
+    def fake_run(pd, out, no_ai=True, **kw):
+        calls.append(Path(out).name)
+        make(Path(out), "aaa")
+        return {}, None
+
+    monkeypatch.setattr(PL, "run_project", fake_run)
+    got, how = GT.unpinned_reading(folder, "p", rerun)
+    assert how == "run" and got.name == "unpinned_run" and calls == ["unpinned_run"] and (folder / "unpinned" / "sheets.json").read_text() \
+        == json.dumps({"code_commit": "old"})
+    got2, how2 = GT.unpinned_reading(folder, "p", rerun)              # the run of the first call is reused
+    assert how2 == "kept" and got2 == got and calls == ["unpinned_run"]
+    # a run of other code than the re-run's is no baseline
+    make(rerun, "bbb")
+    with pytest.raises(ValueError, match="not of the same code"):
+        GT.unpinned_reading(folder, "p", rerun)
