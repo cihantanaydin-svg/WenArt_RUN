@@ -355,6 +355,10 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
         assert v[pid]["verdict"] == VF.INFERRED and v[pid]["label"] == "inferred", (pid, v[pid]["message"])
     assert v["st_ok"]["effect"]["op"] == "storey" and v["st_ok"]["effect"]["level_name"] == "1. Kat"          # the storey is accepted (review)
     assert "assumed, not measured" in v["ot_assumed"]["message"]
+    # review 5: a kind the pipeline only records says so in the verdict, and a storey's verified elevation is not pinned
+    assert VF.NOT_APPLIED in v["lr_ok"]["message"] and VF.NOT_APPLIED in v["sa_ok"]["message"] and VF.NOT_APPLIED not in v["rc_ok"]["message"]
+    assert "not pinned" in v["st_ok"]["message"]
+    assert "not applied in this round" in (out / "feedback.md").read_text(encoding="utf-8")
     for pid in ("rc_bad", "st_bad", "rp_bad", "sa_bad", "lr_bad", "sr_bad", "cp_bad", "qa_bad"):
         assert v[pid]["verdict"] == VF.REJECTED and v[pid]["effect"] is None, (pid, v[pid]["message"])
         assert any(not c["ok"] for c in v[pid]["checks"]), pid
@@ -477,3 +481,10 @@ def test_review2_a_drawn_sill_rejects_window_to_door_but_an_assumed_sill_only_no
     layered = dict(assumed, evidence=[{"layer": "WINDOW", "text": ""}])
     verdict, message, *_ = _opening_cx(layered, "door")
     assert verdict == VF.REJECTED and "window" in message
+
+
+def test_review5_the_recorded_kinds_of_verify_are_those_the_pipeline_only_records():
+    from wenart.ingest import agent_reading as AGR
+
+    assert tuple(VF.RECORDED_OPS) == tuple(AGR.RECORDED_OPS)
+    assert VF.accepted_note("m", {"op": "keep"}).endswith("(recorded)]") and VF.accepted_note("m", {"op": "region_class"}) == "m"

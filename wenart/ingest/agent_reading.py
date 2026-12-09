@@ -293,7 +293,9 @@ def level_outcomes(regions: list, entries: list, pins: Optional[dict], warnings:
                                                        "region_id": r.id})
             warnings.append(f"{r.file} {r.id}: level {r.level['id']} {r.level['label']} by the reasoning reader "
                             f"({dec.get('model')}, round {dec.get('round')}, {dec.get('label')}): {dec.get('reason')}")
-            out.append(outcome(dec, "applied", f"{r.id} is level {r.level['id']} ({r.level['label']})", {"level": r.level["id"]}))
+            note = (f"; the verified elevation {e['elevation']:+.2f} m is not pinned (the level word is taken)"
+                    if e.get("elevation") is not None else "")
+            out.append(outcome(dec, "applied", f"{r.id} is level {r.level['id']} ({r.level['label']}){note}", {"level": r.level["id"]}))
         else:
             out.append(outcome(dec, "failed", f"{r.id}: the level word {listed[dec['id']]['level']!r} gave no level"))
     return out
@@ -538,7 +540,7 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                                  "decided_by": "agent", "levels_marked_low": marked, "counts": {k: sum(1 for o in outs if o["outcome"] == k) for k in OUTCOMES},
                                  "decisions": outs}
     for o in outs:
-        if warn and o["outcome"] in ("applied", "failed", "not_found"):
+        if warn and o["outcome"] in ("applied", "failed", "not_found", "recorded"):
             warn(f"reasoning reader {o['id']} ({o['op']}): {o['outcome']}: {o['message']}")
     return outs
 

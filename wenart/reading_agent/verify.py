@@ -891,6 +891,22 @@ DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_r
 
 
 # ------------------------------------------------------------------------------------------------------ the run
+# the kinds the pipeline only records in this round (``ingest.agent_reading.RECORDED_OPS``; a test keeps the two equal)
+RECORDED_OPS = ("line_role", "stacking_anchor", "keep")
+NOT_APPLIED = "accepted, not applied in this round (recorded)"
+
+
+def accepted_note(msg: str, effect: Optional[dict]) -> str:
+    """What the verdict message must not hide (review of 9 Dec 2026): a kind the pipeline only records is accepted but changes
+    nothing yet; a storey's measured elevation is not pinned (the pipeline takes the level word only)."""
+    op = (effect or {}).get("op")
+    if op in RECORDED_OPS:
+        return f"{msg} [{NOT_APPLIED}]"
+    if op == "storey" and (effect or {}).get("elevation") is not None:
+        return f"{msg} [the verified elevation {effect['elevation']:+.2f} m is recorded, not pinned: the level word is taken]"
+    return msg
+
+
 def verdict_of(cx: Ctx, rec: dict) -> dict:
     """The verdict record of one proposal (every ``Reject`` and every unexpected fault of a check is a rejection with the cause)."""
     base = {"id": rec["id"], "kind": rec["kind"], "points_at": rec["points_at"], "answer": rec["answer"], "reason_given": rec["reason"],
@@ -905,6 +921,8 @@ def verdict_of(cx: Ctx, rec: dict) -> dict:
         return dict(base, verdict=REJECTED, label=None, message=msg, checks=[chk("check_runs", False, None, None, msg)], effect=None,
                     changes_draft=True)
     label = {FROM_DOCUMENTS: "from_documents", INFERRED: "inferred", REJECTED: None}[verdict]
+    if verdict != REJECTED:
+        msg = accepted_note(msg, effect)
     return dict(base, verdict=verdict, label=label, message=msg, checks=checks, effect=None if verdict == REJECTED else effect,
                 changes_draft=bool(changes), rejected_effect=effect if verdict == REJECTED else None)
 
@@ -932,8 +950,12 @@ def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list,
     out += ["", f"## Accepted ({len(acc)})", ""]
     if acc:
         out += ["| proposal | kind | verdict | changes the draft | what the drawing says |", "|---|---|---|---|---|"]
-        out += [f"| {v['id']} | {v['kind']} | {v['verdict']} | {'yes' if v['changes_draft'] else 'no'} | {v['message'].replace('|', '/')[:150]} |"
+        out += [f"| {v['id']} | {v['kind']} | {v['verdict']} | {'yes' if v['changes_draft'] else 'no'} | {v['message'].replace('|', '/')[:260]} |"
                 for v in acc]
+        rec = [v for v in acc if (v.get("effect") or {}).get("op") in RECORDED_OPS]
+        if rec:
+            out += ["", f"{len(rec)} of these ({', '.join(v['id'] for v in rec)}) are {NOT_APPLIED}: the pipeline keeps them as findings "
+                    f"and does not act on them yet."]
     sc = draft.get("self_check") or {}
     findings = sc.get("findings") or []
     out += ["", f"## What the self-check of the draft still finds ({len(findings)}, verdict {sc.get('verdict')})", ""]

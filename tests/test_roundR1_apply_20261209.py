@@ -591,3 +591,11 @@ def test_review3_the_verify_pins_the_region_and_a_changed_document_or_commit_is_
     fake = dict(doc, documents={"no-such-file.pdf": "0" * 64}, reading_commit="0000000")
     lines = AGR.drift(fake, PROJECTS / PROJECT)
     assert any("gone from the project" in x for x in lines) and any("commit 0000000" in x for x in lines)
+
+
+def test_review5_a_recorded_decision_is_warned_about_in_the_run(tmp_path):
+    doc = _accepted({"op": "line_role", "target": "w1", "role": "notation", "level": "L0"}, {"op": "keep"})
+    warns: list = []
+    outs = AGR.apply_building({"levels": []}, doc, [], warns.append)
+    assert [o["outcome"] for o in outs] == ["recorded", "recorded"]
+    assert len(warns) == 2 and all("recorded" in w for w in warns)
