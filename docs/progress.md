@@ -11735,3 +11735,18 @@ Contracts: `check_accepted` needs the new effects' keys. Tests: `tests/test_roun
 - Review of 9 Dec 2026, pass 2, fix S2 (RC9 carries its value): the self-check that emits the RC9 finding (`crossdoc.rc9`) writes the section value as the field `section_floor_m`, `draft.check_rows` keeps it in the packet row, and `fit_elevation_mark` reads the field instead of parsing "puts the floor at" out of the message; a finding without the field has no fit rule (the verdict is recorded only, `fit_rule` None). Tests: `tests/test_roundR2_findings_20261209.py` (RC9 verdicts, `test_review_p2_s2_*`).
 - Review of 9 Dec 2026, pass 2, fix S5 (stale texts, one definition): the literal 0.05 of `_room_holding` is gone with the S3 rewrite (the fit rules hold no bare tolerance); the module table of `agent_reading.py` and the docstring of `verify.pair_rotations` now say the turn is measured and recorded only (the ingest refuses a rotated transform) and that an unmeasured anchor moves nothing; `STAIR_VETO_KINDS` is defined once, in `wenart/schema/contracts.py`, and imported by `agent_reading.py` and `verify.py`. Test: `tests/test_roundR2_findings_20261209.py::test_review_p2_s5_*`.
 - Review of 9 Dec 2026, pass 2: the L2 loop tests know refuted_by_agent: `tests/test_roundL2_loop_classes_20261206.py` (the status set, the queue totals and the per-cause counts) now include the status `refuted_by_agent` that item 5 added to `loop.STATUSES`.
+
+**Coordinator gates and decision (R2, 9 Dec 2026).** Builder Sonnet 5.5 (high), reviewer Opus 5.5 (high) in two passes.
+First review: merge after fixes, five blocking (the ingest refuses a rotated region transform, so a turn from two anchors
+must stay recorded; stair vetoes measured with uncomposed chain shifts; downward anchor chains pinned in the wrong order;
+a finding verdict refuted by any id within reach instead of a fit rule per finding kind; one Turkish literal) and seven
+smaller; second review: two blocking (the verifier's chain composition pinned anchors the ingest skips; a finding kind
+without a fit rule still left the counts end to end) and five smaller; the builder fixed all nineteen with a test each,
+then the two L2 loop tests that assert the status set. Gates on the final code (471ab4d9; the pre-flight on e0abd0d9,
+the last commit touches tests only): score gate holds; pre-flight 20 projects, 0 worse (stored with `--update`); replay
+63 of 63 in 572 s; fuzz gate holds; full CPU test set 16,748 passed, failures only the known base list; the R1 regress
+(finished meanwhile) regressed exactly the ten known stale baselines and nothing else. With the new code the stored
+round-1 proposals of the reader move real19 L1 to L3 and real13 L4 onto their cores (drawn-wall overlap 0.12 to 0.23,
+0.14 to 0.38, 0.19 to 0.43) and both self-checks go from "fix before a pod run" to "ready" (85 to 83, 282 to 265
+findings). Merged on Fable_2nd by fast-forward. Next: reader round 2 on fresh packets of real19 and real13 (finding
+verdicts, rooms, openings, walls), apply, gate, publish; then the fix projects and one structure pod.
