@@ -31,6 +31,15 @@ GATE_NAME = "gate.json"
 SEVERE = ("critical", "major")
 
 
+def sha256_of(path: Path) -> Optional[str]:
+    import hashlib
+
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def rounds_of(folder: Path) -> list:
     out = []
     for d in sorted(Path(folder).glob("round*")):
@@ -171,6 +180,7 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
     if row["truth"]["lost"]:
         row["why"].append("a correction of the user no longer holds: " + "; ".join(row["truth"]["lost"]))
     row["holds"] = not row["why"]
+    row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
     return row
 
 
@@ -181,6 +191,9 @@ def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, l
     doc = {"version": 1, "work": work.as_posix(), "projects": rows,
            "falls": [r["project"] for r in rows if r.get("holds") is False],
            "holds": [r["project"] for r in rows if r.get("holds")], "not_measured": [r["project"] for r in rows if r.get("holds") is None]}
+    for r in rows:
+        if r.get("round"):
+            write_json(work / r["project"] / f"round{r['round']}" / GATE_NAME, r)       # what ``apply.publish`` reads
     dest = Path(out) if out else work
     dest.mkdir(parents=True, exist_ok=True)
     write_json(dest / GATE_NAME, doc)

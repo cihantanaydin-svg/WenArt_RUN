@@ -2,7 +2,8 @@
 (round R1, item 5; phase 2 of ``docs/roadmap_structure.md``).
 
     python -m wenart.reading_agent apply --project P --packet W/P --verdicts W/P/round1/verdicts.json --out W/P/round1/apply
-                                         [--publish] [--no-rerun] [--projects-dir D]
+                                         [--no-rerun] [--projects-dir D]
+    python -m wenart.reading_agent publish --work W --project P [--round n]
 
 What it does
   1. reads ``verdicts.json`` (contract ``check_verdicts``) and keeps every proposal code accepted (``accepted_from_documents``,
@@ -13,8 +14,10 @@ What it does
      decisions pinned (``agent_pins``) and writes ``apply.md`` / ``apply.json``: what each decision became in the pipeline
      (``applied``, ``confirmed``, ``recorded``, ``failed``, ``not_found``) and the reading's self-check before (the packet's draft)
      and after;
-  4. with ``--publish``: copies ``accepted.json`` to ``results/reading_agent/<project>/accepted.json``, where the pipeline (a pod
-     run, replay, preflight) finds it. The stored reading in ``results/readings/`` is never overwritten.
+  4. ``publish`` (a separate step, review of 9 Dec 2026): copies ``accepted.json`` to ``results/reading_agent/<project>/accepted.json``,
+     where the pipeline (a pod run, replay, preflight) finds it, and only when the gate of that round (``gate``, which writes
+     ``round<n>/gate.json``) holds for exactly that file: not run, not measured, fallen or another ``accepted.json`` refuses it.
+     ``apply`` itself never touches ``results/``. The stored reading in ``results/readings/`` is never overwritten.
 
 Pure Python, no model, no HTTP. ``apply`` never edits a reading by hand: every effect is the pipeline's own code taking the decision
 (``wenart.ingest.agent_reading``).
@@ -81,9 +84,8 @@ def rerun(project: str, doc: dict, out: Path, projects_dir: Optional[Path] = Non
             "agent_completions": building.get("agent_completions") or [], "summary": AGR.summary_md(reading.get("decisions") or [])}
 
 
-def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = None, publish: bool = False,
-          do_rerun: bool = True, results_dir: Optional[Path] = None) -> dict:
-    """Write ``accepted.json`` (and with ``publish`` the repository's copy), run the stages again with it and report."""
+def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = None, do_rerun: bool = True) -> dict:
+    """Write ``accepted.json``, run the stages again with it and report (never writes ``results/``: see ``publish``)."""
     from wenart.schema import contracts as C
 
     packet, out = Path(packet), Path(out)
@@ -101,17 +103,10 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
     if problems:
         raise ValueError("the accepted decisions break their contract: " + "; ".join(problems[:3]))
     write_json(out / ACCEPTED_NAME, doc)
-    res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"], "published": None,
+    res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"],
            "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None}
     draft = read_json(packet / "draft.json") or {}
     res["self_check_before"] = self_check_of(draft.get("self_check"))
-    if publish:
-        from wenart.ingest import agent_reading as AGR
-
-        target = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project
-        target.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(out / ACCEPTED_NAME, target / ACCEPTED_NAME)
-        res["published"] = (target / ACCEPTED_NAME).as_posix()
     if do_rerun and doc["decisions"]:
         res["rerun"] = rerun(project, doc, out / "rerun", projects_dir)
     write_json(out / APPLY_NAME, res)
@@ -119,14 +114,43 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
     return res
 
 
+def publish(work, project: str, round_n: Optional[int] = None, results_dir: Optional[Path] = None) -> dict:
+    """Copy the ``accepted.json`` of a round to ``results/reading_agent/<project>/`` when that round's gate holds for exactly this
+    file; raises ``ValueError`` with the reason otherwise (nothing is copied)."""
+    from wenart.reading_agent import gate as GT
+
+    folder = Path(work) / project
+    rounds = GT.rounds_of(folder)
+    n = round_n or (rounds[-1] if rounds else None)
+    if n is None or n not in rounds:
+        raise ValueError(f"no applied round {round_n or ''} in {folder.as_posix()} (run `apply` first)")
+    src = folder / f"round{n}" / "apply" / ACCEPTED_NAME
+    gate_file = folder / f"round{n}" / GT.GATE_NAME
+    gate = read_json(gate_file) if gate_file.is_file() else None
+    if not gate:
+        raise ValueError(f"round {n} has no gate result (run `gate --work {Path(work).as_posix()}` first): nothing is published")
+    if gate.get("holds") is not True:
+        why = "; ".join(gate.get("why") or []) or "the gate did not hold"
+        raise ValueError(f"the gate of round {n} says {'not measured' if gate.get('holds') is None else 'it FALLS'}: {why}")
+    if (gate.get("self_check") or {}).get("evaluated") is not True:
+        raise ValueError(f"the gate of round {n} did not evaluate the self-check")
+    if gate.get("accepted_sha256") != GT.sha256_of(src):
+        raise ValueError(f"the gate of round {n} was run on another accepted.json than this one: run the gate again")
+    from wenart.ingest import agent_reading as AGR
+
+    target = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, target / ACCEPTED_NAME)
+    return {"project": project, "round": n, "published": (target / ACCEPTED_NAME).as_posix()}
+
+
 def apply_md(res: dict, doc: dict) -> str:
     c = res["counts"]
     lines = [f"# Apply: {res['project']}, round {res['round']} ({res['model']})", "",
              f"{c['accepted']} accepted ({c['from_documents']} from_documents, {c['inferred']} inferred, {c['changes_draft']} change the "
              f"draft), {c['rejected']} rejected (they change nothing).", ""]
-    if res.get("published"):
-        lines.append(f"Published to `{res['published']}`: the pipeline reads it (switch `p2_agent_reading`).")
-        lines.append("")
+    lines.append("Nothing is published: run `gate`, and `publish` when the gate holds.")
+    lines.append("")
     rr = res.get("rerun")
     if rr is None:
         lines.append("The stages were not run again (`--no-rerun`, or nothing accepted).")

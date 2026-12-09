@@ -67,7 +67,7 @@ def applied(packet, tmp_path_factory):
     path.write_text(json.dumps({"model": "test reader", "round": 1, "project": PROJECT, "proposals": props}), encoding="utf-8")
     vdir = tmp / "round1"
     VF.verify(PROJECT, packet, path, vdir, PROJECTS)
-    res = AP.apply(PROJECT, packet, vdir / "verdicts.json", vdir / "apply", PROJECTS, results_dir=tmp / "results")
+    res = AP.apply(PROJECT, packet, vdir / "verdicts.json", vdir / "apply", PROJECTS)
     building = json.loads((vdir / "apply" / "rerun" / "building.json").read_text(encoding="utf-8"))
     return SimpleNamespace(res=res, out=vdir / "apply", building=building, tmp=tmp,
                            verdicts={v["id"]: v for v in json.loads((vdir / "verdicts.json").read_text(encoding="utf-8"))["verdicts"]})
@@ -104,7 +104,7 @@ def test_an_accepted_file_is_written_only_from_accepted_proposals_and_passes_its
     assert not ({"stair_bad", "open_bad", "comp_bad", "class_bad", "comp_slab"} & ids)       # comp_slab: it would cover a stair well
     assert {r["id"] for r in doc["rejected"]} == {"stair_bad", "open_bad", "comp_bad", "class_bad", "comp_slab"}
     assert all(d["decided_by"] == "agent" and d["model"] == "test reader" and d["round"] == 1 for d in doc["decisions"])
-    assert applied.res["published"] is None
+    assert "published" not in applied.res and not (applied.tmp / "results").exists()          # apply never writes results/
 
 
 # ---------------------------------------------------------------------------------------------------- the pipeline takes them
@@ -153,13 +153,36 @@ def test_the_stored_reading_and_the_fresh_reading_are_never_overwritten(applied,
     assert not (ROOT / "results" / "reading_agent" / PROJECT).exists()
 
 
-def test_publish_copies_accepted_json_where_the_pipeline_reads_it(packet, applied):
-    out = applied.tmp / "published"
-    res = AP.apply(PROJECT, packet, applied.tmp / "round1" / "verdicts.json", out, PROJECTS, publish=True, do_rerun=False,
-                   results_dir=applied.tmp / "results")
-    target = applied.tmp / "results" / PROJECT / "accepted.json"
-    assert res["published"] == target.as_posix() and target.is_file()
-    assert json.loads(target.read_text(encoding="utf-8")) == json.loads((out / "accepted.json").read_text(encoding="utf-8"))
+def test_review4_publish_is_a_separate_step_that_needs_the_gate_of_that_round_to_hold(packet, applied, tmp_path):
+    from wenart.reading_agent import gate as GT
+
+    w, folder = _work(tmp_path, packet)
+    results = tmp_path / "results"
+    target = results / PROJECT / "accepted.json"
+    (folder / "round1").symlink_to((applied.tmp / "round1").resolve())
+    with pytest.raises(ValueError, match="no gate result"):
+        AP.publish(w, PROJECT, results_dir=results)                                  # never gated
+    GT.gate(w)                                                                      # round 1 loses a correction of the user: it falls
+    with pytest.raises(ValueError, match="FALLS"):
+        AP.publish(w, PROJECT, results_dir=results)
+    vdir = _round(packet, [_prop("c1", "region_class", ["r2"], {"class": "floor_plan"})], tmp_path, n=2)
+    (folder / "round2").symlink_to(vdir.resolve())
+    with pytest.raises(ValueError, match="no gate result"):
+        AP.publish(w, PROJECT, 2, results_dir=results)
+    GT.gate(w, round_n=2)
+    assert not target.exists()
+    res = AP.publish(w, PROJECT, 2, results_dir=results)
+    assert res["published"] == target.as_posix()
+    assert json.loads(target.read_text(encoding="utf-8")) == json.loads((vdir / "apply" / "accepted.json").read_text(encoding="utf-8"))
+    # a gate of another accepted.json than the one on disk refuses
+    acc = vdir / "apply" / "accepted.json"
+    doc = json.loads(acc.read_text(encoding="utf-8"))
+    doc["model"] = "somebody else"
+    target.unlink()
+    acc.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="another accepted.json"):
+        AP.publish(w, PROJECT, 2, results_dir=results)
+    assert not target.exists()
 
 
 def test_apply_refuses_a_verdicts_file_of_another_project_or_a_refused_proposals_file(packet, applied, tmp_path):

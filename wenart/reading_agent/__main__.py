@@ -2,8 +2,9 @@
 
     packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
     verify --project P --packet W/P --proposals F --out W/P/round<n>/   measure every proposal: verdicts.json, feedback.md, log
-    apply --project P --packet W/P --verdicts V --out W/P/round<n>/apply [--publish] [--no-rerun]   pin the accepted ones, run the stages again
+    apply --project P --packet W/P --verdicts V --out W/P/round<n>/apply [--no-rerun]   pin the accepted ones, run the stages again
     gate --work W [--projects a,b] [--round n] [--out D]         what the decisions did: loop findings, self-check, the user's corrections (gate.md, gate.json)
+    publish --work W --project P [--round n]                     copy accepted.json to results/reading_agent/ only when that round's gate holds
     check --proposals F                                          read a proposals file: ok, or the lines of its faults (nothing is written)
     measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
@@ -51,7 +52,6 @@ def main(argv=None) -> int:
     ap_.add_argument("--packet", required=True)
     ap_.add_argument("--verdicts", required=True, help="verdicts.json of verify")
     ap_.add_argument("--out", required=True, help="the apply folder (accepted.json, apply.md, rerun/)")
-    ap_.add_argument("--publish", action="store_true", help="copy accepted.json to results/reading_agent/<project>/ (where the pipeline reads it)")
     ap_.add_argument("--no-rerun", action="store_true", help="write accepted.json only; do not run the ingest again")
     ap_.add_argument("--projects-dir", default=None)
 
@@ -61,6 +61,12 @@ def main(argv=None) -> int:
     gt.add_argument("--round", type=int, default=None, dest="round_n")
     gt.add_argument("--loop-dir", default=None, help="the structure loop's results (default: results/loop)")
     gt.add_argument("--out", default=None, help="where gate.md and gate.json go (default: the work folder)")
+
+    pb = sub.add_parser("publish", help="copy accepted.json to results/reading_agent/<project>/ (only after the gate of the round holds)")
+    pb.add_argument("--work", required=True)
+    pb.add_argument("--project", required=True)
+    pb.add_argument("--round", type=int, default=None, dest="round_n")
+    pb.add_argument("--results-dir", default=None)
 
     ck = sub.add_parser("check", help="check a proposals file against the strict format")
     ck.add_argument("--proposals", required=True)
@@ -81,12 +87,22 @@ def main(argv=None) -> int:
 
         try:
             res = AP.apply(args.project, Path(args.packet), Path(args.verdicts), Path(args.out),
-                           Path(args.projects_dir) if args.projects_dir else None, publish=args.publish, do_rerun=not args.no_rerun)
+                           Path(args.projects_dir) if args.projects_dir else None, do_rerun=not args.no_rerun)
         except ValueError as exc:
             print(f"apply refused: {exc}")
             return 1
         print(f"apply {args.project}: {res['counts']} -> {args.out}"
               + (f"; outcomes {res['rerun']['counts']}" if res.get("rerun") else ""))
+        return 0
+    if args.cmd == "publish":
+        from wenart.reading_agent import apply as AP
+
+        try:
+            res = AP.publish(Path(args.work), args.project, args.round_n, Path(args.results_dir) if args.results_dir else None)
+        except ValueError as exc:
+            print(f"publish refused: {exc}")
+            return 1
+        print(f"published {args.project} round {res['round']} -> {res['published']}")
         return 0
     if args.cmd == "gate":
         from wenart.reading_agent import gate as GT
