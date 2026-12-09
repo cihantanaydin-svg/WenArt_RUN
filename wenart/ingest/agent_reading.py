@@ -432,6 +432,9 @@ def _side(vec) -> str:
     return "up" if y > 0 else "down"
 
 
+OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
+
+
 def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     from wenart.blender import stair_access as SA
 
@@ -450,6 +453,10 @@ def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     if data.get("direction_assumed", True) is False:
         return outcome(dec, "failed", f"{piece['id']}: its rise direction is drawn ({data.get('direction_source') or 'an arrow or numbers'}); "
                                        f"the drawing decides")
+    if OPPOSITE.get(have) != e["climbs_toward"]:
+        # a turn is a half turn: only the opposite side can be reached (review of 9 Dec 2026: a sideways ask was "applied" as a flip)
+        return outcome(dec, "failed", f"{piece['id']} climbs {have or 'nowhere'}; a turn gives {OPPOSITE.get(have) or 'nothing'}, not "
+                                       f"{e['climbs_toward']}: the stair is left as it is")
     before = {"direction": copy.deepcopy(data.get("direction")), "direction_assumed": data.get("direction_assumed")}
     ok, text = SA.flip(building, piece, why=f"the reasoning reader ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}",
                        rule="reading_agent_stair_route")
@@ -457,11 +464,13 @@ def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     now = _side(data.get("direction"))
     if not ok:
         return outcome(dec, "failed", text)
-    if now != e["climbs_toward"]:
-        return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now} (the reader asked {e['climbs_toward']}; the other reading "
-                                       f"does not arrive): {text}", {"direction": [before["direction"], data.get("direction")]})
+    changed = {"direction": [before["direction"], data.get("direction")]}
     piece["adjusted_by_ai"] = {**(piece.get("adjusted_by_ai") if isinstance(piece.get("adjusted_by_ai"), dict) else {}),
-                               **adjusted(dec, "reading_agent_stair_route", {"direction": [before["direction"], data.get("direction")]})}
+                               **adjusted(dec, "reading_agent_stair_route", changed)}
+    if now != e["climbs_toward"]:
+        # the piece did change (and is labelled): the decision is not carried out as asked, and the outcome says what happened
+        return outcome(dec, "failed", f"{piece['id']}: turned {have} -> {now}, the reader asked {e['climbs_toward']}: the decision is not "
+                                       f"carried out as asked; the piece stays labelled adjusted_by_ai: {text}", changed)
     return outcome(dec, "applied", f"{piece['id']}: turned {have} -> {now}: {text}", {"direction": [before["direction"], data.get("direction")]})
 
 

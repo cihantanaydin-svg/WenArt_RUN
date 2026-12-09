@@ -628,3 +628,29 @@ def test_review8_the_gate_measures_against_an_unpinned_rerun_and_says_not_measur
     row3 = GT.gate(w2)["projects"][0]
     assert row3["holds"] is None and "reading_check.json" in row3["why"][0]
     assert C.check_gate({"projects": [row3], "falls": [], "holds": []}) == []
+
+
+def test_review9_a_stair_turn_is_applied_only_when_the_asked_side_is_reached(reading, monkeypatch):
+    from wenart.blender import stair_access as SA
+
+    building = json.loads((reading / "building.json").read_text(encoding="utf-8"))
+    piece = next(f for f in building["furniture"] if f.get("id") == "f_L0_001")
+    piece["stair"]["direction_assumed"] = True
+    have = AGR._side(piece["stair"]["direction"])
+    asked_other = "up" if have in ("left", "right") else "left"                  # a sideways ask: a half turn cannot reach it
+    dec = {"id": "s1", "kind": "stair_route", "model": "m", "round": 1, "reason": "r", "label": "inferred",
+           "effect": {"op": "stair_route", "stair": "f_L0_001", "level": "L0", "climbs_toward": asked_other}}
+    before = json.dumps(piece["stair"]["direction"])
+    out = AGR.turn_stair(building, dec, AGR.params())
+    assert out["outcome"] == "failed" and "a turn gives" in out["message"]
+    assert json.dumps(piece["stair"]["direction"]) == before and "adjusted_by_ai" not in piece              # nothing changed, nothing labelled
+    # the flip arrives on another side than the one asked: the piece is labelled, the outcome is not "applied"
+    def fake_flip(b, pc, why="", rule=""):
+        pc["stair"]["direction"] = [0.0, 1.0] if have in ("left", "right") else [1.0, 0.0]
+        return True, "turned"
+
+    monkeypatch.setattr(SA, "flip", fake_flip)
+    dec["effect"]["climbs_toward"] = AGR.OPPOSITE[have]
+    out = AGR.turn_stair(building, dec, AGR.params())
+    assert out["outcome"] == "failed" and "not carried out as asked" in out["message"]
+    assert piece["adjusted_by_ai"]["by"] == "agent" and piece["adjusted_by_ai"]["decision"] == "s1"
