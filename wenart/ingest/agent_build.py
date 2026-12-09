@@ -148,17 +148,34 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
 
 
 # ------------------------------------------------------------------------------------------------------ room_add
-def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict) -> tuple:
-    """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines noded and polygonized, the
-    face cut back by half the walls' thickness), with its area inside ``[lo, hi]`` m2; ``(None, None, why)`` otherwise."""
+def drawn_wall_lines(records) -> list:
+    """The centre lines (building metres) of the drawn pairs the wall reader recorded on a layer that draws walls (``records``: the
+    decision records of one level; any role the reader gave them): the walls a drawing shows that the reading may not have built.
+    Round R3 (item 5)."""
+    from wenart.ingest.generic import layer_names as LN
+
+    out = []
+    for r in records or []:
+        line = r.get("line")
+        if r.get("kind") in ("wall_or_notation", "wall_fill", "thin_wall", "wall_join", "wall_part") and line and len(line) == 2 \
+                and LN.draws_walls(r.get("layer")) and math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1e-6:
+            out.append((tuple(line[0][:2]), tuple(line[1][:2])))
+    return out
+
+
+def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=()) -> tuple:
+    """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
+    drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
+    ``[lo, hi]`` m2; ``(None, None, why)`` otherwise."""
     from shapely.geometry import LineString, Point
     from shapely.ops import polygonize, unary_union
 
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
-    if not walls:
+    if not walls and not extra_lines:
         return None, None, f"{lid} has no wall to close a room with"
-    thick = sorted(float(w.get("thickness") or p["build_wall_thickness_m"]) for w in walls)[len(walls) // 2]
-    faces = list(polygonize(unary_union([LineString([tuple(w["start"]), tuple(w["end"])]) for w in walls])))
+    thick = sorted(float(w.get("thickness") or p["build_wall_thickness_m"]) for w in walls)[len(walls) // 2] if walls else p["build_wall_thickness_m"]
+    faces = list(polygonize(unary_union([LineString([tuple(w["start"]), tuple(w["end"])]) for w in walls]
+                                        + [LineString([tuple(a), tuple(b)]) for a, b in extra_lines])))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
     if not hit:
@@ -172,8 +189,10 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict) ->
     return ring, round(face.area, 3), None
 
 
-def add_room(building: dict, dec: dict, params: dict) -> dict:
-    """``room_add`` applied (module docstring)."""
+def add_room(building: dict, dec: dict, params: dict, decisions=None) -> dict:
+    """``room_add`` applied (module docstring). Round R3 (item 5): an answer by ``type`` (a picture box where no label is drawn) closes the
+    face from the built and the drawn walls (``drawn_wall_lines`` of ``decisions``; the stored outline of the verdict when this run has none),
+    names the room by its type (the role name, ``label_inferred``) and keeps the dimension texts of the box as evidence."""
     from shapely.geometry import Point, Polygon
 
     from wenart import building as B
@@ -188,8 +207,11 @@ def add_room(building: dict, dec: dict, params: dict) -> dict:
         g = Polygon(r["polygon"])
         if g.is_valid and g.contains(Point(at[0], at[1])):
             return AR.outcome(dec, "confirmed", f"{r['id']} ({r.get('label')}) covers the label of {e.get('target')} already")
-    lo, hi = p[f"room_{e['size']}_m2"]
-    ring, area, why = room_face(building, lid, at, lo, hi, p)
+    by_type = bool(e.get("by_type"))
+    lo, hi = e.get("area_limits") or p[f"room_{e['size']}_m2"]
+    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)) if by_type else ())
+    if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid):
+        ring, area, why = e["polygon"], e.get("area_m2"), None          # a stored reading holds no pair records: the verdict's own outline
     if ring is None:
         return AR.outcome(dec, "failed", f"{e.get('target')}: {why}")
     g = Polygon(ring)
@@ -200,6 +222,19 @@ def add_room(building: dict, dec: dict, params: dict) -> dict:
     n = sum(1 for r in building.get("rooms") or [] if str(r.get("id", "")).startswith(f"r_{lid}_a")) + 1
     label = str(e.get("label") or "").strip()
     ev = AR.evidence(dec, "reading_agent_room")
+    if by_type:
+        ev.update(method="inferred", entity=e.get("target"), text=None,
+                  note=f"no label is drawn in the closed face of the built and drawn walls of {lid} ({area:.1f} m2): the reader names it a "
+                       f"{e.get('type')}; dimension texts in the box: {', '.join(e.get('evidence_texts') or []) or 'none'}; {dec.get('reason')}")
+        room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": e["type"], "polygon": ring,
+                "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
+                "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
+                                                                                       f"({dec.get('reason')})"},
+                "label_role": True, "label_placeholder": None,
+                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
+        building.setdefault("rooms", []).append(room)
+        return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} (the closed face of the built "
+                                          f"and drawn walls)", {"room": room["id"]})
     ev.update(entity=e.get("target"), text=label, note=f"the label {label!r} ({e.get('target')}) inside the closed face of the walls of {lid}: "
                                                       f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}")
     room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label.title(), "label_raw": label, "room_type": B.room_type_for(label, area),
@@ -207,6 +242,55 @@ def add_room(building: dict, dec: dict, params: dict) -> dict:
             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
     building.setdefault("rooms", []).append(room)
     return AR.outcome(dec, "applied", f"{room['id']}: {label!r}, {area:.1f} m2 on {lid} (the closed face round the label)", {"room": room["id"]})
+
+
+# ------------------------------------------------------------------------------------------------------ opening_merge
+def merge_openings(building: dict, dec: dict, params: dict) -> dict:
+    """``opening_add`` on two openings applied (round R3, item 5): the two leaves of one wall become ONE opening of the drawn type and the
+    width their size tags sum to, centred on the span both covered; the originals are removed and kept in ``building["agent_merged_openings"]``."""
+    p = _p()
+    e = dec["effect"]
+    ids = list(e.get("targets") or [])
+    ops = {o.get("id"): o for o in building.get("openings") or []}
+    if any(i not in ops for i in ids):
+        merged = [o for o in building.get("openings") or [] if sorted(o.get("merged_from") or []) == sorted(ids)]
+        if merged:
+            return AR.outcome(dec, "confirmed", f"{merged[0]['id']} is the merge of {', '.join(ids)} already")
+        return AR.outcome(dec, "failed", f"{', '.join(i for i in ids if i not in ops)} is no opening of this reading: nothing to merge")
+    a, b = ops[ids[0]], ops[ids[1]]
+    wall = next((w for w in building.get("walls") or [] if w.get("id") == a.get("wall_id")), None)
+    if wall is None or a.get("wall_id") != b.get("wall_id"):
+        return AR.outcome(dec, "failed", f"{ids[0]} and {ids[1]} no longer stand in one wall of this reading")
+    (x0, y0), (x1, y1) = wall["start"], wall["end"]
+    ln = _wall_length(wall)
+    if ln <= 0:
+        return AR.outcome(dec, "failed", f"{wall.get('id')} has no length")
+    ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+
+    def along(o):
+        return (o["center"][0] - x0) * ux + (o["center"][1] - y0) * uy
+    lo = min(along(a) - float(a["width"]) / 2.0, along(b) - float(b["width"]) / 2.0)
+    hi = max(along(a) + float(a["width"]) / 2.0, along(b) + float(b["width"]) / 2.0)
+    width = float(e["width"])
+    mid = (lo + hi) / 2.0
+    centre = [round(x0 + ux * mid, 4), round(y0 + uy * mid, 4)]
+    n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{e.get('level')}_m")) + 1
+    ev = AR.evidence(dec, "reading_agent_opening_merge")
+    ev.update(note=f"{ids[0]} and {ids[1]} stand side by side in {wall['id']} and their drawn size tags {', '.join(e.get('tags') or [])} sum to one "
+                   f"{e.get('type')} of {width:.2f} m: {dec.get('reason')}")
+    o = {"id": f"o_{e.get('level')}_m{n}", "type": e["type"], "level_id": e.get("level"), "wall_id": wall["id"], "center": centre, "width": round(width, 3),
+         "height": max(float(a.get("height") or 0), float(b.get("height") or 0)) or None, "sill_height": a.get("sill_height"),
+         "swing_side": a.get("swing_side"), "status": "unverified", "inferred": True, "merged_from": ids,
+         "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
+         "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening_merge", {"merged": [ids, f"o_{e.get('level')}_m{n}"]})}
+    if o["height"] is None:
+        o.pop("height")
+    building["openings"] = [x for x in building["openings"] if x.get("id") not in ids] + [o]
+    building.setdefault("agent_merged_openings", []).append({"opening": o["id"], "from": [a, b], "decision": dec.get("id"), "model": dec.get("model"),
+                                                            "round": dec.get("round"), "label": dec.get("label"),
+                                                            "reason": str(dec.get("reason") or "")[:300]})
+    return AR.outcome(dec, "applied", f"{o['id']}: one {e['type']} of {width:.2f} m from {ids[0]} and {ids[1]} in {wall['id']}",
+                      {"opening": o["id"], "merged": ids})
 
 
 # ------------------------------------------------------------------------------------------------------ opening_add

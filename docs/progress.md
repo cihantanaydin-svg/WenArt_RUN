@@ -11813,3 +11813,22 @@ whatever it stood in). A landing room (`fit.landing_reason`: a stair hall by the
 and `finding_flat_doors_min` or more flat entrance doors, wide with size tags) counts as the main floor even when no interior door of it is
 drawn: `arrival_after_pin` returns `landing` and `arrival_room_id`, and a `stair_own_floor` or `stair_passage` veto holds when the arrival
 is in that room. No new threshold (item 3's). Tests: `test_item4_*`.
+
+**Item 5: the rooms and openings the reader sees** (lesson UL745; `read_bakeoff/render.py:_mtext_box`, `verify.py:room_name_of`, `v_room_add`,
+`v_room_add_box`, `v_opening_merge`, `schemas.py`, `ingest/agent_build.py:drawn_wall_lines`, `add_room`, `merge_openings`, `contracts.py`).
+(a) **MTEXT ids resolve**: an MTEXT has no `height`, asking for it raised inside `_bbox_of` and left every MTEXT out of the index (so no MTEXT id
+resolved and `texts_in` never listed one). `_mtext_box` reads `char_height`, `width`, the lines and the attachment point (1 to 9) and returns the
+box; `Source.texts_in` reads `char_height` for it. (b) **The label test** (`room_name_of`): `<letters> <area>` labels count (`SALON 24.5 m2`,
+`K1 12.50`: the area text comes off the name and is read as its own number), a code needs its area beside it, an area, a size tag or a number
+alone is no name, and the layer is no part of the test; a label that carries its area needs the closed face to match it
+(`room_area_text_tol`). (c) **`room_add` from a picture box**: `{"type": "<room type>"}` (`schemas.ROOM_ADD_TYPES`, exactly one of `area_range` /
+`type`) with an `image:` box where no label is drawn; code refuses the box when a drawn text of it names a room (point at the text), closes the
+face round the box's centre from the built walls AND the drawn wall pairs on wall layers that the reading did not build
+(`agent_build.drawn_wall_lines`, `room_face(extra_lines)`), checks its area against the type's range (`labels.AREA_RANGES`) and against an area text
+in the box, and that no room overlaps it; the room is named by the type's role name, `label_inferred` (`method: agent_type`), `label_role`, with the
+dimension texts of the box in the evidence. (d) **`opening_merge`**: an `opening_add` that points at two openings (`points_at` 1 to 2) side by
+side in one wall (gap at most `opening_merge_gap_m`), of the answered type, each with a drawn size tag, the tags summing to a width in
+`opening_merge_width_m` and agreeing in height, becomes one opening of that type and width centred on the span both covered
+(`agent_build.merge_openings`, labelled `from_documents`; the two it replaced are kept in `building["agent_merged_openings"]`, contract
+`check_agent_merged_openings`; op `opening_merge` in `ACCEPTED_OPS`). New thresholds (`defaults.yaml` `reading_agent:` and `BUILTIN`):
+`room_area_text_tol` 0.3, `opening_merge_gap_m` 0.15, `opening_merge_width_m` [1.2, 3.0]. Tests: `test_item5_*`.

@@ -1627,6 +1627,109 @@ def v_storey_from_section(cx: Ctx, rec: dict):
 
 
 # ------------------------------------------------------------------------------------------------------ question_answer
+_AREA_NUMBER_RE = re.compile(r"(?<![^\W_])\d+(?:[.,]\d+)?(?![^\W_])")
+
+
+def room_name_of(text) -> Optional[tuple]:
+    """Round R3 (item 5): ``(name, area_m2)`` of a drawn text that names a room, None when it names none. A name is a word of three letters or
+    more; ``<letters> <area>`` labels count: a room name or a code (one letter and a number, ``K1``) with an area text beside it (``SALON
+    24.5 m2``, ``K1 12.50``), the area text is taken off the name and read as its own number. An area, a size tag or a number alone is no
+    name. The layer of the text is no part of the test (a label is a label on any text layer)."""
+    raw = str(text or "")
+    m = AREA_TEXT_RE.search(raw)
+    s = AREA_TEXT_RE.sub(" ", raw)
+    area = float(m.group(1).replace(",", ".")) if m else None
+    bare = _AREA_NUMBER_RE.findall(s)
+    if area is None and len(bare) == 1 and re.search(r"[^\W\d_]", s) and re.search(r"[.,]\d", bare[0]):
+        area = float(bare[0].replace(",", "."))                  # '<letters> <area>' with no unit: the one decimal number
+    s = _AREA_NUMBER_RE.sub(" ", s) if area is not None else s
+    name = " ".join(s.split()).strip(" -:/,;")
+    if re.search(r"[^\W\d_]{3,}", name) and not re.fullmatch(r"[\d\s./x*-]+", name):
+        return name, area
+    if area is not None and re.search(r"[^\W\d_]", name):
+        return name, area                                        # a code beside its area
+    return None
+
+
+def drawn_dimension_texts(cx: Ctx, t: Thing) -> tuple:
+    """``(ids, area_texts)`` of the texts inside a picture box that are dimensions (a length, a pair of lengths, an area): the evidence of a
+    room's size where no label is drawn."""
+    if not (t.file and t.box):
+        return [], []
+    ids, areas = [], []
+    for x in cx.src.texts_in(t.file, t.box, limit=60):
+        s = x["text"]
+        m = AREA_TEXT_RE.search(s)
+        if m:
+            areas.append(float(m.group(1).replace(",", ".")))
+            ids.append(x["id"])
+        elif re.fullmatch(r"\s*\d+(?:[.,]\d+)?(?:\s*[xX*]\s*\d+(?:[.,]\d+)?)?\s*(?:m|cm|mm)?\s*", s):
+            ids.append(x["id"])
+    return ids, areas
+
+
+def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
+    """Round R3 (item 5): ``room_add`` with ``{"type": <room type>}`` points at a picture box in a face that draws no label. Code takes the
+    place of the box, refuses it when a drawn text of the box names a room (point at that text instead), closes the face of the level's
+    built walls AND the walls the drawing shows that the reading did not build (``agent_build.drawn_wall_lines``) round the box's centre,
+    checks its area against the type's range (``labels.AREA_RANGES``) and against an area text drawn in the box (``room_area_text_tol``), and
+    that it overlaps no room. The name is the type's role name, marked inferred (``label_inferred``); the dimension texts of the box are the
+    evidence. Applied: ``agent_build.add_room``."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import room_names as RNM
+    from wenart.ingest.generic import labels as LB
+
+    p, src = cx.p, cx.src
+    ref = rec["points_at"][0]
+    rtype = rec["answer"]["type"]
+    effect = {"op": "room_add", "target": ref, "level": t.level, "type": rtype, "by_type": True, "label_inferred": True}
+    checks = [chk("box_has_a_place", bool(t.level and t.bpoints), t.level)]
+    if not (t.level and t.bpoints):
+        return REJECTED, f"{ref} has no place in the building frame", checks, effect, True
+    at = [(min(q[0] for q in t.bpoints) + max(q[0] for q in t.bpoints)) / 2.0, (min(q[1] for q in t.bpoints) + max(q[1] for q in t.bpoints)) / 2.0]
+    effect["at"] = [r3(at[0]), r3(at[1])]
+    named = [x for x in src.texts_in(t.file, t.box, limit=60) if room_name_of(x["text"])] if t.file and t.box else []
+    checks.append(chk("box_holds_no_room_label", not named, [x["id"] for x in named]))
+    if named:
+        return REJECTED, (f"{ref} holds the label {named[0]['text']!r} ({named[0]['id']}): point at that text (area_range) instead of naming "
+                          f"the room by type"), checks, effect, True
+    for r in src.rooms.values():
+        if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3:
+            g = Polygon(r["polygon"])
+            if g.is_valid and g.contains(Point(at[0], at[1])):
+                checks.append(chk("no_room_covers_it", False, r["id"]))
+                return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
+    lo, hi = (LB.AREA_RANGES.get(rtype) or (p["room_small_m2"][0], p["room_large_m2"][1]))[:2]
+    drawn = AB.drawn_wall_lines(src.decisions(t.level))
+    ring, area, why = AB.room_face(src.building, t.level, at, lo, hi, p, drawn)
+    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or f"built walls and {len(drawn)} drawn wall lines"))
+    if ring is None:
+        return REJECTED, f"{ref}: {why}", checks, effect, True
+    ids, areas = drawn_dimension_texts(cx, t)
+    if areas:
+        tol = p["room_area_text_tol"]
+        ok = any(abs(area - a) <= tol * a for a in areas)
+        checks.append(chk("face_matches_the_area_text", ok, r3(area), areas, f"within {tol:.0%}"))
+        if not ok:
+            return REJECTED, f"the face round {ref} is {area:.1f} m2, the area text in the box says {areas[0]:g} m2 (within {tol:.0%} wanted)", \
+                checks, effect, True
+    g = Polygon(ring)
+    over = [r["id"] for r in src.rooms.values() if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3
+            and Polygon(r["polygon"]).is_valid and g.intersection(Polygon(r["polygon"])).area > p["room_overlap_max"] * g.area]
+    checks.append(chk("overlaps_no_room", not over, over, p["room_overlap_max"]))
+    if over:
+        return REJECTED, f"the face round {ref} overlaps {over[0]}", checks, effect, True
+    lang = "en" if any(re.sub(r"\W", "", str(r.get("label") or "").lower()) == "room" for r in src.rooms.values() if r.get("level_id") == t.level) else "tr"
+    size = "small" if area <= p["room_small_m2"][1] else ("medium" if area <= p["room_medium_m2"][1] else "large")
+    effect.update(label=RNM.ROLE_NAMES[lang].get(rtype, RNM.ROLE_NAMES[lang]["unknown"]), size=size, area_m2=area, polygon=ring,
+                  area_limits=[lo, hi], evidence_texts=ids[:6], drawn_wall_lines=len(drawn))
+    return INFERRED, (f"{ref}: no label is drawn; the built walls of {t.level}" + (f" and {len(drawn)} drawn wall lines" if drawn else "")
+                      + f" close a face of {area:.1f} m2 round it ({rtype}: {lo:.0f} to {hi:.0f} m2)"
+                      + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred"), checks, effect, True
+
+
 def v_room_add(cx: Ctx, rec: dict):
     """Round R2 (item 6): ``room_add`` points at the text that names a room no room of the reading covers. Code takes the label from the text,
     finds the closed face of the level's walls round it (``agent_build.room_face``), checks its area against the named size
@@ -1638,6 +1741,8 @@ def v_room_add(cx: Ctx, rec: dict):
 
     p = cx.p
     ref = rec["points_at"][0]
+    if "type" in rec["answer"]:
+        return v_room_add_box(cx, rec, cx.thing(ref, "image_box"))
     size = rec["answer"]["area_range"]
     t = cx.thing(ref, "text")
     at = t.bcentre()
@@ -1646,10 +1751,14 @@ def v_room_add(cx: Ctx, rec: dict):
     checks = [chk("text_has_a_place", bool(t.level and at), t.level)]
     if not (t.level and at):
         return REJECTED, f"{ref} has no place in the building frame", checks, effect, True
-    named = bool(re.search(r"[^\W\d_]{3,}", label)) and not AREA_TEXT_RE.search(label)
-    checks.append(chk("text_names_a_room", named, label))
-    if not named:
+    nm = room_name_of(label)                   # round R3 (item 5): '<letters> <area>' labels and every text layer count
+    checks.append(chk("text_names_a_room", nm is not None, label, None, f"layer {(t.data or {}).get('layer')}" if (t.data or {}).get("layer") else ""))
+    if nm is None:
         return REJECTED, f"{ref} ({label!r}) is no room name", checks, effect, True
+    label = nm[0]
+    effect["label"] = label
+    if nm[1] is not None:
+        effect["area_text_m2"] = nm[1]
     for r in cx.src.rooms.values():
         if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3:
             g = Polygon(r["polygon"])
@@ -1667,9 +1776,74 @@ def v_room_add(cx: Ctx, rec: dict):
     checks.append(chk("overlaps_no_room", not over, over, p["room_overlap_max"]))
     if over:
         return REJECTED, f"the face round {ref} overlaps {over[0]}", checks, effect, True
+    if nm[1] is not None:                       # the label carries its own area: the face must be that room
+        tol = p["room_area_text_tol"]
+        ok = abs(area - nm[1]) <= tol * nm[1]
+        checks.append(chk("face_matches_the_area_text", ok, r3(area), nm[1], f"within {tol:.0%}"))
+        if not ok:
+            return REJECTED, f"the face round {ref} is {area:.1f} m2, its label says {nm[1]:g} m2 (within {tol:.0%} wanted)", checks, effect, True
     effect.update(area_m2=area, polygon=ring)
     return INFERRED, f"{ref} ({label!r}): the walls of {t.level} close a face of {area:.1f} m2 round it ({size}: {lo:.0f} to {hi:.0f} m2), no room covers it", \
         checks, effect, True
+
+
+def v_opening_merge(cx: Ctx, rec: dict):
+    """Round R3 (item 5): ``opening_add`` with the ids of TWO openings: two leaves side by side in one wall that the drawing tags as one door
+    (100/220 and 50/220: one 1.5 m double door). Code checks that both are openings of one level, one wall and the answered type, that the gap
+    between them is at most ``opening_merge_gap_m``, that each carries a drawn size tag and that the tags sum to a width inside
+    ``opening_merge_width_m``, and that the heights agree. Applied (``agent_build.merge_openings``): one opening of that type and width."""
+    p, src = cx.p, cx.src
+    ids = list(dict.fromkeys(rec["points_at"]))
+    want = rec["answer"]["type"]
+    effect = {"op": "opening_merge", "target": ids[0], "targets": ids, "type": want}
+    checks = [chk("two_openings", len(ids) == 2, ids)]
+    if len(ids) != 2:
+        return REJECTED, "a merge points at two different openings", checks, effect, True
+    a, b = cx.thing(ids[0], "opening"), cx.thing(ids[1], "opening")
+    da, db = a.data, b.data
+    effect["level"] = a.level
+    same = a.level == b.level and da.get("wall_id") and da.get("wall_id") == db.get("wall_id")
+    checks.append(chk("one_wall", bool(same), [da.get("wall_id"), db.get("wall_id")]))
+    if not same:
+        return REJECTED, f"{ids[0]} stands in {da.get('wall_id')} and {ids[1]} in {db.get('wall_id')}: two openings in one wall are merged", checks, effect, True
+    types = {da.get("type"), db.get("type")}
+    checks.append(chk("one_type", types == {want}, sorted(str(x) for x in types), want))
+    if types != {want}:
+        return REJECTED, f"{ids[0]} is a {da.get('type')} and {ids[1]} a {db.get('type')}: the merge is of {want}s only", checks, effect, True
+    wall = src.walls.get(da["wall_id"]) or {}
+    if not (wall.get("start") and wall.get("end")):
+        return REJECTED, f"{da['wall_id']} is no wall of this reading", checks, effect, True
+    (x0, y0), (x1, y1) = wall["start"], wall["end"]
+    ln = math.hypot(x1 - x0, y1 - y0)
+
+    def along(o):
+        return ((o["center"][0] - x0) * (x1 - x0) + (o["center"][1] - y0) * (y1 - y0)) / ln
+
+    wa, wb = float(da.get("width") or 0), float(db.get("width") or 0)
+    gap = abs(along(da) - along(db)) - (wa + wb) / 2.0
+    checks.append(chk("side_by_side", -p["opening_merge_gap_m"] <= gap <= p["opening_merge_gap_m"], r3(gap), p["opening_merge_gap_m"],
+                      "the gap between the two (negative: they overlap)"))
+    if not -p["opening_merge_gap_m"] <= gap <= p["opening_merge_gap_m"]:
+        return REJECTED, f"{ids[0]} and {ids[1]} are {gap:.2f} m apart (at most {p['opening_merge_gap_m']:.2f} m): not side by side", checks, effect, True
+    tags = [(o.get("size_tag") or {}) for o in (da, db)]
+    have = all(isinstance(t_.get("w"), (int, float)) and t_.get("w") for t_ in tags)
+    checks.append(chk("both_have_a_drawn_size_tag", have, [t_.get("text") for t_ in tags]))
+    if not have:
+        return REJECTED, f"{ids[0]} or {ids[1]} carries no drawn size tag: two built widths are no drawn width", checks, effect, True
+    total = float(tags[0]["w"]) + float(tags[1]["w"])
+    lo, hi = p["opening_merge_width_m"]
+    checks.append(chk("tags_sum_to_one_opening", lo <= total <= hi, r3(total), [lo, hi], f"{tags[0].get('text')} + {tags[1].get('text')}"))
+    if not lo <= total <= hi:
+        return REJECTED, f"the size tags {tags[0].get('text')} and {tags[1].get('text')} sum to {total:.2f} m, no double {want} ({lo:.1f} to {hi:.1f} m)", \
+            checks, effect, True
+    ha, hb = float(tags[0].get("h") or da.get("height") or 0), float(tags[1].get("h") or db.get("height") or 0)
+    checks.append(chk("heights_agree", not (ha and hb) or abs(ha - hb) <= 0.1, [ha, hb], 0.1))
+    if ha and hb and abs(ha - hb) > 0.1:
+        return REJECTED, f"the tags give heights of {ha:.2f} and {hb:.2f} m: two openings of different heights are no one door", checks, effect, True
+    effect.update(width=r3(total), height=r3(max(ha, hb)) or None, tags=[t_.get("text") for t_ in tags], was=[wa, wb], wall=da["wall_id"],
+                  place=_place(a, "center"))
+    return FROM_DOCUMENTS, (f"{ids[0]} and {ids[1]} stand side by side in {da['wall_id']} ({gap:+.2f} m apart) and their drawn size tags "
+                            f"{tags[0].get('text')} + {tags[1].get('text')} are one {want} of {total:.2f} m"), checks, effect, True
 
 
 def v_opening_add(cx: Ctx, rec: dict):
@@ -1678,6 +1852,8 @@ def v_opening_add(cx: Ctx, rec: dict):
     built in the box, is a rejection (nothing is there to cut). The gap's own drawn evidence (swing arcs, leaves, glass lines, names) must not
     contradict the type. Applied: ``agent_build.add_opening`` (the nearest wall within ``opening_wall_reach_m``)."""
     p, src = cx.p, cx.src
+    if len(rec["points_at"]) == 2:
+        return v_opening_merge(cx, rec)
     ref = rec["points_at"][0]
     want = rec["answer"]["type"]
     t = cx.thing(ref, "gap", "image_box")

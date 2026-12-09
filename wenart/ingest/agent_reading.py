@@ -914,7 +914,10 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(AB.set_line_role(building, dec, p, decisions))
             elif op == "room_add":
                 from wenart.ingest import agent_build as AB
-                outs.append(AB.add_room(building, dec, p))
+                outs.append(AB.add_room(building, dec, p, decisions))
+            elif op == "opening_merge":
+                from wenart.ingest import agent_build as AB
+                outs.append(AB.merge_openings(building, dec, p))
             elif op == "opening_add":
                 from wenart.ingest import agent_build as AB
                 outs.append(AB.add_opening(building, dec, p))

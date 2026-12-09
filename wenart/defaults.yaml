@@ -364,6 +364,9 @@ reading_agent:
   finding_table_rows_min: 4       # round R3 (room_missing, plan_not_read): a label is a schedule table's when this many texts stand in its column ...
   finding_table_align_m: 0.4      # ... aligned within this (metres on the drawing), each with a number in its row
   finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
+  room_area_text_tol: 0.3         # round R3 (room_add): a face and the area text drawn in its label or box differ by at most this share of the text's area
+  opening_merge_gap_m: 0.15       # round R3 (opening_add, two ids): two openings of one wall are side by side when the gap between them is at most this
+  opening_merge_width_m: [1.2, 3.0]  # ... and their drawn size tags sum to a double door or window of one of these widths (min, max)
   top_of_overlap_share: 0.5       # verify stair_route top_of: two stairs of two storeys stand in one place when their footprints share this much of the smaller ...
   top_of_arrival_tol_m: 1.0       # ... or the lower stair's arrival lies this close to the upper stair's foot
   top_of_room_share: 0.5          # verify stair_route top_of: the rooms of the level above must cover this share of the stair's footprint

@@ -33,6 +33,10 @@ COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
 FINDING_VERDICTS = ("false", "by_design")
 ROOM_SIZES = ("small", "medium", "large")
+# round R3 (item 5): the room types a reader may name for a room it points at in the picture where no label is drawn (the project's vocabulary,
+# ``building.ROOM_TYPES`` without the types that say nothing)
+ROOM_ADD_TYPES = ("living", "dining", "bedroom", "kitchen", "bathroom", "wc", "hall", "balcony", "storage", "prayer", "stair", "shaft",
+                  "garage", "technical", "porch")
 
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
 IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")
@@ -107,11 +111,12 @@ SPEC = {
     "completion": ((1, 1), {"completion": _enum(COMPLETIONS)}),
     "storey_from_section": ((1, 12), {"level_name": _txt, "repeat_plan": _idv}),
     "finding_verdict": ((1, 6), {"finding": _idv, "verdict": _enum(FINDING_VERDICTS), "because": _txt}),
-    "room_add": ((1, 1), {"area_range": _enum(ROOM_SIZES)}),
-    "opening_add": ((1, 1), {"type": _enum(("door", "window"))}),
+    "room_add": ((1, 1), {}),                    # ``area_range`` (a text) or ``type`` (a picture box): exactly one, ``_answer_problems``
+    "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
 }
-OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv}}
+OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
+            "room_add": {"area_range": _enum(ROOM_SIZES), "type": _enum(ROOM_ADD_TYPES)}}
 
 EXAMPLES = {
     "region_class": {"id": "p001", "kind": "region_class", "points_at": ["r4"], "answer": {"class": "floor_plan"},
@@ -153,6 +158,11 @@ EXAMPLES = {
 
 # valid proposals of a kind that carry optional keys (round R2; a test checks them like EXAMPLES)
 EXTRA_EXAMPLES = {
+    "room_add_type": {"id": "p012", "kind": "room_add", "points_at": ["image:L0_plan:120,80,240,200"], "answer": {"type": "bedroom"},
+                      "reason": "no label is drawn in this face; its door, its window and the bed block beside it make it a bedroom", "confidence": 0.6},
+    "opening_add_merge": {"id": "p013", "kind": "opening_add", "points_at": ["o_L0_005", "o_L0_006"], "answer": {"type": "door"},
+                          "reason": "the two leaves stand side by side in one wall and the drawn size tags 100/220 and 50/220 are one 1.5 m double door",
+                          "confidence": 0.8},
     "stair_route_top_of": {"id": "p011", "kind": "stair_route", "points_at": ["stair_L1_2"],
                            "answer": {"from": "L1", "to": "none", "direction": "up", "top_of": "stair_L0_2"},
                            "reason": "this is the top flight of the stair from L0; the section shows it only between the basements and the "
@@ -206,6 +216,9 @@ def _answer_problems(kind: str, answer, where: str) -> list:
     for k, check in optional.items():
         if k in answer:
             out += check(answer[k], f"{where}.{k}")
+    if kind == "room_add" and isinstance(answer, dict) and sum(1 for k in ("area_range", "type") if k in answer) != 1:
+        out.append(f"{where}: a room_add answers with exactly one of area_range (you point at the room's label text) or type "
+                   f"(you point at a picture box where no label is drawn)")
     if kind == "question_answer" and "as" in answer:
         inner = answer["as"]
         if inner == "keep":
@@ -382,8 +395,10 @@ def _answer_cell(kind: str) -> str:
         "finding_verdict": '`{"finding": "<finding id: sc<nnn>, lf_<nnn> or the id of its question, q<nnn>>", "verdict": "' + _alt(FINDING_VERDICTS) + '", "because": '
                            '"<a short text>"}` (the finding is false, or a rule of the reader decided it on purpose)',
         "room_add": '`{"area_range": "' + _alt(ROOM_SIZES) + '"}` (the room\'s label is the text you point at; code finds the closed face of the walls round '
-                    'it and checks its area against the named size)',
-        "opening_add": '`{"type": "door\\|window"}` (a door or window where the draft built none)',
+                    'it and checks its area against the named size) or, where no label is drawn, `{"type": "' + _alt(ROOM_ADD_TYPES) + '"}` and a '
+                    'picture box in the face (code closes the face from the built and the drawn walls, names the room by its type, marks the name inferred)',
+        "opening_add": '`{"type": "door\\|window"}` (a door or window where the draft built none; two ids of openings side by side in one wall '
+                       'whose drawn size tags are one door: code merges them into one opening of that type and the summed width)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
     }[kind]
@@ -400,8 +415,9 @@ POINTS_CELL = {
                        "for a room finding, the lift or shaft room on the OTHER storey for a core that does not continue, a single drawn line at the edge of "
                        "an outdoor space (`os_...`) for unbuilt wall, a room that holds two flat entrance doors or the stair for a landing, the element "
                        "itself for a missing lift, stair or balcony, a schedule table's text for a label no room was read for",
-    "room_add": "the text id of the room's name (a drawn label no room covers)",
-    "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol",
+    "room_add": "the text id of the room's name (a drawn label no room covers, `<letters> <area>` labels and any text layer count), or a pixel box in a "
+                "face that draws no label (answer `type`)",
+    "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge)",
     "question_answer": "the question's own ids",
 }
 

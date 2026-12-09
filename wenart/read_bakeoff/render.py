@@ -78,6 +78,23 @@ def parse_handles(text: str) -> list:
     return uniq[:MAX_HIGHLIGHT_HANDLES]
 
 
+def _mtext_box(entity) -> Optional[tuple]:
+    """(x0, y0, x1, y1) of a MTEXT from its insert, its character height (``char_height``: an MTEXT has no ``height``, asking for it raises, which
+    left every MTEXT out of the index), its lines and its attachment point (1 to 9: top / middle / bottom by left / centre / right). Round R3
+    (item 5): the width is the drawn column's (``width``) or the longest line at 0.6 of the height a letter."""
+    ins = entity.dxf.insert
+    h = float(entity.dxf.get("char_height", 0) or 0) or 1.0
+    lines = [ln for ln in (entity.plain_text() or " ").split("\n")] or [" "]
+    w = float(entity.dxf.get("width", 0) or 0) or max(len(ln) for ln in lines) * h * 0.6
+    w = max(w, h * 0.6)
+    hh = max(1, len(lines)) * h * 1.4
+    ap = int(entity.dxf.get("attachment_point", 1) or 1)
+    col, row = (ap - 1) % 3, (ap - 1) // 3                     # col 0 left, 1 centre, 2 right; row 0 top, 1 middle, 2 bottom
+    x0 = ins[0] - w * col / 2.0
+    y0 = ins[1] - hh * (1 - row / 2.0)
+    return (x0, y0, x0 + w, y0 + hh)
+
+
 def _bbox_of(entity, cache) -> Optional[tuple]:
     """(x0, y0, x1, y1) of one entity, cheap for the common types, ``ezdxf.bbox`` for the rest; None when unknown."""
     t = entity.dxftype()
@@ -94,9 +111,11 @@ def _bbox_of(entity, cache) -> Optional[tuple]:
         if t in ("CIRCLE", "ARC"):
             c, r = entity.dxf.center, float(entity.dxf.radius)
             return (c[0] - r, c[1] - r, c[0] + r, c[1] + r)
-        if t in ("TEXT", "ATTDEF", "ATTRIB", "MTEXT"):
+        if t == "MTEXT":
+            return _mtext_box(entity)
+        if t in ("TEXT", "ATTDEF", "ATTRIB"):
             p = entity.dxf.insert
-            h = float(entity.dxf.get("height", 0) or entity.dxf.get("char_height", 0) or 1.0)
+            h = float(entity.dxf.get("height", 0) or 1.0)         # round R3: a TEXT of height 0 asked for ``char_height`` too, which raises
             n = len(getattr(entity, "text", "") or getattr(entity.dxf, "text", "") or "") + 2
             m = h * n
             return (p[0] - m, p[1] - m, p[0] + m, p[1] + m)

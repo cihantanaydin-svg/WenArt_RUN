@@ -383,7 +383,7 @@ def check_gate(doc) -> list:
 
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
-                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "keep")
+                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "keep")
 
 
 def check_accepted(doc) -> list:
@@ -431,6 +431,7 @@ def check_accepted(doc) -> list:
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
                 "finding_verdict": ("finding", "verdict", "because", "evidence"), "room_add": ("target", "level", "label", "size", "at"),
                 "opening_add": ("target", "level", "type", "place"),
+                "opening_merge": ("target", "targets", "level", "type", "width"),
                 "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
@@ -578,6 +579,30 @@ def check_agent_removed_walls(building) -> list:
     return out
 
 
+def check_agent_merged_openings(building) -> list:
+    """``building["agent_merged_openings"]`` (round R3, item 5; written by ``agent_build.merge_openings``): the merged opening's id, the two
+    opening records it replaced (``from``) and the decision, model, round and reason."""
+    rows = building.get("agent_merged_openings")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        return [f"agent_merged_openings: is {type(rows).__name__}, not a list"]
+    out = []
+    for i, row in enumerate(rows):
+        where = f"agent_merged_openings/{i}"
+        if not isinstance(row, dict):
+            out.append(f"{where}: not a record")
+            continue
+        if not _text(row.get("opening")):
+            out.append(f"{where}: opening (the merged one's id) is missing")
+        if not (isinstance(row.get("from"), list) and len(row["from"]) == 2 and all(isinstance(x, dict) and _text(x.get("id")) for x in row["from"])):
+            out.append(f"{where}: from is not the two replaced opening records")
+        for k in ("decision", "reason"):
+            if not _text(row.get(k)):
+                out.append(f"{where}: {k} is missing")
+    return out
+
+
 def check_agent_completion_skips(building) -> list:
     """``building["agent_completion_skips"]`` (round R2, item 4; written by ``complete.stairs`` and ``complete.landings``): a completion the
     build skipped because the reasoning reader vetoed it: ``kind`` (``STAIR_VETO_KINDS``), the ``stair`` and its ``end`` or the ``door``,
@@ -678,6 +703,7 @@ def check_building(building) -> list:
     out += check_agent_completions(building)
     out += check_agent_finding_verdicts(building)
     out += check_agent_removed_walls(building)
+    out += check_agent_merged_openings(building)
     out += check_agent_completion_skips(building)
     return out
 

@@ -536,3 +536,191 @@ def test_item4_a_landing_room_counts_as_the_main_floor_and_a_stair_own_floor_vet
     nolift = _landing_house()
     nolift["openings"] = [o for o in nolift["openings"] if o["id"] != "d_lift"]
     assert T._veto(T._veto_cx(nolift, "stair_own_floor"), "st0")[0] == VF.REJECTED, "a hall with flat doors and no lift or stair is not a stair landing"
+
+
+# ================================================================================================================ item 5: rooms and openings
+def test_item5_a_mtext_has_a_box_and_is_indexed_with_its_text(tmp_path):
+    import ezdxf
+
+    from wenart.read_bakeoff import render as RN
+
+    d = ezdxf.new()
+    m = d.modelspace()
+    left = m.add_mtext("SALON\\P24.5 m2", dxfattribs={"insert": (10.0, 20.0), "char_height": 0.25, "width": 3.0, "attachment_point": 1})
+    centre = m.add_mtext("HOL", dxfattribs={"insert": (50.0, 20.0), "char_height": 0.25, "attachment_point": 5})
+    m.add_text("WC", dxfattribs={"insert": (80.0, 20.0), "height": 0.25})
+    path = tmp_path / "t.dxf"
+    d.saveas(path)
+    doc = RN.DxfDoc(path)
+    kinds = [e.dxftype() for e, _ in doc.index]
+    assert kinds.count("MTEXT") == 2 and kinds.count("TEXT") == 1, "an MTEXT has no height: it was left out of the index"
+    b = RN._bbox_of(left, None)
+    assert b[0] == pytest.approx(10.0) and b[2] == pytest.approx(13.0) and b[3] == pytest.approx(20.0), "top left: the box lies right of and under the insert"
+    c = RN._bbox_of(centre, None)
+    assert (c[0] + c[2]) / 2 == pytest.approx(50.0) and (c[1] + c[3]) / 2 == pytest.approx(20.0), "middle centre: the insert is the box's centre"
+    assert doc.texts_in((0, 0, 100, 40)) == sorted({"SALON 24.5 M2", "HOL", "WC"})
+    assert RN._text_of(left) == "SALON 24.5 m2" or "SALON" in RN._text_of(left)
+
+
+def test_item5_a_label_is_a_name_or_code_with_or_without_an_area_on_any_layer():
+    from wenart.reading_agent import verify as VF
+
+    assert VF.room_name_of("SALON 24.5 m2") == ("SALON", 24.5)
+    assert VF.room_name_of("K1 12.50") == ("K1", 12.5)
+    assert VF.room_name_of("Yatak Odasi") == ("Yatak Odasi", None)
+    for no in ("100/210", "12.5 m2", "3.45", "A1", "", "2 x 3"):
+        assert VF.room_name_of(no) is None, no
+
+
+def _box_building(sides=(True, True, True, True)):
+    pts = [((0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))]
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "rooms": [], "openings": [], "level_marks": [], "documents": [], "furniture": [],
+            "walls": [{"id": f"w{k}", "level_id": "L0", "start": list(a), "end": list(b), "thickness": 0.2} for k, (a, b) in enumerate(pts) if sides[k]]}
+
+
+def _cx5(building, thing=None, decisions=None):
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    src = Source("p", building, {})
+    if decisions is not None:
+        src._decisions["L0"] = decisions
+    cx = VF.Ctx(src, {}, [], VF.params())
+    if thing is not None:
+        cx.thing = lambda ref, *kinds: thing
+    return cx
+
+
+def _room_add(cx, ref, **answer):
+    from wenart.reading_agent import verify as VF
+
+    return VF.v_room_add(cx, {"id": "r", "kind": "room_add", "points_at": [ref], "answer": answer})
+
+
+def test_item5_a_room_add_takes_a_name_with_its_area_on_any_layer_and_checks_the_area_text():
+    from wenart.reading_agent import verify as VF
+
+    t = SR.Thing(id="MTEXT:AA", kind="text", level="L0", bpoints=[(2.5, 2.5)], text="SALON 24.5 m2", data={"layer": "0"})
+    verdict, msg, checks, effect, changes = _room_add(_cx5(_box_building(), t), "MTEXT:AA", area_range="medium")
+    assert verdict == VF.INFERRED and changes and effect["label"] == "SALON" and effect["area_text_m2"] == 24.5, msg
+    assert next(c for c in checks if c["name"] == "text_names_a_room")["ok"] and next(c for c in checks if c["name"] == "face_matches_the_area_text")["ok"]
+    wrong = SR.Thing(id="MTEXT:AB", kind="text", level="L0", bpoints=[(2.5, 2.5)], text="SALON 40 m2", data={"layer": "0"})
+    verdict, msg, *_ = _room_add(_cx5(_box_building(), wrong), "MTEXT:AB", area_range="medium")
+    assert verdict == VF.REJECTED and "label says 40" in msg
+
+
+def test_item5_a_room_add_by_type_closes_the_face_from_the_built_and_the_drawn_walls_and_names_it_inferred():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    box = SR.Thing(id="image:plan:10,10,60,60", kind="image_box", level="L0", bpoints=[(1.5, 1.5), (3.5, 3.5)])
+    drawn = [{"kind": "wall_or_notation", "id": "LINE:1", "layer": "A-WALL", "line": [[0, 5], [5, 5]]}]
+    open_side = _box_building((True, True, False, True))
+    verdict, msg, *_ = _room_add(_cx5(open_side, box, decisions=[]), box.id, type="bedroom")
+    assert verdict == VF.REJECTED and "no closed face" in msg, "three built walls close nothing"
+    verdict, msg, checks, effect, changes = _room_add(_cx5(open_side, box, decisions=drawn), box.id, type="bedroom")
+    assert verdict == VF.INFERRED and changes, msg
+    assert effect["by_type"] and effect["type"] == "bedroom" and effect["drawn_wall_lines"] == 1 and effect["size"] == "medium"
+    assert 22.0 < effect["area_m2"] < 24.0 and effect["label"], effect
+    on_layer = [dict(drawn[0], layer="railing")]
+    assert _room_add(_cx5(open_side, box, decisions=on_layer), box.id, type="bedroom")[0] == VF.REJECTED, "a line on a layer that draws no walls closes nothing"
+    # the type's own range: a 23 m2 face is no wc
+    assert _room_add(_cx5(_box_building(), box, decisions=[]), box.id, type="wc")[0] == VF.REJECTED
+    # applied: the room is typed, its name is the role name, marked inferred, with the dimension texts as evidence
+    b = open_side
+    dec = {"id": "p1", "model": "m", "round": 1, "label": "inferred", "reason": "the door and window of the face", "effect": dict(effect, evidence_texts=["TEXT:9"])}
+    out = AB.add_room(b, dec, {}, {"L0": drawn})
+    assert out["outcome"] == "applied", out
+    room = b["rooms"][-1]
+    assert room["room_type"] == "bedroom" and room["label_role"] and room["label_inferred"]["method"] == "agent_type" and room["label_raw"] is None
+    assert room["evidence"][0]["method"] == "inferred" and "TEXT:9" in room["evidence"][0]["note"] and room["adjusted_by_ai"]
+    assert AB.add_room(b, dec, {}, {"L0": drawn})["outcome"] == "confirmed", "the room covers the box now"
+
+
+def test_item5_a_label_in_the_box_sends_the_reader_to_the_text_not_the_type():
+    from wenart.reading_agent import verify as VF
+
+    box = SR.Thing(id="image:plan:10,10,60,60", kind="image_box", level="L0", file="f.dxf", box=(0, 0, 5, 5), bpoints=[(1.5, 1.5), (3.5, 3.5)])
+    cx = _cx5(_box_building(), box, decisions=[])
+    cx.src.texts_in = lambda f, b, limit=0: [{"id": "TEXT:7", "text": "SALON 24.5 m2", "at": [2, 2], "layer": "x", "height": 0.2}]
+    verdict, msg, *_ = _room_add(cx, box.id, type="living")
+    assert verdict == VF.REJECTED and "TEXT:7" in msg and "area_range" in msg
+
+
+def test_item5_the_schema_takes_one_of_area_range_or_type_and_one_or_two_ids_for_an_opening_add():
+    from wenart.reading_agent import schemas as S
+
+    ok = {"id": "p1", "kind": "room_add", "points_at": ["image:a:1,2,3,4"], "answer": {"type": "bedroom"}, "reason": "r", "confidence": 0.5}
+    assert S.proposal_problems(ok, "x") == []
+    assert S.proposal_problems(dict(ok, answer={"area_range": "small"}), "x") == []
+    assert S.proposal_problems(dict(ok, answer={"type": "bedroom", "area_range": "small"}), "x")
+    assert S.proposal_problems(dict(ok, answer={}), "x")
+    assert S.proposal_problems(dict(ok, answer={"type": "spaceship"}), "x")
+    two = {"id": "p2", "kind": "opening_add", "points_at": ["o_L0_005", "o_L0_006"], "answer": {"type": "door"}, "reason": "r", "confidence": 0.5}
+    assert S.proposal_problems(two, "x") == []
+    assert S.proposal_problems(dict(two, points_at=["a", "b", "c"]), "x")
+    for ex in S.EXTRA_EXAMPLES.values():
+        assert S.proposal_problems(ex, "x") == []
+    assert "type" in S.format_md() and "side by side" in S.format_md()
+
+
+def _merge_building(tag_b="50/220", w_b=0.5, wall_b="w0", type_b="door", gap=0.0):
+    def door(oid, x, w, tag, wall="w0", typ="door"):
+        wt, ht = (float(v) / 100.0 for v in tag.split("/"))
+        return {"id": oid, "type": typ, "level_id": "L0", "wall_id": wall, "center": [x, 0.0], "width": w, "height": 2.2, "sill_height": 0.0,
+                "size_tag": {"text": tag, "w": wt, "h": ht}, "evidence": [{"file": "f.dxf", "method": "vector", "confidence": 0.9, "entity": "TEXT:1"}]}
+    b = _box_building()
+    b["openings"] = [door("o_a", 2.0, 1.0, "100/220"), door("o_b", 2.5 + 0.25 + gap, w_b, tag_b, wall_b, type_b)]
+    return b
+
+
+def _merge(b, ids=("o_a", "o_b"), typ="door"):
+    from wenart.reading_agent import verify as VF
+
+    return VF.v_opening_add(_cx5(b), {"id": "m", "kind": "opening_add", "points_at": list(ids), "answer": {"type": typ}})
+
+
+def test_item5_two_openings_side_by_side_with_tags_that_sum_to_one_door_are_merged():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    b = _merge_building()
+    verdict, msg, checks, effect, changes = _merge(b)
+    assert verdict == VF.FROM_DOCUMENTS and changes and effect["op"] == "opening_merge", msg
+    assert effect["width"] == pytest.approx(1.5) and effect["tags"] == ["100/220", "50/220"] and effect["targets"] == ["o_a", "o_b"]
+    assert all(c["ok"] for c in checks)
+    dec = {"id": "p9", "model": "m", "round": 1, "label": "from_documents", "reason": "one 1.5 m double door", "effect": effect}
+    out = AB.merge_openings(b, dec, {})
+    assert out["outcome"] == "applied", out
+    ops = {o["id"]: o for o in b["openings"]}
+    assert set(ops) == {"o_L0_m1"} and ops["o_L0_m1"]["width"] == 1.5 and ops["o_L0_m1"]["merged_from"] == ["o_a", "o_b"] and ops["o_L0_m1"]["adjusted_by_ai"]
+    assert ops["o_L0_m1"]["center"][0] == pytest.approx(2.25), "centred on the span both covered (1.5 to 3.0 m)"
+    assert C.check_agent_merged_openings(b) == [] and not any("agent_merged" in x for x in C.check_building(b))
+    assert b["agent_merged_openings"][0]["from"][0]["id"] == "o_a"
+    assert AB.merge_openings(b, dec, {})["outcome"] == "confirmed", "the merge stands already"
+    from wenart.reading_agent import apply as AP
+    doc = AP.accepted_doc({"project": "p", "round": 1, "model": "m", "verdicts": [
+        {"id": "p9", "kind": "opening_add", "points_at": ["o_a", "o_b"], "answer": {"type": "door"}, "reason_given": "r", "confidence": 0.8,
+         "verdict": "accepted_from_documents", "label": "from_documents", "message": msg, "effect": effect, "changes_draft": True}]})
+    assert C.check_accepted(doc) == [], C.check_accepted(doc)
+
+
+def test_item5_two_openings_that_are_not_one_door_are_refused():
+    from wenart.reading_agent import verify as VF
+
+    assert _merge(_merge_building(gap=0.6))[0] == VF.REJECTED, "0.6 m apart"
+    assert "apart" in _merge(_merge_building(gap=0.6))[1]
+    assert "no drawn size tag" in _merge(_notag())[1] or _merge(_notag())[0] == VF.REJECTED
+    assert _merge(_merge_building(wall_b="w1"))[0] == VF.REJECTED
+    assert _merge(_merge_building(type_b="window"))[0] == VF.REJECTED
+    assert _merge(_merge_building(tag_b="400/220", w_b=0.5))[0] == VF.REJECTED, "5 m of tags is no double door"
+    assert _merge(_merge_building(tag_b="50/160"))[0] == VF.REJECTED, "two heights"
+    assert _merge(_merge_building(), ids=("o_a", "o_a"))[0] == VF.REJECTED
+    assert _merge(_merge_building(), typ="window")[0] == VF.REJECTED
+
+
+def _notag():
+    b = _merge_building()
+    b["openings"][1].pop("size_tag")
+    return b

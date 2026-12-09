@@ -394,7 +394,7 @@ class Source:
                 layer = str(e.dxf.layer)
             except Exception:  # noqa: BLE001
                 layer = ""
-            h = float(e.dxf.get("height", 0) or e.dxf.get("char_height", 0) or 0)
+            h = float(e.dxf.get("char_height", 0) or 0) if e.dxftype() == "MTEXT" else float(e.dxf.get("height", 0) or 0)
             out.append({"id": f"{e.dxftype()}:{e.dxf.handle}", "text": s, "at": [round(c[0], 3), round(c[1], 3)],
                         "layer": layer, "height": round(h, 3)})
         out.sort(key=lambda t: (-t["at"][1], t["at"][0]))
