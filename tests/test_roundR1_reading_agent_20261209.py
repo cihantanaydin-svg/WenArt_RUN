@@ -447,7 +447,11 @@ def test_no_module_of_the_package_calls_a_model_an_http_client_or_a_key():
     """The user's hard rule of 8 Dec 2026: a pod never needs Claude or any closed model; no API key in the project; the reader
     is a session that reads files and writes one file."""
     banned = {"anthropic", "openai", "requests", "httpx", "urllib3", "aiohttp", "socket", "http", "urllib"}
-    for path in sorted((ROOT / "wenart" / "reading_agent").glob("*.py")):
+    # the package, the pipeline's side of its decisions and the bake-off harness (review of 9 Dec 2026: the rule held for all three)
+    files = sorted((ROOT / "wenart" / "reading_agent").glob("*.py")) + [ROOT / "wenart" / "ingest" / "agent_reading.py"] \
+        + sorted((ROOT / "wenart" / "read_bakeoff").glob("*.py"))
+    assert len(files) > 12
+    for path in files:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             names = []
