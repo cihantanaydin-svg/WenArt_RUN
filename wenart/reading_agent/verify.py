@@ -1016,6 +1016,36 @@ def stair_polygon(f: dict):
                   float(fp.get("rotation_deg") or 0.0), origin=tuple(c))
 
 
+def top_storey_cover(cx: Ctx, level: str, area) -> Optional[dict]:
+    """Round R3 (item 4): what ends a stair on the TOP storey (no storey above draws rooms over it): ``{"how": ...}`` when a roof the planner
+    completes covers the level (``roof_flat`` / ``roof_outline`` of ``level``), or the stair stands in the rooms of a flat on this storey
+    (a duplex's upper floor: rooms that are no stair hall and no void cover ``top_of_room_share`` of its footprint), else ``None``."""
+    from shapely.geometry import Polygon
+
+    from wenart.blender import complete as CO
+    from wenart.blender.complete import slabs as SL
+
+    roofs = [c.get("id") for c in cx.completions if str(c.get("kind") or "").startswith("roof") and c.get("level") == level]
+    if roofs:
+        return {"how": f"the planner's roof ({', '.join(roofs[:2])}) covers it", "roof": roofs}
+    cp = CO.params()
+    flat = []
+    cover = 0.0
+    for r in cx.src.rooms.values():
+        if r.get("level_id") != level or len(r.get("polygon") or []) < 3 or is_stair_room(r.get("room_type"), r.get("label")) \
+                or SL.is_open_to_floors(r, cp):
+            continue
+        g = Polygon(r["polygon"])
+        g = g if g.is_valid else g.buffer(0)
+        a = g.intersection(area).area
+        if a > 0.0:
+            flat.append(r["id"])
+            cover += a
+    if area.area > 0 and cover / area.area >= cx.p["top_of_room_share"]:
+        return {"how": f"it stands in the rooms of a flat ({', '.join(flat[:2])}): the upper floor of a duplex", "rooms": flat}
+    return None
+
+
 def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     """Round R2 (item 3): a ``stair_route`` with ``"to": "none"`` and ``"top_of": "<stair id>"`` says that this stair, drawn on its own
     plan, is the top flight of the stair from the level below (the lower stair arrives where this one stands; the level above draws
@@ -1053,19 +1083,29 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     if pa is None or pb is None or pa.area <= 0 or pb.area <= 0:
         checks.append(chk("both_have_a_footprint", False))
         return REJECTED, f"{ref} or {top} has no footprint to compare", checks, effect, True
-    share = pa.intersection(pb).area / min(pa.area, pb.area)
+    # round R3 (item 4): the two stairs are compared in the registration the file's verified anchors pin (``cx.pins``), the lower one laid
+    # on this level as ``arrival_after_pin`` lays it; the unpinned numbers stay in the effect
+    from shapely import affinity
+
     sa, sb = fa.get("stair") or {}, fb.get("stair") or {}
     flights_a, flights_b = sa.get("flights") or [], sb.get("flights") or []
-    gap = None
+    sx, sy = pin_between(cx, own or "", low.level or "")
+    share0 = pa.intersection(pb).area / min(pa.area, pb.area)
+    pb = affinity.translate(pb, -sx, -sy)
+    share = pa.intersection(pb).area / min(pa.area, pb.area)
+    gap = gap0 = None
     if flights_b and flights_a and sb.get("flights_ordered", True):
         arrival, foot = flights_b[-1].get("end"), flights_a[0].get("start")
         if arrival and foot:
-            gap = math.hypot(arrival[0] - foot[0], arrival[1] - foot[1])
+            gap0 = math.hypot(arrival[0] - foot[0], arrival[1] - foot[1])
+            gap = math.hypot(arrival[0] - sx - foot[0], arrival[1] - sy - foot[1])
     here = share >= p["top_of_overlap_share"] or (gap is not None and gap <= p["top_of_arrival_tol_m"])
     effect["top_of_measured"] = {"stair": top, "level": low.level, "overlap_share": r3(share), "arrival_gap_m": r3(gap),
-                                 "place": _place(low, "footprint")}
+                                 "place": _place(low, "footprint"), "pinned_shift_m": [r3(sx), r3(sy)],
+                                 "unpinned": {"overlap_share": r3(share0), "arrival_gap_m": r3(gap0)}}
     checks.append(chk("same_place", here, {"overlap_share": r3(share), "arrival_gap_m": r3(gap)},
-                      {"overlap_share": p["top_of_overlap_share"], "arrival_gap_m": p["top_of_arrival_tol_m"]}))
+                      {"overlap_share": p["top_of_overlap_share"], "arrival_gap_m": p["top_of_arrival_tol_m"]},
+                      "measured with the pinned registration" if (sx, sy) != (0.0, 0.0) else "measured on the reading as it stands (no anchor pinned)"))
     if not here:
         return REJECTED, (f"{top} of {low.level} and {ref} of {own} do not stand in one place: their footprints share {share:.0%} (at least "
                           f"{p['top_of_overlap_share']:.0%}) and the arrival of {top} is "
@@ -1090,11 +1130,18 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     over = [g["id"] for g in src.stairs.values() if g.get("level_id") == above and stair_polygon(g) is not None
             and stair_polygon(g).intersection(pa).area > p["top_of_stair_above_share"] * pa.area]
     effect["top_of_measured"].update({"level_above": above, "room_share_above": r3(room_share), "stairs_above": over, "wells_above": voids})
-    checks += [chk("level_above_has_rooms_over_it", above is not None and room_share >= p["top_of_room_share"], r3(room_share), p["top_of_room_share"],
-                   f"rooms of {above or 'no level'} over the footprint"),
+    top_cover = top_storey_cover(cx, own, pa) if above is None else None
+    if top_cover:
+        effect["top_of_measured"]["top_storey"] = top_cover
+    checks += [chk("level_above_has_rooms_over_it", (above is not None and room_share >= p["top_of_room_share"]) or bool(top_cover),
+                   r3(room_share), p["top_of_room_share"], f"rooms of {above} over the footprint" if above else
+                   (f"{own} is the top storey: " + (top_cover["how"] if top_cover else "nothing covers the stair"))),
                chk("no_stair_well_above", not over and not voids, {"stairs": over, "wells": voids})]
+    if above is None and not top_cover:
+        return REJECTED, (f"{own} is the top storey: no level above draws a room over {ref}, no roof of the planner covers it and it stands in "
+                          f"no room of a flat (a stair hall that goes on up)"), checks, effect, True
     if above is None:
-        return REJECTED, f"{own} is the top storey: no level above draws a room over {ref}", checks, effect, True
+        room_share = 1.0
     if over or voids:
         return REJECTED, (f"{above} has " + (f"the stair {over[0]} over {ref}" if over else f"the open space {voids[0]} over {ref}")
                           + f": the stair continues up, it does not end on {own}"), checks, effect, True
@@ -1111,8 +1158,10 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
         if not okh:
             return REJECTED, f"the lower stair {top}: {how} is {h:.3f} m each; it cannot be the stair that arrives on {own}", checks, effect, True
     msg = (f"{top} of {low.level} arrives where {ref} stands ({share:.0%} of the footprints shared"
-           + (f", {gap:.2f} m from the foot" if gap is not None else "") + f"); {above} draws rooms over {room_share:.0%} of it and no stair: "
-           f"{ref} is the top of the stair from {low.level}")
+           + (f", {gap:.2f} m from the foot" if gap is not None else "")
+           + (f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if (sx, sy) != (0.0, 0.0) else "") + "); "
+           + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else f"{own} is the top storey and {top_cover['how']}")
+           + f": {ref} is the top of the stair from {low.level}")
     return FROM_DOCUMENTS, msg, checks, effect, True
 
 
@@ -1280,9 +1329,12 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
     except Exception:  # noqa: BLE001 - a stair whose continuation cannot be measured has none here
         cont = None
     room = next((r for r in b.get("rooms") or [] if r.get("id") == arrival.get("room")), None)
+    # round R3 (item 4): a landing room (the lift door and the flat entrance doors, or a stair hall) is the main floor of its storey even when
+    # no interior door of it is drawn: the arrival lies where the visitor reaches the flats
+    landing = FT.landing_reason(cx, room) if room is not None else None
     return {"judged": True, "arrival": arrival, "start": start, "continues": cont, "up_level": up,
             "shift_m": [r3(shift[0]), r3(shift[1])], "arrival_room_type": (room or {}).get("room_type"),
-            "arrival_room_label": (room or {}).get("label")}
+            "arrival_room_label": (room or {}).get("label"), "arrival_room_id": (room or {}).get("id"), "landing": landing}
 
 
 def CO_params() -> dict:
@@ -1332,7 +1384,7 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
         if not m.get("judged"):
             why.append(f"{sid} cannot be walked in this reading ({m.get('note')})")
             continue
-        hall = is_stair_room(m.get("arrival_room_type"), m.get("arrival_room_label"))
+        hall = is_stair_room(m.get("arrival_room_type"), m.get("arrival_room_label")) or bool(m.get("landing"))
         reaches = m["arrival"].get("ok") is True and m["start"].get("ok") is not False
         ok = True
         for c in comps:
@@ -1345,7 +1397,7 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
         shifted = m["shift_m"] != [0.0, 0.0]
         checks.append(chk(f"{sid}_arrival_is_walkable_after_the_pin" if "stair_continues" not in kinds else f"{sid}_no_longer_continues", ok,
                           {"arrival_room": m["arrival"].get("room"), "ok": m["arrival"].get("ok"), "floor_m2": m["arrival"].get("floor_m2"),
-                           "hall": hall, "continues": m.get("continues"), "shift_m": m["shift_m"]}, None,
+                           "hall": hall, "landing": m.get("landing"), "continues": m.get("continues"), "shift_m": m["shift_m"]}, None,
                           "measured with the pinned registration" if shifted else "measured on the reading as it stands (no anchor pinned)"))
         (held if ok else why).append(sid if ok else
                                      f"{sid} arrives on {m['up_level']} in {m['arrival'].get('room') or 'no room'}"

@@ -11800,3 +11800,16 @@ and a schedule table's text, which lies outside every plan, counts for the room 
 level-wide RC7, balcony_no_door ...) stays recorded only. Thresholds in `defaults.yaml` `reading_agent:` and `BUILTIN`:
 `finding_piece_reach_m` 0.3, `finding_edge_reach_m` 0.3, `finding_core_reach_m` 1.0, `finding_flat_door_min_m` 0.9, `finding_flat_doors_min` 2,
 `finding_table_rows_min` 4, `finding_table_align_m` 0.4, `finding_table_reach_m` 12. Tests: `test_item3_*`.
+
+**Item 4: the arrival and same-place checks in the pinned registration** (lesson UL744; `verify.py:v_stair_top_of`, `top_storey_cover`,
+`arrival_after_pin`, `v_stair_veto`; `fit.py:landing_reason`). The R2 stair vetoes measured the arrival with the pins of the file's verified
+anchors (`arrival_after_pin`); the same-place test of a top flight (`stair_route` with `top_of`) did not, so a stair drawn on a plan that the
+anchors move was "in two places". `v_stair_top_of` now lays the lower stair's footprint and arrival on the upper level by the pinned shift
+(`pin_between`, the sign of `arrival_after_pin`) before it compares them; the effect keeps `pinned_shift_m` and the `unpinned` numbers, the check's
+note says which registration measured it. The top storey: a stair whose level has no storey above is a top flight when the planner's roof
+(`roof_flat`, `roof_outline`) covers the level, or when it stands in the rooms of a flat (rooms that are no stair hall and no void cover
+`top_of_room_share` of its footprint: the upper floor of a duplex); a stair hall that goes on up with no roof is rejected (it was rejected
+whatever it stood in). A landing room (`fit.landing_reason`: a stair hall by the project's vocabulary, or the room that holds the lift door
+and `finding_flat_doors_min` or more flat entrance doors, wide with size tags) counts as the main floor even when no interior door of it is
+drawn: `arrival_after_pin` returns `landing` and `arrival_room_id`, and a `stair_own_floor` or `stair_passage` veto holds when the arrival
+is in that room. No new threshold (item 3's). Tests: `test_item4_*`.

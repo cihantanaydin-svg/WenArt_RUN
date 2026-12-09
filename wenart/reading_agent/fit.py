@@ -230,6 +230,36 @@ def flat_doors(cx, rm: dict) -> list:
     return out
 
 
+def lift_doors(cx, rm: dict) -> list:
+    """The lift doors on a room's outline (the doors the reader's own rule built for a shaft, ``lift_door``)."""
+    from shapely.geometry import Point, Polygon
+
+    poly = rm.get("polygon") or []
+    if len(poly) < 3:
+        return []
+    g = Polygon(poly)
+    g = g if g.is_valid else g.buffer(0)
+    return [o["id"] for o in cx.src.openings.values()
+            if o.get("level_id") == rm.get("level_id") and o.get("type") == "door" and o.get("lift_door") and o.get("center")
+            and g.distance(Point(o["center"][:2])) <= cx.p["opening_wall_reach_m"]]
+
+
+def landing_reason(cx, rm: Optional[dict]) -> Optional[str]:
+    """Why a room is a landing, the main floor of its storey where the stairs and the lift arrive (round R3, item 4), None when it is not:
+    a stair hall (the project's own vocabulary), or the room that holds the lift door and ``finding_flat_doors_min`` or more entrance
+    doors of flats (wide, with size tags). No interior door has to be drawn for it."""
+    from wenart.reading_agent import verify as V
+
+    if not rm:
+        return None
+    if V.is_stair_room(rm.get("room_type"), rm.get("label")):
+        return "a stair hall"
+    lifts, flats = lift_doors(cx, rm), flat_doors(cx, rm)
+    if lifts and len(flats) >= cx.p["finding_flat_doors_min"]:
+        return f"a landing: the lift door {lifts[0]} and {len(flats)} flat entrance doors ({', '.join(flats[:3])})"
+    return None
+
+
 def _subject_point(cx, row: dict):
     """Where a landing finding stands: the lift door's or the stair's centre (its own element), else its place."""
     for eid in row.get("element_ids") or []:

@@ -444,3 +444,95 @@ def test_item3_a_loop_point_off_the_plan_needs_no_element_near_it():
     v, msg, checks, effect, ch = _v3(cx, "lf_001", ["r_L1_hall"])
     assert v != "rejected" and effect["place_check"]["state"] == "off_plan" and any(c["name"] == "place_off_plan" for c in checks), msg
     assert "lift_missing" in FT.PLACE_WAIVER and "room_missing" not in FT.PLACE_WAIVER
+
+
+# ================================================================================================================ item 4: the pinned registration
+def _stairs_t():
+    from tests import test_roundR2_stairs_20261209 as T
+
+    return T
+
+
+def test_item4_the_same_place_of_a_top_flight_is_measured_in_the_pinned_registration():
+    from wenart.reading_agent import verify as VF
+
+    T = _stairs_t()
+    cx = T._top_ctx(upper_center=(8.0, 5.0))                           # the upper plan is drawn 3 m east of the lower one
+    verdict, msg, checks, effect, _ = T._top(cx)
+    assert verdict == VF.REJECTED and "do not stand in one place" in msg
+    assert effect["top_of_measured"]["unpinned"]["overlap_share"] < 0.5 and effect["top_of_measured"]["pinned_shift_m"] == [0.0, 0.0]
+    cx = T._top_ctx(upper_center=(8.0, 5.0))
+    cx.pins = {"L1": (-3.0, 0.0)}                                     # the anchors of the file move L1 3 m west: the stairs stand in one place
+    verdict, msg, checks, effect, _ = T._top(cx)
+    assert verdict == VF.FROM_DOCUMENTS, msg
+    m = effect["top_of_measured"]
+    assert m["pinned_shift_m"] == [-3.0, 0.0] and m["overlap_share"] == pytest.approx(1.0) and m["unpinned"]["overlap_share"] < 0.5
+    assert "pinned shift" in msg and any((c.get("note") or "").startswith("measured with the pinned registration") for c in checks)
+
+
+def _topmost(rooms=(), completions=()):
+    cx = _stairs_t()._top_ctx(rooms_above=False)
+    cx.src.levels.pop("L2")                                            # L1 is the top storey: no level above draws rooms over its stair
+    cx.src.rooms = {r["id"]: r for r in rooms}
+    cx.completions = list(completions)
+    return cx
+
+
+def _flat_room(rtype="bedroom", label="bedroom"):
+    return {"id": "r_L1_001", "level_id": "L1", "room_type": rtype, "label": label, "polygon": [[2, 2], [9, 2], [9, 9], [2, 9]]}
+
+
+def test_item4_a_stair_on_the_top_storey_is_a_top_flight_when_a_roof_covers_it_or_it_is_a_duplexs_upper_floor():
+    from wenart.reading_agent import verify as VF
+
+    T = _stairs_t()
+    verdict, msg, checks, effect, _ = T._top(_topmost())               # nothing covers it
+    assert verdict == VF.REJECTED and "top storey" in msg and "no roof" in msg
+    roof = {"id": "cp_roof_001", "kind": "roof_flat", "level": "L1", "items": ["roof"]}
+    verdict, msg, checks, effect, _ = T._top(_topmost(completions=[roof]))
+    assert verdict == VF.FROM_DOCUMENTS and "top storey" in msg and effect["top_of_measured"]["top_storey"]["roof"] == ["cp_roof_001"], msg
+    verdict, msg, checks, effect, _ = T._top(_topmost(rooms=[_flat_room()]))
+    assert verdict == VF.FROM_DOCUMENTS and "duplex" in msg and effect["top_of_measured"]["top_storey"]["rooms"] == ["r_L1_001"], msg
+    verdict, msg, *_ = T._top(_topmost(rooms=[_flat_room("stair", "stair hall")]))      # a stair hall that goes on up is no duplex floor
+    assert verdict == VF.REJECTED
+    cx = _topmost(rooms=[_flat_room()])
+    cx.src.stairs["f_L2_099"] = dict(cx.src.stairs["f_L1_001"], id="f_L2_099", level_id="L2")
+    assert T._top(cx)[0] == VF.FROM_DOCUMENTS, "a stair of a level that does not exist changes nothing"
+
+
+def _landing_house():
+    """The pocket house whose arrival hall also holds the lift door and two flat entrance doors (none of them an interior door)."""
+    import copy
+
+    b = copy.deepcopy(_stairs_t()._house_pocket())
+
+    def door(oid, c, w, **kw):
+        o = {"id": oid, "level_id": "L1", "type": "door", "center": c, "width": w}
+        o.update(kw)
+        return o
+    b["openings"] += [door("d_lift", [2.5, 0.5], 1.4, lift_door=True), door("d_f1", [0.0, 0.8], 1.0, size_tag={"text": "100/210", "w": 1.0}),
+                      door("d_f2", [0.0, 1.8], 1.0, size_tag={"text": "100/210", "w": 1.0})]
+    return b
+
+
+def test_item4_a_landing_room_counts_as_the_main_floor_and_a_stair_own_floor_veto_holds_when_the_arrival_is_in_it():
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import verify as VF
+
+    T = _stairs_t()
+    pocket = T._house_pocket()
+    assert T._veto(T._veto_cx(pocket, "stair_own_floor"), "st0")[0] == VF.REJECTED, "no landing doors: a pocket stays a pocket"
+    b = _landing_house()
+    cx = T._veto_cx(b, "stair_own_floor")
+    assert FT.landing_reason(cx, next(r for r in b["rooms"] if r["id"] == "h1")).startswith("a landing: the lift door d_lift and 2 flat entrance doors")
+    verdict, msg, checks, effect, changes = T._veto(cx, "st0")
+    assert verdict == VF.FROM_DOCUMENTS and changes is True, msg
+    seen = effect["stair_measured"]["st0"]
+    assert seen["arrival_room_id"] == "h1" and "lift door d_lift" in seen["landing"]
+    assert any(c["value"].get("landing") for c in checks if isinstance(c.get("value"), dict)), "the check names the landing"
+    one = _landing_house()
+    one["openings"] = [o for o in one["openings"] if o["id"] != "d_f2"]
+    assert T._veto(T._veto_cx(one, "stair_own_floor"), "st0")[0] == VF.REJECTED, "one flat door does not make a landing"
+    nolift = _landing_house()
+    nolift["openings"] = [o for o in nolift["openings"] if o["id"] != "d_lift"]
+    assert T._veto(T._veto_cx(nolift, "stair_own_floor"), "st0")[0] == VF.REJECTED, "a hall with flat doors and no lift or stair is not a stair landing"
