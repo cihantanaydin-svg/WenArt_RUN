@@ -437,8 +437,7 @@ def check_accepted(doc) -> list:
             out += check_anchor_effect(e, where)
         if e["op"] == "finding_verdict":
             out += check_finding_effect(e, where)
-        if e["op"] == "completion" and e.get("completion") == "none" and ({"stair_own_floor", "stair_passage", "stair_continues", "stair_landing",
-                                                                           "door_landing"} & set(e.get("veto_kinds") or [])):
+        if e["op"] == "completion" and e.get("completion") == "none" and (set(STAIR_VETO_KINDS) & set(e.get("veto_kinds") or [])):
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
@@ -446,7 +445,11 @@ def check_accepted(doc) -> list:
 
 
 FINDING_VERDICT_VALUES = ("false", "by_design")
-FINDING_STATUSES_AGENT = ("refuted_by_agent",)
+FINDING_STATUSES_AGENT = ("refuted_by_agent",)       # the status of a finding the reasoning reader refuted (rows of ``agent_finding_verdicts``)
+# the statuses a structure-loop finding may carry (``wenart.reading_check.loop.STATUSES`` is pinned equal by a test)
+FINDING_STATUSES = ("open", "by_design", "refuted_by_code", "refuted_by_agent", "unverified", "stale")
+LINE_ROLES_NON_WALL = ("notation", "frame", "stair_edge", "furniture")          # ``agent_build.NON_WALL``
+STAIR_VETO_KINDS = ("stair_own_floor", "stair_passage", "stair_continues", "stair_landing", "door_landing")   # ``agent_reading.STAIR_VETO_KINDS``
 
 
 def check_finding_effect(e: dict, where: str) -> list:
@@ -463,6 +466,138 @@ def check_finding_effect(e: dict, where: str) -> list:
     fp = e.get("fingerprint")
     if not (isinstance(fp, dict) and _text(fp.get("check")) and _text(fp.get("message")) and fp.get("source") in ("self_check", "loop")):
         out.append(f"{where}: effect.fingerprint is missing its source, check or message (how the finding is found again)")
+    return out
+
+
+def check_finding_verdict_row(row, where: str) -> list:
+    """One verdict row, as ``agent_reading.refute_finding`` keeps it in ``building["agent_finding_verdicts"]`` and as ``reading_agent.apply``
+    writes it to ``finding_verdicts.json`` (the loop reads that file): ``id``, ``finding``, ``verdict``, evidence ids (never empty) and
+    the fingerprint the finding is found again by. The building's rows also carry ``status`` (``FINDING_STATUSES_AGENT``)."""
+    if not isinstance(row, dict):
+        return [f"{where}: not a record"]
+    out = []
+    for k in ("id", "finding"):
+        if not _text(row.get(k)):
+            out.append(f"{where}: {k} is missing")
+    if row.get("verdict") not in FINDING_VERDICT_VALUES:
+        out.append(f"{where}: verdict is {row.get('verdict')!r}, none of {', '.join(FINDING_VERDICT_VALUES)}")
+    ev = row.get("evidence")
+    if not (isinstance(ev, list) and ev and all(_text(x) for x in ev)):
+        out.append(f"{where}: evidence is empty or not a list of ids")
+    fp = row.get("fingerprint")
+    if not (isinstance(fp, dict) and _text(fp.get("check")) and _text(fp.get("message")) and fp.get("source") in ("self_check", "loop")):
+        out.append(f"{where}: fingerprint is missing its source, check or message")
+    if "status" in row and row["status"] not in FINDING_STATUSES_AGENT:
+        out.append(f"{where}: status {row['status']!r} is none of {', '.join(FINDING_STATUSES_AGENT)}")
+    return out
+
+
+def check_agent_finding_verdicts(building) -> list:
+    """``building["agent_finding_verdicts"]`` (round R2, item 5; written by ``agent_reading.refute_finding``, read by
+    ``reading_check.agent_verdicts``): rows of ``check_finding_verdict_row`` with a status and an ``id`` used once."""
+    rows = building.get("agent_finding_verdicts")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        return [f"agent_finding_verdicts: is {type(rows).__name__}, not a list"]
+    out, seen = [], set()
+    for i, row in enumerate(rows):
+        where = f"agent_finding_verdicts/{i}"
+        out += check_finding_verdict_row(row, where)
+        if isinstance(row, dict):
+            if row.get("status") != "refuted_by_agent":
+                out.append(f"{where}: status is {row.get('status')!r}, not refuted_by_agent")
+            if row.get("id") in seen:
+                out.append(f"{where}: id {row.get('id')!r} is used twice")
+            seen.add(row.get("id"))
+    return out
+
+
+def check_finding_verdicts_doc(doc) -> list:
+    """``finding_verdicts.json`` (``reading_agent apply`` writes it; ``reading_check.loop.build_queue`` reads it):
+    ``{project, round, model, verdicts: [row]}``."""
+    if not isinstance(doc, dict):
+        return ["finding_verdicts: not a record"]
+    out = [f"finding_verdicts: {k} is missing" for k in ("project", "model") if not _text(doc.get(k))]
+    if not isinstance(doc.get("verdicts"), list):
+        return out + ["finding_verdicts: verdicts is not a list"]
+    seen = set()
+    for i, row in enumerate(doc["verdicts"]):
+        out += check_finding_verdict_row(row, f"finding_verdicts/{i}")
+        if isinstance(row, dict):
+            if row.get("id") in seen:
+                out.append(f"finding_verdicts/{i}: id {row.get('id')!r} is used twice")
+            seen.add(row.get("id"))
+    return out
+
+
+def check_loop_findings(recs) -> list:
+    """The structure loop's findings after the code and the reasoning reader gave them a status (``loop.build_queue``): every status is
+    one of ``FINDING_STATUSES``; a finding the reasoning reader refuted names the evidence (``refuted_by``) and the verdict row."""
+    out = []
+    for i, r in enumerate(recs or []):
+        where = f"loop finding {i} {_id(r) if isinstance(r, dict) else ''}".strip()
+        if not isinstance(r, dict):
+            out.append(f"{where}: not a record")
+            continue
+        st = r.get("status") or "open"
+        if st not in FINDING_STATUSES:
+            out.append(f"{where}: status {st!r} is none of {', '.join(FINDING_STATUSES)}")
+        if st in FINDING_STATUSES_AGENT:
+            if not (isinstance(r.get("refuted_by"), list) and r["refuted_by"]):
+                out.append(f"{where}: refuted_by_agent without its evidence ids (refuted_by)")
+            if not _text(r.get("agent_verdict")):
+                out.append(f"{where}: refuted_by_agent without its verdict row (agent_verdict)")
+    return out
+
+
+def check_agent_removed_walls(building) -> list:
+    """``building["agent_removed_walls"]`` (round R2, item 6; written by ``agent_build.set_line_role``): the wall that was taken out
+    (a record with an id and its two ends), its new ``role`` (``LINE_ROLES_NON_WALL``) and the decision, model, round and reason."""
+    rows = building.get("agent_removed_walls")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        return [f"agent_removed_walls: is {type(rows).__name__}, not a list"]
+    out = []
+    for i, row in enumerate(rows):
+        where = f"agent_removed_walls/{i}"
+        if not isinstance(row, dict):
+            out.append(f"{where}: not a record")
+            continue
+        w = row.get("wall")
+        if not (isinstance(w, dict) and _text(w.get("id")) and w.get("start") and w.get("end")):
+            out.append(f"{where}: wall is not the removed record (id, start, end)")
+        if row.get("role") not in LINE_ROLES_NON_WALL:
+            out.append(f"{where}: role {row.get('role')!r} is none of {', '.join(LINE_ROLES_NON_WALL)}")
+        for k in ("decision", "reason"):
+            if not _text(row.get(k)):
+                out.append(f"{where}: {k} is missing")
+    return out
+
+
+def check_agent_completion_skips(building) -> list:
+    """``building["agent_completion_skips"]`` (round R2, item 4; written by ``complete.stairs`` and ``complete.landings``): a completion the
+    build skipped because the reasoning reader vetoed it: ``kind`` (``STAIR_VETO_KINDS``), the ``stair`` and its ``end`` or the ``door``,
+    the ``veto`` row's id and the ``reason`` (what the build log says)."""
+    rows = building.get("agent_completion_skips")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        return [f"agent_completion_skips: is {type(rows).__name__}, not a list"]
+    out = []
+    for i, row in enumerate(rows):
+        where = f"agent_completion_skips/{i}"
+        if not isinstance(row, dict):
+            out.append(f"{where}: not a record")
+            continue
+        if row.get("kind") not in STAIR_VETO_KINDS:
+            out.append(f"{where}: kind {row.get('kind')!r} is none of {', '.join(STAIR_VETO_KINDS)}")
+        if not (_text(row.get("stair")) or _text(row.get("door"))):
+            out.append(f"{where}: names neither a stair nor a door")
+        for k in ("veto", "reason"):
+            if not _text(row.get(k)):
+                out.append(f"{where}: {k} is missing")
     return out
 
 
@@ -539,6 +674,9 @@ def check_building(building) -> list:
                 out += check_drawn_piece(rec)
     out += check_completions(building)
     out += check_agent_completions(building)
+    out += check_agent_finding_verdicts(building)
+    out += check_agent_removed_walls(building)
+    out += check_agent_completion_skips(building)
     return out
 
 

@@ -429,3 +429,60 @@ def test_review_s4_the_method_of_a_built_wall_comes_from_the_layer_of_its_lines_
     dec = _dec6("line_role", {"target": "ls_L0_001", "level": "L0", "role": "wall", "was": "notation", "entities": "LINE:A1+LINE:A2"})
     assert AGR.apply_building(b, {"project": "p", "decisions": [dec]}, decisions=bare)[0]["outcome"] == "applied"
     assert b["walls"][-1]["evidence"][0]["method"] == "inferred"
+
+
+# ---------------------------------------------------------------------------------------------------- review of 9 Dec 2026: S5 contracts
+def _verdict_row(**kw):
+    row = {"id": "fv1", "finding": "f_001", "source": "loop", "verdict": "false", "because": "the room is there", "evidence": ["r_L0_001"],
+           "fingerprint": {"check": "inventory", "level": "L0", "message": "m", "source": "loop"}, "status": "refuted_by_agent", "decided_by": "agent"}
+    row.update(kw)
+    return row
+
+
+def test_review_s5_the_finding_verdict_rows_the_file_and_the_loop_statuses_have_contracts():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_check import loop as LP
+
+    # the row the apply step really writes into the building
+    b: dict = {}
+    dec = {"id": "fv9", "kind": "finding_verdict", "model": "m", "round": 1, "label": "inferred", "reason": "r",
+           "effect": {"op": "finding_verdict", "finding": "f_001", "verdict": "false", "because": "x", "evidence": ["r_L0_001"], "source": "loop",
+                      "fingerprint": {"check": "inventory", "level": "L0", "message": "m", "source": "loop"}}}
+    assert AGR.refute_finding(b, dec)["outcome"] == "applied" and C.check_agent_finding_verdicts(b) == []
+    assert C.check_building(b) == []
+    b["agent_finding_verdicts"].append(_verdict_row(id="fv9", status="open", evidence=[], verdict="maybe"))
+    got = C.check_agent_finding_verdicts(b)
+    assert any("used twice" in x for x in got) and any("status" in x for x in got) and any("evidence" in x for x in got) and any("verdict" in x for x in got), got
+    assert any("agent_finding_verdicts" in x for x in C.check_building(b))
+    # the file the loop reads
+    doc = {"project": "p", "round": 1, "model": "m", "verdicts": [{k: v for k, v in _verdict_row().items() if k not in ("status", "source", "decided_by")}]}
+    assert C.check_finding_verdicts_doc(doc) == []
+    doc["verdicts"][0]["fingerprint"] = {"check": "inventory"}
+    assert any("fingerprint" in x for x in C.check_finding_verdicts_doc(doc))
+    assert C.check_finding_verdicts_doc({"project": "p", "model": "m", "verdicts": "x"}) and C.check_finding_verdicts_doc([])
+    # the statuses of the loop are the contract's; the status the agent sets is the one the contract names
+    assert LP.STATUSES == C.FINDING_STATUSES and set(C.FINDING_STATUSES_AGENT) <= set(LP.STATUSES)
+    recs = [{"id": "f1", "status": "open"}, {"id": "f2", "status": "open", "check": "inventory", "level": "L0"}]
+    row = _verdict_row(finding="f2")
+    assert LP.mark_refuted_by_agent(recs, [row]) == 1 and C.check_loop_findings(recs) == []
+    assert any("none of" in x for x in C.check_loop_findings([{"id": "f3", "status": "refuted"}]))
+    assert any("evidence" in x for x in C.check_loop_findings([{"id": "f4", "status": "refuted_by_agent", "agent_verdict": "fv"}]))
+    # the kinds of the vetoes and the roles are the ones the appliers use
+    assert C.STAIR_VETO_KINDS == AGR.STAIR_VETO_KINDS and C.LINE_ROLES_NON_WALL == AB.NON_WALL
+
+
+def test_review_s5_the_removed_walls_and_the_skipped_completions_have_contracts():
+    b = _house6()
+    stub = _dec6("line_role", {"target": "w_L0_006", "level": "L0", "role": "notation", "was": "wall", "entities": "LINE:B1+LINE:B2"}, did="stub")
+    assert AGR.apply_building(b, {"project": "p", "decisions": [stub]}, decisions=RECS6)[0]["outcome"] == "applied"
+    assert C.check_agent_removed_walls(b) == [] and not any("agent_removed_walls" in x for x in C.check_building(b))
+    b["agent_removed_walls"].append({"wall": {"id": "w"}, "role": "wall", "decision": "", "reason": "r"})
+    got = C.check_agent_removed_walls(b)
+    assert any("wall is not the removed record" in x for x in got) and any("role" in x for x in got) and any("decision" in x for x in got), got
+    skips = {"agent_completion_skips": [{"kind": "stair_continues", "stair": "f_L0_001", "end": "arrival", "veto": "c1", "reason": "vetoed"},
+                                         {"kind": "door_landing", "door": "o_L0_001", "veto": "c2", "reason": "vetoed"}]}
+    assert C.check_agent_completion_skips(skips) == [] and C.check_building(skips) == []
+    skips["agent_completion_skips"] += [{"kind": "slab", "veto": "c3", "reason": "x"}, "text"]
+    got = C.check_agent_completion_skips(skips)
+    assert any("kind" in x for x in got) and any("neither a stair nor a door" in x for x in got) and any("not a record" in x for x in got), got
+    assert C.check_agent_completion_skips({"agent_completion_skips": "x"}) and C.check_agent_removed_walls({"agent_removed_walls": 3})

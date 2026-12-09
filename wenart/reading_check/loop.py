@@ -1138,7 +1138,12 @@ def build_queue(findings_path: Path, previous: Optional[Path] = None, *, top: in
     if current is not None:
         mark_stale(recs, Path(current))
     if agent_verdicts is not None and Path(agent_verdicts).is_file():
-        mark_refuted_by_agent(recs, json.loads(Path(agent_verdicts).read_text(encoding="utf-8")).get("verdicts") or [])
+        from wenart.schema import contracts as CT
+
+        vdoc = json.loads(Path(agent_verdicts).read_text(encoding="utf-8"))
+        CT.enforce(CT.check_finding_verdicts_doc(vdoc), f"finding_verdicts.json ({agent_verdicts})")
+        mark_refuted_by_agent(recs, vdoc.get("verdicts") or [])
+        CT.enforce(CT.check_loop_findings(recs), "the loop findings after the reasoning reader's verdicts")
     by_cause: dict = {}
     for r in recs:
         by_cause.setdefault(r["cause"], []).append(r)

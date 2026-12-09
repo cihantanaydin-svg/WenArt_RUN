@@ -112,7 +112,9 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
                      "evidence": d["effect"]["evidence"], "fingerprint": d["effect"].get("fingerprint"), "model": d.get("model"),
                      "round": d.get("round")} for d in doc["decisions"] if d["effect"].get("op") == "finding_verdict"]
     if verdict_rows:            # round R2 (item 5): what the structure loop reads (``loop.mark_refuted_by_agent``)
-        write_json(out / "finding_verdicts.json", {"project": project, "round": doc["round"], "model": doc["model"], "verdicts": verdict_rows})
+        vdoc = {"project": project, "round": doc["round"], "model": doc["model"], "verdicts": verdict_rows}
+        C.enforce(C.check_finding_verdicts_doc(vdoc), "finding_verdicts.json")
+        write_json(out / "finding_verdicts.json", vdoc)
     res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"],
            "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None}
     draft = read_json_or_none(packet / "draft.json") or {}
