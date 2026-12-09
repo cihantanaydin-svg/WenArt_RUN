@@ -173,7 +173,7 @@ def build(src: Source, draft: dict, p: dict) -> list:
                 place = None
         add("loop_finding", r.get("level"), list(r.get("element_ids") or []), place,
             {"check": r.get("check"), "kind": r.get("kind"), "cause": r.get("cause")}, r.get("description") or "",
-            loop_id=r.get("id"), crop=r.get("crop"), **extra)
+            loop_id=r.get("loop_id") or r.get("id"), finding=r.get("id"), crop=r.get("crop"), **extra)
     # weak decisions
     n = 0
     weak = []

@@ -236,6 +236,9 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              "| `ls_<level>_<n>` | a line set the rule reader decided wall or notation (a fresh reading only) | `draft.json` `per_level` `line_sets` |",
              "| `gp_<level>_<n>` | a gap decision (door, window, opening, closed) | `questions.json` |",
              "| `lm_<n>` | a level mark (an elevation text) | `draft.json` `level_marks` |",
+             "| `sc<nnn>`, `lf_<nnn>`, `q<nnn>` | a finding of the self-check, a finding of the structure loop (its own id holds `/ # |` and is "
+             "never written), the question that asks about either: what a `finding_verdict` names | `draft.json` `self_check`, `loop_findings`; "
+             "`questions.json` |",
              "| `TEXT:<handle>`, `MTEXT:<handle>`, `<handle>` | a text or an entity of the drawing | `measure --what text` lists them with their ids |",
              "| `image:<name>:x0,y0,x1,y1` | a pixel box on a packet image (pixels from the image's top-left corner, the banner "
              "strip included) | `images.json` |", "",

@@ -379,7 +379,7 @@ def _answer_cell(kind: str) -> str:
                        '(code checks that the lower stair arrives where this one stands and that the level above has a room over it)',
         "completion": '`{"completion": "' + _alt(COMPLETIONS) + '"}` (`none`: no completion here; the reason says why)',
         "storey_from_section": '`{"level_name": "3. Kat", "repeat_plan": "<plan region id>"}`',
-        "finding_verdict": '`{"finding": "<finding id, sc... or the loop\'s>", "verdict": "' + _alt(FINDING_VERDICTS) + '", "because": '
+        "finding_verdict": '`{"finding": "<finding id: sc<nnn>, lf_<nnn> or the id of its question, q<nnn>>", "verdict": "' + _alt(FINDING_VERDICTS) + '", "because": '
                            '"<a short text>"}` (the finding is false, or a rule of the reader decided it on purpose)',
         "room_add": '`{"area_range": "' + _alt(ROOM_SIZES) + '"}` (the room\'s label is the text you point at; code finds the closed face of the walls round '
                     'it and checks its area against the named size)',

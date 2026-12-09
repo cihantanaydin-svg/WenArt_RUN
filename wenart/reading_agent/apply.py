@@ -66,8 +66,11 @@ def accepted_doc(verdicts: dict, packet: Optional[Path] = None) -> dict:
 def finding_verdict_rows(doc: dict) -> list:
     """The rows of ``finding_verdicts.json`` (what the structure loop reads): the accepted ``finding_verdict`` decisions that a fit rule of
     the finding's kind confirmed (``effect.fit_rule``) and that changed the draft. A verdict without a rule (a finding kind that has none, a
-    finding that was not open) is recorded in ``accepted.json`` and refutes nothing (review of 9 Dec 2026, pass 2, B2)."""
-    return [{"id": d["id"], "finding": d["effect"]["finding"], "verdict": d["effect"]["verdict"], "because": d["effect"].get("because"),
+    finding that was not open) is recorded in ``accepted.json`` and refutes nothing (review of 9 Dec 2026, pass 2, B2). Round R3 (item 2): the
+    ``finding`` of a loop finding is the LOOP's own id (with ``/``, ``#`` and ``|``), mapped from the packet id or question id the reader
+    named (``verify.finding_of``); the structure loop matches it (``loop.mark_refuted_by_agent``)."""
+    return [{"id": d["id"], "finding": d["effect"].get("loop_id") or d["effect"]["finding"], "verdict": d["effect"]["verdict"],
+             "because": d["effect"].get("because"),
              "evidence": d["effect"]["evidence"], "fingerprint": d["effect"].get("fingerprint"), "model": d.get("model"),
              "round": d.get("round"), "fit_rule": d["effect"]["fit_rule"]}
             for d in doc["decisions"] if d["effect"].get("op") == "finding_verdict" and d["effect"].get("fit_rule") and d.get("changes_draft")]

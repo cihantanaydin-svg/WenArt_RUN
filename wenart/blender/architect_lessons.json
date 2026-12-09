@@ -7308,6 +7308,16 @@
    "request": "Round R3 item 1 (9 Dec 2026): the reader reads a FRESH reading. The reading_agent packet runs the project's own ingest at the current commit (the pre-flight's reading stage) unless --reading names a reading or --stored asks for the stored one of results/readings (no line sets, no gap decisions, no section value on RC9 findings); a work folder that holds the project's reading at the same commit is reused; the packet names its reading's commit and kind (fresh or stored).",
    "lesson": "Round R3 item 1 (9 Dec 2026): the reader reads a FRESH reading. The reading_agent packet runs the project's own ingest at the current commit (the pre-flight's reading stage) unless --reading names a reading or --stored asks for the stored one of results/readings (no line sets, no gap decisions, no section value on RC9 findings); a work folder that holds the project's reading at the same commit is reused; the packet names its reading's commit and kind (fresh or stored).",
    "question": null
+  },
+  {
+   "id": "UL742",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R3 item 2 (9 Dec 2026): a finding the reader may judge has an id the strict proposal format can hold. Every loop finding of a packet has a packet id lf_<nnn> (its own id with / # | stays code's: loop_id), every self-check finding its sc<nnn>, and a finding_verdict may name either or the id of the question that asks about it; code maps it to the loop's own id when it writes finding_verdicts.json. The id format never loosens for the model.",
+   "lesson": "Round R3 item 2 (9 Dec 2026): a finding the reader may judge has an id the strict proposal format can hold. Every loop finding of a packet has a packet id lf_<nnn> (its own id with / # | stays code's: loop_id), every self-check finding its sc<nnn>, and a finding_verdict may name either or the id of the question that asks about it; code maps it to the loop's own id when it writes finding_verdicts.json. The id format never loosens for the model.",
+   "question": null
   }
  ]
 }

@@ -108,7 +108,7 @@ def test_item7a_the_loop_row_of_the_draft_carries_the_drawing_point_flag():
 
     rows = D.loop_rows([{"id": "a", "level": "L1", "place": [1, 2], "kind": "room_missing", "point_from_drawing": {"moved_m": 3.0}},
                         {"id": "b", "level": "L1", "place": [1, 2], "kind": "room_missing"}])
-    by = {r["id"]: r for r in rows}
+    by = {r["loop_id"]: r for r in rows}                     # round R3 (item 2): the row's id is the packet's lf_ id, the loop's own is loop_id
     assert by["a"]["point_from_drawing"] is True and by["b"]["point_from_drawing"] is False
 
 

@@ -24,6 +24,7 @@ from wenart.reading_agent.source import REPO, Source, read_json, write_json
 
 CHECK_NAME = "reading_check.json"
 SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "info": 3}
+LOOP_ID_PREFIX = "lf_"                 # the packet id of a loop finding (round R3, item 2)
 
 
 def page_side(direction) -> str:
@@ -91,14 +92,19 @@ def latest_loop_findings(project: str, loop_dir: Optional[Path] = None) -> tuple
 
 
 def loop_rows(findings: list, limit: int = 300) -> list:
+    """The loop's findings as compact rows. Round R3 (item 2): the loop's own id holds ``/``, ``#`` and ``|`` and cannot be written in a
+    proposal (the id format is strict), so every row has a packet id ``lf_<nnn>`` (``id``, numbered in the packet's order) and keeps the
+    loop's own as ``loop_id``; ``verify`` maps one to the other (``verify.finding_of``)."""
     rows = []
     for f in findings:
-        rows.append({"id": f.get("id"), "level": f.get("level"), "place": f.get("place"), "check": f.get("check"),
+        rows.append({"id": f.get("id"), "loop_id": f.get("id"), "level": f.get("level"), "place": f.get("place"), "check": f.get("check"),
                      "kind": f.get("kind"), "cause": f.get("cause"), "status": f.get("status") or "open",
                      "description": str(f.get("description") or "")[:240], "element_ids": list(f.get("element_ids") or [])[:8],
                      "confidence": f.get("confidence"), "crop": f.get("crop"),
                      "point_from_drawing": bool(f.get("point_from_drawing"))})
-    rows.sort(key=lambda r: (r["status"] != "open", str(r["level"]), str(r["cause"]), str(r["id"])))
+    rows.sort(key=lambda r: (r["status"] != "open", str(r["level"]), str(r["cause"]), str(r["loop_id"])))
+    for k, r in enumerate(rows):
+        r["id"] = f"{LOOP_ID_PREFIX}{k + 1:03d}"
     return rows[:limit]
 
 

@@ -11768,3 +11768,13 @@ reused (`fresh.reusable`, a prefix match of the short commits; "unknown" never m
 (`fresh` | `stored`), `reading_how` and `reading_commit`; a later round (`--round 2`) reads the same `reading/` again. A `projects_dir` other
 than the repository's `projects/` is read by `pipeline.run_project`, the ingest the stages call. Tests: `test_item1_*` (the commit match, the
 reuse, the default, a named reading, `--stored`, round 2).
+
+**Item 2: finding ids the reader can point at** (lesson UL742; `reading_agent/draft.py:loop_rows`, `questions.py`, `verify.py:finding_of`, `apply.py:finding_verdict_rows`).
+The loop's own finding id holds `/`, `#` and `|` and the id format of the proposals is strict, so the reader of round 2 could not name a loop
+finding (7 verdicts rejected: "qNNN is no finding of this packet"). Every loop finding of `draft.json` now has a packet id `lf_<nnn>` (`id`; the
+loop's own is `loop_id`), every self-check finding keeps its `sc<nnn>`, and the question of either kind carries `finding` (the packet id; a loop
+question also `loop_id`). A `finding_verdict` may name the packet id or the question id (`q<nnn>`); `verify.finding_of` maps it, the effect
+carries the packet id, `asked_as` and, for a loop finding, `loop_id`; `finding_verdicts.json` carries the LOOP's own id as `finding` (what
+`loop.mark_refuted_by_agent` matches) and the fingerprint keeps `id` (the loop's) and `packet_id`. A question that is no finding (a stair, a
+gap ...) is refused with the reason. The id format stays strict for the model; the map is code's. The R2 packet test that indexed the draft's loop
+rows by `id` now indexes by `loop_id`. Tests: `test_item2_*`.

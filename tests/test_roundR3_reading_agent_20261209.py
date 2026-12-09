@@ -8,6 +8,7 @@ project of the earlier rounds (``synthetic-43-storey-twice``), read by the pipel
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -36,6 +37,9 @@ def reading(tmp_path_factory):
 
 def quiet(*_a, **_k) -> None:
     return None
+
+
+SC_ID = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")      # the strict id format (``schemas.ID_RE``)
 
 
 # ----------------------------------------------------------------------------------------------- item 1: a fresh reading
@@ -117,3 +121,117 @@ def test_item1_the_cli_has_stored_and_work_and_refuses_both_readings():
     from wenart.reading_agent import __main__ as M
 
     assert M.main(["packet", "--project", PROJECT, "--out", "/nonexistent/x", "--stored", "--reading", "/tmp/x"]) == 2
+
+
+# ================================================================================================================ item 2: finding ids
+def _sq(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def _building2():
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}],
+            "openings": [{"id": "d_L0_001", "level_id": "L0", "type": "door", "center": [7.0, 5.0], "width": 0.9},
+                         {"id": "d_L0_002", "level_id": "L0", "type": "door", "center": [7.0, 6.0], "width": 1.0}],
+            "walls": [{"id": "w_L0_001", "level_id": "L0", "start": [4.0, 5.0], "end": [6.0, 5.0], "thickness": 0.2}],
+            "rooms": [{"id": "r_L0_001", "level_id": "L0", "room_type": "hall", "label": "HOL", "polygon": _sq(3, 3, 9, 8)}],
+            "level_marks": [], "documents": [], "furniture": []}
+
+
+LOOP_ID = "loop/p/L0#text|inventory|P5:d_L0_001"
+
+
+def _loop_draft(rows):
+    from wenart.reading_agent import draft as DR
+
+    return {"self_check": {"findings": []}, "per_level": {}, "levels": [], "stairs": [], "completions": [], "regions": [],
+            "loop_findings": {"open": len(rows), "rows": DR.loop_rows(rows)}}
+
+
+def _loop_finding(**kw):
+    return dict({"id": LOOP_ID, "level": "L0", "place": [7.0, 5.0], "check": "inventory", "kind": "lift_door_into_flat", "cause": "door",
+                 "status": "open", "description": "a lift door into a flat", "element_ids": ["d_L0_001"], "confidence": 0.7}, **kw)
+
+
+def test_item2_every_loop_finding_has_a_packet_id_and_keeps_the_loops_own():
+    from wenart.reading_agent import draft as DR
+
+    rows = DR.loop_rows([_loop_finding(), _loop_finding(id="loop/p/L0#text|inventory|P5:other", cause="slab")])
+    assert [r["id"] for r in rows] == ["lf_001", "lf_002"] and {r["loop_id"] for r in rows} == {LOOP_ID, "loop/p/L0#text|inventory|P5:other"}
+    assert all(SC_ID.match(r["id"]) for r in rows), "the packet id fits the strict id format"
+    assert not SC_ID.match(LOOP_ID), "the loop's own id does not"
+
+
+def test_item2_the_question_of_a_finding_names_its_packet_id():
+    from wenart.reading_agent import questions as QS
+    from wenart.reading_agent.source import Source
+
+    src = Source("p", _building2(), {})
+    draft = _loop_draft([_loop_finding()])
+    qs = QS.build(src, draft, RA.params())
+    q = next(x for x in qs if x["kind"] == "loop_finding")
+    assert q["finding"] == "lf_001" and q["loop_id"] == LOOP_ID
+
+
+def _cx2(extra_rows=()):
+    from wenart.reading_agent import questions as QS
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    src = Source("p", _building2(), {})
+    draft = _loop_draft([_loop_finding(), *extra_rows])
+    draft["self_check"]["findings"] = [{"id": "sc001", "check": "RC14", "severity": "major", "level": "L0", "message": "m", "advisory": False,
+                                        "element_ids": [], "place": None}]
+    qs = QS.build(src, draft, RA.params())
+    return VF.Ctx(src, draft, qs, VF.params()), qs
+
+
+def _verdict(cx, finding, evidence=("d_L0_001",)):
+    from wenart.reading_agent import verify as VF
+
+    return VF.v_finding_verdict(cx, {"id": "f", "kind": "finding_verdict", "points_at": list(evidence),
+                                     "answer": {"finding": finding, "verdict": "false", "because": "the hall holds the lift door and the flat doors"}})
+
+
+def test_item2_a_verdict_names_the_packet_id_or_the_question_and_code_maps_it_to_the_loops_id():
+    cx, qs = _cx2()
+    qid = next(q["id"] for q in qs if q["kind"] == "loop_finding")
+    for name in ("lf_001", qid):
+        verdict, msg, checks, effect, changes = _verdict(cx, name)
+        assert verdict != "rejected", (name, msg)
+        assert effect["finding"] == "lf_001" and effect["loop_id"] == LOOP_ID and effect["fingerprint"]["id"] == LOOP_ID
+        assert effect["fingerprint"]["packet_id"] == "lf_001" and effect["source"] == "loop"
+        if name == qid:
+            assert effect["asked_as"] == qid
+    sc = next(q["id"] for q in qs if q["kind"] == "self_check")
+    assert _verdict(cx, "sc001", ("w_L0_001",))[3]["source"] == "self_check"
+    assert _verdict(cx, sc, ("w_L0_001",))[3]["finding"] == "sc001"
+
+
+def test_item2_a_question_that_is_no_finding_and_an_unknown_id_are_refused():
+    from wenart.reading_agent import verify as VF
+
+    cx, qs = _cx2()
+    with pytest.raises(VF.Reject):
+        _verdict(cx, "lf_099")
+    cx.questions["q900"] = {"id": "q900", "kind": "stair", "points_at": ["w_L0_001"]}
+    with pytest.raises(VF.Reject, match="not a finding"):
+        _verdict(cx, "q900")
+
+
+def test_item2_finding_verdicts_json_carries_the_loops_own_id_for_a_loop_finding(tmp_path):
+    from wenart.reading_agent import apply as AP
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_check import loop as LP
+    from wenart.schema import contracts as C
+
+    cx, qs = _cx2()
+    verdict, msg, checks, effect, changes = _verdict(cx, "lf_001")
+    assert verdict != VF.REJECTED and effect["fit_rule"], effect
+    doc = AP.accepted_doc({"project": "p", "round": 1, "model": "m", "verdicts": [
+        {"id": "p001", "kind": "finding_verdict", "points_at": ["d_L0_001"], "answer": {}, "reason_given": "r", "confidence": 0.7, "verdict": verdict,
+         "label": "inferred", "message": msg, "effect": effect, "changes_draft": changes}]})
+    rows = AP.finding_verdict_rows(doc)
+    assert rows[0]["finding"] == LOOP_ID, "the loop matches by its own id"
+    C.enforce(C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": rows}), "finding_verdicts.json")
+    recs = [dict(_loop_finding(), status="open")]
+    assert LP.mark_refuted_by_agent(recs, rows) == 1 and recs[0]["status"] == "refuted_by_agent"

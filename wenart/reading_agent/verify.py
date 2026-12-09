@@ -1661,12 +1661,20 @@ def v_opening_add(cx: Ctx, rec: dict):
 
 
 def finding_of(cx: Ctx, fid: str) -> Optional[tuple]:
-    """``(source, row)`` of a finding of the packet: the self-check's (``sc...``) or the structure loop's, else None."""
+    """``(source, row)`` of a finding of the packet, else None. A finding is named by its packet id (the self-check's ``sc<nnn>``, the loop's
+    ``lf_<nnn>``) or by the id of the question that asks about it (``q<nnn>``, a ``self_check`` or ``loop_finding`` question); round R3
+    (item 2): the loop's own id holds ``/``, ``#`` and ``|`` and is never written by the reader, code maps the packet id to it (``row["loop_id"]``)."""
+    q = cx.questions.get(fid)
+    if q is not None:
+        name = q.get("finding") or q.get("loop_id")             # a packet made before round R3 has the loop's own id only
+        if q.get("kind") not in ("self_check", "loop_finding") or not name:
+            raise Reject(f"{fid} is a {q.get('kind')} question, not a finding (the question of a finding is a self_check or loop_finding one)")
+        fid = name
     for r in (cx.draft.get("self_check") or {}).get("findings") or []:
         if r.get("id") == fid:
             return "self_check", r
     for r in (cx.draft.get("loop_findings") or {}).get("rows") or []:
-        if r.get("id") == fid:
+        if r.get("id") == fid or (r.get("loop_id") and r.get("loop_id") == fid):
             return "loop", r
     return None
 
@@ -1674,8 +1682,12 @@ def finding_of(cx: Ctx, fid: str) -> Optional[tuple]:
 def finding_print(source: str, row: dict) -> dict:
     """What identifies a finding across readings (the self-check's ``sc`` ids follow the sort order, they are not stable): its check,
     level, message and place; ``reading_check`` matches the same on the new reading (``agent_verdicts``)."""
-    return {"source": source, "id": row.get("id"), "check": row.get("check"), "level": row.get("level"), "message": str(row.get("message") or row.get("description") or "")[:300],
-            "element_ids": list(row.get("element_ids") or [])[:12], "place": row.get("place")}
+    out = {"source": source, "id": row.get("loop_id") or row.get("id"), "check": row.get("check"), "level": row.get("level"),
+           "message": str(row.get("message") or row.get("description") or "")[:300],
+           "element_ids": list(row.get("element_ids") or [])[:12], "place": row.get("place")}
+    if row.get("loop_id"):
+        out["packet_id"] = row.get("id")
+    return out
 
 
 def v_finding_verdict(cx: Ctx, rec: dict):
@@ -1688,14 +1700,19 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     ``refuted_by_agent`` (``reading_check``, ``loop``), with the evidence ids and the reason."""
     p = cx.p
     a = rec["answer"]
-    fid, verdict, because = a["finding"], a["verdict"], a["because"]
-    got = finding_of(cx, fid)
+    asked, verdict, because = a["finding"], a["verdict"], a["because"]
+    got = finding_of(cx, asked)
     points = list(dict.fromkeys(rec["points_at"]))                # pass 2 (S1): one id twice is one piece of evidence
-    effect = {"op": "finding_verdict", "target": fid, "finding": fid, "verdict": verdict, "because": because, "evidence": points}
     if got is None:
-        raise Reject(f"{fid} is no finding of this packet (self-check {len((cx.draft.get('self_check') or {}).get('findings') or [])}, "
-                     f"loop {len((cx.draft.get('loop_findings') or {}).get('rows') or [])})")
+        raise Reject(f"{asked} is no finding of this packet (self-check {len((cx.draft.get('self_check') or {}).get('findings') or [])}, "
+                     f"loop {len((cx.draft.get('loop_findings') or {}).get('rows') or [])}; name it by its sc or lf_ id, or by its question id)")
     source, row = got
+    fid = row.get("id") or asked                                   # the packet's id, whichever way the reader named it
+    effect = {"op": "finding_verdict", "target": fid, "finding": fid, "verdict": verdict, "because": because, "evidence": points}
+    if asked != fid:
+        effect["asked_as"] = asked
+    if row.get("loop_id"):
+        effect["loop_id"] = row["loop_id"]
     effect.update(source=source, level=row.get("level"), fingerprint=finding_print(source, row))
     checks = [chk("finding_exists", True, fid, None, source)]
     status = row.get("status") or "open"
