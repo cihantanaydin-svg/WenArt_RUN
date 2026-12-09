@@ -423,3 +423,12 @@ def test_review_b2_a_rejected_anchor_and_a_cycle_move_nothing():
     # the first anchor of a level places it (as the pipeline does)
     two = VF.compose_pins([_anchor_v(("L0", "L1"), (1.0, 0.0)), _anchor_v(("L0", "L1"), (5.0, 5.0))])
     assert two["L1"] == (1.0, 0.0)
+
+
+def test_review_b5_a_stair_hall_is_found_by_the_vocabulary_not_by_a_word_of_one_language():
+    assert VF.is_stair_room("stair", None) and VF.is_stair_room(None, "MERDİVEN") and VF.is_stair_room("other", "Stair hall")
+    assert not VF.is_stair_room("hall", "ANTRE") and not VF.is_stair_room(None, None) and not VF.is_stair_room("bedroom", "ODA")
+    import inspect
+
+    src = inspect.getsource(VF.v_stair_veto)
+    assert "merdiven" not in src.casefold()

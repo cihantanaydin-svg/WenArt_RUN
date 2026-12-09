@@ -1234,6 +1234,21 @@ def CO_params() -> dict:
     return CO.params()
 
 
+def is_stair_room(room_type, label) -> bool:
+    """Review of 9 Dec 2026 (B5): a stair hall by the project's own vocabulary (``labels.room_type_for``, every language it knows), never
+    by a word of one language: the room's type, else the type its label gives."""
+    if str(room_type or "") == "stair":
+        return True
+    if not label:
+        return False
+    from wenart.ingest.generic import labels as LB
+
+    try:
+        return LB.room_type_for(str(label))[0] == "stair"
+    except Exception:  # noqa: BLE001 - a label the vocabulary cannot type
+        return False
+
+
 def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict] = None):
     """Round R2 (item 4): a ``completion`` answer ``none`` at a stair completion of the planner (``stair_own_floor``,
     ``stair_passage``, ``stair_continues``, ``stair_landing``), named by the completion's id, its question's id or the stair's id.
@@ -1261,8 +1276,7 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
         if not m.get("judged"):
             why.append(f"{sid} cannot be walked in this reading ({m.get('note')})")
             continue
-        hall = str(m.get("arrival_room_type") or "") == "stair" or "merdiven" in str(m.get("arrival_room_label") or "").casefold() \
-            or "stair" in str(m.get("arrival_room_label") or "").casefold()
+        hall = is_stair_room(m.get("arrival_room_type"), m.get("arrival_room_label"))
         reaches = m["arrival"].get("ok") is True and m["start"].get("ok") is not False
         ok = True
         for c in comps:
