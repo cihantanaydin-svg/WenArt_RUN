@@ -11586,3 +11586,15 @@ Real packets (9 Dec 2026, stored readings, scratch not committed): real19 15 MB 
 - Review of 9 Dec 2026, pass 2, fix S4 (every recorded-only value is marked): an accepted completion other than a slab or a veto of a slab (roof, terrain, stair, hull: the build planner decides) and an `opening_type` of `closed` carry "accepted, not applied in this round (recorded)" in the verdict and `feedback.md` like `line_role`, `stacking_anchor` and `keep` (`verify.recorded_only`, in step with `agent_reading.keep_completions` and `retype_opening`); test `test_pass2_s4_*`.
 - Review of 9 Dec 2026, pass 2, fix S5 (a baseline must be of the same code): `gate.unpinned_reading` no longer keeps any `unpinned/` when the re-run's commit is unknown (it raises, the gate says "not measured"); a baseline folder is reused only when its `code_commit` equals the re-run's, a run that cannot be made at that commit is "not measured", an existing or linked `unpinned/` is never overwritten and the run goes to `unpinned_run/`, which later calls reuse; test `test_pass2_s5_*`.
 - Review of 9 Dec 2026, pass 2, fixes S6 and S7: (S6) when the flip of a stair lands on another side than the reader asked, the stair is put back as it was (the piece and the slabs are restored) so `failed` means nothing changed; the attempt stays on the piece as an `adjusted_by_ai` label (`reverted: true`, `changed: {}`, what was tried) and as a warning in the run; test `test_review9_*` extended. (S7) `level_name_has_an_order` now requires an order of 1 or more, the message says "above the ground floor (order N)" and `storey_decisions` skips order 0 the same way, so check and message agree; test `test_pass2_s7_*`.
+
+**Coordinator gates and decision (R1, 9 Dec 2026).** Builder Sonnet 5.5 (high), reviewer Opus 5.5 (high) in two passes.
+First review: merge after fixes, four blocking (a slab veto and a forced slab accepted on the model's word; the opening
+check measured assumed values as drawn; region pins by id alone across commits; an ungated publish) and seven smaller;
+second review: one blocking (the stair-well check read the level's own stairs, but a stair opens the slab of the level
+above; the tests had locked it in) and seven smaller; the builder fixed all nineteen, with a test each. Gates on the final
+commit (80eab654): score gate holds (synthetic 98.5, no real project falls); replay 62 of 62 (767 s over the 600 s budget
+under load, as in F1); fuzz gate holds (mean 93.74); pre-flight 20 projects, 0 worse (stored with `--update`); full
+CPU test set 16,656 passed, 21 failures, all in the known base list (two known ones gone, the one new one passes on the
+final commit: a mid-run artefact of the pass-2 thresholds commit); regress runs on. Merged on Fable_2nd by fast-forward.
+Next: the reader itself: packets of real19 and real13 on this commit, Opus 5.5 reads them in the session, verify, apply,
+gate, then the fix projects.
