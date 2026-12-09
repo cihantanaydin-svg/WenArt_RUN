@@ -23,7 +23,7 @@ from typing import Optional
 from wenart.schema.contracts import COMPLETION_KINDS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "question_answer")
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture")
@@ -32,6 +32,7 @@ DIRECTIONS = ("up", "down", "left", "right")
 COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
 FINDING_VERDICTS = ("false", "by_design")
+ROOM_SIZES = ("small", "medium", "large")
 
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
 IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")
@@ -106,6 +107,8 @@ SPEC = {
     "completion": ((1, 1), {"completion": _enum(COMPLETIONS)}),
     "storey_from_section": ((1, 12), {"level_name": _txt, "repeat_plan": _idv}),
     "finding_verdict": ((1, 6), {"finding": _idv, "verdict": _enum(FINDING_VERDICTS), "because": _txt}),
+    "room_add": ((1, 1), {"area_range": _enum(ROOM_SIZES)}),
+    "opening_add": ((1, 1), {"type": _enum(("door", "window"))}),
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
 }
 OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv}}
@@ -138,6 +141,10 @@ EXAMPLES = {
                         "answer": {"finding": "sc004", "verdict": "false", "because": "the wall the finding misses is built and its room text is drawn"},
                         "reason": "the finding says the wall is not built; the reading holds it at the place and the drawing names its room",
                         "confidence": 0.8},
+    "room_add": {"id": "p012", "kind": "room_add", "points_at": ["TEXT:C47A"], "answer": {"area_range": "small"},
+                 "reason": "the text names a room and the walls close a small face round it, but no room covers it", "confidence": 0.7},
+    "opening_add": {"id": "p013", "kind": "opening_add", "points_at": ["gp_L0_007"], "answer": {"type": "door"},
+                    "reason": "a swing arc is drawn in the gap and no opening was built there", "confidence": 0.7},
     "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
                         "answer": {"question": "q012", "as": "line_role", "answer": {"role": "wall"}},
                         "reason": "the line bounds a room and lies on the wall layer", "confidence": 0.9},
@@ -374,6 +381,9 @@ def _answer_cell(kind: str) -> str:
         "storey_from_section": '`{"level_name": "3. Kat", "repeat_plan": "<plan region id>"}`',
         "finding_verdict": '`{"finding": "<finding id, sc... or the loop\'s>", "verdict": "' + _alt(FINDING_VERDICTS) + '", "because": '
                            '"<a short text>"}` (the finding is false, or a rule of the reader decided it on purpose)',
+        "room_add": '`{"area_range": "' + _alt(ROOM_SIZES) + '"}` (the room\'s label is the text you point at; code finds the closed face of the walls round '
+                    'it and checks its area against the named size)',
+        "opening_add": '`{"type": "door\\|window"}` (a door or window where the draft built none)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
     }[kind]
@@ -387,6 +397,8 @@ POINTS_CELL = {
     "storey_from_section": "the section region id, then the level texts or marks it reads",
     "finding_verdict": "the EVIDENCE: the ids of the drawn or read things at the finding's place that show it false (a wall, a room, a text, "
                        "a line set); at least one, two for a critical finding",
+    "room_add": "the text id of the room's name (a drawn label no room covers)",
+    "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol",
     "question_answer": "the question's own ids",
 }
 

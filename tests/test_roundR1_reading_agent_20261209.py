@@ -237,13 +237,13 @@ def _doc(*proposals):
 
 
 def test_every_kind_has_a_valid_example_and_the_format_text_names_it():
-    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 11   # R2 item 5: finding_verdict
+    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 13   # R2: finding_verdict, room_add, opening_add
     for kind, ex in SC.EXAMPLES.items():
         assert ex["kind"] == kind
         assert SC.problems(_doc(ex)) == [], kind
         assert f"`{kind}`" in SC.FORMAT_MD
     text = json.dumps(_doc(*SC.EXAMPLES.values()), indent=1)
-    assert len(SC.parse(text)["proposals"]) == 11
+    assert len(SC.parse(text)["proposals"]) == 13
     from wenart.schema import contracts as C
     assert C.check_proposals(_doc(*SC.EXAMPLES.values())) == []
 
@@ -357,7 +357,7 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
     assert v["st_ok"]["effect"]["op"] == "storey" and v["st_ok"]["effect"]["level_name"] == "1. Kat"          # the storey is accepted (review)
     assert "assumed, not measured" in v["ot_assumed"]["message"]
     # review 5 (R2: stacking_anchor is applied now): a kind the pipeline only records says so in the verdict, and a storey's verified elevation is not pinned
-    assert VF.NOT_APPLIED in v["lr_ok"]["message"] and VF.NOT_APPLIED not in v["sa_ok"]["message"] and VF.NOT_APPLIED not in v["rc_ok"]["message"]
+    assert VF.NOT_APPLIED not in v["lr_ok"]["message"] and VF.NOT_APPLIED not in v["sa_ok"]["message"] and VF.NOT_APPLIED not in v["rc_ok"]["message"]
     assert "not pinned" in v["st_ok"]["message"]
     assert "not applied in this round" in (out / "feedback.md").read_text(encoding="utf-8")
     for pid in ("rc_bad", "st_bad", "rp_bad", "sa_bad", "lr_bad", "sr_bad", "cp_bad", "qa_bad"):

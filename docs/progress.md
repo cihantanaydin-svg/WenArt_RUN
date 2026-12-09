@@ -11658,3 +11658,22 @@ gives the matching self-check finding `status: refuted_by_agent` (with `refuted_
 out of the counts and the verdict; `reading_check/loop.py` has the status in `STATUSES` and `mark_refuted_by_agent` (`build_queue
 --agent-verdicts` reads the `finding_verdicts.json` that `apply` writes). Contract `check_finding_effect`. Tests:
 `tests/test_roundR2_findings_20261209.py`.
+
+**Item 6: `line_role`, `room_add` and `opening_add` applied** (lesson UL739; `wenart/ingest/agent_build.py`, called by
+`agent_reading.apply_building`, which now gets the wall reader's decision records from the ingest: `decisions=build.decisions`).
+- `line_role` (verify existed in R1; it is no longer recorded only): `wall` builds a wall on the drawn pair the wall reader recorded as
+  notation (its record: id, centre line, width; thickness clamped to `line_wall_thickness_m`; evidence method `vector` for a
+  `from_documents` decision, `inferred` otherwise, with the stroke ids, layer, model, round, reason; a wall along the pair
+  already (`line_wall_overlap_share`) is confirmed); `notation`, `frame`, `stair_edge`, `furniture` remove the wall that is only that pair,
+  only when no room's outline runs along it (`line_notation_room_need_m`, `line_notation_room_share`) and no opening stands in it; the wall
+  is kept in `building["agent_removed_walls"]`. The pair vote itself inside the wall reader is not changed (the reading score gates it):
+  the decision acts on the finished reading, from the reader's own record.
+- `room_add` (`{"area_range": "small|medium|large"}`, points at the label text): `verify.v_room_add` takes the label from the text, finds
+  the closed face of the level's walls round it (`agent_build.room_face`: the wall centre lines noded and polygonized, cut back by half the
+  wall thickness), checks its area against the named range (`room_small_m2`, `room_medium_m2`, `room_large_m2`) and its overlap with the
+  level's rooms (`room_overlap_max`); applied as a room labelled `inferred` with the text id as evidence.
+- `opening_add` (`{"type": "door|window"}`, points at a gap id or a pixel box): `verify.v_opening_add` needs a gap decision in the box
+  (`opening_box_reach_m`) or a built opening there, else rejects ("no gap or symbol"); the gap's drawn evidence must not contradict the
+  type; applied by cutting the opening in the nearest wall within `opening_wall_reach_m` (an opening there already is confirmed or
+  retyped).
+Contracts: `check_accepted` needs the new effects' keys. Tests: `tests/test_roundR2_findings_20261209.py` (synthetic two-room house).

@@ -16,7 +16,10 @@ the ingest stage have a place for a decision, they ask it for the decisions of t
 | ``completion`` | the same, into ``building["agent_completions"]`` read by the build's F1 slab rule | a slab forced under a room, or a room's completions vetoed (``none``) |
 | ``storey_from_section`` | the sheets stage (``wenart.sheets.storeys``, the agent rung of the evidence ladder: after every drawn document, before the type default) | a storey no plan draws, copied from the top drawn plan (the typical floor the proposal names), label ``inferred``, ``reading_confidence: low`` (``mark_levels``), its pitch from the section's marks |
 | ``stacking_anchor`` | the sheets stage, right after the registration (``pin_registration``, round R2) | the upper level's registration is moved by the translation (and turned, only from two anchors) that lays its anchor on the lower's, through ``sheets.register.pin_level`` (method ``agent_anchor``) |
-| ``line_role``, ``keep`` | recorded only | the decision is kept in the reading's summary; the wall reader's pair decisions are made inside the rule reader and are not pinned in this round |
+| ``line_role`` | the same (``agent_build.set_line_role``, round R2) | ``wall``: a wall on the drawn pair the wall reader left as notation; ``notation``: the wall that is only that pair is removed when no room needs it and no opening stands in it |
+| ``room_add``, ``opening_add`` | the same (``agent_build``, round R2) | a room from a label text and the closed face of the walls round it; a door or window cut in the wall at a gap |
+| ``finding_verdict`` | the same (``refute_finding``, round R2), read by the reading check and the loop | the finding's status becomes ``refuted_by_agent`` |
+| ``keep`` | recorded only | the decision is kept in the reading's summary |
 
 Every outcome is recorded (``applied``, ``confirmed``, ``recorded``, ``failed``, ``not_found``) in ``sheets.json`` (``agent_reading``) and
 ``building.json`` (``agent_reading``), never silently. A record the agent changed carries ``adjusted_by_ai`` (``by: agent``, the model,
@@ -44,7 +47,7 @@ ENV_DIR = "WENART_READING_AGENT_DIR"
 REPO = Path(__file__).resolve().parents[2]
 RESULTS_DIR = REPO / "results" / "reading_agent"
 SHEET_OPS = ("region_class", "storey", "repeat_of", "storey_from_section", "stacking_anchor")
-RECORDED_OPS = ("line_role", "keep")
+RECORDED_OPS = ("keep",)
 OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
@@ -810,7 +813,7 @@ def keep_completions(building: dict, decs: list) -> list:
     return out
 
 
-def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None) -> list:
+def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None, decisions=None) -> list:
     """The building-level decisions on the finished reading (in place); returns every outcome, the sheets stage's first, and
     writes ``building["agent_reading"]``."""
     if not pins:
@@ -830,12 +833,19 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(turn_stair(building, dec, p, warn))
             elif op == "completion":
                 comp.append(dec)
+            elif op == "line_role":
+                from wenart.ingest import agent_build as AB
+                outs.append(AB.set_line_role(building, dec, p, decisions))
+            elif op == "room_add":
+                from wenart.ingest import agent_build as AB
+                outs.append(AB.add_room(building, dec, p))
+            elif op == "opening_add":
+                from wenart.ingest import agent_build as AB
+                outs.append(AB.add_opening(building, dec, p))
             elif op == "finding_verdict":
                 outs.append(refute_finding(building, dec))
             elif op in RECORDED_OPS:
-                what = {"line_role": "the wall reader's pair decision is made inside the rule reader; the decision is recorded and "
-                                      "measured by the gate, not pinned in this round",
-                        "stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
+                what = {"stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
                         "keep": "the draft's answer stands"}[op]
                 outs.append(outcome(dec, "recorded", what))
             elif op in SHEET_OPS:

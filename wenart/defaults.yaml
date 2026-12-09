@@ -324,6 +324,18 @@ reading_agent:
   riser_count_below: 1            # verify stair_route: the draft's riser count may be this many too high ...
   riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
   rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
+  line_wall_thickness_m: [0.08, 0.6]   # apply line_role wall: the thickness of a wall built on a drawn pair, clamped to this range
+  line_wall_overlap_share: 0.8    # ... a wall that lies along the pair over this share of its length stands there already
+  line_notation_room_need_m: 0.15 # apply line_role notation: a room's outline within this of the wall ...
+  line_notation_room_share: 0.3   # ... over this share of its length means a room needs the wall: it stays
+  room_small_m2: [1.5, 9.0]       # room_add: the named area ranges (m2) a closed face must fall in
+  room_medium_m2: [6.0, 35.0]
+  room_large_m2: [25.0, 300.0]
+  room_overlap_max: 0.2           # room_add: the face may overlap the rooms of its level by at most this share of itself
+  opening_box_reach_m: 0.6        # opening_add: a gap decision within this of the pixel box is the gap it names
+  opening_wall_reach_m: 0.5       # opening_add: the wall must lie within this (plus half its thickness) of the gap
+  opening_width_door_m: 0.9       # opening_add: the width of a door built where the gap gives none
+  opening_width_window_m: 1.2     # ... of a window
   finding_evidence_reach_m: 3.0   # verify finding_verdict: an evidence id fits a finding when it lies within this distance of the finding's place (or is one of its element ids)
   finding_evidence_min: 1         # ... and at least this many evidence ids fit
   finding_critical_evidence_min: 2  # ... two for a critical finding

@@ -1409,6 +1409,93 @@ def v_storey_from_section(cx: Ctx, rec: dict):
 
 
 # ------------------------------------------------------------------------------------------------------ question_answer
+def v_room_add(cx: Ctx, rec: dict):
+    """Round R2 (item 6): ``room_add`` points at the text that names a room no room of the reading covers. Code takes the label from the text,
+    finds the closed face of the level's walls round it (``agent_build.room_face``), checks its area against the named size
+    (``room_small_m2`` ... ``room_large_m2``) and that it overlaps no room of the level by more than ``room_overlap_max``. Applied:
+    ``agent_build.add_room``."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import agent_build as AB
+
+    p = cx.p
+    ref = rec["points_at"][0]
+    size = rec["answer"]["area_range"]
+    t = cx.thing(ref, "text")
+    at = t.bcentre()
+    label = (t.text or "").strip()
+    effect = {"op": "room_add", "target": ref, "level": t.level, "label": label, "size": size, "at": [r3(at[0]), r3(at[1])] if at else None}
+    checks = [chk("text_has_a_place", bool(t.level and at), t.level)]
+    if not (t.level and at):
+        return REJECTED, f"{ref} has no place in the building frame", checks, effect, True
+    named = bool(re.search(r"[^\W\d_]{3,}", label)) and not AREA_TEXT_RE.search(label)
+    checks.append(chk("text_names_a_room", named, label))
+    if not named:
+        return REJECTED, f"{ref} ({label!r}) is no room name", checks, effect, True
+    for r in cx.src.rooms.values():
+        if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3:
+            g = Polygon(r["polygon"])
+            if g.is_valid and g.contains(Point(at[0], at[1])):
+                checks.append(chk("no_room_covers_it", False, r["id"]))
+                return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
+    lo, hi = p[f"room_{size}_m2"]
+    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p)
+    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or ""))
+    if ring is None:
+        return REJECTED, f"{ref}: {why}", checks, effect, True
+    g = Polygon(ring)
+    over = [r["id"] for r in cx.src.rooms.values() if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3
+            and Polygon(r["polygon"]).is_valid and g.intersection(Polygon(r["polygon"])).area > p["room_overlap_max"] * g.area]
+    checks.append(chk("overlaps_no_room", not over, over, p["room_overlap_max"]))
+    if over:
+        return REJECTED, f"the face round {ref} overlaps {over[0]}", checks, effect, True
+    effect.update(area_m2=area, polygon=ring)
+    return INFERRED, f"{ref} ({label!r}): the walls of {t.level} close a face of {area:.1f} m2 round it ({size}: {lo:.0f} to {hi:.0f} m2), no room covers it", \
+        checks, effect, True
+
+
+def v_opening_add(cx: Ctx, rec: dict):
+    """Round R2 (item 6): ``opening_add`` points at a gap decision (``gp_...``) or a pixel box on a gap or its door or window symbol, and says
+    ``door`` or ``window``. Code needs a gap decision in the box (within ``opening_box_reach_m``) or the gap itself: none, and no opening
+    built in the box, is a rejection (nothing is there to cut). The gap's own drawn evidence (swing arcs, leaves, glass lines, names) must not
+    contradict the type. Applied: ``agent_build.add_opening`` (the nearest wall within ``opening_wall_reach_m``)."""
+    p, src = cx.p, cx.src
+    ref = rec["points_at"][0]
+    want = rec["answer"]["type"]
+    t = cx.thing(ref, "gap", "image_box")
+    effect = {"op": "opening_add", "target": ref, "level": t.level, "type": want}
+    checks = []
+    gaps = []
+    if t.kind == "gap":
+        gaps = [t.data]
+    elif t.level and t.bpoints:
+        r = p["opening_box_reach_m"]
+        lo = (min(q[0] for q in t.bpoints) - r, min(q[1] for q in t.bpoints) - r)
+        hi = (max(q[0] for q in t.bpoints) + r, max(q[1] for q in t.bpoints) + r)
+        gaps = [g for g in src.gap_decisions(t.level) if g.get("place") and lo[0] <= g["place"][0] <= hi[0] and lo[1] <= g["place"][1] <= hi[1]]
+    built = [x["id"] for x in src.things_in(t, p["opening_box_reach_m"]) if x["kind"] == "opening"] if t.kind == "image_box" else []
+    checks.append(chk("a_gap_or_symbol_is_there", bool(gaps or built), [g["id"] for g in gaps] or built))
+    if not gaps and not built:
+        return REJECTED, f"{ref}: no gap decision and no opening of the reading lies in the box: no gap or symbol to cut a {want} at", checks, effect, True
+    if built and not gaps:
+        effect.update(place=_place(cx.thing(built[0]), "center"))
+        return INFERRED, f"{built[0]} stands in the box already: the opening exists", checks, effect, False
+    g = gaps[0]
+    rec_g = gap_record(cx, g["id"]) or {}
+    f = rec_g.get("features") or {}
+    door_ev = bool(f.get("arcs_swing") or f.get("arcs_door_like") or f.get("named_door") or f.get("open_leaves") or f.get("sliding_leaves"))
+    win_ev = bool(f.get("named_window") or f.get("glass_lines") or f.get("role_window"))
+    effect.update(place=[r3(g["place"][0]), r3(g["place"][1])], gap=g["id"], width=r3(g.get("width")), was=g.get("final_answer"))
+    checks += [chk("door_evidence", True, door_ev), chk("window_evidence", True, win_ev)]
+    if want == "door" and win_ev and not door_ev:
+        return REJECTED, f"{g['id']} has window evidence and no door evidence", checks, effect, True
+    if want == "window" and door_ev and not win_ev:
+        return REJECTED, f"{g['id']} has door evidence and no window evidence", checks, effect, True
+    ok = (want == "door" and door_ev) or (want == "window" and win_ev)
+    return (FROM_DOCUMENTS if ok else INFERRED), f"{g['id']} (draft: {g.get('final_answer')}): " + ("the drawn evidence agrees" if ok else "no evidence either way"), \
+        checks, effect, True
+
+
 def finding_of(cx: Ctx, fid: str) -> Optional[tuple]:
     """``(source, row)`` of a finding of the packet: the self-check's (``sc...``) or the structure loop's, else None."""
     for r in (cx.draft.get("self_check") or {}).get("findings") or []:
@@ -1499,12 +1586,12 @@ def v_question_answer(cx: Ctx, rec: dict):
 DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
             "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
-            "question_answer": v_question_answer}
+            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer}
 
 
 # ------------------------------------------------------------------------------------------------------ the run
 # the kinds the pipeline only records in this round (``ingest.agent_reading.RECORDED_OPS``; a test keeps the two equal)
-RECORDED_OPS = ("line_role", "keep")
+RECORDED_OPS = ("keep",)
 NOT_APPLIED = "accepted, not applied in this round (recorded)"
 
 

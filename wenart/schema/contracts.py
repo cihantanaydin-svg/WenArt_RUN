@@ -383,7 +383,7 @@ def check_gate(doc) -> list:
 
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
-                "completion", "storey_from_section", "finding_verdict", "keep")
+                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "keep")
 
 
 def check_accepted(doc) -> list:
@@ -429,7 +429,8 @@ def check_accepted(doc) -> list:
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
-                "finding_verdict": ("finding", "verdict", "because", "evidence"),
+                "finding_verdict": ("finding", "verdict", "because", "evidence"), "room_add": ("target", "level", "label", "size", "at"),
+                "opening_add": ("target", "level", "type", "place"),
                 "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
