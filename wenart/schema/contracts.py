@@ -351,6 +351,37 @@ def check_verdicts(doc) -> list:
     return out
 
 
+def check_gate(doc) -> list:
+    """``gate.json`` of ``reading_agent gate`` (round R1, item 7). Consumers: the round's report and the coordinator's review of a reading
+    round. A project that holds or falls carries its decisions, its loop, its self-check and its truth numbers; one not measured says why."""
+    if not isinstance(doc, dict):
+        return ["gate: not a record"]
+    out = []
+    rows = doc.get("projects")
+    if not isinstance(rows, list):
+        return ["gate: projects is not a list"]
+    for i, r in enumerate(rows):
+        where = f"gate/{i} {r.get('project') if isinstance(r, dict) else ''}"
+        if not isinstance(r, dict) or not _text(r.get("project")):
+            out.append(f"{where}: project is missing")
+            continue
+        if r.get("holds") is None:
+            if not (isinstance(r.get("why"), list) and r["why"]):
+                out.append(f"{where}: not measured and no reason")
+            continue
+        for k in ("decisions", "self_check", "loop", "truth"):
+            if not isinstance(r.get(k), dict):
+                out.append(f"{where}: {k} is missing")
+        if r.get("holds") is False and not r.get("why"):
+            out.append(f"{where}: falls and says no reason")
+    for k, want in (("falls", False), ("holds", True)):
+        listed = set(doc.get(k) or [])
+        have = {r["project"] for r in rows if isinstance(r, dict) and r.get("holds") is want}
+        if listed != have:
+            out.append(f"gate: {k} lists {sorted(listed)}, the rows say {sorted(have)}")
+    return out
+
+
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
                 "completion", "storey_from_section", "keep")
 

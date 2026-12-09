@@ -3,6 +3,7 @@
     packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
     verify --project P --packet W/P --proposals F --out W/P/round<n>/   measure every proposal: verdicts.json, feedback.md, log
     apply --project P --packet W/P --verdicts V --out W/P/round<n>/apply [--publish] [--no-rerun]   pin the accepted ones, run the stages again
+    gate --work W [--projects a,b] [--round n] [--out D]         what the decisions did: loop findings, self-check, the user's corrections (gate.md, gate.json)
     check --proposals F                                          read a proposals file: ok, or the lines of its faults (nothing is written)
     measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
@@ -54,6 +55,13 @@ def main(argv=None) -> int:
     ap_.add_argument("--no-rerun", action="store_true", help="write accepted.json only; do not run the ingest again")
     ap_.add_argument("--projects-dir", default=None)
 
+    gt = sub.add_parser("gate", help="what the accepted decisions did to each project (loop findings, self-check, user corrections)")
+    gt.add_argument("--work", required=True, help="the work folder: W/<project>/ (packet) and W/<project>/round<n>/apply/")
+    gt.add_argument("--projects", default=None, help="comma list (default: every project of the work folder)")
+    gt.add_argument("--round", type=int, default=None, dest="round_n")
+    gt.add_argument("--loop-dir", default=None, help="the structure loop's results (default: results/loop)")
+    gt.add_argument("--out", default=None, help="where gate.md and gate.json go (default: the work folder)")
+
     ck = sub.add_parser("check", help="check a proposals file against the strict format")
     ck.add_argument("--proposals", required=True)
 
@@ -80,6 +88,12 @@ def main(argv=None) -> int:
         print(f"apply {args.project}: {res['counts']} -> {args.out}"
               + (f"; outcomes {res['rerun']['counts']}" if res.get("rerun") else ""))
         return 0
+    if args.cmd == "gate":
+        from wenart.reading_agent import gate as GT
+
+        doc = GT.gate(Path(args.work), [p for p in (args.projects or "").split(",") if p] or None, args.round_n, args.loop_dir, None, args.out)
+        print((Path(args.out) if args.out else Path(args.work)).joinpath("gate.md").read_text(encoding="utf-8"))
+        return 1 if doc["falls"] else 0
     if args.cmd == "check":
         from wenart.reading_agent import schemas as SC
 

@@ -7238,6 +7238,16 @@
    "request": "A storey the section names that no plan draws is built, not refused (round R1 item 6, 9 Dec 2026): the reasoning reader's storey_from_section decision is the agent rung of the storey evidence ladder (wenart/sheets/storeys.py), after every drawn document and before the type default; the copies are the typical-floor copies of the top drawn plan, labelled inferred with the reader's label, reading_confidence low, the pitch from the section's marks. A decision that names another plan than the top drawn one, a drawn storey, or a building whose top is drawn, is failed with its reason, never silently.",
    "lesson": "A storey the section names that no plan draws is built, not refused (round R1 item 6, 9 Dec 2026): the reasoning reader's storey_from_section decision is the agent rung of the storey evidence ladder (wenart/sheets/storeys.py), after every drawn document and before the type default; the copies are the typical-floor copies of the top drawn plan, labelled inferred with the reader's label, reading_confidence low, the pitch from the section's marks. A decision that names another plan than the top drawn one, a drawn storey, or a building whose top is drawn, is failed with its reason, never silently.",
    "question": null
+  },
+  {
+   "id": "UL735",
+   "date": "2026-12-09",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "The reading agent's gate measures what the accepted decisions did before any pod run (round R1 item 7, 9 Dec 2026): python -m wenart.reading_agent gate --work W writes gate.md and gate.json per project: the loop's open findings before and after (loop.stale_check on the re-run's facts), the self-check's gone and new findings (a new critical or major one falls), the decisions changed and the pipeline's outcome of each, and the user's corrections that still hold (score_project on both readings; a lost entry or a fallen synthetic total falls). It stores no baseline.",
+   "lesson": "The reading agent's gate measures what the accepted decisions did before any pod run (round R1 item 7, 9 Dec 2026): python -m wenart.reading_agent gate --work W writes gate.md and gate.json per project: the loop's open findings before and after (loop.stale_check on the re-run's facts), the self-check's gone and new findings (a new critical or major one falls), the decisions changed and the pipeline's outcome of each, and the user's corrections that still hold (score_project on both readings; a lost entry or a fallen synthetic total falls). It stores no baseline.",
+   "question": null
   }
  ]
 }

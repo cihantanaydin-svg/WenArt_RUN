@@ -409,3 +409,68 @@ def test_end_to_end_a_storey_the_plans_do_not_draw_is_built_from_the_typical_flo
     assert C.check_building(b) == []
     plain, _ = P.run_project(PROJECTS / name, tmp_path / "plain", no_ai=True)
     assert [x["id"] for x in plain["levels"]] == ["L0"] and "agent_reading" not in plain       # no pin, no change
+
+
+# ---------------------------------------------------------------------------------------------------- item 7: gate
+def _work(tmp, packet, name="w"):
+    """A work folder in the layout the gate reads: W/<project>/ = the packet, with the rounds of the apply beside it."""
+    w = tmp / name
+    folder = w / PROJECT
+    folder.mkdir(parents=True)
+    for f in ("packet.json", "draft.json", "reading"):
+        (folder / f).symlink_to((packet / f).resolve())
+    return w, folder
+
+
+def _round(packet, props, tmp, n=1):
+    from wenart.reading_agent import gate as GT  # noqa: F401  (the module imports)
+
+    path = tmp / f"p{n}.json"
+    path.write_text(json.dumps({"model": "test reader", "round": n, "project": PROJECT, "proposals": props}), encoding="utf-8")
+    vdir = tmp / f"round{n}"
+    VF.verify(PROJECT, packet, path, vdir, PROJECTS)
+    AP.apply(PROJECT, packet, vdir / "verdicts.json", vdir / "apply", PROJECTS)
+    return vdir
+
+
+def test_the_gate_says_a_round_that_only_confirms_holds_and_a_round_that_loses_a_correction_falls(packet, applied, tmp_path):
+    from wenart.reading_agent import gate as GT
+
+    w, folder = _work(tmp_path, packet)
+    (folder / "round1").symlink_to((applied.tmp / "round1").resolve())            # the round that turned a stair and retyped an opening
+    doc = GT.gate(w)
+    row = doc["projects"][0]
+    assert C.check_gate(doc) == [] and row["project"] == PROJECT and row["round"] == 1
+    assert row["decisions"]["outcomes"].get("applied", 0) >= 2 and row["truth"]["measured"]
+    assert row["truth"]["after"] < row["truth"]["before"] and row["holds"] is False and doc["falls"] == [PROJECT]
+    assert "FALLS" in (w / "gate.md").read_text(encoding="utf-8") and (w / "gate.json").is_file()
+    # a round that only confirms what the draft says
+    vdir = _round(packet, [_prop("c1", "region_class", ["r2"], {"class": "floor_plan"}), _prop("c2", "opening_type", ["d_L0_004"], {"type": "door"})],
+                  tmp_path, n=2)
+    (folder / "round2").symlink_to(vdir.resolve())
+    doc = GT.gate(w, round_n=2)
+    row = doc["projects"][0]
+    assert row["holds"] is True and row["truth"]["before"] == row["truth"]["after"] and not row["self_check"]["new"]
+    assert row["decisions"]["outcomes"] == {"applied": 0, "confirmed": 2, "recorded": 0, "failed": 0, "not_found": 0}
+    assert doc["holds"] == [PROJECT] and C.check_gate(doc) == []
+
+
+def test_the_gate_says_so_when_nothing_was_applied_and_the_contract_names_a_row_without_a_reason(packet, tmp_path):
+    from wenart.reading_agent import gate as GT
+
+    w, _ = _work(tmp_path, packet)
+    doc = GT.gate(w)
+    assert doc["not_measured"] == [PROJECT] and "no applied round" in doc["projects"][0]["why"][0] and C.check_gate(doc) == []
+    bad = {"projects": [{"project": "p", "holds": False, "why": [], "decisions": {}, "self_check": {}, "loop": {}, "truth": {}},
+                        {"project": "q", "holds": None}], "falls": [], "holds": []}
+    text = "\n".join(C.check_gate(bad))
+    assert "falls and says no reason" in text and "not measured and no reason" in text and "falls lists" not in text.split("gate/0")[0]
+
+
+def test_the_gate_cli_returns_one_when_a_project_falls(packet, applied, tmp_path, capsys):
+    from wenart.reading_agent.__main__ import main
+
+    w, folder = _work(tmp_path, packet)
+    (folder / "round1").symlink_to((applied.tmp / "round1").resolve())
+    assert main(["gate", "--work", str(w)]) == 1
+    assert "| synthetic-43-storey-twice | 1 |" in capsys.readouterr().out
