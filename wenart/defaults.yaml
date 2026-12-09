@@ -342,6 +342,8 @@ reading_agent:
   opening_width_window_m: 1.2     # ... of a window
   finding_evidence_reach_m: 3.0   # verify finding_verdict: an evidence id fits a finding when it lies within this distance of the finding's place (or is one of its element ids)
   finding_evidence_min: 1         # ... and at least this many evidence ids fit
+  finding_mark_tol_m: 0.05        # verify finding_verdict (an elevation finding): a level mark agrees with the model's elevation within this
+  finding_landing_room_types: [hall, stair, corridor]   # ... a door finding (lift or landing door): the door belongs to a room of one of these types
   finding_critical_evidence_min: 2  # ... two for a critical finding
   top_of_overlap_share: 0.5       # verify stair_route top_of: two stairs of two storeys stand in one place when their footprints share this much of the smaller ...
   top_of_arrival_tol_m: 1.0       # ... or the lower stair's arrival lies this close to the upper stair's foot

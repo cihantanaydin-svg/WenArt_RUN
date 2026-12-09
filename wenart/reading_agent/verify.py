@@ -1646,34 +1646,138 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     status = row.get("status") or "open"
     if status != "open":
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
+    key = row.get("kind") if source == "loop" else row.get("check")
+    rule = FIT_RULES.get(str(key))
+    effect["fit_rule"] = key if rule else None
+    checks.append(chk("a_fit_rule_exists", rule is not None, key))
+    if rule is None:
+        # review of 9 Dec 2026 (B4): a kind with no fit rule has nothing that says what is evidence against it: the verdict is
+        # recorded, it refutes nothing
+        return INFERRED, (f"{fid} is of kind {key}, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing "
+                          f"(rules: {', '.join(sorted(FIT_RULES))})"), checks, effect, False
     ids = set(row.get("element_ids") or [])
     place = row.get("place")
     fit, why = [], []
     for ref in rec["points_at"]:
         t = cx.thing(ref)
-        if t.kind == "image_box" and not cx.src.things_in(t, 0.5, limit=5):
-            why.append(f"{ref} holds no drawn thing")
-            continue
-        near = None
+        effect.setdefault("evidence_kinds", {})[ref] = t.kind
         c = t.bcentre()
+        near = None
         if c is not None and isinstance(place, (list, tuple)) and len(place) == 2:
             near = math.hypot(c[0] - float(place[0]), c[1] - float(place[1]))
-        on_level = row.get("level") in (None, t.level)
-        ok = ref in ids or (on_level and near is not None and near <= p["finding_evidence_reach_m"])
-        if not ok and not ids and place is None and row.get("level") and t.level == row.get("level"):
-            ok = True                                      # a finding of a whole level, evidence on that level
-        (fit if ok else why).append(ref if ok else f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
-                                    + ("" if on_level else f" and on {t.level}, not {row.get('level')}"))
-        effect.setdefault("evidence_kinds", {})[ref] = t.kind
+        here = row.get("level") is not None and t.level == row.get("level")
+        located = place is None or not (isinstance(place, (list, tuple)) and len(place) == 2)    # a finding of a whole level: the level is its place
+        if not (ref in ids or (here and ((located and not ids) or (near is not None and near <= p["finding_evidence_reach_m"])))):
+            why.append(f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
+                       + ("" if here else f" and on {t.level}, not {row.get('level')}"))
+            continue
+        bad = rule(cx, row, t)
+        (why if bad else fit).append(f"{ref}: {bad}" if bad else ref)
     need = p["finding_critical_evidence_min"] if row.get("severity") == "critical" else p["finding_evidence_min"]
     checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,
-                      f"within {p['finding_evidence_reach_m']:.1f} m of the finding's place, or one of its element ids"))
+                      f"the fit rule of {key}, and within {p['finding_evidence_reach_m']:.1f} m of the finding's place or one of its element ids"))
     if len(fit) < need:
-        return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} (it needs {need}"
+        return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
-    drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "line_set", "gap", "level_mark", "image_box") for r in fit)
-    msg = f"{fid} ({row.get('check') or row.get('kind')}) is {verdict}: {len(fit)} evidence id(s) at its place ({', '.join(fit[:3])}); {because}"
+    drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)
+    msg = f"{fid} ({key}) is {verdict}: {len(fit)} evidence id(s) fit its rule ({', '.join(fit[:3])}); {because}"
     return (FROM_DOCUMENTS if drawn else INFERRED), msg, checks, effect, True
+
+
+# ---- the fit rules of finding_verdict (review of 9 Dec 2026, B4): per finding kind, what makes a thing evidence AGAINST it. A rule returns
+# ---- None when the thing fits, else why not. A kind with no rule is recorded only. Names of rooms are matched by their words, never by
+# ---- a project's spelling.
+def _label_words(text) -> frozenset:
+    from wenart.textfold import fold_ascii
+
+    return frozenset(w for w in re.sub(r"[^a-z0-9]+", " ", fold_ascii(str(text or "")).lower()).split() if not re.search(r"\d", w) and w != "m")
+
+
+def _finding_label(row: dict) -> Optional[str]:
+    m = re.search(r"'([^']{1,60})'", str(row.get("description") or row.get("message") or ""))
+    return m.group(1) if m else None
+
+
+def _rooms_with_label(cx: Ctx, level, label: str) -> list:
+    want = _label_words(label)
+    return [rm for rm in cx.src.reading.of_level("rooms", level) if want and want in (_label_words(rm.get("label")), _label_words(rm.get("label_raw")))]
+
+
+def _room_holding(rooms: list, t: Thing, reach: float):
+    from shapely.geometry import Point, Polygon
+
+    c = t.bcentre()
+    if c is None:
+        return None
+    for rm in rooms:
+        if len(rm.get("polygon") or []) >= 3:
+            g = Polygon(rm["polygon"])
+            g = g if g.is_valid else g.buffer(0)
+            if g.distance(Point(c)) <= reach:
+                return rm
+    return None
+
+
+def fit_room_label(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
+    """``room_missing``, ``plan_not_read``, ``mirror_twin_missing``: the evidence is a room or a drawn text that carries the label the
+    finding names, on the finding's level, and the reading has a room of that label there (holding the text)."""
+    label = _finding_label(row)
+    if not label:
+        return "the finding names no room label"
+    if t.kind not in ("room", "text") or _label_words(t.text) != _label_words(label):
+        return f"it is a {t.kind}{' ' + repr(t.text) if t.text else ''}, not the label {label!r}"
+    rooms = _rooms_with_label(cx, row.get("level"), label)
+    if not rooms:
+        return f"the reading has no room labelled {label!r} on {row.get('level')}"
+    if _room_holding(rooms, t, 0.0 if t.kind == "text" else 0.05) is None:
+        return f"no room labelled {label!r} holds it"
+    place = row.get("place")
+    if row.get("kind") == "mirror_twin_missing" and isinstance(place, (list, tuple)) and len(place) == 2:
+        from shapely.geometry import Point, Polygon
+
+        ok = any(Polygon(rm["polygon"]).buffer(0).distance(Point(float(place[0]), float(place[1]))) <= cx.p["finding_evidence_reach_m"]
+                 for rm in rooms if len(rm.get("polygon") or []) >= 3)
+        if not ok:
+            return f"no room labelled {label!r} lies at the mirror place"
+    return None
+
+
+def fit_landing_door(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
+    """``lift_door_into_flat``, ``stair_no_landing_door``: the evidence is an opening of the type door on the finding's level that
+    belongs to a landing room (a room of ``finding_landing_room_types``: its outline within ``opening_wall_reach_m`` of the door)."""
+    from shapely.geometry import Point, Polygon
+
+    if t.kind != "opening" or str(t.data.get("type") or "") != "door":
+        return f"it is a {t.kind}{' of type ' + str(t.data.get('type')) if t.kind == 'opening' else ''}, not a door"
+    c = t.bcentre()
+    types = set(cx.p["finding_landing_room_types"])
+    for rm in cx.src.reading.of_level("rooms", row.get("level")):
+        if rm.get("room_type") in types and len(rm.get("polygon") or []) >= 3 and c is not None \
+                and Polygon(rm["polygon"]).buffer(0).distance(Point(c)) <= cx.p["opening_wall_reach_m"]:
+            return None
+    return f"no room of type {'/'.join(sorted(types))} has this door"
+
+
+def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
+    """``RC9`` (the section against the level): the evidence is a level mark of the finding's level whose value gives the model's
+    elevation within ``finding_mark_tol_m`` and lies nearer to it than the section's value the finding used."""
+    if t.kind != "level_mark":
+        return f"it is a {t.kind}, not a level mark"
+    lv = cx.src.levels.get(row.get("level") or "") or {}
+    value = t.data.get("value")
+    if value is None or lv.get("elevation") is None:
+        return "the mark or the level has no value"
+    gap = abs(float(value) - float(lv["elevation"]))
+    if gap > cx.p["finding_mark_tol_m"]:
+        return f"the mark {float(value):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
+    m = re.search(r"puts the floor at (-?\d+(?:\.\d+)?) m", str(row.get("message") or ""))
+    if m and abs(float(m.group(1)) - float(lv["elevation"])) <= gap:
+        return f"the section's {float(m.group(1)):+.2f} m the finding used is not farther from the model than this mark"
+    return None
+
+
+FIT_RULES = {"room_missing": fit_room_label, "plan_not_read": fit_room_label, "mirror_twin_missing": fit_room_label,
+             "lift_door_into_flat": fit_landing_door, "stair_no_landing_door": fit_landing_door, "RC9": fit_elevation_mark}
 
 
 def v_question_answer(cx: Ctx, rec: dict):

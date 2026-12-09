@@ -13,52 +13,111 @@ from wenart.reading_agent import verify as VF
 from wenart.schema import contracts as C
 
 # ============================================================================================================ item 5
-# finding_verdict: a finding refuted by the reasoning reader, with evidence
-def _finding_cx(severity="major", status=None, place=(5.0, 5.0)):
+# finding_verdict: a finding refuted by the reasoning reader, with evidence that FITS the kind of the finding (review of 9 Dec 2026, B4)
+def _building5():
+    sq = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]       # noqa: E731
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}],
+            "openings": [{"id": "d_L0_001", "level_id": "L0", "type": "door", "center": [7.0, 5.0], "width": 0.9},
+                         {"id": "d_L0_002", "level_id": "L0", "type": "door", "center": [20.0, 20.0], "width": 0.9},
+                         {"id": "win_L0_001", "level_id": "L0", "type": "window", "center": [7.0, 5.0], "width": 1.2}],
+            "level_marks": [{"id": "lm_1", "level_id": "L1", "value": 3.02, "point": [5.0, 5.0], "raw": "+3.02"},
+                            {"id": "lm_2", "level_id": "L1", "value": 4.50, "point": [5.0, 5.0], "raw": "+4.50"}],
+            "documents": [], "furniture": [],
+            "walls": [{"id": "w_L0_001", "level_id": "L0", "start": [4.0, 5.0], "end": [6.0, 5.0], "thickness": 0.2},
+                      {"id": "w_L0_009", "level_id": "L0", "start": [40.0, 50.0], "end": [46.0, 50.0], "thickness": 0.2}],
+            "rooms": [{"id": "r_L0_001", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(3, 3, 7, 7)},
+                      {"id": "r_L0_002", "level_id": "L0", "room_type": "hall", "label": "ANTRE", "polygon": sq(7, 3, 10, 7)},
+                      {"id": "r_L0_003", "level_id": "L0", "room_type": "bedroom", "label": "ODA", "polygon": sq(40, 50, 44, 54)}]}
+
+
+def _finding_cx(severity="major", status=None, place=(5.0, 5.0), kind="room_missing", check="inventory", source="loop", level="L0", message=None,
+                description="the drawing labels 'ODA' here; the reading has no room there", ids=()):
     from wenart.reading_agent.source import Source
 
-    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "openings": [], "level_marks": [], "documents": [], "furniture": [],
-         "walls": [{"id": "w_L0_001", "level_id": "L0", "start": [4.0, 5.0], "end": [6.0, 5.0], "thickness": 0.2},
-                   {"id": "w_L0_009", "level_id": "L0", "start": [40.0, 50.0], "end": [46.0, 50.0], "thickness": 0.2}],
-         "rooms": [{"id": "r_L0_001", "level_id": "L0", "room_type": "bedroom", "label": "bedroom", "polygon": [[3, 3], [7, 3], [7, 7], [3, 7]]}]}
-    row = {"id": "sc001", "check": "RC4", "severity": severity, "level": "L0", "message": "a drawn wall is not built", "element_ids": ["w_L0_005"],
-           "place": list(place) if place else None, "advisory": False}
+    row = {"id": "f_001", "check": check, "kind": kind, "severity": severity, "level": level, "message": message or description,
+           "description": description, "element_ids": list(ids), "place": list(place) if place else None, "advisory": False}
     if status:
         row["status"] = status
-    draft = {"self_check": {"findings": [row]}, "loop_findings": {"rows": [
-        {"id": "lf_001", "level": "L0", "place": [5.0, 5.0], "check": "plausibility", "kind": "room_missing", "status": "open", "element_ids": [],
-         "description": "no room here"}]}, "completions": []}
-    return VF.Ctx(Source("p", b, {}), draft, [], VF.params())
+    draft = {"self_check": {"findings": [row] if source == "self_check" else []},
+             "loop_findings": {"rows": [row] if source == "loop" else []}, "completions": []}
+    return VF.Ctx(Source("p", _building5(), {}), draft, [], VF.params())
 
 
-def _fv(cx, evidence, finding="sc001", verdict="false", because="the wall is built at the place"):
+def _fv(cx, evidence, finding="f_001", verdict="false", because="the room is there"):
     return VF.v_finding_verdict(cx, {"id": "f", "kind": "finding_verdict", "points_at": evidence,
                                      "answer": {"finding": finding, "verdict": verdict, "because": because}})
 
 
-def test_item5_evidence_at_the_findings_place_is_accepted_and_far_evidence_is_rejected():
-    verdict, msg, checks, effect, changes = _fv(_finding_cx(), ["w_L0_001"])
+def test_item5_evidence_that_fits_the_kind_refutes_and_a_near_id_that_does_not_fit_does_not():
+    # 'room not read': a room of that label that holds the place fits ...
+    verdict, msg, checks, effect, changes = _fv(_finding_cx(), ["r_L0_001"])
     assert verdict in (VF.FROM_DOCUMENTS, VF.INFERRED) and changes is True, msg
-    assert effect["op"] == "finding_verdict" and effect["evidence"] == ["w_L0_001"] and effect["fingerprint"]["check"] == "RC4"
-    assert effect["fingerprint"]["source"] == "self_check" and effect["source"] == "self_check"
-    verdict, msg, checks, effect, _ = _fv(_finding_cx(), ["w_L0_009"])
-    assert verdict == VF.REJECTED and "0 of the evidence ids fit sc001" in msg and "m from the finding" in msg
+    assert effect["op"] == "finding_verdict" and effect["fit_rule"] == "room_missing" and effect["evidence"] == ["r_L0_001"]
+    assert effect["fingerprint"]["source"] == "loop" and effect["source"] == "loop"
+    # ... a wall 1 m from the place is near but is no room: rejected with why
+    verdict, msg, checks, _, changes = _fv(_finding_cx(), ["w_L0_001"])
+    assert verdict == VF.REJECTED and "not the label" in msg and changes is True
     assert not next(c for c in checks if c["name"] == "evidence_fits_the_finding")["ok"]
-    # one of the finding's own element ids always fits
-    assert _fv(_finding_cx(), ["w_L0_001"], verdict="by_design")[0] != VF.REJECTED
+    # a room of another label, and a room of that label far from the place
+    assert _fv(_finding_cx(), ["r_L0_002"])[0] == VF.REJECTED
+    assert _fv(_finding_cx(), ["r_L0_003"])[0] == VF.REJECTED
+    # the label is the words, not the spelling or the case
+    assert _fv(_finding_cx(description="the drawing labels 'oda 12,5 m2' here; no room"), ["r_L0_001"])[0] != VF.REJECTED
 
 
-def test_item5_a_critical_finding_needs_two_fitting_evidence_ids_a_missing_finding_or_id_is_refused():
-    cx = _finding_cx("critical")
+def test_item5_a_finding_of_a_whole_level_needs_the_rule_and_the_level_and_a_wrong_level_is_refused():
+    # RC9: a level mark that gives the model's elevation and lies nearer to it than the section's value the finding used
+    msg = "L1: section A puts the floor at 4.50 m, the model at 3.00 m (level_mark)"
+    cx = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg)
+    verdict, m, _, effect, _ = _fv(cx, ["lm_1"])
+    assert verdict != VF.REJECTED and effect["fit_rule"] == "RC9", m
+    # the mark that IS the section's value does not refute it; a level that is not the finding's does not either
+    assert _fv(cx, ["lm_2"])[0] == VF.REJECTED
     assert _fv(cx, ["w_L0_001"])[0] == VF.REJECTED
-    assert _fv(cx, ["w_L0_001", "r_L0_001"])[0] != VF.REJECTED
+    cx_none = _finding_cx(check="RC9", source="self_check", kind=None, level=None, place=None, message=msg, description=msg)
+    assert _fv(cx_none, ["lm_1"])[0] == VF.REJECTED                      # no level: nothing is "on the level"
+
+
+def test_item5_a_door_finding_needs_a_door_of_a_landing_room_and_a_mirror_twin_needs_the_twin_room():
+    d = "the lift door opens into a flat"
+    cx = _finding_cx(kind="lift_door_into_flat", description=d, place=(7.0, 5.0), ids=("d_L0_001",))
+    assert _fv(cx, ["d_L0_001"])[0] != VF.REJECTED
+    # a window in the same place is no door; a door that no landing room holds is no landing door
+    assert _fv(_finding_cx(kind="lift_door_into_flat", description=d, place=(7.0, 5.0)), ["win_L0_001"])[0] == VF.REJECTED
+    assert _fv(_finding_cx(kind="lift_door_into_flat", description=d, place=(20.0, 20.0)), ["d_L0_002"])[0] == VF.REJECTED
+    twin = _finding_cx(kind="mirror_twin_missing", description="the plan mirrors about the vertical axis; 'ODA' (r_L0_001) has no twin")
+    assert _fv(twin, ["r_L0_001"])[0] != VF.REJECTED
+    assert _fv(_finding_cx(kind="mirror_twin_missing", description="'ANTRE' has no twin", place=(40.0, 50.0)), ["r_L0_002"])[0] == VF.REJECTED
+
+
+def test_item5_a_kind_without_a_rule_is_recorded_and_refutes_nothing():
+    cx = _finding_cx(kind="habitable_no_window", description="r_L0_001: a habitable room with no window")
+    verdict, msg, checks, effect, changes = _fv(cx, ["r_L0_001"])
+    assert verdict == VF.INFERRED and changes is False and "no fit rule" in msg and effect["fit_rule"] is None
+    assert not next(c for c in checks if c["name"] == "a_fit_rule_exists")["ok"]
+    # a finding that is not open any more is confirmed, nothing changes; a finding or id the packet lacks is refused
+    verdict, msg, _, _, changes = _fv(_finding_cx(status="refuted_by_code"), ["r_L0_001"])
+    assert verdict == VF.INFERRED and changes is False and "refuted_by_code already" in msg
     with pytest.raises(VF.Reject):
-        _fv(_finding_cx(), ["w_L0_001"], finding="sc099")
+        _fv(_finding_cx(), ["r_L0_001"], finding="f_099")
     with pytest.raises(VF.Reject):
         _fv(_finding_cx(), ["w_nope"])
-    # a finding that is not open any more is confirmed, nothing changes
-    verdict, msg, _, _, changes = _fv(_finding_cx(status="refuted_by_code"), ["w_L0_001"])
-    assert verdict == VF.INFERRED and changes is False and "refuted_by_code already" in msg
+
+
+def test_item5_a_critical_finding_needs_two_fitting_evidence_ids():
+    cx = _finding_cx(severity="critical")
+    assert _fv(cx, ["r_L0_001"])[0] == VF.REJECTED
+    assert _fv(cx, ["r_L0_001", "r_L0_001"])[0] != VF.REJECTED
+
+
+def test_item5_the_thresholds_of_the_fit_rules_are_named():
+    import yaml
+    from pathlib import Path
+    from wenart.reading_agent import BUILTIN
+
+    y = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]
+    for k in ("finding_mark_tol_m", "finding_landing_room_types"):
+        assert y[k] == BUILTIN[k], k
 
 
 def test_item5_a_verdict_without_evidence_is_refused_whole_by_the_format_and_the_contract():
