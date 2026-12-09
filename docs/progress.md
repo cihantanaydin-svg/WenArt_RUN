@@ -11441,3 +11441,12 @@ the nine known stale baselines plus real08, which fails identically on the base 
 doing); full CPU test set 16,586 passed, the 18 known base failures and no new one; replay 62 of 62 (real03 over the
 time budget under load); fuzz gate holds. Item 5 (storeys from the section) stays with phase 2. Next: one structure pod
 to look at the completions, then phase 2.
+
+**Structure pod of phase 1 (9 Dec 2026, pod 77321oogrvuusy, RTX PRO 6000, 77 min, $3.45).** Profile `structure` on real06,
+real13, real17, real19: reading, fit, decor, build, top-down plan per floor, exterior views; exit 0, stopped by the
+runner, no pod left. Completions in the built scenes: 4 `f1_slab_cover` (real13 L1, L3, L4: rooms off the slab under
+them, 4 to 49 m2 added), 3 `f1_hull_closed` (real19 L0, L2, L3: the 0.22 m corner between two wall ends, closed as a
+corner), 1 `f1_roof_cover` (real19: no roof read, a flat roof over L3). No landing was built (E1 kept the doors as
+windows). Looks: real19 reads as one closed block with a flat roof and no missing corner; real13 L-1 shows the stairs
+arriving on the floor; real06 and real17 unchanged by F1 (no completion fired). The first renders went to the user.
+Next: phase 2 (the reasoning reader with Opus 5.5 before the pod, item 5 storeys from the section, the hull follow-ups).
