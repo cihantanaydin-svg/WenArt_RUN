@@ -135,7 +135,7 @@ def _fv_decision(source="self_check", finding="sc001", check="RC4", message="a d
     return {"id": "f1", "kind": "finding_verdict", "label": "from_documents", "model": "m", "round": 1, "reason": "built at the place", "message": "x",
             "confidence": 0.8,
             "effect": {"op": "finding_verdict", "target": finding, "finding": finding, "verdict": "false", "because": "the wall is built",
-                       "evidence": ["w_L0_001"], "source": source, "level": level,
+                       "evidence": ["w_L0_001"], "source": source, "level": level, "fit_rule": "room_missing",
                        "fingerprint": {"source": source, "id": finding, "check": check, "level": level, "message": message, "element_ids": [],
                                        "place": [5.0, 5.0]}}}
 
@@ -434,7 +434,7 @@ def test_review_s4_the_method_of_a_built_wall_comes_from_the_layer_of_its_lines_
 # ---------------------------------------------------------------------------------------------------- review of 9 Dec 2026: S5 contracts
 def _verdict_row(**kw):
     row = {"id": "fv1", "finding": "f_001", "source": "loop", "verdict": "false", "because": "the room is there", "evidence": ["r_L0_001"],
-           "fingerprint": {"check": "inventory", "level": "L0", "message": "m", "source": "loop"}, "status": "refuted_by_agent", "decided_by": "agent"}
+           "fit_rule": "room_missing", "fingerprint": {"check": "inventory", "level": "L0", "message": "m", "source": "loop"}, "status": "refuted_by_agent", "decided_by": "agent"}
     row.update(kw)
     return row
 
@@ -446,7 +446,7 @@ def test_review_s5_the_finding_verdict_rows_the_file_and_the_loop_statuses_have_
     # the row the apply step really writes into the building
     b: dict = {}
     dec = {"id": "fv9", "kind": "finding_verdict", "model": "m", "round": 1, "label": "inferred", "reason": "r",
-           "effect": {"op": "finding_verdict", "finding": "f_001", "verdict": "false", "because": "x", "evidence": ["r_L0_001"], "source": "loop",
+           "effect": {"op": "finding_verdict", "finding": "f_001", "verdict": "false", "because": "x", "evidence": ["r_L0_001"], "source": "loop", "fit_rule": "room_missing",
                       "fingerprint": {"check": "inventory", "level": "L0", "message": "m", "source": "loop"}}}
     assert AGR.refute_finding(b, dec)["outcome"] == "applied" and C.check_agent_finding_verdicts(b) == []
     assert C.check_building(b) == []
@@ -486,3 +486,47 @@ def test_review_s5_the_removed_walls_and_the_skipped_completions_have_contracts(
     got = C.check_agent_completion_skips(skips)
     assert any("kind" in x for x in got) and any("neither a stair nor a door" in x for x in got) and any("not a record" in x for x in got), got
     assert C.check_agent_completion_skips({"agent_completion_skips": "x"}) and C.check_agent_removed_walls({"agent_removed_walls": 3})
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 2, B2: no rule, no refutation
+def _verdict_doc(cx, evidence, finding="f_001"):
+    """What ``verify`` writes for one finding_verdict proposal (the verdict of ``v_finding_verdict`` in the shape of ``verdicts.json``)."""
+    verdict, msg, checks, effect, changes = _fv(cx, evidence, finding=finding)
+    return {"project": "p", "round": 1, "model": "m", "verdicts": [
+        {"id": "fv1", "kind": "finding_verdict", "points_at": list(evidence), "answer": {"finding": finding, "verdict": "false", "because": "x"},
+         "verdict": verdict, "label": "from_documents" if verdict == VF.FROM_DOCUMENTS else "inferred", "message": msg, "effect": effect,
+         "changes_draft": changes, "confidence": 0.7}]}
+
+
+def test_review_p2_b2_a_finding_kind_without_a_rule_leaves_no_count_and_no_loop_status_end_to_end():
+    from wenart import reading_check as RCK
+    from wenart.reading_agent import apply as AP
+    from wenart.reading_check import loop as LP
+
+    # a kind that has no fit rule, and the one that has: verify -> apply (accepted.json, finding_verdicts.json) -> ingest -> reading check -> loop
+    for kind, evidence, refutes in (("habitable_no_window", ["r_L0_001"], False), ("room_missing", ["r_L0_001"], True)):
+        cx = _finding_cx(kind=kind)
+        vd = _verdict_doc(cx, evidence)
+        assert vd["verdicts"][0]["effect"].get("fit_rule") == (kind if refutes else None)
+        doc = AP.accepted_doc(vd)
+        assert doc["counts"]["accepted"] == 1                                          # accepted.json keeps it either way
+        rows = AP.finding_verdict_rows(doc)
+        assert bool(rows) is refutes
+        building = {"levels": [{"id": "L0"}]}
+        got = AGR.apply_building(building, doc)
+        assert got[0]["outcome"] == ("applied" if refutes else "recorded"), got
+        assert ("agent_finding_verdicts" in building) is refutes
+        findings = [{"check": "inventory", "name": "x", "severity": "major", "level_id": "L0", "message": "m"}]
+        verdicts = RCK.agent_verdicts(findings, dict(building, agent_finding_verdicts=[dict(r, fingerprint={"source": "self_check", "check": "inventory",
+                                                                                                           "level": "L0", "message": "m"}, status="refuted_by_agent")
+                                                                                       for r in building.get("agent_finding_verdicts", [])]))
+        assert bool(verdicts["matched"]) is refutes and (findings[0].get("status") == "refuted_by_agent") is refutes
+        recs = [{"id": "f_001", "status": "open", "check": "inventory"}]
+        assert LP.mark_refuted_by_agent(recs, rows) == (1 if refutes else 0)
+        assert (recs[0]["status"] == "refuted_by_agent") is refutes
+    # the building row carries the rule; a row without it is a contract problem
+    assert C.check_finding_verdict_row(_verdict_row(fit_rule=None), "r") and not C.check_finding_verdict_row(_verdict_row(), "r")
+    # a finding that was not open any more is no refutation either
+    cx = _finding_cx(status="refuted_by_code")
+    vd = _verdict_doc(cx, ["r_L0_001"])
+    assert AP.finding_verdict_rows(AP.accepted_doc(vd)) == []

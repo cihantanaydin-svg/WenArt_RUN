@@ -484,6 +484,8 @@ def check_finding_verdict_row(row, where: str) -> list:
     ev = row.get("evidence")
     if not (isinstance(ev, list) and ev and all(_text(x) for x in ev)):
         out.append(f"{where}: evidence is empty or not a list of ids")
+    if not _text(row.get("fit_rule")):
+        out.append(f"{where}: fit_rule is missing (a verdict refutes a finding only when the fit rule of its kind confirmed the evidence)")
     fp = row.get("fingerprint")
     if not (isinstance(fp, dict) and _text(fp.get("check")) and _text(fp.get("message")) and fp.get("source") in ("self_check", "loop")):
         out.append(f"{where}: fingerprint is missing its source, check or message")

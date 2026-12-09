@@ -63,6 +63,16 @@ def accepted_doc(verdicts: dict, packet: Optional[Path] = None) -> dict:
                        "rejected": sum(1 for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected")}}
 
 
+def finding_verdict_rows(doc: dict) -> list:
+    """The rows of ``finding_verdicts.json`` (what the structure loop reads): the accepted ``finding_verdict`` decisions that a fit rule of
+    the finding's kind confirmed (``effect.fit_rule``) and that changed the draft. A verdict without a rule (a finding kind that has none, a
+    finding that was not open) is recorded in ``accepted.json`` and refutes nothing (review of 9 Dec 2026, pass 2, B2)."""
+    return [{"id": d["id"], "finding": d["effect"]["finding"], "verdict": d["effect"]["verdict"], "because": d["effect"].get("because"),
+             "evidence": d["effect"]["evidence"], "fingerprint": d["effect"].get("fingerprint"), "model": d.get("model"),
+             "round": d.get("round"), "fit_rule": d["effect"]["fit_rule"]}
+            for d in doc["decisions"] if d["effect"].get("op") == "finding_verdict" and d["effect"].get("fit_rule") and d.get("changes_draft")]
+
+
 def self_check_of(doc: Optional[dict]) -> dict:
     doc = doc or {}
     rows = doc.get("findings") or []
@@ -108,9 +118,7 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
     if problems:
         raise ValueError("the accepted decisions break their contract: " + "; ".join(problems[:3]))
     write_json(out / ACCEPTED_NAME, doc)
-    verdict_rows = [{"id": d["id"], "finding": d["effect"]["finding"], "verdict": d["effect"]["verdict"], "because": d["effect"].get("because"),
-                     "evidence": d["effect"]["evidence"], "fingerprint": d["effect"].get("fingerprint"), "model": d.get("model"),
-                     "round": d.get("round")} for d in doc["decisions"] if d["effect"].get("op") == "finding_verdict"]
+    verdict_rows = finding_verdict_rows(doc)
     if verdict_rows:            # round R2 (item 5): what the structure loop reads (``loop.mark_refuted_by_agent``)
         vdoc = {"project": project, "round": doc["round"], "model": doc["model"], "verdicts": verdict_rows}
         C.enforce(C.check_finding_verdicts_doc(vdoc), "finding_verdicts.json")

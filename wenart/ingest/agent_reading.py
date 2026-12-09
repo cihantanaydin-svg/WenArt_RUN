@@ -813,11 +813,17 @@ def refute_finding(building: dict, dec: dict) -> dict:
     e = dec["effect"]
     if not e.get("evidence"):
         return outcome(dec, "failed", "a verdict without evidence is refused")
+    if not e.get("fit_rule"):
+        # review of 9 Dec 2026, pass 2 (B2): only a verdict whose evidence a fit rule of the finding's kind confirmed refutes a finding; a
+        # kind without a rule, or a finding that was not open, is recorded and the finding stays in the counts
+        return outcome(dec, "recorded", f"{e.get('finding')}: no fit rule confirmed the evidence (a finding kind without a rule, or a finding that "
+                                        f"was not open): the verdict is recorded only, the finding keeps its status and its place in the counts")
     rows = building.setdefault("agent_finding_verdicts", [])
     if any(r.get("id") == dec["id"] for r in rows):
         return outcome(dec, "confirmed", f"{e['finding']} is {e['verdict']} already")
     rows.append({"id": dec["id"], "finding": e["finding"], "source": e.get("source"), "verdict": e["verdict"], "because": e.get("because"),
-                 "evidence": list(e["evidence"]), "fingerprint": e.get("fingerprint"), "status": "refuted_by_agent", "decided_by": "agent",
+                 "evidence": list(e["evidence"]), "fit_rule": e["fit_rule"], "fingerprint": e.get("fingerprint"), "status": "refuted_by_agent",
+                 "decided_by": "agent",
                  "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300]})
     return outcome(dec, "applied", f"{e['finding']} ({e.get('source')}) is {e['verdict']}: its status becomes refuted_by_agent, "
                                    f"evidence {', '.join(e['evidence'][:4])}")
