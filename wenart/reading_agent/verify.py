@@ -74,7 +74,7 @@ class Ctx:
         self.questions = {q["id"]: q for q in questions}
         self.regions = {r["id"]: r for r in draft.get("regions") or []}
         self.completions = list(draft.get("completions") or [])
-        self.pins: dict = {}            # round R2 (item 4): level id -> the shift (m) a verified stacking anchor of this file pins it by
+        self.pins: dict = {}            # round R2 (item 4, review B2): level id -> where the file's verified anchors put it, composed along the chain (``compose_pins``)
 
     # ------------------------------------------------------------------------------------------------ helpers
     def thing(self, ref: str, *kinds) -> Thing:
@@ -1156,6 +1156,43 @@ def completion_stair(c: dict) -> Optional[str]:
     return m.group(1) if m else None
 
 
+def compose_pins(verdicts) -> dict:
+    """Review of 9 Dec 2026 (B2): ``{level id: (dx, dy)}``, how far the file's verified stacking anchors move each level from where the
+    registration put it, composed along the chain exactly as ``agent_reading.pin_registration`` does: an anchor's ``shift_m`` is measured
+    in the unpinned frames, so the level moves by it PLUS what the level it rests on moved (``levels = [lower, upper]``). An anchor that
+    changes nothing (the two things stack already) is in the chain too: its level still moves with the one it rests on. The first anchor
+    of a level places it; a cycle leaves its levels out."""
+    first: dict = {}
+    for v in verdicts:
+        e = v.get("effect") or {}
+        if e.get("op") == "stacking_anchor" and v.get("verdict") != REJECTED and e.get("shift_m") and len(e.get("levels") or []) == 2:
+            first.setdefault(e["levels"][1], (e["levels"][0], (float(e["shift_m"][0]), float(e["shift_m"][1]))))
+    out: dict = {}
+
+    def disp(lv: str, seen: tuple = ()):
+        if lv in out:
+            return out[lv]
+        if lv not in first or lv in seen:
+            return (0.0, 0.0) if lv not in seen else None
+        below, sh = first[lv]
+        d0 = disp(below, seen + (lv,))
+        if d0 is None:
+            return None
+        out[lv] = (sh[0] + d0[0], sh[1] + d0[1])
+        return out[lv]
+
+    for lv in sorted(first):
+        disp(lv)
+    return out
+
+
+def pin_between(cx: Ctx, upper: str, lower: str) -> tuple:
+    """How far the pins move ``upper`` relative to ``lower`` (``cx.pins`` are absolute, composed along the chain)."""
+    ux, uy = cx.pins.get(upper, (0.0, 0.0))
+    lx, ly = cx.pins.get(lower, (0.0, 0.0))
+    return (ux - lx, uy - ly)
+
+
 def arrival_after_pin(cx: Ctx, pid: str) -> dict:
     """Round R2 (item 4): where the stair ``pid`` arrives and starts, measured on the walk graphs of its two floors with the level
     above moved by the shifts the verified stacking anchors of this file pin (``cx.pins``): ``{"judged", "arrival", "start",
@@ -1176,9 +1213,7 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
     if not rec.get("judged"):
         return {"judged": False, "note": rec.get("note") or "not judged"}
     up = rec["up_level_id"]
-    dx, dy = cx.pins.get(up, (0.0, 0.0))
-    lx, ly = cx.pins.get(level["id"], (0.0, 0.0))
-    shift = (dx - lx, dy - ly)
+    shift = pin_between(cx, up, level["id"])
     ends = {k: (affinity.translate(v, -shift[0], -shift[1]) if hasattr(v, "is_empty") else v) for k, v in rec["ends"].items()}
     items = SA.planned(b, level)
     arrival = SA.reach(SA.walk_graph(b, SA.level_above(b, level), tops=SA._tops(items)), ends["arrival"])
@@ -1794,10 +1829,8 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         for i, rec in sorted(enumerate(doc["proposals"]), key=lambda x: not is_anchor_rec(x[1])):
             done[i] = verdict_of(cx, rec)
             v = done[i]
-            if (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") \
-                    and (v.get("effect") or {}).get("shift_m"):
-                e = v["effect"]
-                cx.pins[e["levels"][1]] = (float(e["shift_m"][0]), float(e["shift_m"][1]))
+            if (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
+                cx.pins = compose_pins([done[k] for k in sorted(done)])
         pair_rotations(cx, done)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
     counts = Counter(v["verdict"] for v in verdicts)

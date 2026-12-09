@@ -397,3 +397,29 @@ def test_item4_a_vetoed_door_landing_builds_no_landing():
     rec, why = LA.land_door(b, "d1")
     assert rec is None and "skipped by the reasoning reader's veto v9" in why and "a terrace stands outside" in why
     assert b["agent_completion_skips"][0]["door"] == "d1"
+
+
+def _anchor_v(levels, shift, verdict=VF.INFERRED):
+    return {"kind": "question_answer", "verdict": verdict, "effect": {"op": "stacking_anchor", "levels": list(levels), "shift_m": list(shift)}}
+
+
+def test_review_b2_the_pins_are_composed_along_the_chain_and_an_anchor_that_changes_nothing_is_in_it():
+    """real19's numbers: L1 on L0 by (1.747, -2.198), L2 on L1 by (-0.749, 1.523) measured in the unpinned frames, L3 stacks on L1 already."""
+    vs = [_anchor_v(("L1", "L2"), (-0.749, 1.523)), _anchor_v(("L0", "L1"), (1.747, -2.198)), _anchor_v(("L1", "L3"), (0.0, 0.0), VF.FROM_DOCUMENTS)]
+    pins = VF.compose_pins(vs)
+    assert pins["L1"] == pytest.approx((1.747, -2.198)) and pins["L2"] == pytest.approx((0.998, -0.675)) and pins["L3"] == pytest.approx((1.747, -2.198))
+    cx = SimpleNamespace(pins=pins)
+    # the relative shift the veto of an L1-L2 stair is measured with is the anchor's own, not the absolute one
+    assert VF.pin_between(cx, "L2", "L1") == pytest.approx((-0.749, 1.523))
+    assert VF.pin_between(cx, "L3", "L2") == pytest.approx((0.749, -1.523))
+    assert VF.pin_between(cx, "L1", "L0") == pytest.approx((1.747, -2.198))
+
+
+def test_review_b2_a_rejected_anchor_and_a_cycle_move_nothing():
+    pins = VF.compose_pins([_anchor_v(("L0", "L1"), (1.0, 1.0), VF.REJECTED)])
+    assert pins == {}
+    cyc = VF.compose_pins([_anchor_v(("L1", "L2"), (1.0, 0.0)), _anchor_v(("L2", "L1"), (1.0, 0.0))])
+    assert cyc == {}
+    # the first anchor of a level places it (as the pipeline does)
+    two = VF.compose_pins([_anchor_v(("L0", "L1"), (1.0, 0.0)), _anchor_v(("L0", "L1"), (5.0, 5.0))])
+    assert two["L1"] == (1.0, 0.0)
