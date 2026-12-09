@@ -11845,3 +11845,13 @@ entity ids (`from_box`), so `agent_build.set_line_role` builds the wall without 
 the reading is). A `hull_wall` completion whose `points_at` is a line set, a picture box or a drawn entity is answered by the same code path
 (the effect keeps `completion: hull_wall`). New threshold (`defaults.yaml` `reading_agent:` and `BUILTIN`): `line_box_wall_min_m` 0.8. Tests:
 `test_item6_*` (8).
+
+**Item 7: the round-2 files of the reader on fresh packets** (9 Dec 2026, code 9f042eb7; work folder
+`/tmp/claude-0/s/802876671724/scratchpad/r3/w_final`). Fresh packets (packet --round 2), the stored round-2 proposals of the reader verified on them, applied, gated.
+real19: 36 proposals, 29 accepted (13 from_documents, 16 inferred), 7 rejected; applied 18, confirmed 3, recorded 8; loop open 33 -> 33; self-check
+85 -> 83 (6 new, 8 gone), critical 3 -> 0 (the three RC2 "does not stack" findings are gone with the stacking anchors); gate **holds**, published
+(`results/reading_agent/real19/accepted.json`). real13: 55 proposals, 49 accepted (13 from_documents, 36 inferred), 6 rejected; applied 10, confirmed 4,
+recorded 35; loop open 84 -> 84; self-check 282 -> 265 (6 new, 7 gone), critical 1 -> 0; gate **FALLS** on one new major, sc072 (RC3 "Teras
+(r_L4_teras): the drawing says 15.20 m2, the model has 68.0 m2"): the stacking anchors p003/p004 (measured, drawn-wall overlap 0.19 -> 0.43/0.58, L4
+moved 2.95 m / 2.42 m onto L3) put the label of the drawn terrace inside the inferred `roof_terrace_floor` room (slab outline less rooms), so RC3 compares
+its area text with that room. real13 is NOT published. The cause is in RC3 (an inferred floor is no room the area text speaks of), not in the reader.
