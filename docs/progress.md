@@ -11500,3 +11500,24 @@ only place numbers may stand in `points_at`. `packet.md` takes its rules text (`
 proposal per kind, tested) from this module. Contract: `contracts.check_proposals` (producer: a Claude Code session; consumers: verify,
 apply, gate). CLI: `python -m wenart.reading_agent check --proposals F`. Switch: none (a format). 5 new tests: a valid example of every kind, a
 malformed proposal of every kind, coordinates, the line numbers, the packet's text.
+
+**Item 4: `verify` (`wenart/reading_agent/verify.py`).** `python -m wenart.reading_agent verify --project P --packet W/P --proposals F
+--out W/P/round<n>/` measures every proposal against the packet's reading and its DXF drawings and writes `verdicts.json`, `feedback.md`
+and `orchestrator/log.json` + `log.md` (`wenart.agent.log.AgentLog`: an `edit` per accepted proposal, a `rejected_edit` per rejected one with
+its failed checks; the file validates against `log.schema.json`). A file the format refuses is refused whole (`rejected_whole`, nothing
+measured, the faults with their lines in `feedback.md`). Verdicts: `accepted_from_documents` (label `from_documents`), `accepted_inferred`
+(label `inferred`), `rejected` (no effect, the measurement in `message`, the failed `checks`); an accepted one carries a typed `effect`
+(`op` = region_class, storey, repeat_of, stacking_anchor, line_role, opening_type, stair_route, completion, storey_from_section, keep) for
+`apply` and `changes_draft` (False where it only confirms the draft). What is measured: region class (the title's own class, plan evidence
+of room labels and wall pairs, plan-likeness against section/elevation/site, slope texts, area texts); storey (the title's level word
+against the proposed name, the elevation read from a text or mark against the other levels: distinct, ordered, a storey apart); repeat_of
+(box size and shared texts); stacking_anchor (levels of the ids, the distance in the registered frames, else the wall overlap before and
+after the shift); line_role (a line that bounds a room on a wall layer or is a drawn wall stays a wall; a wall must not cut a room;
+stair-edge needs a stair, a frame needs the region's edge); opening_type (sill, width and swing of the built opening; the gap decision's own
+swing, leaf, glass and name features); stair_route (the rise between the two levels over the risers from the drawn tread lines, the
+drawn direction when it was read and not assumed); completion (the planner's own list, the top storey for a roof, a stair for a stair
+completion, the existing slabs); storey_from_section (section class, no plan draws the storey, marks read in the section, the storey
+height); question_answer (the question exists and asks that kind). Thresholds: `defaults.yaml reading_agent:` (28 new names). Contract:
+`contracts.check_verdicts`. Also fixed: the packet's stair `to` skipped a same-order variant as "the next storey" (`Source.next_level`).
+Switch: none (verify only reads). 5 new tests (a right and a wrong proposal of every kind, the wall rule, the log, the whole-file refusal,
+the CLI).

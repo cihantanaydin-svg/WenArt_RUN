@@ -264,3 +264,31 @@ reading_agent:
   texts_max: 60                    # measure: at most this many texts are listed
   things_max: 40                   # measure: at most this many reading elements are listed
   zoom_pad_m: 0.5                  # measure: a zoom of a thing shows it grown by this
+  plan_room_labels_min: 2         # verify: a region is a plan when it holds at least this many room labels ...
+  plan_wall_pairs_min: 4          # verify: ... and this many wall face pairs
+  plan_like_room_labels: 3        # verify: a region with this many room labels, ...
+  plan_like_wall_pairs: 8         # verify: ... this many wall face pairs and ...
+  plan_like_door_swings: 1        # verify: ... this many door swings reads as a plan (never a section, elevation, site plan)
+  repeat_size_tol: 0.03           # verify repeat_of: two regions are the same size within this share of their box
+  repeat_size_reject: 0.12        # verify repeat_of: a size difference over this share rejects the repeat
+  repeat_text_min: 0.6            # verify repeat_of: the share of texts two regions share (Jaccard) that confirms a repeat
+  repeat_text_reject: 0.15        # verify repeat_of: a text share under this rejects the repeat
+  anchor_m: 0.5                   # verify stacking_anchor: two anchors of two levels coincide within this in the registered frames
+  anchor_gain_min: 0.05           # verify stacking_anchor: the walls of two levels must overlap this much more (share) after the shift
+  wall_overlap_buffer_m: 0.12     # verify stacking_anchor: walls are buffered by this before their overlap is measured
+  riser_min_m: 0.14               # verify stair_route: a storey's rise over its risers is at least this ...
+  riser_max_m: 0.22               # verify stair_route: ... and at most this
+  storey_min_m: 1.5               # verify storey: a storey rises at least this over the one below
+  storey_max_m: 6.0               # verify storey: ... and at most this
+  elevation_tol_m: 0.05           # verify storey: two elevations are the same within this
+  line_bound_room_m: 0.15         # verify line_role: a line bounds a room when within this of its outline
+  line_bound_share: 0.6           # verify line_role: ... over this share of its length
+  line_cuts_room_share: 0.5       # verify line_role: a wall inside a room over this share of its length cuts the room
+  stair_edge_reach_m: 0.6         # verify line_role: a stair edge lies within this of a stair
+  frame_edge_share: 0.04          # verify line_role: a frame lies within this share of its region's size of the region's edge
+  door_sill_max_m: 0.3            # verify opening_type: a door's sill is at most this high
+  door_width_min_m: 0.55          # verify opening_type: a door is at least this wide
+  door_width_max_m: 2.6           # verify opening_type: a door is at most this wide (double leaf, sliding)
+  window_width_min_m: 0.3         # verify opening_type: a window is at least this wide
+  section_marks_min: 1            # verify storey_from_section: a section names a storey with at least this many marks
+  schedule_area_texts_min: 4      # verify region_class: a region with this many area texts reads as a schedule

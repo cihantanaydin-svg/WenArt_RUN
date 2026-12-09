@@ -54,6 +54,14 @@ BUILTIN = {
     "draft_lines_max": 400, "draft_findings_max": 300,
     # measure
     "reach_m": 0.6, "line_reach_m": 0.35, "texts_max": 60, "things_max": 40, "zoom_pad_m": 0.5,
+    # verify
+    "plan_room_labels_min": 2, "plan_wall_pairs_min": 4, "plan_like_room_labels": 3, "plan_like_wall_pairs": 8,
+    "plan_like_door_swings": 1, "repeat_size_tol": 0.03, "repeat_size_reject": 0.12, "repeat_text_min": 0.6,
+    "repeat_text_reject": 0.15, "anchor_m": 0.5, "anchor_gain_min": 0.05, "wall_overlap_buffer_m": 0.12,
+    "riser_min_m": 0.14, "riser_max_m": 0.22, "storey_min_m": 1.5, "storey_max_m": 6.0, "elevation_tol_m": 0.05,
+    "line_bound_room_m": 0.15, "line_bound_share": 0.6, "line_cuts_room_share": 0.5, "stair_edge_reach_m": 0.6,
+    "frame_edge_share": 0.04, "door_sill_max_m": 0.3, "door_width_min_m": 0.55, "door_width_max_m": 2.6,
+    "window_width_min_m": 0.3, "section_marks_min": 1, "schedule_area_texts_min": 4,
 }
 
 

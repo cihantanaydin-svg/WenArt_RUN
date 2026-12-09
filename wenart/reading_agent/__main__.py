@@ -1,6 +1,7 @@
 """``python -m wenart.reading_agent <cmd>``: the reasoning reader's harness (round R1, phase 2 of docs/roadmap_structure.md).
 
     packet --project P --out W/P [--round n] [--reading DIR]     the reader's packet (packet.md, images, draft.json, questions.json, tools.md)
+    verify --project P --packet W/P --proposals F --out W/P/round<n>/   measure every proposal: verdicts.json, feedback.md, log
     check --proposals F                                          read a proposals file: ok, or the lines of its faults (nothing is written)
     measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
@@ -36,10 +37,27 @@ def main(argv=None) -> int:
     ms.add_argument("--to", default=None, help="the second id (distance; a zoom that holds both)")
     ms.add_argument("--projects-dir", default=None)
 
+    vf = sub.add_parser("verify", help="measure every proposal against the drawing")
+    vf.add_argument("--project", required=True)
+    vf.add_argument("--packet", required=True)
+    vf.add_argument("--proposals", required=True)
+    vf.add_argument("--out", required=True, help="the round folder (W/<project>/round<n>/)")
+    vf.add_argument("--projects-dir", default=None)
+
     ck = sub.add_parser("check", help="check a proposals file against the strict format")
     ck.add_argument("--proposals", required=True)
 
     args = ap.parse_args(argv)
+    if args.cmd == "verify":
+        from wenart.reading_agent import verify as VF
+
+        res = VF.verify(args.project, Path(args.packet), Path(args.proposals), Path(args.out),
+                        Path(args.projects_dir) if args.projects_dir else None)
+        if res["rejected_whole"]:
+            print("the file is rejected whole:\n" + "\n".join(res["rejected_whole"]))
+            return 1
+        print(f"verify {args.project}: {res['counts']} -> {args.out}")
+        return 0
     if args.cmd == "check":
         from wenart.reading_agent import schemas as SC
 

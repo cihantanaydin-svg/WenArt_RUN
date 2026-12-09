@@ -1,0 +1,890 @@
+"""``verify``: every proposal of the reasoning reader measured by code against the drawing (round R1, item 4).
+
+What: ``verify(project, packet, proposals, out)`` reads ``proposals.json`` (strictly: a file the format refuses is refused whole,
+``schemas.Rejected``), measures every proposal against the packet's reading and its DXF drawings, and writes
+
+- ``verdicts.json``: one record per proposal, ``verdict`` = ``accepted_from_documents`` (the drawing's geometry or texts confirm it),
+  ``accepted_inferred`` (nothing contradicts it; it is built and labelled ``inferred``) or ``rejected`` (a measurement contradicts it);
+  each with its ``checks`` (name, ok, the number, the limit), ``message`` (the measurement in one sentence), ``effect`` (what ``apply``
+  does: a typed record, never a coordinate) and ``changes_draft`` (False where the proposal only confirms the draft);
+- ``feedback.md`` for the next round: what was rejected and why, what was accepted, what the self-check still finds, the questions
+  nobody answered;
+- ``orchestrator/log.json`` and ``log.md`` (``wenart.agent.log.AgentLog``: an ``edit`` per accepted proposal, a ``rejected_edit`` per
+  rejected one, with the failed checks).
+
+Why: the model is the hypothesis, the drawing is the verification (CLAUDE.md, "Hypothesise, then verify"). A proposal never moves or
+deletes a drawn line the checks confirm: a wall that bounds a room, lies on a wall layer and is drawn by the document stays a wall.
+No check here asks a model; every number is measured on the drawing with the same instruments as ``measure``.
+
+How: one function per proposal kind (``v_<kind>``), each returning ``(verdict, message, checks, effect, changes)``; ``question_answer``
+unwraps into the kind it answers. Thresholds: ``defaults.yaml`` ``reading_agent:`` (``params()``).
+"""
+from __future__ import annotations
+
+import json
+import math
+from collections import Counter
+from pathlib import Path
+from typing import Optional
+
+from wenart.read_bakeoff import readings as RD
+from wenart.reading_agent import params
+from wenart.reading_agent import schemas as SC
+from wenart.reading_agent.measure import AREA_TEXT_RE
+from wenart.reading_agent.source import ResolveError, Source, Thing, read_json, write_json
+from wenart.sheets import levels as LV
+from wenart.sheets import titles as TT
+from wenart.sheets.classify import PLAN_CLASSES
+
+FROM_DOCUMENTS, INFERRED, REJECTED = "accepted_from_documents", "accepted_inferred", "rejected"
+VERDICTS = (FROM_DOCUMENTS, INFERRED, REJECTED)
+VERDICTS_NAME = "verdicts.json"
+FEEDBACK_NAME = "feedback.md"
+VERDICTS_VERSION = 1
+STOREY_CLASSES = PLAN_CLASSES + ("roof_plan",)
+SIDES = ("up", "down", "left", "right")
+
+
+def r3(v):
+    return None if v is None else round(float(v), 3)
+
+
+def chk(name: str, ok: bool, value=None, limit=None, note: str = "") -> dict:
+    out = {"name": name, "ok": bool(ok)}
+    if value is not None:
+        out["value"] = value
+    if limit is not None:
+        out["limit"] = limit
+    if note:
+        out["note"] = note
+    return out
+
+
+class Reject(Exception):
+    """A proposal is refused before any measurement (an id that does not exist, a thing of the wrong kind)."""
+
+
+class Ctx:
+    """What a verdict needs: the reading and its drawings, the draft and the questions of the packet, the thresholds."""
+
+    def __init__(self, src: Source, draft: dict, questions: list, p: dict):
+        self.src, self.draft, self.p = src, draft, p
+        self.questions = {q["id"]: q for q in questions}
+        self.regions = {r["id"]: r for r in draft.get("regions") or []}
+        self.completions = list(draft.get("completions") or [])
+
+    # ------------------------------------------------------------------------------------------------ helpers
+    def thing(self, ref: str, *kinds) -> Thing:
+        try:
+            t = self.src.resolve(ref)
+        except ResolveError as exc:
+            raise Reject(str(exc)) from None
+        if kinds and t.kind not in kinds:
+            raise Reject(f"{ref} is a {t.kind}, this proposal needs a {' or '.join(kinds)}")
+        return t
+
+    def region(self, ref: str) -> dict:
+        r = self.src.regions.get(ref)
+        if r is None:
+            raise Reject(f"{ref} is no region of the packet (regions: {', '.join(sorted(self.src.regions)[:12])})")
+        return r
+
+    def level(self, ref: str) -> dict:
+        lv = self.src.levels.get(ref)
+        if lv is None:
+            raise Reject(f"{ref} is no level of the reading (levels: {', '.join(sorted(self.src.levels))})")
+        return lv
+
+    def title_of(self, rid: str) -> str:
+        return str(((self.src.regions.get(rid) or {}).get("title") or {}).get("text") or "")
+
+    def texts_of_region(self, rid: str, limit: int = 3000) -> list:
+        r = self.src.regions.get(rid) or {}
+        if not r.get("box"):
+            return []
+        return self.src.texts_in(r.get("file"), r["box"], limit=limit)
+
+    def order_of_level(self, lid: str):
+        return (self.src.levels.get(lid) or {}).get("order")
+
+
+def norm_texts(rows: list, title: str = "") -> set:
+    out = set()
+    tt = TT.fold(title) if title else None
+    for x in rows:
+        s = TT.fold(x["text"])
+        if len(s) >= 2 and s != tt and not s.replace(".", "").replace(",", "").replace("+", "").replace("-", "").isdigit():
+            out.add(s)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ region_class
+def v_region_class(cx: Ctx, rec: dict):
+    p, src = cx.p, cx.src
+    rid = rec["points_at"][0]
+    r = cx.region(rid)
+    want = rec["answer"]["class"]
+    have = r.get("class")
+    f = r.get("features") or {}
+    title = cx.title_of(rid)
+    tcls = (TT.class_of(title) or (None,))[0] if title else None
+    labels, pairs, swings = int(f.get("room_labels") or 0), int(f.get("wall_pairs") or 0), int(f.get("door_swings") or 0)
+    plan_like = labels >= p["plan_like_room_labels"] and pairs >= p["plan_like_wall_pairs"] and swings >= p["plan_like_door_swings"]
+    plan_evidence = labels >= p["plan_room_labels_min"] and pairs >= p["plan_wall_pairs_min"]
+    checks = [chk("draft_class", True, have), chk("title_class", True, tcls),
+              chk("room_labels", True, labels), chk("wall_pairs", True, pairs), chk("door_swings", True, swings)]
+    effect = {"op": "region_class", "region": rid, "class": want, "was": have}
+    if want == have:
+        why = f"the draft reads it the same ({r.get('class_method')}, confidence {r.get('class_confidence')})"
+        return FROM_DOCUMENTS, f"{rid} is {want}: {why}", checks, effect, False
+    by_title = r.get("class_method") == "title" and tcls == have and have is not None
+    if by_title and want != tcls:
+        checks.append(chk("title_confirms_the_draft", False, title[:60], want))
+        return REJECTED, f"the title of {rid} ({title[:60]!r}) reads as {tcls}, not {want}", checks, effect, True
+    if want in PLAN_CLASSES:
+        ok = plan_evidence
+        checks.append(chk("plan_evidence", ok, {"room_labels": labels, "wall_pairs": pairs},
+                          {"room_labels": p["plan_room_labels_min"], "wall_pairs": p["plan_wall_pairs_min"]}))
+        if labels < 1 and pairs < p["plan_wall_pairs_min"]:
+            return REJECTED, f"{rid} holds {labels} room labels and {pairs} wall face pairs: no plan", checks, effect, True
+        if ok:
+            return FROM_DOCUMENTS, (f"{rid} holds {labels} room labels, {pairs} wall face pairs and {swings} door swings: "
+                                    f"the drawing is a plan"), checks, effect, True
+        return INFERRED, f"{rid} has {labels} room labels and {pairs} wall face pairs: weak for a plan, nothing against it", checks, effect, True
+    if want == "roof_plan":
+        slopes = sum(1 for x in cx.texts_of_region(rid) if TT.slope_pct(x["text"], roof=True) is not None)
+        checks += [chk("slope_texts", slopes >= 1, slopes, 1), chk("room_labels_few", labels < 2, labels, 2)]
+        if labels >= 2:
+            return REJECTED, f"{rid} holds {labels} room labels: a roof plan names no rooms", checks, effect, True
+        if slopes or tcls == "roof_plan":
+            return FROM_DOCUMENTS, f"{rid}: {slopes} slope texts" + (f", title {title[:40]!r}" if tcls == "roof_plan" else ""), checks, effect, True
+        return INFERRED, f"{rid}: no slope text, {labels} room labels; nothing against a roof plan", checks, effect, True
+    if want == "schedule":
+        n = sum(1 for x in cx.texts_of_region(rid) if AREA_TEXT_RE.search(x["text"]))
+        ok = n >= p["schedule_area_texts_min"]
+        checks.append(chk("area_texts", ok, n, p["schedule_area_texts_min"]))
+        if plan_like:
+            return REJECTED, f"{rid} reads as a plan ({labels} room labels, {pairs} wall face pairs, {swings} door swings)", checks, effect, True
+        return (FROM_DOCUMENTS if ok else INFERRED), f"{rid}: {n} area texts", checks, effect, True
+    # section, elevation, site_plan, detail, title_block, legend, 3d_view, other
+    checks.append(chk("not_plan_like", not plan_like, {"room_labels": labels, "wall_pairs": pairs, "door_swings": swings},
+                      {"room_labels": p["plan_like_room_labels"], "wall_pairs": p["plan_like_wall_pairs"],
+                       "door_swings": p["plan_like_door_swings"]}))
+    if plan_like:
+        return REJECTED, (f"{rid} reads as a plan: {labels} room labels, {pairs} wall face pairs, {swings} door swings; "
+                          f"it is no {want}"), checks, effect, True
+    if tcls == want or (want == "site_plan" and (f.get("site_words") or f.get("street_words"))):
+        return FROM_DOCUMENTS, f"{rid}: " + (f"title {title[:40]!r} reads as {tcls}" if tcls == want else "site words are written on it"), \
+            checks, effect, True
+    return INFERRED, f"{rid}: no plan evidence ({labels} room labels, {pairs} wall face pairs); nothing against {want}", checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ storey
+def elevation_of(cx: Ctx, spec: dict) -> tuple:
+    """``(value, ref, how)`` of an elevation reference of a ``storey`` answer; ``Reject`` when the reference reads none."""
+    (key, ref), = spec.items()
+    if key == "from_text":
+        t = cx.thing(ref, "text")
+        marks = TT.marks_of(t.text)
+        v = marks[0] if marks else RD.mark_of(t.text)
+        if v is None:
+            raise Reject(f"the text {ref} ({(t.text or '')[:40]!r}) reads no elevation")
+        return float(v), ref, f"the text {ref} reads {t.text!r}"
+    if key == "from_mark":
+        m = cx.src.marks.get(ref)
+        if m is None or m.get("value") is None:
+            raise Reject(f"{ref} is no level mark of the reading")
+        return float(m["value"]), ref, f"the level mark {ref} ({m.get('raw')!r})"
+    lv = cx.level(ref)
+    if lv.get("elevation") is None:
+        raise Reject(f"level {ref} has no elevation")
+    return float(lv["elevation"]), ref, f"the same as {ref}"
+
+
+def elevation_problems(cx: Ctx, own_level: Optional[str], order, value: float) -> list:
+    """The checks of an elevation against the other levels' (distinct, ordered, a storey apart)."""
+    p = cx.p
+    checks = []
+    others = [lv for lv in cx.src.levels.values() if lv["id"] != own_level and lv.get("elevation") is not None
+              and (own_level is None or lv.get("order") != cx.order_of_level(own_level))]
+    for lv in sorted(others, key=lambda v: (v.get("order", 0), v["id"])):
+        d = value - float(lv["elevation"])
+        if abs(d) <= p["elevation_tol_m"]:
+            checks.append(chk(f"distinct_from_{lv['id']}", False, r3(value), r3(lv["elevation"]),
+                              f"{lv['id']} stands at the same elevation"))
+        if order is not None and lv.get("order") is not None and lv["order"] != order:
+            below = lv["order"] < order
+            ok = d > 0 if below else d < 0
+            if not ok:
+                checks.append(chk(f"order_with_{lv['id']}", False, r3(value), r3(lv["elevation"]),
+                                  f"storey {order} must lie {'above' if below else 'below'} storey {lv['order']}"))
+    ordered = sorted(float(lv["elevation"]) for lv in others)
+    below = max((e for e in ordered if e < value - p["elevation_tol_m"]), default=None)
+    above = min((e for e in ordered if e > value + p["elevation_tol_m"]), default=None)
+    for nb in (below, above):
+        if nb is not None and abs(value - nb) < p["storey_min_m"]:
+            checks.append(chk("storey_rise", False, r3(abs(value - nb)), p["storey_min_m"],
+                              f"{abs(value - nb):.2f} m to the storey at {nb:+.2f} m is less than a storey"))
+    return checks
+
+
+def v_storey(cx: Ctx, rec: dict):
+    p = cx.p
+    rid = rec["points_at"][0]
+    r = cx.region(rid)
+    cls = r.get("class")
+    ans = rec["answer"]
+    name = ans["level_name"]
+    checks = [chk("region_class", cls in STOREY_CLASSES, cls, "a plan")]
+    effect = {"op": "storey", "region": rid, "level_name": name}
+    if cls not in STOREY_CLASSES:
+        return REJECTED, f"{rid} is a {cls}: a storey is named on a plan (propose region_class first)", checks, effect, True
+    mine = LV.level_of(name)
+    order = mine.order if mine is not None else None
+    title = cx.title_of(rid)
+    theirs = LV.level_of(title) if title else None
+    own_level = cx.src.level_of_region(rid)
+    effect.update({"order": order, "kind": mine.kind if mine else None, "level": own_level})
+    if theirs is not None and mine is not None and (theirs.order != mine.order or theirs.kind != mine.kind):
+        checks.append(chk("title_names_this_storey", False, {"title": theirs.label, "order": theirs.order},
+                          {"proposal": mine.label, "order": mine.order}))
+        return REJECTED, (f"the title {title[:60]!r} of {rid} names {theirs.label!r} (order {theirs.order}); the proposal says "
+                          f"{name!r} (order {mine.order})"), checks, effect, True
+    value = None
+    how = ""
+    if ans.get("elevation"):
+        try:
+            value, ref, how = elevation_of(cx, ans["elevation"])
+        except Reject as exc:
+            checks.append(chk("elevation_readable", False, None, None, str(exc)))
+            return REJECTED, str(exc), checks, effect, True
+        effect.update({"elevation": r3(value), "elevation_from": ref})
+        bad = elevation_problems(cx, own_level, order if order is not None else cx.order_of_level(own_level or ""), value)
+        checks += bad
+        if bad:
+            return REJECTED, f"elevation {value:+.2f} m ({how}): " + "; ".join(b["note"] for b in bad), checks, effect, True
+        checks.append(chk("elevation_fits_the_stack", True, r3(value)))
+    lv = cx.src.levels.get(own_level or "") or {}
+    same_label = mine is not None and lv and lv.get("label") and (LV.level_of(str(lv["label"])) or mine).order == mine.order
+    title_ok = theirs is not None and mine is not None
+    elev_ok = value is None or (lv.get("elevation") is not None and abs(float(lv["elevation"]) - value) <= p["elevation_tol_m"]) \
+        or any(abs(m - value) <= p["elevation_tol_m"] for m in TT.marks_of(title))
+    changes = not (same_label and elev_ok)
+    effect["was"] = {"label": lv.get("label"), "elevation": lv.get("elevation")}
+    if title_ok and elev_ok:
+        return FROM_DOCUMENTS, (f"the title {title[:50]!r} names {theirs.label!r}" + (f"; {how} agrees with the drawing" if how else "")), \
+            checks, effect, changes
+    return INFERRED, ("no title names the storey" if theirs is None else "the title agrees") + (f"; elevation {value:+.2f} m from {how}"
+                                                                                               if value is not None else ""), \
+        checks, effect, changes
+
+
+# ------------------------------------------------------------------------------------------------------ repeat_of
+def v_repeat_of(cx: Ctx, rec: dict):
+    p = cx.p
+    rid, other = rec["points_at"][0], rec["answer"]["repeat_of"]
+    a, b = cx.region(rid), cx.region(other)
+    effect = {"op": "repeat_of", "region": rid, "of": other}
+    checks = [chk("two_regions", rid != other, rid, other)]
+    if rid == other:
+        return REJECTED, "a region cannot repeat itself", checks, effect, True
+    plans = STOREY_CLASSES
+    checks.append(chk("both_plans", a.get("class") in plans and b.get("class") in plans, [a.get("class"), b.get("class")], "plans"))
+    if a.get("class") not in plans or b.get("class") not in plans:
+        return REJECTED, f"{rid} is a {a.get('class')} and {other} a {b.get('class')}: only plans repeat", checks, effect, True
+    (w1, h1), (w2, h2) = (a.get("box_m") or [0, 0]), (b.get("box_m") or [0, 0])
+    sizes = sorted(((w1, h1), (h1, w1)), key=lambda t: abs(t[0] - w2) + abs(t[1] - h2))[0]
+    dw = abs(sizes[0] - w2) / max(w2, 1e-6)
+    dh = abs(sizes[1] - h2) / max(h2, 1e-6)
+    d = max(dw, dh)
+    t1, t2 = norm_texts(cx.texts_of_region(rid), cx.title_of(rid)), norm_texts(cx.texts_of_region(other), cx.title_of(other))
+    jac = len(t1 & t2) / len(t1 | t2) if (t1 | t2) else 0.0
+    checks += [chk("same_size", d <= p["repeat_size_tol"], r3(d), p["repeat_size_tol"]),
+               chk("same_texts", jac >= p["repeat_text_min"], r3(jac), p["repeat_text_min"],
+                   f"{len(t1 & t2)} of {len(t1 | t2)} texts shared")]
+    effect["measured"] = {"size_difference": r3(d), "text_share": r3(jac)}
+    draft_copy = (cx.regions.get(rid) or {}).get("copy") or {}
+    if d > p["repeat_size_reject"]:
+        return REJECTED, f"{rid} is {w1:.1f} x {h1:.1f} m and {other} {w2:.1f} x {h2:.1f} m: sizes differ by {d:.0%}", checks, effect, True
+    if jac < p["repeat_text_reject"] and (t1 or t2):
+        return REJECTED, f"{rid} and {other} share {jac:.0%} of their texts ({len(t1 & t2)} of {len(t1 | t2)})", checks, effect, True
+    already = draft_copy.get("of") == other
+    if d <= p["repeat_size_tol"] and jac >= p["repeat_text_min"]:
+        return FROM_DOCUMENTS, (f"{rid} and {other}: same size within {d:.1%}, {jac:.0%} of the texts shared"
+                                + (" (the draft reads it the same)" if already else "")), checks, effect, not already
+    return INFERRED, f"{rid} and {other}: size differs by {d:.1%}, {jac:.0%} of the texts shared; nothing decisive", checks, effect, not already
+
+
+# ------------------------------------------------------------------------------------------------------ stacking_anchor
+def level_centre(cx: Ctx, t: Thing, level: str):
+    if t.bcentre():
+        return t.bcentre()
+    c = t.centre()
+    return tuple(cx.src.to_building(level, c)) if c and cx.src.to_building(level, c) else None
+
+
+def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0)):
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    geoms = [LineString([(w["start"][0] + shift[0], w["start"][1] + shift[1]), (w["end"][0] + shift[0], w["end"][1] + shift[1])])
+             for w in cx.src.reading.of_level("walls", level) if w.get("start") and w.get("end")]
+    return unary_union([g.buffer(cx.p["wall_overlap_buffer_m"]) for g in geoms]) if geoms else None
+
+
+def overlap(a, b) -> float:
+    if a is None or b is None or a.is_empty or b.is_empty:
+        return 0.0
+    return a.intersection(b).area / max(min(a.area, b.area), 1e-9)
+
+
+def v_stacking_anchor(cx: Ctx, rec: dict):
+    p = cx.p
+    ids = rec["points_at"]
+    la, lb = rec["answer"]["levels"]
+    effect = {"op": "stacking_anchor", "levels": [la, lb], "things": ids}
+    checks = []
+    cx.level(la)
+    cx.level(lb)
+    ta, tb = cx.thing(ids[0]), cx.thing(ids[1])
+    checks.append(chk("two_levels", la != lb, la, lb))
+    if la == lb:
+        return REJECTED, "an anchor joins two different levels", checks, effect, True
+    if cx.src.levels[la].get("order") == cx.src.levels[lb].get("order"):
+        return REJECTED, f"{la} and {lb} are one storey (variants of each other): they are registered to each other already", \
+            checks + [chk("different_storeys", False, la, lb)], effect, True
+    for t, lv in ((ta, la), (tb, lb)):
+        ok = t.level == lv
+        checks.append(chk(f"{t.id}_on_level", ok, t.level, lv))
+        if not ok:
+            return REJECTED, f"{t.id} lies on {t.level or 'no level'}, not on {lv}", checks, effect, True
+    same_kind = ta.kind == tb.kind and (ta.kind != "text" or TT.fold(ta.text or "") == TT.fold(tb.text or ""))
+    checks.append(chk("same_kind_of_thing", same_kind, [ta.kind, tb.kind]))
+    if not same_kind:
+        return REJECTED, f"{ta.id} is a {ta.kind}{' ' + repr(ta.text) if ta.text else ''}, {tb.id} a {tb.kind}" \
+                         f"{' ' + repr(tb.text) if tb.text else ''}: not the same thing", checks, effect, True
+    pa, pb = level_centre(cx, ta, la), level_centre(cx, tb, lb)
+    if pa is None or pb is None:
+        checks.append(chk("both_have_a_place", False, None, None, "no place in the building frames"))
+        return REJECTED, "the two things have no place in the building frames", checks, effect, True
+    d = math.hypot(pa[0] - pb[0], pa[1] - pb[1])
+    effect["distance_m"] = r3(d)
+    effect["shift_m"] = [r3(pa[0] - pb[0]), r3(pa[1] - pb[1])]
+    checks.append(chk("coincide_in_the_registered_frames", d <= p["anchor_m"], r3(d), p["anchor_m"]))
+    if d <= p["anchor_m"]:
+        return FROM_DOCUMENTS, f"{ta.id} on {la} and {tb.id} on {lb} are {d:.2f} m apart in the registered frames: they stack", \
+            checks, effect, False
+    wa, wb = wall_union(cx, la), wall_union(cx, lb)
+    before = overlap(wa, wb)
+    after = overlap(wa, wall_union(cx, lb, (pa[0] - pb[0], pa[1] - pb[1])))
+    effect["wall_overlap"] = {"before": r3(before), "after": r3(after)}
+    gain = after - before
+    checks.append(chk("walls_overlap_better_after_the_shift", gain >= p["anchor_gain_min"], r3(gain), p["anchor_gain_min"],
+                      f"overlap {before:.2f} to {after:.2f}"))
+    if gain < p["anchor_gain_min"]:
+        return REJECTED, (f"the registered frames put {ta.id} and {tb.id} {d:.2f} m apart; moving {lb} onto {la} changes the wall "
+                          f"overlap from {before:.2f} to {after:.2f}: no better"), checks, effect, True
+    return INFERRED, (f"{ta.id} and {tb.id} are {d:.2f} m apart in the registered frames; shifting {lb} by {d:.2f} m lifts the wall "
+                      f"overlap from {before:.2f} to {after:.2f}"), checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ line_role
+NON_WALL = ("notation", "frame", "stair_edge", "furniture")
+
+
+def line_geometry(t: Thing):
+    from shapely.geometry import LineString, Point
+
+    pts = [tuple(q) for q in t.bpoints]
+    if len(pts) >= 2:
+        return LineString(pts)
+    return Point(pts[0]) if pts else None
+
+
+def v_line_role(cx: Ctx, rec: dict):
+    from shapely.geometry import Polygon
+
+    p, src = cx.p, cx.src
+    ref = rec["points_at"][0]
+    t = cx.thing(ref, "line_set", "wall")
+    role = rec["answer"]["role"]
+    lid = t.level
+    draft_role = "wall" if t.kind == "wall" else (t.data.get("role") or "")
+    effect = {"op": "line_role", "target": ref, "level": lid, "role": role, "was": draft_role,
+              "entities": t.data.get("entity") if t.kind == "line_set" else [e.get("entity") for e in t.data.get("evidence") or []][:4],
+              "layer": t.data.get("layer") if t.kind == "line_set" else None}
+    g = line_geometry(t)
+    rooms = [Polygon(rm["polygon"]) for rm in src.reading.of_level("rooms", lid) if rm.get("polygon") and len(rm["polygon"]) >= 3]
+    rooms = [x if x.is_valid else x.buffer(0) for x in rooms]
+    length = g.length if g is not None and g.geom_type == "LineString" else 0.0
+    bound = cut = 0.0
+    if length > 0:
+        for pg in rooms:
+            bound = max(bound, g.intersection(pg.boundary.buffer(p["line_bound_room_m"])).length / length)
+            cut = max(cut, g.intersection(pg.buffer(-p["line_bound_room_m"])).length / length)
+    layer = t.data.get("layer") if t.kind == "line_set" else None
+    if layer is None and t.kind == "wall":
+        for ev in t.data.get("evidence") or []:
+            for h in str(ev.get("entity") or "").split(","):
+                d = src.doc(ev.get("file"))
+                e = d.doc.entitydb.get(h.split(":")[-1]) if d else None
+                if e is not None:
+                    layer = str(e.dxf.layer)
+                    break
+            if layer:
+                break
+    from wenart.ingest.generic import layer_names as LN
+    lrole = LN.name_role(layer) if layer else None
+    checks = [chk("draft_role", True, draft_role), chk("layer", True, layer, None, f"the layer name reads as {lrole}" if lrole else ""),
+              chk("bounds_a_room", True, r3(bound)), chk("inside_a_room", True, r3(cut))]
+    side_same = (role == "wall") == (draft_role == "wall")
+    if side_same:
+        return FROM_DOCUMENTS, f"the reader says {role}, the draft reads {draft_role or 'wall'} ({t.data.get('rule') or 'built wall'})", \
+            checks, effect, role != draft_role and role in NON_WALL and draft_role in NON_WALL
+    if role in NON_WALL:                                           # a wall proposed as a notation, a frame ...
+        drawn = (lrole == "wall") or t.data.get("status") == "verified" or t.kind == "wall"
+        confirmed = bound >= p["line_bound_share"] and drawn
+        checks.append(chk("a_confirmed_wall_stays", not confirmed, {"bounds_room_share": r3(bound), "wall_layer": lrole == "wall"},
+                          p["line_bound_share"]))
+        if confirmed:
+            return REJECTED, (f"{ref} bounds a room over {bound:.0%} of its length and lies on "
+                              f"{'a wall layer' if lrole == 'wall' else 'a drawn wall'} ({layer}): a confirmed wall stays a wall"), \
+                checks, effect, True
+        if role == "stair_edge":
+            near = [x for x in src.things_in(t, p["stair_edge_reach_m"]) if x["kind"] == "stair"]
+            checks.append(chk("stair_near", bool(near), len(near), 1))
+            if not near:
+                return REJECTED, f"no stair lies within {p['stair_edge_reach_m']:.1f} m of {ref}", checks, effect, True
+        if role == "frame":
+            rg = src.regions.get(t.region or "") or {}
+            if rg.get("box") and t.points:
+                box = rg["box"]
+                m = min(abs(t.points[0][0] - box[0]), abs(t.points[0][0] - box[2]), abs(t.points[0][1] - box[1]),
+                        abs(t.points[0][1] - box[3]))
+                lim = p["frame_edge_share"] * max(box[2] - box[0], box[3] - box[1])
+                checks.append(chk("at_the_region_edge", m <= lim, r3(m), r3(lim)))
+                if m > lim:
+                    return REJECTED, f"{ref} lies {m:.1f} units from the edge of {t.region}: no sheet frame", checks, effect, True
+        return INFERRED, f"{ref} bounds no room ({bound:.0%}); nothing confirms it as a wall, nothing against {role}", checks, effect, True
+    # proposed wall on a line the draft reads as a notation
+    cuts = cut >= p["line_cuts_room_share"]
+    checks.append(chk("does_not_cut_a_room", not cuts, r3(cut), p["line_cuts_room_share"]))
+    if cuts:
+        return REJECTED, f"{ref} runs inside a room over {cut:.0%} of its length: a wall does not cut a room", checks, effect, True
+    bad_layer = lrole in ("text", "dimension", "furniture", "hatch", "axis")
+    checks.append(chk("layer_can_hold_a_wall", not bad_layer, lrole))
+    if bad_layer:
+        return REJECTED, f"{ref} lies on a {lrole} layer ({layer})", checks, effect, True
+    if bound >= p["line_bound_share"] and lrole == "wall":
+        return FROM_DOCUMENTS, f"{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})", checks, effect, True
+    return INFERRED, f"{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall", checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ opening_type
+def gap_record(cx: Ctx, gid: str) -> Optional[dict]:
+    import re
+
+    m = re.match(r"^gp_(.+)_(\d{3,})$", gid)
+    if not m:
+        return None
+    n = 0
+    for rec in cx.src.decisions(m.group(1)):
+        if rec.get("kind") == "gap_kind" and rec.get("place"):
+            n += 1
+            if n == int(m.group(2)):
+                return rec
+    return None
+
+
+def v_opening_type(cx: Ctx, rec: dict):
+    p = cx.p
+    ref = rec["points_at"][0]
+    t = cx.thing(ref, "opening", "gap")
+    want = rec["answer"]["type"]
+    effect = {"op": "opening_type", "target": ref, "level": t.level, "type": want}
+    checks = []
+    if t.kind == "opening":
+        o = t.data
+        have = o.get("type")
+        effect["was"] = have
+        w, sill, swing = o.get("width"), o.get("sill_height"), o.get("swing_side")
+        checks += [chk("draft_type", True, have), chk("width_m", True, r3(w)), chk("sill_m", True, r3(sill)), chk("swing_drawn", True, bool(swing))]
+        if want == have:
+            return FROM_DOCUMENTS, f"{ref} is a {have} in the draft ({r3(w)} m wide, sill {'not read' if sill is None else str(r3(sill)) + ' m'})", checks, effect, False
+        if want == "door":
+            bad = []
+            if sill is not None and sill > p["door_sill_max_m"]:
+                bad.append(f"its sill is {sill:.2f} m above the floor (a door at most {p['door_sill_max_m']:.2f})")
+            if w is not None and not p["door_width_min_m"] <= w <= p["door_width_max_m"]:
+                bad.append(f"it is {w:.2f} m wide (a door {p['door_width_min_m']:.2f} to {p['door_width_max_m']:.2f})")
+            checks.append(chk("fits_a_door", not bad, {"sill_m": r3(sill), "width_m": r3(w)}))
+            if bad:
+                return REJECTED, f"{ref}: " + "; ".join(bad), checks, effect, True
+            return (FROM_DOCUMENTS if swing else INFERRED), (f"{ref}: sill {r3(sill)} m, width {r3(w)} m" +
+                                                          (", a swing is drawn" if swing else ", no swing is drawn")), checks, effect, True
+        if want == "window":
+            bad = []
+            if swing and (sill or 0) <= p["door_sill_max_m"]:
+                bad.append("a door swing is drawn at floor level")
+            if w is not None and w < p["window_width_min_m"]:
+                bad.append(f"it is {w:.2f} m wide")
+            checks.append(chk("fits_a_window", not bad, {"sill_m": r3(sill), "width_m": r3(w), "swing": bool(swing)}))
+            if bad:
+                return REJECTED, f"{ref}: " + "; ".join(bad), checks, effect, True
+            return INFERRED, f"{ref}: width {r3(w)} m, sill {r3(sill)} m, no swing at the floor", checks, effect, True
+        if swing:
+            checks.append(chk("no_swing_drawn", False, True))
+            return REJECTED, f"{ref} has a door swing drawn: it is no {want}", checks, effect, True
+        return INFERRED, f"{ref}: no swing drawn; nothing against {want}", checks, effect, True
+    # a gap decision: its features are the drawing's evidence
+    rec_g = gap_record(cx, ref)
+    f = (rec_g or {}).get("features") or {}
+    have = t.data.get("final_answer")
+    effect["was"] = have
+    door_ev = bool(f.get("arcs_swing") or f.get("arcs_door_like") or f.get("named_door") or f.get("open_leaves") or f.get("sliding_leaves"))
+    win_ev = bool(f.get("named_window") or f.get("glass_lines") or f.get("role_window"))
+    checks += [chk("draft_type", True, have), chk("door_evidence", True, door_ev, None,
+                                                   f"swing arcs {f.get('arcs_swing')}, named {f.get('named_door')}"),
+               chk("window_evidence", True, win_ev, None, f"glass lines {f.get('glass_lines')}, named {f.get('named_window')}")]
+    if want == have or (want == "closed" and have == "closed_wall"):
+        return FROM_DOCUMENTS, f"{ref} is a {have} in the draft ({t.data.get('rule')}, margin {r3(t.data.get('margin'))})", \
+            checks, effect, False
+    if want == "closed" and (door_ev or win_ev):
+        checks.append(chk("nothing_drawn_in_the_gap", False, {"door": door_ev, "window": win_ev}))
+        return REJECTED, f"{ref} has drawn {'door' if door_ev else 'window'} evidence: it is not a closed wall", checks, effect, True
+    if want == "door" and win_ev and not door_ev:
+        checks.append(chk("door_evidence", False, False))
+        return REJECTED, f"{ref} has window evidence ({f.get('glass_lines')} glass lines) and no swing, leaf or door name", checks, effect, True
+    if want == "window" and door_ev and not win_ev:
+        checks.append(chk("window_evidence", False, False))
+        return REJECTED, f"{ref} has door evidence ({f.get('arcs_swing')} swing arcs) and no glass or window name", checks, effect, True
+    if want == "opening" and door_ev:
+        checks.append(chk("no_door_evidence", False, True))
+        return REJECTED, f"{ref} has door evidence drawn: it is no plain opening", checks, effect, True
+    ok = (want == "door" and door_ev) or (want == "window" and win_ev)
+    return (FROM_DOCUMENTS if ok else INFERRED), (f"{ref}: " + ("the drawn evidence agrees" if ok else "no evidence either way")), \
+        checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ stair_route
+def v_stair_route(cx: Ctx, rec: dict):
+    p, src = cx.p, cx.src
+    ref = rec["points_at"][0]
+    t = cx.thing(ref, "stair")
+    ans = rec["answer"]
+    fr, to, side = ans["from"], ans["to"], ans["direction"]
+    cx.level(fr)
+    cx.level(to)
+    st = t.data.get("stair") or {}
+    own = t.level
+    have_side = RD.side_of(st.get("direction"))
+    assumed = bool(st.get("direction_assumed"))
+    effect = {"op": "stair_route", "stair": ref, "level": own, "from": fr, "to": to, "climbs_toward": side, "was": have_side,
+              "was_assumed": assumed}
+    checks = [chk("draft_side", True, have_side, None, "assumed" if assumed else "read from the drawing")]
+    same_storey = src.levels[fr].get("order") == (src.levels.get(own or "") or {}).get("order")
+    checks.append(chk("from_is_the_stair_storey", same_storey, fr, own))
+    if not same_storey:
+        return REJECTED, f"{ref} stands on {own}; the proposal starts it on {fr}", checks, effect, True
+    e0, e1 = src.levels[fr].get("elevation"), src.levels[to].get("elevation")
+    if e0 is None or e1 is None:
+        checks.append(chk("elevations_known", False, [e0, e1]))
+        return REJECTED, f"{fr} or {to} has no elevation to measure the rise", checks, effect, True
+    rise = float(e1) - float(e0)
+    flights = st.get("flights") or []
+    treads = sum(int(fl.get("lines") or 0) for fl in flights)
+    risers = treads + len(flights)
+    h = rise / risers if risers else None
+    effect["rise_m"] = r3(rise)
+    effect["riser_m"] = r3(h)
+    checks.append(chk("goes_up", rise > 0, r3(rise), 0, f"{fr} {e0} m to {to} {e1} m"))
+    if rise <= 0:
+        return REJECTED, f"{to} stands {rise:.2f} m above {fr}: a stair must climb to a higher storey", checks, effect, True
+    if h is not None:
+        okh = p["riser_min_m"] <= h <= p["riser_max_m"]
+        checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], f"{rise:.2f} m over {risers} risers"))
+        if not okh:
+            return REJECTED, f"{rise:.2f} m over {risers} risers is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m", \
+                checks, effect, True
+    from_documents_side = have_side is not None and not assumed
+    if side == have_side and from_documents_side:
+        return FROM_DOCUMENTS, f"{ref}: the drawing's numbered treads climb {side}; {fr} to {to} fits {h:.3f} m risers" if h else \
+            f"{ref}: the drawing climbs {side}", checks, effect, (fr, to) != (own, src.next_level(own or ""))
+    if side != have_side and from_documents_side:
+        checks.append(chk("direction_read_from_the_drawing", False, have_side, side))
+        return REJECTED, f"the drawn tread numbering of {ref} climbs {have_side}, not {side}", checks, effect, True
+    return INFERRED, (f"{ref}: no up arrow or tread numbers are drawn; {side} is not contradicted"
+                      + (f"; {fr} to {to} fits {h:.3f} m risers" if h else "")), checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ completion
+def v_completion(cx: Ctx, rec: dict):
+    src = cx.src
+    ref = rec["points_at"][0]
+    kind = rec["answer"]["completion"]
+    t = cx.thing(ref, "level", "room", "region", "stair", "opening", "wall")
+    lid = t.level
+    effect = {"op": "completion", "target": ref, "level": lid, "completion": kind}
+    here = [c for c in cx.completions if ref in (c.get("items") or []) or (c.get("level") == lid and t.kind in ("level", "region"))]
+    same = [c for c in here if c.get("kind") == kind]
+    checks = [chk("planner_completions_here", True, [c.get("id") for c in here])]
+    if kind == "none":
+        effect["vetoes"] = [c.get("id") for c in here]
+        return INFERRED, (f"the planner makes {len(here)} completion(s) at {ref}: " + ", ".join(c.get("kind", "?") for c in here)
+                          + "; they are vetoed" if here else f"the planner makes no completion at {ref}: nothing to veto"), \
+            checks, effect, bool(here)
+    if same:
+        return INFERRED, f"the planner makes this {kind} at {ref} already ({same[0].get('id')}): the proposal confirms it", \
+            checks, effect | {"confirms": [c.get("id") for c in same]}, False
+    order = src.levels.get(lid or "", {}).get("order")
+    top = lid is not None and src.next_level(lid) is None
+    if kind in ("slab", "slab_piece"):
+        ok = t.kind in ("room", "level", "region") and lid is not None
+        checks.append(chk("target_is_a_room_or_a_level", ok, t.kind))
+        if not ok:
+            return REJECTED, f"{ref} is a {t.kind}: a slab is completed under a room or a level", checks, effect, True
+        if t.kind == "room":
+            from shapely.geometry import Polygon
+
+            room = Polygon(t.bpoints) if len(t.bpoints) >= 3 else None
+            for s in (src.building.get("slabs") or []):
+                if s.get("level_id") != lid:
+                    continue
+                for ring in ([s.get("outline")] if s.get("outline") else []) + list(s.get("extra_outlines") or []):
+                    try:
+                        sp = Polygon(ring)
+                    except (TypeError, ValueError):
+                        continue
+                    if room is not None and sp.is_valid and room.is_valid and room.area > 0 and sp.intersection(room).area / room.area > 0.95:
+                        checks.append(chk("not_covered_by_a_slab", False, s.get("id")))
+                        return REJECTED, f"{ref} lies inside the slab {s.get('id')} of {lid} already", checks, effect, True
+        return INFERRED, f"{ref} on {lid}: no slab covers it in the reading; a slab is completed (inferred)", checks, effect, True
+    if kind.startswith("stair"):
+        stairs = [s for s in src.stairs.values() if s.get("level_id") == lid]
+        ok = t.kind == "stair" or bool(stairs)
+        checks.append(chk("a_stair_here", ok, len(stairs)))
+        if not ok:
+            return REJECTED, f"{lid or ref} has no stair for a {kind}", checks, effect, True
+        return INFERRED, f"{ref}: {kind} at a stair of {lid}", checks, effect, True
+    if kind.startswith("roof"):
+        checks.append(chk("top_storey", top, lid, "the top level"))
+        if not top:
+            return REJECTED, f"{lid} is not the top level (the storey above is {src.next_level(lid or '')}): no roof here", checks, effect, True
+        return INFERRED, f"{lid} is the top storey: a roof is completed", checks, effect, True
+    if kind == "hull_wall":
+        n = len(src.reading.of_level("walls", lid)) if lid else 0
+        checks.append(chk("walls_on_the_level", n > 0, n))
+        if n == 0:
+            return REJECTED, f"{lid} has no wall to close a hull from", checks, effect, True
+        return INFERRED, f"{lid}: {n} walls; the hull is closed along the drawn lines", checks, effect, True
+    if kind == "door_landing":
+        ok = t.kind == "opening" and t.data.get("type") == "door"
+        checks.append(chk("a_door", ok, t.kind))
+        if not ok:
+            return REJECTED, f"{ref} is no door", checks, effect, True
+        return INFERRED, f"{ref} is a door: a landing is completed outside it", checks, effect, True
+    del order
+    return INFERRED, f"{kind} at {ref}", checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ storey_from_section
+def v_storey_from_section(cx: Ctx, rec: dict):
+    p, src = cx.p, cx.src
+    ids = rec["points_at"]
+    ans = rec["answer"]
+    name, plan = ans["level_name"], ans["repeat_plan"]
+    sec = cx.region(ids[0])
+    effect = {"op": "storey_from_section", "section_region": ids[0], "level_name": name, "repeat_plan": plan}
+    checks = [chk("section_class", sec.get("class") == "section", sec.get("class"), "section")]
+    if sec.get("class") != "section":
+        return REJECTED, f"{ids[0]} is a {sec.get('class')}, not a section", checks, effect, True
+    pr = cx.region(plan)
+    checks.append(chk("repeats_a_plan", pr.get("class") in PLAN_CLASSES, pr.get("class"), "a floor plan"))
+    plan_level = src.level_of_region(plan)
+    if pr.get("class") not in PLAN_CLASSES or not plan_level:
+        return REJECTED, f"{plan} is no floor plan of a level ({pr.get('class')})", checks, effect, True
+    mine = LV.level_of(name)
+    order = mine.order if mine else None
+    drawn = [lv for lv in src.levels.values() if (mine is not None and lv.get("order") == order and lv.get("label"))]
+    checks.append(chk("no_plan_draws_it", not drawn, [lv["id"] for lv in drawn]))
+    if drawn:
+        return REJECTED, f"{drawn[0]['id']} ({drawn[0].get('label')}) is that storey and a plan draws it", checks, effect, True
+    sec_texts = cx.texts_of_region(ids[0])
+    in_section = {x["id"]: x for x in sec_texts}
+    marks = []
+    for ref in ids[1:]:
+        if ref in src.marks:
+            marks.append((float(src.marks[ref]["value"]), ref))
+        elif ref in in_section:
+            vals = TT.marks_of(in_section[ref]["text"]) or ([RD.mark_of(in_section[ref]["text"])] if RD.mark_of(in_section[ref]["text"]) is not None else [])
+            if vals:
+                marks.append((float(vals[0]), ref))
+        else:
+            checks.append(chk(f"{ref}_is_read_in_the_section", False, ref))
+            return REJECTED, f"{ref} is neither a text of {ids[0]} nor a level mark of the reading", checks, effect, True
+    names_it = any(mine is not None and (LV.level_of(x["text"]) is not None) and LV.level_of(x["text"]).order == order
+                   for x in sec_texts) if mine is not None else False
+    checks.append(chk("marks_read", len(marks) >= p["section_marks_min"], len(marks), p["section_marks_min"]))
+    base = src.levels.get(plan_level) or {}
+    value = None
+    if marks:
+        value = marks[0][0]
+        for v, _ in marks:
+            if order is not None and base.get("order") is not None and v > float(base.get("elevation") or 0):
+                value = v
+                break
+        effect.update({"elevation": r3(value), "elevation_from": next(r for v, r in marks if v == value)})
+        bad = elevation_problems(cx, None, order, value)
+        checks += bad
+        if bad:
+            return REJECTED, f"elevation {value:+.2f} m: " + "; ".join(b["note"] for b in bad), checks, effect, True
+        rise = value - float(base.get("elevation") or 0)
+        okr = p["storey_min_m"] <= rise <= p["storey_max_m"] * (1 + max(0, (order or 1) - (base.get("order") or 0) - 1))
+        checks.append(chk("storey_height", okr, r3(rise), [p["storey_min_m"], p["storey_max_m"]]))
+    else:
+        top = max((lv for lv in src.levels.values() if lv.get("elevation") is not None), key=lambda lv: lv["elevation"], default=None)
+        ftf = float((base.get("floor_to_floor") or {}).get("value") or 0) if isinstance(base.get("floor_to_floor"), dict) else 0.0
+        if top is not None and ftf:
+            value = float(top["elevation"]) + ftf
+            effect.update({"elevation": r3(value), "elevation_from": "storey_height"})
+    effect["typical_level"] = plan_level
+    checks.append(chk("section_names_the_storey", names_it, name))
+    msg = (f"{name!r} is named in {ids[0]}" if names_it else f"{name!r} is not written in {ids[0]}") + \
+        (f"; elevation {value:+.2f} m" if value is not None else "; no elevation: the storey height of the typical floor is used")
+    return INFERRED, msg + f"; no plan draws it: built from the typical floor {plan_level}", checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ question_answer
+def v_question_answer(cx: Ctx, rec: dict):
+    a = rec["answer"]
+    q = cx.questions.get(a["question"])
+    if q is None:
+        raise Reject(f"{a['question']} is no question of this packet ({len(cx.questions)} questions)")
+    inner = a["as"]
+    if q.get("answer_kind") and inner not in ("keep", q["answer_kind"]):
+        raise Reject(f"{q['id']} asks for a {q['answer_kind']}, not a {inner}")
+    if inner == "keep":
+        return INFERRED, f"the draft's answer to {q['id']} stands ({q.get('why', '')[:80]})", [chk("question_exists", True, q["id"])], \
+            {"op": "keep", "question": q["id"]}, False
+    sub = {"id": rec["id"], "kind": inner, "points_at": rec["points_at"], "answer": a["answer"]}
+    verdict, msg, checks, effect, changes = DISPATCH[inner](cx, sub)
+    effect = dict(effect, question=q["id"])
+    return verdict, msg, [chk("question_exists", True, q["id"])] + checks, effect, changes
+
+
+DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
+            "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
+            "storey_from_section": v_storey_from_section, "question_answer": v_question_answer}
+
+
+# ------------------------------------------------------------------------------------------------------ the run
+def verdict_of(cx: Ctx, rec: dict) -> dict:
+    """The verdict record of one proposal (every ``Reject`` and every unexpected fault of a check is a rejection with the cause)."""
+    base = {"id": rec["id"], "kind": rec["kind"], "points_at": rec["points_at"], "answer": rec["answer"], "reason_given": rec["reason"],
+            "confidence": rec["confidence"]}
+    try:
+        verdict, msg, checks, effect, changes = DISPATCH[rec["kind"]](cx, rec)
+    except Reject as exc:
+        return dict(base, verdict=REJECTED, label=None, message=str(exc), checks=[chk("points_at_resolves", False, None, None, str(exc))],
+                    effect=None, changes_draft=True)
+    except Exception as exc:  # noqa: BLE001 - a check that cannot run is no acceptance: the proposal is refused with the cause
+        msg = f"the check could not run: {type(exc).__name__}: {str(exc)[:160]}"
+        return dict(base, verdict=REJECTED, label=None, message=msg, checks=[chk("check_runs", False, None, None, msg)], effect=None,
+                    changes_draft=True)
+    label = {FROM_DOCUMENTS: "from_documents", INFERRED: "inferred", REJECTED: None}[verdict]
+    return dict(base, verdict=verdict, label=label, message=msg, checks=checks, effect=None if verdict == REJECTED else effect,
+                changes_draft=bool(changes), rejected_effect=effect if verdict == REJECTED else None)
+
+
+def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list, rejected_whole: list, draft: dict, questions: list,
+                answered: set) -> str:
+    out = [f"# Feedback after round {round_n}: {project}", ""]
+    if rejected_whole:
+        out += ["## The file was rejected whole", "", "Nothing was measured. Write it again; every fault with its line:", ""]
+        out += [f"- {x}" for x in rejected_whole] + [""]
+        return "\n".join(out) + "\n"
+    counts = Counter(v["verdict"] for v in verdicts)
+    out += [f"{len(verdicts)} proposals: {counts[FROM_DOCUMENTS]} accepted from the documents, {counts[INFERRED]} accepted inferred, "
+            f"{counts[REJECTED]} rejected.", ""]
+    rej = [v for v in verdicts if v["verdict"] == REJECTED]
+    out += [f"## Rejected ({len(rej)})", ""]
+    if rej:
+        out += ["| proposal | kind | points at | the measurement |", "|---|---|---|---|"]
+        out += [f"| {v['id']} | {v['kind']} | {', '.join(v['points_at'])[:50]} | {v['message'].replace('|', '/')} |" for v in rej]
+        out += ["", "A rejected proposal may be written again with the evidence the measurement asks for (a text id, a level mark, "
+                "another region); it is not an error of the format."]
+    else:
+        out += ["None."]
+    acc = [v for v in verdicts if v["verdict"] != REJECTED]
+    out += ["", f"## Accepted ({len(acc)})", ""]
+    if acc:
+        out += ["| proposal | kind | verdict | changes the draft | what the drawing says |", "|---|---|---|---|---|"]
+        out += [f"| {v['id']} | {v['kind']} | {v['verdict']} | {'yes' if v['changes_draft'] else 'no'} | {v['message'].replace('|', '/')[:150]} |"
+                for v in acc]
+    sc = draft.get("self_check") or {}
+    findings = sc.get("findings") or []
+    out += ["", f"## What the self-check of the draft still finds ({len(findings)}, verdict {sc.get('verdict')})", ""]
+    for f in findings[:15]:
+        out.append(f"- `{f.get('id')}` {f.get('check')} {f.get('severity')}"
+                   f"{' (' + f['level'] + ')' if f.get('level') else ''}: {str(f.get('message'))[:170]}")
+    if len(findings) > 15:
+        out.append(f"- ... {len(findings) - 15} more in `draft.json`")
+    open_q = [q for q in questions if q["id"] not in answered and not (set(q.get("points_at") or []) & answered)]
+    out += ["", f"## Questions nobody answered ({len(open_q)} of {len(questions)})", ""]
+    for q in open_q[:20]:
+        out.append(f"- `{q['id']}` {q['kind']} {q.get('level') or ''}: {str(q.get('why'))[:140]}")
+    if len(open_q) > 20:
+        out.append(f"- ... {len(open_q) - 20} more in `questions.json`")
+    return "\n".join(out) + "\n"
+
+
+def write_log(out: Path, project: str, doc: dict, verdicts: list, round_n: int) -> None:
+    from wenart.agent.log import AgentLog
+
+    log = AgentLog(out, project=project, model=str(doc.get("model") or ""), revision="reading_agent.verify")
+    counts = Counter(v["verdict"] for v in verdicts)
+    for v in verdicts:
+        accepted = v["verdict"] != REJECTED
+        log.event("edit" if accepted else "rejected_edit", round_n, source="judge", tool=f"reading_agent.{v['kind']}",
+                  args={"points_at": v["points_at"], "answer": v["answer"]}, reason=v["reason_given"], model=str(doc.get("model") or "reader"),
+                  validation={"accepted": accepted, "failed_checks": [c["name"] for c in v["checks"] if not c["ok"]],
+                              "score_before": None, "score_after": None},
+                  label=v["label"], target=",".join(v["points_at"])[:80], note=v["message"][:300], status=v["verdict"])
+    log.event("round", round_n, counts=dict(counts), note=f"{len(verdicts)} proposals measured against the drawing")
+    log.save(final=True)
+
+
+def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None) -> dict:
+    """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``."""
+    packet, out = Path(packet), Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    src = Source.from_packet(packet, projects_dir)
+    draft = read_json(packet / "draft.json")
+    qs = (read_json(packet / "questions.json") or {}).get("questions") or []
+    p = params()
+    rejected_whole: list = []
+    doc = None
+    try:
+        doc = SC.load(proposals)
+    except SC.Rejected as exc:
+        rejected_whole = exc.problems
+    if doc is not None and doc["project"] != project:
+        rejected_whole = [f"line 1: project is {doc['project']!r}, this packet is of {project}"]
+        doc = None
+    n = round_n or (doc or {}).get("round") or 1
+    verdicts: list = []
+    if doc is not None:
+        src.ensure_converted()
+        cx = Ctx(src, draft, qs, p)
+        verdicts = [verdict_of(cx, rec) for rec in doc["proposals"]]
+    counts = Counter(v["verdict"] for v in verdicts)
+    answered = {ref for v in verdicts for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
+                                                                    if v["verdict"] != REJECTED}
+    result = {"version": VERDICTS_VERSION, "project": project, "round": n, "model": (doc or {}).get("model"),
+              "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"),
+              "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts}
+    write_json(out / VERDICTS_NAME, result)
+    (out / FEEDBACK_NAME).write_text(feedback_md(project, n, doc, verdicts, rejected_whole, draft, qs, answered), encoding="utf-8")
+    if doc is not None:
+        write_log(out, project, doc, verdicts, n)
+    return result

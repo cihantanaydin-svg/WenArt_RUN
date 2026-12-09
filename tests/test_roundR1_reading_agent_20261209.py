@@ -22,6 +22,7 @@ from wenart.ingest import pipeline as P
 from wenart.reading_agent import measure as MS
 from wenart.reading_agent import packet as PK
 from wenart.reading_agent import schemas as SC
+from wenart.reading_agent import verify as VF
 from wenart.reading_agent import source as SR
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,25 @@ def reading(tmp_path_factory):
 def packet(reading, tmp_path_factory):
     out = tmp_path_factory.mktemp("r1packet") / PROJECT
     PK.make(PROJECT, out, reading=reading, projects_dir=PROJECTS, loop_dir=out / "no_loop", log=lambda *_: None)
+    return out
+
+
+PROJECT_SECTION = "synthetic-07"
+
+
+@pytest.fixture(scope="module")
+def reading07(tmp_path_factory):
+    """The fresh reading of the project that has a section, a site plan and elevations (a storey the plans do not draw)."""
+    out = tmp_path_factory.mktemp("r1reading07") / PROJECT_SECTION
+    out.mkdir(parents=True)
+    P.run_project(PROJECTS / PROJECT_SECTION, out, no_ai=True)
+    return out
+
+
+@pytest.fixture(scope="module")
+def packet07(reading07, tmp_path_factory):
+    out = tmp_path_factory.mktemp("r1packet07") / PROJECT_SECTION
+    PK.make(PROJECT_SECTION, out, reading=reading07, projects_dir=PROJECTS, loop_dir=out / "no_loop", log=lambda *_: None)
     return out
 
 
@@ -279,6 +299,136 @@ def test_the_file_is_rejected_whole_with_the_line_of_the_fault():
 
 def test_the_packet_takes_its_format_text_from_the_schema_module():
     assert PK.FORMAT_MD == SC.FORMAT_MD
+
+
+# ----------------------------------------------------------------------------------------------- item 4: verify
+def _prop(pid, kind, points, answer, reason="the reader's reason", confidence=0.8):
+    return {"id": pid, "kind": kind, "points_at": points, "answer": answer, "reason": reason, "confidence": confidence}
+
+
+def _verify(packet, project, proposals, tmp_path, name="round1", model="test reader"):
+    path = tmp_path / f"{name}.json"
+    path.write_text(json.dumps({"model": model, "round": 1, "project": project, "proposals": proposals}, indent=1), encoding="utf-8")
+    out = tmp_path / name
+    res = VF.verify(project, packet, path, out, PROJECTS)
+    return res, {v["id"]: v for v in res["verdicts"]}, out
+
+
+def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, packet07, tmp_path):
+    src = SR.Source.from_packet(packet, PROJECTS)
+    draft = json.loads((packet / "draft.json").read_text(encoding="utf-8"))
+    title_of = {r["id"]: r["title_id"] for r in draft["regions"]}
+    props = [
+        # region_class: the title confirms; a plan is no section
+        _prop("rc_ok", "region_class", ["r2"], {"class": "floor_plan"}),
+        _prop("rc_bad", "region_class", ["r3"], {"class": "section"}),
+        # storey: the title's own mark gives the elevation; a title that names another storey
+        _prop("st_ok", "storey", ["r3"], {"level_name": "1. Kat", "elevation": {"from_text": title_of["r3"]}}),
+        _prop("st_bad", "storey", ["r4"], {"level_name": "1. Kat"}),
+        # repeat_of
+        _prop("rp_ok", "repeat_of", ["r6"], {"repeat_of": "r2"}),
+        _prop("rp_bad", "repeat_of", ["r3"], {"repeat_of": "r5"}),
+        # stacking_anchor
+        _prop("sa_ok", "stacking_anchor", ["f_L0_001", "f_L1_001"], {"levels": ["L0", "L1"]}),
+        _prop("sa_bad", "stacking_anchor", ["f_L0_001", "f_L1_001"], {"levels": ["L1", "L0"]}),
+        # line_role: a drawn wall that bounds a room stays a wall
+        _prop("lr_ok", "line_role", ["ls_L0_033"], {"role": "notation"}),
+        _prop("lr_bad", "line_role", ["w_L0_002"], {"role": "notation"}),
+        # opening_type: a window with a 0.9 m sill is no door
+        _prop("ot_ok", "opening_type", ["d_L0_004"], {"type": "door"}),
+        _prop("ot_bad", "opening_type", ["win_L0_001"], {"type": "door"}),
+        # stair_route: a stair climbs to a higher storey, and the risers must fit
+        _prop("sr_ok", "stair_route", ["f_L0_001"], {"from": "L0", "to": "L1", "direction": "right"}),
+        _prop("sr_bad", "stair_route", ["f_L0_001"], {"from": "L0", "to": "L0b", "direction": "right"}),
+        # completion: a roof on the top storey only
+        _prop("cp_ok", "completion", ["L3"], {"completion": "roof_flat"}),
+        _prop("cp_bad", "completion", ["L1"], {"completion": "roof_flat"}),
+        # question_answer
+        _prop("qa_ok", "question_answer", ["r4"], {"question": "q013", "as": "region_class", "answer": {"class": "floor_plan"}}),
+        _prop("qa_bad", "question_answer", ["r4"], {"question": "q999", "as": "keep"}),
+    ]
+    res, v, out = _verify(packet, PROJECT, props, tmp_path)
+    assert res["rejected_whole"] == [] and len(v) == len(props)
+    for pid in ("rc_ok", "rp_ok", "sa_ok", "lr_ok", "ot_ok", "qa_ok"):
+        assert v[pid]["verdict"] == VF.FROM_DOCUMENTS and v[pid]["label"] == "from_documents", (pid, v[pid]["message"])
+    for pid in ("sr_ok", "cp_ok"):
+        assert v[pid]["verdict"] == VF.INFERRED and v[pid]["label"] == "inferred", (pid, v[pid]["message"])
+    for pid in ("rc_bad", "st_bad", "rp_bad", "sa_bad", "lr_bad", "ot_bad", "sr_bad", "cp_bad", "qa_bad"):
+        assert v[pid]["verdict"] == VF.REJECTED and v[pid]["effect"] is None, (pid, v[pid]["message"])
+        assert any(not c["ok"] for c in v[pid]["checks"]), pid
+    assert "reads as floor_plan" in v["rc_bad"]["message"] and "section" in v["rc_bad"]["message"]
+    assert "sizes differ" in v["rp_bad"]["message"] and "wall layer" in v["lr_bad"]["message"]
+    assert "0.90 m" in v["ot_bad"]["message"] and "0.00 m above" in v["sr_bad"]["message"] and "not the top" in v["cp_bad"]["message"]
+    # the storey whose elevation text belongs to the ground floor is refused with the stack that contradicts it
+    wrong_text = _prop("st_text", "storey", ["r3"], {"level_name": "1. Kat", "elevation": {"from_text": title_of["r2"]}})
+    _, v2, _ = _verify(packet, PROJECT, [wrong_text], tmp_path, "round1b")
+    assert v2["st_text"]["verdict"] == VF.REJECTED and "same elevation" in v2["st_text"]["message"]
+    # a storey that no plan draws, built from a typical floor: the section is the evidence, the label is inferred
+    props7 = [_prop("sx_ok", "storey_from_section", ["r6"], {"level_name": "2. Kat", "repeat_plan": "r3"}),
+              _prop("sx_drawn", "storey_from_section", ["r6"], {"level_name": "Zemin Kat", "repeat_plan": "r3"}),
+              _prop("sx_plan", "storey_from_section", ["r3"], {"level_name": "2. Kat", "repeat_plan": "r3"}),
+              _prop("sx_site", "storey_from_section", ["r6"], {"level_name": "2. Kat", "repeat_plan": "r5"})]
+    res7, v7, _ = _verify(packet07, PROJECT_SECTION, props7, tmp_path, "round1c")
+    assert v7["sx_ok"]["verdict"] == VF.INFERRED and v7["sx_ok"]["effect"]["op"] == "storey_from_section", v7["sx_ok"]["message"]
+    assert v7["sx_ok"]["effect"]["elevation"] == pytest.approx(6.0)
+    assert v7["sx_drawn"]["verdict"] == VF.REJECTED and "draws it" in v7["sx_drawn"]["message"]
+    assert v7["sx_plan"]["verdict"] == VF.REJECTED and "not a section" in v7["sx_plan"]["message"]
+    assert v7["sx_site"]["verdict"] == VF.REJECTED and "no floor plan" in v7["sx_site"]["message"]
+    del src
+
+
+def test_a_proposal_never_moves_a_drawn_wall_that_bounds_a_room(packet, tmp_path):
+    props = [_prop("w1", "line_role", ["w_L0_002"], {"role": "notation"}), _prop("w2", "line_role", ["w_L0_002"], {"role": "furniture"}),
+             _prop("w3", "line_role", ["w_L0_002"], {"role": "frame"})]
+    _, v, _ = _verify(packet, PROJECT, props, tmp_path)
+    assert all(x["verdict"] == VF.REJECTED and "stays a wall" in x["message"] for x in v.values())
+
+
+def test_verify_writes_verdicts_feedback_and_a_valid_orchestrator_log(packet, tmp_path):
+    from wenart.agent import log as AL
+
+    props = [_prop("a", "region_class", ["r2"], {"class": "floor_plan"}), _prop("b", "region_class", ["r3"], {"class": "section"}),
+             _prop("c", "completion", ["L3"], {"completion": "roof_flat"})]
+    res, v, out = _verify(packet, PROJECT, props, tmp_path)
+    data = json.loads((out / "verdicts.json").read_text(encoding="utf-8"))
+    assert data["counts"] == {"accepted_from_documents": 1, "accepted_inferred": 1, "rejected": 1} and data["version"] == 1
+    from wenart.schema import contracts as C
+    assert C.check_verdicts(data) == []
+    fb = (out / "feedback.md").read_text(encoding="utf-8")
+    assert "## Rejected (1)" in fb and "| b | region_class | r3 |" in fb and "## Accepted (2)" in fb
+    assert "What the self-check of the draft still finds" in fb and "Questions nobody answered" in fb
+    log = json.loads((out / "orchestrator" / "log.json").read_text(encoding="utf-8"))
+    assert AL.validate_log(log) == []
+    edits = [e for e in log["events"] if e["kind"] in ("edit", "rejected_edit")]
+    assert [e["kind"] for e in edits] == ["edit", "rejected_edit", "edit"]
+    assert edits[1]["validation"]["accepted"] is False and edits[1]["validation"]["failed_checks"]
+    assert (out / "orchestrator" / "log.md").is_file()
+
+
+def test_verify_rejects_a_malformed_file_whole_and_says_the_line(packet, tmp_path):
+    bad = _prop("x", "region_class", ["r2"], {"class": "floor_plan"})
+    bad["answer"]["class"] = 3
+    props = [_prop("a", "region_class", ["r2"], {"class": "floor_plan"}), bad]
+    res, v, out = _verify(packet, PROJECT, props, tmp_path)
+    assert res["verdicts"] == [] and res["rejected_whole"] and res["rejected_whole"][0].startswith("line ")
+    assert "rejected whole" in (out / "feedback.md").read_text(encoding="utf-8")
+    wrong_project = tmp_path / "wp.json"
+    wrong_project.write_text(json.dumps({"model": "m", "round": 1, "project": "other", "proposals": []}), encoding="utf-8")
+    res2 = VF.verify(PROJECT, packet, wrong_project, tmp_path / "wp", PROJECTS)
+    assert res2["rejected_whole"] and "this packet is of" in res2["rejected_whole"][0]
+
+
+def test_verify_cli_prints_the_counts_and_returns_one_for_a_refused_file(packet, tmp_path, capsys):
+    from wenart.reading_agent import __main__ as CLI
+
+    f = tmp_path / "p.json"
+    f.write_text(json.dumps(_doc(_prop("a", "region_class", ["r2"], {"class": "floor_plan"}))), encoding="utf-8")
+    code = CLI.main(["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(f), "--out", str(tmp_path / "o"),
+                     "--projects-dir", str(PROJECTS)])
+    assert code == 0 and "accepted_from_documents" in capsys.readouterr().out
+    f.write_text("{not json", encoding="utf-8")
+    assert CLI.main(["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(f), "--out", str(tmp_path / "o2"),
+                     "--projects-dir", str(PROJECTS)]) == 1
 
 
 # ---------------------------------------------------------------------------------------------- rules of the package

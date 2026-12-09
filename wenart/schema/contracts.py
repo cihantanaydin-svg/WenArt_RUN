@@ -296,6 +296,61 @@ def check_proposals(doc) -> list:
     return SC.problems(doc)
 
 
+AGENT_VERDICTS = ("accepted_from_documents", "accepted_inferred", "rejected")
+AGENT_LABELS = {"accepted_from_documents": "from_documents", "accepted_inferred": "inferred", "rejected": None}
+
+
+def check_verdicts(doc) -> list:
+    """``verdicts.json`` of ``reading_agent verify`` (round R1). Consumers: ``apply`` (the accepted ones, by ``effect``), the next
+    round's ``feedback.md`` and the gate. Every verdict names its kind, its measurement (``message``) and its checks; an accepted
+    one carries the label the project rule demands (``from_documents`` or ``inferred``) and an ``effect`` with its ``op``; a
+    rejected one carries none (a rejected proposal changes nothing). A whole file refused by the format has ``rejected_whole``."""
+    if not isinstance(doc, dict):
+        return ["verdicts: not a record"]
+    out = []
+    if not _text(doc.get("project")):
+        out.append("verdicts: project is missing")
+    if not isinstance(doc.get("round"), int) or isinstance(doc.get("round"), bool) or doc["round"] < 1:
+        out.append(f"verdicts: round is {doc.get('round')!r}, not an integer from 1")
+    if not isinstance(doc.get("rejected_whole"), list):
+        out.append("verdicts: rejected_whole is not a list")
+    rows = doc.get("verdicts")
+    if not isinstance(rows, list):
+        return out + ["verdicts: verdicts is not a list"]
+    if doc.get("rejected_whole") and rows:
+        out.append("verdicts: a file rejected whole holds no verdict")
+    seen = set()
+    for i, v in enumerate(rows):
+        where = f"verdicts/{i} {_id(v)}"
+        if not isinstance(v, dict):
+            out.append(f"{where}: not a record")
+            continue
+        if not _text(v.get("id")) or v["id"] in seen:
+            out.append(f"{where}: id is missing or used twice")
+        seen.add(v.get("id"))
+        if v.get("verdict") not in AGENT_VERDICTS:
+            out.append(f"{where}: verdict {v.get('verdict')!r} is none of {', '.join(AGENT_VERDICTS)}")
+            continue
+        if v.get("label") != AGENT_LABELS[v["verdict"]]:
+            out.append(f"{where}: label {v.get('label')!r} does not belong to {v['verdict']}")
+        if not _text(v.get("message")):
+            out.append(f"{where}: message (the measurement) is missing")
+        if not isinstance(v.get("checks"), list) or not all(isinstance(c, dict) and _text(c.get("name")) and isinstance(c.get("ok"), bool)
+                                                           for c in v["checks"]):
+            out.append(f"{where}: checks is not a list of {{name, ok}}")
+        if v["verdict"] == "rejected":
+            if v.get("effect") is not None:
+                out.append(f"{where}: a rejected proposal carries no effect")
+            if isinstance(v.get("checks"), list) and v["checks"] and all(c.get("ok") for c in v["checks"] if isinstance(c, dict)):
+                out.append(f"{where}: rejected, and every check passed")
+        else:
+            if not (isinstance(v.get("effect"), dict) and _text(v["effect"].get("op"))):
+                out.append(f"{where}: an accepted proposal carries an effect with its op")
+            if not isinstance(v.get("changes_draft"), bool):
+                out.append(f"{where}: changes_draft is not a boolean")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys

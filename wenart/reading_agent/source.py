@@ -275,9 +275,17 @@ class Source:
         return None
 
     def next_level(self, level_id: str) -> Optional[str]:
-        order = [lv["id"] for lv in sorted(self.levels.values(), key=lambda v: v.get("order", 0))]
-        i = order.index(level_id) if level_id in order else None
-        return order[i + 1] if i is not None and i + 1 < len(order) else None
+        """The storey above: the level of the next higher ``order`` (an alternative of the same order is no storey above; the
+        base variant is preferred)."""
+        mine = (self.levels.get(level_id) or {}).get("order")
+        if mine is None:
+            return None
+        above = [lv for lv in self.levels.values() if lv.get("order", 0) > mine]
+        if not above:
+            return None
+        nxt = min(lv.get("order", 0) for lv in above)
+        same = sorted((lv for lv in above if lv.get("order", 0) == nxt), key=lambda lv: (lv.get("variant") not in (None, "base"), lv["id"]))
+        return same[0]["id"]
 
     # ------------------------------------------------------------------------------------------------ decisions
     def decisions(self, level_id: str) -> list:
