@@ -5,13 +5,17 @@ one, another commit) numbers them again. A proposals file written against one pa
 question without any error. So the packet carries a ``fingerprint`` (``packet.json``, a line of ``packet.md``) and a print per question and
 per finding; the reader copies the fingerprint into the file as ``"packet": {"fingerprint": ..., "commit": ...}``; ``bind`` (called by
 ``verify``) refuses a file whose fingerprint is not the packet's, or, when it is given the packet the reader looked at (``--reader-packet``),
-maps the question and finding ids it names by print: identical text, kind, place and points, the same question; else by the same kind,
-level, things pointed at and draft answer when exactly one question of the packet has them.
+maps the question and finding ids it names by print: identical text, kind, place and points, the same question; else (the second tier,
+review of 10 Dec 2026 pass 2, B2) by the same kind, level, things pointed at and draft answer AND the same drawn thing: the same place after
+the two readings' level registrations are composed (``ident_place_tol_m``), or, for a question with no place, the same region box, and the
+same measured extent where the question has one (``ident_extent_tol``); when exactly one pair matches both ways. Anything else stays
+``<id>@gone``.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -40,7 +44,9 @@ def question_loose(q: dict) -> str:
 
 
 def finding_loose(source: str, row: dict) -> str:
-    return _h({"source": source, "check": row.get("check") or row.get("kind"), "level": row.get("level"), "element_ids": sorted(row.get("element_ids") or [])[:12]})
+    """The group a finding of another packet may belong to: its source, check or kind and level (the same drawn thing is tested apart:
+    ``same_finding``)."""
+    return _h({"source": source, "check": row.get("check") or row.get("kind"), "level": row.get("level")})
 
 
 def finding_print(source: str, row: dict) -> str:
@@ -50,25 +56,63 @@ def finding_print(source: str, row: dict) -> str:
                "place": _place(row.get("place") or row.get("at"))})
 
 
+def _point(row: dict):
+    """The point a row stands at (a pair in ``place`` or ``at``), building metres of its packet's reading; None for a row of no place."""
+    for k in ("place", "at"):
+        v = row.get(k)
+        if isinstance(v, (list, tuple)) and len(v) == 2:
+            return [round(float(v[0]), 3), round(float(v[1]), 3)]
+    return None
+
+
+def _frames(draft: dict) -> dict:
+    """``{level: {"shift": [x, y], "rot": degrees}}``: how each level of this reading was registered (the building metres of a row are
+    these)."""
+    out = {}
+    for lv in draft.get("levels") or []:
+        reg = lv.get("registration") or {}
+        sh = reg.get("shift_m")
+        out[lv.get("id")] = {"shift": [float(sh[0]), float(sh[1])] if isinstance(sh, (list, tuple)) and len(sh) == 2 else [0.0, 0.0],
+                             "rot": float(reg.get("rotation_deg") or 0.0)}
+    return out
+
+
+def _regions(draft: dict) -> dict:
+    """``{region id: {"file", "box" (drawing units), "m" (metres per unit)}}``: the region boxes of this reading."""
+    out = {}
+    for r in draft.get("regions") or []:
+        box, bm = r.get("box"), r.get("box_m")
+        if isinstance(box, (list, tuple)) and len(box) == 4 and isinstance(bm, (list, tuple)) and len(bm) == 2 and box[2] != box[0]:
+            out[r.get("id")] = {"file": r.get("file"), "box": [float(x) for x in box], "m": abs(float(bm[0]) / (float(box[2]) - float(box[0])))}
+    return out
+
+
 def identity(draft: dict, questions: list) -> dict:
-    """``{"fingerprint", "reading_commit", "question_prints": {id: print}, "finding_prints": {id: print}}`` of a packet's draft and questions."""
+    """``{"fingerprint", "reading_commit", "question_prints": {id: print}, "finding_prints": {id: print}, "question_loose", "finding_loose",
+    "frames", "regions", "question_facts", "finding_facts"}`` of a packet's draft and questions. The facts are what ``same_thing`` compares."""
     qp = {q["id"]: question_print(q) for q in questions if q.get("id")}
     ql = {q["id"]: question_loose(q) for q in questions if q.get("id")}
-    fp, fl = {}, {}
-    for r in (draft.get("self_check") or {}).get("findings") or []:
-        if r.get("id"):
-            fp[r["id"]] = finding_print("self_check", r)
-            fl[r["id"]] = finding_loose("self_check", r)
-    for r in (draft.get("loop_findings") or {}).get("rows") or []:
-        if r.get("id"):
-            fp[r["id"]] = finding_print("loop", r)
-            fl[r["id"]] = finding_loose("loop", r)
-            if r.get("loop_id"):
-                fp.setdefault(r["loop_id"], fp[r["id"]])
-                fl.setdefault(r["loop_id"], fl[r["id"]])
+    measured = {c.get("id"): c.get("measured") for c in draft.get("completions") or []}
+    qf = {q["id"]: {"place": _point(q), "region": q.get("region"), "level": q.get("level"),
+                    "measured": measured.get(q.get("completion")) if q.get("kind") == "completion" else None,
+                    "extent": q.get("kind") == "completion"}
+          for q in questions if q.get("id")}
+    fp, fl, ff = {}, {}, {}
+    rows = [("self_check", r) for r in (draft.get("self_check") or {}).get("findings") or []] + \
+           [("loop", r) for r in (draft.get("loop_findings") or {}).get("rows") or []]
+    for src, r in rows:
+        if not r.get("id"):
+            continue
+        facts = {"place": _point(r), "elements": sorted(r.get("element_ids") or [])[:12], "level": r.get("level")}
+        fp[r["id"]], fl[r["id"]], ff[r["id"]] = finding_print(src, r), finding_loose(src, r), facts
+        if src == "loop" and r.get("loop_id"):
+            fp.setdefault(r["loop_id"], fp[r["id"]])
+            fl.setdefault(r["loop_id"], fl[r["id"]])
+            ff.setdefault(r["loop_id"], facts)
     whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.values()), "findings": sorted(fp.values())})
     return {"fingerprint": whole, "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
-            "question_loose": ql, "finding_loose": fl}
+            "question_loose": ql, "finding_loose": fl, "frames": _frames(draft), "regions": _regions(draft), "question_facts": qf,
+            "finding_facts": ff}
 
 
 def of_folder(folder) -> dict:
@@ -92,16 +136,87 @@ def _inverse(prints: dict) -> dict:
     return out
 
 
-def bind(doc: dict, new: dict, old: Optional[dict] = None) -> tuple:
+def _numbers(d) -> dict:
+    return {k: float(v) for k, v in (d or {}).items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+
+
+def _place_agrees(a: dict, b: dict, old: dict, new: dict, p: dict) -> Optional[bool]:
+    """Do the places of two facts agree once the level registrations of the two readings are composed? None when one has no place."""
+    if not a.get("place") or not b.get("place"):
+        return None
+    lv = a.get("level")
+    if lv != b.get("level"):
+        return False
+    fo, fn = (old.get("frames") or {}).get(lv), (new.get("frames") or {}).get(lv)
+    if fo and fn:
+        if abs(fo["rot"] - fn["rot"]) > 1e-6:
+            return False
+        dx, dy = fn["shift"][0] - fo["shift"][0], fn["shift"][1] - fo["shift"][1]
+    else:
+        dx = dy = 0.0
+    return math.hypot(a["place"][0] + dx - b["place"][0], a["place"][1] + dy - b["place"][1]) <= p["ident_place_tol_m"]
+
+
+def _region_agrees(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
+    ro, rn = (old.get("regions") or {}).get(a.get("region")), (new.get("regions") or {}).get(b.get("region"))
+    if not ro or not rn or ro["file"] != rn["file"]:
+        return False
+    tol = p["ident_place_tol_m"]
+    return all(abs(x - y) * ro["m"] <= tol for x, y in zip(ro["box"], rn["box"]))
+
+
+def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
+    """Two questions of the same group (kind, level, things pointed at, draft answer) are the same drawn thing: the same place, or with no place
+    the same region box; and the same measured extent where the question has one (a completion): its numbers agree. A question whose
+    extent one packet does not carry is not shown to be the same."""
+    where = _place_agrees(a, b, old, new, p)
+    if where is False or (where is None and not _region_agrees(a, b, old, new, p)):
+        return False
+    if a.get("extent") or b.get("extent"):
+        ma, mb = _numbers(a.get("measured")), _numbers(b.get("measured"))
+        keys = sorted(set(ma) & set(mb))
+        if not keys:
+            return False
+        for k in keys:
+            if abs(ma[k] - mb[k]) > max(p["ident_extent_floor"], p["ident_extent_tol"] * max(abs(ma[k]), abs(mb[k]))):
+                return False
+    return True
+
+
+def same_finding(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
+    """Two findings of the same group (source, check or kind, level) are the same: the same place after the registrations, else (one has no
+    place) the same non-empty list of element ids."""
+    where = _place_agrees(a, b, old, new, p)
+    if where is not None:
+        return where
+    return bool(a.get("elements")) and a.get("elements") == b.get("elements")
+
+
+def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = None, allow_unnamed: bool = True) -> tuple:
     """``(doc, record, problems)``: the proposals ``doc`` bound to the packet whose identity is ``new``. ``old`` is the identity of the
     packet the reader looked at (given by the caller), else None. Rules:
 
-    - the file names a fingerprint (``packet.fingerprint``) or ``old`` gives one; it equals the packet's: bound, nothing changes;
-    - it differs: with ``old`` the question and finding ids of the proposals are mapped by print to the ids of this packet (an id whose print
-      is not in this packet becomes ``<id>@gone`` and is rejected by its proposal); with no ``old`` the file is refused (a problem);
-    - neither names one: not checked (``record['checked']`` false, said in the feedback).
+    - the file names a fingerprint (``packet.fingerprint``); with ``old`` it must be old's (else a problem: the file and ``--reader-packet``
+      are two packets); a file that names none is refused when ``allow_unnamed`` is False;
+    - a file that names none and has no ``old`` is not checked (``record['checked']`` false, said in the feedback), when ``allow_unnamed``;
+    - the named fingerprint equals the packet's: bound, nothing changes;
+    - it differs: with ``old`` the question and finding ids of the proposals are mapped to the ids of this packet (``same_question``,
+      ``same_finding``; a finding named by its question id goes through the question map); an id with no counterpart becomes ``<id>@gone``
+      and is rejected by its proposal; with no ``old`` the file is refused (a problem).
     """
-    named = ((doc.get("packet") or {}).get("fingerprint") if isinstance(doc.get("packet"), dict) else None) or (old or {}).get("fingerprint")
+    if p is None:
+        from wenart.reading_agent import params
+
+        p = params()
+    own = (doc.get("packet") or {}).get("fingerprint") if isinstance(doc.get("packet"), dict) else None
+    if own and old and own != old["fingerprint"]:
+        return doc, {"checked": True, "file_fingerprint": own, "packet_fingerprint": new["fingerprint"], "remapped": {}, "gone": [], "match": False}, [
+            f"the file names packet {own} but --reader-packet is packet {old['fingerprint']}: the reader looked at one of them, not both"]
+    if not own and not allow_unnamed:
+        return doc, {"checked": False, "file_fingerprint": None, "packet_fingerprint": new["fingerprint"], "remapped": {}, "gone": []}, [
+            "the file names no packet (no \"packet\" field): copy the packet identity line of packet.md into it, or pass --allow-unnamed-packet "
+            "to take the ids as they stand"]
+    named = own or (old or {}).get("fingerprint")
     rec = {"checked": bool(named), "file_fingerprint": named, "packet_fingerprint": new["fingerprint"], "remapped": {}, "gone": []}
     if not named:
         rec["why"] = "the file names no packet (no \"packet\" field, no --reader-packet): the ids are taken as they stand"
@@ -115,41 +230,59 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None) -> tuple:
                           f"{new.get('reading_commit')}): the question and finding ids of the two do not agree. Write the file against this "
                           f"packet, or give the packet the reader looked at (--reader-packet) so that the ids are mapped by their text"]
     qmap_new, fmap_new = _inverse(new["question_prints"]), _inverse(new["finding_prints"])
-    qloose_new, floose_new = _inverse(new.get("question_loose") or {}), _inverse(new.get("finding_loose") or {})
-    used: dict = {}
 
-    def mapped(old_id: str, old_prints: dict, new_inv: dict, key: str, old_loose: dict, new_loose: dict) -> str:
+    def loose(old_id: str, old_loose: dict, new_loose: dict, old_facts: dict, new_facts: dict, test) -> Optional[str]:
+        """The one id of this packet that is the same thing as ``old_id``, and that has no other id of the old packet that is the same
+        thing, else None."""
+        key = (old_loose or {}).get(old_id)
+        a = (old_facts or {}).get(old_id)
+        if not key or not a:
+            return None
+        cands = [i for i, k in new_loose.items() if k == key and test(a, (new_facts or {}).get(i) or {}, old, new, p)]
+        if len(cands) != 1:
+            return None
+        back = [i for i, k in (old_loose or {}).items() if k == key and test((old_facts or {}).get(i) or {}, (new_facts or {}).get(cands[0]) or {}, old, new, p)]
+        return cands[0] if back == [old_id] else None
+
+    def mapped(old_id: str, old_prints: dict, new_inv: dict, old_loose: dict, new_loose: dict, old_facts: dict, new_facts: dict, test) -> str:
         pr = old_prints.get(old_id)
         cands = new_inv.get(pr) if pr else None
         if not cands:
-            # the same question worded with other numbers (a distance, an area): the same kind, level, things pointed at and draft answer, when
-            # exactly one question of this packet has them
-            lo = new_loose.get((old_loose or {}).get(old_id)) if old_loose else None
-            if lo and len(lo) == 1 and len([i for i in old_loose if old_loose[i] == old_loose[old_id]]) == 1:
+            hit = loose(old_id, old_loose, new_loose, old_facts, new_facts, test)
+            if hit:
                 rec.setdefault("loose", []).append(old_id)
-                rec["remapped"][old_id] = lo[0]
-                return lo[0]
+                rec["remapped"][old_id] = hit
+                return hit
             rec["gone"].append(old_id)
             return f"{old_id}@gone"
         # ids of identical prints are taken in order (the n-th identical question of the old packet is the n-th of the new one)
         same_old = [i for i in old_prints if old_prints[i] == pr]
         k = same_old.index(old_id) if old_id in same_old else 0
         new_id = cands[min(k, len(cands) - 1)]
-        used[(key, old_id)] = new_id
         if new_id != old_id:
             rec["remapped"][old_id] = new_id
         return new_id
 
+    def map_q(old_id: str) -> str:
+        return mapped(old_id, old["question_prints"], qmap_new, old.get("question_loose"), new.get("question_loose") or {},
+                      old.get("question_facts"), new.get("question_facts"), same_question)
+
+    def map_f(old_id: str) -> str:
+        if old_id in old["question_prints"]:                      # a finding named by its question id goes through the question map first
+            return map_q(old_id)
+        return mapped(old_id, old["finding_prints"], fmap_new, old.get("finding_loose"), new.get("finding_loose") or {},
+                      old.get("finding_facts"), new.get("finding_facts"), same_finding)
+
     out = json.loads(json.dumps(doc))
-    for p in out.get("proposals") or []:
-        a = p.get("answer") if isinstance(p.get("answer"), dict) else None
+    for pr_ in out.get("proposals") or []:
+        a = pr_.get("answer") if isinstance(pr_.get("answer"), dict) else None
         if a is None:
             continue
-        if p.get("kind") == "question_answer" and isinstance(a.get("question"), str):
-            a["question"] = mapped(a["question"], old["question_prints"], qmap_new, "q", old.get("question_loose"), qloose_new)
+        if pr_.get("kind") == "question_answer" and isinstance(a.get("question"), str):
+            a["question"] = map_q(a["question"])
             inner = a.get("answer") if isinstance(a.get("answer"), dict) else None
             if inner and isinstance(inner.get("finding"), str):
-                inner["finding"] = mapped(inner["finding"], old["finding_prints"], fmap_new, "f", old.get("finding_loose"), floose_new)
-        if p.get("kind") == "finding_verdict" and isinstance(a.get("finding"), str):
-            a["finding"] = mapped(a["finding"], old["finding_prints"], fmap_new, "f", old.get("finding_loose"), floose_new)
+                inner["finding"] = map_f(inner["finding"])
+        if pr_.get("kind") == "finding_verdict" and isinstance(a.get("finding"), str):
+            a["finding"] = map_f(a["finding"])
     return out, rec, []

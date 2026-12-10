@@ -488,15 +488,141 @@ def test_small_the_room_add_types_come_from_the_building_vocabulary_and_the_reac
     assert "_neighbour_segments(cx, t, 0.7)" not in inspect.getsource(FT)
 
 
-def test_b4_a_question_worded_with_other_numbers_maps_when_exactly_one_question_has_the_same_things():
+# ---- pass 2, B2: the second tier maps only what is the same drawn thing
+def _two(draft_old, draft_new, qs_old, qs_new):
+    from wenart.reading_agent import ident as ID
+
+    return ID.identity(draft_old, qs_old), ID.identity(draft_new, qs_new)
+
+
+def _levels(shift):
+    return [{"id": "L0", "registration": {"shift_m": list(shift), "rotation_deg": 0.0}}]
+
+
+def _reword(qs, dx=0.0, dy=0.0):
+    return [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}", why=q["why"] + " (worded with other numbers)",
+                 place=[q["place"][0] + dx, q["place"][1] + dy] if q.get("place") else None) for q in qs]
+
+
+def test_b2_a_reworded_question_maps_only_when_its_place_is_the_same_after_the_registrations():
     from wenart.reading_agent import ident as ID
 
     old, qs, draft = _ident()
-    reworded = [dict(q, why=q["why"] + " (2.8 m off)", place=[q["place"][0] + 5, 1.0]) for q in qs]           # same points, kind, level, draft answer
-    new = ID.identity(dict(draft, reading_commit="def"), [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in reworded])
+    new = ID.identity(dict(draft, reading_commit="def"), _reword(qs, 0.2))
     doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"]), new, old)
-    assert not bad and doc["proposals"][0]["answer"]["question"] == "q003" and rec["loose"] == ["q002"] and not rec["gone"]
-    twin = [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in reworded] + [dict(reworded[1], id="q009")]   # two questions with the same things: no guess
-    new2 = ID.identity(dict(draft, reading_commit="def"), twin)
-    doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"]), new2, old)
-    assert doc["proposals"][0]["answer"]["question"] == "q002@gone" and rec["gone"] == ["q002"]
+    assert not bad and doc["proposals"][0]["answer"]["question"] == "q003" and rec["loose"] == ["q002"] and not rec["gone"], "0.2 m: the same place"
+    far = ID.identity(dict(draft, reading_commit="def"), _reword(qs, 5.0))
+    doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"]), far, old)
+    assert doc["proposals"][0]["answer"]["question"] == "q002@gone" and rec["gone"] == ["q002"], "the wrong case: 5 m away is another thing"
+    twin = _reword(qs, 0.2) + [dict(_reword(qs, 0.2)[1], id="q009")]            # two questions of the same place: no guess
+    doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"]), ID.identity(dict(draft, reading_commit="def"), twin), old)
+    assert doc["proposals"][0]["answer"]["question"] == "q002@gone"
+    # the other reading registered the level 3 m east and 2 m south: the same stair stands 3, -2 off in its building metres
+    o, n = _two(dict(draft, levels=_levels((0.0, 0.0))), dict(draft, reading_commit="def", levels=_levels((3.0, -2.0))), qs, _reword(qs, 3.1, -2.0))
+    doc, rec, bad = ID.bind(_file(q="q002", fp=o["fingerprint"]), n, o)
+    assert doc["proposals"][0]["answer"]["question"] == "q003", "the registrations are composed"
+    o, n = _two(dict(draft, levels=_levels((0.0, 0.0))), dict(draft, reading_commit="def", levels=_levels((3.0, -2.0))), qs, _reword(qs, 0.0, 0.0))
+    doc, rec, bad = ID.bind(_file(q="q002", fp=o["fingerprint"]), n, o)
+    assert doc["proposals"][0]["answer"]["question"] == "q002@gone", "the same building metres after another registration: 3.6 m apart"
+
+
+def _completion_qs(measured_old, measured_new):
+    qs = [{"id": "q001", "kind": "completion", "level": "L1", "region": "r1", "points_at": ["sl_L1"], "place": None, "why": "the slab grows",
+           "draft_answer": {"rule": "slab_cover"}, "completion": "cp_1"}]
+    d_old = {"reading_commit": "abc", "completions": [{"id": "cp_1", "measured": measured_old}], "self_check": {"findings": []}, "loop_findings": {"rows": []},
+             "regions": [{"id": "r1", "file": "f.dwg", "box": [0.0, 0.0, 10000.0, 5000.0], "box_m": [10.0, 5.0]}]}
+    d_new = dict(d_old, reading_commit="def", completions=[{"id": "cp_1", "measured": measured_new}])
+    return d_old, d_new, qs, [dict(q, why="the slab grows (another number)") for q in qs]
+
+
+def test_b2_a_completion_maps_when_the_region_and_the_measured_extent_are_the_same_and_not_otherwise():
+    from wenart.reading_agent import ident as ID
+
+    for old_m, new_m, ok in (({"added_m2": 52.7}, {"added_m2": 52.0}, True), ({"added_m2": 52.7}, {"added_m2": 17.0}, False),
+                             (None, {"added_m2": 52.7}, False), ({"added_m2": 52.7}, None, False)):
+        d_old, d_new, qo, qn = _completion_qs(old_m, new_m)
+        o, n = ID.identity(d_old, qo), ID.identity(d_new, qn)
+        doc, rec, bad = ID.bind(_file(q="q001", fp=o["fingerprint"]), n, o)
+        got = doc["proposals"][0]["answer"]["question"]
+        assert (got == "q001") is ok and (got.endswith("@gone") is not ok), (old_m, new_m, got)
+
+
+def test_b2_a_question_with_no_place_needs_the_same_region_box():
+    from wenart.reading_agent import ident as ID
+
+    d_old, d_new, qo, qn = _completion_qs({"added_m2": 52.7}, {"added_m2": 52.7})
+    d_new["regions"] = [dict(d_new["regions"][0], box=[0.0, 0.0, 10000.0, 5000.0])]
+    o, n = ID.identity(d_old, qo), ID.identity(d_new, qn)
+    assert ID.bind(_file(q="q001", fp=o["fingerprint"]), n, o)[0]["proposals"][0]["answer"]["question"] == "q001"
+    d_new["regions"] = [dict(d_new["regions"][0], box=[8000.0, 0.0, 18000.0, 5000.0])]               # the region lies 8 m further east: another drawing
+    n2 = ID.identity(d_new, qn)
+    assert ID.bind(_file(q="q001", fp=o["fingerprint"]), n2, o)[0]["proposals"][0]["answer"]["question"] == "q001@gone"
+    d_new["regions"] = []
+    assert ID.bind(_file(q="q001", fp=o["fingerprint"]), ID.identity(d_new, qn), o)[0]["proposals"][0]["answer"]["question"] == "q001@gone", "no region box to compare"
+
+
+def _finding_draft(rows, commit):
+    return {"reading_commit": commit, "self_check": {"findings": rows}, "loop_findings": {"rows": []}}
+
+
+def test_b2_a_finding_maps_by_its_place_or_its_elements_and_never_by_check_and_level_alone():
+    from wenart.reading_agent import ident as ID
+
+    base = {"check": "RC4", "level": "L0", "message": "m", "element_ids": ["w1"], "place": [1.0, 1.0]}
+    o = ID.identity(_finding_draft([dict(base, id="sc001")], "abc"), [])
+    def run(row):
+        n = ID.identity(_finding_draft([dict(row, id="sc007")], "def"), [])
+        return ID.bind(_file(fp=o["fingerprint"], finding="sc001"), n, o)[0]["proposals"][1]["answer"]["finding"]
+    assert run(dict(base, message="another wording", place=[1.2, 1.0])) == "sc007", "the same place"
+    assert run(dict(base, message="another wording", place=[9.0, 1.0], element_ids=["w1"])) == "sc001@gone", "check, level and ids are no proof of the place"
+    gone = ID.identity(_finding_draft([dict(base, id="sc007", message="x", element_ids=["w9"], place=None)], "def"), [])
+    assert ID.bind(_file(fp=o["fingerprint"], finding="sc001"), gone, o)[0]["proposals"][1]["answer"]["finding"] == "sc001@gone"
+    noplace_old = ID.identity(_finding_draft([dict(base, id="sc001", place=None)], "abc"), [])
+    same_ids = ID.identity(_finding_draft([dict(base, id="sc007", message="x", place=None)], "def"), [])
+    assert ID.bind(_file(fp=noplace_old["fingerprint"], finding="sc001"), same_ids, noplace_old)[0]["proposals"][1]["answer"]["finding"] == "sc007"
+    nothing = ID.identity(_finding_draft([dict(base, id="sc001", place=None, element_ids=[])], "abc"), [])
+    other = ID.identity(_finding_draft([dict(base, id="sc007", message="x", place=None, element_ids=[])], "def"), [])
+    assert ID.bind(_file(fp=nothing["fingerprint"], finding="sc001"), other, nothing)[0]["proposals"][1]["answer"]["finding"] == "sc001@gone"
+
+
+# ---- pass 2, B3: a finding named by its question id goes through the question map first
+def test_b3_a_finding_named_by_its_question_id_maps_through_the_question_map():
+    from wenart.reading_agent import ident as ID
+
+    old, qs, draft = _ident()
+    new = ID.identity(dict(draft, reading_commit="def"), _reword(qs, 0.2))            # q002 of the old packet is q003 of the new one
+    doc, rec, bad = ID.bind(_file(fp=old["fingerprint"], finding="q002"), new, old)
+    assert doc["proposals"][1]["answer"]["finding"] == "q003" and not bad
+    far = ID.identity(dict(draft, reading_commit="def"), _reword(qs, 5.0))
+    doc, rec, bad = ID.bind(_file(fp=old["fingerprint"], finding="q002"), far, old)
+    assert doc["proposals"][1]["answer"]["finding"] == "q002@gone", "the question has no counterpart: nor has the finding it names"
+
+
+# ---- pass 2, smaller: the file and --reader-packet name one packet; a file with no packet field is refused on the command line
+def test_pass2_the_file_and_the_reader_packet_must_name_the_same_packet_and_an_unnamed_file_needs_a_flag():
+    from wenart.reading_agent import ident as ID
+
+    old, qs, draft = _ident()
+    new = ID.identity(dict(draft, reading_commit="def"), _reword(qs, 0.0))
+    doc, rec, bad = ID.bind(_file(fp="0" * 12), new, old)
+    assert bad and "--reader-packet" in bad[0], "the file names one packet, --reader-packet another"
+    doc, rec, bad = ID.bind(_file(), new, old, allow_unnamed=False)
+    assert bad and "no packet" in bad[0] and "--allow-unnamed-packet" in bad[0]
+    doc, rec, bad = ID.bind(_file(), new, old, allow_unnamed=True)
+    assert not bad and rec["checked"] is True, "allowed: the ids are taken for the reader packet's"
+    assert not ID.bind(_file(fp=new["fingerprint"]), new, None, allow_unnamed=False)[2]
+    assert "used: dict" not in __import__("inspect").getsource(ID), "the dead `used` map is gone"
+
+
+def test_pass2_verify_refuses_an_unnamed_file_unless_it_is_allowed(reading, tmp_path):
+    from wenart.reading_agent import verify as VF
+
+    out = tmp_path / PROJECT
+    PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w", ingest=lambda project, w: reading)
+    f = tmp_path / "proposals.json"
+    f.write_text(json.dumps({"model": "m", "round": 1, "project": PROJECT, "proposals": [
+        {"id": "p001", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "floor_plan"}, "reason": "r", "confidence": 0.5}]}), encoding="utf-8")
+    res = VF.verify(PROJECT, out, f, tmp_path / "r1", projects_dir=PROJECTS, allow_unnamed_packet=False)
+    assert res["rejected_whole"] and "no packet" in res["rejected_whole"][0] and not res["verdicts"]
+    res = VF.verify(PROJECT, out, f, tmp_path / "r2", projects_dir=PROJECTS, allow_unnamed_packet=True)
+    assert not res["rejected_whole"] and res["packet_identity"]["checked"] is False

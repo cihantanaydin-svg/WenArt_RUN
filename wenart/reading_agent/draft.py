@@ -281,5 +281,5 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
                               "rows": loop_rows(loop, p["draft_findings_max"])},
             "completions": [{"id": c.get("id"), "rule": c.get("rule"), "kind": c.get("kind"), "level": c.get("level_id"),
                              "items": list(c.get("items") or [])[:12], "reason": str(c.get("reason") or "")[:240],
-                             "label": c.get("label")} for c in completions],
+                             "label": c.get("label"), "measured": c.get("measured") or None} for c in completions],
             "completions_note": completions_note}

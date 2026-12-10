@@ -2517,10 +2517,12 @@ def is_anchor_rec(rec: dict) -> bool:
     return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
 
 
-def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None) -> dict:
+def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
+           allow_unnamed_packet: bool = True) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
     10 Dec 2026 (B4): the file is bound to the packet by its fingerprint (``ident.bind``): a file written for another packet is refused
-    whole, unless ``reader_packet`` (the folder of the packet the reader looked at) lets the question and finding ids be mapped by print."""
+    whole, unless ``reader_packet`` (the folder of the packet the reader looked at) lets the question and finding ids be mapped by print.
+    A file with no ``packet`` field is refused when ``allow_unnamed_packet`` is False (the command line's default, pass 2)."""
     packet, out = Path(packet), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     src = Source.from_packet(packet, projects_dir)
@@ -2539,7 +2541,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     identity_rec = None
     if doc is not None:
         old = IDENT.of_folder(reader_packet) if reader_packet else None
-        doc, identity_rec, bad = IDENT.bind(doc, IDENT.identity(draft, qs), old)
+        doc, identity_rec, bad = IDENT.bind(doc, IDENT.identity(draft, qs), old, p, allow_unnamed_packet)
         if bad:
             rejected_whole, doc = bad, None
     n = round_n or (doc or {}).get("round") or 1

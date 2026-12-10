@@ -372,6 +372,9 @@ reading_agent:
   finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
   line_box_meet_reach_m: 0.5      # review of 10 Dec 2026: a wall drawn in a picture box meets a built wall end or the plan hull within this
   finding_neighbour_reach_m: 0.7  # ... a drawn line's parallel partner (the other face of a wall) is looked for this far from it (RC4)
+  ident_place_tol_m: 0.5          # packet identity (ident.bind): a question or finding of another packet is the same thing when its place, moved by the two readings' level registrations, lies within this
+  ident_extent_tol: 0.05          # ... and a number it measures (the area a completion adds, a gap) agrees within this share of the larger value
+  ident_extent_floor: 0.05        # ... or within this absolute amount (rounding)
   line_box_wall_min_m: 0.8        # round R3 (line_role on a picture box): a drawn line or pair in the box is a wall when it is at least this long inside it
   room_area_text_tol: 0.3         # round R3 (room_add): a face and the area text drawn in its label or box differ by at most this share of the text's area
   merge_tag_door_min_h_m: 2.0     # review of 10 Dec 2026 (M2): a drawn size tag this high or higher is a door's ...
