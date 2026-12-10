@@ -883,3 +883,27 @@ def test_review_b2_a_packet_with_an_older_stored_fingerprint_binds_its_own_propo
     assert not res["rejected_whole"] and res["packet_identity"]["match"] is True, "the same folder as the reader's packet"
     res = VF.verify(PROJECT, out, file_for("0" * 12), tmp_path / "r3", projects_dir=PROJECTS)
     assert res["rejected_whole"] and "written for packet" in res["rejected_whole"][0], "the wrong case: a fingerprint that is not the packet's"
+
+
+# ---- review S1: identical prints are matched by position only when both packets hold as many
+def test_review_s1_identical_prints_map_by_position_only_when_both_packets_hold_the_same_count():
+    from wenart.reading_agent import ident as ID
+
+    def row(i):
+        return {"id": f"sc{i:03d}", "check": "RC7", "severity": "minor", "level": "L0", "message": "room label 'WC' in no closed face", "element_ids": [], "place": None}
+
+    def packet(ids, commit):
+        return ID.identity({"reading_commit": commit, "self_check": {"findings": [row(i) for i in ids]}, "loop_findings": {"rows": []}}, [])
+
+    def bound(old, new, name):
+        doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": [
+            {"id": "p1", "kind": "finding_verdict", "points_at": ["x"], "answer": {"finding": name, "verdict": "false", "because": "b"}, "reason": "r", "confidence": 0.5}]}
+        out, rec, bad = ID.bind(doc, new, old)
+        return out["proposals"][0]["answer"]["finding"]
+
+    old = packet([1, 2], "a")
+    assert old["finding_prints"]["sc001"] == old["finding_prints"]["sc002"], "two rows of one print"
+    assert bound(old, packet([3, 4], "b"), "sc001") == "sc003" and bound(old, packet([3, 4], "b"), "sc002") == "sc004", "two and two: by position"
+    assert bound(old, packet([4], "b"), "sc001") == "sc001@gone" and bound(old, packet([4], "b"), "sc002") == "sc002@gone", \
+        "the wrong case: two old rows, one new: the surplus never lands on the last"
+    assert bound(packet([1], "a"), packet([5, 6], "b"), "sc001") == "sc001@gone", "one old row, two new: no guess either"

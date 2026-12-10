@@ -294,7 +294,8 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = N
     def mapped(old_id: str, old_prints: dict, new_inv: dict, old_loose: dict, new_loose: dict, old_facts: dict, new_facts: dict, test) -> str:
         pr = old_prints.get(old_id)
         cands = new_inv.get(pr) if pr else None
-        if not cands:
+        same_old = [i for i in old_prints if old_prints[i] == pr] if pr else []
+        if not cands or len(cands) != len(same_old):          # identical prints are matched by position only when both packets hold as many
             hit = loose(old_id, old_loose, new_loose, old_facts, new_facts, test)
             if hit:
                 rec.setdefault("loose", []).append(old_id)
@@ -302,10 +303,8 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = N
                 return hit
             rec["gone"].append(old_id)
             return f"{old_id}@gone"
-        # ids of identical prints are taken in order (the n-th identical question of the old packet is the n-th of the new one)
-        same_old = [i for i in old_prints if old_prints[i] == pr]
-        k = same_old.index(old_id) if old_id in same_old else 0
-        new_id = cands[min(k, len(cands) - 1)]
+        # ids of identical prints, as many in both packets, are taken in order (the n-th of the old packet is the n-th of the new one)
+        new_id = cands[same_old.index(old_id)]
         if new_id != old_id:
             rec["remapped"][old_id] = new_id
         return new_id
