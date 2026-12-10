@@ -289,6 +289,8 @@ RULES = {
                                         "reading, each labelled decided_by agent with its model, round and reason"),
     "f1_door_landing": (("F1-LANDING",), "a door of an upper storey that steps onto nothing (no balcony, terrace or lower roof "
                                          "outside it) gets a landing room outside it, which the slab completion floors"),
+    "r5_door_from_twin": (("R5-DOORS",), "a level that draws no door or gap at all (a convention of the plan, measured) gives each room "
+                                         "it cannot enter the way in of its twin on a level that draws doors, inferred"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)

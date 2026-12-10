@@ -7883,6 +7883,20 @@
    "request": "A storey drawn mirrored against the one below is registered as a reflection when two anchor pairs demand it: code measures the flip against the drawn walls, the level is labelled inferred (mirrored), and the page is read mirrored back.",
    "lesson": "A storey drawn mirrored against the one below is registered as a reflection when two anchor pairs demand it: code measures the flip against the drawn walls, the level is labelled inferred (mirrored), and the page is read mirrored back.",
    "question": null
+  },
+  {
+   "id": "UL789",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause3_a_room_with_no_door_on_a_level_that_draws_none_gets_the_door_of_its_twin",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause3_a_level_that_draws_a_door_gets_none_even_when_a_room_has_none",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause3_the_reader_proposes_it_for_a_room_and_code_measures_it_the_apply_cuts_the_doors_in"
+   ],
+   "request": "A plan that draws no door or gap at all (a convention of the drawing, measured) is not read as a building without doors: each room it cannot enter gets the drawn doors of its twin on a level that draws doors, inferred; never on a plan that draws doors, never without a twin.",
+   "lesson": "A plan that draws no door or gap at all (a convention of the drawing, measured) is not read as a building without doors: each room it cannot enter gets the drawn doors of its twin on a level that draws doors, inferred; never on a plan that draws doors, never without a twin.",
+   "question": null
   }
  ]
 }

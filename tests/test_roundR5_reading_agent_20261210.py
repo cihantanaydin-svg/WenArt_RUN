@@ -276,3 +276,131 @@ def test_cause2_the_flip_thresholds_are_named_in_the_defaults_and_in_the_builtin
     p = params()
     for k in ("stacking_flip_tol_m", "stacking_flip_axis_tol_deg"):
         assert k in BUILTIN and p[k] == BUILTIN[k]
+
+
+# ------------------------------------------------------------------------------------------------------ cause 3: the doors a drawing leaves out come from the twin
+def _plan(dx: float = 0.0, mirror: bool = False) -> dict:
+    """Four rooms in a block 8 x 7 m (living, bedroom, kitchen, bathroom of different sizes), the walls between them; moved by ``dx``,
+    mirrored about the block's vertical axis when ``mirror``."""
+    def mx(x):
+        return dx + (8.0 - x if mirror else x)
+
+    def pg(*pts):
+        return [[round(mx(x), 4), y] for x, y in pts]
+    rooms = {"living": pg((0, 0), (4, 0), (4, 4), (0, 4)), "bedroom": pg((4, 0), (8, 0), (8, 3), (4, 3)),
+             "kitchen": pg((0, 4), (4, 4), (4, 7), (0, 7)), "bathroom": pg((4, 3), (8, 3), (8, 7), (4, 7))}
+    walls = {"a": ((0, 0), (8, 0)), "b": ((8, 0), (8, 7)), "c": ((8, 7), (0, 7)), "d": ((0, 7), (0, 0)), "v": ((4, 0), (4, 7)),
+             "h1": ((4, 3), (8, 3)), "h2": ((0, 4), (4, 4))}
+    doors = {"dv": (4, 2), "dh2": (2, 4), "dh1": (6, 3)}
+    return {"rooms": rooms, "walls": {k: tuple((round(mx(x), 4), y) for x, y in v) for k, v in walls.items()},
+            "doors": {k: (round(mx(x), 4), y) for k, (x, y) in doors.items()}}
+
+
+def _door_building(l1_draws_a_door: bool = False, extra_room: bool = True) -> dict:
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}], "rooms": [], "walls": [],
+         "openings": [], "furniture": [], "completions": []}
+    for lid, plan in (("L0", _plan()), ("L1", _plan(dx=20.0, mirror=True))):
+        for kind, poly in plan["rooms"].items():
+            b["rooms"].append({"id": f"r_{lid}_{kind}", "level_id": lid, "label": kind.title(), "room_type": kind, "polygon": poly})
+        for wid, (s, e) in plan["walls"].items():
+            b["walls"].append({"id": f"w_{lid}_{wid}", "level_id": lid, "start": list(s), "end": list(e), "thickness": 0.2})
+        draws = lid == "L0" or l1_draws_a_door
+        for did, at in plan["doors"].items():
+            if not draws or (lid == "L1" and did != "dv"):
+                continue
+            wall = {"dv": "v", "dh2": "h2", "dh1": "h1"}[did]
+            b["openings"].append({"id": f"d_{lid}_{did}", "type": "door", "level_id": lid, "wall_id": f"w_{lid}_{wall}", "center": list(at),
+                                  "width": 0.9, "height": 2.1, "evidence": [{"file": "x.dwg", "method": "vector", "confidence": 0.9, "entity": "ARC:1"}]})
+    if extra_room:
+        b["rooms"].append({"id": "r_L1_study", "level_id": "L1", "label": "Study", "room_type": "bedroom",
+                           "polygon": [[40.0, 0.0], [43.0, 0.0], [43.0, 3.0], [40.0, 3.0]]})
+    return b
+
+
+def _entered(b: dict, lid: str) -> dict:
+    from wenart.reading_check import sense as S
+
+    return S.room_access(b, lid)[0]
+
+
+def test_cause3_a_room_with_no_door_on_a_level_that_draws_none_gets_the_door_of_its_twin():
+    from wenart.blender.complete import doors as DO, params
+    from wenart.schema import contracts as K
+
+    b = _door_building()
+    assert DO.level_draws_doors(b, "L1") == 0 and DO.level_draws_doors(b, "L0") == 3
+    assert [x["level"] for x in DO.no_door_levels(b, params())] == ["L1"]
+    made = DO.complete(b, params())
+    assert made and all(c["kind"] == "door_from_twin" and c["label"] == "inferred" and c["level_id"] == "L1" for c in made)
+    new = [o for o in b["openings"] if o["level_id"] == "L1"]
+    assert len(new) == 3 and all(o["inferred"] and o["completed_by"] == DO.RULE and o["evidence"][0]["method"] == "inferred" for o in new)
+    # the twin is the mirrored room: the door of the living room's east wall lands on its west wall of the mirrored plan (x = 20 + 8 - 4)
+    assert any(abs(o["center"][0] - 24.0) < 1e-6 and abs(o["center"][1] - 2.0) < 1e-6 for o in new), [o["center"] for o in new]
+    assert all(o["evidence"][0]["frame"] == "mirror_x" for o in new)
+    access = _entered(b, "L1")
+    assert all(access[f"r_L1_{k}"] for k in ("living", "bedroom", "kitchen", "bathroom"))
+    assert not access["r_L1_study"]                                  # no room lies on it: no way in is invented
+    assert all(K.check_completion(c) == [] for c in made)
+    # run again: nothing new (the doors of this rule are no drawn doors, the rooms are entered)
+    assert DO.complete(b, params()) == []
+
+
+def test_cause3_a_level_that_draws_a_door_gets_none_even_when_a_room_has_none():
+    from wenart.blender.complete import doors as DO, params
+
+    b = _door_building(l1_draws_a_door=True)
+    assert DO.level_draws_doors(b, "L1") == 1 and DO.no_door_levels(b, params()) == []
+    n = len(b["openings"])
+    assert DO.complete(b, params()) == [] and len(b["openings"]) == n
+    room = next(r for r in b["rooms"] if r["id"] == "r_L1_bedroom")
+    found = DO.room_doors(b, room, params())
+    assert found["openings"] == [] and "draws 1 door" in found["why"]
+
+
+def test_cause3_a_size_tag_a_lift_door_and_an_inferred_door_are_no_drawn_door_but_a_gap_is():
+    from wenart.blender.complete import doors as DO
+
+    tag = {"id": "t", "type": "door", "evidence": [{"method": "vector", "entity": "TEXT:1"}], "size_tag": {"text": "90/210", "w": 0.9, "h": 2.1}}
+    lift = {"id": "l", "type": "door", "lift_door": True, "evidence": [{"method": "derived", "entity": "ARC:9"}]}
+    guess = {"id": "g", "type": "door", "inferred": True, "evidence": [{"method": "inferred", "rule": "inferred_door"}]}
+    split = {"id": "s", "type": "opening", "inferred": True, "evidence": [{"method": "inferred", "entity": "split:r1"}]}
+    gap = {"id": "p", "type": "opening", "evidence": [{"method": "vector", "entity": "LINE:3"}]}
+    mine = {"id": "m", "type": "door", "completed_by": DO.RULE, "evidence": [{"method": "vector", "entity": "ARC:1"}]}
+    arc = {"id": "a", "type": "door", "evidence": [{"method": "vector", "entity": "ARC:1"}]}
+    assert [DO.draws_door(o) for o in (tag, lift, guess, split, gap, mine, arc)] == [False, False, False, False, True, False, True]
+
+
+def test_cause3_the_reader_proposes_it_for_a_room_and_code_measures_it_the_apply_cuts_the_doors_in():
+    b = _door_building()
+    t = SimpleNamespace(kind="room", id="r_L1_living")
+    cx = SimpleNamespace(src=SimpleNamespace(building=b))
+    rec = {"id": "px", "kind": "completion", "points_at": ["r_L1_living"], "answer": {"completion": "door_from_twin"}}
+    verdict, msg, checks, effect, changes = VF.v_door_from_twin(cx, rec, t, [], {"op": "completion", "completion": "door_from_twin"})
+    assert verdict == VF.INFERRED and changes and effect["twin"] == "r_L0_living" and effect["frame"] == "mirror_x" and effect["openings"], msg
+    assert all(c["ok"] for c in checks)
+    out = AGR.apply_door_from_twin(b, {"id": "px", "model": "m", "round": 1, "label": "inferred", "reason": "the plan draws no doors",
+                                       "effect": {"op": "completion", "completion": "door_from_twin", "room": "r_L1_living"}})
+    assert out["outcome"] == "applied" and out["changed"]["openings"], out
+    assert _entered(b, "L1")["r_L1_living"]
+    # a room that has a way in already, a level that draws doors, and a room with no twin are all refused
+    again, *_ = VF.v_door_from_twin(cx, rec, t, [], {})
+    assert again == VF.REJECTED
+    cx2 = SimpleNamespace(src=SimpleNamespace(building=_door_building(l1_draws_a_door=True)))
+    no, msg2, *_ = VF.v_door_from_twin(cx2, dict(rec, points_at=["r_L1_kitchen"]), SimpleNamespace(kind="room", id="r_L1_kitchen"), [], {})
+    assert no == VF.REJECTED and "never completed on a plan that draws doors" in msg2
+    cx3 = SimpleNamespace(src=SimpleNamespace(building=_door_building()))
+    none, msg3, *_ = VF.v_door_from_twin(cx3, dict(rec, points_at=["r_L1_study"]), SimpleNamespace(kind="room", id="r_L1_study"), [], {})
+    assert none == VF.REJECTED and "lies on r_L1_study" in msg3
+
+
+def test_cause3_the_kind_the_switch_and_the_thresholds_are_named():
+    from wenart.blender.complete import BUILTIN, params
+    from wenart.ingest import rule_guards as RG
+    from wenart.reading_agent import schemas as SC
+    from wenart.schema import contracts as K
+
+    assert "door_from_twin" in K.COMPLETION_KINDS and "door_from_twin" in SC.COMPLETIONS
+    assert "r5_door_from_twin" in RG.RULES and RG.active("r5_door_from_twin", {})
+    p = params()
+    for k in ("door_twin_rooms_min", "door_twin_iou_min", "door_twin_area_tol", "door_twin_wall_reach_m", "door_twin_margin_m"):
+        assert k in BUILTIN and p[k] == BUILTIN[k]

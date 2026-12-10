@@ -852,6 +852,24 @@ def refute_finding(building: dict, dec: dict) -> dict:
 from wenart.schema.contracts import STAIR_VETO_KINDS            # one definition (pass 2, S5): the contract's
 
 
+def apply_door_from_twin(building: dict, dec: dict) -> dict:
+    """Round R5 (cause 3): the doors of a room's twin, cut into the reading (``complete.doors``: measured again on this building, the
+    reader's file gives only the room's id)."""
+    from wenart.blender.complete import doors as DO
+    from wenart.blender.complete import params as cparams
+
+    room_id = (dec.get("effect") or {}).get("room") or (dec.get("effect") or {}).get("target")
+    room = next((r for r in building.get("rooms") or [] if r.get("id") == room_id), None)
+    if room is None:
+        return outcome(dec, "not_found", f"{room_id} is no room of this reading: no door is completed")
+    found = DO.room_doors(building, room, cparams())
+    rec = DO.add_doors(building, room, found)
+    if rec is None:
+        return outcome(dec, "failed", found["why"] or f"no door is completed for {room_id}")
+    return outcome(dec, "applied", f"{', '.join(rec['items'])}: the doors of the twin {found['twin']} ({found['frame']}) are cut into {room['level_id']}",
+                   {"openings": rec["items"], "completion": rec["id"]})
+
+
 def keep_completions(building: dict, decs: list) -> list:
     """``building["agent_completions"]``: the slabs the agent forces and the vetoes it gives, read by ``wenart.blender.complete``
     (``slabs``): ``[{"id", "action": "slab"|"none", "level", "target", "kind", "items", "reason", "model", "round", "label"}]``."""
@@ -880,6 +898,9 @@ def keep_completions(building: dict, decs: list) -> list:
                 out.append(outcome(dec, "applied", f"the build skips the {', '.join(stair_kinds)} completion of {', '.join(names)}: "
                                                    f"read by the stair completion, the reason goes to the build log"))
                 continue
+        if e.get("completion") == "door_from_twin":
+            out.append(apply_door_from_twin(building, dec))
+            continue
         if e.get("completion") == "none":
             if not ({"slab", "slab_piece"} & set(e.get("veto_kinds") or [])):
                 out.append(outcome(dec, "recorded", "the veto names no slab completion here (" + (", ".join(e.get("veto_kinds") or [])

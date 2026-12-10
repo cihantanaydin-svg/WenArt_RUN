@@ -1917,6 +1917,44 @@ def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):
         checks, effect, True
 
 
+def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
+    """Round R5 (cause 3): the reader points at a room of a plan that draws no door and says its way in is its twin's. Code measures all of it
+    (``complete.doors.room_doors``): the room cannot be entered, its level draws no door or gap at all, a room of a level that draws doors
+    lies on it, and the twin's doors find a place in the walls. The reader gives no coordinate; ``effect.openings`` are the records
+    ``apply`` cuts into the reading."""
+    from wenart.blender.complete import doors as DO
+    from wenart.blender.complete import params as cparams
+    from wenart.reading_check import sense as SN
+
+    ref = rec["points_at"][0]
+    b = cx.src.building
+    room = next((r for r in b.get("rooms") or [] if r.get("id") == t.id), None) if t.kind == "room" else None
+    checks.append(chk("target_is_a_room", room is not None, t.kind))
+    if room is None:
+        return REJECTED, f"{ref} is a {t.kind}: a door is completed for a room (point at its id)", checks, effect, True
+    lid = room["level_id"]
+    cp = cparams()
+    access = SN.room_access(b, lid)[0]
+    needs = DO._needs_door(b, lid, room, access)
+    checks.append(chk("room_cannot_be_entered", needs, access.get(room["id"]) or []))
+    if not needs:
+        return REJECTED, f"{ref} has a way in already ({', '.join(access.get(room['id']) or []) or 'it needs none'}): no door is completed", checks, effect, True
+    drawn = DO.level_draws_doors(b, lid)
+    checks.append(chk("level_draws_no_door", drawn == 0, drawn, 0, "never on a plan that draws doors"))
+    if drawn:
+        return REJECTED, (f"{lid} draws {drawn} door(s) or gap(s): the drawing says where its doors are; a door is never completed on a "
+                          f"plan that draws doors"), checks, effect, True
+    found = DO.room_doors(b, room, cp)
+    checks.append(chk("a_twin_lies_on_the_room", found["twin"] is not None, found["twin"], f"overlap {cp['door_twin_iou_min']}"))
+    checks.append(chk("the_twins_doors_find_a_place", bool(found["openings"]), len(found["openings"]), 1, "; ".join(found["skipped"][:3])))
+    effect.update(room=room["id"], twin=found["twin"], frame=found["frame"], overlap=found["iou"], openings=found["openings"],
+                  skipped=found["skipped"])
+    if not found["openings"]:
+        return REJECTED, found["why"], checks, effect, True
+    return INFERRED, (f"{ref} on {lid}, which draws no door: {len(found['openings'])} door(s) of its twin {found['twin']} ({found['frame']}, overlap "
+                      f"{found['iou']:.0%}) are completed (inferred)"), checks, effect, True
+
+
 def v_completion(cx: Ctx, rec: dict):
     src, p = cx.src, cx.p
     ref = rec["points_at"][0]
@@ -1982,6 +2020,8 @@ def v_completion(cx: Ctx, rec: dict):
                               f"(inferred)"), checks, effect, True
         return INFERRED, (f"the planner makes {len(here)} completion(s) at {ref}: " + ", ".join(c.get("kind", "?") for c in here)
                           + "; they are vetoed"), checks, effect, True
+    if kind == "door_from_twin":
+        return v_door_from_twin(cx, rec, t, checks, effect)
     if same:
         return INFERRED, f"the planner makes this {kind} at {ref} already ({same[0].get('id')}): the proposal confirms it", \
             checks, effect | {"confirms": [c.get("id") for c in same]}, False

@@ -919,6 +919,19 @@ def room_access(building: dict, lid: str) -> tuple[dict, list, dict, dict]:
     return access, links, outer, loose
 
 
+def room_needs_door(room: dict, level: Optional[dict], access: dict, stair_polys: list) -> bool:
+    """Rule 5's test of one room (pure): a room of a type people use every day (``DOOR_TYPES``), no void, at least ``NO_DOOR_AREA_M2``
+    large, with no door, opening or separator (``access``, from ``room_access``) and no stair standing in it. R5 cause 3: one function
+    for the check and for the completion that gives such a room its door."""
+    poly = _poly(room.get("polygon"))
+    st = sense_type(room, roof=_is_roof(level))
+    if poly is None or access.get(room.get("id")) or st not in DOOR_TYPES or B.is_void_label(_label(room)):
+        return False
+    if (_area(room) or 0.0) < NO_DOOR_AREA_M2:
+        return False
+    return not any(poly.distance(sp) <= STAIR_PIECE_REACH_M + EPS for sp in stair_polys)
+
+
 def circulation(building: dict, false_ids: Optional[set] = None) -> list:
     """Rule 5 (pure): the levels a stair joins (``stair_links``, major per unreachable level); per level every room
     of a type people use every day (``DOOR_TYPES``) with no door, opening or separator and no stair standing in it
@@ -934,13 +947,9 @@ def circulation(building: dict, false_ids: Optional[set] = None) -> list:
         access, links, outer, loose = room_access(building, lid)
         stair_polys = [p for _, p in stairs_of(building, lid)]
         for rid, r in rooms.items():
-            st = sense_type(r, roof=_is_roof(lv))
-            if access.get(rid) or st not in DOOR_TYPES or B.is_void_label(_label(r)):
-                continue
-            a = _area(r) or 0.0
-            poly = _poly(r["polygon"])
-            if a < NO_DOOR_AREA_M2 or any(poly.distance(sp) <= STAIR_PIECE_REACH_M + EPS for sp in stair_polys):
+            if not room_needs_door(r, lv, access, stair_polys):
                 continue                                         # a stair standing in a room is its way in
+            a = _area(r) or 0.0
             out.append(_finding("circulation", "minor", lid, f"{rid} '{_label(r)}' ({_fmt(a)} m2, type "
                                 f"{r.get('room_type')}) has no door, opening or open side read: it cannot be "
                                 f"entered", _centre(r), [rid], part="room"))

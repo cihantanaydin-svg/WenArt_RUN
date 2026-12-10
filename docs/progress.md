@@ -12443,3 +12443,30 @@ the level is built as the storey below stands. Measured on real19 (lift pair 4.8
 overlap 0.227 -> 0.264; the gain 0.037 is under `anchor_gain_min` (0.05), so it is not applied there. The threshold was not lowered to fit one
 project; the north flat of that storey is drawn as an outline only, which keeps the overlap low. Known limits: evidence boxes of a mirrored
 level are in the mirrored page frame; the stair-veto pins still use shifts only; raster pages are refused (own frame).
+
+### Cause 3: the doors a drawing leaves out come from the twin
+
+New rule `r5_door_from_twin` (`wenart/blender/complete/doors.py`, in the build's `slabs` stage; switch in `rule_guards.RULES`; kind
+`door_from_twin` in `COMPLETION_KINDS`, so the reader's schema takes it too). Convention, measured: a level with at least
+`door_twin_rooms_min` rooms and no drawn door or gap draws no doors (`draws_door`: a swing arc, a block, leaves or a drawn gap; a size tag
+alone, a lift's landing door, a door or opening a rule inferred and the doors of this rule are no symbol). Each room of such a level that the
+reading check's own rule 5 says cannot be entered (now one function, `sense.room_needs_door`, used by the check and by this rule) gets the
+drawn doors of its twin: a room of a level that DOES draw doors, same type or label, area within `door_twin_area_tol`, lying on it with at
+least `door_twin_iou_min` overlap in one of eight frames (repeated, mirrored, turned). The frame is chosen per pair of levels from the
+whole flat (`level_frames`: most rooms matched), because a square room lies on its twin in every frame and would copy its doors the wrong
+way round. The twin's doors are carried over the frame and cut into the wall of this level within `door_twin_wall_reach_m`, clear of
+openings and wall ends (`door_twin_margin_m`); each is `inferred` with the twin room, the twin door, the frame and the overlap as
+evidence and a `door_from_twin` completion record. Never on a level that draws one door or gap; never for a room with no twin. The reader
+may propose `completion: door_from_twin` at a room id: `verify.v_door_from_twin` measures it (room cannot be entered, level draws no door,
+a twin lies on it, the doors find a place; the reader gives no coordinate) and `apply` cuts the doors into the reading, so the loop's
+"cannot be entered" findings fall. Measured on the round-4 readings: real19 has doors drawn on L0 only (5), and its L0 flats are other
+flats than L1 to L3 (areas and layouts differ), so no room has a twin: nothing is completed there (L1 to L3 stay no-door levels with 22 rooms;
+the 37 "cannot be entered" findings stay). real13: L-3 and L-1 draw no doors but hold 5 and 4 rooms with no twin: nothing. So the rule makes
+no door on the two real projects; the reader's question "a twin flat or a default?" is answered with "twin only". Not done: the balcony
+door convention where no twin exists (no drawn place to copy; the position would be invented), and a twin on the same level (a level
+with one drawn door is a level that draws doors). Tests: a room with no door on a no-door level gets its mirrored twin's door (and every
+room of the block is entered, a room with no twin is not); on a level that draws one door it gets none; what counts as a drawn door; the
+reader's proposal and its apply; the kind, the switch and the thresholds.
+
+Cause 2 addendum: a scan of the whole L0/L1 storey of real19 (best mirror about x = 10 against best shift) gave a drawn-wall overlap of 0.276 for
+the mirror and 0.246 for the shift: both low, the gain 0.03 is below `anchor_gain_min` as well; the flip stays unapplied there.

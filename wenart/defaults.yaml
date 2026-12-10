@@ -240,6 +240,11 @@ complete:
   landing_min_m2: 0.60             # ... and is not built when the free ground outside holds less than this
   landing_door_min_m: 0.70         # ... only a door this wide (a narrower opening is no door) ...
   landing_door_max_m: 3.00         # ... to this wide (a wider one is a facade glazing), with drawn door evidence (E1's option door_landing)
+  door_twin_rooms_min: 4           # r5_door_from_twin: a level with this many rooms or more and no drawn door or gap draws no doors (a convention of the plan)
+  door_twin_iou_min: 0.90          # ... a twin lies on the room (one of eight frames) with at least this overlap (intersection over union) ...
+  door_twin_area_tol: 0.08         # ... and an area within this share of the larger one
+  door_twin_wall_reach_m: 0.30     # ... a carried door is cut into the wall of the level within this of its place (plus half the wall's thickness)
+  door_twin_margin_m: 0.05         # ... clear of the wall's ends and of the openings already there by this much
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
