@@ -11935,3 +11935,41 @@ its area text with that room. real13 is NOT published. The cause is in RC3 (an i
 - Round R3, 10 Dec 2026, cause review pass 4 (the words two messages share): `ident._words` drops every token with a digit or an underscore before the share of two messages is counted (an id such as `f_L0_020` or a rule name is a name, and its fragments inflated the share: RC16 continuous against overlap on one stair reached 0.61 and mapped, now 0.56 and is `@gone`). The fixture messages of the S2 tests say their rule in words. Test: the RC16 pair does not map, the same words with other numbers still do, and the earlier tokenisation would have mapped the pair.
 
 - Round R3, 10 Dec 2026, cause review pass 5 (a rebase of a level without label_outside): `parts_whole.rebase_frame` reads `ex.label_outside` with a default (`getattr(..., None)`) and moves it when present: a level built by older code, or by a stage that does not set the field (round R3, M4), rebases as before. Found by `test_roundW1_parts_whole_20261206::test_rebase_moves_everything_of_the_level_and_says_so` (unchanged, passes again); test: a rebase of a level with no `label_outside` and one with it.
+
+### Coordinator gates and decision (R3, 10 Dec 2026)
+
+Round R3 (the reader on a fresh reading) was built by one builder (Claude Sonnet 5.5, high) in a worktree and reviewed by Claude Opus
+5.5 (high) in five passes: pass 1 four blocking (the RC14 rule accepted its own lift, the landing rule counted interior doors,
+`top_storey_cover` assumed, no packet identity so a published file lost its decisions) and M1-M5; pass 2 three blocking (the RC7 table
+rule refuted real labels, a loose second-tier id mapping, findings named by a question id lost); then the coordinator found that a
+question's identity carried its finding number (a shifted numbering made a present question read `@gone`: real13 old q045 = new q046,
+344 of 346 questions map with the number stripped against 297) and the builder's fix went through three more passes: pass 3 two
+blocking (the RC7 text box was the crop square, 1-2 m wide; packets built before the merge refused their own proposals after the
+fingerprint change) and two should-fix (identical prints mapped by position with clamping; two rules of one check not told apart);
+pass 4 one blocking (a stale or copied `packet.json` trusted); pass 5 nothing blocking, two hardenings (a legacy manifest names all
+its counts; the word share leaves out ids and numbers). The full test set found one regression (the W1 rebase test: `label_outside`
+assumed on every level), fixed as review pass 5 (`getattr` with a default). Every fix carries a test with the wrong case.
+
+Gates on the worktree head (code of 81848148 at the start, the review fixes re-tested on the final head 5a20586b):
+- pre-flight `run --all-real`: 20 projects, 0 worse (`preflight gate`); real19 alone on the final head: ready, 0 worse;
+- replay: all projects ok, 0 failed (717 s for the corpus against a 600 s budget while the test set ran beside it);
+- seeded fuzz (`--seed 20261207 --count 100`): holds; no project over 90 s;
+- full test set: 16,815 passed, 23 failed: the 20 known base failures, two R1 tests that passed again on the final head (a mid-run
+  artefact of the new thresholds) and the W1 rebase regression, fixed; the R1-R3 files, test_generality, test_run_stages and the W1
+  file re-run on the final head with only the two known base failures;
+- `reading_check score --gate`: run on the merged head (see the next entry).
+
+Reader round 3 (Claude Opus 5.5 on fresh packets at fb849718, the published round-2 anchors already in real19's reading):
+| project | proposals | accepted (docs / inferred) | rejected | applied / confirmed / recorded | loop open | self-check (new / gone) | gate |
+|---|---|---|---|---|---|---|---|
+| real19 | 39 | 35 (13 / 22) | 4 | 15 / 7 / 13 | 33 -> 33 | 85 -> 87 (1 / 0) | holds, published (round 3) |
+| real13 | 98 | 85 (14 / 71) | 13 | 34 / 12 / 39 | 84 -> 84 | 282 -> 259 (12 / 12) | falls: new major RC4 on L0-L3 after 31 line_role walls (20-25 m of drawn face not built) |
+
+The phase-2 target (loop open findings fall by more than half) is still not met on either project. The reader's gaps and the real13
+fall are round R4 (one builder, in review): reader walls join the wall network and are no layer vote for RC4; verify in dependency
+order within a file; room_face snaps like the builder; a `glazed_wall` role and a `shop` type; off-plan loop points; measured fit
+rules for the kinds that had none; packet completeness. The reader's reading of real19 region r5 ("B BLOK", block B's areas, 3+1
+flats, no Birey Sokağı; one parcel text contradicts) is for the user: the brief stacks it as block A's 2nd floor.
+
+Decision: R3 merged onto `Fable_2nd` (fast-forward to 5a20586b); real19 round 3 published (`results/reading_agent/real19/accepted.json`);
+real13 not published; the pre-flight baseline updated after the real19 pre-flight with the published reading.
