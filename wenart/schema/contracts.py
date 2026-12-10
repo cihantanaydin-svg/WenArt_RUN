@@ -374,6 +374,11 @@ def check_gate(doc) -> list:
                 out.append(f"{where}: {k} is missing")
         if r.get("holds") is False and not r.get("why"):
             out.append(f"{where}: falls and says no reason")
+        pc = r.get("published")                       # round R4 (cause 8): what ``publish`` demands of a gate that holds
+        if not (isinstance(pc, dict) and isinstance(pc.get("evaluated"), bool)):
+            out.append(f"{where}: published (the comparison with the state the published file gives) is missing")
+        elif pc["evaluated"] and pc.get("published") is not None and not isinstance(pc.get("self_check"), dict):
+            out.append(f"{where}: published has no self_check numbers")
     for k, want in (("falls", False), ("holds", True)):
         listed = set(doc.get(k) or [])
         have = {r["project"] for r in rows if isinstance(r, dict) and r.get("holds") is want}
@@ -422,10 +427,16 @@ def check_accepted(doc) -> list:
                 out.append(f"{where}: {k} is missing")
         if not isinstance(d.get("round"), int) or isinstance(d.get("round"), bool):
             out.append(f"{where}: round is not an integer")
+        inh = d.get("inherited")                      # round R4 (cause 8): a decision of the published file that still fits
+        if inh is not None and not (isinstance(inh, dict) and isinstance(inh.get("round"), int) and _text(inh.get("from"))):
+            out.append(f"{where}: inherited is not {{round, from}}")
         e = d.get("effect")
         if not (isinstance(e, dict) and e.get("op") in ACCEPTED_OPS):
             out.append(f"{where}: effect.op is none of {', '.join(ACCEPTED_OPS)}")
             continue
+        pt = e.get("pointed")                         # review pass 2, C8-1: what each thing pointed at was; a later round finds it again by this
+        if pt is not None and not (isinstance(pt, dict) and all(isinstance(v, dict) and _text(v.get("kind")) for v in pt.values())):
+            out.append(f"{where}: effect.pointed is not {{id: {{kind, level, file, at, at_m, extent_m}}}}")
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
@@ -436,12 +447,40 @@ def check_accepted(doc) -> list:
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
+        if e["op"] == "line_role" and e.get("glazed_wall"):
+            out += check_glazed_effect(e, where)
         if e["op"] == "finding_verdict":
             out += check_finding_effect(e, where)
         if e["op"] == "completion" and e.get("completion") == "none" and (set(STAIR_VETO_KINDS) & set(e.get("veto_kinds") or [])):
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+    return out
+
+
+def check_glazed_effect(e: dict, where: str) -> list:
+    """The effect of a ``line_role`` ``glazed_wall`` (round R4, cause 4, review fix S7): the openings the wall is cut with, one per drawn size tag
+    (``verify.glazed_openings`` writes them, ``agent_build.cut_glazed_openings`` reads them). Producer: ``reading_agent verify``; consumer: the
+    ingest's end (``agent_reading.apply_building``). A malformed entry is refused here, not left to fail in the build."""
+    rows = e.get("openings")
+    if not isinstance(rows, list) or not rows:
+        return [f"{where}: effect.openings is missing or empty (a glazed wall is cut with one opening per drawn size tag)"]
+    out = []
+    for k, o in enumerate(rows):
+        if not isinstance(o, dict):
+            out.append(f"{where}: effect.openings/{k} is not a record")
+            continue
+        if o.get("type") not in ("door", "window"):
+            out.append(f"{where}: effect.openings/{k}.type is {o.get('type')!r}, not door or window")
+        for key in ("width", "height", "sill"):
+            v = o.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or (key != "sill" and v <= 0):
+                out.append(f"{where}: effect.openings/{k}.{key} is {v!r}, not a size")
+        pl = o.get("place")
+        if not (isinstance(pl, (list, tuple)) and len(pl) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in pl)):
+            out.append(f"{where}: effect.openings/{k}.place is {pl!r}, not [x, y]")
+        if not _text(o.get("tag_id")) or not _text(o.get("tag")):
+            out.append(f"{where}: effect.openings/{k} names no tag (tag_id, tag): the evidence of the opening")
     return out
 
 

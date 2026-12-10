@@ -23,6 +23,7 @@ from typing import Optional
 from wenart.ingest import agent_reading as AR
 
 NON_WALL = ("notation", "frame", "stair_edge", "furniture")
+SCHEMA_ROOM_TYPE = {"shop": "other"}        # round R4 (cause 4): a room type of the reader's list that the building schema has no enum value for
 
 
 def _p() -> dict:
@@ -80,8 +81,153 @@ def _moved(pts, lid, shifts):
     return [[q[0] + dx, q[1] + dy] for q in pts]
 
 
+def wall_join_m() -> float:
+    """The wall-join tolerance of the builder (``generic.core.JOIN_MAX_M``): a free wall end this close to a wall on its own line joins it.
+    The reader's walls use the same value, never a copy (round R4, cause 1)."""
+    from wenart.ingest.generic import core
+
+    return float(core.JOIN_MAX_M)
+
+
+def _axis_hit(p0, d, a, b, reach: float):
+    """The signed distance ``t`` along the unit direction ``d`` from ``p0`` at which the line through ``p0`` meets the segment ``a-b``
+    (extended by ``reach`` at both its ends), or None when the two are parallel (within 20 degrees) or the segment is not met."""
+    ex, ey = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(ex, ey)
+    if n <= 1e-9:
+        return None
+    ex, ey = ex / n, ey / n
+    cross = d[0] * ey - d[1] * ex
+    if abs(cross) < math.sin(math.radians(20.0)):
+        return None
+    wx, wy = a[0] - p0[0], a[1] - p0[1]
+    t = (wx * ey - wy * ex) / cross                      # p0 + t d lies on the line through a, b
+    u = ((p0[0] + t * d[0] - a[0]) * ex + (p0[1] + t * d[1] - a[1]) * ey)
+    if not -reach <= u <= n + reach:
+        return None
+    return t
+
+
+def _join_openings(building: dict, lid) -> list:
+    """The drawn doors and windows of a level as the builder's ``_join_clear`` reads them (``center``, ``width``)."""
+    from types import SimpleNamespace
+
+    return [SimpleNamespace(center=tuple(o["center"]), width=float(o.get("width") or 0.0), virtual=False)
+            for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")]
+
+
+def join_wall(building: dict, wall: dict, reach: Optional[float] = None) -> list:
+    """Join the ends of a wall the reader built to the wall network like a drawn wall (round R4, cause 1), by the builder's own rules
+    (``generic.core._short_joins``): a free end is LENGTHENED, along the wall's own axis, by at least ``JOIN_MIN_M`` and at most ``reach``
+    (default ``wall_join_m()`` = ``JOIN_MAX_M``) onto the centre line of a wall it meets (a corner or a T: the wall keeps its direction), or,
+    when no wall is met that way, onto the end of a wall on its own line (a collinear run); never through or beside a drawn door or window
+    (``_join_clear``, ``JOIN_OPENING_CLEAR_M``), and never shortened: an end that runs past a crossing wall stays (a stub past a wall is a drawn
+    thing, and trimming it opens the face the wall had). Returns the joins, ``{"end", "to", "moved_m", "how"}``; the wall is changed in place.
+    Nothing is cut or removed: a T needs no split, the wall it meets keeps its record and its openings. The thickness is not touched."""
+    from wenart.ingest.generic import core
+
+    reach = wall_join_m() if reach is None else reach
+    lid = wall.get("level_id")
+    others = [w for w in building.get("walls") or [] if w is not wall and w.get("level_id") == lid and w.get("start") and w.get("end")]
+    openings = _join_openings(building, lid)
+    out = []
+    pts = [list(wall["start"]), list(wall["end"])]
+    ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+    if ln <= 1e-6:
+        return out
+    ux, uy = (pts[1][0] - pts[0][0]) / ln, (pts[1][1] - pts[0][1]) / ln
+    for which in (0, 1):
+        d = (-ux, -uy) if which == 0 else (ux, uy)            # outward along the axis
+        p0 = pts[which]
+        best = None
+        for o in others:
+            half = float(o.get("thickness") or 0.0) / 2.0
+            t = _axis_hit(p0, d, o["start"], o["end"], half)
+            if t is not None and core.JOIN_MIN_M <= t <= reach and (best is None or t < best[0]):
+                best = (t, o, "meets")
+        if best is None:
+            for o in others:
+                for e in (o["start"], o["end"]):
+                    t = (e[0] - p0[0]) * d[0] + (e[1] - p0[1]) * d[1]
+                    off = abs((e[0] - p0[0]) * d[1] - (e[1] - p0[1]) * d[0])
+                    if core.JOIN_MIN_M <= t <= reach and off <= max(float(o.get("thickness") or 0.0), float(wall.get("thickness") or 0.0)) \
+                            and (best is None or t < best[0]):
+                        best = (t, o, "end")
+        if best is None:
+            continue
+        t, o, how = best
+        q = (p0[0] + t * d[0], p0[1] + t * d[1])
+        if not core._join_clear(tuple(p0), q, openings):      # the builder refuses a join through or beside a drawn door or window
+            continue
+        pts[which] = [round(q[0], 4), round(q[1], 4)]
+        out.append({"end": "start" if which == 0 else "end", "to": o.get("id"), "moved_m": round(t, 3), "how": how})
+    wall["start"], wall["end"] = pts
+    return out
+
+
+def partition_thickness(building: dict, lid, p: dict) -> float:
+    """The thickness of a wall built from a single drawn line (no pair, so no measured width): the median of the level's thin walls (at most
+    ``line_partition_max_m``), else ``line_partition_default_m``. Never the thickness of the wall it meets: a partition joined to a 0.5 m wall
+    is not a 0.5 m wall (its RC4 band would cover faces it does not stand on)."""
+    thin = sorted(float(w["thickness"]) for w in building.get("walls") or []
+                  if w.get("level_id") == lid and w.get("thickness") and float(w["thickness"]) <= p["line_partition_max_m"])
+    return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
+
+
+def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None) -> tuple:
+    """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
+    projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
+    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``."""
+    p = _p()
+    rp = AR.params()
+    lid = host.get("level_id")
+    (x0, y0), (x1, y1) = host["start"], host["end"]
+    ln = _wall_length(host)
+    if ln <= 0:
+        return [], [o.get("tag") for o in ops]
+    made, skipped = [], []
+    for op in ops:
+        at = _moved([op["place"]], lid, shifts)[0]
+        t = max(0.0, min(1.0, ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)))
+        centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
+        width = float(op["width"])
+        if any(math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1]) <= float(o.get("width") or 0.0) / 2.0 + rp["place_tol_m"]
+               for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")):
+            skipped.append(op.get("tag"))
+            continue
+        n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
+        ev = AR.evidence(dec, "reading_agent_glazed_wall")
+        ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
+                                                f"{width:.2f} x {float(op['height']):.2f} m; {dec.get('reason')}")
+        o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
+             "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
+             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev],
+             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
+        if op.get("assumed"):
+            o["assumed"] = list(op["assumed"])
+        building.setdefault("openings", []).append(o)
+        made.append(o["id"])
+    return made, skipped
+
+
 def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
-    """``line_role`` applied (module docstring)."""
+    """``line_role`` applied (module docstring); a ``glazed_wall`` (``effect.openings``) also cuts its tagged openings (round R4, cause 4)."""
+    out = _set_line_role(building, dec, params, decisions, shifts)
+    ops = (dec.get("effect") or {}).get("openings")
+    if not ops or out.get("outcome") not in ("applied", "confirmed"):
+        return out
+    host = next((w for w in building.get("walls") or [] if w.get("id") == (out.get("changed") or {}).get("wall")), None)
+    if host is None:
+        return dict(out, message=out["message"] + "; its openings are recorded: the wall it stands on is not in this reading")
+    ids, skipped = cut_glazed_openings(building, host, ops, dec, shifts)
+    note = (f"; cut {len(ids)} opening(s) from the drawn size tags ({', '.join(ids)})" if ids else "; no opening cut") \
+        + (f", {len(skipped)} stand already ({', '.join(str(x) for x in skipped)})" if skipped else "")
+    changed = dict(out.get("changed") or {}, openings=ids)
+    return dict(out, outcome="applied" if ids or out["outcome"] == "applied" else "confirmed", message=out["message"] + note, changed=changed)
+
+
+def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
+    """The wall of a ``line_role`` decision (``set_line_role``)."""
     p = _p()
     e = dec["effect"]
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
@@ -100,11 +246,13 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
         line = rec["line"]
         if math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) <= 1e-6:
             return AR.outcome(dec, "failed", f"{e.get('target')}: the pair has no length")
+        measured = bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width"))
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
-        thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3)
+        thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
+            else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
         for w in walls:
             if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
-                return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already")
+                return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already", {"wall": w["id"]})
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
         wid = f"w_{lid}_a{n}"
@@ -119,9 +267,14 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
         if heights:
             new["height"] = heights[len(heights) // 2]
+        # round R4 (cause 1): the wall joins the wall network like a drawn one (its ends meet the walls within the builder's join tolerance)
+        joins = join_wall(building, new)
+        if joins:
+            new["adjusted_by_ai"]["changed"]["joined"] = joins
         building.setdefault("walls", []).append(new)
-        return AR.outcome(dec, "applied", f"{wid}: a wall of {thick:.2f} m on the drawn pair {rec.get('id')} ({e.get('target')})",
-                          {"role": [was, "wall"], "wall": wid})
+        return AR.outcome(dec, "applied", f"{wid}: a wall of {new['thickness']:.2f} m on the drawn pair {rec.get('id')} ({e.get('target')})"
+                          + (f", joined at {len(joins)} end(s) to {', '.join(sorted({j['to'] for j in joins}))}" if joins else ""),
+                          {"role": [was, "wall"], "wall": wid, **({"joined": joins} if joins else {})})
     if role in NON_WALL and was == "wall":
         target = next((w for w in walls if w.get("id") == e.get("target")), None)
         if target is None:
@@ -156,7 +309,8 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
                                                               "reason": str(dec.get("reason") or "")[:300]})
         return AR.outcome(dec, "applied", f"{target['id']} is {role}, no room needs it: removed (its record is kept in agent_removed_walls)",
                           {"role": ["wall", role], "wall": target["id"]})
-    return AR.outcome(dec, "confirmed", f"{e.get('target')} is {was or 'a wall'} already: nothing to change")
+    return AR.outcome(dec, "confirmed", f"{e.get('target')} is {was or 'a wall'} already: nothing to change",
+                      {"wall": e["target"]} if role == "wall" and e.get("target") in {w.get("id") for w in walls} else None)
 
 
 # ------------------------------------------------------------------------------------------------------ room_add
@@ -175,6 +329,46 @@ def drawn_wall_lines(records) -> list:
     return out
 
 
+def snap_gaps(lines: list, reach: float, touch: float = 1e-3) -> list:
+    """The short segments that close the gaps between drawn wall lines the way the builder joins walls (round R4, cause 3): a free end of a
+    line (no other line within ``touch``) is carried along its own axis to the first other line within ``reach`` (a wall that stops a few
+    cm short of the wall it belongs to); no line is moved or cut, the bridges are returned. ``lines``: ``[(a, b), ...]`` in building metres;
+    ``reach``: the builder's join tolerance (``wall_join_m()``) and half the walls' thickness (the builder measures to the other wall's face,
+    the lines here are centre lines)."""
+    from shapely.geometry import LineString, Point
+    from shapely.strtree import STRtree
+
+    geoms = [LineString([a, b]) for a, b in lines if math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9]
+    if len(geoms) < 2:
+        return []
+    tree = STRtree(geoms)
+    out = []
+    for k, g in enumerate(geoms):
+        (ax, ay), (bx, by) = g.coords[0], g.coords[-1]
+        ln = g.length
+        for (px, py), (dx, dy) in (((ax, ay), ((ax - bx) / ln, (ay - by) / ln)), ((bx, by), ((bx - ax) / ln, (by - ay) / ln))):
+            pt = Point(px, py)
+            near = [int(i) for i in tree.query(pt.buffer(max(reach, touch)))]
+            if any(i != k and geoms[i].distance(pt) <= touch for i in near):
+                continue                                              # joined already
+            ray = LineString([(px, py), (px + dx * reach, py + dy * reach)])
+            best = None
+            for i in near:
+                if i == k:
+                    continue
+                hit = geoms[i].intersection(ray)
+                if hit.is_empty:
+                    continue
+                for h in getattr(hit, "geoms", [hit]):
+                    if h.geom_type == "Point":
+                        d = pt.distance(h)
+                        if best is None or d < best[0]:
+                            best = (d, (h.x, h.y))
+            if best is not None and best[0] > touch:
+                out.append(((px, py), best[1]))
+    return out
+
+
 def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=()) -> tuple:
     """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
     drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
@@ -186,8 +380,9 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     if not walls and not extra_lines:
         return None, None, f"{lid} has no wall to close a room with"
     thick = sorted(float(w.get("thickness") or p["build_wall_thickness_m"]) for w in walls)[len(walls) // 2] if walls else p["build_wall_thickness_m"]
-    faces = list(polygonize(unary_union([LineString([tuple(w["start"]), tuple(w["end"])]) for w in walls]
-                                        + [LineString([tuple(a), tuple(b)]) for a, b in extra_lines])))
+    lines = [(tuple(w["start"][:2]), tuple(w["end"][:2])) for w in walls] + [(tuple(a[:2]), tuple(b[:2])) for a, b in extra_lines]
+    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0)
+    faces = list(polygonize(unary_union([LineString(list(ln)) for ln in lines] + [LineString(list(b)) for b in bridges])))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
     if not hit:
@@ -222,7 +417,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
             return AR.outcome(dec, "confirmed", f"{r['id']} ({r.get('label')}) covers the label of {e.get('target')} already")
     by_type = bool(e.get("by_type"))
     lo, hi = e.get("area_limits") or p[f"room_{e['size']}_m2"]
-    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)) if by_type else ())
+    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)))   # round R4 (cause 3): a label's face counts the drawn lines too
     if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid):
         ring, area, why = _moved(e["polygon"], lid, shifts), e.get("area_m2"), None   # a stored reading holds no pair records: the verdict's own outline
     if ring is None:
@@ -239,12 +434,14 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
         ev.update(method="inferred", entity=e.get("target"), text=None,
                   note=f"no label is drawn in the closed face of the built and drawn walls of {lid} ({area:.1f} m2): the reader names it a "
                        f"{e.get('type')}; dimension texts in the box: {', '.join(e.get('evidence_texts') or []) or 'none'}; {dec.get('reason')}")
-        room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": e["type"], "polygon": ring,
+        room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": SCHEMA_ROOM_TYPE.get(e["type"], e["type"]), "polygon": ring,
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
                                                                                        f"({dec.get('reason')})"},
                 "label_role": True, "label_placeholder": None,
                 "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
+        if e["type"] in SCHEMA_ROOM_TYPE:
+            room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
         building.setdefault("rooms", []).append(room)
         return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} (the closed face of the built "
                                           f"and drawn walls)", {"room": room["id"]})

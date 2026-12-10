@@ -11981,3 +11981,385 @@ its stacking anchors as "target gone", and `publish` replaced the whole file. Th
 unpinned baseline with the applied file, never with the published state before the round. Round R4 gets the cause: a published round
 inherits every earlier published decision that still fits (confirmed, never dropped by silence), and the gate also compares against
 the state published before the round. The pre-flight baseline is updated with the round-2 file.
+
+## Round R4: what the reader proposes must close the room, not open new findings (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md`, the builder's round after the reader's round 3 (`reader_reports.md`, "round 3"; brief
+`brief_phase2_r4.md`). Every rule is general (no project, layer or block name; a word of a language belongs to the vocabulary tables).
+Thresholds: `reading_agent:` of `wenart/defaults.yaml`, mirrored in `BUILTIN`. Tests: `tests/test_roundR4_reading_agent_20261210.py`.
+Lessons UL749 and on.
+
+**Cause 1: applied line_role walls open RC4 instead of closing it (the real13 fall)** (`reading_check.model_wall_layers`,
+`ingest/agent_build.py:join_wall`). Diagnosis on the apply rerun of round 3 (`round3/apply/rerun`, real13 L0): the 31 walls the reader built
+from line sets carry the layer of THEIR line in their evidence (`KAPI-GOR`, a door layer), and RC4 reads "the layers the reading took the
+walls from" (`model_wall_layers`) as wall layers: so every other stroke of the door layer (402 of them on L0) became a "drawn wall face",
+the paired ones (door leaves) were faces "the model does not build", and RC4 read 20.5 m / 25.5 m / 25.5 m / 24.5 m on L0..L3 (name-only
+layers: nothing). The new walls were not the missing faces, their own faces were covered. Rule: the evidence of a wall the reasoning
+reader built (`rule` `reading_agent...`) is no vote that its layer draws walls (`model_wall_layers` leaves it out; the wall itself stays
+covered by its band; a DRAWN wall on that layer still votes). Second half of the rule (the brief's "joins the wall network like any drawn
+wall"): `agent_build.join_wall` LENGTHENS each end of a wall built from a line or a pair along its own axis onto the centre line of the wall it
+meets, by at least `generic.core.JOIN_MIN_M` and at most the builder's own join tolerance (`JOIN_MAX_M`, 0.4 m, both read from there, never copied), and
+only where the builder's own opening test (`generic.core._join_clear`) finds no opening of the level in the way; it never trims (review B7: the first
+version also cut a stub back and ignored openings, so a door could end up inside a join). A wall from a single line (no measured pair width) is a
+partition: its thickness is the median of the level's partitions when they are thin (`line_partition_max_m`, 0.15 m), else `line_partition_default_m`
+(0.1 m), never the thickness of the structural walls it meets (review S6); the joins are in the outcome, the wall's `adjusted_by_ai.changed` and the message. A T
+is not cut into two walls: the wall it meets keeps its record and its openings (the builder's union needs no split). Tests: `test_cause1_*`.
+
+**Cause 2: within one round, a later proposal may rest on an earlier accepted one** (`reading_agent/order.py`, `verify.py:verify_all`, `dry_apply`, `undry`,
+`rests_on`; `ingest/agent_reading.py:apply_building`). `room_add` and `opening_add` were measured against the draft's walls only, so a
+room behind a wall proposed in the same file was "no closed face of the walls holds the label" (five `room_add` on real13) although the wall
+was accepted. Rule: the proposals are verified in dependency order (`order.tier_of_rec`: 0 the stacking anchors, 1 the `line_role` proposals that make a wall or a glazed wall, 2 everything else, a notation, a removal
+and a `hull_wall` completion included; the order of the file is kept inside a tier and in `verdicts.json`); an accepted
+wall is applied to the reading in memory with the very code that will build it (`agent_build.set_line_role`, joins included) before the next
+proposal is measured, so a later room, opening or wall is measured against the building the file makes; the dry walls are taken out again
+before the anchors' turns are measured and nothing is written. A verdict that rests on one says so, measured: the check runs again on the clean
+reading and the verdict rests on the accepted proposal when it is then refused or another verdict (`effect.rests_on`: proposal, wall, what the
+check says without it; a line in the message and so in `feedback.md`). `apply_building` sorts by the same function (`order.tier_of_effect`, one order for verify and apply: review B1 found
+apply putting every `line_role`, removals too, first while verify dry-applied walls only, so a verdict could rest on a state the build never had; a test
+asserts the two orders are equal). The dry run now applies what the build applies: walls, notations (removals), `room_add` and `opening_add`, and `undry`
+restores the snapshot of everything the dry run wrote (walls, openings, rooms, removed walls, the plan-footprint cache: review S1); `rests_on` and the
+`apply.md` table "Decisions that rest on an earlier accepted one" say which verdicts depend on which (review S2); `finding_verdict` is a dry kind too. Tests: `test_cause2_*` (a room behind a wall of the same file is accepted, alone it is rejected; a rejected wall
+is no ground; a wall that stands already is nothing to rest on; apply puts the walls first; the accepted file carries `rests_on`).
+
+**Cause 3: room_face snaps like the builder** (`ingest/agent_build.py:room_face`, `snap_gaps`; `reading_agent/verify.py:v_room_add`). On real19 L0
+four `room_add` failed with "no closed face of the walls holds the label" because `room_face` polygonised the raw wall centre lines: the drawn
+walls stop a few cm short of the wall they belong to (w_L0_027 at y 12.86, w_L0_016 at y 12.96). Rule: `snap_gaps` carries a free end of a line (no
+other line within 1 mm) along its own axis to the first other line within the builder's join tolerance (`generic.core.JOIN_MAX_M`, read through
+`wall_join_m()`) plus half the median wall thickness (the builder measures to the other wall's face, these are centre lines); the bridges are
+added to the lines before they are polygonised, no line is moved. And the text variant counts the drawn wall lines (`drawn_wall_lines` of the
+level's decision records) like the box variant: `v_room_add` and `add_room` pass them for every `room_add`, not for the type variant only.
+Tests: `test_cause3_*` (a label inside walls that stop 0.1 m short is held by a closed face, raw lines close nothing, 0.9 m is a gap that stays
+open; the reach is the builder's; the text variant closes a face with a drawn line and refuses without it).
+
+**Cause 4: a glazed wall is a wall with an opening, not a solid one** (`reading_agent/schemas.py`, `verify.py:v_glazed_wall`, `glazed_tags`,
+`glazed_openings`; `ingest/agent_build.py:set_line_role`, `cut_glazed_openings`, `add_room`). `line_role` had no role for a wall whose line set
+lies on a window or door layer with drawn size tags (real13 P4, P6..P11, the sliding windows): code could only build it solid. New role
+`glazed_wall` (`LINE_ROLES`): the wall is measured as the wall it is (the `wall` rule: it cuts no room, meets the building, lies on a layer that can
+hold a wall), and every drawn size tag within `glazed_tag_reach_m` (1.0 m) of its line and beside its span (`glazed_tag_along_m`, 0.3 m past either end: review B8, the
+first version took tags beside the wall's end in the next room) is one opening; the role's own condition is measured, the line lies on a window or door layer
+or a tag stands on it (`glazed_on_line_m`), else the proposal is rejected, and the effect has a contract (`contracts.check_glazed_effect`):  the type is the tag's (`tag_kind`: as high as
+a door is a door's, under a window's, else the code's or words'), width and height the tag's, a window's sill the storey default
+(`apply_window_sill_m`; none for floor-level glass) lowered so the head stays under the wall, the place the tag's projected on the line; the same
+text twice within `glazed_dup_m` (a text on two layers) is one tag, an overlapping tag, one that does not fit the wall, an ambiguous glued width and
+a place an opening of the reading holds already are left out and said in the verdict; no tag at all is a rejection (a plain `wall` says that).
+Applied by `set_line_role`: the wall (or the wall that stands on the line, `confirmed`) and one opening per tag with the tag's text as evidence
+(`reading_agent_glazed_wall`, same fields as `opening_add`'s). The type list of `room_add` gets `shop` (`schemas.COMMERCIAL_ROOM_TYPES`, a
+commercial unit): its face range is `room_shop_m2`, its name the role name of the project's language (`room_names.ROLE_NAMES`, the vocabulary table
+that names every inferred room: Dükkan / Shop; review S8: the Turkish word stands there on purpose, the table is the one place for room words), the schema's room type stays `other` and `room_use: shop` says what it is. Thresholds in
+`defaults.yaml` and `BUILTIN`: `glazed_tag_reach_m`, `glazed_dup_m`, `room_shop_m2`. Tests: `test_cause4_*`; the R3 test that pinned
+`ROOM_ADD_TYPES` to the schema's types now adds the commercial one.
+
+**Cause 5: off-plan loop points** (`reading_agent/questions.py:place_check`, `every_hull_distance`; `verify.py:v_finding_verdict`). Six
+balcony-missing and three lift or stair-missing findings of the loop on real13 point at places on the plot line or beside the title block, 3 to
+17 m from every element. The place check of round R2 (`on_plan` / `off_plan`) said `unknown` for them because the level it was asked on (L-1)
+held 10 walls, under `loop_place_walls_min`, so no plan to test against, and the fit applied the 3 m reach. Rule: where the level has too few
+walls to say where its plan is, the building's other levels do: a point off the hull of EVERY level that has a plan (at least `loop_place_walls_min` walls) by more than the evidence reach
+(`finding_evidence_reach_m`, a balcony's depth where that is more) is `off_plan` with `basis: every level's hull`; a point nearer than that
+stays `unknown` (the 3 m reach test applies as before) and a level with a plan keeps its own test; the asked level's own fragment hull counts too (review S4): a point that lies on it is on something the level draws, so a level
+registered off the others gets no waiver on everything it holds. For `lift_missing`, `stair_missing` and
+`balcony_missing` an `off_plan` point waives only the REACH test (R3 item 3), the evidence must still fit the kind's rule (a lift room or its
+word, a stair, an outdoor space), and the verdict is accepted inferred; the waiver is logged in the verdict (the `place_off_plan` check with its
+basis, `effect.place_check`, and a line in the message). The packet's question for such a point has no ring on blank paper, as for an off-plan
+point of a level with a plan. Tests: `test_cause5_*` (a finding 11 m off the hull with the element named is accepted, one 1 m off is not, a
+bedroom is no lift whatever the place, a level with a plan keeps its own test, no hull at all stays `unknown`).
+
+**Cause 6 - finding kinds with no fit rule (a verdict on them was recorded and refuted nothing, so the loop stayed open).** New measured rules in
+`wenart/reading_agent/fit.py`, wired into `verify.FIT_RULES`; none takes the reader's word. `RC9`, one rule per claim (review B2: the first version let any mark that
+equalled the model's elevation refute every RC9 finding of the level, and compared the printed value, which a relative zero, a plan frame shift or a ground
+datum puts off the model by a constant: real13 has +2.50). A rule measures the mark's `z` (the model frame; the mark must be a `floor` mark) against the
+level's elevation within `finding_mark_tol_m`: `RC9` with a `section_floor_m` (the section's floor, and now also the storey mark with the datum, in the model
+frame) needs a mark nearer to the model than the section's value; `RC9:section_unused` (heights not used) needs a floor mark that agrees; `RC9:storey_height`
+(`to_level` is the level above, written by the self-check) needs agreeing floor marks on BOTH floors of the storey, one is the evidence and the code looks for
+the other; every other RC9 finding (between storeys, terrain at a door, ground line, conflicts, the last storey's own height) has no rule and is recorded only. `RC7` without a claim (a level built with low reading confidence): NO rule (review B4: the
+first version let one room of one listed label refute the whole finding, but the finding says the level's outer walls do not close, and nothing a label
+measures says they do; no measurement of the closure exists in the reader, so the finding stays open and a verdict on it is recorded only, as in round R3). `RC17:core_space_unbuilt`: a
+room of the KIND the label names (review S5: the first version took any stair or shaft room for a lift label; now a lift label wants a lift room by the
+completion's own test, a stair label a stair room, a shaft label a shaft room, by the room-name table's roles) or one that carries the label, whose outline
+lies within `finding_core_reach_m` of the label. `entrance_missing`: a door
+on the outline of the level's plan that is a way in from outside (`completion.outer_doors` where the reading knows its wall) within the LOOP's own
+reach (`critic_checks.ENTRANCE_REACH_M`, 2.5 m, one named value read from there: the first version had its own 4.0 m and accepted doors the finding's own
+measurement had refused; the parameter `finding_entrance_reach_m` is gone) of the drawn entrance (a place off the plan waives the reach test only,
+`PLACE_WAIVER`). `RC6:label_outside` by design: the same door test, and the label must name an entrance (`room_names.names_role`: the room-name table's
+porch role in any language of the table; the first version never read the label, a living room's label with a door 1 m away was accepted). Schedule tables that are finish lists
+(review B5: the first version counted any text with one letter as a row, the label itself as a row, and two rows were enough, so a room's label
+with its area text and a taller text near it was a "table"): a row is a text of letters with NO digit, the label itself is no row of its own list,
+`finding_finish_rows_min` (now 3) OTHER rows stand in its column, all under a title of letters (no digit) `finding_table_title_ratio` times as tall
+within `finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. The two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
+claim) are as they were in round R3 again (review fixes B2, B4); the fixture marks of R2 got a `z` and a `kind`. Tests: `test_cause6_*` (each rule with its wrong case).
+
+**Cause 7 - packet completeness (the reader could not see what its own questions pointed at).** (a) A level the self-check's findings, the loop's
+open findings or a low reading confidence point at lists EVERY line set: `draft_lines_max` of them in `draft.json`, the rest in pages of
+`draft_page_rows` rows under `draft_pages/<level>_line_sets_<n>.json`, named by the level's `line_sets.pages` (`draft.line_set_rows`,
+`draft.asked_levels`, written by `packet.make`); a level nobody asks about stays counted (`not_listed`). (b) `questions.unassigned_plans`: a region
+that is no level's plan (a section, a sheet of no class, a plan with no level) that holds a text titled as a plan or a roof plan (`titles.class_of`, or
+a name with a level mark in letters `plan_title_height_ratio` times the region's median text height) raises a `region_split` question
+(`draft_answer.unassigned`) naming the region and the titles. On real13 this finds the terrace plan title that the reading folded into the
+section region r1 (it made no level of it). New thresholds `draft_page_rows`, `unassigned_texts_max`, `plan_title_height_ratio` in
+`defaults.yaml` and `BUILTIN`. Review fixes: (S9) `packet.md` and `tools.md` name `draft_pages/` (with the number of paged line sets and files) and the manifest
+counts them (`counts.draft_pages`, `counts.line_sets_paged`), so the reader is told they exist; (S10) the fallback of `unassigned_plans` (a name and a level mark in
+tall letters, no sheet word) is not asked of a section or an elevation (`questions.STOREY_LABEL_REGIONS`): their storey labels are exactly such texts; a plan
+title with a sheet word counts wherever it stands. Tests: `test_cause7_*`, `test_s9_*`.
+
+**Cause 1b (found at the real13 re-run of the round).** Taking the reader's walls out of the layer votes cleared RC4 but left them "on no drawn wall
+line" for RC5 (19 new minor findings: the reader's walls stand on lines of a door layer). `reading_check.cited_segments`: RC5 measures a wall the
+reader built against the drawn lines its evidence cites (`entity`, ids joined by `+`) as well as against the wall layers' lines (review B6: `read_bakeoff.render.entity_ids` reads every form of the evidence string, ids joined by `+` or `,`, any case,
+the one parser that `cited_segments` uses); RC4 is unchanged (a
+cited door-layer line is still no wall face), a wall the reader did not build gets nothing. Test: `test_cause1_rc5_measures_a_reader_wall_*`.
+
+**Cause 8 - a round must not drop what the project already decided (found when the coordinator published real19 round 3).** The packet of a round is made
+on the PINNED reading, so the stacking questions that the published round-2 decisions answered were gone; the reader wrote only what was still open;
+`publish` replaced the whole file; real19 went from "ready" to "fix before a pod run" (3 critical RC2: L1, L2, L3 do not stack on L0, anchors 2.82 m off);
+the gate compared the unpinned baseline (which has no anchors either) with the applied file and saw nothing. Rule, four parts (`reading_agent/standing.py`):
+(a) `verify` measures every decision of the published file again against the packet (the very check of its kind, anchors included; a finding verdict is
+matched to the packet's finding by its fingerprint, not by its id) and carries those that still fit into `verdicts.json` and so into `accepted.json`
+as `inherited` (`round` = the round it came from, `from`, `standing`, `confirmed_in`; ids `i<round>_<id>`); one that no longer fits, one answered again by
+the reader (it replaces it) and one whose finding is gone are left out with the reason (`dropped_inherited` in `accepted.json`, a table in `apply.md`
+and `feedback.md`); silence never drops a decision. (b) The packet lists them (`standing.json`, a table in `packet.md`, `counts.standing`) and the reader
+may withdraw one with a reason: the new proposal kind `standing_veto` (`points_at` the `st` id, `answer.because`), recorded under `vetoed`. (c) The
+gate also compares the applied reading with the reading the published file gives at the same commit (`published_run/`, `gate.published_compare`): the
+self-check's critical count and verdict may not get worse and the loop's open findings may not rise, else the round falls (a veto of the anchors falls on the
+RC2 criticals). (d) `publish` refuses a gate without that comparison and one made against another published file (`check_gate` asks for it). Tests:
+`tests/test_roundR4_standing_20261210.py`. The kind count of the schema test is 14.
+
+
+**Review round (B1-B8, S1-S11, cause 8): the re-verify of the round-3 proposals on fresh packets** (commit 984776eb, packets made again on that commit; the
+reader's proposals are the stored ones of round 3, `verify`, `apply` and `gate` run again; no `--update`, nothing published).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| inherited from the published round-2 file | 11 of 33 standing (15 superseded by the reader, 4 finding verdicts whose finding is not in this packet, 3 no longer fit) | no published file |
+| accepted (docs / inferred / inherited; of them change the draft) | 46 (22 / 24 / 11; 23) | 82 (18 / 64 / 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 84 (6 / 7); critical 3 -> 0, verdict fix -> ready | 282 -> 283 (8 / 7); critical 1 -> 0, verdict fix -> ready |
+| against the published state (critical, loop open) | 0 -> 0, 33 -> 33 | no published file |
+| gate | holds | holds |
+
+Cause 8 on real19: with the round-3 proposals and the published round-2 file as standing decisions the applied reading has 0 critical findings
+(the four stacking anchors of round 2 are inherited: L1, L2, L3 keep their moves) and its pre-flight (`wenart.preflight run`, reading, self-check, fit,
+decor, refit, stair walk, bare Blender build, top-downs, RC17) is `ready`. The same round with the four anchors vetoed (`standing_veto`, proposals added
+to the stored ones) falls: 3 critical RC2 (L1 2.82 m, L2 1.70 m, L3 1.70 m off), the published state has 0, verdict ready -> fix before a pod run. The loop's open
+findings do not fall in either project (33 -> 33, 84 -> 84): the phase-2 target is not met by the round-3 proposals.
+
+**Review pass 2, C8-1 - a standing decision is carried by what it pointed at, not by the id.** `standing.inheritable` built each inherited proposal from
+the published `points_at` and `answer` only; the ids a reading numbers itself (`o_`, `d_`, `w_`, `f_`, `r_`, `ls_`, `gp_`) change when the reading changes
+and the place was never compared (`ident_place_tol_m` unused): a published "`o_L0_003` is a window" retyped whatever door `o_L0_003` is in the new
+reading. Rule (`reading_agent/pointed.py`): every verdict records `effect.pointed` = `{id: {kind, level, file, at (drawing frame), at_m (metres),
+extent_m}}` (`verify.verdict_of`, contract `check_accepted`); an inheriting round finds each thing again by place within `ident_place_tol_m` and extent
+within `standing_extent_tol` (new, 0.25): the id when it stands there (`same`), the one other thing of the kind that does (`moved`, kept in
+`inherited.moved`), else the decision is dropped with the reason in `apply.md` (nothing lies there, or several do). A finding verdict's evidence that is
+lost is left out while one piece remains (the fit rule measures the rest). A published file from before the record is read from its effect (anchor `at`,
+region `pin`, stair route `place`); a decision that retypes or builds on a numbered thing (`opening_type`, `line_role`, `opening_add`, `opening_merge`,
+`room_add`) and holds no place at all is dropped (it could be any thing now); the kinds that measure their own thing (anchors, routes, completions,
+verdicts, keeps) stay on their id and kind (`weak`). Tests: `tests/test_roundR4_standing2_20261210.py::test_c81_*`.
+
+**Review pass 2, C8-2 - a stored refutation is no evidence.** `v_finding_verdict` returned "is refuted_by_agent already" before any fit rule ran when the
+loop's stored findings (a loop run after publish) marked the finding, and `standing.mark` forced `changes_draft` True from the old decision: a refutation
+accepted under a rule that was later narrowed or withdrawn (RC9, RC6, RC7 in this very review) was carried on for ever; and a reader that answered the
+same loop verdict again got `changes_draft` False, superseded the inherited one, and `finding_verdict_rows` left it out, so the refutation was lost. Rule:
+a finding whose status is `refuted_by_agent` is judged by its fit rule against this packet like an open one (`effect.was_refuted_by_agent`, check
+`stored_refutation_is_no_evidence`): evidence that does not fit is rejected (an inherited one is dropped with that reason), evidence that fits changes the
+draft, whoever wrote the verdict; a finding closed by code stays "nothing to change". An inherited finding verdict changes the draft by its own rule,
+not by the old flag (an anchor, which measures 0 m on the pinned reading, is still forced). Tests: `test_c82_*`.
+
+**Review pass 2, smaller 1 and 2 - the gate against the published state compares by identity.** `gate.published_compare` compared the critical COUNT with
+the published state, computed `new_crit` and never used it, and ignored majors: one critical gone and another new passed, and an RC4 opened again by a
+`standing_veto` or a dropped decision (a major finding) passed. Now a critical or a major self-check finding of the applied reading that the published
+state does not have (the baseline's `_fkey` identity, advisory findings left out, the same test as the unpinned baseline's `new_severe`) falls the round
+(`self_check.new_severe` in `gate.json`); the count rule stays as the second test. The `standing_veto` is taken on the reader's word in `verify`; its
+docstring now says it is safe only because of this comparison. Test: `test_smaller1_*`.
+
+**Review pass 2, smaller 3 - an inherited anchor is measured where it is not applied yet.** The packet's reading has the published pins applied, so the
+walls of two anchored storeys overlap there already and "does the move lift the overlap of the drawn walls" was vacuous for an inherited anchor (it read
+"0 m apart, they stack"). `verify.unpinned_ctx` opens the reading of this commit WITHOUT any agent decision (`<packet>/unpinned/`, the gate's own
+baseline, `gate.unpinned_reading`: reused while its commit equals the packet reading's, made by the ingest when missing); `verify_all` measures every
+inherited stacking anchor there (`effect.frame: unpinned`): the move must still lift the overlap or one of the rule reader's other placements must agree,
+else the anchor is rejected and so dropped with the reason. It adds nothing to `cx.pins` and gives no turn (the packet's reading holds it already). When
+the baseline cannot be made (another commit, no converter) the anchor is measured on the packet's reading as before and its message and checks say
+so (`measured_on_the_unpinned_reading` false). Tests: `test_smaller3_*`.
+
+**Review pass 2, smaller 4 - a storey height is not measured by the marks that ARE the elevations.** `RC9:storey_height` took agreeing floor marks on both
+floors as the drawing's evidence; when a level's `elevation_source` is `level_mark` its `z` agrees with that mark by construction, so a misread mark
+refuted the finding about itself. `fit.storey_height_circular`: when either floor of the finding (`level`, `to_level`) takes its elevation from a level
+mark the claim has no rule here and a verdict on it is recorded only, with the reason in the message and in the check `a_fit_rule_exists`; a storey whose
+floors stand on a section or a storey rule is measured as before. Test: `test_smaller4_*`.
+
+**Review pass 2, smaller 5 - a door whose wall is not in the reading is no way in.** `fit._door_of_hull` ran the way-in-from-outside test
+(`completion.outer_doors`: one side a room, the other outside) only "where the reading knows its wall" and skipped it otherwise, so a door on the
+outline whose wall the reading did not hold was accepted as an entrance (`entrance_missing`, `RC6:label_outside`). Now a door with no wall in the reading
+does not count ("its wall is not in the reading: it cannot be shown to be a way in from outside"); a wall gap (`opening`) is tested as before. The two
+R4 tests of the entrance rules give their door a real outer wall (`_c6(ring=True)`) and a new assertion has the same door without its wall refused. Test:
+`test_cause6_an_entrance_missing_finding_*`.
+
+C8-1, found when the real19 round was re-run for this review: the first version compared a recorded place in the building's metres (`at_m`) as well; the
+stair routes of the published round-2 file record their stair's place in the frame of the UNPINNED reading, and the packet's reading has the published
+pins applied (the stair stands 2.8 m elsewhere in that frame), so two good routes were dropped as "no stair lies at its place". The place is now
+compared in the drawing's own frame only (`at`; `at_m` stays in the record for the reader); a decision that records none borrows the place the same
+published file recorded for the same id (`pointed.known_places`: an anchor's `at`); and a decision the reader answers again is `superseded` before its
+things are looked for (the first version dropped a decision whose completion id the reading cannot resolve instead of letting the reader's word
+replace it). Tests: `test_c81_the_building_frame_*`, `test_c81_a_decision_the_reader_answers_again_*`.
+
+**Review pass 2: the re-verify of the round-3 proposals on fresh packets** (commit cd781fea, packets made again; the reader's proposals are the stored ones of
+round 3; `verify`, `apply` and `gate` run again; nothing published, no `--update`).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| standing decisions of the published file | 33: 11 inherited, 15 superseded by the reader, 7 left out (4 findings not in the packet, 2 evidence no longer fits, 1 planner completion id) | no published file |
+| inherited anchors measured on the unpinned reading | 4 of 4 (`measured_on_the_unpinned_reading`), 3 move a storey (2.81 m, 1.70 m, 1.70 m), 1 stacks already | - |
+| accepted (docs / inferred; of them inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 83 (6 / 8); critical 3 -> 0, fix -> ready | 282 -> 283 (8 / 7); critical 1 -> 0, fix -> ready |
+| against the published state: critical, loop open; new critical / major by identity | 0 -> 0, 33 -> 33; none / none | no published file |
+| gate | holds | holds |
+
+Cause 8 on real19 again: the applied reading has 0 critical findings and the pre-flight of the applied file (`wenart.preflight run --project real19`, the file
+in a folder outside `results/`) is `ready` (structural, 928 s, Blender build included). The same round with the four anchors vetoed falls on 3 new critical
+RC2 findings (L1 2.82 m, L2 1.70 m, L3 1.70 m off) against 0 in the published state. The loop's open findings still do not fall in either project.
+
+**Review pass 3, P3-1.** A published file from before `effect.pointed` (both current published files are this kind) gave a `stair_route` only `at_m`
+(building metres, never compared) and a `completion` only its level; neither op was in `PLACE_REQUIRED_OPS`, so `find` returned the same id as
+"weak" and a route kept its direction on whatever stair now holds the id, a `door_landing` was built at another door. General rule: every legacy
+decision that retypes or builds on a numbered thing and measures nothing that tells another thing from it needs a place in the drawing's frame
+(`stair_route` and `completion` join the list); a place the same file records for the id (an anchor's `at`) keeps the decision; decisions that measure
+their own thing (a finding verdict's fit rule, an anchor's overlap, a region's pin) stay on id and kind. Test: `test_p31_*` (the reviewer's case).
+
+**Review pass 3, smaller 1.** `gate._fkey` (check, level, rule, element ids) collapsed findings with no element ids onto one key (real19: 83
+findings, 76 keys; real13: 282 findings, 159 keys), so a new RC5 major on a level could hide behind a published one. The key now holds the message
+less its numbers and `gate._diff` counts per key (excess findings are new or gone, those at an unmatched place first); the baseline test and the
+published compare both use it, the "new critical or major" test stays. Test: `test_p3_smaller1_*`.
+
+**Review pass 3, smaller 2.** When `verify.unpinned_ctx` cannot make the unpinned reading, an inherited anchor was measured on the pinned one and
+stayed accepted with `measured_on_the_unpinned_reading` False. It now counts as not measured: `effect.measured` False (recorded only, not pinned),
+`effect.unpinned_unavailable` the reason. Test: `test_p32_*`.
+
+**Review pass 3, smaller 4.** Inherited anchors map ids on the pinned packet reading then are measured on the unpinned reading by the same ids.
+`verify.anchor_ids_agree` now checks each id is the same thing in both (`pointed.agrees`: kind, level, file, place in the drawing's frame, extent)
+and drops the anchor with the reason when it is not. Test: `test_p34_*`.
+
+**Review pass 3, smaller 3.** `standing_veto` is taken on the reader's word and the gate is its only measure; its strength depends on P3-1 and on
+smaller 1 (a new finding is not hidden by an old one). Both are fixed above; the docstring of `v_standing_veto` now says so.
+
+**Review pass 3: the re-verify of the round-3 proposals on fresh packets** (commit 06526c86, packets made again; the reader's proposals are the stored ones of
+round 3; `verify`, `apply` and `gate` run again; nothing published, no `--update`).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| standing decisions of the published file | 33: 11 inherited, 15 superseded by the reader, 7 left out (same as pass 2: P3-1 drops no further decision, the routes of the file are superseded and its completion borrows the anchor's place) | no published file |
+| inherited anchors: ids the same in both readings / measured on the unpinned reading | 4 of 4 / 4 of 4 | - |
+| accepted (docs / inferred; of them inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 83 (12 / 14); critical 3 -> 0, fix -> ready | 282 -> 283 (34 / 33); critical 1 -> 0, fix -> ready |
+| against the published state: critical, loop open; new critical / major by identity | 0 -> 0, 33 -> 33; none / none | no published file |
+| gate | holds | holds |
+
+The new / gone counts are higher than in pass 2 (6 / 8 and 8 / 7) because a finding is now its own key (smaller 1): the key holds its message less its numbers,
+and a finding whose wording changed counts as new and gone; the counts of findings and of severities are the same. The same round with the four anchors vetoed
+falls on the same 3 new critical RC2 findings (L1 2.82 m, L2 1.70 m, L3 1.70 m off) against 0 in the published state. The pre-flight of the applied real19 file
+is `ready` (structural, 789 s). Tests of the R1 to R4 files, reading_check, W1, `test_generality`, `test_run_stages`: 400 passed, 3 failed. One was `test_c81_the_building_frame_*`: its first
+assertion encoded the old "no place: the id stands (weak)" that P3-1 replaces; it now expects the drop (a tightening, folded into the P3-1 commit; the
+17 tests of the file pass). The other two (`test_generality`, `test_run_stages`) fail on the base commit as well. `reading_check score --gate`
+holds; the replay of 63 projects has 0 failed. The loop's open findings still do not fall in either project.
+
+**Review pass 4, P4-1.** `gate._fkey` held the message with every digit removed, so findings with no element ids and no place (RC5: `wall_id` was not copied
+by `check_rows`) lost the wall id that tells them apart, and `_diff` counted per key: a swap (one wall fixed, a new major on another) was ([], []) and the round
+held, in both gates and for the veto. Now `draft.check_rows` carries every locator of a finding (`<thing>_id`, `region`, `plan_walls`) into its element ids, the key
+keeps the id tokens of the message and strips the numbers that follow the reading, and a published fingerprint without the locator still finds its finding
+(subset of the row's ids). Tests: `test_p41_*` (the reviewer's swap; a walk of every check's rows on stored readings; the old fingerprint).
+
+**Review pass 4, smaller.** `pointed.PLACE_REQUIRED_OPS` listed the ops that need a place, so a new op was lenient by default. It is inverted: `SELF_MEASURING_OPS`
+(anchor overlap, finding verdict fit rule, region class / storey / repeat_of through the region pin, storey from a section through its text handles, keep) names the
+ops that measure their own thing; any other op is strict. The pass-3 tests stay. Test: `test_p42_*`.
+
+**Review pass 4, cause 9.** `tests/test_lessons.py::test_the_ai_prompt_and_the_report_carry_the_lessons` failed on the head: `architect_lessons.prompt_text` took the
+newest 40 non-process lessons of all areas, and the reading rounds' lessons (UL739 to UL778, area `other`) filled all 40, so the AI architect's prompt held no furniture,
+decor, terrace or site lesson. General fix: (1) a lesson has the area of the stage it teaches: `lessons add` takes `--area`, the model's area, else guesses `reading`
+from the words of a reading or structure matter (`architect_lessons.guess_area`), never `other` for one; the 48 lessons UL731 to UL778 are retagged `reading` by
+`scripts/retag_reading_lessons_20261210.py` (run once; ids and texts kept); (2) `prompt_text(consumer=...)`: the architect gets the newest lessons of its own areas
+(all but `reading`, never `process`) round-robin across the areas up to the unchanged limit of 40, so no area with lessons is left out; the reading agent's consumer gets the
+`reading` area; the architect's lesson review (`agent.lessons`) no longer asks the house about a reading lesson. The Argus test that every lesson is measured or asked
+exempts the reading area like the process one (a reading lesson is measured by the reading check and its gates, not by a walk of the house). Tests:
+`test_the_architects_prompt_carries_a_lesson_of_every_architect_area_*`, `test_the_prompt_takes_the_newest_per_area_*`, `test_a_new_lesson_has_the_area_*`.
+
+P4-1, found when the real13 round was re-run: two of the reader's stored round-3 proposals name RC7 findings whose `region` is now in the row's element ids; the reader's
+packet was made before, its rows hold none, and `ident.same_finding` took an empty list for no match (both proposals `@gone`, 80 accepted instead of 82). A finding of a packet
+made before is the same finding when the message, less its numbers, is the same and one of the two lists is empty; lists that differ stay two findings. Test:
+`test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_*`.
+
+**Review pass 4: the re-verify of the round-3 proposals on fresh packets** (commit ec3583c4, packets made again; the reader's proposals are the stored ones of round 3;
+`verify`, `apply` and `gate` run again; nothing published, no `--update`).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| standing decisions of the published file | 33: 11 inherited, 15 superseded, 7 left out (as in pass 3: the strict list drops nothing more) | no published file |
+| accepted (docs / inferred; of them inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 83 (12 / 14); critical 3 -> 0, fix -> ready | 282 -> 283 (44 / 43); critical 1 -> 0, fix -> ready |
+| against the published state: critical, loop open; new critical / major by identity | 0 -> 0, 33 -> 33; none / none | no published file |
+| gate | holds | holds |
+
+The first real13 run after P4-1 had 80 accepted instead of 82: two stored proposals about RC7 findings were `@gone` because the reader's packet held no element ids for them
+(follow-up commit: a finding of an older packet is found by its message). The new / gone counts of real13 rise from 34 / 33 to 44 / 43 because the key now holds the ids the
+message names: a finding that names another element (the agent's decisions renumber what they touch) is another finding; the counts of findings and severities are the
+same. The same round with the four anchors vetoed falls on the same 3 new critical RC2 findings. The pre-flight of the applied real19 file is `ready` (structural, 890 s).
+Tests of the R1 to R4 files, reading_check, W1, `test_generality`, `test_run_stages`, `test_lessons`, `test_argus_lessons`: 427 passed, 4 failed, all four fail on the base
+commit as well (`test_generality`, `test_run_stages`, `test_lessons::test_every_lesson_is_well_formed_*` (UL330 open without checks) and
+`test_lessons::test_a_new_request_*` (the id count)). `reading_check score --gate` holds; the replay of 63 projects has 0 failed. The loop's open findings still do not fall
+in either project.
+
+**Review pass 5, item 1.** The subset match of `standing._finding_match` made an old fingerprint without element ids and without place a match of every row of its check,
+level and message, and the first row won (two RC6 rows told apart only by their region: r_B's verdict went to r_A's finding). Now `_finding_matches` collects the rows that fit
+(rows with the very same element ids first) and a decision is carried only when exactly one fits; none: "not in this packet"; several: dropped as "ambiguous". Test: `test_p5_1_*`
+(the reviewer's case).
+
+**Review pass 5, item 2.** `ident.same_finding`'s empty-list leniency (pass 4 follow-up) was not gated: two packets of the current formula mapped a verdict on a located
+finding onto an unlocated one. The element ids of a finding changed meaning with the locator, so `ident.VERSION` is 4 and the leniency holds only when the reader's packet is of an
+earlier formula (fingerprint without the `i4-` prefix). The docstring now says that the message is compared less the number its check gave its place (`_unnumbered`) and nothing
+else. Test: `test_p5_2_*` (the reviewer's case).
+
+**Review pass 5, item 3.** `draft.check_rows` appended the locators after `element_ids[:12]` and both prints cut to twelve again, so a finding with twelve or more ids lost its
+locator from its print. The row now holds the locators first and cuts after (`draft.ELEMENT_IDS_MAX`, 12, the cut of the prints). Test: `test_p5_3_*`.
+
+**Review pass 5, item 4.** `region_class` (accepts `want == have` with no measure) and `storey` (inferred from no title) are safe only through their recorded pin, and a region with
+box None was kept weak. Both leave `pointed.SELF_MEASURING_OPS`; a region whose pin holds no box is dropped. Test: `test_p5_4_*`.
+
+**Review pass 5, items 5 and 6.** `architect_lessons.READING_WORDS` held common words (reading, proposal, anchor, pinned) and round labels, so architect lessons were guessed
+`reading` and left the architect's prompt; `add_lesson` overrode an explicit `--area other`. Now phrases only (no round labels), a given area always wins, the list is tested. The retag script is
+extended and run once (UL353, UL377, UL690, UL695 to 700, UL702 to 704, UL706 to 712, UL714 to 730: 36 lessons, each read: the loop, pre-flight, replay, fuzz, roadmap and the completion and
+hull rules teach the reading and structure side); UL701, UL705, UL713 stay. `prompt_text` takes no lesson of area `process` (UL571, UL575, UL593 were in the architect's prompt).
+Tests: `test_p5_5_*`, `test_p5_6_*`.
+
+**Review pass 5, item 7.** The reading area was exempt from the measure-or-ask coverage test while nothing consumed its lessons. `packet.md` now has the section "What the user
+has taught us about reading" (`architect_lessons.reading_md`: the unmeasured reading lessons first, newest first, then the measured ones, at most `reading_lessons_limit` = 60, each cut to
+`reading_lesson_chars` = 400, both named in `defaults.yaml` and `BUILTIN`; `counts.reading_lessons` in the manifest; `prompt_text(consumer="reading")` takes the same selection). A reading lesson
+names its measure in `checks` (`RC<n>`, `gate:<name>`, `test:<file>::<test>`, resolved by `reading_measure_problems`) or is shown; `tests/test_argus_lessons_20261028.py` requires one of the two and
+`tests/test_lessons.py` resolves the names. `scripts/fill_reading_lesson_checks_20261210.py` (run once) named the measures of 48 lessons (the gates of the pre-flight, replay, fuzz and the reading agent, and the tests of the
+R1 to R4 rules); the other reading lessons stay shown-only. Tests: `test_p5_7_*`.
+
+**Review pass 5, re-verify of the round-3 proposals (code 9cf15f75, fresh packets, so `packet.md` carries the section "What the user has taught us about reading", `counts.reading_lessons` 60).**
+`ident.VERSION` is 4 now (item 2), so the reader's packets of round 3 (formula 3) are legacy; their `packet.json` states 71 / 90 images, the folders hold 81 / 96 (the reader's zooms grew `images.json`), and
+the legacy check of pass 4 (counts of the manifest against the files) refuses them, as the reviewer asked. The re-verify therefore ran against a copy of the reader's packets whose `packet.json` states the
+image count of its folder (every other file linked, the legacy fingerprint kept, the proposals unchanged).
+
+| | real19 | real13 | veto case (real19, 4 `standing_veto`) |
+|---|---|---|---|
+| proposals / verdicts (documents / inferred / rejected) | 39 / 13, 22, 4 | 98 / 18, 64, 16 | 43 / 13, 26, 4 |
+| accepted (documents / inferred; inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) | 42 (18 / 24; 7 inherited, 4 vetoed; 20) |
+| outcomes (applied / confirmed / recorded) | 24 / 7 / 15 | 40 / 12 / 30 | 20 / 7 / 15 |
+| loop open | 33 -> 33 | 84 -> 84 | 33 -> 32 |
+| self-check findings (new / gone) | 85 -> 83 (12 / 14) | 282 -> 283 (44 / 43) | 85 -> 87 (2 / 0) |
+| against the published state (critical) | 0 -> 0 | no published file | 0 -> 3 |
+| gate | holds | holds | falls on 3 new critical RC2 (L1 2.82 m, L2, L3) |
+
+Pre-flight of the applied real19 file: `ready` (structural, 471 s). Tests (R1 to R4, reading_check, W1, generality, run_stages, lessons, argus_lessons): 437 passed, 4 failed, the same four as on the base commit 5a20586b
+(`test_generality` strings of `reading_check/`, `test_run_stages` import closure, `test_lessons` UL330 and the id count). `reading_check score --gate` holds against 381016c0d787; replay 63 projects, 0 failed (1780 s on a shared machine, budget 600 s).

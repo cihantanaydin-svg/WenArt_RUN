@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Optional
 
 PRINT_LEN = 12
-VERSION = 3      # the version of the identity formula (prints and fingerprint); it is in the fingerprint, so a formula that changes cannot be mistaken for the old one
+VERSION = 4      # the version of the identity formula (prints and fingerprint); it is in the fingerprint, so a formula that changes cannot be mistaken for the old one
+#              4 (review pass 5): a self-check finding's element ids hold its locator (``draft.check_rows``), the ids of a finding mean more than in 3
 
 
 def _h(obj) -> str:
@@ -300,13 +301,20 @@ def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
 
 def same_finding(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
     """Two findings of the same group (source, check or kind, level) are the same: the same place after the registrations, else (one has no
-    place) the same non-empty list of element ids."""
+    place) the same non-empty list of element ids, else, ONLY when ``old`` is a packet of an earlier formula (its fingerprint has not this
+    ``VERSION``'s prefix: the locator of a finding landed in its element ids with version 4, review pass 4, P4-1; pass 5, item 2), the same message
+    (``_unnumbered``: less the number its check gave its place, nothing else) when one of the two lists is empty. Two packets of this formula
+    have the same ids for the same finding: a located finding is not an unlocated one."""
     if not _what_agrees(a, b, p):
         return False
     where = _place_agrees(a, b, old, new, p)
     if where is not None:
         return where
-    return bool(a.get("elements")) and a.get("elements") == b.get("elements")
+    ea, eb = a.get("elements"), b.get("elements")
+    if ea and ea == eb:
+        return True
+    earlier = not str((old or {}).get("fingerprint") or "").startswith(f"i{VERSION}-")
+    return earlier and (not ea or not eb) and bool(a.get("message")) and a.get("message") == b.get("message")
 
 
 def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = None, allow_unnamed: bool = True) -> tuple:

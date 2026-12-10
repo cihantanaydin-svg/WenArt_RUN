@@ -531,13 +531,52 @@ def storey_area_causes(building: dict) -> list:
     return out
 
 
+AGENT_EVIDENCE_PREFIX = "reading_agent"    # the ``rule`` of the evidence of a record the reasoning reader's decision built
+
+
 def model_wall_layers(walls: list) -> set:
-    """The layers the reading took a level's walls from (their evidence), upper case."""
+    """The layers the reading took a level's walls from (their evidence), upper case.
+
+    Round R4 (cause 1): a wall the reasoning reader built from a line set or a picture box names the layer of THAT line, which
+    says nothing about the layer (a door layer's shop front is one wall, not a vote that the door layer draws walls). Counting its
+    layer here made every other stroke of a door or window layer a "drawn wall face" and opened RC4 on every level the reader
+    added a wall to (real13 L0..L3: 8 m to 25 m of "faces the model does not build"). The wall itself stays covered: its band is in
+    ``wall_findings``' ``model`` like any wall's."""
     out = set()
     for w in walls:
         for ev in w.get("evidence") or []:
-            if isinstance(ev, dict) and ev.get("layer"):
+            if isinstance(ev, dict) and ev.get("layer") and not str(ev.get("rule") or "").startswith(AGENT_EVIDENCE_PREFIX):
                 out.add(str(ev["layer"]).upper())
+    return out
+
+
+def entity_ids(text: str) -> list:
+    from wenart.read_bakeoff.render import entity_ids as _ids
+
+    return _ids(text)
+
+
+def cited_segments(page, tf, walls: list) -> dict:
+    """The strokes (building metres) a wall of the reasoning reader was built from, by wall id: its evidence names the drawn lines
+    (``entity``: ids joined by ``+``). RC5 asks whether a wall lies on drawn lines; a wall the reader built from lines of a door or window
+    layer lies on exactly those, and they are no vote that the layer draws walls (round R4, cause 1), so RC5 measures such a wall
+    against the lines it cites as well as against the wall layers' (pure). ``{wall id: [(a, b), ...]}``."""
+    want = {}
+    for w in walls:
+        for ev in w.get("evidence") or []:
+            if isinstance(ev, dict) and str(ev.get("rule") or "").startswith(AGENT_EVIDENCE_PREFIX) and ev.get("entity"):
+                want.setdefault(w.get("id"), set()).update(entity_ids(str(ev["entity"])))
+    if not want:
+        return {}
+    by_id = {str(st.id).upper(): st for st in page.strokes}
+    out = {}
+    for wid, ids in want.items():
+        for i in sorted(ids):
+            st = by_id.get(i.upper())
+            if st is None or getattr(st, "arc", None):
+                continue
+            pts = [_apply(tf, p) for p in st.pts] + ([_apply(tf, st.pts[0])] if st.closed else [])
+            out.setdefault(wid, []).extend((a, b) for a, b in zip(pts, pts[1:]) if math.dist(a, b) >= SEGMENT_MIN_M)
     return out
 
 
@@ -597,8 +636,9 @@ def paired(segs: list) -> list:
     return keep
 
 
-def wall_findings(segs: list, walls: list, level: str, built: list = ()) -> list:
-    """RC4 on the paired drawn faces (``paired``), RC5 on every drawn wall line (one face is enough)."""
+def wall_findings(segs: list, walls: list, level: str, built: list = (), cited: Optional[dict] = None) -> list:
+    """RC4 on the paired drawn faces (``paired``), RC5 on every drawn wall line (one face is enough); ``cited`` (``cited_segments``) adds
+    to a wall's own measure the lines the reader built it from."""
     from shapely.geometry import LineString, Point
     from shapely.ops import unary_union
 
@@ -627,7 +667,9 @@ def wall_findings(segs: list, walls: list, level: str, built: list = ()) -> list
         line = LineString([tuple(w["start"]), tuple(w["end"])])
         if line.length < 0.5:
             continue
-        band = every.intersection(line.buffer(float(w.get("thickness") or 0.2) / 2.0 + WALL_NEAR_M, cap_style=2))
+        own = (cited or {}).get(w.get("id"))
+        lines = unary_union([every] + [LineString([a, b]) for a, b in own]) if own else every
+        band = lines.intersection(line.buffer(float(w.get("thickness") or 0.2) / 2.0 + WALL_NEAR_M, cap_style=2))
         covered = 0.0
         for g in getattr(band, "geoms", [band]):
             if g.length > 0:
@@ -806,7 +848,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
                                   [a for a in (building.get("site") or {}).get("areas") or [] if a.get("level_id") == lid])
         segs = drawn_wall_segments(page, tf, model_wall_layers(walls))
         if segs:
-            findings += wall_findings(segs, walls, lid, built_elsewhere(building, lid))
+            findings += wall_findings(segs, walls, lid, built_elsewhere(building, lid), cited_segments(page, tf, walls))
             # 20 Nov 2026 (R35): a drawn wall at an angle that no model wall at its angle follows (RC17, advisory)
             try:
                 from wenart.reading_check import structure as _SR

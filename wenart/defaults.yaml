@@ -265,6 +265,9 @@ reading_agent:
   region_split_gap_m: 3.0          # ... the two title texts lie at least this far apart (metres)
   decision_questions_max: 60       # weak decisions asked (line sets and gaps), the weakest first
   draft_lines_max: 400             # walls and line sets listed per level in draft.json (the rest counted)
+  draft_page_rows: 400             # round R4 (cause 7): a level the findings or questions point at lists every line set, the rest in pages of this many rows
+  unassigned_texts_max: 3000        # round R4 (cause 7): texts read in a region that is no level's plan when looking for a plan title
+  plan_title_height_ratio: 2.0     # ... a title with a name and a level mark but no sheet word counts when its letters are this many times the region's median text height
   draft_findings_max: 300          # self-check and loop findings listed in draft.json
   reach_m: 0.6                     # measure: texts, layers and things at a place are looked for this far around it
   line_reach_m: 0.35               # measure: a line set or a wall is at a place when within this
@@ -340,6 +343,8 @@ reading_agent:
   riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
   rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
   line_wall_thickness_m: [0.08, 0.6]   # apply line_role wall: the thickness of a wall built on a drawn pair, clamped to this range
+  line_partition_max_m: 0.15      # round R4 (review fix S6): a wall built from a single line is a partition: the median of the level's walls this thin ...
+  line_partition_default_m: 0.1   # ... else this thick
   line_wall_overlap_share: 0.8    # ... a wall that lies along the pair over this share of its length stands there already
   line_notation_room_need_m: 0.15 # apply line_role notation: a room's outline within this of the wall ...
   line_notation_room_share: 0.3   # ... over this share of its length means a room needs the wall: it stays
@@ -372,6 +377,9 @@ reading_agent:
   finding_table_rows_min: 4       # round R3 (room_missing, plan_not_read): a label is a schedule table's when this many texts stand in its column ...
   finding_table_align_m: 0.4      # ... aligned within this (metres on the drawing), each with a number in its row
   finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
+  finding_finish_rows_min: 3      # round R4 (cause 6): a finish list (rows of letters, no numbers) is a table when this many rows stand in the label's column ...
+  finding_table_title_ratio: 1.3  # ... and a title in letters this many times as tall as the label's stands above them ...
+  finding_table_title_reach_m: 3.0   # ... within this of the column (metres on the drawing)
   line_box_meet_reach_m: 0.5      # review of 10 Dec 2026: a wall drawn in a picture box meets a built wall end or the plan hull within this
   finding_neighbour_reach_m: 0.7  # ... a drawn line's parallel partner (the other face of a wall) is looked for this far from it (RC4)
   finding_label_box_tol_m: 0.1    # an RC7 label finding is the text's when its place lies in the text's drawn extent grown by this (a label's place is its centre or its anchor)
@@ -380,6 +388,9 @@ reading_agent:
   ident_place_tol_m: 0.5          # packet identity (ident.bind): a question or finding of another packet is the same thing when its place, moved by the two readings' level registrations, lies within this
   ident_extent_tol: 0.05          # ... and a number it measures (the area a completion adds, a gap) agrees within this share of the larger value
   ident_extent_floor: 0.05        # ... or within this absolute amount (rounding)
+  reading_lessons_limit: 60       # review pass 5 (item 7): the packet shows the reader this many lessons of the reading area (the unmeasured ones first, newest first)
+  reading_lesson_chars: 400       # ... each cut to this many characters (the lesson's id names the whole text in architect_lessons.json)
+  standing_extent_tol: 0.25       # round R4 (review, C8-1): a published decision's thing is found again by its place and, where both have one, its extent: within this share of the larger (a wall lengthened by the reader's own join)
   ident_message_words_min: 0.6      # an earlier commit's row has no rule: it is the same finding only when the words of the two messages (less numbers) agree this much (shared / all)
   line_box_wall_min_m: 0.8        # round R3 (line_role on a picture box): a drawn line or pair in the box is a wall when it is at least this long inside it
   room_area_text_tol: 0.3         # round R3 (room_add): a face and the area text drawn in its label or box differ by at most this share of the text's area
@@ -389,3 +400,8 @@ reading_agent:
   top_of_arrival_tol_m: 1.0       # ... or the lower stair's arrival lies this close to the upper stair's foot
   top_of_room_share: 0.5          # verify stair_route top_of: the rooms of the level above must cover this share of the stair's footprint
   top_of_stair_above_share: 0.2   # verify stair_route top_of: a stair of the level above over more than this share of it means the stair continues
+  glazed_tag_reach_m: 1.0         # round R4 (line_role glazed_wall): a drawn size tag within this of the wall's line is one of its openings
+  glazed_tag_along_m: 0.3         # review fix B8: a size tag counts for a glazed wall when its place projects within the wall's span plus this
+  glazed_on_line_m: 0.3           # ... and a tag this close to the line is standing on it (the role's second defining condition)
+  glazed_dup_m: 0.3               # ... the same tag text twice within this (a text drawn on two layers) is one tag
+  room_shop_m2: [6.0, 600.0]      # round R4 (room_add type shop): the area of a commercial unit's face (min, max)

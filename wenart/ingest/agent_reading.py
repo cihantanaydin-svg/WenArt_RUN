@@ -911,6 +911,10 @@ def pinned_shifts(outcomes: list) -> dict:
     return {lv: sh for lv, (_, sh) in best.items()}
 
 
+# round R4 (cause 2, review fix B1): the order is ``reading_agent.order.tier_of_effect``, the function ``verify`` sorts by too: the walls the reader
+# builds first, a removal and the rest in the file's order
+
+
 def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None, decisions=None) -> list:
     """The building-level decisions on the finished reading (in place); returns every outcome, the sheets stage's first, and
     writes ``building["agent_reading"]``."""
@@ -921,7 +925,11 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
     seen = {o["id"] for o in outs}
     comp = []
     shifts = pinned_shifts(outs)
-    for dec in pins.get("decisions") or []:
+    # round R4 (cause 2): in dependency order, as ``verify.verify_all`` measured them: the walls the reader proposes first (a room or an opening
+    # of the same file rests on them), the rest in the file's order
+    from wenart.reading_agent import order as OD
+
+    for dec in sorted(pins.get("decisions") or [], key=lambda d: OD.tier_of_effect(d.get("effect") or {})):
         op = (dec.get("effect") or {}).get("op")
         if dec["id"] in seen:
             continue

@@ -40,27 +40,40 @@ def decisions_of(verdicts: dict) -> list:
     """The accepted proposals of a ``verdicts.json`` as pinned decisions."""
     out = []
     for v in verdicts.get("verdicts") or []:
-        if v.get("verdict") == "rejected":
-            continue
-        out.append({"id": v["id"], "kind": v["kind"], "points_at": list(v.get("points_at") or []), "answer": v.get("answer"),
-                    "reason": str(v.get("reason_given") or v.get("message") or ""), "message": v["message"],
-                    "confidence": v.get("confidence"), "label": v["label"], "verdict": v["verdict"],
-                    "effect": v["effect"], "changes_draft": bool(v.get("changes_draft")), "decided_by": "agent",
-                    "model": verdicts.get("model") or "reader", "round": verdicts["round"]})
+        if v.get("verdict") == "rejected" or (v.get("effect") or {}).get("op") == "standing_veto":
+            continue                     # a veto is no decision to pin: it stops one from being inherited (``accepted_doc``: ``vetoed``)
+        row = {"id": v["id"], "kind": v["kind"], "points_at": list(v.get("points_at") or []), "answer": v.get("answer"),
+               "reason": str(v.get("reason_given") or v.get("message") or ""), "message": v["message"],
+               "confidence": v.get("confidence"), "label": v["label"], "verdict": v["verdict"],
+               "effect": v["effect"], "changes_draft": bool(v.get("changes_draft")), "decided_by": "agent",
+               "model": verdicts.get("model") or "reader", "round": verdicts["round"]}
+        inh = v.get("inherited")
+        if inh:                          # round R4 (cause 8): a decision of the published file that still fits: the round and model it came from
+            row.update(round=int(inh["round"]), model=inh.get("model") or row["model"],
+                       inherited={"round": int(inh["round"]), "from": inh["from"], "standing": inh.get("standing"),
+                                  "confirmed_in": verdicts["round"], **({"moved": inh["moved"]} if inh.get("moved") else {})})
+        out.append(row)
     return out
 
 
 def accepted_doc(verdicts: dict, packet: Optional[Path] = None) -> dict:
     rows = decisions_of(verdicts)
+    stand = verdicts.get("standing") or {}
+    vetoed = [{"standing": (v.get("effect") or {}).get("standing"), "from": (v.get("effect") or {}).get("target"), "round": (v.get("effect") or {}).get("round"),
+               "proposal": v["id"], "because": (v.get("effect") or {}).get("because")}
+              for v in verdicts.get("verdicts") or [] if v.get("verdict") != "rejected" and (v.get("effect") or {}).get("op") == "standing_veto"]
     return {"version": ACCEPTED_VERSION, "project": verdicts["project"], "round": verdicts["round"],
             "model": verdicts.get("model") or "reader", "reading_commit": verdicts.get("reading_commit"),
             "documents": verdicts.get("documents") or {}, "packet_source": verdicts.get("packet_source"), "decided_by": "agent", "decisions": rows,
             "rejected": [{"id": v["id"], "kind": v["kind"], "message": v["message"]}
-                         for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected"],
+                         for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected" and not v.get("inherited")],
+            "vetoed": vetoed, "dropped_inherited": list(stand.get("skipped") or []),
             "counts": {"accepted": len(rows), "from_documents": sum(1 for r in rows if r["label"] == "from_documents"),
                        "inferred": sum(1 for r in rows if r["label"] == "inferred"),
+                       "inherited": sum(1 for r in rows if r.get("inherited")), "vetoed": len(vetoed),
+                       "dropped_inherited": len(stand.get("skipped") or []),
                        "changes_draft": sum(1 for r in rows if r["changes_draft"]),
-                       "rejected": sum(1 for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected")}}
+                       "rejected": sum(1 for v in verdicts.get("verdicts") or [] if v.get("verdict") == "rejected" and not v.get("inherited"))}}
 
 
 def finding_verdict_rows(doc: dict) -> list:
@@ -159,6 +172,17 @@ def publish(work, project: str, round_n: Optional[int] = None, results_dir: Opti
         raise ValueError(f"the gate of round {n} did not evaluate the self-check")
     if gate.get("accepted_sha256") != GT.sha256_of(src):
         raise ValueError(f"the gate of round {n} was run on another accepted.json than this one: run the gate again")
+    # round R4 (cause 8): the gate must have compared the applied state with the state the published file gives at the same commit, and that
+    # file must be the one it compared with (a round that drops a published decision is seen only there)
+    from wenart.reading_agent import standing as ST
+
+    cmp_ = gate.get("published")
+    if not (isinstance(cmp_, dict) and cmp_.get("evaluated") is True):
+        raise ValueError(f"the gate of round {n} lacks the comparison with the published state (run the gate again at this code): nothing is published")
+    now = ST.published_path(project, results_dir)
+    was = (cmp_.get("published") or {}).get("sha256")
+    if (now is not None) != (cmp_.get("published") is not None) or (now is not None and GT.sha256_of(now) != was):
+        raise ValueError(f"the published accepted.json of {project} is not the one the gate of round {n} compared with: run the gate again")
     from wenart.ingest import agent_reading as AGR
 
     target = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project
@@ -172,6 +196,14 @@ def apply_md(res: dict, doc: dict) -> str:
     lines = [f"# Apply: {res['project']}, round {res['round']} ({res['model']})", "",
              f"{c['accepted']} accepted ({c['from_documents']} from_documents, {c['inferred']} inferred, {c['changes_draft']} change the "
              f"draft), {c['rejected']} rejected (they change nothing).", ""]
+    if c.get("inherited") or c.get("vetoed") or c.get("dropped_inherited"):
+        lines.append(f"Standing decisions of the published file: {c.get('inherited', 0)} inherited (measured again against the packet), "
+                     f"{c.get('vetoed', 0)} vetoed by the reader, {c.get('dropped_inherited', 0)} left out (below). The counts above include the inherited ones.")
+        lines.append("")
+        for x in doc.get("dropped_inherited") or []:
+            lines.append(f"- {x['standing']} ({x['from']}, round {x['round']}) {x['how']}: {str(x['why'])[:220]}")
+        if doc.get("dropped_inherited"):
+            lines.append("")
     lines.append("Nothing is published: run `gate`, and `publish` when the gate holds.")
     lines.append("")
     rr = res.get("rerun")
@@ -185,4 +217,11 @@ def apply_md(res: dict, doc: dict) -> str:
     lines += ["| self-check | before (the draft) | after (this run) |", "|---|---|---|",
               f"| verdict | {b.get('verdict')} | {a.get('verdict')} |", f"| findings | {b.get('findings')} | {a.get('findings')} |", ""]
     lines.append(rr["summary"])
-    return "\n".join(lines)
+    rest = [d for d in doc.get("decisions") or [] if (d.get("effect") or {}).get("rests_on")]
+    if rest:                       # round R4 (cause 2, review fix S2): what each decision rested on is in the report, not only in verdicts.json
+        lines += ["", "## Decisions that rest on an earlier accepted one", "", "| decision | op | rests on (proposal: wall) | without it |", "|---|---|---|---|"]
+        for d in rest:
+            e = d["effect"]
+            on = "; ".join(f"{x['proposal']}: {x.get('wall')}" for x in e["rests_on"])
+            lines.append(f"| {d['id']} | {e.get('op')} | {on} | {str(e['rests_on'][0].get('clean'))[:120].replace('|', '/')} |")
+    return "\n".join(lines) + "\n"

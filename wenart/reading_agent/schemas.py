@@ -23,10 +23,10 @@ from typing import Optional
 from wenart.schema.contracts import COMPLETION_KINDS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer")
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
-LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture")
+LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings
 OPENING_TYPES = ("door", "window", "opening", "closed")
 DIRECTIONS = ("up", "down", "left", "right")
 COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
@@ -38,9 +38,10 @@ ROOM_SIZES = ("small", "medium", "large")
 def _room_add_types() -> tuple:
     from wenart.building import ROOM_TYPES
 
-    return tuple(t for t in ROOM_TYPES if t not in ("other", "unknown"))        # review of 10 Dec 2026: derived, never a second list
+    return tuple(t for t in ROOM_TYPES if t not in ("other", "unknown")) + COMMERCIAL_ROOM_TYPES   # review of 10 Dec 2026: derived, never a second list
 
 
+COMMERCIAL_ROOM_TYPES = ("shop",)       # round R4 (cause 4): a commercial unit; the schema's room type is ``other``, ``room_use`` says shop (``agent_build.add_room``)
 ROOM_ADD_TYPES = _room_add_types()
 
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
@@ -120,6 +121,7 @@ SPEC = {
     "room_add": ((1, 1), {}),                    # ``area_range`` (a text) or ``type`` (a picture box): exactly one, ``_answer_problems``
     "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
+    "standing_veto": ((1, 1), {"because": _txt}),           # round R4 (cause 8): a decision of the published file the reader withdraws (``standing.json``)
 }
 OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
             "room_add": {"area_range": _enum(ROOM_SIZES), "type": _enum(ROOM_ADD_TYPES)}}
@@ -156,6 +158,8 @@ EXAMPLES = {
                  "reason": "the text names a room and the walls close a small face round it, but no room covers it", "confidence": 0.7},
     "opening_add": {"id": "p013", "kind": "opening_add", "points_at": ["gp_L0_007"], "answer": {"type": "door"},
                     "reason": "a swing arc is drawn in the gap and no opening was built there", "confidence": 0.7},
+    "standing_veto": {"id": "p014", "kind": "standing_veto", "points_at": ["st007"], "answer": {"because": "the stair it joins is a different core on this plan"},
+                      "reason": "the published decision pairs two stairs that the packet's crops show are two different cores", "confidence": 0.7},
     "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
                         "answer": {"question": "q012", "as": "line_role", "answer": {"role": "wall"}},
                         "reason": "the line bounds a room and lies on the wall layer", "confidence": 0.9},
@@ -230,8 +234,8 @@ def _answer_problems(kind: str, answer, where: str) -> list:
         if inner == "keep":
             if "answer" in answer:
                 out.append(f"{where}.answer: 'as': 'keep' takes no answer")
-        elif inner not in KINDS or inner == "question_answer":
-            out.append(f"{where}.as is {inner!r}, 'keep' or one of {', '.join(k for k in KINDS if k != 'question_answer')}")
+        elif inner not in KINDS or inner in ("question_answer", "standing_veto"):
+            out.append(f"{where}.as is {inner!r}, 'keep' or one of {', '.join(k for k in KINDS if k not in ('question_answer', 'standing_veto'))}")
         elif "answer" not in answer:
             out.append(f"{where}.answer: missing (the {inner} answer)")
         else:
@@ -408,11 +412,13 @@ def _answer_cell(kind: str) -> str:
                            '"<a short text>"}` (the finding is false, or a rule of the reader decided it on purpose)',
         "room_add": '`{"area_range": "' + _alt(ROOM_SIZES) + '"}` (the room\'s label is the text you point at; code finds the closed face of the walls round '
                     'it and checks its area against the named size) or, where no label is drawn, `{"type": "' + _alt(ROOM_ADD_TYPES) + '"}` and a '
-                    'picture box in the face (code closes the face from the built and the drawn walls, names the room by its type, marks the name inferred)',
+                    'picture box in the face (code closes the face from the built and the drawn walls, names the room by its type, marks the name inferred; `shop` is a commercial unit)',
         "opening_add": '`{"type": "door\\|window"}` (a door or window where the draft built none; two ids of openings side by side in one wall '
                        'whose drawn size tags are one door: code merges them into one opening of that type and the summed width)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
+        "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
+                         'every standing decision you do not veto and do not answer again stays, code measures it again)',
     }[kind]
 
 
@@ -420,7 +426,9 @@ POINTS_CELL = {
     "region_class": "a region id", "storey": "the plan region's id", "repeat_of": "a region id",
     "stacking_anchor": "two drawn ids that are the same place (stairs, grid texts, columns)",
     "line_role": "a line-set id (`ls_...`) or a wall id; or, for a wall the draft missed, a pixel box on the drawn line or pair (role `wall` only: code "
-                 "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity", "opening_type": "an opening id or a gap id (`gp_...`)",
+                 "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity; `glazed_wall`: a "
+                 "wall whose line is drawn on a window or door layer and has drawn size tags beside it (`P6 100/150`): code builds the wall and cuts one "
+                 "opening per tag, its width and height from the tag", "opening_type": "an opening id or a gap id (`gp_...`)",
     "stair_route": "a stair id", "completion": "a room, level or region id; `hull_wall`: the drawn line or pair the hull wall stands on (a pixel box or "
                   "a line-set id), code builds it as a wall decision",
     "storey_from_section": "the section region id, then the level texts or marks it reads",
@@ -433,6 +441,7 @@ POINTS_CELL = {
                 "face that draws no label (answer `type`)",
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge)",
     "question_answer": "the question's own ids",
+    "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",
 }
 
 

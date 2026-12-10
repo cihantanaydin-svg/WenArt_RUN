@@ -25,13 +25,15 @@ lay on the title block above the plan, and the crop drew its ring there). A find
 of its walls, rooms and outdoor spaces; a ``balcony_missing`` finding within ``loop_balcony_depth_m`` of it, a balcony being drawn outside
 the walls), ``off_plan`` when it does not (the place is dropped, kept as ``place_stored``, and the
 question shows its region's image instead of a ring on blank paper), ``unknown`` when the level holds under
-``loop_place_walls_min`` walls (a barely read level has no plan to test against).
+``loop_place_walls_min`` walls (a barely read level has no plan to test against), unless the point lies off the hull of every level
+that has a plan by more than ``finding_evidence_reach_m`` (round R4, cause 5): then it is ``off_plan`` (``basis: every level's hull``).
 
 How: pure; the order is the order of the reader's attention (critical findings, completions, stairs, low levels, major findings,
 loop findings by cause, weak decisions, regions); the images are drawn for the first ``max_question_images`` questions.
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from wenart.reading_agent.source import Source
@@ -67,6 +69,17 @@ def _place_of(src: Source, level: Optional[str], ids: list, place) -> Optional[l
     return None
 
 
+def every_hull_distance(src: Source, pt, walls_min: int) -> Optional[float]:
+    """The distance from ``pt`` (shapely, building metres) to the nearest plan hull of the levels that HAVE a plan (``Source.plan_footprint``,
+    at least ``walls_min`` walls: a barely read level's hull is a fragment, no plan to be off), or None when no level has one (round R4, cause 5)."""
+    ds = []
+    for lid in src.levels:
+        hull, nw = src.plan_footprint(lid)
+        if hull is not None and nw >= walls_min:
+            ds.append(float(hull.distance(pt)))
+    return min(ds) if ds else None
+
+
 def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
     """Whether a loop finding's own point lies on the drawn plan (pure but for shapely): ``None`` when the finding needs no
     test (an element names it, its point was moved to a drawn text, or its kind is not a plan kind), else ``{state, distance_m}``
@@ -78,10 +91,21 @@ def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
     if not (isinstance(pl, (list, tuple)) and len(pl) == 2):
         return None
     hull, nw = src.plan_footprint(lid)
-    if hull is None or nw < p["loop_place_walls_min"]:
-        return {"state": "unknown", "distance_m": None, "walls": nw}
     from shapely.geometry import Point
 
+    if hull is None or nw < p["loop_place_walls_min"]:
+        # round R4 (cause 5): a barely read level has no plan of its own to test against, but the building's levels do: a point off the hull of
+        # EVERY level by more than the evidence reach (``finding_evidence_reach_m``, a balcony's depth where that is more) lies on the plot
+        # line or beside the title block, whichever level it is asked on
+        d_all = every_hull_distance(src, Point(float(pl[0]), float(pl[1])), p["loop_place_walls_min"])
+        if d_all is not None and hull is not None:
+            # review S4: the asked level's own fragment is no plan to be off, but a point that lies ON that fragment is on something the
+            # level draws: a level registered off the others must not make everything it holds "off the plan"
+            d_all = min(d_all, float(hull.distance(Point(float(pl[0]), float(pl[1])))))
+        reach = max(p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"], p["finding_evidence_reach_m"])
+        if d_all is not None and d_all > reach:
+            return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull"}
+        return {"state": "unknown", "distance_m": None, "walls": nw}
     d = float(hull.distance(Point(float(pl[0]), float(pl[1]))))
     # a balcony is drawn outside the hull of the walls: its point may lie one balcony depth off the plan (``loop_balcony_depth_m``),
     # every other plan kind within the plan reach (``loop_place_reach_m``)
@@ -121,6 +145,47 @@ def region_splits(src: Source, draft: dict, p: dict) -> list:
             continue
         out.append({"region": r["id"], "level": r.get("level"),
                     "titles": [{"id": t["id"], "text": t["text"], "class": t["cls"], "at": t["at"]} for t in far[:6]]})
+    return out
+
+
+STOREY_LABEL_REGIONS = ("section", "elevation")      # drawings whose tall texts are storey labels (a name and a level mark), never a plan's title
+
+
+def unassigned_plans(src: Source, draft: dict, p: dict) -> list:
+    """Round R4 (cause 7): the titled plans no level was read from (pure). A region the reading did not make a floor plan of a level (a
+    section, a detail, an unclassed sheet, a plan with no level) may still hold a drawing whose own title names a plan or a roof plan
+    (``titles.class_of``): that plan is in no level of the reading. ``[{region, level, titles: [{id, text, class, at}]}]`` with ``at`` in
+    drawing units, one entry per region; a region that is the plan of a level is ``region_splits``'s. The fallback (a name and a level mark in
+    letters taller than the region's own, no sheet word) is not asked of a section or an elevation (review S10): their storey labels are
+    exactly such texts; a plan title WITH a sheet word counts wherever it stands."""
+    from wenart.sheets import titles as TT
+
+    out = []
+    for r in draft.get("regions") or []:
+        if r.get("class") in ("floor_plan", "roof_plan") and r.get("level"):
+            continue
+        if r.get("class") in ("detail", "title_block", "legend", "table", "schedule", "site_plan") or not r.get("box"):
+            continue
+        try:
+            texts = src.texts_in(r.get("file"), r["box"], limit=p["unassigned_texts_max"])
+        except Exception:  # noqa: BLE001 - a drawing the reader cannot open
+            continue
+        heights = sorted(float(t.get("height") or 0.0) for t in texts if t.get("height"))
+        median = heights[len(heights) // 2] if heights else 0.0
+        found: dict = {}
+        for t in texts:
+            c = TT.class_of(t["text"])
+            cls = c[0] if c is not None and c[0] in ("floor_plan", "roof_plan") else None
+            if cls is None and c is None and r.get("class") not in STOREY_LABEL_REGIONS and TT.marks_of(t["text"]) \
+                    and len(re.findall(r"[^\W\d_]{2,}", t["text"])) >= 2 and median > 0 and float(t.get("height") or 0.0) >= p["plan_title_height_ratio"] * median:
+                cls = "floor_plan"          # a title in letters much taller than the region's own: a name and a level mark, no sheet word
+            if cls is None:
+                continue
+            found.setdefault(TT.fold(t["text"]), dict(t, cls=cls))
+        rows = sorted(found.values(), key=lambda t: (-t["at"][1], t["at"][0]))
+        if rows:
+            out.append({"region": r["id"], "level": r.get("level"),
+                        "titles": [{"id": t["id"], "text": t["text"], "class": t["cls"], "at": t["at"]} for t in rows[:6]]})
     return out
 
 
@@ -248,6 +313,12 @@ def build(src: Source, draft: dict, p: dict) -> list:
         add("region_split", sp["level"], [sp["region"]], None, {"titles": sp["titles"]},
             f"region {sp['region']} holds {len(sp['titles'])} drawing titles apart: "
             + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in sp["titles"][:4]), region=sp["region"])
+    # a titled plan in a region that is no level's plan: the reading read no level from it (round R4, cause 7)
+    for up in unassigned_plans(src, draft, p):
+        add("region_split", up["level"], [up["region"]], None, {"titles": up["titles"], "unassigned": True},
+            f"region {up['region']} (class {next((r.get('class') for r in draft['regions'] if r['id'] == up['region']), None)}) holds the title of a "
+            f"plan the reading made no level of: " + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in up["titles"][:4]),
+            region=up["region"])
     # regions no rule decided
     for r in draft["regions"]:
         if r.get("use") == "ignored" and r.get("class") in ("detail", "title_block", "legend", "table", "schedule"):

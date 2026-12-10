@@ -31,7 +31,9 @@ ADD_SYSTEM = (
     "You keep the rule book of an architect who checks house designs before they are rendered. The user (the "
     "client) sent a request or a correction. Turn it into one general lesson that applies to every future project "
     "(never to one project only), one question the architect asks of every project to check it, its area, and the "
-    "ids of the existing rules that already check it (only from the list given; none when no rule fits).")
+    "ids of the existing rules that already check it (only from the list given; none when no rule fits). The area is "
+    "the stage the lesson teaches: a lesson about the reading of the drawings (the reading agent, its packet, proposals, "
+    "verdicts, gate, self-check, pre-flight) is area reading; other is for a lesson that fits no stage.")
 REVIEW_SYSTEM = (
     "You are the architect of this house. For each lesson the client taught us, look at the facts of the built "
     "building and say whether the building follows it: ok, issue (name the rooms or elements and what is wrong) "
@@ -67,10 +69,11 @@ def rule_ids() -> list[str]:
     return list(AR.ORDER)
 
 
-def add_with_ai(request: str, model=None, path: Optional[Path] = None) -> dict:
-    """The request as a lesson (the AI's general wording when a model answers, else the request itself)."""
+def add_with_ai(request: str, model=None, path: Optional[Path] = None, area: Optional[str] = None) -> dict:
+    """The request as a lesson (the AI's general wording when a model answers, else the request itself). ``area``: the stage the lesson teaches, when
+    the caller knows it; else the model's, else guessed from the words (``architect_lessons.guess_area``): never ``other`` for a reading matter."""
     if model is None:
-        return L.add_lesson(request, path=path)
+        return L.add_lesson(request, area=area, path=path)
     ids = rule_ids()
     reply = model.structured([{"role": "system", "content": ADD_SYSTEM},
                               {"role": "user", "content": json.dumps(
@@ -79,9 +82,9 @@ def add_with_ai(request: str, model=None, path: Optional[Path] = None) -> dict:
                              add_schema(ids), call_id="lesson_add", name="lesson", kind="task")
     data = reply.data or {}
     if not data.get("lesson"):
-        return L.add_lesson(request, path=path)
+        return L.add_lesson(request, area=area, path=path)
     checks = [c for c in data.get("checks") or [] if c in ids]
-    return L.add_lesson(request, data["lesson"], area=data.get("area") or "other", question=data.get("question"),
+    return L.add_lesson(request, data["lesson"], area=area or (data.get("area") if data.get("area") not in (None, "other") else None), question=data.get("question"),
                         checks=checks, status="rule" if checks else "open", path=path)
 
 
@@ -224,7 +227,7 @@ def review_lessons(project_out, model, *, building_name: str = "building_final.j
             if p.is_file():
                 arch = json.loads(p.read_text(encoding="utf-8"))
                 break
-    todo = [x for x in L.lessons() if x.get("status") in ("open", "rule") and x.get("area") != "process"]
+    todo = [x for x in L.lessons() if x.get("status") in ("open", "rule") and x.get("area") != "process" and L.is_architect_area(x.get("area"))]    # the reading lessons are the reading agent's (cause 9)
     rec = {"asked": len(todo), "verdicts": [], "model": getattr(model, "model", ""), "seconds": None}
     if todo:
         facts, batches = review_batches(todo, building_facts(building, arch), arch)
@@ -261,6 +264,7 @@ def main(argv=None) -> int:
     a.add_argument("request")
     a.add_argument("--server", default=None, help="the agent model's OpenAI-style server (else stored as it is)")
     a.add_argument("--model", default=None)
+    a.add_argument("--area", default=None, choices=list(L.AREAS), help="the stage the lesson teaches (else the model's, else guessed from the words)")
     sub.add_parser("list", help="print the lessons")
     args = ap.parse_args(argv)
     if args.command == "list":
@@ -271,7 +275,7 @@ def main(argv=None) -> int:
     if args.server and args.model:
         from wenart.agent.model import AgentModel
         model = AgentModel(args.server, args.model)
-    rec = add_with_ai(args.request, model)
+    rec = add_with_ai(args.request, model, area=args.area)
     print(f"{rec['id']} [{rec['status']}] {rec['lesson']}")
     return 0
 

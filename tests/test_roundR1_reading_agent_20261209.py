@@ -76,6 +76,18 @@ def test_the_packet_has_every_file_of_the_brief(packet):
     assert any((packet / "images").glob("region-*.jpg")), "a region crop"
 
 
+def test_p5_7_packet_md_teaches_the_reader_what_the_user_taught_about_reading(packet):
+    from wenart.blender import architect_lessons as LS
+
+    md = (packet / "packet.md").read_text(encoding="utf-8")
+    assert "## What the user has taught us about reading" in md and md.index("## What the user has taught us about reading") < md.index("## The ids you may point at")
+    shown = LS.reading_lessons()
+    assert shown and all(f"**{x['id']}**" in md for x in shown)
+    manifest = json.loads((packet / "packet.json").read_text(encoding="utf-8"))
+    assert manifest["counts"]["reading_lessons"] == len(shown)
+    assert not any(f"**{x['id']}**" in md for x in LS.lessons() if x["area"] != "reading")
+
+
 def test_every_region_of_the_draft_is_cropped_with_its_id_class_and_level_in_the_banner(packet):
     draft = json.loads((packet / "draft.json").read_text(encoding="utf-8"))
     images = json.loads((packet / "images.json").read_text(encoding="utf-8"))
@@ -237,13 +249,13 @@ def _doc(*proposals):
 
 
 def test_every_kind_has_a_valid_example_and_the_format_text_names_it():
-    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 13   # R2: finding_verdict, room_add, opening_add
+    assert set(SC.EXAMPLES) == set(SC.KINDS) and len(SC.KINDS) == 14   # R2: finding_verdict, room_add, opening_add; R4 cause 8: standing_veto
     for kind, ex in SC.EXAMPLES.items():
         assert ex["kind"] == kind
         assert SC.problems(_doc(ex)) == [], kind
         assert f"`{kind}`" in SC.FORMAT_MD
     text = json.dumps(_doc(*SC.EXAMPLES.values()), indent=1)
-    assert len(SC.parse(text)["proposals"]) == 13
+    assert len(SC.parse(text)["proposals"]) == 14
     from wenart.schema import contracts as C
     assert C.check_proposals(_doc(*SC.EXAMPLES.values())) == []
 

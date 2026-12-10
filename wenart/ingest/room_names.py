@@ -34,11 +34,11 @@ ROLE_NAMES = {
     "tr": {"hall": "Hol", "corridor": "Koridor", "porch": "Giriş", "stair": "Merdiven", "storage": "Depo",
            "shaft": "Şaft", "wc": "WC", "bathroom": "Banyo", "kitchen": "Mutfak", "balcony": "Balkon",
            "garage": "Garaj", "technical": "Teknik Hacim", "living": "Oturma Odası", "bedroom": "Yatak Odası",
-           "dining": "Yemek Alanı", "prayer": "Mescit", "other": "Alan", "unknown": "Alan"},
+           "dining": "Yemek Alanı", "prayer": "Mescit", "shop": "Dükkan", "other": "Alan", "unknown": "Alan"},
     "en": {"hall": "Hall", "corridor": "Corridor", "porch": "Porch", "stair": "Stair", "storage": "Storage",
            "shaft": "Shaft", "wc": "WC", "bathroom": "Bathroom", "kitchen": "Kitchen", "balcony": "Balcony",
            "garage": "Garage", "technical": "Technical room", "living": "Living room", "bedroom": "Bedroom",
-           "dining": "Dining area", "prayer": "Prayer room", "other": "Space", "unknown": "Space"},
+           "dining": "Dining area", "prayer": "Prayer room", "shop": "Shop", "other": "Space", "unknown": "Space"},
 }
 PLACEHOLDERS = ("oda", "room")
 CORRIDOR_ASPECT = 3.0           # a hall face this many times longer than wide is a corridor
@@ -49,6 +49,14 @@ DRESSING_RE = re.compile(r"(?<![a-z])(?:soyunma|giyinme|giyinme\s+bol\w*|dressin
 OPEN_LINK_M = 0.35              # a doorless gap this close to two rooms' outlines joins them
 OPEN_JOIN_TYPES = ("hall",)     # an unnamed face takes the label of an open neighbour of these types (or of its own)
 HALL_LIKE = ("hall", "corridor", "entry", "unknown", "")    # ... when it is one of these itself (ROOMS-1)
+
+
+def names_role(text, role: str) -> bool:
+    """True when ``text`` carries the name the ``ROLE_NAMES`` table gives ``role`` in ANY language of the table (every word of that
+    name is a word of the text, folded): the one place a room's kind is read from its words (round R4, review B3: an entrance label
+    is the table's porch role, no word of a language in the code that asks)."""
+    words = set(_fold(text).replace("-", " ").split())
+    return bool(words) and any(role in names and set(_fold(names[role]).split()) <= words for names in ROLE_NAMES.values())
 
 
 def _fold(text) -> str:

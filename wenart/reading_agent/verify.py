@@ -21,6 +21,7 @@ unwraps into the kind it answers. Thresholds: ``defaults.yaml`` ``reading_agent:
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -30,10 +31,13 @@ from typing import Optional
 
 from wenart.read_bakeoff import readings as RD
 from wenart.reading_agent import fit as FT
+from wenart.reading_agent import order as OD
 from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import params
+from wenart.reading_agent import pointed as PT
 from wenart.reading_agent import questions as Q
 from wenart.reading_agent import schemas as SC
+from wenart.reading_agent import standing as ST
 from wenart.reading_agent.draft import page_side
 from wenart.reading_agent.measure import AREA_TEXT_RE
 from wenart.reading_agent.source import ResolveError, Source, Thing, read_json, write_json
@@ -77,6 +81,9 @@ class Ctx:
         self.questions = {q["id"]: q for q in questions}
         self.regions = {r["id"]: r for r in draft.get("regions") or []}
         self.completions = list(draft.get("completions") or [])
+        self.dry: list = []             # round R4 (cause 2): what accepted proposals changed in memory while the file is measured (``dry_apply``)
+        self.dry_snap: Optional[dict] = None   # ... and the lists as the packet holds them, taken before the first one (``undry`` puts them back)
+        self.standing: dict = {}        # round R4 (cause 8): the packet's standing items by id (``standing.json``): what a ``standing_veto`` may point at
         self.pins: dict = {}            # round R2 (item 4, review B2): level id -> where the file's verified anchors put it, composed along the chain (``compose_pins``)
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -506,7 +513,8 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
     for i in sorted(done):
         v = done[i]
         e = v.get("effect") or {}
-        if e.get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and e.get("centres_m") and e.get("shift_m"):
+        if e.get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and e.get("centres_m") and e.get("shift_m") \
+                and e.get("frame") != "unpinned":
             groups.setdefault(tuple(e["levels"]), []).append(v)
     for (la, lb), rows in groups.items():
         e0 = rows[0]["effect"]
@@ -811,11 +819,147 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
                                                              + (f" (the completion {completion} names this line)" if completion else "")), checks, effect, True
 
 
+def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
+    """``(tags, notes)``: the drawn size tags beside a wall's line (round R4, cause 4). A text of the drawing that ``tag_grammar.parse`` reads
+    as a door or window size tag (``P6 100/150``, ``K1 100/220``), whose place lies within ``glazed_tag_reach_m`` of the line; the same text
+    twice within ``glazed_dup_m`` (a text on two layers) is one. Each row: ``{id, text, tag, at, d, along}``, ``along`` the tag's
+    place projected on the line (m from its start). A tag counts only when its place projects within the wall's span (``glazed_tag_along_m`` of
+    slack) and lies within the reach of the LINE: a tag past the wall's end belongs to the wall that continues there (review fix B8). A glued
+    width that reads two ways is no width (noted)."""
+    from wenart.ingest import tag_grammar as TG
+
+    p, src = cx.p, cx.src
+    notes: list = []
+    if not (t.file and t.mpu and t.level and line):
+        return [], notes
+    (x0, y0), (x1, y1) = line
+    ln = math.hypot(x1 - x0, y1 - y0)
+    if ln <= 1e-6:
+        return [], notes
+    box = t.box
+    if box is None:
+        return [], notes
+    pad = p["glazed_tag_reach_m"] / t.mpu
+    rows = src.texts_in(t.file, (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad), limit=400)
+    conv = TG.glued_convention(rows)
+    out: list = []
+    for r in rows:
+        tg = TG.parse(r["text"], r.get("layer"), convention=conv)
+        if tg is None:
+            continue
+        at = src.to_building(t.level, r["at"])
+        if not at:
+            continue
+        ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+        along = (at[0] - x0) * ux + (at[1] - y0) * uy
+        d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
+        if d > p["glazed_tag_reach_m"] or not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
+            continue
+        if tg.ambiguous:
+            notes.append(f"{r['id']} ({tg.text}): the width reads two ways, no width taken")
+            continue
+        if any(o["text"] == tg.text and math.hypot(o["at"][0] - at[0], o["at"][1] - at[1]) <= p["glazed_dup_m"] for o in out):
+            continue
+        out.append({"id": r["id"], "text": tg.text, "tag": tg, "at": [at[0], at[1]], "d": d, "along": min(max(along, 0.0), ln)})
+    out.sort(key=lambda o: o["along"])
+    return out, notes
+
+
+def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
+    """``(openings, notes)``: one opening per drawn size tag beside the wall's line, as ``opening_add`` evidence demands (round R4, cause 4):
+    the type is the tag's (``tag_kind``: a tag as high as a door is a door's, one under a window's, else the code's or words'), the width and
+    the height the tag's, a window's sill the storey default (``apply_window_sill_m``; floor-level glass, a tag as high as a French window,
+    has none) lowered so the head stays under the wall's height, a door's none; the place is the tag's, projected on the line and kept
+    inside it. A tag whose opening would overlap an earlier one, or whose place an opening of the reading holds already, is left out (noted)."""
+    from wenart.ingest import agent_build as AB
+
+    p = cx.p
+    tags, notes = glazed_tags(cx, t, line)
+    (x0, y0), (x1, y1) = line
+    ln = math.hypot(x1 - x0, y1 - y0)
+    ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+    heights = sorted(float(w["height"]) for w in cx.src.reading.of_level("walls", lid) if w.get("height"))
+    wall_h = heights[len(heights) // 2] if heights else p["build_wall_height_m"]
+    margin = p["build_opening_margin_m"]
+    existing = [o for o in cx.src.reading.of_level("openings", lid) if o.get("center")]
+    out: list = []
+    last = None
+    for tg in tags:
+        s_ = tg["tag"]
+        kind = tag_kind({"w": s_.w, "h": s_.h}, {}, p) or ("door" if s_.says_door else ("window" if s_.says_window else None))
+        if kind is None:
+            notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
+            continue
+        width = s_.w
+        if width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
+            notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m")
+            continue
+        mid = min(max(tg["along"], width / 2.0 + margin / 2.0), ln - width / 2.0 - margin / 2.0)
+        place = [round(x0 + ux * mid, 4), round(y0 + uy * mid, 4)]
+        if last is not None and mid - width / 2.0 < last - 1e-6:
+            notes.append(f"{tg['id']} ({s_.text}): would overlap the opening of the tag before it")
+            continue
+        if any(math.hypot(o["center"][0] - place[0], o["center"][1] - place[1]) <= float(o.get("width") or 0.0) / 2.0 + p["apply_place_tol_m"] for o in existing):
+            notes.append(f"{tg['id']} ({s_.text}): an opening of the reading stands there already")
+            continue
+        height = min(s_.h, wall_h)
+        sill = 0.0 if kind == "door" or s_.floor_level else p["apply_window_sill_m"]
+        if sill + height > wall_h:
+            sill = max(0.0, wall_h - height)
+        last = mid + width / 2.0
+        out.append({"tag_id": tg["id"], "tag": s_.text, "type": kind, "width": r3(width), "height": r3(height), "sill": r3(sill), "place": place,
+                    "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"]})
+    return out, notes
+
+
+def v_glazed_wall(cx: Ctx, rec: dict):
+    """Round R4 (cause 4): ``line_role`` ``glazed_wall``: a wall whose line set (or picture box, or entity) lies on a window or door layer, or has a
+    drawn size tag standing on its line (measured: ``on_a_window_or_door_layer_or_tag_on_the_line``), and has drawn size tags beside it. Measured as the wall it is (``v_line_role`` with the role ``wall``: it cuts no room, meets the building, lies on a
+    layer that can hold a wall), and every drawn size tag within ``glazed_tag_reach_m`` of it is one opening (``glazed_openings``); a glazed wall
+    with no tag is refused (a plain ``wall`` says that). Applied: ``agent_build.set_line_role`` builds the wall (or finds it standing) and cuts the
+    openings with the evidence of ``opening_add``: the tag's text, width, height."""
+    ref = rec["points_at"][0]
+    as_wall = dict(rec, answer=dict(rec["answer"], role="wall"))
+    verdict, msg, checks, effect, changes = v_line_role(cx, as_wall)
+    effect["glazed_wall"] = True
+    if verdict == REJECTED:
+        return verdict, msg, checks, effect, changes
+    t = cx.thing(ref, "line_set", "wall", "image_box", "entity")
+    line = effect.get("line") or ([[q[0], q[1]] for q in (t.bpoints or [])][:2] if len(t.bpoints or []) >= 2 else None)
+    if line is None and t.kind == "wall" and t.data.get("start") and t.data.get("end"):
+        line = [t.data["start"][:2], t.data["end"][:2]]
+    ops, notes = glazed_openings(cx, t, line, t.level) if line else ([], ["the wall has no line in the building frame"])
+    # the role's defining condition (review fix B8): the line lies on a window or door layer, or a drawn size tag stands on the line itself
+    from wenart.ingest.generic import layer_names as LN
+
+    layers = [x for x in (effect.get("layers") or [effect.get("layer")] or []) if x]
+    if not layers and t.kind == "wall":
+        layers = [str(e.get("layer")) for e in t.data.get("evidence") or [] if e.get("layer")]
+    on_layer = any(LN.name_role(x) in ("door", "window") for x in layers)
+    on_line = bool(line) and any(g["d"] <= cx.p["glazed_on_line_m"] for g in glazed_tags(cx, t, line)[0])
+    checks.append(chk("on_a_window_or_door_layer_or_tag_on_the_line", on_layer or on_line, layers, cx.p["glazed_on_line_m"],
+                      "a glazed wall lies on a window or door layer, or a size tag stands on its line"))
+    if not (on_layer or on_line):
+        return REJECTED, (f"{ref}: its line is on {', '.join(layers) or 'no named layer'}, not on a window or door layer, and no size tag stands on it "
+                          f"(within {cx.p['glazed_on_line_m']:.1f} m): a glazed wall is that; answer wall otherwise"), checks, effect, True
+    checks.append(chk("size_tags_beside_the_wall", bool(ops), [o["tag"] for o in ops], cx.p["glazed_tag_reach_m"],
+                      "; ".join(notes[:4]) or "a drawn size tag within reach of the wall is one opening"))
+    if not ops:
+        return REJECTED, (f"{ref}: no drawn size tag lies within {cx.p['glazed_tag_reach_m']:.1f} m of the wall that cuts an opening"
+                          + (f" ({'; '.join(notes[:3])})" if notes else "") + ": a glazed wall needs the tags that say what is glazed (answer wall otherwise)"), \
+            checks, effect, True
+    effect["openings"] = ops
+    names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
+    return verdict, f"{msg}; the drawn size tags are its openings: {names}" + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
+
+
 def v_line_role(cx: Ctx, rec: dict):
     from shapely.geometry import Polygon
 
     p, src = cx.p, cx.src
     ref = rec["points_at"][0]
+    if rec["answer"].get("role") == "glazed_wall":
+        return v_glazed_wall(cx, rec)
     t = cx.thing(ref, "line_set", "wall", "image_box", "entity")
     if t.kind in ("image_box", "entity"):
         return v_line_role_box(cx, rec, t)
@@ -1953,7 +2097,7 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
             if g.is_valid and g.contains(Point(at[0], at[1])):
                 checks.append(chk("no_room_covers_it", False, r["id"]))
                 return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
-    lo, hi = (LB.AREA_RANGES.get(rtype) or (p["room_small_m2"][0], p["room_large_m2"][1]))[:2]
+    lo, hi = (p["room_shop_m2"] if rtype in SC.COMMERCIAL_ROOM_TYPES else (LB.AREA_RANGES.get(rtype) or (p["room_small_m2"][0], p["room_large_m2"][1]))[:2])
     drawn = AB.drawn_wall_lines(src.decisions(t.level))
     ring, area, why = AB.room_face(src.building, t.level, at, lo, hi, p, drawn)
     checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or f"built walls and {len(drawn)} drawn wall lines"))
@@ -2018,8 +2162,9 @@ def v_room_add(cx: Ctx, rec: dict):
                 checks.append(chk("no_room_covers_it", False, r["id"]))
                 return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
     lo, hi = p[f"room_{size}_m2"]
-    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p)
-    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or ""))
+    drawn = AB.drawn_wall_lines(cx.src.decisions(t.level))             # round R4 (cause 3): the text variant counts the drawn wall lines like the box variant
+    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p, drawn)
+    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or (f"built walls and {len(drawn)} drawn wall lines" if drawn else "")))
     if ring is None:
         return REJECTED, f"{ref}: {why}", checks, effect, True
     g = Polygon(ring)
@@ -2224,19 +2369,28 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     effect.update(source=source, level=row.get("level"), fingerprint=finding_print(source, row))
     checks = [chk("finding_exists", True, fid, None, source)]
     status = row.get("status") or "open"
-    if status != "open":
+    if status == "refuted_by_agent":
+        # review pass 2, C8-2: the stored status is the mark an earlier verdict left, not evidence. A verdict on it (the reader's, or a standing
+        # one) is measured by its fit rule against this packet as on an open finding: one that no longer fits is rejected (a refutation accepted
+        # under a rule that was narrowed or withdrawn must not be carried on for ever), one that fits keeps it refuted (``changes_draft``)
+        checks.append(chk("stored_refutation_is_no_evidence", True, status, None, str(row.get("status_reason") or "")[:120]))
+        effect["was_refuted_by_agent"] = True
+    elif status != "open":
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
     key = FT.rule_key(source, row, FIT_RULES)           # round R3 (item 3): the kind, or check:claim
     rule = FIT_RULES.get(str(key))
     if rule is fit_elevation_mark and row.get("section_floor_m") is None:
-        rule = None                  # pass 2 (S2): a finding that does not carry the section's value cannot be compared with a mark
+        rule = None                  # a finding that does not carry the section's value cannot be compared with a mark (review B2: no other RC9 claim has the rule)
+    circular = FT.storey_height_circular(cx, row) if rule is FT.fit_storey_height else None
+    if circular:
+        rule = None                  # review pass 2 (smaller 4): the elevation IS the mark, so the mark cannot be evidence about the storey's height
     effect["fit_rule"] = key if rule else None
-    checks.append(chk("a_fit_rule_exists", rule is not None, key))
+    checks.append(chk("a_fit_rule_exists", rule is not None, key, None, circular or ""))
     if rule is None:
         # review of 9 Dec 2026 (B4): a kind with no fit rule has nothing that says what is evidence against it: the verdict is
         # recorded, it refutes nothing
-        return INFERRED, (f"{fid} is of kind {key}, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing "
-                          f"(rules: {', '.join(sorted(FIT_RULES))})"), checks, effect, False
+        return INFERRED, (f"{fid} is of kind {key}, which has no fit rule for evidence" + (f" here ({circular})" if circular else "")
+                          + f": the verdict is recorded only, it refutes nothing (rules: {', '.join(sorted(FIT_RULES))})"), checks, effect, False
     ids = set(row.get("element_ids") or [])
     place = FT.point_of(row)
     waived = None
@@ -2248,7 +2402,8 @@ def v_finding_verdict(cx: Ctx, rec: dict):
             waived = None
         else:
             effect["place_check"] = waived
-            checks.append(chk("place_off_plan", True, waived.get("distance_m"), waived.get("reach_m"), "questions.place_check"))
+            checks.append(chk("place_off_plan", True, waived.get("distance_m"), waived.get("reach_m"),
+                              "questions.place_check" + (f" ({waived['basis']})" if waived.get("basis") else "")))
     fit, why = [], []
     for ref in points:
         t = cx.thing(ref)
@@ -2282,6 +2437,9 @@ def v_finding_verdict(cx: Ctx, rec: dict):
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
     drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)
     msg = f"{fid} ({key}) is {verdict}: {len(fit)} evidence id(s) fit its rule ({', '.join(fit[:3])}); {because}"
+    if waived is not None:                                         # round R4 (cause 5): said, so the reader and the user can see the waiver
+        msg += (f" [the finding's point lies {waived.get('distance_m')} m off the plan"
+                + (f" ({waived['basis']})" if waived.get("basis") else "") + f", beyond {waived.get('reach_m')} m: the reach test is waived, the evidence still fits the rule]")
     return (FROM_DOCUMENTS if drawn else INFERRED), msg, checks, effect, True
 
 
@@ -2363,18 +2521,18 @@ def fit_landing_door(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
 
 
 def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
-    """``RC9`` (the section against the level): the evidence is a level mark of the finding's level whose value gives the model's
-    elevation within ``finding_mark_tol_m`` and lies nearer to it than the section's value the finding used (the finding's own field
-    ``section_floor_m``, written by the self-check that emits it; a finding without it has no rule: the verdict is recorded only)."""
+    """``RC9`` of a finding that carries a section value (the section's floor against the model's level, the section's storey mark
+    against the model's level): the evidence is a floor mark of the finding's level whose ``z`` (the MODEL frame; never the printed
+    value, which a relative zero or a ground datum puts off the model) gives the model's elevation within ``finding_mark_tol_m`` and lies
+    nearer to it than the value the finding used (its own field ``section_floor_m``, in the same frame)."""
     if t.kind != "level_mark":
         return f"it is a {t.kind}, not a level mark"
     lv = cx.src.levels.get(row.get("level") or "") or {}
-    value = t.data.get("value")
-    if value is None or lv.get("elevation") is None:
-        return "the mark or the level has no value"
-    gap = abs(float(value) - float(lv["elevation"]))
+    gap = FT.mark_gap_m(cx, t.data, row.get("level"))
+    if gap is None:
+        return "it is no floor mark with a z in the model frame, or the level has no elevation"
     if gap > cx.p["finding_mark_tol_m"]:
-        return f"the mark {float(value):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
+        return f"the mark's z {float(t.data['z']):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
     sec = row.get("section_floor_m")
     if sec is None:
         return "the finding carries no section value to compare the mark with"
@@ -2417,10 +2575,26 @@ def v_question_answer(cx: Ctx, rec: dict):
     return verdict, msg, [chk("question_exists", True, q["id"])] + checks, effect, changes
 
 
+def v_standing_veto(cx: Ctx, rec: dict):
+    """Round R4 (cause 8): the reader withdraws a decision of the published file. Code checks that the item is one of the packet's standing items
+    and that the veto says why. The veto is taken on the reader's word HERE; it is safe only because the gate measures what the withdrawal does
+    (review pass 2, smaller 2): the applied reading is compared with the published file's own reading BY IDENTITY, and a critical or a major
+    self-check finding that the published state does not have (a stack that breaks, RC4 open again) makes the round fall. Its strength is that of
+    the identity (review pass 3, smaller 3): findings are told apart by ``gate._fkey`` and counted per key by ``gate._diff``, so a new finding of a
+    key the published state also has (five RC5 majors on one level) is not hidden by an old one."""
+    sid = rec["points_at"][0]
+    it = cx.standing.get(sid)
+    if it is None:
+        raise Reject(f"{sid} is no standing item of this packet ({len(cx.standing)} items: {', '.join(sorted(cx.standing)[:6])})")
+    return INFERRED, (f"{sid} ({it['kind']}, {it['from']} of round {it['round']}) is withdrawn by the reader: {rec['answer']['because']}"), \
+        [chk("standing_exists", True, sid)], {"op": "standing_veto", "target": it["from"], "standing": sid, "because": rec["answer"]["because"],
+                                              "round": it["round"], "kind": it["kind"]}, True
+
+
 DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
             "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
-            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer}
+            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer, "standing_veto": v_standing_veto}
 
 
 # ------------------------------------------------------------------------------------------------------ the run
@@ -2468,6 +2642,8 @@ def verdict_of(cx: Ctx, rec: dict) -> dict:
     label = {FROM_DOCUMENTS: "from_documents", INFERRED: "inferred", REJECTED: None}[verdict]
     if verdict != REJECTED:
         msg = accepted_note(msg, effect)
+        if isinstance(effect, dict) and rec["kind"] != "standing_veto":
+            effect["pointed"] = PT.pointed(cx.src, rec["points_at"])        # review pass 2, C8-1: what each thing pointed at was (kind, place, extent), so a later round finds it again
     return dict(base, verdict=verdict, label=label, message=msg, checks=checks, effect=None if verdict == REJECTED else effect,
                 changes_draft=bool(changes), rejected_effect=effect if verdict == REJECTED else None)
 
@@ -2518,6 +2694,19 @@ def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list,
     return "\n".join(out) + "\n"
 
 
+def standing_feedback_md(rec: dict, verdicts: list) -> str:
+    """The section of ``feedback.md`` on the standing decisions (round R4, cause 8): what the round inherited and what it left out."""
+    inh = [v for v in verdicts if v.get("inherited") and v["verdict"] != REJECTED]
+    out = ["", f"## Standing decisions ({rec['items']} of the published file of round {rec.get('published_round')})", "",
+           f"{len(inh)} inherited (measured again against this packet, carried into this round's `accepted.json`): "
+           + (", ".join(f"{v['inherited']['standing']}" for v in inh[:30]) or "none") + ".", ""]
+    if rec["skipped"]:
+        out += ["| standing | from | how | why |", "|---|---|---|---|"]
+        out += [f"| {x['standing']} | {x['from']} (round {x['round']}) | {x['how']} | {str(x['why']).replace('|', '/')[:200]} |" for x in rec["skipped"]]
+        out += ["", "A decision that is dropped is gone from the next published file; a veto that you meant stays a veto."]
+    return "\n".join(out) + "\n"
+
+
 def write_log(out: Path, project: str, doc: dict, verdicts: list, round_n: int) -> None:
     from wenart.agent.log import AgentLog
 
@@ -2539,8 +2728,198 @@ def is_anchor_rec(rec: dict) -> bool:
     return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
 
 
+def tier_of(rec: dict) -> int:
+    """The dependency order of a file's proposals (round R4, cause 2): ``order.tier_of_rec``, the one function ``agent_reading.apply_building``
+    sorts by too (``order.tier_of_effect``): 0 the stacking anchors, 1 the walls the reader builds, 2 everything else in the file's order."""
+    return OD.tier_of_rec(rec)
+
+
+DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion", "finding_verdict")    # kinds whose verdict can rest on a wall of the file
+DRY_OPS = ("line_role", "room_add", "opening_add")        # the accepted decisions that change what the next measurement sees (the structural ones)
+DRY_LISTS = ("walls", "openings", "rooms", "agent_removed_walls")     # what ``AB.set_line_role``, ``add_room`` and ``add_opening`` write
+
+
+def _dry_sync(cx: Ctx) -> None:
+    """The source's id maps and its plan-footprint cache follow the building's lists again (they are caches of them)."""
+    b, src = cx.src.building, cx.src
+    src.walls = {w["id"]: w for w in b.get("walls") or [] if w.get("id")}
+    src.openings = {o["id"]: o for o in b.get("openings") or [] if o.get("id")}
+    src.rooms = {r["id"]: r for r in b.get("rooms") or [] if r.get("id")}
+    src.__dict__.pop("_footprints", None)
+
+
+def _dry_state(cx: Ctx) -> dict:
+    return {k: cx.src.building.get(k) for k in DRY_LISTS}
+
+
+def _dry_put(cx: Ctx, state: dict) -> None:
+    for k, v in state.items():
+        if v is None:
+            cx.src.building.pop(k, None)
+        else:
+            cx.src.building[k] = v
+    _dry_sync(cx)
+
+
+def dry_apply(cx: Ctx, v: dict) -> list:
+    """An accepted proposal that builds, removes or adds is applied to the in-memory reading, by the function ``apply`` will use for it (round R4,
+    cause 2, review fix B1): a wall, a removal of a wall, a room, an opening; so the proposals that follow are measured against the building
+    the file makes, in the order it makes it. Returns the dry entries added (also in ``cx.dry``: ``{proposal, wall, level, op}``). The packet's
+    files are never written; ``undry`` puts the reading back, whatever the dry run wrote."""
+    from wenart.ingest import agent_build as AB
+
+    e = v.get("effect") or {}
+    if v["verdict"] == REJECTED or e.get("op") not in DRY_OPS or not v.get("changes_draft") or not e.get("level"):
+        return []
+    b = cx.src.building
+    if cx.dry_snap is None:
+        cx.dry_snap = copy.deepcopy(_dry_state(cx))
+    walls_before = {w["id"] for w in b.setdefault("walls", [])}
+    rooms_before = {r["id"] for r in b.get("rooms") or []}
+    dec = {"id": v["id"], "kind": v["kind"], "label": v.get("label"), "reason": v.get("message"), "message": v.get("message"), "effect": e,
+           "model": None, "round": None, "confidence": v.get("confidence")}
+    lid = e["level"]
+    if e["op"] == "line_role":
+        out = AB.set_line_role(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
+    elif e["op"] == "room_add":
+        out = AB.add_room(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
+    else:
+        out = AB.add_opening(b, dec, cx.p)
+    if out.get("outcome") != "applied":
+        _dry_sync(cx)
+        return []
+    _dry_sync(cx)
+    now = {w["id"] for w in b["walls"]}
+    entries = [{"proposal": v["id"], "wall": i, "level": lid, "op": "added"} for i in sorted(now - walls_before)]
+    entries += [{"proposal": v["id"], "wall": i, "level": lid, "op": "removed"} for i in sorted(walls_before - now)]
+    entries += [{"proposal": v["id"], "wall": r["id"], "level": lid, "op": "room"} for r in b.get("rooms") or [] if r["id"] not in rooms_before]
+    if not entries:
+        entries = [{"proposal": v["id"], "wall": e.get("target"), "level": lid, "op": e["op"]}]
+    cx.dry += entries
+    return entries
+
+
+def undry(cx: Ctx) -> None:
+    """Put the reading back as the packet holds it: every list the dry run wrote is the snapshot taken before the first dry decision."""
+    if cx.dry_snap is not None:
+        _dry_put(cx, cx.dry_snap)
+    cx.dry_snap = None
+    cx.dry = []
+
+
+def rests_on(cx: Ctx, rec: dict, v: dict) -> list:
+    """The accepted proposals a verdict rests on: ``[{"proposal", "wall", "clean": <what the same check says without them>}]`` (round R4,
+    cause 2). Measured, not assumed: the check runs again on the clean reading (everything the dry run wrote taken out) and the verdict rests on
+    the dry decisions when it is then refused or another verdict; the walls named are those of its level that its geometry touches (a room's
+    outline, an opening's place, a wall's end), else every dry wall of the level."""
+    e = v.get("effect") or {}
+    lvl = e.get("level")
+    mine = [d for d in cx.dry if d["level"] == lvl and d["proposal"] != v["id"]] if lvl else \
+        [d for d in cx.dry if d["proposal"] != v["id"]]
+    if v["verdict"] == REJECTED or e.get("op") not in DRY_KINDS or not mine or cx.dry_snap is None:
+        return []
+    hold_state, hold_dry = _dry_state(cx), list(cx.dry)
+    removed = {r["wall"]["id"]: r["wall"] for r in (cx.dry_snap.get("agent_removed_walls") or []) + (hold_state.get("agent_removed_walls") or [])
+               if isinstance(r.get("wall"), dict)}
+    walls = {d["wall"]: cx.src.walls.get(d["wall"]) or removed.get(d["wall"]) for d in hold_dry}
+    _dry_put(cx, copy.deepcopy(cx.dry_snap))
+    cx.dry = []
+    try:
+        clean = verdict_of(cx, rec)
+    finally:
+        _dry_put(cx, hold_state)                         # the dry reading back, the same records
+        cx.dry = hold_dry
+    if clean["verdict"] != REJECTED and (clean.get("effect") or {}).get("polygon") == e.get("polygon") and clean["verdict"] == v["verdict"]:
+        return []
+    from shapely.geometry import LineString, Point, Polygon
+
+    geom = None
+    if e.get("polygon"):
+        geom = Polygon(e["polygon"]).buffer(0.0)
+    elif e.get("place"):
+        geom = Point(e["place"]).buffer(cx.p["opening_wall_reach_m"])
+    elif e.get("line"):
+        geom = LineString([tuple(q) for q in e["line"]]).buffer(cx.p["line_box_meet_reach_m"])
+    out = []
+    for d in mine:
+        w = walls.get(d["wall"]) or {}
+        line = LineString([tuple(w["start"]), tuple(w["end"])]) if w.get("start") and w.get("end") else None
+        if line is not None and (geom is None or geom.buffer(float(w.get("thickness") or 0.2) / 2.0 + cx.p["line_wall_pad_m"]).intersects(line)):
+            out.append({"proposal": d["proposal"], "wall": d["wall"], "op": d.get("op")})
+    out = out or [{"proposal": d["proposal"], "wall": d["wall"], "op": d.get("op")} for d in mine]
+    return [dict(x, clean=(clean["message"] if clean["verdict"] == REJECTED else "another verdict")) for x in out]
+
+
+def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinned_ids=()) -> dict:
+    """The verdict of every proposal, ``{index: verdict}``, in the build order (``order``, ``tier_of``): the stacking anchors first (the stair vetoes
+    see the registration they pin), then the walls, then the rest in the file's order. Round R4, cause 2: an accepted decision that builds,
+    removes or adds (``dry_apply``) is applied to the reading in memory before the next proposal is measured, so a room, an opening or a
+    later wall that rests on it is measured against the building the file makes, in the order ``apply`` makes it; the verdict says which accepted
+    proposal it rested on (``effect.rests_on``, a line in the message) and what the check says without it. Nothing is written; ``undry`` puts
+    the reading back before the anchors' turns are measured and at the end. Review pass 2 (smaller 3): a proposal whose id is in ``unpinned_ids`` (a
+    stacking anchor inherited from the published file) is measured on ``unpinned``, the reading of this commit WITHOUT any agent decision: the packet's
+    reading has the published pins applied, so the walls overlap there already and "does the move lift the overlap" is vacuous. Its effect says
+    ``frame: unpinned``; it moves nothing in ``cx.pins`` (the packet's reading holds it already) and gives no turn (``pair_rotations``)."""
+    done: dict = {}
+    cx.dry, cx.dry_snap = [], None
+    # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
+    for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1])):
+        on_unpinned = unpinned is not None and rec.get("id") in unpinned_ids
+        done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
+        if on_unpinned and isinstance(v.get("effect"), dict):
+            v["effect"]["frame"] = "unpinned"
+            v["effect"]["pointed"] = PT.pointed(cx.src, rec["points_at"])      # what the packet's own reading calls these things
+        elif (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
+            cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
+        if tier_of(rec) >= 1 and v["verdict"] != REJECTED:
+            rest = rests_on(cx, rec, v)
+            if rest:
+                v["effect"]["rests_on"] = rest
+                ids = sorted({x["proposal"] for x in rest})
+                v["message"] += (f" [rests on the accepted proposal(s) {', '.join(ids)}: the wall(s) {', '.join(sorted({x['wall'] for x in rest if x['wall']}))} "
+                                 f"they build or remove; without them: {rest[0]['clean']}]")
+            dry_apply(cx, v)
+    undry(cx)
+    pair_rotations(cx, done)
+    return done
+
+
+def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
+    """``{rec id: why}`` of the inherited anchors whose ids are not the same thing in the two readings: the ids were mapped on the packet's reading
+    (pinned), the anchor is measured on the unpinned one by the same ids, and that a stair is ``f_L1_004`` in both is no given. Each id must resolve in
+    both to a thing of the same kind and level at the same place in the drawing's frame (``pointed.agrees``)."""
+    out = {}
+    for r in recs:
+        for ref in r["points_at"]:
+            a, b = PT.signature(cx.src, ref), PT.signature(unp.src, ref)
+            if a and b and PT.agrees(a, b, cx.p) is True:
+                continue
+            out[r["id"]] = (f"{ref} is not the same thing in the reading without the agent's decisions ("
+                            + ("no such thing there" if not b else "no such thing in this reading" if not a else
+                               f"a {a.get('kind')} at {a.get('at')} here, a {b.get('kind')} at {b.get('at')} there") + "): the anchor cannot be measured there")
+            break
+    return out
+
+
+def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -> tuple:
+    """``(Ctx, how)`` over the reading of this commit WITHOUT any agent decision (``<packet>/unpinned/``, the very baseline ``gate`` compares
+    with, reused while its commit equals the packet reading's; made by the ingest when it is not there), or ``(None, why)`` when it cannot be
+    made (the packet's reading is of another commit than this code, no converter): the anchors are then measured on the packet's reading as
+    before and say so."""
+    from wenart.reading_agent import gate as GT
+
+    try:
+        folder, how = GT.unpinned_reading(Path(packet), project, Path(packet) / "reading", projects_dir)
+        src = Source.open(project, folder, projects_dir)
+        src.images, src.packet = cx.src.images, cx.src.packet
+        src.ensure_converted()
+    except Exception as exc:  # noqa: BLE001 - no baseline, no measurement against it: said in the verdict, never an acceptance in silence
+        return None, f"the reading without the agent's decisions could not be made: {type(exc).__name__}: {str(exc)[:160]}"
+    return Ctx(src, cx.draft, questions, cx.p), f"{how}: {Path(folder).name}"
+
+
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
-           allow_unnamed_packet: bool = True) -> dict:
+           allow_unnamed_packet: bool = True, published=None) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
     10 Dec 2026 (B4): the file is bound to the packet by its fingerprint (``ident.bind``): a file written for another packet is refused
     whole, unless ``reader_packet`` (the folder of the packet the reader looked at) lets the question and finding ids be mapped by print.
@@ -2571,24 +2950,55 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     if doc is not None:
         src.ensure_converted()
         cx = Ctx(src, draft, qs, p)
-        # round R2 (item 4): the stacking anchors are measured first, so that the stair vetoes see the registration they pin
-        done: dict = {}
-        # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
-        for i, rec in sorted(enumerate(doc["proposals"]), key=lambda x: not is_anchor_rec(x[1])):
-            done[i] = verdict_of(cx, rec)
-            v = done[i]
-            if (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
-                cx.pins = compose_pins([done[k] for k in sorted(done)], cx.p, cx.src)
-        pair_rotations(cx, done)
+        standing = ST.load(packet, project, published)
+        cx.standing = {it["id"]: it for it in standing.get("standing") or []}
+        vetoes = {r["points_at"][0]: r for r in doc["proposals"] if r.get("kind") == "standing_veto" and r.get("points_at")}
+        inh_recs, inh_metas, skipped = ST.inheritable(cx, standing, doc["proposals"], vetoes)
+        anchors = {r["id"] for r in inh_recs if r["kind"] == "stacking_anchor"}
+        unp, unp_note = (unpinned_ctx(packet, project, projects_dir, cx, qs) if anchors else (None, None))
+        if unp is not None:
+            lost = anchor_ids_agree(cx, unp, [r for r in inh_recs if r["id"] in anchors])       # review pass 3, smaller 4: the ids name the same things in both readings
+            for m in inh_metas:
+                if m["rid"] in lost:
+                    skipped.append({"standing": m["standing"], "from": m["from"], "round": m["round"], "how": "dropped", "why": lost[m["rid"]]})
+            inh_recs = [r for r in inh_recs if r["id"] not in lost]
+            inh_metas = [m for m in inh_metas if m["rid"] not in lost]
+            anchors -= set(lost)
+        done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
-    counts = Counter(v["verdict"] for v in verdicts)
-    answered = {ref for v in verdicts for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
-                                                                    if v["verdict"] != REJECTED}
+        by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
+        for meta in inh_metas:
+            v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)
+            if meta["rec"] is not None and meta["rec"]["kind"] == "stacking_anchor":
+                if unp is None:
+                    # review pass 3, smaller 2: an anchor nobody could measure at this commit is RECORDED ONLY (the pipeline pins an anchor only when
+                    # the drawn walls measured it: ``effect.measured``), whatever the pinned reading says about walls that already overlap
+                    v["message"] += f" [not measured against the reading without the agent's decisions, so recorded only: {unp_note}]"
+                    if isinstance(v.get("effect"), dict):
+                        v["effect"]["measured"] = False
+                        v["effect"]["unpinned_unavailable"] = str(unp_note)
+                    v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
+                else:
+                    v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
+            if meta["rec"] is None and isinstance(v.get("effect"), dict):
+                v["effect"] = dict(v["effect"], pointed=PT.pointed(cx.src, v["points_at"]))
+            verdicts.append(v)
+            if v["verdict"] == REJECTED:
+                skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",
+                                "why": "it no longer fits the drawing: " + v["message"][:240]})
+        standing_rec = {"published_round": standing.get("published_round"), "items": len(cx.standing),
+                        "inherited": sum(1 for v in verdicts if v.get("inherited") and v["verdict"] != REJECTED), "skipped": skipped}
+    counts = Counter(v["verdict"] for v in verdicts if not v.get("inherited"))
+    answered = {ref for v in verdicts if not v.get("inherited") for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
+                                                                    if v["verdict"] != REJECTED and not v.get("inherited")}
     result = {"version": VERDICTS_VERSION, "project": project, "round": n, "model": (doc or {}).get("model"),
               "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"), "packet_identity": identity_rec,
-              "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts}
+              "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts,
+              "standing": standing_rec if doc is not None else None}
     write_json(out / VERDICTS_NAME, result)
-    fb = feedback_md(project, n, doc, verdicts, rejected_whole, draft, qs, answered)
+    fb = feedback_md(project, n, doc, [v for v in verdicts if not v.get("inherited")], rejected_whole, draft, qs, answered)
+    if doc is not None and standing_rec["items"]:
+        fb += standing_feedback_md(standing_rec, verdicts)
     if identity_rec and not rejected_whole:
         fb += ("\n## Packet identity\n\n" + (identity_rec.get("why") or (
             "the file's packet fingerprint matches this packet" if identity_rec.get("match") else

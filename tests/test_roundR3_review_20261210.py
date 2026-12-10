@@ -484,7 +484,7 @@ def test_small_the_room_add_types_come_from_the_building_vocabulary_and_the_reac
     from wenart.reading_agent import params
     from wenart.reading_agent import schemas as SC
 
-    assert set(SC.ROOM_ADD_TYPES) == set(B.ROOM_TYPES) - {"other", "unknown"}
+    assert set(SC.ROOM_ADD_TYPES) == (set(B.ROOM_TYPES) - {"other", "unknown"}) | set(SC.COMMERCIAL_ROOM_TYPES)   # round R4: a commercial unit is the one type the schema has no value for
     p = params()
     assert p["finding_neighbour_reach_m"] == 0.7 and p["line_box_meet_reach_m"] == 0.5
     assert "_neighbour_segments(cx, t, 0.7)" not in inspect.getsource(FT)

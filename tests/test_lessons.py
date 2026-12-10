@@ -23,8 +23,11 @@ def test_every_lesson_is_well_formed_and_its_rules_exist():
     known = set(AR.ORDER) | {"build"}
     for x in xs:
         assert x["status"] in L.STATUSES and x["area"] in L.AREAS and x["request"] and x["lesson"], x["id"]
-        assert set(x.get("checks") or []) <= known, (x["id"], x["checks"])
-        assert x["status"] == "process" or x["checks"], x["id"]          # a lesson is checked, or how we work
+        if x["area"] == "reading":          # its measures are reading checks, gates and tests (RC<n>, gate:<name>, test:<file>::<test>); one with none is shown in the packet
+            assert L.reading_measure_problems(x) == [], (x["id"], x["checks"])
+        else:
+            assert set(x.get("checks") or []) <= known, (x["id"], x["checks"])
+            assert x["status"] == "process" or x["checks"], x["id"]          # a lesson is checked, or how we work
     # the user's requests of this round are there: taste, decor, groups, pillows, terraces, details, the pool deck
     words = " ".join(x["request"] for x in xs).lower()
     for w in ("taste", "decor", "groups", "pillows", "terrace", "stairs", "making any sense", "clashing"):
@@ -117,3 +120,127 @@ def test_the_ai_gets_the_checks_evidence_and_the_rooms_facts():
     assert room["area_m2"] == 12.0 and room["open_air"] is True
     assert room["furniture"] == [{"id": "f1", "type": "table_dining", "source": "added_by_ai", "wood_tone": "medium",
                                   "metal": "black"}]
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 4, cause 9
+def test_the_architects_prompt_carries_a_lesson_of_every_architect_area_and_none_of_the_reading_area():
+    """The newest 40 lessons of all areas were all reading lessons (UL739 to UL778, area ``other``): the AI architect's prompt held no furniture, decor,
+    terrace or site lesson. The prompt is chosen per area, newest first across the areas, and never takes a reading lesson."""
+    xs = [x for x in L.lessons() if x["status"] != "process"]
+    text = L.prompt_text()
+    areas = {x["area"] for x in xs if x["area"] not in (L.READING_AREA, "process")}      # the process area: how we work, no prompt takes it (pass 5, item 6)
+    assert len(areas) <= L.PROMPT_LIMIT, "more areas than the prompt's limit: the rule needs a second round"
+    for a in sorted(areas):
+        assert any(f"- {x['lesson']}" in text for x in xs if x["area"] == a), f"no lesson of area {a} in the architect's prompt"
+    assert not any(f"- {x['lesson']}" in text for x in xs if x["area"] == L.READING_AREA), "a reading lesson in the architect's prompt"
+    assert text.count("\n- ") <= L.PROMPT_LIMIT and "terrace" in text
+    # the reading agent's prompt is the reading area, nothing else
+    rd = L.prompt_text(consumer="reading")
+    assert rd and all(any(x["lesson"] in line for x in xs if x["area"] == L.READING_AREA) for line in rd.splitlines()[1:])
+    # the lessons of the reading rounds R1 to R4 are tagged for the stage they teach
+    assert all(x["area"] == L.READING_AREA for x in L.lessons() if 731 <= int(x["id"][2:]) <= 778)
+
+
+def test_the_prompt_takes_the_newest_per_area_in_turn_and_the_limit_is_kept(tmp_path):
+    path = tmp_path / "lessons.json"
+    items = [{"id": f"UL{n}", "date": f"2026-12-{n % 28 + 1:02d}", "area": "reading", "status": "open", "request": "r", "lesson": f"reading lesson {n}"}
+             for n in range(100, 160)]
+    items += [{"id": f"UL{n}", "date": "2026-01-01", "area": a, "status": "open", "request": "r", "lesson": f"{a} lesson {n}"}
+              for n, a in ((1, "furniture"), (2, "furniture"), (3, "decor"), (4, "site"), (5, "other"))]
+    items.append({"id": "UL6", "date": "2026-01-02", "area": "furniture", "status": "process", "request": "r", "lesson": "how we work"})
+    path.write_text(json.dumps({"version": 1, "lessons": items}), encoding="utf-8")
+    text = L.prompt_text(path, limit=4)
+    lines = text.splitlines()[1:]
+    assert len(lines) == 4 and not any("reading" in x for x in lines) and not any("how we work" in x for x in lines)
+    assert {x.split()[1] for x in lines} == {"furniture", "decor", "site", "other"}              # one of each area before a second of furniture
+    assert len(L.prompt_text(path, limit=40).splitlines()) == 1 + 5                                 # every architect lesson, no reading, no process
+    assert len(L.prompt_text(path, limit=3, consumer="reading").splitlines()) == 1 + 3
+
+
+def test_a_new_lesson_has_the_area_of_the_stage_it_teaches(tmp_path):
+    path = tmp_path / "lessons.json"
+    path.write_text(json.dumps({"version": 1, "lessons": []}), encoding="utf-8")
+    assert LA.add_with_ai("the reading agent's gate must compare findings by identity", None, path=path)["area"] == "reading"
+    assert LA.add_with_ai("a verdict on a finding with no fit rule refutes nothing", None, path=path)["area"] == "reading"
+    assert LA.add_with_ai("the bathrooms need towels", None, path=path)["area"] == "other"
+    assert LA.add_with_ai("the bathrooms need towels", None, path=path, area="decor")["area"] == "decor"
+    # a model that answers "other" for a reading matter does not make it other; one that names an area keeps it
+    reply = {"lesson": "The reading's packet must show everything its questions point at.", "area": "other", "question": "Does the packet show it?", "checks": []}
+    assert LA.add_with_ai("the packet", MockModel(critic=[reply]), path=path)["area"] == "reading"
+    reply = dict(reply, lesson="Every kitchen counter is styled.", area="decor")
+    assert LA.add_with_ai("kitchen counters", MockModel(critic=[reply]), path=path)["area"] == "decor"
+
+
+def test_p5_5_the_guess_of_a_lessons_area_does_not_take_the_architects_words_and_a_given_area_wins(tmp_path):
+    """Review pass 5, item 5: "reading", "proposal", "anchor", "pinned" are words of the furnished building too; a lesson misrouted to ``reading`` leaves the
+    architect's prompt for good. The guess takes phrases of the reading stage only (never a round label), and a given area is always used."""
+    from tests.test_generality import SPECIFIC
+
+    for text in ("Every living room keeps one anchor piece, never a second sofa", "the kitchen proposal shows the island", "the sink is pinned to the plot boundary",
+                 "the reader of the meter sees the door", "round r2 of the garden", "the gate of the garden stays open", "the reading lamp stands by the sofa"):
+        assert L.guess_area(text) == "other", text
+    for text in ("the reading agent's gate compares findings", "a verdict has a fit rule", "the self-check of the reading", "a stacking anchor is pinned",
+                 "the standing decision of a published file", "the packet identity names the commit"):
+        assert L.guess_area(text) == "reading", text
+    assert all((" " in w or "-" in w or "_" in w) and not SPECIFIC.search(w) and "round r" not in w for w in L.READING_WORDS), L.READING_WORDS
+    path = tmp_path / "lessons.json"
+    path.write_text(json.dumps({"version": 1, "lessons": []}), encoding="utf-8")
+    assert LA.add_with_ai("the self-check lists the walls", None, path=path, area="other")["area"] == "other"          # an explicit area always wins
+    assert L.add_lesson("the self-check lists the walls", area="other", path=path)["area"] == "other"
+    assert L.add_lesson("the self-check lists the walls", path=path)["area"] == "reading"                             # no area: the guess
+    assert L.add_lesson("the kitchen proposal", path=path)["area"] == "other"
+
+
+def test_p5_6_the_architects_prompt_takes_no_lesson_of_area_process_and_the_structure_lessons_are_of_the_reading_area():
+    xs = [x for x in L.lessons() if x["status"] != "process"]
+    text = L.prompt_text()
+    process = [x for x in xs if x["area"] == "process"]
+    assert process, "the stored lessons hold area process lessons of another status"
+    assert not any(f"- {x['lesson']}" in text for x in process), "a process-area lesson in the architect's prompt"
+    # the structure lessons of the F1 round (completion and hull rules, pre-flight, replay, fuzz) are the reading side's
+    by = {x["id"]: x for x in L.lessons()}
+    for n in list(range(702, 705)) + list(range(706, 713)) + list(range(714, 731)):
+        assert by[f"UL{n}"]["area"] == L.READING_AREA, n
+    assert not any(f"- {by[f'UL{n}']['lesson']}" in text for n in range(719, 731)), "a completion or hull lesson in the architect's prompt"
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 5, item 7
+def test_p5_7_a_reading_lesson_names_its_measure_and_a_name_that_does_not_resolve_is_refused():
+    ok = {"id": "UL1", "area": "reading", "checks": ["build", "gate:preflight",
+                                                      "test:tests/test_lessons.py::test_p5_7_a_reading_lesson_names_its_measure_and_a_name_that_does_not_resolve_is_refused"]}
+    assert L.reading_measure_problems(ok) == []
+    assert L.reading_measure_problems({"checks": ["RC3", "RC7:low"]}) == []
+    for bad in ("RC99", "gate:nothing", "test:tests/test_lessons.py::test_no_such_thing", "test:tests/no_file.py::test_x", "F5"):
+        assert L.reading_measure_problems({"checks": [bad]}), bad
+
+
+def test_p5_7_the_reading_lessons_shown_are_the_unmeasured_first_newest_first_then_the_measured(tmp_path):
+    path = tmp_path / "lessons.json"
+    items = [{"id": f"UL{n}", "date": f"2026-12-{n % 28 + 1:02d}", "area": "reading", "status": "open", "request": "r", "lesson": f"reading lesson {n}",
+              "checks": ["gate:score"] if n % 2 else []} for n in range(100, 110)]
+    items.append({"id": "UL200", "date": "2026-12-28", "area": "reading", "status": "process", "request": "r", "lesson": "how we work", "checks": []})
+    items.append({"id": "UL201", "date": "2026-12-28", "area": "furniture", "status": "open", "request": "r", "lesson": "a chair", "checks": ["F5"]})
+    path.write_text(json.dumps({"version": 1, "lessons": items}), encoding="utf-8")
+    shown = L.reading_lessons(path, 8)
+    assert len(shown) == 8 and not {"UL200", "UL201"} & {x["id"] for x in shown}
+    unmeasured = [x for x in shown if not x["checks"]]
+    assert len(unmeasured) == 5 and [x["id"] for x in shown[:5]] == [x["id"] for x in unmeasured]          # every unmeasured one before any measured one
+    assert [x["date"] for x in unmeasured] == sorted((x["date"] for x in unmeasured), reverse=True)
+    assert len(L.reading_lessons(path, 3)) == 3 and all(not x["checks"] for x in L.reading_lessons(path, 3))
+    md = L.reading_md(path, 8, chars=12)
+    assert md[0] == "## What the user has taught us about reading" and sum(1 for x in md if x.startswith("- **UL")) == 8
+    assert all("how we work" not in x and "a chair" not in x for x in md) and any("(measured by gate:score)" in x for x in md)
+    assert any(x.endswith(" ...") for x in md if x.startswith("- **UL"))                                    # cut to the named length
+    assert L.reading_md(tmp_path / "none.json") == []
+
+
+def test_p5_7_the_limit_shows_every_lesson_that_nothing_measures_and_the_values_are_named():
+    from wenart.reading_agent import BUILTIN, params
+
+    unmeasured = [x for x in L.lessons() if x["area"] == "reading" and x["status"] != "process" and not x.get("checks")]
+    shown = {x["id"] for x in L.reading_lessons()}
+    assert unmeasured and {x["id"] for x in unmeasured} <= shown, "a reading lesson that nothing measures is cut from the packet"
+    for name in ("reading_lessons_limit", "reading_lesson_chars"):
+        assert name in BUILTIN and params()[name] == BUILTIN[name]
+        assert any(line.lstrip().startswith(name + ":") for line in (Path(L.LESSONS_FILE).parents[1] / "defaults.yaml").read_text(encoding="utf-8").splitlines()), name
+    assert L.prompt_text(consumer="reading").count("\n- ") <= L.PROMPT_LIMIT

@@ -56,14 +56,37 @@ def self_check(reading_dir: Path, refresh: bool = False) -> dict:
     return res
 
 
+# the keys of a finding that name the element it is about besides ``element_ids`` (every key ``<thing>_id`` but the level's, and these)
+LOCATOR_KEYS = ("region", "plan_walls")
+ELEMENT_IDS_MAX = 12            # the ids of a row; ``ident.finding_print`` and ``verify.finding_print`` cut to the same number
+
+
+def locators_of(f: dict) -> list:
+    """The ids a finding names beyond its ``element_ids`` (review pass 4, P4-1): its ``wall_id`` (RC5), ``room_id`` (RC3), ``region`` (RC7, RC8) and
+    every other key ``<thing>_id`` that holds an id. A check that knows the element it reports must not lose it between the check and the rows:
+    two findings of one check on one level are told apart by it."""
+    out: list = []
+    for k, v in f.items():
+        if k == "level_id" or k.startswith("base_") or not (k.endswith("_id") or k in LOCATOR_KEYS):
+            continue
+        for x in v if isinstance(v, (list, tuple)) else [v]:
+            if isinstance(x, str) and x and x not in out:
+                out.append(x)
+    return out
+
+
 def check_rows(res: dict, limit: int = 300) -> list:
     """The findings of a check as compact rows with ids ``sc<n>`` (sorted: critical first, then by level and check)."""
     rows = []
     for i, f in enumerate(res.get("findings") or []):
+        loc = locators_of(f)
+        # the locator of a finding lands in its element ids, FIRST: the row holds at most ELEMENT_IDS_MAX ids and every print of a finding (``ident``,
+        # ``verify.finding_print``) cuts to the same number, so the ones that locate it must be inside the cut (review pass 5, item 3)
+        ids = (loc + [x for x in f.get("element_ids") or [] if x not in loc])[:ELEMENT_IDS_MAX]
         row = {"check": f.get("check"), "severity": f.get("severity"), "level": f.get("level_id"),
                "message": str(f.get("message") or "")[:300], "advisory": bool(f.get("advisory")),
-               "element_ids": list(f.get("element_ids") or [])[:12], "place": f.get("place")}
-        for k in ("offset_m", "missing_m", "rule", "pieces", "section_floor_m", "other_level", "where", "at", "text", "claim"):
+               "element_ids": ids, "place": f.get("place")}
+        for k in ("offset_m", "missing_m", "rule", "pieces", "section_floor_m", "other_level", "to_level", "where", "at", "text", "claim"):
             if f.get(k) is not None:
                 row[k] = f[k] if k != "pieces" else f[k][:6]
         row["kind"] = f.get("rule") or f.get("claim")        # what the finding is beyond its check; the key is always there (packet identity, ``ident.what_of``)
@@ -198,7 +221,11 @@ def wall_rows(src: Source, level: str, limit: int) -> dict:
     return out
 
 
-def line_set_rows(src: Source, level: str, limit: int) -> dict:
+def line_set_rows(src: Source, level: str, limit: int, page_rows: int = 0) -> dict:
+    """The level's line sets, the least sure first: ``limit`` of them in the draft. With ``page_rows`` (the levels the findings and
+    questions point at, round R4 cause 7) the rest is listed too, in pages of that many rows (``_pages``: file name -> rows, the packet
+    writer puts them under ``draft_pages/`` and the level's ``pages`` names them): the reader reads every line set it is asked to judge
+    and never learns that some were counted only."""
     sets = src.line_sets(level)
     if not sets:
         return {}
@@ -212,8 +239,23 @@ def line_set_rows(src: Source, level: str, limit: int) -> dict:
     out = {"count": len(rows), "by_role": {}, "line_sets": rows[:limit]}
     for r in rows:
         out["by_role"][str(r["role"])] = out["by_role"].get(str(r["role"]), 0) + 1
-    if len(rows) > limit:
+    if len(rows) > limit and page_rows > 0:
+        rest = rows[limit:]
+        out["pages"], out["_pages"] = [], {}
+        for k in range(0, len(rest), page_rows):
+            name = f"draft_pages/{level}_line_sets_{k // page_rows + 1}.json"
+            out["_pages"][name] = {"level": level, "columns_of": "per_level.line_sets.line_sets", "line_sets": rest[k:k + page_rows]}
+            out["pages"].append({"file": name, "rows": len(rest[k:k + page_rows])})
+    elif len(rows) > limit:
         out["not_listed"] = len(rows) - limit
+    return out
+
+
+def asked_levels(check_rows_: list, loop_rows_: list, levels: list) -> set:
+    """The levels the reader is asked about: those of the self-check's findings, of the loop's open findings, and the levels built with low
+    reading confidence (round R4, cause 7)."""
+    out = {r.get("level") for r in list(check_rows_) + list(loop_rows_) if r.get("level")}
+    out |= {lv["id"] for lv in levels if lv.get("reading_confidence") == "low"}
     return out
 
 
@@ -257,9 +299,15 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
           completions_note: Optional[str] = None, source_kind: str = "stored") -> dict:
     """The draft (the module docstring)."""
     levels = {}
+    check_r = check_rows(check, p["draft_findings_max"])
+    loop_r = loop_rows(loop, p["draft_findings_max"])
+    asked = asked_levels(check_r, loop_r, level_rows(src))
+    pages = {}
     for lv in src.reading.levels():
         lid = lv["id"]
-        levels[lid] = {"walls": wall_rows(src, lid, p["draft_lines_max"]), "line_sets": line_set_rows(src, lid, p["draft_lines_max"]),
+        ls_rows = line_set_rows(src, lid, p["draft_lines_max"], p["draft_page_rows"] if lid in asked else 0)
+        pages.update(ls_rows.pop("_pages", None) or {})
+        levels[lid] = {"walls": wall_rows(src, lid, p["draft_lines_max"]), "line_sets": ls_rows,
                        "openings": opening_rows(src, lid), "rooms": room_rows(src, lid),
                        "gaps_low": [g for g in src.gap_decisions(lid)
                                     if (g.get("margin") is not None and g["margin"] < p["margin_low"])
@@ -277,10 +325,10 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
             "storey_splits": src.sheets.get("storey_splits") or [], "conflicts": conflict_rows(src),
             "per_level": levels, "stairs": stair_rows(src),
             "self_check": {"verdict": check.get("verdict"), "counts": check.get("counts"), "error": check.get("error"),
-                           "findings": check_rows(check, p["draft_findings_max"])},
+                           "findings": check_r},
             "loop_findings": {"date": loop_date, "open": sum(1 for f in loop if (f.get("status") or "open") == "open"),
-                              "rows": loop_rows(loop, p["draft_findings_max"])},
+                              "rows": loop_r},
             "completions": [{"id": c.get("id"), "rule": c.get("rule"), "kind": c.get("kind"), "level": c.get("level_id"),
                              "items": list(c.get("items") or [])[:12], "reason": str(c.get("reason") or "")[:240],
                              "label": c.get("label"), "measured": c.get("measured") or None} for c in completions],
-            "completions_note": completions_note}
+            "completions_note": completions_note, "_pages": pages}

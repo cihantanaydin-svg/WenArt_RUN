@@ -12,6 +12,7 @@ the pipeline's own code:
 | phase-2 target | | | yes when the loop's open findings fall by more than half (not measured without open findings) |
 | self-check findings | the ``reading_check.json`` of the UNPINNED re-run at the same code (``<project>/unpinned/``; the packet's reading may be of older code) | the pinned re-run's ``reading_check.json`` (missing: not measured) | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
 | decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found) |
+| published state (round R4, cause 8) | the reading the project's PUBLISHED ``accepted.json`` gives at the same commit (``<project>/published_run/``) | the pinned re-run | the self-check's critical count and verdict may not get worse and the loop's open findings may not rise; a round that drops a published decision falls here |
 | corrections of the user | the truth's score of the packet's reading | of the re-run | ``score.score_project`` on both: an entry satisfied before and not after, or a synthetic total that fell by more than ``GATE_PROJECT_DROP``, falls |
 
 A project ``holds`` when no new critical or major self-check finding appears and no correction of the user is lost; otherwise it
@@ -52,7 +53,59 @@ def rounds_of(folder: Path) -> list:
 
 
 def _fkey(f: dict) -> tuple:
-    return (f.get("check"), f.get("level") or f.get("level_id"), f.get("rule"), tuple(sorted(str(x) for x in f.get("element_ids") or [])))
+    """What a finding is, apart from where its reading numbers it: check, level, rule, element ids (the locator of the finding lands there:
+    ``draft.check_rows``) and its message less every number (the place, an area, a count: they follow the reading) but the ids it names (a drawn
+    wall is numbered the same in both readings: both are of one commit). Findings of one key are told apart by ``_diff`` (review pass 3, smaller 1;
+    pass 4, P4-1)."""
+    import re
+
+    # a number of the message follows the reading (a place, an area, a count), an id does not: the two readings are of one commit, a drawn wall
+    # is numbered the same in both (review pass 4, P4-1: ``w_L0_005`` and ``w_L0_007`` were both "w_L _" and a swap hid a new finding)
+    parts = re.split(r"(\b[a-z]{1,4}_[\w-]*\d[\w-]*)", str(f.get("message") or ""))
+    words = " ".join(" ".join(re.sub(r"[\d.,:;+/()\[\]'-]+", " ", t).split()) if i % 2 == 0 else t for i, t in enumerate(parts)).strip()
+    words = " ".join(words.split())
+    return (f.get("check"), f.get("level") or f.get("level_id"), f.get("rule"), tuple(sorted(str(x) for x in f.get("element_ids") or [])), words[:160])
+
+
+def _same_place(a: dict, b: dict) -> bool:
+    pa, pb = a.get("place"), b.get("place")
+    if isinstance(pa, (list, tuple)) and isinstance(pb, (list, tuple)) and len(pa) == len(pb) == 2:
+        return abs(pa[0] - pb[0]) < 0.01 and abs(pa[1] - pb[1]) < 0.01
+    return pa == pb
+
+
+def _diff(before: list, after: list) -> tuple:
+    """``(new, gone)`` findings of two readings, each finding its own: the key (``_fkey``) is shared by findings that no element id tells apart
+    (five RC5 majors on one level), so a key counts its findings: the applied reading's findings beyond the published ones are new (those at a place
+    the other reading has no finding of that key at come first), and the other way round for gone. One new finding is never hidden by an old one
+    of its key (review pass 3, smaller 1). What still cannot be told apart is what no id and no place locates: a swap of two such findings
+    is the one thing it cannot see (pass 4, P4-1: the locator is carried through ``draft.check_rows``, so a finding that knows its element has it)."""
+    groups_b: dict = {}
+    groups_a: dict = {}
+    for f in before:
+        groups_b.setdefault(_fkey(f), []).append(f)
+    for f in after:
+        groups_a.setdefault(_fkey(f), []).append(f)
+
+    def excess(mine: list, other: list) -> list:
+        n = len(mine) - len(other)
+        if n <= 0:
+            return []
+        left = list(other)
+        unmatched = []
+        for f in mine:
+            hit = next((g for g in left if _same_place(f, g)), None)
+            if hit is None:
+                unmatched.append(f)
+            else:
+                left.remove(hit)
+        rest = [f for f in mine if f not in unmatched]
+        return (unmatched + rest)[:n]
+    new, gone = [], []
+    for k in set(groups_a) | set(groups_b):
+        new += excess(groups_a.get(k, []), groups_b.get(k, []))
+        gone += excess(groups_b.get(k, []), groups_a.get(k, []))
+    return new, gone
 
 
 def _self_check(before: dict, rerun: Path) -> dict:
@@ -61,10 +114,7 @@ def _self_check(before: dict, rerun: Path) -> dict:
     after_doc = read_json_or_none(rerun / "reading_check" / "reading_check.json")
     after = {"verdict": (after_doc or {}).get("verdict"), "counts": (after_doc or {}).get("counts") or {},
              "findings": DR.check_rows(after_doc, 10 ** 6) if after_doc else []}
-    b = {_fkey(f): f for f in (before or {}).get("findings") or []}
-    a = {_fkey(f): f for f in after["findings"]}
-    new = [a[k] for k in a if k not in b]
-    gone = [b[k] for k in b if k not in a]
+    new, gone = _diff((before or {}).get("findings") or [], after["findings"])
     return {"before": {"verdict": (before or {}).get("verdict"), "counts": (before or {}).get("counts") or {},
                        "findings": len((before or {}).get("findings") or [])},
             "after": {"verdict": after["verdict"], "counts": after["counts"], "findings": len(after["findings"])},
@@ -193,12 +243,101 @@ def unpinned_reading(folder: Path, project: str, rerun: Path, projects_dir: Opti
     return dest, "run"
 
 
+def _loop_open(project: str, folder: Path, loop_dir: Optional[Path]) -> Optional[int]:
+    """How many of the loop's open findings of the project the reading in ``folder`` does not contradict (``loop.stale_check`` against its
+    facts); None when that cannot be measured."""
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_check import loop as LP
+
+    found, _date, _ = DR.latest_loop_findings(project, loop_dir)
+    opened = [f for f in found if (f.get("status") or "open") == "open" and f.get("check") != "judge"]
+    if not opened:
+        return 0
+    try:
+        facts = _facts(folder)
+    except Exception:  # noqa: BLE001 - facts of a reading that cannot be built say nothing
+        return None
+    return sum(1 for f in opened if LP.stale_check(f, facts.get(f.get("level"))) is None)
+
+
+def published_run(folder: Path, project: str, rerun: Path, pub: dict, projects_dir: Optional[Path] = None) -> tuple:
+    """The reading the PUBLISHED decisions give at the commit of the pinned re-run (``<project>/published_run/``, reused while its commit and
+    the pins' hash are the same). Returns ``(folder, how)``; raises when it cannot be made."""
+    import hashlib
+
+    want = _code_of(rerun)
+    sig = hashlib.sha256(json.dumps(pub, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    dest = Path(folder) / "published_run"
+    mark = dest / "pins.sha256"
+    if (dest / "building.json").is_file() and _code_of(dest) == want and mark.is_file() and mark.read_text(encoding="utf-8").strip() == sig:
+        return dest, "kept"
+    from wenart.ingest import pipeline as PL
+
+    shutil.rmtree(dest, ignore_errors=True)
+    PL.run_project((Path(projects_dir) if projects_dir else Path("projects")) / project, dest, no_ai=True, agent_pins=pub)
+    if _code_of(dest) != want:
+        raise ValueError(f"the published state ran at commit {_code_of(dest)}, the pinned re-run at {want}: the two are not of the same code")
+    mark.write_text(sig, encoding="utf-8")
+    return dest, "run"
+
+
+def published_compare(folder: Path, project: str, rerun: Path, loop_dir: Optional[Path] = None, projects_dir: Optional[Path] = None,
+                      results_dir=None) -> dict:
+    """Round R4 (cause 8): the applied reading against the reading the project's PUBLISHED file gives at the same commit. The self-check's
+    critical count and verdict may not get worse and the loop's open findings may not rise: a round that silently drops a published decision
+    (the stacking anchors) makes the self-check fall here, where the unpinned baseline (which has none of them either) sees nothing.
+    ``evaluated`` is False when it could not be measured (the round is then not judged); a project with no published file has nothing to
+    compare with (``published`` None, evaluated)."""
+    from wenart.reading_agent import standing as ST
+
+    pub = ST.published_doc(project, results_dir)
+    if pub is None:
+        return {"evaluated": True, "published": None, "worse": [], "note": "the project has no published accepted.json: nothing to compare with"}
+    path = ST.published_path(project, results_dir)
+    out = {"evaluated": False, "published": {"round": pub.get("round"), "decisions": len(pub.get("decisions") or []), "sha256": sha256_of(path)}, "worse": []}
+    try:
+        run, how = published_run(folder, project, rerun, pub, projects_dir)
+    except Exception as exc:  # noqa: BLE001 - no published state, no judgement
+        out["note"] = f"the published state could not be made: {type(exc).__name__}: {str(exc)[:160]}"
+        return out
+    pc = read_json_or_none(run / "reading_check" / "reading_check.json")
+    ac = read_json_or_none(rerun / "reading_check" / "reading_check.json")
+    if pc is None or ac is None:
+        out["note"] = "the published state or the re-run wrote no reading_check.json"
+        return out
+    cp, ca = int((pc.get("counts") or {}).get("critical") or 0), int((ac.get("counts") or {}).get("critical") or 0)
+    from wenart.reading_agent import draft as DR
+
+    # review pass 2 (smaller 1): by IDENTITY, not by count. A critical finding that is new against the published state falls the round even when
+    # another one is gone, and so does a new major one (a veto or a dropped decision that opens RC4 again): the same test as the baseline's ``new_severe``
+    new_all, _gone = _diff(DR.check_rows(pc, 10 ** 6), DR.check_rows(ac, 10 ** 6))
+    new_sev = [f for f in new_all if f.get("severity") in SEVERE and not f.get("advisory")]
+    new_crit = [f for f in new_sev if f.get("severity") == "critical"]
+    lp, la = _loop_open(project, run, loop_dir), _loop_open(project, rerun, loop_dir)
+    out.update(evaluated=True, folder=run.as_posix(), how=how, code=_code_of(run),
+               self_check={"verdict_published": pc.get("verdict"), "verdict_applied": ac.get("verdict"), "critical_published": cp, "critical_applied": ca,
+                           "new_critical": [{k: f.get(k) for k in ("id", "check", "level", "message")} for f in new_crit],
+                           "new_severe": [{k: f.get(k) for k in ("id", "check", "severity", "level", "message")} for f in new_sev]},
+               loop={"open_published": lp, "open_applied": la})
+    if new_sev:
+        out["worse"].append(f"new self-check finding(s) against the published state: {len(new_crit)} critical, {len(new_sev) - len(new_crit)} major "
+                            f"(the applied reading has {ca} critical, the published state {cp}): "
+                            + "; ".join(f"{f.get('check')} {f.get('level') or ''} {str(f.get('message'))[:90]}" for f in new_sev[:3]))
+    elif ca > cp:
+        out["worse"].append(f"the applied reading has {ca} critical self-check finding(s), the published state {cp}")
+    if pc.get("verdict") == "ready" and ac.get("verdict") != "ready":
+        out["worse"].append(f"the self-check verdict falls from {pc.get('verdict')} to {ac.get('verdict')} against the published state")
+    if lp is not None and la is not None and la > lp:
+        out["worse"].append(f"the loop's open findings rise from {lp} (published state) to {la}")
+    return out
+
+
 def _status(folder: Path) -> Optional[str]:
     return (read_json_or_none(Path(folder) / "building.json") or {}).get("status")
 
 
 def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_dir: Optional[Path] = None,
-                 truth_dir: Optional[Path] = None, tmp: Optional[Path] = None, projects_dir: Optional[Path] = None) -> dict:
+                 truth_dir: Optional[Path] = None, tmp: Optional[Path] = None, projects_dir: Optional[Path] = None, results_dir=None) -> dict:
     folder = Path(work) / project
     rounds = rounds_of(folder)
     if not rounds:
@@ -245,17 +384,23 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
         row["why"].append("new critical or major self-check finding(s): " + ", ".join(map(str, row["self_check"]["new_severe"])))
     if row["truth"]["lost"]:
         row["why"].append("a correction of the user no longer holds: " + "; ".join(row["truth"]["lost"]))
+    row["published"] = published_compare(folder, project, rerun, loop_dir, projects_dir, results_dir)       # round R4 (cause 8)
+    if not row["published"]["evaluated"]:
+        row.update(holds=None, why=row["why"] + ["the applied state was not compared with the published state: " + str(row["published"].get("note"))])
+        row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
+        return row
+    row["why"] += row["published"]["worse"]
     row["holds"] = not row["why"]
     row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
     return row
 
 
 def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, loop_dir=None, truth_dir=None, out=None,
-         projects_dir=None) -> dict:
+         projects_dir=None, results_dir=None) -> dict:
     work = Path(work)
     names = projects or sorted(p.name for p in work.glob("*") if (p / "packet.json").is_file())
     rows = [gate_project(work, p, round_n, Path(loop_dir) if loop_dir else None, Path(truth_dir) if truth_dir else None,
-                         projects_dir=Path(projects_dir) if projects_dir else None) for p in names]
+                         projects_dir=Path(projects_dir) if projects_dir else None, results_dir=results_dir) for p in names]
     doc = {"version": 1, "work": work.as_posix(), "projects": rows,
            "falls": [r["project"] for r in rows if r.get("holds") is False],
            "holds": [r["project"] for r in rows if r.get("holds")], "not_measured": [r["project"] for r in rows if r.get("holds") is None]}
@@ -277,10 +422,10 @@ def table_md(doc: dict) -> str:
     lines = ["# Reading agent gate", "",
              "| project | round | accepted | changes draft | outcomes | loop open before -> after | phase-2 target (loop open findings fall by "
              "more than half) | self-check findings before -> after (new / gone) | building status | user corrections before -> after | "
-             "verdict |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "against the published state (critical, loop open) | verdict |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in doc["projects"]:
         if r.get("holds") is None:
-            lines.append(f"| {r['project']} | | | | | | | | | | not measured: {'; '.join(r['why'])} |")
+            lines.append(f"| {r['project']} | | | | | | | | | | | not measured: {'; '.join(r['why'])} |")
             continue
         d, sc, lp, tr = r["decisions"], r["self_check"], r["loop"], r["truth"]
         loop = f"{lp['open_before']} -> {lp['open_after']}" + (f" ({len(lp['stale'])} stale)" if lp["stale"] else "") \
@@ -289,9 +434,13 @@ def table_md(doc: dict) -> str:
             else f"not measured ({tr.get('note')})"
         met = {True: "yes", False: "no", None: "not measured"}[lp.get("target_met")]
         bs = r.get("building_status") or {}
+        pb = r.get("published") or {}
+        pub = ("no published file" if pb.get("published") is None else
+               f"{pb['self_check']['critical_published']} -> {pb['self_check']['critical_applied']}, {pb['loop']['open_published']} -> {pb['loop']['open_applied']}"
+               ) if pb.get("evaluated") else "not compared"
         lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'])} | {loop} | {met} | "
                      f"{sc['before']['findings']} -> {sc['after']['findings']} ({len(sc['new'])} / {len(sc['gone'])}) | "
-                     f"{bs.get('before')} -> {bs.get('after')} | {truth} | "
+                     f"{bs.get('before')} -> {bs.get('after')} | {truth} | {pub} | "
                      f"{'holds' if r['holds'] else 'FALLS: ' + '; '.join(r['why'])} |")
     lines += ["", f"holds: {', '.join(doc['holds']) or 'none'}; falls: {', '.join(doc['falls']) or 'none'}; "
                   f"not measured: {', '.join(doc['not_measured']) or 'none'}", ""]
