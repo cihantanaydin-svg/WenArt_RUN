@@ -23,8 +23,11 @@ def test_every_lesson_is_well_formed_and_its_rules_exist():
     known = set(AR.ORDER) | {"build"}
     for x in xs:
         assert x["status"] in L.STATUSES and x["area"] in L.AREAS and x["request"] and x["lesson"], x["id"]
-        assert set(x.get("checks") or []) <= known, (x["id"], x["checks"])
-        assert x["status"] == "process" or x["checks"], x["id"]          # a lesson is checked, or how we work
+        if x["area"] == "reading":          # its measures are reading checks, gates and tests (RC<n>, gate:<name>, test:<file>::<test>); one with none is shown in the packet
+            assert L.reading_measure_problems(x) == [], (x["id"], x["checks"])
+        else:
+            assert set(x.get("checks") or []) <= known, (x["id"], x["checks"])
+            assert x["status"] == "process" or x["checks"], x["id"]          # a lesson is checked, or how we work
     # the user's requests of this round are there: taste, decor, groups, pillows, terraces, details, the pool deck
     words = " ".join(x["request"] for x in xs).lower()
     for w in ("taste", "decor", "groups", "pillows", "terrace", "stairs", "making any sense", "clashing"):
@@ -199,3 +202,45 @@ def test_p5_6_the_architects_prompt_takes_no_lesson_of_area_process_and_the_stru
     for n in list(range(702, 705)) + list(range(706, 713)) + list(range(714, 731)):
         assert by[f"UL{n}"]["area"] == L.READING_AREA, n
     assert not any(f"- {by[f'UL{n}']['lesson']}" in text for n in range(719, 731)), "a completion or hull lesson in the architect's prompt"
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 5, item 7
+def test_p5_7_a_reading_lesson_names_its_measure_and_a_name_that_does_not_resolve_is_refused():
+    ok = {"id": "UL1", "area": "reading", "checks": ["build", "gate:preflight",
+                                                      "test:tests/test_lessons.py::test_p5_7_a_reading_lesson_names_its_measure_and_a_name_that_does_not_resolve_is_refused"]}
+    assert L.reading_measure_problems(ok) == []
+    assert L.reading_measure_problems({"checks": ["RC3", "RC7:low"]}) == []
+    for bad in ("RC99", "gate:nothing", "test:tests/test_lessons.py::test_no_such_thing", "test:tests/no_file.py::test_x", "F5"):
+        assert L.reading_measure_problems({"checks": [bad]}), bad
+
+
+def test_p5_7_the_reading_lessons_shown_are_the_unmeasured_first_newest_first_then_the_measured(tmp_path):
+    path = tmp_path / "lessons.json"
+    items = [{"id": f"UL{n}", "date": f"2026-12-{n % 28 + 1:02d}", "area": "reading", "status": "open", "request": "r", "lesson": f"reading lesson {n}",
+              "checks": ["gate:score"] if n % 2 else []} for n in range(100, 110)]
+    items.append({"id": "UL200", "date": "2026-12-28", "area": "reading", "status": "process", "request": "r", "lesson": "how we work", "checks": []})
+    items.append({"id": "UL201", "date": "2026-12-28", "area": "furniture", "status": "open", "request": "r", "lesson": "a chair", "checks": ["F5"]})
+    path.write_text(json.dumps({"version": 1, "lessons": items}), encoding="utf-8")
+    shown = L.reading_lessons(path, 8)
+    assert len(shown) == 8 and not {"UL200", "UL201"} & {x["id"] for x in shown}
+    unmeasured = [x for x in shown if not x["checks"]]
+    assert len(unmeasured) == 5 and [x["id"] for x in shown[:5]] == [x["id"] for x in unmeasured]          # every unmeasured one before any measured one
+    assert [x["date"] for x in unmeasured] == sorted((x["date"] for x in unmeasured), reverse=True)
+    assert len(L.reading_lessons(path, 3)) == 3 and all(not x["checks"] for x in L.reading_lessons(path, 3))
+    md = L.reading_md(path, 8, chars=12)
+    assert md[0] == "## What the user has taught us about reading" and sum(1 for x in md if x.startswith("- **UL")) == 8
+    assert all("how we work" not in x and "a chair" not in x for x in md) and any("(measured by gate:score)" in x for x in md)
+    assert any(x.endswith(" ...") for x in md if x.startswith("- **UL"))                                    # cut to the named length
+    assert L.reading_md(tmp_path / "none.json") == []
+
+
+def test_p5_7_the_limit_shows_every_lesson_that_nothing_measures_and_the_values_are_named():
+    from wenart.reading_agent import BUILTIN, params
+
+    unmeasured = [x for x in L.lessons() if x["area"] == "reading" and x["status"] != "process" and not x.get("checks")]
+    shown = {x["id"] for x in L.reading_lessons()}
+    assert unmeasured and {x["id"] for x in unmeasured} <= shown, "a reading lesson that nothing measures is cut from the packet"
+    for name in ("reading_lessons_limit", "reading_lesson_chars"):
+        assert name in BUILTIN and params()[name] == BUILTIN[name]
+        assert any(line.lstrip().startswith(name + ":") for line in (Path(L.LESSONS_FILE).parents[1] / "defaults.yaml").read_text(encoding="utf-8").splitlines()), name
+    assert L.prompt_text(consumer="reading").count("\n- ") <= L.PROMPT_LIMIT

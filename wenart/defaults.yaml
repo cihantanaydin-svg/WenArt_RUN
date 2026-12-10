@@ -388,6 +388,8 @@ reading_agent:
   ident_place_tol_m: 0.5          # packet identity (ident.bind): a question or finding of another packet is the same thing when its place, moved by the two readings' level registrations, lies within this
   ident_extent_tol: 0.05          # ... and a number it measures (the area a completion adds, a gap) agrees within this share of the larger value
   ident_extent_floor: 0.05        # ... or within this absolute amount (rounding)
+  reading_lessons_limit: 60       # review pass 5 (item 7): the packet shows the reader this many lessons of the reading area (the unmeasured ones first, newest first)
+  reading_lesson_chars: 400       # ... each cut to this many characters (the lesson's id names the whole text in architect_lessons.json)
   standing_extent_tol: 0.25       # round R4 (review, C8-1): a published decision's thing is found again by its place and, where both have one, its extent: within this share of the larger (a wall lengthened by the reader's own join)
   ident_message_words_min: 0.6      # an earlier commit's row has no rule: it is the same finding only when the words of the two messages (less numbers) agree this much (shared / all)
   line_box_wall_min_m: 0.8        # round R3 (line_role on a picture box): a drawn line or pair in the box is a wall when it is at least this long inside it

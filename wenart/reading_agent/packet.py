@@ -34,6 +34,7 @@ from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import images as IM
 from wenart.reading_agent import questions as QS
 from wenart.reading_agent import standing as ST
+from wenart.blender import architect_lessons as LS
 from wenart.reading_agent.schemas import FORMAT_MD
 from wenart.reading_agent.source import REPO, Source, copy_reading, read_json, write_json
 
@@ -244,6 +245,7 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              "and no ring (the old point is `place_stored`); trust such a finding by its words and the region image, not by its point. "
              "A `region_split` question names a region that holds two drawings (its two title texts): it is recorded, no proposal "
              "kind answers it; `question_answer` with `as: keep` records that you saw it.", "",
+             *LS.reading_md(limit=params()["reading_lessons_limit"], chars=params()["reading_lesson_chars"]),
              "## The ids you may point at", "",
              "| id | what | where it is described |", "|---|---|---|",
              "| `r<n>` | a region of a sheet | `draft.json` `regions` |",
@@ -357,7 +359,7 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
                 "reading_how": how, "code_commit": git_head(), "reading_commit": draft.get("reading_commit"),
                 "counts": {"regions": len(draft["regions"]), "levels": len(draft["levels"]), "stairs": len(draft["stairs"]),
                            "questions": len(qs), "images": len(im.manifest), "completions": len(comps),
-                           "standing": len(standing["standing"]), "draft_pages": paged_line_sets(draft)[0], "line_sets_paged": paged_line_sets(draft)[1],
+                           "standing": len(standing["standing"]), "reading_lessons": len(LS.reading_lessons(limit=params()["reading_lessons_limit"])), "draft_pages": paged_line_sets(draft)[0], "line_sets_paged": paged_line_sets(draft)[1],
                            "self_check_findings": len(draft["self_check"]["findings"]),
                            "loop_findings_open": draft["loop_findings"]["open"]},
                 "feedback": feedback}

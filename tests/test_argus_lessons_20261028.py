@@ -126,9 +126,16 @@ def test_the_line_runs_in_the_report_and_its_findings_are_rechecked_after_a_fix(
 def test_every_lesson_is_measured_or_asked():
     cov = LS.coverage()
     by = {x["id"]: x for x in L.lessons()}
-    # a reading lesson is measured by the reading check and its gates, not by a walk of the house (review pass 4, cause 9: the lessons of the reading rounds)
+    # a reading lesson is not walked through the house (review pass 4, cause 9). Review pass 5, item 7: it is MEASURED (its checks name a reading check, a gate or a
+    # test that exists) or SHOWN to the reader in the packet (the reading consumer of the lessons); one that is neither is nowhere
     missing = [lid for lid, row in cov.items() if not row["code"] and not row["walk"] and by[lid]["area"] not in ("process", "reading")]
     assert missing == [], missing
+    shown = {x["id"] for x in L.reading_lessons()}
+    reading = [x for x in L.lessons() if x["area"] == "reading" and x["status"] != "process"]
+    assert reading and all(L.reading_measure_problems(x) == [] for x in reading)
+    nowhere = [x["id"] for x in reading if not x.get("checks") and x["id"] not in shown]
+    assert nowhere == [], nowhere
+    assert len([x for x in reading if not x.get("checks")]) <= len(shown)          # the limit never cuts a lesson that nothing measures
     assert all(lid in by for ls in LS.CHECK_LESSONS.values() for lid in ls)
     inner = {q["lesson"] for q in LS.lesson_questions("interior")}
     outer = {q["lesson"] for q in LS.lesson_questions("exterior")}

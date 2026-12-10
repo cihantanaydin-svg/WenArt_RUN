@@ -12293,3 +12293,10 @@ box None was kept weak. Both leave `pointed.SELF_MEASURING_OPS`; a region whose 
 extended and run once (UL353, UL377, UL690, UL695 to 700, UL702 to 704, UL706 to 712, UL714 to 730: 36 lessons, each read: the loop, pre-flight, replay, fuzz, roadmap and the completion and
 hull rules teach the reading and structure side); UL701, UL705, UL713 stay. `prompt_text` takes no lesson of area `process` (UL571, UL575, UL593 were in the architect's prompt).
 Tests: `test_p5_5_*`, `test_p5_6_*`.
+
+**Review pass 5, item 7.** The reading area was exempt from the measure-or-ask coverage test while nothing consumed its lessons. `packet.md` now has the section "What the user
+has taught us about reading" (`architect_lessons.reading_md`: the unmeasured reading lessons first, newest first, then the measured ones, at most `reading_lessons_limit` = 60, each cut to
+`reading_lesson_chars` = 400, both named in `defaults.yaml` and `BUILTIN`; `counts.reading_lessons` in the manifest; `prompt_text(consumer="reading")` takes the same selection). A reading lesson
+names its measure in `checks` (`RC<n>`, `gate:<name>`, `test:<file>::<test>`, resolved by `reading_measure_problems`) or is shown; `tests/test_argus_lessons_20261028.py` requires one of the two and
+`tests/test_lessons.py` resolves the names. `scripts/fill_reading_lesson_checks_20261210.py` (run once) named the measures of 48 lessons (the gates of the pre-flight, replay, fuzz and the reading agent, and the tests of the
+R1 to R4 rules); the other reading lessons stay shown-only. Tests: `test_p5_7_*`.
