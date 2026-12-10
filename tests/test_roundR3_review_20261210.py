@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 
 import pytest
 
@@ -357,3 +358,55 @@ def test_m3_a_table_inside_the_plan_or_in_a_room_is_no_schedule_table():
     few = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen"))
     few.src.texts_in = lambda f, b, limit=0: _table_texts()[:2]
     assert R3._v3(few, "sc001", ["TEXT:1"])[0] == "rejected", "two rows are no table"
+
+
+# ---- M4: RC6 label_outside: the place comes from the level's own record in building metres, the finding has its level
+def test_m4_the_rc6_finding_takes_level_and_place_from_the_levels_record_not_from_the_text(reading, tmp_path):
+    from wenart import reading_check as RCK
+
+    out = tmp_path / "chk"
+    shutil.copytree(reading, out)
+    f = out / "building.json"
+    b = json.loads(f.read_text(encoding="utf-8"))
+    lid = b["levels"][0]["id"]
+    b["levels"][0]["label_outside"] = [{"text": "Odd Name", "at": [3.0, 4.0]}]
+    b["warnings"] = list(b.get("warnings") or []) + ["f.dwg r6: room label 'Odd Name' at (539.20, -222.20) m lies outside the building (outside the plot)",
+                                                     "f.dwg r6: room label 'Other' at (9.00, 9.00) m lies outside the building (outside the plot)"]
+    f.write_text(json.dumps(b), encoding="utf-8")
+    fs = [x for x in RCK.check(out)["findings"] if x["check"] == "RC6" and "lies outside the building" in x["message"]]
+    mine = next(x for x in fs if "Odd Name" in x["message"])
+    assert mine["level_id"] == lid and mine["claim"] == "label_outside" and mine["text"] == "Odd Name"
+    assert mine["at"] == [3.0, 4.0], "building metres of the level's record, not the page metres of the warning's text"
+    other = next(x for x in fs if "'Other'" in x["message"])
+    assert other["level_id"] is None and "claim" not in other, "a warning with no record of its own carries no place: it cannot be refuted"
+    assert not hasattr(RCK, "LABEL_OUTSIDE_RE"), "no regex over the warning text"
+
+
+def test_m4_the_label_rules_take_evidence_of_the_findings_level_only():
+    row = {"check": "RC6", "claim": "label_outside", "level": "L0", "message": "room label 'HOL' at (3.00, 3.00) m lies outside the building",
+           "element_ids": [], "at": [3.0, 3.0], "text": "HOL"}
+    cx = R3._cx3(sc=[row])
+    cx.src.rooms["r_L1_hall"]["label"] = "HOL"
+    assert R3._v3(cx, "sc001", ["r_L0_hall"])[0] != "rejected"
+    verdict, msg, *_ = R3._v3(cx, "sc001", ["r_L1_hall"])           # the same name on another storey: no LEVEL_FREE any more
+    assert verdict == "rejected" and "not L0" in msg, msg
+    nolevel = R3._cx3(sc=[dict(row, level=None)])
+    verdict, msg, *_ = R3._v3(nolevel, "sc001", ["r_L0_hall"])
+    assert verdict == "rejected", "a finding of no level has no evidence"
+    from wenart.reading_agent import fit as FT
+
+    assert not FT.LEVEL_FREE
+
+
+def test_m4_a_level_record_of_outside_labels_passes_the_building_schema_and_moves_with_its_level():
+    from wenart.ingest import parts_whole as PW
+
+    recs = [{"text": "A", "at": [10.0, 20.0]}]
+    PW.shift_records(recs, (2.0, 3.0))
+    assert recs[0]["at"] == [8.0, 17.0], "shifted with the level's frame like every record of a level"
+    import jsonschema
+
+    schema = json.loads((R3.ROOT / "wenart" / "schema" / "building.schema.json").read_text(encoding="utf-8"))
+    level = schema["$defs"]["level"] if "level" in schema.get("$defs", {}) else None
+    assert level is not None and "label_outside" in json.dumps(level)
+    assert jsonschema

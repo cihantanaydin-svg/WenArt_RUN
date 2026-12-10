@@ -802,6 +802,8 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
                                "note": "a room label in no closed face: the walls around that room do not close"}
                               for t in result.unplaced_labels])
     _mark_level(level, ex)
+    if ex.label_outside:                               # RC6 reads the place of an outside label from here, not from the warning's text
+        level["label_outside"] = [dict(p) for p in ex.label_outside]
     if generic:
         from wenart.ingest.generic import topology as TP
         build.unions[level_id] = TP.bridged_union(ex.walls, [o for o in ex.openings if not o.virtual],

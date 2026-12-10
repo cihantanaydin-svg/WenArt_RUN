@@ -357,7 +357,7 @@ def test_item3_rc14_the_lift_or_shaft_room_on_the_named_level_refutes_a_missing_
 
 
 def test_item3_the_emitters_carry_the_fields_the_rules_need():
-    from wenart.reading_check import LABEL_OUTSIDE_RE, low_confidence_findings
+    from wenart.reading_check import low_confidence_findings
     from wenart.reading_check import sense as SN
 
     b = _b3()
@@ -365,8 +365,6 @@ def test_item3_the_emitters_carry_the_fields_the_rules_need():
     b["rooms"][1].update(room_type="shaft", label="Lift")
     out = SN.core_continuity(b)
     assert out and all(f.get("other_level") in ("L0", "L1") and f.get("where") in ("above", "below") for f in out), out
-    m = LABEL_OUTSIDE_RE.search("real.dwg r6: room label 'X Y' at (539.20, -222.20) m lies outside the building (outside the plot)")
-    assert m and m.groups() == ("X Y", "539.20", "-222.20")
     lv = {"id": "L0", "reading_places": [{"at": [1.0, 2.0], "text": "HOL", "kind": "label"}, {"at": [3.0, 4.0], "kind": "undecided_gap", "text": "door"}]}
     fs = low_confidence_findings({"levels": [lv], "walls": []})
     assert [f.get("claim") for f in fs] == ["label_in_no_face", None]
@@ -382,7 +380,7 @@ def test_item3_a_label_that_a_closed_face_holds_refutes_the_label_findings():
     assert v == "rejected", "the room does not hold a place 30 m away"
     v, msg, *_ = _v3(cx, "sc001", ["r_L0_lift"])
     assert v == "rejected", "a room of another name is no evidence for the label"
-    rc6 = dict(row, check="RC6", claim="label_outside", level=None, message="room label 'HOL' at (3.00, 3.00) m lies outside the building")
+    rc6 = dict(row, check="RC6", claim="label_outside", level="L0", message="room label 'HOL' at (3.00, 3.00) m lies outside the building")
     cx = _cx3(sc=[rc6])
     v, msg, checks, effect, ch = _v3(cx, "sc001", ["r_L0_hall"])
     assert v != "rejected" and effect["fit_rule"] == "RC6:label_outside", msg

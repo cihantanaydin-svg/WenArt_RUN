@@ -184,6 +184,9 @@ class LevelExtraction:
     # level to check (``{"kind", "text", "at": [x, y]}``, building metres: the room labels in no closed face).
     reading_review: list[str] = field(default_factory=list)
     reading_places: list[dict] = field(default_factory=list)
+    # review of 10 Dec 2026 (R3 M4): the room labels that lie outside the building (the walls read as the building), building metres,
+    # ``{"text", "at": [x, y]}``: the structured side of the "lies outside the building" warning (RC6)
+    label_outside: list[dict] = field(default_factory=list)
 
     @property
     def metres_per_unit(self) -> Optional[float]:

@@ -17,7 +17,7 @@ import math
 import re
 from typing import Optional
 
-LEVEL_FREE = frozenset({"RC6:label_outside"})                   # a finding of no level (a warning of the whole reading): evidence may be on any level
+LEVEL_FREE = frozenset()                                        # review of 10 Dec 2026 (M4): none: a finding of no level has no evidence (an RC6 label warning carries its level)
 TEXT_OFF_PLAN = frozenset({"room_missing", "plan_not_read", "mirror_twin_missing", "RC7:label_in_no_face"})   # a schedule table lies outside every plan: its text has no level
 SELF_MEASURED = frozenset({"RC14:core_continuity", "RC7:label_in_no_face"})   # the rule measures the evidence against the finding itself (level, overlap): no shortcut by element id, no reach test in the generic loop
 PLACE_WAIVER = frozenset({"lift_missing", "stair_missing", "balcony_missing"})   # a loop point off the plan (``questions.place_check``) is no drawn thing

@@ -6262,6 +6262,9 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             if getattr(b, "exterior", False) or TP._outdoor_label(b):
                 continue
             q = Point(b.anchor)
+            if not hull_now.contains(q):
+                ex.label_outside.append({"text": b.name, "at": [round(b.anchor[0] - ox, 4), round(b.anchor[1] - oy, 4)]})
+                continue
             if hull_now.contains(q) and not any(f.contains(q) for f in faces_now):
                 ex.reading_places.append({"kind": "unplaced_label", "text": b.name,
                                           "at": [round(b.anchor[0] - ox, 4), round(b.anchor[1] - oy, 4)],

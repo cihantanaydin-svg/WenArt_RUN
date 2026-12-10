@@ -659,9 +659,6 @@ def is_closure_wall(wall: dict) -> bool:
     return any(isinstance(e, dict) and e.get("rule") == CLOSURE_RULE for e in wall.get("evidence") or [])
 
 
-LABEL_OUTSIDE_RE = re.compile(r"room label '([^']{1,80})' at \((-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\) m lies outside the building")
-
-
 def low_confidence_findings(building: dict) -> list:
     """RC7 (pure): per level with ``reading_confidence: low`` one major finding with its ``reading_review`` reasons;
     per room label the level left in no closed face (``reading_places``) and per outline-closure wall one minor
@@ -736,6 +733,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     # 5 Nov 2026 (review): the per-label "lies outside the building" warnings of a level marked for those labels are
     # RC7's places too (the quoted names of the level's reasons)
     carried_names = {n for r in carried for n in re.findall(r"'([^']+)'", r)}
+    taken_outside: set = set()
     for w in building.get("warnings") or []:
         if "lies outside the building" in w or "outer walls do not close" in w:
             if "judged again" in w and "no longer holds" in w:
@@ -744,11 +742,18 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
                 continue                                # 4 Nov 2026: a reason a low-confidence level carries is RC7's
             if "lies outside the building" in w and any(f"'{n}'" in w for n in carried_names):
                 continue
-            extra = {}
-            m = LABEL_OUTSIDE_RE.search(w)                 # round R3 (item 3): the label and its place, for a verdict's fit rule
-            if m:
-                extra = {"claim": "label_outside", "text": m.group(1), "at": [float(m.group(2)), float(m.group(3))]}
-            findings.append(_finding("RC6", "major", None, w[:300], **extra))
+            extra, lvl = {}, None
+            if "lies outside the building" in w:
+                # round R3 (item 3, review M4): the level and the label's place come from the level's own structured record (building metres),
+                # never from the warning's text: the record whose quoted name the warning carries and that no warning took yet
+                for lv_ in building.get("levels") or []:
+                    rec = next((r for r in lv_.get("label_outside") or [] if f"'{r.get('text')}'" in w and id(r) not in taken_outside), None)
+                    if rec is not None:
+                        taken_outside.add(id(rec))
+                        extra = {"claim": "label_outside", "text": rec["text"], "at": [float(rec["at"][0]), float(rec["at"][1])]}
+                        lvl = lv_["id"]
+                        break
+            findings.append(_finding("RC6", "major", lvl, w[:300], **extra))
     # 3 Nov 2026 (real10 structure run 20261103-073227-full built nothing: sheets.json failed its schema on the new
     # registration methods, and a pod's sheets stage stops a project whose sheets need review): the sheets' own
     # review reasons are critical
