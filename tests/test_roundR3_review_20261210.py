@@ -81,3 +81,59 @@ def test_b2_a_door_wider_than_the_levels_door_class_is_an_entrance_even_into_a_s
     few = _hall_house(lift=False)
     few["openings"] = few["openings"][:2]
     assert FT.door_class(R3._cx5(few), "L0") is None, "too few doors drawn to measure a class"
+
+
+# ---- B3: what ends a stair on the top storey is measured: the roof covers the footprint, the rooms are drawn rooms of a flat
+def _top3(rooms=(), completions=(), roof=None, extra_stairs=(), regions=None):
+    cx = R3._topmost(rooms=rooms, completions=completions, roof=roof)
+    for f in extra_stairs:
+        cx.src.stairs[f["id"]] = f
+        cx.src.levels.setdefault(f["level_id"], {"id": f["level_id"], "order": -1, "elevation": -3.0})
+    if regions:
+        cx.src.regions.update(regions)
+    return R3._stairs_t()._top(cx)
+
+
+_ROOF = {"id": "cp_roof_001", "kind": "roof_flat", "level": "L1", "items": ["roof"]}
+
+
+def test_b3_the_roof_branch_measures_that_the_roof_covers_the_stair_and_no_roof_plan_draws_a_stair_over_it():
+    from wenart.reading_agent import verify as VF
+
+    verdict, msg, checks, effect, _ = _top3(completions=[_ROOF], roof=R3._sq(0, 0, 10, 10))
+    assert verdict == VF.FROM_DOCUMENTS and effect["top_of_measured"]["top_storey"]["roof_share"] >= 0.99, msg
+    verdict, msg, *_ = _top3(completions=[_ROOF], roof=R3._sq(20, 20, 30, 30))      # a roof that lies elsewhere covers nothing of the stair
+    assert verdict == VF.REJECTED and "covers only 0%" in msg, msg
+    roofstair = {"id": "f_R_001", "level_id": "LR", "type": "stair", "footprint": {"center": [5.0, 5.0], "size": [2.6, 2.6], "rotation_deg": 0.0},
+                 "evidence": [{"region_id": "r_roof", "method": "vector"}]}
+    verdict, msg, *_ = _top3(completions=[_ROOF], roof=R3._sq(0, 0, 10, 10), extra_stairs=[roofstair], regions={"r_roof": {"id": "r_roof", "class": "roof_plan"}})
+    assert verdict == VF.REJECTED and "roof-plan region draws the stair f_R_001" in msg, msg
+    verdict, msg, *_ = _top3(completions=[_ROOF], roof=R3._sq(0, 0, 10, 10), extra_stairs=[roofstair], regions={"r_roof": {"id": "r_roof", "class": "floor_plan"}})
+    assert verdict == VF.FROM_DOCUMENTS, "a stair of another floor plan is no roof stair"
+
+
+def test_b3_the_duplex_branch_counts_only_rooms_a_drawn_label_types():
+    from wenart.reading_agent import verify as VF
+
+    ok = R3._flat_room()
+    assert _top3(rooms=[ok])[0] == VF.FROM_DOCUMENTS
+    for what, change in (("a role-named hall", {"room_type": "hall", "label": "Hall", "label_role": True}),
+                         ("a hall by its type", {"room_type": "hall", "label": "Hall"}),
+                         ("a name inferred from a neighbour", {"label_inferred": {"method": "open_neighbour"}}),
+                         ("an inferred terrace", {"room_type": "balcony", "label": "Terrace", "inferred": True,
+                                                   "evidence": [{"method": "inferred", "rule": "roof_terrace_floor"}]}),
+                         ("an inferred room of a living type", {"evidence": [{"method": "inferred"}]}),
+                         ("a room with no label", {"label": ""})):
+        verdict, msg, *_ = _top3(rooms=[dict(ok, **change)])
+        assert verdict == VF.REJECTED, what
+
+
+def test_b3_the_common_stair_core_that_runs_through_the_storeys_is_no_duplex_floor():
+    from wenart.reading_agent import verify as VF
+
+    ok = R3._flat_room()
+    # a stair on each of two other storeys stands in the room: it is the core of the building, not the upper floor of a flat
+    s0 = {"id": "f_L0_x", "level_id": "L0", "type": "stair", "footprint": {"center": [5.0, 5.0], "size": [2.6, 2.6], "rotation_deg": 0.0}}
+    s2 = dict(s0, id="f_B_x", level_id="LB")
+    verdict, msg, *_ = _top3(rooms=[ok], extra_stairs=[s2])               # f_L0_001 is already one storey below: with LB that is two
+    assert verdict == VF.REJECTED, msg

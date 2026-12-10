@@ -360,6 +360,9 @@ reading_agent:
   finding_edge_reach_m: 0.3       # ... and lies within this of the edge of an outdoor space or a site item of the level (a single line, on no wall layer)
   finding_core_reach_m: 1.0       # round R3 (RC14): the lift or shaft room (or its drawn word) on the named level lies within this of the lift's place
   finding_flat_door_min_m: 0.9    # round R3 (lift_door_into_flat, stair_no_landing_door): a flat's entrance door is at least this wide and carries a drawn size tag ...
+  top_cover_roof_share: 0.9       # review of 10 Dec 2026 (B3): a roof the planner completes covers at least this share of a top stair's footprint
+  top_cover_core_levels: 2        # ... a room that holds the stairs of this many other storeys is the common stair core, no flat
+  top_cover_excluded_room_types: [hall, corridor, stair, shaft, lift, balcony, terrace, loggia, outdoor, roof, garden]   # ... types that are no room of a flat
   finding_door_class_min_n: 3     # review of 10 Dec 2026 (B2): doors a level must draw before its common interior door width is measured
   finding_entrance_over_class_m: 0.05   # ... an entrance door is this much wider than that class
   finding_flat_area_min_m2: 25.0  # ... or the rooms behind it (reached without the landing) make up a flat of at least this area

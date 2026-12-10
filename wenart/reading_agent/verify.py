@@ -1155,24 +1155,87 @@ def stair_polygon(f: dict):
                   float(fp.get("rotation_deg") or 0.0), origin=tuple(c))
 
 
-def top_storey_cover(cx: Ctx, level: str, area) -> Optional[dict]:
-    """Round R3 (item 4): what ends a stair on the TOP storey (no storey above draws rooms over it): ``{"how": ...}`` when a roof the planner
-    completes covers the level (``roof_flat`` / ``roof_outline`` of ``level``), or the stair stands in the rooms of a flat on this storey
-    (a duplex's upper floor: rooms that are no stair hall and no void cover ``top_of_room_share`` of its footprint), else ``None``."""
+def drawn_flat_room(cx: Ctx, r: dict, level: str, cp: dict) -> bool:
+    """Review of 10 Dec 2026 (B3): whether a room of the top storey is a room of a flat by what the drawing says: its type comes from a
+    drawn label (no role name, no name inferred from a neighbour), the type is no hall, corridor, stair, shaft or outdoor type
+    (``top_cover_excluded_room_types``), the room is not inferred (a floor made of the slab less the rooms), it is no open space, and it
+    is not the common stair core, a room that holds the stairs of ``top_cover_core_levels`` or more other storeys."""
+    from shapely.geometry import Polygon
+
+    from wenart.blender import outdoor as OD
+    from wenart.blender.complete import slabs as SL
+
+    if len(r.get("polygon") or []) < 3 or not str(r.get("label") or "").strip() or r.get("label_role") or r.get("label_inferred"):
+        return False
+    if str(r.get("room_type") or "").lower() in {str(x).lower() for x in cx.p["top_cover_excluded_room_types"]} \
+            or is_stair_room(r.get("room_type"), r.get("label")) or OD.open_air_room(r) or SL.is_open_to_floors(r, cp):
+        return False
+    ev = [e.get("method") for e in r.get("evidence") or [] if isinstance(e, dict)]
+    if r.get("inferred") or (ev and all(m == "inferred" for m in ev)):
+        return False
+    g = Polygon(r["polygon"])
+    g = g if g.is_valid else g.buffer(0)
+    through = {f.get("level_id") for f in cx.src.stairs.values()
+               if f.get("level_id") != level and f.get("level_id") in cx.src.levels and stair_polygon(f) is not None and stair_polygon(f).intersection(g).area > 0.5 * stair_polygon(f).area}
+    return len(through) < cx.p["top_cover_core_levels"]
+
+
+def roof_polygon(cx: Ctx, level: str):
+    """The roof over a storey: the roof's own outline when the reading has one, else the plan footprint of the storey (the outline a flat
+    roof the planner completes takes on the walls, ``roof.flat_roof``)."""
+    from shapely.geometry import Polygon
+
+    roof = cx.src.building.get("roof")
+    pts = (roof or {}).get("outline") if isinstance(roof, dict) else None
+    if pts and len(pts) >= 3:
+        g = Polygon(pts)
+        return g if g.is_valid else g.buffer(0)
+    return cx.src.plan_footprint(level)[0]
+
+
+def roof_plan_stairs(cx: Ctx, level: str, area) -> list:
+    """The stairs a roof-plan region draws over a footprint (ids): stairs of the reading whose own region is classed ``roof_plan`` and that
+    lie over ``top_of_stair_above_share`` of it. A stair drawn on the roof goes on up, the stair below does not end."""
+    out = []
+    for f in cx.src.stairs.values():
+        if f.get("level_id") == level:
+            continue
+        regions = {e.get("region_id") for e in f.get("evidence") or [] if isinstance(e, dict)}
+        if not any((cx.src.regions.get(rid) or {}).get("class") == "roof_plan" for rid in regions if rid):
+            continue
+        g = stair_polygon(f)
+        if g is not None and g.intersection(area).area > cx.p["top_of_stair_above_share"] * area.area:
+            out.append(f["id"])
+    return out
+
+
+def top_storey_cover(cx: Ctx, level: str, area, why: Optional[list] = None) -> Optional[dict]:
+    """Round R3 (item 4, review of 10 Dec 2026 B3): what ends a stair on the TOP storey (no storey above draws rooms over it): ``{"how": ...}``
+    when a roof the planner completes covers the stair's footprint (``roof_flat`` / ``roof_outline`` of ``level``; ``roof_polygon`` covers
+    ``top_cover_roof_share`` of it) and no roof-plan region draws a stair over it, or the stair stands in the rooms of a flat on this
+    storey (a duplex's upper floor: ``drawn_flat_room`` rooms cover ``top_of_room_share`` of its footprint), else ``None``; ``why`` collects
+    what refused."""
     from shapely.geometry import Polygon
 
     from wenart.blender import complete as CO
-    from wenart.blender.complete import slabs as SL
 
+    why = why if why is not None else []
+    over = roof_plan_stairs(cx, level, area)
+    if over:
+        why.append(f"a roof-plan region draws the stair {over[0]} over it: the stair goes on up")
+        return None
     roofs = [c.get("id") for c in cx.completions if str(c.get("kind") or "").startswith("roof") and c.get("level") == level]
     if roofs:
-        return {"how": f"the planner's roof ({', '.join(roofs[:2])}) covers it", "roof": roofs}
+        rp = roof_polygon(cx, level)
+        share = float(rp.intersection(area).area / area.area) if rp is not None and area.area > 0 else 0.0
+        if share >= cx.p["top_cover_roof_share"]:
+            return {"how": f"the planner's roof ({', '.join(roofs[:2])}) covers {share:.0%} of it", "roof": roofs, "roof_share": r3(share)}
+        why.append(f"the planner's roof ({roofs[0]}) covers only {share:.0%} of it (at least {cx.p['top_cover_roof_share']:.0%})")
     cp = CO.params()
     flat = []
     cover = 0.0
     for r in cx.src.rooms.values():
-        if r.get("level_id") != level or len(r.get("polygon") or []) < 3 or is_stair_room(r.get("room_type"), r.get("label")) \
-                or SL.is_open_to_floors(r, cp):
+        if r.get("level_id") != level or not drawn_flat_room(cx, r, level, cp):
             continue
         g = Polygon(r["polygon"])
         g = g if g.is_valid else g.buffer(0)
@@ -1269,7 +1332,8 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     over = [g["id"] for g in src.stairs.values() if g.get("level_id") == above and stair_polygon(g) is not None
             and stair_polygon(g).intersection(pa).area > p["top_of_stair_above_share"] * pa.area]
     effect["top_of_measured"].update({"level_above": above, "room_share_above": r3(room_share), "stairs_above": over, "wells_above": voids})
-    top_cover = top_storey_cover(cx, own, pa) if above is None else None
+    cover_why: list = []
+    top_cover = top_storey_cover(cx, own, pa, cover_why) if above is None else None
     if top_cover:
         effect["top_of_measured"]["top_storey"] = top_cover
     checks += [chk("level_above_has_rooms_over_it", (above is not None and room_share >= p["top_of_room_share"]) or bool(top_cover),
@@ -1278,7 +1342,8 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
                chk("no_stair_well_above", not over and not voids, {"stairs": over, "wells": voids})]
     if above is None and not top_cover:
         return REJECTED, (f"{own} is the top storey: no level above draws a room over {ref}, no roof of the planner covers it and it stands in "
-                          f"no room of a flat (a stair hall that goes on up)"), checks, effect, True
+                          f"no room of a flat drawn with its own label (a stair hall that goes on up)"
+                          + (f"; {'; '.join(cover_why)}" if cover_why else "")), checks, effect, True
     if above is None:
         room_share = 1.0
     if over or voids:

@@ -471,8 +471,10 @@ def test_item4_the_same_place_of_a_top_flight_is_measured_in_the_pinned_registra
     assert "pinned shift" in msg and any((c.get("note") or "").startswith("measured with the pinned registration") for c in checks)
 
 
-def _topmost(rooms=(), completions=()):
+def _topmost(rooms=(), completions=(), roof=None):
     cx = _stairs_t()._top_ctx(rooms_above=False)
+    if roof:
+        cx.src.building["roof"] = {"outline": roof}
     cx.src.levels.pop("L2")                                            # L1 is the top storey: no level above draws rooms over its stair
     cx.src.rooms = {r["id"]: r for r in rooms}
     cx.completions = list(completions)
@@ -490,7 +492,7 @@ def test_item4_a_stair_on_the_top_storey_is_a_top_flight_when_a_roof_covers_it_o
     verdict, msg, checks, effect, _ = T._top(_topmost())               # nothing covers it
     assert verdict == VF.REJECTED and "top storey" in msg and "no roof" in msg
     roof = {"id": "cp_roof_001", "kind": "roof_flat", "level": "L1", "items": ["roof"]}
-    verdict, msg, checks, effect, _ = T._top(_topmost(completions=[roof]))
+    verdict, msg, checks, effect, _ = T._top(_topmost(completions=[roof], roof=_sq(0, 0, 10, 10)))
     assert verdict == VF.FROM_DOCUMENTS and "top storey" in msg and effect["top_of_measured"]["top_storey"]["roof"] == ["cp_roof_001"], msg
     verdict, msg, checks, effect, _ = T._top(_topmost(rooms=[_flat_room()]))
     assert verdict == VF.FROM_DOCUMENTS and "duplex" in msg and effect["top_of_measured"]["top_storey"]["rooms"] == ["r_L1_001"], msg
