@@ -12118,3 +12118,10 @@ a finding whose status is `refuted_by_agent` is judged by its fit rule against t
 `stored_refutation_is_no_evidence`): evidence that does not fit is rejected (an inherited one is dropped with that reason), evidence that fits changes the
 draft, whoever wrote the verdict; a finding closed by code stays "nothing to change". An inherited finding verdict changes the draft by its own rule,
 not by the old flag (an anchor, which measures 0 m on the pinned reading, is still forced). Tests: `test_c82_*`.
+
+**Review pass 2, smaller 1 and 2 - the gate against the published state compares by identity.** `gate.published_compare` compared the critical COUNT with
+the published state, computed `new_crit` and never used it, and ignored majors: one critical gone and another new passed, and an RC4 opened again by a
+`standing_veto` or a dropped decision (a major finding) passed. Now a critical or a major self-check finding of the applied reading that the published
+state does not have (the baseline's `_fkey` identity, advisory findings left out, the same test as the unpinned baseline's `new_severe`) falls the round
+(`self_check.new_severe` in `gate.json`); the count rule stays as the second test. The `standing_veto` is taken on the reader's word in `verify`; its
+docstring now says it is safe only because of this comparison. Test: `test_smaller1_*`.

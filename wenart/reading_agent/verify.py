@@ -2573,8 +2573,9 @@ def v_question_answer(cx: Ctx, rec: dict):
 
 def v_standing_veto(cx: Ctx, rec: dict):
     """Round R4 (cause 8): the reader withdraws a decision of the published file. Code checks that the item is one of the packet's standing items
-    and that the veto says why; what the withdrawal does to the reading is measured by the gate (the published file's own reading is the baseline:
-    a veto that opens a critical finding makes the round fall)."""
+    and that the veto says why. The veto is taken on the reader's word HERE; it is safe only because the gate measures what the withdrawal does
+    (review pass 2, smaller 2): the applied reading is compared with the published file's own reading BY IDENTITY, and a critical or a major
+    self-check finding that the published state does not have (a stack that breaks, RC4 open again) makes the round fall."""
     sid = rec["points_at"][0]
     it = cx.standing.get(sid)
     if it is None:

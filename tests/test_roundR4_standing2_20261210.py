@@ -144,3 +144,38 @@ def test_c82_an_inherited_finding_verdict_changes_the_draft_by_its_own_rule_not_
     assert ST.mark(dict(v), meta2)["changes_draft"] is True                  # an anchor measures 0 m on the pinned reading and still pins
     v2 = dict(v, changes_draft=True)
     assert ST.mark(dict(v2), meta)["changes_draft"] is True
+
+
+# ---------------------------------------------------------------------------------------------------- smaller 1 and 2: the gate compares by identity
+def _findings_doc(folder, rows, verdict="ready"):
+    (folder / "reading_check").mkdir(parents=True, exist_ok=True)
+    fs = [{"check": c, "severity": sev, "level_id": lv, "message": f"{c} {lv}", "element_ids": ids, "advisory": False} for c, sev, lv, ids in rows]
+    crit = sum(1 for r in rows if r[1] == "critical")
+    (folder / "reading_check" / "reading_check.json").write_text(json.dumps(
+        {"verdict": "ready" if not crit else "fix before a pod run", "counts": {"critical": crit}, "findings": fs}), encoding="utf-8")
+    (folder / "sheets.json").write_text(json.dumps({"code_commit": "abc"}), encoding="utf-8")
+
+
+def test_smaller1_the_gate_compares_the_published_state_by_identity_critical_and_major(tmp_path, monkeypatch):
+    from tests.test_roundR4_standing_20261210 import _published
+    from wenart.reading_agent import gate as GT
+
+    results, folder, rerun = _published(tmp_path, monkeypatch, 0, 0)
+    run = tmp_path / "published_run"
+    # one critical gone, another one new: the count is the same (1 and 1), the round falls
+    _findings_doc(run, [("RC2", "critical", "L1", [])])
+    _findings_doc(rerun, [("RC2", "critical", "L2", [])])
+    got = GT.published_compare(folder, "p", rerun, results_dir=results)
+    assert got["self_check"]["critical_published"] == got["self_check"]["critical_applied"] == 1
+    assert got["worse"] and "1 critical" in got["worse"][0] and "RC2 L2" in got["worse"][0], got["worse"]
+    # a new MAJOR finding (RC4 opened again by a veto or a dropped decision) falls it, though the critical count did not change
+    _findings_doc(run, [("RC2", "critical", "L1", [])])
+    _findings_doc(rerun, [("RC2", "critical", "L1", []), ("RC4", "major", "L1", ["w_1"])])
+    got = GT.published_compare(folder, "p", rerun, results_dir=results)
+    assert got["worse"] and "1 major" in got["worse"][0] and got["self_check"]["new_severe"][0]["check"] == "RC4", got["worse"]
+    # the same findings, or fewer, or a minor one new, do not
+    _findings_doc(rerun, [("RC2", "critical", "L1", []), ("RC4", "minor", "L1", ["w_2"])])
+    assert GT.published_compare(folder, "p", rerun, results_dir=results)["worse"] == []
+    _findings_doc(rerun, [])
+    assert GT.published_compare(folder, "p", rerun, results_dir=results)["worse"] == []
+    assert "BY IDENTITY" in __import__("wenart.reading_agent.verify", fromlist=["x"]).v_standing_veto.__doc__

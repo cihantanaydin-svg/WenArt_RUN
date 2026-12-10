@@ -259,16 +259,23 @@ def published_compare(folder: Path, project: str, rerun: Path, loop_dir: Optiona
     cp, ca = int((pc.get("counts") or {}).get("critical") or 0), int((ac.get("counts") or {}).get("critical") or 0)
     from wenart.reading_agent import draft as DR
 
-    rows_p = {_fkey(f): f for f in DR.check_rows(pc, 10 ** 6)}
-    new_crit = [f for k, f in {_fkey(f): f for f in DR.check_rows(ac, 10 ** 6)}.items() if k not in rows_p and f.get("severity") == "critical" and not f.get("advisory")]
+    # review pass 2 (smaller 1): by IDENTITY, not by count. A critical finding that is new against the published state falls the round even when
+    # another one is gone, and so does a new major one (a veto or a dropped decision that opens RC4 again): the same test as the baseline's ``new_severe``
+    rows_p = {_fkey(f) for f in DR.check_rows(pc, 10 ** 6)}
+    new_sev = [f for f in DR.check_rows(ac, 10 ** 6) if _fkey(f) not in rows_p and f.get("severity") in SEVERE and not f.get("advisory")]
+    new_crit = [f for f in new_sev if f.get("severity") == "critical"]
     lp, la = _loop_open(project, run, loop_dir), _loop_open(project, rerun, loop_dir)
     out.update(evaluated=True, folder=run.as_posix(), how=how, code=_code_of(run),
                self_check={"verdict_published": pc.get("verdict"), "verdict_applied": ac.get("verdict"), "critical_published": cp, "critical_applied": ca,
-                           "new_critical": [{k: f.get(k) for k in ("id", "check", "level", "message")} for f in new_crit]},
+                           "new_critical": [{k: f.get(k) for k in ("id", "check", "level", "message")} for f in new_crit],
+                           "new_severe": [{k: f.get(k) for k in ("id", "check", "severity", "level", "message")} for f in new_sev]},
                loop={"open_published": lp, "open_applied": la})
-    if ca > cp:
-        out["worse"].append(f"the applied reading has {ca} critical self-check finding(s), the published state {cp}"
-                            + (": " + "; ".join(f"{f.get('check')} {f.get('level') or ''} {str(f.get('message'))[:90]}" for f in new_crit[:3]) if new_crit else ""))
+    if new_sev:
+        out["worse"].append(f"new self-check finding(s) against the published state: {len(new_crit)} critical, {len(new_sev) - len(new_crit)} major "
+                            f"(the applied reading has {ca} critical, the published state {cp}): "
+                            + "; ".join(f"{f.get('check')} {f.get('level') or ''} {str(f.get('message'))[:90]}" for f in new_sev[:3]))
+    elif ca > cp:
+        out["worse"].append(f"the applied reading has {ca} critical self-check finding(s), the published state {cp}")
     if pc.get("verdict") == "ready" and ac.get("verdict") != "ready":
         out["worse"].append(f"the self-check verdict falls from {pc.get('verdict')} to {ac.get('verdict')} against the published state")
     if lp is not None and la is not None and la > lp:

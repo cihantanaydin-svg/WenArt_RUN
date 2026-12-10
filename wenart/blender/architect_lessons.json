@@ -7558,6 +7558,16 @@
    "request": "A mark an earlier verdict left on a finding (status refuted_by_agent in the loop's stored findings) is no evidence: a verdict on that finding, the reader's or a standing one, runs its fit rule against the packet in hand. Evidence that no longer fits is rejected, so a refutation accepted under a rule that was later narrowed or withdrawn is not carried for ever; evidence that fits keeps the finding refuted and changes the draft, so accepted.json and finding_verdicts.json carry it. An inherited finding verdict changes the draft by its own rule, never by the old flag; an anchor, which measures 0 m on the pinned reading, still pins.",
    "lesson": "A mark an earlier verdict left on a finding (status refuted_by_agent in the loop's stored findings) is no evidence: a verdict on that finding, the reader's or a standing one, runs its fit rule against the packet in hand. Evidence that no longer fits is rejected, so a refutation accepted under a rule that was later narrowed or withdrawn is not carried for ever; evidence that fits keeps the finding refuted and changes the draft, so accepted.json and finding_verdicts.json carry it. An inherited finding verdict changes the draft by its own rule, never by the old flag; an anchor, which measures 0 m on the pinned reading, still pins.",
    "question": null
+  },
+  {
+   "id": "UL767",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A gate that compares two readings compares them by IDENTITY of findings, not by their count: a critical finding that is new against the published state falls the round even when another critical one is gone, and so does a new major one (a veto or a dropped decision that opens RC4 again). A standing_veto is taken on the reader's word in verify; it is safe only because the gate measures what the withdrawal does.",
+   "lesson": "A gate that compares two readings compares them by IDENTITY of findings, not by their count: a critical finding that is new against the published state falls the round even when another critical one is gone, and so does a new major one (a veto or a dropped decision that opens RC4 again). A standing_veto is taken on the reader's word in verify; it is safe only because the gate measures what the withdrawal does.",
+   "question": null
   }
  ]
 }
