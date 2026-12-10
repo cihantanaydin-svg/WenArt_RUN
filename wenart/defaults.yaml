@@ -246,6 +246,8 @@ complete:
   door_twin_area_tol: 0.08         # ... and an area within this share of the larger one
   door_twin_wall_reach_m: 0.30     # ... a carried door is cut into the wall of the level within this of its place (plus half the wall's thickness)
   door_twin_margin_m: 0.05         # ... clear of the wall's ends and of the openings already there by this much
+  door_twin_votes_min: 2           # review 1.5: a frame of a source level needs this many rooms of this level on rooms of it (the flat's frame, never one room)
+  door_twin_side_probe_m: 0.15     # ... a carried door's wall has a room on each side, found this far (plus half the wall) from its centre
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;

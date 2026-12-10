@@ -12588,3 +12588,19 @@ names: the finding's own element (`element_ids`), or a space whose outline holds
 canopy the finding names is still refuted by its label; a canopy outline that holds the place is that space; one 2 m away is not.
 Left to a later round (carry-over): 4a, a labelled indoor room at the point refutes `balcony_missing` even when it is a living room that swallowed the
 balcony; 4e, `finding_finish_rows_min` 1 lets two stacked labels under a title count as a finish list; the RC17 regex still holds the duct word.
+
+### Review 1.5 (cause 3): a twin is found by place, and a carried door has a room on each side
+
+`door_from_twin` matched a twin by shape: `level_frames` threw the whole-flat offset away and `best_twin` aligned each room with a candidate by their own
+centroids, so a lone 4 x 3 m bedroom of another flat got the block bedroom's doors cut into its OUTER walls (a door into the void, labelled inferred).
+Now: (1) the frame of a source level is the flat's (name, matrix AND offset), and it needs at least `door_twin_votes_min` (2) rooms of the level on rooms
+of the source: one room that looks like a room of the block is no flat; (2) a room has a twin only where the carried source room lies on it
+(`door_twin_iou_min`); (3) a carried door is cut only into an interior wall: the source door must join two rooms of known kinds, and at the carried
+place the wall has the room on one side and a room of the twin's neighbour kind on the other (found `door_twin_side_probe_m` 0.15 m beyond the wall's
+face); an outer wall, a wall with another kind behind it and a door to the outside are skipped with the reason; the clash test still keeps a door off any
+window or opening (`door_twin_margin_m`). In the reader's path, `apply_door_from_twin` (a) measures the room again with the reading check's own
+`room_needs_door` on this reading (a room with a way in gets nothing), (b) honours the switch `r5_door_from_twin` (`rules_off`), (c) adds the evidence
+CLAUDE.md asks of an AI change: the reader's entry (model, round, reason) after the rule's own, and `adjusted_by_ai`. Thresholds named in
+`defaults.yaml` (`complete:`) and `BUILTIN`. Tests: the reviewer's case; a wall with another kind behind it is not carried; one room gives no frame;
+the reader's doors carry model, round and reason; an entered room and a switched-off rule give nothing.
+Left to a later round (carry-over): the reader has no veto kind for `door_from_twin` (it can answer `none` on the room only through the slab path).

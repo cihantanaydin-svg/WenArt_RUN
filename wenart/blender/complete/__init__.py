@@ -48,7 +48,7 @@ BUILTIN = {
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
     "landing_door_min_m": 0.70, "landing_door_max_m": 3.00,
     "door_twin_rooms_min": 4, "door_twin_iou_min": 0.90, "door_twin_area_tol": 0.08, "door_twin_wall_reach_m": 0.30,
-    "door_twin_margin_m": 0.05,
+    "door_twin_margin_m": 0.05, "door_twin_votes_min": 2, "door_twin_side_probe_m": 0.15,
     "fallback_opening_width_m": 0.90, "fallback_wall_thickness_m": 0.20,
 }
 

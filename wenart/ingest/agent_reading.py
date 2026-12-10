@@ -862,10 +862,25 @@ def apply_door_from_twin(building: dict, dec: dict) -> dict:
     room = next((r for r in building.get("rooms") or [] if r.get("id") == room_id), None)
     if room is None:
         return outcome(dec, "not_found", f"{room_id} is no room of this reading: no door is completed")
+    from wenart.ingest import rule_guards as RG
+    from wenart.reading_check import sense as S
+
+    if not RG.active("r5_door_from_twin", building):
+        return outcome(dec, "failed", "the rule r5_door_from_twin is switched off for this reading (rules_off): the reader's proposal does not turn it on")
+    lid = room.get("level_id")
+    # the room is measured again on THIS reading (review 1.5): a room that has its way in, or needs none, gets nothing from a proposal made on another one
+    lv = next((x for x in building.get("levels") or [] if x.get("id") == lid), {})
+    if not S.room_needs_door(room, lv, S.room_access(building, lid)[0], [sp for _, sp in S.stairs_of(building, lid)]):
+        return outcome(dec, "failed", f"{room_id} has a way in already or needs none (the reading check's rule 5): no door is completed")
     found = DO.room_doors(building, room, cparams())
     rec = DO.add_doors(building, room, found)
     if rec is None:
         return outcome(dec, "failed", found["why"] or f"no door is completed for {room_id}")
+    for o in building.get("openings") or []:
+        if o.get("id") in rec["items"]:
+            # CLAUDE.md: every AI change carries the model, the round and the reason; the rule's own evidence stays first
+            o.setdefault("evidence", []).append(dict(evidence(dec, "reading_agent_door_from_twin"), reason=str(dec.get("reason") or "")[:300]))
+            o["adjusted_by_ai"] = adjusted(dec, "reading_agent_door_from_twin", {"added": [None, o["id"]]})
     return outcome(dec, "applied", f"{', '.join(rec['items'])}: the doors of the twin {found['twin']} ({found['frame']}) are cut into {room['level_id']}",
                    {"openings": rec["items"], "completion": rec["id"]})
 

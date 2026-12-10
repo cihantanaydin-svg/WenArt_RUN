@@ -838,3 +838,63 @@ def test_review1_3_the_entrance_canopy_beside_a_balcony_does_not_refute_the_balc
     fid2 = cx2.draft["loop_findings"]["rows"][0]["id"]
     v2, msg2, *_ = VF.v_finding_verdict(cx2, dict(prop, points_at=["os_L0_cano2"], answer={"finding": fid2, "verdict": "false", "because": "it is a canopy"}))
     assert v2 != VF.REJECTED, msg2
+
+
+def test_review1_5_a_twin_matches_in_place_and_a_door_is_cut_only_into_an_interior_wall_between_the_same_kinds():
+    from wenart.blender.complete import doors as DO, params
+
+    # a lone 4 x 3 bedroom far from the flat, its four walls outer walls: it is no twin of the block's bedroom, nothing is cut into the void
+    b = _door_building(extra_room=False)
+    lone = [[40.0, 0.0], [44.0, 0.0], [44.0, 3.0], [40.0, 3.0]]
+    b["rooms"].append({"id": "r_L1_lone", "level_id": "L1", "label": "Bedroom", "room_type": "bedroom", "polygon": lone})
+    for k, (s, e) in enumerate(zip(lone, lone[1:] + lone[:1])):
+        b["walls"].append({"id": f"w_L1_out{k}", "level_id": "L1", "start": s, "end": e, "thickness": 0.2})
+    DO.complete(b, params())
+    assert not [o for o in b["openings"] if str(o.get("wall_id", "")).startswith("w_L1_out")]
+    # even when the lone room stands where the flat's frame puts a twin, its walls are outer walls: the door would lead into the void
+    b = _door_building(extra_room=False)
+    bed = next(r for r in b["rooms"] if r["id"] == "r_L1_bedroom")
+    b["rooms"] = [r for r in b["rooms"] if r["id"] != "r_L1_bedroom"]
+    b["rooms"].append(dict(bed, id="r_L1_alone", polygon=[list(q) for q in bed["polygon"]]))
+    for r in b["rooms"]:
+        if r["level_id"] == "L1" and r["id"] != "r_L1_alone":
+            r["room_type"] = "storage"
+    found = DO.room_doors(b, next(r for r in b["rooms"] if r["id"] == "r_L1_alone"), params())
+    assert all("outer wall" in x or "behind" in x or "has" in x or "kind" in x for x in found["skipped"]), found["skipped"]
+    # the neighbour must be of the twin's kind: change the room behind the twin's door and the door is not carried
+    b = _door_building(extra_room=False)
+    for r in b["rooms"]:
+        if r["level_id"] == "L1" and r["room_type"] != "bedroom":
+            r["room_type"] = "storage"
+    DO.complete(b, params())
+    cut = [o for o in b["openings"] if o["level_id"] == "L1" and o.get("completed_by") == DO.RULE]
+    assert all(o["evidence"][0].get("neighbour") for o in cut)
+    full = _door_building(extra_room=False)
+    DO.complete(full, params())
+    assert len(cut) < len([o for o in full["openings"] if o["level_id"] == "L1" and o.get("completed_by") == DO.RULE])
+    # the frame needs the flat: one room that looks like a room of the block gives no frame
+    one = _door_building(extra_room=False)
+    one["rooms"] = [r for r in one["rooms"] if r["level_id"] == "L0" or r["room_type"] in ("bedroom", "living")]
+    one["rooms"] = [r for r in one["rooms"] if not (r["level_id"] == "L1" and r["room_type"] == "living")]
+    srcs = DO.twin_sources(one, params())
+    assert DO.level_frames([r for r in one["rooms"] if r["level_id"] == "L1"], srcs, params()) == {}, "one room is no flat (door_twin_votes_min)"
+
+
+def test_review1_5_the_readers_doors_carry_the_model_the_round_and_the_reason_and_are_measured_on_this_reading():
+    from wenart.ingest import agent_reading as AGR
+
+    dec = {"id": "px", "model": "the-model", "round": 5, "label": "inferred", "reason": "the plan draws no doors",
+           "effect": {"op": "completion", "completion": "door_from_twin", "room": "r_L1_living"}}
+    b = _door_building()
+    out = AGR.apply_door_from_twin(b, dec)
+    cut = [o for o in b["openings"] if o["id"] in (out.get("changed") or {}).get("openings", [])]
+    assert out["outcome"] == "applied" and cut
+    for o in cut:
+        assert any(e.get("model") == "the-model" and e.get("round") == 5 and e.get("reason") == "the plan draws no doors" for e in o["evidence"]), o["evidence"]
+        assert o["adjusted_by_ai"]["model"] == "the-model" and o["adjusted_by_ai"]["round"] == 5
+    again = AGR.apply_door_from_twin(b, dec)
+    assert again["outcome"] == "failed" and "way in already" in again["message"], "the room is entered now: nothing more is cut"
+    off = _door_building()
+    off["level_inference"] = {"rules_off": ["r5_door_from_twin"]}
+    got = AGR.apply_door_from_twin(off, dec)
+    assert got["outcome"] == "failed" and "switched off" in got["message"] and not [o for o in off["openings"] if o["level_id"] == "L1"]

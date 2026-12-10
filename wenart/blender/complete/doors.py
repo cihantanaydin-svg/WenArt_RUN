@@ -14,7 +14,10 @@ frame and overlap as evidence), listed as ``door_from_twin`` in ``building["comp
 
 Never on a level that draws doors (one drawn door or gap is enough: the drawing then says where the doors are, and a room without
 one is a finding for the reader, not a convention); never for a room with no twin; never over an opening or on a wall too short.
-The reasoning reader may propose the completion for one room (``v_completion``
+A twin matches in PLACE: the frame of a source level is found for the whole flat (the offset that puts at least ``door_twin_votes_min`` of its
+rooms on rooms of this level, ``level_frames``), and a room has a twin only where the carried source room lies on it. A carried door is cut only into an
+INTERIOR wall: the room is on one side and a room of the same kind as the twin's neighbour on the other (never an outer wall, never a door to the
+void); it is never cut over a window or another opening. The reasoning reader may propose the completion for one room (``v_completion``
 kind ``door_from_twin`` pointing at the room id): the same function measures it, ``apply`` cuts the doors into the reading.
 Pure (shapely); no AI. Not done: a balcony door where the plan has no twin (no drawn place to copy: the convention would be an
 invented position)."""
@@ -117,15 +120,18 @@ def twin_sources(vb: dict, p: dict) -> list:
             continue
         rooms = {r["id"]: r for r in vb.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon")) is not None}
         touching: dict = {rid: [] for rid in rooms}
+        sides: dict = {}                      # a drawn door -> the rooms it touches (review 1.5: a door is carried only between the same two kinds of room)
         for o, _wall, touched in S.opening_rooms(vb, lid):
             if not draws_door(o) or not o.get("center"):
                 continue
+            sides[o["id"]] = [rid for rid in touched if rid in rooms]
             for rid in touched:
                 if rid in touching:
                     touching[rid].append(o)
         for rid, r in rooms.items():
             if touching[rid]:
-                out.append({"room": r, "level": lid, "poly": _poly(r["polygon"]), "doors": touching[rid]})
+                nb = {o["id"]: [rooms[x].get("room_type") for x in sides.get(o["id"], []) if x != rid] for o in touching[rid]}
+                out.append({"room": r, "level": lid, "poly": _poly(r["polygon"]), "doors": touching[rid], "neighbours": nb})
     return out
 
 
@@ -150,10 +156,12 @@ def _alike(a: dict, pa: Polygon, b: dict, pb: Polygon, p: dict) -> bool:
 
 
 def level_frames(target_rooms: list, sources: list, p: dict) -> dict:
-    """``{source level: (frame name, matrix)}``: the ONE frame in which a level that draws doors lies on the target level (a flat is repeated or
+    """``{source level: (frame name, matrix, offset)}``: the ONE frame in which a level that draws doors lies on the target level (a flat is repeated or
     mirrored as a whole: a square room lies on its twin in every frame, the rest of the flat says which). For each frame and each offset that
     puts a room of the source on a room of the target of its kind, the rooms of the target that find a room of the source on them
     (overlap ``door_twin_iou_min``) are counted; the most rooms win, then the highest overlap, then the order of ``FRAMES`` (repeat first).
+    The offset is kept (review 1.5): the frame is the flat's, a source room is carried by it, never by its own centroid. A frame needs at least
+    ``door_twin_votes_min`` rooms of the target on rooms of the source: one lone room that happens to look like a room of the block is no flat.
     A source level with no room on the target level has no frame."""
     out: dict = {}
     tgt = [(r, _poly(r.get("polygon"))) for r in target_rooms]
@@ -179,34 +187,32 @@ def level_frames(target_rooms: list, sources: list, p: dict) -> dict:
                     if top + 1e-9 >= floor:
                         score, total = score + 1, total + top
                 key = (-score, -round(total, 6), order)
-                if score and (best is None or key < best[0]):
-                    best = (key, name, frame)
+                if score >= int(p["door_twin_votes_min"]) and (best is None or key < best[0]):
+                    best = (key, name, frame, off)
         if best is not None:
-            out[lid] = (best[1], best[2])
+            out[lid] = (best[1], best[2], best[3])
     return out
 
 
 def best_twin(room: dict, sources: list, p: dict, frames: Optional[dict] = None) -> Optional[dict]:
     """The twin of ``room`` among ``sources``: ``{"source", "frame", "iou"}``: a room of a level that draws doors, of the room's kind, that
-    lies on it (centres aligned) in the frame of its level (``level_frames``) by ``door_twin_iou_min`` with an area within
+    lies on it in the frame of its level (``level_frames``: the flat's frame and offset) by ``door_twin_iou_min`` with an area within
     ``door_twin_area_tol``; the best overlap wins, ties go to the lower level id, then the room id. None when there is none."""
     pa = _poly(room.get("polygon"))
     if pa is None or pa.area <= 0:
         return None
     frames = frames if frames is not None else level_frames([room], sources, p)
-    ca = pa.centroid
     best = None
     for s in sources:
         if s["room"]["id"] == room["id"] or s["level"] == room.get("level_id") or s["level"] not in frames or not _alike(room, pa, s["room"], s["poly"], p):
             continue
-        name, frame = frames[s["level"]]
-        cb = s["poly"].centroid
-        iou = _iou(_moved(s["poly"], frame, (cb.x, cb.y), (ca.x, ca.y)), pa)
+        name, frame, off = frames[s["level"]]
+        iou = _iou(_moved(s["poly"], frame, (0.0, 0.0), off), pa)
         if iou + 1e-9 < float(p["door_twin_iou_min"]):
             continue
         key = (-round(iou, 6), str(s["level"]), str(s["room"]["id"]))
         if best is None or key < best["key"]:
-            best = {"source": s, "frame": name, "matrix": frame, "iou": round(iou, 4), "key": key}
+            best = {"source": s, "frame": name, "matrix": frame, "offset": off, "iou": round(iou, 4), "key": key}
     return best
 
 
@@ -215,16 +221,22 @@ def cut_doors(vb: dict, room: dict, twin: dict, p: dict) -> tuple:
     added to ``vb``); ``skipped`` lists the reason of every door that found no place."""
     lid = room["level_id"]
     pa = _poly(room["polygon"])
-    ca = pa.centroid
-    cb = twin["source"]["poly"].centroid
+    off = twin["offset"]
     walls = _walls(vb, lid)
+    level_rooms = [(r, _poly(r.get("polygon"))) for r in vb.get("rooms") or [] if r.get("level_id") == lid]
+    level_rooms = [(r, q) for r, q in level_rooms if q is not None]
+    probe = float(p["door_twin_side_probe_m"])
     reach = float(p["door_twin_wall_reach_m"])
     margin = float(p["door_twin_margin_m"])
     existing = [o for o in vb.get("openings") or [] if o.get("level_id") == lid and o.get("center")]
     made: list = []
     skipped: list = []
     for od in twin["source"]["doors"]:
-        at = _carry(od["center"], twin["matrix"], (cb.x, cb.y), (ca.x, ca.y))
+        kinds = [k for k in (twin["source"].get("neighbours") or {}).get(od["id"], []) if k and k != "unknown"]
+        if not kinds:
+            skipped.append(f"{od['id']}: the twin's door joins {twin['source']['room']['id']} to no room of a known kind (a door to the outside): not carried")
+            continue
+        at = _carry(od["center"], twin["matrix"], (0.0, 0.0), off)
         scored = [(_seg_dist(at, w["start"], w["end"]), w) for w in walls]
         if not scored:
             skipped.append(f"{od['id']}: {lid} has no wall")
@@ -243,6 +255,23 @@ def cut_doors(vb: dict, room: dict, twin: dict, p: dict) -> tuple:
         t = ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)
         t = min(max(t, (width / 2 + margin) / ln), 1 - (width / 2 + margin) / ln)
         centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
+        nx, ny = -(y1 - y0) / ln, (x1 - x0) / ln
+        behind = []
+        for sgn in (1.0, -1.0):
+            pt = Point(centre[0] + sgn * nx * (half + probe), centre[1] + sgn * ny * (half + probe))
+            behind.append([r for r, q in level_rooms if q.distance(pt) <= 0.05])
+        mine = [i for i, side in enumerate(behind) if any(r["id"] == room["id"] for r in side)]
+        if not mine:
+            skipped.append(f"{od['id']}: {wall['id']} has {room['id']} on neither side at the carried place")
+            continue
+        other = [r for r in behind[1 - mine[0]] if r["id"] != room["id"]]
+        if not other:
+            skipped.append(f"{od['id']}: {wall['id']} is an outer wall of {room['id']} (no room behind it): a door there leads into the void")
+            continue
+        if not any(r.get("room_type") in kinds for r in other):
+            skipped.append(f"{od['id']}: behind {wall['id']} lies {other[0]['id']} ({other[0].get('room_type')}), the twin's door joins a room of kind "
+                           f"{'/'.join(sorted(set(kinds)))}")
+            continue
         clash = next((o for o in existing + made if math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1])
                       < (float(o.get("width") or 0.0) + width) / 2.0 + margin and (o.get("wall_id") == wall["id"] or o in made)), None)
         if clash is not None:
@@ -256,7 +285,8 @@ def cut_doors(vb: dict, room: dict, twin: dict, p: dict) -> tuple:
                      "swing_side": None, "status": "unverified", "inferred": True, "completed_by": RULE,
                      "assumed": ["position", "width", "height", "sill_height"],
                      "evidence": [C.evidence(RULE, reason, twin_room=twin["source"]["room"]["id"], twin_door=od["id"],
-                                             frame=twin["frame"], overlap=twin["iou"])]})
+                                             frame=twin["frame"], overlap=twin["iou"], offset=[round(off[0], 3), round(off[1], 3)],
+                                             neighbour=sorted(set(kinds)))]})
     return made, skipped
 
 
