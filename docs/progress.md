@@ -12300,3 +12300,21 @@ has taught us about reading" (`architect_lessons.reading_md`: the unmeasured rea
 names its measure in `checks` (`RC<n>`, `gate:<name>`, `test:<file>::<test>`, resolved by `reading_measure_problems`) or is shown; `tests/test_argus_lessons_20261028.py` requires one of the two and
 `tests/test_lessons.py` resolves the names. `scripts/fill_reading_lesson_checks_20261210.py` (run once) named the measures of 48 lessons (the gates of the pre-flight, replay, fuzz and the reading agent, and the tests of the
 R1 to R4 rules); the other reading lessons stay shown-only. Tests: `test_p5_7_*`.
+
+**Review pass 5, re-verify of the round-3 proposals (code 9cf15f75, fresh packets, so `packet.md` carries the section "What the user has taught us about reading", `counts.reading_lessons` 60).**
+`ident.VERSION` is 4 now (item 2), so the reader's packets of round 3 (formula 3) are legacy; their `packet.json` states 71 / 90 images, the folders hold 81 / 96 (the reader's zooms grew `images.json`), and
+the legacy check of pass 4 (counts of the manifest against the files) refuses them, as the reviewer asked. The re-verify therefore ran against a copy of the reader's packets whose `packet.json` states the
+image count of its folder (every other file linked, the legacy fingerprint kept, the proposals unchanged).
+
+| | real19 | real13 | veto case (real19, 4 `standing_veto`) |
+|---|---|---|---|
+| proposals / verdicts (documents / inferred / rejected) | 39 / 13, 22, 4 | 98 / 18, 64, 16 | 43 / 13, 26, 4 |
+| accepted (documents / inferred; inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) | 42 (18 / 24; 7 inherited, 4 vetoed; 20) |
+| outcomes (applied / confirmed / recorded) | 24 / 7 / 15 | 40 / 12 / 30 | 20 / 7 / 15 |
+| loop open | 33 -> 33 | 84 -> 84 | 33 -> 32 |
+| self-check findings (new / gone) | 85 -> 83 (12 / 14) | 282 -> 283 (44 / 43) | 85 -> 87 (2 / 0) |
+| against the published state (critical) | 0 -> 0 | no published file | 0 -> 3 |
+| gate | holds | holds | falls on 3 new critical RC2 (L1 2.82 m, L2, L3) |
+
+Pre-flight of the applied real19 file: `ready` (structural, 471 s). Tests (R1 to R4, reading_check, W1, generality, run_stages, lessons, argus_lessons): 437 passed, 4 failed, the same four as on the base commit 5a20586b
+(`test_generality` strings of `reading_check/`, `test_run_stages` import closure, `test_lessons` UL330 and the id count). `reading_check score --gate` holds against 381016c0d787; replay 63 projects, 0 failed (1780 s on a shared machine, budget 600 s).
