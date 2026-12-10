@@ -12134,3 +12134,9 @@ inherited stacking anchor there (`effect.frame: unpinned`): the move must still 
 else the anchor is rejected and so dropped with the reason. It adds nothing to `cx.pins` and gives no turn (the packet's reading holds it already). When
 the baseline cannot be made (another commit, no converter) the anchor is measured on the packet's reading as before and its message and checks say
 so (`measured_on_the_unpinned_reading` false). Tests: `test_smaller3_*`.
+
+**Review pass 2, smaller 4 - a storey height is not measured by the marks that ARE the elevations.** `RC9:storey_height` took agreeing floor marks on both
+floors as the drawing's evidence; when a level's `elevation_source` is `level_mark` its `z` agrees with that mark by construction, so a misread mark
+refuted the finding about itself. `fit.storey_height_circular`: when either floor of the finding (`level`, `to_level`) takes its elevation from a level
+mark the claim has no rule here and a verdict on it is recorded only, with the reason in the message and in the check `a_fit_rule_exists`; a storey whose
+floors stand on a section or a storey rule is measured as before. Test: `test_smaller4_*`.

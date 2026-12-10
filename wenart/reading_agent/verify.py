@@ -2381,13 +2381,16 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     rule = FIT_RULES.get(str(key))
     if rule is fit_elevation_mark and row.get("section_floor_m") is None:
         rule = None                  # a finding that does not carry the section's value cannot be compared with a mark (review B2: no other RC9 claim has the rule)
+    circular = FT.storey_height_circular(cx, row) if rule is FT.fit_storey_height else None
+    if circular:
+        rule = None                  # review pass 2 (smaller 4): the elevation IS the mark, so the mark cannot be evidence about the storey's height
     effect["fit_rule"] = key if rule else None
-    checks.append(chk("a_fit_rule_exists", rule is not None, key))
+    checks.append(chk("a_fit_rule_exists", rule is not None, key, None, circular or ""))
     if rule is None:
         # review of 9 Dec 2026 (B4): a kind with no fit rule has nothing that says what is evidence against it: the verdict is
         # recorded, it refutes nothing
-        return INFERRED, (f"{fid} is of kind {key}, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing "
-                          f"(rules: {', '.join(sorted(FIT_RULES))})"), checks, effect, False
+        return INFERRED, (f"{fid} is of kind {key}, which has no fit rule for evidence" + (f" here ({circular})" if circular else "")
+                          + f": the verdict is recorded only, it refutes nothing (rules: {', '.join(sorted(FIT_RULES))})"), checks, effect, False
     ids = set(row.get("element_ids") or [])
     place = FT.point_of(row)
     waived = None

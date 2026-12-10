@@ -222,3 +222,21 @@ def test_smaller3_without_the_unpinned_reading_the_verdict_says_so(packet, tmp_p
     cx = VF.Ctx(Source.from_packet(packet, PROJECTS), {}, [], VF.params())
     got, why = VF.unpinned_ctx(packet, PROJECT, PROJECTS, cx, [])
     assert got is None and "could not be made" in why and "no baseline of this code" in why
+
+
+# ---------------------------------------------------------------------------------------------------- smaller 4: a storey height measured by marks that ARE the elevation
+def test_smaller4_a_storey_height_whose_floors_stand_on_their_own_marks_is_recorded_only():
+    from tests import test_roundR2_findings_20261209 as T2
+    from wenart.reading_agent import verify as VF
+
+    msg = "L0: a storey of 7.00 m (to L1) is outside 2.2-6.0 m: no storey has it"
+    cx = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L0", place=None, message=msg, description=msg, claim="storey_height", to_level="L1")
+    cx.src.marks["lm_0"] = {"id": "lm_0", "level_id": "L0", "value": 0.0, "z": 0.0, "kind": "floor", "point": [5.0, 5.0], "raw": "+0.00"}
+    assert T2._fv(cx, ["lm_1"])[0] != VF.REJECTED and T2._fv(cx, ["lm_1"])[4] is True        # elevations from a section: both floors measured, refuted
+    for lid in ("L0", "L1"):
+        cx2 = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L0", place=None, message=msg, description=msg, claim="storey_height", to_level="L1")
+        cx2.src.marks["lm_0"] = {"id": "lm_0", "level_id": "L0", "value": 0.0, "z": 0.0, "kind": "floor", "point": [5.0, 5.0], "raw": "+0.00"}
+        cx2.src.levels[lid]["elevation_source"] = "level_mark"               # the floor's elevation IS its mark: the mark agrees by construction
+        v, m, checks, e, ch = T2._fv(cx2, ["lm_1"])
+        assert v == VF.INFERRED and ch is False and e["fit_rule"] is None and "refute the finding about itself" in m, m
+        assert not next(c for c in checks if c["name"] == "a_fit_rule_exists")["ok"]

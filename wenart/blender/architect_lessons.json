@@ -7578,6 +7578,16 @@
    "request": "A decision measured against a reading that already holds it measures nothing: the packet's reading has the published stacking anchors applied, so the storeys coincide and the wall-overlap test of an inherited anchor is vacuous. An inherited anchor is verified on the reading of this commit WITHOUT any agent decision (the gate's unpinned baseline, made when it is missing), where the move must still lift the overlap of the drawn walls or the anchor is dropped; it adds nothing to the pins of the file and gives no turn, because the packet's reading holds it already.",
    "lesson": "A decision measured against a reading that already holds it measures nothing: the packet's reading has the published stacking anchors applied, so the storeys coincide and the wall-overlap test of an inherited anchor is vacuous. An inherited anchor is verified on the reading of this commit WITHOUT any agent decision (the gate's unpinned baseline, made when it is missing), where the move must still lift the overlap of the drawn walls or the anchor is dropped; it adds nothing to the pins of the file and gives no turn, because the packet's reading holds it already.",
    "question": null
+  },
+  {
+   "id": "UL769",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A mark cannot be evidence about a quantity that IS the mark: when a level's elevation_source is level_mark its z agrees with the mark by construction, so for the RC9 storey-height claim a misread mark would refute the finding about itself. Both floors must stand on another source (a section, a rule of the storey); else a verdict on the finding is recorded only and says why.",
+   "lesson": "A mark cannot be evidence about a quantity that IS the mark: when a level's elevation_source is level_mark its z agrees with the mark by construction, so for the RC9 storey-height claim a misread mark would refute the finding about itself. Both floors must stand on another source (a section, a rule of the storey); else a verdict on the finding is recorded only and says why.",
+   "question": null
   }
  ]
 }

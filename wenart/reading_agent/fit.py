@@ -689,6 +689,18 @@ def fit_mark_agrees(cx, row: dict, t) -> Optional[str]:
     return None
 
 
+def storey_height_circular(cx, row: dict) -> Optional[str]:
+    """Review pass 2 (smaller 4): the reason ``RC9:storey_height`` cannot be measured by a floor mark, or None. A level whose elevation IS a level
+    mark (``elevation_source: level_mark``) agrees with that mark by construction: a misread mark would refute the finding about itself. The claim
+    needs both floors to stand on another source (a section, a rule of the storey); else a verdict on it is recorded only."""
+    for lid in (row.get("level"), row.get("to_level")):
+        lv = cx.src.levels.get(lid or "") or {}
+        if lv.get("elevation_source") == "level_mark":
+            return (f"the elevation of {lid} is its own level mark (elevation_source level_mark): a mark agrees with it by construction, "
+                    f"so a misread mark would refute the finding about itself")
+    return None
+
+
 def fit_storey_height(cx, row: dict, t) -> Optional[str]:
     """``RC9:storey_height`` (a storey from the finding's level to ``to_level`` is outside the range of a storey): the finding's claim is
     about the two floors, so the evidence is a floor mark of one of them whose ``z`` gives its level's elevation AND the reading holds
