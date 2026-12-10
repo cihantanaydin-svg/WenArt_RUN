@@ -12020,7 +12020,9 @@ frame) needs a mark nearer to the model than the section's value; `RC9:section_u
 the other; every other RC9 finding (between storeys, terrain at a door, ground line, conflicts, the last storey's own height) has no rule and is recorded only. `RC7` without a claim (a level built with low reading confidence): NO rule (review B4: the
 first version let one room of one listed label refute the whole finding, but the finding says the level's outer walls do not close, and nothing a label
 measures says they do; no measurement of the closure exists in the reader, so the finding stays open and a verdict on it is recorded only, as in round R3). `RC17:core_space_unbuilt`: a
-stair, shaft or lift room (or one that carries the label) whose outline lies within `finding_core_reach_m` of the label. `entrance_missing`: a door
+room of the KIND the label names (review S5: the first version took any stair or shaft room for a lift label; now a lift label wants a lift room by the
+completion's own test, a stair label a stair room, a shaft label a shaft room, by the room-name table's roles) or one that carries the label, whose outline
+lies within `finding_core_reach_m` of the label. `entrance_missing`: a door
 on the outline of the level's plan that is a way in from outside (`completion.outer_doors` where the reading knows its wall) within the LOOP's own
 reach (`critic_checks.ENTRANCE_REACH_M`, 2.5 m, one named value read from there: the first version had its own 4.0 m and accepted doors the finding's own
 measurement had refused; the parameter `finding_entrance_reach_m` is gone) of the drawn entrance (a place off the plan waives the reach test only,

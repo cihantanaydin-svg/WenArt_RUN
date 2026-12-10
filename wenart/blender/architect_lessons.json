@@ -7498,6 +7498,16 @@
    "request": "A rule that cannot measure what a finding claims must not refute it: a level's low confidence claims open outer walls, a room of one listed label measures none of that, so the finding stays (review of R4, B4)",
    "lesson": "A rule that cannot measure what a finding claims must not refute it: a level's low confidence claims open outer walls, a room of one listed label measures none of that, so the finding stays (review of R4, B4)",
    "question": null
+  },
+  {
+   "id": "UL761",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A core label's evidence room is of the kind the label names: a stair room is no lift's space (review of R4, S5)",
+   "lesson": "A core label's evidence room is of the kind the label names: a stair room is no lift's space (review of R4, S5)",
+   "question": null
   }
  ]
 }

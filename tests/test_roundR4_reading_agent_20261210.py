@@ -518,10 +518,22 @@ def test_cause6_a_core_label_in_no_room_is_refuted_by_a_core_room_next_to_it_and
     far = dict(row, place=[5.9, 5.0])                       # the hall holds this point, it is no lift, stair or shaft room and has another label
     cx2, _ = _c6(sc=[far])
     v, m, *_ = T3._v3(cx2, "sc001", ["r_L0_hall"])
-    assert v == "rejected" and "no stair, lift or shaft room" in m, m
+    assert v == "rejected" and "is no lift room" in m, m
     cx3, _ = _c6(sc=[dict(row, place=[20.0, 1.0])])
     v, m, *_ = T3._v3(cx3, "sc001", ["r_L0_lift"])
     assert v == "rejected", "a lift room 12 m from the label is another space: " + m
+    # review S5: the room must be of the kind the label names: a stair room beside a lift label is no lift's space, and the other way round
+    cx4, _ = _c6(sc=[row])
+    cx4.src.rooms["r_L0_stair"] = {"id": "r_L0_stair", "level_id": "L0", "room_type": "stair", "label": "Merdiven",
+                                   "polygon": [[8.2, 0.0], [10.0, 0.0], [10.0, 2.0], [8.2, 2.0]]}
+    v, m, *_ = T3._v3(cx4, "sc001", ["r_L0_stair"])
+    assert v == "rejected" and "is no lift room" in m, m
+    stair = dict(row, message=row["message"].replace("'Lift'", "'Merdiven'"))
+    cx5, _ = _c6(sc=[stair])
+    cx5.src.rooms["r_L0_stair"] = dict(cx4.src.rooms["r_L0_stair"], label="Alan")
+    assert T3._v3(cx5, "sc001", ["r_L0_stair"])[0] != "rejected", "a stair room beside a stair label is its space"
+    v, m, *_ = T3._v3(cx5, "sc001", ["r_L0_lift"])
+    assert v == "rejected" and "is no stair room" in m, m
 
 
 def test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_the_drawn_entrance():

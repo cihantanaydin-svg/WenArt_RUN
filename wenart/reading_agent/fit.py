@@ -557,8 +557,9 @@ _QUOTED = re.compile(r"'([^']{1,60})'")
 
 def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
     """``RC17:core_space_unbuilt`` (the label of a lift, stair or shaft stands in no room): the evidence is a room of the finding's
-    level whose outline lies within ``finding_core_reach_m`` of the label's place and that is a stair or shaft room, a lift (the
-    completion's own test) or a room that carries the label's words: the label's space was built, its label lies just off the outline."""
+    level whose outline lies within ``finding_core_reach_m`` of the label's place and that is of the KIND the label names (a lift room
+    for a lift label by the completion's own test, a stair room for a stair label, a shaft room for a shaft label) or carries the label's
+    words: the label's space was built, its label lies just off the outline."""
     from shapely.geometry import Point, Polygon
 
     from wenart.ingest import completion as CP
@@ -580,9 +581,24 @@ def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
         return f"the room's outline lies {d:.2f} m from the label (within {cx.p['finding_core_reach_m']:.1f} m)"
     label = _QUOTED.findall(str(row.get("message") or ""))
     same = bool(label) and V._label_words(label[0]) in (V._label_words(rm.get("label")), V._label_words(rm.get("label_raw")))
-    if rm.get("room_type") in ("stair", "shaft") or CP.is_lift(rm) or same:
+    if same:
         return None
-    return f"the room {t.id} ({rm.get('room_type')}) is no stair, lift or shaft room and does not carry the label"
+    # review S5: the room must be of the KIND the label names (a stair room is no lift's space): a lift label (the completion's own lift
+    # test on the label) wants a lift room, a stair label (the room-name table's stair role) a stair room, a shaft label a shaft room
+    from wenart.ingest import room_names as RN
+
+    name = label[0] if label else ""
+    if CP.is_lift({"label": name}):
+        kind, ok = "lift", CP.is_lift(rm)
+    elif RN.names_role(name, "stair"):
+        kind, ok = "stair", rm.get("room_type") == "stair"
+    elif RN.names_role(name, "shaft"):
+        kind, ok = "shaft", rm.get("room_type") == "shaft"
+    else:
+        return f"the label {name!r} names no lift, stair or shaft the rule can tell, and the room {t.id} does not carry it"
+    if ok:
+        return None
+    return f"the room {t.id} ({rm.get('room_type')}) is no {kind} room and does not carry the label"
 
 
 def _door_of_hull(cx, level, t) -> Optional[str]:
