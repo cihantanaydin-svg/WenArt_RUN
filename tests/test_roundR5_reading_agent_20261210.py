@@ -455,7 +455,7 @@ def test_cause4b_a_balcony_without_a_door_that_is_a_canopy_is_refuted_by_the_spa
     from wenart.reading_agent import fit as FT
 
     cx = _fit_cx()
-    row = {"kind": "balcony_no_door", "place": [1.0, 1.0]}
+    row = {"kind": "balcony_no_door", "place": [1.0, 1.0], "element_ids": ["os_L0_giris_sacagi", "r_L0_roof", "os_L0_teras"]}
     canopy = _thing("outdoor_space", "os_L0_giris_sacagi", level="L0", label="GİRİŞ SAÇAĞI", kind="canopy")
     assert FT.fit_canopy(cx, row, canopy) is None
     roof = _thing("room", "r_L0_roof", level="L0", label="x", room_type="roof")
@@ -463,6 +463,13 @@ def test_cause4b_a_balcony_without_a_door_that_is_a_canopy_is_refuted_by_the_spa
     terrace = _thing("outdoor_space", "os_L0_teras", level="L0", label="GEZİLMEYEN TERAS", kind="terrace")
     assert "names no canopy" in FT.fit_canopy(cx, row, terrace)
     assert FT.rules()["balcony_no_door"] is FT.fit_canopy
+    # review 1.3: a canopy that is not the space the finding names (a balcony beside it) and does not hold its place refutes nothing
+    beside = dict(row, element_ids=["os_L0_bal"])
+    assert "is not the space the finding names" in FT.fit_canopy(cx, beside, canopy)
+    held = _thing("outdoor_space", "os_L0_giris_sacagi", level="L0", label="GİRİŞ SAÇAĞI", kind="canopy", polygon=[[0, 0], [3, 0], [3, 3], [0, 3]])
+    assert FT.fit_canopy(cx, beside, held) is None, "a canopy outline that holds the finding's place is that space"
+    far = _thing("outdoor_space", "os_L0_giris_sacagi", level="L0", label="GİRİŞ SAÇAĞI", kind="canopy", polygon=[[4, 0], [6, 0], [6, 2], [4, 2]])
+    assert "does not hold its place" in FT.fit_canopy(cx, beside, far)
 
 
 def test_cause4c_a_label_that_names_a_duct_is_no_room_the_text_of_it_refutes_the_unbuilt_shaft_finding():
@@ -803,3 +810,31 @@ def test_review1_1_two_bare_numbers_side_by_side_are_no_tag_and_a_stacked_pair_i
     assert p["tag_part_max"] == TG.TAG_PART_MAX and p["tag_part_height_tol"] == TG.TAG_PART_HEIGHT_TOL
     assert p["tag_part_angle_deg"] == TG.TAG_PART_ANGLE_DEG and p["tag_part_width_per_height"] == TG.TAG_PART_WIDTH_PER_HEIGHT
     assert tuple(p["tag_part_size_cm"]) == TG.TAG_PART_SIZE_CM
+
+
+def test_review1_3_the_entrance_canopy_beside_a_balcony_does_not_refute_the_balconys_no_door_finding():
+    import test_roundR3_reading_agent_20261209 as R3
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    b = R3._b3()
+    b["site"]["outdoor_spaces"].append({"id": "os_L0_canopy", "level_id": "L0", "kind": "canopy", "label": "GİRİŞ SAÇAĞI", "polygon": R3._sq(4, -2, 5.5, 0)})
+    row = R3._loop_finding(id="loop/p/L0#bal", kind="balcony_no_door", check="sense", place=[2.0, -1.0], element_ids=["os_L0_bal"],
+                           description="the balcony 'Balcony' has no door")
+    draft = {"self_check": {"findings": []}, "per_level": {}, "levels": [], "stairs": [], "completions": [], "regions": [],
+             "loop_findings": {"open": 1, "rows": DR.loop_rows([row])}}
+    cx = VF.Ctx(Source("p", b, {}), draft, [], VF.params())
+    fid = cx.draft["loop_findings"]["rows"][0]["id"]
+    prop = {"id": "f", "kind": "finding_verdict", "points_at": ["os_L0_canopy"], "answer": {"finding": fid, "verdict": "false", "because": "it is a canopy"}}
+    v, msg, checks, effect, changes = VF.v_finding_verdict(cx, prop)
+    assert v == VF.REJECTED and "is not the space the finding names" in msg, msg
+    # the canopy the finding names itself is still refuted by its own label
+    b["site"]["outdoor_spaces"].append({"id": "os_L0_cano2", "level_id": "L0", "kind": "canopy", "label": "GİRİŞ SAÇAĞI", "polygon": R3._sq(8, -2, 10, 0)})
+    row2 = R3._loop_finding(id="loop/p/L0#cano", kind="balcony_no_door", check="sense", place=[9.0, -1.0], element_ids=["os_L0_cano2"],
+                            description="the balcony 'GİRİŞ SAÇAĞI' has no door")
+    draft2 = dict(draft, loop_findings={"open": 1, "rows": DR.loop_rows([row2])})
+    cx2 = VF.Ctx(Source("p", b, {}), draft2, [], VF.params())
+    fid2 = cx2.draft["loop_findings"]["rows"][0]["id"]
+    v2, msg2, *_ = VF.v_finding_verdict(cx2, dict(prop, points_at=["os_L0_cano2"], answer={"finding": fid2, "verdict": "false", "because": "it is a canopy"}))
+    assert v2 != VF.REJECTED, msg2

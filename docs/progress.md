@@ -12578,3 +12578,13 @@ thresholds of the grammar (`tag_part_max`, `tag_part_height_tol`, `tag_part_angl
 `defaults.yaml` and mirrored in `BUILTIN`. Tests: the reviewer's case, the R5 cause-6 test with the bare pair as a wrong case, the two tests of
 `test_reader_prepod_a_20261120.py` pass again. Left to a later round (carry-over): the readers that parse the building's text dicts, not TextRuns
 (`core_rules` lift-door tag and the two other tag parses, `twins.py` size tags, `crossdoc.size_tags` RC11) do not take the joined tag.
+
+### Review 1.3 (cause 4b): the canopy must be the space the finding names
+
+`fit.fit_canopy` accepted any canopy-labelled thing within the generic reach (3 m) of a `balcony_no_door` finding, so a real balcony that no door
+reaches was refuted by the entrance canopy drawn beside it (against the rule's own docstring). The evidence now has to BE the space the finding
+names: the finding's own element (`element_ids`), or a space whose outline holds the finding's place within `finding_inside_tol_m` (the tolerance of
+4a). A canopy beside the balcony, at any reach, refutes nothing. Tests: the reviewer's case (rejected, the message names the finding's element); the
+canopy the finding names is still refuted by its label; a canopy outline that holds the place is that space; one 2 m away is not.
+Left to a later round (carry-over): 4a, a labelled indoor room at the point refutes `balcony_missing` even when it is a living room that swallowed the
+balcony; 4e, `finding_finish_rows_min` 1 lets two stacked labels under a title count as a finish list; the RC17 regex still holds the duct word.

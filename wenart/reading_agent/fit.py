@@ -768,10 +768,25 @@ def fit_storey_height(cx, row: dict, t) -> Optional[str]:
 def fit_canopy(cx, row: dict, t) -> Optional[str]:
     """Round R5 (cause 4b): ``balcony_no_door`` (an outdoor space no door reaches) on a CANOPY: the space is a roof over an entrance, not a
     place to stand on; the evidence is that space (or the room) itself whose label names the room-name table's canopy role, or a roof
-    element. A balcony the reading holds that no door reaches is not refuted by this."""
+    element. A balcony the reading holds that no door reaches is not refuted by this.
+
+    Review 1.3: the canopy must BE the space the finding names: the finding's own element (``element_ids``), or a space whose outline holds the finding's
+    place within ``finding_inside_tol_m``. A canopy drawn beside a real balcony (anywhere within the generic reach) refutes nothing about that balcony."""
+    from shapely.geometry import Point, Polygon
+
     from wenart.ingest import room_names as RN
 
     d = t.data or {}
+    if t.id not in set(row.get("element_ids") or []):
+        pt = point_of(row)
+        poly = d.get("polygon") or []
+        if pt is None or len(poly) < 3:
+            return f"{t.id} is not the space the finding names ({', '.join(map(str, row.get('element_ids') or [])) or 'no element'}) and cannot be placed on it"
+        g = Polygon(poly)
+        g = g if g.is_valid else g.buffer(0)
+        if float(g.distance(Point(pt))) > cx.p["finding_inside_tol_m"]:
+            return (f"{t.id} is not the space the finding names ({', '.join(map(str, row.get('element_ids') or [])) or 'no element'}) and does not hold "
+                    f"its place (within {cx.p['finding_inside_tol_m']:g} m): a canopy beside a balcony is no evidence about the balcony")
     label = t.text or d.get("label") or d.get("label_raw")
     if t.kind in ("outdoor_space", "room", "text") and label and RN.names_role(label, "canopy"):
         return None
