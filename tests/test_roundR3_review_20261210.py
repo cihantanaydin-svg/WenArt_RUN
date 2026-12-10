@@ -1148,3 +1148,15 @@ def test_review_pass3_two_rules_with_one_message_level_elements_and_place_are_tw
     d2["self_check"]["findings"][0]["message"] = "r_L0_3: the same words"
     q2[0]["why"] = "r_L0_3: the same words"
     assert _bound_ids(old, ID.identity(d2, q2)) == ("q001", "sc001"), "the same rule maps by its print"
+
+
+def test_review_pass3_a_question_that_names_no_finding_is_about_no_finding_even_when_a_loop_row_has_no_loop_id():
+    from wenart.reading_agent import ident as ID
+
+    draft = {"reading_commit": "a", "self_check": {"findings": []},
+             "loop_findings": {"rows": [{"id": "lf_001", "check": "RC4", "kind": "lift_door_into_flat", "level": "L0", "description": "d", "element_ids": []}]}}
+    stair = {"id": "q001", "kind": "stair", "level": "L0", "points_at": ["f_L0_001"], "place": [1.0, 2.0], "why": "its status is unverified", "draft_answer": {"from": "L0"}}
+    got = ID.identity(draft, [stair])
+    assert got["question_facts"]["q001"]["what"] is None and got["question_facts"]["q001"]["rule"] is None, "a stair question is about no loop finding"
+    named = ID.identity(draft, [dict(stair, kind="loop_finding", finding="lf_001")])
+    assert named["question_facts"]["q001"]["what"] == "lift_door_into_flat", "a question that names its finding still has its kind"

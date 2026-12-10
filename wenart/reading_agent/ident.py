@@ -153,11 +153,12 @@ def identity(draft: dict, questions: list) -> dict:
         rows_by_id[r.get("id")] = ("self_check", r)
     for r in (draft.get("loop_findings") or {}).get("rows") or []:
         rows_by_id[r.get("id")] = ("loop", r)
-        rows_by_id.setdefault(r.get("loop_id"), ("loop", r))
+        if r.get("loop_id"):                                    # a row with no loop id must not become "the finding" of every question that names none
+            rows_by_id.setdefault(r["loop_id"], ("loop", r))
 
     def about(q):
-        """``(row, what)`` of the finding a question is about."""
-        src, row = rows_by_id.get(q.get("finding")) or (None, None)
+        """``(row, what, source)`` of the finding a question is about."""
+        src, row = (rows_by_id.get(q.get("finding")) if q.get("finding") else None) or (None, None)
         return row, (what_of(src, row) if row is not None else None), src
 
     qp = {q["id"]: question_print(q, _unnumbered(q.get("why"), about(q)[0])) for q in questions if q.get("id")}
