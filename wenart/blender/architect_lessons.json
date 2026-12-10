@@ -7398,6 +7398,16 @@
    "request": "Within one round a proposal may rest on an earlier accepted one of the same file: the proposals are verified in dependency order (anchors, walls, the rest), an accepted wall is applied in memory before the next is measured, and the verdict says which accepted proposal it rested on and what the check says without it; apply puts the walls first (round R4, cause 2, 10 Dec 2026).",
    "lesson": "Within one round a proposal may rest on an earlier accepted one of the same file: the proposals are verified in dependency order (anchors, walls, the rest), an accepted wall is applied in memory before the next is measured, and the verdict says which accepted proposal it rested on and what the check says without it; apply puts the walls first (round R4, cause 2, 10 Dec 2026).",
    "question": null
+  },
+  {
+   "id": "UL751",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A room face is closed the way the builder joins walls: a free end of a drawn wall line is carried along its axis to the first line within the builder's join tolerance, and a room proposed from a label counts the drawn wall lines the reading did not build, like one proposed from a box (round R4, cause 3, 10 Dec 2026).",
+   "lesson": "A room face is closed the way the builder joins walls: a free end of a drawn wall line is carried along its axis to the first line within the builder's join tolerance, and a room proposed from a label counts the drawn wall lines the reading did not build, like one proposed from a box (round R4, cause 3, 10 Dec 2026).",
+   "question": null
   }
  ]
 }

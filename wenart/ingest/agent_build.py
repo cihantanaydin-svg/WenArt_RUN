@@ -260,6 +260,46 @@ def drawn_wall_lines(records) -> list:
     return out
 
 
+def snap_gaps(lines: list, reach: float, touch: float = 1e-3) -> list:
+    """The short segments that close the gaps between drawn wall lines the way the builder joins walls (round R4, cause 3): a free end of a
+    line (no other line within ``touch``) is carried along its own axis to the first other line within ``reach`` (a wall that stops a few
+    cm short of the wall it belongs to); no line is moved or cut, the bridges are returned. ``lines``: ``[(a, b), ...]`` in building metres;
+    ``reach``: the builder's join tolerance (``wall_join_m()``) and half the walls' thickness (the builder measures to the other wall's face,
+    the lines here are centre lines)."""
+    from shapely.geometry import LineString, Point
+    from shapely.strtree import STRtree
+
+    geoms = [LineString([a, b]) for a, b in lines if math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9]
+    if len(geoms) < 2:
+        return []
+    tree = STRtree(geoms)
+    out = []
+    for k, g in enumerate(geoms):
+        (ax, ay), (bx, by) = g.coords[0], g.coords[-1]
+        ln = g.length
+        for (px, py), (dx, dy) in (((ax, ay), ((ax - bx) / ln, (ay - by) / ln)), ((bx, by), ((bx - ax) / ln, (by - ay) / ln))):
+            pt = Point(px, py)
+            near = [int(i) for i in tree.query(pt.buffer(max(reach, touch)))]
+            if any(i != k and geoms[i].distance(pt) <= touch for i in near):
+                continue                                              # joined already
+            ray = LineString([(px, py), (px + dx * reach, py + dy * reach)])
+            best = None
+            for i in near:
+                if i == k:
+                    continue
+                hit = geoms[i].intersection(ray)
+                if hit.is_empty:
+                    continue
+                for h in getattr(hit, "geoms", [hit]):
+                    if h.geom_type == "Point":
+                        d = pt.distance(h)
+                        if best is None or d < best[0]:
+                            best = (d, (h.x, h.y))
+            if best is not None and best[0] > touch:
+                out.append(((px, py), best[1]))
+    return out
+
+
 def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=()) -> tuple:
     """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
     drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
@@ -271,8 +311,9 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     if not walls and not extra_lines:
         return None, None, f"{lid} has no wall to close a room with"
     thick = sorted(float(w.get("thickness") or p["build_wall_thickness_m"]) for w in walls)[len(walls) // 2] if walls else p["build_wall_thickness_m"]
-    faces = list(polygonize(unary_union([LineString([tuple(w["start"]), tuple(w["end"])]) for w in walls]
-                                        + [LineString([tuple(a), tuple(b)]) for a, b in extra_lines])))
+    lines = [(tuple(w["start"][:2]), tuple(w["end"][:2])) for w in walls] + [(tuple(a[:2]), tuple(b[:2])) for a, b in extra_lines]
+    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0)
+    faces = list(polygonize(unary_union([LineString(list(ln)) for ln in lines] + [LineString(list(b)) for b in bridges])))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
     if not hit:
@@ -307,7 +348,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
             return AR.outcome(dec, "confirmed", f"{r['id']} ({r.get('label')}) covers the label of {e.get('target')} already")
     by_type = bool(e.get("by_type"))
     lo, hi = e.get("area_limits") or p[f"room_{e['size']}_m2"]
-    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)) if by_type else ())
+    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)))   # round R4 (cause 3): a label's face counts the drawn lines too
     if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid):
         ring, area, why = _moved(e["polygon"], lid, shifts), e.get("area_m2"), None   # a stored reading holds no pair records: the verdict's own outline
     if ring is None:

@@ -2019,8 +2019,9 @@ def v_room_add(cx: Ctx, rec: dict):
                 checks.append(chk("no_room_covers_it", False, r["id"]))
                 return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
     lo, hi = p[f"room_{size}_m2"]
-    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p)
-    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or ""))
+    drawn = AB.drawn_wall_lines(cx.src.decisions(t.level))             # round R4 (cause 3): the text variant counts the drawn wall lines like the box variant
+    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p, drawn)
+    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or (f"built walls and {len(drawn)} drawn wall lines" if drawn else "")))
     if ring is None:
         return REJECTED, f"{ref}: {why}", checks, effect, True
     g = Polygon(ring)

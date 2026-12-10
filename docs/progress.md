@@ -11970,3 +11970,13 @@ reading and the verdict rests on the accepted proposal when it is then refused o
 check says without it; a line in the message and so in `feedback.md`). `apply_building` applies the `line_role` decisions first, as the verdicts
 were measured (`WALLS_FIRST`). Tests: `test_cause2_*` (a room behind a wall of the same file is accepted, alone it is rejected; a rejected wall
 is no ground; a wall that stands already is nothing to rest on; apply puts the walls first; the accepted file carries `rests_on`).
+
+**Cause 3: room_face snaps like the builder** (`ingest/agent_build.py:room_face`, `snap_gaps`; `reading_agent/verify.py:v_room_add`). On real19 L0
+four `room_add` failed with "no closed face of the walls holds the label" because `room_face` polygonised the raw wall centre lines: the drawn
+walls stop a few cm short of the wall they belong to (w_L0_027 at y 12.86, w_L0_016 at y 12.96). Rule: `snap_gaps` carries a free end of a line (no
+other line within 1 mm) along its own axis to the first other line within the builder's join tolerance (`generic.core.JOIN_MAX_M`, read through
+`wall_join_m()`) plus half the median wall thickness (the builder measures to the other wall's face, these are centre lines); the bridges are
+added to the lines before they are polygonised, no line is moved. And the text variant counts the drawn wall lines (`drawn_wall_lines` of the
+level's decision records) like the box variant: `v_room_add` and `add_room` pass them for every `room_add`, not for the type variant only.
+Tests: `test_cause3_*` (a label inside walls that stop 0.1 m short is held by a closed face, raw lines close nothing, 0.9 m is a gap that stays
+open; the reach is the builder's; the text variant closes a face with a drawn line and refuses without it).

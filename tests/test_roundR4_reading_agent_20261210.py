@@ -229,3 +229,56 @@ def test_cause2_the_accepted_file_carries_what_a_decision_rested_on():
     assert C.check_accepted(doc) == [], C.check_accepted(doc)
     room = next(d for d in doc["decisions"] if d["id"] == "pr")
     assert room["effect"]["rests_on"][0]["proposal"] == "pw"
+
+
+# ------------------------------------------------------------------------------------------------------ cause 3: room_face snaps like the builder
+def _short_box(gap, thick=0.2):
+    """A 5 x 5 box whose west wall stops ``gap`` m short of the north wall (real19 L0: w_L0_027 at y 12.86, w_L0_016 at y 12.96)."""
+    pts = [((0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 0), (0, 5 - gap))]
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "rooms": [], "openings": [], "level_marks": [], "documents": [], "furniture": [],
+            "walls": [{"id": f"w{k}", "level_id": "L0", "start": list(a), "end": list(b), "thickness": thick} for k, (a, b) in enumerate(pts)]}
+
+
+def test_cause3_a_label_inside_walls_that_stop_a_few_cm_short_is_held_by_a_closed_face():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    p = VF.params()
+    ring, area, why = AB.room_face(_short_box(0.1), "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert ring is not None and 20.0 < area < 25.0, why
+    # the wrong case: the old code polygonised the raw centre lines
+    from shapely.geometry import LineString
+    from shapely.ops import polygonize, unary_union
+
+    raw = list(polygonize(unary_union([LineString([tuple(w["start"]), tuple(w["end"])]) for w in _short_box(0.1)["walls"]])))
+    assert not [f for f in raw if f.contains(__import__("shapely.geometry", fromlist=["Point"]).Point(2.5, 2.5))], "raw lines close nothing"
+    # a gap wider than the builder's join tolerance is a door or an opening, not a crack
+    far, _, why = AB.room_face(_short_box(0.9), "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert far is None and "no closed face" in why
+
+
+def test_cause3_the_reach_is_the_builders_join_tolerance_plus_half_a_wall():
+    from wenart.ingest import agent_build as AB
+
+    lines = [((0.0, 0.0), (0.0, 4.0)), ((-1.0, 4.3), (1.0, 4.3))]           # the first stops 0.3 m short of the second
+    assert len(AB.snap_gaps(lines, AB.wall_join_m())) == 1
+    assert AB.snap_gaps([((0.0, 0.0), (0.0, 4.0)), ((-1.0, 4.6), (1.0, 4.6))], AB.wall_join_m()) == [], "0.6 m is more than the join tolerance"
+    # a line that touches another is not free; a line that runs away from the other is not carried backwards
+    assert AB.snap_gaps([((0.0, 0.0), (0.0, 4.0)), ((-1.0, 4.0), (1.0, 4.0))], AB.wall_join_m()) == []
+    assert AB.snap_gaps([((0.0, 0.0), (0.0, 4.0)), ((-1.0, -0.3), (1.0, -0.3))], AB.wall_join_m()) != [], "the foot end meets the line behind it"
+    assert AB.snap_gaps([((0.0, 1.0), (0.0, 4.0)), ((-1.0, 4.3), (1.0, 4.3))], AB.wall_join_m(), touch=1e-3)[0][1][1] == pytest.approx(4.3)
+
+
+def test_cause3_the_text_variant_counts_the_drawn_wall_lines_like_the_box_variant():
+    from wenart.reading_agent import verify as VF
+
+    drawn = [{"kind": "wall_or_notation", "id": "LINE:1", "layer": "A-WALL", "line": [[0, 5], [5, 5]]}]
+    open_side = _open_box()
+    cx = _cx_file(open_side)
+    cx.src._decisions["L0"] = []
+    assert VF.v_room_add(cx, ROOM)[0] == VF.REJECTED, "three built walls and no drawn line close nothing"
+    cx = _cx_file(_open_box())
+    cx.src._decisions["L0"] = drawn
+    verdict, msg, checks, effect, changes = VF.v_room_add(cx, ROOM)
+    assert verdict == VF.INFERRED and changes and 20 < effect["area_m2"] < 25, msg
+    assert any("1 drawn wall lines" in (c.get("note") or "") for c in checks)
