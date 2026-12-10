@@ -12198,3 +12198,27 @@ and drops the anchor with the reason when it is not. Test: `test_p34_*`.
 
 **Review pass 3, smaller 3.** `standing_veto` is taken on the reader's word and the gate is its only measure; its strength depends on P3-1 and on
 smaller 1 (a new finding is not hidden by an old one). Both are fixed above; the docstring of `v_standing_veto` now says so.
+
+**Review pass 3: the re-verify of the round-3 proposals on fresh packets** (commit 06526c86, packets made again; the reader's proposals are the stored ones of
+round 3; `verify`, `apply` and `gate` run again; nothing published, no `--update`).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| standing decisions of the published file | 33: 11 inherited, 15 superseded by the reader, 7 left out (same as pass 2: P3-1 drops no further decision, the routes of the file are superseded and its completion borrows the anchor's place) | no published file |
+| inherited anchors: ids the same in both readings / measured on the unpinned reading | 4 of 4 / 4 of 4 | - |
+| accepted (docs / inferred; of them inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 83 (12 / 14); critical 3 -> 0, fix -> ready | 282 -> 283 (34 / 33); critical 1 -> 0, fix -> ready |
+| against the published state: critical, loop open; new critical / major by identity | 0 -> 0, 33 -> 33; none / none | no published file |
+| gate | holds | holds |
+
+The new / gone counts are higher than in pass 2 (6 / 8 and 8 / 7) because a finding is now its own key (smaller 1): the key holds its message less its numbers,
+and a finding whose wording changed counts as new and gone; the counts of findings and of severities are the same. The same round with the four anchors vetoed
+falls on the same 3 new critical RC2 findings (L1 2.82 m, L2 1.70 m, L3 1.70 m off) against 0 in the published state. The pre-flight of the applied real19 file
+is `ready` (structural, 789 s). Tests of the R1 to R4 files, reading_check, W1, `test_generality`, `test_run_stages`: 400 passed, 3 failed. One was `test_c81_the_building_frame_*`: its first
+assertion encoded the old "no place: the id stands (weak)" that P3-1 replaces; it now expects the drop (a tightening, folded into the P3-1 commit; the
+17 tests of the file pass). The other two (`test_generality`, `test_run_stages`) fail on the base commit as well. `reading_check score --gate`
+holds; the replay of 63 projects has 0 failed. The loop's open findings still do not fall in either project.
