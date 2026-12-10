@@ -18,8 +18,8 @@ import re
 from typing import Optional
 
 LEVEL_FREE = frozenset({"RC6:label_outside"})                   # a finding of no level (a warning of the whole reading): evidence may be on any level
-TEXT_OFF_PLAN = frozenset({"room_missing", "plan_not_read", "mirror_twin_missing"})   # a schedule table lies outside every plan: its text has no level
-SELF_MEASURED = frozenset({"RC14:core_continuity"})   # the rule measures the evidence against the finding itself (level, overlap): no shortcut by element id, no reach test in the generic loop
+TEXT_OFF_PLAN = frozenset({"room_missing", "plan_not_read", "mirror_twin_missing", "RC7:label_in_no_face"})   # a schedule table lies outside every plan: its text has no level
+SELF_MEASURED = frozenset({"RC14:core_continuity", "RC7:label_in_no_face"})   # the rule measures the evidence against the finding itself (level, overlap): no shortcut by element id, no reach test in the generic loop
 PLACE_WAIVER = frozenset({"lift_missing", "stair_missing", "balcony_missing"})   # a loop point off the plan (``questions.place_check``) is no drawn thing
 
 
@@ -420,18 +420,33 @@ _NUMBER = re.compile(r"^\W*\d+(?:[.,]\d+)?\s*(?:m2|m²|mt2)?\W*$", re.I)
 
 
 def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
-    """``room_missing``, ``plan_not_read``, ``mirror_twin_missing`` (a label no room was read for): the evidence is the label's own
-    drawn text when it stands in a schedule table, which is no plan: ``finding_table_rows_min`` or more texts of letters stand
-    in its column (aligned within ``finding_table_align_m``), each with a number in its own row to the right."""
+    """``room_missing``, ``plan_not_read``, ``mirror_twin_missing``, ``RC7:label_in_no_face`` (a label no room was read for, or one that lies
+    in no closed face): the evidence is the label's own drawn text when it stands in a schedule table, which is no plan: it lies outside every
+    room and the plan hull of its level (review of 10 Dec 2026, M3: a table inside the plan would be a room's label), and
+    ``finding_table_rows_min`` or more texts of letters stand in its column (aligned within ``finding_table_align_m``), each with a number
+    in its own row to the right."""
+    from shapely.geometry import Point, Polygon
+
     from wenart.reading_agent import verify as V
 
-    label = V._finding_label(row)
+    label = row.get("text") or V._finding_label(row)
     if not label:
         return "the finding names no room label"
     if t.kind != "text" or V._label_words(t.text) != V._label_words(label):
         return f"it is a {t.kind}{' ' + repr(t.text) if t.text else ''}, not the text of the label {label!r}"
     if not t.points:
         return "the text has no place"
+    c = t.bcentre()
+    if c is not None and t.level:                    # the text has a place on a plan's level: it must lie off the rooms and the plan's hull
+        for rm in cx.src.rooms.values():
+            pts = rm.get("polygon") or []
+            if rm.get("level_id") == t.level and len(pts) >= 3:
+                g = Polygon(pts)
+                if (g if g.is_valid else g.buffer(0)).contains(Point(c)):
+                    return f"it lies inside the room {rm.get('id')}: a label in a room is no schedule table"
+        hull = cx.src.plan_footprint(t.level)[0]
+        if hull is not None and hull.contains(Point(c)):
+            return f"it lies inside the plan of {t.level}: a schedule table stands outside the plan"
     mpu = t.mpu or cx.p["region_mpu_default"]
     cx0, cy0 = t.points[0]
     reach = cx.p["finding_table_reach_m"] / mpu
@@ -478,6 +493,11 @@ def fit_element_within_reach(cx, row: dict, t) -> Optional[str]:
     return f"{kind} has no element rule"
 
 
+def label_rules() -> tuple:
+    """``RC7:label_in_no_face``: a closed face holds the label (``fit_label_has_face``), or the label is a table's (``fit_label_in_table``)."""
+    return (fit_label_has_face, fit_label_in_table)
+
+
 def room_rules() -> tuple:
     from wenart.reading_agent import verify as V
 
@@ -495,7 +515,7 @@ def rules() -> dict:
     r = room_rules()
     l = landing_rules()
     return {"RC4": fit_edge_of_outdoor, "RC14:core_continuity": fit_core_continues,
-            "RC6:label_outside": fit_label_has_face, "RC7:label_in_no_face": fit_label_has_face,
+            "RC6:label_outside": fit_label_has_face, "RC7:label_in_no_face": label_rules(),
             "room_missing": r, "plan_not_read": r, "mirror_twin_missing": r,
             "lift_door_into_flat": l, "stair_no_landing_door": l,
             "lift_missing": fit_element_within_reach, "stair_missing": fit_element_within_reach,

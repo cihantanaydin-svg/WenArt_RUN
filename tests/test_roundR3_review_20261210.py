@@ -320,3 +320,40 @@ def test_m2_tags_that_say_window_are_no_door_and_tags_of_no_kind_say_nothing():
     mid = R3._merge_building(tag_b="50/190")
     mid["openings"][0]["size_tag"] = {"text": "100/190", "w": 1.0, "h": 1.9}
     assert R3._merge(mid, typ="door")[0] == VF.REJECTED, "1.9 m is neither a door's nor a window's tag"
+
+
+# ---- M3: a label in a schedule table is no room's label: outside every room and the plan hull; wired to RC7:label_in_no_face
+def _table_texts():
+    names = ["Hall", "Kitchen", "Bath", "Bed", "Salon"]
+    return ([{"id": f"TEXT:{k}", "text": n, "at": [100.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k, n in enumerate(names)]
+            + [{"id": f"TEXT:n{k}", "text": f"{10 + k}.5", "at": [110.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k in range(5)])
+
+
+def _rc7_cx(thing):
+    cx = R3._cx3(sc=[{"check": "RC7", "claim": "label_in_no_face", "level": "L0", "message": "place 1: room label 'Kitchen' in no closed face",
+                      "text": "Kitchen", "at": [3.0, 3.0], "place": 1, "element_ids": []}])
+    cx.src.texts_in = lambda f, b, limit=0: _table_texts()
+    cx.thing = lambda ref, *kinds: thing
+    return cx
+
+
+def test_m3_a_label_that_stands_in_a_schedule_table_off_the_plan_refutes_rc7_label_in_no_face():
+    t = SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen")        # no level: off every plan
+    verdict, msg, checks, effect, changes = R3._v3(_rc7_cx(t), "sc001", ["TEXT:1"])
+    assert verdict != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", msg
+
+
+def test_m3_a_table_inside_the_plan_or_in_a_room_is_no_schedule_table():
+    inside = SR.Thing(id="TEXT:1", kind="text", level="L0", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], bpoints=[(3.0, 3.0)], text="Kitchen")
+    verdict, msg, *_ = R3._v3(_rc7_cx(inside), "sc001", ["TEXT:1"])
+    assert verdict == "rejected" and "inside the room r_L0_hall" in msg, msg
+    cx = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", level="L0", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], bpoints=[(40.0, 40.0)], text="Kitchen"))
+    verdict, msg, *_ = R3._v3(cx, "sc001", ["TEXT:1"])
+    assert verdict != "rejected", "a text of the level that lies off its rooms and its hull (a table beside the plan) fits"
+    cx = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", level="L0", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], bpoints=[(4.5, 8.0)], text="Kitchen"))
+    cx.src.plan_footprint = lambda lid: (__import__("shapely.geometry", fromlist=["box"]).box(0, 0, 26, 10), 12)
+    verdict, msg, *_ = R3._v3(cx, "sc001", ["TEXT:1"])
+    assert verdict == "rejected" and "inside the plan of L0" in msg, msg
+    few = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen"))
+    few.src.texts_in = lambda f, b, limit=0: _table_texts()[:2]
+    assert R3._v3(few, "sc001", ["TEXT:1"])[0] == "rejected", "two rows are no table"
