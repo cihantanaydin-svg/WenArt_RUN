@@ -78,6 +78,19 @@ def parse_handles(text: str) -> list:
     return uniq[:MAX_HIGHLIGHT_HANDLES]
 
 
+def entity_ids(text: str) -> list:
+    """The entity ids (``KIND:HANDLE``, as the strokes of a page and the packet name them) an evidence entity string names, the forms of
+    ``parse_handles`` (``+`` or ``,`` between entities, the ``/F6`` and ``-182003`` shortcuts) expanded. One reader of the string for the
+    verdicts, the evidence of a wall and the reading check (round R4, review fix B6)."""
+    out: list = []
+    for tok in re.split(r"[,+]", text or ""):
+        if ":" not in tok:
+            continue
+        kind = tok.split(":", 1)[0].strip().upper()
+        out += [f"{kind}:{h}" for h in parse_handles(tok)]
+    return list(dict.fromkeys(out))
+
+
 def _mtext_box(entity) -> Optional[tuple]:
     """(x0, y0, x1, y1) of a MTEXT from its insert, its character height (``char_height``: an MTEXT has no ``height``, asking for it raises, which
     left every MTEXT out of the index), its lines and its attachment point (1 to 9: top / middle / bottom by left / centre / right). Round R3

@@ -550,6 +550,12 @@ def model_wall_layers(walls: list) -> set:
     return out
 
 
+def entity_ids(text: str) -> list:
+    from wenart.read_bakeoff.render import entity_ids as _ids
+
+    return _ids(text)
+
+
 def cited_segments(page, tf, walls: list) -> dict:
     """The strokes (building metres) a wall of the reasoning reader was built from, by wall id: its evidence names the drawn lines
     (``entity``: ids joined by ``+``). RC5 asks whether a wall lies on drawn lines; a wall the reader built from lines of a door or window
@@ -559,14 +565,14 @@ def cited_segments(page, tf, walls: list) -> dict:
     for w in walls:
         for ev in w.get("evidence") or []:
             if isinstance(ev, dict) and str(ev.get("rule") or "").startswith(AGENT_EVIDENCE_PREFIX) and ev.get("entity"):
-                want.setdefault(w.get("id"), set()).update(str(ev["entity"]).split("+"))
+                want.setdefault(w.get("id"), set()).update(entity_ids(str(ev["entity"])))
     if not want:
         return {}
-    by_id = {st.id: st for st in page.strokes}
+    by_id = {str(st.id).upper(): st for st in page.strokes}
     out = {}
     for wid, ids in want.items():
         for i in sorted(ids):
-            st = by_id.get(i)
+            st = by_id.get(i.upper())
             if st is None or getattr(st, "arc", None):
                 continue
             pts = [_apply(tf, p) for p in st.pts] + ([_apply(tf, st.pts[0])] if st.closed else [])

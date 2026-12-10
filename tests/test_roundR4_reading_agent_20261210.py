@@ -791,3 +791,25 @@ def test_s6_a_single_line_is_a_partition_whatever_wall_it_meets():
     assert out["outcome"] == "applied" and new["thickness"] == 0.12, "the median of the level's thin walls, not the 0.5 m of the walls it joins"
     pair = AB.set_line_role(b, _dec(pair=True, width=0.2, line=[[0.1, 3.0], [4.8, 3.0]]), {}, None)
     assert [w for w in b["walls"] if w["id"].startswith("w_L0_a")][-1]["thickness"] == 0.2, "a measured pair keeps its measured width"
+
+
+def test_b6_the_cited_lines_of_a_picture_box_wall_are_found_whichever_way_the_ids_are_joined():
+    """Review fix B6: a wall built on a picture box joins its entity ids with ',' (verify.v_line_role_box); a range and the /F6 shortcut are the evidence
+    string's other forms (``read_bakeoff.render.parse_handles``): one reader of them."""
+    from wenart import reading_check as RC
+    from wenart.ingest import agent_build as AB
+    from wenart.read_bakeoff import render as RR
+
+    tf = (1, 0, 0, 0, 1, 0)
+    page = _page([_stroke("LINE:A", "DOORS", (0, 2.96), (5, 2.96)), _stroke("LINE:B", "DOORS", (0, 3.04), (5, 3.04))])
+    b = {"walls": [_wall("w1", (0, 0), (5, 0), layer="WALL")]}
+    AB.set_line_role(b, _dec(line=[[0, 3.0], [5, 3.0]], entities="LINE:A,LINE:B", pair=True, width=0.08), {}, None)
+    new = b["walls"][-1]
+    assert new["evidence"][0]["entity"] == "LINE:A,LINE:B"
+    cited = RC.cited_segments(page, tf, b["walls"])
+    assert set(cited) == {new["id"]} and len(cited[new["id"]]) == 2, cited
+    segs = [((0, -0.1), (5, -0.1)), ((0, 0.1), (5, 0.1))]
+    assert not [f for f in RC.wall_findings(segs, b["walls"], "L0", cited=cited) if f["check"] == "RC5" and f.get("wall_id") == new["id"]]
+    assert RR.entity_ids("LINE:A+LINE:B") == RR.entity_ids("LINE:A,LINE:B") == ["LINE:A", "LINE:B"]
+    assert RR.entity_ids("LINE:2574F5/F6") == ["LINE:2574F5", "LINE:2574F6"] and RR.entity_ids("LINE:A-C") == ["LINE:A", "LINE:B", "LINE:C"]
+    assert RR.entity_ids("INSERT:7C9C9/10/147") == [] and RR.entity_ids("") == []
