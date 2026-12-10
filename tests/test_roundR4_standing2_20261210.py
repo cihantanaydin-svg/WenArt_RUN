@@ -519,3 +519,33 @@ def test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_still_names_
     assert ID.same_finding(old, new, {}, {}, p) and ID.same_finding(new, old, {}, {}, p)
     assert not ID.same_finding(old, dict(new, message="label 'Y' lies outside the building"), {}, {}, p)        # another message is another finding
     assert not ID.same_finding(dict(old, elements=["r4"]), new, {}, {}, p)                                       # two lists that differ are two findings
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 5
+def test_p5_1_an_old_fingerprint_that_fits_two_rows_is_ambiguous_and_never_the_first():
+    """The reviewer's case (r4rev/case_p5a.py): two RC6 critical rows of one message told apart only by their region (the locator, now in the element
+    ids); the old fingerprint of the verdict on r_B's finding holds no ids and no place, so it is a subset of both: the first row won silently."""
+    from types import SimpleNamespace
+
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import standing as ST
+
+    msg = "the sheets need review (a pod's sheets stage stops the project): scale not found"
+    rows = DR.check_rows({"findings": [{"check": "RC6", "severity": "critical", "level_id": None, "message": msg, "region": "r_A"},
+                                       {"check": "RC6", "severity": "critical", "level_id": None, "message": msg, "region": "r_B"}]})
+    for i, r in enumerate(rows):
+        r["id"] = f"sc{i + 1:03d}"
+    cx = SimpleNamespace(p={"ident_place_tol_m": 0.5}, draft={"self_check": {"findings": rows}})
+    old = {"source": "self_check", "check": "RC6", "level": None, "message": msg, "element_ids": [], "place": None}
+    assert ST._finding_matches(cx, old) == ["sc001", "sc002"] and ST._finding_match(cx, old) is None
+    # a fingerprint that names its element ids (this commit's) is exact: the one row, though the other is a superset of nothing
+    assert ST._finding_match(cx, dict(old, element_ids=["r_B"])) == "sc002"
+    assert ST._finding_match(cx, dict(old, element_ids=["r_C"])) is None
+    # one row only: the old fingerprint without ids is still carried to it
+    cx1 = SimpleNamespace(p=cx.p, draft={"self_check": {"findings": rows[1:]}})
+    assert ST._finding_match(cx1, old) == "sc002"
+    # the decision is dropped with the reason "ambiguous", never carried to the first row
+    d = {"id": "p1", "kind": "finding_verdict", "points_at": ["sc002"], "answer": {"finding": "sc002", "verdict": "false"}, "effect": {"op": "finding_verdict", "fingerprint": old}}
+    standing = {"standing": [{"id": "st001", "from": "p1", "round": 2, "kind": "finding_verdict", "decision": d}]}
+    recs, metas, skipped = ST.inheritable(SimpleNamespace(p=cx.p, draft=cx.draft, src=SimpleNamespace()), standing, [], {})
+    assert recs == [] and skipped[0]["how"] == "dropped" and "ambiguous" in skipped[0]["why"], skipped

@@ -12271,3 +12271,8 @@ Tests of the R1 to R4 files, reading_check, W1, `test_generality`, `test_run_sta
 commit as well (`test_generality`, `test_run_stages`, `test_lessons::test_every_lesson_is_well_formed_*` (UL330 open without checks) and
 `test_lessons::test_a_new_request_*` (the id count)). `reading_check score --gate` holds; the replay of 63 projects has 0 failed. The loop's open findings still do not fall
 in either project.
+
+**Review pass 5, item 1.** The subset match of `standing._finding_match` made an old fingerprint without element ids and without place a match of every row of its check,
+level and message, and the first row won (two RC6 rows told apart only by their region: r_B's verdict went to r_A's finding). Now `_finding_matches` collects the rows that fit
+(rows with the very same element ids first) and a decision is carried only when exactly one fits; none: "not in this packet"; several: dropped as "ambiguous". Test: `test_p5_1_*`
+(the reviewer's case).

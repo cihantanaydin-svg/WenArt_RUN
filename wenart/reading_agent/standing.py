@@ -117,32 +117,42 @@ def _key(kind: str, points_at: list, answer) -> tuple:
     return (kind, tuple(sorted(points_at or [])), finding)
 
 
-def _finding_match(cx, fp: dict) -> Optional[str]:
-    """The id in this packet of the finding a published verdict judged: the same source, check, level, message (less its place number), element
-    ids and place (within ``ident_place_tol_m``) as the ``fingerprint`` of the decision's effect (``verify.finding_print``); None when the packet
-    holds none. The ids of two packets do not agree, the fingerprint does."""
+def _finding_matches(cx, fp: dict) -> list:
+    """The ids in this packet of the findings that fit the ``fingerprint`` of a published verdict (``verify.finding_print``): the same source, check,
+    level, message (less its place number) and place (within ``ident_place_tol_m``), and the same element ids, else (the row names MORE elements than the
+    fingerprint of an older file: a finding's locator lands in its element ids now, review pass 4, P4-1) a superset of them. When some rows have the
+    very same element ids, only those are returned (review pass 5, item 1: an old fingerprint with no ids and no place is a subset of every row of its
+    message, none of which it names)."""
     import math
 
     from wenart.reading_agent import verify as V
 
     if not isinstance(fp, dict):
-        return None
+        return []
     tol = float(cx.p.get("ident_place_tol_m", 0.5))
+    want = set(fp.get("element_ids") or [])
+    exact, loose = [], []
     for src_name, rows in (("self_check", (cx.draft.get("self_check") or {}).get("findings") or []),
                            ("loop", (cx.draft.get("loop_findings") or {}).get("rows") or [])):
         if src_name != fp.get("source"):
             continue
         for r in rows:
             q = V.finding_print(src_name, r)
-            # the row may name more elements than the fingerprint of an older file (review pass 4, P4-1: a finding's locator lands in its element ids
-            # now); the message, which holds the same id, is equal
-            if any(q.get(k) != fp.get(k) for k in ("check", "level", "message")) or not set(fp.get("element_ids") or []) <= set(q.get("element_ids") or []):
+            have = set(q.get("element_ids") or [])
+            if any(q.get(k) != fp.get(k) for k in ("check", "level", "message")) or not want <= have:
                 continue
             a, b = q.get("place"), fp.get("place")
             if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)) and len(a) == len(b) == 2 and math.hypot(a[0] - b[0], a[1] - b[1]) > tol:
                 continue
-            return r.get("id")
-    return None
+            (exact if have == want else loose).append(r.get("id"))
+    return exact or loose
+
+
+def _finding_match(cx, fp: dict) -> Optional[str]:
+    """The id in this packet of the finding a published verdict judged, None when the packet holds none or more than one fits (``_finding_matches``):
+    the first of several would be a verdict on a finding it never judged."""
+    found = _finding_matches(cx, fp)
+    return found[0] if len(found) == 1 else None
 
 
 def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
@@ -164,11 +174,14 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         ans = (d.get("answer") or {}).get("answer") if d.get("kind") == "question_answer" else d.get("answer")
         points = list(d.get("points_at") or [])
         if kind == "finding_verdict":
-            new = _finding_match(cx, (d.get("effect") or {}).get("fingerprint"))
-            if new is None:
+            found = _finding_matches(cx, (d.get("effect") or {}).get("fingerprint"))
+            if len(found) != 1:
                 skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "dropped",
-                                "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"})
+                                "why": ("the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge" if not found else
+                                        f"ambiguous: {len(found)} findings of this packet fit its fingerprint ({', '.join(found[:4])}) and it names none of them "
+                                        f"by an element or a place: it is not carried to one of them")})
                 continue
+            new = found[0]
             ans = dict(ans or {}, finding=new)
         twin = mine.get(_key(kind, points, ans))
         if twin:

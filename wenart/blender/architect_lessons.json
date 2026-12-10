@@ -7698,6 +7698,16 @@
    "request": "When the identity of a finding changes (its element ids now hold its locator), the ids of a packet made before must still find it: a finding of an older packet with no element ids is the same finding as a newer one that has them when their messages, less their numbers, are the same; two lists that differ stay two findings.",
    "lesson": "When the identity of a finding changes (its element ids now hold its locator), the ids of a packet made before must still find it: a finding of an older packet with no element ids is the same finding as a newer one that has them when their messages, less their numbers, are the same; two lists that differ stay two findings.",
    "question": null
+  },
+  {
+   "id": "UL781",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [],
+   "request": "A match that is lenient to carry an old record forward (an old fingerprint without a locator) must say when it is ambiguous: collect every row that fits, prefer the exact one, carry the decision only when exactly one fits, else drop it with \"ambiguous\". The first of several matches is a verdict on a finding the decision never judged.",
+   "lesson": "A match that is lenient to carry an old record forward (an old fingerprint without a locator) must say when it is ambiguous: collect every row that fits, prefer the exact one, carry the decision only when exactly one fits, else drop it with \"ambiguous\". The first of several matches is a verdict on a finding the decision never judged.",
+   "question": null
   }
  ]
 }
