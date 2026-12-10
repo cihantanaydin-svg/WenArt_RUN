@@ -253,9 +253,54 @@ def fit_label_has_face(cx, row: dict, t) -> Optional[str]:
 
 
 # ------------------------------------------------------------------------------------------------------ landing rooms
+def door_width(o: dict) -> float:
+    """A door's width: its drawn size tag's when it has one, else the opening's."""
+    tag = o.get("size_tag") or {}
+    return float(tag.get("w") or o.get("width") or 0.0)
+
+
+def door_class(cx, level) -> Optional[float]:
+    """The common interior door width of a level (m), measured from the widths and size tags of its doors (lift doors left out): the most
+    frequent width in steps of 5 cm; None when fewer than ``finding_door_class_min_n`` doors are drawn (nothing to compare an entrance
+    with). Review of 10 Dec 2026 (B2)."""
+    from collections import Counter
+
+    ws = [door_width(o) for o in cx.src.openings.values()
+          if o.get("level_id") == level and o.get("type") == "door" and not o.get("lift_door") and door_width(o) > 0]
+    if len(ws) < cx.p["finding_door_class_min_n"]:
+        return None
+    steps = Counter(round(w / 0.05) for w in ws)
+    top = max(steps.values())
+    return min(k for k, n in steps.items() if n == top) * 0.05
+
+
+def _room_graph(cx, level) -> tuple:
+    """``(rooms, edges)``: the rooms of a level (id -> shapely outline) and the doors that join two of them (door id, room a, room b)."""
+    from shapely.geometry import Point, Polygon
+
+    rooms = {}
+    for r in cx.src.rooms.values():
+        pts = r.get("polygon") or []
+        if r.get("level_id") == level and len(pts) >= 3:
+            g = Polygon(pts)
+            rooms[r["id"]] = g if g.is_valid else g.buffer(0)
+    reach = cx.p["opening_wall_reach_m"]
+    edges = []
+    for o in cx.src.openings.values():
+        if o.get("level_id") != level or o.get("type") != "door" or o.get("lift_door") or not o.get("center"):
+            continue
+        pt = Point(o["center"][:2])
+        near = sorted((g.distance(pt), rid) for rid, g in rooms.items() if g.distance(pt) <= reach)
+        if len(near) >= 2:
+            edges.append((o["id"], near[0][1], near[1][1]))
+    return rooms, edges
+
+
 def flat_doors(cx, rm: dict) -> list:
-    """The doors of a room's outline that are a flat's entrance: wide enough (``finding_flat_door_min_m``) and with a drawn size tag
-    (no lift door)."""
+    """The doors of a room's outline that are a flat's entrance (review of 10 Dec 2026, B2): drawn with a size tag, not a lift door, and
+    either WIDER than the level's common interior door (``door_class`` plus ``finding_entrance_over_class_m``, at least
+    ``finding_flat_door_min_m``) or leading into a different flat: the rooms behind it, reached without this room, make up at least
+    ``finding_flat_area_min_m2`` (one such door per flat). A room with two ordinary interior doors is no landing."""
     from shapely.geometry import Point, Polygon
 
     poly = rm.get("polygon") or []
@@ -263,14 +308,39 @@ def flat_doors(cx, rm: dict) -> list:
         return []
     g = Polygon(poly)
     g = g if g.is_valid else g.buffer(0)
-    out = []
+    level = rm.get("level_id")
+    cls = door_class(cx, level)
+    floor = cx.p["finding_flat_door_min_m"] if cls is None else max(cx.p["finding_flat_door_min_m"], cls + cx.p["finding_entrance_over_class_m"])
+    rooms, edges = _room_graph(cx, level)
+    adj: dict = {}
+    for _o, a_, b_ in edges:
+        if rm.get("id") not in (a_, b_):
+            adj.setdefault(a_, set()).add(b_)
+            adj.setdefault(b_, set()).add(a_)
+
+    def behind(start):
+        seen, todo = {start}, [start]
+        while todo:
+            for n in adj.get(todo.pop(), ()):
+                if n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        return seen
+    out, flats = [], set()
     for o in cx.src.openings.values():
-        if o.get("level_id") != rm.get("level_id") or o.get("type") != "door" or o.get("lift_door") or not o.get("center"):
+        if o.get("level_id") != level or o.get("type") != "door" or o.get("lift_door") or not o.get("center"):
             continue
-        if float(o.get("width") or 0) < cx.p["finding_flat_door_min_m"] or not (o.get("size_tag") or o.get("door_tags")):
+        if not (o.get("size_tag") or o.get("door_tags")) or g.distance(Point(o["center"][:2])) > cx.p["opening_wall_reach_m"]:
             continue
-        if g.distance(Point(o["center"][:2])) <= cx.p["opening_wall_reach_m"]:
+        if cls is not None and door_width(o) >= floor:
             out.append(o["id"])
+            continue
+        far = [r for oid, a_, b_ in edges if oid == o["id"] for r in (a_, b_) if r != rm.get("id")]
+        if far:
+            comp = frozenset(behind(far[0]))
+            if comp not in flats and sum(rooms[r].area for r in comp if r in rooms) >= cx.p["finding_flat_area_min_m2"]:
+                flats.add(comp)
+                out.append(o["id"])
     return out
 
 

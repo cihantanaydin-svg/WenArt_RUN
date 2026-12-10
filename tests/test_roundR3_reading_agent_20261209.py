@@ -256,8 +256,9 @@ def _b3():
             "rooms": [room("r_L0_hall", "L0", "HOL", "hall", 0, 0, 6, 6), room("r_L0_lift", "L0", "Lift", "shaft", 6, 0, 8, 2),
                       room("r_L1_lift", "L1", "Lift", "shaft", 6, 0, 8, 2), room("r_L1_bed", "L1", "Bedroom", "bedroom", 10, 0, 14, 4),
                       room("r_L1_hall", "L1", "HOL", "hall", 0, 0, 6, 6), room("r_L1_sala", "L1", "Salon", "living", 20, 0, 26, 6)],
-            "openings": [door("d_a", "L0", [0.0, 3.0]), door("d_b", "L0", [6.0, 4.0]), door("d_c", "L0", [3.0, 0.0], w=0.8, tag=False),
-                         door("d_lift", "L0", [6.0, 1.0], w=1.4, tag=False, lift_door=True), door("d_x", "L1", [0.0, 3.0]),
+            "openings": [door("d_a", "L0", [0.0, 3.0], w=1.1), door("d_b", "L0", [6.0, 4.0], w=1.1), door("d_c", "L0", [3.0, 0.0], w=0.8, tag=False),
+                         door("d_i1", "L0", [30.0, 2.0], w=0.9), door("d_i2", "L0", [30.0, 4.0], w=0.9),
+                         door("d_lift", "L0", [6.0, 1.0], w=1.4, tag=False, lift_door=True), door("d_x", "L1", [0.0, 3.0], w=1.1), door("d_j1", "L1", [30.0, 2.0], w=0.9), door("d_j2", "L1", [30.0, 4.0], w=0.9),
                          door("d_sala", "L1", [20.0, 3.0])],
             "furniture": [{"id": "f_L1_s", "type": "stair", "level_id": "L1", "footprint": {"center": [3.0, 3.0], "size": [1.0, 3.0]}}],
             "site": {"outdoor_spaces": [{"id": "os_L0_bal", "level_id": "L0", "kind": "balcony", "label": "Balcony",
@@ -394,7 +395,7 @@ def test_item3_a_hall_that_holds_the_flat_doors_or_the_stair_is_a_landing():
                     dict(lift, id="loop/p/z", kind="stair_no_landing_door", element_ids=["d_sala"], level="L1", place=[20.0, 3.0])])
     ids = _ids3(cx)
     v, msg, checks, effect, ch = _v3(cx, ids[LOOP_ID], ["r_L0_hall"])
-    assert v != "rejected" and effect["fit_rule"] == "lift_door_into_flat", msg           # d_a and d_b: two flat doors of 1.0 m with size tags
+    assert v != "rejected" and effect["fit_rule"] == "lift_door_into_flat", msg           # d_a and d_b: two entrance doors of 1.1 m with size tags, the level's doors are 0.9 m
     v, msg, *_ = _v3(cx, ids["loop/p/x"], ["r_L1_hall"])
     assert v != "rejected", "the L1 hall holds the stair: a stair hall (and d_x is its one door)"
     v, msg, *_ = _v3(cx, ids["loop/p/y"], ["r_L1_hall"])
@@ -510,8 +511,9 @@ def _landing_house():
         o = {"id": oid, "level_id": "L1", "type": "door", "center": c, "width": w}
         o.update(kw)
         return o
-    b["openings"] += [door("d_lift", [2.5, 0.5], 1.4, lift_door=True), door("d_f1", [0.0, 0.8], 1.0, size_tag={"text": "100/210", "w": 1.0}),
-                      door("d_f2", [0.0, 1.8], 1.0, size_tag={"text": "100/210", "w": 1.0})]
+    b["openings"] += [door("d_lift", [2.5, 0.5], 1.4, lift_door=True), door("d_f1", [0.0, 0.8], 1.1, size_tag={"text": "110/210", "w": 1.1}),
+                      door("d_f2", [0.0, 1.8], 1.1, size_tag={"text": "110/210", "w": 1.1})]
+    b["openings"] += [dict(door(f"d_i{k}", [40.0, 2.0 * k], 0.9, size_tag={"text": "90/210", "w": 0.9})) for k in (1, 2, 3)]   # the interior doors: the level's door class
     return b
 
 
