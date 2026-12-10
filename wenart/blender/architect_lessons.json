@@ -7388,6 +7388,16 @@
    "request": "A wall the reasoning reader builds from a line set or a picture box is no vote that the layer of that line draws walls (RC4 read the door layer's other strokes as drawn wall faces the model does not build, 8 m to 25 m on every level of real13), and it joins the wall network like a drawn wall: its ends move along its own axis onto the walls within the builder's join tolerance and a single line takes the thickness of the walls it joins (round R4, cause 1, 10 Dec 2026).",
    "lesson": "A wall the reasoning reader builds from a line set or a picture box is no vote that the layer of that line draws walls (RC4 read the door layer's other strokes as drawn wall faces the model does not build, 8 m to 25 m on every level of real13), and it joins the wall network like a drawn wall: its ends move along its own axis onto the walls within the builder's join tolerance and a single line takes the thickness of the walls it joins (round R4, cause 1, 10 Dec 2026).",
    "question": null
+  },
+  {
+   "id": "UL750",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Within one round a proposal may rest on an earlier accepted one of the same file: the proposals are verified in dependency order (anchors, walls, the rest), an accepted wall is applied in memory before the next is measured, and the verdict says which accepted proposal it rested on and what the check says without it; apply puts the walls first (round R4, cause 2, 10 Dec 2026).",
+   "lesson": "Within one round a proposal may rest on an earlier accepted one of the same file: the proposals are verified in dependency order (anchors, walls, the rest), an accepted wall is applied in memory before the next is measured, and the verdict says which accepted proposal it rested on and what the check says without it; apply puts the walls first (round R4, cause 2, 10 Dec 2026).",
+   "question": null
   }
  ]
 }

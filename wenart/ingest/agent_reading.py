@@ -911,6 +911,9 @@ def pinned_shifts(outcomes: list) -> dict:
     return {lv: sh for lv, (_, sh) in best.items()}
 
 
+WALLS_FIRST = ("line_role",)        # ops applied before the others on the finished reading (round R4, cause 2; ``verify.tier_of`` measures in the same order)
+
+
 def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None, decisions=None) -> list:
     """The building-level decisions on the finished reading (in place); returns every outcome, the sheets stage's first, and
     writes ``building["agent_reading"]``."""
@@ -921,7 +924,9 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
     seen = {o["id"] for o in outs}
     comp = []
     shifts = pinned_shifts(outs)
-    for dec in pins.get("decisions") or []:
+    # round R4 (cause 2): in dependency order, as ``verify.verify_all`` measured them: the walls the reader proposes first (a room or an opening
+    # of the same file rests on them), the rest in the file's order
+    for dec in sorted(pins.get("decisions") or [], key=lambda d: (d.get("effect") or {}).get("op") not in WALLS_FIRST):
         op = (dec.get("effect") or {}).get("op")
         if dec["id"] in seen:
             continue

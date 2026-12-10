@@ -125,3 +125,107 @@ def test_cause1_set_line_role_joins_the_wall_and_says_so():
     assert new["start"] == [0.0, 2.0] and new["end"] == [5.0, 2.0] and new["thickness"] == 0.3
     assert new["adjusted_by_ai"]["changed"]["joined"] and out["changed"]["joined"]
     assert new["evidence"][0]["rule"] == "reading_agent_line_role" and new["evidence"][0]["layer"] == "DOORS"
+
+
+# ------------------------------------------------------------------------------------------------------ cause 2: dependency order
+def _open_box():
+    pts = [((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 5), (0, 0))]          # the north wall is missing
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "rooms": [], "openings": [], "level_marks": [], "documents": [], "furniture": [],
+            "walls": [{"id": f"w{k}", "level_id": "L0", "start": list(a), "end": list(b), "thickness": 0.2} for k, (a, b) in enumerate(pts)]}
+
+
+def _cx_file(building):
+    """A context over ``building`` with one drawn line (the north wall, on a wall layer) and two things the proposals point at."""
+    import types
+
+    from wenart.reading_agent import source as SR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    ent = types.SimpleNamespace(dxf=types.SimpleNamespace(layer="A-WALL", handle="A1"), segs=[((0.0, 5.0), (5.0, 5.0))])
+    ent.dxftype = lambda: "LINE"
+    src = Source("p", building, {})
+    src.entities_in = lambda file, box: [ent]
+    src.segments_of = lambda e, level: list(e.segs)
+    cx = VF.Ctx(src, {}, [], VF.params())
+    things = {"ib_L0_001": SR.Thing(id="ib_L0_001", kind="image_box", level="L0", file="f.dxf", mpu=1.0, box=(-1.0, 4.0, 6.0, 6.0),
+                                    bpoints=[(-1.0, 4.0), (6.0, 4.0), (6.0, 6.0), (-1.0, 6.0)]),
+              "MTEXT:AA": SR.Thing(id="MTEXT:AA", kind="text", level="L0", bpoints=[(2.5, 2.5)], text="SALON", data={"layer": "0"})}
+
+    def thing(ref, *kinds):
+        if ref not in things:
+            raise VF.Reject(f"{ref} unknown")
+        return things[ref]
+    cx.thing = thing
+    return cx
+
+
+WALL = {"id": "pw", "kind": "line_role", "points_at": ["ib_L0_001"], "answer": {"role": "wall"}, "reason": "the north wall", "confidence": 0.8}
+ROOM = {"id": "pr", "kind": "room_add", "points_at": ["MTEXT:AA"], "answer": {"area_range": "medium"}, "reason": "the salon", "confidence": 0.8}
+
+
+def test_cause2_a_room_behind_a_wall_of_the_same_file_is_accepted_alone_it_is_rejected():
+    from wenart.reading_agent import verify as VF
+
+    alone = VF.verify_all(_cx_file(_open_box()), [ROOM])
+    assert alone[0]["verdict"] == VF.REJECTED and "no closed face" in alone[0]["message"], alone[0]["message"]
+    both = VF.verify_all(_cx_file(_open_box()), [ROOM, WALL])          # the room is listed BEFORE its wall: the order is the code's
+    assert both[1]["verdict"] != VF.REJECTED, both[1]["message"]
+    assert both[0]["verdict"] == VF.INFERRED and both[0]["effect"]["op"] == "room_add" and 20 < both[0]["effect"]["area_m2"] < 25, both[0]["message"]
+    rest = both[0]["effect"]["rests_on"]
+    assert [x["proposal"] for x in rest] == ["pw"] and rest[0]["wall"].startswith("w_L0_a") and "no closed face" in rest[0]["clean"]
+    assert "rests on the accepted proposal(s) pw" in both[0]["message"]
+
+
+def test_cause2_a_rejected_wall_is_no_ground_and_the_reading_is_left_as_it_was():
+    from wenart.reading_agent import verify as VF
+
+    bad = dict(WALL, answer={"role": "frame"})                            # a frame is no wall (and is refused on a picture box)
+    cx = _cx_file(_open_box())
+    done = VF.verify_all(cx, [ROOM, bad])
+    assert done[1]["verdict"] == VF.REJECTED and done[0]["verdict"] == VF.REJECTED
+    both = _cx_file(_open_box())
+    VF.verify_all(both, [ROOM, WALL])
+    assert [w["id"] for w in both.src.building["walls"]] == ["w0", "w1", "w2"] and not both.dry and set(both.src.walls) == {"w0", "w1", "w2"}, \
+        "the dry walls are taken out when the file is measured"
+
+
+def test_cause2_a_proposal_that_needs_no_earlier_one_says_so_and_the_order_is_kept_in_the_result():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx_file(_open_box())
+    cx.src.building["walls"].append({"id": "wn", "level_id": "L0", "start": [0, 5], "end": [5, 5], "thickness": 0.2})
+    done = VF.verify_all(cx, [ROOM, WALL])
+    assert done[0]["verdict"] == VF.INFERRED and not done[0]["effect"].get("rests_on"), "the wall stands already: nothing to rest on"
+    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 1]
+    anchor = {"id": "a", "kind": "stacking_anchor", "points_at": ["x", "y"], "answer": {}}
+    assert VF.tier_of(anchor) == 0
+
+
+def test_cause2_apply_puts_the_walls_first_as_verify_did():
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx_file(_open_box())
+    done = VF.verify_all(cx, [ROOM, WALL])
+    decs = [{"id": v["id"], "kind": v["kind"], "label": v["label"], "reason": v["message"], "message": v["message"], "effect": v["effect"],
+             "model": "m", "round": 1, "confidence": 0.8} for v in (done[0], done[1])]
+    b = _open_box()
+    outs = AR.apply_building(b, {"decisions": decs, "model": "m", "round": 1}, None, None, {"L0": []})
+    by = {o["id"]: o for o in outs}
+    assert by["pw"]["outcome"] == "applied" and by["pr"]["outcome"] == "applied", by
+    assert [o["id"] for o in outs][:2] == ["pw", "pr"], "the wall is applied before the room that rests on it"
+    assert AR.WALLS_FIRST == ("line_role",)
+
+
+def test_cause2_the_accepted_file_carries_what_a_decision_rested_on():
+    from wenart.reading_agent import apply as AP
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    done = VF.verify_all(_cx_file(_open_box()), [ROOM, WALL])
+    rows = [dict(v, reason_given="r") for v in done.values()]
+    doc = AP.accepted_doc({"project": "p", "round": 1, "model": "m", "verdicts": rows})
+    assert C.check_accepted(doc) == [], C.check_accepted(doc)
+    room = next(d for d in doc["decisions"] if d["id"] == "pr")
+    assert room["effect"]["rests_on"][0]["proposal"] == "pw"

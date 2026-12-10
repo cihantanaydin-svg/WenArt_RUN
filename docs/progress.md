@@ -11957,3 +11957,16 @@ meets within the builder's own join tolerance (`generic.core.JOIN_MAX_M`, 0.4 m,
 a move that leaves under 5 cm is no join), or onto the end of a wall on its own line; a wall from a single line (no measured pair width)
 inherits the median thickness of the walls it joins; the joins are in the outcome, the wall's `adjusted_by_ai.changed` and the message. A T
 is not cut into two walls: the wall it meets keeps its record and its openings (the builder's union needs no split). Tests: `test_cause1_*`.
+
+**Cause 2: within one round, a later proposal may rest on an earlier accepted one** (`reading_agent/verify.py:verify_all`, `tier_of`,
+`dry_apply`, `rests_on`; `ingest/agent_reading.py:WALLS_FIRST`). `room_add` and `opening_add` were measured against the draft's walls only, so a
+room behind a wall proposed in the same file was "no closed face of the walls holds the label" (five `room_add` on real13) although the wall
+was accepted. Rule: the proposals are verified in dependency order (`tier_of`: 0 the stacking anchors, 1 the walls the reader proposes, a
+`line_role` or a `hull_wall` completion, 2 everything else; the order of the file is kept inside a tier and in `verdicts.json`); an accepted
+wall is applied to the reading in memory with the very code that will build it (`agent_build.set_line_role`, joins included) before the next
+proposal is measured, so a later room, opening or wall is measured against the building the file makes; the dry walls are taken out again
+before the anchors' turns are measured and nothing is written. A verdict that rests on one says so, measured: the check runs again on the clean
+reading and the verdict rests on the accepted proposal when it is then refused or another verdict (`effect.rests_on`: proposal, wall, what the
+check says without it; a line in the message and so in `feedback.md`). `apply_building` applies the `line_role` decisions first, as the verdicts
+were measured (`WALLS_FIRST`). Tests: `test_cause2_*` (a room behind a wall of the same file is accepted, alone it is rejected; a rejected wall
+is no ground; a wall that stands already is nothing to rest on; apply puts the walls first; the accepted file carries `rests_on`).
