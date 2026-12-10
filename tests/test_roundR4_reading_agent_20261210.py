@@ -813,3 +813,51 @@ def test_b6_the_cited_lines_of_a_picture_box_wall_are_found_whichever_way_the_id
     assert RR.entity_ids("LINE:A+LINE:B") == RR.entity_ids("LINE:A,LINE:B") == ["LINE:A", "LINE:B"]
     assert RR.entity_ids("LINE:2574F5/F6") == ["LINE:2574F5", "LINE:2574F6"] and RR.entity_ids("LINE:A-C") == ["LINE:A", "LINE:B", "LINE:C"]
     assert RR.entity_ids("INSERT:7C9C9/10/147") == [] and RR.entity_ids("") == []
+
+
+# ------------------------------------------------------------------------------------------------------ review fixes B8 / S7
+def test_b8_a_tag_past_the_walls_end_belongs_to_the_wall_that_continues_there():
+    from wenart.reading_agent import verify as VF
+
+    b = _open_box()
+    b["walls"].append({"id": "wE", "level_id": "L0", "start": [5.0, 5.0], "end": [8.0, 5.0], "thickness": 0.2})
+    b["openings"].append({"id": "o_east", "level_id": "L0", "wall_id": "wE", "type": "window", "center": [5.9, 5.0], "width": 1.0})
+    only_east = _glazed_cx([("P6 100/150", (5.9, 5.3))], building=b)
+    d = VF.verify_all(only_east, [GLAZED])[0]
+    assert d["verdict"] == VF.REJECTED and "no drawn size tag" in d["message"], d["message"]
+    both = _glazed_cx([("P6 100/150", (2.5, 5.3)), ("K1 100/220", (5.9, 5.3))], building=_open_box())
+    d = VF.verify_all(both, [GLAZED])[0]
+    assert d["verdict"] != VF.REJECTED and [o["tag"] for o in d["effect"]["openings"]] == ["P6 100/150"], d["message"]
+    near_end = _glazed_cx([("P6 100/150", (5.2, 5.3))], building=_open_box())       # 0.2 m past the end: within the named slack, the opening is kept inside the wall
+    d = VF.verify_all(near_end, [GLAZED])[0]
+    assert d["verdict"] != VF.REJECTED and d["effect"]["openings"][0]["place"][0] <= 5.0, d["message"]
+
+
+def test_b8_the_role_needs_a_window_or_door_layer_or_a_tag_on_the_line():
+    from wenart.reading_agent import verify as VF
+
+    wall_layer = _glazed_cx([("P6 100/150", (1.5, 5.6))])
+    t = wall_layer.thing("ls_L0_001")
+    t.data["layer"] = "A-WALL"
+    wall_layer.src._decisions["L0"][0]["layer"] = "A-WALL"
+    d = VF.verify_all(wall_layer, [GLAZED])[0]
+    assert d["verdict"] == VF.REJECTED and "not on a window or door layer" in d["message"], d["message"]
+    assert not next(c for c in d["checks"] if c["name"] == "on_a_window_or_door_layer_or_tag_on_the_line")["ok"]
+    on_line = _glazed_cx([("P6 100/150", (1.5, 5.1))])                                 # the tag stands on the line (0.1 m): the second condition
+    on_line.thing("ls_L0_001").data["layer"] = "A-WALL"
+    on_line.src._decisions["L0"][0]["layer"] = "A-WALL"
+    assert VF.verify_all(on_line, [GLAZED])[0]["verdict"] != VF.REJECTED
+
+
+def test_s7_a_malformed_glazed_effect_is_refused_by_the_contract_not_failed_in_the_build():
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    cx = _glazed_cx([("P6 100/150", (1.5, 5.4))])
+    v = VF.verify_all(cx, [GLAZED])[0]
+    doc = {"project": "p", "round": 1, "model": "m", "decisions": [dict(id="pg", decided_by="agent", label=v["label"], model="m", reason="r", message="m", round=1, effect=v["effect"])]}
+    assert C.check_accepted(doc) == []
+    bad = {"project": "p", "round": 1, "model": "m", "decisions": [dict(doc["decisions"][0], effect=dict(v["effect"], openings=[{"type": "wall", "width": -1, "place": [1]}]))]}
+    msgs = C.check_accepted(bad)
+    assert any("type is 'wall'" in m for m in msgs) and any("width" in m for m in msgs) and any("place" in m for m in msgs) and any("names no tag" in m for m in msgs), msgs
+    assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(doc["decisions"][0], effect=dict(v["effect"], openings=[]))]})

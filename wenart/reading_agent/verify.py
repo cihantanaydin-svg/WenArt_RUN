@@ -819,7 +819,9 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     """``(tags, notes)``: the drawn size tags beside a wall's line (round R4, cause 4). A text of the drawing that ``tag_grammar.parse`` reads
     as a door or window size tag (``P6 100/150``, ``K1 100/220``), whose place lies within ``glazed_tag_reach_m`` of the line; the same text
     twice within ``glazed_dup_m`` (a text on two layers) is one. Each row: ``{id, text, tag, at, d, along}``, ``along`` the tag's
-    place projected on the line (m from its start). A glued width that reads two ways is no width (noted)."""
+    place projected on the line (m from its start). A tag counts only when its place projects within the wall's span (``glazed_tag_along_m`` of
+    slack) and lies within the reach of the LINE: a tag past the wall's end belongs to the wall that continues there (review fix B8). A glued
+    width that reads two ways is no width (noted)."""
     from wenart.ingest import tag_grammar as TG
 
     p, src = cx.p, cx.src
@@ -846,8 +848,8 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
             continue
         ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
         along = (at[0] - x0) * ux + (at[1] - y0) * uy
-        d = abs((at[0] - x0) * uy - (at[1] - y0) * ux) if 0.0 <= along <= ln else min(math.hypot(at[0] - x0, at[1] - y0), math.hypot(at[0] - x1, at[1] - y1))
-        if d > p["glazed_tag_reach_m"]:
+        d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
+        if d > p["glazed_tag_reach_m"] or not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
             continue
         if tg.ambiguous:
             notes.append(f"{r['id']} ({tg.text}): the width reads two ways, no width taken")
@@ -907,8 +909,8 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
 
 
 def v_glazed_wall(cx: Ctx, rec: dict):
-    """Round R4 (cause 4): ``line_role`` ``glazed_wall``: a wall whose line set (or picture box, or entity) lies on a window or door layer and has
-    drawn size tags beside it. Measured as the wall it is (``v_line_role`` with the role ``wall``: it cuts no room, meets the building, lies on a
+    """Round R4 (cause 4): ``line_role`` ``glazed_wall``: a wall whose line set (or picture box, or entity) lies on a window or door layer, or has a
+    drawn size tag standing on its line (measured: ``on_a_window_or_door_layer_or_tag_on_the_line``), and has drawn size tags beside it. Measured as the wall it is (``v_line_role`` with the role ``wall``: it cuts no room, meets the building, lies on a
     layer that can hold a wall), and every drawn size tag within ``glazed_tag_reach_m`` of it is one opening (``glazed_openings``); a glazed wall
     with no tag is refused (a plain ``wall`` says that). Applied: ``agent_build.set_line_role`` builds the wall (or finds it standing) and cuts the
     openings with the evidence of ``opening_add``: the tag's text, width, height."""
@@ -923,6 +925,19 @@ def v_glazed_wall(cx: Ctx, rec: dict):
     if line is None and t.kind == "wall" and t.data.get("start") and t.data.get("end"):
         line = [t.data["start"][:2], t.data["end"][:2]]
     ops, notes = glazed_openings(cx, t, line, t.level) if line else ([], ["the wall has no line in the building frame"])
+    # the role's defining condition (review fix B8): the line lies on a window or door layer, or a drawn size tag stands on the line itself
+    from wenart.ingest.generic import layer_names as LN
+
+    layers = [x for x in (effect.get("layers") or [effect.get("layer")] or []) if x]
+    if not layers and t.kind == "wall":
+        layers = [str(e.get("layer")) for e in t.data.get("evidence") or [] if e.get("layer")]
+    on_layer = any(LN.name_role(x) in ("door", "window") for x in layers)
+    on_line = bool(line) and any(g["d"] <= cx.p["glazed_on_line_m"] for g in glazed_tags(cx, t, line)[0])
+    checks.append(chk("on_a_window_or_door_layer_or_tag_on_the_line", on_layer or on_line, layers, cx.p["glazed_on_line_m"],
+                      "a glazed wall lies on a window or door layer, or a size tag stands on its line"))
+    if not (on_layer or on_line):
+        return REJECTED, (f"{ref}: its line is on {', '.join(layers) or 'no named layer'}, not on a window or door layer, and no size tag stands on it "
+                          f"(within {cx.p['glazed_on_line_m']:.1f} m): a glazed wall is that; answer wall otherwise"), checks, effect, True
     checks.append(chk("size_tags_beside_the_wall", bool(ops), [o["tag"] for o in ops], cx.p["glazed_tag_reach_m"],
                       "; ".join(notes[:4]) or "a drawn size tag within reach of the wall is one opening"))
     if not ops:

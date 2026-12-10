@@ -399,5 +399,7 @@ reading_agent:
   top_of_room_share: 0.5          # verify stair_route top_of: the rooms of the level above must cover this share of the stair's footprint
   top_of_stair_above_share: 0.2   # verify stair_route top_of: a stair of the level above over more than this share of it means the stair continues
   glazed_tag_reach_m: 1.0         # round R4 (line_role glazed_wall): a drawn size tag within this of the wall's line is one of its openings
+  glazed_tag_along_m: 0.3         # review fix B8: a size tag counts for a glazed wall when its place projects within the wall's span plus this
+  glazed_on_line_m: 0.3           # ... and a tag this close to the line is standing on it (the role's second defining condition)
   glazed_dup_m: 0.3               # ... the same tag text twice within this (a text drawn on two layers) is one tag
   room_shop_m2: [6.0, 600.0]      # round R4 (room_add type shop): the area of a commercial unit's face (min, max)
