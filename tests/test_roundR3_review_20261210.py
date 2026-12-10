@@ -332,9 +332,9 @@ def _table_texts(x=100.0, y=50.0, dy=2.0):
             + [{"id": f"TEXT:n{k}", "text": f"{10 + k}.5", "at": [x + 10.0 * dy / 2.0, y - dy * k], "layer": "t", "height": 1.0} for k in range(5)])
 
 
-def _rc7_cx(thing, at=(3.0, 3.0)):
-    cx = R3._cx3(sc=[{"check": "RC7", "claim": "label_in_no_face", "level": "L0", "message": "place 1: room label 'Kitchen' in no closed face",
-                      "text": "Kitchen", "at": list(at), "place": 1, "element_ids": []}])
+def _rc7_cx(thing, at=(3.0, 3.0), label="Kitchen"):
+    cx = R3._cx3(sc=[{"check": "RC7", "claim": "label_in_no_face", "level": "L0", "message": f"place 1: room label '{label}' in no closed face",
+                      "text": label, "at": list(at), "place": 1, "element_ids": []}])
     cx.src.texts_in = lambda f, b, limit=0: _table_texts()
     cx.thing = lambda ref, *kinds: thing
     return cx
@@ -808,9 +808,9 @@ def _real_text_source(rotated=False, text="KITCHEN", **attribs):
     return s, e.dxf.handle
 
 
-def _real_verdict(s, handle, at):
+def _real_verdict(s, handle, at, label="Kitchen"):
     thing = s.entity_thing(f"TEXT:{handle}")
-    cx = _rc7_cx(thing, at=at)
+    cx = _rc7_cx(thing, at=at, label=label)
     cx.src.text_outline = s.text_outline
     cx.src.texts_in = lambda f, b, limit=0: _table_texts(thing.points[0][0], thing.points[0][1], 200.0)          # the schedule rows stand in the text's own column
     return R3._v3(cx, "sc001", ["TEXT:1"])
@@ -1066,3 +1066,40 @@ def test_review_b2prime_a_rebuild_that_stops_half_way_leaves_no_packet_json(read
     with pytest.raises(RuntimeError):
         PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w2", ingest=lambda project, w: reading)
     assert not (out / "packet.json").exists(), "the manifest of the packet before is gone, not left to pass for the files of this one"
+
+
+# ---- review pass 3, smaller 1: an MTEXT outline keeps its lines
+def _real_mtext_source(text="KITCHEN\\PHALL", **attribs):
+    from types import SimpleNamespace
+
+    import ezdxf
+
+    from wenart.reading_agent.source import Source
+
+    doc = ezdxf.new()
+    e = doc.modelspace().add_mtext(text, dxfattribs=dict({"char_height": 25.0, "insert": (4000.0, 4000.0), "attachment_point": 1}, **attribs))
+    s = Source.__new__(Source)
+    s.regions = {"r1": {"file": "f.dxf", "box": [0.0, 0.0, 9000.0, 9000.0], "level": {"id": "L0"}, "metres_per_unit": 0.01}}
+    s.levels = {"L0": {"id": "L0", "region_id": "r1"}}
+    s.doc = lambda file: SimpleNamespace(doc=doc)
+    s.docs = lambda: [("f.dxf", s.doc("f.dxf"))]
+    fr = SimpleNamespace(metres_per_unit=0.01, region_id="r1", to_building=lambda p: (p[0] * 0.01, p[1] * 0.01))
+    s.frame = lambda lid: fr
+    return s, e.dxf.handle
+
+
+def test_review_pass3_a_two_line_mtext_with_a_top_attachment_holds_its_second_line():
+    from wenart.reading_agent import params
+
+    s, h = _real_mtext_source()
+    t = s.entity_thing(f"TEXT:{h}")
+    out = s.text_outline(t)
+    pitch = params()["finding_mtext_line_pitch"]
+    assert out.bounds == pytest.approx((40.0, 40.0 - 0.25 - 0.25 * pitch, 40.0 + 7 * 0.25 * 0.6, 40.0)), "'KITCHEN' over 'HALL': two lines, the widest of them sets the width"
+    assert _real_verdict(s, h, (40.5, 39.6), "Kitchen Hall")[0] != "rejected", _real_verdict(s, h, (40.5, 39.6), "Kitchen Hall")[1]
+    s1, h1 = _real_mtext_source(text="KITCHEN")
+    assert s1.text_outline(s1.entity_thing(f"TEXT:{h1}")).bounds[1] == pytest.approx(40.0 - 0.25), "one line is one character height"
+    assert _real_verdict(s1, h1, (40.5, 39.6), "Kitchen")[0] == "rejected", "the wrong case: the same place beside a one-line text of the same height is not its label"
+    s, h = _real_mtext_source(text="KITCHEN\\PHALL", text_direction=(0.0, 1.0, 0.0))
+    b = s.text_outline(s.entity_thing(f"TEXT:{h}")).bounds
+    assert b[3] - b[1] == pytest.approx(7 * 0.25 * 0.6) and b[2] - b[0] == pytest.approx(0.25 + 0.25 * pitch), "the direction vector turns the extent a quarter"

@@ -496,14 +496,22 @@ class Source:
             return None
         try:
             typ = e.dxftype()
-            lines = (RN._text_of(e) or "").splitlines() or [""]
-            n = max(len(x) for x in lines)
-            per = params()["finding_text_width_per_height"]
+            p = params()
+            per = p["finding_text_width_per_height"]
             rot = math.radians(float(e.dxf.get("rotation", 0.0) or 0.0))
+            if typ == "MTEXT":
+                lines = (e.plain_text() or "").split("\n") or [""]          # its own lines (RN._text_of joins them with spaces)
+                if e.dxf.hasattr("text_direction"):                         # the direction vector wins over the rotation
+                    td = e.dxf.text_direction
+                    if abs(td[0]) + abs(td[1]) > 1e-12:
+                        rot = math.atan2(td[1], td[0])
+            else:
+                lines = (RN._text_of(e) or "").splitlines() or [""]
+            n = max(len(x) for x in lines)
             if typ == "MTEXT":
                 h = float(e.dxf.get("char_height", 0) or 0)
                 w = float(e.dxf.get("width", 0) or 0) or n * h * per
-                hh = h * len(lines)
+                hh = h + (len(lines) - 1) * h * p["finding_mtext_line_pitch"] * float(e.dxf.get("line_spacing_factor", 1.0) or 1.0)
                 ax, ay = (int(e.dxf.get("attachment_point", 1) or 1) - 1) % 3, (int(e.dxf.get("attachment_point", 1) or 1) - 1) // 3
                 x0, y0 = -w * ax / 2.0, -hh * (1 - ay / 2.0)         # left/centre/right; top/middle/bottom
                 ref = tuple(e.dxf.insert)[:2]

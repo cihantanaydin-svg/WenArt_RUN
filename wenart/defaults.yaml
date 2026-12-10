@@ -376,6 +376,7 @@ reading_agent:
   finding_neighbour_reach_m: 0.7  # ... a drawn line's parallel partner (the other face of a wall) is looked for this far from it (RC4)
   finding_label_box_tol_m: 0.1    # an RC7 label finding is the text's when its place lies in the text's drawn extent grown by this (a label's place is its centre or its anchor)
   finding_text_width_per_height: 0.6   # ... a text is as wide as this many character heights per letter (`Source.text_outline`: height x letters x this x the entity's width factor)
+  finding_mtext_line_pitch: 1.667   # ... one more line of a multi-line text adds this many character heights times its line spacing factor (`Source.text_outline`; the CAD default pitch is 5/3)
   ident_place_tol_m: 0.5          # packet identity (ident.bind): a question or finding of another packet is the same thing when its place, moved by the two readings' level registrations, lies within this
   ident_extent_tol: 0.05          # ... and a number it measures (the area a completion adds, a gap) agrees within this share of the larger value
   ident_extent_floor: 0.05        # ... or within this absolute amount (rounding)
