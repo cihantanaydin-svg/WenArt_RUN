@@ -12017,8 +12017,9 @@ datum puts off the model by a constant: real13 has +2.50). A rule measures the m
 level's elevation within `finding_mark_tol_m`: `RC9` with a `section_floor_m` (the section's floor, and now also the storey mark with the datum, in the model
 frame) needs a mark nearer to the model than the section's value; `RC9:section_unused` (heights not used) needs a floor mark that agrees; `RC9:storey_height`
 (`to_level` is the level above, written by the self-check) needs agreeing floor marks on BOTH floors of the storey, one is the evidence and the code looks for
-the other; every other RC9 finding (between storeys, terrain at a door, ground line, conflicts, the last storey's own height) has no rule and is recorded only. `RC7` without a claim (a level built with low reading confidence): the evidence
-is a room or text of one of the labels its message names, with a room of that label on the level that holds the text. `RC17:core_space_unbuilt`: a
+the other; every other RC9 finding (between storeys, terrain at a door, ground line, conflicts, the last storey's own height) has no rule and is recorded only. `RC7` without a claim (a level built with low reading confidence): NO rule (review B4: the
+first version let one room of one listed label refute the whole finding, but the finding says the level's outer walls do not close, and nothing a label
+measures says they do; no measurement of the closure exists in the reader, so the finding stays open and a verdict on it is recorded only, as in round R3). `RC17:core_space_unbuilt`: a
 stair, shaft or lift room (or one that carries the label) whose outline lies within `finding_core_reach_m` of the label. `entrance_missing`: a door
 on the outline of the level's plan that is a way in from outside (`completion.outer_doors` where the reading knows its wall) within the LOOP's own
 reach (`critic_checks.ENTRANCE_REACH_M`, 2.5 m, one named value read from there: the first version had its own 4.0 m and accepted doors the finding's own
@@ -12028,8 +12029,8 @@ porch role in any language of the table; the first version never read the label,
 (review B5: the first version counted any text with one letter as a row, the label itself as a row, and two rows were enough, so a room's label
 with its area text and a taller text near it was a "table"): a row is a text of letters with NO digit, the label itself is no row of its own list,
 `finding_finish_rows_min` (now 3) OTHER rows stand in its column, all under a title of letters (no digit) `finding_table_title_ratio` times as tall
-within `finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. Two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
-claim) are adjusted to the new rule (the second now uses a check that still has none). Tests: `test_cause6_*` (each rule with its wrong case).
+within `finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. The two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
+claim) are as they were in round R3 again (review fixes B2, B4); the fixture marks of R2 got a `z` and a `kind`. Tests: `test_cause6_*` (each rule with its wrong case).
 
 **Cause 7 - packet completeness (the reader could not see what its own questions pointed at).** (a) A level the self-check's findings, the loop's
 open findings or a low reading confidence point at lists EVERY line set: `draft_lines_max` of them in `draft.json`, the rest in pages of

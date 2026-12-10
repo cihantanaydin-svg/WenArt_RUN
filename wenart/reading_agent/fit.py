@@ -555,30 +555,6 @@ def fit_element_within_reach(cx, row: dict, t) -> Optional[str]:
 _QUOTED = re.compile(r"'([^']{1,60})'")
 
 
-def fit_level_reason_label(cx, row: dict, t) -> Optional[str]:
-    """``RC7`` without a claim (a level built with low reading confidence: its message lists the reasons, the room labels that lie
-    in no closed face or outside the walls read as the building): the evidence is a room, or the drawn text, of one label the
-    message names, on the finding's level, and the reading has a room of that label there that holds the text (``verify.fit_room_label``
-    asks the same for one room label; here the label is any one of the reasons)."""
-    from wenart.reading_agent import verify as V
-
-    labels = _QUOTED.findall(str(row.get("message") or row.get("description") or ""))
-    if not labels:
-        return "the finding names no room label as a reason"
-    if t.kind not in ("room", "text"):
-        return f"it is a {t.kind}, not a room or a text"
-    words = V._label_words(t.text)
-    if not words or not any(V._label_words(x) == words for x in labels):
-        return f"{t.text!r} is none of the labels the finding names ({', '.join(repr(x) for x in labels[:4])})"
-    rooms = V._rooms_with_label(cx, row.get("level"), t.text)
-    if not rooms:
-        return f"the reading has no room labelled {t.text!r} on {row.get('level')}"
-    holder = next((rm for rm in rooms if rm.get("id") == t.id), None) if t.kind == "room" else V._room_holding(rooms, t, 0.0)
-    if holder is None or len(holder.get("polygon") or []) < 3:
-        return f"no room labelled {t.text!r} holds it"
-    return None
-
-
 def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
     """``RC17:core_space_unbuilt`` (the label of a lift, stair or shaft stands in no room): the evidence is a room of the finding's
     level whose outline lies within ``finding_core_reach_m`` of the label's place and that is a stair or shaft room, a lift (the
@@ -738,5 +714,5 @@ def rules() -> dict:
             "lift_door_into_flat": l, "stair_no_landing_door": l,
             "lift_missing": fit_element_within_reach, "stair_missing": fit_element_within_reach,
             "balcony_missing": fit_element_within_reach,
-            "RC7": fit_level_reason_label, "RC17:core_space_unbuilt": fit_core_room_near,
+            "RC17:core_space_unbuilt": fit_core_room_near,
             "entrance_missing": fit_entrance_door}

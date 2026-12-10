@@ -7488,6 +7488,16 @@
    "request": "A table rule counts only what a table is made of: rows of letters with no digit, never the label itself, under a taller title; a room label with its area text is no list (review of R4, B5)",
    "lesson": "A table rule counts only what a table is made of: rows of letters with no digit, never the label itself, under a taller title; a room label with its area text is no list (review of R4, B5)",
    "question": null
+  },
+  {
+   "id": "UL760",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A rule that cannot measure what a finding claims must not refute it: a level's low confidence claims open outer walls, a room of one listed label measures none of that, so the finding stays (review of R4, B4)",
+   "lesson": "A rule that cannot measure what a finding claims must not refute it: a level's low confidence claims open outer walls, a room of one listed label measures none of that, so the finding stays (review of R4, B4)",
+   "question": null
   }
  ]
 }

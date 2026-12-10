@@ -500,19 +500,13 @@ def test_cause6_rc9_has_one_rule_per_claim_measured_on_the_marks_z_in_the_model_
     assert all(f.get("section_floor_m") is not None for f in out if "marks its storey" in f["message"])
 
 
-def test_cause6_a_low_confidence_level_is_refuted_by_the_rooms_of_the_labels_it_names():
+def test_cause6_a_low_confidence_level_is_not_refuted_by_the_room_of_one_label_it_lists():
+    # review B4: the finding says the level's outer walls do not close; one room of one listed label measures none of that, and a finding with
+    # no claim has no rule (recorded only), as in round R3
     msg = "L0: built with low reading confidence (failed_levels build_marked): outer walls do not close: room label(s) 'HOL', 'Gym' lie outside the walls"
     cx, T3 = _c6(sc=[{"check": "RC7", "level": "L0", "message": msg, "element_ids": [], "place": None}])
     v, m, checks, effect, changes = T3._v3(cx, "sc001", ["r_L0_hall"])
-    assert v != "rejected" and effect["fit_rule"] == "RC7" and changes is True, m
-    # a room whose label the finding does not name, and a label no room of the reading carries, are no evidence
-    assert T3._v3(cx, "sc001", ["r_L0_lift"])[0] == "rejected"
-    v, m, *_ = T3._v3(cx, "sc001", ["r_L1_hall"])
-    assert v == "rejected", "the other storey's hall is not on the finding's level: " + m
-    # a finding of this check that names no label (a gap kept on weak evidence) has nothing to fit
-    other, _ = _c6(sc=[{"check": "RC7", "level": "L0", "message": "gap at (4.49, 9.95) m kept as opening on weak evidence", "element_ids": [], "place": None}])
-    v, m, *_ = T3._v3(other, "sc001", ["r_L0_hall"])
-    assert v == "rejected" and "no room label" in m
+    assert effect["fit_rule"] is None and changes is False and "recorded only" in m, m
 
 
 def test_cause6_a_core_label_in_no_room_is_refuted_by_a_core_room_next_to_it_and_not_by_any_room():
