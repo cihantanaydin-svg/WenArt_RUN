@@ -12363,3 +12363,44 @@ image count of its folder (every other file linked, the legacy fingerprint kept,
 
 Pre-flight of the applied real19 file: `ready` (structural, 471 s). Tests (R1 to R4, reading_check, W1, generality, run_stages, lessons, argus_lessons): 437 passed, 4 failed, the same four as on the base commit 5a20586b
 (`test_generality` strings of `reading_check/`, `test_run_stages` import closure, `test_lessons` UL330 and the id count). `reading_check score --gate` holds against 381016c0d787; replay 63 projects, 0 failed (1780 s on a shared machine, budget 600 s).
+
+### Coordinator gates and decision (R4, 10 Dec 2026)
+
+Round R4 (what the reader proposes must close the room) was built by one builder (Claude Sonnet 5.5, high) in a worktree on
+5a20586b: the seven causes of the brief, cause 8 (the published decisions a round inherits, after the real19 round-3 publish
+regressed the pre-flight and was withdrawn) and cause 9 (the architect's lessons prompt crowded out by the reading rounds' lessons,
+found by the full test set). Reviewed by Claude Opus 5.5 (high) in six passes before anything was kept: pass 1 eight blocking
+(removals before verified rooms, the RC9 rule off its claims, the entrance reach wider than the loop's, one label refuting a level
+finding, a finish list passed by a room label, cited ids split on "+" only, join_wall into door leaves, glazed tags past wall ends)
+and S1-S11; pass 2 two blocking in cause 8 (inherited decisions kept reading ids without a place check; an already refuted loop
+finding skipped its fit rule) and five smaller; pass 3 one blocking (a legacy stair route or completion built on whatever thing
+now holds its id) and four smaller; pass 4 one blocking (the gate key stripped the wall numbers, so a new wall finding hid behind
+a gone one) and one smaller; pass 5 none blocking, seven smaller (an ambiguous old fingerprint, the empty-list leniency not gated
+to an older formula, locators cut from the prints, region_class and storey off the self-measuring list, the reading-word guess
+misrouting architect lessons, the F1 structure lessons not retagged, reading lessons shown to no one); pass 6 clean, six smaller
+items carried to the next round (a region without a scale keeps its id past a far pin; the legacy count check and the reader's
+zooms; the phrase guess; nine `other` lessons to read; architect check ids on a reading lesson; the measure resolver's weak spots).
+Every fix carries the reviewer's case as a test; 26 commits, each one cause, each with a lesson (UL749-UL785 and one process lesson).
+
+Gates (the chain on 261dd65b, the review fixes re-tested on the final head 13c2382c, the score on the merged head):
+- pre-flight `run --all-real`: 20 projects, 0 worse (`preflight gate`); real19 with the applied round-3 decisions: ready, 0 critical;
+- replay: 63 projects, 0 failed (606 s for the corpus against a 600 s budget while the pre-flight and the test set ran beside it);
+- seeded fuzz (`--seed 20261207 --count 100`): holds against 850329063b84; no project over 90 s;
+- full test set on 261dd65b: 16,909 passed, 22 failed: 21 known base failures and the lessons prompt regression, fixed as cause 9;
+  the R1-R4, reading_check, W1, lessons, argus_lessons, test_generality and test_run_stages files on 13c2382c: 2,024 passed, 4 failed
+  (the known base failures: generality, run_stages import closure, the two old lessons tests);
+- `reading_check score --gate` on the merged head: holds against 381016c0d787 (synthetic overall 98.5, overall 98.7).
+
+Re-verify of the reader's round-3 proposals on fresh packets at the R4 code (the builder's measurement, pass 5):
+| project | accepted (docs / inferred; inherited) | applied / confirmed / recorded | loop open | self-check (new / gone) | critical | pre-flight | gate |
+|---|---|---|---|---|---|---|---|
+| real19 | 46 (19 / 27; 11 of 33 published round-2 decisions, 15 superseded, 7 dropped with the reason) | 24 / 7 / 15 | 33 -> 33 | 85 -> 83 (12 / 14) | 3 -> 0 | fix -> ready | holds; against the published state 0 -> 0 critical, no new major |
+| real13 | 82 (18 / 64; no published file) | 40 / 12 / 30 | 84 -> 84 | 282 -> 283 (44 / 43) | 1 -> 0 | fix -> ready | holds |
+| real19, the four stacking anchors vetoed | 42 | 20 / 7 / 15 | 33 -> 32 | 85 -> 87 | 0 -> 3 (RC2: L1 2.82 m, L2 1.70 m, L3 1.70 m off) | - | falls against the published state |
+
+The phase-2 target (loop open findings fall by more than half) is still not met on either project; the self-check critical findings
+of both projects fall to 0 and both pre-flights turn ready. Decision: R4 merged onto `Fable_2nd` (merge commit 0074d5a5 after re-signing the unpushed commits; only
+`docs/progress.md` needed a hand merge). Nothing published from the round-3 proposals: the identity formula is version 4, the reader's
+round-3 packets are legacy and the gate rightly refuses them after the reader's zooms changed their image count. Reader round 4 runs
+on fresh version-4 packets at this commit and publishes through the gate (the comparison with the published state included). The
+real19 region r5 question ("B BLOK") is still open for the user.
