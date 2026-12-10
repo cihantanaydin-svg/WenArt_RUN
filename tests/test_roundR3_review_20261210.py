@@ -663,3 +663,35 @@ def test_pass2_the_tag_heights_of_the_merge_are_read_from_the_ingest_not_copied(
     assert "merge_tag_door_min_h_m" not in params() and "merge_tag_window_max_h_m" not in params(), "no second copy of the numbers"
     assert VF.tag_kind({"h": GC.DOOR_TAG_MIN_H_CM / 100.0}, {}) == "door" and VF.tag_kind({"h": GC.DOOR_TAG_LOW_H_CM / 100.0 - 0.01}, {}) == "window"
     assert VF.tag_kind({"h": (GC.DOOR_TAG_MIN_H_CM + GC.DOOR_TAG_LOW_H_CM) / 200.0}, {}) is None, "between the two: no kind"
+
+
+# ---- pass 2, fix 7: a follower plan moves with its target, and of two moved regions of one level the first gives the level's shift
+def test_pass2_a_plan_laid_on_the_stairs_of_a_pinned_plan_gets_the_pin_of_its_level():
+    from shapely.geometry import Polygon
+
+    from tests import test_roundR2_reading_agent_20261209 as R2
+    from wenart.ingest import agent_reading as AGR
+
+    box = {"r1": (0, 0, 10, 10), "r2": (30, 0, 40, 10), "r3": (60, 0, 70, 10), "r4": (90, 0, 100, 10)}
+    ref = R2._fake_region("r1", [1, 0, 0, 0, 1, 0], None, "L0", 0, "Zemin Kat", box=box["r1"])
+    mid = R2._fake_region("r2", [1, 0, 2.0, 0, 1, 0.0], None, "L-1", -1, "Bodrum", box=box["r2"])
+    fol = R2._fake_region("r4", [1, 0, 7.0, 0, 1, 3.0], Polygon([(0, 0), (4, 0), (4, 4), (0, 4)]), "L-1b", -1, "Bodrum 2", box=box["r4"])
+    fol.registration = {"method": "stair_layer", "rotation_deg": 0.0, "shift_m": [7.0, 3.0], "residual_m": 0.5, "matched": 3,
+                        "stair_layer": {"target": "r2", "share": 0.9, "second": 0.1, "points": 40}}
+    pins = {"project": "x", "decisions": [R2._decision("d0", ref, mid, [5.0, 5.0], [5.0, 5.0], "ta0", "tb0")]}
+    out = AGR.pin_registration([ref, mid, fol], ref, {"r4": fol.outline}, pins, [])
+    assert {o["outcome"] for o in out} == {"applied"}, out
+    shifts = AGR.pinned_shifts(out)
+    assert shifts["L-1"] == pytest.approx((-2.0, 0.0)) and shifts["L-1b"] == pytest.approx((-2.0, 0.0)), "the follower's level moves with it"
+    assert "L-1b" not in AGR.pinned_shifts([dict(o, changed={k: v for k, v in o["changed"].items() if k != "followers"}) for o in out]), \
+        "the wrong case: with no follower record the level's additions would stay where the packet had them"
+
+
+def test_pass2_of_two_moved_regions_of_one_level_the_first_gives_the_shift_as_the_verifier_composes_it():
+    from wenart.ingest import agent_reading as AGR
+
+    def anchor(region, shift):
+        return {"op": "stacking_anchor", "outcome": "applied", "changed": {"shift_m": list(shift), "level": "L1", "regions": [region], "followers": []}}
+
+    assert AGR.pinned_shifts([anchor("r9", (1.0, 0.0)), anchor("r4", (5.0, 5.0))]) == {"L1": (5.0, 5.0)}, "r4 comes before r9 (compose_pins sorts its regions)"
+    assert AGR.pinned_shifts([anchor("r4", (5.0, 5.0)), anchor("r9", (1.0, 0.0))]) == {"L1": (5.0, 5.0)}, "and the order of the outcomes does not matter"

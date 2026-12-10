@@ -387,6 +387,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         # (unless it has an anchor of its own: that places it)
         # (pass 2, S4) and so does a plan laid on a plan that follows: the chain of followers moves with its first plan
         moved_ids = {g.id for g in group}
+        followers: list = []
         grew = True
         while grew:
             grew = False
@@ -395,6 +396,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                         and ((fo.registration or {}).get("stair_layer") or {}).get("target") in moved_ids:
                     RG.follow_level(fo, outlines, shift, (fo.registration["stair_layer"]["target"]))
                     moved_ids.add(fo.id)
+                    followers.append({"region": fo.id, "level": (fo.level or {}).get("id")})
                     grew = True
                     warnings.append(f"registration: {fo.id} follows {fo.registration['stair_layer']['target']} (laid on its stairs), "
                                     f"moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m")
@@ -404,7 +406,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                         + (f", turned {d_theta:+.3f} degrees" if abs(d_theta) > 1e-9 else "") + note)
         for dec, (pa, pb), *_ in pairs:
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
-                       "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id}
+                       "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id, "followers": followers}
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
                                + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
@@ -891,15 +893,22 @@ def keep_completions(building: dict, decs: list) -> list:
 
 def pinned_shifts(outcomes: list) -> dict:
     """``{level id: (dx, dy)}``: how far this run's stacking anchors moved each level (the applied outcomes of the sheets stage). A verdict
-    measured on the packet's reading holds metres of the UNPINNED frame; a level this run pinned stands that much off (review of 10 Dec
-    2026, M1), so what the verdict carries in building metres (a drawn line, a label's place, an outline) is moved with it. The
-    ingest refuses a turn, so a shift is the whole transform."""
-    out = {}
+    measured on the packet's reading holds metres of the UNPINNED frame; a level this run pinned stands that much off (review of 10 Dec 2026,
+    M1), so what the verdict carries in building metres (a drawn line, a label's place, an outline) is moved with it. The ingest refuses a
+    turn, so a shift is the whole transform. A plan laid on the stairs of a pinned plan (a follower, ``changed.followers``) moves with it, so
+    its level is shifted too; of two regions of one level that moved, the one of the lowest region id gives the level's shift, the order
+    ``verify.compose_pins`` keeps (review of 10 Dec 2026, pass 2)."""
+    best: dict = {}
     for o in outcomes or []:
         ch = o.get("changed") or {}
-        if o.get("op") == "stacking_anchor" and o.get("outcome") == "applied" and ch.get("level") and ch.get("shift_m"):
-            out[ch["level"]] = (float(ch["shift_m"][0]), float(ch["shift_m"][1]))
-    return out
+        if not (o.get("op") == "stacking_anchor" and o.get("outcome") == "applied" and ch.get("shift_m")):
+            continue
+        sh = (float(ch["shift_m"][0]), float(ch["shift_m"][1]))
+        rows = [((ch.get("regions") or [""])[0] or "", ch.get("level"))] + [(x.get("region") or "", x.get("level")) for x in ch.get("followers") or []]
+        for rid, lv in rows:
+            if lv and (lv not in best or rid < best[lv][0]):
+                best[lv] = (rid, sh)
+    return {lv: sh for lv, (_, sh) in best.items()}
 
 
 def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None, decisions=None) -> list:
