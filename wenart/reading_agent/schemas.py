@@ -26,7 +26,7 @@ KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", 
          "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
-LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture")
+LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings
 OPENING_TYPES = ("door", "window", "opening", "closed")
 DIRECTIONS = ("up", "down", "left", "right")
 COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
@@ -38,9 +38,10 @@ ROOM_SIZES = ("small", "medium", "large")
 def _room_add_types() -> tuple:
     from wenart.building import ROOM_TYPES
 
-    return tuple(t for t in ROOM_TYPES if t not in ("other", "unknown"))        # review of 10 Dec 2026: derived, never a second list
+    return tuple(t for t in ROOM_TYPES if t not in ("other", "unknown")) + COMMERCIAL_ROOM_TYPES   # review of 10 Dec 2026: derived, never a second list
 
 
+COMMERCIAL_ROOM_TYPES = ("shop",)       # round R4 (cause 4): a commercial unit; the schema's room type is ``other``, ``room_use`` says shop (``agent_build.add_room``)
 ROOM_ADD_TYPES = _room_add_types()
 
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
@@ -408,7 +409,7 @@ def _answer_cell(kind: str) -> str:
                            '"<a short text>"}` (the finding is false, or a rule of the reader decided it on purpose)',
         "room_add": '`{"area_range": "' + _alt(ROOM_SIZES) + '"}` (the room\'s label is the text you point at; code finds the closed face of the walls round '
                     'it and checks its area against the named size) or, where no label is drawn, `{"type": "' + _alt(ROOM_ADD_TYPES) + '"}` and a '
-                    'picture box in the face (code closes the face from the built and the drawn walls, names the room by its type, marks the name inferred)',
+                    'picture box in the face (code closes the face from the built and the drawn walls, names the room by its type, marks the name inferred; `shop` is a commercial unit)',
         "opening_add": '`{"type": "door\\|window"}` (a door or window where the draft built none; two ids of openings side by side in one wall '
                        'whose drawn size tags are one door: code merges them into one opening of that type and the summed width)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
@@ -420,7 +421,9 @@ POINTS_CELL = {
     "region_class": "a region id", "storey": "the plan region's id", "repeat_of": "a region id",
     "stacking_anchor": "two drawn ids that are the same place (stairs, grid texts, columns)",
     "line_role": "a line-set id (`ls_...`) or a wall id; or, for a wall the draft missed, a pixel box on the drawn line or pair (role `wall` only: code "
-                 "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity", "opening_type": "an opening id or a gap id (`gp_...`)",
+                 "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity; `glazed_wall`: a "
+                 "wall whose line is drawn on a window or door layer and has drawn size tags beside it (`P6 100/150`): code builds the wall and cuts one "
+                 "opening per tag, its width and height from the tag", "opening_type": "an opening id or a gap id (`gp_...`)",
     "stair_route": "a stair id", "completion": "a room, level or region id; `hull_wall`: the drawn line or pair the hull wall stands on (a pixel box or "
                   "a line-set id), code builds it as a wall decision",
     "storey_from_section": "the section region id, then the level texts or marks it reads",

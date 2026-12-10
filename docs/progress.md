@@ -11980,3 +11980,19 @@ added to the lines before they are polygonised, no line is moved. And the text v
 level's decision records) like the box variant: `v_room_add` and `add_room` pass them for every `room_add`, not for the type variant only.
 Tests: `test_cause3_*` (a label inside walls that stop 0.1 m short is held by a closed face, raw lines close nothing, 0.9 m is a gap that stays
 open; the reach is the builder's; the text variant closes a face with a drawn line and refuses without it).
+
+**Cause 4: a glazed wall is a wall with an opening, not a solid one** (`reading_agent/schemas.py`, `verify.py:v_glazed_wall`, `glazed_tags`,
+`glazed_openings`; `ingest/agent_build.py:set_line_role`, `cut_glazed_openings`, `add_room`). `line_role` had no role for a wall whose line set
+lies on a window or door layer with drawn size tags (real13 P4, P6..P11, the sliding windows): code could only build it solid. New role
+`glazed_wall` (`LINE_ROLES`): the wall is measured as the wall it is (the `wall` rule: it cuts no room, meets the building, lies on a layer that can
+hold a wall), and every drawn size tag within `glazed_tag_reach_m` (1.0 m) of its line is one opening: the type is the tag's (`tag_kind`: as high as
+a door is a door's, under a window's, else the code's or words'), width and height the tag's, a window's sill the storey default
+(`apply_window_sill_m`; none for floor-level glass) lowered so the head stays under the wall, the place the tag's projected on the line; the same
+text twice within `glazed_dup_m` (a text on two layers) is one tag, an overlapping tag, one that does not fit the wall, an ambiguous glued width and
+a place an opening of the reading holds already are left out and said in the verdict; no tag at all is a rejection (a plain `wall` says that).
+Applied by `set_line_role`: the wall (or the wall that stands on the line, `confirmed`) and one opening per tag with the tag's text as evidence
+(`reading_agent_glazed_wall`, same fields as `opening_add`'s). The type list of `room_add` gets `shop` (`schemas.COMMERCIAL_ROOM_TYPES`, a
+commercial unit): its face range is `room_shop_m2`, its name the role name of the project's language (`room_names.ROLE_NAMES`, the vocabulary table
+that names every inferred room: Dükkan / Shop), the schema's room type stays `other` and `room_use: shop` says what it is. Thresholds in
+`defaults.yaml` and `BUILTIN`: `glazed_tag_reach_m`, `glazed_dup_m`, `room_shop_m2`. Tests: `test_cause4_*`; the R3 test that pinned
+`ROOM_ADD_TYPES` to the schema's types now adds the commercial one.

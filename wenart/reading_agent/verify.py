@@ -812,11 +812,132 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
                                                              + (f" (the completion {completion} names this line)" if completion else "")), checks, effect, True
 
 
+def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
+    """``(tags, notes)``: the drawn size tags beside a wall's line (round R4, cause 4). A text of the drawing that ``tag_grammar.parse`` reads
+    as a door or window size tag (``P6 100/150``, ``K1 100/220``), whose place lies within ``glazed_tag_reach_m`` of the line; the same text
+    twice within ``glazed_dup_m`` (a text on two layers) is one. Each row: ``{id, text, tag, at, d, along}``, ``along`` the tag's
+    place projected on the line (m from its start). A glued width that reads two ways is no width (noted)."""
+    from wenart.ingest import tag_grammar as TG
+
+    p, src = cx.p, cx.src
+    notes: list = []
+    if not (t.file and t.mpu and t.level and line):
+        return [], notes
+    (x0, y0), (x1, y1) = line
+    ln = math.hypot(x1 - x0, y1 - y0)
+    if ln <= 1e-6:
+        return [], notes
+    box = t.box
+    if box is None:
+        return [], notes
+    pad = p["glazed_tag_reach_m"] / t.mpu
+    rows = src.texts_in(t.file, (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad), limit=400)
+    conv = TG.glued_convention(rows)
+    out: list = []
+    for r in rows:
+        tg = TG.parse(r["text"], r.get("layer"), convention=conv)
+        if tg is None:
+            continue
+        at = src.to_building(t.level, r["at"])
+        if not at:
+            continue
+        ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+        along = (at[0] - x0) * ux + (at[1] - y0) * uy
+        d = abs((at[0] - x0) * uy - (at[1] - y0) * ux) if 0.0 <= along <= ln else min(math.hypot(at[0] - x0, at[1] - y0), math.hypot(at[0] - x1, at[1] - y1))
+        if d > p["glazed_tag_reach_m"]:
+            continue
+        if tg.ambiguous:
+            notes.append(f"{r['id']} ({tg.text}): the width reads two ways, no width taken")
+            continue
+        if any(o["text"] == tg.text and math.hypot(o["at"][0] - at[0], o["at"][1] - at[1]) <= p["glazed_dup_m"] for o in out):
+            continue
+        out.append({"id": r["id"], "text": tg.text, "tag": tg, "at": [at[0], at[1]], "d": d, "along": min(max(along, 0.0), ln)})
+    out.sort(key=lambda o: o["along"])
+    return out, notes
+
+
+def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
+    """``(openings, notes)``: one opening per drawn size tag beside the wall's line, as ``opening_add`` evidence demands (round R4, cause 4):
+    the type is the tag's (``tag_kind``: a tag as high as a door is a door's, one under a window's, else the code's or words'), the width and
+    the height the tag's, a window's sill the storey default (``apply_window_sill_m``; floor-level glass, a tag as high as a French window,
+    has none) lowered so the head stays under the wall's height, a door's none; the place is the tag's, projected on the line and kept
+    inside it. A tag whose opening would overlap an earlier one, or whose place an opening of the reading holds already, is left out (noted)."""
+    from wenart.ingest import agent_build as AB
+
+    p = cx.p
+    tags, notes = glazed_tags(cx, t, line)
+    (x0, y0), (x1, y1) = line
+    ln = math.hypot(x1 - x0, y1 - y0)
+    ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+    heights = sorted(float(w["height"]) for w in cx.src.reading.of_level("walls", lid) if w.get("height"))
+    wall_h = heights[len(heights) // 2] if heights else p["build_wall_height_m"]
+    margin = p["build_opening_margin_m"]
+    existing = [o for o in cx.src.reading.of_level("openings", lid) if o.get("center")]
+    out: list = []
+    last = None
+    for tg in tags:
+        s_ = tg["tag"]
+        kind = tag_kind({"w": s_.w, "h": s_.h}, {}, p) or ("door" if s_.says_door else ("window" if s_.says_window else None))
+        if kind is None:
+            notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
+            continue
+        width = s_.w
+        if width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
+            notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m")
+            continue
+        mid = min(max(tg["along"], width / 2.0 + margin / 2.0), ln - width / 2.0 - margin / 2.0)
+        place = [round(x0 + ux * mid, 4), round(y0 + uy * mid, 4)]
+        if last is not None and mid - width / 2.0 < last - 1e-6:
+            notes.append(f"{tg['id']} ({s_.text}): would overlap the opening of the tag before it")
+            continue
+        if any(math.hypot(o["center"][0] - place[0], o["center"][1] - place[1]) <= float(o.get("width") or 0.0) / 2.0 + p["apply_place_tol_m"] for o in existing):
+            notes.append(f"{tg['id']} ({s_.text}): an opening of the reading stands there already")
+            continue
+        height = min(s_.h, wall_h)
+        sill = 0.0 if kind == "door" or s_.floor_level else p["apply_window_sill_m"]
+        if sill + height > wall_h:
+            sill = max(0.0, wall_h - height)
+        last = mid + width / 2.0
+        out.append({"tag_id": tg["id"], "tag": s_.text, "type": kind, "width": r3(width), "height": r3(height), "sill": r3(sill), "place": place,
+                    "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"]})
+    return out, notes
+
+
+def v_glazed_wall(cx: Ctx, rec: dict):
+    """Round R4 (cause 4): ``line_role`` ``glazed_wall``: a wall whose line set (or picture box, or entity) lies on a window or door layer and has
+    drawn size tags beside it. Measured as the wall it is (``v_line_role`` with the role ``wall``: it cuts no room, meets the building, lies on a
+    layer that can hold a wall), and every drawn size tag within ``glazed_tag_reach_m`` of it is one opening (``glazed_openings``); a glazed wall
+    with no tag is refused (a plain ``wall`` says that). Applied: ``agent_build.set_line_role`` builds the wall (or finds it standing) and cuts the
+    openings with the evidence of ``opening_add``: the tag's text, width, height."""
+    ref = rec["points_at"][0]
+    as_wall = dict(rec, answer=dict(rec["answer"], role="wall"))
+    verdict, msg, checks, effect, changes = v_line_role(cx, as_wall)
+    effect["glazed_wall"] = True
+    if verdict == REJECTED:
+        return verdict, msg, checks, effect, changes
+    t = cx.thing(ref, "line_set", "wall", "image_box", "entity")
+    line = effect.get("line") or ([[q[0], q[1]] for q in (t.bpoints or [])][:2] if len(t.bpoints or []) >= 2 else None)
+    if line is None and t.kind == "wall" and t.data.get("start") and t.data.get("end"):
+        line = [t.data["start"][:2], t.data["end"][:2]]
+    ops, notes = glazed_openings(cx, t, line, t.level) if line else ([], ["the wall has no line in the building frame"])
+    checks.append(chk("size_tags_beside_the_wall", bool(ops), [o["tag"] for o in ops], cx.p["glazed_tag_reach_m"],
+                      "; ".join(notes[:4]) or "a drawn size tag within reach of the wall is one opening"))
+    if not ops:
+        return REJECTED, (f"{ref}: no drawn size tag lies within {cx.p['glazed_tag_reach_m']:.1f} m of the wall that cuts an opening"
+                          + (f" ({'; '.join(notes[:3])})" if notes else "") + ": a glazed wall needs the tags that say what is glazed (answer wall otherwise)"), \
+            checks, effect, True
+    effect["openings"] = ops
+    names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
+    return verdict, f"{msg}; the drawn size tags are its openings: {names}" + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
+
+
 def v_line_role(cx: Ctx, rec: dict):
     from shapely.geometry import Polygon
 
     p, src = cx.p, cx.src
     ref = rec["points_at"][0]
+    if rec["answer"].get("role") == "glazed_wall":
+        return v_glazed_wall(cx, rec)
     t = cx.thing(ref, "line_set", "wall", "image_box", "entity")
     if t.kind in ("image_box", "entity"):
         return v_line_role_box(cx, rec, t)
@@ -1954,7 +2075,7 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
             if g.is_valid and g.contains(Point(at[0], at[1])):
                 checks.append(chk("no_room_covers_it", False, r["id"]))
                 return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
-    lo, hi = (LB.AREA_RANGES.get(rtype) or (p["room_small_m2"][0], p["room_large_m2"][1]))[:2]
+    lo, hi = (p["room_shop_m2"] if rtype in SC.COMMERCIAL_ROOM_TYPES else (LB.AREA_RANGES.get(rtype) or (p["room_small_m2"][0], p["room_large_m2"][1]))[:2])
     drawn = AB.drawn_wall_lines(src.decisions(t.level))
     ring, area, why = AB.room_face(src.building, t.level, at, lo, hi, p, drawn)
     checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or f"built walls and {len(drawn)} drawn wall lines"))

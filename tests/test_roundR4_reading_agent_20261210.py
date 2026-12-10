@@ -282,3 +282,109 @@ def test_cause3_the_text_variant_counts_the_drawn_wall_lines_like_the_box_varian
     verdict, msg, checks, effect, changes = VF.v_room_add(cx, ROOM)
     assert verdict == VF.INFERRED and changes and 20 < effect["area_m2"] < 25, msg
     assert any("1 drawn wall lines" in (c.get("note") or "") for c in checks)
+
+
+# ------------------------------------------------------------------------------------------------------ cause 4: glazed wall, shop
+def _glazed_cx(tags, building=None, role="notation"):
+    """A context whose level has a line set on a window layer (the drawn line (0, 5)-(5, 5)) and the size tags ``tags``: ``(text, (x, y))``."""
+    from wenart.reading_agent import source as SR
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx_file(building or _open_box())
+    rows = [{"id": f"TEXT:{i}", "text": txt, "at": list(at), "layer": "TAGS", "height": 0.15} for i, (txt, at) in enumerate(tags)]
+    cx.src.texts_in = lambda file, box, limit=200: rows
+    cx.src.to_building = lambda lvl, pt: tuple(pt)
+    cx.src._decisions["L0"] = [{"id": "LINE:1", "kind": "wall_or_notation", "layer": "WINDOW", "line": [[0.0, 5.0], [5.0, 5.0]], "features": {"width": 0.1}}]
+    t = SR.Thing(id="ls_L0_001", kind="line_set", level="L0", file="f.dxf", mpu=1.0, box=(0.0, 5.0, 5.0, 5.0), points=[(0.0, 5.0), (5.0, 5.0)],
+                 bpoints=[(0.0, 5.0), (5.0, 5.0)], data={"id": "ls_L0_001", "entity": "LINE:1", "layer": "WINDOW", "role": role, "level": "L0"})
+    inner = cx.thing
+    cx.thing = lambda ref, *kinds: t if ref == "ls_L0_001" else inner(ref, *kinds)
+    return cx
+
+
+GLAZED = {"id": "pg", "kind": "line_role", "points_at": ["ls_L0_001"], "answer": {"role": "glazed_wall"}, "reason": "the shop front", "confidence": 0.8}
+
+
+def test_cause4_a_line_set_with_a_window_tag_becomes_a_wall_with_a_window_of_the_tags_width():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import schemas as SC
+    from wenart.reading_agent import verify as VF
+
+    assert "glazed_wall" in SC.LINE_ROLES
+    cx = _glazed_cx([("P6 100/150", (1.5, 5.4)), ("K1 100/220", (3.8, 4.7))])
+    done = VF.verify_all(cx, [GLAZED])[0]
+    assert done["verdict"] != VF.REJECTED, done["message"]
+    ops = done["effect"]["openings"]
+    assert [(o["type"], o["width"], o["height"]) for o in ops] == [("window", 1.0, 1.5), ("door", 1.0, 2.2)], ops
+    assert ops[0]["sill"] == 0.9 and ops[1]["sill"] == 0.0 and ops[0]["assumed"] == ["sill_height"]
+    assert done["effect"]["role"] == "wall" and done["effect"]["glazed_wall"]
+    b = _open_box()
+    dec = {"id": "pg", "kind": "line_role", "label": done["label"], "reason": "the shop front", "effect": done["effect"], "model": "m", "round": 3, "confidence": 0.8}
+    out = AB.set_line_role(b, dec, {}, {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied" and len(out["changed"]["openings"]) == 2, out
+    wall = [w for w in b["walls"] if w["id"].startswith("w_L0_a")][0]
+    win, door = [o for o in b["openings"] if o["id"].startswith("o_L0_a")]
+    assert win["type"] == "window" and win["width"] == 1.0 and win["height"] == 1.5 and win["sill_height"] == 0.9 and win["wall_id"] == wall["id"]
+    assert door["type"] == "door" and door["width"] == 1.0 and door["sill_height"] == 0.0
+    assert abs(win["center"][0] - 1.5) < 1e-6 and abs(win["center"][1] - 5.0) < 1e-6, "the tag's place projected on the wall"
+    assert win["evidence"][0]["entity"] == "TEXT:0" and "P6 100/150" in win["evidence"][0]["note"] and win["size_tag"]["w"] == 1.0
+    assert AB.set_line_role(b, dec, {}, {"L0": cx.src.decisions("L0")})["outcome"] == "confirmed", "the wall and its openings stand now"
+    assert len([o for o in b["openings"] if o["id"].startswith("o_L0_a")]) == 2
+
+
+def test_cause4_a_glazed_wall_without_a_tag_beside_it_is_refused_a_far_tag_is_no_evidence():
+    from wenart.reading_agent import verify as VF
+
+    none = VF.verify_all(_glazed_cx([]), [GLAZED])[0]
+    assert none["verdict"] == VF.REJECTED and "no drawn size tag" in none["message"], none["message"]
+    far = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 8.0))]), [GLAZED])[0]
+    assert far["verdict"] == VF.REJECTED, "a tag 3 m from the wall is another opening's"
+    not_a_tag = VF.verify_all(_glazed_cx([("OFIS 2", (1.5, 5.3))]), [GLAZED])[0]
+    assert not_a_tag["verdict"] == VF.REJECTED
+    plain = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3))]), [dict(GLAZED, answer={"role": "wall"})])[0]
+    assert plain["verdict"] != VF.REJECTED and not plain["effect"].get("openings"), "a plain wall cuts no opening"
+
+
+def test_cause4_tags_that_overlap_or_do_not_fit_are_left_out_and_said():
+    from wenart.reading_agent import verify as VF
+
+    done = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3)), ("P7 100/150", (1.9, 5.3)), ("P8 800/150", (3.0, 5.3))]), [GLAZED])[0]
+    assert [o["tag"] for o in done["effect"]["openings"]] == ["P6 100/150"], done["effect"]["openings"]
+    assert "overlap" in done["message"] and "does not fit" in done["message"]
+    # the same text twice at one place (drawn on two layers) is one tag
+    dup = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3)), ("P6 100/150", (1.5, 5.31))]), [GLAZED])[0]
+    assert len(dup["effect"]["openings"]) == 1
+
+
+def test_cause4_a_tag_as_high_as_a_french_window_has_no_sill_and_the_head_stays_under_the_wall():
+    from wenart.reading_agent import verify as VF
+
+    done = VF.verify_all(_glazed_cx([("P6 120/230", (1.5, 5.3))]), [GLAZED])[0]
+    o = done["effect"]["openings"][0]
+    assert o["type"] == "door" and o["sill"] == 0.0, "a tag as high as a door is a door's"
+    win = VF.verify_all(_glazed_cx([("CP1 100/270", (1.5, 5.3))]), [GLAZED])[0]["effect"]["openings"][0]
+    assert win["type"] == "door" and win["sill"] + win["height"] <= 2.8 + 1e-9
+
+
+def test_cause4_a_shop_is_a_room_type_the_reader_may_name_and_the_schema_type_is_other():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import schemas as SC
+    from wenart.reading_agent import verify as VF
+
+    assert "shop" in SC.ROOM_ADD_TYPES and SC.COMMERCIAL_ROOM_TYPES == ("shop",)
+    from wenart.reading_agent import source as SR
+    box = SR.Thing(id="image:plan:1,1,2,2", kind="image_box", level="L0", file="f.dxf", mpu=1.0, box=(2.0, 2.0, 3.0, 3.0), bpoints=[(2.0, 2.0), (3.0, 3.0)])
+    cx = _cx_file(_open_box())
+    cx.src._decisions["L0"] = [{"kind": "wall_or_notation", "id": "LINE:1", "layer": "A-WALL", "line": [[0, 5], [5, 5]]}]
+    cx.src.texts_in = lambda file, box, limit=200: []
+    verdict, msg, checks, effect, changes = VF.v_room_add_box(cx, {"id": "r", "kind": "room_add", "points_at": [box.id], "answer": {"type": "shop"}}, box)
+    assert verdict == VF.INFERRED, msg
+    assert effect["label"] in ("Dükkan", "Shop"), effect
+    b = _open_box()
+    dec = {"id": "p1", "model": "m", "round": 3, "label": "inferred", "reason": "a shop", "effect": dict(effect, evidence_texts=[])}
+    out = AB.add_room(b, dec, {}, {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied", out
+    room = b["rooms"][-1]
+    assert room["room_type"] == "other" and room["room_use"] == "shop" and room["label"] in ("Dükkan", "Shop")
+    other = VF.v_room_add_box(cx, {"id": "r", "kind": "room_add", "points_at": [box.id], "answer": {"type": "wc"}}, box)
+    assert other[0] == VF.REJECTED, "23 m2 is no wc: the shop's own range does not leak to the other types"

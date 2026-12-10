@@ -34,11 +34,11 @@ ROLE_NAMES = {
     "tr": {"hall": "Hol", "corridor": "Koridor", "porch": "Giriş", "stair": "Merdiven", "storage": "Depo",
            "shaft": "Şaft", "wc": "WC", "bathroom": "Banyo", "kitchen": "Mutfak", "balcony": "Balkon",
            "garage": "Garaj", "technical": "Teknik Hacim", "living": "Oturma Odası", "bedroom": "Yatak Odası",
-           "dining": "Yemek Alanı", "prayer": "Mescit", "other": "Alan", "unknown": "Alan"},
+           "dining": "Yemek Alanı", "prayer": "Mescit", "shop": "Dükkan", "other": "Alan", "unknown": "Alan"},
     "en": {"hall": "Hall", "corridor": "Corridor", "porch": "Porch", "stair": "Stair", "storage": "Storage",
            "shaft": "Shaft", "wc": "WC", "bathroom": "Bathroom", "kitchen": "Kitchen", "balcony": "Balcony",
            "garage": "Garage", "technical": "Technical room", "living": "Living room", "bedroom": "Bedroom",
-           "dining": "Dining area", "prayer": "Prayer room", "other": "Space", "unknown": "Space"},
+           "dining": "Dining area", "prayer": "Prayer room", "shop": "Shop", "other": "Space", "unknown": "Space"},
 }
 PLACEHOLDERS = ("oda", "room")
 CORRIDOR_ASPECT = 3.0           # a hall face this many times longer than wide is a corridor

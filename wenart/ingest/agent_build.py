@@ -23,6 +23,7 @@ from typing import Optional
 from wenart.ingest import agent_reading as AR
 
 NON_WALL = ("notation", "frame", "stair_edge", "furniture")
+SCHEMA_ROOM_TYPE = {"shop": "other"}        # round R4 (cause 4): a room type of the reader's list that the building schema has no enum value for
 
 
 def _p() -> dict:
@@ -158,8 +159,60 @@ def join_wall(building: dict, wall: dict, measured_width: bool, reach: Optional[
     return out
 
 
+def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None) -> tuple:
+    """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
+    projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
+    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``."""
+    p = _p()
+    rp = AR.params()
+    lid = host.get("level_id")
+    (x0, y0), (x1, y1) = host["start"], host["end"]
+    ln = _wall_length(host)
+    if ln <= 0:
+        return [], [o.get("tag") for o in ops]
+    made, skipped = [], []
+    for op in ops:
+        at = _moved([op["place"]], lid, shifts)[0]
+        t = max(0.0, min(1.0, ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)))
+        centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
+        width = float(op["width"])
+        if any(math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1]) <= float(o.get("width") or 0.0) / 2.0 + rp["place_tol_m"]
+               for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")):
+            skipped.append(op.get("tag"))
+            continue
+        n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
+        ev = AR.evidence(dec, "reading_agent_glazed_wall")
+        ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
+                                                f"{width:.2f} x {float(op['height']):.2f} m; {dec.get('reason')}")
+        o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
+             "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
+             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev],
+             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
+        if op.get("assumed"):
+            o["assumed"] = list(op["assumed"])
+        building.setdefault("openings", []).append(o)
+        made.append(o["id"])
+    return made, skipped
+
+
 def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
-    """``line_role`` applied (module docstring)."""
+    """``line_role`` applied (module docstring); a ``glazed_wall`` (``effect.openings``) also cuts its tagged openings (round R4, cause 4)."""
+    out = _set_line_role(building, dec, params, decisions, shifts)
+    ops = (dec.get("effect") or {}).get("openings")
+    if not ops or out.get("outcome") not in ("applied", "confirmed"):
+        return out
+    host = next((w for w in building.get("walls") or [] if w.get("id") == (out.get("changed") or {}).get("wall")), None)
+    if host is None:
+        return dict(out, message=out["message"] + "; its openings are recorded: the wall it stands on is not in this reading")
+    ids, skipped = cut_glazed_openings(building, host, ops, dec, shifts)
+    note = (f"; cut {len(ids)} opening(s) from the drawn size tags ({', '.join(ids)})" if ids else "; no opening cut") \
+        + (f", {len(skipped)} stand already ({', '.join(str(x) for x in skipped)})" if skipped else "")
+    changed = dict(out.get("changed") or {}, openings=ids)
+    return dict(out, outcome="applied" if ids or out["outcome"] == "applied" else "confirmed", message=out["message"] + note, changed=changed)
+
+
+def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
+    """The wall of a ``line_role`` decision (``set_line_role``)."""
     p = _p()
     e = dec["effect"]
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
@@ -182,7 +235,7 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3)
         for w in walls:
             if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
-                return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already")
+                return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already", {"wall": w["id"]})
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
         wid = f"w_{lid}_a{n}"
@@ -241,7 +294,8 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
                                                               "reason": str(dec.get("reason") or "")[:300]})
         return AR.outcome(dec, "applied", f"{target['id']} is {role}, no room needs it: removed (its record is kept in agent_removed_walls)",
                           {"role": ["wall", role], "wall": target["id"]})
-    return AR.outcome(dec, "confirmed", f"{e.get('target')} is {was or 'a wall'} already: nothing to change")
+    return AR.outcome(dec, "confirmed", f"{e.get('target')} is {was or 'a wall'} already: nothing to change",
+                      {"wall": e["target"]} if role == "wall" and e.get("target") in {w.get("id") for w in walls} else None)
 
 
 # ------------------------------------------------------------------------------------------------------ room_add
@@ -365,12 +419,14 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
         ev.update(method="inferred", entity=e.get("target"), text=None,
                   note=f"no label is drawn in the closed face of the built and drawn walls of {lid} ({area:.1f} m2): the reader names it a "
                        f"{e.get('type')}; dimension texts in the box: {', '.join(e.get('evidence_texts') or []) or 'none'}; {dec.get('reason')}")
-        room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": e["type"], "polygon": ring,
+        room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": SCHEMA_ROOM_TYPE.get(e["type"], e["type"]), "polygon": ring,
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
                                                                                        f"({dec.get('reason')})"},
                 "label_role": True, "label_placeholder": None,
                 "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
+        if e["type"] in SCHEMA_ROOM_TYPE:
+            room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
         building.setdefault("rooms", []).append(room)
         return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} (the closed face of the built "
                                           f"and drawn walls)", {"room": room["id"]})
