@@ -51,7 +51,7 @@ def decisions_of(verdicts: dict) -> list:
         if inh:                          # round R4 (cause 8): a decision of the published file that still fits: the round and model it came from
             row.update(round=int(inh["round"]), model=inh.get("model") or row["model"],
                        inherited={"round": int(inh["round"]), "from": inh["from"], "standing": inh.get("standing"),
-                                  "confirmed_in": verdicts["round"]})
+                                  "confirmed_in": verdicts["round"], **({"moved": inh["moved"]} if inh.get("moved") else {})})
         out.append(row)
     return out
 

@@ -21,6 +21,7 @@ import hashlib
 from pathlib import Path
 from typing import Optional
 
+from wenart.reading_agent import pointed as PT
 from wenart.reading_agent.source import read_json, read_json_or_none, write_json
 
 STANDING_NAME = "standing.json"
@@ -166,6 +167,12 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
                                 "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"})
                 continue
             ans = dict(ans or {}, finding=new)
+        newpts, moved, why = PT.map_points(cx.src, d, cx.p)         # review pass 2, C8-1: the things it pointed at, found again by place, not by id
+        if newpts is None:
+            skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "dropped",
+                            "why": "what it pointed at is not found again in this reading: " + str(why)})
+            continue
+        points = newpts
         twin = mine.get(_key(kind, points, ans))
         if twin:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
@@ -175,7 +182,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         while rid in taken:
             rid += "x"
         taken.add(rid)
-        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "rec": None}
+        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "rec": None, "points": points, "moved": moved}
         if kind != "keep":                # a draft kept as it was has nothing to measure: the decision stands as it was (``kept_verdict``)
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
@@ -192,7 +199,7 @@ def inner_of_proposal(p: dict) -> str:
 def kept_verdict(meta: dict) -> dict:
     """The verdict of a standing ``keep`` (the reader's earlier word that the draft was right): the decision as it stood."""
     d = meta["decision"]
-    return {"id": meta["rid"], "kind": d["kind"], "points_at": list(d.get("points_at") or []), "answer": d.get("answer"),
+    return {"id": meta["rid"], "kind": d["kind"], "points_at": list(meta.get("points") or d.get("points_at") or []), "answer": d.get("answer"),
             "reason_given": d.get("reason"), "confidence": d.get("confidence"), "verdict": d["verdict"], "label": d["label"],
             "message": d["message"], "checks": [{"name": "standing_kept", "ok": True, "value": meta["standing"], "limit": None, "note": "a kept draft"}],
             "effect": d["effect"], "changes_draft": bool(d.get("changes_draft")), "rejected_effect": None}
@@ -202,6 +209,8 @@ def mark(v: dict, meta: dict) -> dict:
     """The verdict ``v`` of a standing item, labelled ``inherited`` (the round it came from, the id it had, its standing id)."""
     d = meta["decision"]
     v["inherited"] = {"round": meta["round"], "from": meta["from"], "standing": meta["standing"], "model": d.get("model")}
+    if meta.get("moved"):
+        v["inherited"]["moved"] = dict(meta["moved"])                  # review pass 2, C8-1: the ids that are other ids in this reading, found again by place
     if v["verdict"] != "rejected":
         v["message"] = f"[inherited from round {meta['round']}, {meta['from']}] " + v["message"]
         if d.get("changes_draft"):

@@ -34,6 +34,7 @@ from wenart.reading_agent import fit as FT
 from wenart.reading_agent import order as OD
 from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import params
+from wenart.reading_agent import pointed as PT
 from wenart.reading_agent import questions as Q
 from wenart.reading_agent import schemas as SC
 from wenart.reading_agent import standing as ST
@@ -2628,6 +2629,8 @@ def verdict_of(cx: Ctx, rec: dict) -> dict:
     label = {FROM_DOCUMENTS: "from_documents", INFERRED: "inferred", REJECTED: None}[verdict]
     if verdict != REJECTED:
         msg = accepted_note(msg, effect)
+        if isinstance(effect, dict) and rec["kind"] != "standing_veto":
+            effect["pointed"] = PT.pointed(cx.src, rec["points_at"])        # review pass 2, C8-1: what each thing pointed at was (kind, place, extent), so a later round finds it again
     return dict(base, verdict=verdict, label=label, message=msg, checks=checks, effect=None if verdict == REJECTED else effect,
                 changes_draft=bool(changes), rejected_effect=effect if verdict == REJECTED else None)
 
@@ -2902,6 +2905,8 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
         for meta in inh_metas:
             v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)
+            if meta["rec"] is None and isinstance(v.get("effect"), dict):
+                v["effect"] = dict(v["effect"], pointed=PT.pointed(cx.src, v["points_at"]))
             verdicts.append(v)
             if v["verdict"] == REJECTED:
                 skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",

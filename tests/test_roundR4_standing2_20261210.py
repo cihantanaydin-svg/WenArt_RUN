@@ -1,0 +1,117 @@
+"""Round R4, review pass 2 (10 Dec 2026), the standing decisions: C8-1, C8-2 and the smaller items.
+
+C8-1: a published decision is carried by the ids it names; ids the reading numbers itself change when the reading changes. The thing it
+pointed at must be found again by its place and extent (``wenart.reading_agent.pointed``), else the decision is dropped with the reason.
+No pod, no model, no network.
+"""
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+from tests.test_roundR1_apply_20261209 import PROJECT, PROJECTS, _prop, packet, reading  # noqa: F401  (fixtures)
+from tests.test_roundR4_standing_20261210 import _publish_round1, _verify
+from wenart.reading_agent import apply as AP
+from wenart.reading_agent import pointed as PT
+from wenart.reading_agent import standing as ST
+from wenart.reading_agent.source import Source
+from wenart.schema import contracts as C
+
+pytestmark = pytest.mark.skipif(not (PROJECTS / PROJECT).exists(), reason=f"projects/{PROJECT} not present")
+
+
+def _edit(results, fn):
+    f = results / PROJECT / "accepted.json"
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    fn(doc)
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    return doc
+
+
+def _door_decision(doc):
+    return next(d for d in doc["decisions"] if d["kind"] == "opening_type")
+
+
+# ---------------------------------------------------------------------------------------------------- C8-1
+def test_c81_a_published_decision_records_what_each_thing_it_pointed_at_was(packet, tmp_path):
+    results = _publish_round1(packet, tmp_path)
+    doc = json.loads((results / PROJECT / "accepted.json").read_text(encoding="utf-8"))
+    d = _door_decision(doc)
+    sig = d["effect"]["pointed"]["d_L0_004"]
+    assert sig["kind"] == "opening" and sig["level"] == "L0" and sig["at"] and sig["at_m"] and sig["file"], sig
+    assert doc["decisions"][0]["effect"]["pointed"]["r2"]["kind"] == "region"
+    assert C.check_accepted(doc) == []
+    doc["decisions"][0]["effect"]["pointed"] = {"r2": "not a record"}
+    assert any("effect.pointed" in x for x in C.check_accepted(doc))
+
+
+def test_c81_the_wrong_door_is_not_retyped_when_its_id_is_another_door_now(packet, tmp_path):
+    """The reviewer's case: a published ``opening_type`` "``o`` is a window"; at the new code the same id is a door elsewhere. The id alone
+    would retype it; the place of the thing it pointed at is nowhere near, so the decision is dropped with the reason."""
+    results = _publish_round1(packet, tmp_path)
+
+    def move(doc):
+        e = _door_decision(doc)["effect"]["pointed"]["d_L0_004"]
+        e["at"] = [e["at"][0] + 400.0, e["at"][1] + 400.0]            # the thing it pointed at stood somewhere else (drawing units)
+        e["at_m"] = [e["at_m"][0] + 40.0, e["at_m"][1] + 40.0]
+    _edit(results, move)
+    _, res = _verify(packet, [], tmp_path, results)
+    drop = [x for x in res["standing"]["skipped"] if x["how"] == "dropped"]
+    assert len(drop) == 1 and drop[0]["from"] == "c2" and "not found again" in drop[0]["why"] and "no opening lies at its place" in drop[0]["why"], drop
+    assert not any(v["id"] == "i1_c2" for v in res["verdicts"])
+    assert res["standing"]["inherited"] == 1            # the region class stands
+
+
+def test_c81_a_thing_whose_id_changed_is_found_again_by_its_place(packet, tmp_path):
+    """The published decision names ``d_L0_004`` but the thing it pointed at is the one that stands at another opening's place now: it moves to
+    that opening, said in ``inherited.moved``."""
+    results = _publish_round1(packet, tmp_path)
+    src = Source.from_packet(packet, PROJECTS)
+    other = next(i for i in sorted(src.openings) if i != "d_L0_004" and PT.signature(src, i)["level"] == "L0" and PT.signature(src, i)["kind"] == "opening")
+    want = PT.signature(src, other)
+
+    def move(doc):
+        _door_decision(doc)["effect"]["pointed"]["d_L0_004"] = want
+    _edit(results, move)
+    vdir, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x["id"] == "i1_c2")
+    assert v["points_at"] == [other] and v["inherited"]["moved"] == {"d_L0_004": other}, v
+    AP.apply(PROJECT, packet, vdir / "verdicts.json", vdir / "apply", PROJECTS, do_rerun=False)
+    doc = json.loads((vdir / "apply" / "accepted.json").read_text(encoding="utf-8"))
+    d = next(x for x in doc["decisions"] if x["id"] == "i1_c2")
+    assert d["points_at"] == [other] and d["inherited"]["moved"] == {"d_L0_004": other} and C.check_accepted(doc) == []
+
+
+def test_c81_a_thing_that_stands_where_it_stood_keeps_its_id_and_two_things_at_its_place_drop_the_decision(packet, tmp_path):
+    results = _publish_round1(packet, tmp_path)
+    _, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x["id"] == "i1_c2")
+    assert v["points_at"] == ["d_L0_004"] and "moved" not in v["inherited"]
+    src = Source.from_packet(packet, PROJECTS)
+    p = dict(__import__("wenart.reading_agent", fromlist=["params"]).params())
+    # no thing of the kind at the place: lost; the same id standing elsewhere with no other candidate: lost
+    old = dict(PT.signature(src, "d_L0_004"), at=[1.0e6, 1.0e6], at_m=[1.0e4, 1.0e4])
+    new, how, why = PT.find(src, "d_L0_004", old, p, strict=True)
+    assert new is None and "no opening lies at its place" in why, (new, why)
+    # a record with no place cannot say that a numbered thing is the same one (an opening retyped by id alone), a stair route can be measured
+    new, how, why = PT.find(src, "d_L0_004", None, p, strict=True)
+    assert new is None and "holds no place" in why
+    assert PT.find(src, "d_L0_004", None, p, strict=False)[:2] == ("d_L0_004", "weak")
+
+
+def test_c81_a_published_file_from_before_the_record_is_read_from_its_effect(packet, tmp_path):
+    results = _publish_round1(packet, tmp_path)
+
+    def legacy(doc):
+        for d in doc["decisions"]:
+            d["effect"].pop("pointed", None)
+    _edit(results, legacy)
+    _, res = _verify(packet, [], tmp_path, results)
+    how = {x["from"]: x for x in res["standing"]["skipped"]}
+    assert how["c2"]["how"] == "dropped" and "holds no place" in how["c2"]["why"], how        # an opening retyped by id with no recorded place
+    assert any(v["id"] == "i1_c1" and v["verdict"] != "rejected" for v in res["verdicts"])   # a region class: its effect holds the pin, which agrees
+    assert PT.legacy({"op": "stacking_anchor", "anchor_a": {"thing": "f_L0_006", "kind": "stair", "level": "L0", "pin": {"file": "a.dwg"}, "at": [1.0, 2.0]},
+                      "anchor_b": {"thing": "f_L1_004", "kind": "stair", "level": "L1", "pin": {"file": "a.dwg"}, "at": [1.0, 2.0]}})["f_L1_004"]["at"] == [1.0, 2.0]
+    assert PT.legacy({"op": "stair_route", "stair": "f_L0_006", "level": "L0", "place": [11.6, 7.8]})["f_L0_006"]["at_m"] == [11.6, 7.8]

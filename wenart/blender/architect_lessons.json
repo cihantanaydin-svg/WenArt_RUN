@@ -7538,6 +7538,16 @@
    "request": "A round's accepted file inherits every decision of the published file that still fits (measured again by code), the reader sees them as standing items and may veto one with a reason, and the gate compares with the published state: silence never drops a decision (review of the real19 round-3 publish, R4 cause 8)",
    "lesson": "A round's accepted file inherits every decision of the published file that still fits (measured again by code), the reader sees them as standing items and may veto one with a reason, and the gate compares with the published state: silence never drops a decision (review of the real19 round-3 publish, R4 cause 8)",
    "question": null
+  },
+  {
+   "id": "UL765",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A decision carried from one round into the next is carried by WHAT it pointed at, not by the id: ids the reading numbers itself (opening, stair, wall, line set, gap, room, region) change when the reading changes, so a published 'o_L0_003 is a window' retypes whatever door o_L0_003 is now. Every verdict records effect.pointed (kind, level, file, place in the drawing and in metres, extent); the next round finds each thing again by place (ident_place_tol_m, standing_extent_tol), keeps the id when it stands there, follows it when another id stands there, and drops the decision with the reason when nothing or two things do. A record with no place for a numbered thing cannot retype or build on it.",
+   "lesson": "A decision carried from one round into the next is carried by WHAT it pointed at, not by the id: ids the reading numbers itself (opening, stair, wall, line set, gap, room, region) change when the reading changes, so a published 'o_L0_003 is a window' retypes whatever door o_L0_003 is now. Every verdict records effect.pointed (kind, level, file, place in the drawing and in metres, extent); the next round finds each thing again by place (ident_place_tol_m, standing_extent_tol), keeps the id when it stands there, follows it when another id stands there, and drops the decision with the reason when nothing or two things do. A record with no place for a numbered thing cannot retype or build on it.",
+   "question": null
   }
  ]
 }

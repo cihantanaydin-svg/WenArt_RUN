@@ -434,6 +434,9 @@ def check_accepted(doc) -> list:
         if not (isinstance(e, dict) and e.get("op") in ACCEPTED_OPS):
             out.append(f"{where}: effect.op is none of {', '.join(ACCEPTED_OPS)}")
             continue
+        pt = e.get("pointed")                         # review pass 2, C8-1: what each thing pointed at was; a later round finds it again by this
+        if pt is not None and not (isinstance(pt, dict) and all(isinstance(v, dict) and _text(v.get("kind")) for v in pt.values())):
+            out.append(f"{where}: effect.pointed is not {{id: {{kind, level, file, at, at_m, extent_m}}}}")
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),

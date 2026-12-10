@@ -12097,3 +12097,15 @@ Cause 8 on real19: with the round-3 proposals and the published round-2 file as 
 decor, refit, stair walk, bare Blender build, top-downs, RC17) is `ready`. The same round with the four anchors vetoed (`standing_veto`, proposals added
 to the stored ones) falls: 3 critical RC2 (L1 2.82 m, L2 1.70 m, L3 1.70 m off), the published state has 0, verdict ready -> fix before a pod run. The loop's open
 findings do not fall in either project (33 -> 33, 84 -> 84): the phase-2 target is not met by the round-3 proposals.
+
+**Review pass 2, C8-1 - a standing decision is carried by what it pointed at, not by the id.** `standing.inheritable` built each inherited proposal from
+the published `points_at` and `answer` only; the ids a reading numbers itself (`o_`, `d_`, `w_`, `f_`, `r_`, `ls_`, `gp_`) change when the reading changes
+and the place was never compared (`ident_place_tol_m` unused): a published "`o_L0_003` is a window" retyped whatever door `o_L0_003` is in the new
+reading. Rule (`reading_agent/pointed.py`): every verdict records `effect.pointed` = `{id: {kind, level, file, at (drawing frame), at_m (metres),
+extent_m}}` (`verify.verdict_of`, contract `check_accepted`); an inheriting round finds each thing again by place within `ident_place_tol_m` and extent
+within `standing_extent_tol` (new, 0.25): the id when it stands there (`same`), the one other thing of the kind that does (`moved`, kept in
+`inherited.moved`), else the decision is dropped with the reason in `apply.md` (nothing lies there, or several do). A finding verdict's evidence that is
+lost is left out while one piece remains (the fit rule measures the rest). A published file from before the record is read from its effect (anchor `at`,
+region `pin`, stair route `place`); a decision that retypes or builds on a numbered thing (`opening_type`, `line_role`, `opening_add`, `opening_merge`,
+`room_add`) and holds no place at all is dropped (it could be any thing now); the kinds that measure their own thing (anchors, routes, completions,
+verdicts, keeps) stay on their id and kind (`weak`). Tests: `tests/test_roundR4_standing2_20261210.py::test_c81_*`.
