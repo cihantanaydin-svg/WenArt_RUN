@@ -996,3 +996,73 @@ def test_review_a_refuted_rc7_finding_is_found_again_when_the_place_numbers_shif
     older = dict(verdict, fingerprint=dict(fp, message="place 4: " + fp["message"]))          # a file published before: the full message
     res = RCK.agent_verdicts([dict(shifted)], {"agent_finding_verdicts": [older]})
     assert res["matched"], "a stored fingerprint with the full message still matches"
+
+
+# ---- review pass 3, B2': a stored fingerprint is trusted only for a legacy formula that names the packet's own files
+def _stale_setup(reading, tmp_path):
+    out = tmp_path / PROJECT
+    out.parent.mkdir(parents=True, exist_ok=True)
+    PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w", ingest=lambda project, w: reading)
+    return out
+
+
+def _file_for(tmp_path, fp):
+    f = tmp_path / f"pf_{fp[:6]}.json"
+    f.write_text(json.dumps({"model": "m", "round": 1, "project": PROJECT, "packet": {"fingerprint": fp}, "proposals": [
+        {"id": "p001", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "floor_plan"}, "reason": "r", "confidence": 0.5}]}), encoding="utf-8")
+    return f
+
+
+def test_review_b2prime_a_copied_packet_json_of_this_formula_is_refused(reading, tmp_path):
+    """The wrong case: packet B holds other numbering than packet A, A's packet.json is copied into B: the file written for A must not bind to B."""
+    from wenart.reading_agent import ident as ID
+    from wenart.reading_agent import verify as VF
+
+    a = _stale_setup(reading, tmp_path / "a")
+    b = tmp_path / "b"
+    shutil.copytree(a, b)
+    draft = json.loads((b / "draft.json").read_text(encoding="utf-8"))
+    rows = draft["self_check"]["findings"]
+    assert len(rows) >= 2, "the fixture has findings to renumber"
+    rows[0]["id"], rows[1]["id"] = rows[1]["id"], rows[0]["id"]                   # the other numbering
+    (b / "draft.json").write_text(json.dumps(draft), encoding="utf-8")
+    fp_a = json.loads((a / "packet.json").read_text(encoding="utf-8"))["fingerprint"]
+    assert ID.of_folder(b).get("stale") and ID.of_folder(b)["fingerprint"] != fp_a
+    res = VF.verify(PROJECT, b, _file_for(tmp_path, fp_a), tmp_path / "r1", projects_dir=PROJECTS)
+    assert res["rejected_whole"] and "files changed" in res["rejected_whole"][0], res["rejected_whole"]
+    res = VF.verify(PROJECT, a, _file_for(tmp_path, fp_a), tmp_path / "r2", projects_dir=PROJECTS)
+    assert not res["rejected_whole"] and res["packet_identity"]["match"] is True, "the packet's own file still binds"
+    res = VF.verify(PROJECT, a, _file_for(tmp_path, fp_a), tmp_path / "r3", projects_dir=PROJECTS, reader_packet=b)
+    assert res["rejected_whole"] and "--reader-packet" in res["rejected_whole"][0], "a stale reader packet is refused as well"
+
+
+def test_review_b2prime_a_legacy_fingerprint_is_trusted_only_for_the_packets_own_files(reading, tmp_path):
+    from wenart.reading_agent import ident as ID
+
+    out = _stale_setup(reading, tmp_path)
+    pj = json.loads((out / "packet.json").read_text(encoding="utf-8"))
+    pj["fingerprint"] = "bd34797eaba8"
+    (out / "packet.json").write_text(json.dumps(pj), encoding="utf-8")
+    got = ID.of_folder(out)
+    assert got["fingerprint"] == "bd34797eaba8" and got["stored"] and not got.get("stale"), "the legacy case holds"
+    for key, wrong in (("project", "another"), ("reading_commit", "0000"), ("counts", {"questions": 1})):
+        bad = dict(pj, **{key: wrong})
+        (out / "packet.json").write_text(json.dumps(bad), encoding="utf-8")
+        got = ID.of_folder(out)
+        assert got.get("stale") and not got.get("stored") and got["fingerprint"].startswith("i2-"), key
+
+
+def test_review_b2prime_a_rebuild_that_stops_half_way_leaves_no_packet_json(reading, tmp_path, monkeypatch):
+    out = _stale_setup(reading, tmp_path)
+    assert (out / "packet.json").is_file()
+    real = PK.write_json
+
+    def broken(path, obj):
+        if str(path).endswith("questions.json"):
+            raise RuntimeError("stopped")
+        return real(path, obj)
+
+    monkeypatch.setattr(PK, "write_json", broken)
+    with pytest.raises(RuntimeError):
+        PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w2", ingest=lambda project, w: reading)
+    assert not (out / "packet.json").exists(), "the manifest of the packet before is gone, not left to pass for the files of this one"

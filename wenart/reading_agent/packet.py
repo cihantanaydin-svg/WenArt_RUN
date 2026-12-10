@@ -325,6 +325,7 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
             feedback = "feedback.md"
         else:
             log(f"{project}: round {round_n} but {prev} does not exist: no feedback.md")
+    (out / "packet.json").unlink(missing_ok=True)       # B2': a packet half made has no manifest, never the last one's
     write_json(out / "images.json", im.manifest)
     write_json(out / "draft.json", draft)
     write_json(out / "questions.json", {"version": 1, "project": project, "questions": qs})

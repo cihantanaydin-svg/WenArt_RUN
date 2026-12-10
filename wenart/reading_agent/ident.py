@@ -166,20 +166,33 @@ def identity(draft: dict, questions: list) -> dict:
 
 
 def of_folder(folder) -> dict:
-    """The identity of the packet in a folder (its ``draft.json`` and ``questions.json``). A packet made before this formula stored its own
-    fingerprint in ``packet.json``: that one is the folder's fingerprint (``stored`` true; the proposals written for the packet name it),
-    the prints are recomputed by this code from its files, so they agree with the prints of a packet made now."""
+    """The identity of the packet in a folder (its ``draft.json`` and ``questions.json``), the prints always computed from those files.
+
+    The fingerprint stored in ``packet.json`` is trusted in one case only (review of 10 Dec 2026, B2'): a packet made before the formula had a
+    version (a stored value with no ``i<VERSION>-`` prefix) whose ``packet.json`` names the same project and reading commit and the same number
+    of questions as the files: that value is the folder's fingerprint (``stored`` true), the proposals written for the packet name it. A stored
+    value of this formula that is not the computed one means the files changed after ``packet.json`` was written (a copied or left-over file,
+    a rebuild that stopped half way): the identity carries ``stale`` (the reason) and ``bind`` refuses it. Nothing else is taken on trust."""
     f = Path(folder)
     draft = json.loads((f / "draft.json").read_text(encoding="utf-8"))
     qs = (json.loads((f / "questions.json").read_text(encoding="utf-8")) or {}).get("questions") or []
     ident = identity(draft, qs)
     try:
-        stored = (json.loads((f / "packet.json").read_text(encoding="utf-8")) or {}).get("fingerprint")
+        pj = json.loads((f / "packet.json").read_text(encoding="utf-8")) or {}
     except (OSError, ValueError):
-        stored = None
-    if isinstance(stored, str) and stored and stored != ident["fingerprint"]:
-        ident = dict(ident, fingerprint=stored, computed_fingerprint=ident["fingerprint"], stored=True)
-    return ident
+        pj = {}
+    stored = pj.get("fingerprint") if isinstance(pj, dict) else None
+    if not (isinstance(stored, str) and stored) or stored == ident["fingerprint"]:
+        return ident
+    if stored.startswith(f"i{VERSION}-"):
+        return dict(ident, stale=f"packet.json of {f} names {stored} but its files make {ident['fingerprint']}: the files changed after it was written "
+                                 f"(a copied packet.json, or a rebuild that stopped half way); make the packet again")
+    mine = {"project": draft.get("project"), "reading_commit": draft.get("reading_commit"), "questions": len(qs)}
+    theirs = {"project": pj.get("project"), "reading_commit": pj.get("reading_commit"), "questions": (pj.get("counts") or {}).get("questions")}
+    if mine != theirs:
+        return dict(ident, stale=f"packet.json of {f} (fingerprint {stored}, an earlier formula) is of {theirs}, its files are of {mine}: it is not this "
+                                 f"packet's; make the packet again")
+    return dict(ident, fingerprint=stored, computed_fingerprint=ident["fingerprint"], stored=True)
 
 
 def line_md(ident: dict, commit: Optional[str]) -> str:
@@ -272,6 +285,10 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = N
 
         p = params()
     own = (doc.get("packet") or {}).get("fingerprint") if isinstance(doc.get("packet"), dict) else None
+    for who, ident in (("this packet", new), ("--reader-packet", old)):
+        if ident and ident.get("stale"):
+            return doc, {"checked": False, "file_fingerprint": own, "packet_fingerprint": new["fingerprint"], "remapped": {}, "gone": []}, [
+                f"{who}: {ident['stale']}"]
     if own and old and own != old["fingerprint"]:
         return doc, {"checked": True, "file_fingerprint": own, "packet_fingerprint": new["fingerprint"], "remapped": {}, "gone": [], "match": False}, [
             f"the file names packet {own} but --reader-packet is packet {old['fingerprint']}: the reader looked at one of them, not both"]
