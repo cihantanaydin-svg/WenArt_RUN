@@ -53,7 +53,52 @@ def rounds_of(folder: Path) -> list:
 
 
 def _fkey(f: dict) -> tuple:
-    return (f.get("check"), f.get("level") or f.get("level_id"), f.get("rule"), tuple(sorted(str(x) for x in f.get("element_ids") or [])))
+    """What a finding is, apart from where its reading numbers it: check, level, rule, element ids and its message less every number (the place,
+    an area, a count: they follow the reading). Findings of one key are told apart by ``_diff`` (review pass 3, smaller 1)."""
+    import re
+
+    words = " ".join(re.sub(r"[\d.,:;+/()\[\]'-]+", " ", str(f.get("message") or "")).split())
+    return (f.get("check"), f.get("level") or f.get("level_id"), f.get("rule"), tuple(sorted(str(x) for x in f.get("element_ids") or [])), words[:160])
+
+
+def _same_place(a: dict, b: dict) -> bool:
+    pa, pb = a.get("place"), b.get("place")
+    if isinstance(pa, (list, tuple)) and isinstance(pb, (list, tuple)) and len(pa) == len(pb) == 2:
+        return abs(pa[0] - pb[0]) < 0.01 and abs(pa[1] - pb[1]) < 0.01
+    return pa == pb
+
+
+def _diff(before: list, after: list) -> tuple:
+    """``(new, gone)`` findings of two readings, each finding its own: the key (``_fkey``) is shared by findings that no element id tells apart
+    (five RC5 majors on one level), so a key counts its findings: the applied reading's findings beyond the published ones are new (those at a place
+    the other reading has no finding of that key at come first), and the other way round for gone. One new finding is never hidden by an old one
+    of its key (review pass 3, smaller 1)."""
+    groups_b: dict = {}
+    groups_a: dict = {}
+    for f in before:
+        groups_b.setdefault(_fkey(f), []).append(f)
+    for f in after:
+        groups_a.setdefault(_fkey(f), []).append(f)
+
+    def excess(mine: list, other: list) -> list:
+        n = len(mine) - len(other)
+        if n <= 0:
+            return []
+        left = list(other)
+        unmatched = []
+        for f in mine:
+            hit = next((g for g in left if _same_place(f, g)), None)
+            if hit is None:
+                unmatched.append(f)
+            else:
+                left.remove(hit)
+        rest = [f for f in mine if f not in unmatched]
+        return (unmatched + rest)[:n]
+    new, gone = [], []
+    for k in set(groups_a) | set(groups_b):
+        new += excess(groups_a.get(k, []), groups_b.get(k, []))
+        gone += excess(groups_b.get(k, []), groups_a.get(k, []))
+    return new, gone
 
 
 def _self_check(before: dict, rerun: Path) -> dict:
@@ -62,10 +107,7 @@ def _self_check(before: dict, rerun: Path) -> dict:
     after_doc = read_json_or_none(rerun / "reading_check" / "reading_check.json")
     after = {"verdict": (after_doc or {}).get("verdict"), "counts": (after_doc or {}).get("counts") or {},
              "findings": DR.check_rows(after_doc, 10 ** 6) if after_doc else []}
-    b = {_fkey(f): f for f in (before or {}).get("findings") or []}
-    a = {_fkey(f): f for f in after["findings"]}
-    new = [a[k] for k in a if k not in b]
-    gone = [b[k] for k in b if k not in a]
+    new, gone = _diff((before or {}).get("findings") or [], after["findings"])
     return {"before": {"verdict": (before or {}).get("verdict"), "counts": (before or {}).get("counts") or {},
                        "findings": len((before or {}).get("findings") or [])},
             "after": {"verdict": after["verdict"], "counts": after["counts"], "findings": len(after["findings"])},
@@ -261,8 +303,8 @@ def published_compare(folder: Path, project: str, rerun: Path, loop_dir: Optiona
 
     # review pass 2 (smaller 1): by IDENTITY, not by count. A critical finding that is new against the published state falls the round even when
     # another one is gone, and so does a new major one (a veto or a dropped decision that opens RC4 again): the same test as the baseline's ``new_severe``
-    rows_p = {_fkey(f) for f in DR.check_rows(pc, 10 ** 6)}
-    new_sev = [f for f in DR.check_rows(ac, 10 ** 6) if _fkey(f) not in rows_p and f.get("severity") in SEVERE and not f.get("advisory")]
+    new_all, _gone = _diff(DR.check_rows(pc, 10 ** 6), DR.check_rows(ac, 10 ** 6))
+    new_sev = [f for f in new_all if f.get("severity") in SEVERE and not f.get("advisory")]
     new_crit = [f for f in new_sev if f.get("severity") == "critical"]
     lp, la = _loop_open(project, run, loop_dir), _loop_open(project, rerun, loop_dir)
     out.update(evaluated=True, folder=run.as_posix(), how=how, code=_code_of(run),

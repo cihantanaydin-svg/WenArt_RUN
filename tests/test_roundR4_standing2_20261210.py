@@ -316,3 +316,25 @@ def test_p31_a_legacy_stair_route_and_door_landing_on_ids_that_name_other_things
     things["L3"] = Thing(id="L3", kind="level", level="L3", file="", mpu=None, points=[], bpoints=[])
     slab = {"points_at": ["L3"], "effect": {"op": "completion", "target": "L3", "level": "L3", "completion": "slab"}}
     assert PT.map_points(src, slab, p, {})[0] == ["L3"]
+
+
+def test_p3_smaller1_findings_that_no_element_id_tells_apart_are_counted_so_a_new_one_is_not_hidden(tmp_path, monkeypatch):
+    from tests.test_roundR4_standing_20261210 import _published
+    from wenart.reading_agent import gate as GT
+
+    results, folder, rerun = _published(tmp_path, monkeypatch, 0, 0)
+    run = tmp_path / "published_run"
+    five = [("RC5", "major", "L1", [])] * 5
+    _findings_doc(run, five)
+    _findings_doc(rerun, five + [("RC5", "major", "L1", [])])                      # a sixth RC5 major on the level: the old key hid it behind the five
+    got = GT.published_compare(folder, "p", rerun, results_dir=results)
+    assert got["worse"] and "1 major" in got["worse"][0] and len(got["self_check"]["new_severe"]) == 1, got["worse"]
+    _findings_doc(rerun, five)
+    assert GT.published_compare(folder, "p", rerun, results_dir=results)["worse"] == []
+    _findings_doc(rerun, five[:3])
+    assert GT.published_compare(folder, "p", rerun, results_dir=results)["worse"] == []
+    # the baseline test counts the same way: new and gone by key and count
+    new, gone = GT._diff([{"check": "RC5", "level": "L1", "message": "wall 3 lies on no drawn line", "place": [1.0, 2.0]}],
+                         [{"check": "RC5", "level": "L1", "message": "wall 9 lies on no drawn line", "place": [1.0, 2.0]},
+                          {"check": "RC5", "level": "L1", "message": "wall 12 lies on no drawn line", "place": [8.0, 2.0]}])
+    assert len(new) == 1 and new[0]["place"] == [8.0, 2.0] and gone == []

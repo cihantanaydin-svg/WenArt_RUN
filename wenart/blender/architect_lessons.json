@@ -7618,6 +7618,16 @@
    "request": "A decision of a published file that retypes or builds on a numbered thing by its id (a stair route, a door landing, a retype) and measures nothing that tells another thing from it needs a recorded place in the DRAWING's frame before it is built on the id again; an id that now names another stair or door would get the old direction or the landing. Decisions that measure their own thing against the finding or the drawing stay on id and kind. A place the same file records for the id (an anchor's `at`) keeps the decision.",
    "lesson": "A decision of a published file that retypes or builds on a numbered thing by its id (a stair route, a door landing, a retype) and measures nothing that tells another thing from it needs a recorded place in the DRAWING's frame before it is built on the id again; an id that now names another stair or door would get the old direction or the landing. Decisions that measure their own thing against the finding or the drawing stay on id and kind. A place the same file records for the id (an anchor's `at`) keeps the decision.",
    "question": null
+  },
+  {
+   "id": "UL773",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A finding is its own key: findings that no element id tells apart (five RC5 majors on one level) must be counted per key, never collapsed, or one new finding is hidden behind an old one and the gate cannot see it. Compare readings by key AND count, the excess at a place the other reading has no finding at first.",
+   "lesson": "A finding is its own key: findings that no element id tells apart (five RC5 majors on one level) must be counted per key, never collapsed, or one new finding is hidden behind an old one and the gate cannot see it. Compare readings by key AND count, the excess at a place the other reading has no finding at first.",
+   "question": null
   }
  ]
 }

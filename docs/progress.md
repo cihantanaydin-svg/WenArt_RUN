@@ -12182,3 +12182,8 @@ RC2 findings (L1 2.82 m, L2 1.70 m, L3 1.70 m off) against 0 in the published st
 decision that retypes or builds on a numbered thing and measures nothing that tells another thing from it needs a place in the drawing's frame
 (`stair_route` and `completion` join the list); a place the same file records for the id (an anchor's `at`) keeps the decision; decisions that measure
 their own thing (a finding verdict's fit rule, an anchor's overlap, a region's pin) stay on id and kind. Test: `test_p31_*` (the reviewer's case).
+
+**Review pass 3, smaller 1.** `gate._fkey` (check, level, rule, element ids) collapsed findings with no element ids onto one key (real19: 83
+findings, 76 keys; real13: 282 findings, 159 keys), so a new RC5 major on a level could hide behind a published one. The key now holds the message
+less its numbers and `gate._diff` counts per key (excess findings are new or gone, those at an unmatched place first); the baseline test and the
+published compare both use it, the "new critical or major" test stays. Test: `test_p3_smaller1_*`.
