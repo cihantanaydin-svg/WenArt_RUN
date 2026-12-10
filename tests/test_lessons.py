@@ -117,3 +117,52 @@ def test_the_ai_gets_the_checks_evidence_and_the_rooms_facts():
     assert room["area_m2"] == 12.0 and room["open_air"] is True
     assert room["furniture"] == [{"id": "f1", "type": "table_dining", "source": "added_by_ai", "wood_tone": "medium",
                                   "metal": "black"}]
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 4, cause 9
+def test_the_architects_prompt_carries_a_lesson_of_every_architect_area_and_none_of_the_reading_area():
+    """The newest 40 lessons of all areas were all reading lessons (UL739 to UL778, area ``other``): the AI architect's prompt held no furniture, decor,
+    terrace or site lesson. The prompt is chosen per area, newest first across the areas, and never takes a reading lesson."""
+    xs = [x for x in L.lessons() if x["status"] != "process"]
+    text = L.prompt_text()
+    areas = {x["area"] for x in xs if x["area"] != L.READING_AREA}
+    assert len(areas) <= L.PROMPT_LIMIT, "more areas than the prompt's limit: the rule needs a second round"
+    for a in sorted(areas):
+        assert any(f"- {x['lesson']}" in text for x in xs if x["area"] == a), f"no lesson of area {a} in the architect's prompt"
+    assert not any(f"- {x['lesson']}" in text for x in xs if x["area"] == L.READING_AREA), "a reading lesson in the architect's prompt"
+    assert text.count("\n- ") <= L.PROMPT_LIMIT and "terrace" in text
+    # the reading agent's prompt is the reading area, nothing else
+    rd = L.prompt_text(consumer="reading")
+    assert rd and all(any(x["lesson"] in line for x in xs if x["area"] == L.READING_AREA) for line in rd.splitlines()[1:])
+    # the lessons of the reading rounds R1 to R4 are tagged for the stage they teach
+    assert all(x["area"] == L.READING_AREA for x in L.lessons() if 731 <= int(x["id"][2:]) <= 778)
+
+
+def test_the_prompt_takes_the_newest_per_area_in_turn_and_the_limit_is_kept(tmp_path):
+    path = tmp_path / "lessons.json"
+    items = [{"id": f"UL{n}", "date": f"2026-12-{n % 28 + 1:02d}", "area": "reading", "status": "open", "request": "r", "lesson": f"reading lesson {n}"}
+             for n in range(100, 160)]
+    items += [{"id": f"UL{n}", "date": "2026-01-01", "area": a, "status": "open", "request": "r", "lesson": f"{a} lesson {n}"}
+              for n, a in ((1, "furniture"), (2, "furniture"), (3, "decor"), (4, "site"), (5, "other"))]
+    items.append({"id": "UL6", "date": "2026-01-02", "area": "furniture", "status": "process", "request": "r", "lesson": "how we work"})
+    path.write_text(json.dumps({"version": 1, "lessons": items}), encoding="utf-8")
+    text = L.prompt_text(path, limit=4)
+    lines = text.splitlines()[1:]
+    assert len(lines) == 4 and not any("reading" in x for x in lines) and not any("how we work" in x for x in lines)
+    assert {x.split()[1] for x in lines} == {"furniture", "decor", "site", "other"}              # one of each area before a second of furniture
+    assert len(L.prompt_text(path, limit=40).splitlines()) == 1 + 5                                 # every architect lesson, no reading, no process
+    assert len(L.prompt_text(path, limit=3, consumer="reading").splitlines()) == 1 + 3
+
+
+def test_a_new_lesson_has_the_area_of_the_stage_it_teaches(tmp_path):
+    path = tmp_path / "lessons.json"
+    path.write_text(json.dumps({"version": 1, "lessons": []}), encoding="utf-8")
+    assert LA.add_with_ai("the reading agent's gate must compare findings by identity", None, path=path)["area"] == "reading"
+    assert LA.add_with_ai("a verdict on a finding with no fit rule refutes nothing", None, path=path)["area"] == "reading"
+    assert LA.add_with_ai("the bathrooms need towels", None, path=path)["area"] == "other"
+    assert LA.add_with_ai("the bathrooms need towels", None, path=path, area="decor")["area"] == "decor"
+    # a model that answers "other" for a reading matter does not make it other; one that names an area keeps it
+    reply = {"lesson": "The reading's packet must show everything its questions point at.", "area": "other", "question": "Does the packet show it?", "checks": []}
+    assert LA.add_with_ai("the packet", MockModel(critic=[reply]), path=path)["area"] == "reading"
+    reply = dict(reply, lesson="Every kitchen counter is styled.", area="decor")
+    assert LA.add_with_ai("kitchen counters", MockModel(critic=[reply]), path=path)["area"] == "decor"

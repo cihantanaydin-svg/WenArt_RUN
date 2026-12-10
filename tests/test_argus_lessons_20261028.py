@@ -126,7 +126,8 @@ def test_the_line_runs_in_the_report_and_its_findings_are_rechecked_after_a_fix(
 def test_every_lesson_is_measured_or_asked():
     cov = LS.coverage()
     by = {x["id"]: x for x in L.lessons()}
-    missing = [lid for lid, row in cov.items() if not row["code"] and not row["walk"] and by[lid]["area"] != "process"]
+    # a reading lesson is measured by the reading check and its gates, not by a walk of the house (review pass 4, cause 9: the lessons of the reading rounds)
+    missing = [lid for lid, row in cov.items() if not row["code"] and not row["walk"] and by[lid]["area"] not in ("process", "reading")]
     assert missing == [], missing
     assert all(lid in by for ls in LS.CHECK_LESSONS.values() for lid in ls)
     inner = {q["lesson"] for q in LS.lesson_questions("interior")}

@@ -12232,3 +12232,13 @@ keeps the id tokens of the message and strips the numbers that follow the readin
 **Review pass 4, smaller.** `pointed.PLACE_REQUIRED_OPS` listed the ops that need a place, so a new op was lenient by default. It is inverted: `SELF_MEASURING_OPS`
 (anchor overlap, finding verdict fit rule, region class / storey / repeat_of through the region pin, storey from a section through its text handles, keep) names the
 ops that measure their own thing; any other op is strict. The pass-3 tests stay. Test: `test_p42_*`.
+
+**Review pass 4, cause 9.** `tests/test_lessons.py::test_the_ai_prompt_and_the_report_carry_the_lessons` failed on the head: `architect_lessons.prompt_text` took the
+newest 40 non-process lessons of all areas, and the reading rounds' lessons (UL739 to UL778, area `other`) filled all 40, so the AI architect's prompt held no furniture,
+decor, terrace or site lesson. General fix: (1) a lesson has the area of the stage it teaches: `lessons add` takes `--area`, the model's area, else guesses `reading`
+from the words of a reading or structure matter (`architect_lessons.guess_area`), never `other` for one; the 48 lessons UL731 to UL778 are retagged `reading` by
+`scripts/retag_reading_lessons_20261210.py` (run once; ids and texts kept); (2) `prompt_text(consumer=...)`: the architect gets the newest lessons of its own areas
+(all but `reading`, never `process`) round-robin across the areas up to the unchanged limit of 40, so no area with lessons is left out; the reading agent's consumer gets the
+`reading` area; the architect's lesson review (`agent.lessons`) no longer asks the house about a reading lesson. The Argus test that every lesson is measured or asked
+exempts the reading area like the process one (a reading lesson is measured by the reading check and its gates, not by a walk of the house). Tests:
+`test_the_architects_prompt_carries_a_lesson_of_every_architect_area_*`, `test_the_prompt_takes_the_newest_per_area_*`, `test_a_new_lesson_has_the_area_*`.

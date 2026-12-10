@@ -74,11 +74,53 @@ def report_md(review_rec: Optional[dict], path: Optional[Path] = None) -> list[s
     return out
 
 
-def prompt_text(path: Optional[Path] = None, limit: int = 40) -> str:
-    """The lessons as the AI architect's guidance (the user's preferences, newest first)."""
-    xs = [x for x in lessons(path) if x.get("status") != "process"]
-    xs.sort(key=lambda x: (str(x.get("date") or ""), x["id"]), reverse=True)
-    lines = [f"- {x['lesson']}" for x in xs[:limit] if x.get("lesson")]
+# the area of the lessons that teach the reading stage (the reading agent, its gate, the standing rule, the reading's checks): the architect of the
+# furnished building never takes them (review pass 4, cause 9), the reading agent's prompt takes only them
+READING_AREA = "reading"
+PROMPT_LIMIT = 40
+# words that name a reading or structure matter: a request that holds one is of the reading area when no model gave it an area
+READING_WORDS = ("reading", "reader", "packet", "proposal", "verdict", "standing decision", "published file", "self-check", "pre-flight", "preflight",
+                 "replay", "fuzz", "pinned", "gate of", "the gate", "harness", "reading agent", "reading_agent", "fingerprint", "structure loop",
+                 "reading check", "reading_check", "fit rule", "anchor", "round r1", "round r2", "round r3", "round r4")
+
+
+def guess_area(text: str) -> str:
+    """The area of a request no model classified: ``reading`` when it names a reading or structure matter, else ``other``."""
+    low = str(text or "").lower()
+    return READING_AREA if any(w in low for w in READING_WORDS) else "other"
+
+
+def is_architect_area(area: Optional[str]) -> bool:
+    return str(area or "other") != READING_AREA
+
+
+def prompt_text(path: Optional[Path] = None, limit: int = PROMPT_LIMIT, consumer: str = "architect") -> str:
+    """The lessons as a consumer's guidance (the user's preferences, newest first).
+
+    ``consumer`` ``architect`` (the AI architect of the furnished building): the newest ``limit`` lessons of the architect's own areas (every area but
+    ``reading``; never a ``process`` lesson), chosen PER AREA, so no area that has lessons is left out: newest first across the areas, round-robin (the
+    area with the newest lesson first, one lesson of each area in turn) until ``limit``. ``consumer`` ``reading`` (the reading agent): the newest
+    ``limit`` lessons of the ``reading`` area. Review pass 4, cause 9: the newest 40 of all areas were 40 reading lessons, and the architect's prompt
+    held no furniture, decor, terrace or site lesson."""
+    xs = [x for x in lessons(path) if x.get("status") != "process" and x.get("lesson")]
+    if consumer == "reading":
+        xs = [x for x in xs if x.get("area") == READING_AREA]
+    else:
+        xs = [x for x in xs if is_architect_area(x.get("area"))]
+    newest = lambda x: (str(x.get("date") or ""), x["id"])      # noqa: E731
+    by: dict = {}
+    for x in sorted(xs, key=newest, reverse=True):
+        by.setdefault(x.get("area") or "other", []).append(x)
+    order = sorted(by, key=lambda a: newest(by[a][0]), reverse=True)
+    chosen: list = []
+    depth = 0
+    while len(chosen) < limit and any(len(by[a]) > depth for a in order):
+        for a in order:
+            if len(by[a]) > depth and len(chosen) < limit:
+                chosen.append(by[a][depth])
+        depth += 1
+    chosen.sort(key=newest, reverse=True)
+    lines = [f"- {x['lesson']}" for x in chosen]
     return "What the user has taught us (apply it to every choice):\n" + "\n".join(lines) if lines else ""
 
 
@@ -88,7 +130,7 @@ def next_id(items: list[dict]) -> str:
     return f"UL{n + 1:02d}"
 
 
-def add_lesson(request: str, lesson: Optional[str] = None, *, area: str = "other", question: Optional[str] = None,
+def add_lesson(request: str, lesson: Optional[str] = None, *, area: Optional[str] = None, question: Optional[str] = None,
                checks: Optional[list] = None, status: str = "open", path: Optional[Path] = None,
                date: Optional[str] = None) -> dict:
     """Append one lesson (``lesson`` None: the request itself, ``open``) and write the file. Returns the record."""
@@ -96,7 +138,8 @@ def add_lesson(request: str, lesson: Optional[str] = None, *, area: str = "other
     data = load(p)
     items = data.setdefault("lessons", [])
     rec = {"id": next_id(items), "date": date or time.strftime("%Y-%m-%d", time.gmtime()),
-           "area": area if area in AREAS else "other", "status": status if status in STATUSES else "open",
+           "area": area if area in AREAS and not (area == "other" and guess_area(f"{request} {lesson or ''}") != "other") else
+           guess_area(f"{request} {lesson or ''}"), "status": status if status in STATUSES else "open",
            "checks": [str(c) for c in checks or []], "request": request.strip(),
            "lesson": (lesson or request).strip(), "question": (question or "").strip() or None}
     items.append(rec)
