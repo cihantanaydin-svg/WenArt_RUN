@@ -171,7 +171,9 @@ def test_b4_the_prints_do_not_depend_on_the_numbers_and_the_fingerprint_does_on_
     a, qs, draft = _ident()
     shifted = [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in qs]            # the same questions, numbered from q002
     b = ID.identity(draft, shifted)
-    assert sorted(a["question_prints"].values()) == sorted(b["question_prints"].values()) and a["fingerprint"] == b["fingerprint"]
+    assert sorted(a["question_prints"].values()) == sorted(b["question_prints"].values())
+    assert a["fingerprint"] != b["fingerprint"], "the same questions numbered otherwise are another packet: ids must be mapped, not taken as they stand"
+    assert ID.identity(draft, qs)["fingerprint"] == a["fingerprint"]
     changed = [dict(qs[0], why="another text")] + qs[1:]
     assert ID.identity(draft, changed)["fingerprint"] != a["fingerprint"]
     assert "packet identity" in ID.line_md(a, "abc") and a["fingerprint"] in ID.line_md(a, "abc")
@@ -706,3 +708,57 @@ def test_pass2_the_site_area_text_tolerance_is_named_and_a_text_of_another_area_
     assert RCK._site_area_text(site, 15.2, (10.5, 10.0)) and RCK._site_area_text(site, 15.3, (10.5, 10.0)), "within the named tolerance"
     assert not RCK._site_area_text(site, 15.6, (10.5, 10.0)), "the wrong case: 2.6 % off is another area"
     assert not RCK._site_area_text(site, 15.2, (14.0, 10.0)), "and another place is another text"
+
+
+# ---- cause 1 (after pass 2): the identity of a question or finding holds no id of the packet's own numbering
+def _numbered_packet(shift=0):
+    """A packet of self-check findings and the questions about them; ``shift`` numbers every finding that many places later (a finding came in above)."""
+    rows = [{"id": f"sc{k + 1 + shift:03d}", "check": "RC11", "severity": "major", "level": "L0", "message": f"opening o{k} is too narrow",
+             "element_ids": [f"o{k}"], "place": [float(k), 2.0], "rule": "narrow"} for k in range(4)]
+    rows.append({"id": f"sc{5 + shift:03d}", "check": "RC7", "severity": "minor", "level": "L0", "message": "place 3: room label 'A' at (1, 1) m in no closed face",
+                 "element_ids": [], "place": 3, "at": [1.0, 1.0], "text": "A", "claim": "label_in_no_face"})
+    qs = [{"id": f"q{k + 1 + shift:03d}", "kind": "self_check", "level": "L0", "points_at": r["element_ids"], "place": r.get("at") or r["place"],
+           "why": r["message"], "finding": r["id"], "draft_answer": {"check": r["check"], "severity": r["severity"], "finding": r["id"]}}
+          for k, r in enumerate(rows)]
+    draft = {"reading_commit": "abc", "self_check": {"findings": rows}, "loop_findings": {"rows": []}}
+    return draft, qs
+
+
+def test_cause1_a_packet_whose_findings_are_numbered_one_later_maps_every_question_and_finding():
+    from wenart.reading_agent import ident as ID
+
+    (d0, q0), (d1, q1) = _numbered_packet(0), _numbered_packet(1)
+    old, new = ID.identity(d0, q0), ID.identity(d1, q1)
+    assert sorted(old["question_prints"].values()) == sorted(new["question_prints"].values()), "no question print holds a finding id"
+    assert sorted(old["finding_prints"].values()) == sorted(new["finding_prints"].values()), "no finding print holds its own id or the number of its place"
+    assert old["fingerprint"] != new["fingerprint"], "the fingerprint holds the numbering: the same prints numbered one later are another packet"
+    doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": []}
+    for k, q in enumerate(q0):
+        doc["proposals"].append({"id": f"a{k}", "kind": "question_answer", "points_at": ["x"], "answer": {"question": q["id"], "as": "keep"}, "reason": "r", "confidence": 0.5})
+        doc["proposals"].append({"id": f"b{k}", "kind": "finding_verdict", "points_at": ["x"], "answer": {"finding": d0["self_check"]["findings"][k]["id"],
+                                 "verdict": "false", "because": "b"}, "reason": "r", "confidence": 0.5})
+    out, rec, bad = ID.bind(doc, new, old)
+    assert not bad and not rec["gone"], rec["gone"]
+    got = [(p["answer"].get("question") or p["answer"].get("finding")) for p in out["proposals"]]
+    assert got == [x for k in range(len(q0)) for x in (q1[k]["id"], d1["self_check"]["findings"][k]["id"])]
+    assert not rec.get("loose"), "every one maps by its exact print"
+
+
+def test_cause1_the_loose_key_holds_no_packet_id_and_a_question_of_another_check_or_thing_still_does_not_map():
+    from wenart.reading_agent import ident as ID
+
+    d0, q0 = _numbered_packet(0)
+    d1, q1 = _numbered_packet(1)
+    assert ID.question_loose(q0[1]) == ID.question_loose(q1[1]), "only the finding id differs: the same loose key"
+    q1[1] = dict(q1[1], why="another text", place=[1.2, 2.0])               # reworded, 0.2 m off: the loose tier maps it
+    q1[2] = dict(q1[2], draft_answer={"check": "RC9", "severity": "major", "finding": "sc004"})        # another check
+    q1[3] = dict(q1[3], points_at=["o9"])                                    # another drawn thing
+    old, new = ID.identity(d0, q0), ID.identity(d1, q1)
+    doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": [
+        {"id": f"a{k}", "kind": "question_answer", "points_at": ["x"], "answer": {"question": q0[k]["id"], "as": "keep"}, "reason": "r", "confidence": 0.5}
+        for k in (1, 2, 3)]}
+    out, rec, bad = ID.bind(doc, new, old)
+    got = [p["answer"]["question"] for p in out["proposals"]]
+    assert got == [q1[1]["id"], f"{q0[2]['id']}@gone", f"{q0[3]['id']}@gone"] and rec["loose"] == [q0[1]["id"]], got
+    f_old, f_new = ID.identity(d0, q0), ID.identity(dict(d1, self_check={"findings": [dict(r, check="RC12") for r in d1["self_check"]["findings"]]}), q1)
+    assert set(f_old["finding_loose"].values()).isdisjoint(f_new["finding_loose"].values()), "another check is another finding group"

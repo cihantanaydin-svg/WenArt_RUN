@@ -30,30 +30,56 @@ def _place(v):
     return [round(float(x), 1) for x in v] if isinstance(v, (list, tuple)) and len(v) == 2 else None
 
 
-def question_print(q: dict) -> str:
-    """What makes a question the same question in another packet: its kind, level, the ids it points at, its place, its text and its draft
-    answer (never its number, its image or its finding id)."""
+PACKET_NUMBERED = frozenset({"finding", "completion", "image", "question", "id", "loop_id", "crop"})
+# the keys of a question's draft answer that name a thing by the numbering of this packet (a self-check question carries the id of its
+# finding, a completion question the id of its completion): never part of an identity (review of 10 Dec 2026, round R3, cause 1)
+
+
+def _stable(obj):
+    """``obj`` without any key of ``PACKET_NUMBERED``, at any depth: what a draft answer says apart from where this packet numbers it."""
+    if isinstance(obj, dict):
+        return {k: _stable(v) for k, v in obj.items() if k not in PACKET_NUMBERED}
+    if isinstance(obj, list):
+        return [_stable(v) for v in obj]
+    return obj
+
+
+def _unnumbered(text, row) -> str:
+    """A finding's message without the number its check gave the place (RC7 words ``place 4: ...``): that number follows the order of
+    this reading's places, not the drawing."""
+    text = str(text or "")
+    n = (row or {}).get("place")
+    if isinstance(n, int) and not isinstance(n, bool):
+        text = text.replace(f"place {n}: ", "", 1)
+    return text
+
+
+def question_print(q: dict, why: Optional[str] = None) -> str:
+    """What makes a question the same question in another packet: its kind, level, the ids of drawn things it points at, its place, its text
+    and its draft answer less the ids of this packet's numbering (never its number, its image, its finding or completion id)."""
     return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": list(q.get("points_at") or []), "place": _place(q.get("place")),
-               "why": q.get("why"), "draft_answer": q.get("draft_answer")})
+               "why": q.get("why") if why is None else why, "draft_answer": _stable(q.get("draft_answer"))})
 
 
 def question_loose(q: dict) -> str:
-    """The question without its text and place: the same kind, level, ids pointed at and draft answer. A second reading of the same drawing
-    words the same question with other numbers (a distance, an area); this is what stays."""
-    return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": sorted(q.get("points_at") or []), "draft_answer": q.get("draft_answer")})
+    """The question without its text and place: the same kind, level, ids pointed at and draft answer (less this packet's numbering). A second
+    reading of the same drawing words the same question with other numbers (a distance, an area); this is what stays."""
+    return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": sorted(q.get("points_at") or []), "draft_answer": _stable(q.get("draft_answer"))})
 
 
 def finding_loose(source: str, row: dict) -> str:
-    """The group a finding of another packet may belong to: its source, check or kind and level (the same drawn thing is tested apart:
-    ``same_finding``)."""
-    return _h({"source": source, "check": row.get("check") or row.get("kind"), "level": row.get("level")})
+    """The group a finding of another packet may belong to: its source, check, kind, claim or rule, severity and level (the same drawn thing
+    is tested apart: ``same_finding``)."""
+    return _h({"source": source, "check": row.get("check"), "kind": row.get("kind"), "claim": row.get("claim"), "rule": row.get("rule"),
+               "level": row.get("level")})
 
 
 def finding_print(source: str, row: dict) -> str:
-    """The same for a finding of the self-check or the loop: its check or kind, level, message, elements and place."""
-    return _h({"source": source, "check": row.get("check") or row.get("kind"), "level": row.get("level"),
-               "message": str(row.get("message") or row.get("description") or "")[:300], "element_ids": list(row.get("element_ids") or [])[:12],
-               "place": _place(row.get("place") or row.get("at"))})
+    """The same for a finding of the self-check or the loop: its check, kind, claim or rule, level, message (less the number of its place),
+    elements and place; never its id."""
+    return _h({"source": source, "check": row.get("check"), "kind": row.get("kind"), "claim": row.get("claim"), "rule": row.get("rule"),
+               "level": row.get("level"), "message": _unnumbered(row.get("message") or row.get("description"), row)[:300],
+               "element_ids": list(row.get("element_ids") or [])[:12], "place": _place(row.get("place") or row.get("at"))})
 
 
 def _point(row: dict):
@@ -90,7 +116,13 @@ def _regions(draft: dict) -> dict:
 def identity(draft: dict, questions: list) -> dict:
     """``{"fingerprint", "reading_commit", "question_prints": {id: print}, "finding_prints": {id: print}, "question_loose", "finding_loose",
     "frames", "regions", "question_facts", "finding_facts"}`` of a packet's draft and questions. The facts are what ``same_thing`` compares."""
-    qp = {q["id"]: question_print(q) for q in questions if q.get("id")}
+    rows_by_id = {}
+    for r in (draft.get("self_check") or {}).get("findings") or []:
+        rows_by_id[r.get("id")] = r
+    for r in (draft.get("loop_findings") or {}).get("rows") or []:
+        rows_by_id[r.get("id")] = r
+        rows_by_id.setdefault(r.get("loop_id"), r)
+    qp = {q["id"]: question_print(q, _unnumbered(q.get("why"), rows_by_id.get(q.get("finding")))) for q in questions if q.get("id")}
     ql = {q["id"]: question_loose(q) for q in questions if q.get("id")}
     measured = {c.get("id"): c.get("measured") for c in draft.get("completions") or []}
     qf = {q["id"]: {"place": _point(q), "region": q.get("region"), "level": q.get("level"),
@@ -109,7 +141,7 @@ def identity(draft: dict, questions: list) -> dict:
             fp.setdefault(r["loop_id"], fp[r["id"]])
             fl.setdefault(r["loop_id"], fl[r["id"]])
             ff.setdefault(r["loop_id"], facts)
-    whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.values()), "findings": sorted(fp.values())})
+    whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.items()), "findings": sorted(fp.items())})
     return {"fingerprint": whole, "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
             "question_loose": ql, "finding_loose": fl, "frames": _frames(draft), "regions": _regions(draft), "question_facts": qf,
             "finding_facts": ff}
