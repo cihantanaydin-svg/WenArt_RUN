@@ -549,3 +549,32 @@ def test_p5_1_an_old_fingerprint_that_fits_two_rows_is_ambiguous_and_never_the_f
     standing = {"standing": [{"id": "st001", "from": "p1", "round": 2, "kind": "finding_verdict", "decision": d}]}
     recs, metas, skipped = ST.inheritable(SimpleNamespace(p=cx.p, draft=cx.draft, src=SimpleNamespace()), standing, [], {})
     assert recs == [] and skipped[0]["how"] == "dropped" and "ambiguous" in skipped[0]["why"], skipped
+
+
+def test_p5_2_the_empty_list_leniency_is_for_a_packet_of_an_earlier_formula_only():
+    """The reviewer's case (r4rev/case_p5b.py): two packets of the CURRENT formula, a located finding in the reader's packet, an unlocated one of the same
+    wording in this packet: the verdict was mapped onto it. The identity formula is version 4 now (the element ids of a finding mean more); the leniency
+    for rows with no element ids is for a packet whose fingerprint is of an earlier formula."""
+    from wenart.reading_agent import ident as I
+    from wenart.reading_agent import params
+
+    assert I.VERSION == 4
+    msg = "a stair reaches no floor above"
+
+    def draft(rows, commit):
+        return {"reading_commit": commit, "self_check": {"findings": rows}, "levels": [], "regions": []}
+    row = lambda i, ids: {"id": i, "check": "RC17", "level": "L0", "kind": "stair_end", "message": msg, "element_ids": ids, "place": None}      # noqa: E731
+    old = I.identity(draft([row("sc001", ["st_L0_001"])], "c1"), [])
+    new = I.identity(draft([row("sc004", [])], "c2"), [])
+    assert old["fingerprint"].startswith("i4-") and new["fingerprint"].startswith("i4-")
+    doc = {"packet": {"fingerprint": old["fingerprint"]}, "proposals": [{"id": "p1", "kind": "finding_verdict", "answer": {"finding": "sc001", "verdict": "false"}}]}
+    out, rec, _ = I.bind(doc, new, old, params())
+    assert out["proposals"][0]["answer"]["finding"] == "sc001@gone", out         # a located finding is not an unlocated one
+    # the same two packets, the reader's of the formula before (version 3, the locator not in the ids): the same message names the same finding
+    old3 = dict(old, fingerprint="i3-" + old["fingerprint"][3:], version=3)
+    doc3 = {"packet": {"fingerprint": old3["fingerprint"]}, "proposals": doc["proposals"]}
+    out, rec, _ = I.bind(json.loads(json.dumps(doc3)), new, old3, params())
+    assert out["proposals"][0]["answer"]["finding"] == "sc004", out
+    # an older packet's unlocated row is found by the new packet's located one, and not when the messages differ
+    assert I.same_finding({"message": msg, "elements": []}, {"message": msg, "elements": ["r5"]}, old3, new, params())
+    assert not I.same_finding({"message": msg, "elements": []}, {"message": msg + "!", "elements": ["r5"]}, old3, new, params())

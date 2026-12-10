@@ -12276,3 +12276,8 @@ in either project.
 level and message, and the first row won (two RC6 rows told apart only by their region: r_B's verdict went to r_A's finding). Now `_finding_matches` collects the rows that fit
 (rows with the very same element ids first) and a decision is carried only when exactly one fits; none: "not in this packet"; several: dropped as "ambiguous". Test: `test_p5_1_*`
 (the reviewer's case).
+
+**Review pass 5, item 2.** `ident.same_finding`'s empty-list leniency (pass 4 follow-up) was not gated: two packets of the current formula mapped a verdict on a located
+finding onto an unlocated one. The element ids of a finding changed meaning with the locator, so `ident.VERSION` is 4 and the leniency holds only when the reader's packet is of an
+earlier formula (fingerprint without the `i4-` prefix). The docstring now says that the message is compared less the number its check gave its place (`_unnumbered`) and nothing
+else. Test: `test_p5_2_*` (the reviewer's case).

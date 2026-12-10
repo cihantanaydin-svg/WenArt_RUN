@@ -7708,6 +7708,16 @@
    "request": "A match that is lenient to carry an old record forward (an old fingerprint without a locator) must say when it is ambiguous: collect every row that fits, prefer the exact one, carry the decision only when exactly one fits, else drop it with \"ambiguous\". The first of several matches is a verdict on a finding the decision never judged.",
    "lesson": "A match that is lenient to carry an old record forward (an old fingerprint without a locator) must say when it is ambiguous: collect every row that fits, prefer the exact one, carry the decision only when exactly one fits, else drop it with \"ambiguous\". The first of several matches is a verdict on a finding the decision never judged.",
    "question": null
+  },
+  {
+   "id": "UL782",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [],
+   "request": "When what a record's fields mean changes, the version of its formula changes with it, and a leniency that exists only to read the older meaning is gated on the older version; two records of the current formula never get the lenient match.",
+   "lesson": "When what a record's fields mean changes, the version of its formula changes with it, and a leniency that exists only to read the older meaning is gated on the older version; two records of the current formula never get the lenient match.",
+   "question": null
   }
  ]
 }
