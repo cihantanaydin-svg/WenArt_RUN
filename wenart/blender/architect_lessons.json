@@ -7448,6 +7448,16 @@
    "request": "Round R4 cause 7 (UL755): a packet must show the reader everything its questions point at. A level a finding or question names lists every line set (paged files per level past draft_lines_max), and every region that is no level's plan but holds a titled plan or roof plan raises a question, so a plan the reading made no level of is never silent.",
    "lesson": "Round R4 cause 7 (UL755): a packet must show the reader everything its questions point at. A level a finding or question names lists every line set (paged files per level past draft_lines_max), and every region that is no level's plan but holds a titled plan or roof plan raises a question, so a plan the reading made no level of is never silent.",
    "question": null
+  },
+  {
+   "id": "UL756",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R4 cause 1b (UL756): a wall the reasoning reader builds from a drawn line is measured by RC5 against the lines it cites, not against the layers' votes: it stands on those lines by construction, and a door layer's line is still no wall face for RC4.",
+   "lesson": "Round R4 cause 1b (UL756): a wall the reasoning reader builds from a drawn line is measured by RC5 against the lines it cites, not against the layers' votes: it stands on those lines by construction, and a door layer's line is still no wall face for RC4.",
+   "question": null
   }
  ]
 }

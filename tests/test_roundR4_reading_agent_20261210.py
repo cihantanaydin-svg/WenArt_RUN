@@ -659,3 +659,29 @@ def test_cause7_the_question_is_in_the_packets_questions_and_names_the_region():
     qs = Q.build(src, draft, VF.params())
     got = [q for q in qs if q["kind"] == "region_split"]
     assert len(got) == 1 and got[0]["points_at"] == ["r1"] and got[0]["draft_answer"].get("unassigned") and "made no level of" in got[0]["why"], qs
+
+
+# ------------------------------------------------------------------------------------------------------ cause 1b: RC5 on the reader's walls
+def test_cause1_rc5_measures_a_reader_wall_against_the_lines_it_cites_and_no_other_wall_gets_them():
+    """Round R4 (cause 1, found at the real13 re-run): taking the reader's walls out of the layer votes left them on 'no drawn wall line'
+    (19 new minor RC5 findings); the lines a reader wall cites are its drawn lines."""
+    from wenart import reading_check as RC
+
+    tf = (1, 0, 0, 0, 1, 0)
+    strokes = [_stroke("LINE:A", "DOORS", (0, 2.96), (5, 2.96)), _stroke("LINE:B", "DOORS", (0, 3.04), (5, 3.04))]
+    page = _page(strokes)
+    base = [_wall("w1", (0, 0), (5, 0), layer="WALL")]
+    segs = [((0, -0.1), (5, -0.1)), ((0, 0.1), (5, 0.1))]       # the wall layer's own faces: the level has drawn wall lines
+    agent = _wall("w2", (0, 3), (5, 3), t=0.08, layer="DOORS", rule="reading_agent_line_role")
+    agent["evidence"][0]["entity"] = "LINE:A+LINE:B"
+    cited = RC.cited_segments(page, tf, base + [agent])
+    assert set(cited) == {"w2"} and len(cited["w2"]) == 2
+    assert not [f for f in RC.wall_findings(segs, base + [agent], "L0", cited=cited) if f["check"] == "RC5" and f.get("wall_id") == "w2"]
+    # the wrong cases: without the citation the wall lies on no drawn wall line; a cited id the page lacks cites nothing; a wall the reader did
+    # not build gets no such lines even when its evidence names an entity
+    assert [f for f in RC.wall_findings(segs, base + [agent], "L0") if f.get("wall_id") == "w2"]
+    agent2 = dict(agent, evidence=[dict(agent["evidence"][0], entity="LINE:X")])
+    assert RC.cited_segments(page, tf, [agent2]) == {}
+    drawn = _wall("w3", (0, 3), (5, 3), t=0.08, layer="DOORS")
+    drawn["evidence"][0]["entity"] = "LINE:A+LINE:B"
+    assert RC.cited_segments(page, tf, [drawn]) == {}

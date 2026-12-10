@@ -12031,3 +12031,8 @@ a name with a level mark in letters `plan_title_height_ratio` times the region's
 (`draft_answer.unassigned`) naming the region and the titles. On real13 this finds the terrace plan title that the reading folded into the
 section region r1 (it made no level of it). New thresholds `draft_page_rows`, `unassigned_texts_max`, `plan_title_height_ratio` in
 `defaults.yaml` and `BUILTIN`. Tests: `test_cause7_*`.
+
+**Cause 1b (found at the real13 re-run of the round).** Taking the reader's walls out of the layer votes cleared RC4 but left them "on no drawn wall
+line" for RC5 (19 new minor findings: the reader's walls stand on lines of a door layer). `reading_check.cited_segments`: RC5 measures a wall the
+reader built against the drawn lines its evidence cites (`entity`, ids joined by `+`) as well as against the wall layers' lines; RC4 is unchanged (a
+cited door-layer line is still no wall face), a wall the reader did not build gets nothing. Test: `test_cause1_rc5_measures_a_reader_wall_*`.
