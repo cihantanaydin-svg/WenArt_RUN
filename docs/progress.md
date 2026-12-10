@@ -11855,3 +11855,5 @@ recorded 35; loop open 84 -> 84; self-check 282 -> 265 (6 new, 7 gone), critical
 (r_L4_teras): the drawing says 15.20 m2, the model has 68.0 m2"): the stacking anchors p003/p004 (measured, drawn-wall overlap 0.19 -> 0.43/0.58, L4
 moved 2.95 m / 2.42 m onto L3) put the label of the drawn terrace inside the inferred `roof_terrace_floor` room (slab outline less rooms), so RC3 compares
 its area text with that room. real13 is NOT published. The cause is in RC3 (an inferred floor is no room the area text speaks of), not in the reader.
+
+- Review of 10 Dec 2026: fixes of round R3: B1: the RC14 core_continuity rule takes only a lift or shaft room (or a lift text) on the other storey the finding names, never the finding's own lift (no shortcut by element id: `fit.SELF_MEASURED`), and measures the overlap with the finding's lift against `sense.LIFT_IOU_MIN` in the pinned registration (`pin_between`); a lift 1.9 m off with 5 % overlap and the own lift are rejected. Tests `test_b1_*`.

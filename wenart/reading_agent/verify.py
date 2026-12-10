@@ -2141,9 +2141,11 @@ def v_finding_verdict(cx: Ctx, rec: dict):
                 near = math.hypot(c[0] - float(place[0]), c[1] - float(place[1]))
         here = FT.level_ok(row, key, t)
         located = place is None     # a finding of a whole level: the level is its place
-        if not (ref in ids or (here and (waived is not None or (located and not ids) or (near is not None and near <= p["finding_evidence_reach_m"])))):
+        own = key in FT.SELF_MEASURED       # review of 10 Dec 2026 (B1): the rule measures it, the finding's own element is no shortcut
+        if not ((ref in ids and not own) or (here and (own or waived is not None or (located and not ids)
+                                                         or (near is not None and near <= p["finding_evidence_reach_m"])))):
             why.append(f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
-                       + ("" if here else f" and on {t.level}, not {row.get('level')}"))
+                       + ("" if here else f" and on {t.level}, not {FT.evidence_level(row, key)}"))
             continue
         bad = None if waived is not None else run_rule(rule, cx, row, t)   # off the plan: the plan is the evidence, no element is wanted
         (why if bad else fit).append(f"{ref}: {bad}" if bad else ref)

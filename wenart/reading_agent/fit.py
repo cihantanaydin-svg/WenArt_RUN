@@ -19,6 +19,7 @@ from typing import Optional
 
 LEVEL_FREE = frozenset({"RC6:label_outside"})                   # a finding of no level (a warning of the whole reading): evidence may be on any level
 TEXT_OFF_PLAN = frozenset({"room_missing", "plan_not_read", "mirror_twin_missing"})   # a schedule table lies outside every plan: its text has no level
+SELF_MEASURED = frozenset({"RC14:core_continuity"})   # the rule measures the evidence against the finding itself (level, overlap): no shortcut by element id, no reach test in the generic loop
 PLACE_WAIVER = frozenset({"lift_missing", "stair_missing", "balcony_missing"})   # a loop point off the plan (``questions.place_check``) is no drawn thing
 
 
@@ -138,18 +139,57 @@ def fit_edge_of_outdoor(cx, row: dict, t) -> Optional[str]:
 
 
 # ------------------------------------------------------------------------------------------------------ RC14
-def fit_core_continues(cx, row: dict, t) -> Optional[str]:
-    """``RC14:core_continuity`` (a lift with no lift above or below it): the evidence is the lift or shaft room, or a drawn text that
-    names a lift, on the OTHER storey the finding names (``other_level``), within ``finding_core_reach_m`` of the lift's place."""
+def _lift_polygon(cx, row: dict):
+    """The outline of the lift the finding is about (its own element id, else the lift room that holds its place), building metres."""
     from shapely.geometry import Point, Polygon
 
     from wenart.ingest import completion as CP
     from wenart.reading_check import sense as SN
 
+    def poly_of(rm):
+        pts = (rm or {}).get("polygon") or []
+        if len(pts) < 3:
+            return None
+        g = Polygon(pts)
+        return g if g.is_valid else g.buffer(0)
+
+    for eid in row.get("element_ids") or []:
+        g = poly_of(cx.src.rooms.get(eid))
+        if g is not None:
+            return g
     pt = point_of(row)
-    if pt is None:
-        return "the finding has no place to compare with"
-    reach = cx.p["finding_core_reach_m"]
+    for rm in cx.src.rooms.values():
+        if rm.get("level_id") == row.get("level") and (CP.is_lift(rm) or SN.sense_type(rm) == "lift"):
+            g = poly_of(rm)
+            if g is not None and pt is not None and g.distance(Point(pt)) <= cx.p["finding_core_reach_m"]:
+                return g
+    return None
+
+
+def fit_core_continues(cx, row: dict, t) -> Optional[str]:
+    """``RC14:core_continuity`` (a lift with no lift above or below it): the evidence is the lift or shaft room of the OTHER storey the
+    finding names (``other_level``), never the finding's own lift, that overlaps the lift by ``sense.LIFT_IOU_MIN`` of the smaller one (the
+    reading check's own measure) in the registration the file's verified stacking anchors pin (``pin_between``). A drawn text that names a
+    lift on that storey fits when it lies within ``finding_core_reach_m`` of the lift's outline in the same registration (review of
+    10 Dec 2026, B1)."""
+    from shapely import affinity
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import completion as CP
+    from wenart.reading_agent import verify as V
+    from wenart.reading_check import sense as SN
+
+    other = row.get("other_level")
+    if not other:
+        return "the finding names no other storey to look for the lift on"
+    if t.level != other:
+        return f"it is on {t.level}, the finding asks for a lift on {other} (the finding's own lift is not evidence against it)"
+    if t.id in set(row.get("element_ids") or []):
+        return f"{t.id} is the finding's own lift"
+    own = _lift_polygon(cx, row)
+    if own is None:
+        return "the finding's lift has no outline to compare with"
+    dx, dy = V.pin_between(cx, other, row.get("level"))                 # the other storey's frame laid onto the finding's, as pinned
     if t.kind == "room":
         rm = t.data or {}
         if not (CP.is_lift(rm) or SN.sense_type(rm) == "lift" or rm.get("room_type") == "shaft"):
@@ -158,19 +198,23 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
         if len(poly) < 3:
             return "the room has no outline"
         g = Polygon(poly)
-        d = float((g if g.is_valid else g.buffer(0)).distance(Point(pt)))
-    elif t.kind == "text":
+        g = affinity.translate(g if g.is_valid else g.buffer(0), dx, dy)
+        share = float(own.intersection(g).area) / max(min(own.area, g.area), 1e-9)
+        if share < SN.LIFT_IOU_MIN:
+            return (f"its outline overlaps the lift by {share:.0%} of the smaller one in the pinned registration "
+                    f"(shift {dx:+.2f}, {dy:+.2f} m), a lift that continues overlaps by {SN.LIFT_IOU_MIN:.0%}")
+        return None
+    if t.kind == "text":
         if not CP.is_lift({"label": t.text}):
             return f"the text {t.text!r} names no lift"
         c = t.bcentre()
         if c is None:
             return "the text has no place on the level"
-        d = math.dist(c, pt)
-    else:
-        return f"it is a {t.kind}, not a lift or shaft room or a text that names one"
-    if d > reach:
-        return f"it lies {d:.1f} m from the lift's place (within {reach:.1f} m)"
-    return None
+        d = float(own.distance(Point(c[0] + dx, c[1] + dy)))
+        if d > cx.p["finding_core_reach_m"]:
+            return f"it lies {d:.1f} m from the lift's outline in the pinned registration (within {cx.p['finding_core_reach_m']:.1f} m)"
+        return None
+    return f"it is a {t.kind}, not a lift or shaft room or a text that names one"
 
 
 # ------------------------------------------------------------------------------------------------------ RC6 and RC7
