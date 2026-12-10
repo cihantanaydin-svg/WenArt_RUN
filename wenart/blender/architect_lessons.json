@@ -7378,6 +7378,16 @@
    "request": "A proposals file written for another packet maps its ids only to the same drawn thing: the same place after the readings' registrations are composed, the same region box and the same measured extent, never by kind and level alone; a table text elsewhere is another text; a roof is measured against a roof outline, never the plan hull (review of round R3, pass 2, 10 Dec 2026).",
    "lesson": "A proposals file written for another packet maps its ids only to the same drawn thing: the same place after the readings' registrations are composed, the same region box and the same measured extent, never by kind and level alone; a table text elsewhere is another text; a roof is measured against a roof outline, never the plan hull (review of round R3, pass 2, 10 Dec 2026).",
    "question": null
+  },
+  {
+   "id": "UL749",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A wall the reasoning reader builds from a line set or a picture box is no vote that the layer of that line draws walls (RC4 read the door layer's other strokes as drawn wall faces the model does not build, 8 m to 25 m on every level of real13), and it joins the wall network like a drawn wall: its ends move along its own axis onto the walls within the builder's join tolerance and a single line takes the thickness of the walls it joins (round R4, cause 1, 10 Dec 2026).",
+   "lesson": "A wall the reasoning reader builds from a line set or a picture box is no vote that the layer of that line draws walls (RC4 read the door layer's other strokes as drawn wall faces the model does not build, 8 m to 25 m on every level of real13), and it joins the wall network like a drawn wall: its ends move along its own axis onto the walls within the builder's join tolerance and a single line takes the thickness of the walls it joins (round R4, cause 1, 10 Dec 2026).",
+   "question": null
   }
  ]
 }

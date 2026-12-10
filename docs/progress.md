@@ -11935,3 +11935,25 @@ its area text with that room. real13 is NOT published. The cause is in RC3 (an i
 - Round R3, 10 Dec 2026, cause review pass 4 (the words two messages share): `ident._words` drops every token with a digit or an underscore before the share of two messages is counted (an id such as `f_L0_020` or a rule name is a name, and its fragments inflated the share: RC16 continuous against overlap on one stair reached 0.61 and mapped, now 0.56 and is `@gone`). The fixture messages of the S2 tests say their rule in words. Test: the RC16 pair does not map, the same words with other numbers still do, and the earlier tokenisation would have mapped the pair.
 
 - Round R3, 10 Dec 2026, cause review pass 5 (a rebase of a level without label_outside): `parts_whole.rebase_frame` reads `ex.label_outside` with a default (`getattr(..., None)`) and moves it when present: a level built by older code, or by a stage that does not set the field (round R3, M4), rebases as before. Found by `test_roundW1_parts_whole_20261206::test_rebase_moves_everything_of_the_level_and_says_so` (unchanged, passes again); test: a rebase of a level with no `label_outside` and one with it.
+
+
+## Round R4: what the reader proposes must close the room, not open new findings (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md`, the builder's round after the reader's round 3 (`reader_reports.md`, "round 3"; brief
+`brief_phase2_r4.md`). Every rule is general (no project, layer or block name; a word of a language belongs to the vocabulary tables).
+Thresholds: `reading_agent:` of `wenart/defaults.yaml`, mirrored in `BUILTIN`. Tests: `tests/test_roundR4_reading_agent_20261210.py`.
+Lessons UL749 and on.
+
+**Cause 1: applied line_role walls open RC4 instead of closing it (the real13 fall)** (`reading_check.model_wall_layers`,
+`ingest/agent_build.py:join_wall`). Diagnosis on the apply rerun of round 3 (`round3/apply/rerun`, real13 L0): the 31 walls the reader built
+from line sets carry the layer of THEIR line in their evidence (`KAPI-GOR`, a door layer), and RC4 reads "the layers the reading took the
+walls from" (`model_wall_layers`) as wall layers: so every other stroke of the door layer (402 of them on L0) became a "drawn wall face",
+the paired ones (door leaves) were faces "the model does not build", and RC4 read 20.5 m / 25.5 m / 25.5 m / 24.5 m on L0..L3 (name-only
+layers: nothing). The new walls were not the missing faces, their own faces were covered. Rule: the evidence of a wall the reasoning
+reader built (`rule` `reading_agent...`) is no vote that its layer draws walls (`model_wall_layers` leaves it out; the wall itself stays
+covered by its band; a DRAWN wall on that layer still votes). Second half of the rule (the brief's "joins the wall network like any drawn
+wall"): `agent_build.join_wall` moves each end of a wall built from a line or a pair along its own axis onto the centre line of the wall it
+meets within the builder's own join tolerance (`generic.core.JOIN_MAX_M`, 0.4 m, read from there, never copied; a wall is never swallowed:
+a move that leaves under 5 cm is no join), or onto the end of a wall on its own line; a wall from a single line (no measured pair width)
+inherits the median thickness of the walls it joins; the joins are in the outcome, the wall's `adjusted_by_ai.changed` and the message. A T
+is not cut into two walls: the wall it meets keeps its record and its openings (the builder's union needs no split). Tests: `test_cause1_*`.

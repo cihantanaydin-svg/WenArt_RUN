@@ -80,6 +80,84 @@ def _moved(pts, lid, shifts):
     return [[q[0] + dx, q[1] + dy] for q in pts]
 
 
+def wall_join_m() -> float:
+    """The wall-join tolerance of the builder (``generic.core.JOIN_MAX_M``): a free wall end this close to a wall on its own line joins it.
+    The reader's walls use the same value, never a copy (round R4, cause 1)."""
+    from wenart.ingest.generic import core
+
+    return float(core.JOIN_MAX_M)
+
+
+def _axis_hit(p0, d, a, b, reach: float):
+    """The signed distance ``t`` along the unit direction ``d`` from ``p0`` at which the line through ``p0`` meets the segment ``a-b``
+    (extended by ``reach`` at both its ends), or None when the two are parallel (within 20 degrees) or the segment is not met."""
+    ex, ey = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(ex, ey)
+    if n <= 1e-9:
+        return None
+    ex, ey = ex / n, ey / n
+    cross = d[0] * ey - d[1] * ex
+    if abs(cross) < math.sin(math.radians(20.0)):
+        return None
+    wx, wy = a[0] - p0[0], a[1] - p0[1]
+    t = (wx * ey - wy * ex) / cross                      # p0 + t d lies on the line through a, b
+    u = ((p0[0] + t * d[0] - a[0]) * ex + (p0[1] + t * d[1] - a[1]) * ey)
+    if not -reach <= u <= n + reach:
+        return None
+    return t
+
+
+def join_wall(building: dict, wall: dict, measured_width: bool, reach: Optional[float] = None) -> list:
+    """Join the ends of a wall the reader built to the wall network like a drawn wall (round R4, cause 1): an end within ``reach`` (default
+    ``wall_join_m()``, the builder's tolerance) of another wall of the level is moved ALONG the wall's own axis onto that wall's centre line
+    (a corner or a T: the wall keeps its direction); when no wall is met that way, an end near the end of a wall on its own line is moved onto
+    it (a collinear run). A wall built from a single line (no measured pair width) inherits the median thickness of the walls it joins.
+    Returns the joins, ``{"end", "to", "moved_m", "how"}``; the wall is changed in place. Nothing is cut or removed: a T needs no split, the
+    wall it meets keeps its record and its openings."""
+    reach = wall_join_m() if reach is None else reach
+    lid = wall.get("level_id")
+    others = [w for w in building.get("walls") or [] if w is not wall and w.get("level_id") == lid and w.get("start") and w.get("end")]
+    out, thick = [], []
+    pts = [list(wall["start"]), list(wall["end"])]
+    ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+    if ln <= 1e-6:
+        return out
+    ux, uy = (pts[1][0] - pts[0][0]) / ln, (pts[1][1] - pts[0][1]) / ln
+    for which in (0, 1):
+        d = (-ux, -uy) if which == 0 else (ux, uy)            # outward along the axis
+        p0 = pts[which]
+        best = None
+        for o in others:
+            half = float(o.get("thickness") or 0.0) / 2.0
+            t = _axis_hit(p0, d, o["start"], o["end"], half)
+            if t is not None and -reach <= t <= reach and (best is None or abs(t) < abs(best[0])):
+                best = (t, o, "meets")
+        if best is None:
+            for o in others:
+                for e in (o["start"], o["end"]):
+                    t = (e[0] - p0[0]) * d[0] + (e[1] - p0[1]) * d[1]
+                    off = abs((e[0] - p0[0]) * d[1] - (e[1] - p0[1]) * d[0])
+                    if -reach <= t <= reach and off <= max(float(o.get("thickness") or 0.0), float(wall.get("thickness") or 0.0)) \
+                            and (best is None or abs(t) < abs(best[0])):
+                        best = (t, o, "end")
+        if best is None:
+            continue
+        t, o, how = best
+        if ln + t <= 0.05:                                    # a move that would swallow the wall is no join
+            continue
+        if abs(t) > 1e-6:
+            pts[which] = [round(p0[0] + t * d[0], 4), round(p0[1] + t * d[1], 4)]
+            ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+        out.append({"end": "start" if which == 0 else "end", "to": o.get("id"), "moved_m": round(abs(t), 3), "how": how})
+        if o.get("thickness"):
+            thick.append(float(o["thickness"]))
+    wall["start"], wall["end"] = pts
+    if out and not measured_width and thick:
+        thick.sort()
+        wall["thickness"] = round(thick[len(thick) // 2], 3)
+    return out
+
+
 def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
     """``line_role`` applied (module docstring)."""
     p = _p()
@@ -119,9 +197,16 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
         if heights:
             new["height"] = heights[len(heights) // 2]
+        # round R4 (cause 1): the wall joins the wall network like a drawn one (its ends meet the walls within the builder's join tolerance)
+        joins = join_wall(building, new, bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width")))
+        if joins:
+            new["adjusted_by_ai"]["changed"]["joined"] = joins
+            if new["thickness"] != thick:
+                new["adjusted_by_ai"]["changed"]["thickness"] = [thick, new["thickness"]]
         building.setdefault("walls", []).append(new)
-        return AR.outcome(dec, "applied", f"{wid}: a wall of {thick:.2f} m on the drawn pair {rec.get('id')} ({e.get('target')})",
-                          {"role": [was, "wall"], "wall": wid})
+        return AR.outcome(dec, "applied", f"{wid}: a wall of {new['thickness']:.2f} m on the drawn pair {rec.get('id')} ({e.get('target')})"
+                          + (f", joined at {len(joins)} end(s) to {', '.join(sorted({j['to'] for j in joins}))}" if joins else ""),
+                          {"role": [was, "wall"], "wall": wid, **({"joined": joins} if joins else {})})
     if role in NON_WALL and was == "wall":
         target = next((w for w in walls if w.get("id") == e.get("target")), None)
         if target is None:

@@ -531,12 +531,21 @@ def storey_area_causes(building: dict) -> list:
     return out
 
 
+AGENT_EVIDENCE_PREFIX = "reading_agent"    # the ``rule`` of the evidence of a record the reasoning reader's decision built
+
+
 def model_wall_layers(walls: list) -> set:
-    """The layers the reading took a level's walls from (their evidence), upper case."""
+    """The layers the reading took a level's walls from (their evidence), upper case.
+
+    Round R4 (cause 1): a wall the reasoning reader built from a line set or a picture box names the layer of THAT line, which
+    says nothing about the layer (a door layer's shop front is one wall, not a vote that the door layer draws walls). Counting its
+    layer here made every other stroke of a door or window layer a "drawn wall face" and opened RC4 on every level the reader
+    added a wall to (real13 L0..L3: 8 m to 25 m of "faces the model does not build"). The wall itself stays covered: its band is in
+    ``wall_findings``' ``model`` like any wall's."""
     out = set()
     for w in walls:
         for ev in w.get("evidence") or []:
-            if isinstance(ev, dict) and ev.get("layer"):
+            if isinstance(ev, dict) and ev.get("layer") and not str(ev.get("rule") or "").startswith(AGENT_EVIDENCE_PREFIX):
                 out.add(str(ev["layer"]).upper())
     return out
 
