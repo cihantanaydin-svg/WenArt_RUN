@@ -485,24 +485,37 @@ def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
     return None
 
 
+_LETTERS = re.compile(r"[^\W\d_]")
+_DIGIT = re.compile(r"\d")
+
+
+def _plain_letters(text) -> bool:
+    """A text of letters with no digit in it (a name, a material): '12.50 m2', 'FLAT 3' and 'type 2' are not."""
+    return bool(_LETTERS.search(text or "")) and not _DIGIT.search(text or "")
+
+
 def _finish_list(cx, t, texts: list, cx0: float, cy0: float, tol: float, mpu: float) -> Optional[str]:
-    """Round R4 (cause 6): a finish list (rooms and their materials, no numbers) is a table too: ``finding_finish_rows_min`` or more
-    rows of letters stand in the label's column, and a title stands above them (aligned within ``finding_table_title_reach_m``) in
-    letters taller than the label's by ``finding_table_title_ratio``. None when it is one, else why not."""
+    """Round R4 (cause 6, review B5): a finish list (rooms and their materials, no numbers) is a table too: ``finding_finish_rows_min`` or
+    more OTHER rows stand in the label's column (rows are texts of letters with no digit, one per line; the label itself is no row of its
+    own list), every one under a title (letters, no digit) that stands above the column within ``finding_table_title_reach_m`` and is
+    ``finding_table_title_ratio`` times as tall as the label. A room's label with its area text and a taller text near it is no list.
+    None when it is one, else why not."""
     p = cx.p
     own = next((x for x in texts if x["id"] == t.id), None)
     h = float((own or {}).get("height") or 0.0)
     if h <= 0:
         return "the label has no drawn height to compare a title with"
     big = p["finding_table_title_ratio"] * h
-    letters = [x for x in texts if abs(x["at"][0] - cx0) <= tol and re.search(r"[^\W\d_]", x["text"] or "") and float(x.get("height") or 0.0) < big]
-    rows = sorted({round(x["at"][1] / max(tol, 1e-9)) for x in letters})
+    own_row = round(cy0 / max(tol, 1e-9))
+    letters = [x for x in texts if abs(x["at"][0] - cx0) <= tol and _plain_letters(x["text"]) and float(x.get("height") or 0.0) < big]
+    rows = sorted({round(x["at"][1] / max(tol, 1e-9)) for x in letters if x["id"] != t.id} - {own_row})
     if len(rows) < p["finding_finish_rows_min"]:
-        return f"{len(rows)} row(s) of letters stand in its column (a finish list has {p['finding_finish_rows_min']} or more)"
+        return (f"{len(rows)} other row(s) of letters with no number stand in its column (a finish list has "
+                f"{p['finding_finish_rows_min']} or more besides the label)")
     top = max(x["at"][1] for x in letters)
     reach = p["finding_table_title_reach_m"] / mpu
-    title = [x for x in texts if re.search(r"[^\W\d_]", x["text"] or "") and x["at"][1] > top + tol / 2 and x["at"][1] - top <= reach
-             and abs(x["at"][0] - cx0) <= reach and float(x.get("height") or 0.0) >= p["finding_table_title_ratio"] * h]
+    title = [x for x in texts if _plain_letters(x["text"]) and x["at"][1] > top + tol / 2 and x["at"][1] - top <= reach
+             and abs(x["at"][0] - cx0) <= reach and float(x.get("height") or 0.0) >= big]
     if not title:
         return (f"no title in letters {p['finding_table_title_ratio']:g} times as tall as the label's stands above its column "
                 f"(within {p['finding_table_title_reach_m']:g} m)")

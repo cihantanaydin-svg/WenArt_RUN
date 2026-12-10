@@ -7478,6 +7478,16 @@
    "request": "A verdict's reach is the finding's own reach (one named value shared with the check that raised it) and a label rule reads the label's kind from the room-name table: a door near a living room's label is no entrance (review of R4, B3)",
    "lesson": "A verdict's reach is the finding's own reach (one named value shared with the check that raised it) and a label rule reads the label's kind from the room-name table: a door near a living room's label is no entrance (review of R4, B3)",
    "question": null
+  },
+  {
+   "id": "UL759",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A table rule counts only what a table is made of: rows of letters with no digit, never the label itself, under a taller title; a room label with its area text is no list (review of R4, B5)",
+   "lesson": "A table rule counts only what a table is made of: rows of letters with no digit, never the label itself, under a taller title; a room label with its area text is no list (review of R4, B5)",
+   "question": null
   }
  ]
 }

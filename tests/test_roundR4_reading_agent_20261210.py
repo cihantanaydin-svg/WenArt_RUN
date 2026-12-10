@@ -572,7 +572,7 @@ def test_cause6_a_label_off_the_plan_that_stands_at_a_door_of_the_outer_wall_is_
     assert RN.names_role("Ana GİRİŞ", "porch") and RN.names_role("Porch", "porch") and not RN.names_role("Oturma Odası", "porch")
 
 
-def _finish_texts(title_h=2.0, rows=("Hall", "Kitchen", "Bath")):
+def _finish_texts(title_h=2.0, rows=("Hall", "Kitchen", "Bath", "Store")):
     out = [{"id": f"TEXT:{k}", "text": n, "at": [100.0, 50.0 - 2.0 * k], "layer": "t", "height": 1.0} for k, n in enumerate(rows)]
     if title_h:
         out.append({"id": "TEXT:T", "text": "Room finishes", "at": [100.0, 53.0], "layer": "t", "height": title_h})
@@ -594,10 +594,22 @@ def test_cause6_a_finish_list_with_no_numbers_is_a_table_when_a_title_stands_abo
     assert v != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", m
     # the wrong cases: no title, a title no taller than the rows, one row only
     for texts, why in ((_finish_texts(title_h=0), "no title"), (_finish_texts(title_h=1.0), "no title"),
-                       (_finish_texts(rows=("Kitchen",)), "row(s) of letters")):
+                       (_finish_texts(rows=("Hall", "Kitchen")), "1 other row(s) of letters")):
         cx2, R3 = _finish_cx(texts)
         v, m, *_ = R3._v3(cx2, "sc001", ["TEXT:1"])
         assert v == "rejected" and why in m, (why, m)
+    # review B5 (case_h): the label itself is no row, a text with a number is no row, a taller text near a room's label is no title of a list
+    texts = [{"id": "TEXT:1", "text": "Kitchen", "at": [100.0, 50.0], "layer": "t", "height": 1.0},
+             {"id": "TEXT:2", "text": "12.50 m2", "at": [100.0, 48.0], "layer": "t", "height": 1.0},
+             {"id": "TEXT:T", "text": "FLAT 3", "at": [100.0, 52.0], "layer": "t", "height": 2.0}]
+    cx3, R3 = _finish_cx(texts)
+    v, m, *_ = R3._v3(cx3, "sc001", ["TEXT:1"])
+    assert v == "rejected" and "0 other row(s)" in m, m
+    # two rows besides the label are one short of the three a list needs; with numbers in the rows they are no rows at all
+    cx4, R3 = _finish_cx(_finish_texts(rows=("Hall", "Kitchen", "Bath")))
+    assert R3._v3(cx4, "sc001", ["TEXT:1"])[0] == "rejected"
+    cx5, R3 = _finish_cx(_finish_texts(rows=("Hall", "Kitchen", "Bath 2", "Store 12.5 m2")))
+    assert R3._v3(cx5, "sc001", ["TEXT:1"])[0] == "rejected"
 
 
 def test_cause6_the_new_thresholds_are_named_in_the_defaults_and_in_the_builtin_set():

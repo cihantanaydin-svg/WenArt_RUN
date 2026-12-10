@@ -12025,8 +12025,10 @@ reach (`critic_checks.ENTRANCE_REACH_M`, 2.5 m, one named value read from there:
 measurement had refused; the parameter `finding_entrance_reach_m` is gone) of the drawn entrance (a place off the plan waives the reach test only,
 `PLACE_WAIVER`). `RC6:label_outside` by design: the same door test, and the label must name an entrance (`room_names.names_role`: the room-name table's
 porch role in any language of the table; the first version never read the label, a living room's label with a door 1 m away was accepted). Schedule tables that are finish lists
-(rows of letters, no numbers): `finding_finish_rows_min` rows in the column plus a title `finding_table_title_ratio` times as tall within
-`finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. Two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
+(review B5: the first version counted any text with one letter as a row, the label itself as a row, and two rows were enough, so a room's label
+with its area text and a taller text near it was a "table"): a row is a text of letters with NO digit, the label itself is no row of its own list,
+`finding_finish_rows_min` (now 3) OTHER rows stand in its column, all under a title of letters (no digit) `finding_table_title_ratio` times as tall
+within `finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. Two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
 claim) are adjusted to the new rule (the second now uses a check that still has none). Tests: `test_cause6_*` (each rule with its wrong case).
 
 **Cause 7 - packet completeness (the reader could not see what its own questions pointed at).** (a) A level the self-check's findings, the loop's
