@@ -491,7 +491,7 @@ def rebase_frame(ex, delta, level_id: str = "", why: str = "") -> set:
         if row.get("line_building"):
             row["line_building"] = [_pt(q, delta) for q in row["line_building"]]
     shift_records(ex.reading_places, delta)
-    shift_records(ex.label_outside, delta)
+    shift_records(getattr(ex, "label_outside", None), delta)       # a level built by older code, or by a stage that does not set it, has none
     seen = shift_records(rep.get("decisions") or [], delta)
     tf = list(ex.transform_to_building)
     tf[2], tf[5] = round(tf[2] - delta[0], 6) + 0.0, round(tf[5] - delta[1], 6) + 0.0

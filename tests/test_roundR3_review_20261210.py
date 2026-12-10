@@ -1211,3 +1211,26 @@ def test_review_pass4_the_words_two_messages_share_leave_out_ids_and_numbers():
     old = ID.identity(*packet(None, cont))                                          # an earlier commit's row: no rule on it
     assert _bound_ids(old, ID.identity(*packet("overlap", over, shift=4))) == ("q001@gone", "sc001@gone"), "another rule of the stair is another finding"
     assert _bound_ids(old, ID.identity(*packet("continuous", cont.replace("0.12", "0.15"), shift=4))) == ("q005", "sc005"), "the same words, other numbers: the same finding"
+
+
+def test_review_pass5_a_rebase_reads_label_outside_with_a_default_and_moves_it_when_present():
+    from tests import test_roundW1_parts_whole_20261206 as W1
+    from wenart.ingest import parts_whole as PW
+
+    def ex(**kw):
+        e = W1._ex(walls=[((3.1, 16.1), (8, 16.1))], openings=[], labels=[("A", (4, 17))], furniture=[], dims=[])
+        e.site, e.separators, e.notes = {}, [], []
+        e.transform_to_building = [1.0, 0.0, -2.0, 0.0, 1.0, -1.0]
+        e.report = {"origin_m": [2.0, 1.0], "decisions": [], "symbols": [], "separators": []}
+        e.reading_places = []
+        for k, v in kw.items():
+            setattr(e, k, v)
+        return e
+
+    without = ex()
+    assert not hasattr(without, "label_outside"), "a level built by older code has no such field"
+    PW.rebase_frame(without, (3.0, 16.0), "L0")                                      # the wrong case: this raised AttributeError
+    assert without.walls[0].start == (0.1, 0.1)
+    with_it = ex(label_outside=[{"text": "OTOPARK", "at": [4.0, 17.0]}])
+    PW.rebase_frame(with_it, (3.0, 16.0), "L0")
+    assert with_it.label_outside[0]["at"] == [1.0, 1.0], "present: it moves with the level"
