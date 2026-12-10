@@ -7856,6 +7856,19 @@
    "request": "A lesson that no stage consumes teaches nothing: every lesson of the reading area must name its measure in its checks (a reading check RC<n>, a gate gate:<name> or a test test:<file>::<test> that exists) or be shown to the reader in packet.md (section \"What the user has taught us about reading\", the unmeasured lessons first, newest first, the limit and the line length named in defaults.yaml and the built-in set); exempting an area from the coverage test without a consumer hides lessons, it does not measure them (review of R4, pass 5, item 7).",
    "lesson": "A lesson that no stage consumes teaches nothing: every lesson of the reading area must name its measure in its checks (a reading check RC<n>, a gate gate:<name> or a test test:<file>::<test> that exists) or be shown to the reader in packet.md (section \"What the user has taught us about reading\", the unmeasured lessons first, newest first, the limit and the line length named in defaults.yaml and the built-in set); exempting an area from the coverage test without a consumer hides lessons, it does not measure them (review of R4, pass 5, item 7).",
    "question": null
+  },
+  {
+   "id": "UL787",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause1_a_hull_wall_completion_on_a_drawn_line_is_a_wall_of_the_round_and_comes_before_the_room",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause1_without_that_wall_the_room_is_still_rejected_and_the_message_names_the_open_ends"
+   ],
+   "request": "A room closes from the walls of its own round: every wall the reader builds in a file (a line_role wall, a hull_wall completion that points at a drawn line, the joins) is applied to the wall network before any room or opening of the same file is measured, in verify and in apply by one order function; and a face that stays open says which wall ends are free, so the reader knows which line to point at.",
+   "lesson": "A room closes from the walls of its own round: every wall the reader builds in a file (a line_role wall, a hull_wall completion that points at a drawn line, the joins) is applied to the wall network before any room or opening of the same file is measured, in verify and in apply by one order function; and a face that stays open says which wall ends are free, so the reader knows which line to point at.",
+   "question": null
   }
  ]
 }

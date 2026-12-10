@@ -1821,8 +1821,8 @@ def v_completion(cx: Ctx, rec: dict):
         # round R3 (item 6): a hull wall the reader proposes where a line is drawn names that line (a line set, a picture box or a drawn
         # entity): the same code path as a wall decision, the wall is built from the drawn lines
         try:
-            probe = src.resolve(ref)
-        except ResolveError:
+            probe = cx.thing(ref)
+        except Reject:
             probe = None
         if probe is not None and probe.kind in ("line_set", "image_box", "entity"):
             rec2 = dict(rec, answer={"role": "wall"})
@@ -2728,10 +2728,18 @@ def is_anchor_rec(rec: dict) -> bool:
     return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
 
 
-def tier_of(rec: dict) -> int:
+def tier_of(rec: dict, cx: Optional["Ctx"] = None) -> int:
     """The dependency order of a file's proposals (round R4, cause 2): ``order.tier_of_rec``, the one function ``agent_reading.apply_building``
-    sorts by too (``order.tier_of_effect``): 0 the stacking anchors, 1 the walls the reader builds, 2 everything else in the file's order."""
-    return OD.tier_of_rec(rec)
+    sorts by too (``order.tier_of_effect``): 0 the stacking anchors, 1 the walls the reader builds, 2 everything else in the file's order. Round R5
+    (cause 1): with ``cx`` a ``hull_wall`` completion that points at a drawn line is a wall too (tier 1, as ``apply`` builds it)."""
+    return OD.tier_of_rec(rec, (lambda ref: _drawn_line_ref(cx, ref)) if cx is not None else None)
+
+
+def _drawn_line_ref(cx: "Ctx", ref: str) -> bool:
+    try:
+        return cx.thing(ref).kind in ("line_set", "image_box", "entity")
+    except Reject:
+        return False
 
 
 DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion", "finding_verdict")    # kinds whose verdict can rest on a wall of the file
@@ -2863,7 +2871,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     done: dict = {}
     cx.dry, cx.dry_snap = [], None
     # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
-    for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1])):
+    for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1], cx)):
         on_unpinned = unpinned is not None and rec.get("id") in unpinned_ids
         done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
         if on_unpinned and isinstance(v.get("effect"), dict):
@@ -2871,7 +2879,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
             v["effect"]["pointed"] = PT.pointed(cx.src, rec["points_at"])      # what the packet's own reading calls these things
         elif (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
             cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
-        if tier_of(rec) >= 1 and v["verdict"] != REJECTED:
+        if tier_of(rec, cx) >= 1 and v["verdict"] != REJECTED:
             rest = rests_on(cx, rec, v)
             if rest:
                 v["effect"]["rests_on"] = rest

@@ -24,14 +24,22 @@ def tier_of_effect(effect: dict) -> int:
     return 2
 
 
-def tier_of_rec(rec: dict) -> int:
+def tier_of_rec(rec: dict, drawn_line=None) -> int:
     """The tier of a proposal by what it says (what ``verify`` holds before it has a verdict): an anchor (own kind or a ``question_answer`` that
-    answers as one), a ``line_role`` of a wall role (own kind or a ``question_answer`` that answers as one), else the rest."""
+    answers as one), a ``line_role`` of a wall role (own kind or a ``question_answer`` that answers as one), else the rest.
+
+    Round R5 (cause 1): a ``completion`` of kind ``hull_wall`` that points at a drawn line (a line set, a picture box or an entity) IS a wall the
+    reader builds (``verify.v_completion`` measures it as a ``line_role`` wall and ``apply`` builds it as one, tier 1): its tier is 1 too, so a
+    room or an opening of the same file that rests on it is measured after it, whatever the file's order. ``drawn_line(ref) -> bool`` says whether
+    a reference is a drawn line (the caller resolves it; None: nothing is known, the completion stays in the rest)."""
     kind, ans = rec.get("kind"), rec.get("answer") or {}
     if kind == "question_answer":
         kind, ans = ans.get("as"), ans.get("answer") or {}
     if kind == "stacking_anchor":
         return 0
     if kind == "line_role" and ans.get("role") in WALL_ROLES:
+        return 1
+    if kind == "completion" and ans.get("completion") == "hull_wall" and drawn_line is not None and rec.get("points_at") \
+            and drawn_line(rec["points_at"][0]):
         return 1
     return 2

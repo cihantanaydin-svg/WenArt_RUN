@@ -12404,3 +12404,26 @@ of both projects fall to 0 and both pre-flights turn ready. Decision: R4 merged 
 round-3 packets are legacy and the gate rightly refuses them after the reader's zooms changed their image count. Reader round 4 runs
 on fresh version-4 packets at this commit and publishes through the gate (the comparison with the published state included). The
 real19 region r5 question ("B BLOK") is still open for the user.
+
+## Round R5: what the readers could not say (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md`, the builder's round after the reader's round 4 (`reader_reports.md`, "round 4"; brief
+`brief_phase2_r5.md`). Every rule is general (no project, layer or block name; a word of a language belongs to the vocabulary tables).
+Thresholds: `reading_agent:` of `wenart/defaults.yaml`, mirrored in `BUILTIN`. Tests: `tests/test_roundR5_reading_agent_20261210.py`.
+Lessons UL787 and on. Base note: the worktree was made from a stale commit; it was reset to `Fable_2nd` (fc55992d) before the first edit.
+
+**Cause 1: a room closes from the walls of its own round** (`reading_agent/order.py`, `verify.tier_of`, `agent_build.room_face`).
+Diagnosis on the round-4 packet of real13 (the five round-3 room adds, DUKKAN and the four SALONs, added to the round-4 file and verified
+at this commit): the premise of the brief is half met by round R4 already (cause 2 there: `dry_apply` puts every accepted `line_role` wall
+into the network before the next proposal is measured, in verify and in apply by `order`; `rests_on` says which accepted proposal closed the
+room). What was still wrong: (a) a `hull_wall` completion that points at a drawn line is measured as a wall (`v_completion` hands it to
+`v_line_role`, effect `line_role`, apply tier 1) but sorted as the rest in verify (tier 2), so a room listed before it was measured without
+it, and the two sides disagreed on its order; now `order.tier_of_rec(rec, drawn_line)` gives such a completion tier 1 when the caller
+resolves its target as a drawn line (`verify.tier_of(rec, cx)`), and `tier_of_effect` was already 1. (b) A room that does not close said only
+"no closed face of the walls holds the label": the message now names the free wall ends near the label with their gap to the next line
+(`agent_build.open_ends`; `room_open_end_reach_m` 6.0, `room_open_end_count` 6, `room_open_end_gap_min_m` 0.03: an end within drawing
+precision of another line is joined). Measured, not shipped: the real13 salons do not close with the line_roles in the file because their
+corners are drawn as small steps (a chamfer of 10 cm segments) that no collinear bridge joins; an end-to-end bridge closes the face but
+leaks into the neighbouring kitchen (the face then overlaps `mutfak`), so that rule was tried on real13 and not adopted. Tests: a
+hull_wall completion listed after the room it closes is tier 1 and the room is accepted resting on it; without it the room is rejected and
+the message names the free ends; the thresholds are in the defaults and in `BUILTIN`.

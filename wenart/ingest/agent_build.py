@@ -369,6 +369,48 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3) -> list:
     return out
 
 
+def open_ends(lines: list, bridges: list, point, reach: float, count: int, subject: int = None, touch: float = 1e-3, gap_min: float = 0.0) -> list:
+    """The free ends of the wall network nearest ``point`` (round R5, cause 1): ``[(x, y, distance to the point, gap to the nearest other line)]``,
+    the ends of a line within ``reach`` of the point that no other line (nor bridge) touches, nearest first, at most ``count``. Only the first
+    ``subject`` lines (the walls; the rest are drawn lines that may bridge them) have their ends listed. They say where a face stays open, so a
+    reader that wants the room closed knows which line to point at."""
+    from shapely.geometry import LineString, Point
+    from shapely.strtree import STRtree
+
+    geoms = [LineString(list(ln)) for ln in list(lines) + list(bridges) if math.hypot(ln[1][0] - ln[0][0], ln[1][1] - ln[0][1]) > 1e-9]
+    if len(geoms) < 2:
+        return []
+    tree = STRtree(geoms)
+    here = Point(point[0], point[1])
+    ends = set()
+    for k, g in enumerate(geoms):
+        if subject is not None and k >= subject:
+            break
+        for q in (g.coords[0], g.coords[-1]):
+            pq = Point(q)
+            d = pq.distance(here)
+            if d > reach:
+                continue
+            others = [geoms[i].distance(pq) for i in (int(j) for j in tree.query(pq.buffer(reach))) if i != k]
+            if any(o <= max(touch, gap_min) for o in others):
+                continue                                            # an end that sits within drawing precision of another line is joined
+            ends.add((round(q[0], 2), round(q[1], 2), round(d, 2), round(min(others), 2) if others else None))
+    return sorted(ends, key=lambda e: e[2])[:count]
+
+
+def open_ends_note(lines: list, bridges: list, point, p: dict, subject: int = None) -> str:
+    """``"; free wall ends near the label: (x, y) 1.2 m from it, 0.6 m from the next wall, ..."`` (empty when none lies within reach)."""
+    try:
+        ends = open_ends(lines, bridges, point, float(p["room_open_end_reach_m"]), int(p["room_open_end_count"]), subject,
+                         gap_min=float(p["room_open_end_gap_min_m"]))
+    except (ValueError, TypeError, KeyError):
+        return ""
+    if not ends:
+        return ""
+    return "; free wall ends near the label: " + ", ".join(
+        f"({x:g}, {y:g}) {d:g} m from it" + (f", {g:g} m from the next wall" if g is not None else "") for x, y, d, g in ends)
+
+
 def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=()) -> tuple:
     """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
     drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
@@ -386,7 +428,7 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
     if not hit:
-        return None, None, "no closed face of the walls holds the label"
+        return None, None, "no closed face of the walls holds the label" + open_ends_note(lines, bridges, point, p, len(walls))
     face = min(hit, key=lambda f: f.area).buffer(-thick / 2.0)
     if face.is_empty or face.geom_type != "Polygon":
         return None, None, "the face of the walls round the label is too thin to hold a room"

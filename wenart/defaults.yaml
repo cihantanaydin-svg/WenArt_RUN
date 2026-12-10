@@ -405,3 +405,6 @@ reading_agent:
   glazed_on_line_m: 0.3           # ... and a tag this close to the line is standing on it (the role's second defining condition)
   glazed_dup_m: 0.3               # ... the same tag text twice within this (a text drawn on two layers) is one tag
   room_shop_m2: [6.0, 600.0]      # round R4 (room_add type shop): the area of a commercial unit's face (min, max)
+  room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
+  room_open_end_count: 6           # ... at most this many, nearest first
+  room_open_end_gap_min_m: 0.03    # ... an end within this of another line is joined (drawing precision), not open
