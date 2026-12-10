@@ -1025,3 +1025,70 @@ def test_review2_5_verify_refuses_door_from_twin_when_the_rule_is_switched_off_a
     assert v == VF.REJECTED and "switched off" in msg and any(c["name"] == "rule_is_on" and not c["ok"] for c in checks)
     on = SimpleNamespace(src=SimpleNamespace(building=_door_building()))
     assert VF.v_door_from_twin(on, rec, SimpleNamespace(kind="room", id="r_L1_living"), [], {})[0] != VF.REJECTED
+
+
+# ------------------------------------------------------------------------------------------------------ review pass 3
+def _mirrored_effect(shift):
+    return {"op": "stacking_anchor", "levels": ["L0", "L1"], "shift_m": shift, "measured": True,
+            "anchor_a": {"region": "R0"}, "anchor_b": {"region": "R1"}, "mirrored": True,
+            "pair_flip": {"applied": True, "ok": True, "kind": "x", "pivot": [5.0, 0.0]}}
+
+
+def test_review3_1_a_mirrored_storey_within_the_confirm_distance_is_still_pinned_with_its_reflection():
+    from wenart.sheets import register as RG
+
+    p = VF.params()
+    for sh in ([0.01, 0.0], [0.0, 0.0], [0.04, -0.03]):                 # all within anchor_confirm_m (0.05)
+        pins = VF.compose_pins([{"id": "a1", "verdict": "inferred", "effect": _mirrored_effect(sh)}], p)
+        assert getattr(pins["L1"], "flip_axis_deg", None) == 90.0 and tuple(pins["L1"].pivot) == (5.0, 0.0), (sh, pins)
+    # the same shift on a storey that is NOT mirrored stays "confirmed": nothing moves
+    e = dict(_mirrored_effect([0.01, 0.0]), mirrored=False, pair_flip={})
+    assert VF.compose_pins([{"id": "a1", "verdict": "inferred", "effect": e}], p)["L1"] == (0.0, 0.0)
+    # the one shared rule: apply and verify call the same function
+    assert RG.anchor_state_flipped((0.01, 0.0), True, False, p, "L1", True)[0] == "applied"
+    assert RG.anchor_state_flipped((0.01, 0.0), True, False, p, "L1", False)[0] == "confirmed"
+    assert RG.anchor_state_flipped((0.0, 0.0), False, False, p, "L1", True)[0] == "recorded"
+    assert RG.anchor_state_flipped((0.0, 0.0), True, True, p, "L1", True)[0] == "failed"
+    assert RG.anchor_state_flipped((99.0, 0.0), True, False, p, "L1", True)[0] == "failed"
+
+
+def test_review3_1_apply_and_verify_use_the_one_helper_for_the_mirrored_exception():
+    import inspect
+
+    from wenart.ingest import agent_reading as AR
+
+    assert "anchor_state_flipped" in inspect.getsource(AR.pin_registration) and "anchor_state_flipped" in inspect.getsource(VF.compose_pins)
+    assert 'state == "confirmed" and flip_axis' not in inspect.getsource(AR.pin_registration)
+
+
+def test_review3_2_the_arrival_words_name_the_mirror_when_only_the_lower_storey_is_mirrored():
+    from wenart.reading_agent.source import Source
+    from wenart.sheets import register as RG
+
+    cx = VF.Ctx(Source("p", {"levels": [{"id": "L0"}, {"id": "L1"}], "walls": [], "rooms": [], "furniture": [], "openings": [],
+                              "level_marks": [], "documents": []}, {}), {}, [], VF.params())
+    cx.pins = {"L0": RG.Pin(0.0, 0.0, 90.0, (0.0, 0.0)), "L1": (2.0, 0.0)}
+    t = VF.pin_text(cx, "L0", "L1")
+    assert t.startswith("mirrored"), t
+    msg = VF._after_pin({"pin_text": t, "shift_m": [2.0, 0.0], "pin": VF.pin_record(cx, "L1")})
+    assert "pinned registration (mirrored" in msg and "pinned shift" not in msg, msg      # the upper storey's own record is a plain shift
+    cx.pins = {"L1": (2.0, 0.0)}
+    t2 = VF.pin_text(cx, "L0", "L1")
+    assert VF._after_pin({"pin_text": t2, "shift_m": [2.0, 0.0]}) == " after the pinned shift [2.0, 0.0] m"
+    assert VF._after_pin({"pin_text": "", "shift_m": [0.0, 0.0]}) == ""
+
+
+def test_review3_3_the_core_continues_refusal_names_the_mirror_not_a_shift():
+    from tests import test_roundR3_reading_agent_20261209 as R3
+    from tests import test_roundR3_review_20261210 as RV
+    from wenart.sheets import register as RG
+
+    off = {"id": "r_L1_lift_off", "level_id": "L1", "room_type": "shaft", "label": "Lift", "polygon": R3._sq(7.9, 0, 9.9, 2)}
+    cx = RV._core_cx([off])
+    cx.pins = {"L1": RG.Pin(0.0, 0.0, 90.0, (0.0, 0.0))}
+    verdict, msg, *_ = R3._v3(cx, "sc001", ["r_L1_lift_off"])
+    assert verdict == "rejected" and "mirrored about the axis" in msg and "shift +" not in msg and "shift -" not in msg, msg
+    cx = RV._core_cx([off])
+    cx.pins = {"L1": (-1.9, 0.0)}
+    verdict, msg, *_ = R3._v3(cx, "sc001", ["r_L1_lift_off"])
+    assert verdict != "rejected", msg

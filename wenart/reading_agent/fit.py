@@ -189,7 +189,7 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
     own = _lift_polygon(cx, row)
     if own is None:
         return "the finding's lift has no outline to compare with"
-    dx, dy = V.pin_between(cx, other, row.get("level"))                 # the other storey's frame laid onto the finding's, as pinned (the shift, for the notes)
+    pinned = V.pin_text(cx, other, row.get("level")) or "no pin"        # the other storey's frame laid onto the finding's, as pinned (shift or mirror, for the notes)
     if t.kind == "room":
         rm = t.data or {}
         if not (CP.is_lift(rm) or SN.sense_type(rm) == "lift" or rm.get("room_type") == "shaft"):
@@ -202,7 +202,7 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
         share = float(own.intersection(g).area) / max(min(own.area, g.area), 1e-9)
         if share < SN.LIFT_IOU_MIN:
             return (f"its outline overlaps the lift by {share:.0%} of the smaller one in the pinned registration "
-                    f"(shift {dx:+.2f}, {dy:+.2f} m), a lift that continues overlaps by {SN.LIFT_IOU_MIN:.0%}")
+                    f"({pinned}), a lift that continues overlaps by {SN.LIFT_IOU_MIN:.0%}")
         return None
     if t.kind == "text":
         if not CP.is_lift({"label": t.text}):

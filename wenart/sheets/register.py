@@ -1679,6 +1679,17 @@ def anchor_state(shift, measured: Optional[bool], upper_is_reference: bool, q: d
     return "applied", ""
 
 
+def anchor_state_flipped(shift, measured: Optional[bool], upper_is_reference: bool, q: dict, name: str = "the storey", flipped: bool = False) -> tuple:
+    """Review pass 3 of round R5: ``anchor_state`` plus the one exception both readers of a stacking anchor share
+    (``agent_reading.pin_registration`` and ``verify.compose_pins``): a storey drawn as the mirror image of the one below that already
+    stands on its anchor (``confirmed``) still has to be mirrored, so it is ``applied`` (the reflection is the move). A shift within
+    ``anchor_confirm_m`` therefore never drops a reflection in one reader and keeps it in the other."""
+    state, why = anchor_state(shift, measured, upper_is_reference, q, name)
+    if state == "confirmed" and flipped:
+        return "applied", ""
+    return state, why
+
+
 def follow_level(r, outlines: dict, shift, target_id: str, flip=None) -> None:
     """Review of 9 Dec 2026 (B3): moves region ``r``, which the rule reader laid on the stairs of plan ``target_id``
     (``stair_layer``), by the ``shift`` (metres) that plan was pinned by. The registration keeps its method and its

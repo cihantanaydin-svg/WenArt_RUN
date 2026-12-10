@@ -383,9 +383,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                                           f"storey is drawn as the mirror image of the one below: {pf.get('why')}; inferred)")
                 else:
                     note += f"; the mirror the verifier measured does not hold in the frames as they stand: {fnote or 'another axis'}"
-        state, why = RG.anchor_state(shift, True, False, q, rb.id)
-        if state == "confirmed" and flip_axis is not None:
-            state = "applied"                       # a storey that stands on its anchor already still has to be mirrored
+        state, why = RG.anchor_state_flipped(shift, True, False, q, rb.id, flip_axis is not None)   # a storey on its anchor already still has to be mirrored
         if state in ("failed", "confirmed"):
             for dec, *_ in pairs:
                 out.append(outcome(dec, state, why))

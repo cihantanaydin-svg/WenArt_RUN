@@ -1775,7 +1775,7 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
             if d0 is None:
                 return None
             tot = (sh[0] + d0[0], sh[1] + d0[1])
-            if RG.anchor_state(tot, True, False, p)[0] != "applied":
+            if RG.anchor_state_flipped(tot, True, False, p, "the storey", bool(flip))[0] != "applied":
                 out[key] = (0.0, 0.0)
             else:
                 out[key] = RG.Pin(tot[0], tot[1], flip[0], flip[1]) if flip else tot
@@ -1883,7 +1883,7 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
     # no interior door of it is drawn: the arrival lies where the visitor reaches the flats
     landing = FT.landing_reason(cx, room) if room is not None else None
     return {"judged": True, "arrival": arrival, "start": start, "continues": cont, "up_level": up,
-            "shift_m": [r3(shift[0]), r3(shift[1])], "pin": pin_record(cx, up), "pin_text": pin_text(cx, level["id"], up) or None,
+            "shift_m": [r3(shift[0]), r3(shift[1])], "pin": pin_record(cx, up), "pin_low": pin_record(cx, level["id"]), "pin_text": pin_text(cx, level["id"], up) or None,
             "arrival_room_type": (room or {}).get("room_type"),
             "arrival_room_label": (room or {}).get("label"), "arrival_room_id": (room or {}).get("id"), "landing": landing}
 
@@ -1960,10 +1960,17 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
                           + " (the arrival does not reach the main floor, or still lies on the next stair, in the registration the file pins)"), \
             checks, effect, True
     return FROM_DOCUMENTS, (f"{', '.join(held)}: the arrival lies where the visitor reaches the main floor of the level above"
-                            + (f" after the pinned shift {seen[held[0]].get('shift_m')} m" if seen[held[0]].get("shift_m") not in ([0.0, 0.0], None)
-                               and "flip_axis_deg" not in (seen[held[0]].get("pin") or {})
-                               else f" after the pinned mirror ({seen[held[0]].get('pin')})" if "flip_axis_deg" in (seen[held[0]].get("pin") or {}) else "")
+                            + _after_pin(seen[held[0]])
                             + f"; the completion {', '.join(kinds)} is not needed"), checks, effect, True
+
+
+def _after_pin(m: dict) -> str:
+    """The words for how a measured arrival was laid (review pass 3): the pin text of BOTH levels of the stair (``pin_text``), so a stair on a
+    mirrored storey that arrives on an unmirrored one (or the other way round) says "mirrored", and a plain move says "shift"."""
+    t = m.get("pin_text")
+    if not t:
+        return ""
+    return f" after the pinned shift {m.get('shift_m')} m" if t.startswith("shift") else f" after the pinned registration ({t})"
 
 
 def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):

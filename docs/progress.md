@@ -12663,3 +12663,24 @@ and the message names the mirror; the record round trip and the JSON trap; the s
 - A lone code next to another tag's bare numbers ("P10" with "90" and "210") can still join into one tag.
 - "Saçak" in `ROLE_WORDS` (canopy) also means eaves: an eaves outline that holds a top-floor balcony's place could refute a `balcony_no_door` finding.
 - `ident_scaleless_tol_units` 0.5 is tight for drawings in millimetres or points (the safe direction: a thing is not found rather than a wrong one agreed).
+
+## Round R5, review pass 3
+
+### Review 3.1 (review 1.2 incomplete): a mirrored storey within `anchor_confirm_m` keeps its reflection in verify as in apply
+
+`agent_reading.pin_registration` makes a mirrored storey that already stands on its anchor (a shift within `anchor_confirm_m`, state `confirmed`) `applied`,
+because the reflection is the move. `verify.compose_pins` did not: it stored a plain `(0, 0)`, so `cx.pins` held no mirror and the top-of test, the stair
+vetoes and `fit_core_continues` measured that storey unreflected while apply reflected it. The exception is now ONE function, `register.anchor_state_flipped`
+(`anchor_state` plus "confirmed and flipped is applied"), called by both `pin_registration` and `compose_pins`; `compose_pins` stores the `register.Pin` with
+its axis and pivot. Smaller, same pass: (3.2) the arrival words of the stair veto (`verify._after_pin`) come from `pin_text` of BOTH storeys of the stair, and the
+record holds both pins (`pin` of the upper, `pin_low` of the lower), so a stair on a mirrored storey that arrives on an unmirrored one says "mirrored", not
+"pinned shift"; (3.3) the refusal of `fit_core_continues` names the pin by `pin_text` (the mirror with its axis and pivot, or the shift), not by the shift alone.
+Tests: the reviewer's case (`shift_m` [0.01, 0]) and two more shifts inside the confirm distance; the same shift on an unmirrored storey stays confirmed; both
+callers use the helper; the mixed mirrored/unmirrored words; the lift refusal on a mirrored storey.
+
+### Carry-over of review pass 3 (not done; no code needed now)
+- Verify and apply agree on `rules_off` (the rule switches, e.g. `r5_door_from_twin`) only when the packet's building and apply's building carry the same brief; the
+  environment value (`WENART_RULES_OFF`) may differ between the session that wrote the packet and the ingest that applies it, so a rule can be on in verify and
+  off in apply (apply then refuses the edit and logs it; nothing is built wrongly).
+- The carry-over of pass 2 still stands (the reflections of a chain of mirrored storeys do not compose in `disp`; finding keys compare places unreflected;
+  "Saçak" as eaves; the tight `ident_scaleless_tol_units`).
