@@ -58,6 +58,7 @@ def self_check(reading_dir: Path, refresh: bool = False) -> dict:
 
 # the keys of a finding that name the element it is about besides ``element_ids`` (every key ``<thing>_id`` but the level's, and these)
 LOCATOR_KEYS = ("region", "plan_walls")
+ELEMENT_IDS_MAX = 12            # the ids of a row; ``ident.finding_print`` and ``verify.finding_print`` cut to the same number
 
 
 def locators_of(f: dict) -> list:
@@ -78,8 +79,10 @@ def check_rows(res: dict, limit: int = 300) -> list:
     """The findings of a check as compact rows with ids ``sc<n>`` (sorted: critical first, then by level and check)."""
     rows = []
     for i, f in enumerate(res.get("findings") or []):
-        ids = list(f.get("element_ids") or [])[:12]
-        ids += [x for x in locators_of(f) if x not in ids]          # the locator of a finding lands in its element ids
+        loc = locators_of(f)
+        # the locator of a finding lands in its element ids, FIRST: the row holds at most ELEMENT_IDS_MAX ids and every print of a finding (``ident``,
+        # ``verify.finding_print``) cuts to the same number, so the ones that locate it must be inside the cut (review pass 5, item 3)
+        ids = (loc + [x for x in f.get("element_ids") or [] if x not in loc])[:ELEMENT_IDS_MAX]
         row = {"check": f.get("check"), "severity": f.get("severity"), "level": f.get("level_id"),
                "message": str(f.get("message") or "")[:300], "advisory": bool(f.get("advisory")),
                "element_ids": ids, "place": f.get("place")}

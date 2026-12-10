@@ -7718,6 +7718,16 @@
    "request": "When what a record's fields mean changes, the version of its formula changes with it, and a leniency that exists only to read the older meaning is gated on the older version; two records of the current formula never get the lenient match.",
    "lesson": "When what a record's fields mean changes, the version of its formula changes with it, and a leniency that exists only to read the older meaning is gated on the older version; two records of the current formula never get the lenient match.",
    "question": null
+  },
+  {
+   "id": "UL783",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [],
+   "request": "A cap on a list that carries a finding's identity must keep what identifies first: add the locators before the cut, and every print that cuts the same list cuts to the same size.",
+   "lesson": "A cap on a list that carries a finding's identity must keep what identifies first: add the locators before the cut, and every print that cuts the same list cuts to the same size.",
+   "question": null
   }
  ]
 }

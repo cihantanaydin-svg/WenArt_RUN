@@ -12281,3 +12281,6 @@ level and message, and the first row won (two RC6 rows told apart only by their 
 finding onto an unlocated one. The element ids of a finding changed meaning with the locator, so `ident.VERSION` is 4 and the leniency holds only when the reader's packet is of an
 earlier formula (fingerprint without the `i4-` prefix). The docstring now says that the message is compared less the number its check gave its place (`_unnumbered`) and nothing
 else. Test: `test_p5_2_*` (the reviewer's case).
+
+**Review pass 5, item 3.** `draft.check_rows` appended the locators after `element_ids[:12]` and both prints cut to twelve again, so a finding with twelve or more ids lost its
+locator from its print. The row now holds the locators first and cuts after (`draft.ELEMENT_IDS_MAX`, 12, the cut of the prints). Test: `test_p5_3_*`.

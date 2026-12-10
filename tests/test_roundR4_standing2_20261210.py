@@ -453,7 +453,7 @@ def test_p41_every_check_that_knows_its_element_carries_it_through_the_rows(tmp_
         by_key = {(f["check"], f["message"][:300]): f for f in res["findings"]}
         for r in rows:
             f = by_key[(r["check"], r["message"])]
-            for loc in DR.locators_of(f):
+            for loc in DR.locators_of(f)[:DR.ELEMENT_IDS_MAX]:                 # the row holds at most ELEMENT_IDS_MAX ids, locators first
                 seen += 1
                 assert loc in r["element_ids"], (p, r["check"], loc, r["element_ids"])
     # a raw finding of each locator key the checks set (RC3 room, RC5 wall, RC7 and RC8 region) and a check of the future (``<thing>_id``)
@@ -463,7 +463,7 @@ def test_p41_every_check_that_knows_its_element_carries_it_through_the_rows(tmp_
            {"check": "RC14", "level_id": "L0", "base_message": "m", "message": "m"}]
     rows = DR.check_rows({"findings": raw})
     got = {r["check"]: r["element_ids"] for r in rows}
-    assert got == {"RC3": ["r_L0_antre"], "RC5": ["w_L0_005"], "RC7": ["r5"], "RC8": ["r2", "w_a", "w_b"], "RC99": ["x", "f_L0_001"], "RC14": []}, got
+    assert got == {"RC3": ["r_L0_antre"], "RC5": ["w_L0_005"], "RC7": ["r5"], "RC8": ["r2", "w_a", "w_b"], "RC99": ["f_L0_001", "x"], "RC14": []}, got
     assert seen > 0, "the stored readings gave no located finding to walk"
 
 
@@ -578,3 +578,24 @@ def test_p5_2_the_empty_list_leniency_is_for_a_packet_of_an_earlier_formula_only
     # an older packet's unlocated row is found by the new packet's located one, and not when the messages differ
     assert I.same_finding({"message": msg, "elements": []}, {"message": msg, "elements": ["r5"]}, old3, new, params())
     assert not I.same_finding({"message": msg, "elements": []}, {"message": msg + "!", "elements": ["r5"]}, old3, new, params())
+
+
+def test_p5_3_a_finding_with_twelve_or_more_ids_keeps_its_locator_in_every_print():
+    """``check_rows`` appended the locator after the first twelve ids and both prints cut to twelve again: the locator of a finding with 12+ ids was lost
+    from its print, and two such findings told apart only by their wall had one print."""
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import ident as I
+    from wenart.reading_agent import verify as VF
+
+    many = [f"e_{k:02d}" for k in range(14)]
+
+    def raw(wall):
+        return {"check": "RC5", "severity": "major", "level_id": "L0", "wall_id": wall, "element_ids": list(many), "message": "m"}
+    rows = DR.check_rows({"findings": [raw("w_L0_005"), raw("w_L0_007")]})
+    assert all(len(r["element_ids"]) <= DR.ELEMENT_IDS_MAX for r in rows)
+    got = sorted(r["element_ids"][0] for r in rows)
+    assert got == ["w_L0_005", "w_L0_007"], got                                       # first: inside every cut
+    for r in rows:
+        assert r["element_ids"][0] in VF.finding_print("self_check", r)["element_ids"]
+    assert I.finding_print("self_check", rows[0]) != I.finding_print("self_check", rows[1])
+    assert I.finding_print("self_check", dict(rows[0])) == I.finding_print("self_check", rows[0])
