@@ -240,3 +240,37 @@ def test_smaller4_a_storey_height_whose_floors_stand_on_their_own_marks_is_recor
         v, m, checks, e, ch = T2._fv(cx2, ["lm_1"])
         assert v == VF.INFERRED and ch is False and e["fit_rule"] is None and "refute the finding about itself" in m, m
         assert not next(c for c in checks if c["name"] == "a_fit_rule_exists")["ok"]
+
+
+def test_c81_the_building_frame_is_never_compared_and_a_file_lends_the_place_of_an_id_to_its_other_decisions(packet, tmp_path):
+    """real19: the stair route of round 2 records its stair's place in the building's metres of the UNPINNED reading; the packet's reading has the
+    published pins applied (the stair stands 2.8 m elsewhere in that frame), so that place is never compared. The same file's anchor records the
+    stair's place in the drawing's own frame: the route borrows it (``known_places``)."""
+    from wenart.reading_agent import params
+
+    src = Source.from_packet(packet, PROJECTS)
+    sig = PT.signature(src, "f_L0_001")
+    assert sig and sig["kind"] == "stair" and sig["at"], sig
+    route = {"points_at": ["f_L0_001"], "effect": {"op": "stair_route", "stair": "f_L0_001", "level": "L0", "place": [900.0, 900.0]}}      # a frame that is not this one
+    anchor = lambda at: {"points_at": ["f_L0_001", "f_L1_001"], "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"],       # noqa: E731
+                                                                          "anchor_a": {"thing": "f_L0_001", "kind": "stair", "level": "L0", "pin": {"file": sig["file"]}, "at": at}}}
+    p = params()
+    assert PT.map_points(src, route, p)[0] == ["f_L0_001"]                                              # no place in the drawing's frame: kind and id stand (weak)
+    assert PT.map_points(src, route, p, PT.known_places([anchor(sig["at"])]))[0] == ["f_L0_001"]        # the anchor's place agrees
+    far = PT.known_places([anchor([sig["at"][0] + 5000.0, sig["at"][1] + 5000.0])])
+    new, moved, why = PT.map_points(src, route, p, far)
+    assert new is None and "no stair lies at its place" in why, why                                      # the anchor says the stair stood somewhere else
+
+
+def test_c81_a_decision_the_reader_answers_again_is_superseded_before_its_things_are_looked_for(packet, tmp_path):
+    """A completion of the published file points at an id the reading cannot resolve (a parapet wall the pipeline built); the reader answers the same
+    again: it is ``superseded`` (the reader's word replaces it), not ``dropped`` as lost."""
+    results = _publish_round1(packet, tmp_path)
+
+    def gone(doc):
+        _door_decision(doc)["points_at"] = ["w_not_in_this_reading"]
+        _door_decision(doc)["effect"]["pointed"] = {}
+    _edit(results, gone)
+    _, res = _verify(packet, [_prop("again", "opening_type", ["w_not_in_this_reading"], {"type": "door"})], tmp_path, results)
+    how = {x["from"]: x["how"] for x in res["standing"]["skipped"]}
+    assert how["c2"] == "superseded", how

@@ -151,6 +151,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
                  else p.get("answer")): p["id"] for p in proposals if p.get("kind") != "standing_veto"}
     taken = {p["id"] for p in proposals}
     recs, metas, skipped = [], [], []
+    known = PT.known_places([it["decision"] for it in standing.get("standing") or []])
     for it in standing.get("standing") or []:
         d = it["decision"]
         if it["id"] in vetoed:
@@ -167,7 +168,12 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
                                 "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"})
                 continue
             ans = dict(ans or {}, finding=new)
-        newpts, moved, why = PT.map_points(cx.src, d, cx.p)         # review pass 2, C8-1: the things it pointed at, found again by place, not by id
+        twin = mine.get(_key(kind, points, ans))
+        if twin:
+            skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
+                            "why": f"the reader answers it again as {twin}"})
+            continue
+        newpts, moved, why = PT.map_points(cx.src, d, cx.p, known)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
         if newpts is None:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "dropped",
                             "why": "what it pointed at is not found again in this reading: " + str(why)})

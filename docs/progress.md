@@ -12147,3 +12147,11 @@ outline whose wall the reading did not hold was accepted as an entrance (`entran
 does not count ("its wall is not in the reading: it cannot be shown to be a way in from outside"); a wall gap (`opening`) is tested as before. The two
 R4 tests of the entrance rules give their door a real outer wall (`_c6(ring=True)`) and a new assertion has the same door without its wall refused. Test:
 `test_cause6_an_entrance_missing_finding_*`.
+
+C8-1, found when the real19 round was re-run for this review: the first version compared a recorded place in the building's metres (`at_m`) as well; the
+stair routes of the published round-2 file record their stair's place in the frame of the UNPINNED reading, and the packet's reading has the published
+pins applied (the stair stands 2.8 m elsewhere in that frame), so two good routes were dropped as "no stair lies at its place". The place is now
+compared in the drawing's own frame only (`at`; `at_m` stays in the record for the reader); a decision that records none borrows the place the same
+published file recorded for the same id (`pointed.known_places`: an anchor's `at`); and a decision the reader answers again is `superseded` before its
+things are looked for (the first version dropped a decision whose completion id the reading cannot resolve instead of letting the reader's word
+replace it). Tests: `test_c81_the_building_frame_*`, `test_c81_a_decision_the_reader_answers_again_*`.

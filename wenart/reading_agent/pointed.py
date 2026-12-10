@@ -119,9 +119,9 @@ def agrees(old: dict, new: dict, p: dict) -> Optional[bool]:
     d = None
     mpu = new.get("mpu") or old.get("mpu")
     if old.get("at") and new.get("at") and mpu:
+        # the place is compared in the DRAWING's frame: the building's metres follow the registration of the storey, which the published pins moved
+        # (the same stair is 2.8 m elsewhere in the building's frame once its anchor is pinned): ``at_m`` is kept for the reader, never compared
         d = math.hypot(old["at"][0] - new["at"][0], old["at"][1] - new["at"][1]) * float(mpu)
-    elif old.get("at_m") and new.get("at_m"):
-        d = math.hypot(old["at_m"][0] - new["at_m"][0], old["at_m"][1] - new["at_m"][1])
     if d is None:
         return None
     if d > tol:
@@ -174,13 +174,13 @@ def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
         if ok is True:
             return ref, "same", None
         if ok is None:
-            if strict and here.get("kind") in NUMBERED_KINDS and not (old.get("at") or old.get("at_m")):
+            if strict and here.get("kind") in NUMBERED_KINDS and not old.get("at"):
                 return None, None, (f"the published decision holds no place for {ref} (a {here['kind']}): it could be another {here['kind']} in this "
                                     f"reading; answer it again")
             return ref, "weak", None
     kind = old.get("kind") or (here or {}).get("kind")
     if kind not in NUMBERED_KINDS:
-        where = f" at {old.get('at') or old.get('at_m')}" if (old.get("at") or old.get("at_m")) else ""
+        where = f" at {old.get('at')}" if old.get("at") else ""
         return None, None, f"{ref} is {'not the thing' if here else 'no thing'} the decision pointed at ({kind or 'a drawn thing'}{where})"
     found = []
     for cid in pool(src, kind):
@@ -189,7 +189,7 @@ def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
         s = signature(src, cid)
         if s and agrees(old, s, p) is True:
             found.append(cid)
-    place = old.get("at_m") or old.get("at")
+    place = old.get("at")
     if len(found) == 1:
         return found[0], "moved", None
     what = f"{ref} (a {kind}" + (f", at {place}" if place else "") + ")"
@@ -198,7 +198,20 @@ def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
     return None, None, f"{what} could be any of {len(found)} {kind}s at its place now ({', '.join(found[:4])}): it is not the same thing for certain"
 
 
-def map_points(src, decision: dict, p: dict) -> tuple:
+def known_places(decisions) -> dict:
+    """``{id: signature}`` of every thing the decisions of ONE published file say a place of (``effect.pointed``, else what the effect holds: an anchor's
+    ``at``, a region's ``pin``): all of them name the things of the one reading the reader looked at, so a stair route that records no place of its
+    stair borrows the place the file's anchor recorded for the same id. A signature with a place in the drawing's frame wins."""
+    out: dict = {}
+    for d in decisions or []:
+        e = d.get("effect") or {}
+        for ref, sig in ((e.get("pointed") if isinstance(e.get("pointed"), dict) else None) or legacy(e)).items():
+            if isinstance(sig, dict) and (ref not in out or (sig.get("at") and not out[ref].get("at"))):
+                out[ref] = sig
+    return out
+
+
+def map_points(src, decision: dict, p: dict, known: Optional[dict] = None) -> tuple:
     """``(new points_at, moved, why)`` of a published decision: every id it points at found again (``find``); ``why`` None unless the decision is
     lost (it is then dropped, with that reason). ``moved``: ``{old id: new id}`` for the ids that moved. A finding verdict's evidence is a list
     of which any fitting piece will do (the fit rule measures each against the finding): the evidence that is lost is left out and the decision
@@ -209,7 +222,10 @@ def map_points(src, decision: dict, p: dict) -> tuple:
     op = e.get("op")
     out, moved, lost = [], {}, []
     for ref in decision.get("points_at") or []:
-        new, _how, why = find(src, ref, old.get(ref), p, strict=op in PLACE_REQUIRED_OPS)
+        sig = old.get(ref)
+        if (known or {}).get(ref) and not (sig or {}).get("at"):
+            sig = {**known[ref], **{k: v for k, v in (sig or {}).items() if v is not None}}      # the file's own record of the same id
+        new, _how, why = find(src, ref, sig, p, strict=op in PLACE_REQUIRED_OPS)
         if new is None:
             if op != "finding_verdict":
                 return None, moved, why

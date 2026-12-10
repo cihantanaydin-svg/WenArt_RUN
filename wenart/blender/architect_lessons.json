@@ -7598,6 +7598,16 @@
    "request": "A door counts as a way in from outside only where the reading holds its wall: whether one side is a room and the other outside is measured on the wall, so a door whose wall is not in the reading cannot be shown to be an entrance and is no evidence for an entrance finding. A test that skips because its data is missing accepts exactly what it cannot measure.",
    "lesson": "A door counts as a way in from outside only where the reading holds its wall: whether one side is a room and the other outside is measured on the wall, so a door whose wall is not in the reading cannot be shown to be an entrance and is no evidence for an entrance finding. A test that skips because its data is missing accepts exactly what it cannot measure.",
    "question": null
+  },
+  {
+   "id": "UL771",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Compare where a thing stood in the DRAWING's frame, never in the building's metres: the building frame follows the registration of the storey, which a published stacking anchor moves (the same stair stands 2.8 m elsewhere once pinned), so a place recorded in the unpinned frame never matches the pinned reading and a decision is dropped for nothing. A decision that records no place of a thing borrows the place the same published file recorded for the same id; a decision the reader answers again is superseded before its things are looked for.",
+   "lesson": "Compare where a thing stood in the DRAWING's frame, never in the building's metres: the building frame follows the registration of the storey, which a published stacking anchor moves (the same stair stands 2.8 m elsewhere once pinned), so a place recorded in the unpinned frame never matches the pinned reading and a decision is dropped for nothing. A decision that records no place of a thing borrows the place the same published file recorded for the same id; a decision the reader answers again is superseded before its things are looked for.",
+   "question": null
   }
  ]
 }
