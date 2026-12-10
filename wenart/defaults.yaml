@@ -362,6 +362,8 @@ reading_agent:
   finding_flat_door_min_m: 0.9    # round R3 (lift_door_into_flat, stair_no_landing_door): a flat's entrance door is at least this wide and carries a drawn size tag ...
   top_cover_roof_share: 0.9       # review of 10 Dec 2026 (B3): a roof the planner completes covers at least this share of a top stair's footprint
   top_cover_core_levels: 2        # ... a room that holds the stairs of this many other storeys is the common stair core, no flat
+  top_cover_core_share: 0.5        # ... a stair 'stands in' a room when this share of its footprint lies in the room
+  finding_door_class_bin_m: 0.05  # the door widths of a level are binned in steps of this to find its common (interior) width
   top_cover_excluded_room_types: [hall, corridor, stair, shaft, lift, balcony, terrace, loggia, outdoor, roof, garden]   # ... types that are no room of a flat
   finding_door_class_min_n: 3     # review of 10 Dec 2026 (B2): doors a level must draw before its common interior door width is measured
   finding_entrance_over_class_m: 0.05   # ... an entrance door is this much wider than that class

@@ -261,7 +261,7 @@ def door_width(o: dict) -> float:
 
 def door_class(cx, level) -> Optional[float]:
     """The common interior door width of a level (m), measured from the widths and size tags of its doors (lift doors left out): the most
-    frequent width in steps of 5 cm; None when fewer than ``finding_door_class_min_n`` doors are drawn (nothing to compare an entrance
+    frequent width in steps of ``finding_door_class_bin_m``; None when fewer than ``finding_door_class_min_n`` doors are drawn (nothing to compare an entrance
     with). Review of 10 Dec 2026 (B2)."""
     from collections import Counter
 
@@ -269,9 +269,10 @@ def door_class(cx, level) -> Optional[float]:
           if o.get("level_id") == level and o.get("type") == "door" and not o.get("lift_door") and door_width(o) > 0]
     if len(ws) < cx.p["finding_door_class_min_n"]:
         return None
-    steps = Counter(round(w / 0.05) for w in ws)
+    step = cx.p["finding_door_class_bin_m"]
+    steps = Counter(round(w / step) for w in ws)
     top = max(steps.values())
-    return min(k for k, n in steps.items() if n == top) * 0.05
+    return min(k for k, n in steps.items() if n == top) * step
 
 
 def _room_graph(cx, level) -> tuple:

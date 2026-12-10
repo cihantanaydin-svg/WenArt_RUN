@@ -626,3 +626,28 @@ def test_pass2_verify_refuses_an_unnamed_file_unless_it_is_allowed(reading, tmp_
     assert res["rejected_whole"] and "no packet" in res["rejected_whole"][0] and not res["verdicts"]
     res = VF.verify(PROJECT, out, f, tmp_path / "r2", projects_dir=PROJECTS, allow_unnamed_packet=True)
     assert not res["rejected_whole"] and res["packet_identity"]["checked"] is False
+
+
+# ---- pass 2, fix 4: the roof branch never measures against the plan hull of the storey
+def test_pass2_a_roof_with_no_outline_in_the_reading_is_not_measured_and_the_plan_hull_is_no_roof():
+    from wenart.reading_agent import verify as VF
+
+    verdict, msg, *_ = _top3(completions=[_ROOF], roof=None)             # the planner's flat roof: its outline is derived at the build
+    assert verdict == VF.REJECTED and "not measured" in msg, msg
+    carried = dict(_ROOF, measured={"outline": R3._sq(0, 0, 10, 10)})     # a completion that carries its polygon is measured
+    verdict, msg, checks, effect, _ = _top3(completions=[carried], roof=None)
+    assert verdict == VF.FROM_DOCUMENTS and effect["top_of_measured"]["top_storey"]["roof_share"] >= 0.99, msg
+    elsewhere = dict(_ROOF, measured={"outline": R3._sq(20, 20, 30, 30)})
+    assert _top3(completions=[elsewhere], roof=None)[0] == VF.REJECTED
+
+
+def test_pass2_the_literals_of_the_core_share_and_the_door_class_bin_are_named_thresholds():
+    import inspect
+
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import params
+    from wenart.reading_agent import verify as VF
+
+    p = params()
+    assert p["top_cover_core_share"] == 0.5 and p["finding_door_class_bin_m"] == 0.05
+    assert "0.5 * stair_polygon" not in inspect.getsource(VF) and "/ 0.05" not in inspect.getsource(FT.door_class)

@@ -1199,21 +1199,29 @@ def drawn_flat_room(cx: Ctx, r: dict, level: str, cp: dict) -> bool:
     g = Polygon(r["polygon"])
     g = g if g.is_valid else g.buffer(0)
     through = {f.get("level_id") for f in cx.src.stairs.values()
-               if f.get("level_id") != level and f.get("level_id") in cx.src.levels and stair_polygon(f) is not None and stair_polygon(f).intersection(g).area > 0.5 * stair_polygon(f).area}
+               if f.get("level_id") != level and f.get("level_id") in cx.src.levels and stair_polygon(f) is not None and stair_polygon(f).intersection(g).area > cx.p["top_cover_core_share"] * stair_polygon(f).area}
     return len(through) < cx.p["top_cover_core_levels"]
 
 
 def roof_polygon(cx: Ctx, level: str):
-    """The roof over a storey: the roof's own outline when the reading has one, else the plan footprint of the storey (the outline a flat
-    roof the planner completes takes on the walls, ``roof.flat_roof``)."""
+    """The roof over a storey as a polygon, or None when the reading does not say where it lies (review of 10 Dec 2026, pass 2): the roof's
+    own outline when the reading has one over this storey, else the outline a roof completion of this storey carries in its measures. Never
+    the plan hull of the storey: the flat roof the planner completes has its outline derived at the build, so it is not measured here."""
     from shapely.geometry import Polygon
 
     roof = cx.src.building.get("roof")
-    pts = (roof or {}).get("outline") if isinstance(roof, dict) else None
+    pts = (roof or {}).get("outline") if isinstance(roof, dict) and (roof.get("over_level_id") in (None, level)) else None
+    if not (pts and len(pts) >= 3):
+        for c in cx.completions:
+            m = c.get("measured") if isinstance(c.get("measured"), dict) else {}
+            got = m.get("outline") or m.get("polygon")
+            if str(c.get("kind") or "").startswith("roof") and c.get("level") == level and isinstance(got, list) and len(got) >= 3:
+                pts = got
+                break
     if pts and len(pts) >= 3:
         g = Polygon(pts)
         return g if g.is_valid else g.buffer(0)
-    return cx.src.plan_footprint(level)[0]
+    return None
 
 
 def roof_plan_stairs(cx: Ctx, level: str, area) -> list:
@@ -1234,8 +1242,8 @@ def roof_plan_stairs(cx: Ctx, level: str, area) -> list:
 
 def top_storey_cover(cx: Ctx, level: str, area, why: Optional[list] = None) -> Optional[dict]:
     """Round R3 (item 4, review of 10 Dec 2026 B3): what ends a stair on the TOP storey (no storey above draws rooms over it): ``{"how": ...}``
-    when a roof the planner completes covers the stair's footprint (``roof_flat`` / ``roof_outline`` of ``level``; ``roof_polygon`` covers
-    ``top_cover_roof_share`` of it) and no roof-plan region draws a stair over it, or the stair stands in the rooms of a flat on this
+    when a roof outline the reading holds (``roof_polygon``; a roof completion with no outline is not measured) covers
+    ``top_cover_roof_share`` of the stair's footprint and no roof-plan region draws a stair over it, or the stair stands in the rooms of a flat on this
     storey (a duplex's upper floor: ``drawn_flat_room`` rooms cover ``top_of_room_share`` of its footprint), else ``None``; ``why`` collects
     what refused."""
     from shapely.geometry import Polygon
@@ -1248,12 +1256,15 @@ def top_storey_cover(cx: Ctx, level: str, area, why: Optional[list] = None) -> O
         why.append(f"a roof-plan region draws the stair {over[0]} over it: the stair goes on up")
         return None
     roofs = [c.get("id") for c in cx.completions if str(c.get("kind") or "").startswith("roof") and c.get("level") == level]
-    if roofs:
-        rp = roof_polygon(cx, level)
-        share = float(rp.intersection(area).area / area.area) if rp is not None and area.area > 0 else 0.0
+    rp = roof_polygon(cx, level)
+    if rp is not None:
+        share = float(rp.intersection(area).area / area.area) if area.area > 0 else 0.0
         if share >= cx.p["top_cover_roof_share"]:
-            return {"how": f"the planner's roof ({', '.join(roofs[:2])}) covers {share:.0%} of it", "roof": roofs, "roof_share": r3(share)}
-        why.append(f"the planner's roof ({roofs[0]}) covers only {share:.0%} of it (at least {cx.p['top_cover_roof_share']:.0%})")
+            return {"how": f"the roof's outline ({', '.join(roofs[:2]) or 'drawn'}) covers {share:.0%} of it", "roof": roofs, "roof_share": r3(share)}
+        why.append(f"the roof's outline covers only {share:.0%} of it (at least {cx.p['top_cover_roof_share']:.0%})")
+    elif roofs:
+        why.append(f"the planner's roof ({roofs[0]}) has no outline in the reading (a flat roof takes its outline at the build): "
+                   f"whether it covers the stair is not measured")
     cp = CO.params()
     flat = []
     cover = 0.0

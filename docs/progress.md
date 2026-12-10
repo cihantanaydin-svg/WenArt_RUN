@@ -11889,3 +11889,7 @@ its area text with that room. real13 is NOT published. The cause is in RC3 (an i
 - Review of 10 Dec 2026, pass 2, fix B3: a finding named by its question id (`q012`) maps through the question map first, so a verdict on a mapped question is not lost; test with the mapped and the gone question.
 
 - Review of 10 Dec 2026, pass 2, fix smaller (packet): `bind` refuses a file whose own fingerprint is not the `--reader-packet`'s; the dead `used` map is gone; a file with no `packet` field is refused on the command line unless `--allow-unnamed-packet` (then recorded as not checked; `verify()` keeps `allow_unnamed_packet=True` as its default so the tests of earlier rounds that write no field still run). Tests for each.
+
+- Review of 10 Dec 2026, pass 2, fix B3 (roof): `verify.roof_polygon` comes from the reading's roof outline over this storey or from the polygon a roof completion carries in its measures, never from the storey's convex hull; a roof completion with no outline (the planner's flat roof takes its outline at the build) is "not measured" and the top flight is rejected unless the drawn flat rooms hold it. Tests: no outline, a carried outline that covers, one that lies elsewhere.
+
+- Review of 10 Dec 2026, pass 2, fix literals: the 0.5 share of a stair in a room is `top_cover_core_share` and the 5 cm bin of `door_class` is `finding_door_class_bin_m` (`defaults.yaml` and `BUILTIN`); test that the sources hold neither literal.
