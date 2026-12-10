@@ -758,3 +758,14 @@ def test_cause8_every_stored_reading_lesson_is_measured_by_what_exists_and_the_r
     assert xs["UL705"]["area"] == "process"
     assert all(L.reading_measure_problems(x) == [] for x in xs.values() if x.get("area") == "reading")
     assert len(xs["UL731"]["checks"]) >= 3 and len(xs["UL758"]["checks"]) >= 3, "named tests that only partly measured the lesson are joined by the rest"
+
+
+# ------------------------------------------------------------------------------------------------------ review pass 1
+def test_review1_6_the_door_rule_carries_an_audit_id_of_the_format():
+    import re
+
+    from wenart.ingest import rule_guards as RG
+
+    pat = r"(?:A-)?R\d\d(?:-CONV)?|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?|RC[12]B?-[A-Z]+|W1-[A-Z]+|F1-[A-Z]+"
+    ids, what = RG.RULES["r5_door_from_twin"]
+    assert what and all(re.fullmatch(pat, i) for i in ids), ids

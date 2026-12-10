@@ -12546,3 +12546,14 @@ Six small things the review of pass 6 left open, each a general rule.
    id the reading check package defines (not only `reading_check.CHECKS`: RC8 to RC18 are in other modules); `RC<n>:<rule>` needs a rule the
    package names. UL731 (the harness) and UL758 (reach and label kind) named one test each that measured them in part: three tests each now.
 Tests: `tests/test_roundR5_reading_agent_20261210.py::test_cause8_*` (six).
+
+## Round R5, review pass 1 (blocking items)
+
+The review of R5 found six blocking items and three existing tests that failed. One commit per cause; each has the reviewer's case and a test in
+`tests/test_roundR5_reading_agent_20261210.py` (section "review pass 1").
+
+### Review 1.6 (cause 3): the audit id of the door rule
+
+The rule switch `r5_door_from_twin` carried the id `R5-DOORS`; the audit's id format (`tests/test_rule_guards_20261112.py`) knows the ids of
+the audit's own rules and of the families F1, W1, R1 ... The rule is a completion of the F1 family (`wenart/blender/complete/`), so its id is
+`F1-DOORS`. Tests: the rule-guard test passes again; the R5 test pins that every rule of `RULES` fits the format.
