@@ -531,10 +531,18 @@ def test_cause6_a_core_label_in_no_room_is_refuted_by_a_core_room_next_to_it_and
 
 
 def test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_the_drawn_entrance():
-    loop = {"kind": "entrance_missing", "level": "L0", "place": [-3.0, 3.0], "element_ids": [], "description": "the drawing's entrance door"}
+    loop = {"kind": "entrance_missing", "level": "L0", "place": [-2.0, 3.0], "element_ids": [], "description": "the drawing's entrance door"}
     cx, T3 = _c6(loop=[loop])
     v, m, checks, effect, changes = T3._v3(cx, "lf_001", ["d_a"])
     assert v != "rejected" and effect["fit_rule"] == "entrance_missing" and changes is True, m
+    # review B3: the reach is the loop's own (critic_checks.ENTRANCE_REACH_M, 2.5 m): a door 3 m from the drawn entrance is one the finding's
+    # own measurement had refused
+    from wenart.reading_check import critic_checks as CK
+
+    assert FT_reach() == CK.ENTRANCE_REACH_M == 2.5
+    far3, _ = _c6(loop=[dict(loop, place=[-3.0, 3.0])])
+    v, m, *_ = T3._v3(far3, "lf_001", ["d_a"])
+    assert v == "rejected" and "the loop's own reach" in m, m
     assert T3._v3(cx, "lf_001", ["d_b"])[0] == "rejected", "a door inside the plan, 9 m away, is no entrance"
     assert T3._v3(cx, "lf_001", ["r_L0_hall"])[0] == "rejected", "a room is no door"
     from wenart.reading_agent import fit as FT
@@ -546,8 +554,8 @@ def test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_
 
 
 def test_cause6_a_label_off_the_plan_that_stands_at_a_door_of_the_outer_wall_is_by_design():
-    row = {"check": "RC6", "claim": "label_outside", "level": "L0", "message": "x.dwg: room label 'ENTRY' at (539.2, -222.2) m lies outside the building",
-           "element_ids": [], "place": None, "at": [-1.0, 3.0], "text": "ENTRY"}
+    row = {"check": "RC6", "claim": "label_outside", "level": "L0", "message": "x.dwg: room label 'Giriş' at (539.2, -222.2) m lies outside the building",
+           "element_ids": [], "place": None, "at": [-1.0, 3.0], "text": "Giriş"}
     cx, T3 = _c6(sc=[row])
     v, m, checks, effect, changes = T3._v3(cx, "sc001", ["d_a"], verdict="by_design")
     assert v != "rejected" and effect["fit_rule"] == "RC6:label_outside" and changes is True, m
@@ -555,6 +563,13 @@ def test_cause6_a_label_off_the_plan_that_stands_at_a_door_of_the_outer_wall_is_
     far = dict(row, at=[-12.0, 3.0])
     cx2, _ = _c6(sc=[far])
     assert T3._v3(cx2, "sc001", ["d_a"], verdict="by_design")[0] == "rejected", "a label 12 m from the door does not mark it"
+    # review B3 (case_g): the label must name an entrance; a living room's label with a door 1 m away is no entrance
+    salon, _ = _c6(sc=[dict(row, text="SALON", message=row["message"].replace("Giriş", "SALON"))])
+    v, m, *_ = T3._v3(salon, "sc001", ["d_a"], verdict="by_design")
+    assert v == "rejected" and "names no entrance" in m, m
+    from wenart.ingest import room_names as RN
+
+    assert RN.names_role("Ana GİRİŞ", "porch") and RN.names_role("Porch", "porch") and not RN.names_role("Oturma Odası", "porch")
 
 
 def _finish_texts(title_h=2.0, rows=("Hall", "Kitchen", "Bath")):
@@ -588,7 +603,7 @@ def test_cause6_a_finish_list_with_no_numbers_is_a_table_when_a_title_stands_abo
 def test_cause6_the_new_thresholds_are_named_in_the_defaults_and_in_the_builtin_set():
     from wenart import reading_agent as RA
 
-    for k in ("finding_finish_rows_min", "finding_table_title_ratio", "finding_table_title_reach_m", "finding_entrance_reach_m"):
+    for k in ("finding_finish_rows_min", "finding_table_title_ratio", "finding_table_title_reach_m"):
         assert k in RA.BUILTIN
 
 
@@ -887,3 +902,9 @@ def test_s7_a_malformed_glazed_effect_is_refused_by_the_contract_not_failed_in_t
     msgs = C.check_accepted(bad)
     assert any("type is 'wall'" in m for m in msgs) and any("width" in m for m in msgs) and any("place" in m for m in msgs) and any("names no tag" in m for m in msgs), msgs
     assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(doc["decisions"][0], effect=dict(v["effect"], openings=[]))]})
+
+
+def FT_reach():
+    from wenart.reading_agent import fit as FT
+
+    return FT.entrance_reach_m()

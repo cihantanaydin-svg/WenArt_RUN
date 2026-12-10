@@ -7468,6 +7468,16 @@
    "request": "A fit rule per claim, never per check: a finding's claim says what the drawing must show, the rule measures that on the model frame (a mark's z, not its printed value), and a finding whose claim the rule cannot tell is recorded only (review of R4, B2)",
    "lesson": "A fit rule per claim, never per check: a finding's claim says what the drawing must show, the rule measures that on the model frame (a mark's z, not its printed value), and a finding whose claim the rule cannot tell is recorded only (review of R4, B2)",
    "question": null
+  },
+  {
+   "id": "UL758",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A verdict's reach is the finding's own reach (one named value shared with the check that raised it) and a label rule reads the label's kind from the room-name table: a door near a living room's label is no entrance (review of R4, B3)",
+   "lesson": "A verdict's reach is the finding's own reach (one named value shared with the check that raised it) and a label rule reads the label's kind from the room-name table: a door near a living room's label is no entrance (review of R4, B3)",
+   "question": null
   }
  ]
 }

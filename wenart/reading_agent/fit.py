@@ -597,7 +597,8 @@ def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
 
 
 def _door_of_hull(cx, level, t) -> Optional[str]:
-    """None when ``t`` is a door (or a wall gap) that lies on the outline of the level's plan: an entrance, else why not."""
+    """None when ``t`` is a door (or a wall gap) that lies on the outline of the level's plan and, where the reading knows its wall, is a
+    way in from outside (``completion.outer_doors``: one side a room, the other outside, no balcony): an entrance, else why not."""
     from shapely.geometry import Point
 
     if t.kind != "opening" or str(t.data.get("type") or "") not in ("door", "opening"):
@@ -610,12 +611,27 @@ def _door_of_hull(cx, level, t) -> Optional[str]:
     reach = cx.p["opening_wall_reach_m"] + float(t.data.get("thickness") or 0.0) / 2
     if d > reach:
         return f"it lies {d:.1f} m inside the plan's outline: no door of the outer wall"
+    b = cx.src.building
+    if t.data.get("type") == "door" and any(w.get("id") == t.data.get("wall_id") for w in b.get("walls") or []):
+        from wenart.ingest import completion as CP
+
+        if t.id not in CP.outer_doors(b, level):
+            return "it lies on the outline but opens from a room to no outside (a balcony or an inner court): no way in"
     return None
+
+
+def entrance_reach_m() -> float:
+    """The reach the loop's own ``entrance_missing`` check uses (``reading_check.critic_checks.ENTRANCE_REACH_M``): one named value, so a
+    verdict never accepts a door the finding's own measurement had refused (round R4, review B3)."""
+    from wenart.reading_check import critic_checks as CK
+
+    return float(CK.ENTRANCE_REACH_M)
 
 
 def fit_entrance_door(cx, row: dict, t) -> Optional[str]:
     """``entrance_missing`` (the drawing shows an entrance door, the reading has no exterior door within its reach): the evidence is a
-    door of the finding's level on the outline of its plan within ``finding_entrance_reach_m`` of the drawn entrance's place."""
+    door of the finding's level that is a way in from outside (on the outline of its plan) within the loop's own entrance reach of the
+    drawn entrance's place."""
     bad = _door_of_hull(cx, row.get("level"), t)
     if bad:
         return bad
@@ -623,14 +639,19 @@ def fit_entrance_door(cx, row: dict, t) -> Optional[str]:
     if pt is None or c is None:
         return "the finding or the door has no place"
     d = math.hypot(c[0] - pt[0], c[1] - pt[1])
-    if d > cx.p["finding_entrance_reach_m"]:
-        return f"it lies {d:.1f} m from the drawn entrance (within {cx.p['finding_entrance_reach_m']:.1f} m)"
+    if d > entrance_reach_m():
+        return f"it lies {d:.1f} m from the drawn entrance (the loop's own reach: {entrance_reach_m():g} m)"
     return None
 
 
 def fit_label_at_entrance(cx, row: dict, t) -> Optional[str]:
-    """``RC6:label_outside`` of a label that names an entrance: the label lies off the plan because it marks the door, not a room: the
-    evidence is a door of the level's outer wall within ``finding_entrance_reach_m`` of the label (the same test as the drawn entrance)."""
+    """``RC6:label_outside`` of a label that names an entrance: the label lies off the plan because it marks the door, not a room. The
+    label must name an entrance (the room-name table's porch role, ``room_names.names_role``: a living room's label off the plan is no
+    entrance whatever door stands near it), and the evidence is a way in from outside within the loop's own entrance reach of the label."""
+    from wenart.ingest import room_names as RN
+
+    if not RN.names_role(row.get("text"), "porch"):
+        return f"the label {row.get('text')!r} names no entrance (the room-name table's porch role): a door near it says nothing of it"
     return fit_entrance_door(cx, row, t)
 
 

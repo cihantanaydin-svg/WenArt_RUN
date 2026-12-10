@@ -51,6 +51,14 @@ OPEN_JOIN_TYPES = ("hall",)     # an unnamed face takes the label of an open nei
 HALL_LIKE = ("hall", "corridor", "entry", "unknown", "")    # ... when it is one of these itself (ROOMS-1)
 
 
+def names_role(text, role: str) -> bool:
+    """True when ``text`` carries the name the ``ROLE_NAMES`` table gives ``role`` in ANY language of the table (every word of that
+    name is a word of the text, folded): the one place a room's kind is read from its words (round R4, review B3: an entrance label
+    is the table's porch role, no word of a language in the code that asks)."""
+    words = set(_fold(text).replace("-", " ").split())
+    return bool(words) and any(role in names and set(_fold(names[role]).split()) <= words for names in ROLE_NAMES.values())
+
+
 def _fold(text) -> str:
     from wenart import building as B
     return " ".join(B.fold_ascii(str(text or "")).lower().split())
