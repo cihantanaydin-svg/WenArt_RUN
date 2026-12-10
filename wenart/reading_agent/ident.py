@@ -83,7 +83,9 @@ def _compatible(a, b) -> bool:
 
 
 def _words(text) -> set:
-    return set(re.findall(r"[a-z]+", str(text or "").lower()))
+    """The words of a message: the tokens with no digit and no underscore (an id such as ``f_L0_020`` or a rule name is a name, not a word: its
+    fragments inflate the share two messages have in common)."""
+    return {t for t in re.findall(r"\w+", str(text or "").lower()) if "_" not in t and not any(c.isdigit() for c in t)}
 
 
 def _what_agrees(a: dict, b: dict, p: dict) -> bool:

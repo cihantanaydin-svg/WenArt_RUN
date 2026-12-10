@@ -923,7 +923,7 @@ def test_review_s1_identical_prints_map_by_position_only_when_both_packets_hold_
 
 # ---- review S2: two rules of one check are two questions
 def _rc3_packet(rules, shift=0):
-    rows = [{"id": f"sc{k + 1 + shift:03d}", "check": "RC3", "severity": "major", "level": "L0", "message": f"r_L0_3: {rule} problem", "element_ids": ["r_L0_3"],
+    rows = [{"id": f"sc{k + 1 + shift:03d}", "check": "RC3", "severity": "major", "level": "L0", "message": f"r_L0_3: {rule.replace('_', ' ')} problem", "element_ids": ["r_L0_3"],
              "place": None, "rule": rule, "kind": rule} for k, rule in enumerate(rules)]
     qs = [{"id": f"q{k + 1 + shift:03d}", "kind": "self_check", "level": "L0", "points_at": ["r_L0_3"], "place": None, "why": r["message"], "finding": r["id"],
            "draft_answer": {"check": "RC3", "severity": "major", "finding": r["id"]}} for k, r in enumerate(rows)]
@@ -1177,3 +1177,37 @@ def test_review_pass4_a_legacy_packet_json_of_another_folder_with_one_project_co
         (out / "packet.json").write_text(json.dumps(other), encoding="utf-8")
         got = ID.of_folder(out)
         assert got.get("stale") and not got.get("stored"), f"{key}: another folder's manifest must not bind"
+
+
+def test_review_pass4_the_words_two_messages_share_leave_out_ids_and_numbers():
+    """RC16 'continuous' against 'overlap' on one stair: the ids in the messages (f_L0_020) share fragments, the words do not."""
+    import re
+
+    from wenart.reading_agent import ident as ID
+
+    cont = "stair f_L0_020: its surface at step 3 is 0.12 m from the one before (f_L0_020 is not continuous)"
+    over = "stair f_L0_020: its surface at step 3 overlaps the one before by 0.20 m (f_L0_020 overlaps itself)"
+
+    def share(a, b, words):
+        x, y = words(a), words(b)
+        return len(x & y) / len(x | y)
+
+    fragments = lambda t: set(re.findall(r"[a-z]+", t.lower()))                    # the earlier tokenisation: f_L0_020 gives "f" and "l"
+    p = {"ident_message_words_min": 0.6}
+    assert share(cont, over, fragments) >= p["ident_message_words_min"], "the wrong case: counted by fragments the two messages would map"
+    assert share(cont, over, ID._words) < p["ident_message_words_min"]
+
+    def packet(rule, message, shift=0):
+        row = {"id": f"sc{1 + shift:03d}", "check": "RC16", "severity": "major", "level": "L0", "message": message, "element_ids": ["f_L0_020"], "place": None}
+        if rule:
+            row.update(rule=rule, kind=rule)
+        q = {"id": f"q{1 + shift:03d}", "kind": "self_check", "level": "L0", "points_at": ["f_L0_020"], "place": None, "why": message, "finding": row["id"],
+             "draft_answer": {"check": "RC16", "severity": "major", "finding": row["id"]}, "region": "r1"}
+        regions = [{"id": "r1", "file": "f.dwg", "box": [0.0, 0.0, 1000.0, 1000.0], "box_m": [10.0, 10.0]}]
+        return {"reading_commit": "abc", "self_check": {"findings": [row]}, "loop_findings": {"rows": []}, "regions": regions}, [q]
+
+    from wenart.reading_agent import ident as ID
+
+    old = ID.identity(*packet(None, cont))                                          # an earlier commit's row: no rule on it
+    assert _bound_ids(old, ID.identity(*packet("overlap", over, shift=4))) == ("q001@gone", "sc001@gone"), "another rule of the stair is another finding"
+    assert _bound_ids(old, ID.identity(*packet("continuous", cont.replace("0.12", "0.15"), shift=4))) == ("q005", "sc005"), "the same words, other numbers: the same finding"
