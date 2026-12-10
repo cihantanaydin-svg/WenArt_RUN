@@ -7954,8 +7954,8 @@
     "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_glazed_tags_of_a_wall_find_the_split_tag_and_the_joined_one_is_noted",
     "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_ingests_tag_readers_take_the_split_tag_too_and_the_gap_is_named"
    ],
-   "request": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag.",
-   "lesson": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag.",
+   "request": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag. Review 1.1: a tag of several texts holds a code (a part that starts with a letter); two bare numbers side by side are never a tag, and a stacked width over height of bare numbers is the pair rule's (core.paired_size_tags), returned once.",
+   "lesson": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag. Review 1.1: a tag of several texts holds a code (a part that starts with a letter); two bare numbers side by side are never a tag, and a stacked width over height of bare numbers is the pair rule's (core.paired_size_tags), returned once.",
    "question": null
   },
   {

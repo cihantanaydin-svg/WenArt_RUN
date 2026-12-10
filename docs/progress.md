@@ -12566,3 +12566,15 @@ Cause 8 had dropped "the packet" and "a packet" from `READING_WORDS` and reworde
 (no reading measure, never shown in `packet.md`). The phrases are back, the R4 assertion is restored as it was, and the false positive is
 excluded where it is: a COUNTED packet ("a packet of two", "packets of 12", "a packet of some") is taken out of the text by
 `NOT_READING_PATTERNS` before the guess. Tests: the R4 assertion; "a packet of two towels" is other; "the packet must show its questions" is reading.
+
+### Review 1.1 (cause 6): bare numbers side by side are no tag
+
+`tag_grammar.join_split` joined two bare numbers on one line (a chain dimension's '90' and '210') into '90/210', and the ingest's door evidence
+took it as a door size tag; the pair rule (`core.paired_size_tags`) joins numbers only when one stands over the other, because loose pairs joined
+numbers of different tags (real07, core.py comment). The same stacked pair was also returned twice (the pair rule and the split rule), which broke
+two tests of `tests/test_reader_prepod_a_20261120.py`. Now a group of several texts is a tag only when it holds a code (a part that starts with a
+letter, 'P10'); bare numbers alone are never joined by the split rule, and a stacked width over height stays the pair rule's, once. The five
+thresholds of the grammar (`tag_part_max`, `tag_part_height_tol`, `tag_part_angle_deg`, `tag_part_width_per_height`, `tag_part_size_cm`) are named in
+`defaults.yaml` and mirrored in `BUILTIN`. Tests: the reviewer's case, the R5 cause-6 test with the bare pair as a wrong case, the two tests of
+`test_reader_prepod_a_20261120.py` pass again. Left to a later round (carry-over): the readers that parse the building's text dicts, not TextRuns
+(`core_rules` lift-door tag and the two other tag parses, `twins.py` size tags, `crossdoc.size_tags` RC11) do not take the joined tag.

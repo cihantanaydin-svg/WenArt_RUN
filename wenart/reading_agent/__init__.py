@@ -91,6 +91,11 @@ BUILTIN = {
     "stacking_flip_axis_tol_deg": 1.0,
     "finding_inside_tol_m": 0.05,
     "tag_join_gap_m": 0.30,
+    "tag_part_max": 4,
+    "tag_part_height_tol": 0.25,
+    "tag_part_angle_deg": 5.0,
+    "tag_part_width_per_height": 0.6,
+    "tag_part_size_cm": [30, 600, 400],
 }
 
 

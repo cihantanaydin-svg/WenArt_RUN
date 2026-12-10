@@ -418,3 +418,8 @@ reading_agent:
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
   finding_inside_tol_m: 0.05       # round R5 (cause 4a): a labelled indoor room holds a finding's place when the place lies within this of its outline
   tag_join_gap_m: 0.30             # round R5 (cause 6): the parts of a size tag written as several texts stand this close (clear gap between their boxes); ingest/tag_grammar.TAG_JOIN_GAP_M mirrors it
+  tag_part_max: 4                  # review 1.1 (cause 6): a size tag is written as at most this many texts; ingest/tag_grammar.TAG_PART_MAX
+  tag_part_height_tol: 0.25        # the parts of one tag have text heights within this share; tag_grammar.TAG_PART_HEIGHT_TOL
+  tag_part_angle_deg: 5.0          # ... and rotations within this many degrees; tag_grammar.TAG_PART_ANGLE_DEG
+  tag_part_width_per_height: 0.6   # the width of a character in text heights where a text carries no box; tag_grammar.TAG_PART_WIDTH_PER_HEIGHT
+  tag_part_size_cm: [30, 600, 400] # parts read as a tag only when width is 30-600 cm and height 30-400 cm; tag_grammar.TAG_PART_SIZE_CM

@@ -590,10 +590,11 @@ def test_cause6_the_parts_of_a_split_tag_read_as_one_tag_beside_a_line_or_one_un
     stacked = run(_parts(("P10", 3.0, 0.9), ("470", 3.0, 0.6), ("205", 3.0, 0.3)))
     assert [j["text"] for j in stacked] == ["P10 470/205"], stacked
     two = run(_parts(("470", 3.0, 0.4), ("205", 3.5, 0.4)))
-    assert [j["text"] for j in two] == ["470/205"]
+    assert two == [], "review 1.1: two bare numbers side by side are no tag (no code, no separator)"
+    assert [j["text"] for j in run(_parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4)))] == [], "'P10/470' is no size"
     # the wrong cases: a gap wider than the join gap, parts of other heights or layers, a tag that parses alone, one part, five parts
     assert run(_parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4), ("205", 5.0, 0.4))) == [], "the third part is too far, and 'P10/470' is no size"
-    far = run(_parts(("470", 3.0, 0.4), ("205", 5.0, 0.4)))
+    far = run(_parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4), ("205", 6.0, 0.4)))
     assert far == [], "the gap between the boxes is wider than tag_join_gap_m"
     assert run(_parts(("470", 3.0, 0.4), ("205", 3.5, 0.4), h=0.15)[:1] + _parts(("205", 3.5, 0.4), h=0.30)) == [], "other heights"
     a, b = _parts(("470", 3.0, 0.4)), _parts(("205", 3.5, 0.4), layer="OTHER")
@@ -602,7 +603,7 @@ def test_cause6_the_parts_of_a_split_tag_read_as_one_tag_beside_a_line_or_one_un
     assert run(_parts(("470", 3.0, 0.4))) == []
     assert run(_parts(*[(str(100 + k), 3.0 + 0.5 * k, 0.4) for k in range(5)])) == [], "at most TAG_PART_MAX parts make a tag"
     # the gap is a threshold: it widens the reach
-    assert [j["text"] for j in run(_parts(("470", 3.0, 0.4), ("205", 5.0, 0.4)), gap=2.0)] == ["470/205"]
+    assert [j["text"] for j in run(_parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4), ("205", 5.5, 0.4)), gap=2.0)] == ["P10 470/205"]
 
 
 def test_cause6_the_glazed_tags_of_a_wall_find_the_split_tag_and_the_joined_one_is_noted():
@@ -778,3 +779,27 @@ def test_review1_4_the_packet_is_a_reading_phrase_and_a_counted_packet_is_not():
     assert L.guess_area("the packet") == "reading" and L.guess_area("a packet shows the sheets") == "reading"
     for text in ("a packet of two towels for the bathroom", "packets of 12 screws hold the shelf", "a packet of some seeds for the garden"):
         assert L.guess_area(text) == "other", text
+
+
+def test_review1_1_two_bare_numbers_side_by_side_are_no_tag_and_a_stacked_pair_is_one_tag_once():
+    from wenart.ingest import tag_grammar as TG
+    from wenart.ingest.generic import core
+    from wenart.ingest.generic.model import TextRun
+    from wenart.reading_agent import params
+
+    def run(text, cx, cy, layer="0"):
+        w = len(text) * 0.15 * 0.6
+        return TextRun(id=f"T{text}@{cx},{cy}", text=text, box=(cx - w / 2, cy - 0.075, cx + w / 2, cy + 0.075), height=0.15, source="dxf",
+                       evidence=[{"file": "x.dwg", "method": "vector", "layer": layer, "entity": f"TEXT:{text}"}])
+
+    side = [run("90", 0.0, 0.0), run("210", 0.45, 0.0)]
+    assert core.split_size_tags(side) == [] and core._door_evidence(side, []) == [], "two bare numbers side by side: no tag, no door evidence"
+    stack = [run("150", 0.0, 0.2), run("150", 0.0, 0.0)]
+    assert [t.text for t in core.paired_size_tags(stack)] == ["150/150"], "a stacked pair is one tag, once"
+    coded = [run("P10", 0.0, 0.0), run("470", 0.4, 0.0), run("205", 0.8, 0.0)]
+    assert [t.text for t in core.split_size_tags(coded)] == ["P10 470/205"], "the code keeps the split tag"
+    # the thresholds of the grammar are named in the defaults and mirrored
+    p = params()
+    assert p["tag_part_max"] == TG.TAG_PART_MAX and p["tag_part_height_tol"] == TG.TAG_PART_HEIGHT_TOL
+    assert p["tag_part_angle_deg"] == TG.TAG_PART_ANGLE_DEG and p["tag_part_width_per_height"] == TG.TAG_PART_WIDTH_PER_HEIGHT
+    assert tuple(p["tag_part_size_cm"]) == TG.TAG_PART_SIZE_CM

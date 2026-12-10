@@ -305,7 +305,7 @@ def join_split(items, text_of, centre_of, height_of, layer_of=lambda t: None, ro
     """The size tags written as several short texts (pure; all lengths in the unit of ``centre_of`` and ``height_of``, ``gap`` too): texts
     of one layer, one rotation and one height (``TAG_PART_HEIGHT_TOL``), each a ``TAG_PART_RE`` part that is no tag alone, whose boxes (the
     text's width from its characters and height) are at most ``gap`` apart, on one line or one under the other, form a group of two to
-    ``TAG_PART_MAX`` parts. The group in reading order (top to bottom, left to right) is a tag when its parts read as one: joined by a
+    ``TAG_PART_MAX`` parts that holds a code (a part that starts with a letter: never bare numbers alone, review 1.1). The group in reading order (top to bottom, left to right) is a tag when its parts read as one: joined by a
     space, as a code and ``W/H``, or as ``W/H`` (``parse``, never an ambiguous width). Each text joins at most one group.
     ``[{"items": [...], "text": the tag, "centre": (x, y), "height": h}]``."""
     import math
@@ -351,6 +351,10 @@ def join_split(items, text_of, centre_of, height_of, layer_of=lambda t: None, ro
         h = max(x[2] for x in g)
         g = sorted(g, key=lambda x: (-round((x[3][0] * nx + x[3][1] * ny) / (0.5 * h)), x[3][0] * ux + x[3][1] * uy))
         texts = [x[1] for x in g]
+        if not any(t[:1].isalpha() for t in texts):
+            # review 1.1: bare numbers are no tag (two chain-dimension values side by side are not a door's size); the stacked width over height of
+            # a plain text layer is the ingest's pair rule (``core.paired_size_tags``), which keeps its own checks. A tag of several texts holds its code.
+            continue
         forms = [" ".join(texts)]
         if texts[0][:1].isalpha() and len(texts) >= 3:
             forms.append(texts[0] + " " + "/".join(texts[1:]))
