@@ -12242,3 +12242,8 @@ from the words of a reading or structure matter (`architect_lessons.guess_area`)
 `reading` area; the architect's lesson review (`agent.lessons`) no longer asks the house about a reading lesson. The Argus test that every lesson is measured or asked
 exempts the reading area like the process one (a reading lesson is measured by the reading check and its gates, not by a walk of the house). Tests:
 `test_the_architects_prompt_carries_a_lesson_of_every_architect_area_*`, `test_the_prompt_takes_the_newest_per_area_*`, `test_a_new_lesson_has_the_area_*`.
+
+P4-1, found when the real13 round was re-run: two of the reader's stored round-3 proposals name RC7 findings whose `region` is now in the row's element ids; the reader's
+packet was made before, its rows hold none, and `ident.same_finding` took an empty list for no match (both proposals `@gone`, 80 accepted instead of 82). A finding of a packet
+made before is the same finding when the message, less its numbers, is the same and one of the two lists is empty; lists that differ stay two findings. Test:
+`test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_*`.

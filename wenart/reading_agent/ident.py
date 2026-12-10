@@ -300,13 +300,17 @@ def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
 
 def same_finding(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
     """Two findings of the same group (source, check or kind, level) are the same: the same place after the registrations, else (one has no
-    place) the same non-empty list of element ids."""
+    place) the same non-empty list of element ids, else (a packet made before the locator of a finding landed in its element ids has none: review
+    pass 4, P4-1) the same message, less its numbers, when one of the two lists is empty."""
     if not _what_agrees(a, b, p):
         return False
     where = _place_agrees(a, b, old, new, p)
     if where is not None:
         return where
-    return bool(a.get("elements")) and a.get("elements") == b.get("elements")
+    ea, eb = a.get("elements"), b.get("elements")
+    if ea and ea == eb:
+        return True
+    return (not ea or not eb) and bool(a.get("message")) and a.get("message") == b.get("message")
 
 
 def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = None, allow_unnamed: bool = True) -> tuple:

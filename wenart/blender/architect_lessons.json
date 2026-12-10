@@ -7688,6 +7688,16 @@
    "request": "A lesson always has the area of the stage it teaches, and a prompt takes the lessons of its consumer's areas, per area: the AI architect's prompt takes the newest lessons of every architect area in turn (round-robin, newest first) and never a reading lesson, the reading agent's prompt takes the reading area. One stage's lessons must never crowd another's out of a prompt that takes the newest N of all areas; do not fix it by raising N. A request that names a reading or structure matter is of area reading, never other.",
    "lesson": "A lesson always has the area of the stage it teaches, and a prompt takes the lessons of its consumer's areas, per area: the AI architect's prompt takes the newest lessons of every architect area in turn (round-robin, newest first) and never a reading lesson, the reading agent's prompt takes the reading area. One stage's lessons must never crowd another's out of a prompt that takes the newest N of all areas; do not fix it by raising N. A request that names a reading or structure matter is of area reading, never other.",
    "question": null
+  },
+  {
+   "id": "UL780",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [],
+   "request": "When the identity of a finding changes (its element ids now hold its locator), the ids of a packet made before must still find it: a finding of an older packet with no element ids is the same finding as a newer one that has them when their messages, less their numbers, are the same; two lists that differ stay two findings.",
+   "lesson": "When the identity of a finding changes (its element ids now hold its locator), the ids of a packet made before must still find it: a finding of an older packet with no element ids is the same finding as a newer one that has them when their messages, less their numbers, are the same; two lists that differ stay two findings.",
+   "question": null
   }
  ]
 }

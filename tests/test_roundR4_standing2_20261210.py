@@ -505,3 +505,17 @@ def test_p42_an_op_is_strict_unless_it_is_named_as_measuring_its_own_thing():
     for op in PT.SELF_MEASURING_OPS:
         assert PT.map_points(src, {"points_at": ["d_L0_004"], "effect": {"op": op, "level": "L0"}}, p, {})[0] == ["d_L0_004"], op
     assert set(PT.SELF_MEASURING_OPS) == {"stacking_anchor", "finding_verdict", "region_class", "storey", "repeat_of", "storey_from_section", "keep"}
+
+
+def test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_still_names_its_finding():
+    """The round-3 proposals of real13 name two RC7 findings (``region`` is their locator, now in the row's element ids). The reader's packet was made before:
+    its rows hold none; the same message names the same finding."""
+    from wenart.reading_agent import ident as ID
+    from wenart.reading_agent import params
+
+    p = params()
+    old = {"what": None, "place": None, "level": "L0", "elements": [], "message": "label 'X' lies outside the building"}
+    new = dict(old, elements=["r5"])
+    assert ID.same_finding(old, new, {}, {}, p) and ID.same_finding(new, old, {}, {}, p)
+    assert not ID.same_finding(old, dict(new, message="label 'Y' lies outside the building"), {}, {}, p)        # another message is another finding
+    assert not ID.same_finding(dict(old, elements=["r4"]), new, {}, {}, p)                                       # two lists that differ are two findings
