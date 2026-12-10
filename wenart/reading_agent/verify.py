@@ -2006,6 +2006,15 @@ def v_room_add(cx: Ctx, rec: dict):
         checks, effect, True
 
 
+def tag_kind(tag: dict, opening: dict, p: dict) -> Optional[str]:
+    """The kind a drawn size tag speaks of: ``door`` at ``merge_tag_door_min_h_m`` or higher, ``window`` under ``merge_tag_window_max_h_m``,
+    else None (a height between the two says neither). The height is the tag's own, else the opening's."""
+    h = float(tag.get("h") or opening.get("height") or 0)
+    if h >= p["merge_tag_door_min_h_m"]:
+        return "door"
+    return "window" if 0 < h < p["merge_tag_window_max_h_m"] else None
+
+
 def v_opening_merge(cx: Ctx, rec: dict):
     """Round R3 (item 5): ``opening_add`` with the ids of TWO openings: two leaves side by side in one wall that the drawing tags as one door
     (100/220 and 50/220: one 1.5 m double door). Code checks that both are openings of one level, one wall and the answered type, that the gap
@@ -2025,10 +2034,6 @@ def v_opening_merge(cx: Ctx, rec: dict):
     checks.append(chk("one_wall", bool(same), [da.get("wall_id"), db.get("wall_id")]))
     if not same:
         return REJECTED, f"{ids[0]} stands in {da.get('wall_id')} and {ids[1]} in {db.get('wall_id')}: two openings in one wall are merged", checks, effect, True
-    types = {da.get("type"), db.get("type")}
-    checks.append(chk("one_type", types == {want}, sorted(str(x) for x in types), want))
-    if types != {want}:
-        return REJECTED, f"{ids[0]} is a {da.get('type')} and {ids[1]} a {db.get('type')}: the merge is of {want}s only", checks, effect, True
     wall = src.walls.get(da["wall_id"]) or {}
     if not (wall.get("start") and wall.get("end")):
         return REJECTED, f"{da['wall_id']} is no wall of this reading", checks, effect, True
@@ -2049,6 +2054,16 @@ def v_opening_merge(cx: Ctx, rec: dict):
     checks.append(chk("both_have_a_drawn_size_tag", have, [t_.get("text") for t_ in tags]))
     if not have:
         return REJECTED, f"{ids[0]} or {ids[1]} carries no drawn size tag: two built widths are no drawn width", checks, effect, True
+    # review of 10 Dec 2026 (M2): the type is the DRAWN tags' kind (a size tag as high as a door is a door's, one lower than ``merge_tag_window_max_h_m``
+    # a window's), not what the two openings were typed as: a leaf the reading made a window beside a door leaf, both tagged 50/220, is one door
+    kinds = [tag_kind(t_, o, p) for t_, o in zip(tags, (da, db))]
+    checks.append(chk("tags_are_of_the_answered_type", kinds == [want, want], kinds, want,
+                      f"{tags[0].get('text')}, {tags[1].get('text')}; the openings are typed {da.get('type')} and {db.get('type')}"))
+    if kinds != [want, want]:
+        return REJECTED, (f"the drawn size tags {tags[0].get('text')} and {tags[1].get('text')} are of {kinds[0] or 'no kind'} and "
+                          f"{kinds[1] or 'no kind'} (a tag as high as {p['merge_tag_door_min_h_m']:.1f} m is a door's, one under "
+                          f"{p['merge_tag_window_max_h_m']:.1f} m a window's): the merge is of {want}s only"), checks, effect, True
+    effect["was_types"] = [da.get("type"), db.get("type")]
     total = float(tags[0]["w"]) + float(tags[1]["w"])
     lo, hi = p["opening_merge_width_m"]
     checks.append(chk("tags_sum_to_one_opening", lo <= total <= hi, r3(total), [lo, hi], f"{tags[0].get('text')} + {tags[1].get('text')}"))

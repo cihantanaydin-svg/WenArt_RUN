@@ -292,3 +292,31 @@ def test_m1_a_room_added_by_its_label_or_type_lands_on_the_pinned_level():
                        "area_limits": [10.0, 40.0], "label": "Bedroom", "polygon": [[0, 0], [5, 0], [5, 5], [0, 5]], "area_m2": 25.0}}
     out = AB.add_room(stored, dec2, {}, {}, {"L0": (7.0, 3.0)})         # a stored reading holds no pair records: the verdict's own outline, moved
     assert out["outcome"] == "applied" and stored["rooms"][-1]["polygon"][0] == [7.0, 3.0], out
+
+
+# ---- M2: the type of a merge comes from the drawn tags, not from what the two openings were typed as
+def test_m2_a_leaf_typed_window_beside_a_door_leaf_with_door_tags_is_one_door():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    b = R3._merge_building(type_b="window")                           # the motivating case: a window leaf beside a door leaf, both tagged 220 high
+    verdict, msg, checks, effect, changes = R3._merge(b)
+    assert verdict == VF.FROM_DOCUMENTS and effect["was_types"] == ["door", "window"] and effect["type"] == "door", msg
+    dec = {"id": "p9", "model": "m", "round": 1, "label": "from_documents", "reason": "r", "effect": effect}
+    assert AB.merge_openings(b, dec, {})["outcome"] == "applied"
+    new = b["openings"][-1]
+    assert new["type"] == "door" and new["sill_height"] == 0.0 and new["width"] == pytest.approx(1.5)
+
+
+def test_m2_tags_that_say_window_are_no_door_and_tags_of_no_kind_say_nothing():
+    from wenart.reading_agent import verify as VF
+
+    low = R3._merge_building(tag_b="50/120")
+    low["openings"][0]["size_tag"] = {"text": "100/120", "w": 1.0, "h": 1.2}
+    low["openings"][0]["height"] = 1.2
+    verdict, msg, *_ = R3._merge(low, typ="door")                     # both tags are window-high: a door cannot be answered
+    assert verdict == VF.REJECTED and "window" in msg
+    assert R3._merge(low, typ="window")[0] == VF.FROM_DOCUMENTS
+    mid = R3._merge_building(tag_b="50/190")
+    mid["openings"][0]["size_tag"] = {"text": "100/190", "w": 1.0, "h": 1.9}
+    assert R3._merge(mid, typ="door")[0] == VF.REJECTED, "1.9 m is neither a door's nor a window's tag"

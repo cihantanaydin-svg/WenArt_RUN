@@ -717,7 +717,7 @@ def test_item5_two_openings_that_are_not_one_door_are_refused():
     assert "apart" in _merge(_merge_building(gap=0.6))[1]
     assert "no drawn size tag" in _merge(_notag())[1] or _merge(_notag())[0] == VF.REJECTED
     assert _merge(_merge_building(wall_b="w1"))[0] == VF.REJECTED
-    assert _merge(_merge_building(type_b="window"))[0] == VF.REJECTED
+    # (a leaf typed window beside a door leaf is no longer a refusal: the drawn tags say what they are, see test_m2 of the review file)
     assert _merge(_merge_building(tag_b="400/220", w_b=0.5))[0] == VF.REJECTED, "5 m of tags is no double door"
     assert _merge(_merge_building(tag_b="50/160"))[0] == VF.REJECTED, "two heights"
     assert _merge(_merge_building(), ids=("o_a", "o_a"))[0] == VF.REJECTED

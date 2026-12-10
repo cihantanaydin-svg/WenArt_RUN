@@ -372,6 +372,8 @@ reading_agent:
   finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
   line_box_wall_min_m: 0.8        # round R3 (line_role on a picture box): a drawn line or pair in the box is a wall when it is at least this long inside it
   room_area_text_tol: 0.3         # round R3 (room_add): a face and the area text drawn in its label or box differ by at most this share of the text's area
+  merge_tag_door_min_h_m: 2.0     # review of 10 Dec 2026 (M2): a drawn size tag this high or higher is a door's ...
+  merge_tag_window_max_h_m: 1.8   # ... one lower than this a window's (``generic.core.DOOR_TAG_MIN_H_CM`` and ``DOOR_TAG_LOW_H_CM``)
   opening_merge_gap_m: 0.15       # round R3 (opening_add, two ids): two openings of one wall are side by side when the gap between them is at most this
   opening_merge_width_m: [1.2, 3.0]  # ... and their drawn size tags sum to a double door or window of one of these widths (min, max)
   top_of_overlap_share: 0.5       # verify stair_route top_of: two stairs of two storeys stand in one place when their footprints share this much of the smaller ...

@@ -292,8 +292,9 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
     ev.update(note=f"{ids[0]} and {ids[1]} stand side by side in {wall['id']} and their drawn size tags {', '.join(e.get('tags') or [])} sum to one "
                    f"{e.get('type')} of {width:.2f} m: {dec.get('reason')}")
     o = {"id": f"o_{e.get('level')}_m{n}", "type": e["type"], "level_id": e.get("level"), "wall_id": wall["id"], "center": centre, "width": round(width, 3),
-         "height": max(float(a.get("height") or 0), float(b.get("height") or 0)) or None, "sill_height": a.get("sill_height"),
-         "swing_side": a.get("swing_side"), "status": "unverified", "inferred": True, "merged_from": ids,
+         "height": max(float(a.get("height") or 0), float(b.get("height") or 0)) or None,
+         "sill_height": 0.0 if e["type"] == "door" else next((x.get("sill_height") for x in (a, b) if x.get("type") == "window"), a.get("sill_height")),
+         "swing_side": next((x.get("swing_side") for x in (a, b) if x.get("swing_side")), None), "status": "unverified", "inferred": True, "merged_from": ids,
          "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening_merge", {"merged": [ids, f"o_{e.get('level')}_m{n}"]})}
     if o["height"] is None:
