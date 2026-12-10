@@ -12003,7 +12003,8 @@ balcony-missing and three lift or stair-missing findings of the loop on real13 p
 held 10 walls, under `loop_place_walls_min`, so no plan to test against, and the fit applied the 3 m reach. Rule: where the level has too few
 walls to say where its plan is, the building's other levels do: a point off the hull of EVERY level that has a plan (at least `loop_place_walls_min` walls) by more than the evidence reach
 (`finding_evidence_reach_m`, a balcony's depth where that is more) is `off_plan` with `basis: every level's hull`; a point nearer than that
-stays `unknown` (the 3 m reach test applies as before) and a level with a plan keeps its own test. For `lift_missing`, `stair_missing` and
+stays `unknown` (the 3 m reach test applies as before) and a level with a plan keeps its own test; the asked level's own fragment hull counts too (review S4): a point that lies on it is on something the level draws, so a level
+registered off the others gets no waiver on everything it holds. For `lift_missing`, `stair_missing` and
 `balcony_missing` an `off_plan` point waives only the REACH test (R3 item 3), the evidence must still fit the kind's rule (a lift room or its
 word, a stair, an outdoor space), and the verdict is accepted inferred; the waiver is logged in the verdict (the `place_off_plan` check with its
 basis, `effect.place_check`, and a line in the message). The packet's question for such a point has no ring on blank paper, as for an off-plan

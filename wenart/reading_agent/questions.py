@@ -98,6 +98,10 @@ def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
         # EVERY level by more than the evidence reach (``finding_evidence_reach_m``, a balcony's depth where that is more) lies on the plot
         # line or beside the title block, whichever level it is asked on
         d_all = every_hull_distance(src, Point(float(pl[0]), float(pl[1])), p["loop_place_walls_min"])
+        if d_all is not None and hull is not None:
+            # review S4: the asked level's own fragment is no plan to be off, but a point that lies ON that fragment is on something the
+            # level draws: a level registered off the others must not make everything it holds "off the plan"
+            d_all = min(d_all, float(hull.distance(Point(float(pl[0]), float(pl[1])))))
         reach = max(p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"], p["finding_evidence_reach_m"])
         if d_all is not None and d_all > reach:
             return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull"}

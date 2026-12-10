@@ -443,6 +443,21 @@ def test_cause5_the_waiver_still_asks_for_the_thing_and_a_level_with_a_plan_keep
     assert Q.place_check(nohull.src, nohull.draft["loop_findings"]["rows"][0], nohull.p)["state"] == "unknown", "no level has a hull: nothing to measure"
 
 
+def test_cause5_a_point_on_the_asked_levels_own_fragment_is_no_waiver():
+    # review S4 (a level registered off the others must not get the waiver on everything it holds): the point lies on the asked level's own
+    # fragment, 11 m from the one level that has a plan
+    from shapely.geometry import box as sbox
+
+    from wenart.reading_agent import questions as Q
+
+    cx, _ = _c5((37.0, 3.0))
+    cx.src.plan_footprint = lambda lid: (sbox(0, 0, 26, 6), 40) if lid == "L0" else (sbox(30, 0, 38, 6), 12)
+    assert Q.place_check(cx.src, cx.draft["loop_findings"]["rows"][0], cx.p)["state"] == "unknown"
+    far, _ = _c5((60.0, 3.0))                                     # off its own fragment too: the waiver stands
+    far.src.plan_footprint = cx.src.plan_footprint
+    assert Q.place_check(far.src, far.draft["loop_findings"]["rows"][0], far.p)["state"] == "off_plan"
+
+
 def test_cause5_a_barely_read_level_is_no_plan_to_be_off():
     from shapely.geometry import box as sbox
 

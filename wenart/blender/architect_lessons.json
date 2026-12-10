@@ -7508,6 +7508,16 @@
    "request": "A core label's evidence room is of the kind the label names: a stair room is no lift's space (review of R4, S5)",
    "lesson": "A core label's evidence room is of the kind the label names: a stair room is no lift's space (review of R4, S5)",
    "question": null
+  },
+  {
+   "id": "UL762",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A waiver measured against the other levels must also be measured against the asked level's own drawing: a point on its fragment is on something it draws (review of R4, S4)",
+   "lesson": "A waiver measured against the other levels must also be measured against the asked level's own drawing: a point on its fragment is on something it draws (review of R4, S4)",
+   "question": null
   }
  ]
 }
