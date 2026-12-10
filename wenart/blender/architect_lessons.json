@@ -7418,6 +7418,16 @@
    "request": "A wall whose line set lies on a window or door layer with drawn size tags is a glazed wall: code builds the wall and cuts one opening per tag (type, width and height from the tag, a window's sill the storey default); a commercial unit is a room type the reader may name (shop), its name taken from the project's vocabulary table, never from code (round R4, cause 4, 10 Dec 2026).",
    "lesson": "A wall whose line set lies on a window or door layer with drawn size tags is a glazed wall: code builds the wall and cuts one opening per tag (type, width and height from the tag, a window's sill the storey default); a commercial unit is a room type the reader may name (shop), its name taken from the project's vocabulary table, never from code (round R4, cause 4, 10 Dec 2026).",
    "question": null
+  },
+  {
+   "id": "UL753",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A loop finding whose point lies off the hull of every level of the building by more than the evidence reach is off the plan even when its own level is barely read; the reach test is waived (logged) and the evidence must still be the thing the finding says is missing (round R4, cause 5, 10 Dec 2026).",
+   "lesson": "A loop finding whose point lies off the hull of every level of the building by more than the evidence reach is off the plan even when its own level is barely read; the reach test is waived (logged) and the evidence must still be the thing the finding says is missing (round R4, cause 5, 10 Dec 2026).",
+   "question": null
   }
  ]
 }

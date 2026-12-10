@@ -2371,7 +2371,8 @@ def v_finding_verdict(cx: Ctx, rec: dict):
             waived = None
         else:
             effect["place_check"] = waived
-            checks.append(chk("place_off_plan", True, waived.get("distance_m"), waived.get("reach_m"), "questions.place_check"))
+            checks.append(chk("place_off_plan", True, waived.get("distance_m"), waived.get("reach_m"),
+                              "questions.place_check" + (f" ({waived['basis']})" if waived.get("basis") else "")))
     fit, why = [], []
     for ref in points:
         t = cx.thing(ref)
@@ -2405,6 +2406,9 @@ def v_finding_verdict(cx: Ctx, rec: dict):
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
     drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)
     msg = f"{fid} ({key}) is {verdict}: {len(fit)} evidence id(s) fit its rule ({', '.join(fit[:3])}); {because}"
+    if waived is not None:                                         # round R4 (cause 5): said, so the reader and the user can see the waiver
+        msg += (f" [the finding's point lies {waived.get('distance_m')} m off the plan"
+                + (f" ({waived['basis']})" if waived.get("basis") else "") + f", beyond {waived.get('reach_m')} m: the reach test is waived, the evidence still fits the rule]")
     return (FROM_DOCUMENTS if drawn else INFERRED), msg, checks, effect, True
 
 

@@ -11996,3 +11996,16 @@ commercial unit): its face range is `room_shop_m2`, its name the role name of th
 that names every inferred room: Dükkan / Shop), the schema's room type stays `other` and `room_use: shop` says what it is. Thresholds in
 `defaults.yaml` and `BUILTIN`: `glazed_tag_reach_m`, `glazed_dup_m`, `room_shop_m2`. Tests: `test_cause4_*`; the R3 test that pinned
 `ROOM_ADD_TYPES` to the schema's types now adds the commercial one.
+
+**Cause 5: off-plan loop points** (`reading_agent/questions.py:place_check`, `every_hull_distance`; `verify.py:v_finding_verdict`). Six
+balcony-missing and three lift or stair-missing findings of the loop on real13 point at places on the plot line or beside the title block, 3 to
+17 m from every element. The place check of round R2 (`on_plan` / `off_plan`) said `unknown` for them because the level it was asked on (L-1)
+held 10 walls, under `loop_place_walls_min`, so no plan to test against, and the fit applied the 3 m reach. Rule: where the level has too few
+walls to say where its plan is, the building's other levels do: a point off the hull of EVERY level that has a plan (at least `loop_place_walls_min` walls) by more than the evidence reach
+(`finding_evidence_reach_m`, a balcony's depth where that is more) is `off_plan` with `basis: every level's hull`; a point nearer than that
+stays `unknown` (the 3 m reach test applies as before) and a level with a plan keeps its own test. For `lift_missing`, `stair_missing` and
+`balcony_missing` an `off_plan` point waives only the REACH test (R3 item 3), the evidence must still fit the kind's rule (a lift room or its
+word, a stair, an outdoor space), and the verdict is accepted inferred; the waiver is logged in the verdict (the `place_off_plan` check with its
+basis, `effect.place_check`, and a line in the message). The packet's question for such a point has no ring on blank paper, as for an off-plan
+point of a level with a plan. Tests: `test_cause5_*` (a finding 11 m off the hull with the element named is accepted, one 1 m off is not, a
+bedroom is no lift whatever the place, a level with a plan keeps its own test, no hull at all stays `unknown`).

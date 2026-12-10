@@ -25,7 +25,8 @@ lay on the title block above the plan, and the crop drew its ring there). A find
 of its walls, rooms and outdoor spaces; a ``balcony_missing`` finding within ``loop_balcony_depth_m`` of it, a balcony being drawn outside
 the walls), ``off_plan`` when it does not (the place is dropped, kept as ``place_stored``, and the
 question shows its region's image instead of a ring on blank paper), ``unknown`` when the level holds under
-``loop_place_walls_min`` walls (a barely read level has no plan to test against).
+``loop_place_walls_min`` walls (a barely read level has no plan to test against), unless the point lies off the hull of every level
+that has a plan by more than ``finding_evidence_reach_m`` (round R4, cause 5): then it is ``off_plan`` (``basis: every level's hull``).
 
 How: pure; the order is the order of the reader's attention (critical findings, completions, stairs, low levels, major findings,
 loop findings by cause, weak decisions, regions); the images are drawn for the first ``max_question_images`` questions.
@@ -67,6 +68,17 @@ def _place_of(src: Source, level: Optional[str], ids: list, place) -> Optional[l
     return None
 
 
+def every_hull_distance(src: Source, pt, walls_min: int) -> Optional[float]:
+    """The distance from ``pt`` (shapely, building metres) to the nearest plan hull of the levels that HAVE a plan (``Source.plan_footprint``,
+    at least ``walls_min`` walls: a barely read level's hull is a fragment, no plan to be off), or None when no level has one (round R4, cause 5)."""
+    ds = []
+    for lid in src.levels:
+        hull, nw = src.plan_footprint(lid)
+        if hull is not None and nw >= walls_min:
+            ds.append(float(hull.distance(pt)))
+    return min(ds) if ds else None
+
+
 def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
     """Whether a loop finding's own point lies on the drawn plan (pure but for shapely): ``None`` when the finding needs no
     test (an element names it, its point was moved to a drawn text, or its kind is not a plan kind), else ``{state, distance_m}``
@@ -78,10 +90,17 @@ def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
     if not (isinstance(pl, (list, tuple)) and len(pl) == 2):
         return None
     hull, nw = src.plan_footprint(lid)
-    if hull is None or nw < p["loop_place_walls_min"]:
-        return {"state": "unknown", "distance_m": None, "walls": nw}
     from shapely.geometry import Point
 
+    if hull is None or nw < p["loop_place_walls_min"]:
+        # round R4 (cause 5): a barely read level has no plan of its own to test against, but the building's levels do: a point off the hull of
+        # EVERY level by more than the evidence reach (``finding_evidence_reach_m``, a balcony's depth where that is more) lies on the plot
+        # line or beside the title block, whichever level it is asked on
+        d_all = every_hull_distance(src, Point(float(pl[0]), float(pl[1])), p["loop_place_walls_min"])
+        reach = max(p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"], p["finding_evidence_reach_m"])
+        if d_all is not None and d_all > reach:
+            return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull"}
+        return {"state": "unknown", "distance_m": None, "walls": nw}
     d = float(hull.distance(Point(float(pl[0]), float(pl[1]))))
     # a balcony is drawn outside the hull of the walls: its point may lie one balcony depth off the plan (``loop_balcony_depth_m``),
     # every other plan kind within the plan reach (``loop_place_reach_m``)

@@ -388,3 +388,65 @@ def test_cause4_a_shop_is_a_room_type_the_reader_may_name_and_the_schema_type_is
     assert room["room_type"] == "other" and room["room_use"] == "shop" and room["label"] in ("Dükkan", "Shop")
     other = VF.v_room_add_box(cx, {"id": "r", "kind": "room_add", "points_at": [box.id], "answer": {"type": "wc"}}, box)
     assert other[0] == VF.REJECTED, "23 m2 is no wc: the shop's own range does not leak to the other types"
+
+
+# ------------------------------------------------------------------------------------------------------ cause 5: off-plan loop points
+def _c5(place, hulls_walls=12):
+    """The R3 fixture with the loop's lift_missing finding at ``place`` (building metres); every level's hull is the box 0..26 x 0..6; the asked level
+    L1 has ``hulls_walls`` walls (under ``loop_place_walls_min``: a barely read level, the place check said "unknown" before round R4), L0 has a plan."""
+    from shapely.geometry import box as sbox
+
+    from tests import test_roundR3_reading_agent_20261209 as T3
+
+    cx = T3._cx3(loop=[{"kind": "lift_missing", "level": "L1", "place": list(place), "element_ids": []}])
+    cx.src.plan_footprint = lambda lid: (sbox(0, 0, 26, 6), 40 if lid == "L0" and hulls_walls < 20 else hulls_walls)   # L0 has a plan, the asked level L1 has not
+    return cx, T3
+
+
+def test_cause5_a_point_far_off_every_levels_hull_is_off_plan_even_on_a_barely_read_level():
+    from wenart.reading_agent import questions as Q
+    from wenart.reading_agent import verify as VF
+
+    cx, T3 = _c5((37.0, 3.0))                                     # 11 m off the hull
+    chk = Q.place_check(cx.src, cx.draft["loop_findings"]["rows"][0], cx.p)
+    assert chk["state"] == "off_plan" and chk["basis"] == "every level's hull" and 10.9 < chk["distance_m"] < 11.1, chk
+    v, msg, checks, effect, ch = T3._v3(cx, "lf_001", ["r_L1_lift"])
+    assert v != "rejected" and v == VF.INFERRED, msg
+    assert effect["place_check"]["state"] == "off_plan" and any(c["name"] == "place_off_plan" and "every level's hull" in c["note"] for c in checks)
+    assert "the reach test is waived" in msg and "every level's hull" in msg, "the waiver is logged in the verdict"
+
+
+def test_cause5_a_point_one_metre_off_the_hull_is_no_waiver_and_the_evidence_must_still_fit():
+    from wenart.reading_agent import questions as Q
+
+    cx, T3 = _c5((27.0, 3.0))                                     # 1 m off
+    chk = Q.place_check(cx.src, cx.draft["loop_findings"]["rows"][0], cx.p)
+    assert chk["state"] == "unknown", chk
+    v, msg, checks, effect, ch = T3._v3(cx, "lf_001", ["r_L1_lift"])
+    assert v == "rejected" and "place_check" not in effect, msg
+    # beyond the evidence reach (3 m) but under it is the generic 3 m test: a point 2.5 m off with the lift far away is no waiver either
+    cx2, _ = _c5((28.5, 3.0))
+    assert Q.place_check(cx2.src, cx2.draft["loop_findings"]["rows"][0], cx2.p)["state"] == "unknown"
+
+
+def test_cause5_the_waiver_still_asks_for_the_thing_and_a_level_with_a_plan_keeps_its_own_test():
+    from wenart.reading_agent import questions as Q
+
+    cx, T3 = _c5((37.0, 3.0))
+    assert T3._v3(cx, "lf_001", ["r_L1_bed"])[0] == "rejected", "a bedroom is no lift, off the plan or on it"
+    full, _ = _c5((10.0, 12.0), hulls_walls=40)                   # a level with a plan: 6 m off its hull, its own test, no basis
+    chk = Q.place_check(full.src, full.draft["loop_findings"]["rows"][0], full.p)
+    assert chk["state"] == "off_plan" and "basis" not in chk
+    nohull = _c5((37.0, 3.0))[0]
+    nohull.src.plan_footprint = lambda lid: (None, 0)
+    assert Q.place_check(nohull.src, nohull.draft["loop_findings"]["rows"][0], nohull.p)["state"] == "unknown", "no level has a hull: nothing to measure"
+
+
+def test_cause5_a_barely_read_level_is_no_plan_to_be_off():
+    from shapely.geometry import box as sbox
+
+    from wenart.reading_agent import questions as Q
+
+    cx, _ = _c5((37.0, 3.0))
+    cx.src.plan_footprint = lambda lid: (sbox(0, 0, 26, 6), 12)          # no level has a plan: nothing says where the building is
+    assert Q.place_check(cx.src, cx.draft["loop_findings"]["rows"][0], cx.p)["state"] == "unknown"
