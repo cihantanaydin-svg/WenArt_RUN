@@ -12488,3 +12488,18 @@ meaning (one other row under a title is a list; the label and its title alone, a
 plan title above two stacked room labels in one column now reads as a finish list when a reader points at it; the title ratio and reach
 still apply, and the reader's evidence is the label itself. Not done: the RC17 check itself still counts a duct word as a core label (its
 regex is the check's; only the evidence side changed).
+
+### Cause 5: an outdoor space whose outer edge is a single wall-layer line (a railing)
+
+`wenart/levels/outdoor.py::read_outline` closed a labelled outdoor space only from strokes on a layer named for such a space or, with a stated
+area, from any layer. A railing drawn as one line on the wall layer (real19 sc007, sc008) closed nothing, stayed "drawn wall face not built" and
+could only be read as a wall. New `railing_face`: with no stated area, a face round an OUTDOOR label (an indoor label never gets here) closes on
+single lines of a layer that draws walls and the building's outline when it lies outside the outline, runs along it for at least
+`railing_facade_min_m`, has the area of a space, and none of its bounding strokes has a parallel partner `partner_gap_m` away (a wall's two faces
+make a wall, never a railing; the partner test is the check's own `reading_check.paired`, its two constants mirrored and pinned). The record
+`outline_inferred` carries `railing` (edge ids, `height_m` = `levels.railing_height_m` 1.00 in `defaults.yaml`, mirrored in `SPACE`,
+`inferred`) and the reason. The space's polygon then exists, so RC4's `built_elsewhere` counts the drawn faces round it as built (tested with
+the double line a drafter draws). Not measured here: the replay and score gate say whether any stored reading changes (a balcony that
+fell to the rectangle fallback before may close on its railing now); see the gate rows below. Tests: the balcony closes on three single lines
+and the record says railing edge, height and ids; an indoor label, a line on a layer that draws no wall, no facade, and a wall's double line
+do not close it; RC4's finding is gone once the space holds the faces; the height is in the defaults.

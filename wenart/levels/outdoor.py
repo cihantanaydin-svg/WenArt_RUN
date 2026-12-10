@@ -126,6 +126,9 @@ SPACE = {
     "axis_tol": 0.03, "axis_min": 3,
     "overlap_m2": 0.25,        # a space reaching this far into the level's wall outline gets the building cut out
     "flush_m": 0.15,           # a space at most this far over the garden needs no steps (site.PLATFORM level_tol)
+    "railing_height_m": 1.00,  # round R5 (cause 5): the height of a railing edge (= defaults.yaml levels.railing_height_m)
+    "railing_facade_min_m": 1.0,   # ... a face closes on single lines only where this much of its ring runs along the building's outline
+    "partner_gap_m": (0.05, 0.60), "partner_overlap_m": 0.3,   # ... a line with a parallel partner this far away (the other face of a wall) is no single line (= reading_check.PAIR_*)
 }
 
 
@@ -314,6 +317,62 @@ def _faces(anchor, strokes: list[dict], facade, gap: float) -> list[dict]:
     return out
 
 
+def _has_partner(seg, others: list) -> bool:
+    """True when ``seg`` has a parallel segment ``partner_gap_m`` away that overlaps it by ``partner_overlap_m``: a wall's two faces (the
+    same test as ``reading_check.paired``)."""
+    (ax, ay), (bx, by) = seg
+    length = math.hypot(bx - ax, by - ay)
+    if length < 1e-9:
+        return False
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    lo, hi = SPACE["partner_gap_m"]
+    for (cx, cy), (dx, dy) in others:
+        l2 = math.hypot(dx - cx, dy - cy)
+        if l2 < 1e-9 or (cx, cy, dx, dy) == (ax, ay, bx, by):
+            continue
+        vx, vy = (dx - cx) / l2, (dy - cy) / l2
+        if abs(ux * vy - uy * vx) > 0.02:
+            continue
+        gap = abs((cx - ax) * uy - (cy - ay) * ux)
+        if not lo <= gap <= hi:
+            continue
+        s0, s1 = sorted(((cx - ax) * ux + (cy - ay) * uy, (dx - ax) * ux + (dy - ay) * uy))
+        if min(length, s1) - max(0.0, s0) >= SPACE["partner_overlap_m"]:
+            return True
+    return False
+
+
+def railing_face(name: str, group: list, faces: list, facade) -> Optional[dict]:
+    """Round R5 (cause 5): the face an outdoor label sits in that closes on SINGLE lines of a wall layer (a railing drawn as one line on the
+    layer the walls are on) and the building's outline: ``{"face", "ids", "facade_m"}`` or None. The layer draws walls, the face lies
+    outside the facade and runs along it for at least ``railing_facade_min_m``, its area is that of a space, and none of the strokes that
+    close it has a parallel partner (a wall's two faces make a wall, never a railing). Only a label of an outdoor space gets here
+    (``read_outline``): an indoor face never closes on a single line."""
+    if facade is None or getattr(facade, "is_empty", True) or name == "*":
+        return None
+    try:
+        from wenart.ingest.generic import layer_names as LN
+    except ImportError:
+        return None
+    if not LN.draws_walls(name):
+        return None
+    segs_of = {s["id"]: _segments_of(s["pts"]) for s in group}
+    every = [seg for segs in segs_of.values() for seg in segs]
+    best = None
+    for f in faces:
+        poly = f["polygon"]
+        if not SPACE["min_area"] <= poly.area <= SPACE["max_area"] or not f["ids"]:
+            continue
+        along = poly.exterior.intersection(facade.buffer(0.01)).length
+        if along < SPACE["railing_facade_min_m"]:
+            continue
+        if any(_has_partner(seg, every) for i in f["ids"] for seg in segs_of.get(i, [])):
+            continue
+        if best is None or poly.area < best["face"].area:
+            best = {"face": poly, "ids": f["ids"], "facade_m": round(float(along), 3), "bridges": f["bridges"]}
+    return best
+
+
 def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
                  gap: float = SPACE["gap_m"]) -> Optional[dict]:
     """The region a site label sits in, closed from the drawn strokes around it (pure, shapely; module docstring).
@@ -363,18 +422,23 @@ def _close_within(anchor, strokes, facade, stated: Optional[float], gap: float, 
         faces = _faces(anchor, group, facade, gap)
         if not faces:
             continue
+        rail = None
         if stated:
             f = min(faces, key=lambda f: abs(f["polygon"].area - stated))
             off = abs(f["polygon"].area - stated) / stated
             if off > tol:
                 continue
         else:
-            if not space_layer:
-                continue
-            f = min(faces, key=lambda f: f["polygon"].area)
+            if space_layer:
+                f = min(faces, key=lambda f: f["polygon"].area)
+                if not SPACE["min_area"] <= f["polygon"].area <= SPACE["max_area"]:
+                    continue
+            else:
+                rail = railing_face(name, group, faces, facade)          # round R5 (cause 5): a railing drawn as single lines on the wall layer
+                if rail is None:
+                    continue
+                f = dict(rail, polygon=rail["face"])
             off = None
-            if not SPACE["min_area"] <= f["polygon"].area <= SPACE["max_area"]:
-                continue
         # a face whose ring runs along the facade and back has a hair-thin sliver: a tiny opening (shrink, then grow
         # back with square corners) removes it
         poly = f["polygon"].buffer(-0.002, join_style=2).buffer(0.002, join_style=2)
@@ -388,12 +452,17 @@ def _close_within(anchor, strokes, facade, stated: Optional[float], gap: float, 
                 + (f", {len(f['bridges'])} gap(s) of up to {max(b[2] for b in f['bridges']):.2f} m closed"
                    if f["bridges"] else ""))
         area = round(poly.area, 3)
-        return {"polygon": coords, "area_m2": area, "stated_m2": stated, "off": None if off is None else round(off, 4),
-                "layers": layers, "entities": f["ids"][:40], "bridges": [b[2] for b in f["bridges"]],
-                "pass": name, "method": "strokes",
-                "reason": f"closed from {what}: {area:.2f} m²"
-                          + (f", {off * 100:.1f} % off the stated {stated:.2f} m² (within {tol * 100:.0f} %)"
-                             if stated else " (no stated area; a layer named for an outdoor space)")}
+        out = {"polygon": coords, "area_m2": area, "stated_m2": stated, "off": None if off is None else round(off, 4),
+               "layers": layers, "entities": f["ids"][:40], "bridges": [b[2] for b in f["bridges"]],
+               "pass": name, "method": "strokes",
+               "reason": f"closed from {what}: {area:.2f} m²"
+                         + (f", {off * 100:.1f} % off the stated {stated:.2f} m² (within {tol * 100:.0f} %)"
+                            if stated else (" (no stated area; a layer named for an outdoor space)" if rail is None else
+                                            f" (no stated area; single line(s) of the wall layer {name!r} and the facade: a railing edge)"))}
+        if rail is not None:
+            out["railing"] = {"edge_ids": list(f["ids"][:40]), "height_m": SPACE["railing_height_m"], "facade_m": rail["facade_m"],
+                              "inferred": True, "reason": "a single drawn line on the wall layer bounds the label's face with the facade: a railing, no wall"}
+        return out
     return None
 
 

@@ -7913,6 +7913,20 @@
    "request": "A finding of a thing the drawing says is not there (a lift or balcony missing at a point, a balcony with no door, an unbuilt shaft, an entrance label) is refuted by what code measures at the place: a labelled indoor room of another type, a canopy, a duct label, the entrance words of the room-name table, a two-row finish table under a title.",
    "lesson": "A finding of a thing the drawing says is not there (a lift or balcony missing at a point, a balcony with no door, an unbuilt shaft, an entrance label) is refuted by what code measures at the place: a labelled indoor room of another type, a canopy, a duct label, the entrance words of the room-name table, a two-row finish table under a title.",
    "question": null
+  },
+  {
+   "id": "UL791",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause5_a_single_line_on_the_wall_layer_that_bounds_an_outdoor_label_closes_its_face_as_a_railing_edge",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause5_an_indoor_face_never_closes_on_a_single_line_and_neither_do_wall_pairs_or_other_layers",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause5_the_check_counts_the_drawn_face_of_a_closed_railing_space_as_built"
+   ],
+   "request": "An outdoor space whose outer edge is one line on the wall layer (a railing) is closed as a railing edge, inferred, at the railing height; a wall pair is a wall, and an indoor face never closes on a single line.",
+   "lesson": "An outdoor space whose outer edge is one line on the wall layer (a railing) is closed as a railing edge, inferred, at the railing height; a wall pair is a wall, and an indoor face never closes on a single line.",
+   "question": null
   }
  ]
 }

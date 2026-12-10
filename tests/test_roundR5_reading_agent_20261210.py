@@ -503,3 +503,72 @@ def test_cause4e_a_finish_table_of_two_rows_under_a_title_is_a_table_the_thresho
     assert R3._v3(cx, "sc001", ["TEXT:1"])[0] != "rejected"
     cx0, R3 = R4T._finish_cx([x for x in R4T._finish_texts(rows=("Hall", "Kitchen")) if x["id"] != "TEXT:0"])
     assert R3._v3(cx0, "sc001", ["TEXT:1"])[0] == "rejected"
+
+
+# ------------------------------------------------------------------------------------------------------ cause 5: a railing edge
+def _balcony_strokes(layer="WALL", pair=False):
+    """The railing of a balcony north of a building 10 x 10 m: three single lines (left, top, right) from the facade round."""
+    segs = [((2.0, 10.0), (2.0, 12.5)), ((2.0, 12.5), (6.0, 12.5)), ((6.0, 12.5), (6.0, 10.0))]
+    out = [{"id": f"LINE:{i}", "pts": [a, b], "layer": layer, "closed": False} for i, (a, b) in enumerate(segs)]
+    if pair:     # every line drawn twice, 0.2 m apart: a wall's two faces
+        out += [{"id": f"LINE:p{i}", "pts": [(a[0] + 0.2 * (1 if a[1] == b[1] else 1), a[1] + 0.2 * (1 if a[1] == b[1] else 0)),
+                                           (b[0] + 0.2 * (1 if a[1] == b[1] else 1), b[1] + 0.2 * (1 if a[1] == b[1] else 0))], "layer": layer, "closed": False}
+                for i, (a, b) in enumerate(segs)]
+    return out
+
+
+def _facade():
+    from shapely.geometry import box
+
+    return box(0.0, 0.0, 10.0, 10.0)
+
+
+def _outdoor_label(text="BALKON"):
+    return {"id": "sa1", "label_raw": text, "label": text, "anchor": (4.0, 11.2)}
+
+
+def test_cause5_a_single_line_on_the_wall_layer_that_bounds_an_outdoor_label_closes_its_face_as_a_railing_edge():
+    from wenart.levels import outdoor as OD
+
+    rec = OD.read_outline(_outdoor_label(), _balcony_strokes(), _facade())
+    assert rec is not None and rec["railing"]["inferred"] and rec["railing"]["height_m"] == OD.SPACE["railing_height_m"] == 1.0, rec
+    assert rec["area_m2"] == pytest.approx(10.0, abs=0.05) and rec["inferred"] and "railing edge" in rec["reason"]
+    assert rec["railing"]["facade_m"] >= OD.SPACE["railing_facade_min_m"] and len(rec["railing"]["edge_ids"]) == 3
+
+
+def test_cause5_an_indoor_face_never_closes_on_a_single_line_and_neither_do_wall_pairs_or_other_layers():
+    from wenart.levels import outdoor as OD
+
+    assert OD.read_outline(_outdoor_label("SALON"), _balcony_strokes(), _facade()) is None, "an indoor label never gets here"
+    assert OD.read_outline(_outdoor_label(), _balcony_strokes(layer="FURNITURE"), _facade()) is None, "a line on a layer that draws no wall"
+    assert OD.read_outline(_outdoor_label(), _balcony_strokes(), None) is None, "no building outline to close the face with"
+    assert OD.read_outline(_outdoor_label(), _balcony_strokes(pair=True), _facade()) is None, "a wall's two faces make a wall, no railing"
+    # a stated area still closes it the old way (a layer need not be named for the space)
+    stated = dict(_outdoor_label("BALKON 10 m2"), label="BALKON 10 m2")
+    rec = OD.read_outline(stated, _balcony_strokes(), _facade())
+    assert rec is not None and "railing" not in rec
+
+
+def test_cause5_the_check_counts_the_drawn_face_of_a_closed_railing_space_as_built():
+    from wenart import reading_check as RC
+    from wenart.levels import outdoor as OD
+
+    rec = OD.read_outline(_outdoor_label(), _balcony_strokes(), _facade())
+    site = {"outdoor_spaces": [{"level_id": "L0", "polygon": rec["polygon"]}]}
+    # the railing drawn as a pair of faces 0.3 m apart (the drafter's double line): RC4 finds it missing until a space holds it
+    drawn = [((2.0, 12.5), (6.0, 12.5)), ((2.0, 12.2), (6.0, 12.2))]
+    bare = RC.wall_findings(drawn, [], "L0", built=[])
+    held = RC.wall_findings(drawn, [], "L0", built=RC.built_elsewhere({"site": site, "furniture": []}, "L0"))
+    assert not held, held
+    assert OD.SPACE["partner_gap_m"] == RC.PAIR_GAP_M and OD.SPACE["partner_overlap_m"] == RC.PAIR_OVERLAP_M
+    assert bare and bare[0]["check"] == "RC4", "the same faces with nothing built there are the finding"
+
+
+def test_cause5_the_railing_height_is_named_in_the_defaults_and_mirrored():
+    import yaml
+    from pathlib import Path
+
+    from wenart.levels import outdoor as OD
+
+    data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert data["levels"]["railing_height_m"] == OD.SPACE["railing_height_m"]
