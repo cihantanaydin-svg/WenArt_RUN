@@ -28,6 +28,7 @@ from typing import Optional
 
 from wenart.reading_agent import PACKET_VERSION, params
 from wenart.reading_agent import draft as DR
+from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import images as IM
 from wenart.reading_agent import questions as QS
 from wenart.reading_agent.schemas import FORMAT_MD
@@ -215,6 +216,7 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              *([] if draft["source"] == "fresh" else
                ["- **a STORED reading**: it holds no line sets (`ls_...`), no gap decisions (`gp_...`) and no pair records; a `line_role`, "
                 "an `opening_type` on a gap and an `opening_add` cannot be answered on it. Make the packet again without `--stored`."]),
+             IDENT.line_md(IDENT.identity(draft, qs), git_head()),
              f"- {len(draft['regions'])} regions, {len(draft['levels'])} levels, {len(draft['stairs'])} stairs, "
              f"{sum(per['walls']['count'] for per in draft['per_level'].values())} walls",
              f"- self-check: verdict `{draft['self_check'].get('verdict')}`, {len(draft['self_check']['findings'])} findings"
@@ -335,5 +337,7 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
                            "self_check_findings": len(draft["self_check"]["findings"]),
                            "loop_findings_open": draft["loop_findings"]["open"]},
                 "feedback": feedback}
+    ident = IDENT.identity(draft, qs)                  # review of 10 Dec 2026 (B4): what ties a proposals file to this packet
+    manifest.update(fingerprint=ident["fingerprint"], question_prints=ident["question_prints"], finding_prints=ident["finding_prints"])
     write_json(out / "packet.json", manifest)
     return manifest

@@ -1,10 +1,13 @@
 """Review of 10 Dec 2026: fixes of round R3 (the reviewer's verdict "merge after fixes"). One test per fix, with the wrong case."""
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from tests import test_roundR3_reading_agent_20261209 as R3
 from wenart.reading_agent import source as SR
+from tests.test_roundR3_reading_agent_20261209 import PK, PROJECT, PROJECTS, quiet, reading  # noqa: F401  (the fixture)
 
 
 def _core_cx(extra_rooms=()):
@@ -137,3 +140,101 @@ def test_b3_the_common_stair_core_that_runs_through_the_storeys_is_no_duplex_flo
     s2 = dict(s0, id="f_B_x", level_id="LB")
     verdict, msg, *_ = _top3(rooms=[ok], extra_stairs=[s2])               # f_L0_001 is already one storey below: with LB that is two
     assert verdict == VF.REJECTED, msg
+
+
+# ---- B4: a proposals file is tied to the packet the reader looked at
+def _ident(n_q=3):
+    from wenart.reading_agent import ident as ID
+
+    qs = [{"id": f"q{k + 1:03d}", "kind": "self_check", "level": "L0", "points_at": [f"x{k}"], "place": [float(k), 1.0], "why": f"why {k}",
+           "draft_answer": {"check": "RC2"}} for k in range(n_q)]
+    draft = {"reading_commit": "abc", "self_check": {"findings": [{"id": "sc001", "check": "RC2", "level": "L0", "message": "m", "element_ids": ["x0"]}]},
+             "loop_findings": {"rows": []}}
+    return ID.identity(draft, qs), qs, draft
+
+
+def _file(q="q002", fp=None, finding=None):
+    doc = {"model": "m", "round": 1, "project": "p", "proposals": [
+        {"id": "p001", "kind": "question_answer", "points_at": ["x1"], "answer": {"question": q, "as": "keep"}, "reason": "r", "confidence": 0.5}]}
+    if finding:
+        doc["proposals"].append({"id": "p002", "kind": "finding_verdict", "points_at": ["x0"], "answer": {"finding": finding, "verdict": "false", "because": "b"},
+                                 "reason": "r", "confidence": 0.5})
+    if fp:
+        doc["packet"] = {"fingerprint": fp}
+    return doc
+
+
+def test_b4_the_prints_do_not_depend_on_the_numbers_and_the_fingerprint_does_on_the_content():
+    from wenart.reading_agent import ident as ID
+
+    a, qs, draft = _ident()
+    shifted = [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in qs]            # the same questions, numbered from q002
+    b = ID.identity(draft, shifted)
+    assert sorted(a["question_prints"].values()) == sorted(b["question_prints"].values()) and a["fingerprint"] == b["fingerprint"]
+    changed = [dict(qs[0], why="another text")] + qs[1:]
+    assert ID.identity(draft, changed)["fingerprint"] != a["fingerprint"]
+    assert "packet identity" in ID.line_md(a, "abc") and a["fingerprint"] in ID.line_md(a, "abc")
+
+
+def test_b4_a_file_written_for_another_packet_is_refused_and_one_for_this_packet_is_bound():
+    from wenart.reading_agent import ident as ID
+
+    new, qs, draft = _ident()
+    doc, rec, bad = ID.bind(_file(fp=new["fingerprint"]), new)
+    assert not bad and rec["match"] is True and doc["proposals"][0]["answer"]["question"] == "q002"
+    doc, rec, bad = ID.bind(_file(fp="0" * 12), new)
+    assert bad and "written for packet" in bad[0] and rec["match"] is False, "the wrong case: another packet's fingerprint, no reader packet"
+    doc, rec, bad = ID.bind(_file(), new)
+    assert not bad and rec["checked"] is False and "names no packet" in rec["why"], "no claim: recorded, not checked"
+
+
+def test_b4_with_the_reader_packet_the_ids_are_mapped_by_their_text():
+    from wenart.reading_agent import ident as ID
+
+    old, qs, draft = _ident()
+    nq = [dict(qs[0], id="q001", why="a question the old packet did not have")] + [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in qs]
+    nq = nq[:4]
+    new = ID.identity(dict(draft, reading_commit="def"), nq)
+    doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"], finding="sc001"), new, old)
+    assert not bad and rec["match"] is False
+    assert doc["proposals"][0]["answer"]["question"] == "q003", "q002 of the old packet is q003 of the new one"
+    assert rec["remapped"] == {"q002": "q003"}
+    old2 = dict(old, question_prints=dict(old["question_prints"], q002="deadbeef0000"))
+    doc, rec, bad = ID.bind(_file(q="q002", fp=old2["fingerprint"]), new, old2)
+    assert doc["proposals"][0]["answer"]["question"] == "q002@gone" and rec["gone"] == ["q002"], "a question that is not in this packet maps to nothing"
+
+
+def test_b4_the_schema_takes_the_packet_field_and_the_packet_names_its_identity(reading, tmp_path):
+    from wenart.reading_agent import schemas as SC
+
+    assert not SC.problems(_file(fp="abc123"))
+    bad = _file(fp="abc123")
+    bad["packet"]["extra"] = 1
+    assert SC.problems(bad), "no other key in the packet object"
+    out = tmp_path / PROJECT
+    m = PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w", ingest=lambda project, w: reading)
+    assert m["fingerprint"] and m["question_prints"] and set(m["finding_prints"])
+    assert m["fingerprint"] in (out / "packet.md").read_text(encoding="utf-8")
+    from wenart.reading_agent import ident as ID
+
+    assert ID.of_folder(out)["fingerprint"] == m["fingerprint"], "verify computes the packet's identity from its files"
+
+
+def test_b4_verify_refuses_a_file_of_another_packet_whole_and_maps_it_with_the_reader_packet(reading, tmp_path):
+    from wenart.reading_agent import ident as ID
+    from wenart.reading_agent import verify as VF
+
+    out = tmp_path / PROJECT
+    PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w", ingest=lambda project, w: reading)
+    qs = json.loads((out / "questions.json").read_text(encoding="utf-8"))["questions"]
+    f = tmp_path / "proposals.json"
+    doc = {"model": "m", "round": 1, "project": PROJECT, "packet": {"fingerprint": "0" * 12}, "proposals": [
+        {"id": "p001", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "floor_plan"}, "reason": "r", "confidence": 0.5}]}
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    res = VF.verify(PROJECT, out, f, tmp_path / "r1", projects_dir=PROJECTS)
+    assert res["rejected_whole"] and "written for packet" in res["rejected_whole"][0] and not res["verdicts"]
+    mine = ID.of_folder(out)
+    doc["packet"]["fingerprint"] = mine["fingerprint"]
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    res = VF.verify(PROJECT, out, f, tmp_path / "r2", projects_dir=PROJECTS)
+    assert not res["rejected_whole"] and res["packet_identity"]["match"] is True and len(res["verdicts"]) == 1 and qs

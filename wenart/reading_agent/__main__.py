@@ -49,6 +49,8 @@ def main(argv=None) -> int:
     vf.add_argument("--packet", required=True)
     vf.add_argument("--proposals", required=True)
     vf.add_argument("--out", required=True, help="the round folder (W/<project>/round<n>/)")
+    vf.add_argument("--reader-packet", default=None, help="the packet folder the reader looked at, when it is not this one: the question and "
+                    "finding ids of the file are mapped to this packet by their text (a file written for another packet is refused without it)")
     vf.add_argument("--projects-dir", default=None)
 
     ap_ = sub.add_parser("apply", help="pin the accepted proposals and run the stages again with them")
@@ -81,7 +83,8 @@ def main(argv=None) -> int:
         from wenart.reading_agent import verify as VF
 
         res = VF.verify(args.project, Path(args.packet), Path(args.proposals), Path(args.out),
-                        Path(args.projects_dir) if args.projects_dir else None)
+                        Path(args.projects_dir) if args.projects_dir else None,
+                        reader_packet=Path(args.reader_packet) if args.reader_packet else None)
         if res["rejected_whole"]:
             print("the file is rejected whole:\n" + "\n".join(res["rejected_whole"]))
             return 1

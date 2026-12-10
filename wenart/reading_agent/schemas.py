@@ -46,6 +46,7 @@ COORD_KEYS = frozenset({"x", "y", "z", "xy", "xyz", "coord", "coords", "coordina
                         "pos", "at_m", "bbox", "box", "polygon", "outline", "line", "vertices", "start", "end", "center",
                         "centre", "footprint", "offset", "translate", "move_to", "size", "width", "height", "length"})
 TOP_KEYS = ("model", "round", "project", "proposals")
+OPTIONAL_TOP_KEYS = ("packet",)    # review of 10 Dec 2026 (B4): {"fingerprint": ..., "commit": ...}, copied from packet.md
 PROPOSAL_KEYS = ("id", "kind", "points_at", "answer", "reason", "confidence")
 REASON_MAX = 300
 TEXT_MAX = 120
@@ -280,8 +281,14 @@ def problems(doc, lines: Optional[dict] = None) -> list:
     if not isinstance(doc, dict):
         return [at("top", f"the file is {type(doc).__name__}, not an object")]
     for k in doc:
-        if k not in TOP_KEYS:
-            out.append(at("top", f"{k}: unknown key (the file has {', '.join(TOP_KEYS)})"))
+        if k not in TOP_KEYS and k not in OPTIONAL_TOP_KEYS:
+            out.append(at("top", f"{k}: unknown key (the file has {', '.join(TOP_KEYS + OPTIONAL_TOP_KEYS)})"))
+    if "packet" in doc:
+        pk = doc["packet"]
+        if not (isinstance(pk, dict) and _text(pk.get("fingerprint")) and set(pk) <= {"fingerprint", "commit"}
+                and (pk.get("commit") is None or isinstance(pk.get("commit"), str))):
+            out.append(at("top", f"packet is {pk!r}, the object of the packet identity line of packet.md: "
+                                 '{"fingerprint": "<hex>", "commit": "<hex>"}'))
     for k in TOP_KEYS:
         if k not in doc:
             out.append(at("top", f"{k}: missing"))
@@ -442,6 +449,9 @@ Every proposal has `id` (unique in the file), `kind`, `points_at` (a non-empty l
 sentence, at most {REASON_MAX} characters) and `confidence` (0 to 1). A file with an unknown kind, an unknown key, a missing id,
 a number in an answer or a coordinate anywhere is rejected whole, with the line. You never type a coordinate: you point at
 ids; code resolves them.
+
+The file names its packet: copy the `packet identity` line of `packet.md` into it as `"packet": {{"fingerprint": "...", "commit": "..."}}`.
+The question ids (`q012`) and finding ids (`sc031`, `lf_004`) of two packets do not agree; code refuses a file written for another packet.
 
 | kind | points_at | answer |
 |---|---|---|

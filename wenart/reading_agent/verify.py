@@ -30,6 +30,7 @@ from typing import Optional
 
 from wenart.read_bakeoff import readings as RD
 from wenart.reading_agent import fit as FT
+from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import params
 from wenart.reading_agent import questions as Q
 from wenart.reading_agent import schemas as SC
@@ -2479,8 +2480,10 @@ def is_anchor_rec(rec: dict) -> bool:
     return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
 
 
-def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None) -> dict:
-    """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``."""
+def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None) -> dict:
+    """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
+    10 Dec 2026 (B4): the file is bound to the packet by its fingerprint (``ident.bind``): a file written for another packet is refused
+    whole, unless ``reader_packet`` (the folder of the packet the reader looked at) lets the question and finding ids be mapped by print."""
     packet, out = Path(packet), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     src = Source.from_packet(packet, projects_dir)
@@ -2496,6 +2499,12 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     if doc is not None and doc["project"] != project:
         rejected_whole = [f"line 1: project is {doc['project']!r}, this packet is of {project}"]
         doc = None
+    identity_rec = None
+    if doc is not None:
+        old = IDENT.of_folder(reader_packet) if reader_packet else None
+        doc, identity_rec, bad = IDENT.bind(doc, IDENT.identity(draft, qs), old)
+        if bad:
+            rejected_whole, doc = bad, None
     n = round_n or (doc or {}).get("round") or 1
     verdicts: list = []
     if doc is not None:
@@ -2515,10 +2524,16 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     answered = {ref for v in verdicts for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
                                                                     if v["verdict"] != REJECTED}
     result = {"version": VERDICTS_VERSION, "project": project, "round": n, "model": (doc or {}).get("model"),
-              "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"),
+              "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"), "packet_identity": identity_rec,
               "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts}
     write_json(out / VERDICTS_NAME, result)
-    (out / FEEDBACK_NAME).write_text(feedback_md(project, n, doc, verdicts, rejected_whole, draft, qs, answered), encoding="utf-8")
+    fb = feedback_md(project, n, doc, verdicts, rejected_whole, draft, qs, answered)
+    if identity_rec and not rejected_whole:
+        fb += ("\n## Packet identity\n\n" + (identity_rec.get("why") or (
+            "the file's packet fingerprint matches this packet" if identity_rec.get("match") else
+            f"the file was written for another packet: {len(identity_rec['remapped'])} id(s) mapped by their text "
+            f"({', '.join(f'{a} -> {b}' for a, b in list(identity_rec['remapped'].items())[:8])}), {len(identity_rec['gone'])} with no counterpart")) + "\n")
+    (out / FEEDBACK_NAME).write_text(fb, encoding="utf-8")
     if doc is not None:
         write_log(out, project, doc, verdicts, n)
     return result
