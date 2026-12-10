@@ -640,3 +640,42 @@ def test_cause6_the_ingests_tag_readers_take_the_split_tag_too_and_the_gap_is_na
     assert core.split_size_tags(dims) == [], "a dimension layer never joins"
     assert BUILTIN["tag_join_gap_m"] == params()["tag_join_gap_m"] == TG.TAG_JOIN_GAP_M == 0.30
 
+
+
+# ------------------------------------------------------------------------------------------------------ cause 7: one count of the loop's open findings
+def _loop_rows7():
+    return [{"id": "a", "status": "open", "check": "inventory", "level": "L0"}, {"id": "b", "status": "open", "check": "plausibility", "level": "L0"},
+            {"id": "c", "status": "open", "check": "judge", "level": "L0"}, {"id": "d", "status": "open", "check": "judge", "level": "L1"},
+            {"id": "e", "status": "refuted_by_code", "check": "inventory", "level": "L0"}, {"id": "f", "check": "compare", "level": "L1"}]
+
+
+def test_cause7_the_packet_and_the_gate_count_the_loops_open_findings_with_one_function(tmp_path, monkeypatch):
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import gate as GT
+
+    rows = _loop_rows7()
+    assert [f["id"] for f in DR.open_loop_findings(rows)] == ["a", "b", "f"], "open, no judge opinion; a row with no status is open"
+    assert [f["id"] for f in DR.judge_open_findings(rows)] == ["c", "d"]
+    # the gate reads the stored findings through the same function: the count of the packet is the count of the gate
+    monkeypatch.setattr(DR, "latest_loop_findings", lambda project, loop_dir=None: (rows, "2026-12-09", tmp_path))
+    monkeypatch.setattr(GT, "_facts", lambda folder: (_ for _ in ()).throw(RuntimeError("no facts")))
+    out = GT._loop("p", tmp_path, tmp_path, None)
+    assert out["open_before"] == len(DR.open_loop_findings(rows)) == 3
+    assert GT._loop_open("p", tmp_path, None) is None            # facts missing: not measured, never a different count
+    import inspect
+    src = inspect.getsource(GT)
+    assert 'check") != "judge"' not in src, "the gate has no counting rule of its own"
+
+
+def test_cause7_the_packets_open_field_is_the_gates_and_names_the_judges_rows_apart():
+    import json
+    from pathlib import Path
+
+    from wenart.reading_agent import draft as DR
+
+    # the stored round-4 packet of real13 (99 in the packet, 84 in the gate): 84 target rows + 15 judge rows
+    p = Path("/tmp/claude-0/s/802876671724/scratchpad/p2/packets11/real13/draft.json")
+    if not p.is_file():
+        pytest.skip("the round-4 packet is not on this machine")
+    rows = json.loads(p.read_text(encoding="utf-8"))["loop_findings"]["rows"]
+    assert len(DR.open_loop_findings(rows)) == 84 and len(DR.judge_open_findings(rows)) == 15

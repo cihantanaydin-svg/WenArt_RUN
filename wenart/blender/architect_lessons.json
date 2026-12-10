@@ -7941,6 +7941,19 @@
    "request": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag.",
    "lesson": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag.",
    "question": null
+  },
+  {
+   "id": "UL793",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause7_the_packet_and_the_gate_count_the_loops_open_findings_with_one_function",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause7_the_packets_open_field_is_the_gates_and_names_the_judges_rows_apart"
+   ],
+   "request": "The loop's open count is one function for the packet and the gate: open findings that are not the judge's opinions; the judge's rows are listed beside them, never counted in the target.",
+   "lesson": "The loop's open count is one function for the packet and the gate: open findings that are not the judge's opinions; the judge's rows are listed beside them, never counted in the target.",
+   "question": null
   }
  ]
 }

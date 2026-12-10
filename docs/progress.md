@@ -12517,3 +12517,11 @@ returns with its pairs, and `_door_evidence`; dimension and axis layers never jo
 the reader's `texts_in` rows carry none (horizontal). Tests: the three parts side by side and one under the other read as 'P10 470/205'; a
 wider gap, other heights or layers, a tag that parses alone, one part and five parts do not; `glazed_tags` finds the tag beside a wall and not
 a wall's length away; the ingest's `split_size_tags` and `paired_size_tags` return it, a dimension layer does not join; the gap is named.
+
+### Cause 7: the loop's open count of the packet and of the gate
+
+The packet said 99 open loop findings for real13 and the gate 84. The packet counted every finding whose status is open
+(`draft.build`); the gate counted those that are open and not the judge's opinions (`check != "judge"`, which `loop.stale_check` cannot measure
+against a reading). real13: 84 + 15 judge rows = 99. real19 has no judge row (33 and 33). One function now, `draft.open_loop_findings`, is
+used by the packet's count, by `gate._loop` and by `gate._loop_open`; the packet's `open` is the count the gate measures, and `open_judge` says
+how many opinions of the judge are listed beside them (not part of the loop target).

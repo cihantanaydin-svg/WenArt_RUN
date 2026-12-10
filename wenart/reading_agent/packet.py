@@ -233,7 +233,9 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              f"- self-check: verdict `{draft['self_check'].get('verdict')}`, {len(draft['self_check']['findings'])} findings"
              + (f" (the check could not run: {draft['self_check']['error']})" if draft['self_check'].get('error') else ""),
              f"- the structure loop's open findings of this project: {draft['loop_findings']['open']} "
-             f"(date {draft['loop_findings'].get('date')})",
+             f"(date {draft['loop_findings'].get('date')}; the gate counts these)"
+             + (f", and {draft['loop_findings']['open_judge']} open opinions of the judge, listed in `lf_` rows, not counted"
+                if draft['loop_findings'].get('open_judge') else ""),
              f"- completions the build would make: {len(draft['completions'])}",
              *(ST.md(standing) if standing is not None else []),
              *([f"- **`draft_pages/`**: {paged_line_sets(draft)[1]} more line sets in {paged_line_sets(draft)[0]} file(s), the ones past the "

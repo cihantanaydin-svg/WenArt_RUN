@@ -139,7 +139,7 @@ def _loop(project: str, before_dir: Path, after_dir: Path, loop_dir: Optional[Pa
     from wenart.reading_check import loop as LP
 
     found, date, _ = DR.latest_loop_findings(project, loop_dir)
-    opened = [f for f in found if (f.get("status") or "open") == "open" and f.get("check") != "judge"]
+    opened = DR.open_loop_findings(found)
     out = {"evaluated": False, "date": date, "open_before": len(opened), "open_after": len(opened), "stale": [], "note": None}
     if not opened:
         out["evaluated"] = True
@@ -250,7 +250,7 @@ def _loop_open(project: str, folder: Path, loop_dir: Optional[Path]) -> Optional
     from wenart.reading_check import loop as LP
 
     found, _date, _ = DR.latest_loop_findings(project, loop_dir)
-    opened = [f for f in found if (f.get("status") or "open") == "open" and f.get("check") != "judge"]
+    opened = DR.open_loop_findings(found)
     if not opened:
         return 0
     try:
