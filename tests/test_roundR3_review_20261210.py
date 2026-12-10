@@ -881,7 +881,7 @@ def test_review_b2_a_packet_with_an_older_stored_fingerprint_binds_its_own_propo
     pj = json.loads((out / "packet.json").read_text(encoding="utf-8"))
     pj["fingerprint"] = "bd34797eaba8"                                      # what the code of an earlier commit wrote
     (out / "packet.json").write_text(json.dumps(pj), encoding="utf-8")
-    assert ID.of_folder(out)["fingerprint"] == "bd34797eaba8" and ID.of_folder(out)["computed_fingerprint"].startswith("i2-")
+    assert ID.of_folder(out)["fingerprint"] == "bd34797eaba8" and ID.of_folder(out)["computed_fingerprint"].startswith(f"i{ID.VERSION}-")
 
     def file_for(fp):
         f = tmp_path / f"p_{fp[:4]}.json"
@@ -1049,7 +1049,7 @@ def test_review_b2prime_a_legacy_fingerprint_is_trusted_only_for_the_packets_own
         bad = dict(pj, **{key: wrong})
         (out / "packet.json").write_text(json.dumps(bad), encoding="utf-8")
         got = ID.of_folder(out)
-        assert got.get("stale") and not got.get("stored") and got["fingerprint"].startswith("i2-"), key
+        assert got.get("stale") and not got.get("stored") and got["fingerprint"].startswith(f"i{ID.VERSION}-"), key
 
 
 def test_review_b2prime_a_rebuild_that_stops_half_way_leaves_no_packet_json(reading, tmp_path, monkeypatch):
@@ -1103,3 +1103,48 @@ def test_review_pass3_a_two_line_mtext_with_a_top_attachment_holds_its_second_li
     s, h = _real_mtext_source(text="KITCHEN\\PHALL", text_direction=(0.0, 1.0, 0.0))
     b = s.text_outline(s.entity_thing(f"TEXT:{h}")).bounds
     assert b[3] - b[1] == pytest.approx(7 * 0.25 * 0.6) and b[2] - b[0] == pytest.approx(0.25 + 0.25 * pitch), "the direction vector turns the extent a quarter"
+
+
+# ---- review pass 3, smaller 2 and 3: the rule of a finding is tested on every tier
+def _bound_ids(old, new):
+    from wenart.reading_agent import ident as ID
+
+    doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": [
+        {"id": "a", "kind": "question_answer", "points_at": ["x"], "answer": {"question": "q001", "as": "keep"}, "reason": "r", "confidence": 0.5},
+        {"id": "b", "kind": "finding_verdict", "points_at": ["x"], "answer": {"finding": "sc001", "verdict": "false", "because": "b"}, "reason": "r", "confidence": 0.5}]}
+    out, rec, bad = ID.bind(doc, new, old)
+    return out["proposals"][0]["answer"]["question"], out["proposals"][1]["answer"]["finding"]
+
+
+def test_review_pass3_a_rule_less_row_maps_onto_a_row_of_a_rule_only_when_their_messages_share_their_words():
+    from wenart.reading_agent import ident as ID
+
+    d0, q0 = _rc3_packet(["area_text"])
+    for r in d0["self_check"]["findings"]:
+        r.pop("rule"), r.pop("kind")                                    # an earlier commit's draft: no rule on the row
+    d1, q1 = _rc3_packet(["too_small"], shift=4)                       # the only RC3 row of this packet is another rule at the same place
+    assert _bound_ids(ID.identity(d0, q0), ID.identity(d1, q1)) == ("q001@gone", "sc001@gone"), "the wrong case: another rule's messages share no words"
+    for rows, qs in ((d0["self_check"]["findings"], q0),):
+        rows[0]["message"] = "r_L0_3: area 4.2 m2 under the room minimum"
+        qs[0]["why"] = rows[0]["message"]
+    d2, q2 = _rc3_packet(["too_small"], shift=4)
+    d2["self_check"]["findings"][0]["message"] = "r_L0_3: area 3.9 m2 under the room minimum"
+    q2[0]["why"] = d2["self_check"]["findings"][0]["message"]
+    assert _bound_ids(ID.identity(d0, q0), ID.identity(d2, q2)) == ("q005", "sc005"), "the same words with other numbers: the same finding"
+
+
+def test_review_pass3_two_rules_with_one_message_level_elements_and_place_are_two_findings():
+    from wenart.reading_agent import ident as ID
+
+    d0, q0 = _rc3_packet(["area_text"])
+    d1, q1 = _rc3_packet(["too_small"])
+    for d, q in ((d0, q0), (d1, q1)):
+        d["self_check"]["findings"][0]["message"] = "r_L0_3: the same words"
+        q[0]["why"] = "r_L0_3: the same words"
+    old, new = ID.identity(d0, q0), ID.identity(d1, q1)
+    assert old["finding_prints"]["sc001"] == new["finding_prints"]["sc001"] and old["question_prints"]["q001"] == new["question_prints"]["q001"], "one print"
+    assert _bound_ids(old, new) == ("q001@gone", "sc001@gone"), "the wrong case: the print and the position say the same, the rules say two"
+    d2, q2 = _rc3_packet(["area_text"])
+    d2["self_check"]["findings"][0]["message"] = "r_L0_3: the same words"
+    q2[0]["why"] = "r_L0_3: the same words"
+    assert _bound_ids(old, ID.identity(d2, q2)) == ("q001", "sc001"), "the same rule maps by its print"

@@ -16,11 +16,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 from typing import Optional
 
 PRINT_LEN = 12
-VERSION = 2      # the version of the identity formula (prints and fingerprint); it is in the fingerprint, so a formula that changes cannot be mistaken for the old one
+VERSION = 3      # the version of the identity formula (prints and fingerprint); it is in the fingerprint, so a formula that changes cannot be mistaken for the old one
 
 
 def _h(obj) -> str:
@@ -79,6 +80,23 @@ def what_of(source: str, row: dict):
 def _compatible(a, b) -> bool:
     """Two ``what`` agree when they are equal or one is unknown (an earlier commit's row has none)."""
     return a is None or b is None or a == b
+
+
+def _words(text) -> set:
+    return set(re.findall(r"[a-z]+", str(text or "").lower()))
+
+
+def _what_agrees(a: dict, b: dict, p: dict) -> bool:
+    """Do the rules of two facts agree? Both known: equal. Both unknown: yes (nothing tells them apart). One unknown (an earlier commit's row
+    has no rule): the messages, less their numbers, share their words (``ident_message_words_min`` of the words of both), else the one rule may
+    be another rule of the same check that happens to lie at the same place (review of 10 Dec 2026, pass 3, smaller 2)."""
+    wa, wb = a.get("what"), b.get("what")
+    if wa is None and wb is None:
+        return True
+    if wa is not None and wb is not None:
+        return wa == wb
+    xa, xb = _words(a.get("message")), _words(b.get("message"))
+    return bool(xa and xb) and len(xa & xb) / len(xa | xb) >= p["ident_message_words_min"]
 
 
 def finding_loose(source: str, row: dict) -> str:
@@ -140,14 +158,15 @@ def identity(draft: dict, questions: list) -> dict:
     def about(q):
         """``(row, what)`` of the finding a question is about."""
         src, row = rows_by_id.get(q.get("finding")) or (None, None)
-        return row, (what_of(src, row) if row is not None else None)
+        return row, (what_of(src, row) if row is not None else None), src
 
     qp = {q["id"]: question_print(q, _unnumbered(q.get("why"), about(q)[0])) for q in questions if q.get("id")}
     ql = {q["id"]: question_loose(q) for q in questions if q.get("id")}
     measured = {c.get("id"): c.get("measured") for c in draft.get("completions") or []}
     qf = {q["id"]: {"place": _point(q), "region": q.get("region"), "level": q.get("level"),
                     "measured": measured.get(q.get("completion")) if q.get("kind") == "completion" else None,
-                    "extent": q.get("kind") == "completion", "what": about(q)[1]}
+                    "extent": q.get("kind") == "completion", "what": about(q)[1],
+                    "rule": about(q)[1] if about(q)[2] == "self_check" else None, "message": _unnumbered(q.get("why"), about(q)[0])}
           for q in questions if q.get("id")}
     fp, fl, ff, alias = {}, {}, {}, {}
     rows = [("self_check", r) for r in (draft.get("self_check") or {}).get("findings") or []] + \
@@ -155,11 +174,14 @@ def identity(draft: dict, questions: list) -> dict:
     for src, r in rows:
         if not r.get("id"):
             continue
-        facts = {"place": _point(r), "elements": sorted(r.get("element_ids") or [])[:12], "level": r.get("level"), "what": what_of(src, r)}
+        facts = {"place": _point(r), "elements": sorted(r.get("element_ids") or [])[:12], "level": r.get("level"), "what": what_of(src, r),
+                 "rule": what_of(src, r) if src == "self_check" else None,
+                 "message": _unnumbered(r.get("message") or r.get("description"), r)}
         fp[r["id"]], fl[r["id"]], ff[r["id"]] = finding_print(src, r), finding_loose(src, r), facts
         if src == "loop" and r.get("loop_id") and r["loop_id"] != r["id"]:
             alias[r["loop_id"]] = r["id"]            # the loop's own id of the row: a name of the same finding, no second finding
-    whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.items()), "findings": sorted(fp.items())})
+    whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted((k, v, qf[k]["what"]) for k, v in qp.items()),
+                "findings": sorted((k, v, ff[k]["what"]) for k, v in fp.items())})          # the rule of a row is part of the packet, not of its print
     return {"version": VERSION, "fingerprint": f"i{VERSION}-{whole}", "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
             "question_loose": ql, "finding_loose": fl, "frames": _frames(draft), "regions": _regions(draft), "question_facts": qf,
             "finding_facts": ff, "finding_alias": alias}
@@ -241,7 +263,7 @@ def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
     """Two questions of the same group (kind, level, things pointed at, draft answer) are the same drawn thing: the same place, or with no place
     the same region box; and the same measured extent where the question has one (a completion): its numbers agree. A question whose
     extent one packet does not carry is not shown to be the same."""
-    if not _compatible(a.get("what"), b.get("what")):
+    if not _what_agrees(a, b, p):
         return False
     where = _place_agrees(a, b, old, new, p)
     if where is False or (where is None and not _region_agrees(a, b, old, new, p)):
@@ -260,7 +282,7 @@ def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
 def same_finding(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
     """Two findings of the same group (source, check or kind, level) are the same: the same place after the registrations, else (one has no
     place) the same non-empty list of element ids."""
-    if not _compatible(a.get("what"), b.get("what")):
+    if not _what_agrees(a, b, p):
         return False
     where = _place_agrees(a, b, old, new, p)
     if where is not None:
@@ -328,7 +350,14 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = N
         pr = old_prints.get(old_id)
         cands = new_inv.get(pr) if pr else None
         same_old = [i for i in old_prints if old_prints[i] == pr] if pr else []
-        if not cands or len(cands) != len(same_old):          # identical prints are matched by position only when both packets hold as many
+        exact = bool(cands) and len(cands) == len(same_old)       # identical prints are matched by position only when both packets hold as many
+        if exact:
+            a_ = (old_facts or {}).get(old_id) or {}
+            b_ = (new_facts or {}).get(cands[same_old.index(old_id)]) or {}
+            # two rules of a check with one message, level, elements and place are two findings (a loop finding's kind is in its print already;
+            # a question about one is re-kinded when the loop is run again, the same question text stays the same question)
+            exact = _compatible(a_.get("rule"), b_.get("rule"))
+        if not exact:
             hit = loose(old_id, old_loose, new_loose, old_facts, new_facts, test)
             if hit:
                 rec.setdefault("loose", []).append(old_id)

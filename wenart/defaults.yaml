@@ -380,6 +380,7 @@ reading_agent:
   ident_place_tol_m: 0.5          # packet identity (ident.bind): a question or finding of another packet is the same thing when its place, moved by the two readings' level registrations, lies within this
   ident_extent_tol: 0.05          # ... and a number it measures (the area a completion adds, a gap) agrees within this share of the larger value
   ident_extent_floor: 0.05        # ... or within this absolute amount (rounding)
+  ident_message_words_min: 0.6      # an earlier commit's row has no rule: it is the same finding only when the words of the two messages (less numbers) agree this much (shared / all)
   line_box_wall_min_m: 0.8        # round R3 (line_role on a picture box): a drawn line or pair in the box is a wall when it is at least this long inside it
   room_area_text_tol: 0.3         # round R3 (room_add): a face and the area text drawn in its label or box differ by at most this share of the text's area
   opening_merge_gap_m: 0.15       # round R3 (opening_add, two ids): two openings of one wall are side by side when the gap between them is at most this
