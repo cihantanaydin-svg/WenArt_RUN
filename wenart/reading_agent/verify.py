@@ -2561,7 +2561,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     identity_rec = None
     if doc is not None:
         old = IDENT.of_folder(reader_packet) if reader_packet else None
-        doc, identity_rec, bad = IDENT.bind(doc, IDENT.identity(draft, qs), old, p, allow_unnamed_packet)
+        doc, identity_rec, bad = IDENT.bind(doc, IDENT.of_folder(packet), old, p, allow_unnamed_packet)
         if bad:
             rejected_whole, doc = bad, None
     n = round_n or (doc or {}).get("round") or 1

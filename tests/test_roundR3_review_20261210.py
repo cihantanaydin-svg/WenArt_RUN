@@ -856,3 +856,30 @@ def test_cause1_a_field_a_later_commit_adds_to_a_finding_does_not_make_it_anothe
     assert old["finding_prints"]["sc091"] == new["finding_prints"]["sc093"], "the place number and the added fields are no part of the print"
     other = ID.identity({"reading_commit": "b", "self_check": {"findings": [dict(later, check="RC9")]}, "loop_findings": {"rows": []}}, [])
     assert old["finding_prints"]["sc091"] != other["finding_prints"]["sc093"], "another check is another finding"
+
+
+# ---- review B2: a packet made before the formula changed still binds the proposals written for it
+def test_review_b2_a_packet_with_an_older_stored_fingerprint_binds_its_own_proposals_file(reading, tmp_path):
+    from wenart.reading_agent import ident as ID
+    from wenart.reading_agent import verify as VF
+
+    out = tmp_path / PROJECT
+    m = PK.make(PROJECT, out, projects_dir=PROJECTS, loop_dir=tmp_path / "no_loop", log=quiet, work=tmp_path / "w", ingest=lambda project, w: reading)
+    assert m["fingerprint"].startswith(f"i{ID.VERSION}-"), "the fingerprint carries the version of the formula"
+    pj = json.loads((out / "packet.json").read_text(encoding="utf-8"))
+    pj["fingerprint"] = "bd34797eaba8"                                      # what the code of an earlier commit wrote
+    (out / "packet.json").write_text(json.dumps(pj), encoding="utf-8")
+    assert ID.of_folder(out)["fingerprint"] == "bd34797eaba8" and ID.of_folder(out)["computed_fingerprint"].startswith("i2-")
+
+    def file_for(fp):
+        f = tmp_path / f"p_{fp[:4]}.json"
+        f.write_text(json.dumps({"model": "m", "round": 1, "project": PROJECT, "packet": {"fingerprint": fp}, "proposals": [
+            {"id": "p001", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "floor_plan"}, "reason": "r", "confidence": 0.5}]}), encoding="utf-8")
+        return f
+
+    res = VF.verify(PROJECT, out, file_for("bd34797eaba8"), tmp_path / "r1", projects_dir=PROJECTS)
+    assert not res["rejected_whole"] and res["packet_identity"]["match"] is True and len(res["verdicts"]) == 1
+    res = VF.verify(PROJECT, out, file_for("bd34797eaba8"), tmp_path / "r2", projects_dir=PROJECTS, reader_packet=out)
+    assert not res["rejected_whole"] and res["packet_identity"]["match"] is True, "the same folder as the reader's packet"
+    res = VF.verify(PROJECT, out, file_for("0" * 12), tmp_path / "r3", projects_dir=PROJECTS)
+    assert res["rejected_whole"] and "written for packet" in res["rejected_whole"][0], "the wrong case: a fingerprint that is not the packet's"

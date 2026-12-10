@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 PRINT_LEN = 12
+VERSION = 2      # the version of the identity formula (prints and fingerprint); it is in the fingerprint, so a formula that changes cannot be mistaken for the old one
 
 
 def _h(obj) -> str:
@@ -147,17 +148,26 @@ def identity(draft: dict, questions: list) -> dict:
             fl.setdefault(r["loop_id"], fl[r["id"]])
             ff.setdefault(r["loop_id"], facts)
     whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.items()), "findings": sorted(fp.items())})
-    return {"fingerprint": whole, "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
+    return {"version": VERSION, "fingerprint": f"i{VERSION}-{whole}", "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
             "question_loose": ql, "finding_loose": fl, "frames": _frames(draft), "regions": _regions(draft), "question_facts": qf,
             "finding_facts": ff}
 
 
 def of_folder(folder) -> dict:
-    """The identity of the packet in a folder (its ``draft.json`` and ``questions.json``)."""
+    """The identity of the packet in a folder (its ``draft.json`` and ``questions.json``). A packet made before this formula stored its own
+    fingerprint in ``packet.json``: that one is the folder's fingerprint (``stored`` true; the proposals written for the packet name it),
+    the prints are recomputed by this code from its files, so they agree with the prints of a packet made now."""
     f = Path(folder)
     draft = json.loads((f / "draft.json").read_text(encoding="utf-8"))
     qs = (json.loads((f / "questions.json").read_text(encoding="utf-8")) or {}).get("questions") or []
-    return identity(draft, qs)
+    ident = identity(draft, qs)
+    try:
+        stored = (json.loads((f / "packet.json").read_text(encoding="utf-8")) or {}).get("fingerprint")
+    except (OSError, ValueError):
+        stored = None
+    if isinstance(stored, str) and stored and stored != ident["fingerprint"]:
+        ident = dict(ident, fingerprint=stored, computed_fingerprint=ident["fingerprint"], stored=True)
+    return ident
 
 
 def line_md(ident: dict, commit: Optional[str]) -> str:
