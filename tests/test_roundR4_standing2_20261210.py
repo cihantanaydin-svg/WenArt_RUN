@@ -386,3 +386,97 @@ def test_p34_the_ids_of_an_inherited_anchor_must_be_the_same_things_in_the_unpin
     far = VF.anchor_ids_agree(cx, SimpleNamespace(src=src_of((2900.0, 100.0))), [rec])                      # f_L1_004 is another stair 9 m away there
     assert "f_L1_004 is not the same thing" in far["i2_p1"] and "cannot be measured there" in far["i2_p1"], far
     assert "no such thing there" in VF.anchor_ids_agree(cx, SimpleNamespace(src=SimpleNamespace(resolve=lambda r: (_ for _ in ()).throw(ResolveError(r)))), [rec])["i2_p1"]
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 4
+def _rc5_raw(i, inferred=False):
+    return {"check": "RC5", "severity": "major", "level_id": "L0", "wall_id": f"w_L0_{i:03d}", "share": 0.1 * i, "advisory": False,
+            "message": f"wall w_L0_{i:03d} (3.{i:02d} m) lies on drawn wall lines for {i}% of its length" + (" (an inferred wall)" if inferred else "")}
+
+
+def test_p41_a_swap_of_two_findings_that_only_their_wall_tells_apart_is_a_new_finding(tmp_path, monkeypatch):
+    """The reviewer's case (r4rev/case_p4.py): published RC5 majors on w_L0_001..005, the applied reading fixes 005 and opens a new major on
+    w_L0_007. RC5 sets ``wall_id`` (no element ids, no place); ``_fkey`` erased every digit of the message, so the two walls were one key and
+    ``_diff`` counted five and five."""
+    from tests.test_roundR4_standing_20261210 import _published
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import gate as GT
+
+    pub = DR.check_rows({"findings": [_rc5_raw(k) for k in range(1, 6)]})
+    app = DR.check_rows({"findings": [_rc5_raw(k) for k in (1, 2, 3, 4, 7)]})
+    assert sorted(r["element_ids"][0] for r in pub) == [f"w_L0_{k:03d}" for k in range(1, 6)], pub                           # the locator lands
+    new, gone = GT._diff(pub, app)
+    assert [f["element_ids"] for f in new] == [["w_L0_007"]] and [f["element_ids"] for f in gone] == [["w_L0_005"]], (new, gone)
+    # the same message-only rows (an older file's rows, no locator): the key still holds the wall's id token, so the swap shows
+    bare = lambda i: {"check": "RC5", "severity": "major", "level": "L0", "element_ids": [], "place": None, "message": _rc5_raw(i)["message"]}      # noqa: E731
+    new, gone = GT._diff([bare(k) for k in range(1, 6)], [bare(k) for k in (1, 2, 3, 4, 7)])
+    assert len(new) == 1 and "w_L0_007" in new[0]["message"] and len(gone) == 1 and "w_L0_005" in gone[0]["message"]
+    # a number that follows the reading is still no difference (the area, the length)
+    assert GT._diff([bare(1)], [dict(bare(1), message=bare(1)["message"].replace("3.01", "3.02"))]) == ([], [])
+    # through the gate: both measures (the baseline of the self-check, the published state) see the swap
+    results, folder, rerun = _published(tmp_path, monkeypatch, 0, 0)
+    for where, ks in ((tmp_path / "published_run", range(1, 6)), (rerun, (1, 2, 3, 4, 7))):
+        (where / "reading_check").mkdir(parents=True, exist_ok=True)
+        (where / "reading_check" / "reading_check.json").write_text(json.dumps(
+            {"verdict": "ready", "counts": {"critical": 0}, "findings": [_rc5_raw(k) for k in ks]}), encoding="utf-8")
+        (where / "sheets.json").write_text(json.dumps({"code_commit": "abc"}), encoding="utf-8")
+    got = GT.published_compare(folder, "p", rerun, results_dir=results)
+    assert got["worse"] and "1 major" in got["worse"][0] and "w_L0_007" in got["worse"][0], got["worse"]
+    sc = GT._self_check({"findings": pub}, rerun)
+    assert len(sc["new"]) == 1 and len(sc["gone"]) == 1, sc
+
+
+def test_p41_every_check_that_knows_its_element_carries_it_through_the_rows(tmp_path):
+    """Walk the rows of the checks on stored readings: a finding that names an element in a key of its own (``wall_id``, ``room_id``, ``region``, any
+    ``<thing>_id``) has it in its row's ``element_ids``; the rule is generic (a check that adds a key ``<thing>_id`` is carried without a change here)."""
+    import gzip
+    from pathlib import Path
+
+    from wenart import reading_check as RCK
+    from wenart.reading_agent import draft as DR
+
+    ROOT = Path(__file__).resolve().parents[1]
+    seen = 0
+    for p in ("real19", "real13", "real10"):
+        gz = ROOT / "results" / "readings" / f"{p}.json.gz"
+        if not gz.is_file():
+            continue
+        out = tmp_path / p
+        out.mkdir()
+        (out / "building.json").write_bytes(gzip.open(gz).read())
+        sheets = ROOT / "results" / "readings" / f"{p}.sheets.json.gz"
+        if sheets.is_file():
+            (out / "sheets.json").write_bytes(gzip.open(sheets).read())
+        res = RCK.check(out)
+        rows = DR.check_rows(res, 10 ** 6)
+        assert len(rows) == len(res["findings"])
+        by_key = {(f["check"], f["message"][:300]): f for f in res["findings"]}
+        for r in rows:
+            f = by_key[(r["check"], r["message"])]
+            for loc in DR.locators_of(f):
+                seen += 1
+                assert loc in r["element_ids"], (p, r["check"], loc, r["element_ids"])
+    # a raw finding of each locator key the checks set (RC3 room, RC5 wall, RC7 and RC8 region) and a check of the future (``<thing>_id``)
+    raw = [{"check": "RC3", "level_id": "L0", "room_id": "r_L0_antre", "message": "m"}, {"check": "RC5", "level_id": "L0", "wall_id": "w_L0_005", "message": "m"},
+           {"check": "RC7", "level_id": None, "region": "r5", "message": "m"}, {"check": "RC8", "level_id": None, "region": "r2", "plan_walls": ["w_a", "w_b"], "message": "m"},
+           {"check": "RC99", "level_id": "L0", "stair_id": "f_L0_001", "element_ids": ["x"], "message": "m"},
+           {"check": "RC14", "level_id": "L0", "base_message": "m", "message": "m"}]
+    rows = DR.check_rows({"findings": raw})
+    got = {r["check"]: r["element_ids"] for r in rows}
+    assert got == {"RC3": ["r_L0_antre"], "RC5": ["w_L0_005"], "RC7": ["r5"], "RC8": ["r2", "w_a", "w_b"], "RC99": ["x", "f_L0_001"], "RC14": []}, got
+    assert seen > 0, "the stored readings gave no located finding to walk"
+
+
+def test_p41_a_published_fingerprint_without_the_locator_still_finds_its_finding(packet):
+    """A finding verdict of a file made before the rows carried the locator holds its element ids as they were (none): the row that names more still
+    is the finding (the message holds the same id)."""
+    from types import SimpleNamespace
+
+    from wenart.reading_agent import standing as ST
+
+    cx = SimpleNamespace(p={"ident_place_tol_m": 0.5}, draft={"self_check": {"findings": [
+        {"id": "sc001", "check": "RC5", "level": "L0", "message": "wall w_L0_005 lies on drawn wall lines", "element_ids": ["w_L0_005"], "place": None},
+        {"id": "sc002", "check": "RC5", "level": "L0", "message": "wall w_L0_007 lies on drawn wall lines", "element_ids": ["w_L0_007"], "place": None}]}})
+    fp = {"source": "self_check", "check": "RC5", "level": "L0", "message": "wall w_L0_007 lies on drawn wall lines", "element_ids": [], "place": None}
+    assert ST._finding_match(cx, fp) == "sc002"
+    assert ST._finding_match(cx, dict(fp, element_ids=["w_L0_005"])) is None            # a fingerprint that names another wall is not the finding

@@ -134,7 +134,9 @@ def _finding_match(cx, fp: dict) -> Optional[str]:
             continue
         for r in rows:
             q = V.finding_print(src_name, r)
-            if any(q.get(k) != fp.get(k) for k in ("check", "level", "message")) or sorted(q.get("element_ids") or []) != sorted(fp.get("element_ids") or []):
+            # the row may name more elements than the fingerprint of an older file (review pass 4, P4-1: a finding's locator lands in its element ids
+            # now); the message, which holds the same id, is equal
+            if any(q.get(k) != fp.get(k) for k in ("check", "level", "message")) or not set(fp.get("element_ids") or []) <= set(q.get("element_ids") or []):
                 continue
             a, b = q.get("place"), fp.get("place")
             if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)) and len(a) == len(b) == 2 and math.hypot(a[0] - b[0], a[1] - b[1]) > tol:

@@ -53,11 +53,17 @@ def rounds_of(folder: Path) -> list:
 
 
 def _fkey(f: dict) -> tuple:
-    """What a finding is, apart from where its reading numbers it: check, level, rule, element ids and its message less every number (the place,
-    an area, a count: they follow the reading). Findings of one key are told apart by ``_diff`` (review pass 3, smaller 1)."""
+    """What a finding is, apart from where its reading numbers it: check, level, rule, element ids (the locator of the finding lands there:
+    ``draft.check_rows``) and its message less every number (the place, an area, a count: they follow the reading) but the ids it names (a drawn
+    wall is numbered the same in both readings: both are of one commit). Findings of one key are told apart by ``_diff`` (review pass 3, smaller 1;
+    pass 4, P4-1)."""
     import re
 
-    words = " ".join(re.sub(r"[\d.,:;+/()\[\]'-]+", " ", str(f.get("message") or "")).split())
+    # a number of the message follows the reading (a place, an area, a count), an id does not: the two readings are of one commit, a drawn wall
+    # is numbered the same in both (review pass 4, P4-1: ``w_L0_005`` and ``w_L0_007`` were both "w_L _" and a swap hid a new finding)
+    parts = re.split(r"(\b[a-z]{1,4}_[\w-]*\d[\w-]*)", str(f.get("message") or ""))
+    words = " ".join(" ".join(re.sub(r"[\d.,:;+/()\[\]'-]+", " ", t).split()) if i % 2 == 0 else t for i, t in enumerate(parts)).strip()
+    words = " ".join(words.split())
     return (f.get("check"), f.get("level") or f.get("level_id"), f.get("rule"), tuple(sorted(str(x) for x in f.get("element_ids") or [])), words[:160])
 
 
@@ -72,7 +78,8 @@ def _diff(before: list, after: list) -> tuple:
     """``(new, gone)`` findings of two readings, each finding its own: the key (``_fkey``) is shared by findings that no element id tells apart
     (five RC5 majors on one level), so a key counts its findings: the applied reading's findings beyond the published ones are new (those at a place
     the other reading has no finding of that key at come first), and the other way round for gone. One new finding is never hidden by an old one
-    of its key (review pass 3, smaller 1)."""
+    of its key (review pass 3, smaller 1). What still cannot be told apart is what no id and no place locates: a swap of two such findings
+    is the one thing it cannot see (pass 4, P4-1: the locator is carried through ``draft.check_rows``, so a finding that knows its element has it)."""
     groups_b: dict = {}
     groups_a: dict = {}
     for f in before:

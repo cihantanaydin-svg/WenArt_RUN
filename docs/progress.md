@@ -12222,3 +12222,9 @@ is `ready` (structural, 789 s). Tests of the R1 to R4 files, reading_check, W1, 
 assertion encoded the old "no place: the id stands (weak)" that P3-1 replaces; it now expects the drop (a tightening, folded into the P3-1 commit; the
 17 tests of the file pass). The other two (`test_generality`, `test_run_stages`) fail on the base commit as well. `reading_check score --gate`
 holds; the replay of 63 projects has 0 failed. The loop's open findings still do not fall in either project.
+
+**Review pass 4, P4-1.** `gate._fkey` held the message with every digit removed, so findings with no element ids and no place (RC5: `wall_id` was not copied
+by `check_rows`) lost the wall id that tells them apart, and `_diff` counted per key: a swap (one wall fixed, a new major on another) was ([], []) and the round
+held, in both gates and for the veto. Now `draft.check_rows` carries every locator of a finding (`<thing>_id`, `region`, `plan_walls`) into its element ids, the key
+keeps the id tokens of the message and strips the numbers that follow the reading, and a published fingerprint without the locator still finds its finding
+(subset of the row's ids). Tests: `test_p41_*` (the reviewer's swap; a walk of every check's rows on stored readings; the old fingerprint).

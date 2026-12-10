@@ -56,13 +56,33 @@ def self_check(reading_dir: Path, refresh: bool = False) -> dict:
     return res
 
 
+# the keys of a finding that name the element it is about besides ``element_ids`` (every key ``<thing>_id`` but the level's, and these)
+LOCATOR_KEYS = ("region", "plan_walls")
+
+
+def locators_of(f: dict) -> list:
+    """The ids a finding names beyond its ``element_ids`` (review pass 4, P4-1): its ``wall_id`` (RC5), ``room_id`` (RC3), ``region`` (RC7, RC8) and
+    every other key ``<thing>_id`` that holds an id. A check that knows the element it reports must not lose it between the check and the rows:
+    two findings of one check on one level are told apart by it."""
+    out: list = []
+    for k, v in f.items():
+        if k == "level_id" or k.startswith("base_") or not (k.endswith("_id") or k in LOCATOR_KEYS):
+            continue
+        for x in v if isinstance(v, (list, tuple)) else [v]:
+            if isinstance(x, str) and x and x not in out:
+                out.append(x)
+    return out
+
+
 def check_rows(res: dict, limit: int = 300) -> list:
     """The findings of a check as compact rows with ids ``sc<n>`` (sorted: critical first, then by level and check)."""
     rows = []
     for i, f in enumerate(res.get("findings") or []):
+        ids = list(f.get("element_ids") or [])[:12]
+        ids += [x for x in locators_of(f) if x not in ids]          # the locator of a finding lands in its element ids
         row = {"check": f.get("check"), "severity": f.get("severity"), "level": f.get("level_id"),
                "message": str(f.get("message") or "")[:300], "advisory": bool(f.get("advisory")),
-               "element_ids": list(f.get("element_ids") or [])[:12], "place": f.get("place")}
+               "element_ids": ids, "place": f.get("place")}
         for k in ("offset_m", "missing_m", "rule", "pieces", "section_floor_m", "other_level", "to_level", "where", "at", "text", "claim"):
             if f.get(k) is not None:
                 row[k] = f[k] if k != "pieces" else f[k][:6]
