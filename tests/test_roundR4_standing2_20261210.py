@@ -179,3 +179,46 @@ def test_smaller1_the_gate_compares_the_published_state_by_identity_critical_and
     _findings_doc(rerun, [])
     assert GT.published_compare(folder, "p", rerun, results_dir=results)["worse"] == []
     assert "BY IDENTITY" in __import__("wenart.reading_agent.verify", fromlist=["x"]).v_standing_veto.__doc__
+
+
+# ---------------------------------------------------------------------------------------------------- smaller 3: inherited anchors on the unpinned reading
+def _anchor_rec(rid="i2_p1"):
+    return {"id": rid, "kind": "stacking_anchor", "points_at": ["r_L0_001", "r_L1_001"], "answer": {"levels": ["L0", "L1"]}, "reason": "standing",
+            "confidence": 0.5}
+
+
+def test_smaller3_an_inherited_anchor_is_measured_on_the_reading_without_the_pins_and_dropped_when_its_overlap_no_longer_rises():
+    """The packet's reading has the published pins applied: the two storeys coincide, the anchor reads "0 m apart, they stack" and the overlap test
+    is vacuous. Measured on the unpinned reading of this commit the same anchor must still lift the overlap of the drawn walls."""
+    from tests.test_roundR2_reading_agent_20261209 import _house, _room_anchor_cx
+    from wenart.reading_agent import verify as VF
+
+    pinned = _room_anchor_cx(_house(), _house(), (0.0, 0.0))                              # the pins are in: the storeys stack
+    good = _room_anchor_cx(_house(), _house(lambda q: (q[0] + 3.0, q[1])), (3.0, 0.0))    # without them L1 is 3 m off and the shift lifts the overlap
+    bad = _room_anchor_cx(_house(), _house(lambda q: (q[0] + 100.0, q[1])), (3.0, 0.0))   # without them nothing says L1 belongs at that place
+    rec = _anchor_rec()
+    on_pinned = VF.verify_all(pinned, [rec])[0]
+    assert on_pinned["verdict"] == VF.FROM_DOCUMENTS and on_pinned["effect"]["distance_m"] == 0.0           # vacuous: this is what the old code measured
+    ok = VF.verify_all(pinned, [rec], good, {rec["id"]})[0]
+    assert ok["verdict"] == VF.INFERRED and ok["effect"]["frame"] == "unpinned" and ok["effect"]["wall_overlap"]["after"] > ok["effect"]["wall_overlap"]["before"] + 0.2
+    assert ok["effect"]["pointed"]["r_L0_001"]["kind"] == "room"
+    gone = VF.verify_all(pinned, [rec], bad, {rec["id"]})[0]
+    assert gone["verdict"] == VF.REJECTED and "none of the other placements agrees" in gone["message"], gone["message"]
+    # a proposal of the reader (not inherited) is still measured on the packet's reading
+    mine = VF.verify_all(pinned, [rec], bad, set())[0]
+    assert mine["verdict"] == VF.FROM_DOCUMENTS and "frame" not in mine["effect"]
+    # the inherited anchor adds nothing to the pins of the file (the packet's reading holds it already)
+    VF.verify_all(pinned, [rec], good, {rec["id"]})
+    assert pinned.pins in ({}, None) or all(v == (0.0, 0.0) for v in pinned.pins.values()), pinned.pins
+
+
+def test_smaller3_without_the_unpinned_reading_the_verdict_says_so(packet, tmp_path, monkeypatch):
+    from wenart.reading_agent import gate as GT
+    from wenart.reading_agent import verify as VF
+
+    def boom(*a, **k):
+        raise ValueError("no baseline of this code")
+    monkeypatch.setattr(GT, "unpinned_reading", boom)
+    cx = VF.Ctx(Source.from_packet(packet, PROJECTS), {}, [], VF.params())
+    got, why = VF.unpinned_ctx(packet, PROJECT, PROJECTS, cx, [])
+    assert got is None and "could not be made" in why and "no baseline of this code" in why

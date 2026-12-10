@@ -12125,3 +12125,12 @@ the published state, computed `new_crit` and never used it, and ignored majors: 
 state does not have (the baseline's `_fkey` identity, advisory findings left out, the same test as the unpinned baseline's `new_severe`) falls the round
 (`self_check.new_severe` in `gate.json`); the count rule stays as the second test. The `standing_veto` is taken on the reader's word in `verify`; its
 docstring now says it is safe only because of this comparison. Test: `test_smaller1_*`.
+
+**Review pass 2, smaller 3 - an inherited anchor is measured where it is not applied yet.** The packet's reading has the published pins applied, so the
+walls of two anchored storeys overlap there already and "does the move lift the overlap of the drawn walls" was vacuous for an inherited anchor (it read
+"0 m apart, they stack"). `verify.unpinned_ctx` opens the reading of this commit WITHOUT any agent decision (`<packet>/unpinned/`, the gate's own
+baseline, `gate.unpinned_reading`: reused while its commit equals the packet reading's, made by the ingest when missing); `verify_all` measures every
+inherited stacking anchor there (`effect.frame: unpinned`): the move must still lift the overlap or one of the rule reader's other placements must agree,
+else the anchor is rejected and so dropped with the reason. It adds nothing to `cx.pins` and gives no turn (the packet's reading holds it already). When
+the baseline cannot be made (another commit, no converter) the anchor is measured on the packet's reading as before and its message and checks say
+so (`measured_on_the_unpinned_reading` false). Tests: `test_smaller3_*`.

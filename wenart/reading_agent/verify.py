@@ -513,7 +513,8 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
     for i in sorted(done):
         v = done[i]
         e = v.get("effect") or {}
-        if e.get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and e.get("centres_m") and e.get("shift_m"):
+        if e.get("op") == "stacking_anchor" and v["verdict"] != REJECTED and v.get("changes_draft") and e.get("centres_m") and e.get("shift_m") \
+                and e.get("frame") != "unpinned":
             groups.setdefault(tuple(e["levels"]), []).append(v)
     for (la, lb), rows in groups.items():
         e0 = rows[0]["effect"]
@@ -2844,20 +2845,27 @@ def rests_on(cx: Ctx, rec: dict, v: dict) -> list:
     return [dict(x, clean=(clean["message"] if clean["verdict"] == REJECTED else "another verdict")) for x in out]
 
 
-def verify_all(cx: Ctx, proposals: list) -> dict:
+def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinned_ids=()) -> dict:
     """The verdict of every proposal, ``{index: verdict}``, in the build order (``order``, ``tier_of``): the stacking anchors first (the stair vetoes
     see the registration they pin), then the walls, then the rest in the file's order. Round R4, cause 2: an accepted decision that builds,
     removes or adds (``dry_apply``) is applied to the reading in memory before the next proposal is measured, so a room, an opening or a
     later wall that rests on it is measured against the building the file makes, in the order ``apply`` makes it; the verdict says which accepted
     proposal it rested on (``effect.rests_on``, a line in the message) and what the check says without it. Nothing is written; ``undry`` puts
-    the reading back before the anchors' turns are measured and at the end."""
+    the reading back before the anchors' turns are measured and at the end. Review pass 2 (smaller 3): a proposal whose id is in ``unpinned_ids`` (a
+    stacking anchor inherited from the published file) is measured on ``unpinned``, the reading of this commit WITHOUT any agent decision: the packet's
+    reading has the published pins applied, so the walls overlap there already and "does the move lift the overlap" is vacuous. Its effect says
+    ``frame: unpinned``; it moves nothing in ``cx.pins`` (the packet's reading holds it already) and gives no turn (``pair_rotations``)."""
     done: dict = {}
     cx.dry, cx.dry_snap = [], None
     # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
     for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1])):
-        done[i] = v = verdict_of(cx, rec)
-        if (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
-            cx.pins = compose_pins([done[k] for k in sorted(done)], cx.p, cx.src)
+        on_unpinned = unpinned is not None and rec.get("id") in unpinned_ids
+        done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
+        if on_unpinned and isinstance(v.get("effect"), dict):
+            v["effect"]["frame"] = "unpinned"
+            v["effect"]["pointed"] = PT.pointed(cx.src, rec["points_at"])      # what the packet's own reading calls these things
+        elif (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
+            cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
         if tier_of(rec) >= 1 and v["verdict"] != REJECTED:
             rest = rests_on(cx, rec, v)
             if rest:
@@ -2869,6 +2877,23 @@ def verify_all(cx: Ctx, proposals: list) -> dict:
     undry(cx)
     pair_rotations(cx, done)
     return done
+
+
+def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -> tuple:
+    """``(Ctx, how)`` over the reading of this commit WITHOUT any agent decision (``<packet>/unpinned/``, the very baseline ``gate`` compares
+    with, reused while its commit equals the packet reading's; made by the ingest when it is not there), or ``(None, why)`` when it cannot be
+    made (the packet's reading is of another commit than this code, no converter): the anchors are then measured on the packet's reading as
+    before and say so."""
+    from wenart.reading_agent import gate as GT
+
+    try:
+        folder, how = GT.unpinned_reading(Path(packet), project, Path(packet) / "reading", projects_dir)
+        src = Source.open(project, folder, projects_dir)
+        src.images, src.packet = cx.src.images, cx.src.packet
+        src.ensure_converted()
+    except Exception as exc:  # noqa: BLE001 - no baseline, no measurement against it: said in the verdict, never an acceptance in silence
+        return None, f"the reading without the agent's decisions could not be made: {type(exc).__name__}: {str(exc)[:160]}"
+    return Ctx(src, cx.draft, questions, cx.p), f"{how}: {Path(folder).name}"
 
 
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
@@ -2907,11 +2932,19 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         cx.standing = {it["id"]: it for it in standing.get("standing") or []}
         vetoes = {r["points_at"][0]: r for r in doc["proposals"] if r.get("kind") == "standing_veto" and r.get("points_at")}
         inh_recs, inh_metas, skipped = ST.inheritable(cx, standing, doc["proposals"], vetoes)
-        done = verify_all(cx, list(doc["proposals"]) + inh_recs)
+        anchors = {r["id"] for r in inh_recs if r["kind"] == "stacking_anchor"}
+        unp, unp_note = (unpinned_ctx(packet, project, projects_dir, cx, qs) if anchors else (None, None))
+        done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
         by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
         for meta in inh_metas:
             v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)
+            if meta["rec"] is not None and meta["rec"]["kind"] == "stacking_anchor":
+                if unp is None:
+                    v["message"] += f" [not measured against the reading without the agent's decisions: {unp_note}]"
+                    v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
+                else:
+                    v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
             if meta["rec"] is None and isinstance(v.get("effect"), dict):
                 v["effect"] = dict(v["effect"], pointed=PT.pointed(cx.src, v["points_at"]))
             verdicts.append(v)
