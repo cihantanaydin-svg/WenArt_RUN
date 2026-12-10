@@ -338,3 +338,27 @@ def test_p3_smaller1_findings_that_no_element_id_tells_apart_are_counted_so_a_ne
                          [{"check": "RC5", "level": "L1", "message": "wall 9 lies on no drawn line", "place": [1.0, 2.0]},
                           {"check": "RC5", "level": "L1", "message": "wall 12 lies on no drawn line", "place": [8.0, 2.0]}])
     assert len(new) == 1 and new[0]["place"] == [8.0, 2.0] and gone == []
+
+
+def test_p32_an_anchor_that_could_not_be_measured_on_the_unpinned_reading_is_recorded_only(packet, tmp_path, monkeypatch):
+    from wenart.reading_agent import verify as VF
+
+    path = tmp_path / "p1.json"
+    path.write_text(json.dumps({"model": "test reader", "round": 1, "project": PROJECT,
+                                "proposals": [_prop("a1", "stacking_anchor", ["f_L0_001", "f_L1_001"], {"levels": ["L0", "L1"]})]}), encoding="utf-8")
+    VF.verify(PROJECT, packet, path, tmp_path / "round1", PROJECTS, published=tmp_path / "no_results")
+    AP.apply(PROJECT, packet, tmp_path / "round1" / "verdicts.json", tmp_path / "round1" / "apply", PROJECTS, do_rerun=False)
+    results = tmp_path / "results"
+    (results / PROJECT).mkdir(parents=True)
+    (results / PROJECT / "accepted.json").write_text((tmp_path / "round1" / "apply" / "accepted.json").read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda *a, **k: (None, "the reading without the agent's decisions could not be made: ValueError: other commit"))
+    _, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
+    assert v["verdict"] != "rejected" and v["effect"]["measured"] is False and "recorded only" in v["message"], v
+    assert not next(c for c in v["checks"] if c["name"] == "measured_on_the_unpinned_reading")["ok"]
+    # measured on a reading that could be made: the check holds and the verdict is the measured one
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda packet_, project, pd, cx, qs: (VF.Ctx(Source.from_packet(packet, PROJECTS), cx.draft, qs, cx.p), "kept"))
+    monkeypatch.setattr(VF, "anchor_ids_agree", lambda *a, **k: {}, raising=False)
+    _, res2 = _verify(packet, [], tmp_path, results, n=3)
+    v2 = next(x for x in res2["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
+    assert next(c for c in v2["checks"] if c["name"] == "measured_on_the_unpinned_reading")["ok"] and v2["effect"].get("measured") is not False

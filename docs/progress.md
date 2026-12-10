@@ -12187,3 +12187,7 @@ their own thing (a finding verdict's fit rule, an anchor's overlap, a region's p
 findings, 76 keys; real13: 282 findings, 159 keys), so a new RC5 major on a level could hide behind a published one. The key now holds the message
 less its numbers and `gate._diff` counts per key (excess findings are new or gone, those at an unmatched place first); the baseline test and the
 published compare both use it, the "new critical or major" test stays. Test: `test_p3_smaller1_*`.
+
+**Review pass 3, smaller 2.** When `verify.unpinned_ctx` cannot make the unpinned reading, an inherited anchor was measured on the pinned one and
+stayed accepted with `measured_on_the_unpinned_reading` False. It now counts as not measured: `effect.measured` False (recorded only, not pinned),
+`effect.unpinned_unavailable` the reason. Test: `test_p32_*`.

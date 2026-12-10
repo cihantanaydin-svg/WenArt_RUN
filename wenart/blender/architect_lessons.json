@@ -7628,6 +7628,16 @@
    "request": "A finding is its own key: findings that no element id tells apart (five RC5 majors on one level) must be counted per key, never collapsed, or one new finding is hidden behind an old one and the gate cannot see it. Compare readings by key AND count, the excess at a place the other reading has no finding at first.",
    "lesson": "A finding is its own key: findings that no element id tells apart (five RC5 majors on one level) must be counted per key, never collapsed, or one new finding is hidden behind an old one and the gate cannot see it. Compare readings by key AND count, the excess at a place the other reading has no finding at first.",
    "question": null
+  },
+  {
+   "id": "UL774",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "An anchor that could not be measured against the reading without the agent's decisions is recorded only, never pinned: a verdict whose `measured_on_the_unpinned_reading` check is False must carry `effect.measured` False.",
+   "lesson": "An anchor that could not be measured against the reading without the agent's decisions is recorded only, never pinned: a verdict whose `measured_on_the_unpinned_reading` check is False must carry `effect.measured` False.",
+   "question": null
   }
  ]
 }

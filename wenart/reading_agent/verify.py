@@ -2944,7 +2944,12 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
             v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)
             if meta["rec"] is not None and meta["rec"]["kind"] == "stacking_anchor":
                 if unp is None:
-                    v["message"] += f" [not measured against the reading without the agent's decisions: {unp_note}]"
+                    # review pass 3, smaller 2: an anchor nobody could measure at this commit is RECORDED ONLY (the pipeline pins an anchor only when
+                    # the drawn walls measured it: ``effect.measured``), whatever the pinned reading says about walls that already overlap
+                    v["message"] += f" [not measured against the reading without the agent's decisions, so recorded only: {unp_note}]"
+                    if isinstance(v.get("effect"), dict):
+                        v["effect"]["measured"] = False
+                        v["effect"]["unpinned_unavailable"] = str(unp_note)
                     v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
                 else:
                     v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
