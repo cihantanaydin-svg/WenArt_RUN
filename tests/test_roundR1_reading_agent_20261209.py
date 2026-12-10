@@ -430,8 +430,11 @@ def test_verify_cli_prints_the_counts_and_returns_one_for_a_refused_file(packet,
 
     f = tmp_path / "p.json"
     f.write_text(json.dumps(_doc(_prop("a", "region_class", ["r2"], {"class": "floor_plan"}))), encoding="utf-8")
-    code = CLI.main(["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(f), "--out", str(tmp_path / "o"),
+    code = CLI.main(["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(f), "--out", str(tmp_path / "o0"),
                      "--projects-dir", str(PROJECTS)])
+    assert code == 1 and "names no packet" in capsys.readouterr().out, "review of 10 Dec 2026, pass 2: a file with no packet field is refused on the command line"
+    code = CLI.main(["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(f), "--out", str(tmp_path / "o"),
+                     "--projects-dir", str(PROJECTS), "--allow-unnamed-packet"])
     assert code == 0 and "accepted_from_documents" in capsys.readouterr().out
     f.write_text("{not json", encoding="utf-8")
     assert CLI.main(["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(f), "--out", str(tmp_path / "o2"),
