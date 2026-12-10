@@ -12616,7 +12616,8 @@ of `pin_level`: reflect about the pivot, then shift); (3) `pinned_shifts` return
 a mirrored storey a `Pin` (axis from the measured kind, pivot of the pair), `verify_all` recomputes `cx.pins` (`repin`) after `mirror_pairs` has turned the
 rejected anchors into inferred ones, so the proposals that follow (stair vetoes, `top_of`, `core_continuity`) are measured with that storey's pin;
 (5) the three places that laid one storey on another by a translation (`arrival_after_pin`, `top_of`, `fit_core_continues`) use `pin_map` / `pin_geom`
-(`P_to^-1 (P_from (p))`, the translation when no storey is mirrored); (6) an already accepted first anchor of a mirror becomes `inferred` too (the message
+(`P_to^-1 (P_from (p))`, the translation when no storey is mirrored); in `top_of` the FOOTPRINT went through `pin_geom` in this commit but the arrival
+gap still used the shift alone (corrected in review pass 2 below); (6) an already accepted first anchor of a mirror becomes `inferred` too (the message
 said so, the verdict did not). Tests: the reviewer's case (the verdict's point lands on the drawn line end), the pin round trip and copy, the pins of the
 verifier after `mirror_pairs`, `pin_geom` reflects. Left to a later round (carry-over): the evidence pixel boxes and the debug overlay of a mirrored
 level lie in the mirrored frame (negative x), the standing decisions of a mirrored level stop agreeing in the drawing's frame and drop (the reason is in the
@@ -12641,3 +12642,24 @@ Carried over, not done in this pass:
   the joined tag.
 - cause 8: `_reading_check_has_rule` accepts any quoted string of the package (a stricter test would refuse `RC7:low`, which `tests/test_lessons.py`
   names).
+
+## Round R5, review pass 2
+
+### Review 2.1 (review 1.2 incomplete): the arrival of a top flight goes through the same pin as its footprint
+
+`v_stair_top_of` laid the lower stair's footprint on the upper storey with the full pin but measured the arrival gap with the shift alone, so on a
+mirrored level a top flight whose reflected footprint was 30 m away was accepted from the 1.0 m gap test. The arrival point now goes through `pin_map`
+(low level to the stair's level) like the footprint, and the message and the effect say which pin measured it (`pin_text`: the shift, or the mirror with
+its axis and pivot; the effect's `top_of_measured.pinned`), not "pinned shift" for a reflection. Smaller, same pass: (2.2) `arrival_after_pin` and the
+stair vetoes log the pin applied as a record (`pin_record` = `register.Pin.to_record`: `shift_m`, and `flip_axis_deg` and `pivot` for a mirrored storey);
+a `Pin` dumped by JSON would become `[dx, dy]`, so `to_record` / `from_record` are the only way to store one (`pinned_shifts` reads the outcome's record
+through `from_record`); (2.5) `verify` refuses `door_from_twin` when the rule is switched off (check `rule_is_on`), as `apply` does; (2.4) the lesson texts
+UL792, UL794, UL788 and UL789 say what is true now. Tests: the reviewer's case; the pin that stands where the reflection lays the lower stair is accepted
+and the message names the mirror; the record round trip and the JSON trap; the switched-off rule is refused by verify.
+
+### Carry-over of review pass 2 (not done; no code needed now)
+- `compose_pins` (`disp`) drops the lower storey's reflection for a storey above a mirrored one: the shifts add, the reflections do not compose.
+- The gate's finding keys and `loop.stale_check` compare places in the unreflected frame: a finding on a mirrored storey may read as a different finding.
+- A lone code next to another tag's bare numbers ("P10" with "90" and "210") can still join into one tag.
+- "Saçak" in `ROLE_WORDS` (canopy) also means eaves: an eaves outline that holds a top-floor balcony's place could refute a `balcony_no_door` finding.
+- `ident_scaleless_tol_units` 0.5 is tight for drawings in millimetres or points (the safe direction: a thing is not found rather than a wrong one agreed).

@@ -1595,14 +1595,16 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
         arrival, foot = flights_b[-1].get("end"), flights_a[0].get("start")
         if arrival and foot:
             gap0 = math.hypot(arrival[0] - foot[0], arrival[1] - foot[1])
-            gap = math.hypot(arrival[0] - sx - foot[0], arrival[1] - sy - foot[1])
+            ax, ay = pin_map(cx, low.level or "", own or "")(arrival)          # review pass 2: the arrival goes through the same pin as the footprint
+            gap = math.hypot(ax - foot[0], ay - foot[1])
     here = share >= p["top_of_overlap_share"] or (gap is not None and gap <= p["top_of_arrival_tol_m"])
     effect["top_of_measured"] = {"stair": top, "level": low.level, "overlap_share": r3(share), "arrival_gap_m": r3(gap),
                                  "place": _place(low, "footprint"), "pinned_shift_m": [r3(sx), r3(sy)],
+                                 "pinned": pin_text(cx, low.level or "", own or "") or None,
                                  "unpinned": {"overlap_share": r3(share0), "arrival_gap_m": r3(gap0)}}
     checks.append(chk("same_place", here, {"overlap_share": r3(share), "arrival_gap_m": r3(gap)},
                       {"overlap_share": p["top_of_overlap_share"], "arrival_gap_m": p["top_of_arrival_tol_m"]},
-                      "measured with the pinned registration" if (sx, sy) != (0.0, 0.0) else "measured on the reading as it stands (no anchor pinned)"))
+                      "measured with the pinned registration" if pin_text(cx, low.level or "", own or "") else "measured on the reading as it stands (no anchor pinned)"))
     if not here:
         return REJECTED, (f"{top} of {low.level} and {ref} of {own} do not stand in one place: their footprints share {share:.0%} (at least "
                           f"{p['top_of_overlap_share']:.0%}) and the arrival of {top} is "
@@ -1658,7 +1660,8 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
             return REJECTED, f"the lower stair {top}: {how} is {h:.3f} m each; it cannot be the stair that arrives on {own}", checks, effect, True
     msg = (f"{top} of {low.level} arrives where {ref} stands ({share:.0%} of the footprints shared"
            + (f", {gap:.2f} m from the foot" if gap is not None else "")
-           + (f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if (sx, sy) != (0.0, 0.0) else "") + "); "
+           + ((f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if effect["top_of_measured"]["pinned"].startswith("shift")
+               else f", measured with the pinned registration ({effect['top_of_measured']['pinned']})") if effect["top_of_measured"]["pinned"] else "") + "); "
            + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else f"{own} is the top storey and {top_cover['how']}")
            + f": {ref} is the top of the stair from {low.level}")
     return FROM_DOCUMENTS, msg, checks, effect, True
@@ -1814,6 +1817,24 @@ def pin_map(cx: Ctx, frm: str, to: str):
     return lambda pt: RG.pin_unpoint(b, RG.pin_point(a, pt))
 
 
+def pin_record(cx: Ctx, level: str) -> dict:
+    """The pin applied to ``level`` as a record (review pass 2): ``{"shift_m": [dx, dy]}`` and, for a mirrored storey, ``flip_axis_deg`` and ``pivot`` (so
+    the logged value describes the move: a reflection is no shift)."""
+    from wenart.sheets import register as RG
+
+    pin = cx.pins.get(level or "", (0.0, 0.0))
+    return RG.Pin.to_record(pin)
+
+
+def pin_text(cx: Ctx, frm: str, to: str) -> str:
+    """The words that say how the pins lay ``frm`` on ``to`` (empty when nothing is pinned): the shift, or the mirror with its axis and pivot."""
+    mirrored = [pin_record(cx, lv) for lv in (frm, to) if getattr(cx.pins.get(lv or ""), "flip_axis_deg", None) is not None]
+    if mirrored:
+        return "; ".join(f"mirrored about the axis at {m['flip_axis_deg']:.0f} degrees through {m['pivot']}, then moved {m['shift_m']}" for m in mirrored)
+    sx, sy = pin_between(cx, to, frm)
+    return f"shift {[r3(sx), r3(sy)]}" if (sx, sy) != (0.0, 0.0) else ""
+
+
 def pin_geom(cx: Ctx, geom, frm: str, to: str):
     """A shapely geometry of level ``frm`` laid in the frame of level ``to`` (``pin_map``)."""
     from shapely.ops import transform
@@ -1862,7 +1883,8 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
     # no interior door of it is drawn: the arrival lies where the visitor reaches the flats
     landing = FT.landing_reason(cx, room) if room is not None else None
     return {"judged": True, "arrival": arrival, "start": start, "continues": cont, "up_level": up,
-            "shift_m": [r3(shift[0]), r3(shift[1])], "arrival_room_type": (room or {}).get("room_type"),
+            "shift_m": [r3(shift[0]), r3(shift[1])], "pin": pin_record(cx, up), "pin_text": pin_text(cx, level["id"], up) or None,
+            "arrival_room_type": (room or {}).get("room_type"),
             "arrival_room_label": (room or {}).get("label"), "arrival_room_id": (room or {}).get("id"), "landing": landing}
 
 
@@ -1923,10 +1945,10 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
                 ok = ok and m.get("continues") is None
             else:
                 ok = ok and (hall or reaches)
-        shifted = m["shift_m"] != [0.0, 0.0]
+        shifted = m["shift_m"] != [0.0, 0.0] or bool(m.get("pin_text"))
         checks.append(chk(f"{sid}_arrival_is_walkable_after_the_pin" if "stair_continues" not in kinds else f"{sid}_no_longer_continues", ok,
                           {"arrival_room": m["arrival"].get("room"), "ok": m["arrival"].get("ok"), "floor_m2": m["arrival"].get("floor_m2"),
-                           "hall": hall, "landing": m.get("landing"), "continues": m.get("continues"), "shift_m": m["shift_m"]}, None,
+                           "hall": hall, "landing": m.get("landing"), "continues": m.get("continues"), "shift_m": m["shift_m"], "pin": m.get("pin")}, None,
                           "measured with the pinned registration" if shifted else "measured on the reading as it stands (no anchor pinned)"))
         (held if ok else why).append(sid if ok else
                                      f"{sid} arrives on {m['up_level']} in {m['arrival'].get('room') or 'no room'}"
@@ -1938,7 +1960,9 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
                           + " (the arrival does not reach the main floor, or still lies on the next stair, in the registration the file pins)"), \
             checks, effect, True
     return FROM_DOCUMENTS, (f"{', '.join(held)}: the arrival lies where the visitor reaches the main floor of the level above"
-                            + (f" after the pinned shift {seen[held[0]].get('shift_m')} m" if seen[held[0]].get("shift_m") not in ([0.0, 0.0], None) else "")
+                            + (f" after the pinned shift {seen[held[0]].get('shift_m')} m" if seen[held[0]].get("shift_m") not in ([0.0, 0.0], None)
+                               and "flip_axis_deg" not in (seen[held[0]].get("pin") or {})
+                               else f" after the pinned mirror ({seen[held[0]].get('pin')})" if "flip_axis_deg" in (seen[held[0]].get("pin") or {}) else "")
                             + f"; the completion {', '.join(kinds)} is not needed"), checks, effect, True
 
 
@@ -1966,8 +1990,14 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
     from wenart.blender.complete import params as cparams
     from wenart.reading_check import sense as SN
 
+    from wenart.ingest import rule_guards as RG
+
     ref = rec["points_at"][0]
     b = cx.src.building
+    off = RG.switched_off("r5_door_from_twin", b)
+    checks.append(chk("rule_is_on", off is None, off))
+    if off is not None:
+        return REJECTED, f"the rule r5_door_from_twin is switched off for this reading ({off}): a proposal does not turn it on", checks, effect, True
     room = next((r for r in b.get("rooms") or [] if r.get("id") == t.id), None) if t.kind == "room" else None
     checks.append(chk("target_is_a_room", room is not None, t.kind))
     if room is None:

@@ -1545,6 +1545,23 @@ class Pin(tuple):
     def __getnewargs__(self):
         return (self[0], self[1], self.flip_axis_deg, self.pivot)
 
+    @staticmethod
+    def to_record(pin) -> dict:
+        """The pin as a record to log or store (JSON would dump a ``Pin`` as ``[dx, dy]`` and lose the reflection): ``{"shift_m"}`` and, for a mirrored
+        storey, ``flip_axis_deg`` and ``pivot``. A plain ``(dx, dy)`` is a shift-only pin."""
+        out: dict = {"shift_m": [round(float(pin[0]), 3), round(float(pin[1]), 3)]}
+        if getattr(pin, "flip_axis_deg", None) is not None:
+            out.update(flip_axis_deg=round(pin.flip_axis_deg, 4), pivot=[round(pin.pivot[0], 4), round(pin.pivot[1], 4)])
+        return out
+
+    @staticmethod
+    def from_record(rec: dict):
+        """The pin of a record of ``to_record`` (or of an outcome's ``changed``: ``shift_m``, ``flip_axis_deg``, ``pivot``)."""
+        sh = rec.get("shift_m") or (0.0, 0.0)
+        if rec.get("flip_axis_deg") is not None and rec.get("pivot"):
+            return Pin(sh[0], sh[1], rec["flip_axis_deg"], rec["pivot"])
+        return Pin(sh[0], sh[1])
+
     def __reduce__(self):
         return (Pin, self.__getnewargs__())
 

@@ -963,3 +963,65 @@ def test_review1_9_the_railing_and_scaleless_thresholds_are_named_in_the_default
     assert lv["railing_facade_min_m"] == OD.SPACE["railing_facade_min_m"] and tuple(lv["partner_gap_m"]) == tuple(OD.SPACE["partner_gap_m"])
     assert lv["partner_overlap_m"] == OD.SPACE["partner_overlap_m"]
     assert BUILTIN["ident_scaleless_tol_units"] == params()["ident_scaleless_tol_units"] == 0.5
+
+
+# ------------------------------------------------------------------------------------------------------ review pass 2
+def _top_of_cx(upper):
+    from wenart.reading_agent.source import Source
+    from wenart.sheets import register as RG
+
+    def stair(sid, lid, c):
+        return {"id": sid, "level_id": lid, "type": "stair", "footprint": {"center": list(c), "size": [2.6, 2.6], "rotation_deg": 0.0},
+                "stair": {"flights": [{"start": [c[0], c[1] - 1.0], "end": [c[0], c[1] + 1.0], "width": 1.2, "lines": 8, "spacing": 0.25}],
+                          "direction": [0.0, 1.0], "direction_assumed": False, "steps_drawn": 17}}
+
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}, {"id": "L2", "order": 2, "elevation": 6.0}],
+         "walls": [], "openings": [], "level_marks": [], "documents": [],
+         "rooms": [{"id": "r_L2_001", "level_id": "L2", "room_type": "bedroom", "label": "bedroom", "polygon": [[upper[0] - 4, upper[1] - 4], [upper[0] + 4, upper[1] - 4], [upper[0] + 4, upper[1] + 4], [upper[0] - 4, upper[1] + 4]]}],
+         "furniture": [stair("f_L0_001", "L0", (5.0, 5.0)), stair("f_L1_001", "L1", upper)]}
+    cx = VF.Ctx(Source("p", b, {}), {}, [], VF.params())
+    cx.pins = {"L1": RG.Pin(20.0, 0.0, 90.0, (0.0, 0.0))}
+    return cx
+
+
+_TOP_OF = {"id": "s", "kind": "stair_route", "points_at": ["f_L1_001"], "answer": {"from": "L1", "to": "none", "direction": "up", "top_of": "f_L0_001"}}
+
+
+def test_review2_1_the_arrival_of_a_top_flight_goes_through_the_same_pin_as_its_footprint():
+    # the mirrored pin lays the lower stair at x = 15: a stair at x = -15 is 30 m away, however near the shift-only arrival comes
+    cx = _top_of_cx((-15.0, 6.0))
+    v, msg, checks, effect, _ = VF.v_stair_route(cx, _TOP_OF)
+    assert v == VF.REJECTED and effect["top_of_measured"]["arrival_gap_m"] > 25 and effect["top_of_measured"]["overlap_share"] == 0.0, msg
+    # the stair that stands where the pin lays it is the top of the stair: accepted, and the message says what pin measured it (not a shift)
+    cx2 = _top_of_cx((15.0, 5.0))
+    v2, msg2, _, effect2, _ = VF.v_stair_route(cx2, _TOP_OF)
+    assert v2 != VF.REJECTED, msg2
+    assert "pinned registration (mirrored about the axis at 90 degrees" in msg2 and "pinned shift" not in msg2, msg2
+    assert effect2["top_of_measured"]["pinned"].startswith("mirrored") and effect2["top_of_measured"]["overlap_share"] > 0.9
+
+
+def test_review2_2_the_pin_applied_is_logged_as_a_record_with_its_axis_and_pivot_and_a_json_dump_cannot_lose_it():
+    import json
+
+    from wenart.sheets import register as RG
+
+    cx = _top_of_cx((15.0, 5.0))
+    rec = VF.pin_record(cx, "L1")
+    assert rec == {"shift_m": [20.0, 0.0], "flip_axis_deg": 90.0, "pivot": [0.0, 0.0]} and VF.pin_record(cx, "L0") == {"shift_m": [0.0, 0.0]}
+    assert "mirrored" in VF.pin_text(cx, "L0", "L1") and VF.pin_text(cx, "L0", "L0") == ""
+    back = RG.Pin.from_record(json.loads(json.dumps(RG.Pin.to_record(cx.pins["L1"]))))
+    assert back.flip_axis_deg == 90.0 and back.pivot == (0.0, 0.0) and tuple(back) == (20.0, 0.0)
+    # the trap the record is for: a Pin dumped as it is becomes [dx, dy]
+    assert json.loads(json.dumps(cx.pins["L1"])) == [20.0, 0.0]
+    assert RG.Pin.from_record({"shift_m": [1.0, 2.0]}).flip_axis_deg is None
+
+
+def test_review2_5_verify_refuses_door_from_twin_when_the_rule_is_switched_off_as_apply_does():
+    b = _door_building()
+    b["level_inference"] = {"rules_off": ["r5_door_from_twin"]}
+    cx = SimpleNamespace(src=SimpleNamespace(building=b))
+    rec = {"id": "px", "kind": "completion", "points_at": ["r_L1_living"], "answer": {"completion": "door_from_twin"}}
+    v, msg, checks, effect, _ = VF.v_door_from_twin(cx, rec, SimpleNamespace(kind="room", id="r_L1_living"), [], {})
+    assert v == VF.REJECTED and "switched off" in msg and any(c["name"] == "rule_is_on" and not c["ok"] for c in checks)
+    on = SimpleNamespace(src=SimpleNamespace(building=_door_building()))
+    assert VF.v_door_from_twin(on, rec, SimpleNamespace(kind="room", id="r_L1_living"), [], {})[0] != VF.REJECTED

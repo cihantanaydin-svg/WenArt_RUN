@@ -961,7 +961,7 @@ def pinned_shifts(outcomes: list) -> dict:
         if ch.get("mirrored") and ch.get("flip_axis_deg") is not None and ch.get("pivot"):
             from wenart.sheets import register as RG
 
-            sh = RG.Pin(sh[0], sh[1], ch["flip_axis_deg"], ch["pivot"])           # review 1.2: the whole transform, the reflection too
+            sh = RG.Pin.from_record(ch)           # review 1.2: the whole transform, the reflection too
         rows = [((ch.get("regions") or [""])[0] or "", ch.get("level"))] + [(x.get("region") or "", x.get("level")) for x in ch.get("followers") or []]
         for rid, lv in rows:
             if lv and (lv not in best or rid < best[lv][0]):
