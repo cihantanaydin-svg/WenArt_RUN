@@ -480,3 +480,28 @@ def test_p41_a_published_fingerprint_without_the_locator_still_finds_its_finding
     fp = {"source": "self_check", "check": "RC5", "level": "L0", "message": "wall w_L0_007 lies on drawn wall lines", "element_ids": [], "place": None}
     assert ST._finding_match(cx, fp) == "sc002"
     assert ST._finding_match(cx, dict(fp, element_ids=["w_L0_005"])) is None            # a fingerprint that names another wall is not the finding
+
+
+def test_p42_an_op_is_strict_unless_it_is_named_as_measuring_its_own_thing():
+    """Review pass 4, smaller: ``PLACE_REQUIRED_OPS`` listed the ops that need a place, so the next op was lenient by default. The list is now of the
+    ops that measure their own thing (``SELF_MEASURING_OPS``); an op that is in neither (a new one, or none) is strict."""
+    from types import SimpleNamespace
+
+    from wenart.reading_agent import params
+    from wenart.reading_agent.source import ResolveError, Thing
+
+    things = {"d_L0_004": Thing(id="d_L0_004", kind="opening", level="L0", file="a.dxf", mpu=0.01, points=[(900.0, 0.0)], bpoints=[(9.0, 0.0)])}
+
+    def resolve(ref):
+        if ref not in things:
+            raise ResolveError(ref)
+        return things[ref]
+    src = SimpleNamespace(resolve=resolve)
+    p = params()
+    assert not hasattr(PT, "PLACE_REQUIRED_OPS")
+    for op in ("a_future_op", None, "opening_type", "completion", "stair_route"):
+        new, _, why = PT.map_points(src, {"points_at": ["d_L0_004"], "effect": {"op": op, "level": "L0"}}, p, {})
+        assert new is None and "holds no place" in why, (op, new, why)
+    for op in PT.SELF_MEASURING_OPS:
+        assert PT.map_points(src, {"points_at": ["d_L0_004"], "effect": {"op": op, "level": "L0"}}, p, {})[0] == ["d_L0_004"], op
+    assert set(PT.SELF_MEASURING_OPS) == {"stacking_anchor", "finding_verdict", "region_class", "storey", "repeat_of", "storey_from_section", "keep"}

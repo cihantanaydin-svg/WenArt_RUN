@@ -7668,6 +7668,16 @@
    "request": "A finding that knows the element it reports must carry that id through every step to the gate (check, rows, key): two findings of one check on one level are told apart by it, and a key that erases the digits of the message erases the id. Keep the id tokens of a message in a finding's key, strip only the numbers that follow the reading, and test every check's rows on a stored reading for the locator.",
    "lesson": "A finding that knows the element it reports must carry that id through every step to the gate (check, rows, key): two findings of one check on one level are told apart by it, and a key that erases the digits of the message erases the id. Keep the id tokens of a message in a finding's key, strip only the numbers that follow the reading, and test every check's rows on a stored reading for the locator.",
    "question": null
+  },
+  {
+   "id": "UL778",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A list of what needs a check must name what is exempt, not what is checked: a new kind of decision is then strict until someone says why it need not be. A decision built on an id again needs a place unless its op measures its own thing (named in SELF_MEASURING_OPS).",
+   "lesson": "A list of what needs a check must name what is exempt, not what is checked: a new kind of decision is then strict until someone says why it need not be. A decision built on an id again needs a place unless its op measures its own thing (named in SELF_MEASURING_OPS).",
+   "question": null
   }
  ]
 }

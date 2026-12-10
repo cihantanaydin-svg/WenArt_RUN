@@ -11,7 +11,7 @@ decision is dropped with the reason (``apply.md``). A drawn id (a text, an entit
 the same way. A published file from before this record (no ``pointed``) is read from what its effect holds (an anchor's ``at``, a region's
 ``pin``, a stair route's ``place``); a decision of a kind that retypes or builds on a numbered thing (an opening, a line, a room, a stair route, a completion on a
 door, room or stair) and holds no place in the drawing's frame is dropped (it could be any thing now), unless the same file records one for the
-id (an anchor's ``at``); one that measures its own thing against the packet (anchors, verdicts, region classes) is kept on its id and kind.
+id (an anchor's ``at``); only an op named in ``SELF_MEASURING_OPS`` (anchors, verdicts, region classes, a storey from a section, a kept answer: they measure their own thing against the packet) is kept on its id and kind.
 
 No model, no HTTP. Pure code over the reading.
 """
@@ -22,11 +22,12 @@ from typing import Optional
 
 from wenart.reading_agent.source import ResolveError
 
-# the decisions that retype or build on a thing by its id and measure nothing that tells another thing from it: they need a recorded place in the
-# drawing's frame. A stair route on a stair whose direction is only assumed is "not contradicted" by any stair; a ``door_landing`` completion only
-# checks that the thing is a door (review pass 3, P3-1: a drifted id got the old direction, a landing was built at another door). What measures its
-# own thing against the finding or the drawing (a finding verdict's fit rule, an anchor's overlap, a region's pin) is not in this list.
-PLACE_REQUIRED_OPS = ("opening_type", "line_role", "opening_add", "opening_merge", "room_add", "stair_route", "completion")
+# the decisions that measure their own thing against the packet or the drawing when they are verified again, so an id that names another thing is
+# found out by the measure: an anchor's overlap, a finding verdict's fit rule, a region's pin (region_class, storey, repeat_of), a storey from a
+# section (its text handles), a kept answer (it points at a question, not at a thing). EVERY OTHER op needs a recorded place in the drawing's frame
+# before it is built on an id again (review pass 4: the list is of the ops that measure, so a new op is strict until it is named here; pass 3, P3-1:
+# a stair route on an assumed direction is "not contradicted" by any stair, a ``door_landing`` only checks that the thing is a door).
+SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "region_class", "storey", "repeat_of", "storey_from_section", "keep")
 NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item")
 
 
@@ -229,7 +230,7 @@ def map_points(src, decision: dict, p: dict, known: Optional[dict] = None) -> tu
         sig = old.get(ref)
         if (known or {}).get(ref) and not (sig or {}).get("at"):
             sig = {**known[ref], **{k: v for k, v in (sig or {}).items() if v is not None}}      # the file's own record of the same id
-        new, _how, why = find(src, ref, sig, p, strict=op in PLACE_REQUIRED_OPS)
+        new, _how, why = find(src, ref, sig, p, strict=op not in SELF_MEASURING_OPS)
         if new is None:
             if op != "finding_verdict":
                 return None, moved, why

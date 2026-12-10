@@ -12228,3 +12228,7 @@ by `check_rows`) lost the wall id that tells them apart, and `_diff` counted per
 held, in both gates and for the veto. Now `draft.check_rows` carries every locator of a finding (`<thing>_id`, `region`, `plan_walls`) into its element ids, the key
 keeps the id tokens of the message and strips the numbers that follow the reading, and a published fingerprint without the locator still finds its finding
 (subset of the row's ids). Tests: `test_p41_*` (the reviewer's swap; a walk of every check's rows on stored readings; the old fingerprint).
+
+**Review pass 4, smaller.** `pointed.PLACE_REQUIRED_OPS` listed the ops that need a place, so a new op was lenient by default. It is inverted: `SELF_MEASURING_OPS`
+(anchor overlap, finding verdict fit rule, region class / storey / repeat_of through the region pin, storey from a section through its text handles, keep) names the
+ops that measure their own thing; any other op is strict. The pass-3 tests stay. Test: `test_p42_*`.
