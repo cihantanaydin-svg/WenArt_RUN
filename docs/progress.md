@@ -12076,3 +12076,24 @@ self-check's critical count and verdict may not get worse and the loop's open fi
 RC2 criticals). (d) `publish` refuses a gate without that comparison and one made against another published file (`check_gate` asks for it). Tests:
 `tests/test_roundR4_standing_20261210.py`. The kind count of the schema test is 14.
 
+
+**Review round (B1-B8, S1-S11, cause 8): the re-verify of the round-3 proposals on fresh packets** (commit 984776eb, packets made again on that commit; the
+reader's proposals are the stored ones of round 3, `verify`, `apply` and `gate` run again; no `--update`, nothing published).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| inherited from the published round-2 file | 11 of 33 standing (15 superseded by the reader, 4 finding verdicts whose finding is not in this packet, 3 no longer fit) | no published file |
+| accepted (docs / inferred / inherited; of them change the draft) | 46 (22 / 24 / 11; 23) | 82 (18 / 64 / 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 84 (6 / 7); critical 3 -> 0, verdict fix -> ready | 282 -> 283 (8 / 7); critical 1 -> 0, verdict fix -> ready |
+| against the published state (critical, loop open) | 0 -> 0, 33 -> 33 | no published file |
+| gate | holds | holds |
+
+Cause 8 on real19: with the round-3 proposals and the published round-2 file as standing decisions the applied reading has 0 critical findings
+(the four stacking anchors of round 2 are inherited: L1, L2, L3 keep their moves) and its pre-flight (`wenart.preflight run`, reading, self-check, fit,
+decor, refit, stair walk, bare Blender build, top-downs, RC17) is `ready`. The same round with the four anchors vetoed (`standing_veto`, proposals added
+to the stored ones) falls: 3 critical RC2 (L1 2.82 m, L2 1.70 m, L3 1.70 m off), the published state has 0, verdict ready -> fix before a pod run. The loop's open
+findings do not fall in either project (33 -> 33, 84 -> 84): the phase-2 target is not met by the round-3 proposals.
