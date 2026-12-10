@@ -33,6 +33,7 @@ loop findings by cause, weak decisions, regions); the images are drawn for the f
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from wenart.reading_agent.source import Source
@@ -140,6 +141,42 @@ def region_splits(src: Source, draft: dict, p: dict) -> list:
             continue
         out.append({"region": r["id"], "level": r.get("level"),
                     "titles": [{"id": t["id"], "text": t["text"], "class": t["cls"], "at": t["at"]} for t in far[:6]]})
+    return out
+
+
+def unassigned_plans(src: Source, draft: dict, p: dict) -> list:
+    """Round R4 (cause 7): the titled plans no level was read from (pure). A region the reading did not make a floor plan of a level (a
+    section, a detail, an unclassed sheet, a plan with no level) may still hold a drawing whose own title names a plan or a roof plan
+    (``titles.class_of``): that plan is in no level of the reading. ``[{region, level, titles: [{id, text, class, at}]}]`` with ``at`` in
+    drawing units, one entry per region; a region that is the plan of a level is ``region_splits``'s."""
+    from wenart.sheets import titles as TT
+
+    out = []
+    for r in draft.get("regions") or []:
+        if r.get("class") in ("floor_plan", "roof_plan") and r.get("level"):
+            continue
+        if r.get("class") in ("detail", "title_block", "legend", "table", "schedule", "site_plan") or not r.get("box"):
+            continue
+        try:
+            texts = src.texts_in(r.get("file"), r["box"], limit=p["unassigned_texts_max"])
+        except Exception:  # noqa: BLE001 - a drawing the reader cannot open
+            continue
+        heights = sorted(float(t.get("height") or 0.0) for t in texts if t.get("height"))
+        median = heights[len(heights) // 2] if heights else 0.0
+        found: dict = {}
+        for t in texts:
+            c = TT.class_of(t["text"])
+            cls = c[0] if c is not None and c[0] in ("floor_plan", "roof_plan") else None
+            if cls is None and c is None and TT.marks_of(t["text"]) and len(re.findall(r"[^\W\d_]{2,}", t["text"])) >= 2 \
+                    and median > 0 and float(t.get("height") or 0.0) >= p["plan_title_height_ratio"] * median:
+                cls = "floor_plan"          # a title in letters much taller than the region's own: a name and a level mark, no sheet word
+            if cls is None:
+                continue
+            found.setdefault(TT.fold(t["text"]), dict(t, cls=cls))
+        rows = sorted(found.values(), key=lambda t: (-t["at"][1], t["at"][0]))
+        if rows:
+            out.append({"region": r["id"], "level": r.get("level"),
+                        "titles": [{"id": t["id"], "text": t["text"], "class": t["cls"], "at": t["at"]} for t in rows[:6]]})
     return out
 
 
@@ -267,6 +304,12 @@ def build(src: Source, draft: dict, p: dict) -> list:
         add("region_split", sp["level"], [sp["region"]], None, {"titles": sp["titles"]},
             f"region {sp['region']} holds {len(sp['titles'])} drawing titles apart: "
             + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in sp["titles"][:4]), region=sp["region"])
+    # a titled plan in a region that is no level's plan: the reading read no level from it (round R4, cause 7)
+    for up in unassigned_plans(src, draft, p):
+        add("region_split", up["level"], [up["region"]], None, {"titles": up["titles"], "unassigned": True},
+            f"region {up['region']} (class {next((r.get('class') for r in draft['regions'] if r['id'] == up['region']), None)}) holds the title of a "
+            f"plan the reading made no level of: " + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in up["titles"][:4]),
+            region=up["region"])
     # regions no rule decided
     for r in draft["regions"]:
         if r.get("use") == "ignored" and r.get("class") in ("detail", "title_block", "legend", "table", "schedule"):

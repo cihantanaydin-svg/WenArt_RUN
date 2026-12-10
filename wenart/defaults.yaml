@@ -265,6 +265,9 @@ reading_agent:
   region_split_gap_m: 3.0          # ... the two title texts lie at least this far apart (metres)
   decision_questions_max: 60       # weak decisions asked (line sets and gaps), the weakest first
   draft_lines_max: 400             # walls and line sets listed per level in draft.json (the rest counted)
+  draft_page_rows: 400             # round R4 (cause 7): a level the findings or questions point at lists every line set, the rest in pages of this many rows
+  unassigned_texts_max: 3000        # round R4 (cause 7): texts read in a region that is no level's plan when looking for a plan title
+  plan_title_height_ratio: 2.0     # ... a title with a name and a level mark but no sheet word counts when its letters are this many times the region's median text height
   draft_findings_max: 300          # self-check and loop findings listed in draft.json
   reach_m: 0.6                     # measure: texts, layers and things at a place are looked for this far around it
   line_reach_m: 0.35               # measure: a line set or a wall is at a place when within this

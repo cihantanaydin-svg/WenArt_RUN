@@ -9,6 +9,7 @@ and images and writes one JSON file) works from:
 | ``images/`` | every sheet at a readable size with its regions boxed and named; every region cropped with its id, title, class and level in a banner; a crop per stair (the draft's direction drawn); a crop per question |
 | ``images.json`` | where each image lies in the drawing: a pixel box on a named image resolves to drawn things (``Source.image_box``) |
 | ``draft.json`` | the rule reader's reading by id: regions, levels, walls and line sets with their decisions and margins, openings, stairs, rooms, level marks, the self-check's findings, the loop's open findings, the completions |
+| ``draft_pages/`` | the line sets a level of the findings lists past the draft's own list (`per_level.<L>.line_sets.pages` names the files), so none is only counted |
 | ``questions.json`` | one entry per thing the pipeline is unsure of, with the draft's answer and a crop |
 | ``tools.md`` | the measuring commands |
 | ``feedback.md`` | (round 2 and later) what the last verify rejected and why, and what the self-check still finds |
@@ -306,6 +307,7 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
     comps, note = DR.completions_of(src.building)
     draft = DR.build(src, check, loop, comps, p, loop_date, note, kind)
     draft["reading_how"] = how
+    pages = draft.pop("_pages", None) or {}              # round R4 (cause 7): the line sets past the draft's own list, paged per level
     qs = QS.build(src, draft, p)
     (out / "images").mkdir(exist_ok=True)
     for old in (out / "images").glob("*.jpg"):
@@ -327,6 +329,10 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
             log(f"{project}: round {round_n} but {prev} does not exist: no feedback.md")
     (out / "packet.json").unlink(missing_ok=True)       # B2': a packet half made has no manifest, never the last one's
     write_json(out / "images.json", im.manifest)
+    shutil.rmtree(out / "draft_pages", ignore_errors=True)
+    for name, body in pages.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        write_json(out / name, body)
     write_json(out / "draft.json", draft)
     write_json(out / "questions.json", {"version": 1, "project": project, "questions": qs})
     (out / "packet.md").write_text(packet_md(project, draft, qs, {}, round_n, regions), encoding="utf-8")

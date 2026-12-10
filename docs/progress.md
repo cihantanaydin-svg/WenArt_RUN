@@ -12021,3 +12021,13 @@ on the outline of the level's plan within `finding_entrance_reach_m` of the draw
 (rows of letters, no numbers): `finding_finish_rows_min` rows in the column plus a title `finding_table_title_ratio` times as tall within
 `finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. Two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
 claim) are adjusted to the new rule (the second now uses a check that still has none). Tests: `test_cause6_*` (each rule with its wrong case).
+
+**Cause 7 - packet completeness (the reader could not see what its own questions pointed at).** (a) A level the self-check's findings, the loop's
+open findings or a low reading confidence point at lists EVERY line set: `draft_lines_max` of them in `draft.json`, the rest in pages of
+`draft_page_rows` rows under `draft_pages/<level>_line_sets_<n>.json`, named by the level's `line_sets.pages` (`draft.line_set_rows`,
+`draft.asked_levels`, written by `packet.make`); a level nobody asks about stays counted (`not_listed`). (b) `questions.unassigned_plans`: a region
+that is no level's plan (a section, a sheet of no class, a plan with no level) that holds a text titled as a plan or a roof plan (`titles.class_of`, or
+a name with a level mark in letters `plan_title_height_ratio` times the region's median text height) raises a `region_split` question
+(`draft_answer.unassigned`) naming the region and the titles. On real13 this finds the terrace plan title that the reading folded into the
+section region r1 (it made no level of it). New thresholds `draft_page_rows`, `unassigned_texts_max`, `plan_title_height_ratio` in
+`defaults.yaml` and `BUILTIN`. Tests: `test_cause7_*`.

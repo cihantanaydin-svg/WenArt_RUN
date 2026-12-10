@@ -563,3 +563,99 @@ def test_cause6_the_new_thresholds_are_named_in_the_defaults_and_in_the_builtin_
 
     for k in ("finding_finish_rows_min", "finding_table_title_ratio", "finding_table_title_reach_m", "finding_entrance_reach_m"):
         assert k in RA.BUILTIN
+
+
+# ------------------------------------------------------------------------------------------------------ cause 7: packet completeness
+def test_cause7_a_level_the_findings_point_at_lists_every_line_set_in_pages_and_the_others_count_only():
+    from wenart.reading_agent import draft as DR
+
+    rows = [{"id": f"ls_L0_{k:03d}", "layer": "A", "role": "wall", "rule": "r", "decided_by": "rule", "margin": k / 100.0, "rule_confidence": 0.9,
+             "length": 1.0, "place": [k, 0.0], "entity": f"E{k}"} for k in range(10)]
+    src = SimpleNamespace(line_sets=lambda lid: list(rows))
+    paged = DR.line_set_rows(src, "L0", 3, page_rows=4)
+    assert len(paged["line_sets"]) == 3 and "not_listed" not in paged, "round R3: seven line sets were only counted"
+    assert [pg["rows"] for pg in paged["pages"]] == [4, 3] and set(paged["_pages"]) == {pg["file"] for pg in paged["pages"]}
+    listed = [r["id"] for r in paged["line_sets"]] + [r["id"] for body in paged["_pages"].values() for r in body["line_sets"]]
+    assert sorted(listed) == sorted(r["id"] for r in rows), "every line set is in the draft or in a page, once"
+    plain = DR.line_set_rows(src, "L0", 3)
+    assert plain["not_listed"] == 7 and "pages" not in plain, "a level nobody asks about stays counted"
+
+
+def test_cause7_the_levels_asked_about_are_those_of_the_findings_and_of_a_low_confidence_level():
+    from wenart.reading_agent import draft as DR
+
+    got = DR.asked_levels([{"level": "L0"}, {"level": None}], [{"level": "L2"}], [{"id": "L1", "reading_confidence": "low"}, {"id": "L3"}])
+    assert got == {"L0", "L2", "L1"}
+
+
+def test_cause7_the_packet_pages_are_written_next_to_the_draft_and_named_by_it(tmp_path):
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+    from tests import test_roundR3_reading_agent_20261209 as T3
+
+    src = Source("p", T3._b3(), {})
+    n = 30
+    src.line_sets = lambda lid: [{"id": f"ls_{lid}_{k:03d}", "layer": "A", "role": "wall", "margin": 0.5, "length": 1.0, "place": [0, 0]} for k in range(n)]
+    p = dict(VF.params(), draft_lines_max=10, draft_page_rows=8)
+    check = {"verdict": "x", "counts": {}, "findings": [{"id": "sc001", "check": "RC4", "severity": "major", "level_id": "L0", "message": "m", "element_ids": []}]}
+    draft = DR.build(src, check, [], [], p)
+    pages = draft.pop("_pages")
+    assert set(pages) == {f"draft_pages/L0_line_sets_{k}.json" for k in (1, 2, 3)}, "L1 has no finding: its line sets stay counted"
+    assert draft["per_level"]["L0"]["line_sets"]["pages"][0]["file"] == "draft_pages/L0_line_sets_1.json"
+    assert draft["per_level"]["L1"]["line_sets"]["not_listed"] == 20 and "pages" not in draft["per_level"]["L1"]["line_sets"]
+
+
+def _regions(**kw):
+    base = {"id": "r1", "class": "section", "level": None, "file": "f.dxf", "box": [0, 0, 100, 100], "use": None}
+    return dict(base, **kw)
+
+
+def _plan_cx(texts):
+    from wenart.reading_agent import verify as VF
+
+    src = SimpleNamespace(texts_in=lambda f, box, limit=0: texts)
+    return src, VF.params()
+
+
+def test_cause7_a_titled_plan_in_a_region_that_is_no_levels_plan_raises_a_question():
+    from wenart.reading_agent import questions as Q
+
+    src, p = _plan_cx([{"id": "TEXT:1", "text": "TERAS.(+13.30 KOTU) KAT PLANI 1/50", "at": [10.0, 90.0], "height": 3.0},
+                       {"id": "TEXT:2", "text": "A-A SECTION", "at": [10.0, 5.0], "height": 3.0}])
+    got = Q.unassigned_plans(src, {"regions": [_regions()]}, p)
+    assert len(got) == 1 and got[0]["region"] == "r1" and got[0]["titles"][0]["id"] == "TEXT:1", got
+    # a floor plan that is a level's plan, a detail and a site plan are not this: wrong cases of the rule
+    assert Q.unassigned_plans(src, {"regions": [_regions(**{"class": "floor_plan", "level": "L0"})]}, p) == []
+    assert Q.unassigned_plans(src, {"regions": [_regions(**{"class": "detail"})]}, p) == []
+    assert Q.unassigned_plans(src, {"regions": [_regions(box=None)]}, p) == []
+    # a plan region the reading gave no level is the plan of no level: its own title counts
+    assert len(Q.unassigned_plans(src, {"regions": [_regions(**{"class": "floor_plan", "level": None})]}, p)) == 1
+
+
+def test_cause7_a_title_with_a_name_and_a_level_mark_but_no_sheet_word_counts_only_when_it_is_a_title_in_size():
+    from wenart.reading_agent import questions as Q
+
+    small = [{"id": f"TEXT:{k}", "text": "note text here", "at": [1.0, 2.0 + k], "height": 1.0} for k in range(6)]
+    tall = {"id": "TEXT:9", "text": "TERAS (+13.30 KOTU) PLANI", "at": [10.0, 90.0], "height": 3.0}
+    src, p = _plan_cx(small + [tall])
+    assert [t["id"] for t in Q.unassigned_plans(src, {"regions": [_regions()]}, p)[0]["titles"]] == ["TEXT:9"]
+    src2, _ = _plan_cx(small + [dict(tall, height=1.2)])
+    assert Q.unassigned_plans(src2, {"regions": [_regions()]}, p) == [], "a note the size of the others is no title"
+    src3, _ = _plan_cx(small + [dict(tall, text="+13.30")])
+    assert Q.unassigned_plans(src3, {"regions": [_regions()]}, p) == [], "a bare mark is no plan title"
+
+
+def test_cause7_the_question_is_in_the_packets_questions_and_names_the_region():
+    from wenart.reading_agent import questions as Q
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+    from tests import test_roundR3_reading_agent_20261209 as T3
+
+    src = Source("p", T3._b3(), {})
+    src.texts_in = lambda f, box, limit=0: [{"id": "TEXT:1", "text": "TERAS.(+13.30 KOTU) KAT PLANI", "at": [1.0, 1.0], "height": 2.0}]
+    draft = {"self_check": {"findings": []}, "loop_findings": {"rows": []}, "per_level": {}, "levels": [], "stairs": [], "completions": [],
+             "regions": [_regions()]}
+    qs = Q.build(src, draft, VF.params())
+    got = [q for q in qs if q["kind"] == "region_split"]
+    assert len(got) == 1 and got[0]["points_at"] == ["r1"] and got[0]["draft_answer"].get("unassigned") and "made no level of" in got[0]["why"], qs

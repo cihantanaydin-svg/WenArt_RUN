@@ -52,7 +52,7 @@ BUILTIN = {
     # packet: which things are asked
     "margin_low": 0.45, "rule_confidence_low": 0.65, "loop_questions_max": 40, "decision_questions_max": 60,
     "loop_place_reach_m": 0.5, "loop_balcony_depth_m": 2.5, "loop_place_walls_min": 20, "region_split_texts_min": 2, "region_split_gap_m": 3.0,
-    "draft_lines_max": 400, "draft_findings_max": 300,
+    "draft_lines_max": 400, "draft_page_rows": 400, "unassigned_texts_max": 3000, "plan_title_height_ratio": 2.0, "draft_findings_max": 300,
     # measure
     "reach_m": 0.6, "line_reach_m": 0.35, "texts_max": 60, "things_max": 40, "zoom_pad_m": 0.5,
     # verify

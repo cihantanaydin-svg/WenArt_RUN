@@ -7438,6 +7438,16 @@
    "request": "Round R4 cause 6 (UL754): a verdict on a finding kind with no fit rule refutes nothing and the loop stays open. Every kind the loop or self-check raises gets a measured rule: a level mark equal to the model's elevation (RC9 without a section value), the rooms of the labels a low-confidence level names (RC7), a core room next to an unplaced core label (RC17 core_space_unbuilt), a door of the plan's outer wall near the drawn entrance (entrance_missing, RC6 entrance label), and a finish list with a taller title as a schedule table. The reader's word is never the evidence.",
    "lesson": "Round R4 cause 6 (UL754): a verdict on a finding kind with no fit rule refutes nothing and the loop stays open. Every kind the loop or self-check raises gets a measured rule: a level mark equal to the model's elevation (RC9 without a section value), the rooms of the labels a low-confidence level names (RC7), a core room next to an unplaced core label (RC17 core_space_unbuilt), a door of the plan's outer wall near the drawn entrance (entrance_missing, RC6 entrance label), and a finish list with a taller title as a schedule table. The reader's word is never the evidence.",
    "question": null
+  },
+  {
+   "id": "UL755",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R4 cause 7 (UL755): a packet must show the reader everything its questions point at. A level a finding or question names lists every line set (paged files per level past draft_lines_max), and every region that is no level's plan but holds a titled plan or roof plan raises a question, so a plan the reading made no level of is never silent.",
+   "lesson": "Round R4 cause 7 (UL755): a packet must show the reader everything its questions point at. A level a finding or question names lists every line set (paged files per level past draft_lines_max), and every region that is no level's plan but holds a titled plan or roof plan raises a question, so a plan the reading made no level of is never silent.",
+   "question": null
   }
  ]
 }
