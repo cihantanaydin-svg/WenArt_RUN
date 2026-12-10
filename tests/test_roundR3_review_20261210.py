@@ -350,7 +350,7 @@ def test_m3_a_table_text_elsewhere_never_refutes_a_label_that_stands_in_the_plan
     assert verdict == "rejected" and "no place in building metres" in msg, msg
     far = _kitchen(level="L0", bpoints=[(40.0, 40.0)])
     verdict, msg, *_ = R3._v3(_rc7_cx(far), "sc001", ["TEXT:1"])
-    assert verdict == "rejected" and "m from the finding's place" in msg, "the text that stands 50 m from the finding is not its label: " + msg
+    assert verdict == "rejected" and "outside the drawn extent" in msg, "the text that stands 50 m from the finding is not its label: " + msg
 
 
 def test_m3_the_label_of_the_finding_that_stands_off_every_room_and_the_hull_in_a_table_fits():
@@ -762,3 +762,33 @@ def test_cause1_the_loose_key_holds_no_packet_id_and_a_question_of_another_check
     assert got == [q1[1]["id"], f"{q0[2]['id']}@gone", f"{q0[3]['id']}@gone"] and rec["loose"] == [q0[1]["id"]], got
     f_old, f_new = ID.identity(d0, q0), ID.identity(dict(d1, self_check={"findings": [dict(r, check="RC12") for r in d1["self_check"]["findings"]]}), q1)
     assert set(f_old["finding_loose"].values()).isdisjoint(f_new["finding_loose"].values()), "another check is another finding group"
+
+
+# ---- cause 2 (after pass 2): an RC7 label is a text with an extent
+def test_cause2_a_label_whose_place_lies_in_the_texts_drawn_box_fits_and_one_that_misses_it_does_not():
+    # the text's anchor (its box centre) is 0.2 m off the finding's place, 40 m east of the plan; its drawn box is 1.6 m wide and 0.4 m high
+    def label(box_w, box_h):
+        return _kitchen(level="L0", bpoints=[(40.2, 40.0)], box=(100.0 - box_w / 2, 48.0 - box_h / 2, 100.0 + box_w / 2, 48.0 + box_h / 2))
+
+    verdict, msg, checks, effect, _ = R3._v3(_rc7_cx(label(1.6, 0.4), at=(40.0, 40.0)), "sc001", ["TEXT:1"])
+    assert verdict != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", "0.2 m off the centre, inside the box: " + msg
+    verdict, msg, *_ = R3._v3(_rc7_cx(label(0.1, 0.1), at=(40.0, 40.0)), "sc001", ["TEXT:1"])
+    assert verdict == "rejected" and "outside the drawn extent" in msg, "a box that misses the place by more than the tolerance: " + msg
+    verdict, msg, *_ = R3._v3(_rc7_cx(label(1.6, 0.4), at=(40.0, 41.0)), "sc001", ["TEXT:1"])
+    assert verdict == "rejected", "1 m above the box is another text"
+    verdict, msg, *_ = R3._v3(_rc7_cx(_kitchen(level="L0", bpoints=[(40.03, 40.0)]), at=(40.0, 40.0)), "sc001", ["TEXT:1"])
+    assert verdict != "rejected", "no box: the anchor within finding_mark_tol_m, as before"
+
+
+def test_cause2_a_text_with_no_stored_box_is_as_wide_as_its_letters_and_the_tolerance_is_named():
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import params
+
+    p = params()
+    assert p["finding_label_box_tol_m"] == 0.1 and p["finding_text_width_per_height"] == 0.6
+    t = _kitchen(level="L0", bpoints=[(40.0, 40.0)])
+    t.mpu, t.data = 1.0, {"height": 0.5}
+    hw, hh = FT.text_half_extent_m(t, p)
+    assert hw == pytest.approx(7 * 0.5 * 0.6 / 2) and hh == pytest.approx(0.25), "'Kitchen' is seven letters of 0.5 m"
+    t.data = {}
+    assert FT.text_half_extent_m(t, p) == (0.0, 0.0), "neither a box nor a height: the anchor alone"

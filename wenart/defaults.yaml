@@ -374,6 +374,8 @@ reading_agent:
   finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
   line_box_meet_reach_m: 0.5      # review of 10 Dec 2026: a wall drawn in a picture box meets a built wall end or the plan hull within this
   finding_neighbour_reach_m: 0.7  # ... a drawn line's parallel partner (the other face of a wall) is looked for this far from it (RC4)
+  finding_label_box_tol_m: 0.1    # an RC7 label finding is the text's when its place lies in the text's drawn box grown by this (a label's place is its centre or its anchor)
+  finding_text_width_per_height: 0.6   # ... a text with no stored box is as wide as this many character heights per letter
   ident_place_tol_m: 0.5          # packet identity (ident.bind): a question or finding of another packet is the same thing when its place, moved by the two readings' level registrations, lies within this
   ident_extent_tol: 0.05          # ... and a number it measures (the area a completion adds, a gap) agrees within this share of the larger value
   ident_extent_floor: 0.05        # ... or within this absolute amount (rounding)
