@@ -188,6 +188,18 @@ def identity(draft: dict, questions: list) -> dict:
             "finding_facts": ff, "finding_alias": alias}
 
 
+def _counts(folder: Path, draft: dict) -> dict:
+    """The counts ``packet.make`` writes to ``packet.json`` (``counts``), measured on the folder's files; ``images`` only when ``images.json`` is there."""
+    out = {"regions": len(draft.get("regions") or []), "levels": len(draft.get("levels") or []), "stairs": len(draft.get("stairs") or []),
+           "completions": len(draft.get("completions") or []), "self_check_findings": len((draft.get("self_check") or {}).get("findings") or []),
+           "loop_findings_open": (draft.get("loop_findings") or {}).get("open")}
+    try:
+        out["images"] = len(json.loads((folder / "images.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        pass
+    return out
+
+
 def of_folder(folder) -> dict:
     """The identity of the packet in a folder (its ``draft.json`` and ``questions.json``), the prints always computed from those files.
 
@@ -212,6 +224,10 @@ def of_folder(folder) -> dict:
                                  f"(a copied packet.json, or a rebuild that stopped half way); make the packet again")
     mine = {"project": draft.get("project"), "reading_commit": draft.get("reading_commit"), "questions": len(qs)}
     theirs = {"project": pj.get("project"), "reading_commit": pj.get("reading_commit"), "questions": (pj.get("counts") or {}).get("questions")}
+    own = _counts(f, draft)
+    for k, v in (pj.get("counts") or {}).items():          # every other count the legacy manifest stores is the files' own too
+        if k in own and k != "questions":
+            mine[k], theirs[k] = own[k], v
     if mine != theirs:
         return dict(ident, stale=f"packet.json of {f} (fingerprint {stored}, an earlier formula) is of {theirs}, its files are of {mine}: it is not this "
                                  f"packet's; make the packet again")

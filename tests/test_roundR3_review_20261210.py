@@ -1160,3 +1160,20 @@ def test_review_pass3_a_question_that_names_no_finding_is_about_no_finding_even_
     assert got["question_facts"]["q001"]["what"] is None and got["question_facts"]["q001"]["rule"] is None, "a stair question is about no loop finding"
     named = ID.identity(draft, [dict(stair, kind="loop_finding", finding="lf_001")])
     assert named["question_facts"]["q001"]["what"] == "lift_door_into_flat", "a question that names its finding still has its kind"
+
+
+def test_review_pass4_a_legacy_packet_json_of_another_folder_with_one_project_commit_and_question_count_is_refused(reading, tmp_path):
+    """The probe: the same project, reading commit and question count, another folder (other regions, levels, stairs, images, ...)."""
+    from wenart.reading_agent import ident as ID
+
+    out = _stale_setup(reading, tmp_path)
+    pj = json.loads((out / "packet.json").read_text(encoding="utf-8"))
+    pj["fingerprint"] = "bd34797eaba8"
+    (out / "packet.json").write_text(json.dumps(pj), encoding="utf-8")
+    assert ID.of_folder(out)["stored"], "its own manifest binds"
+    assert set(pj["counts"]) >= {"regions", "levels", "stairs", "images", "completions", "self_check_findings", "loop_findings_open"}
+    for key in ("regions", "levels", "stairs", "images", "completions", "self_check_findings", "loop_findings_open"):
+        other = dict(pj, counts=dict(pj["counts"], **{key: (pj["counts"][key] or 0) + 1}))
+        (out / "packet.json").write_text(json.dumps(other), encoding="utf-8")
+        got = ID.of_folder(out)
+        assert got.get("stale") and not got.get("stored"), f"{key}: another folder's manifest must not bind"
