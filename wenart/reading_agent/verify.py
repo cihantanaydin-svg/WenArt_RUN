@@ -2039,13 +2039,22 @@ def v_room_add(cx: Ctx, rec: dict):
         checks, effect, True
 
 
-def tag_kind(tag: dict, opening: dict, p: dict) -> Optional[str]:
-    """The kind a drawn size tag speaks of: ``door`` at ``merge_tag_door_min_h_m`` or higher, ``window`` under ``merge_tag_window_max_h_m``,
-    else None (a height between the two says neither). The height is the tag's own, else the opening's."""
+def tag_heights_m() -> tuple:
+    """``(door_min, window_max)`` in metres: a drawn size tag at least ``core.DOOR_TAG_MIN_H_CM`` high is a door's, one under
+    ``core.DOOR_TAG_LOW_H_CM`` a window's or a vent's: the ingest's own numbers, read from it (review of 10 Dec 2026, pass 2)."""
+    from wenart.ingest.generic import core as GC
+
+    return GC.DOOR_TAG_MIN_H_CM / 100.0, GC.DOOR_TAG_LOW_H_CM / 100.0
+
+
+def tag_kind(tag: dict, opening: dict, p: Optional[dict] = None) -> Optional[str]:
+    """The kind a drawn size tag speaks of: ``door`` at the ingest's door tag height or higher, ``window`` under its lower bound, else None
+    (a height between the two says neither). The height is the tag's own, else the opening's."""
+    door_min, window_max = tag_heights_m()
     h = float(tag.get("h") or opening.get("height") or 0)
-    if h >= p["merge_tag_door_min_h_m"]:
+    if h >= door_min:
         return "door"
-    return "window" if 0 < h < p["merge_tag_window_max_h_m"] else None
+    return "window" if 0 < h < window_max else None
 
 
 def v_opening_merge(cx: Ctx, rec: dict):
@@ -2087,15 +2096,15 @@ def v_opening_merge(cx: Ctx, rec: dict):
     checks.append(chk("both_have_a_drawn_size_tag", have, [t_.get("text") for t_ in tags]))
     if not have:
         return REJECTED, f"{ids[0]} or {ids[1]} carries no drawn size tag: two built widths are no drawn width", checks, effect, True
-    # review of 10 Dec 2026 (M2): the type is the DRAWN tags' kind (a size tag as high as a door is a door's, one lower than ``merge_tag_window_max_h_m``
+    # review of 10 Dec 2026 (M2): the type is the DRAWN tags' kind (a size tag as high as a door is a door's, one lower than ``core.DOOR_TAG_LOW_H_CM``
     # a window's), not what the two openings were typed as: a leaf the reading made a window beside a door leaf, both tagged 50/220, is one door
     kinds = [tag_kind(t_, o, p) for t_, o in zip(tags, (da, db))]
     checks.append(chk("tags_are_of_the_answered_type", kinds == [want, want], kinds, want,
                       f"{tags[0].get('text')}, {tags[1].get('text')}; the openings are typed {da.get('type')} and {db.get('type')}"))
     if kinds != [want, want]:
         return REJECTED, (f"the drawn size tags {tags[0].get('text')} and {tags[1].get('text')} are of {kinds[0] or 'no kind'} and "
-                          f"{kinds[1] or 'no kind'} (a tag as high as {p['merge_tag_door_min_h_m']:.1f} m is a door's, one under "
-                          f"{p['merge_tag_window_max_h_m']:.1f} m a window's): the merge is of {want}s only"), checks, effect, True
+                          f"{kinds[1] or 'no kind'} (a tag as high as {tag_heights_m()[0]:.1f} m is a door's, one under "
+                          f"{tag_heights_m()[1]:.1f} m a window's): the merge is of {want}s only"), checks, effect, True
     effect["was_types"] = [da.get("type"), db.get("type")]
     total = float(tags[0]["w"]) + float(tags[1]["w"])
     lo, hi = p["opening_merge_width_m"]

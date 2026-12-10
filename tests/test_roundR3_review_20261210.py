@@ -651,3 +651,15 @@ def test_pass2_the_literals_of_the_core_share_and_the_door_class_bin_are_named_t
     p = params()
     assert p["top_cover_core_share"] == 0.5 and p["finding_door_class_bin_m"] == 0.05
     assert "0.5 * stair_polygon" not in inspect.getsource(VF) and "/ 0.05" not in inspect.getsource(FT.door_class)
+
+
+# ---- pass 2, fix 6: the tag heights are the ingest's own
+def test_pass2_the_tag_heights_of_the_merge_are_read_from_the_ingest_not_copied():
+    from wenart.ingest.generic import core as GC
+    from wenart.reading_agent import params
+    from wenart.reading_agent import verify as VF
+
+    assert VF.tag_heights_m() == (GC.DOOR_TAG_MIN_H_CM / 100.0, GC.DOOR_TAG_LOW_H_CM / 100.0)
+    assert "merge_tag_door_min_h_m" not in params() and "merge_tag_window_max_h_m" not in params(), "no second copy of the numbers"
+    assert VF.tag_kind({"h": GC.DOOR_TAG_MIN_H_CM / 100.0}, {}) == "door" and VF.tag_kind({"h": GC.DOOR_TAG_LOW_H_CM / 100.0 - 0.01}, {}) == "window"
+    assert VF.tag_kind({"h": (GC.DOOR_TAG_MIN_H_CM + GC.DOOR_TAG_LOW_H_CM) / 200.0}, {}) is None, "between the two: no kind"
