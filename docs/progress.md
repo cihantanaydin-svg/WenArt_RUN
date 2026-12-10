@@ -12009,3 +12009,15 @@ word, a stair, an outdoor space), and the verdict is accepted inferred; the waiv
 basis, `effect.place_check`, and a line in the message). The packet's question for such a point has no ring on blank paper, as for an off-plan
 point of a level with a plan. Tests: `test_cause5_*` (a finding 11 m off the hull with the element named is accepted, one 1 m off is not, a
 bedroom is no lift whatever the place, a level with a plan keeps its own test, no hull at all stays `unknown`).
+
+**Cause 6 - finding kinds with no fit rule (a verdict on them was recorded and refuted nothing, so the loop stayed open).** New measured rules in
+`wenart/reading_agent/fit.py`, wired into `verify.FIT_RULES`; none takes the reader's word. `RC9` without a `section_floor_m` (levels' own marks,
+marks in the rooms): a mark of the level that gives the model's elevation within `finding_mark_tol_m` refutes it, unless the finding names elements
+(the terrain at an entrance door: a level mark says nothing of those). `RC7` without a claim (a level built with low reading confidence): the evidence
+is a room or text of one of the labels its message names, with a room of that label on the level that holds the text. `RC17:core_space_unbuilt`: a
+stair, shaft or lift room (or one that carries the label) whose outline lies within `finding_core_reach_m` of the label. `entrance_missing`: a door
+on the outline of the level's plan within `finding_entrance_reach_m` of the drawn entrance (a place off the plan waives the reach test only,
+`PLACE_WAIVER`). `RC6:label_outside` by design: the same door test for a label that marks an entrance. Schedule tables that are finish lists
+(rows of letters, no numbers): `finding_finish_rows_min` rows in the column plus a title `finding_table_title_ratio` times as tall within
+`finding_table_title_reach_m`. New thresholds in `defaults.yaml` and `BUILTIN`. Two old tests that pinned "no rule" (R2 RC9 bare, R3 RC7 without
+claim) are adjusted to the new rule (the second now uses a check that still has none). Tests: `test_cause6_*` (each rule with its wrong case).

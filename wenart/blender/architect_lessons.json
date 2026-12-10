@@ -7428,6 +7428,16 @@
    "request": "A loop finding whose point lies off the hull of every level of the building by more than the evidence reach is off the plan even when its own level is barely read; the reach test is waived (logged) and the evidence must still be the thing the finding says is missing (round R4, cause 5, 10 Dec 2026).",
    "lesson": "A loop finding whose point lies off the hull of every level of the building by more than the evidence reach is off the plan even when its own level is barely read; the reach test is waived (logged) and the evidence must still be the thing the finding says is missing (round R4, cause 5, 10 Dec 2026).",
    "question": null
+  },
+  {
+   "id": "UL754",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "Round R4 cause 6 (UL754): a verdict on a finding kind with no fit rule refutes nothing and the loop stays open. Every kind the loop or self-check raises gets a measured rule: a level mark equal to the model's elevation (RC9 without a section value), the rooms of the labels a low-confidence level names (RC7), a core room next to an unplaced core label (RC17 core_space_unbuilt), a door of the plan's outer wall near the drawn entrance (entrance_missing, RC6 entrance label), and a finish list with a taller title as a schedule table. The reader's word is never the evidence.",
+   "lesson": "Round R4 cause 6 (UL754): a verdict on a finding kind with no fit rule refutes nothing and the loop stays open. Every kind the loop or self-check raises gets a measured rule: a level mark equal to the model's elevation (RC9 without a section value), the rooms of the labels a low-confidence level names (RC7), a core room next to an unplaced core label (RC17 core_space_unbuilt), a door of the plan's outer wall near the drawn entrance (entrance_missing, RC6 entrance label), and a finish list with a taller title as a schedule table. The reader's word is never the evidence.",
+   "question": null
   }
  ]
 }

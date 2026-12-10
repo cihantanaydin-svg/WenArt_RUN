@@ -79,11 +79,15 @@ def test_item5_a_finding_of_a_whole_level_needs_the_rule_and_the_level_and_a_wro
     assert _fv(cx, ["w_L0_001"])[0] == VF.REJECTED
     cx_none = _finding_cx(check="RC9", source="self_check", kind=None, level=None, place=None, message=msg, description=msg, section_floor_m=4.5)
     assert _fv(cx_none, ["lm_1"])[0] == VF.REJECTED                      # no level: nothing is "on the level"
-    # review pass 2 (S2): the section's value is the finding's own field; the message text is not parsed, and without the field the
-    # verdict is recorded only
+    # review pass 2 (S2): the section's value is the finding's own field; the message text is not parsed. Round R4 (cause 6): without
+    # the field the mark that gives the model's elevation still refutes a finding about the level (it names no elements), and a
+    # finding that names elements (the terrain at a door) is about them: no level mark refutes it
     bare = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg)
     verdict, m, _, effect, changes = _fv(bare, ["lm_1"])
-    assert verdict == VF.INFERRED and changes is False and effect["fit_rule"] is None and "no fit rule" in m
+    assert verdict != VF.REJECTED and changes is True and effect["fit_rule"] == "RC9", m
+    assert _fv(bare, ["lm_2"])[0] == VF.REJECTED
+    named = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg, ids=("d_L1_001",))
+    assert _fv(named, ["lm_1"])[0] == VF.REJECTED
     # a section value nearer to the model than the mark does not make the mark evidence against it
     near = _finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg, section_floor_m=3.01)
     assert _fv(near, ["lm_1"])[0] == VF.REJECTED

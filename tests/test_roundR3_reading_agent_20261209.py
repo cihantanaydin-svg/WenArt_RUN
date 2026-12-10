@@ -297,7 +297,7 @@ def test_item3_the_rule_of_a_finding_is_its_kind_or_its_check_and_claim():
     assert FT.rule_key("self_check", {"check": "RC7", "claim": "label_in_no_face"}, VF.FIT_RULES) == "RC7:label_in_no_face"
     assert FT.rule_key("self_check", {"check": "RC7", "claim": None}, VF.FIT_RULES) == "RC7", "a level's low confidence has no rule: the check alone"
     assert FT.rule_key("self_check", {"check": "RC4"}, VF.FIT_RULES) == "RC4"
-    cx = _cx3(sc=[{"check": "RC7", "level": "L0", "message": "m", "element_ids": [], "place": 3}])
+    cx = _cx3(sc=[{"check": "RC8", "level": "L0", "message": "m", "element_ids": [], "place": 3}])
     verdict, msg, checks, effect, changes = _v3(cx, "sc001", ["r_L0_hall"])
     assert effect["fit_rule"] is None and not changes and "recorded only" in msg, "a kind still without a rule stays recorded only"
 

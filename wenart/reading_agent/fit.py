@@ -20,7 +20,7 @@ from typing import Optional
 LEVEL_FREE = frozenset()                                        # review of 10 Dec 2026 (M4): none: a finding of no level has no evidence (an RC6 label warning carries its level)
 TEXT_OFF_PLAN = frozenset({"room_missing", "plan_not_read", "mirror_twin_missing", "RC7:label_in_no_face"})   # a schedule table lies outside every plan: its text has no level
 SELF_MEASURED = frozenset({"RC14:core_continuity", "RC7:label_in_no_face"})   # the rule measures the evidence against the finding itself (level, overlap): no shortcut by element id, no reach test in the generic loop
-PLACE_WAIVER = frozenset({"lift_missing", "stair_missing", "balcony_missing"})   # a loop point off the plan (``questions.place_check``) is no drawn thing
+PLACE_WAIVER = frozenset({"lift_missing", "stair_missing", "balcony_missing", "entrance_missing"})   # a loop point off the plan (``questions.place_check``) is no drawn thing
 
 
 def rule_key(source: str, row: dict, rules: dict) -> str:
@@ -477,8 +477,35 @@ def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
             column.append(x)
     ys = sorted({round(x["at"][1] / max(tol, 1e-9)) for x in column})
     if len(ys) < cx.p["finding_table_rows_min"]:
+        finish = _finish_list(cx, t, texts, cx0, cy0, tol, mpu)
+        if finish is None:
+            return None
         return (f"{len(ys)} row(s) of letters with a number beside them stand in its column (a schedule table has "
-                f"{cx.p['finding_table_rows_min']} or more)")
+                f"{cx.p['finding_table_rows_min']} or more); {finish}")
+    return None
+
+
+def _finish_list(cx, t, texts: list, cx0: float, cy0: float, tol: float, mpu: float) -> Optional[str]:
+    """Round R4 (cause 6): a finish list (rooms and their materials, no numbers) is a table too: ``finding_finish_rows_min`` or more
+    rows of letters stand in the label's column, and a title stands above them (aligned within ``finding_table_title_reach_m``) in
+    letters taller than the label's by ``finding_table_title_ratio``. None when it is one, else why not."""
+    p = cx.p
+    own = next((x for x in texts if x["id"] == t.id), None)
+    h = float((own or {}).get("height") or 0.0)
+    if h <= 0:
+        return "the label has no drawn height to compare a title with"
+    big = p["finding_table_title_ratio"] * h
+    letters = [x for x in texts if abs(x["at"][0] - cx0) <= tol and re.search(r"[^\W\d_]", x["text"] or "") and float(x.get("height") or 0.0) < big]
+    rows = sorted({round(x["at"][1] / max(tol, 1e-9)) for x in letters})
+    if len(rows) < p["finding_finish_rows_min"]:
+        return f"{len(rows)} row(s) of letters stand in its column (a finish list has {p['finding_finish_rows_min']} or more)"
+    top = max(x["at"][1] for x in letters)
+    reach = p["finding_table_title_reach_m"] / mpu
+    title = [x for x in texts if re.search(r"[^\W\d_]", x["text"] or "") and x["at"][1] > top + tol / 2 and x["at"][1] - top <= reach
+             and abs(x["at"][0] - cx0) <= reach and float(x.get("height") or 0.0) >= p["finding_table_title_ratio"] * h]
+    if not title:
+        return (f"no title in letters {p['finding_table_title_ratio']:g} times as tall as the label's stands above its column "
+                f"(within {p['finding_table_title_reach_m']:g} m)")
     return None
 
 
@@ -509,6 +536,104 @@ def fit_element_within_reach(cx, row: dict, t) -> Optional[str]:
     return f"{kind} has no element rule"
 
 
+# ------------------------------------------------------------------------------------------------------ round R4 (cause 6)
+# finding kinds that had no fit rule: the verdict was recorded and refuted nothing, so the finding stayed open for ever. Each rule
+# measures a thing the reader points at against what the finding claims; none takes the reader's word.
+_QUOTED = re.compile(r"'([^']{1,60})'")
+
+
+def fit_level_reason_label(cx, row: dict, t) -> Optional[str]:
+    """``RC7`` without a claim (a level built with low reading confidence: its message lists the reasons, the room labels that lie
+    in no closed face or outside the walls read as the building): the evidence is a room, or the drawn text, of one label the
+    message names, on the finding's level, and the reading has a room of that label there that holds the text (``verify.fit_room_label``
+    asks the same for one room label; here the label is any one of the reasons)."""
+    from wenart.reading_agent import verify as V
+
+    labels = _QUOTED.findall(str(row.get("message") or row.get("description") or ""))
+    if not labels:
+        return "the finding names no room label as a reason"
+    if t.kind not in ("room", "text"):
+        return f"it is a {t.kind}, not a room or a text"
+    words = V._label_words(t.text)
+    if not words or not any(V._label_words(x) == words for x in labels):
+        return f"{t.text!r} is none of the labels the finding names ({', '.join(repr(x) for x in labels[:4])})"
+    rooms = V._rooms_with_label(cx, row.get("level"), t.text)
+    if not rooms:
+        return f"the reading has no room labelled {t.text!r} on {row.get('level')}"
+    holder = next((rm for rm in rooms if rm.get("id") == t.id), None) if t.kind == "room" else V._room_holding(rooms, t, 0.0)
+    if holder is None or len(holder.get("polygon") or []) < 3:
+        return f"no room labelled {t.text!r} holds it"
+    return None
+
+
+def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
+    """``RC17:core_space_unbuilt`` (the label of a lift, stair or shaft stands in no room): the evidence is a room of the finding's
+    level whose outline lies within ``finding_core_reach_m`` of the label's place and that is a stair or shaft room, a lift (the
+    completion's own test) or a room that carries the label's words: the label's space was built, its label lies just off the outline."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import completion as CP
+    from wenart.reading_agent import verify as V
+
+    if t.kind != "room":
+        return f"it is a {t.kind}, not a room"
+    pt = point_of(row)
+    if pt is None:
+        return "the finding has no place"
+    rm = t.data or {}
+    poly = rm.get("polygon") or []
+    if len(poly) < 3:
+        return "the room has no outline"
+    g = Polygon(poly)
+    g = g if g.is_valid else g.buffer(0)
+    d = float(g.distance(Point(pt)))
+    if d > cx.p["finding_core_reach_m"]:
+        return f"the room's outline lies {d:.2f} m from the label (within {cx.p['finding_core_reach_m']:.1f} m)"
+    label = _QUOTED.findall(str(row.get("message") or ""))
+    same = bool(label) and V._label_words(label[0]) in (V._label_words(rm.get("label")), V._label_words(rm.get("label_raw")))
+    if rm.get("room_type") in ("stair", "shaft") or CP.is_lift(rm) or same:
+        return None
+    return f"the room {t.id} ({rm.get('room_type')}) is no stair, lift or shaft room and does not carry the label"
+
+
+def _door_of_hull(cx, level, t) -> Optional[str]:
+    """None when ``t`` is a door (or a wall gap) that lies on the outline of the level's plan: an entrance, else why not."""
+    from shapely.geometry import Point
+
+    if t.kind != "opening" or str(t.data.get("type") or "") not in ("door", "opening"):
+        return f"it is a {t.kind}{' of type ' + str(t.data.get('type')) if t.kind == 'opening' else ''}, not a door"
+    c = t.bcentre()
+    hull = cx.src.plan_footprint(level)[0] if level else None
+    if c is None or hull is None:
+        return "the door or the plan has no place"
+    d = float(hull.boundary.distance(Point(c)))
+    reach = cx.p["opening_wall_reach_m"] + float(t.data.get("thickness") or 0.0) / 2
+    if d > reach:
+        return f"it lies {d:.1f} m inside the plan's outline: no door of the outer wall"
+    return None
+
+
+def fit_entrance_door(cx, row: dict, t) -> Optional[str]:
+    """``entrance_missing`` (the drawing shows an entrance door, the reading has no exterior door within its reach): the evidence is a
+    door of the finding's level on the outline of its plan within ``finding_entrance_reach_m`` of the drawn entrance's place."""
+    bad = _door_of_hull(cx, row.get("level"), t)
+    if bad:
+        return bad
+    pt, c = point_of(row), t.bcentre()
+    if pt is None or c is None:
+        return "the finding or the door has no place"
+    d = math.hypot(c[0] - pt[0], c[1] - pt[1])
+    if d > cx.p["finding_entrance_reach_m"]:
+        return f"it lies {d:.1f} m from the drawn entrance (within {cx.p['finding_entrance_reach_m']:.1f} m)"
+    return None
+
+
+def fit_label_at_entrance(cx, row: dict, t) -> Optional[str]:
+    """``RC6:label_outside`` of a label that names an entrance: the label lies off the plan because it marks the door, not a room: the
+    evidence is a door of the level's outer wall within ``finding_entrance_reach_m`` of the label (the same test as the drawn entrance)."""
+    return fit_entrance_door(cx, row, t)
+
+
 def label_rules() -> tuple:
     """``RC7:label_in_no_face``: a closed face holds the label (``fit_label_has_face``), or the label is a table's (``fit_label_in_table``)."""
     return (fit_label_has_face, fit_label_in_table)
@@ -531,8 +656,10 @@ def rules() -> dict:
     r = room_rules()
     l = landing_rules()
     return {"RC4": fit_edge_of_outdoor, "RC14:core_continuity": fit_core_continues,
-            "RC6:label_outside": fit_label_has_face, "RC7:label_in_no_face": label_rules(),
+            "RC6:label_outside": (fit_label_has_face, fit_label_at_entrance), "RC7:label_in_no_face": label_rules(),
             "room_missing": r, "plan_not_read": r, "mirror_twin_missing": r,
             "lift_door_into_flat": l, "stair_no_landing_door": l,
             "lift_missing": fit_element_within_reach, "stair_missing": fit_element_within_reach,
-            "balcony_missing": fit_element_within_reach}
+            "balcony_missing": fit_element_within_reach,
+            "RC7": fit_level_reason_label, "RC17:core_space_unbuilt": fit_core_room_near,
+            "entrance_missing": fit_entrance_door}

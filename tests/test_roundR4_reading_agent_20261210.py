@@ -450,3 +450,116 @@ def test_cause5_a_barely_read_level_is_no_plan_to_be_off():
     cx, _ = _c5((37.0, 3.0))
     cx.src.plan_footprint = lambda lid: (sbox(0, 0, 26, 6), 12)          # no level has a plan: nothing says where the building is
     assert Q.place_check(cx.src, cx.draft["loop_findings"]["rows"][0], cx.p)["state"] == "unknown"
+
+
+# ------------------------------------------------------------------------------------------------------ cause 6: kinds with no fit rule
+def _c6(sc=(), loop=()):
+    from tests import test_roundR3_reading_agent_20261209 as T3
+
+    return T3._cx3(sc=sc, loop=loop), T3
+
+
+def test_cause6_rc9_without_a_section_value_is_refuted_by_a_mark_of_the_model_and_not_about_named_elements():
+    from tests import test_roundR2_findings_20261209 as T2
+    from wenart.reading_agent import verify as VF
+
+    msg = "L1: the levels (no section) marks its storey at +4.50, the model at 3.00 m"
+    bare = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg)
+    v, m, _, effect, changes = T2._fv(bare, ["lm_1"])
+    assert v != VF.REJECTED and changes is True and effect["fit_rule"] == "RC9", m      # round R3: no rule, the verdict was recorded only
+    assert T2._fv(bare, ["lm_2"])[0] == VF.REJECTED, "a mark 1.5 m off the model is no word for it"
+    named = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=(5.0, 5.0), message=msg, description=msg, ids=("d_L1_001",))
+    v, m, *_ = T2._fv(named, ["lm_1"])
+    assert v == VF.REJECTED and "elements it names" in m, "the terrain at a door is not what a level mark measures"
+
+
+def test_cause6_a_low_confidence_level_is_refuted_by_the_rooms_of_the_labels_it_names():
+    msg = "L0: built with low reading confidence (failed_levels build_marked): outer walls do not close: room label(s) 'HOL', 'Gym' lie outside the walls"
+    cx, T3 = _c6(sc=[{"check": "RC7", "level": "L0", "message": msg, "element_ids": [], "place": None}])
+    v, m, checks, effect, changes = T3._v3(cx, "sc001", ["r_L0_hall"])
+    assert v != "rejected" and effect["fit_rule"] == "RC7" and changes is True, m
+    # a room whose label the finding does not name, and a label no room of the reading carries, are no evidence
+    assert T3._v3(cx, "sc001", ["r_L0_lift"])[0] == "rejected"
+    v, m, *_ = T3._v3(cx, "sc001", ["r_L1_hall"])
+    assert v == "rejected", "the other storey's hall is not on the finding's level: " + m
+    # a finding of this check that names no label (a gap kept on weak evidence) has nothing to fit
+    other, _ = _c6(sc=[{"check": "RC7", "level": "L0", "message": "gap at (4.49, 9.95) m kept as opening on weak evidence", "element_ids": [], "place": None}])
+    v, m, *_ = T3._v3(other, "sc001", ["r_L0_hall"])
+    assert v == "rejected" and "no room label" in m
+
+
+def test_cause6_a_core_label_in_no_room_is_refuted_by_a_core_room_next_to_it_and_not_by_any_room():
+    msg = "level L0: the label 'Lift' names a lift, stair or shaft but stands in no room of the reading: that space was not built"
+    row = {"check": "RC17", "rule": "core_space_unbuilt", "level": "L0", "message": msg, "element_ids": [], "place": [8.6, 1.0]}
+    cx, T3 = _c6(sc=[row])
+    v, m, checks, effect, changes = T3._v3(cx, "sc001", ["r_L0_lift"])
+    assert v != "rejected" and effect["fit_rule"] == "RC17:core_space_unbuilt" and changes is True, m
+    far = dict(row, place=[5.9, 5.0])                       # the hall holds this point, it is no lift, stair or shaft room and has another label
+    cx2, _ = _c6(sc=[far])
+    v, m, *_ = T3._v3(cx2, "sc001", ["r_L0_hall"])
+    assert v == "rejected" and "no stair, lift or shaft room" in m, m
+    cx3, _ = _c6(sc=[dict(row, place=[20.0, 1.0])])
+    v, m, *_ = T3._v3(cx3, "sc001", ["r_L0_lift"])
+    assert v == "rejected", "a lift room 12 m from the label is another space: " + m
+
+
+def test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_the_drawn_entrance():
+    loop = {"kind": "entrance_missing", "level": "L0", "place": [-3.0, 3.0], "element_ids": [], "description": "the drawing's entrance door"}
+    cx, T3 = _c6(loop=[loop])
+    v, m, checks, effect, changes = T3._v3(cx, "lf_001", ["d_a"])
+    assert v != "rejected" and effect["fit_rule"] == "entrance_missing" and changes is True, m
+    assert T3._v3(cx, "lf_001", ["d_b"])[0] == "rejected", "a door inside the plan, 9 m away, is no entrance"
+    assert T3._v3(cx, "lf_001", ["r_L0_hall"])[0] == "rejected", "a room is no door"
+    from wenart.reading_agent import fit as FT
+
+    row = dict(cx.draft["loop_findings"]["rows"][0], place=[-6.5, 3.0])   # a door on the outline, 6.5 m from the drawn entrance: farther than the rule's reach
+    why = FT.fit_entrance_door(cx, row, cx.thing("d_a"))
+    assert why and "from the drawn entrance" in why, why
+    assert "entrance_missing" in FT.PLACE_WAIVER, "an entrance on the street lies off the plan"
+
+
+def test_cause6_a_label_off_the_plan_that_stands_at_a_door_of_the_outer_wall_is_by_design():
+    row = {"check": "RC6", "claim": "label_outside", "level": "L0", "message": "x.dwg: room label 'ENTRY' at (539.2, -222.2) m lies outside the building",
+           "element_ids": [], "place": None, "at": [-1.0, 3.0], "text": "ENTRY"}
+    cx, T3 = _c6(sc=[row])
+    v, m, checks, effect, changes = T3._v3(cx, "sc001", ["d_a"], verdict="by_design")
+    assert v != "rejected" and effect["fit_rule"] == "RC6:label_outside" and changes is True, m
+    assert T3._v3(cx, "sc001", ["d_b"], verdict="by_design")[0] == "rejected", "a door inside the plan is no entrance"
+    far = dict(row, at=[-12.0, 3.0])
+    cx2, _ = _c6(sc=[far])
+    assert T3._v3(cx2, "sc001", ["d_a"], verdict="by_design")[0] == "rejected", "a label 12 m from the door does not mark it"
+
+
+def _finish_texts(title_h=2.0, rows=("Hall", "Kitchen", "Bath")):
+    out = [{"id": f"TEXT:{k}", "text": n, "at": [100.0, 50.0 - 2.0 * k], "layer": "t", "height": 1.0} for k, n in enumerate(rows)]
+    if title_h:
+        out.append({"id": "TEXT:T", "text": "Room finishes", "at": [100.0, 53.0], "layer": "t", "height": title_h})
+    return out
+
+
+def _finish_cx(texts):
+    from tests import test_roundR3_review_20261210 as R3R
+    from tests import test_roundR3_reading_agent_20261209 as R3
+
+    cx = R3R._rc7_cx(R3R._kitchen(level="L0", bpoints=[(40.0, 40.0)]), at=(40.0, 40.0))
+    cx.src.texts_in = lambda f, b, limit=0: texts
+    return cx, R3
+
+
+def test_cause6_a_finish_list_with_no_numbers_is_a_table_when_a_title_stands_above_it():
+    cx, R3 = _finish_cx(_finish_texts())
+    v, m, checks, effect, changes = R3._v3(cx, "sc001", ["TEXT:1"])
+    assert v != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", m
+    # the wrong cases: no title, a title no taller than the rows, one row only
+    for texts, why in ((_finish_texts(title_h=0), "no title"), (_finish_texts(title_h=1.0), "no title"),
+                       (_finish_texts(rows=("Kitchen",)), "row(s) of letters")):
+        cx2, R3 = _finish_cx(texts)
+        v, m, *_ = R3._v3(cx2, "sc001", ["TEXT:1"])
+        assert v == "rejected" and why in m, (why, m)
+
+
+def test_cause6_the_new_thresholds_are_named_in_the_defaults_and_in_the_builtin_set():
+    from wenart import reading_agent as RA
+
+    for k in ("finding_finish_rows_min", "finding_table_title_ratio", "finding_table_title_reach_m", "finding_entrance_reach_m"):
+        assert k in RA.BUILTIN

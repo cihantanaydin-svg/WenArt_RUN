@@ -2351,8 +2351,6 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
     key = FT.rule_key(source, row, FIT_RULES)           # round R3 (item 3): the kind, or check:claim
     rule = FIT_RULES.get(str(key))
-    if rule is fit_elevation_mark and row.get("section_floor_m") is None:
-        rule = None                  # pass 2 (S2): a finding that does not carry the section's value cannot be compared with a mark
     effect["fit_rule"] = key if rule else None
     checks.append(chk("a_fit_rule_exists", rule is not None, key))
     if rule is None:
@@ -2504,7 +2502,12 @@ def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
         return f"the mark {float(value):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
     sec = row.get("section_floor_m")
     if sec is None:
-        return "the finding carries no section value to compare the mark with"
+        # round R4 (cause 6): a finding with no section value (the levels' own marks, a mark inside the rooms) says the level and its
+        # marks disagree: a mark of the level that gives the model's elevation within the tolerance is the drawing's word for the
+        # model; a finding that names elements (the terrain at an entrance door) is about them, no level mark says anything of those
+        if row.get("element_ids"):
+            return "the finding is about elements it names, a level mark says nothing of them"
+        return None
     if abs(float(sec) - float(lv["elevation"])) <= gap:
         return f"the section's {float(sec):+.2f} m the finding used is not farther from the model than this mark"
     return None
