@@ -7608,6 +7608,16 @@
    "request": "Compare where a thing stood in the DRAWING's frame, never in the building's metres: the building frame follows the registration of the storey, which a published stacking anchor moves (the same stair stands 2.8 m elsewhere once pinned), so a place recorded in the unpinned frame never matches the pinned reading and a decision is dropped for nothing. A decision that records no place of a thing borrows the place the same published file recorded for the same id; a decision the reader answers again is superseded before its things are looked for.",
    "lesson": "Compare where a thing stood in the DRAWING's frame, never in the building's metres: the building frame follows the registration of the storey, which a published stacking anchor moves (the same stair stands 2.8 m elsewhere once pinned), so a place recorded in the unpinned frame never matches the pinned reading and a decision is dropped for nothing. A decision that records no place of a thing borrows the place the same published file recorded for the same id; a decision the reader answers again is superseded before its things are looked for.",
    "question": null
+  },
+  {
+   "id": "UL772",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A decision of a published file that retypes or builds on a numbered thing by its id (a stair route, a door landing, a retype) and measures nothing that tells another thing from it needs a recorded place in the DRAWING's frame before it is built on the id again; an id that now names another stair or door would get the old direction or the landing. Decisions that measure their own thing against the finding or the drawing stay on id and kind. A place the same file records for the id (an anchor's `at`) keeps the decision.",
+   "lesson": "A decision of a published file that retypes or builds on a numbered thing by its id (a stair route, a door landing, a retype) and measures nothing that tells another thing from it needs a recorded place in the DRAWING's frame before it is built on the id again; an id that now names another stair or door would get the old direction or the landing. Decisions that measure their own thing against the finding or the drawing stay on id and kind. A place the same file records for the id (an anchor's `at`) keeps the decision.",
+   "question": null
   }
  ]
 }

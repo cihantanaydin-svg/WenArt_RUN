@@ -12175,3 +12175,10 @@ round 3; `verify`, `apply` and `gate` run again; nothing published, no `--update
 Cause 8 on real19 again: the applied reading has 0 critical findings and the pre-flight of the applied file (`wenart.preflight run --project real19`, the file
 in a folder outside `results/`) is `ready` (structural, 928 s, Blender build included). The same round with the four anchors vetoed falls on 3 new critical
 RC2 findings (L1 2.82 m, L2 1.70 m, L3 1.70 m off) against 0 in the published state. The loop's open findings still do not fall in either project.
+
+**Review pass 3, P3-1.** A published file from before `effect.pointed` (both current published files are this kind) gave a `stair_route` only `at_m`
+(building metres, never compared) and a `completion` only its level; neither op was in `PLACE_REQUIRED_OPS`, so `find` returned the same id as
+"weak" and a route kept its direction on whatever stair now holds the id, a `door_landing` was built at another door. General rule: every legacy
+decision that retypes or builds on a numbered thing and measures nothing that tells another thing from it needs a place in the drawing's frame
+(`stair_route` and `completion` join the list); a place the same file records for the id (an anchor's `at`) keeps the decision; decisions that measure
+their own thing (a finding verdict's fit rule, an anchor's overlap, a region's pin) stay on id and kind. Test: `test_p31_*` (the reviewer's case).

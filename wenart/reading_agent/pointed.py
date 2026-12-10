@@ -9,8 +9,9 @@ file, place in the drawing's own frame, place in the building's metres, extent),
 ``standing_extent_tol``; the same id when it still stands there, else the one other thing of the kind that does; nothing, or two, and the
 decision is dropped with the reason (``apply.md``). A drawn id (a text, an entity, a pixel box of the packet) is a drawn thing: it is checked
 the same way. A published file from before this record (no ``pointed``) is read from what its effect holds (an anchor's ``at``, a region's
-``pin``, a stair route's ``place``); a decision of a kind that retypes or builds on a numbered thing and holds no place at all is dropped (it
-could be any thing now), one that measures its own thing against the packet (anchors, routes, completions, verdicts) is kept on its id and kind.
+``pin``, a stair route's ``place``); a decision of a kind that retypes or builds on a numbered thing (an opening, a line, a room, a stair route, a completion on a
+door, room or stair) and holds no place in the drawing's frame is dropped (it could be any thing now), unless the same file records one for the
+id (an anchor's ``at``); one that measures its own thing against the packet (anchors, verdicts, region classes) is kept on its id and kind.
 
 No model, no HTTP. Pure code over the reading.
 """
@@ -21,8 +22,11 @@ from typing import Optional
 
 from wenart.reading_agent.source import ResolveError
 
-# the decisions that retype or build on a thing by its id and measure nothing that tells another thing from it: they need a recorded place
-PLACE_REQUIRED_OPS = ("opening_type", "line_role", "opening_add", "opening_merge", "room_add")
+# the decisions that retype or build on a thing by its id and measure nothing that tells another thing from it: they need a recorded place in the
+# drawing's frame. A stair route on a stair whose direction is only assumed is "not contradicted" by any stair; a ``door_landing`` completion only
+# checks that the thing is a door (review pass 3, P3-1: a drifted id got the old direction, a landing was built at another door). What measures its
+# own thing against the finding or the drawing (a finding verdict's fit rule, an anchor's overlap, a region's pin) is not in this list.
+PLACE_REQUIRED_OPS = ("opening_type", "line_role", "opening_add", "opening_merge", "room_add", "stair_route", "completion")
 NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item")
 
 

@@ -255,7 +255,8 @@ def test_c81_the_building_frame_is_never_compared_and_a_file_lends_the_place_of_
     anchor = lambda at: {"points_at": ["f_L0_001", "f_L1_001"], "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"],       # noqa: E731
                                                                           "anchor_a": {"thing": "f_L0_001", "kind": "stair", "level": "L0", "pin": {"file": sig["file"]}, "at": at}}}
     p = params()
-    assert PT.map_points(src, route, p)[0] == ["f_L0_001"]                                              # no place in the drawing's frame: kind and id stand (weak)
+    new, _, why = PT.map_points(src, route, p)                                                          # no place in the drawing's frame: it is not the same stair
+    assert new is None and "holds no place" in why, why                                                 # for certain (review pass 3, P3-1: a route measures nothing of its own)
     assert PT.map_points(src, route, p, PT.known_places([anchor(sig["at"])]))[0] == ["f_L0_001"]        # the anchor's place agrees
     far = PT.known_places([anchor([sig["at"][0] + 5000.0, sig["at"][1] + 5000.0])])
     new, moved, why = PT.map_points(src, route, p, far)
@@ -274,3 +275,44 @@ def test_c81_a_decision_the_reader_answers_again_is_superseded_before_its_things
     _, res = _verify(packet, [_prop("again", "opening_type", ["w_not_in_this_reading"], {"type": "door"})], tmp_path, results)
     how = {x["from"]: x["how"] for x in res["standing"]["skipped"]}
     assert how["c2"] == "superseded", how
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 3
+def test_p31_a_legacy_stair_route_and_door_landing_on_ids_that_name_other_things_now_are_dropped():
+    """The reviewer's case (r4rev/case_p3.py): a published file from before ``effect.pointed`` carries a stair route recorded at x 10 m (building
+    metres: never compared) and a ``door_landing`` completion; in the new reading ``f_L1_002`` is the stair 8 m away in the drawing and ``d_L0_004``
+    a door that was never the one. Neither op measures which thing it is: both are place-required, and a place the same file records for the id
+    (an anchor's ``at``) is what keeps them."""
+    from types import SimpleNamespace
+
+    from wenart.reading_agent import params
+    from wenart.reading_agent.source import ResolveError, Thing
+
+    things = {"f_L1_002": Thing(id="f_L1_002", kind="stair", level="L1", file="a.dxf", mpu=0.01, points=[(1800.0, 300.0)], bpoints=[(18.0, 3.0)]),
+              "d_L0_004": Thing(id="d_L0_004", kind="opening", level="L0", file="a.dxf", mpu=0.01, points=[(900.0, 0.0)], bpoints=[(9.0, 0.0)])}
+
+    def resolve(ref):
+        if ref not in things:
+            raise ResolveError(ref)
+        return things[ref]
+    src = SimpleNamespace(resolve=resolve, stairs={"f_L1_002": {}}, openings={"d_L0_004": {}}, walls={}, rooms={}, regions={}, marks={},
+                          spaces={}, site_items={}, levels=[], line_sets=lambda lv: [], gap_decisions=lambda lv: [])
+    p = params()
+    route = {"id": "s1", "kind": "stair_route", "points_at": ["f_L1_002"], "answer": {"from": "L1", "to": "L2", "direction": "up"},
+             "effect": {"op": "stair_route", "stair": "f_L1_002", "level": "L1", "climbs_toward": "up", "place": [10.0, 3.0]}}
+    landing = {"id": "c1", "kind": "completion", "points_at": ["d_L0_004"], "answer": {"completion": "door_landing"},
+               "effect": {"op": "completion", "target": "d_L0_004", "level": "L0", "completion": "door_landing"}}
+    known = PT.known_places([route, landing])
+    for d in (route, landing):
+        new, moved, why = PT.map_points(src, d, p, known)
+        assert new is None and "holds no place" in why, (d["effect"]["op"], new, why)
+    # the same file records the stair's place in the drawing's frame (an anchor): the route stays where the stair stands there, goes where it does not
+    anchor = lambda at: {"points_at": ["f_L1_002", "f_L2_001"], "effect": {"op": "stacking_anchor", "levels": ["L1", "L2"],             # noqa: E731
+                                                                          "anchor_a": {"thing": "f_L1_002", "kind": "stair", "level": "L1", "pin": {"file": "a.dxf"}, "at": at}}}
+    assert PT.map_points(src, route, p, PT.known_places([anchor([1800.0, 300.0])]))[0] == ["f_L1_002"]
+    new, _, why = PT.map_points(src, route, p, PT.known_places([anchor([1000.0, 300.0])]))
+    assert new is None and "no stair lies at its place" in why, why
+    # a completion on a thing that is no numbered kind (a storey, a roof) has no other thing to be confused with: it stays on id and level
+    things["L3"] = Thing(id="L3", kind="level", level="L3", file="", mpu=None, points=[], bpoints=[])
+    slab = {"points_at": ["L3"], "effect": {"op": "completion", "target": "L3", "level": "L3", "completion": "slab"}}
+    assert PT.map_points(src, slab, p, {})[0] == ["L3"]
