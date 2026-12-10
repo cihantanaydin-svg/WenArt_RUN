@@ -330,32 +330,39 @@ def _table_texts():
             + [{"id": f"TEXT:n{k}", "text": f"{10 + k}.5", "at": [110.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k in range(5)])
 
 
-def _rc7_cx(thing):
+def _rc7_cx(thing, at=(3.0, 3.0)):
     cx = R3._cx3(sc=[{"check": "RC7", "claim": "label_in_no_face", "level": "L0", "message": "place 1: room label 'Kitchen' in no closed face",
-                      "text": "Kitchen", "at": [3.0, 3.0], "place": 1, "element_ids": []}])
+                      "text": "Kitchen", "at": list(at), "place": 1, "element_ids": []}])
     cx.src.texts_in = lambda f, b, limit=0: _table_texts()
     cx.thing = lambda ref, *kinds: thing
     return cx
 
 
-def test_m3_a_label_that_stands_in_a_schedule_table_off_the_plan_refutes_rc7_label_in_no_face():
-    t = SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen")        # no level: off every plan
-    verdict, msg, checks, effect, changes = R3._v3(_rc7_cx(t), "sc001", ["TEXT:1"])
+def _kitchen(**kw):
+    return SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen", **kw)
+
+
+def test_m3_a_table_text_elsewhere_never_refutes_a_label_that_stands_in_the_plan():
+    """Pass 2, B1: an RC7 finding lies inside the plan by definition; a schedule row with the same words elsewhere is another text."""
+    verdict, msg, *_ = R3._v3(_rc7_cx(_kitchen()), "sc001", ["TEXT:1"])
+    assert verdict == "rejected" and "no place in building metres" in msg, msg
+    far = _kitchen(level="L0", bpoints=[(40.0, 40.0)])
+    verdict, msg, *_ = R3._v3(_rc7_cx(far), "sc001", ["TEXT:1"])
+    assert verdict == "rejected" and "m from the finding's place" in msg, "the text that stands 50 m from the finding is not its label: " + msg
+
+
+def test_m3_the_label_of_the_finding_that_stands_off_every_room_and_the_hull_in_a_table_fits():
+    own = _kitchen(level="L0", bpoints=[(40.0, 40.0)])
+    verdict, msg, checks, effect, changes = R3._v3(_rc7_cx(own, at=(40.0, 40.0)), "sc001", ["TEXT:1"])
     assert verdict != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", msg
-
-
-def test_m3_a_table_inside_the_plan_or_in_a_room_is_no_schedule_table():
-    inside = SR.Thing(id="TEXT:1", kind="text", level="L0", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], bpoints=[(3.0, 3.0)], text="Kitchen")
+    inside = _kitchen(level="L0", bpoints=[(3.0, 3.0)])
     verdict, msg, *_ = R3._v3(_rc7_cx(inside), "sc001", ["TEXT:1"])
     assert verdict == "rejected" and "inside the room r_L0_hall" in msg, msg
-    cx = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", level="L0", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], bpoints=[(40.0, 40.0)], text="Kitchen"))
-    verdict, msg, *_ = R3._v3(cx, "sc001", ["TEXT:1"])
-    assert verdict != "rejected", "a text of the level that lies off its rooms and its hull (a table beside the plan) fits"
-    cx = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", level="L0", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], bpoints=[(4.5, 8.0)], text="Kitchen"))
+    cx = _rc7_cx(_kitchen(level="L0", bpoints=[(4.5, 8.0)]), at=(4.5, 8.0))
     cx.src.plan_footprint = lambda lid: (__import__("shapely.geometry", fromlist=["box"]).box(0, 0, 26, 10), 12)
     verdict, msg, *_ = R3._v3(cx, "sc001", ["TEXT:1"])
     assert verdict == "rejected" and "inside the plan of L0" in msg, msg
-    few = _rc7_cx(SR.Thing(id="TEXT:1", kind="text", file="f.dxf", mpu=1.0, points=[(100.0, 48.0)], text="Kitchen"))
+    few = _rc7_cx(_kitchen(level="L0", bpoints=[(40.0, 40.0)]), at=(40.0, 40.0))
     few.src.texts_in = lambda f, b, limit=0: _table_texts()[:2]
     assert R3._v3(few, "sc001", ["TEXT:1"])[0] == "rejected", "two rows are no table"
 

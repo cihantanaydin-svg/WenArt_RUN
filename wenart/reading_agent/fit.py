@@ -436,17 +436,28 @@ def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
         return f"it is a {t.kind}{' ' + repr(t.text) if t.text else ''}, not the text of the label {label!r}"
     if not t.points:
         return "the text has no place"
+    pt = point_of(row)
     c = t.bcentre()
-    if c is not None and t.level:                    # the text has a place on a plan's level: it must lie off the rooms and the plan's hull
+    lv = row.get("level") or t.level
+    if pt is not None:
+        # a finding that stands at a point (RC7 lies inside the plan by definition): only the finding's own label refutes it, the text
+        # that stands at that point, and that point must lie off every room and the plan hull; a table elsewhere is another text
+        if c is None:
+            return f"the text has no place in building metres: it cannot be the label the finding names at {pt}"
+        gap = math.hypot(c[0] - pt[0], c[1] - pt[1])
+        if gap > cx.p["finding_mark_tol_m"]:
+            return f"the text stands {gap:.2f} m from the finding's place: it is not the label the finding names"
+        c = pt
+    if c is not None and lv:                    # the text has a place on a plan's level: it must lie off the rooms and the plan's hull
         for rm in cx.src.rooms.values():
             pts = rm.get("polygon") or []
-            if rm.get("level_id") == t.level and len(pts) >= 3:
+            if rm.get("level_id") == lv and len(pts) >= 3:
                 g = Polygon(pts)
                 if (g if g.is_valid else g.buffer(0)).contains(Point(c)):
                     return f"it lies inside the room {rm.get('id')}: a label in a room is no schedule table"
-        hull = cx.src.plan_footprint(t.level)[0]
+        hull = cx.src.plan_footprint(lv)[0]
         if hull is not None and hull.contains(Point(c)):
-            return f"it lies inside the plan of {t.level}: a schedule table stands outside the plan"
+            return f"it lies inside the plan of {lv}: a schedule table stands outside the plan"
     mpu = t.mpu or cx.p["region_mpu_default"]
     cx0, cy0 = t.points[0]
     reach = cx.p["finding_table_reach_m"] / mpu
