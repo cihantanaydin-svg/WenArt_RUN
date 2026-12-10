@@ -7648,6 +7648,16 @@
    "request": "An inherited anchor is mapped on one reading and measured on another by the same ids: first check that each id is the same thing in both (kind, level, place in the drawing's frame, extent) and drop the anchor with the reason when it is not.",
    "lesson": "An inherited anchor is mapped on one reading and measured on another by the same ids: first check that each id is the same thing in both (kind, level, place in the drawing's frame, extent) and drop the anchor with the reason when it is not.",
    "question": null
+  },
+  {
+   "id": "UL776",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A veto taken on the reader's word is as strong as the gate that measures it: when the gate's identity of findings or of the things a decision points at is weak, the veto is weak; fix the identity first and say so where the veto is taken.",
+   "lesson": "A veto taken on the reader's word is as strong as the gate that measures it: when the gate's identity of findings or of the things a decision points at is weak, the veto is weak; fix the identity first and say so where the veto is taken.",
+   "question": null
   }
  ]
 }

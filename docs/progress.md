@@ -12195,3 +12195,6 @@ stayed accepted with `measured_on_the_unpinned_reading` False. It now counts as 
 **Review pass 3, smaller 4.** Inherited anchors map ids on the pinned packet reading then are measured on the unpinned reading by the same ids.
 `verify.anchor_ids_agree` now checks each id is the same thing in both (`pointed.agrees`: kind, level, file, place in the drawing's frame, extent)
 and drops the anchor with the reason when it is not. Test: `test_p34_*`.
+
+**Review pass 3, smaller 3.** `standing_veto` is taken on the reader's word and the gate is its only measure; its strength depends on P3-1 and on
+smaller 1 (a new finding is not hidden by an old one). Both are fixed above; the docstring of `v_standing_veto` now says so.

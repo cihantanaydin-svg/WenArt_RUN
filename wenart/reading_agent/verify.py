@@ -2579,7 +2579,9 @@ def v_standing_veto(cx: Ctx, rec: dict):
     """Round R4 (cause 8): the reader withdraws a decision of the published file. Code checks that the item is one of the packet's standing items
     and that the veto says why. The veto is taken on the reader's word HERE; it is safe only because the gate measures what the withdrawal does
     (review pass 2, smaller 2): the applied reading is compared with the published file's own reading BY IDENTITY, and a critical or a major
-    self-check finding that the published state does not have (a stack that breaks, RC4 open again) makes the round fall."""
+    self-check finding that the published state does not have (a stack that breaks, RC4 open again) makes the round fall. Its strength is that of
+    the identity (review pass 3, smaller 3): findings are told apart by ``gate._fkey`` and counted per key by ``gate._diff``, so a new finding of a
+    key the published state also has (five RC5 majors on one level) is not hidden by an old one."""
     sid = rec["points_at"][0]
     it = cx.standing.get(sid)
     if it is None:
@@ -2882,8 +2884,6 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     return done
 
 
-def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -> tuple:
-    """``(Ctx, how)`` over the reading of this commit WITHOUT any agent decision (``<packet>/unpinned/``, the very baseline ``gate`` compares
 def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
     """``{rec id: why}`` of the inherited anchors whose ids are not the same thing in the two readings: the ids were mapped on the packet's reading
     (pinned), the anchor is measured on the unpinned one by the same ids, and that a stair is ``f_L1_004`` in both is no given. Each id must resolve in
@@ -2901,6 +2901,8 @@ def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
     return out
 
 
+def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -> tuple:
+    """``(Ctx, how)`` over the reading of this commit WITHOUT any agent decision (``<packet>/unpinned/``, the very baseline ``gate`` compares
     with, reused while its commit equals the packet reading's; made by the ingest when it is not there), or ``(None, why)`` when it cannot be
     made (the packet's reading is of another commit than this code, no converter): the anchors are then measured on the packet's reading as
     before and say so."""
@@ -2954,8 +2956,6 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         inh_recs, inh_metas, skipped = ST.inheritable(cx, standing, doc["proposals"], vetoes)
         anchors = {r["id"] for r in inh_recs if r["kind"] == "stacking_anchor"}
         unp, unp_note = (unpinned_ctx(packet, project, projects_dir, cx, qs) if anchors else (None, None))
-        done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors)
-        verdicts = [done[i] for i in range(len(doc["proposals"]))]
         if unp is not None:
             lost = anchor_ids_agree(cx, unp, [r for r in inh_recs if r["id"] in anchors])       # review pass 3, smaller 4: the ids name the same things in both readings
             for m in inh_metas:
@@ -2964,6 +2964,8 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
             inh_recs = [r for r in inh_recs if r["id"] not in lost]
             inh_metas = [m for m in inh_metas if m["rid"] not in lost]
             anchors -= set(lost)
+        done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors)
+        verdicts = [done[i] for i in range(len(doc["proposals"]))]
         by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
         for meta in inh_metas:
             v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)
