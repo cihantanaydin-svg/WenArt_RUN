@@ -12247,3 +12247,27 @@ P4-1, found when the real13 round was re-run: two of the reader's stored round-3
 packet was made before, its rows hold none, and `ident.same_finding` took an empty list for no match (both proposals `@gone`, 80 accepted instead of 82). A finding of a packet
 made before is the same finding when the message, less its numbers, is the same and one of the two lists is empty; lists that differ stay two findings. Test:
 `test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_*`.
+
+**Review pass 4: the re-verify of the round-3 proposals on fresh packets** (commit ec3583c4, packets made again; the reader's proposals are the stored ones of round 3;
+`verify`, `apply` and `gate` run again; nothing published, no `--update`).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| standing decisions of the published file | 33: 11 inherited, 15 superseded, 7 left out (as in pass 3: the strict list drops nothing more) | no published file |
+| accepted (docs / inferred; of them inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 83 (12 / 14); critical 3 -> 0, fix -> ready | 282 -> 283 (44 / 43); critical 1 -> 0, fix -> ready |
+| against the published state: critical, loop open; new critical / major by identity | 0 -> 0, 33 -> 33; none / none | no published file |
+| gate | holds | holds |
+
+The first real13 run after P4-1 had 80 accepted instead of 82: two stored proposals about RC7 findings were `@gone` because the reader's packet held no element ids for them
+(follow-up commit: a finding of an older packet is found by its message). The new / gone counts of real13 rise from 34 / 33 to 44 / 43 because the key now holds the ids the
+message names: a finding that names another element (the agent's decisions renumber what they touch) is another finding; the counts of findings and severities are the
+same. The same round with the four anchors vetoed falls on the same 3 new critical RC2 findings. The pre-flight of the applied real19 file is `ready` (structural, 890 s).
+Tests of the R1 to R4 files, reading_check, W1, `test_generality`, `test_run_stages`, `test_lessons`, `test_argus_lessons`: 427 passed, 4 failed, all four fail on the base
+commit as well (`test_generality`, `test_run_stages`, `test_lessons::test_every_lesson_is_well_formed_*` (UL330 open without checks) and
+`test_lessons::test_a_new_request_*` (the id count)). `reading_check score --gate` holds; the replay of 63 projects has 0 failed. The loop's open findings still do not fall
+in either project.
