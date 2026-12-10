@@ -23,7 +23,7 @@ from typing import Optional
 from wenart.schema.contracts import COMPLETION_KINDS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer")
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings
@@ -121,6 +121,7 @@ SPEC = {
     "room_add": ((1, 1), {}),                    # ``area_range`` (a text) or ``type`` (a picture box): exactly one, ``_answer_problems``
     "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
+    "standing_veto": ((1, 1), {"because": _txt}),           # round R4 (cause 8): a decision of the published file the reader withdraws (``standing.json``)
 }
 OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
             "room_add": {"area_range": _enum(ROOM_SIZES), "type": _enum(ROOM_ADD_TYPES)}}
@@ -157,6 +158,8 @@ EXAMPLES = {
                  "reason": "the text names a room and the walls close a small face round it, but no room covers it", "confidence": 0.7},
     "opening_add": {"id": "p013", "kind": "opening_add", "points_at": ["gp_L0_007"], "answer": {"type": "door"},
                     "reason": "a swing arc is drawn in the gap and no opening was built there", "confidence": 0.7},
+    "standing_veto": {"id": "p014", "kind": "standing_veto", "points_at": ["st007"], "answer": {"because": "the stair it joins is a different core on this plan"},
+                      "reason": "the published decision pairs two stairs that the packet's crops show are two different cores", "confidence": 0.7},
     "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
                         "answer": {"question": "q012", "as": "line_role", "answer": {"role": "wall"}},
                         "reason": "the line bounds a room and lies on the wall layer", "confidence": 0.9},
@@ -231,8 +234,8 @@ def _answer_problems(kind: str, answer, where: str) -> list:
         if inner == "keep":
             if "answer" in answer:
                 out.append(f"{where}.answer: 'as': 'keep' takes no answer")
-        elif inner not in KINDS or inner == "question_answer":
-            out.append(f"{where}.as is {inner!r}, 'keep' or one of {', '.join(k for k in KINDS if k != 'question_answer')}")
+        elif inner not in KINDS or inner in ("question_answer", "standing_veto"):
+            out.append(f"{where}.as is {inner!r}, 'keep' or one of {', '.join(k for k in KINDS if k not in ('question_answer', 'standing_veto'))}")
         elif "answer" not in answer:
             out.append(f"{where}.answer: missing (the {inner} answer)")
         else:
@@ -414,6 +417,8 @@ def _answer_cell(kind: str) -> str:
                        'whose drawn size tags are one door: code merges them into one opening of that type and the summed width)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
+        "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
+                         'every standing decision you do not veto and do not answer again stays, code measures it again)',
     }[kind]
 
 
@@ -436,6 +441,7 @@ POINTS_CELL = {
                 "face that draws no label (answer `type`)",
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge)",
     "question_answer": "the question's own ids",
+    "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",
 }
 
 

@@ -374,6 +374,11 @@ def check_gate(doc) -> list:
                 out.append(f"{where}: {k} is missing")
         if r.get("holds") is False and not r.get("why"):
             out.append(f"{where}: falls and says no reason")
+        pc = r.get("published")                       # round R4 (cause 8): what ``publish`` demands of a gate that holds
+        if not (isinstance(pc, dict) and isinstance(pc.get("evaluated"), bool)):
+            out.append(f"{where}: published (the comparison with the state the published file gives) is missing")
+        elif pc["evaluated"] and pc.get("published") is not None and not isinstance(pc.get("self_check"), dict):
+            out.append(f"{where}: published has no self_check numbers")
     for k, want in (("falls", False), ("holds", True)):
         listed = set(doc.get(k) or [])
         have = {r["project"] for r in rows if isinstance(r, dict) and r.get("holds") is want}
@@ -422,6 +427,9 @@ def check_accepted(doc) -> list:
                 out.append(f"{where}: {k} is missing")
         if not isinstance(d.get("round"), int) or isinstance(d.get("round"), bool):
             out.append(f"{where}: round is not an integer")
+        inh = d.get("inherited")                      # round R4 (cause 8): a decision of the published file that still fits
+        if inh is not None and not (isinstance(inh, dict) and isinstance(inh.get("round"), int) and _text(inh.get("from"))):
+            out.append(f"{where}: inherited is not {{round, from}}")
         e = d.get("effect")
         if not (isinstance(e, dict) and e.get("op") in ACCEPTED_OPS):
             out.append(f"{where}: effect.op is none of {', '.join(ACCEPTED_OPS)}")

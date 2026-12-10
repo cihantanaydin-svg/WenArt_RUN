@@ -12060,3 +12060,19 @@ line" for RC5 (19 new minor findings: the reader's walls stand on lines of a doo
 reader built against the drawn lines its evidence cites (`entity`, ids joined by `+`) as well as against the wall layers' lines (review B6: `read_bakeoff.render.entity_ids` reads every form of the evidence string, ids joined by `+` or `,`, any case,
 the one parser that `cited_segments` uses); RC4 is unchanged (a
 cited door-layer line is still no wall face), a wall the reader did not build gets nothing. Test: `test_cause1_rc5_measures_a_reader_wall_*`.
+
+**Cause 8 - a round must not drop what the project already decided (found when the coordinator published real19 round 3).** The packet of a round is made
+on the PINNED reading, so the stacking questions that the published round-2 decisions answered were gone; the reader wrote only what was still open;
+`publish` replaced the whole file; real19 went from "ready" to "fix before a pod run" (3 critical RC2: L1, L2, L3 do not stack on L0, anchors 2.82 m off);
+the gate compared the unpinned baseline (which has no anchors either) with the applied file and saw nothing. Rule, four parts (`reading_agent/standing.py`):
+(a) `verify` measures every decision of the published file again against the packet (the very check of its kind, anchors included; a finding verdict is
+matched to the packet's finding by its fingerprint, not by its id) and carries those that still fit into `verdicts.json` and so into `accepted.json`
+as `inherited` (`round` = the round it came from, `from`, `standing`, `confirmed_in`; ids `i<round>_<id>`); one that no longer fits, one answered again by
+the reader (it replaces it) and one whose finding is gone are left out with the reason (`dropped_inherited` in `accepted.json`, a table in `apply.md`
+and `feedback.md`); silence never drops a decision. (b) The packet lists them (`standing.json`, a table in `packet.md`, `counts.standing`) and the reader
+may withdraw one with a reason: the new proposal kind `standing_veto` (`points_at` the `st` id, `answer.because`), recorded under `vetoed`. (c) The
+gate also compares the applied reading with the reading the published file gives at the same commit (`published_run/`, `gate.published_compare`): the
+self-check's critical count and verdict may not get worse and the loop's open findings may not rise, else the round falls (a veto of the anchors falls on the
+RC2 criticals). (d) `publish` refuses a gate without that comparison and one made against another published file (`check_gate` asks for it). Tests:
+`tests/test_roundR4_standing_20261210.py`. The kind count of the schema test is 14.
+

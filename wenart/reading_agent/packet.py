@@ -10,6 +10,7 @@ and images and writes one JSON file) works from:
 | ``images.json`` | where each image lies in the drawing: a pixel box on a named image resolves to drawn things (``Source.image_box``) |
 | ``draft.json`` | the rule reader's reading by id: regions, levels, walls and line sets with their decisions and margins, openings, stairs, rooms, level marks, the self-check's findings, the loop's open findings, the completions |
 | ``draft_pages/`` | the line sets a level of the findings lists past the draft's own list (`per_level.<L>.line_sets.pages` names the files), so none is only counted |
+| ``standing.json`` | the decisions of the project's published ``accepted.json`` (round R4, cause 8): they stand unless the reader vetoes one (`standing_veto`); code carries every other one into the round's ``accepted.json`` |
 | ``questions.json`` | one entry per thing the pipeline is unsure of, with the draft's answer and a crop |
 | ``tools.md`` | the measuring commands |
 | ``feedback.md`` | (round 2 and later) what the last verify rejected and why, and what the self-check still finds |
@@ -32,6 +33,7 @@ from wenart.reading_agent import draft as DR
 from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import images as IM
 from wenart.reading_agent import questions as QS
+from wenart.reading_agent import standing as ST
 from wenart.reading_agent.schemas import FORMAT_MD
 from wenart.reading_agent.source import REPO, Source, copy_reading, read_json, write_json
 
@@ -194,7 +196,7 @@ def paged_line_sets(draft: dict) -> tuple:
     return len(pages), sum(int(pg.get("rows") or 0) for pg in pages)
 
 
-def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int, regions: dict) -> str:
+def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int, regions: dict, standing: Optional[dict] = None) -> str:
     kinds: dict = {}
     for q in qs:
         kinds[q["kind"]] = kinds.get(q["kind"], 0) + 1
@@ -232,6 +234,7 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              f"- the structure loop's open findings of this project: {draft['loop_findings']['open']} "
              f"(date {draft['loop_findings'].get('date')})",
              f"- completions the build would make: {len(draft['completions'])}",
+             *(ST.md(standing) if standing is not None else []),
              *([f"- **`draft_pages/`**: {paged_line_sets(draft)[1]} more line sets in {paged_line_sets(draft)[0]} file(s), the ones past the "
                 f"draft's own list of a level you are asked about (`draft.json` `per_level.<L>.line_sets.pages` names each file); a line set "
                 f"listed there is as much yours to judge as one in `draft.json`"] if paged_line_sets(draft)[0] else []),
@@ -270,6 +273,7 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
                      f"{q.get('image') or '-'} |")
     if len(qs) > 25:
         lines.append(f"| ... | | | {len(qs) - 25} more in `questions.json` | |")
+    lines += ST.table_md(standing or {})
     return "\n".join(lines) + "\n"
 
 
@@ -346,13 +350,14 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
         write_json(out / name, body)
     write_json(out / "draft.json", draft)
     write_json(out / "questions.json", {"version": 1, "project": project, "questions": qs})
-    (out / "packet.md").write_text(packet_md(project, draft, qs, {}, round_n, regions), encoding="utf-8")
+    standing = ST.write(out, project)                  # round R4 (cause 8): the published decisions stand unless the reader vetoes one
+    (out / "packet.md").write_text(packet_md(project, draft, qs, {}, round_n, regions, standing), encoding="utf-8")
     (out / "tools.md").write_text(tools_md(project, out), encoding="utf-8")
     manifest = {"version": PACKET_VERSION, "project": project, "round": round_n, "source": kind, "reading_kind": kind,
                 "reading_how": how, "code_commit": git_head(), "reading_commit": draft.get("reading_commit"),
                 "counts": {"regions": len(draft["regions"]), "levels": len(draft["levels"]), "stairs": len(draft["stairs"]),
                            "questions": len(qs), "images": len(im.manifest), "completions": len(comps),
-                           "draft_pages": paged_line_sets(draft)[0], "line_sets_paged": paged_line_sets(draft)[1],
+                           "standing": len(standing["standing"]), "draft_pages": paged_line_sets(draft)[0], "line_sets_paged": paged_line_sets(draft)[1],
                            "self_check_findings": len(draft["self_check"]["findings"]),
                            "loop_findings_open": draft["loop_findings"]["open"]},
                 "feedback": feedback}

@@ -36,6 +36,7 @@ from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import params
 from wenart.reading_agent import questions as Q
 from wenart.reading_agent import schemas as SC
+from wenart.reading_agent import standing as ST
 from wenart.reading_agent.draft import page_side
 from wenart.reading_agent.measure import AREA_TEXT_RE
 from wenart.reading_agent.source import ResolveError, Source, Thing, read_json, write_json
@@ -81,6 +82,7 @@ class Ctx:
         self.completions = list(draft.get("completions") or [])
         self.dry: list = []             # round R4 (cause 2): what accepted proposals changed in memory while the file is measured (``dry_apply``)
         self.dry_snap: Optional[dict] = None   # ... and the lists as the packet holds them, taken before the first one (``undry`` puts them back)
+        self.standing: dict = {}        # round R4 (cause 8): the packet's standing items by id (``standing.json``): what a ``standing_veto`` may point at
         self.pins: dict = {}            # round R2 (item 4, review B2): level id -> where the file's verified anchors put it, composed along the chain (``compose_pins``)
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -2562,10 +2564,23 @@ def v_question_answer(cx: Ctx, rec: dict):
     return verdict, msg, [chk("question_exists", True, q["id"])] + checks, effect, changes
 
 
+def v_standing_veto(cx: Ctx, rec: dict):
+    """Round R4 (cause 8): the reader withdraws a decision of the published file. Code checks that the item is one of the packet's standing items
+    and that the veto says why; what the withdrawal does to the reading is measured by the gate (the published file's own reading is the baseline:
+    a veto that opens a critical finding makes the round fall)."""
+    sid = rec["points_at"][0]
+    it = cx.standing.get(sid)
+    if it is None:
+        raise Reject(f"{sid} is no standing item of this packet ({len(cx.standing)} items: {', '.join(sorted(cx.standing)[:6])})")
+    return INFERRED, (f"{sid} ({it['kind']}, {it['from']} of round {it['round']}) is withdrawn by the reader: {rec['answer']['because']}"), \
+        [chk("standing_exists", True, sid)], {"op": "standing_veto", "target": it["from"], "standing": sid, "because": rec["answer"]["because"],
+                                              "round": it["round"], "kind": it["kind"]}, True
+
+
 DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
             "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
-            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer}
+            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer, "standing_veto": v_standing_veto}
 
 
 # ------------------------------------------------------------------------------------------------------ the run
@@ -2660,6 +2675,19 @@ def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list,
         out.append(f"- `{q['id']}` {q['kind']} {q.get('level') or ''}: {str(q.get('why'))[:140]}")
     if len(open_q) > 20:
         out.append(f"- ... {len(open_q) - 20} more in `questions.json`")
+    return "\n".join(out) + "\n"
+
+
+def standing_feedback_md(rec: dict, verdicts: list) -> str:
+    """The section of ``feedback.md`` on the standing decisions (round R4, cause 8): what the round inherited and what it left out."""
+    inh = [v for v in verdicts if v.get("inherited") and v["verdict"] != REJECTED]
+    out = ["", f"## Standing decisions ({rec['items']} of the published file of round {rec.get('published_round')})", "",
+           f"{len(inh)} inherited (measured again against this packet, carried into this round's `accepted.json`): "
+           + (", ".join(f"{v['inherited']['standing']}" for v in inh[:30]) or "none") + ".", ""]
+    if rec["skipped"]:
+        out += ["| standing | from | how | why |", "|---|---|---|---|"]
+        out += [f"| {x['standing']} | {x['from']} (round {x['round']}) | {x['how']} | {str(x['why']).replace('|', '/')[:200]} |" for x in rec["skipped"]]
+        out += ["", "A decision that is dropped is gone from the next published file; a veto that you meant stays a veto."]
     return "\n".join(out) + "\n"
 
 
@@ -2834,7 +2862,7 @@ def verify_all(cx: Ctx, proposals: list) -> dict:
 
 
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
-           allow_unnamed_packet: bool = True) -> dict:
+           allow_unnamed_packet: bool = True, published=None) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
     10 Dec 2026 (B4): the file is bound to the packet by its fingerprint (``ident.bind``): a file written for another packet is refused
     whole, unless ``reader_packet`` (the folder of the packet the reader looked at) lets the question and finding ids be mapped by print.
@@ -2865,16 +2893,32 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     if doc is not None:
         src.ensure_converted()
         cx = Ctx(src, draft, qs, p)
-        done = verify_all(cx, doc["proposals"])
+        standing = ST.load(packet, project, published)
+        cx.standing = {it["id"]: it for it in standing.get("standing") or []}
+        vetoes = {r["points_at"][0]: r for r in doc["proposals"] if r.get("kind") == "standing_veto" and r.get("points_at")}
+        inh_recs, inh_metas, skipped = ST.inheritable(cx, standing, doc["proposals"], vetoes)
+        done = verify_all(cx, list(doc["proposals"]) + inh_recs)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
-    counts = Counter(v["verdict"] for v in verdicts)
-    answered = {ref for v in verdicts for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
-                                                                    if v["verdict"] != REJECTED}
+        by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
+        for meta in inh_metas:
+            v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)
+            verdicts.append(v)
+            if v["verdict"] == REJECTED:
+                skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",
+                                "why": "it no longer fits the drawing: " + v["message"][:240]})
+        standing_rec = {"published_round": standing.get("published_round"), "items": len(cx.standing),
+                        "inherited": sum(1 for v in verdicts if v.get("inherited") and v["verdict"] != REJECTED), "skipped": skipped}
+    counts = Counter(v["verdict"] for v in verdicts if not v.get("inherited"))
+    answered = {ref for v in verdicts if not v.get("inherited") for ref in v["points_at"]} | {(v.get("effect") or {}).get("question") for v in verdicts
+                                                                    if v["verdict"] != REJECTED and not v.get("inherited")}
     result = {"version": VERDICTS_VERSION, "project": project, "round": n, "model": (doc or {}).get("model"),
               "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"), "packet_identity": identity_rec,
-              "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts}
+              "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts,
+              "standing": standing_rec if doc is not None else None}
     write_json(out / VERDICTS_NAME, result)
-    fb = feedback_md(project, n, doc, verdicts, rejected_whole, draft, qs, answered)
+    fb = feedback_md(project, n, doc, [v for v in verdicts if not v.get("inherited")], rejected_whole, draft, qs, answered)
+    if doc is not None and standing_rec["items"]:
+        fb += standing_feedback_md(standing_rec, verdicts)
     if identity_rec and not rejected_whole:
         fb += ("\n## Packet identity\n\n" + (identity_rec.get("why") or (
             "the file's packet fingerprint matches this packet" if identity_rec.get("match") else

@@ -7528,6 +7528,16 @@
    "request": "What the packet holds, the reader must be told: every folder and count in the manifest and the text; a region's fallback title test never reads the storey labels of a section or an elevation (review of R4, S9, S10)",
    "lesson": "What the packet holds, the reader must be told: every folder and count in the manifest and the text; a region's fallback title test never reads the storey labels of a section or an elevation (review of R4, S9, S10)",
    "question": null
+  },
+  {
+   "id": "UL764",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A round's accepted file inherits every decision of the published file that still fits (measured again by code), the reader sees them as standing items and may veto one with a reason, and the gate compares with the published state: silence never drops a decision (review of the real19 round-3 publish, R4 cause 8)",
+   "lesson": "A round's accepted file inherits every decision of the published file that still fits (measured again by code), the reader sees them as standing items and may veto one with a reason, and the gate compares with the published state: silence never drops a decision (review of the real19 round-3 publish, R4 cause 8)",
+   "question": null
   }
  ]
 }
