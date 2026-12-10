@@ -21,6 +21,7 @@ unwraps into the kind it answers. Thresholds: ``defaults.yaml`` ``reading_agent:
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -30,6 +31,7 @@ from typing import Optional
 
 from wenart.read_bakeoff import readings as RD
 from wenart.reading_agent import fit as FT
+from wenart.reading_agent import order as OD
 from wenart.reading_agent import ident as IDENT
 from wenart.reading_agent import params
 from wenart.reading_agent import questions as Q
@@ -77,7 +79,8 @@ class Ctx:
         self.questions = {q["id"]: q for q in questions}
         self.regions = {r["id"]: r for r in draft.get("regions") or []}
         self.completions = list(draft.get("completions") or [])
-        self.dry: list = []             # round R4 (cause 2): the walls of accepted proposals applied in memory while the file is measured (``dry_apply``)
+        self.dry: list = []             # round R4 (cause 2): what accepted proposals changed in memory while the file is measured (``dry_apply``)
+        self.dry_snap: Optional[dict] = None   # ... and the lists as the packet holds them, taken before the first one (``undry`` puts them back)
         self.pins: dict = {}            # round R2 (item 4, review B2): level id -> where the file's verified anchors put it, composed along the chain (``compose_pins``)
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -2669,74 +2672,107 @@ def is_anchor_rec(rec: dict) -> bool:
     return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
 
 
-def is_wall_rec(rec: dict) -> bool:
-    """A proposal that builds a wall: a ``line_role`` (the verdict decides whether it is a wall or a notation) or a ``hull_wall`` completion."""
-    return rec.get("kind") == "line_role" or (rec.get("kind") == "completion" and (rec.get("answer") or {}).get("completion") == "hull_wall")
-
-
 def tier_of(rec: dict) -> int:
-    """The dependency order of a file's proposals (round R4, cause 2): 0 the stacking anchors (the registration the other measurements are
-    laid on), 1 the walls the reader proposes, 2 everything else: a room, an opening or a finding verdict may rest on a wall of the same
-    file. ``agent_reading.apply_building`` applies in the same order (``agent_reading.WALLS_FIRST``)."""
-    return 0 if is_anchor_rec(rec) else (1 if is_wall_rec(rec) else 2)
+    """The dependency order of a file's proposals (round R4, cause 2): ``order.tier_of_rec``, the one function ``agent_reading.apply_building``
+    sorts by too (``order.tier_of_effect``): 0 the stacking anchors, 1 the walls the reader builds, 2 everything else in the file's order."""
+    return OD.tier_of_rec(rec)
 
 
-DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion")    # kinds whose verdict can rest on a wall proposed in the file
+DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion", "finding_verdict")    # kinds whose verdict can rest on a wall of the file
+DRY_OPS = ("line_role", "room_add", "opening_add")        # the accepted decisions that change what the next measurement sees (the structural ones)
+DRY_LISTS = ("walls", "openings", "rooms", "agent_removed_walls")     # what ``AB.set_line_role``, ``add_room`` and ``add_opening`` write
+
+
+def _dry_sync(cx: Ctx) -> None:
+    """The source's id maps and its plan-footprint cache follow the building's lists again (they are caches of them)."""
+    b, src = cx.src.building, cx.src
+    src.walls = {w["id"]: w for w in b.get("walls") or [] if w.get("id")}
+    src.openings = {o["id"]: o for o in b.get("openings") or [] if o.get("id")}
+    src.rooms = {r["id"]: r for r in b.get("rooms") or [] if r.get("id")}
+    src.__dict__.pop("_footprints", None)
+
+
+def _dry_state(cx: Ctx) -> dict:
+    return {k: cx.src.building.get(k) for k in DRY_LISTS}
+
+
+def _dry_put(cx: Ctx, state: dict) -> None:
+    for k, v in state.items():
+        if v is None:
+            cx.src.building.pop(k, None)
+        else:
+            cx.src.building[k] = v
+    _dry_sync(cx)
 
 
 def dry_apply(cx: Ctx, v: dict) -> list:
-    """An accepted proposal that builds a wall is applied to the in-memory reading, as ``agent_build.set_line_role`` will apply it (round R4,
-    cause 2): the checks of the proposals that follow see the wall as if the file were applied. Returns the dry walls added (also in
-    ``cx.dry``). The packet's files are never written; ``undry`` takes them out."""
+    """An accepted proposal that builds, removes or adds is applied to the in-memory reading, by the function ``apply`` will use for it (round R4,
+    cause 2, review fix B1): a wall, a removal of a wall, a room, an opening; so the proposals that follow are measured against the building
+    the file makes, in the order it makes it. Returns the dry entries added (also in ``cx.dry``: ``{proposal, wall, level, op}``). The packet's
+    files are never written; ``undry`` puts the reading back, whatever the dry run wrote."""
     from wenart.ingest import agent_build as AB
 
     e = v.get("effect") or {}
-    if v["verdict"] == REJECTED or e.get("op") != "line_role" or e.get("role") != "wall" or not v.get("changes_draft") or not e.get("level"):
+    if v["verdict"] == REJECTED or e.get("op") not in DRY_OPS or not v.get("changes_draft") or not e.get("level"):
         return []
     b = cx.src.building
-    before = len(b.setdefault("walls", []))
+    if cx.dry_snap is None:
+        cx.dry_snap = copy.deepcopy(_dry_state(cx))
+    walls_before = {w["id"] for w in b.setdefault("walls", [])}
+    rooms_before = {r["id"] for r in b.get("rooms") or []}
     dec = {"id": v["id"], "kind": v["kind"], "label": v.get("label"), "reason": v.get("message"), "message": v.get("message"), "effect": e,
            "model": None, "round": None, "confidence": v.get("confidence")}
-    out = AB.set_line_role(b, dec, cx.p, {e["level"]: cx.src.decisions(e["level"])}, None)
+    lid = e["level"]
+    if e["op"] == "line_role":
+        out = AB.set_line_role(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
+    elif e["op"] == "room_add":
+        out = AB.add_room(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
+    else:
+        out = AB.add_opening(b, dec, cx.p)
     if out.get("outcome") != "applied":
+        _dry_sync(cx)
         return []
-    added = b["walls"][before:]
-    for w in added:
-        cx.src.walls[w["id"]] = w
-        cx.dry.append({"proposal": v["id"], "wall": w["id"], "level": w["level_id"]})
-    return added
+    _dry_sync(cx)
+    now = {w["id"] for w in b["walls"]}
+    entries = [{"proposal": v["id"], "wall": i, "level": lid, "op": "added"} for i in sorted(now - walls_before)]
+    entries += [{"proposal": v["id"], "wall": i, "level": lid, "op": "removed"} for i in sorted(walls_before - now)]
+    entries += [{"proposal": v["id"], "wall": r["id"], "level": lid, "op": "room"} for r in b.get("rooms") or [] if r["id"] not in rooms_before]
+    if not entries:
+        entries = [{"proposal": v["id"], "wall": e.get("target"), "level": lid, "op": e["op"]}]
+    cx.dry += entries
+    return entries
 
 
 def undry(cx: Ctx) -> None:
-    """Take the dry walls out of the reading again (the clean reading, as the packet holds it)."""
-    ids = {d["wall"] for d in cx.dry}
-    if ids:
-        cx.src.building["walls"] = [w for w in cx.src.building.get("walls") or [] if w.get("id") not in ids]
-        for i in ids:
-            cx.src.walls.pop(i, None)
+    """Put the reading back as the packet holds it: every list the dry run wrote is the snapshot taken before the first dry decision."""
+    if cx.dry_snap is not None:
+        _dry_put(cx, cx.dry_snap)
+    cx.dry_snap = None
     cx.dry = []
 
 
 def rests_on(cx: Ctx, rec: dict, v: dict) -> list:
     """The accepted proposals a verdict rests on: ``[{"proposal", "wall", "clean": <what the same check says without them>}]`` (round R4,
-    cause 2). Measured, not assumed: the check runs again on the clean reading (the dry walls taken out) and the verdict rests on the dry
-    walls when it is then refused or another verdict; the walls named are those of its level that its geometry touches (a room's outline, an
-    opening's place, a wall's end), else every dry wall of the level."""
+    cause 2). Measured, not assumed: the check runs again on the clean reading (everything the dry run wrote taken out) and the verdict rests on
+    the dry decisions when it is then refused or another verdict; the walls named are those of its level that its geometry touches (a room's
+    outline, an opening's place, a wall's end), else every dry wall of the level."""
     e = v.get("effect") or {}
     lvl = e.get("level")
-    mine = [d for d in cx.dry if d["level"] == lvl and d["proposal"] != v["id"]]
-    if v["verdict"] == REJECTED or rec["kind"] not in DRY_KINDS or not mine:
+    mine = [d for d in cx.dry if d["level"] == lvl and d["proposal"] != v["id"]] if lvl else \
+        [d for d in cx.dry if d["proposal"] != v["id"]]
+    if v["verdict"] == REJECTED or e.get("op") not in DRY_KINDS or not mine or cx.dry_snap is None:
         return []
-    hold = list(cx.dry)
-    walls = {d["wall"]: cx.src.walls.get(d["wall"]) for d in hold}
-    undry(cx)
+    hold_state, hold_dry = _dry_state(cx), list(cx.dry)
+    removed = {r["wall"]["id"]: r["wall"] for r in (cx.dry_snap.get("agent_removed_walls") or []) + (hold_state.get("agent_removed_walls") or [])
+               if isinstance(r.get("wall"), dict)}
+    walls = {d["wall"]: cx.src.walls.get(d["wall"]) or removed.get(d["wall"]) for d in hold_dry}
+    _dry_put(cx, copy.deepcopy(cx.dry_snap))
+    cx.dry = []
     try:
         clean = verdict_of(cx, rec)
     finally:
-        for d in hold:                                   # put the dry walls back, the same records
-            cx.src.building["walls"].append(walls[d["wall"]])
-            cx.src.walls[d["wall"]] = walls[d["wall"]]
-        cx.dry = hold
+        _dry_put(cx, hold_state)                         # the dry reading back, the same records
+        cx.dry = hold_dry
     if clean["verdict"] != REJECTED and (clean.get("effect") or {}).get("polygon") == e.get("polygon") and clean["verdict"] == v["verdict"]:
         return []
     from shapely.geometry import LineString, Point, Polygon
@@ -2753,19 +2789,20 @@ def rests_on(cx: Ctx, rec: dict, v: dict) -> list:
         w = walls.get(d["wall"]) or {}
         line = LineString([tuple(w["start"]), tuple(w["end"])]) if w.get("start") and w.get("end") else None
         if line is not None and (geom is None or geom.buffer(float(w.get("thickness") or 0.2) / 2.0 + cx.p["line_wall_pad_m"]).intersects(line)):
-            out.append({"proposal": d["proposal"], "wall": d["wall"]})
-    out = out or [{"proposal": d["proposal"], "wall": d["wall"]} for d in mine]
+            out.append({"proposal": d["proposal"], "wall": d["wall"], "op": d.get("op")})
+    out = out or [{"proposal": d["proposal"], "wall": d["wall"], "op": d.get("op")} for d in mine]
     return [dict(x, clean=(clean["message"] if clean["verdict"] == REJECTED else "another verdict")) for x in out]
 
 
 def verify_all(cx: Ctx, proposals: list) -> dict:
-    """The verdict of every proposal, ``{index: verdict}``, in dependency order (``tier_of``): the stacking anchors first (the stair vetoes
-    see the registration they pin), then the walls, then the rest. Round R4, cause 2: an accepted wall is applied to the reading in memory
-    (``dry_apply``) before the next proposal is measured, so a room, an opening or a later wall that rests on it is measured against the
-    building the file makes; the verdict says which accepted proposal it rested on (``effect.rests_on``, a line in the message) and what the
-    check says without it. Nothing is written; the dry walls are taken out before the anchors' turns are measured."""
+    """The verdict of every proposal, ``{index: verdict}``, in the build order (``order``, ``tier_of``): the stacking anchors first (the stair vetoes
+    see the registration they pin), then the walls, then the rest in the file's order. Round R4, cause 2: an accepted decision that builds,
+    removes or adds (``dry_apply``) is applied to the reading in memory before the next proposal is measured, so a room, an opening or a
+    later wall that rests on it is measured against the building the file makes, in the order ``apply`` makes it; the verdict says which accepted
+    proposal it rested on (``effect.rests_on``, a line in the message) and what the check says without it. Nothing is written; ``undry`` puts
+    the reading back before the anchors' turns are measured and at the end."""
     done: dict = {}
-    cx.dry = []
+    cx.dry, cx.dry_snap = [], None
     # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
     for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1])):
         done[i] = v = verdict_of(cx, rec)
@@ -2776,8 +2813,8 @@ def verify_all(cx: Ctx, proposals: list) -> dict:
             if rest:
                 v["effect"]["rests_on"] = rest
                 ids = sorted({x["proposal"] for x in rest})
-                v["message"] += (f" [rests on the accepted proposal(s) {', '.join(ids)}: the wall(s) {', '.join(sorted({x['wall'] for x in rest}))} they build; "
-                                 f"without them: {rest[0]['clean']}]")
+                v["message"] += (f" [rests on the accepted proposal(s) {', '.join(ids)}: the wall(s) {', '.join(sorted({x['wall'] for x in rest if x['wall']}))} "
+                                 f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
     undry(cx)
     pair_rotations(cx, done)

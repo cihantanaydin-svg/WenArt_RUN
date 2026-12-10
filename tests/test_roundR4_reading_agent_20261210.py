@@ -197,7 +197,8 @@ def test_cause2_a_proposal_that_needs_no_earlier_one_says_so_and_the_order_is_ke
     cx.src.building["walls"].append({"id": "wn", "level_id": "L0", "start": [0, 5], "end": [5, 5], "thickness": 0.2})
     done = VF.verify_all(cx, [ROOM, WALL])
     assert done[0]["verdict"] == VF.INFERRED and not done[0]["effect"].get("rests_on"), "the wall stands already: nothing to rest on"
-    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 1]
+    # (a hull_wall completion is built by the planner at the end of apply, not first: tier 2 on both sides, review fix B1)
+    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 2]
     anchor = {"id": "a", "kind": "stacking_anchor", "points_at": ["x", "y"], "answer": {}}
     assert VF.tier_of(anchor) == 0
 
@@ -215,7 +216,6 @@ def test_cause2_apply_puts_the_walls_first_as_verify_did():
     by = {o["id"]: o for o in outs}
     assert by["pw"]["outcome"] == "applied" and by["pr"]["outcome"] == "applied", by
     assert [o["id"] for o in outs][:2] == ["pw", "pr"], "the wall is applied before the room that rests on it"
-    assert AR.WALLS_FIRST == ("line_role",)
 
 
 def test_cause2_the_accepted_file_carries_what_a_decision_rested_on():
@@ -685,3 +685,75 @@ def test_cause1_rc5_measures_a_reader_wall_against_the_lines_it_cites_and_no_oth
     drawn = _wall("w3", (0, 3), (5, 3), t=0.08, layer="DOORS")
     drawn["evidence"][0]["entity"] = "LINE:A+LINE:B"
     assert RC.cited_segments(page, tf, [drawn]) == {}
+
+
+# ------------------------------------------------------------------------------------------------------ review fix B1/S1/S3: one order, the removals dry-applied
+def _two_rooms():
+    segs = [((0, 0), (10, 0)), ((10, 0), (10, 5)), ((10, 5), (0, 5)), ((0, 5), (0, 0)), ((5, 0), (5, 5))]       # two 5 x 5 rooms split by w4
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "rooms": [], "openings": [], "level_marks": [], "documents": [], "furniture": [],
+            "walls": [{"id": f"w{k}", "level_id": "L0", "start": list(a), "end": list(b), "thickness": 0.2} for k, (a, b) in enumerate(segs)]}
+
+
+NOTATION = {"id": "pn", "kind": "line_role", "verdict": "inferred", "changes_draft": True, "label": "inferred", "message": "m", "confidence": 0.8,
+            "effect": {"op": "line_role", "level": "L0", "target": "w4", "role": "notation", "was": "wall", "entities": "E4"}}
+
+
+def test_b1_a_removal_the_file_makes_is_seen_by_the_proposals_after_it_and_undone_after_the_file():
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx_file(_two_rooms())
+    cx.src.decisions = lambda lid: [{"id": "E4", "kind": "wall_or_notation", "layer": "X", "line": [[5, 0], [5, 5]], "features": {"width": 0.2}}]
+    alone = VF.verdict_of(cx, ROOM)
+    assert alone["verdict"] != VF.REJECTED and 20 < alone["effect"]["area_m2"] < 25, alone["message"]
+    added = VF.dry_apply(cx, NOTATION)
+    assert [(x["op"], x["wall"]) for x in added] == [("removed", "w4")] and "w4" not in cx.src.walls, added
+    after = VF.verdict_of(cx, ROOM)
+    assert after["verdict"] == VF.REJECTED, "apply removes w4 first: the room it builds is the 47 m2 one, outside 6-35 m2: " + after["message"]
+    VF.undry(cx)
+    assert "w4" in cx.src.walls and any(w["id"] == "w4" for w in cx.src.building["walls"]) and not cx.dry and not cx.src.building.get("agent_removed_walls")
+    assert VF.verdict_of(cx, ROOM)["verdict"] != VF.REJECTED
+
+
+def test_b1_verify_and_apply_use_one_order_function_and_agree_on_every_kind_of_record():
+    from wenart.reading_agent import order as OD
+    from wenart.reading_agent import verify as VF
+
+    cx = _cx_file(_open_box())
+    walls = VF.verdict_of(cx, WALL)
+    room = VF.verdict_of(cx, ROOM)
+    cases = [(WALL, walls), (ROOM, room),
+             ({"id": "q", "kind": "question_answer", "points_at": ["ib_L0_001"], "answer": {"question": "q1", "as": "line_role", "answer": {"role": "wall"}}}, walls),
+             ({"id": "n", "kind": "line_role", "points_at": ["x"], "answer": {"role": "notation"}}, NOTATION),
+             ({"id": "g", "kind": "line_role", "points_at": ["x"], "answer": {"role": "glazed_wall"}}, {"effect": {"op": "line_role", "role": "glazed_wall"}}),
+             ({"id": "a", "kind": "stacking_anchor", "points_at": ["x", "y"], "answer": {}}, {"effect": {"op": "stacking_anchor"}})]
+    for rec, v in cases:
+        assert OD.tier_of_rec(rec) == OD.tier_of_effect(v["effect"]), (rec["id"], OD.tier_of_rec(rec), OD.tier_of_effect(v["effect"]))
+    order_v = sorted(range(len(cases)), key=lambda i: OD.tier_of_rec(cases[i][0]))
+    order_a = sorted(range(len(cases)), key=lambda i: OD.tier_of_effect(cases[i][1]["effect"]))
+    assert order_v == order_a
+    # a removal is NOT first: it stays where the file puts it, on both sides
+    assert OD.tier_of_effect(NOTATION["effect"]) == 2
+
+
+def test_s1_a_glazed_wall_dry_run_leaves_no_openings_or_walls_behind():
+    from wenart.reading_agent import verify as VF
+
+    cx = _glazed_cx([("P6 100/150", (1.5, 5.4)), ("K1 100/220", (3.8, 4.7))])
+    n0 = len(cx.src.building.get("openings") or [])
+    done = VF.verify_all(cx, [GLAZED])
+    assert done[0]["verdict"] != VF.REJECTED and done[0]["effect"]["openings"], done[0]["message"]
+    assert len(cx.src.building.get("openings") or []) == n0 and not cx.src.openings, "the openings the dry run cut are taken out again"
+    assert [w["id"] for w in cx.src.building["walls"]] == ["w0", "w1", "w2"] and set(cx.src.walls) == {"w0", "w1", "w2"} and not cx.dry
+    assert "_footprints" not in cx.src.__dict__, "the plan-footprint cache was filled while dry walls stood: dropped with them"
+
+
+def test_s2_apply_md_says_what_a_decision_rested_on():
+    from wenart.reading_agent import apply as AP
+
+    res = {"project": "p", "round": 1, "model": "m", "counts": {"accepted": 2, "from_documents": 0, "inferred": 2, "changes_draft": 2, "rejected": 0},
+           "rerun": {"counts": {"applied": 2}, "building_status": "ok", "summary": "| s |\n", "self_check_after": {}}, "self_check_before": {}}
+    doc = {"decisions": [{"id": "pr", "effect": {"op": "room_add", "rests_on": [{"proposal": "pw", "wall": "w_L0_a1", "clean": "no closed face"}]}},
+                         {"id": "pw", "effect": {"op": "line_role"}}]}
+    md = AP.apply_md(res, doc)
+    assert "rest on an earlier accepted one" in md and "| pr | room_add | pw: w_L0_a1 | no closed face |" in md
+    assert "rest on an earlier" not in AP.apply_md(res, {"decisions": [doc["decisions"][1]]})

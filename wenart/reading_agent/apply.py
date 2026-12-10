@@ -185,4 +185,11 @@ def apply_md(res: dict, doc: dict) -> str:
     lines += ["| self-check | before (the draft) | after (this run) |", "|---|---|---|",
               f"| verdict | {b.get('verdict')} | {a.get('verdict')} |", f"| findings | {b.get('findings')} | {a.get('findings')} |", ""]
     lines.append(rr["summary"])
-    return "\n".join(lines)
+    rest = [d for d in doc.get("decisions") or [] if (d.get("effect") or {}).get("rests_on")]
+    if rest:                       # round R4 (cause 2, review fix S2): what each decision rested on is in the report, not only in verdicts.json
+        lines += ["", "## Decisions that rest on an earlier accepted one", "", "| decision | op | rests on (proposal: wall) | without it |", "|---|---|---|---|"]
+        for d in rest:
+            e = d["effect"]
+            on = "; ".join(f"{x['proposal']}: {x.get('wall')}" for x in e["rests_on"])
+            lines.append(f"| {d['id']} | {e.get('op')} | {on} | {str(e['rests_on'][0].get('clean'))[:120].replace('|', '/')} |")
+    return "\n".join(lines) + "\n"
