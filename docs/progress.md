@@ -12604,3 +12604,20 @@ CLAUDE.md asks of an AI change: the reader's entry (model, round, reason) after 
 `defaults.yaml` (`complete:`) and `BUILTIN`. Tests: the reviewer's case; a wall with another kind behind it is not carried; one room gives no frame;
 the reader's doors carry model, round and reason; an entered room and a switched-off rule give nothing.
 Left to a later round (carry-over): the reader has no veto kind for `door_from_twin` (it can answer `none` on the room only through the slab path).
+
+### Review 1.2 (cause 2): a mirrored storey is pinned with its reflection, everywhere a place is carried
+
+Once a storey was pinned mirrored, `apply` still moved every same-round verdict's metres on that level by the shift alone
+(`agent_reading.pinned_shifts` -> `agent_build._moved`): a `line_role` wall built from a picture box, a `room_add` outline and a glazed opening's place
+landed at the mirror image of the drawn thing (a wall on no drawn line), and the outcome's `changed` record kept no pivot. Now: (1) the record keeps
+`flip_axis_deg` and `pivot`; (2) `register.Pin` is a `(dx, dy)` tuple that also carries the reflection, `pin_point` / `pin_unpoint` apply it (the transform
+of `pin_level`: reflect about the pivot, then shift); (3) `pinned_shifts` returns a `Pin` for a mirrored level (and for the plans that follow it), and
+`agent_build._moved` carries every place through `pin_point` (walls, outlines, rooms' places, glazed openings). In the verifier: (4) `compose_pins` gives
+a mirrored storey a `Pin` (axis from the measured kind, pivot of the pair), `verify_all` recomputes `cx.pins` (`repin`) after `mirror_pairs` has turned the
+rejected anchors into inferred ones, so the proposals that follow (stair vetoes, `top_of`, `core_continuity`) are measured with that storey's pin;
+(5) the three places that laid one storey on another by a translation (`arrival_after_pin`, `top_of`, `fit_core_continues`) use `pin_map` / `pin_geom`
+(`P_to^-1 (P_from (p))`, the translation when no storey is mirrored); (6) an already accepted first anchor of a mirror becomes `inferred` too (the message
+said so, the verdict did not). Tests: the reviewer's case (the verdict's point lands on the drawn line end), the pin round trip and copy, the pins of the
+verifier after `mirror_pairs`, `pin_geom` reflects. Left to a later round (carry-over): the evidence pixel boxes and the debug overlay of a mirrored
+level lie in the mirrored frame (negative x), the standing decisions of a mirrored level stop agreeing in the drawing's frame and drop (the reason is in the
+apply log, not in the packet), a lower storey that is itself mirrored is not composed with the one above (the shifts add, the reflections do not).

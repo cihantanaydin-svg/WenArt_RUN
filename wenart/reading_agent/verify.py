@@ -612,6 +612,7 @@ def mirror_pairs(cx: Ctx, done: dict) -> None:
                     v["effect"]["pointed"] = PT.pointed(cx.src, v["points_at"])
             else:
                 v["message"] = v["message"] + "; " + why
+                v["verdict"], v["label"] = INFERRED, "inferred"          # review 1.2: the mirror is inferred, so is the anchor that carries it
             v["effect"]["mirrored"] = True
             v["effect"]["measured"] = True
             v["changes_draft"] = True
@@ -1587,7 +1588,7 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     flights_a, flights_b = sa.get("flights") or [], sb.get("flights") or []
     sx, sy = pin_between(cx, own or "", low.level or "")
     share0 = pa.intersection(pb).area / min(pa.area, pb.area)
-    pb = affinity.translate(pb, -sx, -sy)
+    pb = pin_geom(cx, pb, low.level or "", own or "")                  # review 1.2: the pin of a mirrored storey reflects, it does not only shift
     share = pa.intersection(pb).area / min(pa.area, pb.area)
     gap = gap0 = None
     if flights_b and flights_a and sb.get("flights_ordered", True):
@@ -1729,7 +1730,7 @@ def completion_stair(c: dict) -> Optional[str]:
 
 def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
     """``{level id: (dx, dy)}``: how far the file's verified stacking anchors move each level from where the registration put it, by the
-    SAME rules ``agent_reading.pin_registration`` applies (review of 9 Dec 2026, pass 2, B1; ``register.anchor_state``): an anchor the
+    SAME rules ``agent_reading.pin_registration`` applies (a mirrored storey's entry is a ``register.Pin`` that carries the reflection, review 1.2) (review of 9 Dec 2026, pass 2, B1; ``register.anchor_state``): an anchor the
     drawn walls did not measure moves nothing, nor does one on the reference plan; the FIRST anchor of each region places it (not the first
     of its level); the move is the anchor's own shift PLUS what the plan it rests on moved (a plan laid on stairs, ``stair_layer``, rests
     on and moves with its target, a chain of them too); a move over ``anchor_shift_max_m`` or within ``anchor_confirm_m`` moves nothing;
@@ -1748,7 +1749,10 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
         is_ref = src is not None and (((src.regions.get(up) or {}).get("registration") or {}).get("method") == "reference")
         if RG.anchor_state(None, RG.anchor_measured(e, p), is_ref, p)[0] != "applied":
             continue
-        first.setdefault(up, (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1]))
+        pf = e.get("pair_flip") or {}
+        flip = ((90.0 if pf["kind"] == "x" else 0.0), tuple(pf["pivot"])) if e.get("mirrored") and pf.get("applied") and pf.get("kind") in ("x", "y") \
+            and pf.get("pivot") else None                     # review 1.2: a mirrored storey is pinned with its reflection, as ``pin_registration`` pins it
+        first.setdefault(up, (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1], flip))
     follows: dict = {}
     if src is not None:
         for rid, r in src.regions.items():
@@ -1763,12 +1767,15 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
         if key in seen:
             return None
         if key in first:
-            below, sh, _ = first[key]
+            below, sh, _, flip = first[key]
             d0 = disp(below, seen + (key,))
             if d0 is None:
                 return None
             tot = (sh[0] + d0[0], sh[1] + d0[1])
-            out[key] = tot if RG.anchor_state(tot, True, False, p)[0] == "applied" else (0.0, 0.0)
+            if RG.anchor_state(tot, True, False, p)[0] != "applied":
+                out[key] = (0.0, 0.0)
+            else:
+                out[key] = RG.Pin(tot[0], tot[1], flip[0], flip[1]) if flip else tot
         elif key in follows:
             d0 = disp(follows[key], seen + (key,))
             if d0 is None:
@@ -1790,10 +1797,34 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
 
 
 def pin_between(cx: Ctx, upper: str, lower: str) -> tuple:
-    """How far the pins move ``upper`` relative to ``lower`` (``cx.pins`` are absolute, composed along the chain)."""
-    ux, uy = cx.pins.get(upper, (0.0, 0.0))
-    lx, ly = cx.pins.get(lower, (0.0, 0.0))
+    """How far the pins move ``upper`` relative to ``lower`` (``cx.pins`` are absolute, composed along the chain): the SHIFT part only. A mirrored
+    storey is not a shift: use ``pin_map``."""
+    ux, uy = cx.pins.get(upper, (0.0, 0.0))[:2]
+    lx, ly = cx.pins.get(lower, (0.0, 0.0))[:2]
     return (ux - lx, uy - ly)
+
+
+def pin_map(cx: Ctx, frm: str, to: str):
+    """``f(point) -> [x, y]``: a point of level ``frm`` (building metres of the unpinned frame) laid in the frame of level ``to`` as the file's anchors pin
+    them, ``P_to^-1 (P_frm (p))`` (``cx.pins`` are absolute). With shifts alone this is the translation ``pin_between(frm, to)``; a mirrored storey's pin
+    reflects (review 1.2). The identity when neither level is pinned."""
+    from wenart.sheets import register as RG
+
+    a, b = cx.pins.get(frm or "", (0.0, 0.0)), cx.pins.get(to or "", (0.0, 0.0))
+    return lambda pt: RG.pin_unpoint(b, RG.pin_point(a, pt))
+
+
+def pin_geom(cx: Ctx, geom, frm: str, to: str):
+    """A shapely geometry of level ``frm`` laid in the frame of level ``to`` (``pin_map``)."""
+    from shapely.ops import transform
+
+    f = pin_map(cx, frm, to)
+
+    def each(xs, ys, zs=None):
+        pts = [f([a, b]) for a, b in zip(xs, ys)]
+        return tuple(q[0] for q in pts), tuple(q[1] for q in pts)
+
+    return transform(each, geom)
 
 
 def arrival_after_pin(cx: Ctx, pid: str) -> dict:
@@ -1817,7 +1848,7 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
         return {"judged": False, "note": rec.get("note") or "not judged"}
     up = rec["up_level_id"]
     shift = pin_between(cx, up, level["id"])
-    ends = {k: (affinity.translate(v, -shift[0], -shift[1]) if hasattr(v, "is_empty") else v) for k, v in rec["ends"].items()}
+    ends = {k: (pin_geom(cx, v, level["id"], up) if hasattr(v, "is_empty") else v) for k, v in rec["ends"].items()}      # review 1.2: a reflection too
     items = SA.planned(b, level)
     arrival = SA.reach(SA.walk_graph(b, SA.level_above(b, level), tops=SA._tops(items)), ends["arrival"])
     start = SA.reach(SA.walk_graph(b, level, items=items), ends["start"])
@@ -3032,6 +3063,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
         if not mirrored and tier_of(rec, cx) > 0:
             mirrored = True
             mirror_pairs(cx, done)                  # round R5 (cause 2): every anchor is measured; the pairs that say "a mirrored storey" are read now
+            repin(cx, done)                         # review 1.2: the anchors it accepted pin their storeys for the proposals that follow
         on_unpinned = unpinned is not None and rec.get("id") in unpinned_ids
         done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
         if on_unpinned and isinstance(v.get("effect"), dict):
@@ -3050,8 +3082,14 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     undry(cx)
     if not mirrored:
         mirror_pairs(cx, done)
+        repin(cx, done)
     pair_rotations(cx, done)
     return done
+
+
+def repin(cx: Ctx, done: dict) -> None:
+    """``cx.pins`` from every accepted anchor of ``done`` (the pins are composed again after ``mirror_pairs`` turned rejected anchors into inferred ones)."""
+    cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
 
 
 def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:

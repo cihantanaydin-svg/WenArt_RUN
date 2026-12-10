@@ -898,3 +898,37 @@ def test_review1_5_the_readers_doors_carry_the_model_the_round_and_the_reason_an
     off["level_inference"] = {"rules_off": ["r5_door_from_twin"]}
     got = AGR.apply_door_from_twin(off, dec)
     assert got["outcome"] == "failed" and "switched off" in got["message"] and not [o for o in off["openings"] if o["level_id"] == "L1"]
+
+
+def test_review1_2_a_mirrored_storeys_pin_is_the_whole_reflection_for_the_verdicts_places_and_for_the_verifier():
+    import copy
+
+    from shapely.geometry import Polygon
+
+    from wenart.ingest import agent_build as AB
+    from wenart.sheets import register as RG
+
+    pin = RG.Pin(-22.0, 0.0, 90.0, (26.0, 3.0))
+    assert tuple(pin) == (-22.0, 0.0) and copy.deepcopy(pin).flip_axis_deg == 90.0 and copy.deepcopy(pin).pivot == (26.0, 3.0)
+    # the point laid by the pin and back; a shift-only pin is the plain translation
+    q = (23.0, 6.0)
+    assert RG.pin_unpoint(pin, RG.pin_point(pin, q)) == pytest.approx(list(q))
+    assert RG.pin_point((1.0, 2.0), (3.0, 4.0)) == [4.0, 6.0]
+    assert AB._moved([q], "L1", {"L1": pin})[0] == pytest.approx(RG.pin_point(pin, q)) and AB._moved([q], "L0", {"L1": pin})[0] == [23.0, 6.0]
+    # the verifier: the anchors of a mirrored pair pin the storey WITH its reflection, composed after ``mirror_pairs`` accepted them
+    cx, done = _mirror_case(second_checks=[{"name": "drawn_wall_overlap_does_not_fall", "ok": False}], second_verdict=VF.REJECTED)
+    VF.mirror_pairs(cx, done)
+    VF.repin(cx, done)
+    up = done[0]["effect"]["levels"][1]
+    got = cx.pins.get(up)
+    assert got is not None and getattr(got, "flip_axis_deg", None) == 90.0 and got.pivot is not None, cx.pins
+    assert done[0]["verdict"] == VF.INFERRED, "the first anchor is inferred too (it carries the mirror)"
+    lo = done[0]["effect"]["levels"][0]
+    # a lower drawing's polygon of the upper storey laid on the lower one: the mirror image, not the shifted copy
+    poly = Polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)])
+    laid = VF.pin_geom(cx, poly, up, lo)
+    shifted = VF.pin_geom(cx, poly, lo, lo)
+    assert laid.bounds != shifted.bounds and laid.area == pytest.approx(poly.area)
+    # no pin: the identity
+    cx.pins = {}
+    assert VF.pin_map(cx, up, lo)([1.0, 2.0]) == [1.0, 2.0]

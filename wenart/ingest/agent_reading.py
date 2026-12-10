@@ -424,7 +424,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
                        "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id, "followers": followers}
             if flip_axis is not None:
-                changed.update(mirrored=True, flip_axis_deg=flip_axis)
+                changed.update(mirrored=True, flip_axis_deg=flip_axis, pivot=[round(float(pivot[0]), 4), round(float(pivot[1]), 4)])
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
                                + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
@@ -958,6 +958,10 @@ def pinned_shifts(outcomes: list) -> dict:
         if not (o.get("op") == "stacking_anchor" and o.get("outcome") == "applied" and ch.get("shift_m")):
             continue
         sh = (float(ch["shift_m"][0]), float(ch["shift_m"][1]))
+        if ch.get("mirrored") and ch.get("flip_axis_deg") is not None and ch.get("pivot"):
+            from wenart.sheets import register as RG
+
+            sh = RG.Pin(sh[0], sh[1], ch["flip_axis_deg"], ch["pivot"])           # review 1.2: the whole transform, the reflection too
         rows = [((ch.get("regions") or [""])[0] or "", ch.get("level"))] + [(x.get("region") or "", x.get("level")) for x in ch.get("followers") or []]
         for rid, lv in rows:
             if lv and (lv not in best or rid < best[lv][0]):

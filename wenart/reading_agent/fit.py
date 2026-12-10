@@ -189,7 +189,7 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
     own = _lift_polygon(cx, row)
     if own is None:
         return "the finding's lift has no outline to compare with"
-    dx, dy = V.pin_between(cx, other, row.get("level"))                 # the other storey's frame laid onto the finding's, as pinned
+    dx, dy = V.pin_between(cx, other, row.get("level"))                 # the other storey's frame laid onto the finding's, as pinned (the shift, for the notes)
     if t.kind == "room":
         rm = t.data or {}
         if not (CP.is_lift(rm) or SN.sense_type(rm) == "lift" or rm.get("room_type") == "shaft"):
@@ -198,7 +198,7 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
         if len(poly) < 3:
             return "the room has no outline"
         g = Polygon(poly)
-        g = affinity.translate(g if g.is_valid else g.buffer(0), dx, dy)
+        g = V.pin_geom(cx, g if g.is_valid else g.buffer(0), other, row.get("level"))      # review 1.2: a reflection too
         share = float(own.intersection(g).area) / max(min(own.area, g.area), 1e-9)
         if share < SN.LIFT_IOU_MIN:
             return (f"its outline overlaps the lift by {share:.0%} of the smaller one in the pinned registration "
@@ -210,7 +210,8 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
         c = t.bcentre()
         if c is None:
             return "the text has no place on the level"
-        d = float(own.distance(Point(c[0] + dx, c[1] + dy)))
+        px, py = V.pin_map(cx, other, row.get("level"))([c[0], c[1]])
+        d = float(own.distance(Point(px, py)))
         if d > cx.p["finding_core_reach_m"]:
             return f"it lies {d:.1f} m from the lift's outline in the pinned registration (within {cx.p['finding_core_reach_m']:.1f} m)"
         return None

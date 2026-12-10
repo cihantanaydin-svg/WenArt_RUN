@@ -77,8 +77,10 @@ def room_needing(building: dict, wall: dict, p: dict) -> Optional[str]:
 
 def _moved(pts, lid, shifts):
     """Points of the verdict's (unpinned) frame in the run's frame of level ``lid`` (``agent_reading.pinned_shifts``)."""
-    dx, dy = (shifts or {}).get(lid, (0.0, 0.0))
-    return [[q[0] + dx, q[1] + dy] for q in pts]
+    from wenart.sheets import register as RG
+
+    pin = (shifts or {}).get(lid, (0.0, 0.0))
+    return [RG.pin_point(pin, q) for q in pts]          # a mirrored storey's pin carries its reflection (review 1.2): never the shift alone
 
 
 def wall_join_m() -> float:

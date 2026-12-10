@@ -1530,6 +1530,45 @@ def reflection_matrix(axis_deg: float):
     return np.array([[math.cos(t), math.sin(t)], [math.sin(t), -math.cos(t)]])
 
 
+class Pin(tuple):
+    """How a stacking anchor moves a storey in building metres (review 1.2): the tuple ``(dx, dy)`` is the shift (as before), and a storey drawn as the
+    MIRROR IMAGE of the one below also carries ``flip_axis_deg`` and ``pivot`` (the reflection about the axis through ``pivot``, then the shift): the full
+    transform of ``pin_level`` is ``p -> reflect(p - pivot) + pivot + shift``. Anything a verdict holds in the unpinned frame (a drawn line, an outline,
+    a place) is moved by ``pin_point``, never by the shift alone."""
+
+    def __new__(cls, dx, dy, flip_axis_deg=None, pivot=None):
+        o = super().__new__(cls, (float(dx), float(dy)))
+        o.flip_axis_deg = None if flip_axis_deg is None else float(flip_axis_deg)
+        o.pivot = None if pivot is None else (float(pivot[0]), float(pivot[1]))
+        return o
+
+    def __getnewargs__(self):
+        return (self[0], self[1], self.flip_axis_deg, self.pivot)
+
+    def __reduce__(self):
+        return (Pin, self.__getnewargs__())
+
+
+def pin_point(pin, p) -> list:
+    """The image of the point ``p`` (building metres of the unpinned frame) under ``pin`` (a ``Pin`` or a plain ``(dx, dy)``)."""
+    flip = getattr(pin, "flip_axis_deg", None)
+    if flip is None:
+        return [float(p[0]) + float(pin[0]), float(p[1]) + float(pin[1])]
+    pv = np.asarray(pin.pivot, dtype=float)
+    x = reflection_matrix(flip) @ (np.asarray(p[:2], dtype=float) - pv) + pv + np.asarray(pin[:2], dtype=float)
+    return [float(x[0]), float(x[1])]
+
+
+def pin_unpoint(pin, p) -> list:
+    """The point that ``pin`` carries onto ``p`` (the inverse of ``pin_point``; a reflection is its own inverse)."""
+    flip = getattr(pin, "flip_axis_deg", None)
+    if flip is None:
+        return [float(p[0]) - float(pin[0]), float(p[1]) - float(pin[1])]
+    pv = np.asarray(pin.pivot, dtype=float)
+    x = reflection_matrix(flip) @ (np.asarray(p[:2], dtype=float) - np.asarray(pin[:2], dtype=float) - pv) + pv
+    return [float(x[0]), float(x[1])]
+
+
 def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, agent: dict, flip_axis_deg: Optional[float] = None) -> dict:
     """Round R2 (9 Dec 2026, phase 2 of ``docs/roadmap_structure.md``): moves the registered region ``r`` as the reasoning reader's
     accepted stacking anchor says, through this module's own registration records: its drawing turned by ``d_theta_deg`` about
