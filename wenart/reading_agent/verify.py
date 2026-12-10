@@ -733,6 +733,24 @@ def wall_from_lines(cx: Ctx, win, rows: list, lid) -> Optional[dict]:
             "entities": [a["entity"]], "layers": [a["layer"]], "length": a["length"]}
 
 
+def line_meets_building(cx: Ctx, g, lid) -> Optional[str]:
+    """None when the line ``g`` (building metres) meets the building of level ``lid``: an end of it lies within ``line_box_meet_reach_m`` of a
+    built wall, or it lies within that reach of the level's plan hull; else why not."""
+    from shapely.geometry import LineString, Point
+
+    reach = cx.p["line_box_meet_reach_m"]
+    ends = [Point(g.coords[0]), Point(g.coords[-1])]
+    for w in cx.src.reading.of_level("walls", lid):
+        if w.get("start") and w.get("end"):
+            seg = LineString([tuple(w["start"][:2]), tuple(w["end"][:2])])
+            if any(seg.distance(e) <= reach for e in ends):
+                return None
+    hull = cx.src.plan_footprint(lid)[0]
+    if hull is not None and g.distance(hull) <= reach:
+        return None
+    return f"meets no wall of {lid} (within {reach:.1f} m of an end) and lies off its plan hull"
+
+
 def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = None):
     """Round R3 (item 6): ``line_role`` ``wall`` on a picture box (or a drawn entity, or a ``hull_wall`` completion that names a line): code reads
     the drawn lines of the box (``box_lines``), makes the wall of them (``wall_from_lines``: a parallel pair, else a single line at the level's wall
@@ -778,6 +796,10 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("does_not_cut_a_room", cut < p["line_cuts_room_share"], r3(cut), p["line_cuts_room_share"]))
     if cut >= p["line_cuts_room_share"]:
         return REJECTED, f"the line of {ref} runs inside a room over {cut:.0%} of its length: a wall does not cut a room", checks, effect, True
+    meets = line_meets_building(cx, g, lid)                   # review of 10 Dec 2026: a wall stands in the building, not in the air
+    checks.append(chk("meets_the_building", meets is None, meets, p["line_box_meet_reach_m"], "a wall end or the hull of the level"))
+    if meets is not None:
+        return REJECTED, f"the line of {ref} {meets}: a wall stands in the building", checks, effect, True
     for w in cx.src.reading.of_level("walls", lid):
         if w.get("start") and w.get("end") and AB._along(made["line"], w, max(made["width"], float(w.get("thickness") or 0.0)) / 2.0
                                                           + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
@@ -2228,7 +2250,7 @@ def v_finding_verdict(cx: Ctx, rec: dict):
             why.append(f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
                        + ("" if here else f" and on {t.level}, not {FT.evidence_level(row, key)}"))
             continue
-        bad = None if waived is not None else run_rule(rule, cx, row, t)   # off the plan: the plan is the evidence, no element is wanted
+        bad = run_rule(rule, cx, row, t)         # review of 10 Dec 2026: off the plan only the REACH test is waived (``questions.place_check`` measured it); the evidence must still be the thing
         (why if bad else fit).append(f"{ref}: {bad}" if bad else ref)
     need = p["finding_critical_evidence_min"] if row.get("severity") == "critical" else p["finding_evidence_min"]
     checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,

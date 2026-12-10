@@ -125,7 +125,7 @@ def fit_edge_of_outdoor(cx, row: dict, t) -> Optional[str]:
     if near > p["finding_piece_reach_m"]:
         return f"it lies {near:.2f} m from the finding's pieces (it must lie within {p['finding_piece_reach_m']:.2f} m)"
     mine = set(segs)
-    others = [o for o in _neighbour_segments(cx, t, 0.7) if o not in mine]
+    others = [o for o in _neighbour_segments(cx, t, p["finding_neighbour_reach_m"]) if o not in mine]
     if others and mine & set(paired(list(segs) + others)):
         return "it has a parallel partner at wall-face distance: it is a wall's face, not a single line"
     edges = _site_edges(cx, row.get("level"))

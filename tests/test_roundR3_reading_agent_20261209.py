@@ -440,7 +440,7 @@ def test_item3_a_loop_point_off_the_plan_needs_no_element_near_it():
     cx = _cx3(loop=[{"kind": "lift_missing", "level": "L1", "place": [300.0, 300.0], "element_ids": []}])
     cx.p["loop_place_walls_min"] = 0
     cx.src.plan_footprint = lambda lid: (__import__("shapely.geometry", fromlist=["box"]).box(0, 0, 26, 6), 12)
-    v, msg, checks, effect, ch = _v3(cx, "lf_001", ["r_L1_hall"])
+    v, msg, checks, effect, ch = _v3(cx, "lf_001", ["r_L1_lift"])
     assert v != "rejected" and effect["place_check"]["state"] == "off_plan" and any(c["name"] == "place_off_plan" for c in checks), msg
     assert "lift_missing" in FT.PLACE_WAIVER and "room_missing" not in FT.PLACE_WAIVER
 
@@ -742,7 +742,10 @@ def _ent(handle, layer, a, b):
 def _cx6(lines, building=None):
     """A context whose source holds the given drawn lines ``(handle, layer, a, b)`` (building metres = drawing units)."""
     ents = [_ent(*ln) for ln in lines]
-    cx = _cx5(building or _box_building())
+    if building is None:
+        building = _box_building()
+        building["walls"].append({"id": "w_stub", "level_id": "L0", "start": [10.0, -1.0], "end": [10.0, -0.2], "thickness": 0.2})   # a wall end the lines meet
+    cx = _cx5(building)
     cx.src.entities_in = lambda file, box: ents
     cx.src.segments_of = lambda e, level: list(e.segs)
     return cx

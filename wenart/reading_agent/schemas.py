@@ -35,8 +35,13 @@ FINDING_VERDICTS = ("false", "by_design")
 ROOM_SIZES = ("small", "medium", "large")
 # round R3 (item 5): the room types a reader may name for a room it points at in the picture where no label is drawn (the project's vocabulary,
 # ``building.ROOM_TYPES`` without the types that say nothing)
-ROOM_ADD_TYPES = ("living", "dining", "bedroom", "kitchen", "bathroom", "wc", "hall", "balcony", "storage", "prayer", "stair", "shaft",
-                  "garage", "technical", "porch")
+def _room_add_types() -> tuple:
+    from wenart.building import ROOM_TYPES
+
+    return tuple(t for t in ROOM_TYPES if t not in ("other", "unknown"))        # review of 10 Dec 2026: derived, never a second list
+
+
+ROOM_ADD_TYPES = _room_add_types()
 
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
 IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")

@@ -444,3 +444,38 @@ def test_m5_the_area_text_of_a_drawn_terrace_is_not_compared_with_the_inferred_f
     assert RC.area_findings(page, tf, [_terrace_room()], "L4", [], other), "another stated area is another text"
     drawn = _terrace_room(label_raw="Teras", inferred=False)
     assert RC.area_findings(page, tf, [drawn], "L4", [], site), "a room the plan names (or a built one) is still checked against its text"
+
+
+# ---- smaller fixes of the review
+def test_small_the_off_plan_waiver_still_runs_the_rule_so_the_evidence_must_be_the_thing():
+    cx = R3._cx3(loop=[{"kind": "lift_missing", "level": "L1", "place": [300.0, 300.0], "element_ids": []}])
+    cx.p["loop_place_walls_min"] = 0
+    cx.src.plan_footprint = lambda lid: (__import__("shapely.geometry", fromlist=["box"]).box(0, 0, 26, 6), 12)
+    verdict, msg, checks, effect, _ = R3._v3(cx, "lf_001", ["r_L1_lift"])
+    assert verdict != "rejected" and effect["place_check"]["state"] == "off_plan", msg
+    verdict, msg, *_ = R3._v3(cx, "lf_001", ["r_L1_hall"])           # a hall is a drawn thing of the level, not a lift: the waiver does not make it evidence
+    assert verdict == "rejected" and "not a lift" in msg, msg
+
+
+def test_small_a_line_in_a_box_must_meet_the_building():
+    from wenart.reading_agent import verify as VF
+
+    near = R3._cx6([("A1", "WALL", (10.0, 0.0), (10.0, 4.0))])
+    assert R3._line_role(near, R3._ibox())[0] != VF.REJECTED
+    far = R3._cx6([("A1", "WALL", (20.0, 0.0), (20.0, 4.0))])
+    verdict, msg, checks, effect, _ = R3._line_role(far, R3._ibox(19.0, -1.0, 21.0, 5.0))
+    assert verdict == VF.REJECTED and "meets no wall" in msg and any(c["name"] == "meets_the_building" and not c["ok"] for c in checks), msg
+
+
+def test_small_the_room_add_types_come_from_the_building_vocabulary_and_the_reaches_are_named():
+    import inspect
+
+    from wenart import building as B
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import params
+    from wenart.reading_agent import schemas as SC
+
+    assert set(SC.ROOM_ADD_TYPES) == set(B.ROOM_TYPES) - {"other", "unknown"}
+    p = params()
+    assert p["finding_neighbour_reach_m"] == 0.7 and p["line_box_meet_reach_m"] == 0.5
+    assert "_neighbour_segments(cx, t, 0.7)" not in inspect.getsource(FT)
