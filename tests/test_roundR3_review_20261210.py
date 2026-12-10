@@ -975,3 +975,24 @@ def test_review_s2_the_draft_writes_the_kind_of_every_self_check_row_and_a_drawn
     b = dict(a, draft_answer={"titles": [{"id": "TEXT:CD", "text": "A"}], "finding": "sc009"})
     assert ID.question_print(a) != ID.question_print(b) and ID.question_loose(a) != ID.question_loose(b), "a drawn title id is part of the identity"
     assert ID.question_print(a) == ID.question_print(dict(a, draft_answer={"titles": [{"id": "TEXT:AB", "text": "A"}], "finding": "sc009"}))
+
+
+# ---- review (smaller): a refuted finding is found again without the number its check gave its place
+def test_review_a_refuted_rc7_finding_is_found_again_when_the_place_numbers_shift():
+    from wenart import reading_check as RCK
+    from wenart.reading_agent import verify as VF
+
+    row = {"id": "sc091", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 4: room label 'DEPO' at (21.53, -1.12) m in no closed face",
+           "element_ids": [], "place": 4, "at": [21.53, -1.12]}
+    fp = VF.finding_print("self_check", row)
+    assert fp["message"] == "room label 'DEPO' at (21.53, -1.12) m in no closed face" and fp["place"] == 4, "the stored fingerprint holds no place number in its message"
+    verdict = {"id": "p1", "finding": "sc091", "verdict": "false", "because": "b", "evidence": ["TEXT:1"], "fingerprint": fp}
+    shifted = {"check": "RC7", "level_id": "L-2", "message": "place 7: room label 'DEPO' at (21.53, -1.12) m in no closed face", "place": 7}
+    res = RCK.agent_verdicts([dict(shifted)], {"agent_finding_verdicts": [verdict]})
+    assert res["matched"] and not res["unmatched"], "the place is now number 7: the same finding"
+    other = dict(shifted, message="place 7: room label 'OTOPARK' at (19.74, -1.12) m in no closed face")
+    res = RCK.agent_verdicts([other], {"agent_finding_verdicts": [verdict]})
+    assert res["unmatched"] and not res["matched"], "the wrong case: another label is another finding"
+    older = dict(verdict, fingerprint=dict(fp, message="place 4: " + fp["message"]))          # a file published before: the full message
+    res = RCK.agent_verdicts([dict(shifted)], {"agent_finding_verdicts": [older]})
+    assert res["matched"], "a stored fingerprint with the full message still matches"

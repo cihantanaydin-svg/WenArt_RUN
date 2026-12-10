@@ -2188,8 +2188,10 @@ def finding_of(cx: Ctx, fid: str) -> Optional[tuple]:
 def finding_print(source: str, row: dict) -> dict:
     """What identifies a finding across readings (the self-check's ``sc`` ids follow the sort order, they are not stable): its check,
     level, message and place; ``reading_check`` matches the same on the new reading (``agent_verdicts``)."""
+    from wenart import reading_check as RCK
+
     out = {"source": source, "id": row.get("loop_id") or row.get("id"), "check": row.get("check"), "level": row.get("level"),
-           "message": str(row.get("message") or row.get("description") or "")[:300],
+           "message": RCK.unnumbered_message(row.get("message") or row.get("description"), row.get("place")),
            "element_ids": list(row.get("element_ids") or [])[:12], "place": row.get("place")}
     if row.get("loop_id"):
         out["packet_id"] = row.get("id")

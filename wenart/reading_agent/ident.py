@@ -46,12 +46,10 @@ def _stable(obj):
 
 def _unnumbered(text, row) -> str:
     """A finding's message without the number its check gave the place (RC7 words ``place 4: ...``): that number follows the order of
-    this reading's places, not the drawing."""
-    text = str(text or "")
-    n = (row or {}).get("place")
-    if isinstance(n, int) and not isinstance(n, bool):
-        text = text.replace(f"place {n}: ", "", 1)
-    return text
+    this reading's places, not the drawing (``reading_check.unnumbered_message``, the same rule that finds a refuted finding again)."""
+    from wenart.reading_check import unnumbered_message
+
+    return unnumbered_message(text, (row or {}).get("place"))
 
 
 def question_print(q: dict, why: Optional[str] = None) -> str:

@@ -943,11 +943,21 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
 AGENT_STATUS = "refuted_by_agent"
 
 
+def unnumbered_message(message, place) -> str:
+    """A finding's message (first 300 characters) without the number its check gave its place (RC7 words ``place 4: ...``): that number follows
+    the order of the places of one reading, so it shifts when a place comes or goes; a finding is found again without it."""
+    text = str(message or "")
+    if isinstance(place, int) and not isinstance(place, bool):
+        text = text.replace(f"place {place}: ", "", 1)
+    return text[:300]
+
+
 def agent_verdicts(findings: list, building: dict) -> dict:
     """Round R2 (item 5): the findings the reasoning reader's accepted ``finding_verdict`` decisions
     (``building["agent_finding_verdicts"]``, ``wenart.ingest.agent_reading.refute_finding``) name get ``status: refuted_by_agent`` with
     ``refuted_by`` (the evidence ids), ``status_reason`` and ``decided_by: agent``; a refuted finding stays in the list and leaves the
-    counts and the verdict. A finding is found again by its check, level and message (the ``sc`` ids follow the sort order).
+    counts and the verdict. A finding is found again by its check, level and message less the number of its place (the ``sc`` ids follow the sort order, the place
+    numbers shift: ``unnumbered_message``).
     ``{"rows", "matched", "unmatched"}``."""
     rows = [r for r in building.get("agent_finding_verdicts") or [] if isinstance(r, dict) and (r.get("fingerprint") or {}).get("source") == "self_check"]
     matched, unmatched = [], []
@@ -955,7 +965,7 @@ def agent_verdicts(findings: list, building: dict) -> dict:
         fp = r["fingerprint"]
         hit = next((f for f in findings if f.get("status") != AGENT_STATUS and f.get("check") == fp.get("check")
                     and (f.get("level_id") or None) == (fp.get("level") or None)
-                    and str(f.get("message") or "")[:300] == str(fp.get("message") or "")[:300]), None)
+                    and unnumbered_message(f.get("message"), f.get("place")) == unnumbered_message(fp.get("message"), fp.get("place"))), None)
         if hit is None:
             unmatched.append(r["id"])
             continue
