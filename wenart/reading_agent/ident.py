@@ -197,7 +197,8 @@ def _counts(folder: Path, draft: dict) -> dict:
            "completions": len(draft.get("completions") or []), "self_check_findings": len((draft.get("self_check") or {}).get("findings") or []),
            "loop_findings_open": (draft.get("loop_findings") or {}).get("open")}
     try:
-        out["images"] = len(json.loads((folder / "images.json").read_text(encoding="utf-8")))
+        # the zoom crops the measure step appends after the packet was made are no part of the packet's images
+        out["images"] = len([k for k in json.loads((folder / "images.json").read_text(encoding="utf-8")) if not str(k).startswith("zoom-")])
     except (OSError, ValueError, TypeError):
         pass
     return out

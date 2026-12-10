@@ -679,3 +679,82 @@ def test_cause7_the_packets_open_field_is_the_gates_and_names_the_judges_rows_ap
         pytest.skip("the round-4 packet is not on this machine")
     rows = json.loads(p.read_text(encoding="utf-8"))["loop_findings"]["rows"]
     assert len(DR.open_loop_findings(rows)) == 84 and len(DR.judge_open_findings(rows)) == 15
+
+
+# ------------------------------------------------------------------------------------------------------ cause 8: the carry-overs of pass 6
+def test_cause8_a_pin_nine_km_away_is_no_agreement_even_when_no_signature_holds_a_scale():
+    from wenart.reading_agent import params
+    from wenart.reading_agent import pointed as PT
+
+    p = params()
+    old = {"kind": "region", "file": "a.dxf", "at": [0.0, 0.0]}
+    assert PT.agrees(old, {"kind": "region", "file": "a.dxf", "at": [900000.0, 0.0]}, p) is False, "9 km at the default scale"
+    assert PT.agrees(old, {"kind": "region", "file": "a.dxf", "at": [10.0, 0.0]}, p) is True, "10 cm"
+    assert PT.agrees({"kind": "region", "at": [0.0, 0.0]}, {"kind": "region", "at": [900000.0, 0.0]}, p) is None, "no file, no scale: nothing to compare"
+
+
+def test_cause8_the_zoom_images_of_the_measure_step_are_no_images_of_the_packet(tmp_path):
+    import json
+
+    from wenart.reading_agent import ident as ID
+
+    (tmp_path / "images.json").write_text(json.dumps({"sheet-001": {}, "region-L0": {}, "zoom-001": {}, "zoom-002": {}}), encoding="utf-8")
+    assert ID._counts(tmp_path, {})["images"] == 2
+
+
+def test_cause8_the_guess_of_an_area_knows_the_readers_own_phrases_and_not_the_architects_self_check():
+    from wenart.blender import architect_lessons as L
+
+    for text in ("a packet of two towels for the bathroom", "the sheet frame of the plot is drawn", "the architect's self-check lists the sofa",
+                 "the Architect’s self check lists the bed"):
+        assert L.guess_area(text) == "other", text
+    for text in ("the self check of the reading lists the walls", "the gate must compare the findings", "a line set is a wall or a notation",
+                 "the reader builds the walls of a file first", "findings by identity are counted once"):
+        assert L.guess_area(text) == "reading", text
+
+
+def test_cause8_a_model_that_adds_a_reading_lesson_brings_no_architect_checks(tmp_path):
+    import json
+
+    from tests.test_lessons import MockModel
+    from wenart.agent import lessons as LA
+
+    path = tmp_path / "lessons.json"
+    path.write_text(json.dumps({"version": 1, "lessons": []}), encoding="utf-8")
+    rid = LA.rule_ids()[0]
+    reply = {"lesson": "The reading agent's gate compares findings by identity.", "area": "reading", "question": "Does the gate compare them?", "checks": [rid]}
+    rec = LA.add_with_ai("the reading agent's gate", MockModel(critic=[reply]), path=path)
+    assert rec["area"] == "reading" and rec["checks"] == [] and rec["status"] == "open", rec
+    other = dict(reply, lesson="Every bed has a nightstand.", area="furniture")
+    rec = LA.add_with_ai("beds", MockModel(critic=[other]), path=path)
+    assert rec["area"] == "furniture" and rec["checks"] == [rid]
+
+
+def test_cause8_a_measure_is_a_defined_test_a_defined_check_and_a_rule_the_check_names(tmp_path):
+    from wenart.blender import architect_lessons as L
+
+    (tmp_path / "wenart" / "reading_check").mkdir(parents=True)
+    (tmp_path / "wenart" / "reading_check" / "x.py").write_text('CHECKS = {"RC99": "a check"}\nRULE = "the_rule"\n', encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text('# def test_in_a_comment(\nS = "def test_in_a_string("\n\n\ndef test_real():\n    pass\n', encoding="utf-8")
+
+    def probs(*c):
+        return L.reading_measure_problems({"checks": list(c)}, root=tmp_path)
+
+    assert probs("test:tests/test_x.py::test_real") == []
+    assert probs("test:tests/test_x.py::test_in_a_comment") and probs("test:tests/test_x.py::test_in_a_string"), "a text search is no test"
+    assert probs("RC99", "RC99:the_rule") == []
+    assert probs("RC99:no_such_rule") and probs("RC98")
+
+
+def test_cause8_every_stored_reading_lesson_is_measured_by_what_exists_and_the_retagged_ones_are_reading():
+    import json
+
+    from wenart.blender import architect_lessons as L
+
+    xs = {x["id"]: x for x in json.loads(L.LESSONS_FILE.read_text(encoding="utf-8"))["lessons"]}
+    for i in ("UL335", "UL373", "UL427", "UL428", "UL671"):
+        assert xs[i]["area"] == "reading" and xs[i]["checks"], i
+    assert xs["UL705"]["area"] == "process"
+    assert all(L.reading_measure_problems(x) == [] for x in xs.values() if x.get("area") == "reading")
+    assert len(xs["UL731"]["checks"]) >= 3 and len(xs["UL758"]["checks"]) >= 3, "named tests that only partly measured the lesson are joined by the rest"

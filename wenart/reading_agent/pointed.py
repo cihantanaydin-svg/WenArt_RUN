@@ -125,6 +125,9 @@ def agrees(old: dict, new: dict, p: dict) -> Optional[bool]:
     tol = float(p.get("ident_place_tol_m", 0.5))
     d = None
     mpu = new.get("mpu") or old.get("mpu")
+    if not mpu and old.get("file") and old.get("file") == new.get("file"):
+        # no scale on either signature, but the same drawing file: the default scale of a region still tells a pin 9 km away from one at the place
+        mpu = p.get("region_mpu_default", 0.01)
     if old.get("at") and new.get("at") and mpu:
         # the place is compared in the DRAWING's frame: the building's metres follow the registration of the storey, which the published pins moved
         # (the same stair is 2.8 m elsewhere in the building's frame once its anchor is pinned): ``at_m`` is kept for the reader, never compared

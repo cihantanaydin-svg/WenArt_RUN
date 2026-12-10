@@ -12525,3 +12525,24 @@ The packet said 99 open loop findings for real13 and the gate 84. The packet cou
 against a reading). real13: 84 + 15 judge rows = 99. real19 has no judge row (33 and 33). One function now, `draft.open_loop_findings`, is
 used by the packet's count, by `gate._loop` and by `gate._loop_open`; the packet's `open` is the count the gate measures, and `open_judge` says
 how many opinions of the judge are listed beside them (not part of the loop target).
+
+### Cause 8: the carry-overs of pass 6
+
+Six small things the review of pass 6 left open, each a general rule.
+1. `pointed.agrees`: two signatures of the same drawing file with a place and no scale on either side were never compared (so a pin 9 km away
+   agreed). The region default scale (`region_mpu_default`) now applies when the file is the same; no file and no scale still gives "nothing to
+   compare" (None).
+2. `ident._counts`: the packet's image count excludes the `zoom-*` crops the measure step appends to `images.json` after the packet was made, so
+   a measured packet keeps the identity of the one that was made.
+3. The guess of a lesson's area (`architect_lessons.guess_area`): the false positives "the packet", "a packet" and "sheet frame" are out;
+   "architect's self-check" (the furnished building's own) is stripped first (`NOT_READING_PHRASES`); the reader's own phrases "self check",
+   "line set", "findings by identity", "reader builds", "gate must compare" are in.
+4. Lessons that taught the reading stage were of area `other`: UL335 and UL373 (the score's truth and the scorer; measure `gate:score`), UL427 and
+   UL428 (regions and levels: attic plans, frames, sections; `gate:regress`), UL671 (a failed optional stage; RC6) are `reading` now. UL705 (a
+   process request: run a pod) is `process`. UL430, UL524, UL616 and UL713 teach the build and stay `other`.
+5. `agent.lessons.add_with_ai`: when the area is `reading` (given, the model's or guessed), the model's checks (rule ids of the furnished building)
+   are dropped; a reading lesson is measured by a reading measure.
+6. `reading_measure_problems`: a test is found in the file's syntax tree (a comment or a string that holds `def name(` is no test); an RC id is any
+   id the reading check package defines (not only `reading_check.CHECKS`: RC8 to RC18 are in other modules); `RC<n>:<rule>` needs a rule the
+   package names. UL731 (the harness) and UL758 (reach and label kind) named one test each that measured them in part: three tests each now.
+Tests: `tests/test_roundR5_reading_agent_20261210.py::test_cause8_*` (six).

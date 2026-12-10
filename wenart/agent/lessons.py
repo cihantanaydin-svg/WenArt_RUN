@@ -84,7 +84,12 @@ def add_with_ai(request: str, model=None, path: Optional[Path] = None, area: Opt
     if not data.get("lesson"):
         return L.add_lesson(request, area=area, path=path)
     checks = [c for c in data.get("checks") or [] if c in ids]
-    return L.add_lesson(request, data["lesson"], area=area or (data.get("area") if data.get("area") not in (None, "other") else None), question=data.get("question"),
+    area = area or (data.get("area") if data.get("area") not in (None, "other") else None)
+    if (area or L.guess_area(f"{request} {data['lesson']}")) == L.READING_AREA:
+        # the model's checks are rule ids of the furnished building: a reading lesson is measured by a reading measure (RC, gate, test), set by the one who
+        # adds it (``lesson.py`` / ``--checks``), never by the model's guess among the architect's rules
+        checks = []
+    return L.add_lesson(request, data["lesson"], area=area, question=data.get("question"),
                         checks=checks, status="rule" if checks else "open", path=path)
 
 

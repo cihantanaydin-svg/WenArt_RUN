@@ -83,15 +83,21 @@ PROMPT_LIMIT = 40
 # PHRASES (never a single common word, never a round label) that name the reading stage's own things: a request that holds one is of the reading area
 # when nobody gave it an area (review pass 5, item 5: "reading", "proposal", "anchor", "pinned", "gate" are words of the furnished building too: "a living
 # room keeps one anchor piece", "a kitchen proposal", "pinned to the plot boundary")
-READING_WORDS = ("reading agent", "reading_agent", "reasoning reader", "reading check", "reading_check", "self-check", "fit rule", "standing decision",
-                 "published file", "packet identity", "stacking anchor", "pre-flight", "finding verdict", "finding_verdict", "proposals file", "structure loop",
-                 "the packet", "a packet", "stored reading", "hull closure", "hull completion", "structure reader", "sheet frame", "loop finding")
+READING_WORDS = ("reading agent", "reading_agent", "reasoning reader", "reading check", "reading_check", "self-check", "self check", "fit rule",
+                 "standing decision", "published file", "packet identity", "stacking anchor", "pre-flight", "finding verdict", "finding_verdict",
+                 "proposals file", "structure loop", "stored reading", "hull closure", "hull completion", "structure reader", "loop finding",
+                 "line set", "findings by identity", "reader builds", "gate must compare")
+# phrases the guess strips first: the furnished building's architect has a self-check of its own ("the architect's self-check lists the sofa"), which is
+# not the reading's (R5 item 3: a false positive of the word "self-check")
+NOT_READING_PHRASES = ("architect's self-check", "architect's self check", "architect self-check", "architect self check", "architects self-check")
 
 
 def guess_area(text: str) -> str:
-    """The area of a request nobody classified: ``reading`` when it holds a phrase of ``READING_WORDS``, else ``other``. Only a guess: an area
-    that is given (``--area``, a model's) is used as it is."""
-    low = str(text or "").lower()
+    """The area of a request nobody classified: ``reading`` when it holds a phrase of ``READING_WORDS`` (after the phrases of ``NOT_READING_PHRASES``
+    are taken out), else ``other``. Only a guess: an area that is given (``--area``, a model's) is used as it is."""
+    low = str(text or "").lower().replace("\u2019", "'")
+    for ph in NOT_READING_PHRASES:
+        low = low.replace(ph, " ")
     return READING_AREA if any(w in low for w in READING_WORDS) else "other"
 
 
@@ -105,9 +111,41 @@ def is_architect_area(area: Optional[str]) -> bool:
 READING_GATES = ("score", "regress", "preflight", "replay", "fuzz", "reading_agent")
 
 
+def _reading_check_ids(root: Path) -> set:
+    """Every reading check id the package defines: ``reading_check.CHECKS`` and the dicts of the other modules (``"RC<n>": "name"``)."""
+    import re
+
+    from wenart import reading_check as RCK
+
+    ids = set(RCK.CHECKS)
+    for f in (root / "wenart" / "reading_check").glob("*.py"):
+        ids.update(re.findall(r"""["'](RC\d+)["']\s*:\s*["']""", f.read_text(encoding="utf-8")))
+    return ids
+
+
+def _reading_check_has_rule(root: Path, rule: str) -> bool:
+    """Does the reading check package name ``rule`` (a quoted word of its sources: the ``rule`` of a finding, a constant)?"""
+    import re
+
+    pat = re.compile(r"""["']""" + re.escape(rule) + r"""["']""")
+    return any(pat.search(f.read_text(encoding="utf-8")) for f in (root / "wenart" / "reading_check").glob("*.py"))
+
+
+def _test_exists(f: Path, name: str) -> bool:
+    """Is ``name`` a function (or method) DEFINED in the file: found in its syntax tree, never by a text search (a comment or a string that holds
+    ``def name(`` is no test)."""
+    import ast
+
+    try:
+        tree = ast.parse(f.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name for n in ast.walk(tree))
+
+
 def reading_measure_problems(x: dict, root: Optional[Path] = None) -> list:
-    """What is wrong with the measures a reading lesson names (empty when every one resolves): a reading check that is not in ``reading_check.CHECKS``, a
-    gate that is none of ``READING_GATES``, a test that is not in its file."""
+    """What is wrong with the measures a reading lesson names (empty when every one resolves): a reading check that is not defined (or a rule it never
+    names), a gate that is none of ``READING_GATES``, a test that is not defined in its file."""
     root = Path(root) if root else LESSONS_FILE.resolve().parents[2]
     out = []
     for c in x.get("checks") or []:
@@ -115,17 +153,18 @@ def reading_measure_problems(x: dict, root: Optional[Path] = None) -> list:
         if c == "build":
             continue
         if c.startswith("RC"):
-            from wenart import reading_check as RCK
-
-            if c.split(":")[0] not in RCK.CHECKS:
+            rc, sep, rule = c.partition(":")
+            if rc not in _reading_check_ids(root):
                 out.append(f"{c}: no such reading check")
+            elif sep and (not rule or not _reading_check_has_rule(root, rule)):
+                out.append(f"{c}: the reading check {rc} names no rule {rule!r}")
         elif c.startswith("gate:"):
             if c[5:] not in READING_GATES:
                 out.append(f"{c}: no such gate (one of {', '.join(READING_GATES)})")
         elif c.startswith("test:"):
             path, _, name = c[5:].partition("::")
             f = root / path
-            if not (f.is_file() and f"def {name}(" in f.read_text(encoding="utf-8")):
+            if not (f.is_file() and name and _test_exists(f, name)):
                 out.append(f"{c}: no such test")
         else:
             out.append(f"{c}: not a measure of a reading lesson (RC<n>, gate:<name>, test:<file>::<test>)")

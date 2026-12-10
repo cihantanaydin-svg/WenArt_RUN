@@ -165,8 +165,8 @@ def test_a_new_lesson_has_the_area_of_the_stage_it_teaches(tmp_path):
     assert LA.add_with_ai("the bathrooms need towels", None, path=path)["area"] == "other"
     assert LA.add_with_ai("the bathrooms need towels", None, path=path, area="decor")["area"] == "decor"
     # a model that answers "other" for a reading matter does not make it other; one that names an area keeps it
-    reply = {"lesson": "The reading's packet must show everything its questions point at.", "area": "other", "question": "Does the packet show it?", "checks": []}
-    assert LA.add_with_ai("the packet", MockModel(critic=[reply]), path=path)["area"] == "reading"
+    reply = {"lesson": "The reading agent's packet must show everything its questions point at.", "area": "other", "question": "Does the packet show it?", "checks": []}
+    assert LA.add_with_ai("the reading agent's packet", MockModel(critic=[reply]), path=path)["area"] == "reading"
     reply = dict(reply, lesson="Every kitchen counter is styled.", area="decor")
     assert LA.add_with_ai("kitchen counters", MockModel(critic=[reply]), path=path)["area"] == "decor"
 
