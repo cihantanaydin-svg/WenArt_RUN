@@ -12043,7 +12043,10 @@ that is no level's plan (a section, a sheet of no class, a plan with no level) t
 a name with a level mark in letters `plan_title_height_ratio` times the region's median text height) raises a `region_split` question
 (`draft_answer.unassigned`) naming the region and the titles. On real13 this finds the terrace plan title that the reading folded into the
 section region r1 (it made no level of it). New thresholds `draft_page_rows`, `unassigned_texts_max`, `plan_title_height_ratio` in
-`defaults.yaml` and `BUILTIN`. Tests: `test_cause7_*`.
+`defaults.yaml` and `BUILTIN`. Review fixes: (S9) `packet.md` and `tools.md` name `draft_pages/` (with the number of paged line sets and files) and the manifest
+counts them (`counts.draft_pages`, `counts.line_sets_paged`), so the reader is told they exist; (S10) the fallback of `unassigned_plans` (a name and a level mark in
+tall letters, no sheet word) is not asked of a section or an elevation (`questions.STOREY_LABEL_REGIONS`): their storey labels are exactly such texts; a plan
+title with a sheet word counts wherever it stands. Tests: `test_cause7_*`, `test_s9_*`.
 
 **Cause 1b (found at the real13 re-run of the round).** Taking the reader's walls out of the layer votes cleared RC4 but left them "on no drawn wall
 line" for RC5 (19 new minor findings: the reader's walls stand on lines of a door layer). `reading_check.cited_segments`: RC5 measures a wall the

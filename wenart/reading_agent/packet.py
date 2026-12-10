@@ -187,6 +187,13 @@ def question_images(src: Source, im: IM.Imager, qs: list, regions: dict, stairs:
 # ------------------------------------------------------------------------------------------------------ the text
 
 
+def paged_line_sets(draft: dict) -> tuple:
+    """``(files, rows)``: the line-set pages the draft names (``per_level.<L>.line_sets.pages``, written under ``draft_pages/``) and the
+    line sets they hold (review S9: the packet's text and its manifest count them, so the reader is told they exist)."""
+    pages = [pg for per in (draft.get("per_level") or {}).values() for pg in ((per.get("line_sets") or {}).get("pages") or [])]
+    return len(pages), sum(int(pg.get("rows") or 0) for pg in pages)
+
+
 def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int, regions: dict) -> str:
     kinds: dict = {}
     for q in qs:
@@ -225,6 +232,9 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              f"- the structure loop's open findings of this project: {draft['loop_findings']['open']} "
              f"(date {draft['loop_findings'].get('date')})",
              f"- completions the build would make: {len(draft['completions'])}",
+             *([f"- **`draft_pages/`**: {paged_line_sets(draft)[1]} more line sets in {paged_line_sets(draft)[0]} file(s), the ones past the "
+                f"draft's own list of a level you are asked about (`draft.json` `per_level.<L>.line_sets.pages` names each file); a line set "
+                f"listed there is as much yours to judge as one in `draft.json`"] if paged_line_sets(draft)[0] else []),
              f"- {len(qs)} questions: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())), "",
              "A `loop_finding`'s point is the vision model's own, not the drawing's. When code finds it more than "
              f"{params()['loop_place_reach_m']} m off the level's plan ({params()['loop_balcony_depth_m']} m for a balcony: it is drawn outside the walls; `place_check.state` `off_plan`) the question has no place "
@@ -268,7 +278,8 @@ def tools_md(project: str, packet: Path) -> str:
     return f"""# The measuring commands
 
 Run from the repository root. Every command prints JSON (the thing's `id`, its place in the building's metres where the level has
-a frame, the numbers). `--at` and `--to` take any id of the packet (`draft.json`) or a pixel box `image:<name>:x0,y0,x1,y1`.
+a frame, the numbers). `--at` and `--to` take any id of the packet (`draft.json`, and the line sets paged under `draft_pages/`) or a pixel box
+`image:<name>:x0,y0,x1,y1`.
 
 | command | what it answers |
 |---|---|
@@ -341,6 +352,7 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
                 "reading_how": how, "code_commit": git_head(), "reading_commit": draft.get("reading_commit"),
                 "counts": {"regions": len(draft["regions"]), "levels": len(draft["levels"]), "stairs": len(draft["stairs"]),
                            "questions": len(qs), "images": len(im.manifest), "completions": len(comps),
+                           "draft_pages": paged_line_sets(draft)[0], "line_sets_paged": paged_line_sets(draft)[1],
                            "self_check_findings": len(draft["self_check"]["findings"]),
                            "loop_findings_open": draft["loop_findings"]["open"]},
                 "feedback": feedback}

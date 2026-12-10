@@ -7518,6 +7518,16 @@
    "request": "A waiver measured against the other levels must also be measured against the asked level's own drawing: a point on its fragment is on something it draws (review of R4, S4)",
    "lesson": "A waiver measured against the other levels must also be measured against the asked level's own drawing: a point on its fragment is on something it draws (review of R4, S4)",
    "question": null
+  },
+  {
+   "id": "UL763",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "What the packet holds, the reader must be told: every folder and count in the manifest and the text; a region's fallback title test never reads the storey labels of a section or an elevation (review of R4, S9, S10)",
+   "lesson": "What the packet holds, the reader must be told: every folder and count in the manifest and the text; a region's fallback title test never reads the storey labels of a section or an elevation (review of R4, S9, S10)",
+   "question": null
   }
  ]
 }

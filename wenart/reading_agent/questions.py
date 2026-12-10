@@ -148,11 +148,16 @@ def region_splits(src: Source, draft: dict, p: dict) -> list:
     return out
 
 
+STOREY_LABEL_REGIONS = ("section", "elevation")      # drawings whose tall texts are storey labels (a name and a level mark), never a plan's title
+
+
 def unassigned_plans(src: Source, draft: dict, p: dict) -> list:
     """Round R4 (cause 7): the titled plans no level was read from (pure). A region the reading did not make a floor plan of a level (a
     section, a detail, an unclassed sheet, a plan with no level) may still hold a drawing whose own title names a plan or a roof plan
     (``titles.class_of``): that plan is in no level of the reading. ``[{region, level, titles: [{id, text, class, at}]}]`` with ``at`` in
-    drawing units, one entry per region; a region that is the plan of a level is ``region_splits``'s."""
+    drawing units, one entry per region; a region that is the plan of a level is ``region_splits``'s. The fallback (a name and a level mark in
+    letters taller than the region's own, no sheet word) is not asked of a section or an elevation (review S10): their storey labels are
+    exactly such texts; a plan title WITH a sheet word counts wherever it stands."""
     from wenart.sheets import titles as TT
 
     out = []
@@ -171,8 +176,8 @@ def unassigned_plans(src: Source, draft: dict, p: dict) -> list:
         for t in texts:
             c = TT.class_of(t["text"])
             cls = c[0] if c is not None and c[0] in ("floor_plan", "roof_plan") else None
-            if cls is None and c is None and TT.marks_of(t["text"]) and len(re.findall(r"[^\W\d_]{2,}", t["text"])) >= 2 \
-                    and median > 0 and float(t.get("height") or 0.0) >= p["plan_title_height_ratio"] * median:
+            if cls is None and c is None and r.get("class") not in STOREY_LABEL_REGIONS and TT.marks_of(t["text"]) \
+                    and len(re.findall(r"[^\W\d_]{2,}", t["text"])) >= 2 and median > 0 and float(t.get("height") or 0.0) >= p["plan_title_height_ratio"] * median:
                 cls = "floor_plan"          # a title in letters much taller than the region's own: a name and a level mark, no sheet word
             if cls is None:
                 continue

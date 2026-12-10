@@ -681,6 +681,24 @@ def test_cause7_the_packet_pages_are_written_next_to_the_draft_and_named_by_it(t
     assert draft["per_level"]["L1"]["line_sets"]["not_listed"] == 20 and "pages" not in draft["per_level"]["L1"]["line_sets"]
 
 
+def test_s9_the_packet_text_and_manifest_name_the_paged_line_sets(tmp_path):
+    # review S9: a reader told nothing of draft_pages/ never opens them: packet.md and tools.md name the folder, the manifest counts it
+    from wenart.reading_agent import packet as PK
+
+    per = {"L0": {"walls": {"count": 3}, "line_sets": {"pages": [{"file": "draft_pages/L0_line_sets_1.json", "rows": 8},
+                                                                  {"file": "draft_pages/L0_line_sets_2.json", "rows": 5}]}},
+           "L1": {"walls": {"count": 2}, "line_sets": {"not_listed": 4}}}
+    assert PK.paged_line_sets({"per_level": per}) == (2, 13)
+    assert PK.paged_line_sets({"per_level": {"L1": per["L1"]}}) == (0, 0)
+    draft = {"source": "fresh", "reading_commit": "c", "status": "ok", "regions": [], "levels": [], "stairs": [], "per_level": per,
+             "self_check": {"findings": []}, "loop_findings": {"open": 0}, "completions": []}
+    md = PK.packet_md("p", draft, [], {}, 1, {})
+    assert "`draft_pages/`" in md and "13 more line sets in 2 file(s)" in md
+    assert "draft_pages/" in PK.tools_md("p", tmp_path)
+    plain = PK.packet_md("p", dict(draft, per_level={"L1": per["L1"]}), [], {}, 1, {})
+    assert "13 more line sets" not in plain, "no pages: the line is not there"
+
+
 def _regions(**kw):
     base = {"id": "r1", "class": "section", "level": None, "file": "f.dxf", "box": [0, 0, 100, 100], "use": None}
     return dict(base, **kw)
@@ -714,11 +732,14 @@ def test_cause7_a_title_with_a_name_and_a_level_mark_but_no_sheet_word_counts_on
     small = [{"id": f"TEXT:{k}", "text": "note text here", "at": [1.0, 2.0 + k], "height": 1.0} for k in range(6)]
     tall = {"id": "TEXT:9", "text": "TERAS (+13.30 KOTU) PLANI", "at": [10.0, 90.0], "height": 3.0}
     src, p = _plan_cx(small + [tall])
-    assert [t["id"] for t in Q.unassigned_plans(src, {"regions": [_regions()]}, p)[0]["titles"]] == ["TEXT:9"]
+    assert [t["id"] for t in Q.unassigned_plans(src, {"regions": [_regions(**{"class": None})]}, p)[0]["titles"]] == ["TEXT:9"]
+    # review S10: the same text in a section or an elevation is a storey label of that drawing, not a plan's title
+    for cls in ("section", "elevation"):
+        assert Q.unassigned_plans(src, {"regions": [_regions(**{"class": cls})]}, p) == [], cls
     src2, _ = _plan_cx(small + [dict(tall, height=1.2)])
-    assert Q.unassigned_plans(src2, {"regions": [_regions()]}, p) == [], "a note the size of the others is no title"
+    assert Q.unassigned_plans(src2, {"regions": [_regions(**{"class": None})]}, p) == [], "a note the size of the others is no title"
     src3, _ = _plan_cx(small + [dict(tall, text="+13.30")])
-    assert Q.unassigned_plans(src3, {"regions": [_regions()]}, p) == [], "a bare mark is no plan title"
+    assert Q.unassigned_plans(src3, {"regions": [_regions(**{"class": None})]}, p) == [], "a bare mark is no plan title"
 
 
 def test_cause7_the_question_is_in_the_packets_questions_and_names_the_region():
