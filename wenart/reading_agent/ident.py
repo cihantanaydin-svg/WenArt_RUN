@@ -67,18 +67,23 @@ def question_loose(q: dict) -> str:
     return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": sorted(q.get("points_at") or []), "draft_answer": _stable(q.get("draft_answer"))})
 
 
+def _kind_of(source: str, row: dict) -> tuple:
+    """What a finding is, by fields every reading of it has: a self-check finding's check and rule, a loop finding's check and kind (a field
+    a later commit adds, such as an RC7 finding's ``claim`` or ``text``, is no part of it: two commits' packets must still agree)."""
+    return (row.get("check"), row.get("rule")) if source == "self_check" else (row.get("check"), row.get("kind"))
+
+
 def finding_loose(source: str, row: dict) -> str:
-    """The group a finding of another packet may belong to: its source, check, kind, claim or rule, severity and level (the same drawn thing
-    is tested apart: ``same_finding``)."""
-    return _h({"source": source, "check": row.get("check"), "kind": row.get("kind"), "claim": row.get("claim"), "rule": row.get("rule"),
-               "level": row.get("level")})
+    """The group a finding of another packet may belong to: its source, what it is (``_kind_of``) and its level (the same drawn thing is
+    tested apart: ``same_finding``)."""
+    return _h({"source": source, "what": _kind_of(source, row), "level": row.get("level")})
 
 
 def finding_print(source: str, row: dict) -> str:
-    """The same for a finding of the self-check or the loop: its check, kind, claim or rule, level, message (less the number of its place),
-    elements and place; never its id."""
-    return _h({"source": source, "check": row.get("check"), "kind": row.get("kind"), "claim": row.get("claim"), "rule": row.get("rule"),
-               "level": row.get("level"), "message": _unnumbered(row.get("message") or row.get("description"), row)[:300],
+    """The same for a finding of the self-check or the loop: what it is, level, message (less the number of its place), elements and place;
+    never its id."""
+    return _h({"source": source, "what": _kind_of(source, row), "level": row.get("level"),
+               "message": _unnumbered(row.get("message") or row.get("description"), row)[:300],
                "element_ids": list(row.get("element_ids") or [])[:12], "place": _place(row.get("place") or row.get("at"))})
 
 

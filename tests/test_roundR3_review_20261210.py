@@ -792,3 +792,15 @@ def test_cause2_a_text_with_no_stored_box_is_as_wide_as_its_letters_and_the_tole
     assert hw == pytest.approx(7 * 0.5 * 0.6 / 2) and hh == pytest.approx(0.25), "'Kitchen' is seven letters of 0.5 m"
     t.data = {}
     assert FT.text_half_extent_m(t, p) == (0.0, 0.0), "neither a box nor a height: the anchor alone"
+
+
+def test_cause1_a_field_a_later_commit_adds_to_a_finding_does_not_make_it_another_finding():
+    from wenart.reading_agent import ident as ID
+
+    row = {"id": "sc091", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 4: room label 'DEPO' in no closed face", "element_ids": [], "place": 4}
+    later = dict(row, id="sc093", at=[21.53, -1.12], text="DEPO", claim="label_in_no_face", place=5, message="place 5: room label 'DEPO' in no closed face")
+    old = ID.identity({"reading_commit": "a", "self_check": {"findings": [row]}, "loop_findings": {"rows": []}}, [])
+    new = ID.identity({"reading_commit": "b", "self_check": {"findings": [later]}, "loop_findings": {"rows": []}}, [])
+    assert old["finding_prints"]["sc091"] == new["finding_prints"]["sc093"], "the place number and the added fields are no part of the print"
+    other = ID.identity({"reading_commit": "b", "self_check": {"findings": [dict(later, check="RC9")]}, "loop_findings": {"rows": []}}, [])
+    assert old["finding_prints"]["sc091"] != other["finding_prints"]["sc093"], "another check is another finding"
