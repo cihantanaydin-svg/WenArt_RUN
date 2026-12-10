@@ -326,10 +326,10 @@ def test_m2_tags_that_say_window_are_no_door_and_tags_of_no_kind_say_nothing():
 
 
 # ---- M3: a label in a schedule table is no room's label: outside every room and the plan hull; wired to RC7:label_in_no_face
-def _table_texts():
+def _table_texts(x=100.0, y=50.0, dy=2.0):
     names = ["Hall", "Kitchen", "Bath", "Bed", "Salon"]
-    return ([{"id": f"TEXT:{k}", "text": n, "at": [100.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k, n in enumerate(names)]
-            + [{"id": f"TEXT:n{k}", "text": f"{10 + k}.5", "at": [110.0, 50.0 - 2 * k], "layer": "t", "height": 1.0} for k in range(5)])
+    return ([{"id": f"TEXT:{k}", "text": n, "at": [x, y - dy * k], "layer": "t", "height": 1.0} for k, n in enumerate(names)]
+            + [{"id": f"TEXT:n{k}", "text": f"{10 + k}.5", "at": [x + 10.0 * dy / 2.0, y - dy * k], "layer": "t", "height": 1.0} for k in range(5)])
 
 
 def _rc7_cx(thing, at=(3.0, 3.0)):
@@ -764,34 +764,86 @@ def test_cause1_the_loose_key_holds_no_packet_id_and_a_question_of_another_check
     assert set(f_old["finding_loose"].values()).isdisjoint(f_new["finding_loose"].values()), "another check is another finding group"
 
 
-# ---- cause 2 (after pass 2): an RC7 label is a text with an extent
-def test_cause2_a_label_whose_place_lies_in_the_texts_drawn_box_fits_and_one_that_misses_it_does_not():
-    # the text's anchor (its box centre) is 0.2 m off the finding's place, 40 m east of the plan; its drawn box is 1.6 m wide and 0.4 m high
-    def label(box_w, box_h):
-        return _kitchen(level="L0", bpoints=[(40.2, 40.0)], box=(100.0 - box_w / 2, 48.0 - box_h / 2, 100.0 + box_w / 2, 48.0 + box_h / 2))
+# ---- cause 2 (after pass 2), reviewed: an RC7 label is a text with a DRAWN extent, never the crop box
+def _outline(x0, y0, x1, y1):
+    from shapely.geometry import box
 
-    verdict, msg, checks, effect, _ = R3._v3(_rc7_cx(label(1.6, 0.4), at=(40.0, 40.0)), "sc001", ["TEXT:1"])
-    assert verdict != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", "0.2 m off the centre, inside the box: " + msg
-    verdict, msg, *_ = R3._v3(_rc7_cx(label(0.1, 0.1), at=(40.0, 40.0)), "sc001", ["TEXT:1"])
-    assert verdict == "rejected" and "outside the drawn extent" in msg, "a box that misses the place by more than the tolerance: " + msg
-    verdict, msg, *_ = R3._v3(_rc7_cx(label(1.6, 0.4), at=(40.0, 41.0)), "sc001", ["TEXT:1"])
-    assert verdict == "rejected", "1 m above the box is another text"
-    verdict, msg, *_ = R3._v3(_rc7_cx(_kitchen(level="L0", bpoints=[(40.03, 40.0)]), at=(40.0, 40.0)), "sc001", ["TEXT:1"])
-    assert verdict != "rejected", "no box: the anchor within finding_mark_tol_m, as before"
+    return box(x0, y0, x1, y1)
 
 
-def test_cause2_a_text_with_no_stored_box_is_as_wide_as_its_letters_and_the_tolerance_is_named():
-    from wenart.reading_agent import fit as FT
+def test_cause2_a_label_whose_place_lies_in_the_texts_outline_fits_and_one_that_misses_it_does_not():
+    def cx_with(poly, at=(40.0, 40.0)):
+        cx = _rc7_cx(_kitchen(level="L0", bpoints=[(40.2, 40.0)]), at=at)
+        cx.src.text_outline = lambda t: poly
+        return cx
+
+    verdict, msg, checks, effect, _ = R3._v3(cx_with(_outline(39.6, 39.9, 41.2, 40.3)), "sc001", ["TEXT:1"])
+    assert verdict != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", "0.2 m off the anchor, inside the outline: " + msg
+    verdict, msg, *_ = R3._v3(cx_with(_outline(40.15, 40.2, 40.3, 40.3)), "sc001", ["TEXT:1"])
+    assert verdict == "rejected" and "outside the drawn extent" in msg, "an outline that misses the place by more than the tolerance: " + msg
+    verdict, msg, *_ = R3._v3(cx_with(_outline(39.6, 39.9, 41.2, 40.3), at=(40.0, 41.0)), "sc001", ["TEXT:1"])
+    assert verdict == "rejected", "1 m above the outline is another text"
+    cx = _rc7_cx(_kitchen(level="L0", bpoints=[(40.03, 40.0)]), at=(40.0, 40.0))
+    assert R3._v3(cx, "sc001", ["TEXT:1"])[0] != "rejected", "no outline: the anchor within finding_mark_tol_m, as before"
+
+
+def _real_text_source(rotated=False, text="KITCHEN", **attribs):
+    """A Source over a real ezdxf TEXT (height 25 drawing units, 0.01 m per unit) at (4000, 4000): building (40, 40), or turned a quarter."""
+    from types import SimpleNamespace
+
+    import ezdxf
+
+    from wenart.reading_agent.source import Source
+
+    doc = ezdxf.new()
+    e = doc.modelspace().add_text(text, dxfattribs=dict({"height": 25.0, "insert": (4000.0, 4000.0)}, **attribs))
+    s = Source.__new__(Source)
+    s.regions = {"r1": {"file": "f.dxf", "box": [0.0, 0.0, 9000.0, 9000.0], "level": {"id": "L0"}, "metres_per_unit": 0.01}}
+    s.levels = {"L0": {"id": "L0", "region_id": "r1"}}
+    s.doc = lambda file: SimpleNamespace(doc=doc)
+    s.docs = lambda: [("f.dxf", s.doc("f.dxf"))]
+    fr = SimpleNamespace(metres_per_unit=0.01, region_id="r1",
+                         to_building=(lambda p: (80.0 - p[1] * 0.01, p[0] * 0.01)) if rotated else (lambda p: (p[0] * 0.01, p[1] * 0.01)))
+    s.frame = lambda lid: fr
+    return s, e.dxf.handle
+
+
+def _real_verdict(s, handle, at):
+    thing = s.entity_thing(f"TEXT:{handle}")
+    cx = _rc7_cx(thing, at=at)
+    cx.src.text_outline = s.text_outline
+    cx.src.texts_in = lambda f, b, limit=0: _table_texts(thing.points[0][0], thing.points[0][1], 200.0)          # the schedule rows stand in the text's own column
+    return R3._v3(cx, "sc001", ["TEXT:1"])
+
+
+def test_cause2_a_real_ezdxf_text_has_its_drawn_extent_not_the_crop_square_round_its_insertion_point():
+    s, h = _real_text_source()
+    t = s.entity_thing(f"TEXT:{h}")
+    assert t.box[2] - t.box[0] == pytest.approx(2 * 25.0 * 9), "the Thing's box is the crop square (half side height x (letters + 2) = 2.25 m)"
+    out = s.text_outline(t)
+    assert out.bounds == pytest.approx((40.0, 40.0, 40.0 + 7 * 0.25 * 0.6, 40.25)), "'KITCHEN': seven letters of a 0.25 m character, 0.6 wide each"
+    verdict, msg, checks, effect, _ = _real_verdict(s, h, (40.5, 40.1))
+    assert verdict != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", msg
+    verdict, msg, *_ = _real_verdict(s, h, (40.5, 41.5))                     # 1.25 m above the text: inside the old crop square, 1 m beyond the drawn extent
+    assert verdict == "rejected" and "outside the drawn extent" in msg, msg
+    verdict, msg, *_ = _real_verdict(s, h, (42.0, 40.1))                     # 1 m past the end of the text
+    assert verdict == "rejected", msg
+
+
+def test_cause2_the_extent_follows_the_alignment_the_rotation_and_a_turned_level():
     from wenart.reading_agent import params
 
+    s, h = _real_text_source(halign=1, valign=2, align_point=(4000.0, 4000.0))          # centred on the point
+    assert s.text_outline(s.entity_thing(f"TEXT:{h}")).bounds == pytest.approx((40.0 - 0.525, 40.0 - 0.125, 40.0 + 0.525, 40.0 + 0.125))
+    s, h = _real_text_source(rotated=True)                                              # the level is turned a quarter: the width runs along building y
+    b = s.text_outline(s.entity_thing(f"TEXT:{h}")).bounds
+    assert b == pytest.approx((40.0 - 0.25, 40.0, 40.0, 40.0 + 1.05))
+    assert _real_verdict(s, h, (39.9, 40.5))[0] != "rejected", "inside along the turned width"
+    assert _real_verdict(s, h, (40.5, 40.1))[0] == "rejected", "the unturned box would hold this place: the turned one does not"
+    s, h = _real_text_source(rotation=90.0)
+    assert s.text_outline(s.entity_thing(f"TEXT:{h}")).bounds == pytest.approx((40.0 - 0.25, 40.0, 40.0, 40.0 + 1.05)), "a text turned in the drawing"
     p = params()
     assert p["finding_label_box_tol_m"] == 0.1 and p["finding_text_width_per_height"] == 0.6
-    t = _kitchen(level="L0", bpoints=[(40.0, 40.0)])
-    t.mpu, t.data = 1.0, {"height": 0.5}
-    hw, hh = FT.text_half_extent_m(t, p)
-    assert hw == pytest.approx(7 * 0.5 * 0.6 / 2) and hh == pytest.approx(0.25), "'Kitchen' is seven letters of 0.5 m"
-    t.data = {}
-    assert FT.text_half_extent_m(t, p) == (0.0, 0.0), "neither a box nor a height: the anchor alone"
 
 
 def test_cause1_a_field_a_later_commit_adds_to_a_finding_does_not_make_it_another_finding():

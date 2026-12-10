@@ -420,19 +420,6 @@ def fit_landing_room(cx, row: dict, t) -> Optional[str]:
 _NUMBER = re.compile(r"^\W*\d+(?:[.,]\d+)?\s*(?:m2|m²|mt2)?\W*$", re.I)
 
 
-def text_half_extent_m(t, p: dict) -> tuple:
-    """``(half width, half height)`` in metres of a drawn text: its stored box (``Thing.box``, DXF units) times the metres per unit; where the
-    thing carries no box, its character height (``data['height']``, DXF units) times ``finding_text_width_per_height`` per letter for the
-    width; ``(0, 0)`` when neither is known (the anchor alone)."""
-    mpu = t.mpu or p["region_mpu_default"]
-    if t.box and len(t.box) == 4 and (t.box[2] - t.box[0] > 0 or t.box[3] - t.box[1] > 0):
-        return abs(t.box[2] - t.box[0]) * mpu / 2.0, abs(t.box[3] - t.box[1]) * mpu / 2.0
-    h = float((t.data or {}).get("height") or 0.0)
-    if h > 0 and t.text:
-        return len(t.text) * h * p["finding_text_width_per_height"] * mpu / 2.0, h * mpu / 2.0
-    return 0.0, 0.0
-
-
 def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
     """``room_missing``, ``plan_not_read``, ``mirror_twin_missing``, ``RC7:label_in_no_face`` (a label no room was read for, or one that lies
     in no closed face): the evidence is the label's own drawn text when it stands in a schedule table, which is no plan: it lies outside every
@@ -458,13 +445,13 @@ def fit_label_in_table(cx, row: dict, t) -> Optional[str]:
         # that stands at that point, and that point must lie off every room and the plan hull; a table elsewhere is another text
         if c is None:
             return f"the text has no place in building metres: it cannot be the label the finding names at {pt}"
-        hw, hh = text_half_extent_m(t, cx.p)
         tol = cx.p["finding_label_box_tol_m"]
         gap = math.hypot(c[0] - pt[0], c[1] - pt[1])
-        in_box = abs(pt[0] - c[0]) <= hw + tol and abs(pt[1] - c[1]) <= hh + tol
+        outline = cx.src.text_outline(t) if hasattr(cx.src, "text_outline") else None        # the drawn extent: height x letters x width, in building axes
+        in_box = outline is not None and outline.buffer(tol).contains(Point(pt))
         if not in_box and gap > cx.p["finding_mark_tol_m"]:
-            return (f"the finding's place lies outside the drawn extent of the text ({2 * hw:.2f} by {2 * hh:.2f} m, grown by {tol:g} m) and "
-                    f"{gap:.2f} m from its anchor: it is not the label the finding names")
+            return (f"the finding's place lies outside the drawn extent of the text (grown by {tol:g} m) and {gap:.2f} m from its anchor: "
+                    f"it is not the label the finding names")
         c = pt
     if c is not None and lv:                    # the text has a place on a plan's level: it must lie off the rooms and the plan's hull
         for rm in cx.src.rooms.values():

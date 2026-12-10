@@ -481,6 +481,60 @@ class Source:
         segs = list(zip(bps, bps[1:])) + ([(bps[-1], bps[0])] if closed and len(bps) > 2 else [])
         return [(a, b) for a, b in segs if math.dist(a, b) > 0]
 
+    def text_outline(self, t: Thing):
+        """The drawn extent of a text as a polygon in the building's metres of its level, or None. Computed from the entity's own height, its
+        letters (``finding_text_width_per_height`` of a character height each, times the entity's width factor), its alignment point and its
+        rotation, then every corner moved to the building: so a level that is turned swaps width and height with it. Never
+        ``read_bakeoff.render._bbox_of``, which is a crop square round a TEXT's insertion point, no extent (review of 10 Dec 2026)."""
+        from shapely.geometry import Polygon
+
+        from wenart.reading_agent import params
+
+        doc = self.doc(t.file) if (t.file and t.handles and t.level) else None
+        e = doc.doc.entitydb.get(t.handles[0]) if doc is not None else None
+        if e is None:
+            return None
+        try:
+            typ = e.dxftype()
+            lines = (RN._text_of(e) or "").splitlines() or [""]
+            n = max(len(x) for x in lines)
+            per = params()["finding_text_width_per_height"]
+            rot = math.radians(float(e.dxf.get("rotation", 0.0) or 0.0))
+            if typ == "MTEXT":
+                h = float(e.dxf.get("char_height", 0) or 0)
+                w = float(e.dxf.get("width", 0) or 0) or n * h * per
+                hh = h * len(lines)
+                ax, ay = (int(e.dxf.get("attachment_point", 1) or 1) - 1) % 3, (int(e.dxf.get("attachment_point", 1) or 1) - 1) // 3
+                x0, y0 = -w * ax / 2.0, -hh * (1 - ay / 2.0)         # left/centre/right; top/middle/bottom
+                ref = tuple(e.dxf.insert)[:2]
+            elif typ in ("TEXT", "ATTRIB", "ATTDEF"):
+                h = float(e.dxf.get("height", 0) or 0)
+                hh = h
+                halign, valign = int(e.dxf.get("halign", 0) or 0), int(e.dxf.get("valign", 0) or 0)
+                ref = tuple(e.dxf.align_point)[:2] if (halign or valign) and e.dxf.hasattr("align_point") else tuple(e.dxf.insert)[:2]
+                w = n * h * per * float(e.dxf.get("width", 1.0) or 1.0)
+                if halign in (3, 5) and e.dxf.hasattr("align_point"):                  # aligned / fit: from the insertion point to the alignment point
+                    ins = tuple(e.dxf.insert)[:2]
+                    w, ref, rot = math.hypot(ref[0] - ins[0], ref[1] - ins[1]), ins, math.atan2(ref[1] - ins[1], ref[0] - ins[0])
+                    halign = 0
+                x0 = {0: 0.0, 1: -w / 2.0, 2: -w, 4: -w / 2.0}.get(halign, 0.0)
+                y0 = -h / 2.0 if (valign == 2 or int(e.dxf.get("halign", 0) or 0) == 4) else (-h if valign == 3 else 0.0)   # baseline and bottom 0, middle, top
+            else:
+                return None
+            if h <= 0 or w <= 0:
+                return None
+            c, sn = math.cos(rot), math.sin(rot)
+            corners = []
+            for lx, ly in ((x0, y0), (x0 + w, y0), (x0 + w, y0 + hh), (x0, y0 + hh)):
+                bp = self.to_building(t.level, (ref[0] + lx * c - ly * sn, ref[1] + lx * sn + ly * c))
+                if not bp:
+                    return None
+                corners.append(tuple(bp))
+            g = Polygon(corners)
+            return g if g.is_valid else g.buffer(0)
+        except Exception:  # noqa: BLE001 - a malformed text has no extent: the anchor alone is compared
+            return None
+
     def entity_segments(self, t: Thing) -> list:
         """The segments of the entity a thing stands for (``segments_of``), ``[]`` when it is none or its drawing is not open."""
         doc = self.doc(t.file) if (t.file and t.handles and t.level) else None
