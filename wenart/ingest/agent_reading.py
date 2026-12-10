@@ -404,7 +404,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                         + (f", turned {d_theta:+.3f} degrees" if abs(d_theta) > 1e-9 else "") + note)
         for dec, (pa, pb), *_ in pairs:
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
-                       "was": recs[0].get("was"), "regions": [r.id for r in group]}
+                       "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id}
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
                                + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
@@ -889,6 +889,19 @@ def keep_completions(building: dict, decs: list) -> list:
     return out
 
 
+def pinned_shifts(outcomes: list) -> dict:
+    """``{level id: (dx, dy)}``: how far this run's stacking anchors moved each level (the applied outcomes of the sheets stage). A verdict
+    measured on the packet's reading holds metres of the UNPINNED frame; a level this run pinned stands that much off (review of 10 Dec
+    2026, M1), so what the verdict carries in building metres (a drawn line, a label's place, an outline) is moved with it. The
+    ingest refuses a turn, so a shift is the whole transform."""
+    out = {}
+    for o in outcomes or []:
+        ch = o.get("changed") or {}
+        if o.get("op") == "stacking_anchor" and o.get("outcome") == "applied" and ch.get("level") and ch.get("shift_m"):
+            out[ch["level"]] = (float(ch["shift_m"][0]), float(ch["shift_m"][1]))
+    return out
+
+
 def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None, decisions=None) -> list:
     """The building-level decisions on the finished reading (in place); returns every outcome, the sheets stage's first, and
     writes ``building["agent_reading"]``."""
@@ -898,6 +911,7 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
     outs = list(sheet_outcomes or [])
     seen = {o["id"] for o in outs}
     comp = []
+    shifts = pinned_shifts(outs)
     for dec in pins.get("decisions") or []:
         op = (dec.get("effect") or {}).get("op")
         if dec["id"] in seen:
@@ -911,10 +925,10 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 comp.append(dec)
             elif op == "line_role":
                 from wenart.ingest import agent_build as AB
-                outs.append(AB.set_line_role(building, dec, p, decisions))
+                outs.append(AB.set_line_role(building, dec, p, decisions, shifts))
             elif op == "room_add":
                 from wenart.ingest import agent_build as AB
-                outs.append(AB.add_room(building, dec, p, decisions))
+                outs.append(AB.add_room(building, dec, p, decisions, shifts))
             elif op == "opening_merge":
                 from wenart.ingest import agent_build as AB
                 outs.append(AB.merge_openings(building, dec, p))

@@ -238,3 +238,57 @@ def test_b4_verify_refuses_a_file_of_another_packet_whole_and_maps_it_with_the_r
     f.write_text(json.dumps(doc), encoding="utf-8")
     res = VF.verify(PROJECT, out, f, tmp_path / "r2", projects_dir=PROJECTS)
     assert not res["rejected_whole"] and res["packet_identity"]["match"] is True and len(res["verdicts"]) == 1 and qs
+
+
+# ---- M1: what a verdict carries in building metres lands right on a level this run pinned
+def _shift_building(b, dx, dy):
+    for w in b["walls"]:
+        w["start"], w["end"] = [w["start"][0] + dx, w["start"][1] + dy], [w["end"][0] + dx, w["end"][1] + dy]
+    return b
+
+
+def test_m1_pinned_shifts_are_read_from_the_applied_anchor_outcomes_of_the_sheets_stage():
+    from wenart.ingest import agent_reading as AGR
+
+    outs = [{"id": "a", "op": "stacking_anchor", "outcome": "applied", "changed": {"shift_m": [1.5, -2.0], "level": "L1"}},
+            {"id": "b", "op": "stacking_anchor", "outcome": "confirmed", "changed": {"shift_m": [9.0, 9.0], "level": "L2"}},
+            {"id": "c", "op": "line_role", "outcome": "applied"}]
+    assert AGR.pinned_shifts(outs) == {"L1": (1.5, -2.0)} and AGR.pinned_shifts(None) == {}
+
+
+def test_m1_a_line_from_a_picture_box_lands_on_the_pinned_level():
+    from wenart.ingest import agent_build as AB
+
+    dec = {"id": "p9", "kind": "line_role", "label": "from_documents", "reason": "r", "effect": {
+        "op": "line_role", "level": "L0", "role": "wall", "was": "", "from_box": True, "line": [[10.0, 0.0], [10.0, 4.0]], "width": 0.2,
+        "entities": "LINE:A1,LINE:A2", "layer": "WALL", "target": "image:p:1,1,2,2"}}
+    b = R3._box_building()
+    assert AB.set_line_role(b, dec, {}, None, {"L0": (1.5, -2.0)})["outcome"] == "applied"
+    new = b["walls"][-1]
+    assert new["start"] == [11.5, -2.0] and new["end"] == [11.5, 2.0], "the line follows the level's pin"
+    plain = R3._box_building()
+    AB.set_line_role(plain, dec, {}, None)
+    assert plain["walls"][-1]["start"] == [10.0, 0.0], "no pin, no move"
+    other = R3._box_building()
+    AB.set_line_role(other, dec, {}, None, {"L7": (5.0, 5.0)})
+    assert other["walls"][-1]["start"] == [10.0, 0.0], "another level's pin does not move it"
+
+
+def test_m1_a_room_added_by_its_label_or_type_lands_on_the_pinned_level():
+    from wenart.ingest import agent_build as AB
+
+    b = _shift_building(R3._box_building(), 7.0, 3.0)                      # the run pinned L0: its walls stand 7 m east and 3 m north of the packet's
+    dec = {"id": "p1", "model": "m", "round": 1, "label": "inferred", "reason": "r",
+           "effect": {"op": "room_add", "target": "MTEXT:AA", "level": "L0", "at": [2.5, 2.5], "label": "SALON", "size": "medium", "area_limits": [10.0, 40.0]}}
+    wrong = AB.add_room(b, dec, {}, None)                               # unshifted: the label's place lies outside the walls of the pinned level
+    assert wrong["outcome"] == "failed"
+    out = AB.add_room(b, dec, {}, None, {"L0": (7.0, 3.0)})
+    assert out["outcome"] == "applied", out
+    xs = [q[0] for q in b["rooms"][-1]["polygon"]]
+    assert min(xs) > 6.0 and max(xs) < 13.0, "the room is the face of the pinned walls"
+    stored = _shift_building(R3._box_building((True, True, False, True)), 7.0, 3.0)
+    dec2 = {"id": "p2", "model": "m", "round": 1, "label": "inferred", "reason": "r",
+            "effect": {"op": "room_add", "target": "image:p:1,1,2,2", "level": "L0", "at": [2.5, 2.5], "by_type": True, "type": "bedroom", "size": "medium",
+                       "area_limits": [10.0, 40.0], "label": "Bedroom", "polygon": [[0, 0], [5, 0], [5, 5], [0, 5]], "area_m2": 25.0}}
+    out = AB.add_room(stored, dec2, {}, {}, {"L0": (7.0, 3.0)})         # a stored reading holds no pair records: the verdict's own outline, moved
+    assert out["outcome"] == "applied" and stored["rooms"][-1]["polygon"][0] == [7.0, 3.0], out

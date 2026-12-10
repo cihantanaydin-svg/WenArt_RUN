@@ -74,7 +74,13 @@ def room_needing(building: dict, wall: dict, p: dict) -> Optional[str]:
     return None
 
 
-def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> dict:
+def _moved(pts, lid, shifts):
+    """Points of the verdict's (unpinned) frame in the run's frame of level ``lid`` (``agent_reading.pinned_shifts``)."""
+    dx, dy = (shifts or {}).get(lid, (0.0, 0.0))
+    return [[q[0] + dx, q[1] + dy] for q in pts]
+
+
+def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
     """``line_role`` applied (module docstring)."""
     p = _p()
     e = dec["effect"]
@@ -84,7 +90,7 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None) -> di
         if e.get("from_box") and e.get("line"):
             # round R3 (item 6): the drawn lines the code resolved in a picture box (a pair or a single line): the verdict carries them, no
             # decision record of the wall reader is needed
-            rec = {"id": e.get("entities"), "line": e["line"], "layer": e.get("layer"), "rule": "drawn lines in a picture box",
+            rec = {"id": e.get("entities"), "line": _moved(e["line"], lid, shifts), "layer": e.get("layer"), "rule": "drawn lines in a picture box",
                    "features": {"width": e.get("width")}}
         else:
             rec = _record(decisions, lid, e.get("entities"))
@@ -195,7 +201,7 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     return ring, round(face.area, 3), None
 
 
-def add_room(building: dict, dec: dict, params: dict, decisions=None) -> dict:
+def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
     """``room_add`` applied (module docstring). Round R3 (item 5): an answer by ``type`` (a picture box where no label is drawn) closes the
     face from the built and the drawn walls (``drawn_wall_lines`` of ``decisions``; the stored outline of the verdict when this run has none),
     names the room by its type (the role name, ``label_inferred``) and keeps the dimension texts of the box as evidence."""
@@ -208,6 +214,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None) -> dict:
     lid, at = e.get("level"), e.get("at")
     if not lid or not at:
         return AR.outcome(dec, "failed", "the label has no place in the building frame")
+    at = _moved([at], lid, shifts)[0]                           # the verdict's metres are the packet's, a pinned level stands off by its pin
     rooms = [r for r in building.get("rooms") or [] if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3]
     for r in rooms:
         g = Polygon(r["polygon"])
@@ -217,7 +224,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None) -> dict:
     lo, hi = e.get("area_limits") or p[f"room_{e['size']}_m2"]
     ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)) if by_type else ())
     if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid):
-        ring, area, why = e["polygon"], e.get("area_m2"), None          # a stored reading holds no pair records: the verdict's own outline
+        ring, area, why = _moved(e["polygon"], lid, shifts), e.get("area_m2"), None   # a stored reading holds no pair records: the verdict's own outline
     if ring is None:
         return AR.outcome(dec, "failed", f"{e.get('target')}: {why}")
     g = Polygon(ring)
