@@ -182,7 +182,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         while rid in taken:
             rid += "x"
         taken.add(rid)
-        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "rec": None, "points": points, "moved": moved}
+        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None, "points": points, "moved": moved}
         if kind != "keep":                # a draft kept as it was has nothing to measure: the decision stands as it was (``kept_verdict``)
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
@@ -213,8 +213,9 @@ def mark(v: dict, meta: dict) -> dict:
         v["inherited"]["moved"] = dict(meta["moved"])                  # review pass 2, C8-1: the ids that are other ids in this reading, found again by place
     if v["verdict"] != "rejected":
         v["message"] = f"[inherited from round {meta['round']}, {meta['from']}] " + v["message"]
-        if d.get("changes_draft"):
-            v["changes_draft"] = True                      # the same decision: what changed the draft before still does (a finding it refuted stays refuted)
+        if d.get("changes_draft") and meta["kind"] != "finding_verdict":
+            v["changes_draft"] = True                      # the same decision: what changed the draft before still does (a pinned anchor measures 0 m on the pinned reading)
+        # a finding verdict is NOT forced (review pass 2, C8-2): it changes the draft when its own fit rule holds against this packet
         e = v.get("effect") or {}
         old = d.get("effect") or {}
         if old.get("question") and not e.get("question"):

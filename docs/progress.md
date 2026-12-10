@@ -12109,3 +12109,12 @@ lost is left out while one piece remains (the fit rule measures the rest). A pub
 region `pin`, stair route `place`); a decision that retypes or builds on a numbered thing (`opening_type`, `line_role`, `opening_add`, `opening_merge`,
 `room_add`) and holds no place at all is dropped (it could be any thing now); the kinds that measure their own thing (anchors, routes, completions,
 verdicts, keeps) stay on their id and kind (`weak`). Tests: `tests/test_roundR4_standing2_20261210.py::test_c81_*`.
+
+**Review pass 2, C8-2 - a stored refutation is no evidence.** `v_finding_verdict` returned "is refuted_by_agent already" before any fit rule ran when the
+loop's stored findings (a loop run after publish) marked the finding, and `standing.mark` forced `changes_draft` True from the old decision: a refutation
+accepted under a rule that was later narrowed or withdrawn (RC9, RC6, RC7 in this very review) was carried on for ever; and a reader that answered the
+same loop verdict again got `changes_draft` False, superseded the inherited one, and `finding_verdict_rows` left it out, so the refutation was lost. Rule:
+a finding whose status is `refuted_by_agent` is judged by its fit rule against this packet like an open one (`effect.was_refuted_by_agent`, check
+`stored_refutation_is_no_evidence`): evidence that does not fit is rejected (an inherited one is dropped with that reason), evidence that fits changes the
+draft, whoever wrote the verdict; a finding closed by code stays "nothing to change". An inherited finding verdict changes the draft by its own rule,
+not by the old flag (an anchor, which measures 0 m on the pinned reading, is still forced). Tests: `test_c82_*`.

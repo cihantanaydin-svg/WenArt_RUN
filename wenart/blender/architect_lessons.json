@@ -7548,6 +7548,16 @@
    "request": "A decision carried from one round into the next is carried by WHAT it pointed at, not by the id: ids the reading numbers itself (opening, stair, wall, line set, gap, room, region) change when the reading changes, so a published 'o_L0_003 is a window' retypes whatever door o_L0_003 is now. Every verdict records effect.pointed (kind, level, file, place in the drawing and in metres, extent); the next round finds each thing again by place (ident_place_tol_m, standing_extent_tol), keeps the id when it stands there, follows it when another id stands there, and drops the decision with the reason when nothing or two things do. A record with no place for a numbered thing cannot retype or build on it.",
    "lesson": "A decision carried from one round into the next is carried by WHAT it pointed at, not by the id: ids the reading numbers itself (opening, stair, wall, line set, gap, room, region) change when the reading changes, so a published 'o_L0_003 is a window' retypes whatever door o_L0_003 is now. Every verdict records effect.pointed (kind, level, file, place in the drawing and in metres, extent); the next round finds each thing again by place (ident_place_tol_m, standing_extent_tol), keeps the id when it stands there, follows it when another id stands there, and drops the decision with the reason when nothing or two things do. A record with no place for a numbered thing cannot retype or build on it.",
    "question": null
+  },
+  {
+   "id": "UL766",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A mark an earlier verdict left on a finding (status refuted_by_agent in the loop's stored findings) is no evidence: a verdict on that finding, the reader's or a standing one, runs its fit rule against the packet in hand. Evidence that no longer fits is rejected, so a refutation accepted under a rule that was later narrowed or withdrawn is not carried for ever; evidence that fits keeps the finding refuted and changes the draft, so accepted.json and finding_verdicts.json carry it. An inherited finding verdict changes the draft by its own rule, never by the old flag; an anchor, which measures 0 m on the pinned reading, still pins.",
+   "lesson": "A mark an earlier verdict left on a finding (status refuted_by_agent in the loop's stored findings) is no evidence: a verdict on that finding, the reader's or a standing one, runs its fit rule against the packet in hand. Evidence that no longer fits is rejected, so a refutation accepted under a rule that was later narrowed or withdrawn is not carried for ever; evidence that fits keeps the finding refuted and changes the draft, so accepted.json and finding_verdicts.json carry it. An inherited finding verdict changes the draft by its own rule, never by the old flag; an anchor, which measures 0 m on the pinned reading, still pins.",
+   "question": null
   }
  ]
 }

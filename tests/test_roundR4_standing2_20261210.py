@@ -115,3 +115,32 @@ def test_c81_a_published_file_from_before_the_record_is_read_from_its_effect(pac
     assert PT.legacy({"op": "stacking_anchor", "anchor_a": {"thing": "f_L0_006", "kind": "stair", "level": "L0", "pin": {"file": "a.dwg"}, "at": [1.0, 2.0]},
                       "anchor_b": {"thing": "f_L1_004", "kind": "stair", "level": "L1", "pin": {"file": "a.dwg"}, "at": [1.0, 2.0]}})["f_L1_004"]["at"] == [1.0, 2.0]
     assert PT.legacy({"op": "stair_route", "stair": "f_L0_006", "level": "L0", "place": [11.6, 7.8]})["f_L0_006"]["at_m"] == [11.6, 7.8]
+
+
+# ---------------------------------------------------------------------------------------------------- C8-2
+def test_c82_a_refuted_finding_is_judged_again_by_its_fit_rule_the_stored_status_is_no_evidence():
+    """The loop's stored finding is ``refuted_by_agent`` (a loop run after publish). A verdict on it, the reader's or a standing one, runs its fit
+    rule against this packet: evidence that no longer fits is rejected (a refutation accepted under a narrowed rule is not carried for ever); evidence
+    that fits keeps it refuted (it changes the draft, so ``accepted.json`` and ``finding_verdicts.json`` carry it)."""
+    from tests.test_roundR2_findings_20261209 import _finding_cx, _fv
+    from wenart.reading_agent import verify as VF
+
+    cx = _finding_cx(status="refuted_by_agent")
+    verdict, msg, checks, effect, changes = _fv(cx, ["w_L0_001"])              # a wall is no room of the label: the rule says no
+    assert verdict == VF.REJECTED and "already" not in msg and effect["was_refuted_by_agent"] is True, msg
+    verdict, msg, checks, effect, changes = _fv(cx, ["r_L0_001"])
+    assert verdict != VF.REJECTED and changes is True and effect["fit_rule"] == "room_missing", msg
+    assert any(c["name"] == "stored_refutation_is_no_evidence" for c in checks)
+    # a finding closed by code (not by an agent's verdict) stays "nothing to change"
+    verdict, msg, _, _, changes = _fv(_finding_cx(status="refuted_by_code"), ["r_L0_001"])
+    assert verdict == VF.INFERRED and changes is False and "refuted_by_code already" in msg
+
+
+def test_c82_an_inherited_finding_verdict_changes_the_draft_by_its_own_rule_not_by_the_old_flag():
+    meta = {"standing": "st001", "from": "p9", "round": 2, "kind": "finding_verdict", "decision": {"changes_draft": True, "model": "m", "effect": {}}}
+    v = {"verdict": "accepted_inferred", "message": "m", "effect": {}, "changes_draft": False}
+    assert ST.mark(dict(v), meta)["changes_draft"] is False                  # the rule did not change it (the finding was not open): not forced
+    meta2 = dict(meta, kind="stacking_anchor")
+    assert ST.mark(dict(v), meta2)["changes_draft"] is True                  # an anchor measures 0 m on the pinned reading and still pins
+    v2 = dict(v, changes_draft=True)
+    assert ST.mark(dict(v2), meta)["changes_draft"] is True

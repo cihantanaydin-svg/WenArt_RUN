@@ -2368,7 +2368,13 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     effect.update(source=source, level=row.get("level"), fingerprint=finding_print(source, row))
     checks = [chk("finding_exists", True, fid, None, source)]
     status = row.get("status") or "open"
-    if status != "open":
+    if status == "refuted_by_agent":
+        # review pass 2, C8-2: the stored status is the mark an earlier verdict left, not evidence. A verdict on it (the reader's, or a standing
+        # one) is measured by its fit rule against this packet as on an open finding: one that no longer fits is rejected (a refutation accepted
+        # under a rule that was narrowed or withdrawn must not be carried on for ever), one that fits keeps it refuted (``changes_draft``)
+        checks.append(chk("stored_refutation_is_no_evidence", True, status, None, str(row.get("status_reason") or "")[:120]))
+        effect["was_refuted_by_agent"] = True
+    elif status != "open":
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
     key = FT.rule_key(source, row, FIT_RULES)           # round R3 (item 3): the kind, or check:claim
     rule = FIT_RULES.get(str(key))
