@@ -12470,3 +12470,21 @@ reader's proposal and its apply; the kind, the switch and the thresholds.
 
 Cause 2 addendum: a scan of the whole L0/L1 storey of real19 (best mirror about x = 10 against best shift) gave a drawn-wall overlap of 0.276 for
 the mirror and 0.246 for the shift: both low, the gain 0.03 is below `anchor_gain_min` as well; the flip stays unapplied there.
+
+### Cause 4: evidence kinds the fit rules refused
+
+Five wrong cases of round 4, each a general rule of the fit rules (`wenart/reading_agent/fit.py`), each with its test.
+(a) `lift_missing` and `balcony_missing` at a point inside a LABELLED indoor room of another type (real19 lf_009, lf_010, lf_021 to lf_024 on
+DUŞ and WC DUŞ): `indoor_room_of_another_type` takes that room as evidence that the finding is false when its outline holds the finding's place
+within `finding_inside_tol_m`, a text gave it its label (a role name the reader made up is no label), it is no outdoor room and, for a lift,
+no lift or shaft room. (b) `balcony_no_door` had no fit rule (the verdict was recorded only): `fit_canopy` takes the outdoor space or room
+whose label names the canopy role (room-name table) or a roof element as evidence. (c) The unbuilt-shaft finding (RC17 `core_space_unbuilt`,
+ASMA BACA) is refuted by the text of a label that names the duct role (`fit_core_room_near`): a duct under the ceiling is no room. (d) The
+room-name table (`wenart/ingest/room_names.py`) has `ROLE_WORDS` (more words of a role, per language, data: 'Bina Girişi' and 'Entrance' for
+the entrance, 'Saçak' for a canopy, 'Baca' for a duct) and `ROLE_EXCLUDES` (a label that names a canopy is no entrance: 'Giriş Saçağı'); the
+entrance label rule reads them through `names_role`. (e) `finding_finish_rows_min` was 3 other rows; real13's finish list is a table of two
+rows (the label and one other) under a title: it is 1 now (rows besides the label), the two R4 cases that pinned 3 were changed to the new
+meaning (one other row under a title is a list; the label and its title alone, a title no taller, a row with a number are not). Risk, named: a
+plan title above two stacked room labels in one column now reads as a finish list when a reader points at it; the title ratio and reach
+still apply, and the reader's evidence is the label itself. Not done: the RC17 check itself still counts a duct word as a core label (its
+regex is the check's; only the evidence side changed).

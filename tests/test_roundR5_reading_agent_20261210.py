@@ -404,3 +404,102 @@ def test_cause3_the_kind_the_switch_and_the_thresholds_are_named():
     p = params()
     for k in ("door_twin_rooms_min", "door_twin_iou_min", "door_twin_area_tol", "door_twin_wall_reach_m", "door_twin_margin_m"):
         assert k in BUILTIN and p[k] == BUILTIN[k]
+
+
+# ------------------------------------------------------------------------------------------------------ cause 4: evidence kinds the fit rules refused
+def _thing(thing_kind, tid, level="L1", text=None, **data):
+    from wenart.reading_agent import source as SRC
+
+    return SRC.Thing(id=tid, kind=thing_kind, level=level, text=text, data=data)
+
+
+def _fit_cx():
+    from wenart.reading_agent import params as RAP
+
+    return SimpleNamespace(p=RAP())
+
+
+SHOWER = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]
+
+
+def test_cause4a_a_labelled_indoor_room_of_another_type_at_the_point_says_the_missing_lift_or_balcony_is_false():
+    from wenart.reading_agent import fit as FT
+
+    cx = _fit_cx()
+    shower = _thing("room", "r_L1_dus", label="Dus", label_raw="DUS", room_type="shower", polygon=SHOWER)
+    for kind in ("lift_missing", "balcony_missing"):
+        assert FT.fit_element_within_reach(cx, {"kind": kind, "place": [1.0, 1.0]}, shower) is None, kind
+    # the wrong cases: the point is outside the room; the room has no label a text gave it; it is itself the thing the finding says is missing
+    assert FT.fit_element_within_reach(cx, {"kind": "lift_missing", "place": [5.0, 1.0]}, shower) is not None
+    nameless = _thing("room", "r_L1_x", label="Alan", label_role=True, room_type="unknown", polygon=SHOWER)
+    assert FT.indoor_room_of_another_type(cx, {"kind": "balcony_missing", "place": [1.0, 1.0]}, nameless, "balcony_missing").startswith("the room r_L1_x carries no label")
+    lift = _thing("room", "r_L1_l", label="Asansor", label_raw="ASANSOR", room_type="shaft", polygon=SHOWER)
+    assert "lift or shaft" in FT.indoor_room_of_another_type(cx, {"kind": "lift_missing", "place": [1.0, 1.0]}, lift, "lift_missing")
+    balcony = _thing("room", "r_L1_b", label="Balkon", label_raw="BALKON", room_type="balcony", polygon=SHOWER)
+    assert "outdoor room" in FT.indoor_room_of_another_type(cx, {"kind": "balcony_missing", "place": [1.0, 1.0]}, balcony, "balcony_missing")
+
+
+def test_cause4a_end_to_end_the_verdict_on_a_balcony_missing_in_a_bedroom_is_accepted_the_same_point_in_the_open_is_not():
+    from tests import test_roundR3_reading_agent_20261209 as R3
+
+    cx = R3._cx3(loop=[{"kind": "balcony_missing", "level": "L1", "place": [12.0, 2.0], "element_ids": []},
+                       {"kind": "balcony_missing", "level": "L1", "place": [16.5, 2.0], "element_ids": [], "id": "loop/p/open"}])
+    ids = R3._ids3(cx)
+    v, msg, checks, effect, changes = R3._v3(cx, ids[R3.LOOP_ID], ["r_L1_bed"])
+    assert v != "rejected" and changes and effect["fit_rule"] == "balcony_missing", msg
+    v2, msg2, *_ = R3._v3(cx, ids["loop/p/open"], ["r_L1_bed"])
+    assert v2 == "rejected", msg2                      # the room does not hold that point
+
+
+def test_cause4b_a_balcony_without_a_door_that_is_a_canopy_is_refuted_by_the_space_that_names_it_a_canopy():
+    from wenart.reading_agent import fit as FT
+
+    cx = _fit_cx()
+    row = {"kind": "balcony_no_door", "place": [1.0, 1.0]}
+    canopy = _thing("outdoor_space", "os_L0_giris_sacagi", level="L0", label="GİRİŞ SAÇAĞI", kind="canopy")
+    assert FT.fit_canopy(cx, row, canopy) is None
+    roof = _thing("room", "r_L0_roof", level="L0", label="x", room_type="roof")
+    assert FT.fit_canopy(cx, row, roof) is None
+    terrace = _thing("outdoor_space", "os_L0_teras", level="L0", label="GEZİLMEYEN TERAS", kind="terrace")
+    assert "names no canopy" in FT.fit_canopy(cx, row, terrace)
+    assert FT.rules()["balcony_no_door"] is FT.fit_canopy
+
+
+def test_cause4c_a_label_that_names_a_duct_is_no_room_the_text_of_it_refutes_the_unbuilt_shaft_finding():
+    from wenart.reading_agent import fit as FT
+
+    cx = _fit_cx()
+    row = {"kind": "core_space_unbuilt", "place": [5.3, 6.34], "level": "L-1",
+           "message": "level L-1: the label 'ASMA BACA' names a lift, stair or shaft but stands in no room of the reading"}
+    text = _thing("text", "TEXT:5A", level="L-1", text="ASMA BACA")
+    assert FT.fit_core_room_near(cx, row, text) is None
+    other = _thing("text", "TEXT:5B", level="L-1", text="DEPO")
+    assert "not a room" in FT.fit_core_room_near(cx, row, other)
+    # a shaft label stays a shaft: a text of its own words is no evidence of anything but itself
+    shaft = dict(row, message=row["message"].replace("ASMA BACA", "SAFT"))
+    assert "not a room" in FT.fit_core_room_near(cx, shaft, _thing("text", "TEXT:5C", level="L-1", text="SAFT"))
+
+
+def test_cause4d_the_entrance_role_takes_the_drawings_entrance_words_as_data_and_a_canopy_is_no_entrance():
+    from wenart.ingest import room_names as RN
+
+    for text in ("BİNA GİRİŞİ", "Bina Girişi", "Giriş", "Ana GİRİŞ", "Main Entrance", "ENTRANCE"):
+        assert RN.names_role(text, "porch"), text
+    assert not RN.names_role("GİRİŞ SAÇAĞI", "porch") and RN.names_role("GİRİŞ SAÇAĞI", "canopy")
+    assert not RN.names_role("Oturma Odası", "porch") and RN.names_role("ASMA BACA", "duct") and not RN.names_role("ŞAFT", "duct")
+    assert RN.ROLE_WORDS["tr"]["porch"] and RN.ROLE_EXCLUDES == {"porch": ("canopy",)}
+
+
+def test_cause4e_a_finish_table_of_two_rows_under_a_title_is_a_table_the_threshold_is_the_rows_besides_the_label():
+    from wenart.reading_agent import BUILTIN, params
+
+    assert BUILTIN["finding_finish_rows_min"] == 1 and params()["finding_finish_rows_min"] == 1
+    assert BUILTIN["finding_inside_tol_m"] == params()["finding_inside_tol_m"] == 0.05
+    # the cases themselves (two rows with a title accepted; the label and its title alone, a title no taller, no title: rejected)
+    # are in test_roundR4_reading_agent_20261210.py::test_cause6_a_finish_list_with_no_numbers_is_a_table_when_a_title_stands_above_it
+    import test_roundR4_reading_agent_20261210 as R4T
+
+    cx, R3 = R4T._finish_cx(R4T._finish_texts(rows=("Hall", "Kitchen")))
+    assert R3._v3(cx, "sc001", ["TEXT:1"])[0] != "rejected"
+    cx0, R3 = R4T._finish_cx([x for x in R4T._finish_texts(rows=("Hall", "Kitchen")) if x["id"] != "TEXT:0"])
+    assert R3._v3(cx0, "sc001", ["TEXT:1"])[0] == "rejected"

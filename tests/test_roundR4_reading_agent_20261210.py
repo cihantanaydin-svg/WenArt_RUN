@@ -625,8 +625,9 @@ def test_cause6_a_finish_list_with_no_numbers_is_a_table_when_a_title_stands_abo
     v, m, checks, effect, changes = R3._v3(cx, "sc001", ["TEXT:1"])
     assert v != "rejected" and effect["fit_rule"] == "RC7:label_in_no_face", m
     # the wrong cases: no title, a title no taller than the rows, one row only
+    only = [x for x in _finish_texts(rows=("Hall", "Kitchen")) if x["id"] != "TEXT:0"]       # the label and its title, no other row
     for texts, why in ((_finish_texts(title_h=0), "no title"), (_finish_texts(title_h=1.0), "no title"),
-                       (_finish_texts(rows=("Hall", "Kitchen")), "1 other row(s) of letters")):
+                       (only, "0 other row(s) of letters")):
         cx2, R3 = _finish_cx(texts)
         v, m, *_ = R3._v3(cx2, "sc001", ["TEXT:1"])
         assert v == "rejected" and why in m, (why, m)
@@ -637,10 +638,11 @@ def test_cause6_a_finish_list_with_no_numbers_is_a_table_when_a_title_stands_abo
     cx3, R3 = _finish_cx(texts)
     v, m, *_ = R3._v3(cx3, "sc001", ["TEXT:1"])
     assert v == "rejected" and "0 other row(s)" in m, m
-    # two rows besides the label are one short of the three a list needs; with numbers in the rows they are no rows at all
-    cx4, R3 = _finish_cx(_finish_texts(rows=("Hall", "Kitchen", "Bath")))
-    assert R3._v3(cx4, "sc001", ["TEXT:1"])[0] == "rejected"
-    cx5, R3 = _finish_cx(_finish_texts(rows=("Hall", "Kitchen", "Bath 2", "Store 12.5 m2")))
+    # round R5 (cause 4e): a table of two rows (the label and one other) under a title is a list (three other rows was too many: real13's
+    # finish list of a two-row table); with numbers in the rows they are no rows at all
+    cx4, R3 = _finish_cx(_finish_texts(rows=("Hall", "Kitchen")))
+    assert R3._v3(cx4, "sc001", ["TEXT:1"])[0] != "rejected"
+    cx5, R3 = _finish_cx(_finish_texts(rows=("Plan 1", "Kitchen", "Bath 2", "Store 12.5 m2")))
     assert R3._v3(cx5, "sc001", ["TEXT:1"])[0] == "rejected"
 
 

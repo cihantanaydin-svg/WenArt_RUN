@@ -40,6 +40,14 @@ ROLE_NAMES = {
            "garage": "Garage", "technical": "Technical room", "living": "Living room", "bedroom": "Bedroom",
            "dining": "Dining area", "prayer": "Prayer room", "shop": "Shop", "other": "Space", "unknown": "Space"},
 }
+# Round R5 (cause 4d): further words of a role the drawing uses (data, one table for the whole pipeline): an entrance is also written 'Bina
+# Girişi', 'Entrance'; a canopy and a duct are roles of things that are no room. A role's own name (``ROLE_NAMES``) stays the first word list.
+ROLE_WORDS = {
+    "tr": {"porch": ["Girişi", "Giriş Kapısı", "Bina Girişi"], "canopy": ["Saçak", "Saçağı", "Sundurma"], "duct": ["Baca", "Bacası"]},
+    "en": {"porch": ["Entrance", "Entry", "Main Entrance"], "canopy": ["Canopy", "Awning", "Porch Roof"], "duct": ["Duct", "Flue", "Chimney"]},
+}
+# a label that names one of these roles is not the role on the left, whatever else it says ('Giriş Saçağı' is a canopy, no entrance)
+ROLE_EXCLUDES = {"porch": ("canopy",)}
 PLACEHOLDERS = ("oda", "room")
 CORRIDOR_ASPECT = 3.0           # a hall face this many times longer than wide is a corridor
 # 28 Nov 2026 (ROOMS-5): 'walk-in' names a dressing room only with closet / wardrobe or alone ('WALK-IN SHOWER',
@@ -56,7 +64,15 @@ def names_role(text, role: str) -> bool:
     name is a word of the text, folded): the one place a room's kind is read from its words (round R4, review B3: an entrance label
     is the table's porch role, no word of a language in the code that asks)."""
     words = set(_fold(text).replace("-", " ").split())
-    return bool(words) and any(role in names and set(_fold(names[role]).split()) <= words for names in ROLE_NAMES.values())
+    if not words or any(_has_role(words, other) for other in ROLE_EXCLUDES.get(role, ())):
+        return False
+    return _has_role(words, role)
+
+
+def _has_role(words: set, role: str) -> bool:
+    """Every word of one of the role's names (``ROLE_NAMES``, ``ROLE_WORDS``, any language) is a word of ``words`` (folded)."""
+    names = [n[role] for n in ROLE_NAMES.values() if role in n] + [w for table in ROLE_WORDS.values() for w in table.get(role, [])]
+    return any(set(_fold(n).replace("-", " ").split()) <= words for n in names)
 
 
 def _fold(text) -> str:

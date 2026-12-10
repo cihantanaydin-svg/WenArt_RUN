@@ -7897,6 +7897,22 @@
    "request": "A plan that draws no door or gap at all (a convention of the drawing, measured) is not read as a building without doors: each room it cannot enter gets the drawn doors of its twin on a level that draws doors, inferred; never on a plan that draws doors, never without a twin.",
    "lesson": "A plan that draws no door or gap at all (a convention of the drawing, measured) is not read as a building without doors: each room it cannot enter gets the drawn doors of its twin on a level that draws doors, inferred; never on a plan that draws doors, never without a twin.",
    "question": null
+  },
+  {
+   "id": "UL790",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4a_a_labelled_indoor_room_of_another_type_at_the_point_says_the_missing_lift_or_balcony_is_false",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4b_a_balcony_without_a_door_that_is_a_canopy_is_refuted_by_the_space_that_names_it_a_canopy",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4c_a_label_that_names_a_duct_is_no_room_the_text_of_it_refutes_the_unbuilt_shaft_finding",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4d_the_entrance_role_takes_the_drawings_entrance_words_as_data_and_a_canopy_is_no_entrance",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4e_a_finish_table_of_two_rows_under_a_title_is_a_table_the_threshold_is_the_rows_besides_the_label"
+   ],
+   "request": "A finding of a thing the drawing says is not there (a lift or balcony missing at a point, a balcony with no door, an unbuilt shaft, an entrance label) is refuted by what code measures at the place: a labelled indoor room of another type, a canopy, a duct label, the entrance words of the room-name table, a two-row finish table under a title.",
+   "lesson": "A finding of a thing the drawing says is not there (a lift or balcony missing at a point, a balcony with no door, an unbuilt shaft, an entrance label) is refuted by what code measures at the place: a labelled indoor room of another type, a canopy, a duct label, the entrance words of the room-name table, a two-row finish table under a title.",
+   "question": null
   }
  ]
 }
