@@ -697,7 +697,8 @@ def test_cause8_a_pin_nine_km_away_is_no_agreement_even_when_no_signature_holds_
     p = params()
     old = {"kind": "region", "file": "a.dxf", "at": [0.0, 0.0]}
     assert PT.agrees(old, {"kind": "region", "file": "a.dxf", "at": [900000.0, 0.0]}, p) is False, "9 km at the default scale"
-    assert PT.agrees(old, {"kind": "region", "file": "a.dxf", "at": [10.0, 0.0]}, p) is True, "10 cm"
+    assert PT.agrees(old, {"kind": "region", "file": "a.dxf", "at": [0.3, 0.0]}, p) is True, "0.3 units of one file"
+    assert PT.agrees(old, {"kind": "region", "file": "a.dxf", "at": [40.0, 0.0]}, p) is False, "review 1.9: 40 units are 40 m in a metre drawing, never 40 cm"
     assert PT.agrees({"kind": "region", "at": [0.0, 0.0]}, {"kind": "region", "at": [900000.0, 0.0]}, p) is None, "no file, no scale: nothing to compare"
 
 
@@ -932,3 +933,33 @@ def test_review1_2_a_mirrored_storeys_pin_is_the_whole_reflection_for_the_verdic
     # no pin: the identity
     cx.pins = {}
     assert VF.pin_map(cx, up, lo)([1.0, 2.0]) == [1.0, 2.0]
+
+
+def test_review1_9_a_test_id_may_name_a_class_method_or_a_parameter_and_a_nested_helper_is_no_test(tmp_path):
+    from wenart.blender import architect_lessons as L
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_y.py").write_text(
+        "class TestA:\n    def test_m(self):\n        pass\n\n    def helper(self):\n        pass\n\n\n"
+        "def test_outer():\n    def test_inner():\n        pass\n    pass\n", encoding="utf-8")
+
+    def probs(c):
+        return L.reading_measure_problems({"checks": [f"test:tests/test_y.py::{c}"]}, root=tmp_path)
+
+    assert probs("TestA::test_m") == [] and probs("test_outer") == [] and probs("test_outer[case-1]") == []
+    assert probs("TestA::test_none") and probs("TestB::test_m") and probs("test_inner") and probs("TestA::helper") and probs("helper")
+
+
+def test_review1_9_the_railing_and_scaleless_thresholds_are_named_in_the_defaults():
+    from pathlib import Path
+
+    import yaml
+
+    from wenart.levels import outdoor as OD
+    from wenart.reading_agent import BUILTIN, params
+
+    data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    lv = data["levels"]
+    assert lv["railing_facade_min_m"] == OD.SPACE["railing_facade_min_m"] and tuple(lv["partner_gap_m"]) == tuple(OD.SPACE["partner_gap_m"])
+    assert lv["partner_overlap_m"] == OD.SPACE["partner_overlap_m"]
+    assert BUILTIN["ident_scaleless_tol_units"] == params()["ident_scaleless_tol_units"] == 0.5

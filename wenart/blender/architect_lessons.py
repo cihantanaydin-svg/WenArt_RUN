@@ -140,15 +140,25 @@ def _reading_check_has_rule(root: Path, rule: str) -> bool:
 
 
 def _test_exists(f: Path, name: str) -> bool:
-    """Is ``name`` a function (or method) DEFINED in the file: found in its syntax tree, never by a text search (a comment or a string that holds
-    ``def name(`` is no test)."""
+    """Is ``name`` a test DEFINED in the file: a function of the module or a method of a class (``Class::test``), found in the syntax tree, never by a
+    text search (a comment or a string that holds ``def name(`` is no test); a parametrized id (``test[case]``) names its test; a helper nested inside a
+    function is no test; the name must start with ``test``."""
     import ast
 
     try:
         tree = ast.parse(f.read_text(encoding="utf-8"))
     except (OSError, SyntaxError, ValueError):
         return False
-    return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name for n in ast.walk(tree))
+    *classes, fn = name.split("[")[0].split("::")
+    if not fn.startswith("test"):
+        return False
+    scope = tree.body
+    for cname in classes:
+        cls = next((n for n in scope if isinstance(n, ast.ClassDef) and n.name == cname), None)
+        if cls is None:
+            return False
+        scope = cls.body
+    return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == fn for n in scope)
 
 
 def reading_measure_problems(x: dict, root: Optional[Path] = None) -> list:

@@ -12621,3 +12621,23 @@ said so, the verdict did not). Tests: the reviewer's case (the verdict's point l
 verifier after `mirror_pairs`, `pin_geom` reflects. Left to a later round (carry-over): the evidence pixel boxes and the debug overlay of a mirrored
 level lie in the mirrored frame (negative x), the standing decisions of a mirrored level stop agreeing in the drawing's frame and drop (the reason is in the
 apply log, not in the packet), a lower storey that is itself mirrored is not composed with the one above (the shifts add, the reflections do not).
+
+### Review 1.9: the cheap should-fix items, and what is carried over
+
+Done: (cause 8) a scale-less place of one file is compared in the drawing's own units (`ident_scaleless_tol_units` 0.5), not at a guessed 0.01 m per
+unit (40 units were 40 cm there and 40 m in a metre drawing); `_test_exists` takes `Class::test` and a parametrized id, needs the name to start with `test`,
+and does not count a helper nested in a function; (cause 5) `railing_facade_min_m`, `partner_gap_m` and `partner_overlap_m` are named in `defaults.yaml`
+(`levels:`) and pinned to `outdoor.SPACE`; (cause 6) the five grammar thresholds (review 1.1); (cause 3) the reader's path honours `rules_off`
+(review 1.5); (cause 2) the first anchor of a mirror is inferred too (review 1.2).
+Carried over, not done in this pass:
+- cause 2: the evidence pixel boxes and the debug overlay of a mirrored level lie in the mirrored frame (negative x); the standing decisions of a mirrored
+  level stop agreeing in the drawing's frame and drop (the reason is in the apply log, not in the packet); a lower storey that is itself mirrored is not
+  composed with the one above.
+- cause 3: the reader has no veto kind for `door_from_twin`.
+- cause 4: 4a, a labelled indoor room at the point refutes `balcony_missing` even when it is a living room that swallowed the balcony; 4e,
+  `finding_finish_rows_min` 1 lets two stacked labels under a title count as a finish list; the RC17 regex still holds the duct word.
+- cause 5: a real wall drawn as one line next to an outdoor label counts as built in RC4 and its finding is hidden.
+- cause 6: the readers that parse the building's text dicts (the lift-door tag in `core_rules`, `twins.py` size tags, `crossdoc.size_tags` RC11) do not take
+  the joined tag.
+- cause 8: `_reading_check_has_rule` accepts any quoted string of the package (a stricter test would refuse `RC7:low`, which `tests/test_lessons.py`
+  names).

@@ -189,6 +189,9 @@ levels:
   mark_tol: 0.02                   # L4: built floors and ground vs the marks
   parapet: 0.30                    # flat_cut roof (a single drawn ground floor): the parapet above the roof slab (our assumption)
   railing_height_m: 1.00           # round R5 (cause 5): a railing edge (a single drawn line on the wall layer that closes an outdoor label's face with the facade) is this high (levels.outdoor.SPACE mirrors it)
+  railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
+  partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
+  partner_overlap_m: 0.3           # ... the partner must run along it at least this far
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:
@@ -425,3 +428,4 @@ reading_agent:
   tag_part_angle_deg: 5.0          # ... and rotations within this many degrees; tag_grammar.TAG_PART_ANGLE_DEG
   tag_part_width_per_height: 0.6   # the width of a character in text heights where a text carries no box; tag_grammar.TAG_PART_WIDTH_PER_HEIGHT
   tag_part_size_cm: [30, 600, 400] # parts read as a tag only when width is 30-600 cm and height 30-400 cm; tag_grammar.TAG_PART_SIZE_CM
+  ident_scaleless_tol_units: 0.5   # review 1.9 (cause 8): two signatures of one drawing file with no scale on either compare their places in the drawing's own units, within this

@@ -96,6 +96,7 @@ BUILTIN = {
     "tag_part_angle_deg": 5.0,
     "tag_part_width_per_height": 0.6,
     "tag_part_size_cm": [30, 600, 400],
+    "ident_scaleless_tol_units": 0.5,
 }
 
 
