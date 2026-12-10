@@ -949,6 +949,15 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     pad = p["glazed_tag_reach_m"] / t.mpu
     rows = src.texts_in(t.file, (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad), limit=400)
     conv = TG.glued_convention(rows)
+    # round R5 (cause 6): a tag written as several short texts ('P10', '470', '205') is one tag (``tag_grammar.join_split``)
+    joined = TG.join_split(rows, lambda r: r["text"], lambda r: r["at"], lambda r: r.get("height"), lambda r: r.get("layer"),
+                           gap=p["tag_join_gap_m"] / t.mpu, width_per_height=p["finding_text_width_per_height"], convention=conv)
+    if joined:
+        gone = {id(x) for j in joined for x in j["items"]}
+        rows = [r for r in rows if id(r) not in gone] + [
+            {"id": "+".join(x["id"] for x in j["items"]), "text": j["text"], "at": [round(j["centre"][0], 3), round(j["centre"][1], 3)],
+             "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]]} for j in joined]
+        notes.append(f"{len(joined)} size tag(s) written as several texts read as one: " + "; ".join(f"{' + '.join(x['id'] for x in j['items'])} = {j['text']!r}" for j in joined[:4]))
     out: list = []
     for r in rows:
         tg = TG.parse(r["text"], r.get("layer"), convention=conv)

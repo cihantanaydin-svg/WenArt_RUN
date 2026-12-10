@@ -2350,6 +2350,27 @@ PLAIN_TAG_GAP_MIN_H_M = 1.0     # a plain-layer tag this high or more may type a
 PAIR_MIN_CM = 30                # the two numbers of a size are at least this (a stair's step numbers '15' over '16' are not)
 
 
+def split_size_tags(texts_m: list) -> list:
+    """Round R5 (cause 6): the size tags written as several short texts ('P10', '470', '205') as one ``TextRun`` each (``tag_grammar.join_split``:
+    one layer, one rotation, one height, boxes at most ``TG.TAG_JOIN_GAP_M`` apart; the parts join one tag at most); texts on a dimension or axis layer
+    never join (pure)."""
+    from wenart.ingest.generic import layer_names as LN
+
+    items = [t for t in texts_m or [] if getattr(t, "box", None) and float(t.height or 0) > 0
+             and LN.layer_role(t.evidence[0].get("layer") if t.evidence else None) not in ("dimension", "axis")]
+    got = TG.join_split(items, lambda t: t.text, lambda t: ((t.box[0] + t.box[2]) / 2.0, (t.box[1] + t.box[3]) / 2.0), lambda t: t.height,
+                        lambda t: t.evidence[0].get("layer") if t.evidence else None, lambda t: t.rotation_deg or 0.0, convention=TG.glued_convention(texts_m))
+    out = []
+    for j in got:
+        first = j["items"][0]
+        ids = "+".join(str(x.id) for x in j["items"])
+        ev = [dict(first.evidence[0], entity=ids, text=j["text"])] if first.evidence else []
+        out.append(TextRun(id=ids, text=j["text"], box=(min(x.box[0] for x in j["items"]), min(x.box[1] for x in j["items"]),
+                                                        max(x.box[2] for x in j["items"]), max(x.box[3] for x in j["items"])),
+                           height=float(j["height"]), rotation_deg=float(first.rotation_deg or 0.0), source=first.source, evidence=ev))
+    return out
+
+
 def paired_size_tags(texts_m: list) -> list:
     """20 Nov 2026 (pre-pod check R10-P3 / R10-P6 / R10-P1, real10: every window size is written as two texts, '150'
     over '150', '70' over '150', '60' over '60', so no tag rule read them and the windows became sliding doors, holes or
@@ -2393,7 +2414,7 @@ def paired_size_tags(texts_m: list) -> list:
                                 max(top.box[2], bot.box[2]), max(top.box[3], bot.box[3])),
                            height=float(top.height), rotation_deg=float(top.rotation_deg or 0.0), source=top.source,
                            evidence=ev))
-    return out
+    return out + split_size_tags(texts_m)          # round R5 (cause 6): the tags of several parts ride with the pairs, every reader of them takes both
 
 
 def _frame_cover(strokes: list, x0, y0, ux, uy, half: float, lo: float, hi: float) -> float:
@@ -2907,7 +2928,7 @@ def _door_evidence(texts_m: list, strokes: list, unit_m: float = 1.0) -> list:
 
     out = []
     conv = TG.glued_convention(texts_m)
-    for t in texts_m:
+    for t in list(texts_m) + split_size_tags(texts_m):
         text = str(t.text or "")
         layer = (t.evidence[0].get("layer") if t.evidence else None)
         role = LN.layer_role(layer)

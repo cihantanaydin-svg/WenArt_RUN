@@ -417,3 +417,4 @@ reading_agent:
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
   finding_inside_tol_m: 0.05       # round R5 (cause 4a): a labelled indoor room holds a finding's place when the place lies within this of its outline
+  tag_join_gap_m: 0.30             # round R5 (cause 6): the parts of a size tag written as several texts stand this close (clear gap between their boxes); ingest/tag_grammar.TAG_JOIN_GAP_M mirrors it

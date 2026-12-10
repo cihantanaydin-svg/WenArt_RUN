@@ -90,6 +90,7 @@ BUILTIN = {
     "stacking_flip_tol_m": 0.15,
     "stacking_flip_axis_tol_deg": 1.0,
     "finding_inside_tol_m": 0.05,
+    "tag_join_gap_m": 0.30,
 }
 
 

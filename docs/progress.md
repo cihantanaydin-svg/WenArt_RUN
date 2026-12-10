@@ -12503,3 +12503,17 @@ the double line a drafter draws). Not measured here: the replay and score gate s
 fell to the rectangle fallback before may close on its railing now); see the gate rows below. Tests: the balcony closes on three single lines
 and the record says railing edge, height and ids; an indoor label, a line on a layer that draws no wall, no facade, and a wall's double line
 do not close it; RC4's finding is gone once the space holds the faces; the height is in the defaults.
+
+### Cause 6: a size tag written as several texts
+
+real13 writes some window tags as separate texts ('P10', '470', '205'), so `glazed_tags` found no tag. One function now reads them,
+`tag_grammar.join_split`: short texts of one layer, one rotation and one height (within 25 %), each a part ('P10' or a number) that is no tag
+alone, whose boxes are at most `tag_join_gap_m` (0.30 m, `reading_agent` block, mirrored as `TAG_JOIN_GAP_M` for the ingest) apart, on one line
+or one under the other, form a group of two to four; the group in reading order is a tag when it parses as one (joined by a space, as a
+code and `W/H`, or as `W/H`; never an ambiguous width; width 30 to 600 cm and height 30 to 400 cm, so 'P10/470' is no size). The users
+of it: `verify.glazed_tags` (the reader's wall tools; the joined tag is noted), `tag_binding.bind` (tags to openings), and the generic
+ingest's window and door tag readers through `core.split_size_tags`, which `core.paired_size_tags` (the pairs written one over the other)
+returns with its pairs, and `_door_evidence`; dimension and axis layers never join. Rotation is read where the text carries it (the ingest);
+the reader's `texts_in` rows carry none (horizontal). Tests: the three parts side by side and one under the other read as 'P10 470/205'; a
+wider gap, other heights or layers, a tag that parses alone, one part and five parts do not; `glazed_tags` finds the tag beside a wall and not
+a wall's length away; the ingest's `split_size_tags` and `paired_size_tags` return it, a dimension layer does not join; the gap is named.

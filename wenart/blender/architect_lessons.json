@@ -7927,6 +7927,20 @@
    "request": "An outdoor space whose outer edge is one line on the wall layer (a railing) is closed as a railing edge, inferred, at the railing height; a wall pair is a wall, and an indoor face never closes on a single line.",
    "lesson": "An outdoor space whose outer edge is one line on the wall layer (a railing) is closed as a railing edge, inferred, at the railing height; a wall pair is a wall, and an indoor face never closes on a single line.",
    "question": null
+  },
+  {
+   "id": "UL792",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_parts_of_a_split_tag_read_as_one_tag_beside_a_line_or_one_under_the_other",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_glazed_tags_of_a_wall_find_the_split_tag_and_the_joined_one_is_noted",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_ingests_tag_readers_take_the_split_tag_too_and_the_gap_is_named"
+   ],
+   "request": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag.",
+   "lesson": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; every tag reader takes the joined tag.",
+   "question": null
   }
  ]
 }

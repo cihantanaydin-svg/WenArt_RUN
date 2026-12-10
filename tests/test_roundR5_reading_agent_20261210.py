@@ -572,3 +572,71 @@ def test_cause5_the_railing_height_is_named_in_the_defaults_and_mirrored():
 
     data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
     assert data["levels"]["railing_height_m"] == OD.SPACE["railing_height_m"]
+
+
+# ------------------------------------------------------------------------------------------------------ cause 6: a size tag written as several texts
+def _parts(*specs, layer="TAGS", h=0.15):
+    return [{"id": f"TEXT:{t}", "text": t, "at": [x, y], "layer": layer, "height": h} for t, x, y in specs]
+
+
+def test_cause6_the_parts_of_a_split_tag_read_as_one_tag_beside_a_line_or_one_under_the_other():
+    from wenart.ingest import tag_grammar as TG
+
+    def run(rows, **kw):
+        return TG.join_split(rows, lambda r: r["text"], lambda r: r["at"], lambda r: r["height"], lambda r: r["layer"], **kw)
+
+    side = run(_parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4), ("205", 4.0, 0.4)))
+    assert [j["text"] for j in side] == ["P10 470/205"] and TG.parse(side[0]["text"]).w_cm == 470 and TG.parse(side[0]["text"]).h_cm == 205
+    stacked = run(_parts(("P10", 3.0, 0.9), ("470", 3.0, 0.6), ("205", 3.0, 0.3)))
+    assert [j["text"] for j in stacked] == ["P10 470/205"], stacked
+    two = run(_parts(("470", 3.0, 0.4), ("205", 3.5, 0.4)))
+    assert [j["text"] for j in two] == ["470/205"]
+    # the wrong cases: a gap wider than the join gap, parts of other heights or layers, a tag that parses alone, one part, five parts
+    assert run(_parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4), ("205", 5.0, 0.4))) == [], "the third part is too far, and 'P10/470' is no size"
+    far = run(_parts(("470", 3.0, 0.4), ("205", 5.0, 0.4)))
+    assert far == [], "the gap between the boxes is wider than tag_join_gap_m"
+    assert run(_parts(("470", 3.0, 0.4), ("205", 3.5, 0.4), h=0.15)[:1] + _parts(("205", 3.5, 0.4), h=0.30)) == [], "other heights"
+    a, b = _parts(("470", 3.0, 0.4)), _parts(("205", 3.5, 0.4), layer="OTHER")
+    assert run(a + b) == [], "other layers"
+    assert run(_parts(("100/210", 3.0, 0.4), ("205", 3.5, 0.4))) == [], "a text that is a tag alone is no part"
+    assert run(_parts(("470", 3.0, 0.4))) == []
+    assert run(_parts(*[(str(100 + k), 3.0 + 0.5 * k, 0.4) for k in range(5)])) == [], "at most TAG_PART_MAX parts make a tag"
+    # the gap is a threshold: it widens the reach
+    assert [j["text"] for j in run(_parts(("470", 3.0, 0.4), ("205", 5.0, 0.4)), gap=2.0)] == ["470/205"]
+
+
+def test_cause6_the_glazed_tags_of_a_wall_find_the_split_tag_and_the_joined_one_is_noted():
+    from wenart.reading_agent import params as RAP
+    from wenart.reading_agent import source as SRC
+    from wenart.reading_agent import verify as VF
+
+    rows = _parts(("P10", 3.0, 0.4), ("470", 3.5, 0.4), ("205", 4.0, 0.4))
+    src = SimpleNamespace(texts_in=lambda f, b, limit=0: [dict(r) for r in rows], to_building=lambda lid, at: tuple(at))
+    cx = SimpleNamespace(p=RAP(), src=src)
+    t = SRC.Thing(id="ls1", kind="line_set", level="L0", file="f.dxf", mpu=1.0, box=(0.0, 0.0, 10.0, 0.2), data={})
+    tags, notes = VF.glazed_tags(cx, t, ((0.0, 0.0), (10.0, 0.0)))
+    assert [x["text"] for x in tags] == ["P10 470/205"] and tags[0]["tag"].w_cm == 470 and tags[0]["id"] == "TEXT:P10+TEXT:470+TEXT:205"
+    assert any("several texts read as one" in n for n in notes), notes
+    # the same texts a wall's length from the line are no tag of this wall
+    far = SimpleNamespace(texts_in=lambda f, b, limit=0: [dict(r, at=[r["at"][0], 5.0]) for r in rows], to_building=lambda lid, at: tuple(at))
+    assert VF.glazed_tags(SimpleNamespace(p=RAP(), src=far), t, ((0.0, 0.0), (10.0, 0.0)))[0] == []
+
+
+def test_cause6_the_ingests_tag_readers_take_the_split_tag_too_and_the_gap_is_named():
+    from wenart.ingest import tag_grammar as TG
+    from wenart.ingest.generic import core
+    from wenart.ingest.generic.model import TextRun
+    from wenart.reading_agent import BUILTIN, params
+
+    def run(text, cx, cy):
+        w = len(text) * 0.15 * 0.6
+        return TextRun(id=f"T{text}", text=text, box=(cx - w / 2, cy - 0.075, cx + w / 2, cy + 0.075), height=0.15, rotation_deg=0.0, source="dxf",
+                       evidence=[{"file": "x.dwg", "method": "vector", "layer": "TAGS", "entity": f"TEXT:{text}"}])
+    texts = [run("P10", 3.0, 0.4), run("470", 3.5, 0.4), run("205", 4.0, 0.4)]
+    got = core.split_size_tags(texts)
+    assert [t.text for t in got] == ["P10 470/205"] and [t.text for t in core.paired_size_tags(texts)] == ["P10 470/205"]
+    assert TG.window_size(got[0].text, "TAGS") is not None
+    dims = [TextRun(**dict(t.__dict__, evidence=[dict(t.evidence[0], layer="DIMENSIONS")])) for t in texts]
+    assert core.split_size_tags(dims) == [], "a dimension layer never joins"
+    assert BUILTIN["tag_join_gap_m"] == params()["tag_join_gap_m"] == TG.TAG_JOIN_GAP_M == 0.30
+
