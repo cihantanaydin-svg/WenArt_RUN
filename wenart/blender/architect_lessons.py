@@ -16,6 +16,7 @@ rule exists, a point the AI architect checks on every run and reports.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Optional
@@ -85,11 +86,16 @@ PROMPT_LIMIT = 40
 # room keeps one anchor piece", "a kitchen proposal", "pinned to the plot boundary")
 READING_WORDS = ("reading agent", "reading_agent", "reasoning reader", "reading check", "reading_check", "self-check", "self check", "fit rule",
                  "standing decision", "published file", "packet identity", "stacking anchor", "pre-flight", "finding verdict", "finding_verdict",
-                 "proposals file", "structure loop", "stored reading", "hull closure", "hull completion", "structure reader", "loop finding",
-                 "line set", "findings by identity", "reader builds", "gate must compare")
+                 "proposals file", "structure loop", "the packet", "a packet", "stored reading", "hull closure", "hull completion", "structure reader",
+                 "loop finding", "line set", "findings by identity", "reader builds", "gate must compare")
 # phrases the guess strips first: the furnished building's architect has a self-check of its own ("the architect's self-check lists the sofa"), which is
 # not the reading's (R5 item 3: a false positive of the word "self-check")
 NOT_READING_PHRASES = ("architect's self-check", "architect's self check", "architect self-check", "architect self check", "architects self-check")
+
+
+# a packet COUNTED ("a packet of two towels", "packets of 12 screws") is a thing of the furnished building, not the reading agent's packet: such a phrase is taken
+# out of the text before the guess (R5 review 1.4: the false positive is excluded, the phrase "the packet" stays a reading phrase)
+NOT_READING_PATTERNS = (r"\bpackets? of (?:\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen|several|some|many)\b",)
 
 
 def guess_area(text: str) -> str:
@@ -98,6 +104,8 @@ def guess_area(text: str) -> str:
     low = str(text or "").lower().replace("\u2019", "'")
     for ph in NOT_READING_PHRASES:
         low = low.replace(ph, " ")
+    for pat in NOT_READING_PATTERNS:
+        low = re.sub(pat, " ", low)
     return READING_AREA if any(w in low for w in READING_WORDS) else "other"
 
 

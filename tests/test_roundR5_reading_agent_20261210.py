@@ -769,3 +769,12 @@ def test_review1_6_the_door_rule_carries_an_audit_id_of_the_format():
     pat = r"(?:A-)?R\d\d(?:-CONV)?|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?|RC[12]B?-[A-Z]+|W1-[A-Z]+|F1-[A-Z]+"
     ids, what = RG.RULES["r5_door_from_twin"]
     assert what and all(re.fullmatch(pat, i) for i in ids), ids
+
+
+def test_review1_4_the_packet_is_a_reading_phrase_and_a_counted_packet_is_not():
+    from wenart.blender import architect_lessons as L
+
+    assert L.guess_area("the packet must show everything its questions point at") == "reading"
+    assert L.guess_area("the packet") == "reading" and L.guess_area("a packet shows the sheets") == "reading"
+    for text in ("a packet of two towels for the bathroom", "packets of 12 screws hold the shelf", "a packet of some seeds for the garden"):
+        assert L.guess_area(text) == "other", text

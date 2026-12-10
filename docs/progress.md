@@ -12534,8 +12534,9 @@ Six small things the review of pass 6 left open, each a general rule.
    compare" (None).
 2. `ident._counts`: the packet's image count excludes the `zoom-*` crops the measure step appends to `images.json` after the packet was made, so
    a measured packet keeps the identity of the one that was made.
-3. The guess of a lesson's area (`architect_lessons.guess_area`): the false positives "the packet", "a packet" and "sheet frame" are out;
-   "architect's self-check" (the furnished building's own) is stripped first (`NOT_READING_PHRASES`); the reader's own phrases "self check",
+3. The guess of a lesson's area (`architect_lessons.guess_area`): the false positive "sheet frame" is out; "the packet" and "a packet" stay
+   reading phrases and the false positive is excluded instead (review 1.4: a counted packet, "a packet of two towels", is taken out by
+   `NOT_READING_PATTERNS` before the guess); "architect's self-check" (the furnished building's own) is stripped first (`NOT_READING_PHRASES`); the reader's own phrases "self check",
    "line set", "findings by identity", "reader builds", "gate must compare" are in.
 4. Lessons that taught the reading stage were of area `other`: UL335 and UL373 (the score's truth and the scorer; measure `gate:score`), UL427 and
    UL428 (regions and levels: attic plans, frames, sections; `gate:regress`), UL671 (a failed optional stage; RC6) are `reading` now. UL705 (a
@@ -12557,3 +12558,11 @@ The review of R5 found six blocking items and three existing tests that failed. 
 The rule switch `r5_door_from_twin` carried the id `R5-DOORS`; the audit's id format (`tests/test_rule_guards_20261112.py`) knows the ids of
 the audit's own rules and of the families F1, W1, R1 ... The rule is a completion of the F1 family (`wenart/blender/complete/`), so its id is
 `F1-DOORS`. Tests: the rule-guard test passes again; the R5 test pins that every rule of `RULES` fits the format.
+
+### Review 1.4 (cause 8): "the packet" is a reading phrase again
+
+Cause 8 had dropped "the packet" and "a packet" from `READING_WORDS` and reworded the R4 assertion of
+`tests/test_lessons.py::test_a_new_lesson_has_the_area_of_the_stage_it_teaches`, so a reading lesson about the packet was filed as `other`
+(no reading measure, never shown in `packet.md`). The phrases are back, the R4 assertion is restored as it was, and the false positive is
+excluded where it is: a COUNTED packet ("a packet of two", "packets of 12", "a packet of some") is taken out of the text by
+`NOT_READING_PATTERNS` before the guess. Tests: the R4 assertion; "a packet of two towels" is other; "the packet must show its questions" is reading.
