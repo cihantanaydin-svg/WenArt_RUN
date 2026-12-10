@@ -11952,23 +11952,28 @@ the paired ones (door leaves) were faces "the model does not build", and RC4 rea
 layers: nothing). The new walls were not the missing faces, their own faces were covered. Rule: the evidence of a wall the reasoning
 reader built (`rule` `reading_agent...`) is no vote that its layer draws walls (`model_wall_layers` leaves it out; the wall itself stays
 covered by its band; a DRAWN wall on that layer still votes). Second half of the rule (the brief's "joins the wall network like any drawn
-wall"): `agent_build.join_wall` moves each end of a wall built from a line or a pair along its own axis onto the centre line of the wall it
-meets within the builder's own join tolerance (`generic.core.JOIN_MAX_M`, 0.4 m, read from there, never copied; a wall is never swallowed:
-a move that leaves under 5 cm is no join), or onto the end of a wall on its own line; a wall from a single line (no measured pair width)
-inherits the median thickness of the walls it joins; the joins are in the outcome, the wall's `adjusted_by_ai.changed` and the message. A T
+wall"): `agent_build.join_wall` LENGTHENS each end of a wall built from a line or a pair along its own axis onto the centre line of the wall it
+meets, by at least `generic.core.JOIN_MIN_M` and at most the builder's own join tolerance (`JOIN_MAX_M`, 0.4 m, both read from there, never copied), and
+only where the builder's own opening test (`generic.core._join_clear`) finds no opening of the level in the way; it never trims (review B7: the first
+version also cut a stub back and ignored openings, so a door could end up inside a join). A wall from a single line (no measured pair width) is a
+partition: its thickness is the median of the level's partitions when they are thin (`line_partition_max_m`, 0.15 m), else `line_partition_default_m`
+(0.1 m), never the thickness of the structural walls it meets (review S6); the joins are in the outcome, the wall's `adjusted_by_ai.changed` and the message. A T
 is not cut into two walls: the wall it meets keeps its record and its openings (the builder's union needs no split). Tests: `test_cause1_*`.
 
-**Cause 2: within one round, a later proposal may rest on an earlier accepted one** (`reading_agent/verify.py:verify_all`, `tier_of`,
-`dry_apply`, `rests_on`; `ingest/agent_reading.py:WALLS_FIRST`). `room_add` and `opening_add` were measured against the draft's walls only, so a
+**Cause 2: within one round, a later proposal may rest on an earlier accepted one** (`reading_agent/order.py`, `verify.py:verify_all`, `dry_apply`, `undry`,
+`rests_on`; `ingest/agent_reading.py:apply_building`). `room_add` and `opening_add` were measured against the draft's walls only, so a
 room behind a wall proposed in the same file was "no closed face of the walls holds the label" (five `room_add` on real13) although the wall
-was accepted. Rule: the proposals are verified in dependency order (`tier_of`: 0 the stacking anchors, 1 the walls the reader proposes, a
-`line_role` or a `hull_wall` completion, 2 everything else; the order of the file is kept inside a tier and in `verdicts.json`); an accepted
+was accepted. Rule: the proposals are verified in dependency order (`order.tier_of_rec`: 0 the stacking anchors, 1 the `line_role` proposals that make a wall or a glazed wall, 2 everything else, a notation, a removal
+and a `hull_wall` completion included; the order of the file is kept inside a tier and in `verdicts.json`); an accepted
 wall is applied to the reading in memory with the very code that will build it (`agent_build.set_line_role`, joins included) before the next
 proposal is measured, so a later room, opening or wall is measured against the building the file makes; the dry walls are taken out again
 before the anchors' turns are measured and nothing is written. A verdict that rests on one says so, measured: the check runs again on the clean
 reading and the verdict rests on the accepted proposal when it is then refused or another verdict (`effect.rests_on`: proposal, wall, what the
-check says without it; a line in the message and so in `feedback.md`). `apply_building` applies the `line_role` decisions first, as the verdicts
-were measured (`WALLS_FIRST`). Tests: `test_cause2_*` (a room behind a wall of the same file is accepted, alone it is rejected; a rejected wall
+check says without it; a line in the message and so in `feedback.md`). `apply_building` sorts by the same function (`order.tier_of_effect`, one order for verify and apply: review B1 found
+apply putting every `line_role`, removals too, first while verify dry-applied walls only, so a verdict could rest on a state the build never had; a test
+asserts the two orders are equal). The dry run now applies what the build applies: walls, notations (removals), `room_add` and `opening_add`, and `undry`
+restores the snapshot of everything the dry run wrote (walls, openings, rooms, removed walls, the plan-footprint cache: review S1); `rests_on` and the
+`apply.md` table "Decisions that rest on an earlier accepted one" say which verdicts depend on which (review S2); `finding_verdict` is a dry kind too. Tests: `test_cause2_*` (a room behind a wall of the same file is accepted, alone it is rejected; a rejected wall
 is no ground; a wall that stands already is nothing to rest on; apply puts the walls first; the accepted file carries `rests_on`).
 
 **Cause 3: room_face snaps like the builder** (`ingest/agent_build.py:room_face`, `snap_gaps`; `reading_agent/verify.py:v_room_add`). On real19 L0
@@ -11985,7 +11990,9 @@ open; the reach is the builder's; the text variant closes a face with a drawn li
 `glazed_openings`; `ingest/agent_build.py:set_line_role`, `cut_glazed_openings`, `add_room`). `line_role` had no role for a wall whose line set
 lies on a window or door layer with drawn size tags (real13 P4, P6..P11, the sliding windows): code could only build it solid. New role
 `glazed_wall` (`LINE_ROLES`): the wall is measured as the wall it is (the `wall` rule: it cuts no room, meets the building, lies on a layer that can
-hold a wall), and every drawn size tag within `glazed_tag_reach_m` (1.0 m) of its line is one opening: the type is the tag's (`tag_kind`: as high as
+hold a wall), and every drawn size tag within `glazed_tag_reach_m` (1.0 m) of its line and beside its span (`glazed_tag_along_m`, 0.3 m past either end: review B8, the
+first version took tags beside the wall's end in the next room) is one opening; the role's own condition is measured, the line lies on a window or door layer
+or a tag stands on it (`glazed_on_line_m`), else the proposal is rejected, and the effect has a contract (`contracts.check_glazed_effect`):  the type is the tag's (`tag_kind`: as high as
 a door is a door's, under a window's, else the code's or words'), width and height the tag's, a window's sill the storey default
 (`apply_window_sill_m`; none for floor-level glass) lowered so the head stays under the wall, the place the tag's projected on the line; the same
 text twice within `glazed_dup_m` (a text on two layers) is one tag, an overlapping tag, one that does not fit the wall, an ambiguous glued width and
@@ -11993,7 +12000,7 @@ a place an opening of the reading holds already are left out and said in the ver
 Applied by `set_line_role`: the wall (or the wall that stands on the line, `confirmed`) and one opening per tag with the tag's text as evidence
 (`reading_agent_glazed_wall`, same fields as `opening_add`'s). The type list of `room_add` gets `shop` (`schemas.COMMERCIAL_ROOM_TYPES`, a
 commercial unit): its face range is `room_shop_m2`, its name the role name of the project's language (`room_names.ROLE_NAMES`, the vocabulary table
-that names every inferred room: Dükkan / Shop), the schema's room type stays `other` and `room_use: shop` says what it is. Thresholds in
+that names every inferred room: Dükkan / Shop; review S8: the Turkish word stands there on purpose, the table is the one place for room words), the schema's room type stays `other` and `room_use: shop` says what it is. Thresholds in
 `defaults.yaml` and `BUILTIN`: `glazed_tag_reach_m`, `glazed_dup_m`, `room_shop_m2`. Tests: `test_cause4_*`; the R3 test that pinned
 `ROOM_ADD_TYPES` to the schema's types now adds the commercial one.
 
@@ -12050,5 +12057,6 @@ title with a sheet word counts wherever it stands. Tests: `test_cause7_*`, `test
 
 **Cause 1b (found at the real13 re-run of the round).** Taking the reader's walls out of the layer votes cleared RC4 but left them "on no drawn wall
 line" for RC5 (19 new minor findings: the reader's walls stand on lines of a door layer). `reading_check.cited_segments`: RC5 measures a wall the
-reader built against the drawn lines its evidence cites (`entity`, ids joined by `+`) as well as against the wall layers' lines; RC4 is unchanged (a
+reader built against the drawn lines its evidence cites (`entity`, ids joined by `+`) as well as against the wall layers' lines (review B6: `read_bakeoff.render.entity_ids` reads every form of the evidence string, ids joined by `+` or `,`, any case,
+the one parser that `cited_segments` uses); RC4 is unchanged (a
 cited door-layer line is still no wall face), a wall the reader did not build gets nothing. Test: `test_cause1_rc5_measures_a_reader_wall_*`.
