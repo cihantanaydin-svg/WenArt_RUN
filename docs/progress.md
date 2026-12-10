@@ -12404,3 +12404,22 @@ of both projects fall to 0 and both pre-flights turn ready. Decision: R4 merged 
 round-3 packets are legacy and the gate rightly refuses them after the reader's zooms changed their image count. Reader round 4 runs
 on fresh version-4 packets at this commit and publishes through the gate (the comparison with the published state included). The
 real19 region r5 question ("B BLOK") is still open for the user.
+
+### Reader round 4 (Claude Opus 5.5 in the session, 10 Dec 2026, fresh packets at 445bc2b9, identity formula 4)
+
+| project | proposals | verdicts (docs / inferred / rejected) | inherited of the published file | accepted | applied / confirmed / recorded | loop open | self-check (new / gone) | critical | pre-flight | gate |
+|---|---|---|---|---|---|---|---|---|---|---|
+| real19 | 15 | 0 / 14 / 1 | 20 of 33 round-2 decisions (13 dropped with the reason: 7 keeps on stored-reading ids, 4 findings gone, 2 evidence no longer fits) | 34 | 20 / 7 / 7 | 33 -> 33 | 85 -> 81 (12 / 16) | 3 -> 0 | ready (381 s) | holds; against the published state 0 -> 0 critical, no new severe; published |
+| real13 | 101 | 20 / 80 / 1 | no published file | 100 | 42 / 13 / 45 | 84 -> 84 | 282 -> 280 (46 / 48) | 1 -> 0 | fix before a pod run (self-check ready, 0 critical, 23 major; the stair walk leaves f_L-2_008 and f_L-1_001 open, the shop stair the reader named; 1286 s) | holds; published (the first file) |
+
+The readers' reports are in the session's `reader_reports.md` (round 4). The phase-2 target (loop open findings fall by more than
+half) is met on neither project; the loop's open findings that stay are of kinds no proposal can express yet, and those kinds are the
+causes of round R5 (one builder, started): a room closes from the walls of its own round (real13's shop and salons were refused by
+order); a storey drawn mirrored (real19's ground floor against its upper floors; an anchor shifts or turns, never flips); doors a plan
+leaves out (real19's upper plans draw no interior or balcony door: "room cannot be entered" and "balcony without door" cannot close);
+evidence kinds the fit rules refuse (an indoor room at a "balcony missing" point, a canopy at a "balcony without door", a duct at a
+"shaft room", the drawing's entrance words, the finish list's row minimum); an outdoor space edged by a single wall-layer line (a
+railing); size tags split into several texts; the loop's open count differing between the packet (99) and the gate (84); the six
+carry-overs of the R4 review. For the user: real19 r5 is block B's typical floor ("B BLOK", 206 / 289 m2) while the brief stacks it as
+block A's 2nd floor; should the pipeline complete the doors a plan omits from the twin flat; should "giriş" labels count as entrances;
+is a floor-height sliding window onto a balcony a door. The pre-flight baseline is updated with both published files (0 worse).
