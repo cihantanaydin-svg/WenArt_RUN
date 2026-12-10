@@ -68,10 +68,10 @@ def test_cause1_the_reader_wall_joins_the_walls_it_nearly_meets():
 
     b = _net()
     w = _wall("n", (0.1, 2.0), (4.8, 2.0), 0.08)
-    joins = AB.join_wall(b, w, measured_width=False)
+    joins = AB.join_wall(b, w)
     assert w["start"] == [0.0, 2.0] and w["end"] == [5.0, 2.0], "both ends move along the axis onto the centre lines"
     assert {j["to"] for j in joins} == {"wa", "wb"} and all(j["how"] == "meets" for j in joins)
-    assert w["thickness"] == 0.3, "a single line takes the thickness of the walls it joins"
+    assert w["thickness"] == 0.08, "join_wall moves ends only: the thickness is the line's (review fix S6)"
 
 
 def test_cause1_a_measured_pair_keeps_its_thickness_and_a_far_end_stays_free():
@@ -79,10 +79,10 @@ def test_cause1_a_measured_pair_keeps_its_thickness_and_a_far_end_stays_free():
 
     b = _net()
     w = _wall("n", (0.1, 2.0), (3.0, 2.0), 0.08)           # the east end is 2 m from any wall: free
-    joins = AB.join_wall(b, w, measured_width=True)
+    joins = AB.join_wall(b, w)
     assert [j["end"] for j in joins] == ["start"] and w["end"] == [3.0, 2.0] and w["thickness"] == 0.08
     far = _wall("f", (1.0, 2.0), (4.0, 2.0), 0.08)         # both ends 1.0 m from the walls: more than the builder's join tolerance
-    assert AB.join_wall(b, far, measured_width=False) == [] and far["start"] == [1.0, 2.0] and far["thickness"] == 0.08
+    assert AB.join_wall(b, far) == [] and far["start"] == [1.0, 2.0] and far["thickness"] == 0.08
 
 
 def test_cause1_the_join_tolerance_is_the_builders_and_a_wall_is_never_swallowed():
@@ -92,10 +92,10 @@ def test_cause1_the_join_tolerance_is_the_builders_and_a_wall_is_never_swallowed
     assert AB.wall_join_m() == core.JOIN_MAX_M
     b = {"walls": [_wall("wa", (0, 0), (0, 5), 0.2), _wall("wb", (0.3, 0), (0.3, 5), 0.2)]}
     short = _wall("s", (0.05, 2.0), (0.25, 2.0), 0.1)      # 0.2 m long between two walls: moving both ends would flip it
-    AB.join_wall(b, short, measured_width=True)
+    AB.join_wall(b, short)
     assert math.hypot(short["end"][0] - short["start"][0], short["end"][1] - short["start"][1]) >= 0.05
     parallel = _wall("p", (0.0, 1.0), (0.0, 4.0), 0.1)     # runs along wa: never "met" by it
-    assert AB.join_wall({"walls": [_wall("wa", (0, 0), (0, 5), 0.2)]}, parallel, measured_width=True) == []
+    assert AB.join_wall({"walls": [_wall("wa", (0, 0), (0, 5), 0.2)]}, parallel) == []
 
 
 def test_cause1_the_collinear_run_snaps_onto_the_end_it_continues():
@@ -103,7 +103,7 @@ def test_cause1_the_collinear_run_snaps_onto_the_end_it_continues():
 
     b = {"walls": [_wall("wa", (0, 0), (4, 0), 0.2)]}
     w = _wall("n", (4.25, 0.02), (9.0, 0.02), 0.2)
-    joins = AB.join_wall(b, w, measured_width=True)
+    joins = AB.join_wall(b, w)
     assert joins and joins[0]["how"] == "end" and abs(w["start"][0] - 4.0) < 1e-6 and abs(w["start"][1] - 0.02) < 1e-6
 
 
@@ -122,7 +122,8 @@ def test_cause1_set_line_role_joins_the_wall_and_says_so():
     out = AB.set_line_role(b, _dec(), {}, None)
     assert out["outcome"] == "applied" and "joined at 2 end(s)" in out["message"], out
     new = [w for w in b["walls"] if w["id"].startswith("w_L0_a")][0]
-    assert new["start"] == [0.0, 2.0] and new["end"] == [5.0, 2.0] and new["thickness"] == 0.3
+    assert new["start"] == [0.0, 2.0] and new["end"] == [5.0, 2.0] and new["thickness"] == 0.1, \
+        "a single line is a partition (no thin wall on the level: the named default), not the 0.3 m walls it meets"
     assert new["adjusted_by_ai"]["changed"]["joined"] and out["changed"]["joined"]
     assert new["evidence"][0]["rule"] == "reading_agent_line_role" and new["evidence"][0]["layer"] == "DOORS"
 
@@ -757,3 +758,36 @@ def test_s2_apply_md_says_what_a_decision_rested_on():
     md = AP.apply_md(res, doc)
     assert "rest on an earlier accepted one" in md and "| pr | room_add | pw: w_L0_a1 | no closed face |" in md
     assert "rest on an earlier" not in AP.apply_md(res, {"decisions": [doc["decisions"][1]]})
+
+
+# ------------------------------------------------------------------------------------------------------ review fixes B7 / S6: the builder's join rules
+def test_b7_a_join_never_runs_through_or_beside_a_drawn_door():
+    from wenart.ingest import agent_build as AB
+
+    b = {"walls": [_wall("wa", (0, 0), (6, 0), 0.2)], "openings": [{"id": "d1", "level_id": "L0", "wall_id": "wa", "type": "door", "center": [3.0, 0.0], "width": 0.9}]}
+    w = _wall("n", (3.2, 4.0), (3.2, 0.3), 0.1)           # a partition drawn towards the door jamb, 0.3 m short of wa: its end would stand in the door leaf
+    assert AB.join_wall(b, w) == [] and w["end"] == [3.2, 0.3], "the builder's _join_clear refuses a join beside a drawn door"
+    away = _wall("n2", (1.0, 4.0), (1.0, 0.3), 0.1)       # the same partition 2 m from the door joins
+    assert [j["to"] for j in AB.join_wall(b, away)] == ["wa"] and away["end"] == [1.0, 0.0]
+
+
+def test_b7_a_join_only_lengthens_and_never_trims_a_stub_past_a_wall():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest.generic import core
+
+    b = {"walls": [_wall("wa", (0, 0), (0, 5), 0.2)]}
+    w = _wall("n", (-0.35, 2.0), (4.0, 2.0), 0.1)         # a reader wall that runs 0.35 m past the crossing wall
+    assert AB.join_wall(b, w) == [] and w["start"] == [-0.35, 2.0], "the stub is kept: trimming it opens the face the wall had"
+    tiny = _wall("t", (0.01, 2.0), (4.0, 2.0), 0.1)       # closer than the builder's JOIN_MIN_M: a slit the wall union closes anyway
+    assert 0.01 < core.JOIN_MIN_M and AB.join_wall(b, tiny) == [] and tiny["start"] == [0.01, 2.0]
+
+
+def test_s6_a_single_line_is_a_partition_whatever_wall_it_meets():
+    from wenart.ingest import agent_build as AB
+
+    b = {"levels": [{"id": "L0"}], "walls": [_wall("wa", (0, 0), (0, 5), 0.5), _wall("wb", (5, 0), (5, 5), 0.5), _wall("wp", (2, 0), (2, 1), 0.12)]}
+    out = AB.set_line_role(b, _dec(), {}, None)
+    new = [w for w in b["walls"] if w["id"].startswith("w_L0_a")][0]
+    assert out["outcome"] == "applied" and new["thickness"] == 0.12, "the median of the level's thin walls, not the 0.5 m of the walls it joins"
+    pair = AB.set_line_role(b, _dec(pair=True, width=0.2, line=[[0.1, 3.0], [4.8, 3.0]]), {}, None)
+    assert [w for w in b["walls"] if w["id"].startswith("w_L0_a")][-1]["thickness"] == 0.2, "a measured pair keeps its measured width"

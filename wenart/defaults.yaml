@@ -343,6 +343,8 @@ reading_agent:
   riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
   rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
   line_wall_thickness_m: [0.08, 0.6]   # apply line_role wall: the thickness of a wall built on a drawn pair, clamped to this range
+  line_partition_max_m: 0.15      # round R4 (review fix S6): a wall built from a single line is a partition: the median of the level's walls this thin ...
+  line_partition_default_m: 0.1   # ... else this thick
   line_wall_overlap_share: 0.8    # ... a wall that lies along the pair over this share of its length stands there already
   line_notation_room_need_m: 0.15 # apply line_role notation: a room's outline within this of the wall ...
   line_notation_room_share: 0.3   # ... over this share of its length means a room needs the wall: it stays

@@ -108,17 +108,29 @@ def _axis_hit(p0, d, a, b, reach: float):
     return t
 
 
-def join_wall(building: dict, wall: dict, measured_width: bool, reach: Optional[float] = None) -> list:
-    """Join the ends of a wall the reader built to the wall network like a drawn wall (round R4, cause 1): an end within ``reach`` (default
-    ``wall_join_m()``, the builder's tolerance) of another wall of the level is moved ALONG the wall's own axis onto that wall's centre line
-    (a corner or a T: the wall keeps its direction); when no wall is met that way, an end near the end of a wall on its own line is moved onto
-    it (a collinear run). A wall built from a single line (no measured pair width) inherits the median thickness of the walls it joins.
-    Returns the joins, ``{"end", "to", "moved_m", "how"}``; the wall is changed in place. Nothing is cut or removed: a T needs no split, the
-    wall it meets keeps its record and its openings."""
+def _join_openings(building: dict, lid) -> list:
+    """The drawn doors and windows of a level as the builder's ``_join_clear`` reads them (``center``, ``width``)."""
+    from types import SimpleNamespace
+
+    return [SimpleNamespace(center=tuple(o["center"]), width=float(o.get("width") or 0.0), virtual=False)
+            for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")]
+
+
+def join_wall(building: dict, wall: dict, reach: Optional[float] = None) -> list:
+    """Join the ends of a wall the reader built to the wall network like a drawn wall (round R4, cause 1), by the builder's own rules
+    (``generic.core._short_joins``): a free end is LENGTHENED, along the wall's own axis, by at least ``JOIN_MIN_M`` and at most ``reach``
+    (default ``wall_join_m()`` = ``JOIN_MAX_M``) onto the centre line of a wall it meets (a corner or a T: the wall keeps its direction), or,
+    when no wall is met that way, onto the end of a wall on its own line (a collinear run); never through or beside a drawn door or window
+    (``_join_clear``, ``JOIN_OPENING_CLEAR_M``), and never shortened: an end that runs past a crossing wall stays (a stub past a wall is a drawn
+    thing, and trimming it opens the face the wall had). Returns the joins, ``{"end", "to", "moved_m", "how"}``; the wall is changed in place.
+    Nothing is cut or removed: a T needs no split, the wall it meets keeps its record and its openings. The thickness is not touched."""
+    from wenart.ingest.generic import core
+
     reach = wall_join_m() if reach is None else reach
     lid = wall.get("level_id")
     others = [w for w in building.get("walls") or [] if w is not wall and w.get("level_id") == lid and w.get("start") and w.get("end")]
-    out, thick = [], []
+    openings = _join_openings(building, lid)
+    out = []
     pts = [list(wall["start"]), list(wall["end"])]
     ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
     if ln <= 1e-6:
@@ -131,32 +143,35 @@ def join_wall(building: dict, wall: dict, measured_width: bool, reach: Optional[
         for o in others:
             half = float(o.get("thickness") or 0.0) / 2.0
             t = _axis_hit(p0, d, o["start"], o["end"], half)
-            if t is not None and -reach <= t <= reach and (best is None or abs(t) < abs(best[0])):
+            if t is not None and core.JOIN_MIN_M <= t <= reach and (best is None or t < best[0]):
                 best = (t, o, "meets")
         if best is None:
             for o in others:
                 for e in (o["start"], o["end"]):
                     t = (e[0] - p0[0]) * d[0] + (e[1] - p0[1]) * d[1]
                     off = abs((e[0] - p0[0]) * d[1] - (e[1] - p0[1]) * d[0])
-                    if -reach <= t <= reach and off <= max(float(o.get("thickness") or 0.0), float(wall.get("thickness") or 0.0)) \
-                            and (best is None or abs(t) < abs(best[0])):
+                    if core.JOIN_MIN_M <= t <= reach and off <= max(float(o.get("thickness") or 0.0), float(wall.get("thickness") or 0.0)) \
+                            and (best is None or t < best[0]):
                         best = (t, o, "end")
         if best is None:
             continue
         t, o, how = best
-        if ln + t <= 0.05:                                    # a move that would swallow the wall is no join
+        q = (p0[0] + t * d[0], p0[1] + t * d[1])
+        if not core._join_clear(tuple(p0), q, openings):      # the builder refuses a join through or beside a drawn door or window
             continue
-        if abs(t) > 1e-6:
-            pts[which] = [round(p0[0] + t * d[0], 4), round(p0[1] + t * d[1], 4)]
-            ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
-        out.append({"end": "start" if which == 0 else "end", "to": o.get("id"), "moved_m": round(abs(t), 3), "how": how})
-        if o.get("thickness"):
-            thick.append(float(o["thickness"]))
+        pts[which] = [round(q[0], 4), round(q[1], 4)]
+        out.append({"end": "start" if which == 0 else "end", "to": o.get("id"), "moved_m": round(t, 3), "how": how})
     wall["start"], wall["end"] = pts
-    if out and not measured_width and thick:
-        thick.sort()
-        wall["thickness"] = round(thick[len(thick) // 2], 3)
     return out
+
+
+def partition_thickness(building: dict, lid, p: dict) -> float:
+    """The thickness of a wall built from a single drawn line (no pair, so no measured width): the median of the level's thin walls (at most
+    ``line_partition_max_m``), else ``line_partition_default_m``. Never the thickness of the wall it meets: a partition joined to a 0.5 m wall
+    is not a 0.5 m wall (its RC4 band would cover faces it does not stand on)."""
+    thin = sorted(float(w["thickness"]) for w in building.get("walls") or []
+                  if w.get("level_id") == lid and w.get("thickness") and float(w["thickness"]) <= p["line_partition_max_m"])
+    return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
 
 
 def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None) -> tuple:
@@ -231,8 +246,10 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         line = rec["line"]
         if math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) <= 1e-6:
             return AR.outcome(dec, "failed", f"{e.get('target')}: the pair has no length")
+        measured = bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width"))
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
-        thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3)
+        thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
+            else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
         for w in walls:
             if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
                 return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already", {"wall": w["id"]})
@@ -251,11 +268,9 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         if heights:
             new["height"] = heights[len(heights) // 2]
         # round R4 (cause 1): the wall joins the wall network like a drawn one (its ends meet the walls within the builder's join tolerance)
-        joins = join_wall(building, new, bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width")))
+        joins = join_wall(building, new)
         if joins:
             new["adjusted_by_ai"]["changed"]["joined"] = joins
-            if new["thickness"] != thick:
-                new["adjusted_by_ai"]["changed"]["thickness"] = [thick, new["thickness"]]
         building.setdefault("walls", []).append(new)
         return AR.outcome(dec, "applied", f"{wid}: a wall of {new['thickness']:.2f} m on the drawn pair {rec.get('id')} ({e.get('target')})"
                           + (f", joined at {len(joins)} end(s) to {', '.join(sorted({j['to'] for j in joins}))}" if joins else ""),
