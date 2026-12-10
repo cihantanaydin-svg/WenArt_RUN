@@ -11973,3 +11973,11 @@ flats, no Birey Sokağı; one parcel text contradicts) is for the user: the brie
 
 Decision: R3 merged onto `Fable_2nd` (fast-forward to 5a20586b); real19 round 3 published (`results/reading_agent/real19/accepted.json`);
 real13 not published; the pre-flight baseline updated after the real19 pre-flight with the published reading.
+
+Correction (10 Dec 2026, same day): the published round-3 file of real19 was withdrawn and the round-2 file restored. With the round-3
+file the real19 pre-flight read "fix before a pod run" (3 critical RC2: L1, L2, L3 do not stack on L0, anchors 2.82 m off) where the
+round-2 file gave "ready": the round-3 packet was made on the pinned reading, so the stacking questions were gone, the reader dropped
+its stacking anchors as "target gone", and `publish` replaced the whole file. The round gate did not see it because it compares the
+unpinned baseline with the applied file, never with the published state before the round. Round R4 gets the cause: a published round
+inherits every earlier published decision that still fits (confirmed, never dropped by silence), and the gate also compares against
+the state published before the round. The pre-flight baseline is updated with the round-2 file.

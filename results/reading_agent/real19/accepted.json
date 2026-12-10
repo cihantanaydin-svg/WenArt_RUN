@@ -1,9 +1,9 @@
 {
  "version": 1,
  "project": "real19",
- "round": 3,
+ "round": 2,
  "model": "Claude Opus 5.5",
- "reading_commit": "fb849718",
+ "reading_commit": "291e1855",
  "documents": {
   "real19.dwg": "10661e26b0fab54909509eacec436b3f09dabada092e368f645899ee222d0e23",
   "brief.yaml": "db74db6e97bef6ab439e464f4e2d79faa0b630128317fddd1c78fe32575db6d2"
@@ -15,10 +15,434 @@
    "id": "p001",
    "kind": "question_answer",
    "points_at": [
+    "f_L0_006",
+    "f_L1_004"
+   ],
+   "answer": {
+    "question": "q001",
+    "as": "stacking_anchor",
+    "answer": {
+     "levels": [
+      "L0",
+      "L1"
+     ]
+    }
+   },
+   "reason": "The stair core is the one element every storey shares (same 260 cm winder stair, 17 treads, same lift size); L1 should sit on L0 by its stair, not by the outline match, though the ground-floor core is drawn mirrored.",
+   "message": "f_L0_006 and f_L1_004 are 2.81 m apart in the registered frames; shifting L1 by 2.81 m changes the overlap of the drawn walls from 0.12 to 0.23",
+   "confidence": 0.5,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L1"
+    ],
+    "things": [
+     "f_L0_006",
+     "f_L1_004"
+    ],
+    "distance_m": 2.808,
+    "shift_m": [
+     1.747,
+     -2.198
+    ],
+    "anchor_a": {
+     "thing": "f_L0_006",
+     "kind": "stair",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12709.03,
+      -49.47
+     ]
+    },
+    "anchor_b": {
+     "thing": "f_L1_004",
+     "kind": "stair",
+     "level": "L1",
+     "region": "r4",
+     "pin": {
+      "box": [
+       7931.815,
+       -3846.887,
+       10128.263,
+       -1763.699
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8928.6741,
+      -2665.8626
+     ]
+    },
+    "centres_m": {
+     "a": [
+      11.6223,
+      7.8413
+     ],
+     "b": [
+      9.875,
+      10.0397
+     ]
+    },
+    "wall_overlap": {
+     "before": 0.117,
+     "after": 0.228,
+     "drawn_walls": {
+      "L0": {
+       "drawn": 53,
+       "inferred_left_out": 0
+      },
+      "L1": {
+       "drawn": 79,
+       "inferred_left_out": 0
+      }
+     }
+    },
+    "candidates": [],
+    "measured": true,
+    "question": "q001"
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p002",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L1_004",
+    "f_L2_005"
+   ],
+   "answer": {
+    "question": "q002",
+    "as": "stacking_anchor",
+    "answer": {
+     "levels": [
+      "L1",
+      "L2"
+     ]
+    }
+   },
+   "reason": "r4 and r5 draw the identical core block (lift left of the stair, treads 1-17 in the same hand, the same hall and flat doors), and the lifts are off by the same distance as the stairs, so the stairs are one place.",
+   "message": "f_L1_004 and f_L2_005 are 1.70 m apart in the registered frames; shifting L2 by 1.70 m changes the overlap of the drawn walls from 0.14 to 0.38",
+   "confidence": 0.8,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L1",
+     "L2"
+    ],
+    "things": [
+     "f_L1_004",
+     "f_L2_005"
+    ],
+    "distance_m": 1.697,
+    "shift_m": [
+     -0.749,
+     1.523
+    ],
+    "anchor_a": {
+     "thing": "f_L1_004",
+     "kind": "stair",
+     "level": "L1",
+     "region": "r4",
+     "pin": {
+      "box": [
+       7931.815,
+       -3846.887,
+       10128.263,
+       -1763.699
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8928.6741,
+      -2665.8626
+     ]
+    },
+    "anchor_b": {
+     "thing": "f_L2_005",
+     "kind": "stair",
+     "level": "L2",
+     "region": "r5",
+     "pin": {
+      "box": [
+       4810.403,
+       -6553.847,
+       7151.822,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      5954.5285,
+      -5520.7999
+     ]
+    },
+    "centres_m": {
+     "a": [
+      9.875,
+      10.0397
+     ],
+     "b": [
+      10.6242,
+      8.5168
+     ]
+    },
+    "wall_overlap": {
+     "before": 0.136,
+     "after": 0.378,
+     "drawn_walls": {
+      "L1": {
+       "drawn": 79,
+       "inferred_left_out": 0
+      },
+      "L2": {
+       "drawn": 67,
+       "inferred_left_out": 2
+      }
+     }
+    },
+    "candidates": [],
+    "measured": true,
+    "question": "q002"
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p003",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L1_004",
+    "f_L3_005"
+   ],
+   "answer": {
+    "question": "q003",
+    "as": "stacking_anchor",
+    "answer": {
+     "levels": [
+      "L1",
+      "L3"
+     ]
+    }
+   },
+   "reason": "r4 and r6 are the same A BLOK typical floor and their stairs and lifts already coincide; L3 only looks off because L2 below it is registered off.",
+   "message": "f_L1_004 on L1 and f_L3_005 on L3 are 0.00 m apart in the registered frames: they stack",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L1",
+     "L3"
+    ],
+    "things": [
+     "f_L1_004",
+     "f_L3_005"
+    ],
+    "distance_m": 0.0,
+    "shift_m": [
+     0.0,
+     0.0
+    ],
+    "anchor_a": {
+     "thing": "f_L1_004",
+     "kind": "stair",
+     "level": "L1",
+     "region": "r4",
+     "pin": {
+      "box": [
+       7931.815,
+       -3846.887,
+       10128.263,
+       -1763.699
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8928.6741,
+      -2665.8626
+     ]
+    },
+    "anchor_b": {
+     "thing": "f_L3_005",
+     "kind": "stair",
+     "level": "L3",
+     "region": "r6",
+     "pin": {
+      "box": [
+       7931.815,
+       -6553.847,
+       10128.263,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8928.6741,
+      -5372.8224
+     ]
+    },
+    "centres_m": {
+     "a": [
+      9.875,
+      10.0397
+     ],
+     "b": [
+      9.875,
+      10.0397
+     ]
+    },
+    "question": "q003"
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p004",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L1_004",
+    "f_L2_005"
+   ],
+   "answer": {
+    "question": "q025",
+    "as": "stacking_anchor",
+    "answer": {
+     "levels": [
+      "L1",
+      "L2"
+     ]
+    }
+   },
+   "reason": "The same stair is drawn on both plans in the same core; the offset is a registration error of L2, not a second stair.",
+   "message": "f_L1_004 and f_L2_005 are 1.70 m apart in the registered frames; shifting L2 by 1.70 m changes the overlap of the drawn walls from 0.14 to 0.38",
+   "confidence": 0.8,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L1",
+     "L2"
+    ],
+    "things": [
+     "f_L1_004",
+     "f_L2_005"
+    ],
+    "distance_m": 1.697,
+    "shift_m": [
+     -0.749,
+     1.523
+    ],
+    "anchor_a": {
+     "thing": "f_L1_004",
+     "kind": "stair",
+     "level": "L1",
+     "region": "r4",
+     "pin": {
+      "box": [
+       7931.815,
+       -3846.887,
+       10128.263,
+       -1763.699
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8928.6741,
+      -2665.8626
+     ]
+    },
+    "anchor_b": {
+     "thing": "f_L2_005",
+     "kind": "stair",
+     "level": "L2",
+     "region": "r5",
+     "pin": {
+      "box": [
+       4810.403,
+       -6553.847,
+       7151.822,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      5954.5285,
+      -5520.7999
+     ]
+    },
+    "centres_m": {
+     "a": [
+      9.875,
+      10.0397
+     ],
+     "b": [
+      10.6242,
+      8.5168
+     ]
+    },
+    "wall_overlap": {
+     "before": 0.136,
+     "after": 0.378,
+     "drawn_walls": {
+      "L1": {
+       "drawn": 79,
+       "inferred_left_out": 0
+      },
+      "L2": {
+       "drawn": 67,
+       "inferred_left_out": 2
+      }
+     }
+    },
+    "candidates": [],
+    "measured": true,
+    "question": "q025"
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p005",
+   "kind": "question_answer",
+   "points_at": [
     "r3"
    ],
    "answer": {
-    "question": "q113",
+    "question": "q120",
     "as": "region_class",
     "answer": {
      "class": "floor_plan"
@@ -44,21 +468,21 @@
      "title": null,
      "file": "real19.dwg"
     },
-    "question": "q113"
+    "question": "q120"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p002",
+   "id": "p006",
    "kind": "question_answer",
    "points_at": [
     "r4"
    ],
    "answer": {
-    "question": "q114",
+    "question": "q121",
     "as": "region_class",
     "answer": {
      "class": "floor_plan"
@@ -84,27 +508,27 @@
      "title": null,
      "file": "real19.dwg"
     },
-    "question": "q114"
+    "question": "q121"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p003",
+   "id": "p007",
    "kind": "question_answer",
    "points_at": [
     "r5"
    ],
    "answer": {
-    "question": "q115",
+    "question": "q122",
     "as": "region_class",
     "answer": {
      "class": "floor_plan"
     }
    },
-   "reason": "A typical floor plan with room names, area texts, stair and lift (titled B BLOK, with block B's footprint and normal-floor areas).",
+   "reason": "A typical floor plan with room names, area texts, stair and lift (titled B BLOK, footprint and normal-floor areas of block B).",
    "message": "r5 is floor_plan: the draft reads it the same (geometry, confidence 0.7)",
    "confidence": 0.9,
    "label": "from_documents",
@@ -124,21 +548,21 @@
      "title": null,
      "file": "real19.dwg"
     },
-    "question": "q115"
+    "question": "q122"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p004",
+   "id": "p008",
    "kind": "question_answer",
    "points_at": [
     "r6"
    ],
    "answer": {
-    "question": "q116",
+    "question": "q123",
     "as": "region_class",
     "answer": {
      "class": "floor_plan"
@@ -164,55 +588,15 @@
      "title": null,
      "file": "real19.dwg"
     },
-    "question": "q116"
+    "question": "q123"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p005",
-   "kind": "question_answer",
-   "points_at": [
-    "r2"
-   ],
-   "answer": {
-    "question": "q117",
-    "as": "region_class",
-    "answer": {
-     "class": "site_plan"
-    }
-   },
-   "reason": "A cadastral and zoning extract with parcel numbers, street names and the block outline on its parcel.",
-   "message": "r2: no plan evidence (0 room labels, 35 wall face pairs); nothing against site_plan",
-   "confidence": 0.85,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "region_class",
-    "region": "r2",
-    "class": "site_plan",
-    "was": "other",
-    "pin": {
-     "box": [
-      2484.912,
-      963.937,
-      3067.816,
-      1207.628
-     ],
-     "title": null,
-     "file": "real19.dwg"
-    },
-    "question": "q117"
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p006",
+   "id": "p010",
    "kind": "region_class",
    "points_at": [
     "r1"
@@ -244,16 +628,16 @@
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p007",
+   "id": "p011",
    "kind": "question_answer",
    "points_at": [
     "f_L0_006"
    ],
    "answer": {
-    "question": "q007",
+    "question": "q013",
     "as": "stair_route",
     "answer": {
      "from": "L0",
@@ -261,7 +645,7 @@
      "direction": "up"
     }
    },
-   "reason": "Treads one to four are numbered upward on the page, then the winders, and the last treads come back down; the ground-floor stair leads to the first floor.",
+   "reason": "Treads 1 to 4 are numbered upward on the page, then the winders and 13 to 17 come back down; the ground-floor stair leads to the first floor.",
    "message": "f_L0_006: the drawing's numbered treads climb up; L0 to L1 fits 0.176 m risers (17 risers: the stair note '(17X17.50Rh=290/27)': 17 risers of 17.5 cm)",
    "confidence": 0.85,
    "label": "from_documents",
@@ -276,8 +660,8 @@
     "was": "up",
     "was_assumed": false,
     "place": [
-     11.619,
-     7.642
+     11.622,
+     7.841
     ],
     "rise_m": 3.0,
     "riser_m": 0.176,
@@ -291,21 +675,21 @@
      "note_rise_m": 2.9,
      "ignored_notes": []
     },
-    "question": "q007"
+    "question": "q013"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p008",
+   "id": "p012",
    "kind": "question_answer",
    "points_at": [
     "f_L1_004"
    ],
    "answer": {
-    "question": "q008",
+    "question": "q014",
     "as": "stair_route",
     "answer": {
      "from": "L1",
@@ -313,7 +697,7 @@
      "direction": "up"
     }
    },
-   "reason": "Treads one to four are numbered upward on the page (mirrored digits of a mirrored block), winders at the top, the last treads coming down.",
+   "reason": "Treads 1 to 4 are numbered upward on the page (mirrored digits of a mirrored block), winders 5 to 12 at the top, 13 to 17 coming down.",
    "message": "f_L1_004: the drawing's numbered treads climb up; L1 to L2 fits 0.176 m risers (17 risers: the stair note '(17X17.50Rh=290/27)': 17 risers of 17.5 cm)",
    "confidence": 0.85,
    "label": "from_documents",
@@ -328,8 +712,8 @@
     "was": "up",
     "was_assumed": false,
     "place": [
-     11.626,
-     7.642
+     9.875,
+     10.04
     ],
     "rise_m": 3.0,
     "riser_m": 0.176,
@@ -343,21 +727,21 @@
      "note_rise_m": 2.9,
      "ignored_notes": []
     },
-    "question": "q008"
+    "question": "q014"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p009",
+   "id": "p013",
    "kind": "question_answer",
    "points_at": [
     "f_L2_005"
    ],
    "answer": {
-    "question": "q009",
+    "question": "q015",
     "as": "stair_route",
     "answer": {
      "from": "L2",
@@ -365,7 +749,7 @@
      "direction": "up"
     }
    },
-   "reason": "The same core block as on r4: the first treads are numbered upward on the page.",
+   "reason": "The same core block as on r4: treads 1 to 4 are numbered upward on the page.",
    "message": "f_L2_005: the drawing's numbered treads climb up; L2 to L3 fits 0.176 m risers (17 risers: the stair note '(17X17.50Rh=290/27)': 17 risers of 17.5 cm)",
    "confidence": 0.85,
    "label": "from_documents",
@@ -380,8 +764,8 @@
     "was": "up",
     "was_assumed": false,
     "place": [
-     11.626,
-     7.641
+     10.624,
+     8.517
     ],
     "rise_m": 3.0,
     "riser_m": 0.176,
@@ -395,125 +779,142 @@
      "note_rise_m": 2.9,
      "ignored_notes": []
     },
-    "question": "q009"
+    "question": "q015"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p010",
+   "id": "p014",
    "kind": "question_answer",
    "points_at": [
     "f_L3_005"
    ],
    "answer": {
-    "question": "q010",
+    "question": "q016",
     "as": "keep"
    },
-   "reason": "The top plan draws the same flight climbing upward on the page; no storey above is drawn, so leaving it to nothing read is right for now.",
-   "message": "the draft's answer to q010 stands (its status is unverified) [accepted, not applied in this round (recorded)]",
+   "reason": "The top plan draws the same flight climbing upward on the page; no storey above is drawn, so it leaving to nothing read is right for now.",
+   "message": "the draft's answer to q016 stands (its status is unverified) [accepted, not applied in this round (recorded)]",
    "confidence": 0.6,
    "label": "inferred",
    "verdict": "accepted_inferred",
    "effect": {
     "op": "keep",
-    "question": "q010"
+    "question": "q016"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p011",
+   "id": "p015",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_006"
+   ],
+   "answer": {
+    "question": "q004",
+    "as": "completion",
+    "answer": {
+     "completion": "none"
+    }
+   },
+   "reason": "Round 1 measured the arrival in r_L1_oda_5, the Hol: the common landing that holds the lift and both 100/210 flat entrance doors, so the stair arrives on the floor everyone uses and needs no floor of its own.",
+   "message": "f_L0_006: the arrival lies where the visitor reaches the main floor of the level above after the pinned shift [1.747, -2.198] m; the completion stair_own_floor is not needed",
+   "confidence": 0.55,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "completion",
+    "target": "f_L0_006",
+    "level": "L0",
+    "completion": "none",
+    "vetoes": [
+     "cp_stair_arrival_001"
+    ],
+    "veto_kinds": [
+     "stair_own_floor"
+    ],
+    "veto_stairs": [
+     "f_L0_006"
+    ],
+    "stair_measured": {
+     "f_L0_006": {
+      "judged": true,
+      "arrival": {
+       "ok": true,
+       "floor_m2": 1.08,
+       "main": true,
+       "room": "r_L1_oda_5"
+      },
+      "start": {
+       "ok": false,
+       "floor_m2": 0.135,
+       "main": true,
+       "room": "r_L0_oda_6"
+      },
+      "continues": null,
+      "up_level": "L1",
+      "shift_m": [
+       1.747,
+       -2.198
+      ],
+      "arrival_room_type": "hall",
+      "arrival_room_label": "Hol",
+      "arrival_room_id": "r_L1_oda_5",
+      "landing": "a landing: the lift door d_r_L1_asansor_lift and 2 flat entrance doors (d_L1_001, d_L1_002)"
+     }
+    },
+    "question": "q004"
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p016",
    "kind": "question_answer",
    "points_at": [
     "w_L0_f1_1",
     "w_L0_f1_2"
    ],
    "answer": {
-    "question": "q001",
+    "question": "q005",
     "as": "keep"
    },
-   "reason": "The two outer wall lines meet at the corner in the drawing; the small gap is a reading artefact of the slanted side wall, so closing the corner is right.",
-   "message": "the draft's answer to q001 stands (the outer hull of L0 is open 0.22 m between the ends of w_L0_024 and w_L0_046, w) [accepted, not applied in this round (recorded)]",
+   "reason": "The two outer wall lines meet at the corner in the drawing; the gap is a reading artefact of the slanted side wall, so closing the corner is right.",
+   "message": "the draft's answer to q005 stands (the outer hull of L0 is open 0.22 m between the ends of w_L0_024 and w_L0_046, w) [accepted, not applied in this round (recorded)]",
    "confidence": 0.7,
    "label": "inferred",
    "verdict": "accepted_inferred",
    "effect": {
     "op": "keep",
-    "question": "q001"
+    "question": "q005"
    },
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p012",
+   "id": "p017",
    "kind": "question_answer",
    "points_at": [
-    "w_L2_f1_1",
-    "w_L2_f1_2"
-   ],
-   "answer": {
-    "question": "q003",
-    "as": "keep"
-   },
-   "reason": "The outer wall lines meet at this corner in the drawing; closing the small gap follows the drawn lines.",
-   "message": "the draft's answer to q003 stands (the outer hull of L2 is open 0.22 m between the ends of w_L2_031 and w_L2_073, w) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.7,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q003"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p013",
-   "kind": "question_answer",
-   "points_at": [
-    "roof"
-   ],
-   "answer": {
-    "question": "q004",
-    "as": "keep"
-   },
-   "reason": "No roof, section or elevation is drawn; a flat roof over the top storey is a neutral completion.",
-   "message": "the draft's answer to q004 stands (no roof is read (none drawn, none in a section or on a site plan): a flat roof o) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.5,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q004"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p014",
-   "kind": "question_answer",
-   "points_at": [
-    "w_L3_f1_1",
-    "w_L3_f1_2"
+    "f_L1_004",
+    "f_L2_005"
    ],
    "answer": {
     "question": "q006",
     "as": "keep"
    },
-   "reason": "The two wall faces meet at the corner by the balcony notch in the drawing; closing the corner follows the drawn lines.",
-   "message": "the draft's answer to q006 stands (the outer hull of L3 is open 0.22 m between the ends of w_L3_007 and w_L3_054, w) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.65,
+   "reason": "The core repeats on every upper storey, so the stair does continue up.",
+   "message": "the draft's answer to q006 stands (stair f_L1_004: its arrival lies on the foot of stair f_L2_005: the stair contin) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
    "effect": {
@@ -523,10 +924,414 @@
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p015",
+   "id": "p018",
+   "kind": "question_answer",
+   "points_at": [
+    "sl_L1"
+   ],
+   "answer": {
+    "question": "q007",
+    "as": "keep"
+   },
+   "reason": "The drawing says the normal floor (253 m2) is larger than the footprint (172 m2) and the dashed ground outline sits inside the upper plan, so the upper floor cantilevers and needs its own slab beyond L0.",
+   "message": "the draft's answer to q007 stands (8 room(s) of L1 lie off the slab under it (r_L1_oda_4, r_L1_oda_7, r_L1_oda_8, r) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q007"
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p019",
+   "kind": "question_answer",
+   "points_at": [
+    "cp_stair_arrival_003"
+   ],
+   "answer": {
+    "question": "q008",
+    "as": "completion",
+    "answer": {
+     "completion": "none"
+    }
+   },
+   "reason": "With L2 pinned to the core of L1 and L3, the stair lands in the Hol of L3 (lift and flat entrance doors), the shared landing, not inside one flat; no passage needs cutting.",
+   "message": "f_L2_005: the arrival lies where the visitor reaches the main floor of the level above after the pinned shift [0.749, -1.523] m; the completion stair_passage is not needed",
+   "confidence": 0.5,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "completion",
+    "target": "cp_stair_arrival_003",
+    "level": "L2",
+    "completion": "none",
+    "vetoes": [
+     "cp_stair_arrival_003"
+    ],
+    "veto_kinds": [
+     "stair_passage"
+    ],
+    "veto_stairs": [
+     "f_L2_005"
+    ],
+    "stair_measured": {
+     "f_L2_005": {
+      "judged": true,
+      "arrival": {
+       "ok": false,
+       "floor_m2": 0.116,
+       "main": false,
+       "room": "r_L3_oda_3"
+      },
+      "start": {
+       "ok": true,
+       "floor_m2": 0.448,
+       "main": true,
+       "room": "r_L2_asansor"
+      },
+      "continues": null,
+      "up_level": "L3",
+      "shift_m": [
+       0.749,
+       -1.523
+      ],
+      "arrival_room_type": "hall",
+      "arrival_room_label": "Hol",
+      "arrival_room_id": "r_L3_oda_3",
+      "landing": "a landing: the lift door d_r_L3_asansor_lift and 2 flat entrance doors (d_L3_001, d_L3_002)"
+     }
+    },
+    "question": "q008"
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p020",
+   "kind": "question_answer",
+   "points_at": [
+    "w_L2_f1_1",
+    "w_L2_f1_2"
+   ],
+   "answer": {
+    "question": "q009",
+    "as": "keep"
+   },
+   "reason": "The outer wall lines meet at this corner in the drawing; closing the small gap follows the drawn lines.",
+   "message": "the draft's answer to q009 stands (the outer hull of L2 is open 0.22 m between the ends of w_L2_031 and w_L2_073, w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q009"
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p021",
+   "kind": "question_answer",
+   "points_at": [
+    "roof"
+   ],
+   "answer": {
+    "question": "q010",
+    "as": "keep"
+   },
+   "reason": "No roof, section or elevation is drawn; a flat roof over the top storey is a neutral completion.",
+   "message": "the draft's answer to q010 stands (no roof is read (none drawn, none in a section or on a site plan): a flat roof o) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.5,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q010"
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p022",
+   "kind": "question_answer",
+   "points_at": [
+    "sl_L3"
+   ],
+   "answer": {
+    "question": "q011",
+    "as": "keep"
+   },
+   "reason": "The typical floor cantilevers past the plan below, so its slab must cover its own rooms.",
+   "message": "the draft's answer to q011 stands (6 room(s) of L3 lie off the slab under it (r_L3_oda_4, r_L3_salon_3, r_L3_oda_5,) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q011"
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p023",
+   "kind": "question_answer",
+   "points_at": [
+    "w_L3_f1_1",
+    "w_L3_f1_2"
+   ],
+   "answer": {
+    "question": "q012",
+    "as": "keep"
+   },
+   "reason": "The two wall faces meet at the corner by the balcony notch in the drawing; closing the corner follows the drawn lines.",
+   "message": "the draft's answer to q012 stands (the outer hull of L3 is open 0.22 m between the ends of w_L3_007 and w_L3_054, w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q012"
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p026",
+   "kind": "finding_verdict",
+   "points_at": [
+    "r_L1_asansor",
+    "r_L2_asansor"
+   ],
+   "answer": {
+    "finding": "sc065",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off"
+   },
+   "reason": "r4 and r5 draw the identical core with the lift left of the stair; the lift only looks missing above because L2 sits off the core, which the stacking anchors correct.",
+   "message": "sc065 (RC14:core_continuity) is false: 1 evidence id(s) fit its rule (r_L2_asansor); the same lift is drawn in the same core on both plans; L2 is registered off",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc065",
+    "finding": "sc065",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off",
+    "evidence": [
+     "r_L1_asansor",
+     "r_L2_asansor"
+    ],
+    "source": "self_check",
+    "level": "L1",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc065",
+     "check": "RC14",
+     "level": "L1",
+     "message": "the lift r_L1_asansor 'Asansör' on L1 has no lift above it on L2: the core does not continue through the storeys [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L1_asansor"
+     ],
+     "place": [
+      7.47,
+      10.11
+     ]
+    },
+    "fit_rule": "RC14:core_continuity",
+    "evidence_kinds": {
+     "r_L1_asansor": "room",
+     "r_L2_asansor": "room"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p027",
+   "kind": "finding_verdict",
+   "points_at": [
+    "r_L2_asansor",
+    "r_L1_asansor"
+   ],
+   "answer": {
+    "finding": "sc072",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off"
+   },
+   "reason": "The lift of L2 stands over the lift of L1 once L2 is placed by its stair, as the anchors of this file pin it.",
+   "message": "sc072 (RC14:core_continuity) is false: 1 evidence id(s) fit its rule (r_L1_asansor); the same lift is drawn in the same core on both plans; L2 is registered off",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc072",
+    "finding": "sc072",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off",
+    "evidence": [
+     "r_L2_asansor",
+     "r_L1_asansor"
+    ],
+    "source": "self_check",
+    "level": "L2",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc072",
+     "check": "RC14",
+     "level": "L2",
+     "message": "the lift r_L2_asansor 'Asansör' on L2 has no lift below it on L1: the core does not continue through the storeys [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L2_asansor"
+     ],
+     "place": [
+      8.21,
+      8.58
+     ]
+    },
+    "fit_rule": "RC14:core_continuity",
+    "evidence_kinds": {
+     "r_L2_asansor": "room",
+     "r_L1_asansor": "room"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p028",
+   "kind": "finding_verdict",
+   "points_at": [
+    "r_L2_asansor",
+    "r_L3_asansor"
+   ],
+   "answer": {
+    "finding": "sc073",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off"
+   },
+   "reason": "r5 and r6 draw the same core block; the lift of L3 stacks on L1 exactly, so the gap to L2 is the registration of L2 only.",
+   "message": "sc073 (RC14:core_continuity) is false: 1 evidence id(s) fit its rule (r_L3_asansor); the same lift is drawn in the same core on both plans; L2 is registered off",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc073",
+    "finding": "sc073",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off",
+    "evidence": [
+     "r_L2_asansor",
+     "r_L3_asansor"
+    ],
+    "source": "self_check",
+    "level": "L2",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc073",
+     "check": "RC14",
+     "level": "L2",
+     "message": "the lift r_L2_asansor 'Asansör' on L2 has no lift above it on L3: the core does not continue through the storeys [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L2_asansor"
+     ],
+     "place": [
+      8.21,
+      8.58
+     ]
+    },
+    "fit_rule": "RC14:core_continuity",
+    "evidence_kinds": {
+     "r_L2_asansor": "room",
+     "r_L3_asansor": "room"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p029",
+   "kind": "finding_verdict",
+   "points_at": [
+    "r_L3_asansor",
+    "r_L2_asansor"
+   ],
+   "answer": {
+    "finding": "sc082",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off"
+   },
+   "reason": "The lift of L3 has the lift of L2 below it once L2 is placed by its stair core.",
+   "message": "sc082 (RC14:core_continuity) is false: 1 evidence id(s) fit its rule (r_L2_asansor); the same lift is drawn in the same core on both plans; L2 is registered off",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc082",
+    "finding": "sc082",
+    "verdict": "false",
+    "because": "the same lift is drawn in the same core on both plans; L2 is registered off",
+    "evidence": [
+     "r_L3_asansor",
+     "r_L2_asansor"
+    ],
+    "source": "self_check",
+    "level": "L3",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc082",
+     "check": "RC14",
+     "level": "L3",
+     "message": "the lift r_L3_asansor 'Asansör' on L3 has no lift below it on L2: the core does not continue through the storeys [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L3_asansor"
+     ],
+     "place": [
+      7.47,
+      10.1
+     ]
+    },
+    "fit_rule": "RC14:core_continuity",
+    "evidence_kinds": {
+     "r_L3_asansor": "room",
+     "r_L2_asansor": "room"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 2
+  },
+  {
+   "id": "p030",
    "kind": "question_answer",
    "points_at": [
     "d_r_L0_asansor_lift",
@@ -534,15 +1339,15 @@
     "d_L0_008"
    ],
    "answer": {
-    "question": "q020",
+    "question": "q027",
     "as": "finding_verdict",
     "answer": {
-     "finding": "q020",
+     "finding": "q027",
      "verdict": "false",
      "because": "the lift opens into the Hol, the shared landing with both flat entrance doors"
     }
    },
-   "reason": "The Hol holds the stair and the lift and gives onto both flats by their entrance doors; it is the common landing, not a flat's room.",
+   "reason": "The Hol holds the stair and the lift and gives onto both flats by their 100/210 entrance doors; it is the common landing, not a flat's room (the loop's own id cannot be written as an id, so the question is named).",
    "message": "lf_001 (lift_door_into_flat) is false: 1 evidence id(s) fit its rule (d_r_L0_asansor_lift); the lift opens into the Hol, the shared landing with both flat entrance doors",
    "confidence": 0.85,
    "label": "from_documents",
@@ -558,7 +1363,7 @@
      "d_L0_007",
      "d_L0_008"
     ],
-    "asked_as": "q020",
+    "asked_as": "q027",
     "loop_id": "loop/real19/L0#text|plausibility|P5:d_r_L0_asansor_lift",
     "source": "loop",
     "level": "L0",
@@ -583,15 +1388,15 @@
      "d_L0_007": "opening",
      "d_L0_008": "opening"
     },
-    "question": "q020"
+    "question": "q027"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p016",
+   "id": "p031",
    "kind": "question_answer",
    "points_at": [
     "d_r_L1_asansor_lift",
@@ -599,15 +1404,15 @@
     "d_L1_002"
    ],
    "answer": {
-    "question": "q023",
+    "question": "q030",
     "as": "finding_verdict",
     "answer": {
-     "finding": "q023",
+     "finding": "q030",
      "verdict": "false",
      "because": "the lift opens into the Hol, the shared landing with both flat entrance doors"
     }
    },
-   "reason": "The stair and lift hall leads by its two tagged entrance doors into the two flats' ANTRE; the lift door is where it belongs.",
+   "reason": "r_L1_oda_5 is the stair and lift hall from which the two 100/210 doors lead into the two flats' ANTRE; the lift door is where it belongs (the loop's id cannot be written as an id).",
    "message": "lf_004 (lift_door_into_flat) is false: 1 evidence id(s) fit its rule (d_r_L1_asansor_lift); the lift opens into the Hol, the shared landing with both flat entrance doors",
    "confidence": 0.85,
    "label": "from_documents",
@@ -623,7 +1428,7 @@
      "d_L1_001",
      "d_L1_002"
     ],
-    "asked_as": "q023",
+    "asked_as": "q030",
     "loop_id": "loop/real19/L1#text|plausibility|P5:d_r_L1_asansor_lift",
     "source": "loop",
     "level": "L1",
@@ -648,15 +1453,15 @@
      "d_L1_001": "opening",
      "d_L1_002": "opening"
     },
-    "question": "q023"
+    "question": "q030"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p017",
+   "id": "p032",
    "kind": "question_answer",
    "points_at": [
     "d_r_L2_asansor_lift",
@@ -664,15 +1469,15 @@
     "d_L2_003"
    ],
    "answer": {
-    "question": "q033",
+    "question": "q040",
     "as": "finding_verdict",
     "answer": {
-     "finding": "q033",
+     "finding": "q040",
      "verdict": "false",
      "because": "the lift opens into the Hol, the shared landing with the flat entrance doors"
     }
    },
-   "reason": "The hall holds the stair and lift and its tagged entrance doors lead into the three flats; it is the common landing.",
+   "reason": "r_L2_oda_3 holds the stair and lift and its three 100/210 doors lead into the three flats; it is the common landing (the loop's id cannot be written as an id).",
    "message": "lf_014 (lift_door_into_flat) is false: 2 evidence id(s) fit its rule (d_r_L2_asansor_lift, d_L2_001); the lift opens into the Hol, the shared landing with the flat entrance doors",
    "confidence": 0.85,
    "label": "from_documents",
@@ -688,7 +1493,7 @@
      "d_L2_001",
      "d_L2_003"
     ],
-    "asked_as": "q033",
+    "asked_as": "q040",
     "loop_id": "loop/real19/L2#text|plausibility|P5:d_r_L2_asansor_lift",
     "source": "loop",
     "level": "L2",
@@ -713,15 +1518,15 @@
      "d_L2_001": "opening",
      "d_L2_003": "opening"
     },
-    "question": "q033"
+    "question": "q040"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p018",
+   "id": "p033",
    "kind": "question_answer",
    "points_at": [
     "d_r_L3_asansor_lift",
@@ -729,15 +1534,15 @@
     "d_L3_002"
    ],
    "answer": {
-    "question": "q046",
+    "question": "q053",
     "as": "finding_verdict",
     "answer": {
-     "finding": "q046",
+     "finding": "q053",
      "verdict": "false",
      "because": "the lift opens into the Hol, the shared landing with the flat entrance doors"
     }
    },
-   "reason": "The same core hall as on L1, with the flat entrance doors; the lift door into it is right.",
+   "reason": "r_L3_oda_3 is the same core hall as on L1, with the flat entrance doors; the lift door into it is right (the loop's id cannot be written as an id).",
    "message": "lf_028 (lift_door_into_flat) is false: 1 evidence id(s) fit its rule (d_r_L3_asansor_lift); the lift opens into the Hol, the shared landing with the flat entrance doors",
    "confidence": 0.85,
    "label": "from_documents",
@@ -753,7 +1558,7 @@
      "d_L3_001",
      "d_L3_002"
     ],
-    "asked_as": "q046",
+    "asked_as": "q053",
     "loop_id": "loop/real19/L3#text|plausibility|P5:d_r_L3_asansor_lift",
     "source": "loop",
     "level": "L3",
@@ -778,15 +1583,15 @@
      "d_L3_001": "opening",
      "d_L3_002": "opening"
     },
-    "question": "q046"
+    "question": "q053"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
-   "id": "p019",
+   "id": "p034",
    "kind": "question_answer",
    "points_at": [
     "d_L0_008",
@@ -794,15 +1599,15 @@
     "d_L0_007"
    ],
    "answer": {
-    "question": "q021",
+    "question": "q028",
     "as": "finding_verdict",
     "answer": {
-     "finding": "q021",
+     "finding": "q028",
      "verdict": "false",
      "because": "the stair stands in the common Hol, whose doors are the flat entrances"
     }
    },
-   "reason": "The stair is not inside a flat: it stands in the shared Hol, and the flats are entered from it by their tagged entrance doors.",
+   "reason": "The stair is not inside a flat: it stands in the shared Hol, and the flats are entered from it by the 100/210 doors (the loop's id cannot be written as an id).",
    "message": "lf_003 (stair_no_landing_door) is false: 2 evidence id(s) fit its rule (d_L0_008, d_r_L0_asansor_lift); the stair stands in the common Hol, whose doors are the flat entrances",
    "confidence": 0.8,
    "label": "from_documents",
@@ -818,7 +1623,7 @@
      "d_r_L0_asansor_lift",
      "d_L0_007"
     ],
-    "asked_as": "q021",
+    "asked_as": "q028",
     "loop_id": "loop/real19/L0#text|plausibility|P6:f_L0_006",
     "source": "loop",
     "level": "L0",
@@ -843,709 +1648,161 @@
      "d_r_L0_asansor_lift": "opening",
      "d_L0_007": "opening"
     },
-    "question": "q021"
+    "question": "q028"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p020",
-   "kind": "question_answer",
-   "points_at": [
-    "sl_L1"
-   ],
-   "answer": {
-    "question": "q002",
-    "as": "keep"
-   },
-   "reason": "The typical floor (normal area larger than the footprint, ground outline dashed inside it) projects past the plan below, so its slab must cover its own rooms.",
-   "message": "the draft's answer to q002 stands (7 room(s) of L1 lie off the slab under it (r_L1_salon, r_L1_oda, r_L1_oda_2, r_L) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.7,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q002"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p021",
-   "kind": "question_answer",
-   "points_at": [
-    "sl_L3"
-   ],
-   "answer": {
-    "question": "q005",
-    "as": "keep"
-   },
-   "reason": "The top storey's rooms need a slab under them whatever the plan stacked below draws, so the slab grows to its own rooms.",
-   "message": "the draft's answer to q005 stands (3 room(s) of L3 lie off the slab under it (r_L3_salon, r_L3_oda_2, r_L3_salon_2;) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.6,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q005"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p022",
-   "kind": "question_answer",
-   "points_at": [
-    "ls_L2_006"
-   ],
-   "answer": {
-    "question": "q094",
-    "as": "keep"
-   },
-   "reason": "It is a drawn double line on the wall layer that bounds the bathroom by the antre, a real partition.",
-   "message": "the draft's answer to q094 stands (the line set ls_L2_006 (wall_chosen_layer: wall) has margin 0.002, rule confiden) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.8,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q094"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p023",
-   "kind": "question_answer",
-   "points_at": [
-    "ls_L2_017"
-   ],
-   "answer": {
-    "question": "q095",
-    "as": "keep"
-   },
-   "reason": "It is a drawn double line on the wall layer that bounds the mirrored bathroom by the other antre, a real partition.",
-   "message": "the draft's answer to q095 stands (the line set ls_L2_017 (wall_chosen_layer: wall) has margin 0.002, rule confiden) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.8,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q095"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p024",
-   "kind": "question_answer",
-   "points_at": [
-    "ls_L2_044"
-   ],
-   "answer": {
-    "question": "q096",
-    "as": "keep"
-   },
-   "reason": "It is the long double line on the wall layer between the left flat's rooms and its antre and kitchen, a real partition.",
-   "message": "the draft's answer to q096 stands (the line set ls_L2_044 (wall_chosen_layer: wall) has margin 0.008, rule confiden) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.8,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q096"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p025",
-   "kind": "question_answer",
-   "points_at": [
-    "ls_L3_008"
-   ],
-   "answer": {
-    "question": "q107",
-    "as": "keep"
-   },
-   "reason": "It is a drawn double line on the wall layer that bounds the bathroom by the antre, a real partition.",
-   "message": "the draft's answer to q107 stands (the line set ls_L3_008 (wall_chosen_layer: wall) has margin 0.025, rule confiden) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.8,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q107"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p026",
-   "kind": "question_answer",
-   "points_at": [
-    "ls_L0_215"
-   ],
-   "answer": {
-    "question": "q059",
-    "as": "keep"
-   },
-   "reason": "The marked lines are the drawn wall pair of the bathroom beside its tagged door, a real partition.",
-   "message": "the draft's answer to q059 stands (the line set ls_L0_215 (layer_not_chosen: wall) has margin 0.034, rule confidenc) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.65,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q059"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p027",
-   "kind": "question_answer",
-   "points_at": [
-    "ls_L0_216"
-   ],
-   "answer": {
-    "question": "q060",
-    "as": "keep"
-   },
-   "reason": "The marked lines are the drawn wall pair of the bathroom beside its tagged door, a real partition.",
-   "message": "the draft's answer to q060 stands (the line set ls_L0_216 (layer_not_chosen: wall) has margin 0.034, rule confidenc) [accepted, not applied in this round (recorded)]",
-   "confidence": 0.65,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "keep",
-    "question": "q060"
-   },
-   "changes_draft": false,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p032",
-   "kind": "finding_verdict",
-   "points_at": [
-    "r_L1_asansor"
-   ],
-   "answer": {
-    "finding": "q031",
-    "verdict": "false",
-    "because": "the reading holds the drawn lift of L1 in the core beside the stair"
-   },
-   "reason": "The finding's point lies off the plan and the plan draws one core, whose element the reading has.",
-   "message": "lf_012 (lift_missing) is false: 1 evidence id(s) fit its rule (r_L1_asansor); the reading holds the drawn lift of L1 in the core beside the stair",
-   "confidence": 0.85,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "finding_verdict",
-    "target": "lf_012",
-    "finding": "lf_012",
-    "verdict": "false",
-    "because": "the reading holds the drawn lift of L1 in the core beside the stair",
-    "evidence": [
-     "r_L1_asansor"
-    ],
-    "asked_as": "q031",
-    "loop_id": "loop/real19/L1|inventory|lift_missing:11",
-    "source": "loop",
-    "level": "L1",
-    "fingerprint": {
-     "source": "loop",
-     "id": "loop/real19/L1|inventory|lift_missing:11",
-     "check": "inventory",
-     "level": "L1",
-     "message": "the drawing has a lift here; the reading has none within 1.5 m",
-     "element_ids": [],
-     "place": [
-      1.598,
-      17.103
-     ],
-     "packet_id": "lf_012"
-    },
-    "fit_rule": "lift_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 3.21,
-     "walls": 80,
-     "reach_m": 0.5
-    },
-    "evidence_kinds": {
-     "r_L1_asansor": "room"
-    }
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p033",
-   "kind": "finding_verdict",
-   "points_at": [
-    "f_L1_004"
-   ],
-   "answer": {
-    "finding": "q032",
-    "verdict": "false",
-    "because": "the reading holds the drawn stair of L1 in the core"
-   },
-   "reason": "The finding's point lies off the plan and the plan draws one core, whose element the reading has.",
-   "message": "lf_013 (stair_missing) is false: 1 evidence id(s) fit its rule (f_L1_004); the reading holds the drawn stair of L1 in the core",
-   "confidence": 0.85,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "finding_verdict",
-    "target": "lf_013",
-    "finding": "lf_013",
-    "verdict": "false",
-    "because": "the reading holds the drawn stair of L1 in the core",
-    "evidence": [
-     "f_L1_004"
-    ],
-    "asked_as": "q032",
-    "loop_id": "loop/real19/L1|inventory|stair_missing:10",
-    "source": "loop",
-    "level": "L1",
-    "fingerprint": {
-     "source": "loop",
-     "id": "loop/real19/L1|inventory|stair_missing:10",
-     "check": "inventory",
-     "level": "L1",
-     "message": "the drawing has a stair here; the reading has none within 1.5 m",
-     "element_ids": [],
-     "place": [
-      2.103,
-      17.166
-     ],
-     "packet_id": "lf_013"
-    },
-    "fit_rule": "stair_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 3.02,
-     "walls": 80,
-     "reach_m": 0.5
-    },
-    "evidence_kinds": {
-     "f_L1_004": "stair"
-    }
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p034",
-   "kind": "finding_verdict",
-   "points_at": [
-    "r_L2_asansor"
-   ],
-   "answer": {
-    "finding": "q044",
-    "verdict": "false",
-    "because": "the reading holds the drawn lift of L2 in the core beside the stair"
-   },
-   "reason": "The finding's point lies off the plan and the plan draws one core, whose element the reading has.",
-   "message": "lf_025 (lift_missing) is false: 1 evidence id(s) fit its rule (r_L2_asansor); the reading holds the drawn lift of L2 in the core beside the stair",
-   "confidence": 0.85,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "finding_verdict",
-    "target": "lf_025",
-    "finding": "lf_025",
-    "verdict": "false",
-    "because": "the reading holds the drawn lift of L2 in the core beside the stair",
-    "evidence": [
-     "r_L2_asansor"
-    ],
-    "asked_as": "q044",
-    "loop_id": "loop/real19/L2|inventory|lift_missing:23",
-    "source": "loop",
-    "level": "L2",
-    "fingerprint": {
-     "source": "loop",
-     "id": "loop/real19/L2|inventory|lift_missing:23",
-     "check": "inventory",
-     "level": "L2",
-     "message": "the drawing has a lift here; the reading has none within 1.5 m",
-     "element_ids": [],
-     "place": [
-      1.337,
-      16.748
-     ],
-     "packet_id": "lf_025"
-    },
-    "fit_rule": "lift_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 2.31,
-     "walls": 70,
-     "reach_m": 0.5
-    },
-    "evidence_kinds": {
-     "r_L2_asansor": "room"
-    }
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
    "id": "p035",
-   "kind": "finding_verdict",
+   "kind": "question_answer",
    "points_at": [
-    "f_L2_005"
+    "d_L1_001",
+    "d_r_L1_asansor_lift",
+    "d_L1_002"
    ],
    "answer": {
-    "finding": "q045",
-    "verdict": "false",
-    "because": "the reading holds the drawn stair of L2 in the core"
+    "question": "q031",
+    "as": "finding_verdict",
+    "answer": {
+     "finding": "q031",
+     "verdict": "false",
+     "because": "the stair stands in the common Hol, whose doors are the flat entrances"
+    }
    },
-   "reason": "The finding's point lies off the plan and the plan draws one core, whose element the reading has.",
-   "message": "lf_026 (stair_missing) is false: 1 evidence id(s) fit its rule (f_L2_005); the reading holds the drawn stair of L2 in the core",
-   "confidence": 0.85,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
+   "reason": "The stair of L1 stands in the shared Hol with the lift, and the two flats open off it by their entrance doors (the loop's id cannot be written as an id).",
+   "message": "lf_011 (stair_no_landing_door) is false: 2 evidence id(s) fit its rule (d_L1_001, d_r_L1_asansor_lift); the stair stands in the common Hol, whose doors are the flat entrances",
+   "confidence": 0.8,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
    "effect": {
     "op": "finding_verdict",
-    "target": "lf_026",
-    "finding": "lf_026",
+    "target": "lf_011",
+    "finding": "lf_011",
     "verdict": "false",
-    "because": "the reading holds the drawn stair of L2 in the core",
+    "because": "the stair stands in the common Hol, whose doors are the flat entrances",
     "evidence": [
-     "f_L2_005"
+     "d_L1_001",
+     "d_r_L1_asansor_lift",
+     "d_L1_002"
     ],
-    "asked_as": "q045",
-    "loop_id": "loop/real19/L2|inventory|stair_missing:22",
+    "asked_as": "q031",
+    "loop_id": "loop/real19/L1#text|plausibility|P6:f_L1_004",
     "source": "loop",
-    "level": "L2",
+    "level": "L1",
     "fingerprint": {
      "source": "loop",
-     "id": "loop/real19/L2|inventory|stair_missing:22",
-     "check": "inventory",
-     "level": "L2",
-     "message": "the drawing has a stair here; the reading has none within 1.5 m",
-     "element_ids": [],
-     "place": [
-      1.852,
-      16.831
+     "id": "loop/real19/L1#text|plausibility|P6:f_L1_004",
+     "check": "plausibility",
+     "level": "L1",
+     "message": "f_L1_004: a stair with no landing door (The stair is in r_L1_oda_5. There are no doors listed connecting r_L1_oda_5 to a landing or hall other than the internal doors already listed. However, r_L1_oda)",
+     "element_ids": [
+      "f_L1_004"
      ],
-     "packet_id": "lf_026"
+     "place": [
+      9.875,
+      10.04
+     ],
+     "packet_id": "lf_011"
     },
-    "fit_rule": "stair_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 2.38,
-     "walls": 70,
-     "reach_m": 0.5
-    },
+    "fit_rule": "stair_no_landing_door",
     "evidence_kinds": {
-     "f_L2_005": "stair"
-    }
+     "d_L1_001": "opening",
+     "d_r_L1_asansor_lift": "opening",
+     "d_L1_002": "opening"
+    },
+    "question": "q031"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   },
   {
    "id": "p036",
-   "kind": "finding_verdict",
+   "kind": "question_answer",
    "points_at": [
-    "os_L1_balkon_1",
-    "os_L1_balkon_2"
+    "r_L3_dus",
+    "TEXT:24CC"
    ],
    "answer": {
-    "finding": "q028",
-    "verdict": "false",
-    "because": "every labelled BALKON of r4 is an outdoor space of the reading"
+    "question": "q059",
+    "as": "finding_verdict",
+    "answer": {
+     "finding": "q059",
+     "verdict": "false",
+     "because": "the reading holds the room r_L3_dus at the drawn label DUS in the corner pocket"
+    }
    },
-   "reason": "The point lies off the plan, by the title; the four labelled balconies of r4 are all in the reading.",
-   "message": "lf_007 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L1_balkon_1, os_L1_balkon_2); every labelled BALKON of r4 is an outdoor space of the reading",
-   "confidence": 0.6,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
+   "reason": "The DUŞ label (a:1.91m2) sits in the top-left corner pocket of r6 and the reading has r_L3_dus there; the plan is read, the vision model's point is off (the loop's id cannot be written as an id).",
+   "message": "lf_027 (plan_not_read) is false: 2 evidence id(s) fit its rule (r_L3_dus, TEXT:24CC); the reading holds the room r_L3_dus at the drawn label DUS in the corner pocket",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
    "effect": {
     "op": "finding_verdict",
-    "target": "lf_007",
-    "finding": "lf_007",
+    "target": "lf_027",
+    "finding": "lf_027",
     "verdict": "false",
-    "because": "every labelled BALKON of r4 is an outdoor space of the reading",
+    "because": "the reading holds the room r_L3_dus at the drawn label DUS in the corner pocket",
     "evidence": [
-     "os_L1_balkon_1",
-     "os_L1_balkon_2"
+     "r_L3_dus",
+     "TEXT:24CC"
     ],
-    "asked_as": "q028",
-    "loop_id": "loop/real19/L1|inventory|balcony_missing:12",
+    "asked_as": "q059",
+    "loop_id": "loop/real19/L3|inventory|room_missing:0",
     "source": "loop",
-    "level": "L1",
+    "level": "L3",
     "fingerprint": {
      "source": "loop",
-     "id": "loop/real19/L1|inventory|balcony_missing:12",
+     "id": "loop/real19/L3|inventory|room_missing:0",
      "check": "inventory",
-     "level": "L1",
-     "message": "the drawing has a balcony here; the reading has no outdoor space there",
+     "level": "L3",
+     "message": "the drawing labels 'DUŞ' here; it lies outside the level's walls: a plan the reading did not read (nearest room 1.3 m away)",
      "element_ids": [],
      "place": [
-      4.036,
-      18.395
+      0.499,
+      15.562
      ],
-     "packet_id": "lf_007"
+     "packet_id": "lf_027"
     },
-    "fit_rule": "balcony_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 3.98,
-     "walls": 80,
-     "reach_m": 2.5
-    },
+    "fit_rule": "plan_not_read",
     "evidence_kinds": {
-     "os_L1_balkon_1": "outdoor_space",
-     "os_L1_balkon_2": "outdoor_space"
-    }
+     "r_L3_dus": "room",
+     "TEXT:24CC": "text"
+    },
+    "question": "q059"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p037",
-   "kind": "finding_verdict",
-   "points_at": [
-    "os_L1_balkon_3",
-    "os_L1_balkon_4"
-   ],
-   "answer": {
-    "finding": "q029",
-    "verdict": "false",
-    "because": "every labelled BALKON of r4 is an outdoor space of the reading"
-   },
-   "reason": "The point lies off the plan, by the title; the four labelled balconies of r4 are all in the reading.",
-   "message": "lf_008 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L1_balkon_3, os_L1_balkon_4); every labelled BALKON of r4 is an outdoor space of the reading",
-   "confidence": 0.6,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "finding_verdict",
-    "target": "lf_008",
-    "finding": "lf_008",
-    "verdict": "false",
-    "because": "every labelled BALKON of r4 is an outdoor space of the reading",
-    "evidence": [
-     "os_L1_balkon_3",
-     "os_L1_balkon_4"
-    ],
-    "asked_as": "q029",
-    "loop_id": "loop/real19/L1|inventory|balcony_missing:13",
-    "source": "loop",
-    "level": "L1",
-    "fingerprint": {
-     "source": "loop",
-     "id": "loop/real19/L1|inventory|balcony_missing:13",
-     "check": "inventory",
-     "level": "L1",
-     "message": "the drawing has a balcony here; the reading has no outdoor space there",
-     "element_ids": [],
-     "place": [
-      3.992,
-      17.311
-     ],
-     "packet_id": "lf_008"
-    },
-    "fit_rule": "balcony_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 2.9,
-     "walls": 80,
-     "reach_m": 2.5
-    },
-    "evidence_kinds": {
-     "os_L1_balkon_3": "outdoor_space",
-     "os_L1_balkon_4": "outdoor_space"
-    }
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p038",
-   "kind": "finding_verdict",
-   "points_at": [
-    "os_L2_balkon_1",
-    "os_L2_balkon_4"
-   ],
-   "answer": {
-    "finding": "q038",
-    "verdict": "false",
-    "because": "every labelled BALKON of r5 is an outdoor space of the reading"
-   },
-   "reason": "The point lies off the plan, by the title; the six labelled balconies of r5 are all in the reading.",
-   "message": "lf_019 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L2_balkon_1, os_L2_balkon_4); every labelled BALKON of r5 is an outdoor space of the reading",
-   "confidence": 0.6,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "finding_verdict",
-    "target": "lf_019",
-    "finding": "lf_019",
-    "verdict": "false",
-    "because": "every labelled BALKON of r5 is an outdoor space of the reading",
-    "evidence": [
-     "os_L2_balkon_1",
-     "os_L2_balkon_4"
-    ],
-    "asked_as": "q038",
-    "loop_id": "loop/real19/L2|inventory|balcony_missing:24",
-    "source": "loop",
-    "level": "L2",
-    "fingerprint": {
-     "source": "loop",
-     "id": "loop/real19/L2|inventory|balcony_missing:24",
-     "check": "inventory",
-     "level": "L2",
-     "message": "the drawing has a balcony here; the reading has no outdoor space there",
-     "element_ids": [],
-     "place": [
-      4.006,
-      18.039
-     ],
-     "packet_id": "lf_019"
-    },
-    "fit_rule": "balcony_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 3.58,
-     "walls": 70,
-     "reach_m": 2.5
-    },
-    "evidence_kinds": {
-     "os_L2_balkon_1": "outdoor_space",
-     "os_L2_balkon_4": "outdoor_space"
-    }
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
-  },
-  {
-   "id": "p039",
-   "kind": "finding_verdict",
-   "points_at": [
-    "os_L2_balkon_5",
-    "os_L2_balkon_6"
-   ],
-   "answer": {
-    "finding": "q039",
-    "verdict": "false",
-    "because": "every labelled BALKON of r5 is an outdoor space of the reading"
-   },
-   "reason": "The point lies off the plan, by the title; the six labelled balconies of r5 are all in the reading.",
-   "message": "lf_020 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L2_balkon_5, os_L2_balkon_6); every labelled BALKON of r5 is an outdoor space of the reading",
-   "confidence": 0.6,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "finding_verdict",
-    "target": "lf_020",
-    "finding": "lf_020",
-    "verdict": "false",
-    "because": "every labelled BALKON of r5 is an outdoor space of the reading",
-    "evidence": [
-     "os_L2_balkon_5",
-     "os_L2_balkon_6"
-    ],
-    "asked_as": "q039",
-    "loop_id": "loop/real19/L2|inventory|balcony_missing:25",
-    "source": "loop",
-    "level": "L2",
-    "fingerprint": {
-     "source": "loop",
-     "id": "loop/real19/L2|inventory|balcony_missing:25",
-     "check": "inventory",
-     "level": "L2",
-     "message": "the drawing has a balcony here; the reading has no outdoor space there",
-     "element_ids": [],
-     "place": [
-      4.123,
-      17.102
-     ],
-     "packet_id": "lf_020"
-    },
-    "fit_rule": "balcony_missing",
-    "place_check": {
-     "state": "off_plan",
-     "distance_m": 2.64,
-     "walls": 70,
-     "reach_m": 2.5
-    },
-    "evidence_kinds": {
-     "os_L2_balkon_5": "outdoor_space",
-     "os_L2_balkon_6": "outdoor_space"
-    }
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 3
+   "round": 2
   }
  ],
  "rejected": [
   {
-   "id": "p028",
-   "kind": "room_add",
-   "message": "image:region-r3:250,190,540,330: no closed face of the walls holds the label"
+   "id": "p009",
+   "kind": "question_answer",
+   "message": "q063@gone is no question of this packet (198 questions)"
   },
   {
-   "id": "p029",
-   "kind": "room_add",
-   "message": "image:region-r3:70,85,175,155: no closed face of the walls holds the label"
+   "id": "p024",
+   "kind": "finding_verdict",
+   "message": "0 of the evidence ids fit sc010 (RC4; it needs 1): image:region-r3:62,345,82,532: it is a image_box, not a drawn line; image:region-r3:55,64,190,78: it is a image_box, not a drawn line; image:region-r3:72,84,190,98: it is a image_box, not a drawn line"
   },
   {
-   "id": "p030",
-   "kind": "room_add",
-   "message": "image:region-r3:78,360,150,535: no closed face of the walls holds the label"
-  },
-  {
-   "id": "p031",
-   "kind": "room_add",
-   "message": "image:region-r4:215,1110,285,1200: no closed face of the walls holds the label"
+   "id": "p025",
+   "kind": "finding_verdict",
+   "message": "0 of the evidence ids fit sc011 (RC4; it needs 1): image:region-r4:196,1080,212,1218: it is a image_box, not a drawn line; image:region-r4:200,1208,295,1222: it is a image_box, not a drawn line"
   }
  ],
  "counts": {
-  "accepted": 35,
-  "from_documents": 13,
-  "inferred": 22,
-  "changes_draft": 14,
-  "rejected": 4
+  "accepted": 33,
+  "from_documents": 18,
+  "inferred": 15,
+  "changes_draft": 16,
+  "rejected": 3
  }
 }
