@@ -2884,6 +2884,23 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
 
 def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -> tuple:
     """``(Ctx, how)`` over the reading of this commit WITHOUT any agent decision (``<packet>/unpinned/``, the very baseline ``gate`` compares
+def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
+    """``{rec id: why}`` of the inherited anchors whose ids are not the same thing in the two readings: the ids were mapped on the packet's reading
+    (pinned), the anchor is measured on the unpinned one by the same ids, and that a stair is ``f_L1_004`` in both is no given. Each id must resolve in
+    both to a thing of the same kind and level at the same place in the drawing's frame (``pointed.agrees``)."""
+    out = {}
+    for r in recs:
+        for ref in r["points_at"]:
+            a, b = PT.signature(cx.src, ref), PT.signature(unp.src, ref)
+            if a and b and PT.agrees(a, b, cx.p) is True:
+                continue
+            out[r["id"]] = (f"{ref} is not the same thing in the reading without the agent's decisions ("
+                            + ("no such thing there" if not b else "no such thing in this reading" if not a else
+                               f"a {a.get('kind')} at {a.get('at')} here, a {b.get('kind')} at {b.get('at')} there") + "): the anchor cannot be measured there")
+            break
+    return out
+
+
     with, reused while its commit equals the packet reading's; made by the ingest when it is not there), or ``(None, why)`` when it cannot be
     made (the packet's reading is of another commit than this code, no converter): the anchors are then measured on the packet's reading as
     before and say so."""
@@ -2939,6 +2956,14 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         unp, unp_note = (unpinned_ctx(packet, project, projects_dir, cx, qs) if anchors else (None, None))
         done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
+        if unp is not None:
+            lost = anchor_ids_agree(cx, unp, [r for r in inh_recs if r["id"] in anchors])       # review pass 3, smaller 4: the ids name the same things in both readings
+            for m in inh_metas:
+                if m["rid"] in lost:
+                    skipped.append({"standing": m["standing"], "from": m["from"], "round": m["round"], "how": "dropped", "why": lost[m["rid"]]})
+            inh_recs = [r for r in inh_recs if r["id"] not in lost]
+            inh_metas = [m for m in inh_metas if m["rid"] not in lost]
+            anchors -= set(lost)
         by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
         for meta in inh_metas:
             v = ST.mark(by_rec[meta["rid"]] if meta["rec"] is not None else ST.kept_verdict(meta), meta)

@@ -362,3 +362,27 @@ def test_p32_an_anchor_that_could_not_be_measured_on_the_unpinned_reading_is_rec
     _, res2 = _verify(packet, [], tmp_path, results, n=3)
     v2 = next(x for x in res2["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
     assert next(c for c in v2["checks"] if c["name"] == "measured_on_the_unpinned_reading")["ok"] and v2["effect"].get("measured") is not False
+
+
+def test_p34_the_ids_of_an_inherited_anchor_must_be_the_same_things_in_the_unpinned_reading():
+    from types import SimpleNamespace
+
+    from wenart.reading_agent import params
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import ResolveError, Thing
+
+    def src_of(at_b):
+        things = {"f_L0_006": Thing(id="f_L0_006", kind="stair", level="L0", file="a.dxf", mpu=0.01, points=[(1000.0, 100.0)]),
+                  "f_L1_004": Thing(id="f_L1_004", kind="stair", level="L1", file="a.dxf", mpu=0.01, points=[at_b])}
+
+        def resolve(ref):
+            if ref not in things:
+                raise ResolveError(ref)
+            return things[ref]
+        return SimpleNamespace(resolve=resolve)
+    rec = {"id": "i2_p1", "points_at": ["f_L0_006", "f_L1_004"]}
+    cx = SimpleNamespace(src=src_of((2000.0, 100.0)), p=params())
+    assert VF.anchor_ids_agree(cx, SimpleNamespace(src=src_of((2000.0, 100.0))), [rec]) == {}              # the same stairs: measured there
+    far = VF.anchor_ids_agree(cx, SimpleNamespace(src=src_of((2900.0, 100.0))), [rec])                      # f_L1_004 is another stair 9 m away there
+    assert "f_L1_004 is not the same thing" in far["i2_p1"] and "cannot be measured there" in far["i2_p1"], far
+    assert "no such thing there" in VF.anchor_ids_agree(cx, SimpleNamespace(src=SimpleNamespace(resolve=lambda r: (_ for _ in ()).throw(ResolveError(r)))), [rec])["i2_p1"]

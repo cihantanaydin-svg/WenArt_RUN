@@ -12191,3 +12191,7 @@ published compare both use it, the "new critical or major" test stays. Test: `te
 **Review pass 3, smaller 2.** When `verify.unpinned_ctx` cannot make the unpinned reading, an inherited anchor was measured on the pinned one and
 stayed accepted with `measured_on_the_unpinned_reading` False. It now counts as not measured: `effect.measured` False (recorded only, not pinned),
 `effect.unpinned_unavailable` the reason. Test: `test_p32_*`.
+
+**Review pass 3, smaller 4.** Inherited anchors map ids on the pinned packet reading then are measured on the unpinned reading by the same ids.
+`verify.anchor_ids_agree` now checks each id is the same thing in both (`pointed.agrees`: kind, level, file, place in the drawing's frame, extent)
+and drops the anchor with the reason when it is not. Test: `test_p34_*`.

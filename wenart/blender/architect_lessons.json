@@ -7638,6 +7638,16 @@
    "request": "An anchor that could not be measured against the reading without the agent's decisions is recorded only, never pinned: a verdict whose `measured_on_the_unpinned_reading` check is False must carry `effect.measured` False.",
    "lesson": "An anchor that could not be measured against the reading without the agent's decisions is recorded only, never pinned: a verdict whose `measured_on_the_unpinned_reading` check is False must carry `effect.measured` False.",
    "question": null
+  },
+  {
+   "id": "UL775",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "An inherited anchor is mapped on one reading and measured on another by the same ids: first check that each id is the same thing in both (kind, level, place in the drawing's frame, extent) and drop the anchor with the reason when it is not.",
+   "lesson": "An inherited anchor is mapped on one reading and measured on another by the same ids: first check that each id is the same thing in both (kind, level, place in the drawing's frame, extent) and drop the anchor with the reason when it is not.",
+   "question": null
   }
  ]
 }
