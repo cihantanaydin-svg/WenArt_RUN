@@ -11899,3 +11899,5 @@ its area text with that room. real13 is NOT published. The cause is in RC3 (an i
 - Review of 10 Dec 2026, pass 2, fix M1 followers: `pin_registration` records the plans that follow a pinned plan (`changed.followers`: region and level), and `pinned_shifts` moves their levels too, so a verdict's addition on a follower's level lands where the run put that level; of two moved regions of one level the one `compose_pins` keeps (the lowest region id) gives the shift, whatever the order of the outcomes. Tests: the downward chain with a stair-layer follower, and two regions of one level in both orders.
 
 - Review of 10 Dec 2026, pass 2, fix M5 tolerance: the 1 % of the site-area text test in `reading_check` is the named constant `SITE_AREA_TEXT_TOL`; test with the wrong cases (2.6 % off, another place).
+
+- Review of 10 Dec 2026, pass 2, fix lesson: lesson UL748 (a file's ids map only to the same drawn thing; a table text elsewhere is another text; a roof is measured against a roof outline, never the plan hull).

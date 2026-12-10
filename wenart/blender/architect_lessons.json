@@ -7368,6 +7368,16 @@
    "request": "A reader's evidence is measured in the frame it is used in and against what the finding says, never by a shortcut: the finding's own element is no evidence against it, a lift continues only by the reading check's own overlap in the pinned registration, an entrance door is wider than the level's door class or leads to another flat, what covers a top stair is a roof that covers it or drawn rooms of a flat, and a proposals file names the packet it was written for (fingerprint; ids mapped by text, never by number). A verdict's building metres follow the pin of their level (review of round R3, 10 Dec 2026).",
    "lesson": "A reader's evidence is measured in the frame it is used in and against what the finding says, never by a shortcut: the finding's own element is no evidence against it, a lift continues only by the reading check's own overlap in the pinned registration, an entrance door is wider than the level's door class or leads to another flat, what covers a top stair is a roof that covers it or drawn rooms of a flat, and a proposals file names the packet it was written for (fingerprint; ids mapped by text, never by number). A verdict's building metres follow the pin of their level (review of round R3, 10 Dec 2026).",
    "question": null
+  },
+  {
+   "id": "UL748",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A proposals file written for another packet maps its ids only to the same drawn thing: the same place after the readings' registrations are composed, the same region box and the same measured extent, never by kind and level alone; a table text elsewhere is another text; a roof is measured against a roof outline, never the plan hull (review of round R3, pass 2, 10 Dec 2026).",
+   "lesson": "A proposals file written for another packet maps its ids only to the same drawn thing: the same place after the readings' registrations are composed, the same region box and the same measured extent, never by kind and level alone; a table text elsewhere is another text; a roof is measured against a roof outline, never the plan hull (review of round R3, pass 2, 10 Dec 2026).",
+   "question": null
   }
  ]
 }
