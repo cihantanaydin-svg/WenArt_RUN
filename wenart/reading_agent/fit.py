@@ -44,7 +44,7 @@ def level_ok(row: dict, key: str, t) -> bool:
     lv = evidence_level(row, key)
     if lv is None:
         return key in LEVEL_FREE
-    if t.level == lv:
+    if t.level == lv or (row.get("to_level") and t.level == row.get("to_level")):      # a storey's height is measured on its two floors
         return True
     return t.level is None and t.kind == "text" and key in TEXT_OFF_PLAN
 
@@ -639,6 +639,49 @@ def label_rules() -> tuple:
     return (fit_label_has_face, fit_label_in_table)
 
 
+def mark_gap_m(cx, mark: dict, level_id) -> Optional[float]:
+    """How far a floor mark of a level lies from the level's elevation, both in the MODEL frame (round R4, review B2): the mark's ``z``,
+    never its printed ``value`` (a relative zero, a plan frame shift or a ground datum puts the printed value off the model by a constant);
+    ``None`` when the mark is no floor mark, has no ``z`` or its level has no elevation."""
+    lv = cx.src.levels.get(level_id or "") or {}
+    z = mark.get("z")
+    if mark.get("kind") != "floor" or not isinstance(z, (int, float)) or isinstance(z, bool) or lv.get("elevation") is None:
+        return None
+    return abs(float(z) - float(lv["elevation"]))
+
+
+def fit_mark_agrees(cx, row: dict, t) -> Optional[str]:
+    """``RC9:section_unused`` (the section's heights were not used, the floor is assumed): the evidence is a floor mark of the finding's
+    level whose ``z`` gives the level's elevation within ``finding_mark_tol_m``: the drawing itself fixes the floor the finding calls assumed."""
+    if t.kind != "level_mark":
+        return f"it is a {t.kind}, not a level mark"
+    gap = mark_gap_m(cx, t.data, row.get("level"))
+    if gap is None:
+        return "it is no floor mark with a z, or the level has no elevation"
+    if gap > cx.p["finding_mark_tol_m"]:
+        return f"the mark's z is {gap:.2f} m from the model's elevation"
+    return None
+
+
+def fit_storey_height(cx, row: dict, t) -> Optional[str]:
+    """``RC9:storey_height`` (a storey from the finding's level to ``to_level`` is outside the range of a storey): the finding's claim is
+    about the two floors, so the evidence is a floor mark of one of them whose ``z`` gives its level's elevation AND the reading holds
+    such a mark on the other floor too (measured here): the drawing then fixes both floors, so the height is the drawing's."""
+    bad = fit_mark_agrees(cx, dict(row, level=t.level), t)
+    if bad:
+        return bad
+    other = row.get("to_level") if t.level == row.get("level") else row.get("level")
+    if not other or not row.get("to_level"):
+        return "the finding names no second floor to measure the storey by"
+    tol = cx.p["finding_mark_tol_m"]
+    for m in cx.src.marks.values():
+        if m.get("level_id") == other and m.get("id") != t.id:
+            gap = mark_gap_m(cx, m, other)
+            if gap is not None and gap <= tol:
+                return None
+    return f"no floor mark of {other} gives its elevation: only one floor of the storey is measured"
+
+
 def room_rules() -> tuple:
     from wenart.reading_agent import verify as V
 
@@ -655,7 +698,7 @@ def rules() -> dict:
     """The rules of this module by key (``verify.FIT_RULES`` takes them over)."""
     r = room_rules()
     l = landing_rules()
-    return {"RC4": fit_edge_of_outdoor, "RC14:core_continuity": fit_core_continues,
+    return {"RC9:section_unused": fit_mark_agrees, "RC9:storey_height": fit_storey_height, "RC4": fit_edge_of_outdoor, "RC14:core_continuity": fit_core_continues,
             "RC6:label_outside": (fit_label_has_face, fit_label_at_entrance), "RC7:label_in_no_face": label_rules(),
             "room_missing": r, "plan_not_read": r, "mirror_twin_missing": r,
             "lift_door_into_flat": l, "stair_no_landing_door": l,

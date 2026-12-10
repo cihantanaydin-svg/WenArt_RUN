@@ -12011,9 +12011,13 @@ point of a level with a plan. Tests: `test_cause5_*` (a finding 11 m off the hul
 bedroom is no lift whatever the place, a level with a plan keeps its own test, no hull at all stays `unknown`).
 
 **Cause 6 - finding kinds with no fit rule (a verdict on them was recorded and refuted nothing, so the loop stayed open).** New measured rules in
-`wenart/reading_agent/fit.py`, wired into `verify.FIT_RULES`; none takes the reader's word. `RC9` without a `section_floor_m` (levels' own marks,
-marks in the rooms): a mark of the level that gives the model's elevation within `finding_mark_tol_m` refutes it, unless the finding names elements
-(the terrain at an entrance door: a level mark says nothing of those). `RC7` without a claim (a level built with low reading confidence): the evidence
+`wenart/reading_agent/fit.py`, wired into `verify.FIT_RULES`; none takes the reader's word. `RC9`, one rule per claim (review B2: the first version let any mark that
+equalled the model's elevation refute every RC9 finding of the level, and compared the printed value, which a relative zero, a plan frame shift or a ground
+datum puts off the model by a constant: real13 has +2.50). A rule measures the mark's `z` (the model frame; the mark must be a `floor` mark) against the
+level's elevation within `finding_mark_tol_m`: `RC9` with a `section_floor_m` (the section's floor, and now also the storey mark with the datum, in the model
+frame) needs a mark nearer to the model than the section's value; `RC9:section_unused` (heights not used) needs a floor mark that agrees; `RC9:storey_height`
+(`to_level` is the level above, written by the self-check) needs agreeing floor marks on BOTH floors of the storey, one is the evidence and the code looks for
+the other; every other RC9 finding (between storeys, terrain at a door, ground line, conflicts, the last storey's own height) has no rule and is recorded only. `RC7` without a claim (a level built with low reading confidence): the evidence
 is a room or text of one of the labels its message names, with a room of that label on the level that holds the text. `RC17:core_space_unbuilt`: a
 stair, shaft or lift room (or one that carries the label) whose outline lies within `finding_core_reach_m` of the label. `entrance_missing`: a door
 on the outline of the level's plan within `finding_entrance_reach_m` of the drawn entrance (a place off the plan waives the reach test only,

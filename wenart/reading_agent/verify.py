@@ -2369,6 +2369,8 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         return INFERRED, f"{fid} is {status} already ({row.get('status_reason') or 'no reason kept'}): nothing to change", checks, effect, False
     key = FT.rule_key(source, row, FIT_RULES)           # round R3 (item 3): the kind, or check:claim
     rule = FIT_RULES.get(str(key))
+    if rule is fit_elevation_mark and row.get("section_floor_m") is None:
+        rule = None                  # a finding that does not carry the section's value cannot be compared with a mark (review B2: no other RC9 claim has the rule)
     effect["fit_rule"] = key if rule else None
     checks.append(chk("a_fit_rule_exists", rule is not None, key))
     if rule is None:
@@ -2506,26 +2508,21 @@ def fit_landing_door(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
 
 
 def fit_elevation_mark(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
-    """``RC9`` (the section against the level): the evidence is a level mark of the finding's level whose value gives the model's
-    elevation within ``finding_mark_tol_m`` and lies nearer to it than the section's value the finding used (the finding's own field
-    ``section_floor_m``, written by the self-check that emits it; a finding without it has no rule: the verdict is recorded only)."""
+    """``RC9`` of a finding that carries a section value (the section's floor against the model's level, the section's storey mark
+    against the model's level): the evidence is a floor mark of the finding's level whose ``z`` (the MODEL frame; never the printed
+    value, which a relative zero or a ground datum puts off the model) gives the model's elevation within ``finding_mark_tol_m`` and lies
+    nearer to it than the value the finding used (its own field ``section_floor_m``, in the same frame)."""
     if t.kind != "level_mark":
         return f"it is a {t.kind}, not a level mark"
     lv = cx.src.levels.get(row.get("level") or "") or {}
-    value = t.data.get("value")
-    if value is None or lv.get("elevation") is None:
-        return "the mark or the level has no value"
-    gap = abs(float(value) - float(lv["elevation"]))
+    gap = FT.mark_gap_m(cx, t.data, row.get("level"))
+    if gap is None:
+        return "it is no floor mark with a z in the model frame, or the level has no elevation"
     if gap > cx.p["finding_mark_tol_m"]:
-        return f"the mark {float(value):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
+        return f"the mark's z {float(t.data['z']):+.2f} m is {gap:.2f} m from the model's {float(lv['elevation']):+.2f} m"
     sec = row.get("section_floor_m")
     if sec is None:
-        # round R4 (cause 6): a finding with no section value (the levels' own marks, a mark inside the rooms) says the level and its
-        # marks disagree: a mark of the level that gives the model's elevation within the tolerance is the drawing's word for the
-        # model; a finding that names elements (the terrain at an entrance door) is about them, no level mark says anything of those
-        if row.get("element_ids"):
-            return "the finding is about elements it names, a level mark says nothing of them"
-        return None
+        return "the finding carries no section value to compare the mark with"
     if abs(float(sec) - float(lv["elevation"])) <= gap:
         return f"the section's {float(sec):+.2f} m the finding used is not farther from the model than this mark"
     return None

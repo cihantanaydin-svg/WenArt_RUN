@@ -460,18 +460,44 @@ def _c6(sc=(), loop=()):
     return T3._cx3(sc=sc, loop=loop), T3
 
 
-def test_cause6_rc9_without_a_section_value_is_refuted_by_a_mark_of_the_model_and_not_about_named_elements():
+def test_cause6_rc9_has_one_rule_per_claim_measured_on_the_marks_z_in_the_model_frame():
+    # review B2: a mark that equals the model's elevation must not refute every RC9 finding of the level
     from tests import test_roundR2_findings_20261209 as T2
     from wenart.reading_agent import verify as VF
+    from wenart.reading_check import crossdoc as CD
 
-    msg = "L1: the levels (no section) marks its storey at +4.50, the model at 3.00 m"
+    # the reviewer's case: a storey of 7 m (to the level above): one mark of one floor says nothing of the storey's height
+    msg = "L0: a storey of 7.00 m (to L1) is outside 2.2-6.0 m: no storey has it"
+    cx = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L0", place=None, message=msg, description=msg,
+                        claim="storey_height", to_level="L1")
+    v, m, _, e, _ = T2._fv(cx, ["lm_1"])
+    assert v == VF.REJECTED and e["fit_rule"] == "RC9:storey_height" and "only one floor" in m, m
+    # with an agreeing floor mark on the other floor too, the two floors are the drawing's: refuted
+    cx.src.marks["lm_0"] = {"id": "lm_0", "level_id": "L0", "value": 0.0, "z": 0.0, "kind": "floor", "point": [5.0, 5.0], "raw": "+0.00"}
+    v, m, _, e, ch = T2._fv(cx, ["lm_1"])
+    assert v != VF.REJECTED and ch is True, m
+    # the finding with no claim (the last storey, a mark inside the rooms, a conflict) has no rule: recorded only
     bare = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg)
-    v, m, _, effect, changes = T2._fv(bare, ["lm_1"])
-    assert v != VF.REJECTED and changes is True and effect["fit_rule"] == "RC9", m      # round R3: no rule, the verdict was recorded only
-    assert T2._fv(bare, ["lm_2"])[0] == VF.REJECTED, "a mark 1.5 m off the model is no word for it"
-    named = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=(5.0, 5.0), message=msg, description=msg, ids=("d_L1_001",))
-    v, m, *_ = T2._fv(named, ["lm_1"])
-    assert v == VF.REJECTED and "elements it names" in m, "the terrain at a door is not what a level mark measures"
+    v, m, _, e, ch = T2._fv(bare, ["lm_1"])
+    assert v == VF.INFERRED and ch is False and e["fit_rule"] is None and "no fit rule" in m, m
+    # the heights not used: a floor mark that agrees fixes the floor, one that does not, does not
+    un = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg, description=msg, claim="section_unused")
+    assert T2._fv(un, ["lm_1"])[0] != VF.REJECTED and T2._fv(un, ["lm_2"])[0] == VF.REJECTED
+    # the printed value is not the model frame: a ground datum of +2.5 puts the printed value 2.5 m off, the z agrees
+    msg2 = "L1: section A puts the floor at 4.50 m, the model at 3.00 m (level_mark)"
+    c2 = T2._finding_cx(check="RC9", source="self_check", kind=None, level="L1", place=None, message=msg2, description=msg2, section_floor_m=4.5)
+    c2.src.marks["lm_1"].update(value=5.52, z=3.02)
+    assert T2._fv(c2, ["lm_1"])[0] != VF.REJECTED, "the mark's z agrees with the model; its printed value is the datum's"
+    c2.src.marks["lm_1"].update(value=3.02, z=5.52)
+    assert T2._fv(c2, ["lm_1"])[0] == VF.REJECTED, "a printed value that happens to agree is not the model frame"
+    c2.src.marks["lm_1"].update(value=3.02, z=3.02, kind="unknown")
+    assert T2._fv(c2, ["lm_1"])[0] == VF.REJECTED, "a mark that is no floor mark measures no floor"
+    # the self-check writes the claim and the level above, and the datum finding's value in the model frame
+    lv = lambda i, z: {"id": i, "elevation": z, "order": int(i[1:]), "elevation_source": "level_mark"}      # noqa: E731
+    bld = {"levels": [lv("L1", 3.0), lv("L2", 12.0)], "level_marks": [], "rooms": [], "conflicts": []}
+    out = CD.rc9(bld, {"heights": {"levels": []}}, {}, {1: 5.5, 2: 12.0})
+    assert [f for f in out if f.get("claim") == "storey_height" and f["level_id"] == "L1" and f.get("to_level") == "L2"]
+    assert all(f.get("section_floor_m") is not None for f in out if "marks its storey" in f["message"])
 
 
 def test_cause6_a_low_confidence_level_is_refuted_by_the_rooms_of_the_labels_it_names():

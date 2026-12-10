@@ -774,7 +774,7 @@ def rc9(building: dict, sheets: dict, storeys: Optional[dict] = None, storey_el:
                 continue                         # 19 Nov 2026 (review A4, SW-A4-05): the floor marks confirm it
             out.append(_finding("RC9", "minor", lv["id"], f"{lv['id']}: the section's heights were not used "
                                 f"({fz.get('note') or 'assumed'}): the floor at {float(fz.get('value') or 0):.2f} m "
-                                f"is assumed", [sec_src, f"plan of {lv['id']}"]))
+                                f"is assumed", [sec_src, f"plan of {lv['id']}"], claim="section_unused"))
             continue
         v = _value(fz)
         if v is not None and abs(v - float(lv.get("elevation") or 0.0)) > LEVEL_TOL_M:
@@ -789,12 +789,17 @@ def rc9(building: dict, sheets: dict, storeys: Optional[dict] = None, storey_el:
         if k + 1 < len(levels):
             h = float(levels[k + 1].get("elevation") or 0) - float(lv.get("elevation") or 0)
             how = f"to {levels[k + 1]['id']}"
+            above = levels[k + 1]["id"]
         else:
             h = _value(lv.get("floor_to_floor"))
             how = "floor to floor"
+            above = None
         if h is not None and not STOREY_M[0] <= h <= STOREY_M[1]:
+            # round R4 (review B2): the claim and the level above are the finding's own fields, so the fit rule measures the two floors
+            # of this storey; the last storey's height is one value of its own (no second floor to measure it by): no claim, no rule
+            extra = {"claim": "storey_height", "to_level": above} if above else {}
             out.append(_finding("RC9", "major", lv["id"], f"{lv['id']}: a storey of {h:.2f} m ({how}) is outside "
-                                f"{STOREY_M[0]:.1f}-{STOREY_M[1]:.1f} m: no storey has it", [sec_src, "levels"]))
+                                f"{STOREY_M[0]:.1f}-{STOREY_M[1]:.1f} m: no storey has it", [sec_src, "levels"], **extra))
     # The storeys the sections name against the base levels
     orders = {lv.get("order"): lv for lv in levels if lv.get("order") is not None}
     if storeys:
@@ -827,7 +832,8 @@ def rc9(building: dict, sheets: dict, storeys: Optional[dict] = None, storey_el:
                 if abs(want - float(lv.get("elevation") or 0.0)) > STOREY_MARK_TOL_M:
                     out.append(_finding("RC9", "major", lv["id"], f"{lv['id']}: {sec_src} marks its storey at "
                                         f"{v:+.2f} (z {want:.2f} m with the datum {datum:+.2f}), the model at "
-                                        f"{float(lv.get('elevation') or 0):.2f} m", [sec_src, f"level {lv['id']}"]))
+                                        f"{float(lv.get('elevation') or 0):.2f} m", [sec_src, f"level {lv['id']}"],
+                                        section_floor_m=round(float(want), 4)))
     # The heights conflicts the reading recorded
     for c in building.get("conflicts") or []:
         kind, desc = c.get("kind"), str(c.get("description") or "")
