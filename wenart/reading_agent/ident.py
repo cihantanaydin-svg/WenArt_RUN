@@ -37,11 +37,10 @@ PACKET_NUMBERED = frozenset({"finding", "completion", "image", "question", "id",
 
 
 def _stable(obj):
-    """``obj`` without any key of ``PACKET_NUMBERED``, at any depth: what a draft answer says apart from where this packet numbers it."""
+    """``obj`` (a draft answer) without the keys of ``PACKET_NUMBERED`` at its top level: what it says apart from where this packet numbers it.
+    A drawn thing's id deeper in it (a title text of a region split) is a drawn id and stays."""
     if isinstance(obj, dict):
-        return {k: _stable(v) for k, v in obj.items() if k not in PACKET_NUMBERED}
-    if isinstance(obj, list):
-        return [_stable(v) for v in obj]
+        return {k: v for k, v in obj.items() if k not in PACKET_NUMBERED}
     return obj
 
 
@@ -57,33 +56,44 @@ def _unnumbered(text, row) -> str:
 
 def question_print(q: dict, why: Optional[str] = None) -> str:
     """What makes a question the same question in another packet: its kind, level, the ids of drawn things it points at, its place, its text
-    and its draft answer less the ids of this packet's numbering (never its number, its image, its finding or completion id)."""
+    and its draft answer less the ids of this packet's numbering (never its number, its image, its finding or completion id). What a
+    self-check finding is (its rule) is no part of it, since a commit may add a rule to a check: the question's text holds the finding's message,
+    and ``same_question`` tests the rule apart."""
     return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": list(q.get("points_at") or []), "place": _place(q.get("place")),
                "why": q.get("why") if why is None else why, "draft_answer": _stable(q.get("draft_answer"))})
 
 
 def question_loose(q: dict) -> str:
     """The question without its text and place: the same kind, level, ids pointed at and draft answer (less this packet's numbering). A second
-    reading of the same drawing words the same question with other numbers (a distance, an area); this is what stays."""
+    reading of the same drawing words the same question with other numbers (a distance, an area); this is what stays. What the finding of a
+    self-check question is (its rule) is tested apart (``same_question``): a commit that adds a rule to a check must not split its identities."""
     return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": sorted(q.get("points_at") or []), "draft_answer": _stable(q.get("draft_answer"))})
 
 
-def _kind_of(source: str, row: dict) -> tuple:
-    """What a finding is, by fields every reading of it has: a self-check finding's check and rule, a loop finding's check and kind (a field
-    a later commit adds, such as an RC7 finding's ``claim`` or ``text``, is no part of it: two commits' packets must still agree)."""
-    return (row.get("check"), row.get("rule")) if source == "self_check" else (row.get("check"), row.get("kind"))
+def what_of(source: str, row: dict):
+    """What a finding is beyond its check: a loop finding's ``kind``; a self-check finding's ``kind`` (the draft writes it for every row: the
+    rule, else the claim of the finding, None when it has neither), for a draft that has no ``kind`` the rule or claim itself."""
+    if source != "self_check":
+        return row.get("kind")
+    return row.get("kind") if "kind" in row else (row.get("rule") or row.get("claim"))
+
+
+def _compatible(a, b) -> bool:
+    """Two ``what`` agree when they are equal or one is unknown (an earlier commit's row has none)."""
+    return a is None or b is None or a == b
 
 
 def finding_loose(source: str, row: dict) -> str:
-    """The group a finding of another packet may belong to: its source, what it is (``_kind_of``) and its level (the same drawn thing is
-    tested apart: ``same_finding``)."""
-    return _h({"source": source, "what": _kind_of(source, row), "level": row.get("level")})
+    """The group a finding of another packet may belong to: its source, check, level (and for a loop finding its kind); the same drawn thing
+    and a compatible ``what`` are tested apart (``same_finding``)."""
+    return _h({"source": source, "check": row.get("check"), "kind": row.get("kind") if source != "self_check" else None, "level": row.get("level")})
 
 
 def finding_print(source: str, row: dict) -> str:
-    """The same for a finding of the self-check or the loop: what it is, level, message (less the number of its place), elements and place;
-    never its id."""
-    return _h({"source": source, "what": _kind_of(source, row), "level": row.get("level"),
+    """The same for a finding of the self-check or the loop: check, a loop finding's kind (a self-check finding's rule is tested apart:
+    ``same_finding``), level, message (less the number of its place), elements and
+    place; never its id."""
+    return _h({"source": source, "check": row.get("check"), "what": what_of(source, row) if source != "self_check" else None, "level": row.get("level"),
                "message": _unnumbered(row.get("message") or row.get("description"), row)[:300],
                "element_ids": list(row.get("element_ids") or [])[:12], "place": _place(row.get("place") or row.get("at"))})
 
@@ -124,33 +134,37 @@ def identity(draft: dict, questions: list) -> dict:
     "frames", "regions", "question_facts", "finding_facts"}`` of a packet's draft and questions. The facts are what ``same_thing`` compares."""
     rows_by_id = {}
     for r in (draft.get("self_check") or {}).get("findings") or []:
-        rows_by_id[r.get("id")] = r
+        rows_by_id[r.get("id")] = ("self_check", r)
     for r in (draft.get("loop_findings") or {}).get("rows") or []:
-        rows_by_id[r.get("id")] = r
-        rows_by_id.setdefault(r.get("loop_id"), r)
-    qp = {q["id"]: question_print(q, _unnumbered(q.get("why"), rows_by_id.get(q.get("finding")))) for q in questions if q.get("id")}
+        rows_by_id[r.get("id")] = ("loop", r)
+        rows_by_id.setdefault(r.get("loop_id"), ("loop", r))
+
+    def about(q):
+        """``(row, what)`` of the finding a question is about."""
+        src, row = rows_by_id.get(q.get("finding")) or (None, None)
+        return row, (what_of(src, row) if row is not None else None)
+
+    qp = {q["id"]: question_print(q, _unnumbered(q.get("why"), about(q)[0])) for q in questions if q.get("id")}
     ql = {q["id"]: question_loose(q) for q in questions if q.get("id")}
     measured = {c.get("id"): c.get("measured") for c in draft.get("completions") or []}
     qf = {q["id"]: {"place": _point(q), "region": q.get("region"), "level": q.get("level"),
                     "measured": measured.get(q.get("completion")) if q.get("kind") == "completion" else None,
-                    "extent": q.get("kind") == "completion"}
+                    "extent": q.get("kind") == "completion", "what": about(q)[1]}
           for q in questions if q.get("id")}
-    fp, fl, ff = {}, {}, {}
+    fp, fl, ff, alias = {}, {}, {}, {}
     rows = [("self_check", r) for r in (draft.get("self_check") or {}).get("findings") or []] + \
            [("loop", r) for r in (draft.get("loop_findings") or {}).get("rows") or []]
     for src, r in rows:
         if not r.get("id"):
             continue
-        facts = {"place": _point(r), "elements": sorted(r.get("element_ids") or [])[:12], "level": r.get("level")}
+        facts = {"place": _point(r), "elements": sorted(r.get("element_ids") or [])[:12], "level": r.get("level"), "what": what_of(src, r)}
         fp[r["id"]], fl[r["id"]], ff[r["id"]] = finding_print(src, r), finding_loose(src, r), facts
-        if src == "loop" and r.get("loop_id"):
-            fp.setdefault(r["loop_id"], fp[r["id"]])
-            fl.setdefault(r["loop_id"], fl[r["id"]])
-            ff.setdefault(r["loop_id"], facts)
+        if src == "loop" and r.get("loop_id") and r["loop_id"] != r["id"]:
+            alias[r["loop_id"]] = r["id"]            # the loop's own id of the row: a name of the same finding, no second finding
     whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.items()), "findings": sorted(fp.items())})
     return {"version": VERSION, "fingerprint": f"i{VERSION}-{whole}", "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
             "question_loose": ql, "finding_loose": fl, "frames": _frames(draft), "regions": _regions(draft), "question_facts": qf,
-            "finding_facts": ff}
+            "finding_facts": ff, "finding_alias": alias}
 
 
 def of_folder(folder) -> dict:
@@ -216,6 +230,8 @@ def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
     """Two questions of the same group (kind, level, things pointed at, draft answer) are the same drawn thing: the same place, or with no place
     the same region box; and the same measured extent where the question has one (a completion): its numbers agree. A question whose
     extent one packet does not carry is not shown to be the same."""
+    if not _compatible(a.get("what"), b.get("what")):
+        return False
     where = _place_agrees(a, b, old, new, p)
     if where is False or (where is None and not _region_agrees(a, b, old, new, p)):
         return False
@@ -233,6 +249,8 @@ def same_question(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
 def same_finding(a: dict, b: dict, old: dict, new: dict, p: dict) -> bool:
     """Two findings of the same group (source, check or kind, level) are the same: the same place after the registrations, else (one has no
     place) the same non-empty list of element ids."""
+    if not _compatible(a.get("what"), b.get("what")):
+        return False
     where = _place_agrees(a, b, old, new, p)
     if where is not None:
         return where
@@ -314,6 +332,7 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None, p: Optional[dict] = N
                       old.get("question_facts"), new.get("question_facts"), same_question)
 
     def map_f(old_id: str) -> str:
+        old_id = (old.get("finding_alias") or {}).get(old_id, old_id)         # the loop's id of a row names the row
         if old_id in old["question_prints"]:                      # a finding named by its question id goes through the question map first
             return map_q(old_id)
         return mapped(old_id, old["finding_prints"], fmap_new, old.get("finding_loose"), new.get("finding_loose") or {},

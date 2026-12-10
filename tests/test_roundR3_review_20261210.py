@@ -849,13 +849,25 @@ def test_cause2_the_extent_follows_the_alignment_the_rotation_and_a_turned_level
 def test_cause1_a_field_a_later_commit_adds_to_a_finding_does_not_make_it_another_finding():
     from wenart.reading_agent import ident as ID
 
-    row = {"id": "sc091", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 4: room label 'DEPO' in no closed face", "element_ids": [], "place": 4}
-    later = dict(row, id="sc093", at=[21.53, -1.12], text="DEPO", claim="label_in_no_face", place=5, message="place 5: room label 'DEPO' in no closed face")
-    old = ID.identity({"reading_commit": "a", "self_check": {"findings": [row]}, "loop_findings": {"rows": []}}, [])
-    new = ID.identity({"reading_commit": "b", "self_check": {"findings": [later]}, "loop_findings": {"rows": []}}, [])
-    assert old["finding_prints"]["sc091"] == new["finding_prints"]["sc093"], "the place number and the added fields are no part of the print"
-    other = ID.identity({"reading_commit": "b", "self_check": {"findings": [dict(later, check="RC9")]}, "loop_findings": {"rows": []}}, [])
-    assert old["finding_prints"]["sc091"] != other["finding_prints"]["sc093"], "another check is another finding"
+    # the older shape of an RC7 row, and the current one (with its place, text and claim, and "at (x, y) m" in its message)
+    shapes = [({"id": "sc091", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 4: room label 'DEPO' in no closed face", "element_ids": [],
+                "place": 4},
+               {"id": "sc093", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 5: room label 'DEPO' in no closed face", "element_ids": [],
+                "place": 5, "at": [21.53, -1.12], "text": "DEPO", "claim": "label_in_no_face", "kind": "label_in_no_face"}),
+              ({"id": "sc091", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 4: room label 'DEPO' at (21.53, -1.12) m in no closed face",
+                "element_ids": [], "place": 4, "at": [21.53, -1.12]},
+               {"id": "sc093", "check": "RC7", "severity": "minor", "level": "L-2", "message": "place 5: room label 'DEPO' at (21.53, -1.12) m in no closed face",
+                "element_ids": [], "place": 5, "at": [21.53, -1.12], "text": "DEPO", "claim": "label_in_no_face", "kind": "label_in_no_face"})]
+    for row, later in shapes:
+        old = ID.identity({"reading_commit": "a", "self_check": {"findings": [row]}, "loop_findings": {"rows": []}}, [])
+        new = ID.identity({"reading_commit": "b", "self_check": {"findings": [later]}, "loop_findings": {"rows": []}}, [])
+        doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": [
+            {"id": "b", "kind": "finding_verdict", "points_at": ["x"], "answer": {"finding": "sc091", "verdict": "false", "because": "b"}, "reason": "r", "confidence": 0.5}]}
+        out, rec, bad = ID.bind(doc, new, old)
+        assert out["proposals"][0]["answer"]["finding"] == "sc093", "the place number and the fields a later commit added do not make another finding"
+        other = ID.identity({"reading_commit": "b", "self_check": {"findings": [dict(later, check="RC9")]}, "loop_findings": {"rows": []}}, [])
+        out, rec, bad = ID.bind(doc, other, old)
+        assert out["proposals"][0]["answer"]["finding"] == "sc091@gone", "another check is another finding"
 
 
 # ---- review B2: a packet made before the formula changed still binds the proposals written for it
@@ -907,3 +919,59 @@ def test_review_s1_identical_prints_map_by_position_only_when_both_packets_hold_
     assert bound(old, packet([4], "b"), "sc001") == "sc001@gone" and bound(old, packet([4], "b"), "sc002") == "sc002@gone", \
         "the wrong case: two old rows, one new: the surplus never lands on the last"
     assert bound(packet([1], "a"), packet([5, 6], "b"), "sc001") == "sc001@gone", "one old row, two new: no guess either"
+
+
+# ---- review S2: two rules of one check are two questions
+def _rc3_packet(rules, shift=0):
+    rows = [{"id": f"sc{k + 1 + shift:03d}", "check": "RC3", "severity": "major", "level": "L0", "message": f"r_L0_3: {rule} problem", "element_ids": ["r_L0_3"],
+             "place": None, "rule": rule, "kind": rule} for k, rule in enumerate(rules)]
+    qs = [{"id": f"q{k + 1 + shift:03d}", "kind": "self_check", "level": "L0", "points_at": ["r_L0_3"], "place": None, "why": r["message"], "finding": r["id"],
+           "draft_answer": {"check": "RC3", "severity": "major", "finding": r["id"]}} for k, r in enumerate(rows)]
+    regions = [{"id": "r1", "file": "f.dwg", "box": [0.0, 0.0, 1000.0, 1000.0], "box_m": [10.0, 10.0]}]
+    return {"reading_commit": "abc", "self_check": {"findings": rows}, "loop_findings": {"rows": []}, "regions": regions}, [dict(q, region="r1") for q in qs]
+
+
+def test_review_s2_a_question_of_one_rule_never_maps_to_a_question_of_another_rule_of_the_same_check():
+    from wenart.reading_agent import ident as ID
+
+    d0, q0 = _rc3_packet(["area_text"])
+    d1, q1 = _rc3_packet(["too_small"], shift=4)                       # the area_text finding is gone, a too_small one stands on the same room
+    old, new = ID.identity(d0, q0), ID.identity(d1, q1)
+    doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": [
+        {"id": "a", "kind": "question_answer", "points_at": ["x"], "answer": {"question": "q001", "as": "keep"}, "reason": "r", "confidence": 0.5},
+        {"id": "b", "kind": "finding_verdict", "points_at": ["x"], "answer": {"finding": "sc001", "verdict": "false", "because": "b"}, "reason": "r", "confidence": 0.5}]}
+    out, rec, bad = ID.bind(doc, new, old)
+    assert out["proposals"][0]["answer"]["question"] == "q001@gone" and out["proposals"][1]["answer"]["finding"] == "sc001@gone", \
+        "the wrong case: the keep answer must not land on the other rule's question, nor the verdict on its finding"
+    d2, q2 = _rc3_packet(["too_small", "area_text"], shift=4)          # both stand now: the area_text one is q006 / sc006
+    out, rec, bad = ID.bind(doc, ID.identity(d2, q2), old)
+    assert out["proposals"][0]["answer"]["question"] == "q006" and out["proposals"][1]["answer"]["finding"] == "sc006", rec
+
+
+def test_review_s2_a_rule_a_later_commit_adds_to_a_check_does_not_split_its_identities():
+    from wenart.reading_agent import ident as ID
+
+    d0, q0 = _rc3_packet(["area_text"])
+    for r in d0["self_check"]["findings"]:
+        r.pop("rule"), r.pop("kind")                                    # an earlier commit's draft: neither key
+    d1, q1 = _rc3_packet(["area_text"], shift=2)
+    old, new = ID.identity(d0, q0), ID.identity(d1, q1)
+    doc = {"model": "m", "round": 1, "project": "p", "packet": {"fingerprint": old["fingerprint"]}, "proposals": [
+        {"id": "a", "kind": "question_answer", "points_at": ["x"], "answer": {"question": "q001", "as": "keep"}, "reason": "r", "confidence": 0.5},
+        {"id": "b", "kind": "finding_verdict", "points_at": ["x"], "answer": {"finding": "sc001", "verdict": "false", "because": "b"}, "reason": "r", "confidence": 0.5}]}
+    out, rec, bad = ID.bind(doc, new, old)
+    assert out["proposals"][0]["answer"]["question"] == "q003" and out["proposals"][1]["answer"]["finding"] == "sc003", rec
+
+
+def test_review_s2_the_draft_writes_the_kind_of_every_self_check_row_and_a_drawn_id_in_a_draft_answer_stays():
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import ident as ID
+
+    rows = DR.check_rows({"findings": [{"check": "RC3", "severity": "major", "level_id": "L0", "message": "m", "rule": "area_text"},
+                                       {"check": "RC9", "severity": "major", "level_id": "L0", "message": "m"},
+                                       {"check": "RC7", "severity": "minor", "level_id": "L0", "message": "m", "claim": "label_in_no_face"}]})
+    assert all("kind" in r for r in rows) and sorted(str(r["kind"]) for r in rows) == ["None", "area_text", "label_in_no_face"]
+    a = {"kind": "region_split", "level": "L0", "points_at": ["r1"], "why": "w", "draft_answer": {"titles": [{"id": "TEXT:AB", "text": "A"}], "finding": "sc001"}}
+    b = dict(a, draft_answer={"titles": [{"id": "TEXT:CD", "text": "A"}], "finding": "sc009"})
+    assert ID.question_print(a) != ID.question_print(b) and ID.question_loose(a) != ID.question_loose(b), "a drawn title id is part of the identity"
+    assert ID.question_print(a) == ID.question_print(dict(a, draft_answer={"titles": [{"id": "TEXT:AB", "text": "A"}], "finding": "sc009"}))

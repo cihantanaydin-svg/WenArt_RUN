@@ -66,6 +66,7 @@ def check_rows(res: dict, limit: int = 300) -> list:
         for k in ("offset_m", "missing_m", "rule", "pieces", "section_floor_m", "other_level", "where", "at", "text", "claim"):
             if f.get(k) is not None:
                 row[k] = f[k] if k != "pieces" else f[k][:6]
+        row["kind"] = f.get("rule") or f.get("claim")        # what the finding is beyond its check; the key is always there (packet identity, ``ident.what_of``)
         row["_n"] = i
         rows.append(row)
     rows.sort(key=lambda r: (SEVERITY_ORDER.get(r["severity"], 9), str(r["level"]), str(r["check"]), r["_n"]))
