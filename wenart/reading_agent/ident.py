@@ -5,7 +5,8 @@ one, another commit) numbers them again. A proposals file written against one pa
 question without any error. So the packet carries a ``fingerprint`` (``packet.json``, a line of ``packet.md``) and a print per question and
 per finding; the reader copies the fingerprint into the file as ``"packet": {"fingerprint": ..., "commit": ...}``; ``bind`` (called by
 ``verify``) refuses a file whose fingerprint is not the packet's, or, when it is given the packet the reader looked at (``--reader-packet``),
-maps the question and finding ids it names by print: identical text, kind, place and points, the same question.
+maps the question and finding ids it names by print: identical text, kind, place and points, the same question; else by the same kind,
+level, things pointed at and draft answer when exactly one question of the packet has them.
 """
 from __future__ import annotations
 
@@ -32,6 +33,16 @@ def question_print(q: dict) -> str:
                "why": q.get("why"), "draft_answer": q.get("draft_answer")})
 
 
+def question_loose(q: dict) -> str:
+    """The question without its text and place: the same kind, level, ids pointed at and draft answer. A second reading of the same drawing
+    words the same question with other numbers (a distance, an area); this is what stays."""
+    return _h({"kind": q.get("kind"), "level": q.get("level"), "points_at": sorted(q.get("points_at") or []), "draft_answer": q.get("draft_answer")})
+
+
+def finding_loose(source: str, row: dict) -> str:
+    return _h({"source": source, "check": row.get("check") or row.get("kind"), "level": row.get("level"), "element_ids": sorted(row.get("element_ids") or [])[:12]})
+
+
 def finding_print(source: str, row: dict) -> str:
     """The same for a finding of the self-check or the loop: its check or kind, level, message, elements and place."""
     return _h({"source": source, "check": row.get("check") or row.get("kind"), "level": row.get("level"),
@@ -42,17 +53,22 @@ def finding_print(source: str, row: dict) -> str:
 def identity(draft: dict, questions: list) -> dict:
     """``{"fingerprint", "reading_commit", "question_prints": {id: print}, "finding_prints": {id: print}}`` of a packet's draft and questions."""
     qp = {q["id"]: question_print(q) for q in questions if q.get("id")}
-    fp = {}
+    ql = {q["id"]: question_loose(q) for q in questions if q.get("id")}
+    fp, fl = {}, {}
     for r in (draft.get("self_check") or {}).get("findings") or []:
         if r.get("id"):
             fp[r["id"]] = finding_print("self_check", r)
+            fl[r["id"]] = finding_loose("self_check", r)
     for r in (draft.get("loop_findings") or {}).get("rows") or []:
         if r.get("id"):
             fp[r["id"]] = finding_print("loop", r)
+            fl[r["id"]] = finding_loose("loop", r)
             if r.get("loop_id"):
                 fp.setdefault(r["loop_id"], fp[r["id"]])
+                fl.setdefault(r["loop_id"], fl[r["id"]])
     whole = _h({"reading_commit": draft.get("reading_commit"), "questions": sorted(qp.values()), "findings": sorted(fp.values())})
-    return {"fingerprint": whole, "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp}
+    return {"fingerprint": whole, "reading_commit": draft.get("reading_commit"), "question_prints": qp, "finding_prints": fp,
+            "question_loose": ql, "finding_loose": fl}
 
 
 def of_folder(folder) -> dict:
@@ -99,12 +115,20 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None) -> tuple:
                           f"{new.get('reading_commit')}): the question and finding ids of the two do not agree. Write the file against this "
                           f"packet, or give the packet the reader looked at (--reader-packet) so that the ids are mapped by their text"]
     qmap_new, fmap_new = _inverse(new["question_prints"]), _inverse(new["finding_prints"])
+    qloose_new, floose_new = _inverse(new.get("question_loose") or {}), _inverse(new.get("finding_loose") or {})
     used: dict = {}
 
-    def mapped(old_id: str, old_prints: dict, new_inv: dict, key: str) -> str:
+    def mapped(old_id: str, old_prints: dict, new_inv: dict, key: str, old_loose: dict, new_loose: dict) -> str:
         pr = old_prints.get(old_id)
         cands = new_inv.get(pr) if pr else None
         if not cands:
+            # the same question worded with other numbers (a distance, an area): the same kind, level, things pointed at and draft answer, when
+            # exactly one question of this packet has them
+            lo = new_loose.get((old_loose or {}).get(old_id)) if old_loose else None
+            if lo and len(lo) == 1 and len([i for i in old_loose if old_loose[i] == old_loose[old_id]]) == 1:
+                rec.setdefault("loose", []).append(old_id)
+                rec["remapped"][old_id] = lo[0]
+                return lo[0]
             rec["gone"].append(old_id)
             return f"{old_id}@gone"
         # ids of identical prints are taken in order (the n-th identical question of the old packet is the n-th of the new one)
@@ -122,10 +146,10 @@ def bind(doc: dict, new: dict, old: Optional[dict] = None) -> tuple:
         if a is None:
             continue
         if p.get("kind") == "question_answer" and isinstance(a.get("question"), str):
-            a["question"] = mapped(a["question"], old["question_prints"], qmap_new, "q")
+            a["question"] = mapped(a["question"], old["question_prints"], qmap_new, "q", old.get("question_loose"), qloose_new)
             inner = a.get("answer") if isinstance(a.get("answer"), dict) else None
             if inner and isinstance(inner.get("finding"), str):
-                inner["finding"] = mapped(inner["finding"], old["finding_prints"], fmap_new, "f")
+                inner["finding"] = mapped(inner["finding"], old["finding_prints"], fmap_new, "f", old.get("finding_loose"), floose_new)
         if p.get("kind") == "finding_verdict" and isinstance(a.get("finding"), str):
-            a["finding"] = mapped(a["finding"], old["finding_prints"], fmap_new, "f")
+            a["finding"] = mapped(a["finding"], old["finding_prints"], fmap_new, "f", old.get("finding_loose"), floose_new)
     return out, rec, []

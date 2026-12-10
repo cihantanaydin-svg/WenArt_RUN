@@ -200,7 +200,7 @@ def test_b4_with_the_reader_packet_the_ids_are_mapped_by_their_text():
     assert not bad and rec["match"] is False
     assert doc["proposals"][0]["answer"]["question"] == "q003", "q002 of the old packet is q003 of the new one"
     assert rec["remapped"] == {"q002": "q003"}
-    old2 = dict(old, question_prints=dict(old["question_prints"], q002="deadbeef0000"))
+    old2 = dict(old, question_prints=dict(old["question_prints"], q002="deadbeef0000"), question_loose=dict(old["question_loose"], q002="deadbeef0001"))
     doc, rec, bad = ID.bind(_file(q="q002", fp=old2["fingerprint"]), new, old2)
     assert doc["proposals"][0]["answer"]["question"] == "q002@gone" and rec["gone"] == ["q002"], "a question that is not in this packet maps to nothing"
 
@@ -479,3 +479,17 @@ def test_small_the_room_add_types_come_from_the_building_vocabulary_and_the_reac
     p = params()
     assert p["finding_neighbour_reach_m"] == 0.7 and p["line_box_meet_reach_m"] == 0.5
     assert "_neighbour_segments(cx, t, 0.7)" not in inspect.getsource(FT)
+
+
+def test_b4_a_question_worded_with_other_numbers_maps_when_exactly_one_question_has_the_same_things():
+    from wenart.reading_agent import ident as ID
+
+    old, qs, draft = _ident()
+    reworded = [dict(q, why=q["why"] + " (2.8 m off)", place=[q["place"][0] + 5, 1.0]) for q in qs]           # same points, kind, level, draft answer
+    new = ID.identity(dict(draft, reading_commit="def"), [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in reworded])
+    doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"]), new, old)
+    assert not bad and doc["proposals"][0]["answer"]["question"] == "q003" and rec["loose"] == ["q002"] and not rec["gone"]
+    twin = [dict(q, id=f"q{int(q['id'][1:]) + 1:03d}") for q in reworded] + [dict(reworded[1], id="q009")]   # two questions with the same things: no guess
+    new2 = ID.identity(dict(draft, reading_commit="def"), twin)
+    doc, rec, bad = ID.bind(_file(q="q002", fp=old["fingerprint"]), new2, old)
+    assert doc["proposals"][0]["answer"]["question"] == "q002@gone" and rec["gone"] == ["q002"]
