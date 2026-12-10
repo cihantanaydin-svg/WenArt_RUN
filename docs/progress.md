@@ -12284,3 +12284,6 @@ else. Test: `test_p5_2_*` (the reviewer's case).
 
 **Review pass 5, item 3.** `draft.check_rows` appended the locators after `element_ids[:12]` and both prints cut to twelve again, so a finding with twelve or more ids lost its
 locator from its print. The row now holds the locators first and cuts after (`draft.ELEMENT_IDS_MAX`, 12, the cut of the prints). Test: `test_p5_3_*`.
+
+**Review pass 5, item 4.** `region_class` (accepts `want == have` with no measure) and `storey` (inferred from no title) are safe only through their recorded pin, and a region with
+box None was kept weak. Both leave `pointed.SELF_MEASURING_OPS`; a region whose pin holds no box is dropped. Test: `test_p5_4_*`.

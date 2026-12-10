@@ -504,7 +504,7 @@ def test_p42_an_op_is_strict_unless_it_is_named_as_measuring_its_own_thing():
         assert new is None and "holds no place" in why, (op, new, why)
     for op in PT.SELF_MEASURING_OPS:
         assert PT.map_points(src, {"points_at": ["d_L0_004"], "effect": {"op": op, "level": "L0"}}, p, {})[0] == ["d_L0_004"], op
-    assert set(PT.SELF_MEASURING_OPS) == {"stacking_anchor", "finding_verdict", "region_class", "storey", "repeat_of", "storey_from_section", "keep"}
+    assert set(PT.SELF_MEASURING_OPS) == {"stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep"}
 
 
 def test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_still_names_its_finding():
@@ -599,3 +599,30 @@ def test_p5_3_a_finding_with_twelve_or_more_ids_keeps_its_locator_in_every_print
         assert r["element_ids"][0] in VF.finding_print("self_check", r)["element_ids"]
     assert I.finding_print("self_check", rows[0]) != I.finding_print("self_check", rows[1])
     assert I.finding_print("self_check", dict(rows[0])) == I.finding_print("self_check", rows[0])
+
+
+def test_p5_4_region_class_and_storey_are_strict_a_region_with_no_box_is_dropped():
+    """``region_class`` accepts ``want == have`` with no measure and ``storey`` is inferred from no title: they are safe only through their recorded pin, which
+    ``find`` compares. They are not in ``SELF_MEASURING_OPS`` (strict costs nothing: they always carry a pin); a region whose pin holds no box has no place and is dropped."""
+    from types import SimpleNamespace
+
+    from wenart.reading_agent import params
+    from wenart.reading_agent.source import ResolveError, Thing
+
+    assert "region_class" not in PT.SELF_MEASURING_OPS and "storey" not in PT.SELF_MEASURING_OPS
+    things = {"r2": Thing(id="r2", kind="region", level=None, file="a.dxf", mpu=0.001, points=[(500.0, 500.0)], bpoints=[(0.5, 0.5)])}
+
+    def resolve(ref):
+        if ref not in things:
+            raise ResolveError(ref)
+        return things[ref]
+    src = SimpleNamespace(resolve=resolve, regions={"r2": {}}, stairs={}, openings={}, rooms={}, walls={}, marks={}, spaces={}, site_items={})
+    p = params()
+    for op, extra in (("region_class", {"class": "floor_plan"}), ("storey", {"level": "L1"})):
+        nobox = {"points_at": ["r2"], "effect": {"op": op, "region": "r2", "pin": {"file": "a.dxf"}, **extra}}
+        new, _, why = PT.map_points(src, nobox, p, {})
+        assert new is None and "holds no place" in why, (op, new, why)
+        boxed = {"points_at": ["r2"], "effect": {"op": op, "region": "r2", "pin": {"file": "a.dxf", "box": [400.0, 400.0, 600.0, 600.0]}, **extra}}
+        assert PT.map_points(src, boxed, p, {})[0] == ["r2"], op                                    # the pin says where it stood: it stands there
+        far = {"points_at": ["r2"], "effect": {"op": op, "region": "r2", "pin": {"file": "a.dxf", "box": [9400.0, 9400.0, 9600.0, 9600.0]}, **extra}}
+        assert PT.map_points(src, far, p, {})[0] is None, op                                         # another region now holds the id

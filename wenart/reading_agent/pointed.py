@@ -23,11 +23,13 @@ from typing import Optional
 from wenart.reading_agent.source import ResolveError
 
 # the decisions that measure their own thing against the packet or the drawing when they are verified again, so an id that names another thing is
-# found out by the measure: an anchor's overlap, a finding verdict's fit rule, a region's pin (region_class, storey, repeat_of), a storey from a
-# section (its text handles), a kept answer (it points at a question, not at a thing). EVERY OTHER op needs a recorded place in the drawing's frame
+# found out by the measure: an anchor's overlap, a finding verdict's fit rule, a repeat of one region by another (the two are compared), a storey
+# from a section (its text handles), a kept answer (it points at a question, not at a thing). ``region_class`` (accepts want == have with no measure) and
+# ``storey`` (inferred from no title) are NOT in it: they are safe only through their recorded pin, which ``find`` compares; they always carry one and a
+# region with no box is dropped (review pass 5, item 4). EVERY OTHER op needs a recorded place in the drawing's frame
 # before it is built on an id again (review pass 4: the list is of the ops that measure, so a new op is strict until it is named here; pass 3, P3-1:
 # a stair route on an assumed direction is "not contradicted" by any stair, a ``door_landing`` only checks that the thing is a door).
-SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "region_class", "storey", "repeat_of", "storey_from_section", "keep")
+SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep")
 NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item")
 
 

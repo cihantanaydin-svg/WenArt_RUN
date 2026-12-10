@@ -7728,6 +7728,16 @@
    "request": "A cap on a list that carries a finding's identity must keep what identifies first: add the locators before the cut, and every print that cuts the same list cuts to the same size.",
    "lesson": "A cap on a list that carries a finding's identity must keep what identifies first: add the locators before the cut, and every print that cuts the same list cuts to the same size.",
    "question": null
+  },
+  {
+   "id": "UL784",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [],
+   "request": "A decision that is safe only through its recorded pin is not self-measuring: it stays on the strict list, so a pin with no box (no place) drops it instead of keeping it weak.",
+   "lesson": "A decision that is safe only through its recorded pin is not self-measuring: it stays on the strict list, so a pin with no box (no place) drops it instead of keeping it weak.",
+   "question": null
   }
  ]
 }
