@@ -12155,3 +12155,23 @@ compared in the drawing's own frame only (`at`; `at_m` stays in the record for t
 published file recorded for the same id (`pointed.known_places`: an anchor's `at`); and a decision the reader answers again is `superseded` before its
 things are looked for (the first version dropped a decision whose completion id the reading cannot resolve instead of letting the reader's word
 replace it). Tests: `test_c81_the_building_frame_*`, `test_c81_a_decision_the_reader_answers_again_*`.
+
+**Review pass 2: the re-verify of the round-3 proposals on fresh packets** (commit cd781fea, packets made again; the reader's proposals are the stored ones of
+round 3; `verify`, `apply` and `gate` run again; nothing published, no `--update`).
+
+| | real19 | real13 |
+|---|---|---|
+| proposals (reader's) | 39 | 98 |
+| verdicts: from documents / inferred / rejected | 13 / 22 / 4 | 18 / 64 / 16 |
+| standing decisions of the published file | 33: 11 inherited, 15 superseded by the reader, 7 left out (4 findings not in the packet, 2 evidence no longer fits, 1 planner completion id) | no published file |
+| inherited anchors measured on the unpinned reading | 4 of 4 (`measured_on_the_unpinned_reading`), 3 move a storey (2.81 m, 1.70 m, 1.70 m), 1 stacks already | - |
+| accepted (docs / inferred; of them inherited; change the draft) | 46 (19 / 27; 11; 23) | 82 (18 / 64; 0; 55) |
+| outcomes: applied / confirmed / recorded (failed, not found) | 24 / 7 / 15 (0, 0) | 40 / 12 / 30 (0, 0) |
+| loop open findings before -> after | 33 -> 33 | 84 -> 84 |
+| self-check findings before -> after (new / gone) | 85 -> 83 (6 / 8); critical 3 -> 0, fix -> ready | 282 -> 283 (8 / 7); critical 1 -> 0, fix -> ready |
+| against the published state: critical, loop open; new critical / major by identity | 0 -> 0, 33 -> 33; none / none | no published file |
+| gate | holds | holds |
+
+Cause 8 on real19 again: the applied reading has 0 critical findings and the pre-flight of the applied file (`wenart.preflight run --project real19`, the file
+in a folder outside `results/`) is `ready` (structural, 928 s, Blender build included). The same round with the four anchors vetoed falls on 3 new critical
+RC2 findings (L1 2.82 m, L2 1.70 m, L3 1.70 m off) against 0 in the published state. The loop's open findings still do not fall in either project.
