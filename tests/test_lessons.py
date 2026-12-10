@@ -125,7 +125,7 @@ def test_the_architects_prompt_carries_a_lesson_of_every_architect_area_and_none
     terrace or site lesson. The prompt is chosen per area, newest first across the areas, and never takes a reading lesson."""
     xs = [x for x in L.lessons() if x["status"] != "process"]
     text = L.prompt_text()
-    areas = {x["area"] for x in xs if x["area"] != L.READING_AREA}
+    areas = {x["area"] for x in xs if x["area"] not in (L.READING_AREA, "process")}      # the process area: how we work, no prompt takes it (pass 5, item 6)
     assert len(areas) <= L.PROMPT_LIMIT, "more areas than the prompt's limit: the rule needs a second round"
     for a in sorted(areas):
         assert any(f"- {x['lesson']}" in text for x in xs if x["area"] == a), f"no lesson of area {a} in the architect's prompt"
@@ -166,3 +166,36 @@ def test_a_new_lesson_has_the_area_of_the_stage_it_teaches(tmp_path):
     assert LA.add_with_ai("the packet", MockModel(critic=[reply]), path=path)["area"] == "reading"
     reply = dict(reply, lesson="Every kitchen counter is styled.", area="decor")
     assert LA.add_with_ai("kitchen counters", MockModel(critic=[reply]), path=path)["area"] == "decor"
+
+
+def test_p5_5_the_guess_of_a_lessons_area_does_not_take_the_architects_words_and_a_given_area_wins(tmp_path):
+    """Review pass 5, item 5: "reading", "proposal", "anchor", "pinned" are words of the furnished building too; a lesson misrouted to ``reading`` leaves the
+    architect's prompt for good. The guess takes phrases of the reading stage only (never a round label), and a given area is always used."""
+    from tests.test_generality import SPECIFIC
+
+    for text in ("Every living room keeps one anchor piece, never a second sofa", "the kitchen proposal shows the island", "the sink is pinned to the plot boundary",
+                 "the reader of the meter sees the door", "round r2 of the garden", "the gate of the garden stays open", "the reading lamp stands by the sofa"):
+        assert L.guess_area(text) == "other", text
+    for text in ("the reading agent's gate compares findings", "a verdict has a fit rule", "the self-check of the reading", "a stacking anchor is pinned",
+                 "the standing decision of a published file", "the packet identity names the commit"):
+        assert L.guess_area(text) == "reading", text
+    assert all((" " in w or "-" in w or "_" in w) and not SPECIFIC.search(w) and "round r" not in w for w in L.READING_WORDS), L.READING_WORDS
+    path = tmp_path / "lessons.json"
+    path.write_text(json.dumps({"version": 1, "lessons": []}), encoding="utf-8")
+    assert LA.add_with_ai("the self-check lists the walls", None, path=path, area="other")["area"] == "other"          # an explicit area always wins
+    assert L.add_lesson("the self-check lists the walls", area="other", path=path)["area"] == "other"
+    assert L.add_lesson("the self-check lists the walls", path=path)["area"] == "reading"                             # no area: the guess
+    assert L.add_lesson("the kitchen proposal", path=path)["area"] == "other"
+
+
+def test_p5_6_the_architects_prompt_takes_no_lesson_of_area_process_and_the_structure_lessons_are_of_the_reading_area():
+    xs = [x for x in L.lessons() if x["status"] != "process"]
+    text = L.prompt_text()
+    process = [x for x in xs if x["area"] == "process"]
+    assert process, "the stored lessons hold area process lessons of another status"
+    assert not any(f"- {x['lesson']}" in text for x in process), "a process-area lesson in the architect's prompt"
+    # the structure lessons of the F1 round (completion and hull rules, pre-flight, replay, fuzz) are the reading side's
+    by = {x["id"]: x for x in L.lessons()}
+    for n in list(range(702, 705)) + list(range(706, 713)) + list(range(714, 731)):
+        assert by[f"UL{n}"]["area"] == L.READING_AREA, n
+    assert not any(f"- {by[f'UL{n}']['lesson']}" in text for n in range(719, 731)), "a completion or hull lesson in the architect's prompt"

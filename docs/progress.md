@@ -12287,3 +12287,9 @@ locator from its print. The row now holds the locators first and cuts after (`dr
 
 **Review pass 5, item 4.** `region_class` (accepts `want == have` with no measure) and `storey` (inferred from no title) are safe only through their recorded pin, and a region with
 box None was kept weak. Both leave `pointed.SELF_MEASURING_OPS`; a region whose pin holds no box is dropped. Test: `test_p5_4_*`.
+
+**Review pass 5, items 5 and 6.** `architect_lessons.READING_WORDS` held common words (reading, proposal, anchor, pinned) and round labels, so architect lessons were guessed
+`reading` and left the architect's prompt; `add_lesson` overrode an explicit `--area other`. Now phrases only (no round labels), a given area always wins, the list is tested. The retag script is
+extended and run once (UL353, UL377, UL690, UL695 to 700, UL702 to 704, UL706 to 712, UL714 to 730: 36 lessons, each read: the loop, pre-flight, replay, fuzz, roadmap and the completion and
+hull rules teach the reading and structure side); UL701, UL705, UL713 stay. `prompt_text` takes no lesson of area `process` (UL571, UL575, UL593 were in the architect's prompt).
+Tests: `test_p5_5_*`, `test_p5_6_*`.

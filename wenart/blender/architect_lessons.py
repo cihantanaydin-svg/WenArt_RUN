@@ -78,14 +78,17 @@ def report_md(review_rec: Optional[dict], path: Optional[Path] = None) -> list[s
 # furnished building never takes them (review pass 4, cause 9), the reading agent's prompt takes only them
 READING_AREA = "reading"
 PROMPT_LIMIT = 40
-# words that name a reading or structure matter: a request that holds one is of the reading area when no model gave it an area
-READING_WORDS = ("reading", "reader", "packet", "proposal", "verdict", "standing decision", "published file", "self-check", "pre-flight", "preflight",
-                 "replay", "fuzz", "pinned", "gate of", "the gate", "harness", "reading agent", "reading_agent", "fingerprint", "structure loop",
-                 "reading check", "reading_check", "fit rule", "anchor", "round r1", "round r2", "round r3", "round r4")
+# PHRASES (never a single common word, never a round label) that name the reading stage's own things: a request that holds one is of the reading area
+# when nobody gave it an area (review pass 5, item 5: "reading", "proposal", "anchor", "pinned", "gate" are words of the furnished building too: "a living
+# room keeps one anchor piece", "a kitchen proposal", "pinned to the plot boundary")
+READING_WORDS = ("reading agent", "reading_agent", "reasoning reader", "reading check", "reading_check", "self-check", "fit rule", "standing decision",
+                 "published file", "packet identity", "stacking anchor", "pre-flight", "finding verdict", "finding_verdict", "proposals file", "structure loop",
+                 "the packet", "a packet", "stored reading", "hull closure", "hull completion", "structure reader", "sheet frame", "loop finding")
 
 
 def guess_area(text: str) -> str:
-    """The area of a request no model classified: ``reading`` when it names a reading or structure matter, else ``other``."""
+    """The area of a request nobody classified: ``reading`` when it holds a phrase of ``READING_WORDS``, else ``other``. Only a guess: an area
+    that is given (``--area``, a model's) is used as it is."""
     low = str(text or "").lower()
     return READING_AREA if any(w in low for w in READING_WORDS) else "other"
 
@@ -102,7 +105,7 @@ def prompt_text(path: Optional[Path] = None, limit: int = PROMPT_LIMIT, consumer
     area with the newest lesson first, one lesson of each area in turn) until ``limit``. ``consumer`` ``reading`` (the reading agent): the newest
     ``limit`` lessons of the ``reading`` area. Review pass 4, cause 9: the newest 40 of all areas were 40 reading lessons, and the architect's prompt
     held no furniture, decor, terrace or site lesson."""
-    xs = [x for x in lessons(path) if x.get("status") != "process" and x.get("lesson")]
+    xs = [x for x in lessons(path) if x.get("status") != "process" and x.get("area") != "process" and x.get("lesson")]      # how we work: no prompt takes it
     if consumer == "reading":
         xs = [x for x in xs if x.get("area") == READING_AREA]
     else:
@@ -138,8 +141,7 @@ def add_lesson(request: str, lesson: Optional[str] = None, *, area: Optional[str
     data = load(p)
     items = data.setdefault("lessons", [])
     rec = {"id": next_id(items), "date": date or time.strftime("%Y-%m-%d", time.gmtime()),
-           "area": area if area in AREAS and not (area == "other" and guess_area(f"{request} {lesson or ''}") != "other") else
-           guess_area(f"{request} {lesson or ''}"), "status": status if status in STATUSES else "open",
+           "area": area if area in AREAS else guess_area(f"{request} {lesson or ''}"), "status": status if status in STATUSES else "open",
            "checks": [str(c) for c in checks or []], "request": request.strip(),
            "lesson": (lesson or request).strip(), "question": (question or "").strip() or None}
     items.append(rec)

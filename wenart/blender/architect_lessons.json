@@ -3391,7 +3391,7 @@
   {
    "id": "UL353",
    "date": "2026-11-22",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "22 Nov 2026 (self-improvement round, user-approved queue item: the structure reader and the AI checks improve themselves with as little of the user's time as possible, every gain measured): the weak-spot hunter ranks the reader's error kinds over the bench, the AI checks' known errors, the user's corrections and the reading checks, each as a share, and makes a synthetic project for the top kinds (synthetic-24 sliding windows, 25 stair edge, 26 corner shower). Three general rules they exposed: sliding leaves or sashes drawn on a window or glass layer (loose or in a window block, none on a door layer or in a door block) are a sliding window, never a sliding door (UL346; real10 C0085, C0091); an arc on a sanitary or finish layer (a corner shower's curved front) is never a door swing (a furniture layer may hold a door: real03); a thin face pair standing free at both ends, at whose one face a flight's treads end, as long as the flight, is the flight's open side (stringer and balustrade), never a wall (C0053); sliding sashes with a door-high size tag, a door word or a balcony label beside them stay a sliding door. A threshold change (tune search) or an uncertainty signal (read twice) ships only with a held-out gain; rule ideas the data shows go to results/rule_suggestions.md for the user to pick.",
@@ -3654,7 +3654,7 @@
   {
    "id": "UL377",
    "date": "2026-11-23",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "23 Nov 2026, the user: 'We need the best of the best of the best' (and chose 'Reviewer on big rounds only'). Quality bar for every reading round: (1) measured targets on the dataset bench, F1 walls 0.90, doors 0.92, windows 0.90, rooms 0.90, stairs 0.90, and every user correction holds; (2) a sealed test set (/home/user/bench_data/sealed, 115 other Swiss buildings, 202 floors, never shown to an agent, scored only by the main session at checkpoints) guards against fitting the bench; a bench rise without a sealed rise is overfitting; (3) no bench project may fall at all unless the fall is a known truth-convention difference shown with a crop; (4) rounds that change many readings or core code get an independent reviewer agent that tries to break them before merging.",
@@ -6832,7 +6832,7 @@
   {
    "id": "UL690",
    "date": "2026-12-04",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Round B (4 Dec 2026): before a learned decider is built, its real ceiling is measured by re-reading the bench with the truth deciding (a test-only switch, off by default, never shipped on), never only estimated from stored records. On thin partitions drawn as two unfilled lines the truth deciding inside the reader's room check gains +0.9 points (thin_pairs, 107 buildings), +3.9 without the room check: the room check (nothing beyond the partitions may change) refuses half of the true partitions, so the room check is the lever before any decider; a decider trained on one drafting style alone learns that style (85 % of its candidate pairs are walls) and needs negatives from look-alike drawings and real projects.",
@@ -6842,7 +6842,7 @@
   {
    "id": "UL695",
    "date": "2026-12-05",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Round B2 (thin partitions): a check that compares a new reading with the old one (nothing else may change) refuses right changes, because a partition that closes rooms changes the building around it (a wing's walls join the building, the outer ring is traced again, its gaps are read again). Judge such a change against the drawing and the hard structure instead: room labels kept apart, the outer walls closed, no drawn wall lost, no wall added off the drawn lines, every door and window kept and standing in a wall; measure each criterion on true and false cases before keeping it, and find the cause of every refusal of a true case by script (a label drawn on the new wall's line, a door re-read in the gap at a partition's end) before changing a threshold.",
@@ -6852,7 +6852,7 @@
   {
    "id": "UL696",
    "date": "2026-12-05",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Round B3 (thin partitions, learned decider): a decider learned on one drawing style must not overturn the rules where the drawing's own convention differs. On the thin-pair bench short unfilled pairs at a door swing are wall stubs (91 % walls), on the filled-wall bench they are the door's drawing (10 % walls); and overturning the pre-judge's 'no evidence' refusals built the review's look-alike families (curtain, sliding track, floor strip, landing edge, low wall). Let a learned decider overturn only refusals for want of a connection, never counter-evidence, and stage it until a gate on the drawing's convention holds on every style. Measure each rule of a round alone (ablation by switch) before shipping it: the facade thickness taken from continuing walls lost windows and rooms on 4 buildings and won 1, so it stays staged.",
@@ -6862,7 +6862,7 @@
   {
    "id": "UL697",
    "date": "2026-12-05",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "An opening drawn with cut lines along the wall (a pair of lines on the two wall faces, jamb to jamb) and its symbol beside the wall (a sliding leaf, a door word) must be read as the door it is: real17's shower cells have no door because their sliding door's cut lines were read as a wall.",
@@ -6872,7 +6872,7 @@
   {
    "id": "UL698",
    "date": "2026-12-05",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Do not focus on a limited number of projects. We need bigger general improvements: a loop that runs on several projects where visual AI models (in the pod) find the mistakes and close the loop; structure recognition improves by general rules measured over all projects, never by a fix for one project.",
@@ -6882,7 +6882,7 @@
   {
    "id": "UL699",
    "date": "2026-12-05",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "The structure loop needs its CPU side: loop prepare (one critic input set for every project, every vision check on, with a budget so the pod stays under an hour), loop ingest (the pod's answers become findings with place, elements, check, kind, trust, crop and the reading's own decision record), and loop queue (findings clustered by cause kind across all projects, top causes with crops, a diff against the previous iteration). The vision model only finds; code decides; a cause is closed when its findings are gone and no new finding appears at the changed places.",
@@ -6892,7 +6892,7 @@
   {
    "id": "UL700",
    "date": "2026-12-05",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Loop checks: a level that is a variant of a base level (id ending in a letter, variant, base_level_id, its own region) has its own page and rendered entry, so the critic's facts must be built for every level that has an entry, not only the base storeys; with empty facts every room the vision model lists there reads as missing. A drawn label the reader recorded as a site area (open balcony, terrace) is a balcony the reading holds without an outdoor space, cause slab, never a missing room; measure a check's trust on every kind of level it will run on.",
@@ -6912,7 +6912,7 @@
   {
    "id": "UL702",
    "date": "2026-12-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A wall part that rule R1 refuses (a repeat of the flat far away on the sheet, another drawing, a frame, a table, a part with no label) is refused whole: none of its walls, openings, stairs, labels or dimension texts enters the level, the level's outline, closure (RC7), exterior marking, slabs and rooms are judged on the built parts only, and the part's elements are kept as evidence in the part record (wall_parts, needs_review wall_part_not_built, with counts, ids, outline, bbox, crop and question, decision kind wall_part). A part is never half built (rooms refused but walls and openings standing). The brief key wall_parts (this_floor, another_floor, another_building, variant; truth_role brief_input) answers the question and a later run builds or records the part; a finding inside a refused part is cause part_decision, not a structure fault. Switch part_refused_whole.",
@@ -6922,7 +6922,7 @@
   {
    "id": "UL703",
    "date": "2026-12-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A drawing draws its balcony door one way: on a drawing (a file, else a region) where at least three balconies deeper than 1.0 m exist, none has a drawn door (a door within the wall's half thickness and 0.3 m, an entrance, a doorless gap), and at least 80 percent of their openings onto habitable rooms are one drawn element (the same block definition, xref prefix removed, else the same layers and stroke pattern, read from the strokes of the opening's own evidence) that stands nowhere else (at least 80 percent of its places are those balconies) and whose own block or layer names do not say window (a block named for a window, a glazing layer or role is the drawing's window), that element is how the drawing draws a balcony door: every such opening becomes a glazed balcony door (adjusted_by_ai, drawn_type window, width kept, sill 0, height from a door-high size tag else 2.10 m, assumed listed), with a convention record (drawing, element, count, share, balconies) in level_inference.balcony_conventions and in each door's evidence (rule R27-CONV, decided_by rule, margin = the share, switch balcony_door_convention). A mixed drawing (some balcony has a door), fewer than three balconies, a service balcony (1.0 m or less), a tag under 1.8 m high or a drawn sill over 0.3 m keep the rule of 12 Nov 2026 (a swing must be drawn; a review record). real03's 104 balconies are 0.75 to 0.95 m deep and every one is reached through the drawing's window block 'Pencere - 160x20': service balconies with a window, not a missing door; the loop's balcony_no_door there is the critic's plausibility question.",
@@ -6932,7 +6932,7 @@
   {
    "id": "UL704",
    "date": "2026-12-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "The structure loop must not report faults the reading does not have: the model's answer is recorded, code decides what code can check. A finding gets a status (open, by_design, refuted_by_code, unverified, stale). Light wells and shafts open to the sky count as open air, so a window onto one is a window (no-window findings are refuted); a service balcony (depth up to SERVICE_DEPTH_M) with a window is by design, one with a door refutes balcony_no_door; an id the model's answer never names is unverified; a listed point that lies on no drawn text of that name is checked against the drawing's own text (text inside a read room refutes, a bare text is unverified, a table is a table); a finding of an older reading is stale only when the current reading's facts refute it. Only open findings are causes for a structure round.",
@@ -6952,7 +6952,7 @@
   {
    "id": "UL706",
    "date": "2026-12-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A pod run of a project waits until its reading passes its self-check: fix the general reading rule first, then run the pod (user, 6 Dec 2026, real26: 'fix the reading first, then run real26').",
@@ -6962,7 +6962,7 @@
   {
    "id": "UL707",
    "date": "2026-12-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A level mark in a bracket of a plan title ('(+3.50) 1. KAT PLANI') is the storey's elevation, never an alternative's name; where no section or level mark gives a floor the title mark does (logged). Two plain plans of one storey are one storey drawn twice: the first in trust order is read, the other is a copy; the drawn lines (long strokes on the wall layers, laid by the best shift, both ways) coincide at least 0.97 for plan_copy identical, lower is a revision that a plan_copies_differ conflict names with the wall lengths that differ and the plan read (the brief plan_copies may choose the other); lines that coincide under 0.5 one way are a different verdict (perhaps another storey under the same label) with a plan_copies_differ conflict too, and every copy is listed in the sheets report; nothing is dropped silently. Plans with one label and marks at least a storey (1.0 m) apart are two storeys ordered by their marks, labelled with the mark ('Teras Katı (+24.00)'), both are built as storeys; a stair house stands on the terrace so the lines alone never decide, the marks do (a split is logged with decided_by rule and its margin, and listed for review when neither plan repeats the other); one drawing under two marks is one storey with a level_mark_conflict; below the top level the plans stay alternatives named by their marks. True alternatives stay alternatives, their line coincidence recorded as variant_coincidence.",
@@ -6972,7 +6972,7 @@
   {
    "id": "UL708",
    "date": "2026-12-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A title written twice in a drawing never turns the real plan into a site plan (user's real26 upload, 6 Dec 2026: 'ZEMİN KAT PLANI' under the real ground floor and again over a table of areas; the street 'ÇIKMAZ SOKAK' stands on every plan of the sheet). A street word is site-plan evidence only when it lies inside the drawing's own outline and no sheet text explains it (a text that 3 or more regions of one sheet carry is sheet text; the exclusion is logged in the features). Of regions with one title the site plan is the one with site evidence (street words, site words, a north arrow on a drawing with fewer than two room labels) that does not look like the sheet's plans (box within SAME_SIZE_M, wall pairs and door swings of their order); a region that looks like them is never demoted; with no site evidence nothing is demoted, a repeated_title conflict names who shows the drawing's own plan features, and a plan under a repeated title that matches none of the sheet's plans ranks after the level's other plans. A plan-titled region with no wall test, no door swing and more area texts than room labels is class schedule (listed with its caption in the sheets report, never a level, never the registration reference). The reference is a plan with walls. Every reclassification is on the region's evidence and in the warnings.",
@@ -6982,7 +6982,7 @@
   {
    "id": "UL709",
    "date": "2026-12-07",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A sheet frame is never a wall and never a room boundary, whatever its layer: closed rectangles that span the drawing's whole box (a double line, a title strip with it), that no stroke crosses and that almost nothing touches (a building's outer walls carry windows, doors and partitions that end on them) are a frame (rule sheet_frame, generic.frame.frame_strokes); it is left out only when the walls of another layer lie at least 1 m inside it (an outer wall drawn as one closed rectangle is no frame; the vote then keeps it, logged frames_kept); core.extract reads the page again without its strokes, the region features record frame_layer and frame_box, the wall-layer vote names the frame left out in its evidence note. In the wall-layer vote one face that holds every room label is no evidence of separate rooms (not counted, logged); a layer whose room is larger than the plan's labelled rooms together (their area texts) is a paper room and the vote runs again without it (wall_layer_revote, logged); a closed polygon of a wall's size on a furniture, sanitary, stair, door or window layer is logged as a conflict (thin_polygon_layer), never silently dropped. Found on real26's basement and ground floor (the frame on one layer won the vote over the drawn walls: 580 m2 room of paper, the drawn walls left out). General rule for every project (user request of 6 Dec 2026, upload of real26).",
@@ -6992,7 +6992,7 @@
   {
    "id": "UL710",
    "date": "2026-12-07",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Too many mistakes surface on every brand-new project: every project passes a CPU pre-flight (reading, self-check, fit, stair walk, bare Blender build and top-downs, structural checks) before any pod, every stage consumer is replay-tested over all stored readings, and synthetic projects compose the drawing conventions of the real projects proactively (user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix').",
@@ -7002,7 +7002,7 @@
   {
    "id": "UL711",
    "date": "2026-12-07",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A stair row the build reads is complete: every open or fixed row of stair_access.fix_arrivals carries a reason (the cannot-be-reached branch too), and the build's reader never dies on a missing key (it warns naming the stair and uses the found text). Found on real26's structure pod z7by7fqg9g66hu (7 Dec 2026): an open row without reason raised KeyError in the Blender build, so no scene and no renders were made. General rule for every project: a reader of a stage's rows must not turn a missing field into a failed pod.",
@@ -7012,7 +7012,7 @@
   {
    "id": "UL712",
    "date": "2026-12-07",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "The CPU pre-flight is a gate of every round (lesson UL710, round P1): python -m wenart.preflight run runs a project through the pod's own CPU stage functions (reading, self-check, fit, assets, decor with the rules, refit, the stair walk, the bare Blender build, the top-down of every level, RC17 on the built building) and reports ready, fix before a pod run, or crashed at <stage> with the log tail; python -m wenart.preflight gate fails when a project's verdict is worse than results/preflight/latest.md. A stage the pod runs and the pre-flight cannot (the vision servers, the GPU renders) is listed in every report; every new pod stage that can run on the CPU is added to the pre-flight in the round that adds it (user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix').",
@@ -7032,7 +7032,7 @@
   {
    "id": "UL714",
    "date": "2026-12-07",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Every stage consumer is replayed over every stored reading, and every record a stage writes for a later stage has a contract (round P2, user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix'; lesson UL710 measure 2): results/readings/<project>.json.gz holds the reading stage's building.json of the regression set and the synthetic projects (python -m wenart.replay corpus --work W --update collects them); python -m wenart.replay run runs, in a single run and with no Blender, the orchestrator's own style, fit, assets, decor (rules) and refit stages (its runner hook runs the stage commands inside the run), the stair walk and the build's reader of its rows, RC17 and every pure reader of wenart/blender/build.py (bare_building, prepare_once per variant, doors, wall items, parquet, wall plates, the roof checks), and fails on any crash, naming the consumer and the record. Records a later stage reads are written once in wenart/schema/contracts.py (a stair_access row: a fixed or open row needs found and reason; adjusted_by_ai needs a reason; the drawn_ keys of a piece; evidence entries and a room's evidence list; a level record) and checked where the stage writes (building.save, the pipeline's own validation, stair_access.fix_arrivals), so a stage that writes a record in a shape its consumer does not read fails at once, not in a pod. A change to a stage runs the replay before it is committed; a finding the corpus holds today is listed in results/readings/known.json with its reason, never silent.",
@@ -7042,7 +7042,7 @@
   {
    "id": "UL715",
    "date": "2026-12-07",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "The generator combines the drawings' conventions on purpose, and a seeded fuzz of the reading is a gate of every round (round P3, user, 7 Dec 2026: 'We are encountering too many mistakes in every brand new project. This is not acceptable find a way to fix'; lesson UL710 measure 3): every convention the weak-spot projects draw (a sheet frame, a double facade, cut-line openings, sliding sashes, a stair of each kind, a far repeat, a storey drawn twice, a level mark in a title, a dimension chain, an axis grid, plain layer names ...) is a reusable transform in wenart/synthetic/conventions.py with its axes, the truth it implies, the base plans it can be drawn on and the pairs it cannot be combined with (with the reason); a new weak project is built from those transforms, never inline, and its committed files stay byte-equal. python -m wenart.synthetic fuzz --seed S --count N --out W draws N seeded points of the matrix conventions x base plans (fuzz-<seed>-<k>), reads each with the regression set's reading and scores it with the reading score's matcher against the generated truth (fuzz_report.md: per project, per convention, per pair, the worst combinations); fuzz --minimise <project> drops conventions one at a time and writes the smallest failing combination with its DXF, which becomes the next round's weak project; fuzz --gate --seed 20261207 --count 100 compares with results/fuzz/latest.json (a project below its stored score by more than the synthetic tolerance, or a new failing kind, or a crash fails; --update after it holds) and runs with score --gate. A failure the fuzz finds is a general rule of the reader for every project, never a fix for the generated one.",
@@ -7052,7 +7052,7 @@
   {
    "id": "UL716",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Deterministic code for the structure is not working out good, find a better alternative (user, 8 Dec 2026). The reader's failures are classification, not geometry: a learned reader is proposed in docs/reading_alternative.md (a primitive labeller trained on the synthetic generator and Swiss Dwellings, the VLM as the sheet reader, the Milestone 14 decider fed with that data); geometry still comes only from the drawing, the AI never draws a wall; the sealed Swiss set and the strip-the-names measure are gates of every reading round.",
@@ -7062,7 +7062,7 @@
   {
    "id": "UL717",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Think bigger: a major change of the solution, the initial rules may change; three months and the structure renders are still terrible; the no-hallucination rule may be relaxed (user, 8 Dec 2026). Road plan in docs/roadmap_structure.md: hypothesise then verify (a model proposes, code measures against the drawing; completions where the drawing is silent are built and labelled inferred, never an override of a confirmed drawn line); a frontier model may read and judge if the user allows it; complete-don't-refuse rules first (slabs, stairs through their storeys, roofs, closed hulls, storeys from the section); the rules become the draft and the instrument.",
@@ -7072,7 +7072,7 @@
   {
    "id": "UL718",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A pod never needs Claude or any closed model, it is a hard rule (user, 8 Dec 2026): the frontier reading and judging happen only in a Claude Code session before the pod; no API key in the project; pod jobs call open-weight models only.",
@@ -7082,7 +7082,7 @@
   {
    "id": "UL719",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Complete, don't refuse, item 1 (round F1, 8 Dec 2026, user decision 'go ahead' on docs/roadmap_structure.md phase 1): every room, balcony and terrace of every built level has a slab under it. The build grows the floor slab of a storey to the rooms the drawn or derived slab leaves off it (wenart/blender/complete/slabs.py, switch f1_slab_cover), labelled inferred with its reason and the rule, listed in building['completions'] and in the build's warnings; a void, a light well, an air or lift shaft and a stair well keep their opening; the drawn outline is never cut (outline_before kept). The pre-flight counts rooms with no slab under them (slabs missing) and its gate fails when the count rises. General rule: a room is a floor unless its type or label says it is open to the floors below.",
@@ -7092,7 +7092,7 @@
   {
    "id": "UL720",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Complete, don't refuse (F1 item 2, 8 Dec 2026, user decision on docs/roadmap_structure.md): a stair that no other reading of its flights leads into the floors is completed, not left open. In order: the arrival on the foot of the next stair is a continuation; an end the storey draws no floor at gets a landing room (type stair) and a strip to the main floor; an end cut off by a wall gets a 0.90 m passage in the nearest wall position within 3 m that joins its floor to the main floor; a large floor (20 m2) or one with an entrance door to the outside is a floor of its own. Every step is measured on the walk graph, labelled inferred (rule f1_stair_arrival, switch F1-STAIR), listed in building['completions']; a drawn wall is never moved or deleted. wenart/blender/complete/stairs.py.",
@@ -7102,7 +7102,7 @@
   {
    "id": "UL721",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Complete, don't refuse (F1 item 3, 8 Dec 2026): a building with no roof read gets a flat roof over its top storey as a completion (labelled inferred, rule f1_roof_cover, listed in building['completions']), not a bare warning; a read roof keeps its planes, type and heights, and a stored outline that leaves rooms of the top storey outside it grows to the hull of outline and rooms (outline_before kept). Rooms typed shaft, void or light well and open-air rooms need no roof. wenart/blender/complete/roofs.py.",
@@ -7112,7 +7112,7 @@
   {
    "id": "UL722",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Complete, don't refuse (F1 item 4, 8 Dec 2026): an outer wall end that hangs in the air up to 3 m from another outer wall's free end, with no door, window or passage symbol within 0.5 m, no open-air room beside it, no wall crossing and no room cut by the line, is a lost wall, not an opening: the build closes it with an inferred wall on the straight line between the ends (as thick and as high as the walls it joins, rule f1_hull_closed); drawn walls never move; a longer gap is a side drawn open. wenart/blender/complete/hulls.py.",
@@ -7122,7 +7122,7 @@
   {
    "id": "UL723",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Complete, don't refuse (F1 item 6, 8 Dec 2026): a door of an upper storey that steps onto nothing (reading check RC17 door_into_air: no balcony or terrace, not the roof below) gets a landing room (type balcony, 1.2 m deep, door width plus 0.3 m a side, cut back to free ground), inferred with the door id, rule f1_door_landing, floored by the slab completion; a door at the ground keeps the terrain rule's steps. wenart/blender/complete/landings.py.",
@@ -7132,7 +7132,7 @@
   {
    "id": "UL724",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Hull completion (F1 review, 8 Dec 2026): the outer hull is closed only along a drawn line (on the line of one of the two walls, or by extending both to the L corner where their lines cross), never on a free diagonal; a column stub, an overshoot tip, a facade already behind, a recess, a drawn opening or door symbol, an open-air room (carport, garage, porch ...) or a missing room behind it leave the gap as drawn. wenart/blender/complete/hulls.py.",
@@ -7142,7 +7142,7 @@
   {
    "id": "UL725",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Door landing (F1 review, 8 Dec 2026): the build never lands a door on its own; the landing is option door_landing of question E1 (the default stays the French window with a guard), offered and carried out only for a door with drawn door evidence (swing arc, block or leaves) and a width of 0.70 to 3.00 m that opens into the air; the new balcony room is inferred and floored after the answers. wenart/blender/complete/landings.py, architect_actions.act_door_landing.",
@@ -7152,7 +7152,7 @@
   {
    "id": "UL726",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "One check for voids (F1 review, 8 Dec 2026, R19): a room is open to the floors when its type is a void type, or outdoor.is_void or textfold.is_void_label (also wenart.building.is_void_label) says so; the slab completion never keeps a regex of its own. wenart/blender/complete/slabs.py, wenart/textfold.py.",
@@ -7162,7 +7162,7 @@
   {
    "id": "UL727",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Roof outline (F1 review, 8 Dec 2026): a stored roof outline that leaves top-storey rooms out grows to the union of the outline and those rooms, never to their convex hull (an L-shaped storey gets no roof over the notch of its terrace); a room that touches nothing of the outline stays outside and is named. wenart/blender/complete/roofs.py.",
@@ -7172,7 +7172,7 @@
   {
    "id": "UL728",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A floor of its own is no fix (F1 review, 8 Dec 2026): a stair end whose floor the completion only judges a floor of its own (large, or with an entrance door) builds nothing, so its row says arrives_on_floor with the area of the floor, never fixed; fixed means a continuation, landing or passage was built. wenart/blender/complete/stairs.py, stair_access.fix_arrivals.",
@@ -7182,7 +7182,7 @@
   {
    "id": "UL729",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "A confirmed line that changes is at least a question (F1 review, 8 Dec 2026): a stair passage cut out of a drawn wall stays (the wall is never moved or deleted) and K4 asks about it with the wall's id (default keep); the completion record names the wall. wenart/blender/complete/stairs.py, architect_details.stair_walks.",
@@ -7192,7 +7192,7 @@
   {
    "id": "UL730",
    "date": "2026-12-08",
-   "area": "other",
+   "area": "reading",
    "status": "open",
    "checks": [],
    "request": "Hull line closure is an angle (F1 second review, 8 Dec 2026): a gap closes along a wall's line only when the other end lies within 5 degrees of that line ahead of the free end, up to the foot of that end; an L corner wins whenever both are found; the room-behind and recess checks apply to every closure, however short. wenart/blender/complete/hulls.py.",
@@ -7737,6 +7737,16 @@
    "checks": [],
    "request": "A decision that is safe only through its recorded pin is not self-measuring: it stays on the strict list, so a pin with no box (no place) drops it instead of keeping it weak.",
    "lesson": "A decision that is safe only through its recorded pin is not self-measuring: it stays on the strict list, so a pin with no box (no place) drops it instead of keeping it weak.",
+   "question": null
+  },
+  {
+   "id": "UL785",
+   "date": "2026-12-10",
+   "area": "process",
+   "status": "open",
+   "checks": [],
+   "request": "A guess of a lesson's area must be made of phrases that only the stage uses, never of words the other stages use too, and it never overrides an area that is given; a prompt that excludes a kind of lesson excludes it by status AND by area.",
+   "lesson": "A guess of a lesson's area must be made of phrases that only the stage uses, never of words the other stages use too, and it never overrides an area that is given; a prompt that excludes a kind of lesson excludes it by status AND by area.",
    "question": null
   }
  ]

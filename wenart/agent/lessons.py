@@ -84,7 +84,7 @@ def add_with_ai(request: str, model=None, path: Optional[Path] = None, area: Opt
     if not data.get("lesson"):
         return L.add_lesson(request, area=area, path=path)
     checks = [c for c in data.get("checks") or [] if c in ids]
-    return L.add_lesson(request, data["lesson"], area=area or data.get("area"), question=data.get("question"),
+    return L.add_lesson(request, data["lesson"], area=area or (data.get("area") if data.get("area") not in (None, "other") else None), question=data.get("question"),
                         checks=checks, status="rule" if checks else "open", path=path)
 
 
