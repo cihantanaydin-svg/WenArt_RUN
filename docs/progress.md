@@ -12140,3 +12140,10 @@ floors as the drawing's evidence; when a level's `elevation_source` is `level_ma
 refuted the finding about itself. `fit.storey_height_circular`: when either floor of the finding (`level`, `to_level`) takes its elevation from a level
 mark the claim has no rule here and a verdict on it is recorded only, with the reason in the message and in the check `a_fit_rule_exists`; a storey whose
 floors stand on a section or a storey rule is measured as before. Test: `test_smaller4_*`.
+
+**Review pass 2, smaller 5 - a door whose wall is not in the reading is no way in.** `fit._door_of_hull` ran the way-in-from-outside test
+(`completion.outer_doors`: one side a room, the other outside) only "where the reading knows its wall" and skipped it otherwise, so a door on the
+outline whose wall the reading did not hold was accepted as an entrance (`entrance_missing`, `RC6:label_outside`). Now a door with no wall in the reading
+does not count ("its wall is not in the reading: it cannot be shown to be a way in from outside"); a wall gap (`opening`) is tested as before. The two
+R4 tests of the entrance rules give their door a real outer wall (`_c6(ring=True)`) and a new assertion has the same door without its wall refused. Test:
+`test_cause6_an_entrance_missing_finding_*`.

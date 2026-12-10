@@ -7588,6 +7588,16 @@
    "request": "A mark cannot be evidence about a quantity that IS the mark: when a level's elevation_source is level_mark its z agrees with the mark by construction, so for the RC9 storey-height claim a misread mark would refute the finding about itself. Both floors must stand on another source (a section, a rule of the storey); else a verdict on the finding is recorded only and says why.",
    "lesson": "A mark cannot be evidence about a quantity that IS the mark: when a level's elevation_source is level_mark its z agrees with the mark by construction, so for the RC9 storey-height claim a misread mark would refute the finding about itself. Both floors must stand on another source (a section, a rule of the storey); else a verdict on the finding is recorded only and says why.",
    "question": null
+  },
+  {
+   "id": "UL770",
+   "date": "2026-12-10",
+   "area": "other",
+   "status": "open",
+   "checks": [],
+   "request": "A door counts as a way in from outside only where the reading holds its wall: whether one side is a room and the other outside is measured on the wall, so a door whose wall is not in the reading cannot be shown to be an entrance and is no evidence for an entrance finding. A test that skips because its data is missing accepts exactly what it cannot measure.",
+   "lesson": "A door counts as a way in from outside only where the reading holds its wall: whether one side is a room and the other outside is measured on the wall, so a door whose wall is not in the reading cannot be shown to be an entrance and is no evidence for an entrance finding. A test that skips because its data is missing accepts exactly what it cannot measure.",
+   "question": null
   }
  ]
 }

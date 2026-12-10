@@ -602,7 +602,7 @@ def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
 
 
 def _door_of_hull(cx, level, t) -> Optional[str]:
-    """None when ``t`` is a door (or a wall gap) that lies on the outline of the level's plan and, where the reading knows its wall, is a
+    """None when ``t`` is a door (or a wall gap) that lies on the outline of the level's plan and, for a door, is a
     way in from outside (``completion.outer_doors``: one side a room, the other outside, no balcony): an entrance, else why not."""
     from shapely.geometry import Point
 
@@ -617,7 +617,11 @@ def _door_of_hull(cx, level, t) -> Optional[str]:
     if d > reach:
         return f"it lies {d:.1f} m inside the plan's outline: no door of the outer wall"
     b = cx.src.building
-    if t.data.get("type") == "door" and any(w.get("id") == t.data.get("wall_id") for w in b.get("walls") or []):
+    if t.data.get("type") == "door":
+        # review pass 2 (smaller 5): a door whose wall the reading does not hold cannot be shown to be a way in from outside (one side a room,
+        # the other outside: ``completion.outer_doors`` needs the wall): it does not count; the first version skipped the test and accepted it
+        if not any(w.get("id") == t.data.get("wall_id") for w in b.get("walls") or []):
+            return "its wall is not in the reading: it cannot be shown to be a way in from outside"
         from wenart.ingest import completion as CP
 
         if t.id not in CP.outer_doors(b, level):

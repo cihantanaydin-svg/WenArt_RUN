@@ -469,10 +469,17 @@ def test_cause5_a_barely_read_level_is_no_plan_to_be_off():
 
 
 # ------------------------------------------------------------------------------------------------------ cause 6: kinds with no fit rule
-def _c6(sc=(), loop=()):
+def _c6(sc=(), loop=(), ring=False):
     from tests import test_roundR3_reading_agent_20261209 as T3
 
-    return T3._cx3(sc=sc, loop=loop), T3
+    cx = T3._cx3(sc=sc, loop=loop)
+    if ring:
+        # review pass 2 (smaller 5): a door counts as a way in only where the reading holds its wall: the storey's outer wall, the door on it
+        for i, s, e in (("w_w", (0, 0), (0, 6)), ("w_n", (0, 6), (8, 6)), ("w_e", (8, 6), (8, 0)), ("w_s", (8, 0), (0, 0))):
+            cx.src.walls[i] = {"id": i, "level_id": "L0", "start": list(s), "end": list(e), "thickness": 0.2}
+        cx.src.building["walls"] = list(cx.src.walls.values())
+        cx.src.openings["d_a"]["wall_id"] = "w_w"
+    return cx, T3
 
 
 def test_cause6_rc9_has_one_rule_per_claim_measured_on_the_marks_z_in_the_model_frame():
@@ -553,15 +560,19 @@ def test_cause6_a_core_label_in_no_room_is_refuted_by_a_core_room_next_to_it_and
 
 def test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_the_drawn_entrance():
     loop = {"kind": "entrance_missing", "level": "L0", "place": [-2.0, 3.0], "element_ids": [], "description": "the drawing's entrance door"}
-    cx, T3 = _c6(loop=[loop])
+    cx, T3 = _c6(loop=[loop], ring=True)
     v, m, checks, effect, changes = T3._v3(cx, "lf_001", ["d_a"])
     assert v != "rejected" and effect["fit_rule"] == "entrance_missing" and changes is True, m
+    # review pass 2 (smaller 5): the same door with its wall not in the reading cannot be shown to be a way in from outside: it does not count
+    nowall, _ = _c6(loop=[loop])
+    v, m, *_ = T3._v3(nowall, "lf_001", ["d_a"])
+    assert v == "rejected" and "its wall is not in the reading" in m, m
     # review B3: the reach is the loop's own (critic_checks.ENTRANCE_REACH_M, 2.5 m): a door 3 m from the drawn entrance is one the finding's
     # own measurement had refused
     from wenart.reading_check import critic_checks as CK
 
     assert FT_reach() == CK.ENTRANCE_REACH_M == 2.5
-    far3, _ = _c6(loop=[dict(loop, place=[-3.0, 3.0])])
+    far3, _ = _c6(loop=[dict(loop, place=[-3.0, 3.0])], ring=True)
     v, m, *_ = T3._v3(far3, "lf_001", ["d_a"])
     assert v == "rejected" and "the loop's own reach" in m, m
     assert T3._v3(cx, "lf_001", ["d_b"])[0] == "rejected", "a door inside the plan, 9 m away, is no entrance"
@@ -577,15 +588,15 @@ def test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_
 def test_cause6_a_label_off_the_plan_that_stands_at_a_door_of_the_outer_wall_is_by_design():
     row = {"check": "RC6", "claim": "label_outside", "level": "L0", "message": "x.dwg: room label 'Giriş' at (539.2, -222.2) m lies outside the building",
            "element_ids": [], "place": None, "at": [-1.0, 3.0], "text": "Giriş"}
-    cx, T3 = _c6(sc=[row])
+    cx, T3 = _c6(sc=[row], ring=True)
     v, m, checks, effect, changes = T3._v3(cx, "sc001", ["d_a"], verdict="by_design")
     assert v != "rejected" and effect["fit_rule"] == "RC6:label_outside" and changes is True, m
     assert T3._v3(cx, "sc001", ["d_b"], verdict="by_design")[0] == "rejected", "a door inside the plan is no entrance"
     far = dict(row, at=[-12.0, 3.0])
-    cx2, _ = _c6(sc=[far])
+    cx2, _ = _c6(sc=[far], ring=True)
     assert T3._v3(cx2, "sc001", ["d_a"], verdict="by_design")[0] == "rejected", "a label 12 m from the door does not mark it"
     # review B3 (case_g): the label must name an entrance; a living room's label with a door 1 m away is no entrance
-    salon, _ = _c6(sc=[dict(row, text="SALON", message=row["message"].replace("Giriş", "SALON"))])
+    salon, _ = _c6(sc=[dict(row, text="SALON", message=row["message"].replace("Giriş", "SALON"))], ring=True)
     v, m, *_ = T3._v3(salon, "sc001", ["d_a"], verdict="by_design")
     assert v == "rejected" and "names no entrance" in m, m
     from wenart.ingest import room_names as RN
