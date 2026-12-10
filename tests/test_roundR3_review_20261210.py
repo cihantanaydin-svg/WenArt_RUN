@@ -695,3 +695,14 @@ def test_pass2_of_two_moved_regions_of_one_level_the_first_gives_the_shift_as_th
 
     assert AGR.pinned_shifts([anchor("r9", (1.0, 0.0)), anchor("r4", (5.0, 5.0))]) == {"L1": (5.0, 5.0)}, "r4 comes before r9 (compose_pins sorts its regions)"
     assert AGR.pinned_shifts([anchor("r4", (5.0, 5.0)), anchor("r9", (1.0, 0.0))]) == {"L1": (5.0, 5.0)}, "and the order of the outcomes does not matter"
+
+
+# ---- pass 2, fix 8: the 1 % tolerance of the site area text is a named constant
+def test_pass2_the_site_area_text_tolerance_is_named_and_a_text_of_another_area_is_not_the_sites():
+    from wenart import reading_check as RCK
+
+    site = [{"anchor": [10.0, 10.0], "stated_area_m2": 15.2}]
+    assert RCK.SITE_AREA_TEXT_TOL == 0.01
+    assert RCK._site_area_text(site, 15.2, (10.5, 10.0)) and RCK._site_area_text(site, 15.3, (10.5, 10.0)), "within the named tolerance"
+    assert not RCK._site_area_text(site, 15.6, (10.5, 10.0)), "the wrong case: 2.6 % off is another area"
+    assert not RCK._site_area_text(site, 15.2, (14.0, 10.0)), "and another place is another text"

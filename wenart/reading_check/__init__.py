@@ -362,13 +362,14 @@ def _runs(texts) -> list:
     return out
 
 
+SITE_AREA_TEXT_TOL = 0.01   # review of 10 Dec 2026 (pass 2): an area text agrees with a site area's stated area within this share (and 0.01 m2)
 SITE_TEXT_REACH_M = 1.0     # review of 10 Dec 2026 (round R3, M5): an area text this close to a drawn outdoor space's own text anchor is that space's
 
 
 def _site_area_text(site_areas, area: float, p) -> bool:
     """Whether the printed ``area`` at ``p`` (building metres) is the area text of a drawn outdoor space of the level: a site area that
     states that area (``stated_area_m2``) with its text anchor within ``SITE_TEXT_REACH_M`` of ``p``."""
-    return any(a.get("anchor") and a.get("stated_area_m2") and abs(float(a["stated_area_m2"]) - float(area)) <= 0.01 * max(float(area), 1.0)
+    return any(a.get("anchor") and a.get("stated_area_m2") and abs(float(a["stated_area_m2"]) - float(area)) <= SITE_AREA_TEXT_TOL * max(float(area), 1.0)
                and math.hypot(float(a["anchor"][0]) - p[0], float(a["anchor"][1]) - p[1]) <= SITE_TEXT_REACH_M for a in site_areas or ())
 
 
