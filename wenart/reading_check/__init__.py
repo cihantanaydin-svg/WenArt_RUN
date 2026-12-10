@@ -362,7 +362,17 @@ def _runs(texts) -> list:
     return out
 
 
-def area_findings(page, tf, rooms: list, level: str, furniture: list = ()) -> list:
+SITE_TEXT_REACH_M = 1.0     # review of 10 Dec 2026 (round R3, M5): an area text this close to a drawn outdoor space's own text anchor is that space's
+
+
+def _site_area_text(site_areas, area: float, p) -> bool:
+    """Whether the printed ``area`` at ``p`` (building metres) is the area text of a drawn outdoor space of the level: a site area that
+    states that area (``stated_area_m2``) with its text anchor within ``SITE_TEXT_REACH_M`` of ``p``."""
+    return any(a.get("anchor") and a.get("stated_area_m2") and abs(float(a["stated_area_m2"]) - float(area)) <= 0.01 * max(float(area), 1.0)
+               and math.hypot(float(a["anchor"][0]) - p[0], float(a["anchor"][1]) - p[1]) <= SITE_TEXT_REACH_M for a in site_areas or ())
+
+
+def area_findings(page, tf, rooms: list, level: str, furniture: list = (), site_areas: list = ()) -> list:
     """RC3: the printed areas of the labelled spaces in a model room against its area. 2 Nov 2026 (real03): the areas
     are read with their labels (``labels.merge_label_blocks``) and summed per room: an open-plan room that joins two
     labelled spaces (``YAŞAMA 16.68`` + ``GİRİŞ HOLÜ 2.16`` + ``HOL 3.85``) matches their sum; area-summary notes
@@ -371,7 +381,11 @@ def area_findings(page, tf, rooms: list, level: str, furniture: list = ()) -> li
 
     19 Nov 2026 (review A3, OA3-14: real15's 'Giriş Holü' 12.10 m2 against 17.5 m2 with its 5.80 m2 stair was a major
     while the reading's own area check took it as within tolerance): the printed area is compared with the room's area
-    and with that less its drawn stairs (``pipeline.stair_area``, Milestone 11 decision D4), the closer one counts."""
+    and with that less its drawn stairs (``pipeline.stair_area``, Milestone 11 decision D4), the closer one counts.
+
+    Review of 10 Dec 2026 (round R3, M5; real13's roof terrace): the area text of a drawn outdoor space (a terrace or balcony the site records
+    with its ``stated_area_m2``) is that space's, not that of the room an inferred floor makes under it (a room the plan draws no text for: the
+    roof terrace's floor, the slab less the rooms): such a text is not compared with an inferred room, however the levels are registered."""
     from shapely.geometry import Point, Polygon
 
     from wenart.ingest.generic import labels as LB
@@ -393,6 +407,8 @@ def area_findings(page, tf, rooms: list, level: str, furniture: list = ()) -> li
     for name, area, anchor in spaces:
         p = _apply(tf, anchor)
         room = next((r for r, poly in polys if poly.contains(Point(p))), None)
+        if room is not None and area and room.get("inferred") and not room.get("label_raw") and _site_area_text(site_areas, area, p):
+            continue
         if room is not None:
             per_room.setdefault(room["id"], (room, []))[1].append((name, area, p))
     out = []
@@ -785,7 +801,8 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         rooms = [r for r in building.get("rooms") or [] if r.get("level_id") == lid]
         walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid]
         findings += area_findings(page, tf, rooms, lid,
-                                  [f for f in building.get("furniture") or [] if f.get("level_id") == lid])
+                                  [f for f in building.get("furniture") or [] if f.get("level_id") == lid],
+                                  [a for a in (building.get("site") or {}).get("areas") or [] if a.get("level_id") == lid])
         segs = drawn_wall_segments(page, tf, model_wall_layers(walls))
         if segs:
             findings += wall_findings(segs, walls, lid, built_elsewhere(building, lid))

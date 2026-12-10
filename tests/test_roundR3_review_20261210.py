@@ -410,3 +410,37 @@ def test_m4_a_level_record_of_outside_labels_passes_the_building_schema_and_move
     level = schema["$defs"]["level"] if "level" in schema.get("$defs", {}) else None
     assert level is not None and "label_outside" in json.dumps(level)
     assert jsonschema
+
+
+# ---- M5: the area text of a drawn outdoor space is that space's, not the room an inferred floor makes under it (RC3)
+def _terrace_page():
+    from types import SimpleNamespace
+
+    from wenart.ingest.generic.model import TextRun
+
+    def run(text, x, y, h=0.2):
+        return TextRun(id=f"t{x}_{y}", text=text, box=(x, y, x + 0.12 * len(text), y + h), height=h)
+    return SimpleNamespace(texts=[run("ORTAK TERAS", 5.0, 5.4), run("15.20 m2", 5.0, 5.1)])
+
+
+def _terrace_room(**kw):
+    room = {"id": "r_L4_teras", "level_id": "L4", "label": "Teras", "label_raw": None, "room_type": "balcony", "inferred": True,
+            "polygon": [[0, 0], [10, 0], [10, 8], [0, 8]], "area_computed": 68.0}
+    room.update(kw)
+    return room
+
+
+def test_m5_the_area_text_of_a_drawn_terrace_is_not_compared_with_the_inferred_floor_under_it():
+    from wenart import reading_check as RC
+
+    page, tf = _terrace_page(), [1, 0, 0, 0, 1, 0]
+    site = [{"id": "sa_L4_ortak_teras", "level_id": "L4", "anchor": [5.3, 5.5], "stated_area_m2": 15.2, "area_text": "15.20m²"}]
+    assert not [f for f in RC.area_findings(page, tf, [_terrace_room()], "L4", [], site) if f["severity"] == "major"], "the drawn terrace keeps its own text"
+    wrong = [f for f in RC.area_findings(page, tf, [_terrace_room()], "L4", [], []) if f["severity"] == "major"]
+    assert wrong and "15.20" in wrong[0]["message"], "no drawn outdoor space states it: the inferred room is compared as before"
+    far = [dict(site[0], anchor=[40.0, 40.0])]
+    assert RC.area_findings(page, tf, [_terrace_room()], "L4", [], far), "an outdoor space elsewhere does not take the text"
+    other = [dict(site[0], stated_area_m2=9.0)]
+    assert RC.area_findings(page, tf, [_terrace_room()], "L4", [], other), "another stated area is another text"
+    drawn = _terrace_room(label_raw="Teras", inferred=False)
+    assert RC.area_findings(page, tf, [drawn], "L4", [], site), "a room the plan names (or a built one) is still checked against its text"
