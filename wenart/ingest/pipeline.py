@@ -2382,6 +2382,12 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         # layers its other plans chose by evidence, generic.walls.face_pair_walls).
         page.document_wall_layers = tuple(build.document_wall_layers.get(record.file, ()))
     origin, why = _region_origin(record)
+    mirror = _region_mirror(record) if origin is not None else None
+    if mirror:
+        from wenart.ingest.generic import page_mirror as PMR
+
+        if not PMR.mirror_page(page, mirror):                      # a raster page is not mirrored: the level keeps its own frame, and says so
+            origin, why, mirror = None, "a mirrored registration of a page that cannot be mirrored (a raster page)", None
     is_reference = build is not None and record.region_id is not None and record.region_id == build.reference_region \
         and not getattr(record, "deferred_retry", False)
     if origin is not None and build is not None and not is_reference:
@@ -2391,7 +2397,7 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
                       rules_building=build.building if build is not None else None)
     if origin is not None and not record.units_override and ex.transform_to_building:
         # A PDF region: its origin holds only at the registered scale; the core read the scale on its own.
-        core_s, reg_s = float(ex.transform_to_building[0]), float(record.region_transform[0])
+        core_s, reg_s = float(ex.transform_to_building[0]), abs(float(record.region_transform[0]))
         if abs(core_s - reg_s) > PDF_SCALE_TOL * reg_s:
             why = f"the core's scale {core_s:.6g} m per unit differs from the registered scale {reg_s:.6g}"
             origin = None
@@ -2423,6 +2429,10 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
         # Round G2 (G2-0): the level lands in the registered building frame (the sheets stage's transform used: the
         # reference region's origin known, or another region's registered origin applied); else its own frame
         ex.report["frame_registered"] = bool(record.region_id is not None and origin is not None)
+        if mirror:                           # round R5 (cause 2): the page was mirrored before the core read it (inferred; the storey is the mirror image of the one below)
+            ex.report["mirrored"] = mirror
+            ex.warnings.append(f"{record.file} {record.region_id}: drawn as the mirror image of the storey below; the page is mirrored in {mirror} before "
+                               f"it is read, so the level stands as the storey below does (inferred, the reasoning reader's two stacking anchors)")
         # G3 (the tie rule's review: real16's L1 and L-1 registered 5.63 m and 22.75 m off and still stacked): whether the
         # registration holds (the reference, a level placed by its core, stairs or grid, or an outline fit within the
         # residual the sheets stage accepts); only such levels lay their footprints on each other (``_level_footprints``)
@@ -2480,12 +2490,28 @@ def _region_origin(record: PageRecord) -> tuple[Optional[tuple[float, float]], O
     if record.units_override:
         s, tol = float(record.units_override), 1e-9 * float(record.units_override)
     elif record.format == "pdf":
-        s, tol = float(tf[0]), PDF_SCALE_TOL * abs(float(tf[0]))
+        s, tol = abs(float(tf[0])), PDF_SCALE_TOL * abs(float(tf[0]))
     else:
         return None, "no drawing unit for the region"
-    if abs(tf[0] - s) > tol or abs(tf[4] - s) > tol:
+    if abs(abs(tf[0]) - s) > tol or abs(abs(tf[4]) - s) > tol:
         return None, f"its scale {tf[0]:.6g} x {tf[4]:.6g} is not the drawing unit {s:.6g}"
+    if tf[0] < 0 and tf[4] < 0:
+        return None, "a rotated registration (a turn of 180 degrees)"
     return (-float(tf[2]), -float(tf[5])), None
+
+
+def _region_mirror(record: PageRecord) -> Optional[str]:
+    """Round R5 (cause 2): ``"x"`` or ``"y"`` when the region's registered transform is a reflection about an axis of the drawing (a storey the
+    reasoning reader's two anchors showed to be drawn as the mirror image of the one below: ``register.pin_level`` with ``flip_axis_deg``), else
+    None. ``_region_origin`` returns the origin of such a region as of any other; the page is mirrored first (``generic.page_mirror``)."""
+    tf = record.region_transform
+    if record.region_id is None or not tf or abs(tf[1]) > 1e-12 or abs(tf[3]) > 1e-12:
+        return None
+    if tf[0] < 0 < tf[4]:
+        return "x"
+    if tf[4] < 0 < tf[0]:
+        return "y"
+    return None
 
 
 def _evidence_only_pages(records: list[PageRecord]) -> set[tuple]:

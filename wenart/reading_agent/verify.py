@@ -360,14 +360,22 @@ def drawn_walls(cx: Ctx, level: str) -> tuple:
     return [w for w in ws if is_drawn_wall(w)], [w for w in ws if not is_drawn_wall(w)]
 
 
-def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True, rotate=None):
+def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True, rotate=None, flip=None):
     """The buffered union of a level's walls (the drawn ones only by default), moved by ``shift`` (building metres); with ``rotate``
     ``(degrees, pivot)`` turned about the pivot first (``p' = R (p - pivot) + pivot + shift``, as ``register.pin_level`` moves a storey)."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
 
     drawn, other = drawn_walls(cx, level)
-    if rotate:
+    if flip:                                     # round R5 (cause 2): ``(axis degrees, pivot)``: mirrored about the axis through the pivot first
+        from wenart.sheets import register as RG
+
+        fm, pv = RG.reflection_matrix(flip[0]), flip[1]
+
+        def mv(q):
+            x, y = q[0] - pv[0], q[1] - pv[1]
+            return (float(fm[0, 0] * x + fm[0, 1] * y) + pv[0] + shift[0], float(fm[1, 0] * x + fm[1, 1] * y) + pv[1] + shift[1])
+    elif rotate:
         c, s_ = math.cos(math.radians(rotate[0])), math.sin(math.radians(rotate[0]))
         pv = rotate[1]
 
@@ -525,6 +533,7 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
         e1 = v1["effect"]
         pa0, pb0 = e0["centres_m"]["a"], e0["centres_m"]["b"]
         deg, note = RG.anchor_rotation(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+        flip_rec = pair_flip(cx, la, lb, (rows[0], v1), pa0, pb0, deg)
         rec: dict = {"with": [rows[0]["id"], v1["id"]], "deg": None if deg is None else r3(deg), "ok": False}
         if deg is None:
             rec["why"] = note.lstrip("; ")
@@ -547,10 +556,108 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
         rec["applied"] = False
         rec["note"] = RG.TURN_NOT_APPLIED
         for v in (rows[0], v1):
+            v["effect"]["pair_flip"] = v["effect"].get("pair_flip") or flip_rec      # ``mirror_pairs`` measured it first when it applies
             v["effect"]["pair_rotation"] = rec
             v["message"] = (v.get("message") or "") + (f"; with {rec['with'][1] if v is rows[0] else rec['with'][0]} a turn of "
                                                          f"{rec['deg']:+.2f} degrees: {rec['why']} ({RG.TURN_NOT_APPLIED})" if rec["deg"] is not None
                                                          else f"; no turn from the second anchor: {rec['why']}")
+
+
+MIRROR_CHECKS = ("drawn_wall_overlap_does_not_fall", "a_measure_supports_the_shift")      # the checks a mirrored storey fails on one anchor alone
+MIRROR_TOLERATED = ("coincide_in_the_registered_frames",)             # ... and the one every shifted anchor fails: it only says the shift is not nil
+
+
+def mirror_pairs(cx: Ctx, done: dict) -> None:
+    """Round R5 (cause 2): a storey drawn as the mirror image of the one below fails its anchors one at a time (the shift of a pair does not lift
+    the overlap of the drawn walls: ``drawn_wall_overlap_does_not_fall`` / ``a_measure_supports_the_shift``) and holds as a pair. For every pair
+    of storeys with two anchors of distinct things (the file's first two, in the file's order, whatever their verdicts: one that failed only a
+    wall-overlap check counts) that ``pair_flip`` measures as a mirror (``applied``), both anchors are accepted as ``inferred`` and say so
+    (``effect.mirrored``, the reason, the passed check ``mirrored_storey_explains_it``); a single anchor never gets here. A first anchor already
+    accepted keeps its verdict and gains the mirror in its message. Nothing is written but the verdicts."""
+    groups: dict = {}
+    for i in sorted(done):
+        v = done[i]
+        e = v.get("effect") or v.get("rejected_effect") or {}            # a rejected verdict keeps its measured effect apart
+        if e.get("op") != "stacking_anchor" or e.get("frame") == "unpinned" or not (e.get("centres_m") and e.get("shift_m") and e.get("levels")):
+            continue
+        failed = [c["name"] for c in v.get("checks") or [] if not c.get("ok", True) and c["name"] not in MIRROR_TOLERATED]
+        if v["verdict"] == REJECTED and (not failed or any(n not in MIRROR_CHECKS for n in failed)):
+            continue                                          # rejected for another reason (a different thing, a far shift, no place): no mirror cures it
+        groups.setdefault(tuple(e["levels"]), []).append(v)
+    for (la, lb), rows in groups.items():
+        first = rows[0]
+        eff = lambda v: v.get("effect") or v["rejected_effect"]          # noqa: E731
+        distinct = [v for v in rows[1:] if tuple(eff(v)["things"]) != tuple(eff(first)["things"])]
+        if not distinct:
+            continue
+        second = distinct[0]
+        e0, e1 = eff(first), eff(second)
+        from wenart.sheets import register as RG
+
+        pa0, pb0 = e0["centres_m"]["a"], e0["centres_m"]["b"]
+        turn, _ = RG.anchor_rotation(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+        rec = pair_flip(cx, la, lb, ({"id": first["id"], "effect": e0}, {"id": second["id"], "effect": e1}), pa0, pb0, turn)
+        for v in (first, second):
+            eff(v)["pair_flip"] = rec
+        if not rec["applied"]:
+            continue
+        for v, other in ((first, second), (second, first)):
+            why = (f"{v['id']} and {other['id']} together say that {lb} is drawn as the MIRROR IMAGE of {la} (about the axis at "
+                   f"{rec['axis_deg']:.1f} degrees): {rec['why']}; the storey is placed mirrored (inferred)")
+            if v["verdict"] == REJECTED:
+                v["verdict"], v["label"] = INFERRED, "inferred"
+                v["message"] = why + f" (alone: {v['message']})"
+                v["effect"], v["rejected_effect"] = (v.get("rejected_effect") or v.get("effect")), None
+                if v.get("points_at"):
+                    v["effect"]["pointed"] = PT.pointed(cx.src, v["points_at"])
+            else:
+                v["message"] = v["message"] + "; " + why
+            v["effect"]["mirrored"] = True
+            v["effect"]["measured"] = True
+            v["changes_draft"] = True
+            v["checks"] = [c for c in v.get("checks") or [] if c.get("name") not in MIRROR_CHECKS] + [
+                chk("mirrored_storey_explains_it", True, rec["overlap_with_flip"], rec["overlap_shift_only"], rec["why"])]
+
+
+def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
+    """Round R5 (cause 2): what two accepted anchors of one pair of storeys say about a MIRRORED storey: ``register.anchor_flip`` gives the
+    reflection that lays the second pair on the first (the reader only pointed at the pairs; code measures the axis), and the drawn walls
+    measure it like the shift: ``ok`` when enough drawn walls stand on both storeys, the overlap with the mirror rises over the shift alone by
+    ``anchor_gain_min`` AND over the turn the pair gives (a turn within ``anchor_rotation_max_deg`` that holds is the better reading, a mirror
+    never replaces it), and the mirror axis is the drawing's own x or y axis (``kind``; another axis is recorded, not applied).
+    ``applied`` is True only then: ``agent_reading.pin_registration`` mirrors the storey, and the level is labelled ``inferred`` (mirrored)."""
+    from wenart.sheets import register as RG
+
+    e1 = rows[1]["effect"]
+    fl, note = RG.anchor_flip(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+    rec: dict = {"with": [rows[0]["id"], rows[1]["id"]], "axis_deg": None, "ok": False, "applied": False}
+    if fl is None:
+        rec["why"] = note.lstrip("; ")
+        return rec
+    rec.update({"axis_deg": fl["axis_deg"], "kind": fl["kind"], "residual_m": fl["residual_m"], "pivot": fl["pivot"]})
+    da, _ = drawn_walls(cx, la)
+    db, _ = drawn_walls(cx, lb)
+    wa = wall_union(cx, la)
+    shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
+    base = overlap(wa, wall_union(cx, lb, shift))
+    mirror = overlap(wa, wall_union(cx, lb, shift, flip=(fl["axis_deg"], tuple(pb0))))
+    turned = overlap(wa, wall_union(cx, lb, shift, rotate=(turn, pb0))) if turn is not None else None
+    rec.update({"overlap_shift_only": r3(base), "overlap_with_flip": r3(mirror)})
+    if turned is not None:
+        rec["overlap_with_turn"] = r3(turned)
+    measured = min(len(da), len(db)) >= cx.p["anchor_walls_min"]
+    best_other = max(base, turned if turned is not None else 0.0)
+    if not measured:
+        rec["why"] = f"too few drawn walls to measure it ({len(da)} and {len(db)})"
+    elif mirror < best_other + cx.p["anchor_gain_min"]:
+        rec["why"] = (f"the mirror lifts the overlap of the drawn walls only from {best_other:.2f} to {mirror:.2f} (a gain under "
+                      f"{cx.p['anchor_gain_min']:.2f}): the shift or the turn explains the pair as well")
+    else:
+        rec["ok"] = True
+        rec["why"] = (f"the mirror lifts the overlap of the drawn walls from {best_other:.2f} to {mirror:.2f}"
+                      + ("" if fl["kind"] else f"; the axis is no axis of the drawing (x or y within {cx.p['stacking_flip_axis_tol_deg']:.0f} degrees): recorded only"))
+    rec["applied"] = bool(rec["ok"] and fl["kind"])
+    return rec
 
 
 # ------------------------------------------------------------------------------------------------------ line_role
@@ -2870,8 +2977,12 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     ``frame: unpinned``; it moves nothing in ``cx.pins`` (the packet's reading holds it already) and gives no turn (``pair_rotations``)."""
     done: dict = {}
     cx.dry, cx.dry_snap = [], None
+    mirrored = False
     # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
     for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1], cx)):
+        if not mirrored and tier_of(rec, cx) > 0:
+            mirrored = True
+            mirror_pairs(cx, done)                  # round R5 (cause 2): every anchor is measured; the pairs that say "a mirrored storey" are read now
         on_unpinned = unpinned is not None and rec.get("id") in unpinned_ids
         done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
         if on_unpinned and isinstance(v.get("effect"), dict):
@@ -2888,6 +2999,8 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
                                  f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
     undry(cx)
+    if not mirrored:
+        mirror_pairs(cx, done)
     pair_rotations(cx, done)
     return done
 

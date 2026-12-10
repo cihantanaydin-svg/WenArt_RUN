@@ -12427,3 +12427,19 @@ corners are drawn as small steps (a chamfer of 10 cm segments) that no collinear
 leaks into the neighbouring kitchen (the face then overlaps `mutfak`), so that rule was tried on real13 and not adopted. Tests: a
 hull_wall completion listed after the room it closes is tier 1 and the room is accepted resting on it; without it the room is rejected and
 the message names the free ends; the thresholds are in the defaults and in `BUILTIN`.
+
+### Cause 2: a storey drawn mirrored
+
+Registration may now be a reflection. `wenart/sheets/register.py::anchor_flip` measures, from two anchor pairs, whether the second level stands
+as the first one in a mirror (the pairs must be at least `anchor_pair_min_m` long and their lengths agree within `stacking_flip_tol_m`; the
+axis is read as the drawing's own x or y within `stacking_flip_axis_tol_deg`; any other axis is recorded, not applied). In `verify`, `pair_flip`
+measures the drawn-wall overlap with the shift only, with the flip and with the turn; the flip counts only when it raises the overlap by
+`anchor_gain_min` over the best other. An anchor rejected only for the wall overlap (and the registered-frame coincide check that a
+mirror breaks by itself) is accepted as one half of the mirror: both anchors become `inferred`, the effect carries `mirrored`, `measured`,
+`pair_flip`, and the contract (`check_anchor_effect`) checks the record. The apply step composes a reflection into the region transform
+(`pin_level(..., flip_axis_deg)`, followers mirrored too) and the ingest reads a reflected registration as origin plus mirror
+(`_region_origin`, `_region_mirror`, `page_mirror.mirror_page`: strokes, arcs, texts and dimensions mirrored back before the extract), so
+the level is built as the storey below stands. Measured on real19 (lift pair 4.86 m apart): flip axis 90.2 degrees (x), residual 0.05 m,
+overlap 0.227 -> 0.264; the gain 0.037 is under `anchor_gain_min` (0.05), so it is not applied there. The threshold was not lowered to fit one
+project; the north flat of that storey is drawn as an outline only, which keeps the overlap low. Known limits: evidence boxes of a mirrored
+level are in the mirrored page frame; the stair-veto pins still use shifts only; raster pages are refused (own frame).

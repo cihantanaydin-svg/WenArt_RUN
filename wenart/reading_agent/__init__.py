@@ -87,6 +87,8 @@ BUILTIN = {
     "room_open_end_reach_m": 6.0,
     "room_open_end_count": 6,
     "room_open_end_gap_min_m": 0.03,
+    "stacking_flip_tol_m": 0.15,
+    "stacking_flip_axis_tol_deg": 1.0,
 }
 
 

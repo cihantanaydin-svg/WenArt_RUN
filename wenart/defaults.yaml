@@ -408,3 +408,5 @@ reading_agent:
   room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
   room_open_end_count: 6           # ... at most this many, nearest first
   room_open_end_gap_min_m: 0.03    # ... an end within this of another line is joined (drawing precision), not open
+  stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
+  stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only

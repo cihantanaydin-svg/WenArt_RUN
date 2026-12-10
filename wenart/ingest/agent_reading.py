@@ -355,7 +355,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             pairs.append((dec, np_pair(pa, pb), a, b))
         dec0, (pa0, pb0), a0, b0 = pairs[0]
         shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
-        d_theta, pivot, note = 0.0, pb0, ""
+        d_theta, pivot, note, flip_axis = 0.0, pb0, "", None
         used = [dec0]
         distinct = [x for x in pairs[1:] if (x[2].get("thing"), x[3].get("thing")) != (a0.get("thing"), b0.get("thing"))]
         if distinct:
@@ -370,7 +370,22 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                     pr = {}
                 note = (f"; the two anchors turn the storey {ang:+.2f} degrees ("
                         + (pr.get("why") or "not measured against the drawn walls") + f"): {RG.TURN_NOT_APPLIED}")
+            # round R5 (cause 2): the two anchors may say that the storey is drawn as the MIRROR IMAGE of the one below: the verifier measured the
+            # reflection on the drawn walls (``pair_flip.applied``, an x or y axis of the drawing); the axis is measured again here, in the frames as
+            # they stand now, and must be the same axis
+            pf = (dec1.get("effect") or {}).get("pair_flip") or {}
+            if pf.get("applied") and pf.get("ok") and pf.get("kind") in ("x", "y") and sorted(pf.get("with") or []) == sorted([dec0["id"], dec1["id"]]):
+                fl, fnote = RG.anchor_flip(pa0, pb0, pa1, pb1, q)
+                if fl is not None and fl["kind"] == pf["kind"]:
+                    flip_axis = 90.0 if fl["kind"] == "x" else 0.0
+                    used.append(dec1)
+                    d_theta, note = 0.0, (f"; MIRRORED about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis (the two anchors say the "
+                                          f"storey is drawn as the mirror image of the one below: {pf.get('why')}; inferred)")
+                else:
+                    note += f"; the mirror the verifier measured does not hold in the frames as they stand: {fnote or 'another axis'}"
         state, why = RG.anchor_state(shift, True, False, q, rb.id)
+        if state == "confirmed" and flip_axis is not None:
+            state = "applied"                       # a storey that stands on its anchor already still has to be mirrored
         if state in ("failed", "confirmed"):
             for dec, *_ in pairs:
                 out.append(outcome(dec, state, why))
@@ -382,7 +397,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                  "decisions": [d["id"] for d in used],
                  "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
                  "reason": str(dec0.get("reason") or "")[:300]}
-        recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent) for r in group]
+        recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent, flip_axis) for r in group]
         # a plan the rule reader laid on this plan's stairs (``stair_layer``) stands where it does: it follows the pin
         # (unless it has an anchor of its own: that places it)
         # (pass 2, S4) and so does a plan laid on a plan that follows: the chain of followers moves with its first plan
@@ -394,7 +409,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             for fo in plans:
                 if fo.id not in moved_ids and fo.id not in groups and (fo.registration or {}).get("method") == "stair_layer" \
                         and ((fo.registration or {}).get("stair_layer") or {}).get("target") in moved_ids:
-                    RG.follow_level(fo, outlines, shift, (fo.registration["stair_layer"]["target"]))
+                    RG.follow_level(fo, outlines, shift, (fo.registration["stair_layer"]["target"]),
+                                    (flip_axis, pivot) if flip_axis is not None else None)
                     moved_ids.add(fo.id)
                     followers.append({"region": fo.id, "level": (fo.level or {}).get("id")})
                     grew = True
@@ -407,6 +423,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         for dec, (pa, pb), *_ in pairs:
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
                        "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id, "followers": followers}
+            if flip_axis is not None:
+                changed.update(mirrored=True, flip_axis_deg=flip_axis)
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
                                + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
