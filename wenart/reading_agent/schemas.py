@@ -160,7 +160,7 @@ EXAMPLES = {
 EXTRA_EXAMPLES = {
     "room_add_type": {"id": "p012", "kind": "room_add", "points_at": ["image:L0_plan:120,80,240,200"], "answer": {"type": "bedroom"},
                       "reason": "no label is drawn in this face; its door, its window and the bed block beside it make it a bedroom", "confidence": 0.6},
-    "opening_add_merge": {"id": "p013", "kind": "opening_add", "points_at": ["o_L0_005", "o_L0_006"], "answer": {"type": "door"},
+    "opening_add_merge": {"id": "p013", "kind": "opening_add", "points_at": ["opening_L0_1", "opening_L0_2"], "answer": {"type": "door"},
                           "reason": "the two leaves stand side by side in one wall and the drawn size tags 100/220 and 50/220 are one 1.5 m double door",
                           "confidence": 0.8},
     "stair_route_top_of": {"id": "p011", "kind": "stair_route", "points_at": ["stair_L1_2"],
