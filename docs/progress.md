@@ -12819,3 +12819,25 @@ it, it would reverse S1, and the gate (new critical against the published state)
 **Tests** `tests/test_roundR6_standing_anchor_20261211.py` (3): a measured published anchor stands when the baseline cannot be made (verdict, effect,
 `anchor_measured` of the accepted file); one the file never measured stays "recorded only"; with a baseline it is measured again, not replayed.
 Lesson UL796.
+
+## Round R6, cause 3: one locator for every kind of thing a standing decision points at (11 Dec 2026)
+
+**What was seen.** Real13 round 5: three standing decisions were dropped at the gate. `st019` (keep on slab `sl_L4`) and `st036` (keep on outdoor
+space `sa_L3_gezilemeyen_teras`) as "no thing of this reading", `st045` (opening merge of `win_L-1_001`) as "no opening lies at its place".
+
+**Real reasons (checked in the fresh building.json, not taken from the brief).**
+1. `st019`: `reading_agent.source.Source.resolve` knew levels, walls, openings, rooms, stairs and site items, but not `building["slabs"]`. A keep on
+   a slab could never find its thing, in any project.
+2. `st036`: the outdoor space has `polygon: None` but an `anchor` point and a `level_id`; the resolver wanted an outline and said "no level or no outline".
+3. `st045`: `win_L-1_001` does not exist in the packet's pinned reading because decision p045 (the same merge) already made `o_L-1_m1`
+   (`merged_from: [win_L-1_001, d_L-1_002]`). The decision was not wrong, it was carried out: the merge consumed what it pointed at. The
+   standing check asked for the consumed opening and dropped it.
+
+**The rule.** One locator: `Source.resolve` resolves every thing kind a decision can name (slab: level `above_level_id`, outline; site item or
+outdoor space without an outline: its anchor point on its level), found by id first, then by place within the identity tolerance
+(`pointed.find`). A non-keep decision that the pinned reading already carries out (`pointed.carried_out`: an opening whose `merged_from` equals the
+decision's ids) is inherited as it was (`carried_out: true`, original points, no re-map), and the record of what it pointed at is not rewritten
+from the fresh reading. No new threshold.
+
+**Tests** `tests/test_roundR6_standing_things_20261211.py` (3): every kind is resolved by the one locator; a standing keep on a slab and on an outdoor
+space survives a fresh reading; a merge whose product stands in the pinned reading is carried as it was. Lesson UL797.

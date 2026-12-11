@@ -30,7 +30,7 @@ from wenart.reading_agent.source import ResolveError
 # before it is built on an id again (review pass 4: the list is of the ops that measure, so a new op is strict until it is named here; pass 3, P3-1:
 # a stair route on an assumed direction is "not contradicted" by any stair, a ``door_landing`` only checks that the thing is a door).
 SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep")
-NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item")
+NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item", "slab")
 
 
 def _extent_m(t) -> Optional[float]:
@@ -161,6 +161,8 @@ def pool(src, kind: str) -> list:
         return list(src.marks)
     if kind == "outdoor_space":
         return list(src.spaces)
+    if kind == "slab":
+        return list(getattr(src, "slabs", {}))
     if kind == "site_item":
         return list(src.site_items)
     if kind == "line_set":
@@ -209,6 +211,19 @@ def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
     if not found:
         return None, None, f"{what} is not in this reading: no {kind} lies at its place now" + (f" ({ref} is another {here['kind']})" if here else "")
     return None, None, f"{what} could be any of {len(found)} {kind}s at its place now ({', '.join(found[:4])}): it is not the same thing for certain"
+
+
+def carried_out(src, decision: dict) -> bool:
+    """Round R6 (cause 3, real13 ``st045``): has this decision's PRODUCT already been made in the reading ``src`` (the packet's, which holds the
+    published decisions pinned)? A merge consumes the two openings it names: ``win_L-1_001`` and ``d_L-1_002`` are one ``o_L-1_m1`` in the
+    pinned reading, so ``win_L-1_001`` is no thing of it and "no opening lies at its place" is true and says nothing against the decision. Such a
+    decision stands as it was (the pipeline makes it again from the unpinned drawing, ``agent_build.merge_openings``); it is dropped only when it
+    is not carried out and its things are gone too. True for an ``opening_merge`` when an opening of the reading is the merge of exactly its ids."""
+    e = decision.get("effect") or {}
+    if e.get("op") != "opening_merge":
+        return False
+    ids = sorted(str(x) for x in (e.get("targets") or decision.get("points_at") or []))
+    return bool(ids) and any(sorted(o.get("merged_from") or []) == ids for o in (getattr(src, "building", None) or {}).get("openings") or [])
 
 
 def known_places(decisions) -> dict:

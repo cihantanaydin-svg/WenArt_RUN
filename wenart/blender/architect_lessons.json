@@ -8012,6 +8012,20 @@
    "request": "A published decision that was measured is not turned into a record by a failure to measure it again (R6 cause 2, real13 round 5: the baseline of the verifier was made at another commit, so the two inherited L3-L4 stacking anchors, measured on 66 and 42 drawn walls and applied in round 4, became 'recorded, not measured' and L4 stood 2.95 m off): an inherited stacking anchor whose unpinned baseline cannot be made keeps its own published record (shift, centres, overlap, measured), in the frame it was measured in (frame unpinned), says that it was not measured again, and is applied; one the published file never measured stays a record; with a baseline it is measured again and a refuted one is refused.",
    "lesson": "A published decision that was measured is not turned into a record by a failure to measure it again (R6 cause 2, real13 round 5: the baseline of the verifier was made at another commit, so the two inherited L3-L4 stacking anchors, measured on 66 and 42 drawn walls and applied in round 4, became 'recorded, not measured' and L4 stood 2.95 m off): an inherited stacking anchor whose unpinned baseline cannot be made keeps its own published record (shift, centres, overlap, measured), in the frame it was measured in (frame unpinned), says that it was not measured again, and is applied; one the published file never measured stays a record; with a baseline it is measured again and a refuted one is refused.",
    "question": null
+  },
+  {
+   "id": "UL797",
+   "date": "2026-12-11",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR6_standing_things_20261211.py::test_every_kind_a_decision_may_point_at_is_resolved_by_the_one_locator",
+    "test:tests/test_roundR6_standing_things_20261211.py::test_a_standing_keep_on_a_slab_and_on_an_outdoor_space_survives_a_fresh_reading",
+    "test:tests/test_roundR6_standing_things_20261211.py::test_a_merge_whose_product_stands_in_the_pinned_reading_is_carried_as_it_was"
+   ],
+   "request": "Every kind of thing a decision can point at is resolved by one locator (R6 cause 3, real13 round 5: standing decisions st019 on slab sl_L4 and st036 on the outdoor space sa_L3_gezilemeyen_teras were dropped as 'no thing of this reading' although both ids stand in the fresh building, and st045, an opening merge, as 'no opening lies at its place'): the source resolver knows slabs (level above_level_id, outline) and outdoor spaces or site items without an outline through their anchor point and level, standing decisions find them by id first, then by place within the identity tolerance; a merge whose product already stands in the pinned reading (merged_from equal to the decision's ids) is carried as it was, not dropped for the absence of the opening it consumed.",
+   "lesson": "Every kind of thing a decision can point at is resolved by one locator (R6 cause 3, real13 round 5: standing decisions st019 on slab sl_L4 and st036 on the outdoor space sa_L3_gezilemeyen_teras were dropped as 'no thing of this reading' although both ids stand in the fresh building, and st045, an opening merge, as 'no opening lies at its place'): the source resolver knows slabs (level above_level_id, outline) and outdoor spaces or site items without an outline through their anchor point and level, standing decisions find them by id first, then by place within the identity tolerance; a merge whose product already stands in the pinned reading (merged_from equal to the decision's ids) is carried as it was, not dropped for the absence of the opening it consumed.",
+   "question": null
   }
  ]
 }

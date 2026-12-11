@@ -3240,7 +3240,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                         v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
                 else:
                     v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
-            if meta["rec"] is None and isinstance(v.get("effect"), dict):
+            if meta["rec"] is None and isinstance(v.get("effect"), dict) and not meta.get("carried_out"):
                 v["effect"] = dict(v["effect"], pointed=PT.pointed(cx.src, v["points_at"]))
             verdicts.append(v)
             if v["verdict"] == REJECTED:

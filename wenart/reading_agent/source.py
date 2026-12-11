@@ -162,6 +162,8 @@ class Source:
         self.spaces = {x["id"]: x for x in site.get("outdoor_spaces") or [] if isinstance(x, dict) and x.get("id")}
         self.site_items = {x["id"]: x for key in SITE_LISTS for x in site.get(key) or []
                            if isinstance(x, dict) and x.get("id") and x["id"] not in self.spaces}
+        # round R6 (cause 3): the slabs the build planner's completions make (``sl_L4``): a thing a decision (a kept answer, a completion) points at
+        self.slabs = {x["id"]: x for x in building.get("slabs") or [] if isinstance(x, dict) and x.get("id")}
         self._docs: dict = {}
         self._decisions: dict = {}
         self._line_sets: dict = {}
@@ -634,7 +636,18 @@ class Source:
                     poly = [tuple(x["start"][:2]), tuple(x["end"][:2])]
                 if lid in self.levels and poly:
                     return self._level_thing(ref, kind, lid, poly, x, closed=len(poly) >= 3, text=x.get("label"))
+                # round R6 (cause 3): a drawn area with no outline (a label on an open terrace: ``sa_L3_gezilemeyen_teras``) is still a thing of
+                # its level: it stands where its label's anchor is
+                if lid in self.levels and isinstance(x.get("anchor"), (list, tuple)) and len(x["anchor"]) >= 2:
+                    return self._level_thing(ref, kind, lid, [tuple(x["anchor"][:2])], x, text=x.get("label"))
                 raise ResolveError(f"{ref} is a {kind} of the site with no level or no outline: it cannot be pointed at")
+        if ref in self.slabs:                                 # round R6 (cause 3): a slab is a thing of the level above it, at its outline
+            x = self.slabs[ref]
+            lid = x.get("above_level_id") or x.get("below_level_id")
+            poly = [tuple(q[:2]) for q in x.get("outline") or [] if isinstance(q, (list, tuple)) and len(q) >= 2]
+            if lid in self.levels and poly:
+                return self._level_thing(ref, "slab", lid, poly, x, closed=len(poly) >= 3)
+            raise ResolveError(f"{ref} is a slab with no level or no outline: it cannot be pointed at")
         m = re.match(r"^ls_(.+)_(\d{3,})$", ref)
         if m and m.group(1) in self.levels:
             for ls in self.line_sets(m.group(1)):

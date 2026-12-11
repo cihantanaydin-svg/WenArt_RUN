@@ -188,6 +188,15 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
                             "why": f"the reader answers it again as {twin}"})
             continue
+        if kind != "keep" and PT.carried_out(cx.src, d):
+            # round R6 (cause 3): its product stands in the pinned reading (a merge consumed the openings it names): it stands as it was
+            rid = f"i{it['round']}_{it['from']}"[:32]
+            while rid in taken:
+                rid += "x"
+            taken.add(rid)
+            metas.append({"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None,
+                          "points": list(d.get("points_at") or []), "moved": {}, "carried_out": True})
+            continue
         newpts, moved, why = PT.map_points(cx.src, d, cx.p, known)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
         if newpts is None:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "dropped",
