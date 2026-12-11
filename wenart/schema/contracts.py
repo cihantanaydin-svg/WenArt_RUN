@@ -220,7 +220,7 @@ def check_level(level, where: Optional[str] = None) -> list:
 # ---------------------------------------------------------------------------------------------------- completions
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
-                    "roof_flat", "roof_outline", "hull_wall", "door_landing")
+                    "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin")
 
 
 def check_completion(rec, where: str = "completions") -> list:
@@ -692,6 +692,14 @@ def check_anchor_effect(e: dict, where: str) -> list:
     pr = e.get("pair_rotation")
     if pr is not None and (not isinstance(pr, dict) or not isinstance(pr.get("ok"), bool)):
         out.append(f"{where}: effect.pair_rotation is not a record with a true or false ok")
+    # the mirror two anchors can demand is applied only when the verifier measured it (``pair_flip.ok`` and ``applied`` true, round R5)
+    pf = e.get("pair_flip")
+    if pf is not None:
+        if not isinstance(pf, dict) or not isinstance(pf.get("ok"), bool) or not isinstance(pf.get("applied"), bool):
+            out.append(f"{where}: effect.pair_flip is not a record with a true or false ok and applied")
+        elif pf["applied"] and (not pf["ok"] or pf.get("kind") not in ("x", "y") or not _num(pf.get("axis_deg"))
+                                or not (isinstance(pf.get("pivot"), (list, tuple)) and len(pf["pivot"]) == 2)):
+            out.append(f"{where}: effect.pair_flip is applied without a measured ok, an x or y axis and a pivot")
     if e.get("measured") is not None and not isinstance(e["measured"], bool):
         out.append(f"{where}: effect.measured is not true or false")
     cm = e.get("centres_m")

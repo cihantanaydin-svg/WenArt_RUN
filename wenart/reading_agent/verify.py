@@ -360,14 +360,22 @@ def drawn_walls(cx: Ctx, level: str) -> tuple:
     return [w for w in ws if is_drawn_wall(w)], [w for w in ws if not is_drawn_wall(w)]
 
 
-def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True, rotate=None):
+def wall_union(cx: Ctx, level: str, shift=(0.0, 0.0), drawn_only: bool = True, rotate=None, flip=None):
     """The buffered union of a level's walls (the drawn ones only by default), moved by ``shift`` (building metres); with ``rotate``
     ``(degrees, pivot)`` turned about the pivot first (``p' = R (p - pivot) + pivot + shift``, as ``register.pin_level`` moves a storey)."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
 
     drawn, other = drawn_walls(cx, level)
-    if rotate:
+    if flip:                                     # round R5 (cause 2): ``(axis degrees, pivot)``: mirrored about the axis through the pivot first
+        from wenart.sheets import register as RG
+
+        fm, pv = RG.reflection_matrix(flip[0]), flip[1]
+
+        def mv(q):
+            x, y = q[0] - pv[0], q[1] - pv[1]
+            return (float(fm[0, 0] * x + fm[0, 1] * y) + pv[0] + shift[0], float(fm[1, 0] * x + fm[1, 1] * y) + pv[1] + shift[1])
+    elif rotate:
         c, s_ = math.cos(math.radians(rotate[0])), math.sin(math.radians(rotate[0]))
         pv = rotate[1]
 
@@ -525,6 +533,7 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
         e1 = v1["effect"]
         pa0, pb0 = e0["centres_m"]["a"], e0["centres_m"]["b"]
         deg, note = RG.anchor_rotation(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+        flip_rec = pair_flip(cx, la, lb, (rows[0], v1), pa0, pb0, deg)
         rec: dict = {"with": [rows[0]["id"], v1["id"]], "deg": None if deg is None else r3(deg), "ok": False}
         if deg is None:
             rec["why"] = note.lstrip("; ")
@@ -547,10 +556,109 @@ def pair_rotations(cx: Ctx, done: dict) -> None:
         rec["applied"] = False
         rec["note"] = RG.TURN_NOT_APPLIED
         for v in (rows[0], v1):
+            v["effect"]["pair_flip"] = v["effect"].get("pair_flip") or flip_rec      # ``mirror_pairs`` measured it first when it applies
             v["effect"]["pair_rotation"] = rec
             v["message"] = (v.get("message") or "") + (f"; with {rec['with'][1] if v is rows[0] else rec['with'][0]} a turn of "
                                                          f"{rec['deg']:+.2f} degrees: {rec['why']} ({RG.TURN_NOT_APPLIED})" if rec["deg"] is not None
                                                          else f"; no turn from the second anchor: {rec['why']}")
+
+
+MIRROR_CHECKS = ("drawn_wall_overlap_does_not_fall", "a_measure_supports_the_shift")      # the checks a mirrored storey fails on one anchor alone
+MIRROR_TOLERATED = ("coincide_in_the_registered_frames",)             # ... and the one every shifted anchor fails: it only says the shift is not nil
+
+
+def mirror_pairs(cx: Ctx, done: dict) -> None:
+    """Round R5 (cause 2): a storey drawn as the mirror image of the one below fails its anchors one at a time (the shift of a pair does not lift
+    the overlap of the drawn walls: ``drawn_wall_overlap_does_not_fall`` / ``a_measure_supports_the_shift``) and holds as a pair. For every pair
+    of storeys with two anchors of distinct things (the file's first two, in the file's order, whatever their verdicts: one that failed only a
+    wall-overlap check counts) that ``pair_flip`` measures as a mirror (``applied``), both anchors are accepted as ``inferred`` and say so
+    (``effect.mirrored``, the reason, the passed check ``mirrored_storey_explains_it``); a single anchor never gets here. A first anchor already
+    accepted keeps its verdict and gains the mirror in its message. Nothing is written but the verdicts."""
+    groups: dict = {}
+    for i in sorted(done):
+        v = done[i]
+        e = v.get("effect") or v.get("rejected_effect") or {}            # a rejected verdict keeps its measured effect apart
+        if e.get("op") != "stacking_anchor" or e.get("frame") == "unpinned" or not (e.get("centres_m") and e.get("shift_m") and e.get("levels")):
+            continue
+        failed = [c["name"] for c in v.get("checks") or [] if not c.get("ok", True) and c["name"] not in MIRROR_TOLERATED]
+        if v["verdict"] == REJECTED and (not failed or any(n not in MIRROR_CHECKS for n in failed)):
+            continue                                          # rejected for another reason (a different thing, a far shift, no place): no mirror cures it
+        groups.setdefault(tuple(e["levels"]), []).append(v)
+    for (la, lb), rows in groups.items():
+        first = rows[0]
+        eff = lambda v: v.get("effect") or v["rejected_effect"]          # noqa: E731
+        distinct = [v for v in rows[1:] if tuple(eff(v)["things"]) != tuple(eff(first)["things"])]
+        if not distinct:
+            continue
+        second = distinct[0]
+        e0, e1 = eff(first), eff(second)
+        from wenart.sheets import register as RG
+
+        pa0, pb0 = e0["centres_m"]["a"], e0["centres_m"]["b"]
+        turn, _ = RG.anchor_rotation(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+        rec = pair_flip(cx, la, lb, ({"id": first["id"], "effect": e0}, {"id": second["id"], "effect": e1}), pa0, pb0, turn)
+        for v in (first, second):
+            eff(v)["pair_flip"] = rec
+        if not rec["applied"]:
+            continue
+        for v, other in ((first, second), (second, first)):
+            why = (f"{v['id']} and {other['id']} together say that {lb} is drawn as the MIRROR IMAGE of {la} (about the axis at "
+                   f"{rec['axis_deg']:.1f} degrees): {rec['why']}; the storey is placed mirrored (inferred)")
+            if v["verdict"] == REJECTED:
+                v["verdict"], v["label"] = INFERRED, "inferred"
+                v["message"] = why + f" (alone: {v['message']})"
+                v["effect"], v["rejected_effect"] = (v.get("rejected_effect") or v.get("effect")), None
+                if v.get("points_at"):
+                    v["effect"]["pointed"] = PT.pointed(cx.src, v["points_at"])
+            else:
+                v["message"] = v["message"] + "; " + why
+                v["verdict"], v["label"] = INFERRED, "inferred"          # review 1.2: the mirror is inferred, so is the anchor that carries it
+            v["effect"]["mirrored"] = True
+            v["effect"]["measured"] = True
+            v["changes_draft"] = True
+            v["checks"] = [c for c in v.get("checks") or [] if c.get("name") not in MIRROR_CHECKS] + [
+                chk("mirrored_storey_explains_it", True, rec["overlap_with_flip"], rec["overlap_shift_only"], rec["why"])]
+
+
+def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
+    """Round R5 (cause 2): what two accepted anchors of one pair of storeys say about a MIRRORED storey: ``register.anchor_flip`` gives the
+    reflection that lays the second pair on the first (the reader only pointed at the pairs; code measures the axis), and the drawn walls
+    measure it like the shift: ``ok`` when enough drawn walls stand on both storeys, the overlap with the mirror rises over the shift alone by
+    ``anchor_gain_min`` AND over the turn the pair gives (a turn within ``anchor_rotation_max_deg`` that holds is the better reading, a mirror
+    never replaces it), and the mirror axis is the drawing's own x or y axis (``kind``; another axis is recorded, not applied).
+    ``applied`` is True only then: ``agent_reading.pin_registration`` mirrors the storey, and the level is labelled ``inferred`` (mirrored)."""
+    from wenart.sheets import register as RG
+
+    e1 = rows[1]["effect"]
+    fl, note = RG.anchor_flip(pa0, pb0, e1["centres_m"]["a"], e1["centres_m"]["b"], cx.p)
+    rec: dict = {"with": [rows[0]["id"], rows[1]["id"]], "axis_deg": None, "ok": False, "applied": False}
+    if fl is None:
+        rec["why"] = note.lstrip("; ")
+        return rec
+    rec.update({"axis_deg": fl["axis_deg"], "kind": fl["kind"], "residual_m": fl["residual_m"], "pivot": fl["pivot"]})
+    da, _ = drawn_walls(cx, la)
+    db, _ = drawn_walls(cx, lb)
+    wa = wall_union(cx, la)
+    shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
+    base = overlap(wa, wall_union(cx, lb, shift))
+    mirror = overlap(wa, wall_union(cx, lb, shift, flip=(fl["axis_deg"], tuple(pb0))))
+    turned = overlap(wa, wall_union(cx, lb, shift, rotate=(turn, pb0))) if turn is not None else None
+    rec.update({"overlap_shift_only": r3(base), "overlap_with_flip": r3(mirror)})
+    if turned is not None:
+        rec["overlap_with_turn"] = r3(turned)
+    measured = min(len(da), len(db)) >= cx.p["anchor_walls_min"]
+    best_other = max(base, turned if turned is not None else 0.0)
+    if not measured:
+        rec["why"] = f"too few drawn walls to measure it ({len(da)} and {len(db)})"
+    elif mirror < best_other + cx.p["anchor_gain_min"]:
+        rec["why"] = (f"the mirror lifts the overlap of the drawn walls only from {best_other:.2f} to {mirror:.2f} (a gain under "
+                      f"{cx.p['anchor_gain_min']:.2f}): the shift or the turn explains the pair as well")
+    else:
+        rec["ok"] = True
+        rec["why"] = (f"the mirror lifts the overlap of the drawn walls from {best_other:.2f} to {mirror:.2f}"
+                      + ("" if fl["kind"] else f"; the axis is no axis of the drawing (x or y within {cx.p['stacking_flip_axis_tol_deg']:.0f} degrees): recorded only"))
+    rec["applied"] = bool(rec["ok"] and fl["kind"])
+    return rec
 
 
 # ------------------------------------------------------------------------------------------------------ line_role
@@ -842,6 +950,15 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     pad = p["glazed_tag_reach_m"] / t.mpu
     rows = src.texts_in(t.file, (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad), limit=400)
     conv = TG.glued_convention(rows)
+    # round R5 (cause 6): a tag written as several short texts ('P10', '470', '205') is one tag (``tag_grammar.join_split``)
+    joined = TG.join_split(rows, lambda r: r["text"], lambda r: r["at"], lambda r: r.get("height"), lambda r: r.get("layer"),
+                           gap=p["tag_join_gap_m"] / t.mpu, width_per_height=p["finding_text_width_per_height"], convention=conv)
+    if joined:
+        gone = {id(x) for j in joined for x in j["items"]}
+        rows = [r for r in rows if id(r) not in gone] + [
+            {"id": "+".join(x["id"] for x in j["items"]), "text": j["text"], "at": [round(j["centre"][0], 3), round(j["centre"][1], 3)],
+             "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]]} for j in joined]
+        notes.append(f"{len(joined)} size tag(s) written as several texts read as one: " + "; ".join(f"{' + '.join(x['id'] for x in j['items'])} = {j['text']!r}" for j in joined[:4]))
     out: list = []
     for r in rows:
         tg = TG.parse(r["text"], r.get("layer"), convention=conv)
@@ -1471,21 +1588,23 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
     flights_a, flights_b = sa.get("flights") or [], sb.get("flights") or []
     sx, sy = pin_between(cx, own or "", low.level or "")
     share0 = pa.intersection(pb).area / min(pa.area, pb.area)
-    pb = affinity.translate(pb, -sx, -sy)
+    pb = pin_geom(cx, pb, low.level or "", own or "")                  # review 1.2: the pin of a mirrored storey reflects, it does not only shift
     share = pa.intersection(pb).area / min(pa.area, pb.area)
     gap = gap0 = None
     if flights_b and flights_a and sb.get("flights_ordered", True):
         arrival, foot = flights_b[-1].get("end"), flights_a[0].get("start")
         if arrival and foot:
             gap0 = math.hypot(arrival[0] - foot[0], arrival[1] - foot[1])
-            gap = math.hypot(arrival[0] - sx - foot[0], arrival[1] - sy - foot[1])
+            ax, ay = pin_map(cx, low.level or "", own or "")(arrival)          # review pass 2: the arrival goes through the same pin as the footprint
+            gap = math.hypot(ax - foot[0], ay - foot[1])
     here = share >= p["top_of_overlap_share"] or (gap is not None and gap <= p["top_of_arrival_tol_m"])
     effect["top_of_measured"] = {"stair": top, "level": low.level, "overlap_share": r3(share), "arrival_gap_m": r3(gap),
                                  "place": _place(low, "footprint"), "pinned_shift_m": [r3(sx), r3(sy)],
+                                 "pinned": pin_text(cx, low.level or "", own or "") or None,
                                  "unpinned": {"overlap_share": r3(share0), "arrival_gap_m": r3(gap0)}}
     checks.append(chk("same_place", here, {"overlap_share": r3(share), "arrival_gap_m": r3(gap)},
                       {"overlap_share": p["top_of_overlap_share"], "arrival_gap_m": p["top_of_arrival_tol_m"]},
-                      "measured with the pinned registration" if (sx, sy) != (0.0, 0.0) else "measured on the reading as it stands (no anchor pinned)"))
+                      "measured with the pinned registration" if pin_text(cx, low.level or "", own or "") else "measured on the reading as it stands (no anchor pinned)"))
     if not here:
         return REJECTED, (f"{top} of {low.level} and {ref} of {own} do not stand in one place: their footprints share {share:.0%} (at least "
                           f"{p['top_of_overlap_share']:.0%}) and the arrival of {top} is "
@@ -1541,7 +1660,8 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
             return REJECTED, f"the lower stair {top}: {how} is {h:.3f} m each; it cannot be the stair that arrives on {own}", checks, effect, True
     msg = (f"{top} of {low.level} arrives where {ref} stands ({share:.0%} of the footprints shared"
            + (f", {gap:.2f} m from the foot" if gap is not None else "")
-           + (f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if (sx, sy) != (0.0, 0.0) else "") + "); "
+           + ((f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if effect["top_of_measured"]["pinned"].startswith("shift")
+               else f", measured with the pinned registration ({effect['top_of_measured']['pinned']})") if effect["top_of_measured"]["pinned"] else "") + "); "
            + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else f"{own} is the top storey and {top_cover['how']}")
            + f": {ref} is the top of the stair from {low.level}")
     return FROM_DOCUMENTS, msg, checks, effect, True
@@ -1613,7 +1733,7 @@ def completion_stair(c: dict) -> Optional[str]:
 
 def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
     """``{level id: (dx, dy)}``: how far the file's verified stacking anchors move each level from where the registration put it, by the
-    SAME rules ``agent_reading.pin_registration`` applies (review of 9 Dec 2026, pass 2, B1; ``register.anchor_state``): an anchor the
+    SAME rules ``agent_reading.pin_registration`` applies (a mirrored storey's entry is a ``register.Pin`` that carries the reflection, review 1.2) (review of 9 Dec 2026, pass 2, B1; ``register.anchor_state``): an anchor the
     drawn walls did not measure moves nothing, nor does one on the reference plan; the FIRST anchor of each region places it (not the first
     of its level); the move is the anchor's own shift PLUS what the plan it rests on moved (a plan laid on stairs, ``stair_layer``, rests
     on and moves with its target, a chain of them too); a move over ``anchor_shift_max_m`` or within ``anchor_confirm_m`` moves nothing;
@@ -1632,7 +1752,10 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
         is_ref = src is not None and (((src.regions.get(up) or {}).get("registration") or {}).get("method") == "reference")
         if RG.anchor_state(None, RG.anchor_measured(e, p), is_ref, p)[0] != "applied":
             continue
-        first.setdefault(up, (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1]))
+        pf = e.get("pair_flip") or {}
+        flip = ((90.0 if pf["kind"] == "x" else 0.0), tuple(pf["pivot"])) if e.get("mirrored") and pf.get("applied") and pf.get("kind") in ("x", "y") \
+            and pf.get("pivot") else None                     # review 1.2: a mirrored storey is pinned with its reflection, as ``pin_registration`` pins it
+        first.setdefault(up, (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1], flip))
     follows: dict = {}
     if src is not None:
         for rid, r in src.regions.items():
@@ -1647,12 +1770,15 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
         if key in seen:
             return None
         if key in first:
-            below, sh, _ = first[key]
+            below, sh, _, flip = first[key]
             d0 = disp(below, seen + (key,))
             if d0 is None:
                 return None
             tot = (sh[0] + d0[0], sh[1] + d0[1])
-            out[key] = tot if RG.anchor_state(tot, True, False, p)[0] == "applied" else (0.0, 0.0)
+            if RG.anchor_state_flipped(tot, True, False, p, "the storey", bool(flip))[0] != "applied":
+                out[key] = (0.0, 0.0)
+            else:
+                out[key] = RG.Pin(tot[0], tot[1], flip[0], flip[1]) if flip else tot
         elif key in follows:
             d0 = disp(follows[key], seen + (key,))
             if d0 is None:
@@ -1674,10 +1800,52 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
 
 
 def pin_between(cx: Ctx, upper: str, lower: str) -> tuple:
-    """How far the pins move ``upper`` relative to ``lower`` (``cx.pins`` are absolute, composed along the chain)."""
-    ux, uy = cx.pins.get(upper, (0.0, 0.0))
-    lx, ly = cx.pins.get(lower, (0.0, 0.0))
+    """How far the pins move ``upper`` relative to ``lower`` (``cx.pins`` are absolute, composed along the chain): the SHIFT part only. A mirrored
+    storey is not a shift: use ``pin_map``."""
+    ux, uy = cx.pins.get(upper, (0.0, 0.0))[:2]
+    lx, ly = cx.pins.get(lower, (0.0, 0.0))[:2]
     return (ux - lx, uy - ly)
+
+
+def pin_map(cx: Ctx, frm: str, to: str):
+    """``f(point) -> [x, y]``: a point of level ``frm`` (building metres of the unpinned frame) laid in the frame of level ``to`` as the file's anchors pin
+    them, ``P_to^-1 (P_frm (p))`` (``cx.pins`` are absolute). With shifts alone this is the translation ``pin_between(frm, to)``; a mirrored storey's pin
+    reflects (review 1.2). The identity when neither level is pinned."""
+    from wenart.sheets import register as RG
+
+    a, b = cx.pins.get(frm or "", (0.0, 0.0)), cx.pins.get(to or "", (0.0, 0.0))
+    return lambda pt: RG.pin_unpoint(b, RG.pin_point(a, pt))
+
+
+def pin_record(cx: Ctx, level: str) -> dict:
+    """The pin applied to ``level`` as a record (review pass 2): ``{"shift_m": [dx, dy]}`` and, for a mirrored storey, ``flip_axis_deg`` and ``pivot`` (so
+    the logged value describes the move: a reflection is no shift)."""
+    from wenart.sheets import register as RG
+
+    pin = cx.pins.get(level or "", (0.0, 0.0))
+    return RG.Pin.to_record(pin)
+
+
+def pin_text(cx: Ctx, frm: str, to: str) -> str:
+    """The words that say how the pins lay ``frm`` on ``to`` (empty when nothing is pinned): the shift, or the mirror with its axis and pivot."""
+    mirrored = [pin_record(cx, lv) for lv in (frm, to) if getattr(cx.pins.get(lv or ""), "flip_axis_deg", None) is not None]
+    if mirrored:
+        return "; ".join(f"mirrored about the axis at {m['flip_axis_deg']:.0f} degrees through {m['pivot']}, then moved {m['shift_m']}" for m in mirrored)
+    sx, sy = pin_between(cx, to, frm)
+    return f"shift {[r3(sx), r3(sy)]}" if (sx, sy) != (0.0, 0.0) else ""
+
+
+def pin_geom(cx: Ctx, geom, frm: str, to: str):
+    """A shapely geometry of level ``frm`` laid in the frame of level ``to`` (``pin_map``)."""
+    from shapely.ops import transform
+
+    f = pin_map(cx, frm, to)
+
+    def each(xs, ys, zs=None):
+        pts = [f([a, b]) for a, b in zip(xs, ys)]
+        return tuple(q[0] for q in pts), tuple(q[1] for q in pts)
+
+    return transform(each, geom)
 
 
 def arrival_after_pin(cx: Ctx, pid: str) -> dict:
@@ -1701,7 +1869,7 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
         return {"judged": False, "note": rec.get("note") or "not judged"}
     up = rec["up_level_id"]
     shift = pin_between(cx, up, level["id"])
-    ends = {k: (affinity.translate(v, -shift[0], -shift[1]) if hasattr(v, "is_empty") else v) for k, v in rec["ends"].items()}
+    ends = {k: (pin_geom(cx, v, level["id"], up) if hasattr(v, "is_empty") else v) for k, v in rec["ends"].items()}      # review 1.2: a reflection too
     items = SA.planned(b, level)
     arrival = SA.reach(SA.walk_graph(b, SA.level_above(b, level), tops=SA._tops(items)), ends["arrival"])
     start = SA.reach(SA.walk_graph(b, level, items=items), ends["start"])
@@ -1715,7 +1883,8 @@ def arrival_after_pin(cx: Ctx, pid: str) -> dict:
     # no interior door of it is drawn: the arrival lies where the visitor reaches the flats
     landing = FT.landing_reason(cx, room) if room is not None else None
     return {"judged": True, "arrival": arrival, "start": start, "continues": cont, "up_level": up,
-            "shift_m": [r3(shift[0]), r3(shift[1])], "arrival_room_type": (room or {}).get("room_type"),
+            "shift_m": [r3(shift[0]), r3(shift[1])], "pin": pin_record(cx, up), "pin_low": pin_record(cx, level["id"]), "pin_text": pin_text(cx, level["id"], up) or None,
+            "arrival_room_type": (room or {}).get("room_type"),
             "arrival_room_label": (room or {}).get("label"), "arrival_room_id": (room or {}).get("id"), "landing": landing}
 
 
@@ -1776,10 +1945,10 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
                 ok = ok and m.get("continues") is None
             else:
                 ok = ok and (hall or reaches)
-        shifted = m["shift_m"] != [0.0, 0.0]
+        shifted = m["shift_m"] != [0.0, 0.0] or bool(m.get("pin_text"))
         checks.append(chk(f"{sid}_arrival_is_walkable_after_the_pin" if "stair_continues" not in kinds else f"{sid}_no_longer_continues", ok,
                           {"arrival_room": m["arrival"].get("room"), "ok": m["arrival"].get("ok"), "floor_m2": m["arrival"].get("floor_m2"),
-                           "hall": hall, "landing": m.get("landing"), "continues": m.get("continues"), "shift_m": m["shift_m"]}, None,
+                           "hall": hall, "landing": m.get("landing"), "continues": m.get("continues"), "shift_m": m["shift_m"], "pin": m.get("pin")}, None,
                           "measured with the pinned registration" if shifted else "measured on the reading as it stands (no anchor pinned)"))
         (held if ok else why).append(sid if ok else
                                      f"{sid} arrives on {m['up_level']} in {m['arrival'].get('room') or 'no room'}"
@@ -1791,8 +1960,17 @@ def v_stair_veto(cx: Ctx, rec: dict, comps: list, ref: str, extra: Optional[dict
                           + " (the arrival does not reach the main floor, or still lies on the next stair, in the registration the file pins)"), \
             checks, effect, True
     return FROM_DOCUMENTS, (f"{', '.join(held)}: the arrival lies where the visitor reaches the main floor of the level above"
-                            + (f" after the pinned shift {seen[held[0]].get('shift_m')} m" if seen[held[0]].get("shift_m") not in ([0.0, 0.0], None) else "")
+                            + _after_pin(seen[held[0]])
                             + f"; the completion {', '.join(kinds)} is not needed"), checks, effect, True
+
+
+def _after_pin(m: dict) -> str:
+    """The words for how a measured arrival was laid (review pass 3): the pin text of BOTH levels of the stair (``pin_text``), so a stair on a
+    mirrored storey that arrives on an unmirrored one (or the other way round) says "mirrored", and a plain move says "shift"."""
+    t = m.get("pin_text")
+    if not t:
+        return ""
+    return f" after the pinned shift {m.get('shift_m')} m" if t.startswith("shift") else f" after the pinned registration ({t})"
 
 
 def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):
@@ -1810,6 +1988,50 @@ def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):
         checks, effect, True
 
 
+def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
+    """Round R5 (cause 3): the reader points at a room of a plan that draws no door and says its way in is its twin's. Code measures all of it
+    (``complete.doors.room_doors``): the room cannot be entered, its level draws no door or gap at all, a room of a level that draws doors
+    lies on it, and the twin's doors find a place in the walls. The reader gives no coordinate; ``effect.openings`` are the records
+    ``apply`` cuts into the reading."""
+    from wenart.blender.complete import doors as DO
+    from wenart.blender.complete import params as cparams
+    from wenart.reading_check import sense as SN
+
+    from wenart.ingest import rule_guards as RG
+
+    ref = rec["points_at"][0]
+    b = cx.src.building
+    off = RG.switched_off("r5_door_from_twin", b)
+    checks.append(chk("rule_is_on", off is None, off))
+    if off is not None:
+        return REJECTED, f"the rule r5_door_from_twin is switched off for this reading ({off}): a proposal does not turn it on", checks, effect, True
+    room = next((r for r in b.get("rooms") or [] if r.get("id") == t.id), None) if t.kind == "room" else None
+    checks.append(chk("target_is_a_room", room is not None, t.kind))
+    if room is None:
+        return REJECTED, f"{ref} is a {t.kind}: a door is completed for a room (point at its id)", checks, effect, True
+    lid = room["level_id"]
+    cp = cparams()
+    access = SN.room_access(b, lid)[0]
+    needs = DO._needs_door(b, lid, room, access)
+    checks.append(chk("room_cannot_be_entered", needs, access.get(room["id"]) or []))
+    if not needs:
+        return REJECTED, f"{ref} has a way in already ({', '.join(access.get(room['id']) or []) or 'it needs none'}): no door is completed", checks, effect, True
+    drawn = DO.level_draws_doors(b, lid)
+    checks.append(chk("level_draws_no_door", drawn == 0, drawn, 0, "never on a plan that draws doors"))
+    if drawn:
+        return REJECTED, (f"{lid} draws {drawn} door(s) or gap(s): the drawing says where its doors are; a door is never completed on a "
+                          f"plan that draws doors"), checks, effect, True
+    found = DO.room_doors(b, room, cp)
+    checks.append(chk("a_twin_lies_on_the_room", found["twin"] is not None, found["twin"], f"overlap {cp['door_twin_iou_min']}"))
+    checks.append(chk("the_twins_doors_find_a_place", bool(found["openings"]), len(found["openings"]), 1, "; ".join(found["skipped"][:3])))
+    effect.update(room=room["id"], twin=found["twin"], frame=found["frame"], overlap=found["iou"], openings=found["openings"],
+                  skipped=found["skipped"])
+    if not found["openings"]:
+        return REJECTED, found["why"], checks, effect, True
+    return INFERRED, (f"{ref} on {lid}, which draws no door: {len(found['openings'])} door(s) of its twin {found['twin']} ({found['frame']}, overlap "
+                      f"{found['iou']:.0%}) are completed (inferred)"), checks, effect, True
+
+
 def v_completion(cx: Ctx, rec: dict):
     src, p = cx.src, cx.p
     ref = rec["points_at"][0]
@@ -1821,8 +2043,8 @@ def v_completion(cx: Ctx, rec: dict):
         # round R3 (item 6): a hull wall the reader proposes where a line is drawn names that line (a line set, a picture box or a drawn
         # entity): the same code path as a wall decision, the wall is built from the drawn lines
         try:
-            probe = src.resolve(ref)
-        except ResolveError:
+            probe = cx.thing(ref)
+        except Reject:
             probe = None
         if probe is not None and probe.kind in ("line_set", "image_box", "entity"):
             rec2 = dict(rec, answer={"role": "wall"})
@@ -1875,6 +2097,8 @@ def v_completion(cx: Ctx, rec: dict):
                               f"(inferred)"), checks, effect, True
         return INFERRED, (f"the planner makes {len(here)} completion(s) at {ref}: " + ", ".join(c.get("kind", "?") for c in here)
                           + "; they are vetoed"), checks, effect, True
+    if kind == "door_from_twin":
+        return v_door_from_twin(cx, rec, t, checks, effect)
     if same:
         return INFERRED, f"the planner makes this {kind} at {ref} already ({same[0].get('id')}): the proposal confirms it", \
             checks, effect | {"confirms": [c.get("id") for c in same]}, False
@@ -2728,10 +2952,18 @@ def is_anchor_rec(rec: dict) -> bool:
     return rec.get("kind") == "stacking_anchor" or (rec.get("kind") == "question_answer" and (rec.get("answer") or {}).get("as") == "stacking_anchor")
 
 
-def tier_of(rec: dict) -> int:
+def tier_of(rec: dict, cx: Optional["Ctx"] = None) -> int:
     """The dependency order of a file's proposals (round R4, cause 2): ``order.tier_of_rec``, the one function ``agent_reading.apply_building``
-    sorts by too (``order.tier_of_effect``): 0 the stacking anchors, 1 the walls the reader builds, 2 everything else in the file's order."""
-    return OD.tier_of_rec(rec)
+    sorts by too (``order.tier_of_effect``): 0 the stacking anchors, 1 the walls the reader builds, 2 everything else in the file's order. Round R5
+    (cause 1): with ``cx`` a ``hull_wall`` completion that points at a drawn line is a wall too (tier 1, as ``apply`` builds it)."""
+    return OD.tier_of_rec(rec, (lambda ref: _drawn_line_ref(cx, ref)) if cx is not None else None)
+
+
+def _drawn_line_ref(cx: "Ctx", ref: str) -> bool:
+    try:
+        return cx.thing(ref).kind in ("line_set", "image_box", "entity")
+    except Reject:
+        return False
 
 
 DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion", "finding_verdict")    # kinds whose verdict can rest on a wall of the file
@@ -2862,8 +3094,13 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     ``frame: unpinned``; it moves nothing in ``cx.pins`` (the packet's reading holds it already) and gives no turn (``pair_rotations``)."""
     done: dict = {}
     cx.dry, cx.dry_snap = [], None
+    mirrored = False
     # (an anchor may come as a ``question_answer`` that answers a question as a stacking_anchor: the effect's op says what it is)
-    for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1])):
+    for i, rec in sorted(enumerate(proposals), key=lambda x: tier_of(x[1], cx)):
+        if not mirrored and tier_of(rec, cx) > 0:
+            mirrored = True
+            mirror_pairs(cx, done)                  # round R5 (cause 2): every anchor is measured; the pairs that say "a mirrored storey" are read now
+            repin(cx, done)                         # review 1.2: the anchors it accepted pin their storeys for the proposals that follow
         on_unpinned = unpinned is not None and rec.get("id") in unpinned_ids
         done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
         if on_unpinned and isinstance(v.get("effect"), dict):
@@ -2871,7 +3108,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
             v["effect"]["pointed"] = PT.pointed(cx.src, rec["points_at"])      # what the packet's own reading calls these things
         elif (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
             cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
-        if tier_of(rec) >= 1 and v["verdict"] != REJECTED:
+        if tier_of(rec, cx) >= 1 and v["verdict"] != REJECTED:
             rest = rests_on(cx, rec, v)
             if rest:
                 v["effect"]["rests_on"] = rest
@@ -2880,8 +3117,16 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
                                  f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
     undry(cx)
+    if not mirrored:
+        mirror_pairs(cx, done)
+        repin(cx, done)
     pair_rotations(cx, done)
     return done
+
+
+def repin(cx: Ctx, done: dict) -> None:
+    """``cx.pins`` from every accepted anchor of ``done`` (the pins are composed again after ``mirror_pairs`` turned rejected anchors into inferred ones)."""
+    cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
 
 
 def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:

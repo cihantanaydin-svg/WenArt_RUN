@@ -12423,3 +12423,295 @@ railing); size tags split into several texts; the loop's open count differing be
 carry-overs of the R4 review. For the user: real19 r5 is block B's typical floor ("B BLOK", 206 / 289 m2) while the brief stacks it as
 block A's 2nd floor; should the pipeline complete the doors a plan omits from the twin flat; should "giriş" labels count as entrances;
 is a floor-height sliding window onto a balcony a door. The pre-flight baseline is updated with both published files (0 worse).
+
+## Round R5: what the readers could not say (phase 2)
+
+Phase 2 of `docs/roadmap_structure.md`, the builder's round after the reader's round 4 (`reader_reports.md`, "round 4"; brief
+`brief_phase2_r5.md`). Every rule is general (no project, layer or block name; a word of a language belongs to the vocabulary tables).
+Thresholds: `reading_agent:` of `wenart/defaults.yaml`, mirrored in `BUILTIN`. Tests: `tests/test_roundR5_reading_agent_20261210.py`.
+Lessons UL787 and on. Base note: the worktree was made from a stale commit; it was reset to `Fable_2nd` (fc55992d) before the first edit.
+
+**Cause 1: a room closes from the walls of its own round** (`reading_agent/order.py`, `verify.tier_of`, `agent_build.room_face`).
+Diagnosis on the round-4 packet of real13 (the five round-3 room adds, DUKKAN and the four SALONs, added to the round-4 file and verified
+at this commit): the premise of the brief is half met by round R4 already (cause 2 there: `dry_apply` puts every accepted `line_role` wall
+into the network before the next proposal is measured, in verify and in apply by `order`; `rests_on` says which accepted proposal closed the
+room). What was still wrong: (a) a `hull_wall` completion that points at a drawn line is measured as a wall (`v_completion` hands it to
+`v_line_role`, effect `line_role`, apply tier 1) but sorted as the rest in verify (tier 2), so a room listed before it was measured without
+it, and the two sides disagreed on its order; now `order.tier_of_rec(rec, drawn_line)` gives such a completion tier 1 when the caller
+resolves its target as a drawn line (`verify.tier_of(rec, cx)`), and `tier_of_effect` was already 1. (b) A room that does not close said only
+"no closed face of the walls holds the label": the message now names the free wall ends near the label with their gap to the next line
+(`agent_build.open_ends`; `room_open_end_reach_m` 6.0, `room_open_end_count` 6, `room_open_end_gap_min_m` 0.03: an end within drawing
+precision of another line is joined). Measured, not shipped: the real13 salons do not close with the line_roles in the file because their
+corners are drawn as small steps (a chamfer of 10 cm segments) that no collinear bridge joins; an end-to-end bridge closes the face but
+leaks into the neighbouring kitchen (the face then overlaps `mutfak`), so that rule was tried on real13 and not adopted. Tests: a
+hull_wall completion listed after the room it closes is tier 1 and the room is accepted resting on it; without it the room is rejected and
+the message names the free ends; the thresholds are in the defaults and in `BUILTIN`.
+
+### Cause 2: a storey drawn mirrored
+
+Registration may now be a reflection. `wenart/sheets/register.py::anchor_flip` measures, from two anchor pairs, whether the second level stands
+as the first one in a mirror (the pairs must be at least `anchor_pair_min_m` long and their lengths agree within `stacking_flip_tol_m`; the
+axis is read as the drawing's own x or y within `stacking_flip_axis_tol_deg`; any other axis is recorded, not applied). In `verify`, `pair_flip`
+measures the drawn-wall overlap with the shift only, with the flip and with the turn; the flip counts only when it raises the overlap by
+`anchor_gain_min` over the best other. An anchor rejected only for the wall overlap (and the registered-frame coincide check that a
+mirror breaks by itself) is accepted as one half of the mirror: both anchors become `inferred`, the effect carries `mirrored`, `measured`,
+`pair_flip`, and the contract (`check_anchor_effect`) checks the record. The apply step composes a reflection into the region transform
+(`pin_level(..., flip_axis_deg)`, followers mirrored too) and the ingest reads a reflected registration as origin plus mirror
+(`_region_origin`, `_region_mirror`, `page_mirror.mirror_page`: strokes, arcs, texts and dimensions mirrored back before the extract), so
+the level is built as the storey below stands. Measured on real19 (lift pair 4.86 m apart): flip axis 90.2 degrees (x), residual 0.05 m,
+overlap 0.227 -> 0.264; the gain 0.037 is under `anchor_gain_min` (0.05), so it is not applied there. The threshold was not lowered to fit one
+project; the north flat of that storey is drawn as an outline only, which keeps the overlap low. Known limits: evidence boxes of a mirrored
+level are in the mirrored page frame; the stair-veto pins still use shifts only; raster pages are refused (own frame).
+
+### Cause 3: the doors a drawing leaves out come from the twin
+
+New rule `r5_door_from_twin` (`wenart/blender/complete/doors.py`, in the build's `slabs` stage; switch in `rule_guards.RULES`; kind
+`door_from_twin` in `COMPLETION_KINDS`, so the reader's schema takes it too). Convention, measured: a level with at least
+`door_twin_rooms_min` rooms and no drawn door or gap draws no doors (`draws_door`: a swing arc, a block, leaves or a drawn gap; a size tag
+alone, a lift's landing door, a door or opening a rule inferred and the doors of this rule are no symbol). Each room of such a level that the
+reading check's own rule 5 says cannot be entered (now one function, `sense.room_needs_door`, used by the check and by this rule) gets the
+drawn doors of its twin: a room of a level that DOES draw doors, same type or label, area within `door_twin_area_tol`, lying on it with at
+least `door_twin_iou_min` overlap in one of eight frames (repeated, mirrored, turned). The frame is chosen per pair of levels from the
+whole flat (`level_frames`: most rooms matched), because a square room lies on its twin in every frame and would copy its doors the wrong
+way round. The twin's doors are carried over the frame and cut into the wall of this level within `door_twin_wall_reach_m`, clear of
+openings and wall ends (`door_twin_margin_m`); each is `inferred` with the twin room, the twin door, the frame and the overlap as
+evidence and a `door_from_twin` completion record. Never on a level that draws one door or gap; never for a room with no twin. The reader
+may propose `completion: door_from_twin` at a room id: `verify.v_door_from_twin` measures it (room cannot be entered, level draws no door,
+a twin lies on it, the doors find a place; the reader gives no coordinate) and `apply` cuts the doors into the reading, so the loop's
+"cannot be entered" findings fall. Measured on the round-4 readings: real19 has doors drawn on L0 only (5), and its L0 flats are other
+flats than L1 to L3 (areas and layouts differ), so no room has a twin: nothing is completed there (L1 to L3 stay no-door levels with 22 rooms;
+the 37 "cannot be entered" findings stay). real13: L-3 and L-1 draw no doors but hold 5 and 4 rooms with no twin: nothing. So the rule makes
+no door on the two real projects; the reader's question "a twin flat or a default?" is answered with "twin only". Not done: the balcony
+door convention where no twin exists (no drawn place to copy; the position would be invented), and a twin on the same level (a level
+with one drawn door is a level that draws doors). Tests: a room with no door on a no-door level gets its mirrored twin's door (and every
+room of the block is entered, a room with no twin is not); on a level that draws one door it gets none; what counts as a drawn door; the
+reader's proposal and its apply; the kind, the switch and the thresholds.
+
+Cause 2 addendum: a scan of the whole L0/L1 storey of real19 (best mirror about x = 10 against best shift) gave a drawn-wall overlap of 0.276 for
+the mirror and 0.246 for the shift: both low, the gain 0.03 is below `anchor_gain_min` as well; the flip stays unapplied there.
+
+### Cause 4: evidence kinds the fit rules refused
+
+Five wrong cases of round 4, each a general rule of the fit rules (`wenart/reading_agent/fit.py`), each with its test.
+(a) `lift_missing` and `balcony_missing` at a point inside a LABELLED indoor room of another type (real19 lf_009, lf_010, lf_021 to lf_024 on
+DUŞ and WC DUŞ): `indoor_room_of_another_type` takes that room as evidence that the finding is false when its outline holds the finding's place
+within `finding_inside_tol_m`, a text gave it its label (a role name the reader made up is no label), it is no outdoor room and, for a lift,
+no lift or shaft room. (b) `balcony_no_door` had no fit rule (the verdict was recorded only): `fit_canopy` takes the outdoor space or room
+whose label names the canopy role (room-name table) or a roof element as evidence. (c) The unbuilt-shaft finding (RC17 `core_space_unbuilt`,
+ASMA BACA) is refuted by the text of a label that names the duct role (`fit_core_room_near`): a duct under the ceiling is no room. (d) The
+room-name table (`wenart/ingest/room_names.py`) has `ROLE_WORDS` (more words of a role, per language, data: 'Bina Girişi' and 'Entrance' for
+the entrance, 'Saçak' for a canopy, 'Baca' for a duct) and `ROLE_EXCLUDES` (a label that names a canopy is no entrance: 'Giriş Saçağı'); the
+entrance label rule reads them through `names_role`. (e) `finding_finish_rows_min` was 3 other rows; real13's finish list is a table of two
+rows (the label and one other) under a title: it is 1 now (rows besides the label), the two R4 cases that pinned 3 were changed to the new
+meaning (one other row under a title is a list; the label and its title alone, a title no taller, a row with a number are not). Risk, named: a
+plan title above two stacked room labels in one column now reads as a finish list when a reader points at it; the title ratio and reach
+still apply, and the reader's evidence is the label itself. Not done: the RC17 check itself still counts a duct word as a core label (its
+regex is the check's; only the evidence side changed).
+
+### Cause 5: an outdoor space whose outer edge is a single wall-layer line (a railing)
+
+`wenart/levels/outdoor.py::read_outline` closed a labelled outdoor space only from strokes on a layer named for such a space or, with a stated
+area, from any layer. A railing drawn as one line on the wall layer (real19 sc007, sc008) closed nothing, stayed "drawn wall face not built" and
+could only be read as a wall. New `railing_face`: with no stated area, a face round an OUTDOOR label (an indoor label never gets here) closes on
+single lines of a layer that draws walls and the building's outline when it lies outside the outline, runs along it for at least
+`railing_facade_min_m`, has the area of a space, and none of its bounding strokes has a parallel partner `partner_gap_m` away (a wall's two faces
+make a wall, never a railing; the partner test is the check's own `reading_check.paired`, its two constants mirrored and pinned). The record
+`outline_inferred` carries `railing` (edge ids, `height_m` = `levels.railing_height_m` 1.00 in `defaults.yaml`, mirrored in `SPACE`,
+`inferred`) and the reason. The space's polygon then exists, so RC4's `built_elsewhere` counts the drawn faces round it as built (tested with
+the double line a drafter draws). Not measured here: the replay and score gate say whether any stored reading changes (a balcony that
+fell to the rectangle fallback before may close on its railing now); see the gate rows below. Tests: the balcony closes on three single lines
+and the record says railing edge, height and ids; an indoor label, a line on a layer that draws no wall, no facade, and a wall's double line
+do not close it; RC4's finding is gone once the space holds the faces; the height is in the defaults.
+
+### Cause 6: a size tag written as several texts
+
+real13 writes some window tags as separate texts ('P10', '470', '205'), so `glazed_tags` found no tag. One function now reads them,
+`tag_grammar.join_split`: short texts of one layer, one rotation and one height (within 25 %), each a part ('P10' or a number) that is no tag
+alone, whose boxes are at most `tag_join_gap_m` (0.30 m, `reading_agent` block, mirrored as `TAG_JOIN_GAP_M` for the ingest) apart, on one line
+or one under the other, form a group of two to four; the group in reading order is a tag when it parses as one (joined by a space, as a
+code and `W/H`, or as `W/H`; never an ambiguous width; width 30 to 600 cm and height 30 to 400 cm, so 'P10/470' is no size). The users
+of it: `verify.glazed_tags` (the reader's wall tools; the joined tag is noted), `tag_binding.bind` (tags to openings), and the generic
+ingest's window and door tag readers through `core.split_size_tags`, which `core.paired_size_tags` (the pairs written one over the other)
+returns with its pairs, and `_door_evidence`; dimension and axis layers never join. Rotation is read where the text carries it (the ingest);
+the reader's `texts_in` rows carry none (horizontal). Tests: the three parts side by side and one under the other read as 'P10 470/205'; a
+wider gap, other heights or layers, a tag that parses alone, one part and five parts do not; `glazed_tags` finds the tag beside a wall and not
+a wall's length away; the ingest's `split_size_tags` and `paired_size_tags` return it, a dimension layer does not join; the gap is named.
+
+### Cause 7: the loop's open count of the packet and of the gate
+
+The packet said 99 open loop findings for real13 and the gate 84. The packet counted every finding whose status is open
+(`draft.build`); the gate counted those that are open and not the judge's opinions (`check != "judge"`, which `loop.stale_check` cannot measure
+against a reading). real13: 84 + 15 judge rows = 99. real19 has no judge row (33 and 33). One function now, `draft.open_loop_findings`, is
+used by the packet's count, by `gate._loop` and by `gate._loop_open`; the packet's `open` is the count the gate measures, and `open_judge` says
+how many opinions of the judge are listed beside them (not part of the loop target).
+
+### Cause 8: the carry-overs of pass 6
+
+Six small things the review of pass 6 left open, each a general rule.
+1. `pointed.agrees`: two signatures of the same drawing file with a place and no scale on either side were never compared (so a pin 9 km away
+   agreed). The region default scale (`region_mpu_default`) now applies when the file is the same; no file and no scale still gives "nothing to
+   compare" (None).
+2. `ident._counts`: the packet's image count excludes the `zoom-*` crops the measure step appends to `images.json` after the packet was made, so
+   a measured packet keeps the identity of the one that was made.
+3. The guess of a lesson's area (`architect_lessons.guess_area`): the false positive "sheet frame" is out; "the packet" and "a packet" stay
+   reading phrases and the false positive is excluded instead (review 1.4: a counted packet, "a packet of two towels", is taken out by
+   `NOT_READING_PATTERNS` before the guess); "architect's self-check" (the furnished building's own) is stripped first (`NOT_READING_PHRASES`); the reader's own phrases "self check",
+   "line set", "findings by identity", "reader builds", "gate must compare" are in.
+4. Lessons that taught the reading stage were of area `other`: UL335 and UL373 (the score's truth and the scorer; measure `gate:score`), UL427 and
+   UL428 (regions and levels: attic plans, frames, sections; `gate:regress`), UL671 (a failed optional stage; RC6) are `reading` now. UL705 (a
+   process request: run a pod) is `process`. UL430, UL524, UL616 and UL713 teach the build and stay `other`.
+5. `agent.lessons.add_with_ai`: when the area is `reading` (given, the model's or guessed), the model's checks (rule ids of the furnished building)
+   are dropped; a reading lesson is measured by a reading measure.
+6. `reading_measure_problems`: a test is found in the file's syntax tree (a comment or a string that holds `def name(` is no test); an RC id is any
+   id the reading check package defines (not only `reading_check.CHECKS`: RC8 to RC18 are in other modules); `RC<n>:<rule>` needs a rule the
+   package names. UL731 (the harness) and UL758 (reach and label kind) named one test each that measured them in part: three tests each now.
+Tests: `tests/test_roundR5_reading_agent_20261210.py::test_cause8_*` (six).
+
+## Round R5, review pass 1 (blocking items)
+
+The review of R5 found six blocking items and three existing tests that failed. One commit per cause; each has the reviewer's case and a test in
+`tests/test_roundR5_reading_agent_20261210.py` (section "review pass 1").
+
+### Review 1.6 (cause 3): the audit id of the door rule
+
+The rule switch `r5_door_from_twin` carried the id `R5-DOORS`; the audit's id format (`tests/test_rule_guards_20261112.py`) knows the ids of
+the audit's own rules and of the families F1, W1, R1 ... The rule is a completion of the F1 family (`wenart/blender/complete/`), so its id is
+`F1-DOORS`. Tests: the rule-guard test passes again; the R5 test pins that every rule of `RULES` fits the format.
+
+### Review 1.4 (cause 8): "the packet" is a reading phrase again
+
+Cause 8 had dropped "the packet" and "a packet" from `READING_WORDS` and reworded the R4 assertion of
+`tests/test_lessons.py::test_a_new_lesson_has_the_area_of_the_stage_it_teaches`, so a reading lesson about the packet was filed as `other`
+(no reading measure, never shown in `packet.md`). The phrases are back, the R4 assertion is restored as it was, and the false positive is
+excluded where it is: a COUNTED packet ("a packet of two", "packets of 12", "a packet of some") is taken out of the text by
+`NOT_READING_PATTERNS` before the guess. Tests: the R4 assertion; "a packet of two towels" is other; "the packet must show its questions" is reading.
+
+### Review 1.1 (cause 6): bare numbers side by side are no tag
+
+`tag_grammar.join_split` joined two bare numbers on one line (a chain dimension's '90' and '210') into '90/210', and the ingest's door evidence
+took it as a door size tag; the pair rule (`core.paired_size_tags`) joins numbers only when one stands over the other, because loose pairs joined
+numbers of different tags (real07, core.py comment). The same stacked pair was also returned twice (the pair rule and the split rule), which broke
+two tests of `tests/test_reader_prepod_a_20261120.py`. Now a group of several texts is a tag only when it holds a code (a part that starts with a
+letter, 'P10'); bare numbers alone are never joined by the split rule, and a stacked width over height stays the pair rule's, once. The five
+thresholds of the grammar (`tag_part_max`, `tag_part_height_tol`, `tag_part_angle_deg`, `tag_part_width_per_height`, `tag_part_size_cm`) are named in
+`defaults.yaml` and mirrored in `BUILTIN`. Tests: the reviewer's case, the R5 cause-6 test with the bare pair as a wrong case, the two tests of
+`test_reader_prepod_a_20261120.py` pass again. Left to a later round (carry-over): the readers that parse the building's text dicts, not TextRuns
+(`core_rules` lift-door tag and the two other tag parses, `twins.py` size tags, `crossdoc.size_tags` RC11) do not take the joined tag.
+
+### Review 1.3 (cause 4b): the canopy must be the space the finding names
+
+`fit.fit_canopy` accepted any canopy-labelled thing within the generic reach (3 m) of a `balcony_no_door` finding, so a real balcony that no door
+reaches was refuted by the entrance canopy drawn beside it (against the rule's own docstring). The evidence now has to BE the space the finding
+names: the finding's own element (`element_ids`), or a space whose outline holds the finding's place within `finding_inside_tol_m` (the tolerance of
+4a). A canopy beside the balcony, at any reach, refutes nothing. Tests: the reviewer's case (rejected, the message names the finding's element); the
+canopy the finding names is still refuted by its label; a canopy outline that holds the place is that space; one 2 m away is not.
+Left to a later round (carry-over): 4a, a labelled indoor room at the point refutes `balcony_missing` even when it is a living room that swallowed the
+balcony; 4e, `finding_finish_rows_min` 1 lets two stacked labels under a title count as a finish list; the RC17 regex still holds the duct word.
+
+### Review 1.5 (cause 3): a twin is found by place, and a carried door has a room on each side
+
+`door_from_twin` matched a twin by shape: `level_frames` threw the whole-flat offset away and `best_twin` aligned each room with a candidate by their own
+centroids, so a lone 4 x 3 m bedroom of another flat got the block bedroom's doors cut into its OUTER walls (a door into the void, labelled inferred).
+Now: (1) the frame of a source level is the flat's (name, matrix AND offset), and it needs at least `door_twin_votes_min` (2) rooms of the level on rooms
+of the source: one room that looks like a room of the block is no flat; (2) a room has a twin only where the carried source room lies on it
+(`door_twin_iou_min`); (3) a carried door is cut only into an interior wall: the source door must join two rooms of known kinds, and at the carried
+place the wall has the room on one side and a room of the twin's neighbour kind on the other (found `door_twin_side_probe_m` 0.15 m beyond the wall's
+face); an outer wall, a wall with another kind behind it and a door to the outside are skipped with the reason; the clash test still keeps a door off any
+window or opening (`door_twin_margin_m`). In the reader's path, `apply_door_from_twin` (a) measures the room again with the reading check's own
+`room_needs_door` on this reading (a room with a way in gets nothing), (b) honours the switch `r5_door_from_twin` (`rules_off`), (c) adds the evidence
+CLAUDE.md asks of an AI change: the reader's entry (model, round, reason) after the rule's own, and `adjusted_by_ai`. Thresholds named in
+`defaults.yaml` (`complete:`) and `BUILTIN`. Tests: the reviewer's case; a wall with another kind behind it is not carried; one room gives no frame;
+the reader's doors carry model, round and reason; an entered room and a switched-off rule give nothing.
+Left to a later round (carry-over): the reader has no veto kind for `door_from_twin` (it can answer `none` on the room only through the slab path).
+
+### Review 1.2 (cause 2): a mirrored storey is pinned with its reflection, everywhere a place is carried
+
+Once a storey was pinned mirrored, `apply` still moved every same-round verdict's metres on that level by the shift alone
+(`agent_reading.pinned_shifts` -> `agent_build._moved`): a `line_role` wall built from a picture box, a `room_add` outline and a glazed opening's place
+landed at the mirror image of the drawn thing (a wall on no drawn line), and the outcome's `changed` record kept no pivot. Now: (1) the record keeps
+`flip_axis_deg` and `pivot`; (2) `register.Pin` is a `(dx, dy)` tuple that also carries the reflection, `pin_point` / `pin_unpoint` apply it (the transform
+of `pin_level`: reflect about the pivot, then shift); (3) `pinned_shifts` returns a `Pin` for a mirrored level (and for the plans that follow it), and
+`agent_build._moved` carries every place through `pin_point` (walls, outlines, rooms' places, glazed openings). In the verifier: (4) `compose_pins` gives
+a mirrored storey a `Pin` (axis from the measured kind, pivot of the pair), `verify_all` recomputes `cx.pins` (`repin`) after `mirror_pairs` has turned the
+rejected anchors into inferred ones, so the proposals that follow (stair vetoes, `top_of`, `core_continuity`) are measured with that storey's pin;
+(5) the three places that laid one storey on another by a translation (`arrival_after_pin`, `top_of`, `fit_core_continues`) use `pin_map` / `pin_geom`
+(`P_to^-1 (P_from (p))`, the translation when no storey is mirrored); in `top_of` the FOOTPRINT went through `pin_geom` in this commit but the arrival
+gap still used the shift alone (corrected in review pass 2 below); (6) an already accepted first anchor of a mirror becomes `inferred` too (the message
+said so, the verdict did not). Tests: the reviewer's case (the verdict's point lands on the drawn line end), the pin round trip and copy, the pins of the
+verifier after `mirror_pairs`, `pin_geom` reflects. Left to a later round (carry-over): the evidence pixel boxes and the debug overlay of a mirrored
+level lie in the mirrored frame (negative x), the standing decisions of a mirrored level stop agreeing in the drawing's frame and drop (the reason is in the
+apply log, not in the packet), a lower storey that is itself mirrored is not composed with the one above (the shifts add, the reflections do not).
+
+### Review 1.9: the cheap should-fix items, and what is carried over
+
+Done: (cause 8) a scale-less place of one file is compared in the drawing's own units (`ident_scaleless_tol_units` 0.5), not at a guessed 0.01 m per
+unit (40 units were 40 cm there and 40 m in a metre drawing); `_test_exists` takes `Class::test` and a parametrized id, needs the name to start with `test`,
+and does not count a helper nested in a function; (cause 5) `railing_facade_min_m`, `partner_gap_m` and `partner_overlap_m` are named in `defaults.yaml`
+(`levels:`) and pinned to `outdoor.SPACE`; (cause 6) the five grammar thresholds (review 1.1); (cause 3) the reader's path honours `rules_off`
+(review 1.5); (cause 2) the first anchor of a mirror is inferred too (review 1.2).
+Carried over, not done in this pass:
+- cause 2: the evidence pixel boxes and the debug overlay of a mirrored level lie in the mirrored frame (negative x); the standing decisions of a mirrored
+  level stop agreeing in the drawing's frame and drop (the reason is in the apply log, not in the packet); a lower storey that is itself mirrored is not
+  composed with the one above.
+- cause 3: the reader has no veto kind for `door_from_twin`.
+- cause 4: 4a, a labelled indoor room at the point refutes `balcony_missing` even when it is a living room that swallowed the balcony; 4e,
+  `finding_finish_rows_min` 1 lets two stacked labels under a title count as a finish list; the RC17 regex still holds the duct word.
+- cause 5: a real wall drawn as one line next to an outdoor label counts as built in RC4 and its finding is hidden.
+- cause 6: the readers that parse the building's text dicts (the lift-door tag in `core_rules`, `twins.py` size tags, `crossdoc.size_tags` RC11) do not take
+  the joined tag.
+- cause 8: `_reading_check_has_rule` accepts any quoted string of the package (a stricter test would refuse `RC7:low`, which `tests/test_lessons.py`
+  names).
+
+## Round R5, review pass 2
+
+### Review 2.1 (review 1.2 incomplete): the arrival of a top flight goes through the same pin as its footprint
+
+`v_stair_top_of` laid the lower stair's footprint on the upper storey with the full pin but measured the arrival gap with the shift alone, so on a
+mirrored level a top flight whose reflected footprint was 30 m away was accepted from the 1.0 m gap test. The arrival point now goes through `pin_map`
+(low level to the stair's level) like the footprint, and the message and the effect say which pin measured it (`pin_text`: the shift, or the mirror with
+its axis and pivot; the effect's `top_of_measured.pinned`), not "pinned shift" for a reflection. Smaller, same pass: (2.2) `arrival_after_pin` and the
+stair vetoes log the pin applied as a record (`pin_record` = `register.Pin.to_record`: `shift_m`, and `flip_axis_deg` and `pivot` for a mirrored storey);
+a `Pin` dumped by JSON would become `[dx, dy]`, so `to_record` / `from_record` are the only way to store one (`pinned_shifts` reads the outcome's record
+through `from_record`); (2.5) `verify` refuses `door_from_twin` when the rule is switched off (check `rule_is_on`), as `apply` does; (2.4) the lesson texts
+UL792, UL794, UL788 and UL789 say what is true now. Tests: the reviewer's case; the pin that stands where the reflection lays the lower stair is accepted
+and the message names the mirror; the record round trip and the JSON trap; the switched-off rule is refused by verify.
+
+### Carry-over of review pass 2 (not done; no code needed now)
+- `compose_pins` (`disp`) drops the lower storey's reflection for a storey above a mirrored one: the shifts add, the reflections do not compose.
+- The gate's finding keys and `loop.stale_check` compare places in the unreflected frame: a finding on a mirrored storey may read as a different finding.
+- A lone code next to another tag's bare numbers ("P10" with "90" and "210") can still join into one tag.
+- "Saçak" in `ROLE_WORDS` (canopy) also means eaves: an eaves outline that holds a top-floor balcony's place could refute a `balcony_no_door` finding.
+- `ident_scaleless_tol_units` 0.5 is tight for drawings in millimetres or points (the safe direction: a thing is not found rather than a wrong one agreed).
+
+## Round R5, review pass 3
+
+### Review 3.1 (review 1.2 incomplete): a mirrored storey within `anchor_confirm_m` keeps its reflection in verify as in apply
+
+`agent_reading.pin_registration` makes a mirrored storey that already stands on its anchor (a shift within `anchor_confirm_m`, state `confirmed`) `applied`,
+because the reflection is the move. `verify.compose_pins` did not: it stored a plain `(0, 0)`, so `cx.pins` held no mirror and the top-of test, the stair
+vetoes and `fit_core_continues` measured that storey unreflected while apply reflected it. The exception is now ONE function, `register.anchor_state_flipped`
+(`anchor_state` plus "confirmed and flipped is applied"), called by both `pin_registration` and `compose_pins`; `compose_pins` stores the `register.Pin` with
+its axis and pivot. Smaller, same pass: (3.2) the arrival words of the stair veto (`verify._after_pin`) come from `pin_text` of BOTH storeys of the stair, and the
+record holds both pins (`pin` of the upper, `pin_low` of the lower), so a stair on a mirrored storey that arrives on an unmirrored one says "mirrored", not
+"pinned shift"; (3.3) the refusal of `fit_core_continues` names the pin by `pin_text` (the mirror with its axis and pivot, or the shift), not by the shift alone.
+Tests: the reviewer's case (`shift_m` [0.01, 0]) and two more shifts inside the confirm distance; the same shift on an unmirrored storey stays confirmed; both
+callers use the helper; the mixed mirrored/unmirrored words; the lift refusal on a mirrored storey.
+
+### Carry-over of review pass 3 (not done; no code needed now)
+- Verify and apply agree on `rules_off` (the rule switches, e.g. `r5_door_from_twin`) only when the packet's building and apply's building carry the same brief; the
+  environment value (`WENART_RULES_OFF`) may differ between the session that wrote the packet and the ingest that applies it, so a rule can be on in verify and
+  off in apply (apply then refuses the edit and logs it; nothing is built wrongly).
+- The carry-over of pass 2 still stands (the reflections of a chain of mirrored storeys do not compose in `disp`; finding keys compare places unreflected;
+  "Saçak" as eaves; the tight `ident_scaleless_tol_units`).
+
+## Round R5, full tests
+
+The full suite on `2ad2c3c0` showed two R5 regressions, each fixed in its own commit with a wrong-case test.
+1. `core.split_size_tags` (cause 6) read `t.height` on every text; a bare text record with no `height` attribute (the minimal text of
+   `test_roundC1_cutline_openings`, and any caller passing bare records to `_door_evidence` / `_cut_line_hints`) crashed. The height is read with `getattr`;
+   a text without a height never joins a split tag, and the door hints are still read from it.
+2. The four cause-5 thresholds (`railing_height_m`, `railing_facade_min_m`, `partner_gap_m`, `partner_overlap_m`) sat under `levels:` in
+   `wenart/defaults.yaml` and in `levels.outdoor.SPACE` but not in the built-in copy `levels.rules.BUILTIN_PARAMS` that
+   `test_levels_model::test_builtin_params_match_defaults_yaml` pins. One source of truth: they are in `BUILTIN_PARAMS` (the yaml list form for
+   `partner_gap_m`) and `SPACE` reads them from there (the gap as a tuple).
+Nothing stays open from these two.

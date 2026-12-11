@@ -657,7 +657,7 @@ def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
     made = set(re.findall(r'record\([^,()]+, RULE, "([a-z_]+)"', src)) | set(re.findall(r'\("(stair_[a-z_]+)", \[', src))
     assert made and made <= set(K.COMPLETION_KINDS), made - set(K.COMPLETION_KINDS)
     assert {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor", "roof_flat",
-            "roof_outline", "hull_wall", "door_landing"} == set(K.COMPLETION_KINDS)
+            "roof_outline", "hull_wall", "door_landing", "door_from_twin"} == set(K.COMPLETION_KINDS)
 
 
 def test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import():

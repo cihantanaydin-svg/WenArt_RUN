@@ -1497,7 +1497,96 @@ def anchor_rotation(pa0, pb0, pa1, pb1, q: dict) -> tuple:
     return ang, ""
 
 
-def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, agent: dict) -> dict:
+def anchor_flip(pa0, pb0, pa1, pb1, q: dict) -> tuple:
+    """``(flip record or None, note)``: the reflection two stacking anchors can demand (round R5, cause 2). The anchors are two places of the
+    lower storey (``pa0``, ``pa1``) and the two places of the upper storey that are the same things (``pb0``, ``pb1``), all in building metres. A
+    rotation maps the one pair on the other when the second pair lies on the same side; a storey drawn as the MIRROR IMAGE of the one below
+    lands its second pair on the wrong side after the shift (and the turn that would fix it is the 180 degrees of a mirror about an axis along the
+    pair). The reflection that lays ``pb1 - pb0`` on ``pa1 - pa0`` is about the axis at ``phi = (angle(va) + angle(vb)) / 2``; it is a candidate
+    when the two distances differ by at most ``stacking_flip_tol_m`` (the second pair lands within it) and the pair is at least
+    ``anchor_pair_min_m`` long. ``{"axis_deg", "kind": "x" | "y" | None, "residual_m", "pivot", "shift"}``: ``kind`` ``x`` is a mirror in x
+    (``x -> -x``: the axis is vertical), ``y`` one in y; any other axis is None (the pipeline mirrors a drawing about its own axes only). Pure; the
+    verifier measures the drawn walls against it and the pipeline applies it only when that measure held."""
+    va, vb = (pa1[0] - pa0[0], pa1[1] - pa0[1]), (pb1[0] - pb0[0], pb1[1] - pb0[1])
+    la, lb = math.hypot(*va), math.hypot(*vb)
+    if min(la, lb) < q["anchor_pair_min_m"]:
+        return None, f"; a second anchor {min(la, lb):.2f} m from the first gives no reflection (under {q['anchor_pair_min_m']:.1f} m)"
+    resid = abs(la - lb)
+    if resid > q["stacking_flip_tol_m"]:
+        return None, (f"; the two anchors are {la:.2f} m and {lb:.2f} m apart on the two storeys: the second pair lands {resid:.2f} m off a "
+                      f"reflection (over {q['stacking_flip_tol_m']:.2f} m)")
+    phi = math.degrees((math.atan2(va[1], va[0]) + math.atan2(vb[1], vb[0])) / 2.0) % 180.0
+    kind = None
+    for name, ref in (("y", 0.0), ("x", 90.0)):
+        if min(abs(phi - ref), abs(phi - ref - 180.0), abs(phi - ref + 180.0)) <= q["stacking_flip_axis_tol_deg"]:
+            kind = name
+    return {"axis_deg": round(phi, 4), "kind": kind, "residual_m": round(resid, 4), "pivot": [round(float(pb0[0]), 4), round(float(pb0[1]), 4)],
+            "shift": [round(float(pa0[0] - pb0[0]), 4), round(float(pa0[1] - pb0[1]), 4)]}, ""
+
+
+def reflection_matrix(axis_deg: float):
+    """The 2 x 2 matrix of the reflection about the axis at ``axis_deg`` through the origin."""
+    t = math.radians(2.0 * float(axis_deg))
+    return np.array([[math.cos(t), math.sin(t)], [math.sin(t), -math.cos(t)]])
+
+
+class Pin(tuple):
+    """How a stacking anchor moves a storey in building metres (review 1.2): the tuple ``(dx, dy)`` is the shift (as before), and a storey drawn as the
+    MIRROR IMAGE of the one below also carries ``flip_axis_deg`` and ``pivot`` (the reflection about the axis through ``pivot``, then the shift): the full
+    transform of ``pin_level`` is ``p -> reflect(p - pivot) + pivot + shift``. Anything a verdict holds in the unpinned frame (a drawn line, an outline,
+    a place) is moved by ``pin_point``, never by the shift alone."""
+
+    def __new__(cls, dx, dy, flip_axis_deg=None, pivot=None):
+        o = super().__new__(cls, (float(dx), float(dy)))
+        o.flip_axis_deg = None if flip_axis_deg is None else float(flip_axis_deg)
+        o.pivot = None if pivot is None else (float(pivot[0]), float(pivot[1]))
+        return o
+
+    def __getnewargs__(self):
+        return (self[0], self[1], self.flip_axis_deg, self.pivot)
+
+    @staticmethod
+    def to_record(pin) -> dict:
+        """The pin as a record to log or store (JSON would dump a ``Pin`` as ``[dx, dy]`` and lose the reflection): ``{"shift_m"}`` and, for a mirrored
+        storey, ``flip_axis_deg`` and ``pivot``. A plain ``(dx, dy)`` is a shift-only pin."""
+        out: dict = {"shift_m": [round(float(pin[0]), 3), round(float(pin[1]), 3)]}
+        if getattr(pin, "flip_axis_deg", None) is not None:
+            out.update(flip_axis_deg=round(pin.flip_axis_deg, 4), pivot=[round(pin.pivot[0], 4), round(pin.pivot[1], 4)])
+        return out
+
+    @staticmethod
+    def from_record(rec: dict):
+        """The pin of a record of ``to_record`` (or of an outcome's ``changed``: ``shift_m``, ``flip_axis_deg``, ``pivot``)."""
+        sh = rec.get("shift_m") or (0.0, 0.0)
+        if rec.get("flip_axis_deg") is not None and rec.get("pivot"):
+            return Pin(sh[0], sh[1], rec["flip_axis_deg"], rec["pivot"])
+        return Pin(sh[0], sh[1])
+
+    def __reduce__(self):
+        return (Pin, self.__getnewargs__())
+
+
+def pin_point(pin, p) -> list:
+    """The image of the point ``p`` (building metres of the unpinned frame) under ``pin`` (a ``Pin`` or a plain ``(dx, dy)``)."""
+    flip = getattr(pin, "flip_axis_deg", None)
+    if flip is None:
+        return [float(p[0]) + float(pin[0]), float(p[1]) + float(pin[1])]
+    pv = np.asarray(pin.pivot, dtype=float)
+    x = reflection_matrix(flip) @ (np.asarray(p[:2], dtype=float) - pv) + pv + np.asarray(pin[:2], dtype=float)
+    return [float(x[0]), float(x[1])]
+
+
+def pin_unpoint(pin, p) -> list:
+    """The point that ``pin`` carries onto ``p`` (the inverse of ``pin_point``; a reflection is its own inverse)."""
+    flip = getattr(pin, "flip_axis_deg", None)
+    if flip is None:
+        return [float(p[0]) - float(pin[0]), float(p[1]) - float(pin[1])]
+    pv = np.asarray(pin.pivot, dtype=float)
+    x = reflection_matrix(flip) @ (np.asarray(p[:2], dtype=float) - np.asarray(pin[:2], dtype=float) - pv) + pv
+    return [float(x[0]), float(x[1])]
+
+
+def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, agent: dict, flip_axis_deg: Optional[float] = None) -> dict:
     """Round R2 (9 Dec 2026, phase 2 of ``docs/roadmap_structure.md``): moves the registered region ``r`` as the reasoning reader's
     accepted stacking anchor says, through this module's own registration records: its drawing turned by ``d_theta_deg`` about
     ``pivot`` (building metres) and moved by ``shift`` (metres). ``transform_to_building``, ``registration`` (method
@@ -1509,6 +1598,8 @@ def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, ag
     t = np.array([tf[2], tf[5]], dtype=float)
     th = math.radians(d_theta_deg)
     rot = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
+    if flip_axis_deg is not None:                      # round R5 (cause 2): a storey drawn as the mirror image of the one below
+        rot = reflection_matrix(flip_axis_deg)
     pv = np.asarray(pivot, dtype=float)
     m2 = rot @ m
     t2 = rot @ (t - pv) + pv + np.asarray(shift, dtype=float)
@@ -1518,7 +1609,11 @@ def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, ag
     ref_t = np.array([reference.transform_to_building[2], reference.transform_to_building[5]], dtype=float)
     poly = outlines.get(r.id)
     if poly is not None:
-        poly = affinity.rotate(poly, d_theta_deg, origin=tuple(pv))
+        if flip_axis_deg is not None:
+            poly = affinity.affine_transform(poly, [rot[0, 0], rot[0, 1], rot[1, 0], rot[1, 1],
+                                                    float(pv[0] - rot[0, 0] * pv[0] - rot[0, 1] * pv[1]), float(pv[1] - rot[1, 0] * pv[0] - rot[1, 1] * pv[1])])
+        else:
+            poly = affinity.rotate(poly, d_theta_deg, origin=tuple(pv))
         poly = affinity.translate(poly, float(shift[0]), float(shift[1]))
         outlines[r.id] = poly
         ref_poly = outlines.get(reference.id)
@@ -1529,12 +1624,20 @@ def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, ag
     reg.update({"method": AGENT_METHOD, "reference": reference.id,
                 "rotation_deg": round((float(was["rotation_deg"] or 0.0) + d_theta_deg) % 360.0, 4),
                 "shift_m": [_r(t2[0] - ref_t[0]), _r(t2[1] - ref_t[1])]})
+    if flip_axis_deg is not None:
+        reg["mirrored"] = True
+        reg["flip_axis_deg"] = round(float(flip_axis_deg), 4)
+        reg["inferred"] = "mirrored"
     rec = dict(agent, decided_by="agent", was=was, shift_m=[_r(float(shift[0])), _r(float(shift[1]))],
                rotation_deg=round(float(d_theta_deg), 4))
+    if flip_axis_deg is not None:
+        rec["flip_axis_deg"] = round(float(flip_axis_deg), 4)
     reg["agent"] = rec
     reg["note"] = ("placed by the reasoning reader's stacking anchor " + ", ".join(str(a) for a in agent.get("anchors") or [])
                    + f": moved ({float(shift[0]):+.3f}, {float(shift[1]):+.3f}) m"
                    + (f", turned {d_theta_deg:+.3f} degrees" if abs(d_theta_deg) > 1e-9 else "")
+                   + (f", MIRRORED about the axis at {float(flip_axis_deg):.1f} degrees (the storey is drawn as the mirror image of the one it stands on; inferred)"
+                      if flip_axis_deg is not None else "")
                    + (f" (was {was['method']})" if was.get("method") else ""))
     r.registration = reg
     return rec
@@ -1576,16 +1679,37 @@ def anchor_state(shift, measured: Optional[bool], upper_is_reference: bool, q: d
     return "applied", ""
 
 
-def follow_level(r, outlines: dict, shift, target_id: str) -> None:
+def anchor_state_flipped(shift, measured: Optional[bool], upper_is_reference: bool, q: dict, name: str = "the storey", flipped: bool = False) -> tuple:
+    """Review pass 3 of round R5: ``anchor_state`` plus the one exception both readers of a stacking anchor share
+    (``agent_reading.pin_registration`` and ``verify.compose_pins``): a storey drawn as the mirror image of the one below that already
+    stands on its anchor (``confirmed``) still has to be mirrored, so it is ``applied`` (the reflection is the move). A shift within
+    ``anchor_confirm_m`` therefore never drops a reflection in one reader and keeps it in the other."""
+    state, why = anchor_state(shift, measured, upper_is_reference, q, name)
+    if state == "confirmed" and flipped:
+        return "applied", ""
+    return state, why
+
+
+def follow_level(r, outlines: dict, shift, target_id: str, flip=None) -> None:
     """Review of 9 Dec 2026 (B3): moves region ``r``, which the rule reader laid on the stairs of plan ``target_id``
     (``stair_layer``), by the ``shift`` (metres) that plan was pinned by. The registration keeps its method and its
     outline residual (both plans moved together); ``registration["followed"]`` records it."""
     tf = list(r.transform_to_building)
-    tf[2], tf[5] = _r(tf[2] + float(shift[0])), _r(tf[5] + float(shift[1]))
-    r.transform_to_building = tf
     poly = outlines.get(r.id)
-    if poly is not None:
-        outlines[r.id] = affinity.translate(poly, float(shift[0]), float(shift[1]))
+    if flip is not None:                       # round R5 (cause 2): the plan it follows was mirrored about ``(axis degrees, pivot)``: it is too
+        fm, pv = reflection_matrix(flip[0]), np.asarray(flip[1], dtype=float)
+        m2 = fm @ np.array([[tf[0], tf[1]], [tf[3], tf[4]]], dtype=float)
+        t2 = fm @ (np.array([tf[2], tf[5]], dtype=float) - pv) + pv + np.asarray(shift, dtype=float)
+        tf = [_r(m2[0, 0]), _r(m2[0, 1]), _r(t2[0]), _r(m2[1, 0]), _r(m2[1, 1]), _r(t2[1])]
+        if poly is not None:
+            outlines[r.id] = affinity.translate(affinity.affine_transform(
+                poly, [fm[0, 0], fm[0, 1], fm[1, 0], fm[1, 1], float(pv[0] - fm[0, 0] * pv[0] - fm[0, 1] * pv[1]),
+                       float(pv[1] - fm[1, 0] * pv[0] - fm[1, 1] * pv[1])]), float(shift[0]), float(shift[1]))
+    else:
+        tf[2], tf[5] = _r(tf[2] + float(shift[0])), _r(tf[5] + float(shift[1]))
+        if poly is not None:
+            outlines[r.id] = affinity.translate(poly, float(shift[0]), float(shift[1]))
+    r.transform_to_building = tf
     reg = dict(r.registration or {})
     old = reg.get("shift_m") or [0.0, 0.0]
     reg["shift_m"] = [_r(old[0] + float(shift[0])), _r(old[1] + float(shift[1]))]

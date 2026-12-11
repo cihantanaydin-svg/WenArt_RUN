@@ -17,6 +17,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 | 3 | ``f1_roof_cover`` | ``roofs`` | a flat roof over the top storey where none is read; a stored outline grows to the top storey's rooms |
 | 4 | ``f1_hull_closed`` | ``hulls`` | an outer wall end that leaves an unexplained gap is closed along the line of a wall or at an L corner, never on a free diagonal |
 | 6 | ``f1_door_landing`` | ``landings`` | E1's option for a drawn door of an upper storey that steps onto nothing: a landing room outside it |
+| 7 | ``r5_door_from_twin`` | ``doors`` | a level that draws no door at all: each room it cannot enter gets the way in of its twin on a level that draws doors (round R5) |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
 works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
@@ -46,6 +47,8 @@ BUILTIN = {
     "hull_back_m": 0.30, "hull_room_m": 0.60, "hull_recess_m": 0.30,
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
     "landing_door_min_m": 0.70, "landing_door_max_m": 3.00,
+    "door_twin_rooms_min": 4, "door_twin_iou_min": 0.90, "door_twin_area_tol": 0.08, "door_twin_wall_reach_m": 0.30,
+    "door_twin_margin_m": 0.05, "door_twin_votes_min": 2, "door_twin_side_probe_m": 0.15,
     "fallback_opening_width_m": 0.90, "fallback_wall_thickness_m": 0.20,
 }
 
@@ -112,6 +115,11 @@ def run(vb: dict, out: dict, stage: str) -> list:
 
         if RG.active("f1_hull_closed", vb):
             step("f1_hull_closed", HU.complete)
+
+        if RG.active("r5_door_from_twin", vb):
+            from wenart.blender.complete import doors as DO
+
+            step("r5_door_from_twin", DO.complete)
 
         if RG.active("f1_slab_cover", vb):
             step("f1_slab_cover", S.complete)

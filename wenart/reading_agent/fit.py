@@ -189,7 +189,7 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
     own = _lift_polygon(cx, row)
     if own is None:
         return "the finding's lift has no outline to compare with"
-    dx, dy = V.pin_between(cx, other, row.get("level"))                 # the other storey's frame laid onto the finding's, as pinned
+    pinned = V.pin_text(cx, other, row.get("level")) or "no pin"        # the other storey's frame laid onto the finding's, as pinned (shift or mirror, for the notes)
     if t.kind == "room":
         rm = t.data or {}
         if not (CP.is_lift(rm) or SN.sense_type(rm) == "lift" or rm.get("room_type") == "shaft"):
@@ -198,11 +198,11 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
         if len(poly) < 3:
             return "the room has no outline"
         g = Polygon(poly)
-        g = affinity.translate(g if g.is_valid else g.buffer(0), dx, dy)
+        g = V.pin_geom(cx, g if g.is_valid else g.buffer(0), other, row.get("level"))      # review 1.2: a reflection too
         share = float(own.intersection(g).area) / max(min(own.area, g.area), 1e-9)
         if share < SN.LIFT_IOU_MIN:
             return (f"its outline overlaps the lift by {share:.0%} of the smaller one in the pinned registration "
-                    f"(shift {dx:+.2f}, {dy:+.2f} m), a lift that continues overlaps by {SN.LIFT_IOU_MIN:.0%}")
+                    f"({pinned}), a lift that continues overlaps by {SN.LIFT_IOU_MIN:.0%}")
         return None
     if t.kind == "text":
         if not CP.is_lift({"label": t.text}):
@@ -210,7 +210,8 @@ def fit_core_continues(cx, row: dict, t) -> Optional[str]:
         c = t.bcentre()
         if c is None:
             return "the text has no place on the level"
-        d = float(own.distance(Point(c[0] + dx, c[1] + dy)))
+        px, py = V.pin_map(cx, other, row.get("level"))([c[0], c[1]])
+        d = float(own.distance(Point(px, py)))
         if d > cx.p["finding_core_reach_m"]:
             return f"it lies {d:.1f} m from the lift's outline in the pinned registration (within {cx.p['finding_core_reach_m']:.1f} m)"
         return None
@@ -523,6 +524,40 @@ def _finish_list(cx, t, texts: list, cx0: float, cy0: float, tol: float, mpu: fl
 
 
 # ------------------------------------------------------------------------------------------------------ elements the reading holds
+OUTDOOR_ROOM_TYPES = ("balcony", "terrace", "loggia", "outdoor", "roof", "garden")
+
+
+def indoor_room_of_another_type(cx, row: dict, t, kind: str) -> Optional[str]:
+    """Round R5 (cause 4a): ``lift_missing`` / ``balcony_missing`` at a point that lies inside a LABELLED indoor room of another type (a shower
+    room, a WC: real19's lf_009, lf_010, lf_021 to lf_024) is false by the room: the drawing names the place something else. None when
+    ``t`` is such a room (a room the reading holds, with a label a text gave it, not an outdoor space, not a lift or shaft room for a lift
+    finding) whose outline holds the finding's place within ``finding_inside_tol_m``; else why not."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import completion as CP
+    from wenart.reading_check import sense as SN
+
+    if t.kind != "room":
+        return f"it is a {t.kind}, not a room"
+    rm = t.data or {}
+    pt = point_of(row)
+    poly = rm.get("polygon") or []
+    if pt is None or len(poly) < 3:
+        return "the finding has no place or the room no outline"
+    g = Polygon(poly)
+    g = g if g.is_valid else g.buffer(0)
+    if float(g.distance(Point(pt))) > cx.p["finding_inside_tol_m"]:
+        return f"the room {t.id} does not hold the finding's place (within {cx.p['finding_inside_tol_m']:g} m)"
+    if not (rm.get("label_raw") or (rm.get("label") and not rm.get("label_role"))):
+        return f"the room {t.id} carries no label a text gave it"
+    rtype = str(rm.get("room_type") or "")
+    if rtype in OUTDOOR_ROOM_TYPES:
+        return f"the room {t.id} is an outdoor room ({rtype})"
+    if kind == "lift_missing" and (CP.is_lift(rm) or SN.sense_type(rm) == "lift" or rtype in ("lift", "shaft")):
+        return f"the room {t.id} is a lift or shaft room"
+    return None
+
+
 def fit_element_within_reach(cx, row: dict, t) -> Optional[str]:
     """``lift_missing``, ``stair_missing``, ``balcony_missing`` (the drawing has one here, the reading has none within reach): the
     evidence is the element itself, within ``finding_evidence_reach_m`` of the finding's place (the generic test): a lift or shaft
@@ -532,6 +567,8 @@ def fit_element_within_reach(cx, row: dict, t) -> Optional[str]:
 
     kind = row.get("kind")
     rm = t.data or {}
+    if kind in ("lift_missing", "balcony_missing") and not indoor_room_of_another_type(cx, row, t, kind):
+        return None                    # round R5 (cause 4a): a labelled indoor room of another type holds the point: the finding is false
     if kind == "lift_missing":
         if t.kind == "room" and (CP.is_lift(rm) or SN.sense_type(rm) == "lift"):
             return None
@@ -565,6 +602,11 @@ def fit_core_room_near(cx, row: dict, t) -> Optional[str]:
     from wenart.ingest import completion as CP
     from wenart.reading_agent import verify as V
 
+    from wenart.ingest import room_names as RN
+
+    label0 = (_QUOTED.findall(str(row.get("message") or "")) or [""])[0]
+    if t.kind == "text" and label0 and RN.names_role(label0, "duct") and V._label_words(t.text) == V._label_words(label0):
+        return None            # round R5 (cause 4c): the label names a duct (the room-name table's duct role), a thing under the ceiling, no room
     if t.kind != "room":
         return f"it is a {t.kind}, not a room"
     pt = point_of(row)
@@ -724,6 +766,36 @@ def fit_storey_height(cx, row: dict, t) -> Optional[str]:
     return f"no floor mark of {other} gives its elevation: only one floor of the storey is measured"
 
 
+def fit_canopy(cx, row: dict, t) -> Optional[str]:
+    """Round R5 (cause 4b): ``balcony_no_door`` (an outdoor space no door reaches) on a CANOPY: the space is a roof over an entrance, not a
+    place to stand on; the evidence is that space (or the room) itself whose label names the room-name table's canopy role, or a roof
+    element. A balcony the reading holds that no door reaches is not refuted by this.
+
+    Review 1.3: the canopy must BE the space the finding names: the finding's own element (``element_ids``), or a space whose outline holds the finding's
+    place within ``finding_inside_tol_m``. A canopy drawn beside a real balcony (anywhere within the generic reach) refutes nothing about that balcony."""
+    from shapely.geometry import Point, Polygon
+
+    from wenart.ingest import room_names as RN
+
+    d = t.data or {}
+    if t.id not in set(row.get("element_ids") or []):
+        pt = point_of(row)
+        poly = d.get("polygon") or []
+        if pt is None or len(poly) < 3:
+            return f"{t.id} is not the space the finding names ({', '.join(map(str, row.get('element_ids') or [])) or 'no element'}) and cannot be placed on it"
+        g = Polygon(poly)
+        g = g if g.is_valid else g.buffer(0)
+        if float(g.distance(Point(pt))) > cx.p["finding_inside_tol_m"]:
+            return (f"{t.id} is not the space the finding names ({', '.join(map(str, row.get('element_ids') or [])) or 'no element'}) and does not hold "
+                    f"its place (within {cx.p['finding_inside_tol_m']:g} m): a canopy beside a balcony is no evidence about the balcony")
+    label = t.text or d.get("label") or d.get("label_raw")
+    if t.kind in ("outdoor_space", "room", "text") and label and RN.names_role(label, "canopy"):
+        return None
+    if str(d.get("room_type") or d.get("type") or "") in ("canopy", "roof") and t.kind in ("outdoor_space", "room", "roof"):
+        return None
+    return f"it is a {t.kind}{' ' + repr(label) if label else ''}, whose label names no canopy and which is no roof element"
+
+
 def room_rules() -> tuple:
     from wenart.reading_agent import verify as V
 
@@ -745,6 +817,6 @@ def rules() -> dict:
             "room_missing": r, "plan_not_read": r, "mirror_twin_missing": r,
             "lift_door_into_flat": l, "stair_no_landing_door": l,
             "lift_missing": fit_element_within_reach, "stair_missing": fit_element_within_reach,
-            "balcony_missing": fit_element_within_reach,
+            "balcony_missing": fit_element_within_reach, "balcony_no_door": fit_canopy,
             "RC17:core_space_unbuilt": fit_core_room_near,
             "entrance_missing": fit_entrance_door}

@@ -334,6 +334,14 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
         if lv is None:
             continue
         tags = []
+        # round R5 (cause 6): a tag written as several short texts is one tag
+        joined = TG.join_split(texts or [], lambda t: t.get("text"), lambda t: (t.get("x"), t.get("y")) if t.get("x") is not None and t.get("y") is not None else (0.0, 0.0),
+                               lambda t: t.get("height"), lambda t: t.get("layer"), gap=TG.TAG_JOIN_GAP_M, convention=conv)
+        if joined:
+            gone = {id(x) for j in joined for x in j["items"]}
+            texts = [t for t in texts if id(t) not in gone] + [
+                {"text": j["text"], "layer": j["layer"], "x": j["centre"][0], "y": j["centre"][1], "height": j["height"],
+                 "joined": [x.get("id") or x.get("text") for x in j["items"]]} for j in joined]
         for t in texts or []:
             tg = TG.parse(t.get("text"), t.get("layer"), conv)
             if tg is not None and t.get("x") is not None and t.get("y") is not None:

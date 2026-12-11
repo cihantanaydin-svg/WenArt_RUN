@@ -3191,9 +3191,11 @@
   {
    "id": "UL335",
    "date": "2026-11-06",
-   "area": "other",
+   "area": "reading",
    "status": "open",
-   "checks": [],
+   "checks": [
+    "gate:score"
+   ],
    "request": "A real project's reading truth is the user's own screenshot revisions only (the correction records: what they assert present or absent at their places, plus a project-level check a record states explicitly), never a whole stored reading the user did not look at; the score judges only those assertions and the gate falls when a record of the user that was satisfied is lost. User, 6 Nov 2026: 'Only consider my revision with the screenshot I have given into previous projects others I have not seen' (every real acceptance withdrawn).",
    "lesson": "A real project's reading truth is the user's own screenshot revisions only (the correction records: what they assert present or absent at their places, plus a project-level check a record states explicitly), never a whole stored reading the user did not look at; the score judges only those assertions and the gate falls when a record of the user that was satisfied is lost. User, 6 Nov 2026: 'Only consider my revision with the screenshot I have given into previous projects others I have not seen' (every real acceptance withdrawn).",
    "question": null
@@ -3614,9 +3616,11 @@
   {
    "id": "UL373",
    "date": "2026-11-23",
-   "area": "other",
+   "area": "reading",
    "status": "open",
-   "checks": [],
+   "checks": [
+    "gate:score"
+   ],
    "request": "23 Nov 2026 (user queue: first a separate fix of the bench's wall scoring; never make numbers rise by changing what is measured instead of what is read): a scorer counts one error once and never counts a correct reading wrong, and still counts every real error. For walls: pair a truth wall with the read wall that covers most of it (overlap length, then thickness agreement), never with a few-cm piece; a match covers at least 30 % of the truth wall (or its pieces of its thickness on its line half of it); a wall read with another thickness is one error, not also a split; a piece the truth does not list by its size (shorter than 0.30 m or 1.5 times its thickness, or a column) is no error where the drawing shows wall material and an invented wall where it shows none; two overlapping truth walls are one drawn solid. The gate's own scoring is a separate thing and stays as it is; a scorer change is shown with old and new numbers on the same stored readings.",
    "lesson": "23 Nov 2026 (user queue: first a separate fix of the bench's wall scoring; never make numbers rise by changing what is measured instead of what is read): a scorer counts one error once and never counts a correct reading wrong, and still counts every real error. For walls: pair a truth wall with the read wall that covers most of it (overlap length, then thickness agreement), never with a few-cm piece; a match covers at least 30 % of the truth wall (or its pieces of its thickness on its line half of it); a wall read with another thickness is one error, not also a split; a piece the truth does not list by its size (shorter than 0.30 m or 1.5 times its thickness, or a column) is no error where the drawing shows wall material and an invented wall where it shows none; two overlapping truth walls are one drawn solid. The gate's own scoring is a separate thing and stays as it is; a scorer change is shown with old and new numbers on the same stored readings.",
    "question": null
@@ -4194,9 +4198,11 @@
   {
    "id": "UL427",
    "date": "2026-11-27",
-   "area": "other",
+   "area": "reading",
    "status": "open",
-   "checks": [],
+   "checks": [
+    "gate:regress"
+   ],
    "request": "27 Nov 2026 (audit fix round 4, rule R06; real17 lost its whole attic storey, a second sheet frame titled 'Ç.A.P. PLANI' joined to the roof plan's frame): a habitable attic's plan (Ç.A.P., ÇATI ARASI PİYESİ (PLANI), DUBLEKS ÜST KAT) is a floor plan and a level above the top storey; a bare 'ÇATI ARASI' (a roof space) stays no level. Every sheet frame and every titled drawing is its own region: a closed rectangle whose corners differ by rounding is still a frame, a group standing in two drawn frames is split by them, and two titled drawings of one class (two sections, two elevations) never join because one lies in the other's box.",
    "lesson": "27 Nov 2026 (audit fix round 4, rule R06; real17 lost its whole attic storey, a second sheet frame titled 'Ç.A.P. PLANI' joined to the roof plan's frame): a habitable attic's plan (Ç.A.P., ÇATI ARASI PİYESİ (PLANI), DUBLEKS ÜST KAT) is a floor plan and a level above the top storey; a bare 'ÇATI ARASI' (a roof space) stays no level. Every sheet frame and every titled drawing is its own region: a closed rectangle whose corners differ by rounding is still a frame, a group standing in two drawn frames is split by them, and two titled drawings of one class (two sections, two elevations) never join because one lies in the other's box.",
    "question": null
@@ -4204,9 +4210,11 @@
   {
    "id": "UL428",
    "date": "2026-11-27",
-   "area": "other",
+   "area": "reading",
    "status": "open",
-   "checks": [],
+   "checks": [
+    "gate:regress"
+   ],
    "request": "27 Nov 2026 (audit fix round 4, rule R06; real15's section region held two sections and two elevations and gave a 7.82 m ground floor; real17's 'building outline' was its 25.39 x 28.90 m sheet frame): a section's level marks come before its slab bands: when the bands give no storeys, do not match the plans, or give a house storey over 5 m that no mark confirms, the plans' own floor marks printed on the section set the storeys and the mark a slab under the next floor their ceilings (else such a storey is refused); the frame drawn round a section or a plan is never its outer walls or its building outline; a section's cut marks are found by their geometry on any layer (the same letter on both sides of the building, each with its triangle).",
    "lesson": "27 Nov 2026 (audit fix round 4, rule R06; real15's section region held two sections and two elevations and gave a 7.82 m ground floor; real17's 'building outline' was its 25.39 x 28.90 m sheet frame): a section's level marks come before its slab bands: when the bands give no storeys, do not match the plans, or give a house storey over 5 m that no mark confirms, the plans' own floor marks printed on the section set the storeys and the mark a slab under the next floor their ceilings (else such a storey is refused); the frame drawn round a section or a plan is never its outer walls or its building outline; a section's cut marks are found by their geometry on any layer (the same letter on both sides of the building, each with its triangle).",
    "question": null
@@ -6392,9 +6400,11 @@
   {
    "id": "UL671",
    "date": "2026-12-04",
-   "area": "other",
+   "area": "reading",
    "status": "open",
-   "checks": [],
+   "checks": [
+    "RC6"
+   ],
    "request": "Robustness round R1 (4 Dec 2026, rule r1_stage_failed): no building is lost to a crash of an optional inference stage. A stage that still fails (the outdoor spaces) is left out with a stage_failed finding (the stage, the error class, the level) in the reading's warnings, level_inference.stage_failed and an RC6 finding of reading_check.md; the site is put back as it was before the stage, and every level keeps its walls, rooms and openings (Milestone 14: a level is never left out while it has a scale, a transform and walls). The cause is then fixed at its source.",
    "lesson": "Robustness round R1 (4 Dec 2026, rule r1_stage_failed): no building is lost to a crash of an optional inference stage. A stage that still fails (the outdoor spaces) is left out with a stage_failed finding (the stage, the error class, the level) in the reading's warnings, level_inference.stage_failed and an RC6 finding of reading_check.md; the site is put back as it was before the stage, and every level keeps its walls, rooms and openings (Milestone 14: a level is never left out while it has a scale, a transform and walls). The cause is then fixed at its source.",
    "question": null
@@ -6944,8 +6954,8 @@
   {
    "id": "UL705",
    "date": "2026-12-06",
-   "area": "other",
-   "status": "open",
+   "area": "process",
+   "status": "process",
    "checks": [],
    "request": "User request of 6 Dec 2026: after a loop iteration, run the newest real project (real26) as a structure-only pod and give back everything in one zip (top-downs, exterior views, comparison sheets, the reading's self-check).",
    "lesson": "User request of 6 Dec 2026: after a loop iteration, run the newest real project (real26) as a structure-only pod and give back everything in one zip (top-downs, exterior views, comparison sheets, the reading's self-check).",
@@ -7219,7 +7229,10 @@
    "area": "reading",
    "status": "open",
    "checks": [
-    "test:tests/test_roundR1_reading_agent_20261209.py::test_the_packet_has_every_file_of_the_brief"
+    "test:tests/test_roundR1_reading_agent_20261209.py::test_the_packet_has_every_file_of_the_brief",
+    "test:tests/test_roundR1_reading_agent_20261209.py::test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind",
+    "test:tests/test_roundR1_reading_agent_20261209.py::test_a_proposal_never_moves_a_drawn_wall_that_bounds_a_room",
+    "test:tests/test_roundR1_reading_agent_20261209.py::test_a_coordinate_anywhere_rejects_the_file_but_a_pixel_box_of_a_packet_image_is_fine"
    ],
    "request": "The reasoning reader's harness (round R1, 9 Dec 2026, phase 2 of docs/roadmap_structure.md): a model that runs outside the pipeline reads a packet (wenart.reading_agent packet: sheets, region crops, stair crops, draft.json by id, questions.json, tools.md) and writes one proposals.json; code measures every proposal against the drawing (verify), keeps what the drawing confirms (from_documents) or does not contradict (inferred, with the model, the round and the reason) and rejects the rest with the measurement; the accepted reading is what the pod receives. The rule reader stays the draft and the measuring instrument; a proposal never moves or deletes a drawn line the checks confirm; the model never types coordinates, it points at ids or a pixel box on a named packet image.",
    "lesson": "The reasoning reader's harness (round R1, 9 Dec 2026, phase 2 of docs/roadmap_structure.md): a model that runs outside the pipeline reads a packet (wenart.reading_agent packet: sheets, region crops, stair crops, draft.json by id, questions.json, tools.md) and writes one proposals.json; code measures every proposal against the drawing (verify), keeps what the drawing confirms (from_documents) or does not contradict (inferred, with the model, the round and the reason) and rejects the rest with the measurement; the accepted reading is what the pod receives. The rule reader stays the draft and the measuring instrument; a proposal never moves or deletes a drawn line the checks confirm; the model never types coordinates, it points at ids or a pixel box on a named packet image.",
@@ -7521,7 +7534,10 @@
    "area": "reading",
    "status": "open",
    "checks": [
-    "test:tests/test_roundR4_reading_agent_20261210.py::test_cause6_the_new_thresholds_are_named_in_the_defaults_and_in_the_builtin_set"
+    "test:tests/test_roundR4_reading_agent_20261210.py::test_cause6_the_new_thresholds_are_named_in_the_defaults_and_in_the_builtin_set",
+    "test:tests/test_roundR4_reading_agent_20261210.py::test_cause3_the_reach_is_the_builders_join_tolerance_plus_half_a_wall",
+    "test:tests/test_roundR4_reading_agent_20261210.py::test_cause6_a_label_off_the_plan_that_stands_at_a_door_of_the_outer_wall_is_by_design",
+    "test:tests/test_roundR4_reading_agent_20261210.py::test_cause6_an_entrance_missing_finding_needs_a_door_of_the_outer_wall_near_the_drawn_entrance"
    ],
    "request": "A verdict's reach is the finding's own reach (one named value shared with the check that raised it) and a label rule reads the label's kind from the room-name table: a door near a living room's label is no entrance (review of R4, B3)",
    "lesson": "A verdict's reach is the finding's own reach (one named value shared with the check that raised it) and a label rule reads the label's kind from the room-name table: a door near a living room's label is no entrance (review of R4, B3)",
@@ -7855,6 +7871,118 @@
    "checks": [],
    "request": "A lesson that no stage consumes teaches nothing: every lesson of the reading area must name its measure in its checks (a reading check RC<n>, a gate gate:<name> or a test test:<file>::<test> that exists) or be shown to the reader in packet.md (section \"What the user has taught us about reading\", the unmeasured lessons first, newest first, the limit and the line length named in defaults.yaml and the built-in set); exempting an area from the coverage test without a consumer hides lessons, it does not measure them (review of R4, pass 5, item 7).",
    "lesson": "A lesson that no stage consumes teaches nothing: every lesson of the reading area must name its measure in its checks (a reading check RC<n>, a gate gate:<name> or a test test:<file>::<test> that exists) or be shown to the reader in packet.md (section \"What the user has taught us about reading\", the unmeasured lessons first, newest first, the limit and the line length named in defaults.yaml and the built-in set); exempting an area from the coverage test without a consumer hides lessons, it does not measure them (review of R4, pass 5, item 7).",
+   "question": null
+  },
+  {
+   "id": "UL787",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause1_a_hull_wall_completion_on_a_drawn_line_is_a_wall_of_the_round_and_comes_before_the_room",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause1_without_that_wall_the_room_is_still_rejected_and_the_message_names_the_open_ends"
+   ],
+   "request": "A room closes from the walls of its own round: every wall the reader builds in a file (a line_role wall, a hull_wall completion that points at a drawn line, the joins) is applied to the wall network before any room or opening of the same file is measured, in verify and in apply by one order function; and a face that stays open says which wall ends are free, so the reader knows which line to point at.",
+   "lesson": "A room closes from the walls of its own round: every wall the reader builds in a file (a line_role wall, a hull_wall completion that points at a drawn line, the joins) is applied to the wall network before any room or opening of the same file is measured, in verify and in apply by one order function; and a face that stays open says which wall ends are free, so the reader knows which line to point at.",
+   "question": null
+  },
+  {
+   "id": "UL788",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause2_two_anchor_pairs_that_land_on_the_wrong_side_demand_a_mirror_the_walls_measure_it",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause2_the_pin_mirrors_the_region_transform_and_records_it_as_inferred",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause2_one_anchor_alone_never_flips_and_a_turn_or_a_shift_is_never_read_as_a_mirror"
+   ],
+   "request": "A storey drawn mirrored against the one below is registered as a reflection when two anchor pairs demand it: code measures the flip against the drawn walls, the level is labelled inferred (mirrored), and the page is read mirrored back. Review 1.2: the pin of a mirrored storey is the whole reflection (axis, pivot, shift: register.Pin): every place a verdict carries on that level (wall lines, outlines, openings, stair-veto and continuity checks) goes through it, and the pins are composed again after the mirror is accepted. Review pass 2: the arrival of a stair is laid by the same pin as its footprint (pin_map), and the pin applied is logged as a record (register.Pin.to_record: shift, axis, pivot), never as a shift alone. Review pass 3: a mirrored storey that already stands on its anchor (a shift within anchor_confirm_m) is still mirrored; apply and verify share one rule (register.anchor_state_flipped), so cx.pins never holds a plain (0, 0) for a storey the apply reflects; the messages of the stair vetoes and of the lift-continuity refusal name the pin of both storeys (pin_text), the mirror or the shift.",
+   "lesson": "A storey drawn mirrored against the one below is registered as a reflection when two anchor pairs demand it: code measures the flip against the drawn walls, the level is labelled inferred (mirrored), and the page is read mirrored back. Review 1.2: the pin of a mirrored storey is the whole reflection (axis, pivot, shift: register.Pin): every place a verdict carries on that level (wall lines, outlines, openings, stair-veto and continuity checks) goes through it, and the pins are composed again after the mirror is accepted. Review pass 2: the arrival of a stair is laid by the same pin as its footprint (pin_map), and the pin applied is logged as a record (register.Pin.to_record: shift, axis, pivot), never as a shift alone. Review pass 3: a mirrored storey that already stands on its anchor (a shift within anchor_confirm_m) is still mirrored; apply and verify share one rule (register.anchor_state_flipped), so cx.pins never holds a plain (0, 0) for a storey the apply reflects; the messages of the stair vetoes and of the lift-continuity refusal name the pin of both storeys (pin_text), the mirror or the shift.",
+   "question": null
+  },
+  {
+   "id": "UL789",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause3_a_room_with_no_door_on_a_level_that_draws_none_gets_the_door_of_its_twin",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause3_a_level_that_draws_a_door_gets_none_even_when_a_room_has_none",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause3_the_reader_proposes_it_for_a_room_and_code_measures_it_the_apply_cuts_the_doors_in"
+   ],
+   "request": "A plan that draws no door or gap at all (a convention of the drawing, measured) is not read as a building without doors: each room it cannot enter gets the drawn doors of its twin on a level that draws doors, inferred; never on a plan that draws doors, never without a twin. Review 1.5: a twin matches in PLACE (the flat's frame and offset, voted by at least door_twin_votes_min rooms), a carried door is cut only into an interior wall with the room on one side and the twin's neighbour kind on the other (never an outer wall), and the reader's doors carry model, round and reason, are measured on this reading and honour rules_off. Review pass 2: the reader's proposal is refused by verify, as by apply, when the rule is switched off.",
+   "lesson": "A plan that draws no door or gap at all (a convention of the drawing, measured) is not read as a building without doors: each room it cannot enter gets the drawn doors of its twin on a level that draws doors, inferred; never on a plan that draws doors, never without a twin. Review 1.5: a twin matches in PLACE (the flat's frame and offset, voted by at least door_twin_votes_min rooms), a carried door is cut only into an interior wall with the room on one side and the twin's neighbour kind on the other (never an outer wall), and the reader's doors carry model, round and reason, are measured on this reading and honour rules_off. Review pass 2: the reader's proposal is refused by verify, as by apply, when the rule is switched off.",
+   "question": null
+  },
+  {
+   "id": "UL790",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4a_a_labelled_indoor_room_of_another_type_at_the_point_says_the_missing_lift_or_balcony_is_false",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4b_a_balcony_without_a_door_that_is_a_canopy_is_refuted_by_the_space_that_names_it_a_canopy",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4c_a_label_that_names_a_duct_is_no_room_the_text_of_it_refutes_the_unbuilt_shaft_finding",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4d_the_entrance_role_takes_the_drawings_entrance_words_as_data_and_a_canopy_is_no_entrance",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause4e_a_finish_table_of_two_rows_under_a_title_is_a_table_the_threshold_is_the_rows_besides_the_label"
+   ],
+   "request": "A finding of a thing the drawing says is not there (a lift or balcony missing at a point, a balcony with no door, an unbuilt shaft, an entrance label) is refuted by what code measures at the place: a labelled indoor room of another type, a canopy, a duct label, the entrance words of the room-name table, a two-row finish table under a title. Review 1.3: a canopy refutes a balcony_no_door finding only when it IS the space the finding names (its element, or an outline that holds its place within finding_inside_tol_m); a canopy beside a balcony is no evidence about the balcony.",
+   "lesson": "A finding of a thing the drawing says is not there (a lift or balcony missing at a point, a balcony with no door, an unbuilt shaft, an entrance label) is refuted by what code measures at the place: a labelled indoor room of another type, a canopy, a duct label, the entrance words of the room-name table, a two-row finish table under a title. Review 1.3: a canopy refutes a balcony_no_door finding only when it IS the space the finding names (its element, or an outline that holds its place within finding_inside_tol_m); a canopy beside a balcony is no evidence about the balcony.",
+   "question": null
+  },
+  {
+   "id": "UL791",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause5_a_single_line_on_the_wall_layer_that_bounds_an_outdoor_label_closes_its_face_as_a_railing_edge",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause5_an_indoor_face_never_closes_on_a_single_line_and_neither_do_wall_pairs_or_other_layers",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause5_the_check_counts_the_drawn_face_of_a_closed_railing_space_as_built"
+   ],
+   "request": "An outdoor space whose outer edge is one line on the wall layer (a railing) is closed as a railing edge, inferred, at the railing height; a wall pair is a wall, and an indoor face never closes on a single line.",
+   "lesson": "An outdoor space whose outer edge is one line on the wall layer (a railing) is closed as a railing edge, inferred, at the railing height; a wall pair is a wall, and an indoor face never closes on a single line.",
+   "question": null
+  },
+  {
+   "id": "UL792",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_parts_of_a_split_tag_read_as_one_tag_beside_a_line_or_one_under_the_other",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_glazed_tags_of_a_wall_find_the_split_tag_and_the_joined_one_is_noted",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause6_the_ingests_tag_readers_take_the_split_tag_too_and_the_gap_is_named"
+   ],
+   "request": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; the readers that take the joined tag are the reader's glazed-wall tags (verify.glazed_tags), tag_binding.bind and the generic ingest's window and door tag readers (core.split_size_tags, _door_evidence); the readers of the building's text dicts (the lift-door tag in the build's core rules, twins size tags, crossdoc.size_tags RC11) do not yet (carry-over of review pass 2). Review 1.1: a tag of several texts holds a code (a part that starts with a letter); two bare numbers side by side are never a tag, and a stacked width over height of bare numbers is the pair rule's (core.paired_size_tags), returned once.",
+   "lesson": "A size tag the drafter wrote as several short texts (a code, a width, a height) is one tag: adjacent short texts of one layer, rotation and height join when the gap between them is under tag_join_gap_m; the readers that take the joined tag are the reader's glazed-wall tags (verify.glazed_tags), tag_binding.bind and the generic ingest's window and door tag readers (core.split_size_tags, _door_evidence); the readers of the building's text dicts (the lift-door tag in the build's core rules, twins size tags, crossdoc.size_tags RC11) do not yet (carry-over of review pass 2). Review 1.1: a tag of several texts holds a code (a part that starts with a letter); two bare numbers side by side are never a tag, and a stacked width over height of bare numbers is the pair rule's (core.paired_size_tags), returned once.",
+   "question": null
+  },
+  {
+   "id": "UL793",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause7_the_packet_and_the_gate_count_the_loops_open_findings_with_one_function",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause7_the_packets_open_field_is_the_gates_and_names_the_judges_rows_apart"
+   ],
+   "request": "The loop's open count is one function for the packet and the gate: open findings that are not the judge's opinions; the judge's rows are listed beside them, never counted in the target.",
+   "lesson": "The loop's open count is one function for the packet and the gate: open findings that are not the judge's opinions; the judge's rows are listed beside them, never counted in the target.",
+   "question": null
+  },
+  {
+   "id": "UL794",
+   "date": "2026-12-10",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause8_a_pin_nine_km_away_is_no_agreement_even_when_no_signature_holds_a_scale",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause8_a_measure_is_a_defined_test_a_defined_check_and_a_rule_the_check_names",
+    "test:tests/test_roundR5_reading_agent_20261210.py::test_cause8_the_guess_of_an_area_knows_the_readers_own_phrases_and_not_the_architects_self_check"
+   ],
+   "request": "Carry-overs that no stage may drop (R5 cause 8): a place with no scale is still compared when the file is the same, in the drawing's own units (ident_scaleless_tol_units), never at a guessed scale; a measured packet keeps the identity of the made one (zoom crops are no packet images); a lesson's area is guessed from the reading's own phrases only, a reading lesson never carries the architect's checks, and a measure is a defined test, a defined reading check and a rule it names. Review 1.9: a test measure may be Class::test or a parametrized id but never a nested helper.",
+   "lesson": "Carry-overs that no stage may drop (R5 cause 8): a place with no scale is still compared when the file is the same, in the drawing's own units (ident_scaleless_tol_units), never at a guessed scale; a measured packet keeps the identity of the made one (zoom crops are no packet images); a lesson's area is guessed from the reading's own phrases only, a reading lesson never carries the architect's checks, and a measure is a defined test, a defined reading check and a rule it names. Review 1.9: a test measure may be Class::test or a parametrized id but never a nested helper.",
    "question": null
   }
  ]

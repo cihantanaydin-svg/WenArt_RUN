@@ -355,7 +355,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             pairs.append((dec, np_pair(pa, pb), a, b))
         dec0, (pa0, pb0), a0, b0 = pairs[0]
         shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
-        d_theta, pivot, note = 0.0, pb0, ""
+        d_theta, pivot, note, flip_axis = 0.0, pb0, "", None
         used = [dec0]
         distinct = [x for x in pairs[1:] if (x[2].get("thing"), x[3].get("thing")) != (a0.get("thing"), b0.get("thing"))]
         if distinct:
@@ -370,7 +370,20 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                     pr = {}
                 note = (f"; the two anchors turn the storey {ang:+.2f} degrees ("
                         + (pr.get("why") or "not measured against the drawn walls") + f"): {RG.TURN_NOT_APPLIED}")
-        state, why = RG.anchor_state(shift, True, False, q, rb.id)
+            # round R5 (cause 2): the two anchors may say that the storey is drawn as the MIRROR IMAGE of the one below: the verifier measured the
+            # reflection on the drawn walls (``pair_flip.applied``, an x or y axis of the drawing); the axis is measured again here, in the frames as
+            # they stand now, and must be the same axis
+            pf = (dec1.get("effect") or {}).get("pair_flip") or {}
+            if pf.get("applied") and pf.get("ok") and pf.get("kind") in ("x", "y") and sorted(pf.get("with") or []) == sorted([dec0["id"], dec1["id"]]):
+                fl, fnote = RG.anchor_flip(pa0, pb0, pa1, pb1, q)
+                if fl is not None and fl["kind"] == pf["kind"]:
+                    flip_axis = 90.0 if fl["kind"] == "x" else 0.0
+                    used.append(dec1)
+                    d_theta, note = 0.0, (f"; MIRRORED about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis (the two anchors say the "
+                                          f"storey is drawn as the mirror image of the one below: {pf.get('why')}; inferred)")
+                else:
+                    note += f"; the mirror the verifier measured does not hold in the frames as they stand: {fnote or 'another axis'}"
+        state, why = RG.anchor_state_flipped(shift, True, False, q, rb.id, flip_axis is not None)   # a storey on its anchor already still has to be mirrored
         if state in ("failed", "confirmed"):
             for dec, *_ in pairs:
                 out.append(outcome(dec, state, why))
@@ -382,7 +395,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                  "decisions": [d["id"] for d in used],
                  "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
                  "reason": str(dec0.get("reason") or "")[:300]}
-        recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent) for r in group]
+        recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent, flip_axis) for r in group]
         # a plan the rule reader laid on this plan's stairs (``stair_layer``) stands where it does: it follows the pin
         # (unless it has an anchor of its own: that places it)
         # (pass 2, S4) and so does a plan laid on a plan that follows: the chain of followers moves with its first plan
@@ -394,7 +407,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             for fo in plans:
                 if fo.id not in moved_ids and fo.id not in groups and (fo.registration or {}).get("method") == "stair_layer" \
                         and ((fo.registration or {}).get("stair_layer") or {}).get("target") in moved_ids:
-                    RG.follow_level(fo, outlines, shift, (fo.registration["stair_layer"]["target"]))
+                    RG.follow_level(fo, outlines, shift, (fo.registration["stair_layer"]["target"]),
+                                    (flip_axis, pivot) if flip_axis is not None else None)
                     moved_ids.add(fo.id)
                     followers.append({"region": fo.id, "level": (fo.level or {}).get("id")})
                     grew = True
@@ -407,6 +421,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         for dec, (pa, pb), *_ in pairs:
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
                        "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id, "followers": followers}
+            if flip_axis is not None:
+                changed.update(mirrored=True, flip_axis_deg=flip_axis, pivot=[round(float(pivot[0]), 4), round(float(pivot[1]), 4)])
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
                                + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
@@ -834,6 +850,39 @@ def refute_finding(building: dict, dec: dict) -> dict:
 from wenart.schema.contracts import STAIR_VETO_KINDS            # one definition (pass 2, S5): the contract's
 
 
+def apply_door_from_twin(building: dict, dec: dict) -> dict:
+    """Round R5 (cause 3): the doors of a room's twin, cut into the reading (``complete.doors``: measured again on this building, the
+    reader's file gives only the room's id)."""
+    from wenart.blender.complete import doors as DO
+    from wenart.blender.complete import params as cparams
+
+    room_id = (dec.get("effect") or {}).get("room") or (dec.get("effect") or {}).get("target")
+    room = next((r for r in building.get("rooms") or [] if r.get("id") == room_id), None)
+    if room is None:
+        return outcome(dec, "not_found", f"{room_id} is no room of this reading: no door is completed")
+    from wenart.ingest import rule_guards as RG
+    from wenart.reading_check import sense as S
+
+    if not RG.active("r5_door_from_twin", building):
+        return outcome(dec, "failed", "the rule r5_door_from_twin is switched off for this reading (rules_off): the reader's proposal does not turn it on")
+    lid = room.get("level_id")
+    # the room is measured again on THIS reading (review 1.5): a room that has its way in, or needs none, gets nothing from a proposal made on another one
+    lv = next((x for x in building.get("levels") or [] if x.get("id") == lid), {})
+    if not S.room_needs_door(room, lv, S.room_access(building, lid)[0], [sp for _, sp in S.stairs_of(building, lid)]):
+        return outcome(dec, "failed", f"{room_id} has a way in already or needs none (the reading check's rule 5): no door is completed")
+    found = DO.room_doors(building, room, cparams())
+    rec = DO.add_doors(building, room, found)
+    if rec is None:
+        return outcome(dec, "failed", found["why"] or f"no door is completed for {room_id}")
+    for o in building.get("openings") or []:
+        if o.get("id") in rec["items"]:
+            # CLAUDE.md: every AI change carries the model, the round and the reason; the rule's own evidence stays first
+            o.setdefault("evidence", []).append(dict(evidence(dec, "reading_agent_door_from_twin"), reason=str(dec.get("reason") or "")[:300]))
+            o["adjusted_by_ai"] = adjusted(dec, "reading_agent_door_from_twin", {"added": [None, o["id"]]})
+    return outcome(dec, "applied", f"{', '.join(rec['items'])}: the doors of the twin {found['twin']} ({found['frame']}) are cut into {room['level_id']}",
+                   {"openings": rec["items"], "completion": rec["id"]})
+
+
 def keep_completions(building: dict, decs: list) -> list:
     """``building["agent_completions"]``: the slabs the agent forces and the vetoes it gives, read by ``wenart.blender.complete``
     (``slabs``): ``[{"id", "action": "slab"|"none", "level", "target", "kind", "items", "reason", "model", "round", "label"}]``."""
@@ -862,6 +911,9 @@ def keep_completions(building: dict, decs: list) -> list:
                 out.append(outcome(dec, "applied", f"the build skips the {', '.join(stair_kinds)} completion of {', '.join(names)}: "
                                                    f"read by the stair completion, the reason goes to the build log"))
                 continue
+        if e.get("completion") == "door_from_twin":
+            out.append(apply_door_from_twin(building, dec))
+            continue
         if e.get("completion") == "none":
             if not ({"slab", "slab_piece"} & set(e.get("veto_kinds") or [])):
                 out.append(outcome(dec, "recorded", "the veto names no slab completion here (" + (", ".join(e.get("veto_kinds") or [])
@@ -904,6 +956,10 @@ def pinned_shifts(outcomes: list) -> dict:
         if not (o.get("op") == "stacking_anchor" and o.get("outcome") == "applied" and ch.get("shift_m")):
             continue
         sh = (float(ch["shift_m"][0]), float(ch["shift_m"][1]))
+        if ch.get("mirrored") and ch.get("flip_axis_deg") is not None and ch.get("pivot"):
+            from wenart.sheets import register as RG
+
+            sh = RG.Pin.from_record(ch)           # review 1.2: the whole transform, the reflection too
         rows = [((ch.get("regions") or [""])[0] or "", ch.get("level"))] + [(x.get("region") or "", x.get("level")) for x in ch.get("followers") or []]
         for rid, lv in rows:
             if lv and (lv not in best or rid < best[lv][0]):

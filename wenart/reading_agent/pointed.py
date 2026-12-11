@@ -125,7 +125,13 @@ def agrees(old: dict, new: dict, p: dict) -> Optional[bool]:
     tol = float(p.get("ident_place_tol_m", 0.5))
     d = None
     mpu = new.get("mpu") or old.get("mpu")
-    if old.get("at") and new.get("at") and mpu:
+    if old.get("at") and new.get("at") and not mpu and old.get("file") and old.get("file") == new.get("file"):
+        # no scale on either signature, but the same drawing file: the two places are compared in the drawing's own units (review 1.9: a guessed scale
+        # let a pin 40 units away agree in a metre drawing); one reading of one file puts one thing at one place
+        if math.hypot(old["at"][0] - new["at"][0], old["at"][1] - new["at"][1]) > float(p.get("ident_scaleless_tol_units", 0.5)):
+            return False
+        d = 0.0
+    elif old.get("at") and new.get("at") and mpu:
         # the place is compared in the DRAWING's frame: the building's metres follow the registration of the storey, which the published pins moved
         # (the same stair is 2.8 m elsewhere in the building's frame once its anchor is pinned): ``at_m`` is kept for the reader, never compared
         d = math.hypot(old["at"][0] - new["at"][0], old["at"][1] - new["at"][1]) * float(mpu)

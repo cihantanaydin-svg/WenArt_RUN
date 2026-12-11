@@ -289,6 +289,86 @@ def glued_convention(texts) -> Optional[dict]:
     return out or None
 
 
+# Round R5 (cause 6): a size tag the drafter wrote as several short texts ('P10', '470', '205': the code with its number, the width, the
+# height), side by side or one under the other. ``join_split`` reads them as one tag.
+TAG_JOIN_GAP_M = 0.30           # parts of one tag stand this close (the clear gap between their boxes), no farther (= defaults.yaml reading_agent.tag_join_gap_m)
+TAG_PART_RE = re.compile(r"^[A-Za-z]{0,3}\d{1,4}$")      # one part: a code with its number ('P10'), or a number ('470')
+TAG_PART_MAX = 4                # a tag is written as at most this many parts
+TAG_PART_HEIGHT_TOL = 0.25      # the parts' text heights agree within this share
+TAG_PART_ANGLE_DEG = 5.0        # ... and so do their rotations
+TAG_PART_WIDTH_PER_HEIGHT = 0.6   # the width of a character in text heights, where a text carries no box
+TAG_PART_SIZE_CM = (30, 600, 400)   # parts read as a tag only when the width is 30-600 cm and the height 30-400 cm ('P10/470' is no size)
+
+
+def join_split(items, text_of, centre_of, height_of, layer_of=lambda t: None, rotation_of=lambda t: 0.0, gap: float = TAG_JOIN_GAP_M,
+               width_per_height: float = TAG_PART_WIDTH_PER_HEIGHT, convention=None) -> list:
+    """The size tags written as several short texts (pure; all lengths in the unit of ``centre_of`` and ``height_of``, ``gap`` too): texts
+    of one layer, one rotation and one height (``TAG_PART_HEIGHT_TOL``), each a ``TAG_PART_RE`` part that is no tag alone, whose boxes (the
+    text's width from its characters and height) are at most ``gap`` apart, on one line or one under the other, form a group of two to
+    ``TAG_PART_MAX`` parts that holds a code (a part that starts with a letter: never bare numbers alone, review 1.1). The group in reading order (top to bottom, left to right) is a tag when its parts read as one: joined by a
+    space, as a code and ``W/H``, or as ``W/H`` (``parse``, never an ambiguous width). Each text joins at most one group.
+    ``[{"items": [...], "text": the tag, "centre": (x, y), "height": h}]``."""
+    import math
+
+    parts = []
+    for it in items or []:
+        text = str(text_of(it) or "").strip()
+        h = float(height_of(it) or 0.0)
+        if text and h > 0 and TAG_PART_RE.match(text) and parse(text, layer_of(it), convention) is None:
+            parts.append((it, text, h, tuple(centre_of(it)), float(rotation_of(it) or 0.0), layer_of(it)))
+    parent = list(range(len(parts)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, (_a, ta, ha, ca, ra, la) in enumerate(parts):
+        for j in range(i + 1, len(parts)):
+            _b, tb, hb, cb, rb, lb = parts[j]
+            if la != lb or abs((ra - rb + 180.0) % 360.0 - 180.0) > TAG_PART_ANGLE_DEG or abs(ha - hb) > TAG_PART_HEIGHT_TOL * max(ha, hb):
+                continue
+            r = math.radians(ra)
+            ux, uy, nx, ny = math.cos(r), math.sin(r), -math.sin(r), math.cos(r)
+            dx, dy = cb[0] - ca[0], cb[1] - ca[1]
+            along, across = abs(dx * ux + dy * uy), abs(dx * nx + dy * ny)
+            wa, wb = len(ta) * ha * width_per_height, len(tb) * hb * width_per_height
+            h = max(ha, hb)
+            same_line = across <= 0.5 * h and along - (wa + wb) / 2.0 <= gap
+            stacked = along <= (max(wa, wb) / 2.0 + 0.5 * h) and across - (ha + hb) / 2.0 <= gap and across > 0.5 * h
+            if same_line or stacked:
+                parent[find(i)] = find(j)
+    groups: dict = {}
+    for i in range(len(parts)):
+        groups.setdefault(find(i), []).append(parts[i])
+    out = []
+    for g in groups.values():
+        if not 2 <= len(g) <= TAG_PART_MAX:
+            continue
+        r = math.radians(g[0][4])
+        ux, uy, nx, ny = math.cos(r), math.sin(r), -math.sin(r), math.cos(r)
+        h = max(x[2] for x in g)
+        g = sorted(g, key=lambda x: (-round((x[3][0] * nx + x[3][1] * ny) / (0.5 * h)), x[3][0] * ux + x[3][1] * uy))
+        texts = [x[1] for x in g]
+        if not any(t[:1].isalpha() for t in texts):
+            # review 1.1: bare numbers are no tag (two chain-dimension values side by side are not a door's size); the stacked width over height of
+            # a plain text layer is the ingest's pair rule (``core.paired_size_tags``), which keeps its own checks. A tag of several texts holds its code.
+            continue
+        forms = [" ".join(texts)]
+        if texts[0][:1].isalpha() and len(texts) >= 3:
+            forms.append(texts[0] + " " + "/".join(texts[1:]))
+        forms.append("/".join(texts))
+        layer = g[0][5]
+        text = next((f for f in forms if (t := parse(f, layer, convention)) is not None and not t.ambiguous
+                     and TAG_PART_SIZE_CM[0] <= t.w_cm <= TAG_PART_SIZE_CM[1] and TAG_PART_SIZE_CM[0] <= t.h_cm <= TAG_PART_SIZE_CM[2]), None)
+        if text is None:
+            continue
+        out.append({"items": [x[0] for x in g], "text": text, "height": h, "layer": layer,
+                    "centre": (sum(x[3][0] for x in g) / len(g), sum(x[3][1] for x in g) / len(g))})
+    return out
+
+
 def size_cm(text, layer=None, convention=None) -> Optional[tuple[int, int]]:
     """``(width, height)`` in cm of the tag ``text`` writes (the first reading of an ambiguous one), or None (pure)."""
     t = parse(text, layer, convention)

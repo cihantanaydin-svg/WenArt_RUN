@@ -188,6 +188,10 @@ levels:
   plinth_min: 0.15                 # the facade plinth is at least this high
   mark_tol: 0.02                   # L4: built floors and ground vs the marks
   parapet: 0.30                    # flat_cut roof (a single drawn ground floor): the parapet above the roof slab (our assumption)
+  railing_height_m: 1.00           # round R5 (cause 5): a railing edge (a single drawn line on the wall layer that closes an outdoor label's face with the facade) is this high (levels.outdoor.SPACE mirrors it)
+  railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
+  partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
+  partner_overlap_m: 0.3           # ... the partner must run along it at least this far
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:
@@ -240,6 +244,13 @@ complete:
   landing_min_m2: 0.60             # ... and is not built when the free ground outside holds less than this
   landing_door_min_m: 0.70         # ... only a door this wide (a narrower opening is no door) ...
   landing_door_max_m: 3.00         # ... to this wide (a wider one is a facade glazing), with drawn door evidence (E1's option door_landing)
+  door_twin_rooms_min: 4           # r5_door_from_twin: a level with this many rooms or more and no drawn door or gap draws no doors (a convention of the plan)
+  door_twin_iou_min: 0.90          # ... a twin lies on the room (one of eight frames) with at least this overlap (intersection over union) ...
+  door_twin_area_tol: 0.08         # ... and an area within this share of the larger one
+  door_twin_wall_reach_m: 0.30     # ... a carried door is cut into the wall of the level within this of its place (plus half the wall's thickness)
+  door_twin_margin_m: 0.05         # ... clear of the wall's ends and of the openings already there by this much
+  door_twin_votes_min: 2           # review 1.5: a frame of a source level needs this many rooms of this level on rooms of it (the flat's frame, never one room)
+  door_twin_side_probe_m: 0.15     # ... a carried door's wall has a room on each side, found this far (plus half the wall) from its centre
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
@@ -377,7 +388,7 @@ reading_agent:
   finding_table_rows_min: 4       # round R3 (room_missing, plan_not_read): a label is a schedule table's when this many texts stand in its column ...
   finding_table_align_m: 0.4      # ... aligned within this (metres on the drawing), each with a number in its row
   finding_table_reach_m: 12.0     # ... searched within this of the label (metres on the drawing)
-  finding_finish_rows_min: 3      # round R4 (cause 6): a finish list (rows of letters, no numbers) is a table when this many rows stand in the label's column ...
+  finding_finish_rows_min: 1      # round R4 (cause 6): a finish list (rows of letters, no numbers) is a table when this many OTHER rows stand in the label's column (round R5, cause 4e: 1, a two-row table; was 3) ...
   finding_table_title_ratio: 1.3  # ... and a title in letters this many times as tall as the label's stands above them ...
   finding_table_title_reach_m: 3.0   # ... within this of the column (metres on the drawing)
   line_box_meet_reach_m: 0.5      # review of 10 Dec 2026: a wall drawn in a picture box meets a built wall end or the plan hull within this
@@ -405,3 +416,16 @@ reading_agent:
   glazed_on_line_m: 0.3           # ... and a tag this close to the line is standing on it (the role's second defining condition)
   glazed_dup_m: 0.3               # ... the same tag text twice within this (a text drawn on two layers) is one tag
   room_shop_m2: [6.0, 600.0]      # round R4 (room_add type shop): the area of a commercial unit's face (min, max)
+  room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
+  room_open_end_count: 6           # ... at most this many, nearest first
+  room_open_end_gap_min_m: 0.03    # ... an end within this of another line is joined (drawing precision), not open
+  stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
+  stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
+  finding_inside_tol_m: 0.05       # round R5 (cause 4a): a labelled indoor room holds a finding's place when the place lies within this of its outline
+  tag_join_gap_m: 0.30             # round R5 (cause 6): the parts of a size tag written as several texts stand this close (clear gap between their boxes); ingest/tag_grammar.TAG_JOIN_GAP_M mirrors it
+  tag_part_max: 4                  # review 1.1 (cause 6): a size tag is written as at most this many texts; ingest/tag_grammar.TAG_PART_MAX
+  tag_part_height_tol: 0.25        # the parts of one tag have text heights within this share; tag_grammar.TAG_PART_HEIGHT_TOL
+  tag_part_angle_deg: 5.0          # ... and rotations within this many degrees; tag_grammar.TAG_PART_ANGLE_DEG
+  tag_part_width_per_height: 0.6   # the width of a character in text heights where a text carries no box; tag_grammar.TAG_PART_WIDTH_PER_HEIGHT
+  tag_part_size_cm: [30, 600, 400] # parts read as a tag only when width is 30-600 cm and height 30-400 cm; tag_grammar.TAG_PART_SIZE_CM
+  ident_scaleless_tol_units: 0.5   # review 1.9 (cause 8): two signatures of one drawing file with no scale on either compare their places in the drawing's own units, within this

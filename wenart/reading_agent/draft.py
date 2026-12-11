@@ -115,6 +115,18 @@ def latest_loop_findings(project: str, loop_dir: Optional[Path] = None) -> tuple
     return [f for f in data.get("findings") or [] if f.get("project") == project], d.name, d
 
 
+def open_loop_findings(findings: list) -> list:
+    """The loop's findings that are the reader's target: status open, and not an opinion of the judge (``check: judge``; ``loop.stale_check``
+    measures no judge row against a reading). ONE function for the packet's count (``build``) and the gate's (``gate._loop``, ``gate._loop_open``):
+    round R5 (cause 7) found real13 at 99 in the packet and 84 in the gate, the 15 judge rows."""
+    return [f for f in findings or [] if (f.get("status") or "open") == "open" and f.get("check") != "judge"]
+
+
+def judge_open_findings(findings: list) -> list:
+    """The judge's opinions the loop still lists as open (``check: judge``): listed in the packet beside the target, never counted in it."""
+    return [f for f in findings or [] if (f.get("status") or "open") == "open" and f.get("check") == "judge"]
+
+
 def loop_rows(findings: list, limit: int = 300) -> list:
     """The loop's findings as compact rows. Round R3 (item 2): the loop's own id holds ``/``, ``#`` and ``|`` and cannot be written in a
     proposal (the id format is strict), so every row has a packet id ``lf_<nnn>`` (``id``, numbered in the packet's order) and keeps the
@@ -326,7 +338,7 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
             "per_level": levels, "stairs": stair_rows(src),
             "self_check": {"verdict": check.get("verdict"), "counts": check.get("counts"), "error": check.get("error"),
                            "findings": check_r},
-            "loop_findings": {"date": loop_date, "open": sum(1 for f in loop if (f.get("status") or "open") == "open"),
+            "loop_findings": {"date": loop_date, "open": len(open_loop_findings(loop)), "open_judge": len(judge_open_findings(loop)),
                               "rows": loop_r},
             "completions": [{"id": c.get("id"), "rule": c.get("rule"), "kind": c.get("kind"), "level": c.get("level_id"),
                              "items": list(c.get("items") or [])[:12], "reason": str(c.get("reason") or "")[:240],
