@@ -31,6 +31,7 @@ BUILTIN_PARAMS = {
     "ramp_width": 1.20, "drive_slope": 0.12, "drive_extra_width": 0.60, "door_into_air": 1.50, "door_ground_reach": 5.0, "door_mark_reach": 1.5, "ground_reach": 25.0,
     "ground_outlier": 3.0, "room_offset_max": 1.0, "plane_residual": 0.10, "terrain_blend": 20.0, "plinth_min": 0.15,
     "mark_tol": 0.02, "parapet": 0.30,
+    "railing_height_m": 1.00, "railing_facade_min_m": 1.0, "partner_gap_m": [0.05, 0.60], "partner_overlap_m": 0.3,   # round R5 (cause 5): ``levels.outdoor.SPACE`` reads them from here
 }
 
 

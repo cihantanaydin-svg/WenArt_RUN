@@ -1114,3 +1114,19 @@ def test_full1_a_text_with_no_height_never_joins_and_does_not_stop_the_door_hint
                     evidence=[{"file": "x.dwg", "method": "vector", "layer": "TAGS", "entity": f"TEXT:{s}"}])
             for s, x in (("P10", 3.0), ("470", 3.5), ("205", 4.0))]
     assert [t.text for t in core.split_size_tags(bare + real)] == ["P10 470/205"]
+
+
+def test_full2_the_railing_thresholds_have_one_source_the_builtin_params_and_the_space_table_reads_them():
+    import yaml
+    from pathlib import Path
+
+    from wenart.levels import model as LMD
+    from wenart.levels import outdoor as OD2
+
+    data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert {**data["levels"], **data["brief"]["levels"]} == LMD.BUILTIN_PARAMS      # the test of test_levels_model: yaml block == built-in copy
+    for k in ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m"):
+        assert k in LMD.BUILTIN_PARAMS and k in data["levels"], k
+        norm = lambda v: tuple(v) if isinstance(v, (list, tuple)) else v
+        assert norm(OD2.SPACE[k]) == norm(LMD.BUILTIN_PARAMS[k]), k
+    assert isinstance(OD2.SPACE["partner_gap_m"], tuple) and isinstance(LMD.BUILTIN_PARAMS["partner_gap_m"], list)

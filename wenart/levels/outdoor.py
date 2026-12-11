@@ -59,6 +59,7 @@ from typing import Optional, Sequence
 from wenart import textfold as B
 from wenart import geometry as G
 from wenart.levels.columns import join_stacked_posts
+from wenart.levels.rules import BUILTIN_PARAMS as _R
 from wenart.drawn import keep_drawn
 
 # --------------------------------------------------------------------------
@@ -126,9 +127,9 @@ SPACE = {
     "axis_tol": 0.03, "axis_min": 3,
     "overlap_m2": 0.25,        # a space reaching this far into the level's wall outline gets the building cut out
     "flush_m": 0.15,           # a space at most this far over the garden needs no steps (site.PLATFORM level_tol)
-    "railing_height_m": 1.00,  # round R5 (cause 5): the height of a railing edge (= defaults.yaml levels.railing_height_m)
-    "railing_facade_min_m": 1.0,   # ... a face closes on single lines only where this much of its ring runs along the building's outline
-    "partner_gap_m": (0.05, 0.60), "partner_overlap_m": 0.3,   # ... a line with a parallel partner this far away (the other face of a wall) is no single line (= reading_check.PAIR_*)
+    "railing_height_m": _R["railing_height_m"],      # round R5 (cause 5): the height of a railing edge (one source: ``rules.BUILTIN_PARAMS`` = defaults.yaml levels:)
+    "railing_facade_min_m": _R["railing_facade_min_m"],   # ... a face closes on single lines only where this much of its ring runs along the building's outline
+    "partner_gap_m": tuple(_R["partner_gap_m"]), "partner_overlap_m": _R["partner_overlap_m"],   # ... a line with a parallel partner this far away (the other face of a wall) is no single line (= reading_check.PAIR_*)
 }
 
 

@@ -12684,3 +12684,15 @@ callers use the helper; the mixed mirrored/unmirrored words; the lift refusal on
   off in apply (apply then refuses the edit and logs it; nothing is built wrongly).
 - The carry-over of pass 2 still stands (the reflections of a chain of mirrored storeys do not compose in `disp`; finding keys compare places unreflected;
   "Saçak" as eaves; the tight `ident_scaleless_tol_units`).
+
+## Round R5, full tests
+
+The full suite on `2ad2c3c0` showed two R5 regressions, each fixed in its own commit with a wrong-case test.
+1. `core.split_size_tags` (cause 6) read `t.height` on every text; a bare text record with no `height` attribute (the minimal text of
+   `test_roundC1_cutline_openings`, and any caller passing bare records to `_door_evidence` / `_cut_line_hints`) crashed. The height is read with `getattr`;
+   a text without a height never joins a split tag, and the door hints are still read from it.
+2. The four cause-5 thresholds (`railing_height_m`, `railing_facade_min_m`, `partner_gap_m`, `partner_overlap_m`) sat under `levels:` in
+   `wenart/defaults.yaml` and in `levels.outdoor.SPACE` but not in the built-in copy `levels.rules.BUILTIN_PARAMS` that
+   `test_levels_model::test_builtin_params_match_defaults_yaml` pins. One source of truth: they are in `BUILTIN_PARAMS` (the yaml list form for
+   `partner_gap_m`) and `SPACE` reads them from there (the gap as a tuple).
+Nothing stays open from these two.
