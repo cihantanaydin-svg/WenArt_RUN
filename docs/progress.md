@@ -12873,3 +12873,12 @@ Reviewer: Opus 5.5, `git diff 7bec1626..922f577f`, 14 findings (one blocking). G
 | 12 | `assert A and B or C` | removed (the test was rewritten) | - |
 | 13 | table title and real13 numbers | corrected above (real19 gate ran at 0694b3aa; real13's re-run: 0 critical, 23 major) | - |
 | 14 | lessons | UL795-797 say "coordinator finding, no user words"; UL796 no longer claims what its tests did not measure | - |
+
+**real13 round 5 again at `cbe16f1c` (review pass 1; packet, verify, apply, gate and publish, stored proposals, the round-4 file as the published one):**
+verify 6 from documents / 23 inferred / 4 rejected, 100 of 100 standing decisions inherited, 0 dropped; `i4_p003` / `i4_p004` measured again on the
+unpinned reading (the baseline was made: `frame unpinned`, `from_documents`); `st019` / `st036` inherited; `st045` (the merge `win_L-1_001` +
+`d_L-1_002`, consumed by itself in the pinned reading) is now MEASURED on the reading without the agent's decisions (side by side in `w_L-1_004`, +0.00 m,
+tags 50/220 + 100/220, `frame unpinned`), no longer carried. Apply re-run: ready, 0 critical, 23 major. The gate's fresh reading is now the
+pre-flight's own stages (committed answers and `pipeline_final` included): fresh 0 critical vs re-run 0; gate holds, 0 -> 0 critical. Published file
+changed: sha256 `411ace39...` (`922f577f`) to `5e3803c5...` (only `i4_p045`'s `effect` differs: `frame: unpinned` and the places the reading without the
+decisions gives; the 129 decisions, their ids, verdicts and labels are the same).

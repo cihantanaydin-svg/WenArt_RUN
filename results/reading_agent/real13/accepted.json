@@ -3,7 +3,7 @@
  "project": "real13",
  "round": 5,
  "model": "Claude Opus 5.5",
- "reading_commit": "36dc6dba",
+ "reading_commit": "cbe16f1c",
  "documents": {
   "real13.dwg": "4523d64b88110f042407d77ac4567be34cc496dd83526dcacc9f842147147782",
   "brief.yaml": "8c11f889069681a4c9eab1e492f56bb887a696e32a2819302749993a8cc04064"
@@ -5143,7 +5143,8 @@
        9.951
       ]
      }
-    }
+    },
+    "frame": "unpinned"
    },
    "changes_draft": true,
    "decided_by": "agent",
