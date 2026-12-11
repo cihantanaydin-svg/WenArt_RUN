@@ -314,6 +314,11 @@ def check_verdicts(doc) -> list:
         out.append(f"verdicts: round is {doc.get('round')!r}, not an integer from 1")
     if not isinstance(doc.get("rejected_whole"), list):
         out.append("verdicts: rejected_whole is not a list")
+    bu = doc.get("baseline_unavailable")
+    if bu is not None:          # review pass 1 of round R6 (finding 3): the baseline of the anchors could not be made, with the two commits
+        if not (isinstance(bu, dict) and _text(bu.get("why")) and "packet_commit" in bu and "code_commit" in bu
+                and isinstance(bu.get("anchors_kept_not_measured_again"), list)):
+            out.append("verdicts: baseline_unavailable lacks why, packet_commit, code_commit or anchors_kept_not_measured_again")
     rows = doc.get("verdicts")
     if not isinstance(rows, list):
         return out + ["verdicts: verdicts is not a list"]
@@ -379,11 +384,51 @@ def check_gate(doc) -> list:
             out.append(f"{where}: published (the comparison with the state the published file gives) is missing")
         elif pc["evaluated"] and pc.get("published") is not None and not isinstance(pc.get("self_check"), dict):
             out.append(f"{where}: published has no self_check numbers")
+        out += check_gate_fresh(r.get("fresh"), where)
     for k, want in (("falls", False), ("holds", True)):
         listed = set(doc.get(k) or [])
         have = {r["project"] for r in rows if isinstance(r, dict) and r.get("holds") is want}
         if listed != have:
             out.append(f"gate: {k} lists {sorted(listed)}, the rows say {sorted(have)}")
+    return out
+
+
+def check_gate_fresh(fr, where: str) -> list:
+    """The ``fresh`` record of a gate row (round R6, ``gate.fresh_compare``): the reading the pod's own path gives the file against ``apply``'s re-run.
+    ``publish`` reads ``evaluated``, ``critical_fresh``, ``critical_applied`` and ``new_critical``; a record without them would make it refuse (or,
+    worse, accept) for a reason nobody can see."""
+    if not (isinstance(fr, dict) and isinstance(fr.get("evaluated"), bool)):
+        return [f"{where}: fresh (the reading of the pod's own path) is missing or has no true or false evaluated"]
+    if not fr["evaluated"]:
+        return [] if _text(fr.get("note")) else [f"{where}: fresh is not evaluated and says no reason (note)"]
+    out = []
+    for k in ("critical_fresh", "critical_applied"):
+        if not (isinstance(fr.get(k), int) and not isinstance(fr.get(k), bool) and fr[k] >= 0):
+            out.append(f"{where}: fresh.{k} is {fr.get(k)!r}, not a count")
+    if not isinstance(fr.get("new_critical"), list):
+        out.append(f"{where}: fresh.new_critical is not a list")
+    if not isinstance(fr.get("worse"), list):
+        out.append(f"{where}: fresh.worse is not a list")
+    return out
+
+
+def check_page_records(building) -> list:
+    """The page records of ``documents[].pages[]`` that a reader lays the source drawing under (round R6, review pass 1): ``mirrored`` is ``x``, ``y`` or
+    absent, and a mirrored page keeps the transform of the page AS THE INGEST READ IT (``page_mirror.as_built``: no reflection in it)."""
+    out = []
+    for d, doc in enumerate(building.get("documents") or []):
+        for i, pg in enumerate(doc.get("pages") or []):
+            if not isinstance(pg, dict) or pg.get("mirrored") in (None,):
+                continue
+            where = f"documents/{d}/pages/{i} {_id(pg)}"
+            if pg["mirrored"] not in ("x", "y"):
+                out.append(f"{where}: mirrored is {pg['mirrored']!r}, not x or y")
+                continue
+            tf = pg.get("transform_to_building")
+            if not (isinstance(tf, (list, tuple)) and len(tf) == 6 and all(_num(v) for v in tf)):
+                out.append(f"{where}: a mirrored page has no transform_to_building of six numbers")
+            elif tf[0] * tf[4] - tf[1] * tf[3] <= 0:
+                out.append(f"{where}: a mirrored page's transform_to_building reflects again (determinant {tf[0] * tf[4] - tf[1] * tf[3]:.3g}): it maps the mirrored page")
     return out
 
 
@@ -702,6 +747,22 @@ def check_anchor_effect(e: dict, where: str) -> list:
             out.append(f"{where}: effect.pair_flip is applied without a measured ok, an x or y axis and a pivot")
     if e.get("measured") is not None and not isinstance(e["measured"], bool):
         out.append(f"{where}: effect.measured is not true or false")
+    # round R6 (review pass 1, finding 3): an anchor kept WITHOUT being measured again (its baseline could not be made) says in which frame and round it was
+    # measured and that it was not measured on this packet
+    if e.get("unpinned_unavailable") is not None:
+        if e.get("frame") != "unpinned":
+            out.append(f"{where}: effect.unpinned_unavailable without frame unpinned (the measure kept is the unpinned frame's)")
+        if e.get("measured_on_this_packet") is not False:
+            out.append(f"{where}: effect.measured_on_this_packet is not false on an anchor kept without a new measure")
+        if e.get("measured") is True:
+            sh = e.get("shift_m")
+            if not (isinstance(sh, (list, tuple)) and len(sh) == 2 and all(_num(v) for v in sh)):
+                out.append(f"{where}: a kept measure has no shift_m (two numbers)")
+            if not isinstance(e.get("centres_m"), dict):
+                out.append(f"{where}: a kept measure has no centres_m")
+            mr = e.get("measured_round")
+            if not (isinstance(mr, int) and not isinstance(mr, bool) and mr >= 1):
+                out.append(f"{where}: a kept measure does not say the round it was made in (measured_round)")
     cm = e.get("centres_m")
     if cm is not None and not (isinstance(cm, dict) and all(isinstance(cm.get(k), (list, tuple)) and len(cm[k]) == 2
                                                            and all(_num(v) for v in cm[k]) for k in ("a", "b"))):
@@ -746,6 +807,7 @@ def check_building(building) -> list:
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
                 out += check_drawn_piece(rec)
+    out += check_page_records(building)
     out += check_completions(building)
     out += check_agent_completions(building)
     out += check_agent_finding_verdicts(building)

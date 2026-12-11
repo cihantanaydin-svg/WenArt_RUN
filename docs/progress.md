@@ -12787,9 +12787,11 @@ the gate holds when the two agree; `publish` refuses a fresh reading with 3 crit
 agreeing one; the thresholds are in the yaml and in `BUILTIN`. Lesson UL795 (`wenart.agent.lessons add`, area reading, measured by three of these tests).
 `tests/test_roundR4_standing_20261210.py` `_gate_file` carries a `fresh` record now (its publish test is about the published-state comparison).
 
-**Open.** Other readers that lay a source drawing on the building by a page transform and are not on `read_level_page` (`vision_check.plan_crop`
-inverts the page transform onto a rendered PDF/raster page; `reading_check.vector_measure` reads a region from the stored sheets box) do not mirror;
-they read DXF/PDF pages the ingest did not mirror so far (only vector DXF pages are mirrored), listed for R6's next causes.
+**Open (rewritten in review pass 1, finding 6; the first version of this note was false).** `vision_check.plan_crop`, `reading_check.vector_measure`
+and the pipeline's debug image read exactly the DXF region pages the ingest mirrors, and laid the unmirrored region on the mirrored page's transform
+(on the cause-1 fixture plan_crop mapped 0 of 6 room centres of the mirrored storey onto its raster, the debug image of it had 0 overlay pixels);
+that was not listed here. They were fixed in review pass 1 (section below). Still open: `reading_check.stroke_role_train` (a training tool over the
+sheets registry, no page record) does not mirror.
 
 ## Round R6, cause 2: a measured published anchor is not turned into a record by a failed re-measure (11 Dec 2026)
 
@@ -12836,17 +12838,38 @@ space `sa_L3_gezilemeyen_teras`) as "no thing of this reading", `st045` (opening
 **The rule.** One locator: `Source.resolve` resolves every thing kind a decision can name (slab: level `above_level_id`, outline; site item or
 outdoor space without an outline: its anchor point on its level), found by id first, then by place within the identity tolerance
 (`pointed.find`). A non-keep decision that the pinned reading already carries out (`pointed.carried_out`: an opening whose `merged_from` equals the
-decision's ids) is inherited as it was (`carried_out: true`, original points, no re-map), and the record of what it pointed at is not rewritten
+decision's ids; replaced in review pass 1 by `pointed.consumed`, see below) is inherited as it was (`carried_out: true`, original points, no re-map), and the record of what it pointed at is not rewritten
 from the fresh reading. No new threshold.
 
 **Tests** `tests/test_roundR6_standing_things_20261211.py` (3): every kind is resolved by the one locator; a standing keep on a slab and on an outdoor
 space survives a fresh reading; a merge whose product stands in the pinned reading is carried as it was. Lesson UL797.
 
-### Round R6, re-verification at 36dc6dba (11 Dec 2026)
+### Round R6, re-verification (11 Dec 2026; real19 gate run at 0694b3aa, real13 at 36dc6dba; superseded by the review-pass-1 table below)
 
 | project | apply rerun (critical / major) | pre-flight (critical / major) | gate | inherited |
 |---|---|---|---|---|
-| real19 (round 5, stored proposals) | 0 / 3 | 0 / 3, verdict ready (before the fix: 3 / 205) | falls: one new major, RC2 L1 0.051 m (tolerance 0.05 m) against the published state; `publish` refuses, nothing published | 34 inherited, 0 dropped |
-| real13 (round 5, stored proposals) | 0 / not separated in apply.md | 0 / 23, "fix before a pod run" (the two open stairs of the stair walk, as before) | holds: critical 0 -> 0, fresh process 0 critical vs re-run 0; published into `results/reading_agent/real13/accepted.json` | 100 of 100 standing decisions inherited, 0 dropped (st019, st036 inherited; st045 carried out by its own merge); the L3-L4 anchors `i4_p003` / `i4_p004` applied again (L4 moved (-2.95, +2.42) m) |
+| real19 (round 5, stored proposals) | 0 / 3 (the re-run's `reading_check`: ready) | 0 / 3, verdict ready (before the fix: 3 / 205) | falls: one new major, RC2 L1 0.051 m (tolerance 0.05 m) against the published state; `publish` refuses, nothing published | 34 inherited, 0 dropped |
+| real13 (round 5, stored proposals) | 0 / 23 (the re-run's `reading_check`: ready, 0 critical, 23 major, 55 minor) | 0 / 23, "fix before a pod run" (the two open stairs of the stair walk, as before) | holds: critical 0 -> 0, fresh process 0 critical vs re-run 0; published into `results/reading_agent/real13/accepted.json` | 100 of 100 standing decisions inherited, 0 dropped (st019, st036 inherited; st045 carried out by its own merge); the L3-L4 anchors `i4_p003` / `i4_p004` applied again (L4 moved (-2.95, +2.42) m) |
 
-Open: real19 round 5 stays unpublished (RC2 L1 0.051 m just above `STACK_TOL_M`, a policy call); `vision_check.plan_crop` and `reading_check.vector_measure` do not read a mirrored page as built; `test_mirror_halves_20261105.py::test_the_reviewers_variants_get_nothing_mirrored[s19-garden|s19-garden-bahce]` fail on the base commit 7bec1626 too (not from this round).
+Open: real19 round 5 stays unpublished (RC2 L1 0.051 m just above `STACK_TOL_M`, a policy call); `test_mirror_halves_20261105.py::test_the_reviewers_variants_get_nothing_mirrored[s19-garden|s19-garden-bahce]` fail on the base commit 7bec1626 too (not from this round).
+
+## Round R6, review pass 1: fixes (11 Dec 2026)
+
+Reviewer: Opus 5.5, `git diff 7bec1626..922f577f`, 14 findings (one blocking). Gates (regress, score, fuzz, pre-flight set): coordinator, see the R6 coordinator note; none was run here (only the single real13 / real19 pre-flights named in the brief of the round).
+
+| # | finding | change | test |
+|---|---|---|---|
+| 1 (blocking) | cause 2 copied the published verdict over a REJECTED fresh one when the baseline could not be made | the published record stands only when `v_stacking_anchor` does not reject on this packet (`verify.verify`); a refuted anchor stays refused | `test_a_refuted_anchor_is_refused_without_a_baseline`, `..._with_a_baseline` (the reviewer's repro as a test) |
+| 2 | tests checked message text only | refusal tests with and without a baseline; kept effect asserted (round, commit, `measured_on_this_packet`); UL796 lists the tests that measure it | `tests/test_roundR6_standing_anchor_20261211.py` (6) |
+| 3 | commit mismatch neither refused nor warned; kept anchor kept `from_documents` | `verdicts.json` `baseline_unavailable` (why, packet and code commit, anchors kept unmeasured, anchors recorded only), a section in `feedback.md` and `apply.md`; the kept anchor is labelled `inferred`, carries `measured_round`, `measured_commit` (the published file's commit) and `measured_on_this_packet: false`; `verify` refuses a packet of another commit than the code unless `--allow-commit-mismatch` (printed, and `same_commit: false` in `baseline_unavailable`) | `test_the_command_refuses_a_packet_of_another_commit_unless_told` |
+| 4 | contracts | `check_gate` checks the row's `fresh` record (`check_gate_fresh`), `check_anchor_effect` the kept effect (frame, `unpinned_unavailable`, shift, centres, round), `check_page_records` (in `check_building`) the page record's `mirrored` (x or y, a transform that maps the mirrored page), `check_verdicts` `baseline_unavailable` | `tests/test_roundR6_review1_20261211.py` (4) |
+| 5 | readers that laid the unmirrored DXF region on a mirrored page's transform | one rule, `page_mirror.as_built`: `debug_image.raster_from_region` (new; used by the pipeline's debug image and by `plan_crop.load_raster` for a mirrored page, on the mirrored region box), `vector_measure.retrofit` | on the fixture: plan_crop 6 of 6 room centres of r3 on its raster (was 0 of 6), r3 debug image has an overlay |
+| 6 | the Open note of cause 1 was false | rewritten (above); only `stroke_role_train` (training tool, no page record) does not mirror | - |
+| 7 | the audit's PDF branch did not apply `as_built` | `plan_vs_model._read_vector_page` applies it to both branches | `test_the_audit_reads_a_mirrored_pdf_page_as_built` |
+| 8 | the gate's "pod path" skipped `pipeline_final` and the committed answers | `gate.fresh_run` runs `python -m wenart.preflight reading` (the pre-flight's own `stages.reading` + `stages.self_check`, in a fresh process; the stage commands in processes of their own as on the pod); `WENART_PROJECTS_DIR` (`run/projects.py`) lets it read a project outside `projects/` | `test_the_fresh_reading_of_a_project_with_committed_answers_runs_pipeline_final` (synthetic-02, 150 s) |
+| 9 | `carried_out` took every published merge as carried out and never measured it again | `pointed.consumed` (reads `agent_merged_openings`, `merged_from`, `agent_removed_walls` of the pinned reading: every consuming kind); a decision on a consumed thing is measured by its own ids on the reading WITHOUT the agent's decisions like an anchor (`consumed_ids_agree`, `verify_all`), a stale one is refused there; without that reading it stands as `inferred`, not measured on this packet, and `baseline_unavailable` says so | `tests/test_roundR6_standing_things_20261211.py` (7): stale merge refused, live one accepted, no baseline, baseline without the openings |
+| 10 | process | this paragraph | - |
+| 11 | fixture wording | docstring of the cause-1 test says what it proves (path consistency) and what it does not; the frame (`mirrored: y`, outcome "vertical axis") is asserted as observed; RC2 blindness to a storey turned 180 degrees in `r6_carryover.md` | - |
+| 12 | `assert A and B or C` | removed (the test was rewritten) | - |
+| 13 | table title and real13 numbers | corrected above (real19 gate ran at 0694b3aa; real13's re-run: 0 critical, 23 major) | - |
+| 14 | lessons | UL795-797 say "coordinator finding, no user words"; UL796 no longer claims what its tests did not measure | - |
