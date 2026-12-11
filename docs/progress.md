@@ -12715,3 +12715,26 @@ The full suite on `2ad2c3c0` showed two R5 regressions, each fixed in its own co
    `test_levels_model::test_builtin_params_match_defaults_yaml` pins. One source of truth: they are in `BUILTIN_PARAMS` (the yaml list form for
    `partner_gap_m`) and `SPACE` reads them from there (the gap as a tuple).
 Nothing stays open from these two.
+
+### Coordinator gates and decision (R5, 11 Dec 2026)
+
+Builder Sonnet 5.5 (high) in a worktree, reviewer Opus 5.5 (high) in five passes: pass 1 found six blocking points (bare numbers read as a
+size tag, a mirrored decision moved by shift only, a canopy refuting any balcony within 3 m, the lessons test weakened, `door_from_twin`
+matching by shape not place, a rule id that broke the rule guards), pass 2 one (the stair arrival gap on a mirrored storey), pass 3 one
+(verify dropped a reflection within `anchor_confirm_m` that apply kept), pass 4 clean; the full test suite then showed two regressions the
+targeted files had not (`split_size_tags` crashed on a text record with no height; the four cause-5 thresholds had no copy in
+`BUILTIN_PARAMS`), fixed in two commits, pass 5 clean (three cosmetic items carried to R6: `reading_check.PAIR_*` as a third copy of the
+partner thresholds, a stale yaml comment, a brief's railing keys accepted but ignored). Gates on the builder's head (2ad2c3c0, then
+ebe2b530 for the two fixes): pre-flight of all 20 real projects 0 worse (real13 showed 1 critical only because the worktree lacked the
+round-4 published file; on the merged head it is back to 0 critical, 23 major, same verdict); replay all ok (real11 and real12 stop at
+review as before); fuzz holds; `score --gate` holds (synthetic 98.5); full tests 22 failed of which 20 are the known base failures and 2
+the regressions above (fixed; 525 targeted tests pass on the fixed head, 477 on the merged head with only the three known base failures).
+Two container restarts and a full scratch disk killed the gate chain three times; the chain is now resumable per project and stage
+(`chain_resume.sh`), and the scratch of merged rounds was deleted (39 GB). Decision: R5 merged onto `Fable_2nd` (merge commit 01b63b6b,
+only `docs/progress.md` by hand, both sides kept), pushed. The builder's re-verify at the round's head: real19 0 / 13 / 2, 33 accepted,
+critical 3 -> 0, gate holds; real13 20 / 80 / 1, 100 accepted, critical 1 -> 0, gate holds; the veto case falls as it should. The phase-2
+target (loop open findings fall by more than half) is still unmet on both projects: real19's mirror gain (0.037) is under `anchor_gain_min`
+so no reflection applies, no twin flat is found on either project so `door_from_twin` completes nothing there, and real13's salon
+`room_add` still fails geometrically. Next: reader round 5 on fresh packets at this commit (what the new rules now let the readers say),
+then R6 from `r6_carryover.md`. The four questions for the user stay open (real19 r5 "B BLOK"; doors completed from the twin flat; "giriş"
+labels as entrances; the floor-height sliding window onto a balcony).
