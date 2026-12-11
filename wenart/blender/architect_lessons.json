@@ -7998,6 +7998,20 @@
    "request": "A file the pipeline reads must read the same in every process (R6 cause 1: round 5 of real19, one accepted.json gave 0 critical inside apply and 3 critical in the pre-flight): a mirrored storey is read mirrored by every reader of the source drawing through the page record's own frame (documents[].pages[].mirrored, page_mirror.as_built), the mirror never changes an object shared with the page cache, the decision's transform comes from one path (the sheets stage measures the pin in the frames as they stand; a stored outcome is never replayed in another frame), and the gate reads each accepted.json the way the pod does (fresh processes: sheets, pipeline, reading_check) and publish refuses a file whose fresh reading has more critical findings than apply's re-run (fresh_critical_slack in defaults.yaml).",
    "lesson": "A file the pipeline reads must read the same in every process (R6 cause 1: round 5 of real19, one accepted.json gave 0 critical inside apply and 3 critical in the pre-flight): a mirrored storey is read mirrored by every reader of the source drawing through the page record's own frame (documents[].pages[].mirrored, page_mirror.as_built), the mirror never changes an object shared with the page cache, the decision's transform comes from one path (the sheets stage measures the pin in the frames as they stand; a stored outcome is never replayed in another frame), and the gate reads each accepted.json the way the pod does (fresh processes: sheets, pipeline, reading_check) and publish refuses a file whose fresh reading has more critical findings than apply's re-run (fresh_critical_slack in defaults.yaml).",
    "question": null
+  },
+  {
+   "id": "UL796",
+   "date": "2026-12-11",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR6_standing_anchor_20261211.py::test_a_measured_published_anchor_stands_when_the_baseline_cannot_be_made",
+    "test:tests/test_roundR6_standing_anchor_20261211.py::test_an_anchor_the_published_file_never_measured_stays_a_record",
+    "test:tests/test_roundR6_standing_anchor_20261211.py::test_with_a_baseline_the_anchor_is_measured_again_not_replayed"
+   ],
+   "request": "A published decision that was measured is not turned into a record by a failure to measure it again (R6 cause 2, real13 round 5: the baseline of the verifier was made at another commit, so the two inherited L3-L4 stacking anchors, measured on 66 and 42 drawn walls and applied in round 4, became 'recorded, not measured' and L4 stood 2.95 m off): an inherited stacking anchor whose unpinned baseline cannot be made keeps its own published record (shift, centres, overlap, measured), in the frame it was measured in (frame unpinned), says that it was not measured again, and is applied; one the published file never measured stays a record; with a baseline it is measured again and a refuted one is refused.",
+   "lesson": "A published decision that was measured is not turned into a record by a failure to measure it again (R6 cause 2, real13 round 5: the baseline of the verifier was made at another commit, so the two inherited L3-L4 stacking anchors, measured on 66 and 42 drawn walls and applied in round 4, became 'recorded, not measured' and L4 stood 2.95 m off): an inherited stacking anchor whose unpinned baseline cannot be made keeps its own published record (shift, centres, overlap, measured), in the frame it was measured in (frame unpinned), says that it was not measured again, and is applied; one the published file never measured stays a record; with a baseline it is measured again and a refuted one is refused.",
+   "question": null
   }
  ]
 }

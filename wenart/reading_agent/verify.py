@@ -3217,12 +3217,27 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
             if meta["rec"] is not None and meta["rec"]["kind"] == "stacking_anchor":
                 if unp is None:
                     # review pass 3, smaller 2: an anchor nobody could measure at this commit is RECORDED ONLY (the pipeline pins an anchor only when
-                    # the drawn walls measured it: ``effect.measured``), whatever the pinned reading says about walls that already overlap
-                    v["message"] += f" [not measured against the reading without the agent's decisions, so recorded only: {unp_note}]"
-                    if isinstance(v.get("effect"), dict):
-                        v["effect"]["measured"] = False
-                        v["effect"]["unpinned_unavailable"] = str(unp_note)
-                    v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
+                    # the drawn walls measured it: ``effect.measured``), whatever the pinned reading says about walls that already overlap.
+                    # Round R6 (cause 2, real13 round 5: the baseline ran at another commit, so the two published L3-L4 anchors, measured on 66 and 42
+                    # drawn walls in round 4, were turned into records and L4 stood 2.95 m off): a decision the published file MEASURED is not turned
+                    # into a record by a failure to measure it again. Its own record stands, in the frame it was measured in (the unpinned reading of
+                    # its round: shift, centres, overlap, ``measured``), and says that it was not measured again; the pinned frames of this packet
+                    # say nothing of it (the shift there is 0 m, the pin is in them already)
+                    old = meta["decision"].get("effect") or {}
+                    if old.get("op") == "stacking_anchor" and old.get("measured") is True and old.get("shift_m") and old.get("centres_m"):
+                        v["effect"] = dict(old, frame="unpinned", unpinned_unavailable=str(unp_note))
+                        v["verdict"], v["label"] = meta["decision"].get("verdict") or v["verdict"], meta["decision"].get("label") or v["label"]
+                        v["changes_draft"] = bool(meta["decision"].get("changes_draft", True))
+                        v["message"] += (f" [not measured again against the reading without the agent's decisions ({unp_note}): the measure of round "
+                                         f"{meta['round']} stands, in the frame it was made in]")
+                        v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None,
+                                                                        f"the published measure stands: {unp_note}")]
+                    else:
+                        v["message"] += f" [not measured against the reading without the agent's decisions, so recorded only: {unp_note}]"
+                        if isinstance(v.get("effect"), dict):
+                            v["effect"]["measured"] = False
+                            v["effect"]["unpinned_unavailable"] = str(unp_note)
+                        v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
                 else:
                     v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
             if meta["rec"] is None and isinstance(v.get("effect"), dict):

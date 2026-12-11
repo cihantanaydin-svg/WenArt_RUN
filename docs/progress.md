@@ -12790,3 +12790,32 @@ agreeing one; the thresholds are in the yaml and in `BUILTIN`. Lesson UL795 (`we
 **Open.** Other readers that lay a source drawing on the building by a page transform and are not on `read_level_page` (`vision_check.plan_crop`
 inverts the page transform onto a rendered PDF/raster page; `reading_check.vector_measure` reads a region from the stored sheets box) do not mirror;
 they read DXF/PDF pages the ingest did not mirror so far (only vector DXF pages are mirrored), listed for R6's next causes.
+
+## Round R6, cause 2: a measured published anchor is not turned into a record by a failed re-measure (11 Dec 2026)
+
+**What was seen.** The gate of real13 round 5 fell: the applied reading had 1 critical (RC2: L4 on L0 2.95 m off), the published state 0. In
+`apply.md` the two inherited L3-L4 stacking anchors (`i4_p003` / `i4_p004`, f_L3_001 = f_L4_001 and f_L3_010 = f_L4_007) were "recorded: not
+measured: fewer than 4 drawn walls" instead of applied (round 4: "L4 moved (-2.95, +2.42) m").
+
+**Checked before fixing.** The brief read this as "L4 has few drawn walls, so the overlap cannot be measured, so the anchor is recorded". That is not
+what the files say. The round-4 records of both anchors carry `measured: true`, 66 drawn walls on L3 and 42 on L4 (overlap 0.19 to 0.43 and 0.58).
+The round-5 verdicts carry `measured: false`, `shift_m [0, 0]`, `wall_overlap None` and the message "[not measured against the reading without the
+agent's decisions, so recorded only: the reading without the agent's decisions could not be made: ValueError: the baseline ran at commit 7bec1626,
+the pinned re-run at 82633cb6: the two are not of the same code]". The "fewer than 4 drawn walls" of `register.anchor_state` is only its text for any
+`measured: false`. The cause: `verify.verify` (review pass 3, smaller 2) forced `measured = False` on EVERY inherited anchor whose unpinned
+baseline could not be made, and the pinned frames of the packet put the two stairs 0.00 m apart (the pin is in them already), so the verdict had
+no shift either. A published decision that the file itself measured was turned into a record by a failure of the verifier's own baseline: the
+module's rule "silence never drops a decision" broken by a side door. (The baseline failed in that run because the packet was made at 82633cb6 and
+verified at 7bec1626; at one commit the baseline is made and the anchors are measured again, which the re-verify below shows.)
+
+**The rule.** A published stacking anchor whose own record says `measured: true` keeps that record when its baseline cannot be made: the shift,
+centres, overlap and `measured` of the file, in the frame they were measured in (`frame: unpinned`), the label and `changes_draft` of the file,
+`unpinned_unavailable` with the reason and a message that says that it was not measured again; the sheets stage then applies it as in round 4 (it
+measures the shift again in the frames as they stand). An anchor the published file never measured stays a record (a guess is no inference, review
+of 9 Dec 2026, S1); with a baseline the anchor is measured again, never replayed, and a refuted one is refused by the measure as before. The
+brief's wider rule (an anchor on drawn things moves the storey even when the overlap cannot be measured) was NOT taken: no case in these files needs
+it, it would reverse S1, and the gate (new critical against the published state) is what would catch a wrong guess. No new threshold.
+
+**Tests** `tests/test_roundR6_standing_anchor_20261211.py` (3): a measured published anchor stands when the baseline cannot be made (verdict, effect,
+`anchor_measured` of the accepted file); one the file never measured stays "recorded only"; with a baseline it is measured again, not replayed.
+Lesson UL796.
