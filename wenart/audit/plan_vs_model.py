@@ -599,10 +599,11 @@ def _read_vector_page(doc: dict, page: dict, path: Path, region_box=None):
     """The ``GenericPage`` of a vector page (DXF model space or a vector PDF page), cut to its region."""
     from wenart.ingest import dxf_generic as DG
     from wenart.ingest.generic import stroke_roles as SR   # round A: the reading's pseudo-layers, the same pass
+    from wenart.ingest.generic import page_mirror as PMR   # round R6 (cause 1): a page record the ingest mirrored is read mirrored (its transform maps that page)
     fmt = doc.get("format")
     box = region_box if region_box is not None else page.get("region_box")
     if fmt in ("dxf", "dwg"):
-        return SR.read_like_reading(DG.read_page(path, doc.get("file") or path.name, region_box=box if box else None))
+        return PMR.as_built(SR.read_like_reading(DG.read_page(path, doc.get("file") or path.name, region_box=box if box else None)), page.get("mirrored"))
     if fmt == "pdf":
         from wenart.ingest import cad_pdf
         gp = cad_pdf.read_page(path, int(page.get("page") or 1), doc.get("file") or path.name)

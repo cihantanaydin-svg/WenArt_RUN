@@ -183,6 +183,16 @@ def publish(work, project: str, round_n: Optional[int] = None, results_dir: Opti
     was = (cmp_.get("published") or {}).get("sha256")
     if (now is not None) != (cmp_.get("published") is not None) or (now is not None and GT.sha256_of(now) != was):
         raise ValueError(f"the published accepted.json of {project} is not the one the gate of round {n} compared with: run the gate again")
+    # round R6 (cause 1): the gate must have read this very file the way the pod reads it (fresh processes) and found no more critical
+    # self-check findings than ``apply``'s re-run: a file whose reading depends on the process that made it is not published
+    fresh = gate.get("fresh")
+    if not (isinstance(fresh, dict) and fresh.get("evaluated") is True):
+        raise ValueError(f"the gate of round {n} lacks the reading of the pod's own path (fresh processes; run the gate again at this code): nothing is published")
+    from wenart.reading_agent import params as RAP
+
+    if int(fresh.get("critical_fresh") or 0) > int(fresh.get("critical_applied") or 0) + int(RAP()["fresh_critical_slack"]) or fresh.get("new_critical"):
+        raise ValueError(f"the reading of the pod's own path has {fresh.get('critical_fresh')} critical self-check finding(s), apply's re-run "
+                         f"{fresh.get('critical_applied')}: the file reads differently by the process that reads it; nothing is published")
     from wenart.ingest import agent_reading as AGR
 
     target = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project

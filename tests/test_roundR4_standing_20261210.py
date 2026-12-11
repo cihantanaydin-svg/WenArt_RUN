@@ -191,6 +191,7 @@ def _gate_file(work, project, n, accepted: Path, published):
     row = {"project": project, "round": n, "holds": True, "self_check": {"evaluated": True}, "accepted_sha256": GT.sha256_of(d / "apply" / "accepted.json")}
     if published is not None:
         row["published"] = published
+    row["fresh"] = {"evaluated": True, "critical_fresh": 0, "critical_applied": 0, "new_critical": []}      # round R6 (cause 1): the pod's own path read it too
     (d / GT.GATE_NAME).write_text(json.dumps(row), encoding="utf-8")
 
 

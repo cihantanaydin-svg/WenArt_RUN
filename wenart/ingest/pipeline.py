@@ -1606,6 +1606,8 @@ def _documents(records: list[PageRecord], works: dict, out_dir: Path, project_di
             entry["scale"] = record.scale if record.units_override is not None and record.scale else \
                 work.extraction.scale
             entry["transform_to_building"] = work.extraction.transform_to_building
+            if work.extraction.report.get("mirrored"):      # round R6 (cause 1): the record carries its frame: this page was mirrored before the core read it
+                entry["mirrored"] = work.extraction.report["mirrored"]
             doc["unit_system"] = work.extraction.units_system or "metric"
             if work.extraction.report.get("rectified_image"):
                 entry["rectified_image"] = work.extraction.report["rectified_image"]
@@ -2504,14 +2506,11 @@ def _region_mirror(record: PageRecord) -> Optional[str]:
     """Round R5 (cause 2): ``"x"`` or ``"y"`` when the region's registered transform is a reflection about an axis of the drawing (a storey the
     reasoning reader's two anchors showed to be drawn as the mirror image of the one below: ``register.pin_level`` with ``flip_axis_deg``), else
     None. ``_region_origin`` returns the origin of such a region as of any other; the page is mirrored first (``generic.page_mirror``)."""
-    tf = record.region_transform
-    if record.region_id is None or not tf or abs(tf[1]) > 1e-12 or abs(tf[3]) > 1e-12:
+    if record.region_id is None:
         return None
-    if tf[0] < 0 < tf[4]:
-        return "x"
-    if tf[4] < 0 < tf[0]:
-        return "y"
-    return None
+    from wenart.ingest.generic import page_mirror as PMR
+
+    return PMR.kind_of(record.region_transform)
 
 
 def _evidence_only_pages(records: list[PageRecord]) -> set[tuple]:

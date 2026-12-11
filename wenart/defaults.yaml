@@ -421,6 +421,8 @@ reading_agent:
   room_open_end_gap_min_m: 0.03    # ... an end within this of another line is joined (drawing precision), not open
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
+  fresh_critical_slack: 0          # round R6 (cause 1): the reading of the pod's own path (fresh processes) may have this many more critical self-check findings than apply's re-run; a file that reads differently by process is not published
+  fresh_run_timeout_s: 7200        # ... each of its two stage processes (sheets, pipeline) stops after this many seconds
   finding_inside_tol_m: 0.05       # round R5 (cause 4a): a labelled indoor room holds a finding's place when the place lies within this of its outline
   tag_join_gap_m: 0.30             # round R5 (cause 6): the parts of a size tag written as several texts stand this close (clear gap between their boxes); ingest/tag_grammar.TAG_JOIN_GAP_M mirrors it
   tag_part_max: 4                  # review 1.1 (cause 6): a size tag is written as at most this many texts; ingest/tag_grammar.TAG_PART_MAX

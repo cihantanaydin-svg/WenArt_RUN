@@ -13,6 +13,7 @@ the pipeline's own code:
 | self-check findings | the ``reading_check.json`` of the UNPINNED re-run at the same code (``<project>/unpinned/``; the packet's reading may be of older code) | the pinned re-run's ``reading_check.json`` (missing: not measured) | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
 | decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found) |
 | published state (round R4, cause 8) | the reading the project's PUBLISHED ``accepted.json`` gives at the same commit (``<project>/published_run/``) | the pinned re-run | the self-check's critical count and verdict may not get worse and the loop's open findings may not rise; a round that drops a published decision falls here |
+| fresh-process reading (round R6, cause 1) | the pinned re-run (made inside ``apply``'s process) | the reading the POD's own path gives the same file: ``python -m wenart.sheets`` then ``python -m wenart.ingest.pipeline`` in fresh processes, the file found as the pipeline finds a published one (``<project>/round<n>/fresh/``) | the critical count may not be higher than the re-run's (plus ``fresh_critical_slack``), and no critical finding may be new against it; publish refuses a file this measure did not hold for |
 | corrections of the user | the truth's score of the packet's reading | of the re-run | ``score.score_project`` on both: an entry satisfied before and not after, or a synthetic total that fell by more than ``GATE_PROJECT_DROP``, falls |
 
 A project ``holds`` when no new critical or major self-check finding appears and no correction of the user is lost; otherwise it
@@ -22,7 +23,10 @@ It never stores a baseline and never edits a reading.
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -332,6 +336,82 @@ def published_compare(folder: Path, project: str, rerun: Path, loop_dir: Optiona
     return out
 
 
+def fresh_run(folder: Path, project: str, accepted: Path, rerun: Path, projects_dir: Optional[Path] = None, round_n: Optional[int] = None) -> tuple:
+    """Round R6 (cause 1, lesson of the 11 Dec 2026 round 5 of real19: the same ``accepted.json`` gave a ready reading inside ``apply`` and 3
+    critical findings in the pre-flight): the reading the pod's own path gives ``accepted``, made in FRESH processes (``python -m wenart.sheets``,
+    then ``python -m wenart.ingest.pipeline``, the commands of ``wenart.run.stages``, then ``python -m wenart.reading_check check``, the pre-flight's self-check) with the file found the way the pipeline finds a published one
+    (``$WENART_READING_AGENT_DIR/<project>/accepted.json``). ``apply`` runs the stages inside one process, where the page cache, module state and
+    in-memory objects of the first stage reach the next; the pod does not. Kept (``<project>/round<n>/fresh/``) while its commit and the file's
+    hash are the same. Returns ``(folder, how)``; raises when it cannot be made."""
+    import hashlib
+
+    from wenart.ingest import agent_reading as AGR
+
+    want = _code_of(rerun)
+    sig = hashlib.sha256(Path(accepted).read_bytes()).hexdigest()
+    dest = Path(folder) / (f"round{round_n}" if round_n else "") / "fresh"
+    mark = dest / "accepted.sha256"
+    if (dest / "building.json").is_file() and _code_of(dest) == want and mark.is_file() and mark.read_text(encoding="utf-8").strip() == sig:
+        return dest, "kept"
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True, exist_ok=True)
+    pd = (Path(projects_dir) if projects_dir else AGR.REPO / "projects") / project
+    from wenart.reading_agent import params as RAP
+
+    limit = float(RAP()["fresh_run_timeout_s"])
+    with tempfile.TemporaryDirectory(prefix="reading_fresh_") as t:
+        (Path(t) / project).mkdir()
+        shutil.copyfile(accepted, Path(t) / project / AGR.ACCEPTED_NAME)
+        env = dict(os.environ, **{AGR.ENV_DIR: t})
+        # the pre-flight's own order: the sheets stage, the pipeline, then the self-check of the finished output in a process of its own (the check
+        # the pipeline writes at its end ran in the pipeline's process: it saw what that process had in memory)
+        steps = (("wenart.sheets", [pd.as_posix(), "--out", dest.as_posix()], "sheets.json"),
+                 ("wenart.ingest.pipeline", [pd.as_posix(), "--out", dest.as_posix()], "building.json"),
+                 ("wenart.reading_check", ["check", "--out", dest.as_posix()], "reading_check/reading_check.json"))
+        for mod, args, made in steps:
+            cp = subprocess.run([sys.executable, "-m", mod, *args], cwd=AGR.REPO, env=env, timeout=limit,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            (dest / f"{mod.split('.')[-1]}.log").write_text(cp.stdout or "", encoding="utf-8")
+            if cp.returncode not in (0, 1, 4) or not (dest / made).is_file():
+                raise ValueError(f"{mod} exited {cp.returncode} in the fresh process: {(cp.stdout or '')[-200:]}")
+    if _code_of(dest) != want:
+        raise ValueError(f"the fresh reading ran at commit {_code_of(dest)}, the pinned re-run at {want}: the two are not of the same code")
+    mark.write_text(sig, encoding="utf-8")
+    return dest, "run"
+
+
+def fresh_compare(folder: Path, project: str, accepted: Path, rerun: Path, projects_dir: Optional[Path] = None, round_n: Optional[int] = None) -> dict:
+    """Round R6 (cause 1): the pinned re-run against the reading of the pod's own path (``fresh_run``). The fresh reading may not have more critical
+    self-check findings than the re-run (``fresh_critical_slack`` more at most), and none may be new by identity: a file whose reading depends on the
+    process that made it is not published. ``evaluated`` is False when it could not be measured (the round is then not judged)."""
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import params as RAP
+
+    out = {"evaluated": False, "worse": []}
+    try:
+        run, how = fresh_run(folder, project, accepted, rerun, projects_dir, round_n)
+    except Exception as exc:  # noqa: BLE001 - no fresh reading, no judgement
+        out["note"] = f"the fresh-process reading could not be made: {type(exc).__name__}: {str(exc)[:200]}"
+        return out
+    fc = read_json_or_none(run / "reading_check" / "reading_check.json")
+    ac = read_json_or_none(rerun / "reading_check" / "reading_check.json")
+    if fc is None or ac is None:
+        out["note"] = "the fresh reading or the re-run wrote no reading_check.json"
+        return out
+    cf, ca = int((fc.get("counts") or {}).get("critical") or 0), int((ac.get("counts") or {}).get("critical") or 0)
+    new_all, _gone = _diff(DR.check_rows(ac, 10 ** 6), DR.check_rows(fc, 10 ** 6))
+    new_crit = [f for f in new_all if f.get("severity") == "critical" and not f.get("advisory")]
+    slack = int(RAP()["fresh_critical_slack"])
+    out.update(evaluated=True, folder=run.as_posix(), how=how, code=_code_of(run), critical_fresh=cf, critical_applied=ca,
+               verdict_fresh=fc.get("verdict"), verdict_applied=ac.get("verdict"),
+               new_critical=[{k: f.get(k) for k in ("id", "check", "level", "message")} for f in new_crit], slack=slack)
+    if cf > ca + slack or new_crit:
+        out["worse"].append(f"the reading of the pod's own path (fresh processes) has {cf} critical self-check finding(s), the pinned re-run {ca}"
+                            + (": " + "; ".join(f"{f.get('check')} {f.get('level') or ''} {str(f.get('message'))[:90]}" for f in new_crit[:3]) if new_crit else "")
+                            + ": the file reads differently by the process that reads it")
+    return out
+
+
 def _status(folder: Path) -> Optional[str]:
     return (read_json_or_none(Path(folder) / "building.json") or {}).get("status")
 
@@ -390,6 +470,12 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
         row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
         return row
     row["why"] += row["published"]["worse"]
+    row["fresh"] = fresh_compare(folder, project, rdir / "accepted.json", rerun, projects_dir, n)             # round R6 (cause 1)
+    if not row["fresh"]["evaluated"]:
+        row.update(holds=None, why=row["why"] + ["the applied state was not compared with the reading of the pod's own path: " + str(row["fresh"].get("note"))])
+        row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
+        return row
+    row["why"] += row["fresh"]["worse"]
     row["holds"] = not row["why"]
     row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
     return row
@@ -438,6 +524,8 @@ def table_md(doc: dict) -> str:
         pub = ("no published file" if pb.get("published") is None else
                f"{pb['self_check']['critical_published']} -> {pb['self_check']['critical_applied']}, {pb['loop']['open_published']} -> {pb['loop']['open_applied']}"
                ) if pb.get("evaluated") else "not compared"
+        fr = r.get("fresh") or {}
+        pub += (f"; fresh process {fr['critical_fresh']} critical vs re-run {fr['critical_applied']}" if fr.get("evaluated") else "")
         lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'])} | {loop} | {met} | "
                      f"{sc['before']['findings']} -> {sc['after']['findings']} ({len(sc['new'])} / {len(sc['gone'])}) | "
                      f"{bs.get('before')} -> {bs.get('after')} | {truth} | {pub} | "

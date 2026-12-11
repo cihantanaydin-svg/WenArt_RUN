@@ -140,6 +140,8 @@ def level_pages(building: dict, inferred_ground: bool = False) -> dict:
             if lid in swap and not inferred_ground:
                 continue
             out[lid] = {"region": pg.get("region_id"), "file": doc.get("file"), "tf": tf}
+            if pg.get("mirrored"):              # round R6 (cause 1): the record carries its frame (the ingest mirrored this page before it read it)
+                out[lid]["mirrored"] = pg["mirrored"]
             if lid in swap:
                 out[lid]["inferred_ground"] = True
     return out
@@ -192,15 +194,22 @@ def read_level_page(out_dir: Path, sheets: dict, page: dict):
     dxf = source_dxf(out_dir, page.get("file"))
     if dxf is None:
         return None
+    # round R6 (cause 1): the page record's transform maps the page as the ingest read it; a storey the ingest mirrored (``mirrored``) is read
+    # mirrored here too, in every process (a page's strokes are no longer shared with the page cache once mirrored: ``page_mirror.mirror_page``)
+    from wenart.ingest.generic import page_mirror as PMR
+
+    def as_read(gp):
+        return PMR.as_built(gp, page.get("mirrored"))
+
     if reg is None:
         # a document of one plan (no multi-plan sheet): the whole drawing, at the page transform's scale
         if page.get("region"):
             return None
         tf = page.get("tf") or [1.0, 0, 0, 0, 1.0, 0]
-        return SR.read_like_reading(dxf_generic.read_page(str(dxf), page["file"],
-                                                          units_to_m_override=math.hypot(tf[0], tf[3])))
-    return SR.read_like_reading(dxf_generic.read_page(str(dxf), page["file"], region_box=tuple(reg["box"]),
-                                                      units_to_m_override=reg.get("metres_per_unit")))
+        return as_read(SR.read_like_reading(dxf_generic.read_page(str(dxf), page["file"],
+                                                                  units_to_m_override=math.hypot(tf[0], tf[3]))))
+    return as_read(SR.read_like_reading(dxf_generic.read_page(str(dxf), page["file"], region_box=tuple(reg["box"]),
+                                                              units_to_m_override=reg.get("metres_per_unit"))))
 
 
 # ---------------------------------------------------------------------------------------------------- anchors (RC2)

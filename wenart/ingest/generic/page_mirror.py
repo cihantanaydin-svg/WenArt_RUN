@@ -16,6 +16,9 @@ frame and says why).
 """
 from __future__ import annotations
 
+import dataclasses
+from typing import Optional
+
 KINDS = ("x", "y")
 
 
@@ -44,16 +47,41 @@ def mirror_arc(arc: dict, kind: str) -> dict:
 
 
 def mirror_page(page, kind: str) -> bool:
-    """Mirror ``page`` in place; False (nothing changed) for a raster page or a kind that is not ``x`` or ``y``."""
+    """Mirror ``page`` (its own lists) in place; False (nothing changed) for a raster page or a kind that is not ``x`` or ``y``.
+
+    Round R6 (cause 1): the strokes, texts and dimensions of a page are SHARED with the page cache of ``dxf_generic.read_page_info`` (a copy of a page
+    keeps its objects, "never changed by the readers"). A mirror that changed them in place changed the cached drawing too: every later read of that
+    file in the same process (the reading check after the ingest, the next region) saw the mirrored drawing, a fresh process (the pre-flight, a pod)
+    the drawing as drawn, and the one project gave two readings. The mirror therefore makes new objects; the page's lists hold them and the shared
+    ones are never touched."""
     if kind not in KINDS or getattr(page, "wall_mask", None) is not None:
         return False
+    strokes = []
     for st in page.strokes:
-        st.pts = [mirror_point(q, kind) for q in st.pts]
-        if st.arc:
-            st.arc = mirror_arc(st.arc, kind)
-    for t in page.texts:
-        t.box = mirror_box(t.box, kind)
-    for d in page.dimensions:
-        d.p1, d.p2 = mirror_point(d.p1, kind), mirror_point(d.p2, kind)
+        strokes.append(dataclasses.replace(st, pts=[mirror_point(q, kind) for q in st.pts], arc=mirror_arc(st.arc, kind) if st.arc else st.arc))
+    page.strokes = strokes
+    page.texts = [dataclasses.replace(t, box=mirror_box(t.box, kind)) for t in page.texts]
+    page.dimensions = [dataclasses.replace(d, p1=mirror_point(d.p1, kind), p2=mirror_point(d.p2, kind)) for d in page.dimensions]
     page.warnings.append(f"the page is mirrored in {kind} (a storey drawn as the mirror image of the one it stands on, inferred)")
     return True
+
+
+def kind_of(tf) -> Optional[str]:
+    """``"x"`` or ``"y"`` when the affine ``tf`` ``[a, b, c, d, e, f]`` is a reflection about an axis of the drawing (a scale of one sign in x and the
+    other in y, no turn or skew), else None. The one rule of the ingest (``pipeline._region_mirror``) and of every reader that lays the source
+    drawing on the building the ingest made."""
+    if not tf or abs(tf[1]) > 1e-12 or abs(tf[3]) > 1e-12:
+        return None
+    if tf[0] < 0 < tf[4]:
+        return "x"
+    if tf[4] < 0 < tf[0]:
+        return "y"
+    return None
+
+
+def as_built(page, mirrored: Optional[str]):
+    """The source page as the ingest read it for a page record whose ``mirrored`` is ``x`` or ``y`` (the record carries its frame): ``page`` itself
+    when it is not mirrored, else ``page`` mirrored by ``mirror_page`` (a raster page stays as it is)."""
+    if mirrored in KINDS and page is not None:
+        mirror_page(page, mirrored)
+    return page

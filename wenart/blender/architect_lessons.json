@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-10",
+ "updated": "2026-12-11",
  "lessons": [
   {
    "id": "UL01",
@@ -7983,6 +7983,20 @@
    ],
    "request": "Carry-overs that no stage may drop (R5 cause 8): a place with no scale is still compared when the file is the same, in the drawing's own units (ident_scaleless_tol_units), never at a guessed scale; a measured packet keeps the identity of the made one (zoom crops are no packet images); a lesson's area is guessed from the reading's own phrases only, a reading lesson never carries the architect's checks, and a measure is a defined test, a defined reading check and a rule it names. Review 1.9: a test measure may be Class::test or a parametrized id but never a nested helper.",
    "lesson": "Carry-overs that no stage may drop (R5 cause 8): a place with no scale is still compared when the file is the same, in the drawing's own units (ident_scaleless_tol_units), never at a guessed scale; a measured packet keeps the identity of the made one (zoom crops are no packet images); a lesson's area is guessed from the reading's own phrases only, a reading lesson never carries the architect's checks, and a measure is a defined test, a defined reading check and a rule it names. Review 1.9: a test measure may be Class::test or a parametrized id but never a nested helper.",
+   "question": null
+  },
+  {
+   "id": "UL795",
+   "date": "2026-12-11",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR6_fresh_reading_20261211.py::test_a_mirrored_page_leaves_the_cached_drawing_as_drawn",
+    "test:tests/test_roundR6_fresh_reading_20261211.py::test_one_accepted_file_gives_the_same_self_check_through_apply_and_through_the_pod_path",
+    "test:tests/test_roundR6_fresh_reading_20261211.py::test_a_fresh_reading_with_more_critical_findings_is_not_published"
+   ],
+   "request": "A file the pipeline reads must read the same in every process (R6 cause 1: round 5 of real19, one accepted.json gave 0 critical inside apply and 3 critical in the pre-flight): a mirrored storey is read mirrored by every reader of the source drawing through the page record's own frame (documents[].pages[].mirrored, page_mirror.as_built), the mirror never changes an object shared with the page cache, the decision's transform comes from one path (the sheets stage measures the pin in the frames as they stand; a stored outcome is never replayed in another frame), and the gate reads each accepted.json the way the pod does (fresh processes: sheets, pipeline, reading_check) and publish refuses a file whose fresh reading has more critical findings than apply's re-run (fresh_critical_slack in defaults.yaml).",
+   "lesson": "A file the pipeline reads must read the same in every process (R6 cause 1: round 5 of real19, one accepted.json gave 0 critical inside apply and 3 critical in the pre-flight): a mirrored storey is read mirrored by every reader of the source drawing through the page record's own frame (documents[].pages[].mirrored, page_mirror.as_built), the mirror never changes an object shared with the page cache, the decision's transform comes from one path (the sheets stage measures the pin in the frames as they stand; a stored outcome is never replayed in another frame), and the gate reads each accepted.json the way the pod does (fresh processes: sheets, pipeline, reading_check) and publish refuses a file whose fresh reading has more critical findings than apply's re-run (fresh_critical_slack in defaults.yaml).",
    "question": null
   }
  ]

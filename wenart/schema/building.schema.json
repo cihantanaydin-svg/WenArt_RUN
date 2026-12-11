@@ -216,6 +216,7 @@
             "level_label_raw": {"type": ["string", "null"], "description": "e.g. 'ZEMİN KAT PLANI'"},
             "classifier": {"type": ["string", "null"], "description": "Which rule classified the page: title | generic_labels (room-name labels + a wall structure, docs/milestone7.md §2.1) | ocr"},
             "rectified_image": {"type": ["string", "null"], "description": "Raster pages: the rectified image under the output folder"},
+            "mirrored": {"enum": ["x", "y", null], "description": "Round R6 (cause 1): the page was mirrored in x or y before the core read it (a storey drawn as the mirror image of the one below, inferred): transform_to_building maps the MIRRORED page, so a reader that lays the source drawing on the building mirrors it first (page_mirror.as_built)"},
             "to_original": {"type": ["array", "null"], "description": "Raster pages: 3x3 matrix, page units -> original image pixels"},
             "scale": {"type": ["object", "null"], "properties": {
               "metres_per_unit": {"type": "number"},

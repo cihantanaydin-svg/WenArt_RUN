@@ -12738,3 +12738,55 @@ so no reflection applies, no twin flat is found on either project so `door_from_
 `room_add` still fails geometrically. Next: reader round 5 on fresh packets at this commit (what the new rules now let the readers say),
 then R6 from `r6_carryover.md`. The four questions for the user stay open (real19 r5 "B BLOK"; doors completed from the twin flat; "giriş"
 labels as entrances; the floor-height sliding window onto a balcony).
+
+## Round R6, cause 1: one accepted.json, one reading, whichever process reads it (11 Dec 2026)
+
+Worktree note: the builder's worktree started at `5178a812` and was reset to Fable_2nd's head `7bec1626` before any edit.
+
+**What was seen.** Round 5 of real19 published six door-pair stacking anchors that mirror the upper storeys (`pair_flip.applied`). `apply`'s
+re-run read that file as `ready, 0 critical, 1 major`; the pre-flight (the pod's own stage functions) read the SAME file as 3 critical (RC2:
+L1 on L0 178.56 m off, L2 and L3 59.49 m) and 205 major. The round-5 file was reverted (`7bec1626`).
+
+**The hypothesis of the brief was tested first and is wrong.** It said the ingest replays stored outcome records (`mirrored`, `flip_axis_deg`,
+`pivot`, `agent_reading.py` `RG.Pin.from_record`) in another frame than `apply`'s fresh pins. Measured on the stored round-5 `accepted.json`: it
+carries NO outcome record (keys: version, project, round, model, reading_commit, documents, decisions, rejected, vetoed, counts); both paths run
+the same `pin_registration`, and the sheets stage of the pre-flight and of `apply`'s re-run are identical (same regions, same `agent_anchor`
+transforms, same pivots, same per-region mirror); `building.json` of both differs only in `agent_reading.source` and `site`. `Pin.from_record`
+is called only by `pinned_shifts` on the outcomes the same run has just made (`apply_building`), so no stored record is replayed anywhere.
+
+**The real cause.** `wenart.reading_check.check` read the DXF with the page record's `transform_to_building`. For a mirrored storey that transform
+maps the page the ingest MIRRORED before the core read it (`pipeline._region_origin` / `_region_mirror` + `generic.page_mirror.mirror_page`), but
+the check read the source page unmirrored, so every wall, stair line and axis of a mirrored storey lay 2 x the distance to the mirror axis off
+(178 m on real19): RC2 and 205 majors. It worked inside `apply` only by accident: `mirror_page` changed the strokes, texts and dimensions IN PLACE,
+and those objects are shared with the page cache of `dxf_generic.read_page_info` (`_copy_page` is a shallow copy: "never changed by the readers"). In
+the process that had mirrored the storey the cache held the mirrored drawing; the reading check run at the end of the pipeline then clipped it to
+the region box and read an EMPTY page for that storey (a blind check: 0 critical because nothing was compared), while a fresh process read the
+drawing as drawn. Reproduced: a mirrored page followed by a fresh `read_page` of the same file and region gives no strokes at all. The old
+"ready" of the round-5 gate was therefore a blind check, not a finding of a good reading.
+
+**The rule (one frame, whichever process or file).** (1) `mirror_page` never changes a shared object: it builds new strokes, texts and dimensions
+for the page's own lists. (2) The page record carries its frame: `documents[].pages[].mirrored` (`x` | `y`, written by `_documents` from the
+extraction report; `building.schema.json`). (3) Every reader that lays the source drawing on the building reads it through the record:
+`reading_check.level_pages` carries `mirrored`, `read_level_page` applies `page_mirror.as_built` (so crossdoc, sense, critic, vector measure and the
+RC checks all see the mirrored storey the way the ingest built it), `audit.plan_vs_model._read_vector_page` too. (4) `page_mirror.kind_of(tf)` is
+the one rule for "this registered transform is a reflection" (the ingest's `_region_mirror` calls it). (5) The gate reads each `accepted.json` the
+way the pod does: `gate.fresh_run` runs `python -m wenart.sheets`, `python -m wenart.ingest.pipeline` and `python -m wenart.reading_check check`
+in three FRESH processes with the file found as the pipeline finds a published one (`$WENART_READING_AGENT_DIR/<project>/accepted.json`);
+`gate.fresh_compare` puts the result beside `apply`'s re-run (`fresh` in the gate row and `gate.md`): a fresh critical count above the re-run's
+plus `fresh_critical_slack`, or a critical finding that is new by identity, makes the round FALL; a fresh reading that cannot be made is "not
+measured". `apply.publish` refuses a gate without an evaluated `fresh` record and one whose fresh critical count is higher than `apply`'s.
+Thresholds in `wenart/defaults.yaml` (`reading_agent:`) and `BUILTIN`: `fresh_critical_slack: 0`, `fresh_run_timeout_s: 7200`.
+
+**Wrong-case test** `tests/test_roundR6_fresh_reading_20261211.py` (10 tests): a mirrored copy of `synthetic-43-storey-twice` (the first-floor plans
+drawn as the mirror image), one `accepted.json` of two door-pair anchors with a `pair_flip`, read through `apply`'s re-run (in this process) and
+through the pod path (`gate.fresh_run`): same sheets transforms, same page transforms and `mirrored` records, same self-check counts and RC2
+findings, 0 critical in both; the same file on the old code gave `ready, 0 critical` in the re-run and `fix before a pod run, 1 critical, 29
+major` in the fresh process (measured by running the test case on the unfixed modules). Also: the page cache stays as drawn after a mirror; one
+`kind_of` rule; the check run alone on the re-run finds 0 critical; a check that ignores the record reads the mirrored storey another way;
+the gate holds when the two agree; `publish` refuses a fresh reading with 3 critical against 0, a gate without a fresh record, and accepts the
+agreeing one; the thresholds are in the yaml and in `BUILTIN`. Lesson UL795 (`wenart.agent.lessons add`, area reading, measured by three of these tests).
+`tests/test_roundR4_standing_20261210.py` `_gate_file` carries a `fresh` record now (its publish test is about the published-state comparison).
+
+**Open.** Other readers that lay a source drawing on the building by a page transform and are not on `read_level_page` (`vision_check.plan_crop`
+inverts the page transform onto a rendered PDF/raster page; `reading_check.vector_measure` reads a region from the stored sheets box) do not mirror;
+they read DXF/PDF pages the ingest did not mirror so far (only vector DXF pages are mirrored), listed for R6's next causes.
