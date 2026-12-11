@@ -62,12 +62,13 @@ def retrofit(index: dict, inputs: Path, *, sets: Optional[list] = None, readings
         p = e["project"]
         key = e["folder"] if e["folder"] in buildings else p     # a reading of this input folder, else of the project
         fr = VT.Frame(e["box"], e["tf"])
-        dxf, file_rel, walls = None, None, None
+        dxf, file_rel, walls, mirrored = None, None, None, None
         b = buildings.get(key)
         if b is not None:
             pg = RC.level_pages(b).get(e["level"]) or next(iter(RC.level_pages(b).values()), None)
             if pg:
                 file_rel = pg.get("file")
+                mirrored = pg.get("mirrored")
                 dxf = RC.source_dxf(Path(readings[key]), file_rel)
             have = {r["id"] for r in b.get("rooms") or [] if r.get("level_id") == e["level"]}
             want = {r["id"] for r in e["facts"].get("rooms") or []}
@@ -85,6 +86,8 @@ def retrofit(index: dict, inputs: Path, *, sets: Optional[list] = None, readings
                 # contradicts the reading
                 from wenart.ingest.generic import stroke_roles as SR
                 page = SR.read_like_reading(page)
+                from wenart.ingest.generic import page_mirror as PMR
+                page = PMR.as_built(page, mirrored)        # round R6 (review pass 1, finding 5): the entry's frame is the page as the ingest read it
             except Exception as exc:  # noqa: BLE001 - a drawing that cannot be read: the reading's side only
                 log(f"vector {e['id']}: drawing not read ({type(exc).__name__}: {str(exc)[:120]})")
         vec = VT.level_vector(page, fr, e["facts"], walls, RC.model_wall_layers(walls or []))

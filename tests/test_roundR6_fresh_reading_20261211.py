@@ -12,7 +12,13 @@ the same way (``page_mirror.as_built``), the mirror never touches a shared objec
 file whose fresh-process reading has more critical findings than ``apply``'s (``gate.fresh_compare``, ``publish``).
 
 The test case is the synthetic project ``synthetic-43-storey-twice`` with its first-floor plan drawn as the mirror image of the ground floor's.
-No pod, no model, no network.
+
+What the case proves, and what it does not (review pass 1 of round R6, finding 11): it proves PATH consistency: one ``accepted.json`` read inside
+``apply`` and in fresh processes gives the same transforms, the same page records and the same self-check. It does not prove that the pinned first floor
+STACKS on the ground floor: the plan is drawn mirrored about its vertical middle (an ``x`` mirror in drawing units), the pins register it through the
+pre-pin turn of 180 degrees, so the transform the ingest keeps is a reflection in ``y`` (page record ``mirrored: y``) while the pair's flip is recorded
+as ``x`` ("MIRRORED about the vertical axis" in the outcome), and the stair room of the first floor stands about 4.7 m from the ground floor's. RC2 does
+not report it (it does not see a storey turned 180 degrees: carried over in ``r6_carryover.md``). No pod, no model, no network.
 """
 from __future__ import annotations
 
@@ -164,6 +170,8 @@ def test_the_pin_mirrors_the_upper_storey_and_the_record_carries_its_frame(case)
     b = _j(case["rerun"] / "building.json")
     pages = {p["region_id"]: p for d in b["documents"] for p in d["pages"] if p.get("region_id")}
     assert pages["r3"].get("mirrored") in ("x", "y"), "the page record of a mirrored storey says it was mirrored"
+    # the frames as they stand: the page is a reflection in y (the pre-pin turn of 180 degrees composed with the x mirror), the pair's flip says x
+    assert pages["r3"]["mirrored"] == "y" and "vertical axis" in outs["a1"]["message"], (pages["r3"]["mirrored"], outs["a1"]["message"][:120])
     assert not pages["r2"].get("mirrored"), "the storey below is read as drawn"
     assert C.check_building(b) == []
 
@@ -262,3 +270,105 @@ def test_the_threshold_is_named_in_the_defaults_and_in_the_builtin_set():
     data = yaml.safe_load(Path(DEFAULTS_PATH).read_text(encoding="utf-8"))["reading_agent"]
     for k in ("fresh_critical_slack", "fresh_run_timeout_s"):
         assert k in BUILTIN and data[k] == BUILTIN[k], k
+
+
+# ---------------------------------------------------------------------------------------------------- readers as built (review pass 1, findings 5 and 7)
+def _page_record(building: dict, region: str):
+    for d in building["documents"]:
+        for pg in d["pages"]:
+            if pg.get("region_id") == region:
+                return d, pg
+    raise AssertionError(region)
+
+
+def _rooms_in_raster(case, region: str) -> tuple:
+    """(rooms of the page's level whose centre lies in the raster ``plan_crop`` draws for the page, rooms with a label)."""
+    from wenart import geometry as G
+    from wenart.vision_check import plan_crop as PC
+
+    b = _j(case["rerun"] / "building.json")
+    d, pg = _page_record(b, region)
+    raster = PC.load_raster(d, pg, case["pd"] / "plan.dxf")
+    to_page = G.invert_affine(pg["transform_to_building"])
+    W, H = raster.image.size
+    inside = total = 0
+    for r in b["rooms"]:
+        if r.get("level_id") != pg["level_id"] or not r.get("label"):
+            continue
+        poly = r["polygon"]
+        px, py = raster.to_pixels(G.apply_affine(to_page, (sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly))))
+        total += 1
+        inside += int(0 <= px <= W and 0 <= py <= H)
+    return inside, total
+
+
+@needs_43
+def test_plan_crop_lays_the_mirrored_storey_on_its_own_raster(case):
+    """Every room centre of the mirrored storey (r3) maps onto the raster of the drawing as the ingest read it, as the storey below (r2) does."""
+    below, n_below = _rooms_in_raster(case, "r2")
+    above, n_above = _rooms_in_raster(case, "r3")
+    assert n_below >= 3 and below == n_below
+    assert n_above >= 3 and above == n_above, f"{above}/{n_above} room centres of the mirrored storey land on its plan_crop raster"
+
+
+@needs_43
+def test_the_debug_image_of_the_mirrored_storey_carries_its_overlay(case):
+    import numpy as np
+    from PIL import Image
+
+    def coloured(region):
+        a = np.asarray(Image.open(next((case["rerun"] / "debug").glob(f"*_{region}.png"))).convert("RGB")).astype(int)
+        return int(((abs(a[..., 0] - a[..., 1]) > 40) | (abs(a[..., 1] - a[..., 2]) > 40)).sum())
+    assert coloured("r2") > 0
+    assert coloured("r3") > 0, "the detected elements are drawn on the mirrored drawing, not beside it"
+
+
+@needs_43
+def test_the_vector_measure_reads_the_mirrored_page_as_built(case, monkeypatch):
+    """``vector_measure.retrofit`` reads the source page of a level through the page record: a mirrored one goes through ``as_built``."""
+    from wenart.reading_check import vector_measure as VM
+    seen = []
+    real = PM.as_built
+    monkeypatch.setattr(PM, "as_built", lambda page, mirrored: (seen.append(mirrored), real(page, mirrored))[1])
+    b = _j(case["rerun"] / "building.json")
+    _, pg = _page_record(b, "r3")
+    reg = next(r for r in _j(case["rerun"] / "sheets.json")["regions"] if r["id"] == "r3")
+    entry = {"id": "e1", "set": "s", "project": "mirrored-43", "folder": "f", "level": pg["level_id"], "box": list(reg["box"]),
+             "tf": list(pg["transform_to_building"]), "facts": {"rooms": [], "walls": [], "openings": []}}
+    out = case["root"] / "vm_inputs"
+    (out / "f").mkdir(parents=True, exist_ok=True)
+    try:
+        VM.retrofit({"entries": [entry], "texts": []}, out, readings={"f": case["rerun"]}, log=lambda *a: None)
+    except Exception:                                                                                # noqa: BLE001 - only the page read is under test
+        pass
+    assert pg["mirrored"] in seen
+
+
+def test_the_audit_reads_a_mirrored_pdf_page_as_built(monkeypatch, tmp_path):
+    from wenart.audit import plan_vs_model as PVM
+    from wenart.ingest import cad_pdf
+    marker = object()
+    seen = []
+    monkeypatch.setattr(cad_pdf, "read_page", lambda *a, **k: marker)
+    monkeypatch.setattr(PVM.SR if hasattr(PVM, "SR") else __import__("wenart.ingest.generic.stroke_roles", fromlist=["x"]), "read_like_reading", lambda p: p)
+    monkeypatch.setattr(PM, "as_built", lambda page, mirrored: (seen.append((page, mirrored)), page)[1])
+    got = PVM._read_vector_page({"format": "pdf", "file": "a.pdf"}, {"page": 1, "mirrored": "x"}, tmp_path / "a.pdf")
+    assert got is marker and seen == [(marker, "x")]
+
+
+# ---------------------------------------------------------------------------------------------------- the pod's path is the pre-flight's (finding 8)
+def test_the_fresh_reading_of_a_project_with_committed_answers_runs_pipeline_final(tmp_path):
+    """Review pass 1 of round R6 (finding 8): ``synthetic-02`` has committed recognition answers (``results/recognition/synthetic-02``), so the pod's path
+    makes ``pipeline_final`` after the pipeline's questions; the gate's fresh reading runs the pre-flight's own stage functions and does too."""
+    from wenart.reading_agent import fresh as FR
+    if not (ROOT / "projects" / "synthetic-02").exists() or not (ROOT / "results" / "recognition" / "synthetic-02").exists():
+        pytest.skip("synthetic-02 or its committed answers are not present")
+    (tmp_path / "rerun").mkdir()
+    (tmp_path / "rerun" / "sheets.json").write_text(json.dumps({"code_commit": FR.head()}), encoding="utf-8")
+    acc = tmp_path / "accepted.json"
+    acc.write_text(json.dumps({"version": 1, "project": "synthetic-02", "round": 1, "decisions": []}), encoding="utf-8")
+    run, how = GT.fresh_run(tmp_path / "gate", "synthetic-02", acc, tmp_path / "rerun", None, 1)
+    assert how == "run" and (run / "reading_check" / "reading_check.json").is_file()
+    final = _j(run / "run" / "pipeline_final.json")
+    assert final["stage"] == "pipeline_final" and final["status"] in ("ok", "warning"), final["status"]
+    assert (run / "run" / "recognize.json").is_file()

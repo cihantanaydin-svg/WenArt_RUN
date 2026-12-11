@@ -607,7 +607,7 @@ def _read_vector_page(doc: dict, page: dict, path: Path, region_box=None):
     if fmt == "pdf":
         from wenart.ingest import cad_pdf
         gp = cad_pdf.read_page(path, int(page.get("page") or 1), doc.get("file") or path.name)
-        return SR.read_like_reading(DG.clip_page(gp, box) if box else gp)
+        return PMR.as_built(SR.read_like_reading(DG.clip_page(gp, box) if box else gp), page.get("mirrored"))   # review pass 1 of round R6 (finding 7): the same rule as the DXF branch
     return None
 
 

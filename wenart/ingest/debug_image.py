@@ -252,6 +252,24 @@ def raster_from_page(page, box, width_px: int = DXF_WIDTH_PX) -> PageRaster:
     return PageRaster(image=image, to_pixels=to_pixels)
 
 
+def raster_from_region(path, file_rel, region_box, mirrored=None, units_to_m=None, width_px: int = DXF_WIDTH_PX) -> PageRaster:
+    """The raster of one drawing region of a DXF as the INGEST read it (review pass 1 of round R6, findings 5 and 7): the region's strokes read like the
+    reading (``stroke_roles``), mirrored when the page record says ``mirrored`` (``page_mirror.as_built``: the page's transform maps the mirrored page),
+    on the region box in the same frame (mirrored with it). Every reader that lays the source drawing under a page record's transform goes through
+    here or through ``as_built``."""
+    from wenart.ingest import dxf_generic
+    from wenart.ingest.generic import page_mirror as PMR
+    from wenart.ingest.generic import stroke_roles as SR
+
+    page = SR.read_like_reading(dxf_generic.read_page(str(path), file_rel, region_box=tuple(float(v) for v in region_box),
+                                                      units_to_m_override=units_to_m))
+    box = tuple(float(v) for v in region_box)
+    if mirrored in PMR.KINDS:
+        page = PMR.as_built(page, mirrored)
+        box = PMR.mirror_box(box, mirrored)
+    return raster_from_page(page, box, width_px)
+
+
 def raster_from_image(path: Path, max_width: int = IMAGE_MAX_WIDTH) -> PageRaster:
     with Image.open(path) as im:
         image = im.convert("RGB")

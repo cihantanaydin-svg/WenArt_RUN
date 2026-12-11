@@ -15,6 +15,7 @@ folder name is the alias, so the building id is the alias), write
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,7 @@ ALIAS_RE = re.compile(r"^real-[0-9]{2,3}$")
 RESERVED_ALIASES = ("selftest-02",)
 # Committed test projects (a public name that is not under projects/ is looked up here).
 FIXTURE_PROJECTS = Path("tests") / "fixtures" / "projects"
+PROJECTS_DIR_ENV = "WENART_PROJECTS_DIR"          # a folder of project folders searched before projects/ (the gate's fresh reading of a project outside it)
 # Result areas in the committed layout ($RESULTS/<area>/<p>/ for public projects,
 # results-private/<alias>/<area>/ for private ones). recognition: the questions and answers of the pipeline's
 # AI typing (docs/milestone7.md §1.4; results/recognition/<p>/ seeds the next run's answers).
@@ -79,6 +81,9 @@ def project_folder(name: str, repo_root: Path = REPO_ROOT) -> Path:
     """``projects/<name>``, else the committed test project ``tests/fixtures/projects/<name>`` when only that one
     exists (``projects/<name>`` also when neither does: the caller reports the missing folder)."""
     check_name(name)
+    extra = os.environ.get(PROJECTS_DIR_ENV)             # round R6 (review pass 1, finding 8): a folder of project folders outside ``projects/`` (the gate's)
+    if extra and (Path(extra) / name).is_dir():
+        return Path(extra) / name
     main = Path(repo_root) / "projects" / name
     fixture = Path(repo_root) / FIXTURE_PROJECTS / name
     return fixture if not main.is_dir() and fixture.is_dir() else main

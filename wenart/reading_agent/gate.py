@@ -13,7 +13,7 @@ the pipeline's own code:
 | self-check findings | the ``reading_check.json`` of the UNPINNED re-run at the same code (``<project>/unpinned/``; the packet's reading may be of older code) | the pinned re-run's ``reading_check.json`` (missing: not measured) | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
 | decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found) |
 | published state (round R4, cause 8) | the reading the project's PUBLISHED ``accepted.json`` gives at the same commit (``<project>/published_run/``) | the pinned re-run | the self-check's critical count and verdict may not get worse and the loop's open findings may not rise; a round that drops a published decision falls here |
-| fresh-process reading (round R6, cause 1) | the pinned re-run (made inside ``apply``'s process) | the reading the POD's own path gives the same file: ``python -m wenart.sheets`` then ``python -m wenart.ingest.pipeline`` in fresh processes, the file found as the pipeline finds a published one (``<project>/round<n>/fresh/``) | the critical count may not be higher than the re-run's (plus ``fresh_critical_slack``), and no critical finding may be new against it; publish refuses a file this measure did not hold for |
+| fresh-process reading (round R6, cause 1) | the pinned re-run (made inside ``apply``'s process) | the reading the POD's own path gives the same file: the pre-flight's own reading and self-check stages (``python -m wenart.preflight reading``: intake, sheets, pipeline, the committed recognition answers, ``pipeline_final``, the self-check) in a fresh process, the file found as the pipeline finds a published one (``<project>/round<n>/fresh/``) | the critical count may not be higher than the re-run's (plus ``fresh_critical_slack``), and no critical finding may be new against it; publish refuses a file this measure did not hold for |
 | corrections of the user | the truth's score of the packet's reading | of the re-run | ``score.score_project`` on both: an entry satisfied before and not after, or a synthetic total that fell by more than ``GATE_PROJECT_DROP``, falls |
 
 A project ``holds`` when no new critical or major self-check finding appears and no correction of the user is lost; otherwise it
@@ -338,42 +338,40 @@ def published_compare(folder: Path, project: str, rerun: Path, loop_dir: Optiona
 
 def fresh_run(folder: Path, project: str, accepted: Path, rerun: Path, projects_dir: Optional[Path] = None, round_n: Optional[int] = None) -> tuple:
     """Round R6 (cause 1, lesson of the 11 Dec 2026 round 5 of real19: the same ``accepted.json`` gave a ready reading inside ``apply`` and 3
-    critical findings in the pre-flight): the reading the pod's own path gives ``accepted``, made in FRESH processes (``python -m wenart.sheets``,
-    then ``python -m wenart.ingest.pipeline``, the commands of ``wenart.run.stages``, then ``python -m wenart.reading_check check``, the pre-flight's self-check) with the file found the way the pipeline finds a published one
+    critical findings in the pre-flight): the reading the pod's own path gives ``accepted``, made by the pre-flight's own stage functions (review
+    pass 1, finding 8) in a process of its own: ``python -m wenart.preflight reading`` runs ``stages.reading`` (intake, sheets, pipeline, the
+    committed recognition answers of ``results/recognition/<project>`` and ``pipeline_final`` when the pipeline wrote questions: the stage commands
+    each in a process of theirs, as on the pod) and ``stages.self_check``, with the file found the way the pipeline finds a published one
     (``$WENART_READING_AGENT_DIR/<project>/accepted.json``). ``apply`` runs the stages inside one process, where the page cache, module state and
-    in-memory objects of the first stage reach the next; the pod does not. Kept (``<project>/round<n>/fresh/``) while its commit and the file's
-    hash are the same. Returns ``(folder, how)``; raises when it cannot be made."""
+    in-memory objects of the first stage reach the next; the pod does not. Kept (``<project>/round<n>/fresh/``, the reading in ``outputs/<project>``)
+    while its commit and the file's hash are the same. Returns ``(reading folder, how)``; raises when it cannot be made."""
     import hashlib
 
     from wenart.ingest import agent_reading as AGR
 
     want = _code_of(rerun)
     sig = hashlib.sha256(Path(accepted).read_bytes()).hexdigest()
-    dest = Path(folder) / (f"round{round_n}" if round_n else "") / "fresh"
-    mark = dest / "accepted.sha256"
+    work = Path(folder) / (f"round{round_n}" if round_n else "") / "fresh"
+    dest = work / "outputs" / project
+    mark = work / "accepted.sha256"
     if (dest / "building.json").is_file() and _code_of(dest) == want and mark.is_file() and mark.read_text(encoding="utf-8").strip() == sig:
         return dest, "kept"
-    shutil.rmtree(dest, ignore_errors=True)
-    dest.mkdir(parents=True, exist_ok=True)
-    pd = (Path(projects_dir) if projects_dir else AGR.REPO / "projects") / project
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, exist_ok=True)
+    pd = Path(projects_dir) if projects_dir else AGR.REPO / "projects"
     from wenart.reading_agent import params as RAP
 
     limit = float(RAP()["fresh_run_timeout_s"])
     with tempfile.TemporaryDirectory(prefix="reading_fresh_") as t:
         (Path(t) / project).mkdir()
         shutil.copyfile(accepted, Path(t) / project / AGR.ACCEPTED_NAME)
-        env = dict(os.environ, **{AGR.ENV_DIR: t})
-        # the pre-flight's own order: the sheets stage, the pipeline, then the self-check of the finished output in a process of its own (the check
-        # the pipeline writes at its end ran in the pipeline's process: it saw what that process had in memory)
-        steps = (("wenart.sheets", [pd.as_posix(), "--out", dest.as_posix()], "sheets.json"),
-                 ("wenart.ingest.pipeline", [pd.as_posix(), "--out", dest.as_posix()], "building.json"),
-                 ("wenart.reading_check", ["check", "--out", dest.as_posix()], "reading_check/reading_check.json"))
-        for mod, args, made in steps:
-            cp = subprocess.run([sys.executable, "-m", mod, *args], cwd=AGR.REPO, env=env, timeout=limit,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            (dest / f"{mod.split('.')[-1]}.log").write_text(cp.stdout or "", encoding="utf-8")
-            if cp.returncode not in (0, 1, 4) or not (dest / made).is_file():
-                raise ValueError(f"{mod} exited {cp.returncode} in the fresh process: {(cp.stdout or '')[-200:]}")
+        env = dict(os.environ, **{AGR.ENV_DIR: t, "PYTHONPATH": str(AGR.REPO)})
+        cp = subprocess.run([sys.executable, "-m", "wenart.preflight", "reading", "--project", project, "--work", work.as_posix(),
+                             "--projects-dir", pd.as_posix()], cwd=AGR.REPO, env=env, timeout=limit,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        (work / "preflight_reading.log").write_text(cp.stdout or "", encoding="utf-8")
+        if cp.returncode != 0 or not (dest / "reading_check" / "reading_check.json").is_file():
+            raise ValueError(f"the pre-flight's reading stages exited {cp.returncode} in the fresh process: {(cp.stdout or '')[-300:]}")
     if _code_of(dest) != want:
         raise ValueError(f"the fresh reading ran at commit {_code_of(dest)}, the pinned re-run at {want}: the two are not of the same code")
     mark.write_text(sig, encoding="utf-8")

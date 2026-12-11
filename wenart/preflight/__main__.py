@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Optional
 
 from wenart import preflight as PF
 
@@ -64,6 +65,28 @@ def run_one(project: str, work: Path, blender, sheets: bool, fresh: bool) -> dic
     rep = PF.run_stages(ST.STAGES, ctx)
     PF.write_report(ctx, rep)
     return rep
+
+
+def run_reading(project: str, work: Path, projects_dir: Optional[Path] = None) -> int:
+    """Round R6 (review pass 1, finding 8): the pre-flight's ``reading`` stage (intake, sheets, pipeline, the committed recognition answers,
+    ``pipeline_final``) and its ``self_check`` stage in THIS process, on the stage functions the pre-flight itself calls; the gate runs it in a
+    process of its own (``gate.fresh_run``), so the reading it judges is the one the pre-flight, and the pod, make. Exit 0 when both stages ended
+    ok or review, 1 when the reading failed, 2 when the self-check failed to run."""
+    from wenart.preflight import stages as ST
+
+    work = Path(work)
+    os.environ["WENART_OUTPUTS_ARCHIVE"] = str(work / "outputs-archive")
+    ctx = PF.Context(project=project, work=work)
+    ctx.data["sheets"] = False
+    if projects_dir:
+        os.environ["WENART_PROJECTS_DIR"] = str(projects_dir)
+    res = ST.reading(ctx)
+    print(f"reading: {res.status}: {res.note}", flush=True)
+    if res.status not in ("ok", "review"):
+        return 1
+    res = ST.self_check(ctx)
+    print(f"self_check: {res.status}: {res.note}", flush=True)
+    return 0 if res.status in ("ok", "review") else 2
 
 
 def stop_group(proc: subprocess.Popen, grace: float = 20.0) -> None:
@@ -160,6 +183,10 @@ def main(argv=None) -> int:
     r.add_argument("--no-sheets", action="store_true", help="skip the self-check's comparison sheets")
     r.add_argument("--fresh", action="store_true", help="start the project from nothing (default: reuse by fingerprint)")
     r.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
+    rd = sub.add_parser("reading", help="the reading and the self-check of one project, as the pre-flight's first two stages (the gate's fresh path)")
+    rd.add_argument("--project", required=True)
+    rd.add_argument("--work", required=True)
+    rd.add_argument("--projects-dir", default=None, help="the folder of the project folders (default: projects/)")
     s = sub.add_parser("summary", help="one table over the projects run in --work")
     s.add_argument("--work", required=True)
     s.add_argument("--out", default=None, help="the file to write (e.g. results/preflight/<date>.md)")
@@ -196,6 +223,8 @@ def main(argv=None) -> int:
         if len(names) > 1:
             print(write_summary(reports_in(work), work / "preflight" / "summary.md"))
         return exit_code(reports)
+    if a.cmd == "reading":
+        return run_reading(a.project, Path(a.work), Path(a.projects_dir) if a.projects_dir else None)
     if a.cmd == "summary":
         reps = reports_in(Path(a.work))
         text = write_summary(reps, Path(a.out)) if a.out else PF.summary_text(reps)

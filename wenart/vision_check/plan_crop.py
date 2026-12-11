@@ -171,6 +171,10 @@ def load_raster(doc: dict, page: dict, path: Path, project_out: Optional[Path] =
     if fmt in ("dxf", "dwg"):
         box = page.get("region_box")
         if box and len(box) == 4:                 # a region of a multi-drawing sheet: only its box is drawn
+            if page.get("mirrored"):              # round R6 (review pass 1, finding 5): the page's transform maps the page as the ingest read it
+                tf = page.get("transform_to_building") or [1.0, 0, 0, 0, 1.0, 0]
+                return DI.raster_from_region(path, doc.get("file") or page.get("file"), box, mirrored=page["mirrored"],
+                                             units_to_m=float(page.get("units_override") or math.hypot(tf[0], tf[3])) or None)
             return DI.raster_from_dxf(path, clip_box=tuple(float(v) for v in box))
         return DI.raster_from_dxf(path)
     return DI.raster_from_image(path)
