@@ -3105,10 +3105,11 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
         done[i] = v = verdict_of(unpinned if on_unpinned else cx, rec)
         if on_unpinned and isinstance(v.get("effect"), dict):
             v["effect"]["frame"] = "unpinned"
-            v["effect"]["pointed"] = PT.pointed(cx.src, rec["points_at"])      # what the packet's own reading calls these things
+            # what the packet's own reading calls these things (a thing the published file consumed is named by the reading without the decisions)
+            v["effect"]["pointed"] = dict(PT.pointed(unpinned.src, rec["points_at"]), **PT.pointed(cx.src, rec["points_at"]))
         elif (v.get("effect") or {}).get("op") == "stacking_anchor" and v["verdict"] != REJECTED:
             cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
-        if tier_of(rec, cx) >= 1 and v["verdict"] != REJECTED:
+        if tier_of(rec, cx) >= 1 and v["verdict"] != REJECTED and not on_unpinned:
             rest = rests_on(cx, rec, v)
             if rest:
                 v["effect"]["rests_on"] = rest
@@ -3142,6 +3143,48 @@ def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
             out[r["id"]] = (f"{ref} is not the same thing in the reading without the agent's decisions ("
                             + ("no such thing there" if not b else "no such thing in this reading" if not a else
                                f"a {a.get('kind')} at {a.get('at')} here, a {b.get('kind')} at {b.get('at')} there") + "): the anchor cannot be measured there")
+            break
+    return out
+
+
+def _head():
+    try:
+        from wenart.reading_agent import fresh as FR
+
+        return FR.head()
+    except Exception:  # noqa: BLE001 - no git: the commit is not known, said as such
+        return None
+
+
+def _same_commit(a, b) -> bool:
+    from wenart.reading_agent import fresh as FR
+
+    return FR.same_commit(a, b)
+
+
+def baseline_feedback_md(rec: dict) -> str:
+    """The lines of ``feedback.md`` (and of ``apply.md``) that say the baseline of the anchors could not be made (review pass 1 of round R6, finding 3)."""
+    lines = ["", "## The reading without the agent's decisions could not be made", "",
+             f"- why: {rec.get('why')}",
+             f"- the packet's reading is of commit {rec.get('packet_commit') or 'unknown'}, this code is {rec.get('code_commit') or 'unknown'}"
+             + ("" if rec.get("same_commit") else " (NOT the same code: make the packet again at this commit)"),
+             f"- anchors kept as the published file measured them, NOT measured again on this packet and labelled inferred: "
+             f"{', '.join(k['standing'] + ' (round ' + str(k['measured_round']) + ')' for k in rec.get('anchors_kept_not_measured_again') or []) or 'none'}",
+             f"- anchors recorded only (never measured): {', '.join(rec.get('anchors_recorded_only') or []) or 'none'}", ""]
+    return "\n".join(lines) + "\n"
+
+
+def consumed_ids_agree(unp: Ctx, recs: list, known: dict, p: dict) -> dict:
+    """``{rec id: why}`` of the inherited decisions on consumed things whose ids are not the same thing in the reading without the agent's decisions: each
+    id must resolve there, and where the published file recorded the place it had (``effect.pointed``) agree with it (``pointed.agrees``)."""
+    out = {}
+    for r in recs:
+        for ref in r["points_at"]:
+            b, old = PT.signature(unp.src, ref), known.get(ref)
+            if b and (not old or PT.agrees(old, b, p) is not False):
+                continue
+            out[r["id"]] = (f"{ref} is " + ("no thing of the reading without the agent's decisions" if not b else
+                                          f"not where the decision saw it (a {b.get('kind')} at {b.get('at')} there, {old.get('at')} then)") + ": it is not measured again")
             break
     return out
 
@@ -3192,6 +3235,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
             rejected_whole, doc = bad, None
     n = round_n or (doc or {}).get("round") or 1
     verdicts: list = []
+    baseline_unavailable = None
     if doc is not None:
         src.ensure_converted()
         cx = Ctx(src, draft, qs, p)
@@ -3200,16 +3244,24 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
         vetoes = {r["points_at"][0]: r for r in doc["proposals"] if r.get("kind") == "standing_veto" and r.get("points_at")}
         inh_recs, inh_metas, skipped = ST.inheritable(cx, standing, doc["proposals"], vetoes)
         anchors = {r["id"] for r in inh_recs if r["kind"] == "stacking_anchor"}
-        unp, unp_note = (unpinned_ctx(packet, project, projects_dir, cx, qs) if anchors else (None, None))
+        # review pass 1 of round R6 (finding 9): a decision whose target the published file consumed (a merge, a wall taken out) is no thing of the
+        # packet's reading; it is measured on the reading without the agent's decisions like the anchors, not carried as it stands
+        consumed = {m["rid"] for m in inh_metas if m.get("consumed") and m["rec"] is not None and m["rid"] not in anchors}
+        unp, unp_note = (unpinned_ctx(packet, project, projects_dir, cx, qs) if anchors or consumed else (None, None))
+        kept_unmeasured: list = []
+        packet_commit = draft.get("reading_commit")
         if unp is not None:
             lost = anchor_ids_agree(cx, unp, [r for r in inh_recs if r["id"] in anchors])       # review pass 3, smaller 4: the ids name the same things in both readings
+            lost.update(consumed_ids_agree(unp, [r for r in inh_recs if r["id"] in consumed], PT.known_places([it["decision"] for it in standing.get("standing") or []]), cx.p))
             for m in inh_metas:
                 if m["rid"] in lost:
                     skipped.append({"standing": m["standing"], "from": m["from"], "round": m["round"], "how": "dropped", "why": lost[m["rid"]]})
             inh_recs = [r for r in inh_recs if r["id"] not in lost]
             inh_metas = [m for m in inh_metas if m["rid"] not in lost]
             anchors -= set(lost)
-        done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors)
+            consumed -= set(lost)
+        consumed_all = set(consumed)
+        done = verify_all(cx, list(doc["proposals"]) + inh_recs, unp, anchors | consumed)
         verdicts = [done[i] for i in range(len(doc["proposals"]))]
         by_rec = {r["id"]: done[len(doc["proposals"]) + k] for k, r in enumerate(inh_recs)}
         for meta in inh_metas:
@@ -3224,14 +3276,21 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                     # its round: shift, centres, overlap, ``measured``), and says that it was not measured again; the pinned frames of this packet
                     # say nothing of it (the shift there is 0 m, the pin is in them already)
                     old = meta["decision"].get("effect") or {}
-                    if old.get("op") == "stacking_anchor" and old.get("measured") is True and old.get("shift_m") and old.get("centres_m"):
-                        v["effect"] = dict(old, frame="unpinned", unpinned_unavailable=str(unp_note))
-                        v["verdict"], v["label"] = meta["decision"].get("verdict") or v["verdict"], meta["decision"].get("label") or v["label"]
+                    if (old.get("op") == "stacking_anchor" and old.get("measured") is True and old.get("shift_m") and old.get("centres_m")
+                            and v["verdict"] != REJECTED):
+                        # review pass 1 of round R6 (finding 1): only a decision this packet does not refute keeps its record; a refuted anchor stays
+                        # refused. Finding 3: the kept measure is a measure of ANOTHER packet, so it is labelled inferred (not measured on this
+                        # packet) and carries the round and the commit it was made at
+                        v["effect"] = dict(old, frame="unpinned", unpinned_unavailable=str(unp_note), measured_round=meta["round"],
+                                           measured_commit=standing.get("published_commit"), measured_on_this_packet=False)
+                        v["verdict"], v["label"] = INFERRED, "inferred"
                         v["changes_draft"] = bool(meta["decision"].get("changes_draft", True))
                         v["message"] += (f" [not measured again against the reading without the agent's decisions ({unp_note}): the measure of round "
-                                         f"{meta['round']} stands, in the frame it was made in]")
+                                         f"{meta['round']} (published file of round {standing.get('published_round')}, commit "
+                                         f"{standing.get('published_commit') or 'unknown'}) stands, in the frame it was made in; labelled inferred]")
                         v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None,
-                                                                        f"the published measure stands: {unp_note}")]
+                                                                        f"the published measure stands, not measured on this packet: {unp_note}")]
+                        kept_unmeasured.append({"id": v["id"], "standing": meta["standing"], "measured_round": meta["round"]})
                     else:
                         v["message"] += f" [not measured against the reading without the agent's decisions, so recorded only: {unp_note}]"
                         if isinstance(v.get("effect"), dict):
@@ -3240,12 +3299,30 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                         v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
                 else:
                     v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
-            if meta["rec"] is None and isinstance(v.get("effect"), dict) and not meta.get("carried_out"):
+            if meta.get("consumed") and meta["rid"] in consumed_all:
+                if unp is None:
+                    # no baseline: the published decision stands as it was, labelled inferred (not measured on this packet), and the file says so
+                    v = ST.mark(ST.kept_verdict(meta), meta)
+                    v["verdict"], v["label"] = (INFERRED, "inferred") if meta["decision"].get("verdict") != REJECTED else (REJECTED, None)
+                    v["message"] += (f" [not measured again: the reading without the agent's decisions could not be made ({unp_note}); the decision of round "
+                                     f"{meta['round']} stands as it was, labelled inferred; it consumed {', '.join(meta['consumed'])}]")
+                    v["effect"] = dict(v["effect"], frame="unpinned", unpinned_unavailable=str(unp_note), measured_on_this_packet=False)
+                    kept_unmeasured.append({"id": v["id"], "standing": meta["standing"], "measured_round": meta["round"], "kind": meta["kind"]})
+                else:
+                    v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
+            if meta["rec"] is None and isinstance(v.get("effect"), dict):
                 v["effect"] = dict(v["effect"], pointed=PT.pointed(cx.src, v["points_at"]))
             verdicts.append(v)
             if v["verdict"] == REJECTED:
                 skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",
                                 "why": "it no longer fits the drawing: " + v["message"][:240]})
+        if (anchors or consumed_all) and unp is None:
+            baseline_unavailable = {"why": str(unp_note), "packet_commit": packet_commit, "code_commit": _head(),
+                                    "same_commit": _same_commit(packet_commit, _head()),
+                                    "anchors_kept_not_measured_again": kept_unmeasured,
+                                    "anchors_recorded_only": [m["standing"] for m in inh_metas if m["rec"] is not None
+                                                              and m["rec"]["kind"] == "stacking_anchor"
+                                                              and m["standing"] not in {k["standing"] for k in kept_unmeasured}]}
         standing_rec = {"published_round": standing.get("published_round"), "items": len(cx.standing),
                         "inherited": sum(1 for v in verdicts if v.get("inherited") and v["verdict"] != REJECTED), "skipped": skipped}
     counts = Counter(v["verdict"] for v in verdicts if not v.get("inherited"))
@@ -3254,9 +3331,12 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     result = {"version": VERDICTS_VERSION, "project": project, "round": n, "model": (doc or {}).get("model"),
               "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"), "packet_identity": identity_rec,
               "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts,
-              "standing": standing_rec if doc is not None else None}
+              "standing": standing_rec if doc is not None else None,
+              "baseline_unavailable": baseline_unavailable}
     write_json(out / VERDICTS_NAME, result)
     fb = feedback_md(project, n, doc, [v for v in verdicts if not v.get("inherited")], rejected_whole, draft, qs, answered)
+    if baseline_unavailable:
+        fb += baseline_feedback_md(baseline_unavailable)
     if doc is not None and standing_rec["items"]:
         fb += standing_feedback_md(standing_rec, verdicts)
     if identity_rec and not rejected_whole:

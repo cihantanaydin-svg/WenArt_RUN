@@ -72,6 +72,7 @@ def standing_doc(project: str, results_dir=None) -> dict:
                       "points_at": list(d.get("points_at") or []), "what": str(d.get("message") or "")[:200], "label": d.get("label"),
                       "decision": d})
     return {"version": STANDING_VERSION, "project": project, "published_round": (pub or {}).get("round"),
+            "published_commit": (pub or {}).get("reading_commit"),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest() if path else None, "standing": items}
 
 
@@ -188,14 +189,21 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
                             "why": f"the reader answers it again as {twin}"})
             continue
-        if kind != "keep" and PT.carried_out(cx.src, d):
-            # round R6 (cause 3): its product stands in the pinned reading (a merge consumed the openings it names): it stands as it was
+        if kind != "keep" and PT.consumed(cx.src, d):
+            # round R6 (cause 3; review pass 1, finding 9): a thing it points at was consumed by a decision of the published file (a merge, a wall taken
+            # out), so it is no thing of the pinned reading. The decision is measured on the reading without the agent's decisions, by its own ids
+            # (``verify``), never taken as it stands: a stale merge is refused there
             rid = f"i{it['round']}_{it['from']}"[:32]
             while rid in taken:
                 rid += "x"
             taken.add(rid)
-            metas.append({"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None,
-                          "points": list(d.get("points_at") or []), "moved": {}, "carried_out": True})
+            meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "points": points, "moved": {},
+                    "consumed": PT.consumed(cx.src, d)}
+            meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
+                           "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
+                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5}
+            recs.append(meta["rec"])
+            metas.append(meta)
             continue
         newpts, moved, why = PT.map_points(cx.src, d, cx.p, known)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
         if newpts is None:

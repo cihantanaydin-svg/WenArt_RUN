@@ -140,7 +140,8 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
         C.enforce(C.check_finding_verdicts_doc(vdoc), "finding_verdicts.json")
         write_json(out / "finding_verdicts.json", vdoc)
     res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"],
-           "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None}
+           "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None,
+           "baseline_unavailable": vd.get("baseline_unavailable")}
     draft = read_json_or_none(packet / "draft.json") or {}
     res["self_check_before"] = self_check_of(draft.get("self_check"))
     if do_rerun and doc["decisions"]:
@@ -206,6 +207,10 @@ def apply_md(res: dict, doc: dict) -> str:
     lines = [f"# Apply: {res['project']}, round {res['round']} ({res['model']})", "",
              f"{c['accepted']} accepted ({c['from_documents']} from_documents, {c['inferred']} inferred, {c['changes_draft']} change the "
              f"draft), {c['rejected']} rejected (they change nothing).", ""]
+    if res.get("baseline_unavailable"):          # review pass 1 of round R6 (finding 3): said in the report, with the two commits
+        from wenart.reading_agent import verify as VF
+
+        lines += VF.baseline_feedback_md(res["baseline_unavailable"]).strip("\n").split("\n") + [""]
     if c.get("inherited") or c.get("vetoed") or c.get("dropped_inherited"):
         lines.append(f"Standing decisions of the published file: {c.get('inherited', 0)} inherited (measured again against the packet), "
                      f"{c.get('vetoed', 0)} vetoed by the reader, {c.get('dropped_inherited', 0)} left out (below). The counts above include the inherited ones.")

@@ -53,6 +53,8 @@ def main(argv=None) -> int:
                     "finding ids of the file are mapped to this packet by their text (a file written for another packet is refused without it)")
     vf.add_argument("--allow-unnamed-packet", action="store_true", help="take a file with no \"packet\" field as it stands (its ids are taken for this "
                     "packet's, or for --reader-packet's); without it such a file is refused")
+    vf.add_argument("--allow-commit-mismatch", action="store_true", help="verify a packet that was made at another commit than this code (its "
+                    "baseline cannot be made; the published anchors then stand unmeasured and are labelled inferred; logged)")
     vf.add_argument("--projects-dir", default=None)
 
     ap_ = sub.add_parser("apply", help="pin the accepted proposals and run the stages again with them")
@@ -82,8 +84,17 @@ def main(argv=None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "verify":
+        from wenart.reading_agent import fresh as FR
         from wenart.reading_agent import verify as VF
+        from wenart.reading_agent.source import read_json_or_none
 
+        pc = (read_json_or_none(Path(args.packet) / "draft.json") or {}).get("reading_commit")
+        if not FR.same_commit(pc, FR.head()):       # review pass 1 of round R6 (finding 3): a packet of another commit is no ground for a measure
+            if not args.allow_commit_mismatch:
+                print(f"verify refused: the packet's reading is of commit {pc or 'unknown'}, this code is {FR.head() or 'unknown'}: make the packet "
+                      "again at this commit (or pass --allow-commit-mismatch: the published anchors then stand unmeasured and are labelled inferred)")
+                return 1
+            print(f"verify: --allow-commit-mismatch: the packet is of commit {pc or 'unknown'}, this code is {FR.head() or 'unknown'} (logged)")
         res = VF.verify(args.project, Path(args.packet), Path(args.proposals), Path(args.out),
                         Path(args.projects_dir) if args.projects_dir else None,
                         reader_packet=Path(args.reader_packet) if args.reader_packet else None,

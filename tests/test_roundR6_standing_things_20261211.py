@@ -58,19 +58,95 @@ def test_a_standing_keep_on_a_slab_and_on_an_outdoor_space_survives_a_fresh_read
     assert new is None and "no thing of this reading" in why
 
 
-def test_a_merge_whose_product_stands_in_the_pinned_reading_is_carried_as_it_was():
-    merge = {"id": "p45", "kind": "opening_merge", "points_at": ["win_L3_001", "d_L3_002"],
-             "effect": {"op": "opening_merge", "target": "win_L3_001", "targets": ["win_L3_001", "d_L3_002"], "level": "L3", "type": "door"}}
+def _merge(ids=("win_L3_001", "d_L3_002")):
+    return {"id": "p45", "kind": "opening_add", "points_at": list(ids), "answer": {"type": "door"}, "reason": "one double door", "confidence": 0.8,
+            "verdict": "accepted_from_documents", "label": "from_documents", "message": "one double door", "changes_draft": True,
+            "effect": {"op": "opening_merge", "target": ids[0], "targets": list(ids), "level": "L3", "type": "door", "pointed": {}}}
+
+
+def test_a_thing_the_published_file_consumed_is_found_by_the_pinned_reading_records():
+    """Review pass 1 of round R6 (finding 9): consumption is read from what the pinned reading records, for every consuming kind (a merge, a wall taken out)."""
     pinned, raw = Source("t", _building(True), {}), Source("t", _building(False), {})
-    assert PT.carried_out(pinned, merge) is True and PT.carried_out(raw, merge) is False
-    other = dict(merge, effect=dict(merge["effect"], targets=["win_L3_001", "d_L3_009"]), points_at=["win_L3_001", "d_L3_009"])
-    assert PT.carried_out(pinned, other) is False, "a merge of other openings is not this decision's product"
-    # through ``standing.inheritable``: carried out, not dropped; the record of what it pointed at is kept
+    merge = _merge()
+    assert PT.consumed(pinned, merge) == ["win_L3_001", "d_L3_002"] and PT.consumed(raw, merge) == []
+    assert PT.consumed(pinned, _merge(("win_L3_001", "d_L3_009"))) == ["win_L3_001"], "only the id the merge consumed"
+    b = _building(False)
+    b["walls"] = [{"id": "w_L3_009", "level_id": "L3", "start": [0, 0], "end": [1, 0]}]
+    b["agent_removed_walls"] = [{"wall": "w_L3_007", "role": "notation", "decision": "p12"}]
+    line_role = {"id": "p12", "kind": "line_role", "points_at": ["w_L3_007"], "effect": {"op": "line_role", "target": "w_L3_007"}}
+    assert PT.consumed(Source("t", b, {}), line_role) == ["w_L3_007"]
+
+
+def test_a_decision_on_a_consumed_thing_is_measured_not_carried_as_it_stands():
+    pinned = Source("t", _building(True), {})
     cx = type("Cx", (), {"src": pinned, "p": params()})()
-    standing = {"standing": [{"id": "st045", "from": "p45", "round": 4, "kind": "opening_merge", "decision": merge}]}
+    standing = {"standing": [{"id": "st045", "from": "p45", "round": 4, "kind": "opening_add", "decision": _merge()}]}
     recs, metas, skipped = ST.inheritable(cx, standing, [], {})
-    assert skipped == [] and recs == [] and metas[0]["carried_out"] is True and metas[0]["rec"] is None and metas[0]["points"] == ["win_L3_001", "d_L3_002"]
-    # the same decision on a reading where neither the product nor the things stand is dropped with the reason
-    cx2 = type("Cx", (), {"src": Source("t", dict(_building(False), openings=[]), {}), "p": params()})()
-    _, metas2, skipped2 = ST.inheritable(cx2, standing, [], {})
-    assert metas2 == [] and "no thing of this reading" in skipped2[0]["why"] or "not in this reading" in skipped2[0]["why"]
+    assert skipped == [] and len(recs) == 1 and recs[0]["points_at"] == ["win_L3_001", "d_L3_002"], "to be measured, by its own ids"
+    assert metas[0]["rec"] is recs[0] and metas[0]["consumed"] == ["win_L3_001", "d_L3_002"] and "carried_out" not in metas[0]
+
+
+def _drawn(gap_m: float) -> dict:
+    """The reading without the agent's decisions: a 100/220 door and a 50/220 leaf side by side in one wall (``gap_m`` between them)."""
+    b = _building(False)
+    b["walls"] = [{"id": "w_L3_001", "level_id": "L3", "start": [-5.0, 1.0], "end": [8.0, 1.0], "thickness": 0.2}]
+    b["openings"] = [{"id": "win_L3_001", "type": "window", "level_id": "L3", "wall_id": "w_L3_001", "center": [0.0, 1.0], "width": 0.5, "height": 2.2,
+                      "size_tag": {"text": "K1 50/220", "w": 0.5, "h": 2.2}},
+                     {"id": "d_L3_002", "type": "door", "level_id": "L3", "wall_id": "w_L3_001", "center": [0.75 + gap_m, 1.0], "width": 1.0, "height": 2.2,
+                      "size_tag": {"text": "K1 100/220", "w": 1.0, "h": 2.2}}]
+    return b
+
+
+def test_a_stale_merge_whose_openings_no_longer_line_up_is_refused_and_a_live_one_is_accepted():
+    """The measure is the merge's own (``v_opening_merge``), on the reading WITHOUT the agent's decisions, where the openings are as drawn."""
+    from wenart.reading_agent import verify as VF
+    p = params()
+    rec = {"id": "i4_p45", "kind": "opening_add", "points_at": ["win_L3_001", "d_L3_002"], "answer": {"type": "door"}, "reason": "x", "confidence": 0.8}
+    cx = VF.Ctx(Source("t", _building(True), {}), {}, [], p)                      # the packet's reading: the merge is made in it already
+    for gap, want in ((0.0, "accepted"), (4.0, "rejected")):
+        unp = VF.Ctx(Source("t", _drawn(gap), {}), {}, [], p)
+        v = VF.verify_all(cx, [dict(rec)], unp, {rec["id"]})[0]
+        assert (v["verdict"] == "rejected") == (want == "rejected"), (gap, v["verdict"], v["message"])
+        if want == "accepted":
+            assert v["effect"]["frame"] == "unpinned" and v["effect"]["pointed"], "what the reading without the decisions calls the things is kept for the next round"
+
+
+# ---------------------------------------------------------------------------------------------------- through verify (finding 9)
+from tests.test_roundR1_apply_20261209 import PROJECT, PROJECTS, packet, reading  # noqa: E402,F401  (fixtures)
+from tests.test_roundR4_standing_20261210 import _verify  # noqa: E402
+from tests.test_roundR6_standing_anchor_20261211 import NO_BASELINE, _published_anchor  # noqa: E402
+from wenart.reading_agent import verify as VF  # noqa: E402
+
+
+def _results_with_a_merge(packet, tmp_path):
+    import json
+    results = _published_anchor(packet, tmp_path, True)
+    f = results / PROJECT / "accepted.json"
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    d = dict(_merge(("win_X_001", "d_X_002")), id="p45", model="test reader", round=1, decided_by="agent", changes_draft=True)
+    d["effect"] = dict(d["effect"], level=doc["decisions"][0]["effect"]["levels"][0], width=1.5, height=2.2, tags=["K1 50/220", "K1 100/220"],
+                       was=[0.5, 1.0], wall="w_x", place=[1.0, 1.0], was_types=["window", "door"])
+    doc["decisions"].append(d)
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    return results
+
+
+def test_a_consumed_merge_without_a_baseline_stands_labelled_inferred_and_says_so(packet, tmp_path, monkeypatch):
+    results = _results_with_a_merge(packet, tmp_path)
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda *a, **k: NO_BASELINE)
+    monkeypatch.setattr(PT, "consumed", lambda src, d: ["win_X_001", "d_X_002"] if d.get("effect", {}).get("op") == "opening_merge" else [])
+    _, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "opening_add")
+    assert v["verdict"] == "accepted_inferred" and v["label"] == "inferred", v
+    assert v["effect"]["measured_on_this_packet"] is False and "not measured again" in v["message"], v["message"]
+    assert [k["standing"] for k in res["baseline_unavailable"]["anchors_kept_not_measured_again"] if k.get("kind") == "opening_add"]
+
+
+def test_a_consumed_merge_with_a_baseline_that_does_not_hold_its_openings_is_dropped(packet, tmp_path, monkeypatch):
+    results = _results_with_a_merge(packet, tmp_path)
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda packet_, project, pd, cx, qs: (VF.Ctx(cx.src, cx.draft, qs, cx.p), "kept"))
+    monkeypatch.setattr(VF, "anchor_ids_agree", lambda *a, **k: {}, raising=False)
+    monkeypatch.setattr(PT, "consumed", lambda src, d: ["win_X_001", "d_X_002"] if d.get("effect", {}).get("op") == "opening_merge" else [])
+    _, res = _verify(packet, [], tmp_path, results)
+    assert not [x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "opening_add" and x["verdict"] != "rejected"]
+    assert [s for s in res["standing"]["skipped"] if s["how"] == "dropped" and "not measured again" in s["why"]], res["standing"]["skipped"]

@@ -213,17 +213,22 @@ def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
     return None, None, f"{what} could be any of {len(found)} {kind}s at its place now ({', '.join(found[:4])}): it is not the same thing for certain"
 
 
-def carried_out(src, decision: dict) -> bool:
-    """Round R6 (cause 3, real13 ``st045``): has this decision's PRODUCT already been made in the reading ``src`` (the packet's, which holds the
-    published decisions pinned)? A merge consumes the two openings it names: ``win_L-1_001`` and ``d_L-1_002`` are one ``o_L-1_m1`` in the
-    pinned reading, so ``win_L-1_001`` is no thing of it and "no opening lies at its place" is true and says nothing against the decision. Such a
-    decision stands as it was (the pipeline makes it again from the unpinned drawing, ``agent_build.merge_openings``); it is dropped only when it
-    is not carried out and its things are gone too. True for an ``opening_merge`` when an opening of the reading is the merge of exactly its ids."""
+def consumed(src, decision: dict) -> list:
+    """Round R6 (cause 3, real13 ``st045``; review pass 1, finding 9): the ids a decision points at that an agent decision of the published file
+    CONSUMED in the packet's reading (which holds the published decisions pinned): the two openings of a merge are one ``o_L-1_m1`` there
+    (``merged_from``, ``agent_merged_openings``), a wall a ``line_role`` took out is in ``agent_removed_walls``. Such an id is no thing of the pinned
+    reading, so "no opening lies at its place" is true and says nothing against the decision; it is NOT a reason to take the decision as it stands:
+    it is measured on the reading WITHOUT the agent's decisions, where its things are as the drawing has them (the way the anchors are), and
+    labelled honestly when that cannot be made. ``[]`` when none of its ids is consumed."""
     e = decision.get("effect") or {}
-    if e.get("op") != "opening_merge":
-        return False
-    ids = sorted(str(x) for x in (e.get("targets") or decision.get("points_at") or []))
-    return bool(ids) and any(sorted(o.get("merged_from") or []) == ids for o in (getattr(src, "building", None) or {}).get("openings") or [])
+    ids = [str(x) for x in dict.fromkeys(list(e.get("targets") or []) + list(decision.get("points_at") or []))]
+    b = getattr(src, "building", None) or {}
+    gone = {str(w.get("wall")) for w in b.get("agent_removed_walls") or []}
+    for m in b.get("agent_merged_openings") or []:
+        gone |= {str(x) for x in m.get("from") or []}
+    for o in b.get("openings") or []:
+        gone |= {str(x) for x in o.get("merged_from") or []}
+    return [i for i in ids if i in gone and not signature(src, i)]
 
 
 def known_places(decisions) -> dict:

@@ -52,6 +52,14 @@ def test_a_measured_published_anchor_stands_when_the_baseline_cannot_be_made(pac
     assert v["verdict"] != "rejected" and e["measured"] is True and e["shift_m"] == [-2.95, 2.42] and e["frame"] == "unpinned", v
     assert "unpinned_unavailable" in e and "stands" in v["message"] and "recorded only" not in v["message"]
     assert v["changes_draft"] is True
+    # review pass 1 of round R6 (finding 3): a measure of another packet is labelled inferred and says when it was made; the file says why
+    assert v["label"] == "inferred" and v["verdict"] == VF.INFERRED, v
+    assert e["measured_round"] == 1 and e["measured_on_this_packet"] is False and "measured_commit" in e
+    bu = res["baseline_unavailable"]
+    assert bu["why"].startswith("the reading without") and "packet_commit" in bu and "code_commit" in bu, bu
+    assert [k["measured_round"] for k in bu["anchors_kept_not_measured_again"]] == [1]
+    assert C.check_verdicts(res) == []
+    assert "could not be made" in (vdir / "feedback.md").read_text(encoding="utf-8")
     # apply writes it so that the pin is applied (the sheets stage measures the shift again in the frames as they stand; ``measured`` lets it)
     AP.apply(PROJECT, packet, vdir / "verdicts.json", vdir / "apply", PROJECTS, do_rerun=False)
     doc = json.loads((vdir / "apply" / "accepted.json").read_text(encoding="utf-8"))
@@ -59,6 +67,7 @@ def test_a_measured_published_anchor_stands_when_the_baseline_cannot_be_made(pac
 
     eff = next(d for d in doc["decisions"] if d["effect"]["op"] == "stacking_anchor")["effect"]
     assert RG.anchor_measured(eff, __import__("wenart.reading_agent", fromlist=["params"]).params()) is True
+    assert "could not be made" in (vdir / "apply" / "apply.md").read_text(encoding="utf-8")        # finding 3: the report says it too
 
 
 def test_an_anchor_the_published_file_never_measured_stays_a_record(packet, tmp_path, monkeypatch):
@@ -83,3 +92,54 @@ def test_with_a_baseline_the_anchor_is_measured_again_not_replayed(packet, tmp_p
     assert calls, "the baseline is asked for"
     v = next(x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
     assert "stands, in the frame it was made in" not in v["message"]           # measured on the reading, not replayed
+
+
+def _refuting(monkeypatch):
+    real = VF.DISPATCH["stacking_anchor"]
+
+    def refuted(cx, rec):
+        verdict, msg, checks, effect, changes = real(cx, rec)
+        checks = list(checks or []) + [{"name": "the_things_are_the_same_kind", "ok": False, "value": None, "limit": None,
+                                        "note": "reviewer: refuted on this packet"}]
+        return VF.REJECTED, msg + " [refuted on this packet]", checks, effect, changes
+    monkeypatch.setitem(VF.DISPATCH, "stacking_anchor", refuted)
+
+
+def test_a_refuted_anchor_is_refused_without_a_baseline(packet, tmp_path, monkeypatch):
+    """Review pass 1 of round R6 (finding 1): the published record stands only when this packet does not refute the anchor."""
+    results = _published_anchor(packet, tmp_path, True)
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda *a, **k: NO_BASELINE)
+    _refuting(monkeypatch)
+    _, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
+    assert v["verdict"] == VF.REJECTED and "measured_round" not in (v.get("effect") or {}), (v["verdict"], v["label"], v["message"][-200:])
+    assert not res["baseline_unavailable"]["anchors_kept_not_measured_again"]
+
+
+def test_a_refuted_anchor_is_refused_with_a_baseline(packet, tmp_path, monkeypatch):
+    results = _published_anchor(packet, tmp_path, True)
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda packet_, project, pd, cx, qs: (VF.Ctx(cx.src, cx.draft, qs, cx.p), "kept"))
+    monkeypatch.setattr(VF, "anchor_ids_agree", lambda *a, **k: {}, raising=False)
+    _refuting(monkeypatch)
+    _, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
+    assert v["verdict"] == VF.REJECTED and res["baseline_unavailable"] is None
+
+
+def test_the_command_refuses_a_packet_of_another_commit_unless_told(packet, tmp_path, monkeypatch, capsys):
+    """Finding 3: the packet's reading is of another commit than this code: `verify` refuses, `--allow-commit-mismatch` lets it through and says so."""
+    from wenart.reading_agent import __main__ as M
+    from wenart.reading_agent import fresh as FR
+
+    results = _published_anchor(packet, tmp_path, True)
+    prop = tmp_path / "none.json"
+    prop.write_text(json.dumps({"model": "test reader", "round": 2, "project": PROJECT, "proposals": []}), encoding="utf-8")
+    monkeypatch.setattr(FR, "head", lambda: "ffffffff")
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda *a, **k: NO_BASELINE)
+    args = ["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(prop), "--out", str(tmp_path / "r2"),
+            "--projects-dir", str(PROJECTS), "--allow-unnamed-packet"]
+    assert M.main(args) == 1
+    assert "make the packet again at this commit" in capsys.readouterr().out
+    assert M.main(args + ["--allow-commit-mismatch"]) == 0
+    out = capsys.readouterr().out
+    assert "allow-commit-mismatch" in out and "ffffffff" in out
