@@ -12896,3 +12896,29 @@ Gates (regress, score, fuzz, pre-flight set): coordinator; none was run here.
 | E | `--allow-commit-mismatch` with no anchors only printed the mismatch | `verdicts.json` always carries `commit_mismatch_allowed` (both commits) when it was allowed; `check_verdicts` knows the field | `test_the_verdicts_file_records_an_allowed_commit_mismatch_even_without_anchors` |
 
 real13 round 5: no inherited decision of the file points at a wall a `line_role` took out (`agent_removed_walls` is empty in its packet reading) and no anchor is recorded-only (the baseline is made), so A and B change no verdict or effect there; the published file is unchanged (sha256 `5e3803c5...`).
+
+### Coordinator gates and decision (R6, 11 Dec 2026)
+
+Round R6 (phase 2 reasoning reader; three causes plus two review passes, 9 commits 0694b3aa..aa836d40) was reviewed
+in three passes (pass 1: 14 findings, one blocking; pass 2: 5 findings, one blocking; pass 3: clean) and gated on
+the final head aa836d40 by the coordinator:
+
+| gate | result |
+|---|---|
+| pre-flight, 20 projects (`preflight run` per project, `preflight gate`) | 0 worse; baseline updated (`--update`) |
+| replay (`wenart.replay run`) | all ok; real11 / real12 stop at review as known |
+| seeded fuzz (`synthetic fuzz --gate --seed 20261207 --count 100`) | holds against 850329063b84 (mean 93.74) |
+| reading score (`reading_check score --gate`) | holds against 381016c0d787 (synthetic 98.5, overall 98.7) |
+| full tests (`pytest -m "not gpu"`, 3 h 51 min) | 17037 passed, 20 failed: the 20 known base failures, nothing new |
+
+The pre-flight ran while the worktree moved from 8b409310 to aa836d40 (review pass 2 touched only verify, pointed,
+contracts, the preflight `reading` subcommand and docs; the `preflight run` stage path was unchanged), so its
+projects were read with either head; the replay, fuzz, score and the tests ran on aa836d40.
+
+Reader round 5 state after R6: real13 round 5 is published (`results/reading_agent/real13/accepted.json`, 129
+decisions, 100 of 100 standing decisions inherited, gate 0 -> 0 critical, pre-flight 0 critical / 23 major, the same
+"fix before a pod run" verdict as the baseline). real19 round 5 stays unpublished: its gate falls on one new major,
+RC2 L1 0.051 m against the 0.05 m stacking tolerance, against the published round-4 state; whether to widen the
+tolerance or wait for the next reader round is the user's decision. Open after R6 (in the scratch carry-over of the
+coordinator): RC2 does not see a storey turned 180 degrees; `stroke_role_train` does not mirror; the two copies of
+`same_commit` must stay in step.
