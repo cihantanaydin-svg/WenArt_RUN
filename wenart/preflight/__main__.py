@@ -68,22 +68,23 @@ def run_one(project: str, work: Path, blender, sheets: bool, fresh: bool) -> dic
 
 
 def run_reading(project: str, work: Path, projects_dir: Optional[Path] = None) -> int:
-    """Round R6 (review pass 1, finding 8): the pre-flight's ``reading`` stage (intake, sheets, pipeline, the committed recognition answers,
-    ``pipeline_final``) and its ``self_check`` stage in THIS process, on the stage functions the pre-flight itself calls; the gate runs it in a
-    process of its own (``gate.fresh_run``), so the reading it judges is the one the pre-flight, and the pod, make. Exit 0 when both stages ended
-    ok or review, 1 when the reading failed, 2 when the self-check failed to run."""
+    """Round R6 (review pass 1, finding 8; pass 2, finding C): the pre-flight's ``reading`` stage (``fresh.preflight_ingest``: intake, sheets, pipeline,
+    the committed recognition answers, ``pipeline_final``) and its ``self_check`` stage in THIS process; the gate runs it in a process of its own
+    (``gate.fresh_run``), so the reading it judges is the one the pre-flight, and the pod, make. Exit 0 when both stages ended ok or review, 1 when
+    the reading stopped, 2 when the self-check failed to run."""
     from wenart.preflight import stages as ST
+    from wenart.reading_agent import fresh as FR
 
     work = Path(work)
-    os.environ["WENART_OUTPUTS_ARCHIVE"] = str(work / "outputs-archive")
-    ctx = PF.Context(project=project, work=work)
-    ctx.data["sheets"] = False
     if projects_dir:
         os.environ["WENART_PROJECTS_DIR"] = str(projects_dir)
-    res = ST.reading(ctx)
-    print(f"reading: {res.status}: {res.note}", flush=True)
-    if res.status not in ("ok", "review"):
+    try:
+        FR.preflight_ingest(project, work, log=lambda line: print(f"reading: {line}", flush=True))
+    except FR.FreshReadingError as exc:
+        print(f"reading: {exc}", flush=True)
         return 1
+    ctx = PF.Context(project=project, work=work)
+    ctx.data["sheets"] = False
     res = ST.self_check(ctx)
     print(f"self_check: {res.status}: {res.note}", flush=True)
     return 0 if res.status in ("ok", "review") else 2

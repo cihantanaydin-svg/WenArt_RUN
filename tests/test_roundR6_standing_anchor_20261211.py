@@ -143,3 +143,38 @@ def test_the_command_refuses_a_packet_of_another_commit_unless_told(packet, tmp_
     assert M.main(args + ["--allow-commit-mismatch"]) == 0
     out = capsys.readouterr().out
     assert "allow-commit-mismatch" in out and "ffffffff" in out
+
+
+def test_a_recorded_only_inherited_anchor_passes_the_contract_and_apply(packet, tmp_path, monkeypatch):
+    """Review pass 2 (finding A, the reviewer's repro): the effect of an anchor the published file never measured, with no baseline, has the same
+    shape as a kept one (``frame``, ``measured_on_this_packet: false``, why), so ``check_anchor_effect`` takes it, ``apply`` writes the file and
+    the ingest's ``check_accepted`` does not drop every agent decision."""
+    results = _published_anchor(packet, tmp_path, False)
+    monkeypatch.setattr(VF, "unpinned_ctx", lambda *a, **k: NO_BASELINE)
+    vdir, res = _verify(packet, [], tmp_path, results)
+    v = next(x for x in res["verdicts"] if x.get("inherited") and x["kind"] == "stacking_anchor")
+    assert v["verdict"] != VF.REJECTED and "recorded only" in v["message"]
+    e = v["effect"]
+    assert e["measured"] is False and e["frame"] == "unpinned" and e["measured_on_this_packet"] is False and e["unpinned_unavailable"]
+    assert C.check_anchor_effect(e, "v") == []
+    AP.apply(PROJECT, packet, vdir / "verdicts.json", vdir / "apply", PROJECTS, do_rerun=False)
+    doc = json.loads((vdir / "apply" / "accepted.json").read_text(encoding="utf-8"))
+    assert doc["decisions"] and C.check_accepted(doc) == [], C.check_accepted(doc)
+
+
+def test_the_verdicts_file_records_an_allowed_commit_mismatch_even_without_anchors(packet, tmp_path, monkeypatch):
+    """Finding E: ``--allow-commit-mismatch`` writes both commits to verdicts.json whatever the file holds, and the contract knows the field."""
+    from wenart.reading_agent import __main__ as M
+    from wenart.reading_agent import fresh as FR
+
+    prop = tmp_path / "none.json"
+    prop.write_text(json.dumps({"model": "test reader", "round": 2, "project": PROJECT, "proposals": []}), encoding="utf-8")
+    monkeypatch.setattr(FR, "head", lambda: "ffffffff")
+    args = ["verify", "--project", PROJECT, "--packet", str(packet), "--proposals", str(prop), "--out", str(tmp_path / "r2"),
+            "--projects-dir", str(PROJECTS), "--allow-unnamed-packet", "--allow-commit-mismatch"]
+    assert M.main(args) == 0
+    res = json.loads((tmp_path / "r2" / "verdicts.json").read_text(encoding="utf-8"))
+    assert res["commit_mismatch_allowed"]["code_commit"] == "ffffffff" and "packet_commit" in res["commit_mismatch_allowed"]
+    assert C.check_verdicts(res) == []
+    res["commit_mismatch_allowed"] = {"packet_commit": "a"}
+    assert any("commit_mismatch_allowed" in x for x in C.check_verdicts(res))

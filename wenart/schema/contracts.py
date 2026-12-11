@@ -319,6 +319,9 @@ def check_verdicts(doc) -> list:
         if not (isinstance(bu, dict) and _text(bu.get("why")) and "packet_commit" in bu and "code_commit" in bu
                 and isinstance(bu.get("anchors_kept_not_measured_again"), list)):
             out.append("verdicts: baseline_unavailable lacks why, packet_commit, code_commit or anchors_kept_not_measured_again")
+    cm = doc.get("commit_mismatch_allowed")
+    if cm is not None and not (isinstance(cm, dict) and "packet_commit" in cm and "code_commit" in cm):
+        out.append("verdicts: commit_mismatch_allowed lacks packet_commit or code_commit")
     rows = doc.get("verdicts")
     if not isinstance(rows, list):
         return out + ["verdicts: verdicts is not a list"]

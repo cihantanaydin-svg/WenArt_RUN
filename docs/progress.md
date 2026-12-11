@@ -12741,7 +12741,7 @@ labels as entrances; the floor-height sliding window onto a balcony).
 
 ## Round R6, cause 1: one accepted.json, one reading, whichever process reads it (11 Dec 2026)
 
-Worktree note: the builder's worktree started at `5178a812` and was reset to Fable_2nd's head `7bec1626` before any edit.
+Worktree note: the builder's worktree started at `5178a812` and was reset to the coordinator's head `7bec1626` before any edit.
 
 **What was seen.** Round 5 of real19 published six door-pair stacking anchors that mirror the upper storeys (`pair_flip.applied`). `apply`'s
 re-run read that file as `ready, 0 critical, 1 major`; the pre-flight (the pod's own stage functions) read the SAME file as 3 critical (RC2:
@@ -12855,7 +12855,7 @@ Open: real19 round 5 stays unpublished (RC2 L1 0.051 m just above `STACK_TOL_M`,
 
 ## Round R6, review pass 1: fixes (11 Dec 2026)
 
-Reviewer: Opus 5.5, `git diff 7bec1626..922f577f`, 14 findings (one blocking). Gates (regress, score, fuzz, pre-flight set): coordinator, see the R6 coordinator note; none was run here (only the single real13 / real19 pre-flights named in the brief of the round).
+The reviewer (diff `7bec1626..922f577f`) made 14 findings (one blocking). Gates (regress, score, fuzz, pre-flight set): coordinator, see the R6 coordinator note; none was run here (only the single real13 / real19 pre-flights named in the brief of the round).
 
 | # | finding | change | test |
 |---|---|---|---|
@@ -12882,3 +12882,17 @@ tags 50/220 + 100/220, `frame unpinned`), no longer carried. Apply re-run: ready
 pre-flight's own stages (committed answers and `pipeline_final` included): fresh 0 critical vs re-run 0; gate holds, 0 -> 0 critical. Published file
 changed: sha256 `411ace39...` (`922f577f`) to `5e3803c5...` (only `i4_p045`'s `effect` differs: `frame: unpinned` and the places the reading without the
 decisions gives; the 129 decisions, their ids, verdicts and labels are the same).
+
+## Round R6, review pass 2: fixes (11 Dec 2026)
+
+Gates (regress, score, fuzz, pre-flight set): coordinator; none was run here.
+
+| # | finding | change | test |
+|---|---|---|---|
+| A (blocking) | the "recorded only" effect of an inherited anchor with no baseline lacked what `check_anchor_effect` demands, so `apply` refused the whole file | one effect shape for both branches of `verify`: `frame: unpinned`, `measured_on_this_packet: false`, `unpinned_unavailable` (and `measured: false`) | `test_a_recorded_only_inherited_anchor_passes_the_contract_and_apply` (the reviewer's repro, plus `check_accepted` on the written file) |
+| B | `pointed.consumed` read the removed wall as the text of a dict, so no wall a `line_role` took out was ever recognised | one helper `pointed.removed_wall_id` reads the id from the record shape `agent_build.set_line_role` writes and `check_agent_removed_walls` demands; the old test fed a string the contract rejects and was fixed | `test_a_decision_on_a_wall_a_line_role_removed_is_measured_on_the_unpinned_reading` (measured on the unpinned reading, a stale one refused) |
+| C | `verify._head` imported `reading_agent.fresh`, which pulled `wenart.preflight` into the fingerprinted stages' import closure (165 to 555 uncovered files) | `verify._head` / `_same_commit` are a few lines of `subprocess` and string compare, no import; `preflight.run_reading` calls `fresh.preflight_ingest` instead of repeating it | the closure of the fingerprinted stages is 165 files again, the same list as at `7bec1626` |
+| D | a model name in this file | "the reviewer" / "the coordinator's head" in this round's text | `git diff 7bec1626 -- docs` names no model |
+| E | `--allow-commit-mismatch` with no anchors only printed the mismatch | `verdicts.json` always carries `commit_mismatch_allowed` (both commits) when it was allowed; `check_verdicts` knows the field | `test_the_verdicts_file_records_an_allowed_commit_mismatch_even_without_anchors` |
+
+real13 round 5: no inherited decision of the file points at a wall a `line_role` took out (`agent_removed_walls` is empty in its packet reading) and no anchor is recorded-only (the baseline is made), so A and B change no verdict or effect there; the published file is unchanged (sha256 `5e3803c5...`).

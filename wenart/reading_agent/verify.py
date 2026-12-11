@@ -40,7 +40,7 @@ from wenart.reading_agent import schemas as SC
 from wenart.reading_agent import standing as ST
 from wenart.reading_agent.draft import page_side
 from wenart.reading_agent.measure import AREA_TEXT_RE
-from wenart.reading_agent.source import ResolveError, Source, Thing, read_json, write_json
+from wenart.reading_agent.source import REPO, ResolveError, Source, Thing, read_json, write_json
 from wenart.sheets import levels as LV
 from wenart.sheets import titles as TT
 from wenart.sheets.classify import PLAN_CLASSES
@@ -3148,18 +3148,21 @@ def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
 
 
 def _head():
-    try:
-        from wenart.reading_agent import fresh as FR
+    """The code's commit (short, 8 characters), None when git cannot say. A few lines of ``subprocess`` and nothing else: ``verify`` is imported by
+    the fingerprinted stages' closure, and a heavier import here grew it (review pass 2, finding C)."""
+    import subprocess
 
-        return FR.head()
-    except Exception:  # noqa: BLE001 - no git: the commit is not known, said as such
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short=8", "HEAD"], cwd=str(REPO), capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
         return None
+    return (out.stdout.strip() or None) if out.returncode == 0 else None
 
 
 def _same_commit(a, b) -> bool:
-    from wenart.reading_agent import fresh as FR
-
-    return FR.same_commit(a, b)
+    """Two short commit ids name one commit (one is the prefix of the other; an unknown one never matches)."""
+    a, b = str(a or "").strip(), str(b or "").strip()
+    return bool(a) and bool(b) and a != "unknown" and b != "unknown" and (a.startswith(b) or b.startswith(a))
 
 
 def baseline_feedback_md(rec: dict) -> str:
@@ -3207,7 +3210,7 @@ def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -
 
 
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
-           allow_unnamed_packet: bool = True, published=None) -> dict:
+           allow_unnamed_packet: bool = True, published=None, commit_mismatch: Optional[dict] = None) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
     10 Dec 2026 (B4): the file is bound to the packet by its fingerprint (``ident.bind``): a file written for another packet is refused
     whole, unless ``reader_packet`` (the folder of the packet the reader looked at) lets the question and finding ids be mapped by print.
@@ -3294,8 +3297,8 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                     else:
                         v["message"] += f" [not measured against the reading without the agent's decisions, so recorded only: {unp_note}]"
                         if isinstance(v.get("effect"), dict):
-                            v["effect"]["measured"] = False
-                            v["effect"]["unpinned_unavailable"] = str(unp_note)
+                            # one effect shape for both branches (review pass 2, finding A): what the contract of an anchor kept without a new measure asks
+                            v["effect"].update(measured=False, unpinned_unavailable=str(unp_note), frame="unpinned", measured_on_this_packet=False)
                         v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", False, None, None, str(unp_note))]
                 else:
                     v["checks"] = list(v.get("checks") or []) + [chk("measured_on_the_unpinned_reading", True, None, None, str(unp_note))]
@@ -3332,7 +3335,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
               "reading_commit": draft.get("reading_commit"), "packet_source": draft.get("source"), "packet_identity": identity_rec,
               "documents": draft.get("documents") or {}, "rejected_whole": rejected_whole, "counts": {k: counts.get(k, 0) for k in VERDICTS}, "verdicts": verdicts,
               "standing": standing_rec if doc is not None else None,
-              "baseline_unavailable": baseline_unavailable}
+              "baseline_unavailable": baseline_unavailable, "commit_mismatch_allowed": commit_mismatch}
     write_json(out / VERDICTS_NAME, result)
     fb = feedback_md(project, n, doc, [v for v in verdicts if not v.get("inherited")], rejected_whole, draft, qs, answered)
     if baseline_unavailable:

@@ -89,16 +89,18 @@ def main(argv=None) -> int:
         from wenart.reading_agent.source import read_json_or_none
 
         pc = (read_json_or_none(Path(args.packet) / "draft.json") or {}).get("reading_commit")
+        mismatch = None
         if not FR.same_commit(pc, FR.head()):       # review pass 1 of round R6 (finding 3): a packet of another commit is no ground for a measure
             if not args.allow_commit_mismatch:
                 print(f"verify refused: the packet's reading is of commit {pc or 'unknown'}, this code is {FR.head() or 'unknown'}: make the packet "
                       "again at this commit (or pass --allow-commit-mismatch: the published anchors then stand unmeasured and are labelled inferred)")
                 return 1
             print(f"verify: --allow-commit-mismatch: the packet is of commit {pc or 'unknown'}, this code is {FR.head() or 'unknown'} (logged)")
+            mismatch = {"packet_commit": pc, "code_commit": FR.head()}
         res = VF.verify(args.project, Path(args.packet), Path(args.proposals), Path(args.out),
                         Path(args.projects_dir) if args.projects_dir else None,
                         reader_packet=Path(args.reader_packet) if args.reader_packet else None,
-                        allow_unnamed_packet=args.allow_unnamed_packet)
+                        allow_unnamed_packet=args.allow_unnamed_packet, commit_mismatch=mismatch)
         if res["rejected_whole"]:
             print("the file is rejected whole:\n" + "\n".join(res["rejected_whole"]))
             return 1

@@ -213,6 +213,13 @@ def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
     return None, None, f"{what} could be any of {len(found)} {kind}s at its place now ({', '.join(found[:4])}): it is not the same thing for certain"
 
 
+def removed_wall_id(row) -> Optional[str]:
+    """The id of the wall a row of ``building["agent_removed_walls"]`` took out: the row's ``wall`` is the removed wall's RECORD (``agent_build.set_line_role``,
+    ``contracts.check_agent_removed_walls``: id, start, end), None for a row that is not of that shape."""
+    w = (row or {}).get("wall") if isinstance(row, dict) else None
+    return str(w["id"]) if isinstance(w, dict) and w.get("id") else None
+
+
 def consumed(src, decision: dict) -> list:
     """Round R6 (cause 3, real13 ``st045``; review pass 1, finding 9): the ids a decision points at that an agent decision of the published file
     CONSUMED in the packet's reading (which holds the published decisions pinned): the two openings of a merge are one ``o_L-1_m1`` there
@@ -223,7 +230,7 @@ def consumed(src, decision: dict) -> list:
     e = decision.get("effect") or {}
     ids = [str(x) for x in dict.fromkeys(list(e.get("targets") or []) + list(decision.get("points_at") or []))]
     b = getattr(src, "building", None) or {}
-    gone = {str(w.get("wall")) for w in b.get("agent_removed_walls") or []}
+    gone = {removed_wall_id(w) for w in b.get("agent_removed_walls") or []} - {None}
     for m in b.get("agent_merged_openings") or []:
         gone |= {str(x) for x in m.get("from") or []}
     for o in b.get("openings") or []:

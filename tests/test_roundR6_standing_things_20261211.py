@@ -70,11 +70,49 @@ def test_a_thing_the_published_file_consumed_is_found_by_the_pinned_reading_reco
     merge = _merge()
     assert PT.consumed(pinned, merge) == ["win_L3_001", "d_L3_002"] and PT.consumed(raw, merge) == []
     assert PT.consumed(pinned, _merge(("win_L3_001", "d_L3_009"))) == ["win_L3_001"], "only the id the merge consumed"
+    from wenart.schema import contracts as C
+    b = _removed_wall_building()
+    assert C.check_agent_removed_walls(b) == [], "the shape the test feeds is the shape agent_build writes and the contract demands"
+    assert PT.consumed(Source("t", b, {}), _line_role()) == ["w_L3_007"]
+    assert PT.removed_wall_id({"wall": "w_L3_007"}) is None, "a bare string is not the record of a removed wall"
+
+
+def _removed_wall_building() -> dict:
+    """A reading in which a ``line_role`` of the published file took the wall ``w_L3_007`` out (the record ``agent_build.set_line_role`` writes)."""
     b = _building(False)
-    b["walls"] = [{"id": "w_L3_009", "level_id": "L3", "start": [0, 0], "end": [1, 0]}]
-    b["agent_removed_walls"] = [{"wall": "w_L3_007", "role": "notation", "decision": "p12"}]
-    line_role = {"id": "p12", "kind": "line_role", "points_at": ["w_L3_007"], "effect": {"op": "line_role", "target": "w_L3_007"}}
-    assert PT.consumed(Source("t", b, {}), line_role) == ["w_L3_007"]
+    b["agent_removed_walls"] = [{"wall": {"id": "w_L3_007", "level_id": "L3", "start": [0, 0], "end": [2, 0], "thickness": 0.2},
+                                 "role": "notation", "decision": "p12", "model": "m", "reason": "a frame line"}]
+    return b
+
+
+def _line_role() -> dict:
+    return {"id": "p12", "kind": "line_role", "points_at": ["w_L3_007"], "answer": {"role": "notation"}, "reason": "x", "confidence": 0.8,
+            "effect": {"op": "line_role", "target": "w_L3_007"}}
+
+
+def test_a_decision_on_a_wall_a_line_role_removed_is_measured_on_the_unpinned_reading(monkeypatch):
+    """Review pass 2 (finding B): ``consumed`` read the removed wall as text of a dict and never saw one; now the line_role is measured by its own id on
+    the reading without the agent's decisions (where the wall stands), a stale one is refused there."""
+    from wenart.reading_agent import verify as VF
+    p = params()
+    pinned = Source("t", _removed_wall_building(), {})
+    cx = type("Cx", (), {"src": pinned, "p": p})()
+    standing = {"standing": [{"id": "st012", "from": "p12", "round": 4, "kind": "line_role", "decision": _line_role()}]}
+    recs, metas, skipped = ST.inheritable(cx, standing, [], {})
+    assert skipped == [] and len(recs) == 1 and metas[0]["consumed"] == ["w_L3_007"]
+    seen = []
+
+    def fake(cx_, rec):
+        seen.append("w_L3_007" in cx_.src.walls)
+        ok = "w_L3_007" in cx_.src.walls
+        return (VF.FROM_DOCUMENTS if ok else VF.REJECTED), "x", [], {"op": "line_role", "target": "w_L3_007", "level": "L3"}, True
+    monkeypatch.setitem(VF.DISPATCH, "line_role", fake)
+    raw = _building(False)
+    raw["walls"] = [{"id": "w_L3_007", "level_id": "L3", "start": [0, 0], "end": [2, 0], "thickness": 0.2}]
+    done = VF.verify_all(VF.Ctx(pinned, {}, [], p), list(recs), VF.Ctx(Source("t", raw, {}), {}, [], p), {recs[0]["id"]})
+    assert seen == [True] and done[0]["verdict"] != VF.REJECTED and done[0]["effect"]["frame"] == "unpinned"
+    stale = VF.verify_all(VF.Ctx(pinned, {}, [], p), list(recs), VF.Ctx(Source("t", _building(False), {}), {}, [], p), {recs[0]["id"]})
+    assert stale[0]["verdict"] == VF.REJECTED, "the wall is not in the reading without the decisions: refused there, not carried"
 
 
 def test_a_decision_on_a_consumed_thing_is_measured_not_carried_as_it_stands():
