@@ -12841,3 +12841,12 @@ from the fresh reading. No new threshold.
 
 **Tests** `tests/test_roundR6_standing_things_20261211.py` (3): every kind is resolved by the one locator; a standing keep on a slab and on an outdoor
 space survives a fresh reading; a merge whose product stands in the pinned reading is carried as it was. Lesson UL797.
+
+### Round R6, re-verification at 36dc6dba (11 Dec 2026)
+
+| project | apply rerun (critical / major) | pre-flight (critical / major) | gate | inherited |
+|---|---|---|---|---|
+| real19 (round 5, stored proposals) | 0 / 3 | 0 / 3, verdict ready (before the fix: 3 / 205) | falls: one new major, RC2 L1 0.051 m (tolerance 0.05 m) against the published state; `publish` refuses, nothing published | 34 inherited, 0 dropped |
+| real13 (round 5, stored proposals) | 0 / not separated in apply.md | 0 / 23, "fix before a pod run" (the two open stairs of the stair walk, as before) | holds: critical 0 -> 0, fresh process 0 critical vs re-run 0; published into `results/reading_agent/real13/accepted.json` | 100 of 100 standing decisions inherited, 0 dropped (st019, st036 inherited; st045 carried out by its own merge); the L3-L4 anchors `i4_p003` / `i4_p004` applied again (L4 moved (-2.95, +2.42) m) |
+
+Open: real19 round 5 stays unpublished (RC2 L1 0.051 m just above `STACK_TOL_M`, a policy call); `vision_check.plan_crop` and `reading_check.vector_measure` do not read a mirrored page as built; `test_mirror_halves_20261105.py::test_the_reviewers_variants_get_nothing_mirrored[s19-garden|s19-garden-bahce]` fail on the base commit 7bec1626 too (not from this round).
