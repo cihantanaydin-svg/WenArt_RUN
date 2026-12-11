@@ -1092,3 +1092,25 @@ def test_review3_3_the_core_continues_refusal_names_the_mirror_not_a_shift():
     cx.pins = {"L1": (-1.9, 0.0)}
     verdict, msg, *_ = R3._v3(cx, "sc001", ["r_L1_lift_off"])
     assert verdict != "rejected", msg
+
+
+# ------------------------------------------------------------------------------------------------------ full tests
+def test_full1_a_text_with_no_height_never_joins_and_does_not_stop_the_door_hints():
+    from wenart.ingest.generic import core
+    from wenart.ingest.generic.model import Stroke, TextRun
+
+    class Bare:                                   # a bare text record: the door word, no height, no rotation
+        def __init__(self, text, at):
+            self.text, self.box, self.evidence = text, [at[0], at[1], at[0], at[1]], [{"layer": "kapi"}]
+
+    bare = [Bare("P10", (0.0, 0.0)), Bare("470", (0.4, 0.0)), Bare("205", (0.8, 0.0))]
+    assert core.split_size_tags(bare) == [], "a text without a height never joins"
+    block = [Stroke(id="INS:7/1", kind="line", layer="0", pts=[(5.0, 5.0), (6.0, 5.0)], block="DOOR_BLK/sub")]
+    hints = core._cut_line_hints([Bare("SÜRGÜ KAPI", (1.0, 2.0))], block)
+    assert any("door word 'SÜRGÜ KAPI'" in w for _c, w in hints) and any("door block" in w for _c, w in hints)
+    # a text that has a height still joins next to the bare ones
+    w = 3 * 0.15 * 0.6
+    real = [TextRun(id=f"T{s}", text=s, box=(x - w / 2, -0.075, x + w / 2, 0.075), height=0.15, rotation_deg=0.0, source="dxf",
+                    evidence=[{"file": "x.dwg", "method": "vector", "layer": "TAGS", "entity": f"TEXT:{s}"}])
+            for s, x in (("P10", 3.0), ("470", 3.5), ("205", 4.0))]
+    assert [t.text for t in core.split_size_tags(bare + real)] == ["P10 470/205"]

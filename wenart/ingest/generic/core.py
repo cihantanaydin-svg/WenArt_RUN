@@ -2356,7 +2356,7 @@ def split_size_tags(texts_m: list) -> list:
     never join (pure)."""
     from wenart.ingest.generic import layer_names as LN
 
-    items = [t for t in texts_m or [] if getattr(t, "box", None) and float(t.height or 0) > 0
+    items = [t for t in texts_m or [] if getattr(t, "box", None) and float(getattr(t, "height", None) or 0) > 0
              and LN.layer_role(t.evidence[0].get("layer") if t.evidence else None) not in ("dimension", "axis")]
     got = TG.join_split(items, lambda t: t.text, lambda t: ((t.box[0] + t.box[2]) / 2.0, (t.box[1] + t.box[3]) / 2.0), lambda t: t.height,
                         lambda t: t.evidence[0].get("layer") if t.evidence else None, lambda t: t.rotation_deg or 0.0, convention=TG.glued_convention(texts_m))
