@@ -2916,6 +2916,8 @@ def verdict_of(cx: Ctx, rec: dict) -> dict:
         msg = accepted_note(msg, effect)
         if isinstance(effect, dict) and rec["kind"] != "standing_veto":
             effect["pointed"] = PT.pointed(cx.src, rec["points_at"])        # review pass 2, C8-1: what each thing pointed at was (kind, place, extent), so a later round finds it again
+            if rec.get("alias_of"):
+                effect["alias_of"] = list(rec["alias_of"])          # round R10 review (S1): this decision answers a standing one again: it takes over its maker key
     return dict(base, verdict=verdict, label=label, message=msg, checks=checks, effect=None if verdict == REJECTED else effect,
                 changes_draft=bool(changes), rejected_effect=effect if verdict == REJECTED else None)
 

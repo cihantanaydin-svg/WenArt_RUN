@@ -158,6 +158,30 @@ def _finding_match(cx, fp: dict) -> Optional[str]:
     return found[0] if len(found) == 1 else None
 
 
+WALL_BUILDING = ("wall", "glazed_wall")         # the answers of a ``line_role`` that build the wall on the line set
+
+
+def _alias(old: dict, old_answer, twin: Optional[dict]) -> str:
+    """Round R10 review (S1): the reader answers a standing decision again, on the same thing, with the same role (a ``glazed_wall`` answers the wall it builds
+    too): what the new decision makes is what the old one made, so it takes over the old key. The key goes in ``twin['alias_of']`` (``verify.verdict_of``
+    writes it to the effect; ``agent_build.made_fields`` to the thing as ``made_by_alias``), so a record that names the old maker finds the thing. Returns the
+    text for the reason of the skip."""
+    if not twin or (twin.get("kind") == "standing_veto"):
+        return ""
+    new_answer = (twin.get("answer") or {}).get("answer") if twin.get("kind") == "question_answer" else twin.get("answer")
+    a, b = ((old_answer or {}).get("role"), (new_answer or {}).get("role")) if isinstance(old_answer, dict) and isinstance(new_answer, dict) else (old_answer, new_answer)
+    same = a == b or (a in WALL_BUILDING and b in WALL_BUILDING)
+    if not same:
+        return ""
+    from wenart.ingest import agent_build as AB
+
+    key = AB.maker_key({"id": old.get("id"), "round": old.get("round"), "inherited": old.get("inherited")})
+    keys = [k for k in [key] + list((old.get("effect") or {}).get("alias_of") or []) if k]
+    have = list(twin.get("alias_of") or [])
+    twin["alias_of"] = have + [k for k in keys if k not in have]
+    return f" (it takes over the maker key {', '.join(keys)}: a record naming that maker finds what this decision makes)"
+
+
 def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
     """``(recs, metas, skipped)``: the standing items to verify again, as proposals (``id`` ``i<round>_<id>``) with the item each came from,
     and the items left out with the reason (vetoed by the reader, answered again by it, a finding no longer in the packet).
@@ -165,6 +189,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
     mine = {_key(inner_of_proposal(p), p.get("points_at"), (p.get("answer") or {}).get("answer") if p.get("kind") == "question_answer"
                  else p.get("answer")): p["id"] for p in proposals if p.get("kind") != "standing_veto"}
     taken = {p["id"] for p in proposals}
+    by_id = {p["id"]: p for p in proposals}
     recs, metas, skipped = [], [], []
     known = PT.known_places([it["decision"] for it in standing.get("standing") or []])
     makers = PT.known_makers([it["decision"] for it in standing.get("standing") or []])    # round R10 (cause 1): who built what, for files that predate ``made_by``
@@ -190,7 +215,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         twin = mine.get(_key(kind, points, ans))
         if twin:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
-                            "why": f"the reader answers it again as {twin}"})
+                            "why": f"the reader answers it again as {twin}" + _alias(d, ans, by_id.get(twin))})
             continue
         if kind != "keep" and PT.consumed(cx.src, d):
             # round R6 (cause 3; review pass 1, finding 9): a thing it points at was consumed by a decision of the published file (a merge, a wall taken
@@ -218,7 +243,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         twin = mine.get(_key(kind, points, ans))
         if twin:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
-                            "why": f"the reader answers it again as {twin}"})
+                            "why": f"the reader answers it again as {twin}" + _alias(d, ans, by_id.get(twin))})
             continue
         rid = f"i{it['round']}_{it['from']}"[:32]
         while rid in taken:

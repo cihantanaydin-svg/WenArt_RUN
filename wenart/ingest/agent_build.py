@@ -32,11 +32,12 @@ def _p() -> dict:
     return params()
 
 
-def maker_key(dec: dict) -> str:
+def maker_key(dec: dict) -> Optional[str]:
     """The name a thing carries in ``made_by`` (round R10, cause 1): ``i<round>_<id>``, the decision's id in the round it was first written in. A decision
     inherited into later files is renamed by the file (``i4_p057``) and keeps its first round and id (``inherited``); a decision of the file being made has
     its own id and round (``p057``, round 4). Both read ``i4_p057``, so what a decision made is found again by the same key in every later file. A decision
-    measured in memory (``verify.dry_apply``) carries the round of the packet and, when inherited, already the ``i<round>_<id>`` id."""
+    measured in memory (``verify.dry_apply``) carries the round of the packet and, when inherited, already the ``i<round>_<id>`` id. None when the round
+    is not known (review C3): a bare id is no key (``contracts.check_building``)."""
     import re
 
     ident = str(dec.get("id") or "")
@@ -46,7 +47,21 @@ def maker_key(dec: dict) -> str:
     if re.match(r"^i\d+_", ident):
         return ident
     rnd = dec.get("round")
-    return f"i{rnd}_{ident}" if isinstance(rnd, int) and not isinstance(rnd, bool) and ident else ident
+    return f"i{rnd}_{ident}" if isinstance(rnd, int) and not isinstance(rnd, bool) and ident else None
+
+
+def made_fields(dec: dict) -> dict:
+    """What a thing a decision makes records of its maker: ``made_by`` (``maker_key``; nothing when the round is unknown) and, when the decision answers a
+    standing decision of an earlier round again on the same thing (``effect.alias_of``, ``standing.inheritable``), ``made_by_alias``: the keys of the
+    decisions it superseded, so a later record of the old key still finds the thing (round R10 review, S1)."""
+    key = maker_key(dec)
+    if not key:
+        return {}
+    out = {"made_by": key}
+    alias = [a for a in ((dec.get("effect") or {}).get("alias_of") or []) if a and a != key]
+    if alias:
+        out["made_by_alias"] = list(alias)
+    return out
 
 
 def _seg_dist(pt, a, b) -> float:
@@ -254,7 +269,7 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
                                                    f"the whole line is the opening, no solid margin" if op.get("fills_line") else "") + f"; {dec.get('reason')}")
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
-             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], "made_by": maker_key(dec),
+             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], **made_fields(dec),
              "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
@@ -281,22 +296,34 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
     return dict(out, outcome="applied" if ids or out["outcome"] == "applied" else "confirmed", message=out["message"] + note, changed=changed)
 
 
+def made_by_keys(thing: dict) -> set:
+    """The keys a thing a decision made answers to: its ``made_by`` and the keys of the decisions it superseded (``made_by_alias``, round R10 review S1)."""
+    return ({thing["made_by"]} if thing.get("made_by") else set()) | set(thing.get("made_by_alias") or [])
+
+
 def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
     """The id of the wall a ``line_role`` decision stands on (round R10, cause 1). ``a3`` is the third agent wall of a storey IN THE ORDER THIS RUN BUILT
     THEM: a run with one more wall built before it (a decision that was confirmed in another run and builds here) numbers it ``a4``. A decision on a wall
     another decision made therefore records the maker (``effect.target_made_by``, the ``made_by`` of the wall it pointed at) and is carried to the wall
-    that decision made in THIS run, the one nearest the place it recorded when the maker made several; the positional ``effect.target`` is used only
-    when no maker is recorded or none of its walls stands (the wall is then looked for where it was)."""
+    that decision made in THIS run, the one nearest the place it recorded when the maker made several. The positional ``effect.target`` is used ONLY when
+    no maker is recorded. When a maker is recorded and no wall of it stands in this run (it built nothing here, or it was answered again, review B2), the wall is
+    the one at the place the decision recorded (``pointed[target].at_m``, within ``ident_place_tol_m``), whatever its id; none there: None (the caller says
+    ``not_found``). The positional id of a recorded maker is never used: the number may name another decision's wall."""
     mk = e.get("target_made_by")
-    cands = [w for w in walls if mk and w.get("made_by") == mk]
-    if not cands:
+    if not mk:
         return e.get("target")
-    if len(cands) > 1:
-        at = (((e.get("pointed") or {}).get(e.get("target"))) or {}).get("at_m")
-        if at:
-            at = _moved([at], e.get("level"), shifts)[0]
+    at = (((e.get("pointed") or {}).get(e.get("target"))) or {}).get("at_m")
+    at = _moved([at], e.get("level"), shifts)[0] if at else None
+    cands = [w for w in walls if mk in made_by_keys(w)]
+    if cands:
+        if len(cands) > 1 and at:
             cands.sort(key=lambda w: _seg_dist(at, w["start"], w["end"]))
-    return cands[0]["id"]
+        return cands[0]["id"]
+    if not at:
+        return None
+    tol = float(_p()["ident_place_tol_m"])
+    near = sorted(((_seg_dist(at, w["start"], w["end"]), w["id"]) for w in walls if w.get("start") and w.get("end")))
+    return near[0][1] if near and near[0][0] <= tol else None
 
 
 def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
@@ -306,6 +333,9 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     target_id = target_wall_id(walls, e, shifts)
+    if e.get("target_made_by") and target_id is None:
+        return AR.outcome(dec, "not_found", f"{e.get('target')}: no wall made by {e['target_made_by']} stands in this run and none stands at the place the "
+                                            f"decision recorded (within {p['ident_place_tol_m']:.1f} m): nothing is cut or changed in another wall")
     # round R10 (cause 2): ``was: wall`` on a LINE SET (``entities`` is the one record id of the pair: a published file of before the fix, the draft's role
     # label) says what was read, not that a wall stands: the pair is built unless a wall stands on it (below). A decision on a built wall (``entities`` are
     # its evidence) has nothing to build
@@ -343,7 +373,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                        f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}")
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
                "thickness": thick, "exterior": False, "status": "unverified", "inferred": dec.get("label") == "inferred", "evidence": [ev],
-               "made_by": maker_key(dec),
+               **made_fields(dec),
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
         if heights:
             new["height"] = heights[len(heights) // 2]
@@ -561,7 +591,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
                                                                                        f"({dec.get('reason')})"},
-                "label_role": True, "label_placeholder": None, "made_by": maker_key(dec),
+                "label_role": True, "label_placeholder": None, **made_fields(dec),
                 "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
         if e["type"] in SCHEMA_ROOM_TYPE:
             room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
@@ -572,7 +602,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                                                       f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}")
     room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label.title(), "label_raw": label, "room_type": B.room_type_for(label, area),
             "polygon": ring, "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
-            "made_by": maker_key(dec),
+            **made_fields(dec),
             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
     building.setdefault("rooms", []).append(room)
     return AR.outcome(dec, "applied", f"{room['id']}: {label!r}, {area:.1f} m2 on {lid} (the closed face round the label)", {"room": room["id"]})
@@ -616,7 +646,7 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
          "height": max(float(a.get("height") or 0), float(b.get("height") or 0)) or None,
          "sill_height": 0.0 if e["type"] == "door" else next((x.get("sill_height") for x in (a, b) if x.get("type") == "window"), a.get("sill_height")),
          "swing_side": next((x.get("swing_side") for x in (a, b) if x.get("swing_side")), None), "status": "unverified", "inferred": True, "merged_from": ids,
-         "made_by": maker_key(dec), "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
+         **made_fields(dec), "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening_merge", {"merged": [ids, f"o_{e.get('level')}_m{n}"]})}
     if o["height"] is None:
         o.pop("height")
@@ -662,7 +692,7 @@ def add_opening(building: dict, dec: dict, params: dict) -> dict:
          "height": min(rp["window_height_m"], h - rp["window_sill_m"]) if kind == "window" else min(rp["door_height_m"], h),
          "sill_height": rp["window_sill_m"] if kind == "window" else 0.0, "swing_side": None, "status": "unverified", "inferred": True,
          "assumed": ["height", "sill_height"] + (["width"] if not e.get("width") else []), "evidence": [ev],
-         "made_by": maker_key(dec),
+         **made_fields(dec),
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening", {"added": [None, f"o_{lid}_a{n}"]})}
     building.setdefault("openings", []).append(o)
     return AR.outcome(dec, "applied", f"{o['id']}: a {kind} of {width:.2f} m in {wall['id']} at {e.get('target')}", {"opening": o["id"]})

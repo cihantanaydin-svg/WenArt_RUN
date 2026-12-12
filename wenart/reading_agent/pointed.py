@@ -56,6 +56,8 @@ def sig_of(t) -> dict:
         out["mpu"] = float(t.mpu)
     if t.kind in MADE_KINDS and isinstance(t.data, dict) and t.data.get("made_by"):
         out["made_by"] = str(t.data["made_by"])                  # round R10, cause 1: who made it (``agent_build.maker_key``): the id numbers it by the run
+        if t.data.get("made_by_alias"):
+            out["made_by_alias"] = [str(x) for x in t.data["made_by_alias"]]       # review S1: the keys of the decisions it superseded
     bc = t.bcentre()
     if bc is not None:
         out["at_m"] = [round(float(bc[0]), 3), round(float(bc[1]), 3)]
@@ -185,11 +187,12 @@ def by_maker(src, ref: str, old: dict, p: dict) -> Optional[str]:
     kind = old.get("kind") or (signature(src, ref) or {}).get("kind")
     if kind not in MADE_KINDS:
         return None
-    flat = {k: v for k, v in old.items() if k not in ("extent_m", "made_by")}
+    flat = {k: v for k, v in old.items() if k not in ("extent_m", "made_by", "made_by_alias")}
+    keys = {old["made_by"]} | set(old.get("made_by_alias") or [])
     hits = []
     for cid in pool(src, kind):
         s = signature(src, cid)
-        if s and s.get("made_by") == old["made_by"] and agrees(flat, s, p) is not False:
+        if s and ({s.get("made_by")} | set(s.get("made_by_alias") or [])) & keys and agrees(flat, s, p) is not False:
             hits.append((cid, agrees(flat, s, p) is True))
     sure = [c for c, ok in hits if ok]
     return sure[0] if len(sure) == 1 else (hits[0][0] if len(hits) == 1 and not flat.get("at") else None)
@@ -292,7 +295,8 @@ def known_makers(decisions) -> list:
         rec = e.get("pointed") if isinstance(e.get("pointed"), dict) else None
         for ref, sig in (rec or {}).items():
             if isinstance(sig, dict) and sig.get("kind") in ("line_set", "image_box", "entity") and sig.get("at") and sig.get("mpu"):
-                out.append({"key": AB.maker_key(d), "level": sig.get("level"), "file": sig.get("file"), "at": sig["at"], "mpu": sig["mpu"]})
+                if AB.maker_key(d):
+                    out.append({"key": AB.maker_key(d), "level": sig.get("level"), "file": sig.get("file"), "at": sig["at"], "mpu": sig["mpu"]})
     return out
 
 

@@ -193,3 +193,89 @@ def test_the_dry_run_names_the_maker_as_the_file_will(monkeypatch):
          "effect": _decision("p001", 6)["effect"]}
     assert VF.dry_apply(cx, v)
     assert next(w for w in b["walls"] if w["id"] == "w_L0_a1")["made_by"] == "i6_p001"
+
+
+# ------------------------------------------------------------------------------------------------------ review pass 1: B2, S1, C3
+TAG = {"tag_id": "MTEXT:1", "tag": "P3 120/150", "type": "window", "width": 1.2, "height": 1.5, "sill": 0.9, "place": [2.6, 2.0], "floor_level": False, "assumed": ["sill_height"]}
+
+
+def _glazed_dec(target="w_L0_a3", mk="i4_p057", alias=None):
+    e = {"op": "line_role", "target": target, "target_made_by": mk, "level": "L0", "role": "wall", "was": "wall", "glazed_wall": True, "openings": [copy.deepcopy(TAG)],
+         "pointed": {target: {"kind": "wall", "level": "L0", "file": "f.dxf", "at": [267.0, 200.0], "mpu": MPU, "at_m": [2.67, 2.0], "made_by": mk}}}
+    return {"id": "i5_p028", "kind": "line_role", "label": "from_documents", "model": "m", "round": 5, "reason": "a window", "inherited": {"round": 5, "from": "p028"},
+            "effect": e}
+
+
+def test_b2_a_recorded_maker_with_no_wall_here_never_falls_back_on_the_number():
+    """The wrong case: the maker's wall is not in this run and ``w_L0_a3`` names ANOTHER decision's wall at y = 5.0: before the fix the window of the tag at
+    (2.6, 2.0) was cut there. Now the wall at the recorded place is the host, whatever its id and its maker."""
+    for walls, host in [([_wall("w_L0_a3", 8.0, 9.0, y=5.0, made_by="i4_p055"), _wall("w_L0_a4", 1.75, 3.5, y=2.0, made_by="i7_p003")], "w_L0_a4"),
+                        ([_wall("w_L0_a3", 8.0, 9.0, y=5.0, made_by="i4_p055"), _wall("w_L0_007", 1.75, 3.5, y=2.0)], "w_L0_007")]:
+        b = {"walls": copy.deepcopy(walls), "openings": [], "rooms": []}
+        out = AB.set_line_role(b, _glazed_dec(), {}, None, None)
+        assert out["outcome"] == "applied" and out["changed"]["wall"] == host, out
+        assert [o["wall_id"] for o in b["openings"]] == [host]
+
+
+def test_b2_nothing_at_the_place_is_not_found_and_nothing_is_cut_in_another_wall():
+    b = {"walls": [_wall("w_L0_a3", 8.0, 9.0, y=5.0, made_by="i4_p055")], "openings": [], "rooms": []}
+    out = AB.set_line_role(b, _glazed_dec(), {}, None, None)
+    assert out["outcome"] == "not_found" and "i4_p057" in out["message"], out
+    assert b["openings"] == [] and len(b["walls"]) == 1
+
+
+def test_b2_a_decision_with_no_recorded_maker_still_uses_its_number():
+    d = _glazed_dec()
+    del d["effect"]["target_made_by"]
+    b = {"walls": [_wall("w_L0_a3", 1.75, 3.5, y=2.0)], "openings": [], "rooms": []}
+    assert AB.set_line_role(b, d, {}, None, None)["changed"]["wall"] == "w_L0_a3"
+
+
+def test_c3_an_unknown_round_gives_no_maker_key_and_no_made_by():
+    assert AB.maker_key({"id": "p057", "round": None}) is None and AB.maker_key({"id": "p057"}) is None
+    assert AB.made_fields({"id": "p057"}) == {}
+    assert AB.made_fields({"id": "p057", "round": 4}) == {"made_by": "i4_p057"}
+
+
+def _alias_pair():
+    """Round 4 made the wall (p046); round 6 answers the same line set again (p004): the standing decision is superseded and its key lives on."""
+    old = _line_role("i4_p046", 4, LINES_AT)
+    old["inherited"] = {"round": 4, "from": "p046"}
+    new = {"id": "p004", "kind": "line_role", "points_at": ["ls_L0_001"], "answer": {"role": "wall"}, "reason": "again", "confidence": 0.9}
+    return old, new
+
+
+def test_s1_a_decision_that_supersedes_a_standing_one_takes_over_its_maker_key():
+    old, new = _alias_pair()
+    cx = SimpleNamespace(src=_source([]), p=params(), draft={})
+    items = [{"id": "st075", "from": "p046", "round": 4, "kind": "line_role", "op": "line_role", "points_at": ["ls_L0_001"], "decision": old}]
+    recs, metas, skipped = ST.inheritable(cx, {"standing": items}, [new], {})
+    assert [s["how"] for s in skipped] == ["superseded"] and new["alias_of"] == ["i4_p046"], (skipped, new)
+    # a different role is another decision: no alias
+    other = {"id": "p005", "kind": "line_role", "points_at": ["ls_L0_001"], "answer": {"role": "notation"}, "reason": "again", "confidence": 0.9}
+    ST.inheritable(cx, {"standing": items}, [other], {})
+    assert "alias_of" not in other
+
+
+def test_s1_the_made_thing_answers_to_both_keys_and_a_later_record_of_the_old_key_finds_it():
+    old, new = _alias_pair()
+    ST.inheritable(SimpleNamespace(src=_source([]), p=params(), draft={}), {"standing": [{"id": "st075", "from": "p046", "round": 4, "kind": "line_role", "op": "line_role",
+                                                                                     "points_at": ["ls_L0_001"], "decision": old}]}, [new], {})
+    dec = {"id": "p004", "round": 6, "kind": "line_role", "label": "inferred", "model": "m", "reason": "r",
+           "effect": {"op": "line_role", "target": "ls_L0_001", "level": "L0", "role": "wall", "was": "notation", "entities": "REC", "alias_of": new["alias_of"]}}
+    rec = {"id": "REC", "line": [[1.75, 2.0], [3.5, 2.0]], "layer": "DUVAR", "rule": "x", "features": {"width": 0.2}}
+    b = {"walls": [_wall("w_L0_a3", 8.0, 9.0, y=5.0, made_by="i4_p055")], "openings": [], "rooms": []}
+    assert AB.set_line_role(b, dec, {}, {"L0": [rec]}, None)["outcome"] == "applied"
+    wall = next(w for w in b["walls"] if w["id"] == "w_L0_a4" or w.get("made_by") == "i6_p004")
+    assert wall["made_by"] == "i6_p004" and wall["made_by_alias"] == ["i4_p046"]
+    # the apply side: a glazed decision that names the OLD maker is cut in this wall, not in w_L0_a3
+    g = _glazed_dec(mk="i4_p046")
+    out = AB.set_line_role(b, g, {}, None, None)
+    assert out["changed"]["wall"] == wall["id"], out
+    # the find side: the published record of the old key is carried to the thing
+    src = _source(b["walls"])
+    new_ids, moved, why, resolved = _maps(src, _glazed("p028", 5, "w_L0_a3", WALL_AT, 1.75, made_by="i4_p046"), [])
+    assert why is None and new_ids == [wall["id"]] and resolved["w_L0_a3"]["made_by"] == "i4_p046"
+    # the contract
+    assert not [x for x in C.check_building({"walls": [dict(wall, start=[0, 0], end=[1, 0])]}) if "made_by" in x]
+    assert any("made_by_alias" in x for x in C.check_building({"walls": [dict(wall, made_by_alias="i4_p046")]}))

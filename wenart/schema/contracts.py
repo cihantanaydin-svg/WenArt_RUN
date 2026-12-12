@@ -490,6 +490,9 @@ def check_accepted(doc) -> list:
             out.append(f"{where}: effect.pointed.made_by is not text (the key of the decision that made the thing, agent_build.maker_key)")
         if e.get("target_made_by") is not None and not _text(e.get("target_made_by")):
             out.append(f"{where}: effect.target_made_by is not text (the key of the decision that made the wall this one stands on)")
+        al = e.get("alias_of")
+        if al is not None and not (isinstance(al, list) and all(_text(x) and re.match(r"^i\d+_\S+$", x) for x in al)):
+            out.append(f"{where}: effect.alias_of is not a list of decision keys i<round>_<id> (the standing decisions this one answers again, agent_build.made_fields)")
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
@@ -818,6 +821,9 @@ def check_building(building) -> list:
             out += check_adjusted(rec.get("adjusted_by_ai"), where)
             if "made_by" in rec and not (key in ("walls", "openings", "rooms") and _text(rec["made_by"]) and re.match(r"^i\d+_\S+$", rec["made_by"])):
                 out.append(f"{where}: made_by {rec['made_by']!r} is not a decision key i<round>_<id> on a wall, opening or room (agent_build.maker_key)")
+            if "made_by_alias" in rec and not (key in ("walls", "openings", "rooms") and "made_by" in rec and isinstance(rec["made_by_alias"], list)
+                                               and all(_text(x) and re.match(r"^i\d+_\S+$", x) for x in rec["made_by_alias"])):
+                out.append(f"{where}: made_by_alias {rec['made_by_alias']!r} is not a list of decision keys next to a made_by (agent_build.made_fields)")
             if key != "levels":
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
