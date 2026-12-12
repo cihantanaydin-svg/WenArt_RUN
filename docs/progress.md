@@ -13728,3 +13728,14 @@ it made IS the face (text path and box path, `made_by` and `made_by_alias`), a d
 gives the same extension and message. Run: R7 40, R8 29, R9 35, R10 50, merge 32, `m1*_contracts` 62: all pass. The R1 to R6 globs were not run (not allowed in this session; the reviewer ran them
 at `18d4c35e`). Round 6 re-verified at this head (`reading_agent packet` + `verify --reader-packet` from the `r6pk` inputs, nothing published or applied; `p2/r6fix2/`): `jdiff` against
 `p2/r6merge2` finds no difference in verdict, label, `changes_draft`, message or effect for real13 (135 verdicts, 2 rejected) and real19 (43, 0 rejected), so S1 and C1 move no round-6 verdict.
+
+## Coordinator: rounds R7 to R10 merged, reader round 6 published (12 Dec 2026)
+
+Four reader rounds were built in parallel (one worktree each), reviewed to clean (R7 two passes, R8 four, R9 two, R10 two), merged
+onto one head (R9, then R8, R10, R7 with the four semantic merge fixes) and reviewed again as a whole (three passes: review 1 found that
+verify read a decision's own published openings and extension as the drawing's, so round 7 of real13 would have dropped 6 openings;
+review 2 the same gap for room overlap and extension stops; review 3 clean). Lessons UL803 to UL823, each with its measuring test.
+Gates at the merged head: full tests 17223 passed, 20 failed (all 20 fail at the base too, 2 base failures now pass); pre-flight 20
+projects, 0 worse (real19 ready, real13 fix before a pod run as before); replay 63 projects ok; fuzz 100 projects mean 93.74, holds against 850329063b84; score synthetic overall 98.5, holds against 381016c0d787.
+Reader round 6 published for real19 (L1, L2, L3 placed mirrored, 0 critical, loop 33 -> 31) and real13 (8 piers and the glazed walls
+applied, 0 critical, 18 unpaired frame-line walls built and listed as RC7 minors). Next: one structure pod on real19 and real13.

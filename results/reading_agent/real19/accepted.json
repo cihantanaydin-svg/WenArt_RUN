@@ -1,9 +1,9 @@
 {
  "version": 1,
  "project": "real19",
- "round": 4,
+ "round": 6,
  "model": "Claude Opus 5.5",
- "reading_commit": "445bc2b9",
+ "reading_commit": "c1e03341",
  "documents": {
   "real19.dwg": "10661e26b0fab54909509eacec436b3f09dabada092e368f645899ee222d0e23",
   "brief.yaml": "db74db6e97bef6ab439e464f4e2d79faa0b630128317fddd1c78fe32575db6d2"
@@ -13,27 +13,1135 @@
  "decisions": [
   {
    "id": "p001",
-   "kind": "question_answer",
+   "kind": "stacking_anchor",
    "points_at": [
-    "r2"
+    "f_L0_006",
+    "f_L1_004"
    ],
    "answer": {
-    "question": "q117",
-    "as": "region_class",
-    "answer": {
-     "class": "site_plan"
-    }
+    "levels": [
+     "L0",
+     "L1"
+    ]
    },
-   "reason": "r2 is the cadastral location plan: numbered parcels (19581, 19582 and their neighbours), street names and the two blocks drawn on their plots; it holds no room label and no storey.",
-   "message": "r2: no plan evidence (0 room labels, 35 wall face pairs); nothing against site_plan",
+   "reason": "The same winder core stair (17 numbered treads, same 260 eye and 120 flights); its stair-layer box sits within a few mm on both storeys in both axes, unlike the core doors (d_L0_007 vs d_L1_002 differ 5 cm in y), so it pins L1 where the stair lines must stack.",
+   "message": "f_L0_006 on L0 and f_L1_004 on L1 are 0.01 m apart in the registered frames: they stack; p001 and p002 together say that L1 is drawn as the MIRROR IMAGE of L0 (about the axis at 90.2 degrees): the two anchors carry the mirror: it lays the second anchor on its partner within 0.05 m (at most 0.10) where the shift alone leaves them 4.87 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.26; a gain under 0.05 is all the walls can say); the storey is placed mirrored (inferred); no turn from the second anchor: the two anchors turn the storey -166.99 degrees (over 5.0): no rotation",
    "confidence": 0.85,
    "label": "inferred",
    "verdict": "accepted_inferred",
    "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L1"
+    ],
+    "things": [
+     "f_L0_006",
+     "f_L1_004"
+    ],
+    "distance_m": 0.007,
+    "shift_m": [
+     -0.007,
+     0.0
+    ],
+    "anchor_a": {
+     "thing": "f_L0_006",
+     "kind": "stair",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12708.68,
+      -69.43
+     ]
+    },
+    "anchor_b": {
+     "thing": "f_L1_004",
+     "kind": "stair",
+     "level": "L1",
+     "region": "r4",
+     "pin": {
+      "box": [
+       7931.815,
+       -3846.887,
+       10128.263,
+       -1763.699
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8929.0241,
+      -2685.8326
+     ]
+    },
+    "centres_m": {
+     "a": [
+      11.6188,
+      7.6417
+     ],
+     "b": [
+      11.6258,
+      7.6416
+     ]
+    },
+    "pointed": {
+     "f_L0_006": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real19.dwg",
+      "at": [
+       12708.68,
+       -69.43
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.619,
+       7.642
+      ],
+      "extent_m": 3.697
+     },
+     "f_L1_004": {
+      "kind": "stair",
+      "level": "L1",
+      "file": "real19.dwg",
+      "at": [
+       8929.024,
+       -2685.833
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.626,
+       7.642
+      ],
+      "extent_m": 3.707
+     }
+    },
+    "alias_of": [
+     "i2_p001"
+    ],
+    "pair_flip": {
+     "with": [
+      "p001",
+      "p002"
+     ],
+     "axis_deg": 90.228,
+     "ok": true,
+     "applied": true,
+     "kind": "x",
+     "residual_m": 0.0532,
+     "bisector_residual_m": 0.0495,
+     "pivot": [
+      11.6258,
+      7.6416
+     ],
+     "line_point": [
+      11.6223,
+      7.6417
+     ],
+     "overlap_shift_only": 0.227,
+     "overlap_with_flip": 0.264,
+     "shift_gap_m": 4.871,
+     "measured": true,
+     "measured_by": "anchors",
+     "why": "the two anchors carry the mirror: it lays the second anchor on its partner within 0.05 m (at most 0.10) where the shift alone leaves them 4.87 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.26; a gain under 0.05 is all the walls can say)"
+    },
+    "mirrored": true,
+    "measured_by": "anchors",
+    "measured": true,
+    "pair_rotation": {
+     "with": [
+      "p001",
+      "p002"
+     ],
+     "deg": null,
+     "ok": false,
+     "why": "the two anchors turn the storey -166.99 degrees (over 5.0): no rotation",
+     "applied": false,
+     "note": "recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the shift alone"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p002",
+   "kind": "stacking_anchor",
+   "points_at": [
+    "r_L0_asansor",
+    "r_L1_asansor"
+   ],
+   "answer": {
+    "levels": [
+     "L0",
+     "L1"
+    ]
+   },
+   "reason": "Second pair for the mirror: the one lift shaft (ASANSOR a:3.60m2 on both) stands east of the stair on r3 and west of it on r4, whose tread numbers and riser text are mirror-written; the pair only sets the vertical mirror axis.",
+   "message": "p002 and p001 together say that L1 is drawn as the MIRROR IMAGE of L0 (about the axis at 90.2 degrees): the two anchors carry the mirror: it lays the second anchor on its partner within 0.05 m (at most 0.10) where the shift alone leaves them 4.87 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.26; a gain under 0.05 is all the walls can say); the storey is placed mirrored (inferred) (alone: the registered frames put r_L0_asansor and r_L1_asansor 4.86 m apart; moving L1 onto L0 changes the overlap of the drawn walls (53 and 80; inferred walls left out) from 0.23 to 0.14: it falls); no turn from the second anchor: the two anchors turn the storey -166.99 degrees (over 5.0): no rotation",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L1"
+    ],
+    "things": [
+     "r_L0_asansor",
+     "r_L1_asansor"
+    ],
+    "distance_m": 4.864,
+    "shift_m": [
+     4.864,
+     0.025
+    ],
+    "anchor_a": {
+     "thing": "r_L0_asansor",
+     "kind": "room",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12954.6,
+      -40.4
+     ]
+    },
+    "anchor_b": {
+     "thing": "r_L1_asansor",
+     "kind": "room",
+     "level": "L1",
+     "region": "r4",
+     "pin": {
+      "box": [
+       7931.815,
+       -3846.887,
+       10128.263,
+       -1763.699
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8687.8041,
+      -2659.3026
+     ]
+    },
+    "centres_m": {
+     "a": [
+      14.078,
+      7.932
+     ],
+     "b": [
+      9.2136,
+      7.9069
+     ]
+    },
+    "wall_overlap": {
+     "before": 0.228,
+     "after": 0.136,
+     "drawn_walls": {
+      "L0": {
+       "drawn": 53,
+       "inferred_left_out": 0
+      },
+      "L1": {
+       "drawn": 80,
+       "inferred_left_out": 0
+      }
+     }
+    },
+    "candidates": [],
+    "measured": true,
+    "pair_flip": {
+     "with": [
+      "p001",
+      "p002"
+     ],
+     "axis_deg": 90.228,
+     "ok": true,
+     "applied": true,
+     "kind": "x",
+     "residual_m": 0.0532,
+     "bisector_residual_m": 0.0495,
+     "pivot": [
+      11.6258,
+      7.6416
+     ],
+     "line_point": [
+      11.6223,
+      7.6417
+     ],
+     "overlap_shift_only": 0.227,
+     "overlap_with_flip": 0.264,
+     "shift_gap_m": 4.871,
+     "measured": true,
+     "measured_by": "anchors",
+     "why": "the two anchors carry the mirror: it lays the second anchor on its partner within 0.05 m (at most 0.10) where the shift alone leaves them 4.87 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.26; a gain under 0.05 is all the walls can say)"
+    },
+    "pointed": {
+     "r_L0_asansor": {
+      "kind": "room",
+      "level": "L0",
+      "file": "real19.dwg",
+      "at": [
+       12954.6,
+       -40.4
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       14.078,
+       7.932
+      ],
+      "extent_m": 2.691
+     },
+     "r_L1_asansor": {
+      "kind": "room",
+      "level": "L1",
+      "file": "real19.dwg",
+      "at": [
+       8687.804,
+       -2659.303
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.214,
+       7.907
+      ],
+      "extent_m": 2.663
+     }
+    },
+    "mirrored": true,
+    "measured_by": "anchors",
+    "pair_rotation": {
+     "with": [
+      "p001",
+      "p002"
+     ],
+     "deg": null,
+     "ok": false,
+     "why": "the two anchors turn the storey -166.99 degrees (over 5.0): no rotation",
+     "applied": false,
+     "note": "recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the shift alone"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p003",
+   "kind": "stacking_anchor",
+   "points_at": [
+    "f_L0_006",
+    "f_L2_005"
+   ],
+   "answer": {
+    "levels": [
+     "L0",
+     "L2"
+    ]
+   },
+   "reason": "The same core stair on r5 (mirror-written treads like r4); its stair-layer box matches the ground floor's within a few mm, so it pins L2 at the stair itself rather than at a door whose wall line differs between the plans.",
+   "message": "f_L0_006 on L0 and f_L2_005 on L2 are 0.01 m apart in the registered frames: they stack; p003 and p004 together say that L2 is drawn as the MIRROR IMAGE of L0 (about the axis at 90.2 degrees): the mirror lifts the overlap of the drawn walls from 0.26 to 0.35; the storey is placed mirrored (inferred); no turn from the second anchor: the two anchors turn the storey -167.00 degrees (over 5.0): no rotation",
+   "confidence": 0.85,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L2"
+    ],
+    "things": [
+     "f_L0_006",
+     "f_L2_005"
+    ],
+    "distance_m": 0.007,
+    "shift_m": [
+     -0.007,
+     0.0
+    ],
+    "anchor_a": {
+     "thing": "f_L0_006",
+     "kind": "stair",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12708.68,
+      -69.43
+     ]
+    },
+    "anchor_b": {
+     "thing": "f_L2_005",
+     "kind": "stair",
+     "level": "L2",
+     "region": "r5",
+     "pin": {
+      "box": [
+       4810.403,
+       -6553.847,
+       7151.822,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      5954.8785,
+      -5540.7999
+     ]
+    },
+    "centres_m": {
+     "a": [
+      11.6188,
+      7.6417
+     ],
+     "b": [
+      11.6258,
+      7.6413
+     ]
+    },
+    "pointed": {
+     "f_L0_006": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real19.dwg",
+      "at": [
+       12708.68,
+       -69.43
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.619,
+       7.642
+      ],
+      "extent_m": 3.697
+     },
+     "f_L2_005": {
+      "kind": "stair",
+      "level": "L2",
+      "file": "real19.dwg",
+      "at": [
+       5954.878,
+       -5540.8
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.626,
+       7.641
+      ],
+      "extent_m": 3.707
+     }
+    },
+    "pair_flip": {
+     "with": [
+      "p003",
+      "p004"
+     ],
+     "axis_deg": 90.2323,
+     "ok": true,
+     "applied": true,
+     "kind": "x",
+     "residual_m": 0.0528,
+     "bisector_residual_m": 0.049,
+     "pivot": [
+      11.6258,
+      7.6413
+     ],
+     "line_point": [
+      11.6223,
+      7.6415
+     ],
+     "overlap_shift_only": 0.259,
+     "overlap_with_flip": 0.347,
+     "shift_gap_m": 4.872,
+     "measured": true,
+     "measured_by": "wall_overlap",
+     "why": "the mirror lifts the overlap of the drawn walls from 0.26 to 0.35"
+    },
+    "mirrored": true,
+    "measured_by": "wall_overlap",
+    "measured": true,
+    "pair_rotation": {
+     "with": [
+      "p003",
+      "p004"
+     ],
+     "deg": null,
+     "ok": false,
+     "why": "the two anchors turn the storey -167.00 degrees (over 5.0): no rotation",
+     "applied": false,
+     "note": "recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the shift alone"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p004",
+   "kind": "stacking_anchor",
+   "points_at": [
+    "r_L0_asansor",
+    "r_L2_asansor"
+   ],
+   "answer": {
+    "levels": [
+     "L0",
+     "L2"
+    ]
+   },
+   "reason": "Second pair for the mirror of L2: the lift shaft lies west of the stair on r5 as on r4 and east of it on r3; it only sets the vertical mirror axis.",
+   "message": "p004 and p003 together say that L2 is drawn as the MIRROR IMAGE of L0 (about the axis at 90.2 degrees): the mirror lifts the overlap of the drawn walls from 0.26 to 0.35; the storey is placed mirrored (inferred) (alone: the registered frames put r_L0_asansor and r_L2_asansor 4.87 m apart; moving L2 onto L0 changes the overlap of the drawn walls (53 and 68; inferred walls left out) from 0.26 to 0.20: it falls); no turn from the second anchor: the two anchors turn the storey -167.00 degrees (over 5.0): no rotation",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L2"
+    ],
+    "things": [
+     "r_L0_asansor",
+     "r_L2_asansor"
+    ],
+    "distance_m": 4.865,
+    "shift_m": [
+     4.865,
+     0.026
+    ],
+    "anchor_a": {
+     "thing": "r_L0_asansor",
+     "kind": "room",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12954.6,
+      -40.4
+     ]
+    },
+    "anchor_b": {
+     "thing": "r_L2_asansor",
+     "kind": "room",
+     "level": "L2",
+     "region": "r5",
+     "pin": {
+      "box": [
+       4810.403,
+       -6553.847,
+       7151.822,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      5713.5985,
+      -5514.2999
+     ]
+    },
+    "centres_m": {
+     "a": [
+      14.078,
+      7.932
+     ],
+     "b": [
+      9.213,
+      7.9063
+     ]
+    },
+    "wall_overlap": {
+     "before": 0.26,
+     "after": 0.205,
+     "drawn_walls": {
+      "L0": {
+       "drawn": 53,
+       "inferred_left_out": 0
+      },
+      "L2": {
+       "drawn": 68,
+       "inferred_left_out": 2
+      }
+     }
+    },
+    "candidates": [],
+    "measured": true,
+    "pair_flip": {
+     "with": [
+      "p003",
+      "p004"
+     ],
+     "axis_deg": 90.2323,
+     "ok": true,
+     "applied": true,
+     "kind": "x",
+     "residual_m": 0.0528,
+     "bisector_residual_m": 0.049,
+     "pivot": [
+      11.6258,
+      7.6413
+     ],
+     "line_point": [
+      11.6223,
+      7.6415
+     ],
+     "overlap_shift_only": 0.259,
+     "overlap_with_flip": 0.347,
+     "shift_gap_m": 4.872,
+     "measured": true,
+     "measured_by": "wall_overlap",
+     "why": "the mirror lifts the overlap of the drawn walls from 0.26 to 0.35"
+    },
+    "pointed": {
+     "r_L0_asansor": {
+      "kind": "room",
+      "level": "L0",
+      "file": "real19.dwg",
+      "at": [
+       12954.6,
+       -40.4
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       14.078,
+       7.932
+      ],
+      "extent_m": 2.691
+     },
+     "r_L2_asansor": {
+      "kind": "room",
+      "level": "L2",
+      "file": "real19.dwg",
+      "at": [
+       5713.599,
+       -5514.3
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.213,
+       7.906
+      ],
+      "extent_m": 2.663
+     }
+    },
+    "mirrored": true,
+    "measured_by": "wall_overlap",
+    "pair_rotation": {
+     "with": [
+      "p003",
+      "p004"
+     ],
+     "deg": null,
+     "ok": false,
+     "why": "the two anchors turn the storey -167.00 degrees (over 5.0): no rotation",
+     "applied": false,
+     "note": "recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the shift alone"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p005",
+   "kind": "stacking_anchor",
+   "points_at": [
+    "o_r_L0_oda_6_hall",
+    "o_r_L3_oda_3_hall"
+   ],
+   "answer": {
+    "levels": [
+     "L0",
+     "L3"
+    ]
+   },
+   "reason": "The stair's open side to the Kat Holu, the full stair width on both plans; it coincides within a few mm, while the L3 stair box f_L3_005 reaches further north than the ground floor's (0.2 m off in y), so the opening pins L3 better.",
+   "message": "o_r_L0_oda_6_hall on L0 and o_r_L3_oda_3_hall on L3 are 0.01 m apart in the registered frames: they stack; p005 and p006 together say that L3 is drawn as the MIRROR IMAGE of L0 (about the axis at 90.0 degrees): the two anchors carry the mirror: it lays the second anchor on its partner within 0.06 m (at most 0.10) where the shift alone leaves them 4.86 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.27; a gain under 0.05 is all the walls can say); the storey is placed mirrored (inferred); no turn from the second anchor: the two anchors turn the storey -126.75 degrees (over 5.0): no rotation",
+   "confidence": 0.8,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L3"
+    ],
+    "things": [
+     "o_r_L0_oda_6_hall",
+     "o_r_L3_oda_3_hall"
+    ],
+    "distance_m": 0.006,
+    "shift_m": [
+     0.006,
+     0.0
+    ],
+    "anchor_a": {
+     "thing": "o_r_L0_oda_6_hall",
+     "kind": "opening",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12708.79,
+      -163.43
+     ]
+    },
+    "anchor_b": {
+     "thing": "o_r_L3_oda_3_hall",
+     "kind": "opening",
+     "level": "L3",
+     "region": "r6",
+     "pin": {
+      "box": [
+       7931.815,
+       -6553.847,
+       10128.263,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8927.8041,
+      -5486.8224
+     ]
+    },
+    "centres_m": {
+     "a": [
+      11.6199,
+      6.7017
+     ],
+     "b": [
+      11.6136,
+      6.7013
+     ]
+    },
+    "pointed": {
+     "o_r_L0_oda_6_hall": {
+      "kind": "opening",
+      "level": "L0",
+      "file": "real19.dwg",
+      "at": [
+       12708.79,
+       -163.43
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.62,
+       6.702
+      ]
+     },
+     "o_r_L3_oda_3_hall": {
+      "kind": "opening",
+      "level": "L3",
+      "file": "real19.dwg",
+      "at": [
+       8927.804,
+       -5486.822
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.614,
+       6.701
+      ]
+     }
+    },
+    "pair_flip": {
+     "with": [
+      "p005",
+      "p006"
+     ],
+     "axis_deg": 89.962,
+     "ok": true,
+     "applied": true,
+     "kind": "x",
+     "residual_m": 0.0633,
+     "bisector_residual_m": 0.0632,
+     "pivot": [
+      11.6136,
+      6.7013
+     ],
+     "line_point": [
+      11.6167,
+      6.7015
+     ],
+     "overlap_shift_only": 0.229,
+     "overlap_with_flip": 0.272,
+     "shift_gap_m": 4.858,
+     "measured": true,
+     "measured_by": "anchors",
+     "why": "the two anchors carry the mirror: it lays the second anchor on its partner within 0.06 m (at most 0.10) where the shift alone leaves them 4.86 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.27; a gain under 0.05 is all the walls can say)"
+    },
+    "mirrored": true,
+    "measured_by": "anchors",
+    "measured": true,
+    "pair_rotation": {
+     "with": [
+      "p005",
+      "p006"
+     ],
+     "deg": null,
+     "ok": false,
+     "why": "the two anchors turn the storey -126.75 degrees (over 5.0): no rotation",
+     "applied": false,
+     "note": "recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the shift alone"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p006",
+   "kind": "stacking_anchor",
+   "points_at": [
+    "r_L0_asansor",
+    "r_L3_asansor"
+   ],
+   "answer": {
+    "levels": [
+     "L0",
+     "L3"
+    ]
+   },
+   "reason": "Second pair for the mirror of L3: r6 repeats r4's core with the lift west of the mirror-written stair, east of it on r3; it only sets the vertical mirror axis.",
+   "message": "p006 and p005 together say that L3 is drawn as the MIRROR IMAGE of L0 (about the axis at 90.0 degrees): the two anchors carry the mirror: it lays the second anchor on its partner within 0.06 m (at most 0.10) where the shift alone leaves them 4.86 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.27; a gain under 0.05 is all the walls can say); the storey is placed mirrored (inferred) (alone: the registered frames put r_L0_asansor and r_L3_asansor 4.86 m apart; moving L3 onto L0 changes the overlap of the drawn walls (53 and 80; inferred walls left out) from 0.23 to 0.13: it falls); no turn from the second anchor: the two anchors turn the storey -126.75 degrees (over 5.0): no rotation",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "stacking_anchor",
+    "levels": [
+     "L0",
+     "L3"
+    ],
+    "things": [
+     "r_L0_asansor",
+     "r_L3_asansor"
+    ],
+    "distance_m": 4.864,
+    "shift_m": [
+     4.864,
+     0.026
+    ],
+    "anchor_a": {
+     "thing": "r_L0_asansor",
+     "kind": "room",
+     "level": "L0",
+     "region": "r3",
+     "pin": {
+      "box": [
+       11546.838,
+       -833.657,
+       13743.665,
+       612.709
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      12954.6,
+      -40.4
+     ]
+    },
+    "anchor_b": {
+     "thing": "r_L3_asansor",
+     "kind": "room",
+     "level": "L3",
+     "region": "r6",
+     "pin": {
+      "box": [
+       7931.815,
+       -6553.847,
+       10128.263,
+       -4470.659
+      ],
+      "title": null,
+      "file": "real19.dwg"
+     },
+     "at": [
+      8687.8041,
+      -5366.3024
+     ]
+    },
+    "centres_m": {
+     "a": [
+      14.078,
+      7.932
+     ],
+     "b": [
+      9.2136,
+      7.9065
+     ]
+    },
+    "wall_overlap": {
+     "before": 0.229,
+     "after": 0.135,
+     "drawn_walls": {
+      "L0": {
+       "drawn": 53,
+       "inferred_left_out": 0
+      },
+      "L3": {
+       "drawn": 80,
+       "inferred_left_out": 0
+      }
+     }
+    },
+    "candidates": [],
+    "measured": true,
+    "pair_flip": {
+     "with": [
+      "p005",
+      "p006"
+     ],
+     "axis_deg": 89.962,
+     "ok": true,
+     "applied": true,
+     "kind": "x",
+     "residual_m": 0.0633,
+     "bisector_residual_m": 0.0632,
+     "pivot": [
+      11.6136,
+      6.7013
+     ],
+     "line_point": [
+      11.6167,
+      6.7015
+     ],
+     "overlap_shift_only": 0.229,
+     "overlap_with_flip": 0.272,
+     "shift_gap_m": 4.858,
+     "measured": true,
+     "measured_by": "anchors",
+     "why": "the two anchors carry the mirror: it lays the second anchor on its partner within 0.06 m (at most 0.10) where the shift alone leaves them 4.86 m apart, the axis is the drawing's own x axis, and the overlap of the drawn walls does not fall (0.23 to 0.27; a gain under 0.05 is all the walls can say)"
+    },
+    "pointed": {
+     "r_L0_asansor": {
+      "kind": "room",
+      "level": "L0",
+      "file": "real19.dwg",
+      "at": [
+       12954.6,
+       -40.4
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       14.078,
+       7.932
+      ],
+      "extent_m": 2.691
+     },
+     "r_L3_asansor": {
+      "kind": "room",
+      "level": "L3",
+      "file": "real19.dwg",
+      "at": [
+       8687.804,
+       -5366.302
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.214,
+       7.906
+      ],
+      "extent_m": 2.663
+     }
+    },
+    "mirrored": true,
+    "measured_by": "anchors",
+    "pair_rotation": {
+     "with": [
+      "p005",
+      "p006"
+     ],
+     "deg": null,
+     "ok": false,
+     "why": "the two anchors turn the storey -126.75 degrees (over 5.0): no rotation",
+     "applied": false,
+     "note": "recorded only: the ingest refuses a rotated registration (pipeline._region_origin), so the level is moved by the shift alone"
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p007",
+   "kind": "question_answer",
+   "points_at": [
+    "q001"
+   ],
+   "answer": {
+    "question": "q001",
+    "as": "keep"
+   },
+   "reason": "The 0.22 m hull gap on L0 lies at an outer corner with no door, window or opening symbol; closing it at the corner is right.",
+   "message": "the draft's answer to q001 stands (the outer hull of L0 is open 0.22 m between the ends of w_L0_024 and w_L0_046, w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q001",
+    "pointed": {}
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p008",
+   "kind": "question_answer",
+   "points_at": [
+    "q003"
+   ],
+   "answer": {
+    "question": "q003",
+    "as": "keep"
+   },
+   "reason": "The 0.22 m hull gap on L2 lies at an outer corner with no symbol; closing it at the corner is right.",
+   "message": "the draft's answer to q003 stands (the outer hull of L2 is open 0.22 m between the ends of w_L2_031 and w_L2_073, w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q003",
+    "pointed": {}
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p009",
+   "kind": "question_answer",
+   "points_at": [
+    "q004"
+   ],
+   "answer": {
+    "question": "q004",
+    "as": "keep"
+   },
+   "reason": "The sheet holds no roof plan, section or elevation, so a flat roof over the top storey is the only completion the drawing allows.",
+   "message": "the draft's answer to q004 stands (no roof is read (none drawn, none in a section or on a site plan): a flat roof o) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q004",
+    "pointed": {}
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "p010",
+   "kind": "question_answer",
+   "points_at": [
+    "q006"
+   ],
+   "answer": {
+    "question": "q006",
+    "as": "keep"
+   },
+   "reason": "The 0.22 m hull gap on L3 is the same outer corner as on L2 with no symbol; closing it at the corner is right.",
+   "message": "the draft's answer to q006 stands (the outer hull of L3 is open 0.22 m between the ends of w_L3_007 and w_L3_054, w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q006",
+    "pointed": {}
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 6
+  },
+  {
+   "id": "i4_p001",
+   "kind": "region_class",
+   "points_at": [
+    "r2"
+   ],
+   "answer": {
+    "class": "site_plan"
+   },
+   "reason": "r2 is the cadastral location plan: numbered parcels (19581, 19582 and their neighbours), street names and the two blocks drawn on their plots; it holds no room label and no storey.",
+   "message": "[inherited from round 4, p001] r2 is site_plan: the draft reads it the same (agent, confidence 0.85)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
     "op": "region_class",
     "region": "r2",
     "class": "site_plan",
-    "was": "other",
+    "was": "site_plan",
     "pin": {
      "box": [
       2484.912,
@@ -44,7 +1152,6 @@
      "title": null,
      "file": "real19.dwg"
     },
-    "question": "q117",
     "pointed": {
      "r2": {
       "kind": "region",
@@ -57,15 +1164,22 @@
       "mpu": 0.01,
       "extent_m": 6.318
      }
-    }
+    },
+    "question": "q117"
    },
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p001",
+    "standing": "st001",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p002",
+   "id": "i4_p002",
    "kind": "finding_verdict",
    "points_at": [
     "os_L1_balkon_1",
@@ -77,7 +1191,7 @@
     "because": "every labelled BALKON of r4 is an outdoor space of the reading"
    },
    "reason": "The point lies off the L1 plan; r4 labels four BALKON spaces (the two corner balconies by the salons and the two kitchen balconies) and the reading holds all four as outdoor spaces.",
-   "message": "lf_007 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L1_balkon_1, os_L1_balkon_4); every labelled BALKON of r4 is an outdoor space of the reading [the finding's point lies 3.98 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p002] lf_007 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L1_balkon_1, os_L1_balkon_4); every labelled BALKON of r4 is an outdoor space of the reading [the finding's point lies 3.98 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.75,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -112,7 +1226,8 @@
      "state": "off_plan",
      "distance_m": 3.98,
      "walls": 80,
-     "reach_m": 2.5
+     "reach_m": 2.5,
+     "title_area": false
     },
     "evidence_kinds": {
      "os_L1_balkon_1": "outdoor_space",
@@ -154,10 +1269,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p002",
+    "standing": "st002",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p003",
+   "id": "i4_p003",
    "kind": "finding_verdict",
    "points_at": [
     "os_L1_balkon_2",
@@ -169,7 +1290,7 @@
     "because": "every labelled BALKON of r4 is an outdoor space of the reading"
    },
    "reason": "The point lies off the L1 plan; the kitchen balconies TEXT:223C and TEXT:220F of r4 are read as os_L1_balkon_2 and os_L1_balkon_3.",
-   "message": "lf_008 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L1_balkon_2, os_L1_balkon_3); every labelled BALKON of r4 is an outdoor space of the reading [the finding's point lies 2.9 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p003] lf_008 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L1_balkon_2, os_L1_balkon_3); every labelled BALKON of r4 is an outdoor space of the reading [the finding's point lies 2.9 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.75,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -204,7 +1325,8 @@
      "state": "off_plan",
      "distance_m": 2.9,
      "walls": 80,
-     "reach_m": 2.5
+     "reach_m": 2.5,
+     "title_area": false
     },
     "evidence_kinds": {
      "os_L1_balkon_2": "outdoor_space",
@@ -246,10 +1368,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p003",
+    "standing": "st003",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p004",
+   "id": "i4_p004",
    "kind": "finding_verdict",
    "points_at": [
     "os_L2_balkon_1",
@@ -261,7 +1389,7 @@
     "because": "every labelled BALKON of r5 is an outdoor space of the reading"
    },
    "reason": "The point lies off the L2 plan; r5 labels six BALKON spaces and the reading holds six outdoor spaces at them, among them the corner balconies os_L2_balkon_1 and os_L2_balkon_4.",
-   "message": "lf_019 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L2_balkon_1, os_L2_balkon_4); every labelled BALKON of r5 is an outdoor space of the reading [the finding's point lies 3.58 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p004] lf_019 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L2_balkon_1, os_L2_balkon_4); every labelled BALKON of r5 is an outdoor space of the reading [the finding's point lies 3.58 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.75,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -296,7 +1424,8 @@
      "state": "off_plan",
      "distance_m": 3.58,
      "walls": 70,
-     "reach_m": 2.5
+     "reach_m": 2.5,
+     "title_area": false
     },
     "evidence_kinds": {
      "os_L2_balkon_1": "outdoor_space",
@@ -338,10 +1467,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p004",
+    "standing": "st004",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p005",
+   "id": "i4_p005",
    "kind": "finding_verdict",
    "points_at": [
     "os_L2_balkon_5",
@@ -353,7 +1488,7 @@
     "because": "every labelled BALKON of r5 is an outdoor space of the reading"
    },
    "reason": "The point lies off the L2 plan; the bottom-right corner balcony and the balcony by the west kitchen of r5 are read as os_L2_balkon_5 and os_L2_balkon_6.",
-   "message": "lf_020 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L2_balkon_5, os_L2_balkon_6); every labelled BALKON of r5 is an outdoor space of the reading [the finding's point lies 2.64 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p005] lf_020 (balcony_missing) is false: 2 evidence id(s) fit its rule (os_L2_balkon_5, os_L2_balkon_6); every labelled BALKON of r5 is an outdoor space of the reading [the finding's point lies 2.64 m off the plan, beyond 2.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.75,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -388,7 +1523,8 @@
      "state": "off_plan",
      "distance_m": 2.64,
      "walls": 70,
-     "reach_m": 2.5
+     "reach_m": 2.5,
+     "title_area": false
     },
     "evidence_kinds": {
      "os_L2_balkon_5": "outdoor_space",
@@ -430,10 +1566,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p005",
+    "standing": "st005",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p006",
+   "id": "i4_p006",
    "kind": "finding_verdict",
    "points_at": [
     "r_L1_asansor"
@@ -444,7 +1586,7 @@
     "because": "the reading holds the drawn lift of L1 in the core beside the stair"
    },
    "reason": "The point lies off the plan; the lift ASANSOR is drawn once in the r4 core, left of the winder stair, and the reading holds it as r_L1_asansor.",
-   "message": "lf_012 (lift_missing) is false: 1 evidence id(s) fit its rule (r_L1_asansor); the reading holds the drawn lift of L1 in the core beside the stair [the finding's point lies 3.21 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p006] lf_012 (lift_missing) is false: 1 evidence id(s) fit its rule (r_L1_asansor); the reading holds the drawn lift of L1 in the core beside the stair [the finding's point lies 3.21 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -478,7 +1620,8 @@
      "state": "off_plan",
      "distance_m": 3.21,
      "walls": 80,
-     "reach_m": 0.5
+     "reach_m": 0.5,
+     "title_area": false
     },
     "evidence_kinds": {
      "r_L1_asansor": "room"
@@ -504,10 +1647,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p006",
+    "standing": "st006",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p007",
+   "id": "i4_p007",
    "kind": "finding_verdict",
    "points_at": [
     "f_L1_004",
@@ -519,7 +1668,7 @@
     "because": "the reading holds the drawn stair of L1 and its stair room in the core"
    },
    "reason": "The point lies off the plan; the only stair of r4 is the winder in the core (treads one to seventeen), read as f_L1_004 inside the stair room r_L1_oda_5.",
-   "message": "lf_013 (stair_missing) is false: 2 evidence id(s) fit its rule (f_L1_004, r_L1_oda_5); the reading holds the drawn stair of L1 and its stair room in the core [the finding's point lies 3.02 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p007] lf_013 (stair_missing) is false: 2 evidence id(s) fit its rule (f_L1_004, r_L1_oda_5); the reading holds the drawn stair of L1 and its stair room in the core [the finding's point lies 3.02 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -554,7 +1703,8 @@
      "state": "off_plan",
      "distance_m": 3.02,
      "walls": 80,
-     "reach_m": 0.5
+     "reach_m": 0.5,
+     "title_area": false
     },
     "evidence_kinds": {
      "f_L1_004": "stair",
@@ -596,10 +1746,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p007",
+    "standing": "st007",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p008",
+   "id": "i4_p008",
    "kind": "finding_verdict",
    "points_at": [
     "r_L2_asansor"
@@ -610,7 +1766,7 @@
     "because": "the reading holds the drawn lift of L2 in the core beside the stair"
    },
    "reason": "The point lies off the plan; the lift ASANSOR is drawn once in the r5 core, left of the winder stair, and the reading holds it as r_L2_asansor.",
-   "message": "lf_025 (lift_missing) is false: 1 evidence id(s) fit its rule (r_L2_asansor); the reading holds the drawn lift of L2 in the core beside the stair [the finding's point lies 2.31 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p008] lf_025 (lift_missing) is false: 1 evidence id(s) fit its rule (r_L2_asansor); the reading holds the drawn lift of L2 in the core beside the stair [the finding's point lies 2.31 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -644,7 +1800,8 @@
      "state": "off_plan",
      "distance_m": 2.31,
      "walls": 70,
-     "reach_m": 0.5
+     "reach_m": 0.5,
+     "title_area": true
     },
     "evidence_kinds": {
      "r_L2_asansor": "room"
@@ -670,10 +1827,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p008",
+    "standing": "st008",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p009",
+   "id": "i4_p009",
    "kind": "finding_verdict",
    "points_at": [
     "f_L2_005",
@@ -685,7 +1848,7 @@
     "because": "the reading holds the drawn stair of L2 and its stair room in the core"
    },
    "reason": "The point lies off the plan; the only stair of r5 is the winder in the core, read as f_L2_005 inside the stair room r_L2_oda_3.",
-   "message": "lf_026 (stair_missing) is false: 2 evidence id(s) fit its rule (f_L2_005, r_L2_oda_3); the reading holds the drawn stair of L2 and its stair room in the core [the finding's point lies 2.38 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
+   "message": "[inherited from round 4, p009] lf_026 (stair_missing) is false: 2 evidence id(s) fit its rule (f_L2_005, r_L2_oda_3); the reading holds the drawn stair of L2 and its stair room in the core [the finding's point lies 2.38 m off the plan, beyond 0.5 m: the reach test is waived, the evidence still fits the rule]",
    "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -720,7 +1883,8 @@
      "state": "off_plan",
      "distance_m": 2.38,
      "walls": 70,
-     "reach_m": 0.5
+     "reach_m": 0.5,
+     "title_area": true
     },
     "evidence_kinds": {
      "f_L2_005": "stair",
@@ -762,10 +1926,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p009",
+    "standing": "st009",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p011",
+   "id": "i4_p011",
    "kind": "opening_add",
    "points_at": [
     "gp_L0_042"
@@ -774,7 +1944,7 @@
     "type": "door"
    },
    "reason": "The north kitchen r_L0_oda_7 mirrors the south one, whose door d_L0_006 stands in w_L0_031 off the antre; gp_L0_042 is the mirrored place on the same wall into the north antre r_L0_oda_9, and the twin has no way in.",
-   "message": "gp_L0_042 (draft: dropped): no evidence either way",
+   "message": "[inherited from round 4, p011] gp_L0_042 (draft: dropped): no evidence either way",
    "confidence": 0.6,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -810,10 +1980,16 @@
    "changes_draft": true,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p011",
+    "standing": "st010",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p012",
+   "id": "i4_p012",
    "kind": "question_answer",
    "points_at": [
     "ls_L2_006"
@@ -823,7 +1999,7 @@
     "as": "keep"
    },
    "reason": "A double line on DUVAR between the antre and the bathroom of the east flat of r5: a wall.",
-   "message": "the draft's answer to q094 stands (the line set ls_L2_006 (wall_chosen_layer: wall) has margin 0.002, rule confiden) [accepted, not applied in this round (recorded)]",
+   "message": "[inherited from round 4, p012] the draft's answer to q094 stands (the line set ls_L2_006 (wall_chosen_layer: wall) has margin 0.002, rule confiden) [accepted, not applied in this round (recorded)]",
    "confidence": 0.85,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -851,10 +2027,16 @@
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p012",
+    "standing": "st011",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p013",
+   "id": "i4_p013",
    "kind": "question_answer",
    "points_at": [
     "ls_L2_017"
@@ -864,7 +2046,7 @@
     "as": "keep"
    },
    "reason": "The mirrored double line on DUVAR between the lower antre and bathroom of r5: a wall.",
-   "message": "the draft's answer to q095 stands (the line set ls_L2_017 (wall_chosen_layer: wall) has margin 0.002, rule confiden) [accepted, not applied in this round (recorded)]",
+   "message": "[inherited from round 4, p013] the draft's answer to q095 stands (the line set ls_L2_017 (wall_chosen_layer: wall) has margin 0.002, rule confiden) [accepted, not applied in this round (recorded)]",
    "confidence": 0.85,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -892,10 +2074,16 @@
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p013",
+    "standing": "st012",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p014",
+   "id": "i4_p014",
    "kind": "question_answer",
    "points_at": [
     "ls_L2_044"
@@ -905,7 +2093,7 @@
     "as": "keep"
    },
    "reason": "The long double line on DUVAR that divides the west flat rooms of r5 from its kitchen, antre and bedroom: a wall that bounds rooms.",
-   "message": "the draft's answer to q096 stands (the line set ls_L2_044 (wall_chosen_layer: wall) has margin 0.008, rule confiden) [accepted, not applied in this round (recorded)]",
+   "message": "[inherited from round 4, p014] the draft's answer to q096 stands (the line set ls_L2_044 (wall_chosen_layer: wall) has margin 0.008, rule confiden) [accepted, not applied in this round (recorded)]",
    "confidence": 0.85,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -933,10 +2121,16 @@
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
+   "round": 4,
+   "inherited": {
+    "round": 4,
+    "from": "p014",
+    "standing": "st013",
+    "confirmed_in": 6
+   }
   },
   {
-   "id": "p015",
+   "id": "i4_p015",
    "kind": "question_answer",
    "points_at": [
     "ls_L3_008"
@@ -946,7 +2140,7 @@
     "as": "keep"
    },
    "reason": "A double line on DUVAR at the edge of the antre of the upper east flat of r6, where the kitchen meets it: a wall.",
-   "message": "the draft's answer to q107 stands (the line set ls_L3_008 (wall_chosen_layer: wall) has margin 0.025, rule confiden) [accepted, not applied in this round (recorded)]",
+   "message": "[inherited from round 4, p015] the draft's answer to q107 stands (the line set ls_L3_008 (wall_chosen_layer: wall) has margin 0.025, rule confiden) [accepted, not applied in this round (recorded)]",
    "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -974,151 +2168,12 @@
    "changes_draft": false,
    "decided_by": "agent",
    "model": "Claude Opus 5.5",
-   "round": 4
-  },
-  {
-   "id": "i2_p001",
-   "kind": "stacking_anchor",
-   "points_at": [
-    "f_L0_006",
-    "f_L1_004"
-   ],
-   "answer": {
-    "levels": [
-     "L0",
-     "L1"
-    ]
-   },
-   "reason": "The stair core is the one element every storey shares (same 260 cm winder stair, 17 treads, same lift size); L1 should sit on L0 by its stair, not by the outline match, though the ground-floor core is drawn mirrored.",
-   "message": "[inherited from round 2, p001] f_L0_006 and f_L1_004 are 2.81 m apart in the registered frames; shifting L1 by 2.81 m changes the overlap of the drawn walls from 0.12 to 0.23",
-   "confidence": 0.5,
-   "label": "inferred",
-   "verdict": "accepted_inferred",
-   "effect": {
-    "op": "stacking_anchor",
-    "levels": [
-     "L0",
-     "L1"
-    ],
-    "things": [
-     "f_L0_006",
-     "f_L1_004"
-    ],
-    "distance_m": 2.808,
-    "shift_m": [
-     1.747,
-     -2.198
-    ],
-    "anchor_a": {
-     "thing": "f_L0_006",
-     "kind": "stair",
-     "level": "L0",
-     "region": "r3",
-     "pin": {
-      "box": [
-       11546.838,
-       -833.657,
-       13743.665,
-       612.709
-      ],
-      "title": null,
-      "file": "real19.dwg"
-     },
-     "at": [
-      12709.03,
-      -49.47
-     ]
-    },
-    "anchor_b": {
-     "thing": "f_L1_004",
-     "kind": "stair",
-     "level": "L1",
-     "region": "r4",
-     "pin": {
-      "box": [
-       7931.815,
-       -3846.887,
-       10128.263,
-       -1763.699
-      ],
-      "title": null,
-      "file": "real19.dwg"
-     },
-     "at": [
-      8928.6741,
-      -2665.8626
-     ]
-    },
-    "centres_m": {
-     "a": [
-      11.6223,
-      7.8413
-     ],
-     "b": [
-      9.875,
-      10.0397
-     ]
-    },
-    "wall_overlap": {
-     "before": 0.117,
-     "after": 0.228,
-     "drawn_walls": {
-      "L0": {
-       "drawn": 53,
-       "inferred_left_out": 0
-      },
-      "L1": {
-       "drawn": 79,
-       "inferred_left_out": 0
-      }
-     }
-    },
-    "candidates": [],
-    "measured": true,
-    "pointed": {
-     "f_L0_006": {
-      "kind": "stair",
-      "level": "L0",
-      "file": "real19.dwg",
-      "at": [
-       12708.68,
-       -69.43
-      ],
-      "mpu": 0.01,
-      "at_m": [
-       11.619,
-       7.642
-      ],
-      "extent_m": 3.697
-     },
-     "f_L1_004": {
-      "kind": "stair",
-      "level": "L1",
-      "file": "real19.dwg",
-      "at": [
-       8929.024,
-       -2685.833
-      ],
-      "mpu": 0.01,
-      "at_m": [
-       11.626,
-       7.642
-      ],
-      "extent_m": 3.707
-     }
-    },
-    "frame": "unpinned",
-    "question": "q001"
-   },
-   "changes_draft": true,
-   "decided_by": "agent",
-   "model": "Claude Opus 5.5",
-   "round": 2,
+   "round": 4,
    "inherited": {
-    "round": 2,
-    "from": "p001",
-    "standing": "st001",
-    "confirmed_in": 4
+    "round": 4,
+    "from": "p015",
+    "standing": "st014",
+    "confirmed_in": 6
    }
   },
   {
@@ -1262,8 +2317,8 @@
    "inherited": {
     "round": 2,
     "from": "p002",
-    "standing": "st002",
-    "confirmed_in": 4
+    "standing": "st016",
+    "confirmed_in": 6
    }
   },
   {
@@ -1391,8 +2446,8 @@
    "inherited": {
     "round": 2,
     "from": "p003",
-    "standing": "st003",
-    "confirmed_in": 4
+    "standing": "st017",
+    "confirmed_in": 6
    }
   },
   {
@@ -1536,8 +2591,8 @@
    "inherited": {
     "round": 2,
     "from": "p004",
-    "standing": "st004",
-    "confirmed_in": 4
+    "standing": "st018",
+    "confirmed_in": 6
    }
   },
   {
@@ -1591,8 +2646,8 @@
    "inherited": {
     "round": 2,
     "from": "p005",
-    "standing": "st005",
-    "confirmed_in": 4
+    "standing": "st019",
+    "confirmed_in": 6
    }
   },
   {
@@ -1646,8 +2701,8 @@
    "inherited": {
     "round": 2,
     "from": "p006",
-    "standing": "st006",
-    "confirmed_in": 4
+    "standing": "st020",
+    "confirmed_in": 6
    }
   },
   {
@@ -1701,8 +2756,8 @@
    "inherited": {
     "round": 2,
     "from": "p007",
-    "standing": "st007",
-    "confirmed_in": 4
+    "standing": "st021",
+    "confirmed_in": 6
    }
   },
   {
@@ -1756,8 +2811,8 @@
    "inherited": {
     "round": 2,
     "from": "p008",
-    "standing": "st008",
-    "confirmed_in": 4
+    "standing": "st022",
+    "confirmed_in": 6
    }
   },
   {
@@ -1810,8 +2865,8 @@
    "inherited": {
     "round": 2,
     "from": "p010",
-    "standing": "st009",
-    "confirmed_in": 4
+    "standing": "st023",
+    "confirmed_in": 6
    }
   },
   {
@@ -1881,8 +2936,8 @@
    "inherited": {
     "round": 2,
     "from": "p011",
-    "standing": "st010",
-    "confirmed_in": 4
+    "standing": "st024",
+    "confirmed_in": 6
    }
   },
   {
@@ -1952,8 +3007,8 @@
    "inherited": {
     "round": 2,
     "from": "p012",
-    "standing": "st011",
-    "confirmed_in": 4
+    "standing": "st025",
+    "confirmed_in": 6
    }
   },
   {
@@ -2023,8 +3078,8 @@
    "inherited": {
     "round": 2,
     "from": "p013",
-    "standing": "st012",
-    "confirmed_in": 4
+    "standing": "st026",
+    "confirmed_in": 6
    }
   },
   {
@@ -2038,7 +3093,7 @@
     "as": "keep"
    },
    "reason": "The top plan draws the same flight climbing upward on the page; no storey above is drawn, so it leaving to nothing read is right for now.",
-   "message": "[inherited from round 2, p014] the draft's answer to q016 stands (its status is unverified) [accepted, not applied in this round (recorded)]",
+   "message": "[inherited from round 2, p014] [inherited from round 2, p014] the draft's answer to q016 stands (its status is unverified) [accepted, not applied in this round (recorded)]",
    "confidence": 0.6,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -2070,8 +3125,8 @@
    "inherited": {
     "round": 2,
     "from": "p014",
-    "standing": "st013",
-    "confirmed_in": 4
+    "standing": "st027",
+    "confirmed_in": 6
    }
   },
   {
@@ -2121,8 +3176,8 @@
    "inherited": {
     "round": 2,
     "from": "p015",
-    "standing": "st014",
-    "confirmed_in": 4
+    "standing": "st028",
+    "confirmed_in": 6
    }
   },
   {
@@ -2137,7 +3192,7 @@
     "as": "keep"
    },
    "reason": "The core repeats on every upper storey, so the stair does continue up.",
-   "message": "[inherited from round 2, p017] the draft's answer to q006 stands (stair f_L1_004: its arrival lies on the foot of stair f_L2_005: the stair contin) [accepted, not applied in this round (recorded)]",
+   "message": "[inherited from round 2, p017] [inherited from round 2, p017] the draft's answer to q006 stands (stair f_L1_004: its arrival lies on the foot of stair f_L2_005: the stair contin) [accepted, not applied in this round (recorded)]",
    "confidence": 0.8,
    "label": "inferred",
    "verdict": "accepted_inferred",
@@ -2184,8 +3239,8 @@
    "inherited": {
     "round": 2,
     "from": "p017",
-    "standing": "st016",
-    "confirmed_in": 4
+    "standing": "st029",
+    "confirmed_in": 6
    }
   },
   {
@@ -2294,8 +3349,8 @@
    "inherited": {
     "round": 2,
     "from": "p030",
-    "standing": "st027",
-    "confirmed_in": 4
+    "standing": "st030",
+    "confirmed_in": 6
    }
   },
   {
@@ -2404,8 +3459,8 @@
    "inherited": {
     "round": 2,
     "from": "p031",
-    "standing": "st028",
-    "confirmed_in": 4
+    "standing": "st031",
+    "confirmed_in": 6
    }
   },
   {
@@ -2514,8 +3569,8 @@
    "inherited": {
     "round": 2,
     "from": "p032",
-    "standing": "st029",
-    "confirmed_in": 4
+    "standing": "st032",
+    "confirmed_in": 6
    }
   },
   {
@@ -2624,8 +3679,8 @@
    "inherited": {
     "round": 2,
     "from": "p033",
-    "standing": "st030",
-    "confirmed_in": 4
+    "standing": "st033",
+    "confirmed_in": 6
    }
   },
   {
@@ -2734,120 +3789,30 @@
    "inherited": {
     "round": 2,
     "from": "p034",
-    "standing": "st031",
-    "confirmed_in": 4
+    "standing": "st034",
+    "confirmed_in": 6
    }
   }
  ],
- "rejected": [
-  {
-   "id": "p010",
-   "kind": "room_add",
-   "message": "image:region-r3:250,200,500,318: no closed face of the walls holds the label"
-  }
- ],
+ "rejected": [],
  "vetoed": [],
  "dropped_inherited": [
   {
    "standing": "st015",
-   "from": "p016",
+   "from": "p001",
    "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: w_L0_f1_1 is no thing of this reading"
-  },
-  {
-   "standing": "st017",
-   "from": "p018",
-   "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: sl_L1 is no thing of this reading"
-  },
-  {
-   "standing": "st018",
-   "from": "p019",
-   "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: cp_stair_arrival_003 is no thing the decision pointed at (a drawn thing)"
-  },
-  {
-   "standing": "st019",
-   "from": "p020",
-   "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: w_L2_f1_1 is no thing of this reading"
-  },
-  {
-   "standing": "st020",
-   "from": "p021",
-   "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: roof is no thing of this reading"
-  },
-  {
-   "standing": "st021",
-   "from": "p022",
-   "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: sl_L3 is no thing of this reading"
-  },
-  {
-   "standing": "st022",
-   "from": "p023",
-   "round": 2,
-   "how": "dropped",
-   "why": "what it pointed at is not found again in this reading: w_L3_f1_1 is no thing of this reading"
-  },
-  {
-   "standing": "st023",
-   "from": "p026",
-   "round": 2,
-   "how": "dropped",
-   "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"
-  },
-  {
-   "standing": "st024",
-   "from": "p027",
-   "round": 2,
-   "how": "dropped",
-   "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"
-  },
-  {
-   "standing": "st025",
-   "from": "p028",
-   "round": 2,
-   "how": "dropped",
-   "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"
-  },
-  {
-   "standing": "st026",
-   "from": "p029",
-   "round": 2,
-   "how": "dropped",
-   "why": "the finding it judged is not in this packet (it is gone, or changed beyond its fingerprint): nothing to judge"
-  },
-  {
-   "standing": "st032",
-   "from": "p035",
-   "round": 2,
-   "how": "dropped",
-   "why": "it no longer fits the drawing: 0 of the evidence ids fit lf_011 (stair_no_landing_door; it needs 1): d_L1_001 is 3.9 m from the finding; d_r_L1_asansor_lift is 3.4 m from the finding; d_L1_002 is 6.0 m from the finding"
-  },
-  {
-   "standing": "st033",
-   "from": "p036",
-   "round": 2,
-   "how": "dropped",
-   "why": "it no longer fits the drawing: 0 of the evidence ids fit lf_027 (plan_not_read; it needs 1): r_L3_dus is 3.3 m from the finding; TEXT:24CC is 4.3 m from the finding"
+   "how": "superseded",
+   "why": "the reader answers it again as p001 (it takes over the maker key i2_p001: a record naming that maker finds what this decision makes)"
   }
  ],
  "counts": {
-  "accepted": 34,
-  "from_documents": 14,
-  "inferred": 20,
-  "inherited": 20,
+  "accepted": 43,
+  "from_documents": 15,
+  "inferred": 28,
+  "inherited": 33,
   "vetoed": 0,
-  "dropped_inherited": 13,
-  "changes_draft": 19,
-  "rejected": 1
+  "dropped_inherited": 1,
+  "changes_draft": 24,
+  "rejected": 0
  }
 }
