@@ -12946,11 +12946,20 @@ w_L0_a4 in this reading: the thing i4_p057 made"). On the apply side a decision 
 `agent_build.target_wall_id` resolves the host in the run that applies it; `order.tier_of_effect` puts such a decision after its maker whatever the
 file's order. No new threshold; contracts: `made_by` of a wall, opening or room, `effect.pointed.made_by`, `effect.target_made_by`.
 
-**Tests** `tests/test_roundR10_made_by_20261212.py` (11): the decision follows the maker when another agent wall is built first (wrong case: dropped
+*Review pass 1 (B2, S1, C3).* B2: `target_wall_id` used the positional `effect.target` when no wall of the recorded maker stood in the run, and that
+number may name another decision's wall (a window was cut there). With a recorded maker it never uses the number: the wall is the maker's, else the wall at
+the recorded place (`pointed[target].at_m` within `ident_place_tol_m`, whatever its id), else the outcome is `not_found` with the reason and nothing is
+cut or changed in another wall. S1: a maker answered again changes its key (`i4_p046` -> `i6_p004`); a proposal that answers a standing decision again
+on the same thing with the same wall-building role (`wall` or `glazed_wall`) now records `effect.alias_of` (the old keys), the thing it makes carries
+`made_by_alias`, and `pointed.by_maker`, `pointed.find` and `target_wall_id` accept both keys (contracts: `effect.alias_of`, `made_by_alias`). C3:
+`maker_key` is None, and no `made_by` is written, when the round is unknown (a bare id is no key).
+
+**Tests** `tests/test_roundR10_made_by_20261212.py` (11 + 6 of review pass 1: B2 two wrong-host cases, `not_found`, no recorded maker as before, C3, S1
+alias recorded and not for another role, S1 end to end with the old key found): the decision follows the maker when another agent wall is built first (wrong case: dropped
 before), a record that names its maker, the place still decides, an old-numbered reading with no maker, `inheritable` end to end, the key in every
 file, every made thing carries it, the glazed openings go to the wall the maker made, the order, the contracts, the dry run.
 
-**Lesson (text for `lessons add`, UL799).** An id that a run numbers itself (`w_L0_a3`, the third agent wall) names whatever that run built third; a
+**Lesson (text for `lessons add`, numbered at the merge).** An id that a run numbers itself (`w_L0_a3`, the third agent wall) names whatever that run built third; a
 decision on a thing another decision made is carried by the decision that made it and the place, and the id it has now is logged. Never find such a
 thing by its number.
 
@@ -12964,20 +12973,34 @@ record's `final_answer`. That field is read off the BUILT walls of the reading i
 pinned reading the decision's own wall stands, so the label is "wall" (`wall_chosen_layer`, `core_final_answer: notation`); in the reading `apply`
 builds from, the same record says `notation` and nothing stands. The verdict said "the reader says wall, the draft reads wall", the effect
 `was: wall`, and `agent_build` took `role wall` with `was wall` as a confirmation: of the 32 wall decisions of the published file the published run
-confirmed 19 (`i4_p053`, `p056`, `p057` ...) and built 13; whether a wall stands under each of the 19 is what the fix now asks.
+confirmed 19 (`i4_p053`, `p056`, `p057` ...) and built 13; whether a wall stands under each of the 19 is what the fix now asks (the measure was wrong
+in the first version of this fix, see review B1 below).
 
 **The rule.** A `line_role` `wall` on a line set is confirmed only when a built wall of the reading stands on it (`verify.built_wall_on`: `apply`'s own
-test, along the line over `line_wall_overlap_share` within half the thickness plus `line_wall_confirm_pad_m`), and a wall a decision made (`made_by`,
-cause 1) is the decision's own work, not a confirmation. Otherwise the verdict goes the way of "a wall proposed on a notation": it applies and changes
+test, the one function `agent_build.wall_stands_on`, see B1 below), and a wall a decision made (`made_by`, cause 1) is the decision's own work, not a
+confirmation. Otherwise the verdict goes the way of "a wall proposed on a notation": it applies and changes
 the draft, `effect.was: notation`, `effect.draft_role: wall`, `effect.built_wall: null`, and the message says what was read and what is built. The same
 holds for `glazed_wall` (it is measured as the wall it is). `agent_build` does the same on its side: `was: wall` on a line set (the record id of the pair)
 whose target is no built wall of the level is built, not confirmed, so a published file of before the fix builds its walls; a decision on a built wall still
 confirms that wall. Contract: `draft_role: wall` with `was: wall` is refused. No new threshold.
 
-**Tests** `tests/test_roundR10_stale_confirm_20261212.py` (9): the label with no wall (wrong case: confirmed before), a wall on the line confirms, a
-decision's own wall does not, notation as before, glazed, apply builds / confirms / records, the contract.
+*Review pass 1, B1 (the measure was wrong).* The first version measured "stands on" with `agent_build._along`, whose clamped segment distance counts every
+point within the pad of a wall's END as along the wall. On real13 the 0.45 m piers `i4_p054/055/060/061/066/067/072/073` (0.2 m long, y 2.53 .. 2.73)
+lie BEYOND the end of the 0.2 m wall that `i4_p053/059/065/071` build (y 2.73 .. 6.08): `_along` said 1.00, the samples that project inside the wall's
+span are 1 of 13, the overlap along the wall is 0.00 m. The apply said "w_L0_a1 stands on ls_L0_650 already" and the piers were not built, and the
+statement in the first version of this paragraph that these eight confirmations are true was wrong. One measure now, `agent_build.wall_stands_on(wall,
+line, width)`: a sample of the line set counts only when it projects between the wall's two ends (a point past an end never counts) and lies within half
+the wall's thickness plus `line_wall_confirm_pad_m` of its axis; the share of such samples must reach `line_wall_overlap_share`; and the wall must cover the
+cross-section (the line set is not wider than the wall plus the pad on both sides: a 0.45 m pier does not stand on a 0.2 m wall). It returns the share inside
+the span, the covered share, the overlap length and the verdicts `wide` and `stands`. The apply guard, `verify.built_wall_on`, the "no wall stands there"
+check of a picture-box wall and the dry run (which calls `set_line_role`) all use it, so verify and apply agree; the pad message names the real pad (half the
+width plus `line_wall_confirm_pad_m`, C1). R7's `stands_or_extends` must call the same function at the merge.
 
-**Lesson (text for `lessons add`, UL800).** A role label the reader read off a reading that holds the decision's own work is not a confirmation: a
+**Tests** `tests/test_roundR10_stale_confirm_20261212.py` (9 + 4 of review pass 1: a pier beyond a wall's end is built, a pier wider than its wall is
+built, a wall along the line inside its span still confirms, verify and apply agree): the label with no wall (wrong case: confirmed before), a wall on the
+line confirms, a decision's own wall does not, notation as before, glazed, apply builds / confirms / records, the contract.
+
+**Lesson (text for `lessons add`, numbered at the merge).** A role label the reader read off a reading that holds the decision's own work is not a confirmation: a
 decision is confirmed only by a wall of the reading it will be applied to, standing on the thing it points at; otherwise it applies and the message says
 what was read and what is built.
 
@@ -12992,40 +13015,58 @@ sides of the opening; a tag that is as wide as the line leaves none.
 whole line is the opening: width = the line's length, centred on the line, `fills_line: true` with the tag's own width kept (`tag_width`), the tag its
 evidence, the opening `inferred`, and the glazed verdict `inferred` with the sentence in its message. A tag wider than its line by more than the
 tolerance stays refused ("does not fit a wall of ..."), and so does a tag narrower than the line by more than the tolerance but less than the margin
-(a solid strip too thin to be a wall). Contract: `effect.openings/k.fills_line` is true or absent. The tolerance is the width of a tag written to the
+(a solid strip too thin to be a wall; the note says so, review C2). At apply (review S2) a `fills_line` opening is clamped to the host wall of THIS run
+between its ends (kept inside the wall); a host shorter than the drawn line by more than `tag_fills_line_tol_m` is not the wall the tag measured: nothing
+is cut and the outcome is `failed` with the reason (a 4.70 m opening was cut in a 4.30 m wall). The solid margin `build_opening_margin_m` stays the rule
+of a tag that does not fill its line; it is not taken off a whole-line opening, which would refuse every one of them (a host as long as the line leaves
+0.2 m to cut, more than the 0.1 m tolerance). Contract: `effect.openings/k.fills_line` is true or absent. The tolerance is the width of a tag written to the
 nearest 5 cm against a line the drawing draws to the nearest centimetre; the other tags named in the case (`P11` 373 on 3.15 m, `P4` 355 on 3.35 m) are
 0.58 m and 0.20 m wider than their lines, so by this rule they stay refused: whether a looser tolerance is right for them is the coordinator's call, the
 rule does not guess.
 
-**Tests** `tests/test_roundR10_tag_fills_line_20261212.py` (8): a tag as wide as its line (wrong case: refused before), within the tolerance on both
+**Tests** `tests/test_roundR10_tag_fills_line_20261212.py` (8 + 3 of review pass 1: wider than the host refused, a little shorter clamped, as wide cut whole): a tag as wide as its line (wrong case: refused before), within the tolerance on both
 sides, wider than the tolerance refused, between the margin and the tolerance refused, a tag that fits with a margin cut as before, the threshold named
 in both places, the opening spans the line with the tag as evidence and the contract, the glazed verdict inferred.
 
-**Lesson (text for `lessons add`, UL801).** A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn
+**Lesson (text for `lessons add`, numbered at the merge).** A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn
 line names the whole line, and the code says so (inferred, the tag as evidence) instead of refusing it and leaving the reader to propose a solid wall.
 
-### Round R10, re-verification: real13 reader round 6 at c00edb38 (12 Dec 2026; nothing published)
+### Round R10, re-verification: real13 reader round 6 at 55781e00 (12 Dec 2026; nothing published; replaces the first one at c00edb38, which was wrong)
 
 Fresh packet at the head (`packet --round 6`, `round5/feedback.md` copied in), the stored proposals of round 6 (13 proposals, `--reader-packet` the
-packet they were written for), `verify`, `apply`, `gate`.
+packet they were written for), `verify`, `apply`, `gate`. Code head of this re-run: 55781e00 (review B1, B2, S1, S2, C1-C3 on top of da56b517).
 
-| | round 6 at c1a9b50c (coordinator) | round 6 at c00edb38 |
-|---|---|---|
-| packet reading (published file pinned) | 448 walls, 265 self-check findings, apply 55 applied / 29 confirmed | 459 walls, 280 findings, apply 66 applied / 18 confirmed (the confirmed-and-never-built walls are built) |
-| standing decisions inherited / left out | 118 / 11 (4 dropped: `st026` to `st029`, 7 superseded) | 122 / 7 (0 dropped, 7 superseded: `st075` to `st081` answered again by `p004` to `p010`) |
-| accepted / change the draft | 129 / 97 | 133 / 101 |
-| apply outcomes | applied 71, confirmed 13, recorded 45 | applied 75, confirmed 13, recorded 45 |
-| glazed walls of the published file (`i5_p028` to `i5_p031`) | dropped | applied: `o_L0_a1`, `o_L1_a1`, `o_L2_a1`, `o_L3_a1` cut (P3 120/150) in the wall `i4_p057`, `p063`, `p069`, `p075` made |
-| self-check findings before -> after | 282 -> 275 (43 new / 50 gone) | 282 -> 271 (42 new / 53 gone) |
-| gate | holds: 0 -> 0 critical, loop open 84 -> 84 | holds: 0 -> 0 critical, loop open 84 -> 84, fresh process 0 critical vs re-run 0 |
+| | round 6 at c1a9b50c (coordinator) | first re-run at c00edb38 (B1 not fixed) | re-run at 55781e00 |
+|---|---|---|---|
+| packet reading (published file pinned) | 448 walls, 265 self-check findings | 459 walls, 280 findings (the 8 piers lost) | 467 walls, 280 findings (the 8 piers are built again) |
+| standing decisions inherited / left out | 118 / 11 (4 dropped: `st026` to `st029`, 7 superseded) | 122 / 7 (0 dropped, 7 superseded) | 122 / 7 (0 dropped, 7 superseded: `st075` to `st081` answered again by `p004` to `p010`, each takes over its old maker key) |
+| accepted / change the draft | 129 / 97 | 133 / 101 | 133 / 101 |
+| apply outcomes | applied 71, confirmed 13, recorded 45 | applied 75, confirmed 13, recorded 45, failed 0 | applied 83, confirmed 5, recorded 45, failed 0, not_found 0 |
+| the 8 piers `i4_p054/055/060/061/066/067/072/073` | built (by the base reading) | "confirmed" by the wall `i4_p053` etc. (false) | applied: `w_L0_a2`, `w_L0_a3`, `w_L1_a2`, `w_L1_a3`, `w_L2_a2`, `w_L2_a3`, `w_L3_a2`, `w_L3_a3`, 0.45 m each |
+| glazed walls of the published file (`i5_p028` to `i5_p031`) | dropped | applied in the wall `i4_p057/063/069/075` made | applied: `o_L0_a1` .. `o_L3_a1` cut (P3 120/150) in `w_L0_a5` .. `w_L3_a5`: the wall of `i4_p057` is now the FIFTH agent wall of its storey (the piers took `a2` and `a3`), and the old number `w_L0_a3` names a pier: cause 1 resolves it by the maker on real data |
+| self-check, apply.md (the draft -> the run) | not stored | 280 -> 266 | 280 -> 266 |
+| self-check, gate.md (published run -> this run) | 282 -> 275 (43 new / 50 gone) | 282 -> 271 (42 new / 53 gone) | 282 -> 271 (42 new / 53 gone) |
+| gate | holds: 0 -> 0 critical, loop open 84 -> 84 | holds | holds: 0 -> 0 critical, loop open 84 -> 84, fresh process 0 critical vs re-run 0; falls: none |
 
-The eight confirmations that stay (`i4_p054`, `p055`, `p060`, `p061`, `p066`, `p067`, `p072`, `p073`) now say which wall stands: "w_L0_a1 stands on
-ls_L0_650 already", the wall `i4_p053` (`p059`, `p065`, `p071`) builds first in the same file, 0.125 m beside the 0.2 m pier; it lies within the pad
-(half the pair's measured 0.45 m width plus `line_wall_confirm_pad_m`), so by the existing pad rule they are true confirmations. No confirmation without a
-wall remains. The tags `P10`, `P9`, `P11` of the L-1 shop front are written with the code BELOW the two numbers (`470`, `205`, then `P9` 0.24 m
-lower): `tag_grammar.join_split` reads such a group top to bottom as `470 205 P9` and cannot parse it, so `glazed_tags` finds no tag there and
-cause 3 does not fire on these fronts yet (it needs a code-last order in `join_split`, a file outside this round). Gates run: replay (`replay run`, 63
-projects): all ok, `real11` and `real12` stop at review as known. `reading_check regress` on `real13` and `real19`: identical to the base
-(`real13` ok, `real19` REGRESSED at c1a9b50c too); `real03`, `real06`, `real07` REGRESSED identically at the base; the other projects have no
-published reading, so the change cannot reach them. Tests: R-series, contracts and the files that import the reading agent: all pass but two
-`test_lessons.py` failures that fail at the base too.
+The statement of the first re-run, that the eight confirmations "are true confirmations by the existing pad rule", was wrong (review B1, see cause 2):
+the piers lie beyond the end of the wall that was said to carry them. There is no `confirmed ... stands on ... already` of a line role left; the five
+confirmations are three stairs, an anchor and a door. Reviewer's scripts, now: `c2_pier_repro.py` builds the pier (`applied`, 2 walls), `c2_pad.py` on this
+run lists no wall confirmation, `c1_repro.py` part A cuts the window in the wall at the recorded place, `c3_repro.py` refuses the 4.70 m opening in the
+4.30 m wall (S2: `failed`, the reason in the outcome).
+
+*The four new RC5 majors of the fresh reading (explained, not silenced).* The packet's self-check has 280 findings against 265 of the coordinator's
+base: 13 RC11 minor and 4 RC5 major new, 2 gone (1 RC17 major, 1 RC14 info), no new critical (the single critical, RC9 on the L0 terrain, is the base's).
+The 4 RC5 majors are `w_L0_a5`, `w_L1_a5`, `w_L2_a5`, `w_L3_a5` (they were `a3` in the first run): the 1.75 m walls of `i4_p057/063/069/075`, the hosts of
+the P3 windows of `i5_p028` .. `p031`, "lies on drawn wall lines for 20% of its length". They are built on frame lines (the decisions of the published
+file build them as the reader answered), so by RC5 they stand on few wall lines; R7's frame rule will read such lines as frames and reclassify them, which
+is its job, not this round's. The 13 RC11 minors are size tags with no opening beside them: the tags of the L-1 front (`K1 100/210` twice, `300/200`,
+`205/200` twice, `450/205`, `470/205` twice, `373/205`) and `355/270` on L0 to L3: tags with no opening of their width within 1.5 m. The L-1 walls
+of `i4_p046` .. `p052` are built in this reading and not in the base (7 of the 19 walls that cause 2 builds that the base did not), so the check reaches
+tags it did not reach before; the tags with the code below the numbers cannot be grouped by `tag_grammar.join_split` (outside this round: cause 3 does not
+fire on real13 yet), so no opening is cut for them. The 2 gone: the RC17 and RC14 findings of two L-1 notches (7.8 and 53.9 m2) are re-measured as one
+notch of 132.5 m2, so the counts move without a finding closing.
+
+Gates run at the code head: R10 test files 41 passed; R1 .. R6 test files and `tests/test_m1*_contracts*.py`: all pass (no failure, run with `-x`); the
+thresholds-consistency test passes (`tag_fills_line_tol_m` is in `defaults.yaml` and `BUILTIN`; this round adds no other threshold). The earlier gates
+(replay of 63 projects, `reading_check regress`, the two `test_lessons.py` failures that fail at the base too) are as in the first re-run and are repeated
+at the merge.
