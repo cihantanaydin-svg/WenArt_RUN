@@ -1131,8 +1131,10 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         if last is not None and mid - width / 2.0 < last - 1e-6:
             notes.append(f"{tg['id']} ({s_.text}): would overlap the opening of the tag before it")
             continue
-        if any(math.hypot(o["center"][0] - place[0], o["center"][1] - place[1]) <= float(o.get("width") or 0.0) / 2.0 + p["apply_place_tol_m"] for o in existing):
-            notes.append(f"{tg['id']} ({s_.text}): an opening of the reading stands there already")
+        clash = AB.opening_clash(existing, line, mid, width, p["opening_wall_reach_m"])          # review pass 1 finding 3: extents along the wall, not centres
+        if clash is not None:
+            notes.append(f"{tg['id']} ({s_.text}): an opening of the reading stands there already ({clash.get('id')}: {float(clash.get('width') or 0.0):.2f} m, "
+                         f"its extent meets this one)")
             continue
         height = min(s_.h, wall_h)
         sill = 0.0 if kind == "door" or s_.floor_level else p["apply_window_sill_m"]

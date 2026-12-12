@@ -605,3 +605,48 @@ def test_review1_finding6_a_plain_wall_effect_that_carries_an_extension_is_check
     assert issues({"start_m": -1.0, "end_m": 0.0}), "a negative start the old contract let through on a plain wall"
     assert issues({"start_m": 0.0, "end_m": 0.0}), "an extension of nothing"
     assert not issues({"start_m": 0.0, "end_m": 1.5})
+
+
+def _tag_cx(x: float, with_door: bool = True):
+    cx, b = _frame_cx("A-GLAZ", walls_built=True, tags=[("P6 120/150", (x, 5.05))], frame_at=5.1)
+    if with_door:
+        door = {"id": "o1", "type": "door", "level_id": "L0", "wall_id": "w2", "center": [2.0, 5.0], "width": 0.9, "height": 2.1}
+        b["openings"].append(door)
+        cx.src.reading = type(cx.src.reading)("p", b, {})                 # the reading's own view of the level holds the door
+        cx.src.openings = {o["id"]: o for o in b["openings"]}
+    return cx, b
+
+
+def test_review1_finding3_a_tag_opening_never_overlaps_an_opening_of_its_wall_extents_are_compared_not_centres():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    ADD = {"id": "po", "kind": "opening_add", "points_at": ["ls_L0_001"], "answer": {"type": "window"}, "reason": "r", "confidence": 0.8}
+    # the door o1 spans x 1.55..2.45; a tag at x 2.9 would cut a 1.2 m window x 2.30..3.50, 0.15 m over the door (the centre 2.9 is 0.9 m from the door's)
+    cx, b = _tag_cx(2.9)
+    v = VF.verify_all(cx, [ADD])[0]
+    assert v["verdict"] != VF.INFERRED or not v["effect"].get("openings"), v["message"]
+    assert v["changes_draft"] is False or v["verdict"] == VF.REJECTED, (v["verdict"], v["message"])
+    # the apply refuses it too (a verdict of an older run: the extents are compared again)
+    cx2, b2 = _tag_cx(3.2, with_door=False)
+    v2 = VF.verify_all(cx2, [ADD])[0]
+    assert v2["verdict"] == VF.INFERRED and v2["effect"]["openings"], v2["message"]
+    b2["openings"].append({"id": "o1", "type": "door", "level_id": "L0", "wall_id": "w2", "center": [2.0, 5.0], "width": 1.9, "height": 2.1})     # now a wide door 1.05..2.95
+    dec = {"id": "po", "kind": "opening_add", "label": v2["label"], "reason": "r", "message": "m", "effect": v2["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    out = AB.add_opening(b2, dec, VF.params())
+    assert out["outcome"] == "confirmed" and not [o for o in b2["openings"] if o["id"].startswith("o_L0_a")], out
+    # a tag with room beside the door still gets its opening
+    cx3, b3 = _tag_cx(3.2)
+    assert VF.verify_all(cx3, [ADD])[0]["verdict"] == VF.INFERRED and VF.verify_all(cx3, [ADD])[0]["effect"]["openings"]
+
+
+def test_review1_finding3_an_opening_wider_than_its_host_wall_is_never_cut():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    cx, b = _tag_cx(1.6, with_door=False)
+    host = [w for w in b["walls"] if w["id"] == "w2"][0]
+    op = {"tag": "P9 900/150", "tag_id": "TEXT:9", "type": "window", "width": 9.0, "height": 1.5, "sill": 0.9, "place": [2.5, 5.0]}
+    dec = {"id": "po", "kind": "opening_add", "label": "inferred", "reason": "r", "message": "m", "effect": {}, "model": "m", "round": 1, "confidence": 0.8}
+    ids, skipped = AB.cut_glazed_openings(b, host, [op], dec)
+    assert ids == [] and skipped == ["P9 900/150"], (ids, skipped)

@@ -177,10 +177,31 @@ def partition_thickness(building: dict, lid, p: dict) -> float:
     return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
 
 
+def opening_clash(openings, line, along: float, width: float, reach: float) -> Optional[dict]:
+    """The first opening of ``openings`` (``{"center", "width"}``) that an opening of ``width`` centred ``along`` metres from the start of the wall
+    ``line`` would overlap (round R7, review pass 1 finding 3): its centre stands within ``reach`` of the line and its EXTENT along the line meets
+    the new opening's extent (centres are not compared: a wide neighbour whose centre is far off still overlaps). None when there is no clash. Pure."""
+    (x0, y0), (x1, y1) = line[0][:2], line[1][:2]
+    ln = math.hypot(x1 - x0, y1 - y0)
+    if ln <= 1e-9:
+        return None
+    ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+    for o in openings or []:
+        c = o.get("center")
+        if not c:
+            continue
+        if abs((c[0] - x0) * uy - (c[1] - y0) * ux) > reach:
+            continue
+        a = (c[0] - x0) * ux + (c[1] - y0) * uy
+        if abs(a - along) < (float(o.get("width") or 0.0) + width) / 2.0 - 1e-6:
+            return o
+    return None
+
+
 def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None, rule: str = "reading_agent_glazed_wall") -> tuple:
     """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
     projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
-    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``."""
+    An opening of the level whose extent overlaps the new one, or a tag wider than the wall, is left (``skipped``: compared by extent along the wall, not by centres). Returns ``(ids, skipped)``."""
     p = _p()
     rp = AR.params()
     lid = host.get("level_id")
@@ -194,9 +215,9 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         t = max(0.0, min(1.0, ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)))
         centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
         width = float(op["width"])
-        if any(math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1]) <= float(o.get("width") or 0.0) / 2.0 + rp["place_tol_m"]
-               for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")):
-            skipped.append(op.get("tag"))
+        if width > ln - p["build_opening_margin_m"] or opening_clash([o for o in building.get("openings") or [] if o.get("level_id") == lid], [host["start"], host["end"]],
+                                                                     t * ln, width, p["opening_wall_reach_m"]) is not None:
+            skipped.append(op.get("tag"))          # wider than its wall, or overlapping an opening that stands there already: left out (the verdict says so)
             continue
         n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
         ev = AR.evidence(dec, rule)

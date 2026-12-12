@@ -13035,3 +13035,6 @@ door-frame layers (4 box, 15 line set) finds a pair, so at the next reader round
 now runs the same "a wall stands there already" check as the box path after the resolve (`verify.stands_or_extends`, one function for both), so verify
 says `changes_draft` false exactly where apply says `confirmed`. Cosmetic 8: the note names the frame layer, not the pair's.
 Finding 6: `check_accepted` checks a `line_role` effect that carries `extend` like a `wall_extension` (a plain `wall` that verify turned into an extension was unchecked: `start_m: -1` passed).
+Finding 3: a tag opening (`opening_add` on a frame line, and a glazed wall's openings) is compared with the openings of the level by EXTENT along the wall
+(`agent_build.opening_clash`: an opening within `opening_wall_reach_m` of the line whose extent meets the new one), never by centre distance; an opening
+wider than its host wall minus `build_opening_margin_m` is never cut (verify and apply). Before: a 1.2 m window 0.15 m over an existing door was cut.
