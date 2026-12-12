@@ -13659,5 +13659,58 @@ walls of which 18 are unpaired frame walls (the 19 of e less the glazed one). Th
 both projects' files. real19: L1, L2 and L3 placed mirrored (`p001/p002` and `p005/p006` by the anchors, residual 0.05 and 0.06 m; `p003/p004` by the wall overlap
 0.26 to 0.35), `i2_p002` / `i2_p004` / `i2_p003` applied; the replay of both projects is `ok` (22 ok, 2 warning each).
 
-Known limit (R7, not changed here): a published `wall_extension` decision is measured again in the next round on a pinned reading in which the wall is extended already, where
-`v_wall_extension` finds no wall that stops short of the line and refuses it: it would be left out of that round. No real project holds one yet.
+Known limit (R7): a published `wall_extension` decision was measured again in the next round on a pinned reading in which the wall is extended already, where
+`v_wall_extension` found no wall that stops short of the line and refused it. Fixed in "Merge review 1" below.
+
+## Merge review 1: a decision's own work is not the draft (12 Dec 2026)
+
+Review pass 1 of the merged head (`4ca3597d`) found one cause behind B1 (blocking for publishing real13 round 6), S1, C3 and part of C1. **Verify re-measured a standing
+(published) decision on a packet reading that already holds that decision's own work, and read the work as the drawing's.** Merge fix (a) did this for walls only
+(`walls_of_the_draft`). Reproduced: a glazed wall was REJECTED by its own 2 openings ("an opening of the reading stands there already") and dropped; a frame-tag opening read
+"nothing to add" with no openings in its effect, so the apply on the draft failed; a `wall_extension` found the wall already reaching the line and was REJECTED (S1); a drawn wall
+that a decision extended counted as standing on the line by its extension (C3). The round-7 simulation of real13 dropped `i6_p009` and `i5_p028` to `p031` (6 openings).
+
+**Rule (one, for every "stands there already" check of verify).** Verify measures a decision against the draft: what no decision made. Things a decision made (`made_by` /
+`made_by_alias` on walls, openings and rooms; an extension recorded on the wall by its decision) are left out of every "already there" check; a standing decision whose own work
+is what stands there holds, with `changes_draft` True, and its effect keeps the measured things (openings, extension). A drawn opening, wall or room still counts as there already.
+No new threshold; no new record field (an extension already records `adjusted_by_ai` with `changed.extended`, `start_m`, `end_m`, the older ones in `earlier`).
+
+**Files.** `wenart/reading_agent/verify.py`: `things_of_the_draft(cx, lid, kind)` is the one helper (walls, openings, rooms without a maker); used by `glazed_openings` (the clash
+with an opening of the reading, for a glazed wall and a frame-tag opening), `walls_of_the_draft`, the `opening_add` "stands in the box already" check and the two `room_add`
+"covers it already" checks. `level_walls_as_drafted` gives every wall of the level with the ends the draft gives it; `stands_or_extends` (both `wall` paths) and
+`v_wall_extension` measure on it. `wenart/ingest/agent_build.py`: `wall_before_extensions(wall)` (the wall's ends moved back by what the extension records of its
+`adjusted_by_ai` added; the wall itself when none), `level_extension(..., walls=None)`. Verify and apply now agree in S1/C3: the box path of a drawn wall a decision extended no
+longer says "stands already" (`walls_of_the_draft` returns the wall as drawn), and the extension is measured again as the same extension (verdict, `extend`, `changes_draft` True).
+
+**Tests** (`tests/test_merge_review1_20261212.py`, 9 tests, 7 fail on `4ca3597d`, the 2 that hold pin the real rule: a drawn opening still counts, a glazed tag beside a drawn opening is
+left out): round trip verify -> apply -> next packet reading -> verify for a glazed wall, a frame-tag opening and a `wall_extension` (same verdict, `changes_draft` True, effect
+openings / extend kept, apply on the draft cuts / extends again), a plain `wall` answer on an extended wall (the same extension), the draft's view of an extended wall (C3), a made room
+versus a drawn room. The reviewer's `test_mergerev_next_round.py` tests 1 to 3 assert the old defects and now fail as they should; test 4 (C4, below) still holds. Run: R7 40, R8 29,
+R9 35, R10 50, merge 27 (18 + 9), `m1*_contracts` 62: all pass; replay of real13 and real19 `ok` (22 ok, 2 warning each).
+
+**Round-7 simulation of real13 at the fixed head** (round 6 taken as published through a redirected results folder, fresh round-7 packet, verify with no proposals): 133 standing
+decisions inherited, 0 dropped (before: 128 + 5 dropped), every one with the verdict and `changes_draft` of round 6 (100 `accepted_inferred`, 33 `accepted_from_documents`, 101 change the
+draft); `i6_p009` (2 K1 doors in `w_L-1_a9`) and `i5_p028` to `p031` (the 4 P3 windows) hold. The two rejections of round 6 (`p011`, `p013`) are not published, so not inherited.
+
+**Round 6 re-verified again at the fixed head** (S2: fresh packet from the `r6pk` inputs, `verify --reader-packet`, `apply`, `gate`; nothing published; the files are stamped `reading_commit`
+`6d82b141`, the code commit; this paragraph is the only later change): the two projects are the same as in "re-verification of reader round 6 at the merged code" above, column "merged":
+real13 packet reading 467 walls, 149 openings, 299 findings; 133 accepted (100 inferred, 33 from_documents) / 101 change the draft / 2 rejected (`p011`, `p013`); apply applied 83,
+confirmed 5, recorded 45; self-check 299 -> 284 (apply.md), gate.md 282 -> 289 (60 / 53); loop 84 -> 84; gate holds, 0 -> 0 critical. real19: 283 walls, 81 findings; 43 accepted (28
+inferred, 15 from_documents) / 24 change the draft / 0 rejected; applied 25, confirmed 7, recorded 11; 81 -> 78; gate.md 85 -> 78 (17 / 24); loop 33 -> 31; gate holds. Compared with
+the earlier merged re-verify, no verdict, label, `changes_draft`, message or apply line changed (`jdiff`: no difference; `apply.md` and `gate.md` equal), so B1 moves no round-6
+verdict (the opening `o_L-1_m1` in the packet reading is the draft's own work, now left out).
+
+**C1 correction.** "Nothing else changed" in "Merge R7 x R10, e" was not exact against the R10 head: the verdict of `i4_p098` (box path, a drawn pair on the wall layer) went from
+`accepted_inferred` to `accepted_from_documents`, and its wall `w_L-2_a1` has `inferred: false` (at the R10 head it read "w_L-2_a1 stands on the drawn lines already": its own wall,
+fix a). The same stale message is gone from `i4_p058`, `i4_p064`, `i4_p070`, `i4_p076`. Both are correct; the label change is measured against the R10 head, not against the
+earlier merged run (no label changed between the earlier merged run and this one).
+
+**Not done / limits.** C4 (several decisions in one file): verify says "builds", apply says "confirmed" for a decision on a line an earlier decision of the same file built (only the
+message and the count; no duplicate wall, test 4 of the reviewer); left as documented. A made room, opening or wall is left out of the check for every decision, also when another
+decision of the same file made it first: that decision's apply finds it standing (`confirmed`), as before. The R1 to R6 test globs were not run in this session (the glob was refused).
+
+Lesson (text for lessons add, the coordinator numbers it): Verify measures a decision against the draft, never against the decision's own work. The packet's reading has the published
+decisions pinned, so a thing a decision made (a wall, an opening, a room: `made_by` / `made_by_alias`) or an extension it recorded on a wall stands in it for that very decision.
+Every "it stands there already" check of verify counts only what no decision made (`verify.things_of_the_draft`, `agent_build.wall_before_extensions`); a standing decision whose own work
+is what stands there holds with `changes_draft` True and keeps its measured effect. Every new decision type that writes a thing gets a round trip test: verify, apply, the next packet
+reading, verify: the same verdict.
