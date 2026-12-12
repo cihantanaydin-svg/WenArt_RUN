@@ -487,3 +487,32 @@ def test_cause3_the_reach_is_named_in_the_defaults_and_in_the_builtin_set():
 
     ya = yaml.safe_load((Path(__file__).resolve().parent.parent / "wenart" / "defaults.yaml").read_text())["reading_agent"]
     assert "strip_reach_m" in BUILTIN and ya["strip_reach_m"] == BUILTIN["strip_reach_m"]
+
+
+# ------------------------------------------------------------------------------------------------------ cause 4: one source for the wall-partner numbers
+def test_cause4_the_checks_read_the_wall_partner_numbers_from_the_level_rules_and_the_comment_names_the_one_source():
+    from pathlib import Path
+
+    from wenart.levels import outdoor as OD
+    from wenart.levels.rules import BUILTIN_PARAMS
+    from wenart.reading_check import vector_text as VT
+    import wenart.reading_check as RC
+
+    for mod in (RC, VT):
+        assert tuple(mod.PAIR_GAP_M) == tuple(BUILTIN_PARAMS["partner_gap_m"]) and mod.PAIR_OVERLAP_M == BUILTIN_PARAMS["partner_overlap_m"], mod.__name__
+    assert tuple(OD.SPACE["partner_gap_m"]) == tuple(RC.PAIR_GAP_M)
+    src = (Path(__file__).resolve().parent.parent / "wenart" / "reading_check" / "__init__.py").read_text()
+    assert "PAIR_GAP_M = (0.05" not in src and "PAIR_OVERLAP_M = 0.3" not in src, "a second copy of the numbers"
+    ya = (Path(__file__).resolve().parent.parent / "wenart" / "defaults.yaml").read_text()
+    assert "levels.outdoor.SPACE mirrors it" not in ya, "the stale comment"
+
+
+def test_cause4_a_brief_value_of_a_key_the_drawings_reading_takes_from_the_defaults_is_not_used_and_says_so():
+    from wenart.levels.rules import BUILTIN_PARAMS, READING_TIME_KEYS, level_params
+
+    assert set(READING_TIME_KEYS) == {"railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m"}
+    p = level_params({"levels": {"railing_height_m": 1.2, "partner_overlap_m": 0.3, "tread": 0.31}})
+    assert p["railing_height_m"] == BUILTIN_PARAMS["railing_height_m"] and "railing_height_m" not in p["_from_brief"]
+    assert [w for w in p["_warnings"] if "railing_height_m" in w and "not used in this run" in w], p["_warnings"]
+    assert not [w for w in p["_warnings"] if "partner_overlap_m" in w], "a value equal to the default is no news"
+    assert p["tread"] == 0.31 and "tread" in p["_from_brief"], "the other keys still reach the run"

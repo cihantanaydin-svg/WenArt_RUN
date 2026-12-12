@@ -35,6 +35,11 @@ BUILTIN_PARAMS = {
 }
 
 
+# The four ``levels:`` keys the drawing's outdoor-space reading (``levels.outdoor.SPACE``, ``reading_check``) takes from here at import: a brief
+# cannot reach them (the reading runs before the brief is applied), so ``level_params`` warns when a brief sets one to another value.
+READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m")
+
+
 def _default_params() -> dict:
     out = copy.deepcopy(BUILTIN_PARAMS)
     try:
@@ -74,6 +79,13 @@ def level_params(brief: Optional[dict] = None) -> dict:
         if not ok:
             params["_warnings"].append(f"brief levels.{key}: {given!r} is not a {type(want).__name__}; "
                                        f"{want!r} used")
+            continue
+        if key in READING_TIME_KEYS:
+            # round R7 (cause 4): the outdoor-space reading (``levels.outdoor.SPACE``) runs on the drawing before any brief is applied: the default stands
+            # and the warning says so (a value equal to the default is no news)
+            if given != params[key]:
+                params["_warnings"].append(f"brief levels.{key}: {given!r} is read by the drawing's outdoor-space reading, which runs before the brief: "
+                                           f"not used in this run ({params[key]!r} stands; change it in wenart/defaults.yaml levels:)")
             continue
         params[key] = copy.deepcopy(given)
         params["_from_brief"].append(key)

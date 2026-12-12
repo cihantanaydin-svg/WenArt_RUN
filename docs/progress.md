@@ -13008,3 +13008,14 @@ outline and a wall still runs along it. Contract: `check_strip_effect` (and `eff
 closed by three lines and the facade becomes a balcony, inferred, box as evidence, applied; an indoor type, a missing side, 0.5 m of facade and a loop
 inside the walls stay refused; apply refuses a strip no wall runs along, the contract names the record; the reach is named. Generated plan. Lesson
 UL801. Not measured on real19's DXF here (its published file holds no room_add of this kind; round 6 proposes them again).
+
+## Round R7, cause 4: one source for the wall-partner numbers; the brief keys the reading cannot reach (12 Dec 2026)
+
+Cosmetics left by R5 pass 5. (a) `reading_check.PAIR_GAP_M` / `PAIR_OVERLAP_M` (and the same two numbers in `reading_check.vector_text`) were literals; they
+now read `levels.rules.BUILTIN_PARAMS` (`partner_gap_m`, `partner_overlap_m`), the source `levels.outdoor.SPACE` already reads (a test pins that copy
+equal to the `levels:` block of `defaults.yaml`). (b) The comment at `defaults.yaml` `railing_height_m` said "`levels.outdoor.SPACE` mirrors it": it now
+says SPACE and the checks read the four keys from `BUILTIN_PARAMS`. (c) A brief's `levels.railing_height_m`, `railing_facade_min_m`, `partner_gap_m`,
+`partner_overlap_m` never reached `outdoor.SPACE` (the drawing's outdoor-space reading runs before the brief is applied, there is no brief in the
+ingest step that reads it): `level_params` now keeps the default for these four (`READING_TIME_KEYS`), leaves them out of `_from_brief` and
+warns "not used in this run" when the brief's value differs. Reaching `SPACE` for a run would mean threading the brief into the ingest's reading step: not
+small, left for a round that wants it. Tests (2, `tests/test_roundR7_reader_causes_20261212.py`, both fail before this commit; 26 in the file). Lesson UL802.

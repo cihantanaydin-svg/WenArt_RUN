@@ -58,6 +58,8 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from wenart.levels.rules import BUILTIN_PARAMS as _LEVEL_RULES      # round R7 (cause 4): the wall-partner numbers have one source
+
 STACK_TOL_M = 0.05
 STACK_CRITICAL_M = 0.30
 AREA_TOL_SHARE = 0.05
@@ -609,8 +611,8 @@ def drawn_wall_segments(page, tf, layers: set = frozenset()) -> list:
     return out
 
 
-PAIR_GAP_M = (0.05, 0.60)     # a wall face has a parallel partner this far away (the other face)
-PAIR_OVERLAP_M = 0.3
+PAIR_GAP_M = tuple(_LEVEL_RULES["partner_gap_m"])     # a wall face has a parallel partner this far away (the other face): one source, ``levels.rules.BUILTIN_PARAMS``
+PAIR_OVERLAP_M = _LEVEL_RULES["partner_overlap_m"]
 
 
 def paired(segs: list) -> list:

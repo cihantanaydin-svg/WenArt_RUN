@@ -188,7 +188,7 @@ levels:
   plinth_min: 0.15                 # the facade plinth is at least this high
   mark_tol: 0.02                   # L4: built floors and ground vs the marks
   parapet: 0.30                    # flat_cut roof (a single drawn ground floor): the parapet above the roof slab (our assumption)
-  railing_height_m: 1.00           # round R5 (cause 5): a railing edge (a single drawn line on the wall layer that closes an outdoor label's face with the facade) is this high (levels.outdoor.SPACE mirrors it)
+  railing_height_m: 1.00           # round R5 (cause 5): a railing edge (a single drawn line on the wall layer that closes an outdoor label's face with the facade) is this high (levels.outdoor.SPACE and reading_check.PAIR_* read these four from levels.rules.BUILTIN_PARAMS, a test pins that copy equal to this block; a brief's value is not used by the drawing's reading, see level_params)
   railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
   partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
