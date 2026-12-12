@@ -13035,3 +13035,49 @@ labelled room 3.7 m off the point (accepted; a room 7 m off refused), and the ti
 **Lesson (text for `lessons add`, the coordinator numbers it).** "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's
 point lies off a stair or a room by a part of its size, not by a fixed length; a point on the title area of the sheet, a named distance from the plan, still
 counts as on the plan."
+
+## Round R8, review pass 1 (12 Dec 2026)
+
+The reviewer found two blocking faults and four that should be fixed; all were answered. Every fix is a general rule; the wrong cases are in
+`tests/test_roundR8_fit_reach_20261212.py` (`test_r8_review1_*` and the changed cause 1 tests; all fail on the commit before).
+
+**Finding 1 (blocking): a flat's own hall was "common space".** `doors.common_rooms` took a room for common because it held half of a stair piece, so a
+hall with a duplex or house stair made every interior door off it an "entrance", and 15 stored levels that draw 6 to 11 interior doors were read as
+drawing none (real09 L2, real13 L3, real02 L1, real04 L1, real13 L4, real18 L3 ...). The rule now: a room is common when it is of a core or open-air type, or it
+holds `door_twin_stair_share` of a THROUGH stair (`through_stairs`: a stair whose footprint centre stands within `door_twin_through_stair_m` of the same
+place on at least `door_twin_through_stair_levels` other storeys) or a lift's landing door opens into it, and no door joins it to a room of a private type
+(`door_twin_private_types`: bedroom, bathroom, kitchen). A duplex or house stair serves one flat and joins two storeys at most: it makes nothing common. A
+cap: the entrance doors of a level (the doors from the outside into the common space left out) are at most `door_twin_entrance_per_flat` per flat
+(`flats_of`: the groups of non-common rooms that touch within `door_twin_flat_gap_m`); when they are more, the plan draws interior doors that the
+reading took for entrances and every drawn door of the level counts as interior (`door_from_twin` and the mirror_twins waiver are then refused, with the
+count in the message). The five constants are in `defaults.yaml` and `BUILTIN`. On the stored readings `flip_levels.py` now lists two levels: real10 L7
+(the roof storey: its two drawn doors are the machine room's and the terrace's) and real17 L4 (one terrace door): plans that draw only doors onto the core or the
+open air, no finished flat.
+
+**Finding 2 (blocking): the window waiver is gone.** When a plan draws no window the completion infers them (`completion.infer_level`); a habitable room, a
+kitchen or an RC14 `room_without_window` still without one is a miss of that stage, not the plan's convention (real19: lf_015, lf_029, lf_030, lf_039,
+lf_040, sc067, sc074 are no longer waived). `fit_window_not_needed` accepts a verdict only when code measures that the room needs none: its type is one of
+`finding_no_window_types`, or no outer face is left (`finding_exterior_face_min_m` of its outline outside `finding_face_gap_m` of the neighbouring rooms).
+Otherwise the verdict is rejected with "no window drawn or inferred; the completion stage missed it", `effect.route = "completion"`, and the finding stays
+open. A drawn `opening` gap in the room's wall is named in the message as a window candidate the completion may type (finding 5). `drawn_windows` and
+`fit_no_window_drawn` are removed. Not done: the same reasoning for `balcony_no_door` (`infer_level` also infers balcony doors); the waiver there stays as it was
+and is named here for the next round.
+
+**Finding 3, 4, 6, 8.** `fit_twins_doors_not_drawn` is refused when the plan draws an entrance door of one of the twins (`doors.entrance_doors`), naming it; it
+reads the finding's typed `ways_in` field (`sense.mirror_twins` writes `[na, nb]`), not the English text. One definition of a drawn door for both waivers:
+`doors.draws_door_sign` (a drawn door or gap, a door with only its size tag, a frame line with a size tag); `door_from_twin` itself keeps `draws_door` (a tag
+alone does not stop a completion, lesson UL789: an R5 question). `waiver_of` records a waiver only when no rule of the tuple that is no waiver fits any
+evidence: a refuting rule gives a refutation with its own reason.
+
+**Cosmetic.** Wording "draws no interior door" in the completed doors' reasons, the rule table, the guard text and the verifier's docstring; the
+`title_area` key dropped from the every-level's-hull branch (it was always false there) and the packet says a title-area point is `off_plan` with its ring kept and
+the reach test waived; `net_reflection` is `page_mirror.kind_of` (one rule), `check_pin_registration` is the contract of `net_reflection` and
+`pre_pin_rotation_deg`, enforced where the pin is made; the convex-hull limit of `drawn_entrance_door` is in its docstring.
+
+**Lessons (texts for `lessons add`, the coordinator numbers them).**
+1. "A room is common space only by what it is (a core or open-air type, or the building's through stair with no door to a bedroom, bathroom or kitchen), never
+because it holds a stair; a level cannot have more entrance doors than flats, else its doors are interior doors."
+2. "When a plan draws no window the completion infers them; a room left without one is a miss of the completion, not a convention: refuse the waiver, route the
+finding to the completion, and accept a no-window verdict only for a type that needs none or a room with no outer face."
+3. "One definition of a drawn door for every waiver; a waiver is recorded only when no rule that refutes with a drawn thing fits; a finding's kind is read from its
+typed field, never from its English text."

@@ -1631,7 +1631,9 @@ def pin_level(r, reference, outlines: dict, d_theta_deg: float, pivot, shift, ag
         # round R8 (cause 4): the flip kind of the pair of anchors (x: about the vertical axis) is measured in the BUILDING frame, against the
         # registration the storey had before the pin (``was``: a turn of 180 degrees puts the drawing upside down); the transform a page keeps is
         # relative to the DRAWING, so the two kinds differ by that turn (x mirror after a 180 degree turn is a reflection in y of the drawing)
-        reg["net_reflection"] = "x" if m2[0, 0] < 0 < m2[1, 1] else "y" if m2[1, 1] < 0 < m2[0, 0] else None
+        from wenart.ingest.generic import page_mirror as PMR
+
+        reg["net_reflection"] = PMR.kind_of([float(m2[0, 0]), float(m2[0, 1]), 0.0, float(m2[1, 0]), float(m2[1, 1]), 0.0])      # the one rule of the page record
         reg["pre_pin_rotation_deg"] = was.get("rotation_deg")
     rec = dict(agent, decided_by="agent", was=was, shift_m=[_r(float(shift[0])), _r(float(shift[1]))],
                rotation_deg=round(float(d_theta_deg), 4))

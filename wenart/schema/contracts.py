@@ -415,6 +415,21 @@ def check_gate_fresh(fr, where: str) -> list:
     return out
 
 
+def check_pin_registration(reg, where: str) -> list:
+    """The registration of a region the reasoning reader's pin placed (round R8 review, finding 10; written by ``sheets.register.pin_level``, read by
+    ``reading_check.pinned_levels``): a mirrored pin carries ``net_reflection`` (``x``, ``y`` or None: the reflection of the DRAWING that the pin
+    made, the page record's ``mirrored``) and ``pre_pin_rotation_deg`` (the turn the storey was registered with before the pin: a number or None)."""
+    if not isinstance(reg, dict):
+        return [f"{where}: the registration is not a record"]
+    out = []
+    if reg.get("mirrored"):
+        if "net_reflection" not in reg or reg["net_reflection"] not in ("x", "y", None):
+            out.append(f"{where}: a mirrored pin has net_reflection {reg.get('net_reflection')!r}, none of x, y or None")
+        if "pre_pin_rotation_deg" not in reg or not (reg["pre_pin_rotation_deg"] is None or _num(reg["pre_pin_rotation_deg"])):
+            out.append(f"{where}: a mirrored pin has pre_pin_rotation_deg {reg.get('pre_pin_rotation_deg')!r}, not a number or None")
+    return out
+
+
 def check_page_records(building) -> list:
     """The page records of ``documents[].pages[]`` that a reader lays the source drawing under (round R6, review pass 1): ``mirrored`` is ``x``, ``y`` or
     absent, and a mirrored page keeps the transform of the page AS THE INGEST READ IT (``page_mirror.as_built``: no reflection in it)."""
@@ -586,7 +601,7 @@ def check_finding_verdict_row(row, where: str) -> list:
 
 def check_waiver(w, where: str) -> list:
     """Round R8 (cause 1): the optional ``waived`` of a verdict (``reading_agent.fit.waiver_of``): the plan's convention that explains the finding
-    (the plan draws no door, no window, no interior door), not a drawn thing that refutes it: ``{rule, reason, evidence: [ids], level}``."""
+    (the plan draws no door, no interior door), not a drawn thing that refutes it: ``{rule, reason, evidence: [ids], level}``."""
     if w is None:
         return []
     if not isinstance(w, dict):

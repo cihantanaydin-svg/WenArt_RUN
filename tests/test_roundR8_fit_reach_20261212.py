@@ -173,40 +173,58 @@ def test_r8_cause1_balcony_without_a_door_is_waived_when_the_plan_draws_no_door_
     assert v3 == "rejected" and "stroke role" in msg3, msg3
 
 
-def test_r8_cause1_a_room_without_a_window_is_waived_only_on_a_plan_that_draws_no_window():
+def test_r8_cause1_a_room_without_a_window_is_refuted_only_where_code_measures_that_it_needs_none():
+    """Review of R8 (finding 2): a plan that draws no window gets them inferred; a room left without one is a miss of the completion, never the
+    plan's convention. The verdict is accepted only for a type that needs none or a room with no outer face."""
     loop = [{"kind": "habitable_no_window", "check": "plausibility", "level": "L0", "place": [2.0, 3.0], "element_ids": ["r_L0_liv"],
              "description": "r_L0_liv: a habitable room with no window"},
             {"kind": "kitchen_no_window", "check": "plausibility", "level": "L0", "place": [6.0, 3.0], "element_ids": ["r_L0_bed"],
              "description": "r_L0_bed: a kitchen with no window"}]
-    cx = _cx8(_b8(), loop)
+    cx = _cx8(_b8(), loop)                          # the plan draws no window at all
     for kind, room in (("habitable_no_window", "r_L0_liv"), ("kitchen_no_window", "r_L0_bed")):
         v, msg, checks, effect, changes = _verdict8(cx, _lf(cx, kind), [room])
-        assert v == "accepted_inferred" and changes and effect["waived"]["rule"] == "fit_no_window_drawn", (kind, msg)
-    cx2 = _cx8(_b8(window=True), loop)
-    v2, msg2, *_ = _verdict8(cx2, _lf(cx2, "habitable_no_window"), ["r_L0_liv"])
-    assert v2 == "rejected" and "draws windows" in msg2, msg2
-    # the sheets' own record that the plan draws windows is a window drawn, though the reading holds none
+        assert v == "rejected" and effect["route"] == "completion" and "the completion stage missed it" in msg, (kind, msg)
+        assert not changes or not effect.get("waived")
+    # window inference ran on the level and the room is still without one: the same: the completion missed it
+    b2 = _b8(window=True)
+    b2["openings"][0].update(inferred=True, center=[6.0, 6.0])
+    b2["level_inference"] = {"windows": {"levels": {"L0": {"drawing": {"draws_windows": False}, "windows_read": 0, "inferred": ["o_L0_win"]}}}}
+    cx2 = _cx8(b2, loop)
+    v2, msg2, _c, effect2, _ch = _verdict8(cx2, _lf(cx2, "habitable_no_window"), ["r_L0_liv"])
+    assert v2 == "rejected" and effect2["route"] == "completion", msg2
+    # a drawn gap in the room's wall is named as a window candidate (finding 5)
     b3 = _b8()
-    b3["level_inference"] = {"windows": {"levels": {"L0": {"drawing": {"draws_windows": True}, "windows_read": 0}}}}
+    b3["openings"].append({"id": "o_L0_gap", "type": "opening", "level_id": "L0", "wall_id": "w_L0_w", "center": [0.0, 3.0], "width": 1.2,
+                           "evidence": [{"file": "x.dwg", "method": "vector", "confidence": 0.9, "entity": "LINE:3"}]})
     cx3 = _cx8(b3, loop)
-    assert _verdict8(cx3, _lf(cx3, "kitchen_no_window"), ["r_L0_bed"])[0] == "rejected"
-    # an inferred window is no drawn window
-    b4 = _b8(window=True)
-    b4["openings"][0]["inferred"] = True
+    v3, msg3, *_ = _verdict8(cx3, _lf(cx3, "habitable_no_window"), ["r_L0_liv"])
+    assert v3 == "rejected" and "o_L0_gap" in msg3 and "window candidates" in msg3, msg3
+    # the measured cases: a room of a type that needs no window; a room with no outer face
+    b4 = _b8()
+    b4["rooms"][1]["room_type"] = "storage"
     cx4 = _cx8(b4, loop)
-    assert _verdict8(cx4, _lf(cx4, "habitable_no_window"), ["r_L0_liv"])[0] == "accepted_inferred"
+    v4, msg4, _c, effect4, ch4 = _verdict8(cx4, _lf(cx4, "kitchen_no_window"), ["r_L0_bed"])
+    assert v4 == "accepted_inferred" and ch4 and "waived" not in effect4 and "route" not in effect4, msg4
+    b5 = _b8()
+    b5["rooms"].append({"id": "r_L0_mid", "level_id": "L0", "label": "Salon", "room_type": "living", "polygon": _sq(2, 2, 6, 4)})
+    cx5 = _cx8(b5, [dict(loop[0], element_ids=["r_L0_mid"])])
+    v5, msg5, *_ = _verdict8(cx5, _lf(cx5, "habitable_no_window"), ["r_L0_mid"])
+    assert v5 == "accepted_inferred", msg5
+    from wenart.reading_agent import params as RAP
+    assert "storage" in RAP()["finding_no_window_types"] and RAP()["finding_face_gap_m"] > 0
 
 
 def _twin_sc(a="r_L0_liv", b="r_L0_bed", msg="r_L0_liv 'Salon' and its twin r_L0_bed 'Yatak' (label mirrored) differ: ways in 1 / 0: one of them cannot be entered"):
-    return [{"check": "RC14", "rule": "mirror_twins", "level": "L0", "message": msg, "element_ids": [a, b], "place": [6.0, 3.0]}]
+    return [{"check": "RC14", "rule": "mirror_twins", "level": "L0", "message": msg, "element_ids": [a, b], "place": [6.0, 3.0], "ways_in": [1, 0]}]
 
 
 def test_r8_cause1_mirror_twins_the_two_rooms_the_drawing_names_apart_or_a_plan_without_interior_doors():
     cx = _cx8(_b8(), sc=_twin_sc())
     v, msg, checks, effect, changes = _verdict8(cx, "sc001", ["r_L0_liv", "r_L0_bed"])
     assert effect["fit_rule"] == "RC14:mirror_twins"
-    # (1) the labels are the drawing's own and share no word: the drawing names them apart; the plan draws no interior door either
-    assert v == "accepted_inferred" and changes, msg
+    # (1) the labels are the drawing's own and share no word: the drawing names them apart; the plan draws no interior door either.
+    # Review of R8 (finding 6): the rule that refutes with the drawing fits, so the verdict is a refutation, no waiver
+    assert v == "accepted_inferred" and changes and "waived" not in effect and "waived:" not in msg, msg
     # the wrong cases: a label that was mirrored from the twin is no name the drawing wrote ...
     b = _b8(door=True)                             # ... and the plan draws a door (an interior one: it joins nothing outside)
     b["openings"][0].update(wall_id="w_L0_s", center=[4.0, 0.0])
@@ -288,16 +306,16 @@ def test_r8_cause1_a_waiver_is_carried_into_the_verdict_row_the_contract_and_the
     from wenart.reading_check import loop as LP
     from wenart.schema import contracts as C
 
-    loop = [{"kind": "habitable_no_window", "check": "plausibility", "level": "L0", "place": [2.0, 3.0], "element_ids": ["r_L0_liv"],
-             "description": "r_L0_liv: a habitable room with no window"}]
+    loop = [{"kind": "balcony_no_door", "check": "plausibility", "level": "L0", "place": [2.0, -1.0], "element_ids": ["os_L0_bal"],
+             "description": "os_L0_bal: a balcony with no door"}]
     cx = _cx8(_b8(), loop)
-    v, msg, checks, effect, changes = _verdict8(cx, _lf(cx, "habitable_no_window"), ["r_L0_liv"])
-    assert "[waived: the plan draws no window at all]" in msg and v == "accepted_inferred"
+    v, msg, checks, effect, changes = _verdict8(cx, _lf(cx, "balcony_no_door"), ["os_L0_bal"])
+    assert "[waived: the plan draws no door at all]" in msg and v == "accepted_inferred"
     doc = AP.accepted_doc({"project": "p", "round": 1, "model": "m", "verdicts": [
-        {"id": "p001", "kind": "finding_verdict", "points_at": ["r_L0_liv"], "answer": {}, "reason_given": "r", "confidence": 0.7, "verdict": v,
+        {"id": "p001", "kind": "finding_verdict", "points_at": ["os_L0_bal"], "answer": {}, "reason_given": "r", "confidence": 0.7, "verdict": v,
          "label": "inferred", "message": msg, "effect": effect, "changes_draft": changes}]})
     rows = AP.finding_verdict_rows(doc)
-    assert rows[0]["waived"]["rule"] == "fit_no_window_drawn"
+    assert rows[0]["waived"]["rule"] == "fit_no_door_drawn"
     C.enforce(C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": rows}), "finding_verdicts.json")
     bad = [dict(rows[0], waived={"rule": "x"})]
     assert any("waived.reason" in m for m in C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": bad}))
@@ -461,3 +479,117 @@ def test_r8_cause2_a_point_on_the_title_area_within_the_named_distance_counts_as
     q1, q2 = [x for x in qs if x["kind"] == "loop_finding"][:2]
     assert q1["place"] == [10.0, 13.5] and q1["place_check"]["title_area"], "the title area keeps its ring"
     assert q2["place"] is None and q2["place_stored"] == [10.0, 16.0], "the margin of the sheet does not"
+
+
+# ================================================================================================================ review pass 1, finding 1
+def _house8(stair_levels=("L1",), hall_type="hall", stair_at=(10.0, 5.0)) -> dict:
+    """A storey (L1) of a house: a hall that holds a stair piece, three bedrooms and a bath, every drawn door opens off the hall (no common space).
+    ``stair_levels``: the storeys that carry the same stair piece (a through stair runs on three)."""
+    b = {"levels": [{"id": lid, "order": k, "elevation": 3.0 * k} for k, lid in enumerate(("L0", "L1", "L2"))], "openings": [], "furniture": [],
+         "site": {"outdoor_spaces": []},
+         "walls": [{"id": "w_h_s", "level_id": "L1", "start": [0, 4], "end": [12, 4], "thickness": 0.1},
+                   {"id": "w_h_n", "level_id": "L1", "start": [0, 6], "end": [12, 6], "thickness": 0.1}],
+         "rooms": [{"id": "r_hall", "level_id": "L1", "label": "Hol", "room_type": hall_type, "polygon": _sq(0, 4, 12, 6)},
+                   {"id": "r_b1", "level_id": "L1", "label": "Yatak 1", "room_type": "bedroom", "polygon": _sq(0, 0, 4, 4)},
+                   {"id": "r_b2", "level_id": "L1", "label": "Yatak 2", "room_type": "bedroom", "polygon": _sq(4, 0, 8, 4)},
+                   {"id": "r_ba", "level_id": "L1", "label": "Banyo", "room_type": "bathroom", "polygon": _sq(8, 0, 12, 4)},
+                   {"id": "r_b3", "level_id": "L1", "label": "Yatak 3", "room_type": "bedroom", "polygon": _sq(0, 6, 6, 10)}]}
+    for lid in stair_levels:
+        b["furniture"].append({"id": f"f_st_{lid}", "level_id": lid, "type": "stair",
+                               "footprint": {"center": list(stair_at), "size": [3.0, 1.8], "rotation_deg": 0}})
+    for i, (w, c) in enumerate((("w_h_s", [2.0, 4.0]), ("w_h_s", [6.0, 4.0]), ("w_h_s", [10.0, 4.0]), ("w_h_n", [3.0, 6.0]))):
+        b["openings"].append({"id": f"d_{i}", "type": "door", "level_id": "L1", "wall_id": w, "center": c, "width": 0.9, "height": 2.1, "evidence": ARC})
+    return b
+
+
+def test_r8_review1_a_hall_that_holds_a_flats_own_stair_is_no_common_space_and_its_doors_are_interior_doors():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    b = _house8()                                              # the house stair joins L1 only (a duplex: two storeys at most)
+    assert DO.common_rooms(b, "L1", p) == set() and DO.level_draws_interior_doors(b, "L1", p) == 4 and DO.no_door_levels(b, p) == []
+    b2 = _house8(stair_levels=("L0", "L1"))                    # a duplex stair: one other storey
+    assert DO.common_rooms(b2, "L1", p) == set() and DO.level_draws_interior_doors(b2, "L1", p) == 4
+    # the wrong case of the old rule: a hall holding half a stair piece was common whatever the stair
+    assert DO.level_draws_interior_doors(_house8(stair_levels=("L1",), stair_at=(10.0, 5.2)), "L1", p) == 4
+
+
+def test_r8_review1_a_hall_that_holds_the_through_stair_is_common_unless_a_door_joins_it_to_a_bedroom_bath_or_kitchen():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    through = _house8(stair_levels=("L0", "L1", "L2"))          # the same stair on every storey: the building's stair
+    assert "r_hall" not in DO.common_rooms(through, "L1", p), "its doors join it to bedrooms: a flat's own hall"
+    b = _house8(stair_levels=("L0", "L1", "L2"))
+    b["openings"] = [o for o in b["openings"]]
+    # a stair hall: the through stair in a room with doors to a living room only
+    b["rooms"] = [dict(r) for r in b["rooms"] if r["id"] in ("r_hall", "r_b3")]
+    b["rooms"][1].update(room_type="living")
+    b["openings"] = [{"id": "d_in", "type": "door", "level_id": "L1", "wall_id": "w_h_n", "center": [3.0, 6.0], "width": 0.9, "height": 2.1, "evidence": ARC}]
+    assert "r_hall" in DO.common_rooms(b, "L1", p) and DO.level_draws_interior_doors(b, "L1", p) == 0
+
+
+def test_r8_review1_the_entrance_doors_of_a_level_are_at_most_its_flats_else_the_plan_draws_interior_doors():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    b = _entrance_only_building(common_door=True)               # one flat (and a study room of its own), a stair hall, an entrance door off it
+    for w in b["walls"]:
+        if w["id"] == "w_L1_d":
+            w["exterior"] = False                                # the wall between the flat and the stair hall is an inner wall
+    assert DO.level_draws_interior_doors(b, "L1", p) == 0
+    # the wrong case: the same flat with three drawn doors off the stair hall: that is more entrances than the one flat has
+    for k, y in enumerate((1.0, 2.0, 3.0)):
+        b["openings"].append({"id": f"d_L1_more{k}", "type": "door", "level_id": "L1", "wall_id": "w_L1_d", "center": [28.0, y], "width": 0.9,
+                              "height": 2.1, "evidence": ARC})
+    assert DO.level_draws_interior_doors(b, "L1", p) > 0 and DO.no_door_levels(b, p) == []
+    assert p["door_twin_entrance_per_flat"] == 1
+
+
+def _alike_twins_building(entrance=False, tag_door=False, entrance_on_twin=True) -> dict:
+    """Two twin rooms with the same drawn label (the drawing does not name them apart: only the plan's no-door convention could explain the finding)."""
+    b = _b8(entrance=entrance)
+    for r in b["rooms"]:
+        r.update(label="Salon", label_raw="SALON")
+    if tag_door:
+        b["walls"].append({"id": "w_L0_m", "level_id": "L0", "start": [4, 0], "end": [4, 6], "thickness": 0.2})
+        b["openings"].append({"id": "d_L0_tag", "type": "door", "level_id": "L0", "wall_id": "w_L0_m", "center": [4.0, 3.0], "width": 0.9, "height": 2.1,
+                              "size_tag": {"text": "90/210", "w": 0.9}})
+    return b
+
+
+def test_r8_review1_the_no_interior_door_waiver_is_refused_for_a_drawn_entrance_a_tagged_door_and_an_untyped_finding():
+    """Findings 3, 4 and 8: the waiver may not hide a missed entrance door the plan draws, counts a door with only a size tag as drawn (the definition
+    of the balcony waiver), and reads the finding's typed ``ways_in`` field, not its English text."""
+    plain = _alike_twins_building()
+    cx = _cx8(plain, sc=_twin_sc())
+    v, msg, checks, effect, changes = _verdict8(cx, "sc001", ["r_L0_liv"])
+    assert v == "accepted_inferred" and effect["waived"]["rule"] == "fit_twins_doors_not_drawn", msg
+    cx2 = _cx8(_alike_twins_building(entrance=True), sc=_twin_sc())          # the plan draws an entrance door on one twin's outer wall
+    v2, msg2, *_ = _verdict8(cx2, "sc001", ["r_L0_liv"])
+    assert v2 == "rejected" and "d_L0_in" in msg2 and "entrance door" in msg2, msg2
+    cx3 = _cx8(_alike_twins_building(tag_door=True), sc=_twin_sc())          # a door with only its size tag: the plan draws doors
+    v3, msg3, *_ = _verdict8(cx3, "sc001", ["r_L0_liv"])
+    assert v3 == "rejected" and "interior door" in msg3, msg3
+    from wenart.blender.complete import doors as DO
+    assert DO.draws_door_sign(_alike_twins_building(tag_door=True)["openings"][0]) and not DO.draws_door(_alike_twins_building(tag_door=True)["openings"][0])
+    sc = _twin_sc()
+    sc[0].pop("ways_in")                                                    # no typed field: the finding is not known to be about a way in
+    cx4 = _cx8(plain, sc=sc)
+    v4, msg4, *_ = _verdict8(cx4, "sc001", ["r_L0_liv"])
+    assert v4 == "rejected" and "not about a way in" in msg4, msg4
+    # the reading check writes the field
+    from wenart.reading_check import sense as SN
+    import inspect
+    assert "ways_in=[na, nb]" in inspect.getsource(SN.mirror_twins)
+
+
+def test_r8_review1_a_mirrored_pin_registration_carries_its_typed_fields_and_the_contract_says_so():
+    from wenart.schema import contracts as C
+
+    ok = {"method": "agent_anchor", "mirrored": True, "net_reflection": "y", "pre_pin_rotation_deg": 180.0}
+    assert C.check_pin_registration(ok, "r1") == []
+    assert C.check_pin_registration({"method": "agent_anchor"}, "r1") == [], "a pin that did not mirror carries neither"
+    assert C.check_pin_registration({"mirrored": True, "net_reflection": "z", "pre_pin_rotation_deg": 180.0}, "r1")
+    assert C.check_pin_registration({"mirrored": True, "net_reflection": "x"}, "r1"), "pre_pin_rotation_deg is missing"
+    assert C.check_pin_registration({"mirrored": True, "net_reflection": None, "pre_pin_rotation_deg": "a"}, "r1")

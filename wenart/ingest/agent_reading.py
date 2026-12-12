@@ -400,6 +400,9 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                  "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
                  "reason": str(dec0.get("reason") or "")[:300]}
         recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent, flip_axis) for r in group]
+        from wenart.schema import contracts as _C
+
+        _C.enforce([m for r in group for m in _C.check_pin_registration(r.registration, f"pin of {r.id}")], "pin registration")    # R8 review, finding 10
         # a plan the rule reader laid on this plan's stairs (``stair_layer``) stands where it does: it follows the pin
         # (unless it has an anchor of its own: that places it)
         # (pass 2, S4) and so does a plan laid on a plan that follows: the chain of followers moves with its first plan

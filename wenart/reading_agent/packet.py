@@ -245,8 +245,8 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              "A `loop_finding`'s point is the vision model's own, not the drawing's. When code finds it more than "
              f"{params()['loop_place_reach_m']} m off the level's plan ({params()['loop_balcony_depth_m']} m for a balcony: it is drawn outside the walls; `place_check.state` `off_plan`) the question has no place "
              "and no ring (the old point is `place_stored`); trust such a finding by its words and the region image, not by its point. "
-             f"A point within {params()['loop_title_reach_m']} m of the plan (`place_check.title_area`) lies on the plan's title area: it counts as on the plan, "
-             "its ring stays. "
+             f"A point within {params()['loop_title_reach_m']} m of the plan (`place_check.state` `off_plan` with `title_area` true) lies on the plan's title area: its place and ring stay "
+             "and the reach test of a verdict on it is waived as for any `off_plan` point. "
              "A `region_split` question names a region that holds two drawings (its two title texts): it is recorded, no proposal "
              "kind answers it; `question_answer` with `as: keep` records that you saw it.", "",
              *LS.reading_md(limit=params()["reading_lessons_limit"], chars=params()["reading_lesson_chars"]),

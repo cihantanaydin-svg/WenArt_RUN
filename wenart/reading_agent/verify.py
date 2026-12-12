@@ -1989,8 +1989,8 @@ def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):
 
 
 def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
-    """Round R5 (cause 3): the reader points at a room of a plan that draws no door and says its way in is its twin's. Code measures all of it
-    (``complete.doors.room_doors``): the room cannot be entered, its level draws no door or gap at all, a room of a level that draws doors
+    """Round R5 (cause 3): the reader points at a room of a plan that draws no interior door and says its way in is its twin's. Code measures all of it
+    (``complete.doors.room_doors``): the room cannot be entered, its level draws no interior door or gap (entrance doors do not count), a room of a level that draws doors
     lies on it, and the twin's doors find a place in the walls. The reader gives no coordinate; ``effect.openings`` are the records
     ``apply`` cuts into the reading."""
     from wenart.blender.complete import doors as DO
@@ -2028,7 +2028,7 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
                   skipped=found["skipped"])
     if not found["openings"]:
         return REJECTED, found["why"], checks, effect, True
-    return INFERRED, (f"{ref} on {lid}, which draws no door: {len(found['openings'])} door(s) of its twin {found['twin']} ({found['frame']}, overlap "
+    return INFERRED, (f"{ref} on {lid}, which draws no interior door: {len(found['openings'])} door(s) of its twin {found['twin']} ({found['frame']}, overlap "
                       f"{found['iou']:.0%}) are completed (inferred)"), checks, effect, True
 
 
@@ -2657,6 +2657,9 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,
                       f"the fit rule of {key}, and within {p['finding_evidence_reach_m']:.1f} m of the finding's place or one of its element ids"))
     if len(fit) < need:
+        if key in FT.ROUTE_COMPLETION:             # review of R8 (finding 2): no rule explains the missing window: the completion stage left it, the finding stays open
+            effect["route"] = "completion"
+            why.append("(route: completion)")
         return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
     drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)

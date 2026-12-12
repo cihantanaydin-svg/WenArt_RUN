@@ -107,8 +107,8 @@ def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
             d_all = min(d_all, float(hull.distance(Point(float(pl[0]), float(pl[1])))))
         reach = max(p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"], p["finding_evidence_reach_m"])
         if d_all is not None and d_all > reach:
-            return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull",
-                    "title_area": d_all <= p["loop_title_reach_m"]}      # round R8 (cause 2): the plan's title area counts as on the plan
+            # no title_area here: this branch is taken only beyond ``finding_evidence_reach_m`` (3.0 m), over ``loop_title_reach_m`` (2.5 m)
+            return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull"}
         return {"state": "unknown", "distance_m": None, "walls": nw}
     d = float(hull.distance(Point(float(pl[0]), float(pl[1]))))
     # a balcony is drawn outside the hull of the walls: its point may lie one balcony depth off the plan (``loop_balcony_depth_m``),
