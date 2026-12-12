@@ -507,6 +507,10 @@ def check_accepted(doc) -> list:
                 out.append(f"{where}: effect.wall is missing (the built wall that hosts the door or window line)")
         if e["op"] == "room_add" and e.get("face") is not None:
             out += check_face_effect(e["face"], where)
+        if e["op"] == "room_add" and e.get("strip") is not None:
+            out += check_strip_effect(e["strip"], where)
+            if not e.get("polygon"):
+                out.append(f"{where}: effect.polygon is missing (the apply finds a strip of the facade by the outline the verdict closed)")
         if e["op"] == "finding_verdict":
             out += check_finding_effect(e, where)
         if e["op"] == "completion" and e.get("completion") == "none" and (set(STAIR_VETO_KINDS) & set(e.get("veto_kinds") or [])):
@@ -519,6 +523,29 @@ def check_accepted(doc) -> list:
 def _is_line(v) -> bool:
     return isinstance(v, (list, tuple)) and len(v) == 2 and all(
         isinstance(q, (list, tuple)) and len(q) >= 2 and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in q[:2]) for q in v)
+
+
+def check_strip_effect(strip, where: str) -> list:
+    """The ``strip`` record of a ``room_add`` effect (round R7, cause 3: an open strip of the facade closed by drawn lines; ``verify.v_room_add_box``
+    writes it from ``agent_build.strip_face``'s ``info``, ``agent_build.add_room`` writes it into the room's evidence): ``strokes`` (the ids of the
+    drawn lines that close it, at least one), ``layers`` (their layers), ``facade_m`` (how far its ring runs along the facade wall, above 0),
+    ``bridges`` (a count)."""
+    if not isinstance(strip, dict):
+        return [f"{where}: effect.strip is not a record"]
+    out = []
+    st = strip.get("strokes")
+    if not (isinstance(st, list) and st and all(isinstance(x, str) and x for x in st)):
+        out.append(f"{where}: effect.strip.strokes is {st!r}, not a list of the drawn lines' ids (at least one)")
+    ly = strip.get("layers")
+    if not (isinstance(ly, list) and all(isinstance(x, str) for x in ly)):
+        out.append(f"{where}: effect.strip.layers is {ly!r}, not a list of layer names")
+    fm = strip.get("facade_m")
+    if not (isinstance(fm, (int, float)) and not isinstance(fm, bool) and fm > 0):
+        out.append(f"{where}: effect.strip.facade_m is {fm!r}, not a length above 0 along the facade")
+    br = strip.get("bridges")
+    if not (isinstance(br, int) and not isinstance(br, bool) and br >= 0):
+        out.append(f"{where}: effect.strip.bridges is {br!r}, not a count")
+    return out
 
 
 def check_face_effect(face, where: str) -> list:

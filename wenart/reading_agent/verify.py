@@ -2452,6 +2452,32 @@ def face_note(info: Optional[dict]) -> str:
                                         f"{hair} line end(s) within {(info or {}).get('snap_m', 0):g} m of the next line joined" if hair else "") if x)
 
 
+def strip_strokes(cx: Ctx, t: Thing, at) -> list:
+    """The drawn lines near a box that close a strip of the facade (round R7, cause 3): every LINE, LWPOLYLINE or POLYLINE of the box's file within
+    ``strip_reach_m`` of its centre, on any layer that is no text, hatch, dimension, door or furniture layer (``levels.outdoor.layer_skipped``), one
+    stroke per straight segment (``{"id": <entity id>, "pts", "layer"}``, building metres)."""
+    from shapely.geometry import LineString, Point
+
+    from wenart.levels import outdoor as OUT
+
+    src, p = cx.src, cx.p
+    if not (t.file and t.box and t.level):
+        return []
+    pad = float(p["strip_reach_m"]) / (t.mpu or 1.0)
+    box = (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad)
+    pt = Point(at[0], at[1])
+    out = []
+    for e in src.entities_in(t.file, box):
+        layer = str(getattr(e.dxf, "layer", "") or "")
+        if OUT.layer_skipped(layer):
+            continue
+        handle = str(getattr(e.dxf, "handle", "") or "")
+        for a, b in src.segments_of(e, t.level):
+            if LineString([a, b]).distance(pt) <= p["strip_reach_m"]:
+                out.append({"id": f"{e.dxftype()}:{handle}", "pts": [tuple(a), tuple(b)], "layer": layer})
+    return out
+
+
 def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     """Round R3 (item 5): ``room_add`` with ``{"type": <room type>}`` points at a picture box in a face that draws no label. Code takes the
     place of the box, refuses it when a drawn text of the box names a room (point at that text instead), closes the face of the level's
@@ -2489,7 +2515,17 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     drawn = AB.drawn_wall_lines(src.decisions(t.level))
     face_info: dict = {}
     ring, area, why = AB.room_face(src.building, t.level, at, lo, hi, p, drawn, mpu=t.mpu, info=face_info)
-    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or f"built walls and {len(drawn)} drawn wall lines"))
+    strip: dict = {}
+    if ring is None and rtype in AB.OUTDOOR_ROOM_TYPES:
+        # round R7 (cause 3): the box is the label place; an open strip of the facade that the drawing closes with its own lines is a closed face
+        ring, area, why2 = AB.strip_face(src.building, t.level, at, lo, hi, p, strip_strokes(cx, t, at), info=strip)
+        if ring is None:
+            why = f"{why}; {why2}"
+        else:
+            why = None
+            effect["strip"] = strip
+    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or (f"the drawn lines and the facade of {t.level}" if strip
+                                                                                        else f"built walls and {len(drawn)} drawn wall lines")))
     if ring is None:
         return REJECTED, f"{ref}: {why}", checks, effect, True
     ids, areas = drawn_dimension_texts(cx, t)
@@ -2510,6 +2546,10 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     size = "small" if area <= p["room_small_m2"][1] else ("medium" if area <= p["room_medium_m2"][1] else "large")
     effect.update(label=RNM.ROLE_NAMES[lang].get(rtype, RNM.ROLE_NAMES[lang]["unknown"]), size=size, area_m2=area, polygon=ring,
                   area_limits=[lo, hi], evidence_texts=ids[:6], drawn_wall_lines=len(drawn), face=face_info)
+    if strip:
+        return INFERRED, (f"{ref}: no label is drawn; {len(strip['strokes'])} drawn line(s) and the facade wall of {t.level} close an open strip of "
+                          f"{area:.1f} m2 round the box ({rtype}: {lo:.0f} to {hi:.0f} m2, {strip['facade_m']} m along the facade)"
+                          + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred"), checks, effect, True
     return INFERRED, (f"{ref}: no label is drawn; the built walls of {t.level}" + (f" and {len(drawn)} drawn wall lines" if drawn else "")
                       + f" close a face of {area:.1f} m2 round it ({rtype}: {lo:.0f} to {hi:.0f} m2)"
                       + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred" + face_note(face_info)), checks, effect, True

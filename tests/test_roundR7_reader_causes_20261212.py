@@ -389,3 +389,101 @@ def test_cause2_the_thresholds_are_named_in_the_defaults_and_in_the_builtin_set(
     p = params()
     for k in ("frame_wall_reach_m", "frame_tag_reach_m"):
         assert k in BUILTIN and p[k] == BUILTIN[k], k
+
+
+# ------------------------------------------------------------------------------------------------------ cause 3: a room_add box on an unlabelled strip
+def _strip_cx(lines=None, layer="A-RAIL", box=(1.2, -1.0, 3.8, -0.2)):
+    """A closed 5 x 5 m building (its south wall is the facade, y = 0) and an UNLABELLED strip drawn outside it: x 1 to 4, y -1.2 to 0, three drawn
+    lines (west, south, east) on ``layer``, no wall layer. ``box``: the pixel box the reader points at (building metres = drawing units)."""
+    from wenart.reading_agent import source as SR
+
+    b = _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    cx = R4._cx_file(b)
+    segs = lines if lines is not None else [((1.0, 0.0), (1.0, -1.2)), ((1.0, -1.2), (4.0, -1.2)), ((4.0, -1.2), (4.0, 0.0))]
+    ents = []
+    for k, sg in enumerate(segs):
+        e = SimpleNamespace(dxf=SimpleNamespace(layer=layer, handle=f"B{k}"), segs=[sg])
+        e.dxftype = lambda: "LINE"
+        ents.append(e)
+    cx.src.entities_in = lambda file, bx: ents
+    cx.src.segments_of = lambda e, level: list(e.segs)
+    cx.src._decisions["L0"] = []                       # the wall reader recorded no drawn pair: the strip's lines are no wall
+    cx.src.texts_in = lambda file, bx, limit=200: []
+    t = SR.Thing(id="image:plan:1,1,2,2", kind="image_box", level="L0", file="f.dxf", mpu=1.0, box=box,
+                 bpoints=[(box[0], box[1]), (box[2], box[3])])
+    return cx, t, b
+
+
+def _strip_rec(t, rtype="balcony"):
+    return {"id": "pb", "kind": "room_add", "points_at": [t.id], "answer": {"type": rtype}, "reason": "an unlabelled balcony", "confidence": 0.8}
+
+
+def test_cause3_an_unlabelled_strip_closed_by_three_drawn_lines_and_the_facade_is_a_balcony_inferred_with_the_box_as_evidence():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    cx, t, b = _strip_cx()
+    verdict, msg, checks, effect, changes = VF.v_room_add_box(cx, _strip_rec(t), t)
+    assert verdict == VF.INFERRED, msg
+    assert 3.2 < effect["area_m2"] < 3.4 and effect["type"] == "balcony" and effect["label_inferred"], effect
+    s = effect["strip"]
+    assert sorted(s["strokes"]) == ["LINE:B0", "LINE:B1", "LINE:B2"] and s["layers"] == ["A-RAIL"] and s["facade_m"] >= 2.9, s
+    dec = {"id": "pb", "model": "m", "round": 6, "label": "inferred", "reason": "an unlabelled balcony", "effect": dict(effect, evidence_texts=[])}
+    out = AB.add_room(b, dec, {}, {"L0": []})
+    assert out["outcome"] == "applied", out
+    room = b["rooms"][-1]
+    assert room["room_type"] == "balcony" and room["inferred"] and room["label_inferred"]["method"] == "agent_type" and room["adjusted_by_ai"]
+    ev = room["evidence"][0]
+    assert ev["method"] == "inferred" and ev["entity"] == t.id and "LINE:B1" in ev["note"] and "along the facade wall" in ev["note"], ev
+
+
+def test_cause3_the_rule_is_for_an_outdoor_type_a_missing_side_a_hair_of_facade_and_a_strip_inside_the_walls_stay_refused():
+    from wenart.reading_agent import verify as VF
+
+    cx, t, _ = _strip_cx()
+    assert VF.v_room_add_box(cx, _strip_rec(t, "bedroom"), t)[0] == VF.REJECTED, "an indoor type never closes on lines that are no walls"
+    cx, t, _ = _strip_cx(lines=[((1.0, 0.0), (1.0, -1.2)), ((1.0, -1.2), (4.0, -1.2))])
+    v = VF.v_room_add_box(cx, _strip_rec(t), t)
+    assert v[0] == VF.REJECTED and "no closed face" in v[1], v[1]
+    cx, t, _ = _strip_cx(lines=[((1.0, 0.0), (1.0, -1.2)), ((1.0, -1.2), (1.5, -1.2)), ((1.5, -1.2), (1.5, 0.0))], box=(1.05, -1.0, 1.45, -0.2))
+    v = VF.v_room_add_box(cx, _strip_rec(t), t)
+    assert v[0] == VF.REJECTED, "a strip 0.5 m along the facade (under railing_facade_min_m) is no strip of the facade"
+    from wenart.ingest import agent_build as AB
+
+    _, _, b = _strip_cx()
+    loop = [{"id": f"LINE:{k}", "pts": [a_, b_], "layer": "A-RAIL"} for k, (a_, b_) in enumerate(
+        [((1.0, 1.0), (1.0, 3.0)), ((1.0, 3.0), (4.0, 3.0)), ((4.0, 3.0), (4.0, 1.0)), ((4.0, 1.0), (1.0, 1.0))])]
+    got = AB.strip_face(b, "L0", (2.5, 2.0), 1.0, 40.0, {}, loop)
+    assert got[0] is None, "a loop of lines inside the walls is a room, not a strip outside the facade"
+
+
+def test_cause3_the_apply_refuses_a_strip_that_no_wall_runs_along_and_the_contract_names_the_record():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as K
+
+    cx, t, b = _strip_cx()
+    verdict, msg, checks, effect, changes = VF.v_room_add_box(cx, _strip_rec(t), t)
+    far = _building([((20, 20), (25, 20))])
+    dec = {"id": "pb", "model": "m", "round": 6, "label": "inferred", "reason": "r", "effect": dict(effect, evidence_texts=[])}
+    assert AB.add_room(far, dec, {}, {"L0": []})["outcome"] == "failed"
+    dec2 = {"id": "pb", "kind": "room_add", "label": "inferred", "reason": "r", "message": msg, "effect": dict(effect), "model": "m", "round": 1,
+            "confidence": 0.8, "decided_by": "agent"}
+    assert K.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec2)]}) == []
+    no_poly = dict(dec2, effect={k: v for k, v in effect.items() if k != "polygon"})
+    assert any("effect.polygon" in x for x in K.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [no_poly]}))
+    bad_strip = dict(dec2, effect=dict(effect, strip={"strokes": [], "layers": [], "facade_m": 1.0, "bridges": 0}))
+    assert any("effect.strip" in x for x in K.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [bad_strip]}))
+    assert not [x for x in K.check_strip_effect(effect["strip"], "pb")], K.check_strip_effect(effect["strip"], "pb")
+    for bad in ({**effect["strip"], "strokes": []}, {**effect["strip"], "facade_m": -1}, {**effect["strip"], "layers": "x"}, "x"):
+        assert K.check_strip_effect(bad, "pb"), bad
+
+
+def test_cause3_the_reach_is_named_in_the_defaults_and_in_the_builtin_set():
+    import yaml
+    from pathlib import Path
+
+    from wenart.reading_agent import BUILTIN
+
+    ya = yaml.safe_load((Path(__file__).resolve().parent.parent / "wenart" / "defaults.yaml").read_text())["reading_agent"]
+    assert "strip_reach_m" in BUILTIN and ya["strip_reach_m"] == BUILTIN["strip_reach_m"]

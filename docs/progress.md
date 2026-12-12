@@ -12985,3 +12985,26 @@ Contracts: `check_frame_effect`, `opening_add` with `openings` checked as a glaz
 **Tests** `tests/test_roundR7_reader_causes_20261212.py` (7 for this cause, 20 in the file; the 7 fail on the code of cause 1's commit, the other 13
 were already passing): frame to pair; no pair: the line stays the wall and the message says so, glazed keeps the line; glazed beside a pair; an old decision resolved at apply; the tag
 opening, inferred; refusals; thresholds named. Generated plans, no project layer names. Lesson UL800.
+
+## Round R7, cause 3: a room_add box on an unlabelled drawn balcony (12 Dec 2026)
+
+**What was seen.** Real19 round 5: three balcony `room_add` by pixel box were rejected "no closed face of the walls holds the label" (p010 and two
+more) although the drawn strip is a closed rectangle (three drawn lines and the facade wall).
+
+**Real reason.** `v_room_add_box` took the box centre as the label place (that was right) but closed the face only from the BUILT walls and the drawn
+wall-layer PAIRS (`drawn_wall_lines`). The three lines of a balcony strip are single lines on a layer that draws no walls (a railing or balcony
+layer): they are in no pair record, so the strip never closed. `levels.outdoor` closes a LABELLED space from strokes of any layer; a box had no such path.
+
+**The rule.** For a box whose answered type is an outdoor strip (`agent_build.OUTDOOR_ROOM_TYPES`: balcony, porch) and where the indoor closer finds no
+face, `agent_build.strip_face` closes the face from the drawn lines near the box (`verify.strip_strokes`: LINE and polylines of the box's file within
+`strip_reach_m` (4.0 m, yaml and BUILTIN) of its centre, any layer that is no text, hatch, dimension, door or furniture layer) and the filled outline of
+the level's built walls (`level_facade`), outside it (`outdoor._faces`, free ends bridged up to `SPACE["gap_m"]`); the ring must run at least
+`railing_facade_min_m` along the facade (the existing named value) and the area must be inside the type's range. The indoor closer is tried first
+and unchanged. The room is `inferred` (name inferred, type from the reader's answer), the box and the closing lines (ids, layers, metres along the
+facade) are the evidence (`effect.strip`, the room's evidence note); apply keeps the verdict's outline only where it is still outside the level's wall
+outline and a wall still runs along it. Contract: `check_strip_effect` (and `effect.polygon` required with a strip).
+
+**Tests** `tests/test_roundR7_reader_causes_20261212.py` (4 for this cause, 24 in the file; the 4 fail on the code before this commit): the strip
+closed by three lines and the facade becomes a balcony, inferred, box as evidence, applied; an indoor type, a missing side, 0.5 m of facade and a loop
+inside the walls stay refused; apply refuses a strip no wall runs along, the contract names the record; the reach is named. Generated plan. Lesson
+UL801. Not measured on real19's DXF here (its published file holds no room_add of this kind; round 6 proposes them again).

@@ -711,6 +711,81 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     return ring, round(face.area, 3), None
 
 
+OUTDOOR_ROOM_TYPES = ("balcony", "porch")          # the room types of the reader's list that are open strips of the facade (the type says it, never a label)
+
+
+def _outdoor_space() -> dict:
+    from wenart.levels import outdoor as OUT
+
+    return OUT.SPACE
+
+
+def level_facade(building: dict, lid: str):
+    """The filled outline of the level's built walls (shapely, building metres: the union of the wall bodies with the holes they close filled), None when it has no wall. Pure (round R7, cause 3)."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    parts = []
+    for w in building.get("walls") or []:
+        if w.get("level_id") == lid and w.get("start") and w.get("end") and tuple(w["start"][:2]) != tuple(w["end"][:2]):
+            parts.append(LineString([tuple(w["start"][:2]), tuple(w["end"][:2])]).buffer(float(w.get("thickness") or _p()["build_wall_thickness_m"]) / 2.0, cap_style=2))
+    if not parts:
+        return None
+    from shapely.geometry import Polygon
+
+    u = unary_union(parts)
+    return unary_union([Polygon(g.exterior) for g in getattr(u, "geoms", [u]) if g.geom_type == "Polygon"] or [u])
+
+
+def strip_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, strokes: list, info: Optional[dict] = None) -> tuple:
+    """``(ring, area, why)`` (round R7, cause 3): the open strip of the facade a reader names where no label is drawn (a balcony, a porch) and the
+    drawing closes with its own lines on the other sides: the face round ``point`` (the box the reader pointed at is the label place) of the drawn
+    ``strokes`` (``[{"id", "pts", "layer"}]``, building metres; any drawn layer that is no text, hatch or dimension: the caller filters them) and the
+    OUTLINE of the level's built walls, outside that outline (``levels.outdoor._faces``: free stroke ends bridged up to ``SPACE["gap_m"]``). It counts
+    only where its area is inside ``[lo, hi]`` and its ring runs along the facade for at least ``railing_facade_min_m`` (a strip is a strip of the
+    facade, not a loop of lines). ``info`` receives ``{"strokes", "layers", "facade_m", "bridges"}``, the evidence. Pure; the indoor face closer
+    (``room_face``) is tried first and never changes."""
+    from wenart.levels import outdoor as OUT
+
+    facade = level_facade(building, lid)
+    if facade is None or facade.is_empty:
+        return None, None, f"{lid} has no wall to close a strip of the facade with"
+    if not strokes:
+        return None, None, "no drawn line lies near the box"
+    faces = OUT._faces(tuple(point[:2]), strokes, facade, OUT.SPACE["gap_m"])
+    if not faces:
+        return None, None, "no closed face of the drawn lines and the facade holds the box"
+    need = float(OUT.SPACE["railing_facade_min_m"])
+    best = None
+    why = "no face of the drawn lines and the facade holds the box"
+    for f in faces:
+        poly = f["polygon"]
+        along = float(poly.exterior.intersection(facade.buffer(0.01)).length)
+        if not lo <= poly.area <= hi:
+            why = f"the strip of drawn lines and the facade round the box is {poly.area:.1f} m2, outside {lo:.1f} to {hi:.1f} m2"
+        elif along < need:
+            why = f"the strip round the box runs {along:.2f} m along the facade, under {need:.1f} m: it is no strip of the facade"
+        elif best is None or poly.area < best[0].area:
+            best = (poly, along, f)
+    if best is None:
+        return None, None, why
+    poly, along, f = best
+    ring = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
+    if info is not None:
+        by_id = {s["id"]: s for s in strokes}
+        info.update(strokes=list(f["ids"]), layers=sorted({str(by_id[i].get("layer") or "") for i in f["ids"] if i in by_id}),
+                    facade_m=round(along, 3), bridges=len(f["bridges"]))
+    return ring, round(poly.area, 3), None
+
+
+def strip_evidence(strip: Optional[dict]) -> str:
+    """The evidence text of a strip face (round R7, cause 3), empty when the room has none."""
+    if not strip:
+        return ""
+    return (f"; the open strip is closed by {len(strip.get('strokes') or [])} drawn line(s) ({', '.join(str(i) for i in (strip.get('strokes') or [])[:6])}; "
+            f"layer {', '.join(strip.get('layers') or []) or 'none'}) and runs {strip.get('facade_m')} m along the facade wall")
+
+
 def face_evidence(info: Optional[dict]) -> str:
     """The evidence text of a face the closer drew round duplicate lines (round R7, cause 1): each kept line with the lines drawn on it again,
     written once; empty when there are none."""
@@ -745,8 +820,21 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
     face_info: dict = {}
     ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)), info=face_info,
                                 snap_m=(e.get('face') or {}).get('snap_m'))   # round R4 (cause 3): a label's face counts the drawn lines too; R7: the verdict's snap tolerance
-    if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid):
+    if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid) and not e.get("strip"):
         ring, area, why = _moved(e["polygon"], lid, shifts), e.get("area_m2"), None   # a stored reading holds no pair records: the verdict's own outline
+    if ring is None and by_type and e.get("strip") and e.get("polygon"):
+        # round R7 (cause 3): a strip of the facade was closed by drawn lines the apply has no records of: the verdict's outline stands where the walls
+        # it was closed against still stand (it runs along them) and it still lies outside the level's wall outline
+        from shapely.geometry import Polygon as _P
+
+        cand = _moved(e["polygon"], lid, shifts)
+        facade = level_facade(building, lid)
+        gp = _P(cand)
+        if facade is not None and gp.is_valid and gp.buffer(0.01).intersection(facade).length > 0 and gp.intersection(facade).area <= p["room_overlap_max"] * gp.area \
+                and gp.exterior.intersection(facade.buffer(0.01)).length >= float(_outdoor_space()["railing_facade_min_m"]):
+            ring, area, why = cand, e.get("area_m2"), None
+        else:
+            why = "the strip of the facade the verdict closed is not outside the level's walls any more, or no wall stands along it"
     if ring is None:
         return AR.outcome(dec, "failed", f"{e.get('target')}: {why}")
     g = Polygon(ring)
@@ -761,7 +849,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
         ev.update(method="inferred", entity=e.get("target"), text=None,
                   note=f"no label is drawn in the closed face of the built and drawn walls of {lid} ({area:.1f} m2): the reader names it a "
                        f"{e.get('type')}; dimension texts in the box: {', '.join(e.get('evidence_texts') or []) or 'none'}; {dec.get('reason')}"
-                       + face_evidence(face_info))
+                       + face_evidence(face_info) + strip_evidence(e.get("strip")))
         room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": SCHEMA_ROOM_TYPE.get(e["type"], e["type"]), "polygon": ring,
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
