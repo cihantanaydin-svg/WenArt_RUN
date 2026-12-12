@@ -12974,8 +12974,10 @@ wall of the line's own width; nothing looked at the layer's role, and `opening_a
 **The rule.** (a) A `wall` answered on a line (or a box that holds one) whose layer role is door or window (`layer_names.layer_role`) resolves to the
 nearest drawn wall-layer pair record (`agent_build.frame_wall_of`: parallel within `line_pair_angle_deg`, overlapping `line_pair_overlap_share` of the
 frame line, its centre line within `frame_wall_reach_m`) and the wall is built on that pair; the frame line is `evidence.frame` and named in the
-note. With no pair beside it nothing contradicts the answer: the line itself stays the wall as in the rounds before (R4's "a plain wall cuts no
-opening" test pins that), the verdict message says no pair stands beside it; a `glazed_wall` keeps the line. A decision of an older round
+note. With no pair beside it (coordinator decision, review pass 1): the wall is BUILT on the line itself on both paths (box and line set, one function,
+`agent_build.frame_resolve`), never rejected, `inferred`, its note says "frame line, no wall pair within 0.5 m; built on the line", the effect and
+the wall's evidence carry `frame_unpaired: true`, and the self-check lists every such wall (RC7, minor, kind `frame_wall_unpaired`); a `glazed_wall`
+keeps the line. A decision of an older round
 without the record is resolved the same way when it is applied. (b) `opening_add` on a line-set id on a door or window layer cuts an opening of the
 wall that hosts the line for every size tag within `frame_tag_reach_m` of it that has no opening at its place (`verify.v_opening_add_frame`,
 `agent_build.add_opening`, rule `reading_agent_frame_tag`): `inferred`, the tag as evidence, the type from the tag and the layer, refused where
@@ -13019,3 +13021,17 @@ says SPACE and the checks read the four keys from `BUILTIN_PARAMS`. (c) A brief'
 ingest step that reads it): `level_params` now keeps the default for these four (`READING_TIME_KEYS`), leaves them out of `_from_brief` and
 warns "not used in this run" when the brief's value differs. Reaching `SPACE` for a run would mean threading the brief into the ingest's reading step: not
 small, left for a round that wants it. Tests (2, `tests/test_roundR7_reader_causes_20261212.py`, both fail before this commit; 26 in the file). Lesson UL802.
+
+
+## Round R7, review pass 1 (12 Dec 2026)
+
+The reviewer made 13 findings (1 blocking, 6 should fix, 6 cosmetic), fixed in commits on top of c2a802b9. Finding 1, the coordinator's decision: ONE rule
+for a `wall` answered on a door or window frame line, on the box path and the line-set path (`agent_build.frame_resolve`): with a wall pair within
+`frame_wall_reach_m` the wall is the pair; with none it is BUILT on the line itself, never rejected (a frame drawn alone is a glazed or framed front; shop
+fronts stay closed until a glazed rule exists), `inferred`, note "frame line, no wall pair within 0.5 m; built on the line", `frame_unpaired: true` on the
+effect and in the wall's evidence, and the self-check lists it (`low_confidence_findings`: RC7, minor, kind `frame_wall_unpaired`, numbered after the
+other places). Before the fix the box path rejected such an answer, the line-set path built it; on real13 none of the 19 published wall decisions on
+door-frame layers (4 box, 15 line set) finds a pair, so at the next reader round the 4 box decisions would have dropped out. Finding 2: the line-set path
+now runs the same "a wall stands there already" check as the box path after the resolve (`verify.stands_or_extends`, one function for both), so verify
+says `changes_draft` false exactly where apply says `confirmed`. Cosmetic 8: the note names the frame layer, not the pair's.
+Finding 6: `check_accepted` checks a `line_role` effect that carries `extend` like a `wall_extension` (a plain `wall` that verify turned into an extension was unchecked: `start_m: -1` passed).

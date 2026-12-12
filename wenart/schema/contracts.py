@@ -497,10 +497,14 @@ def check_accepted(doc) -> list:
             out += check_anchor_effect(e, where)
         if e["op"] == "line_role" and e.get("glazed_wall"):
             out += check_glazed_effect(e, where)
-        if e["op"] == "line_role" and e.get("role") == "wall_extension":
+        if e["op"] == "line_role" and (e.get("role") == "wall_extension" or e.get("extend") is not None):      # a plain wall that verify turned into an extension too
             out += check_extension_effect(e, where)
         if e["op"] == "line_role" and e.get("frame") is not None:
             out += check_frame_effect(e["frame"], where)
+        if e["op"] == "line_role" and e.get("frame_unpaired") is not None:
+            if e.get("frame_unpaired") is not True or e.get("frame") is None or e.get("resolved_to"):
+                out.append(f"{where}: effect.frame_unpaired is {e.get('frame_unpaired')!r}: it is true only with effect.frame and no resolved_to "
+                           f"(a wall built on a frame line with no wall pair beside it)")
         if e["op"] == "opening_add" and e.get("openings") is not None:
             out += check_glazed_effect(e, where)
             if not _text(e.get("wall")):

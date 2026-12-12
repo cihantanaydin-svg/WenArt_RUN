@@ -302,8 +302,8 @@ def test_cause2_a_frame_line_with_no_wall_pair_beside_it_stays_the_wall_as_befor
 
     cx, _ = _frame_cx("A-DOOR", pair=False, walls_built=False)
     v = VF.verify_all(cx, [FRAME_WALL])[0]
-    assert v["verdict"] != VF.REJECTED and "no drawn wall pair stands within 0.5 m" in v["message"] and "built as the wall" in v["message"], v["message"]
-    assert "frame" not in v["effect"], "no pair: nothing is resolved, the line is the wall as in the rounds before"
+    assert v["verdict"] == VF.INFERRED and "frame line, no wall pair within 0.5 m; built on the line" in v["message"], v["message"]
+    assert v["effect"]["frame_unpaired"] is True and v["effect"]["frame"]["layer"] == "A-DOOR" and "resolved_to" not in v["effect"], v["effect"]
     cx, _ = _frame_cx("A-GLAZ", pair=False, walls_built=False, tags=[("P6 120/150", (1.6, 5.1))])
     g = VF.verify_all(cx, [dict(FRAME_WALL, id="pg", answer={"role": "glazed_wall"})])[0]
     assert g["verdict"] != VF.REJECTED and g["effect"]["glazed_wall"] and "frame" not in g["effect"], g["message"]
@@ -516,3 +516,92 @@ def test_cause4_a_brief_value_of_a_key_the_drawings_reading_takes_from_the_defau
     assert [w for w in p["_warnings"] if "railing_height_m" in w and "not used in this run" in w], p["_warnings"]
     assert not [w for w in p["_warnings"] if "partner_overlap_m" in w], "a value equal to the default is no news"
     assert p["tread"] == 0.31 and "tread" in p["_from_brief"], "the other keys still reach the run"
+
+
+# ------------------------------------------------------------------------------------------------------ review pass 1 of round R7
+def _box_verdict(pair: bool, walls_built: bool = False, glazed: bool = False):
+    """The same frame line answered as a picture box (the box path of ``v_line_role_box``): the box holds one door-frame line, ``pair`` says whether a
+    wall pair stands 0.1 m beside it."""
+    from wenart.reading_agent import source as SR
+    from wenart.reading_agent import verify as VF
+
+    cx, b = _frame_cx("A-DOOR", pair=pair, walls_built=walls_built)
+    t = SR.Thing(id="image:plan:1,1,2,2", kind="image_box", level="L0", file="f.dxf", mpu=1.0, box=(1.0, 5.05, 3.0, 5.15), points=[(1.0, 5.1), (3.0, 5.1)],
+                 bpoints=[(1.0, 5.1), (3.0, 5.1)], data={})
+    saved = (VF.box_lines, VF.wall_from_lines, VF.line_meets_building)
+    VF.box_lines = lambda cx_, t_, pad: ("win", ["row"])
+    VF.wall_from_lines = lambda cx_, win, rows, lid: {"line": [[1.0, 5.1], [3.0, 5.1]], "width": 0.2, "pair": False, "entities": ["LINE:7"], "layers": ["A-DOOR"], "length": 2.0}
+    VF.line_meets_building = lambda *a, **k: None
+    try:
+        r = VF.v_line_role_box(cx, dict(FRAME_WALL, points_at=[t.id]), t, glazed=glazed)
+    finally:
+        VF.box_lines, VF.wall_from_lines, VF.line_meets_building = saved
+    return r, cx, b
+
+
+def test_review1_finding1_a_wall_on_a_frame_line_with_no_pair_is_built_on_the_line_on_the_box_path_too_and_both_paths_say_the_same():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    (verdict, msg, checks, effect, changes), cxb, b = _box_verdict(pair=False)
+    assert verdict == VF.INFERRED and changes, msg                                        # the wrong case: this path REJECTED the answer before
+    assert "frame line, no wall pair within 0.5 m; built on the line" in msg and effect["frame_unpaired"] is True, (msg, effect)
+    cxl, _ = _frame_cx("A-DOOR", pair=False, walls_built=False)
+    vl = VF.verify_all(cxl, [FRAME_WALL])[0]
+    assert vl["verdict"] == verdict and vl["effect"]["frame_unpaired"] is True and vl["effect"]["frame"]["layer"] == effect["frame"]["layer"]
+    # apply (both paths): the wall stands on the frame line, inferred, the evidence carries frame_unpaired
+    for eff, bld, dd in ((effect, b, {"L0": cxb.src.decisions("L0")}), (vl["effect"], _frame_cx("A-DOOR", pair=False, walls_built=False)[1], {"L0": cxl.src.decisions("L0")})):
+        dec = {"id": "pf", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "effect": eff, "model": "m", "round": 1, "confidence": 0.8}
+        out = AB.set_line_role(bld, dec, VF.params(), dd)
+        assert out["outcome"] == "applied", out
+        w = [x for x in bld["walls"] if x["id"].startswith("w_L0_a")][0]
+        assert w["start"][1] == 5.1 and w["inferred"] is True and w["evidence"][0]["frame_unpaired"] is True
+        assert "frame line, no wall pair within 0.5 m; built on the line" in w["evidence"][0]["note"]
+    # with a pair the box path still resolves to it (unchanged)
+    (v2, m2, c2, e2, ch2), _, _ = _box_verdict(pair=True)
+    assert v2 != VF.REJECTED and e2["resolved_to"] and "frame_unpaired" not in e2
+
+
+def test_review1_finding1_the_self_check_lists_every_wall_built_on_an_unpaired_frame_line_and_the_contract_names_the_flag():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_check import low_confidence_findings
+    from wenart.schema import contracts as C
+
+    cx, b = _frame_cx("A-DOOR", pair=False, walls_built=False)
+    v = VF.verify_all(cx, [FRAME_WALL])[0]
+    dec = {"id": "pf", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "effect": v["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    assert AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})["outcome"] == "applied"
+    got = [f for f in low_confidence_findings(b) if f.get("kind") == "frame_wall_unpaired"]
+    assert len(got) == 1 and got[0]["severity"] == "minor" and got[0]["check"] == "RC7" and got[0]["wall_id"].startswith("w_L0_a") and got[0]["place"], got
+    doc = {"project": "p", "round": 1, "model": "m", "decisions": [dict(dec, decided_by="agent")]}
+    assert C.check_accepted(doc) == [], C.check_accepted(doc)
+    bad = dict(dec, effect=dict(v["effect"], frame_unpaired=True, resolved_to="LINE:5"))
+    assert any("frame_unpaired" in x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [bad]}))
+    assert not [f for f in low_confidence_findings(_building([((0, 0), (5, 0))])) if f.get("kind") == "frame_wall_unpaired"], "a wall with no such evidence is not listed"
+
+
+def test_review1_finding2_a_frame_line_resolved_to_a_pair_that_stands_built_already_changes_nothing_and_verify_and_apply_agree():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    cx, b = _frame_cx("A-DOOR", walls_built=True)                                           # the wall on the pair (y = 5) stands already
+    v = VF.verify_all(cx, [FRAME_WALL])[0]
+    assert v["verdict"] == VF.INFERRED and v["changes_draft"] is False and "stands on" in v["message"], (v["verdict"], v["changes_draft"], v["message"])
+    dec = {"id": "pf", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "effect": v["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    n = len(b["walls"])
+    assert AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})["outcome"] == "confirmed" and len(b["walls"]) == n
+
+
+def test_review1_finding6_a_plain_wall_effect_that_carries_an_extension_is_checked_like_one():
+    from wenart.schema import contracts as C
+
+    eff = {"op": "line_role", "target": "ls_L0_001", "level": "L0", "role": "wall", "was": "notation", "wall": "w1", "line": [[0, 0], [5, 0]]}
+    dec = {"id": "pf", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "model": "m", "round": 1, "confidence": 0.8, "decided_by": "agent"}
+
+    def issues(extend):
+        return [x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec, effect=dict(eff, extend=extend))]}) if "effect.extend" in x]
+
+    assert issues({"start_m": -1.0, "end_m": 0.0}), "a negative start the old contract let through on a plain wall"
+    assert issues({"start_m": 0.0, "end_m": 0.0}), "an extension of nothing"
+    assert not issues({"start_m": 0.0, "end_m": 1.5})

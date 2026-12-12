@@ -909,16 +909,17 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     if bad:
         return REJECTED, f"the lines of {ref} lie on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
     frame_note = ""
-    if layers and all(AB.is_frame_layer(x) for x in layers) and not on_wall_layer:    # round R7 (cause 2): the box holds a door or window frame, not the wall
-        fw = AB.frame_wall_of(cx.src.decisions(lid), made["line"], p)
-        checks.append(chk("a_frame_line_is_no_wall", fw is not None or glazed, fw["id"] if fw else None, p["frame_wall_reach_m"],
-                          f"the lines are on the {LN.layer_role(layers[0])} layer {layers[0]}: the wall is the wall-layer pair beside them"))
-        if fw is None and not glazed:
-            return REJECTED, (f"the lines of {ref} lie on the {LN.layer_role(layers[0])} layer {layers[0]}: they are a frame, not the wall, and no drawn wall pair stands "
-                              f"within {p['frame_wall_reach_m']:.1f} m (point the box at the wall's own line, or answer glazed_wall where the glass itself is the wall)"), \
-                checks, effect, True
+    fr = AB.frame_resolve(cx.src.decisions(lid), made["line"], layers[0], ref, effect.get("entities"), p, glazed=glazed) \
+        if layers and all(AB.is_frame_layer(x) for x in layers) and not on_wall_layer else None
+    if fr is not None:                                        # round R7 (cause 2): the box holds a door or window frame: the one frame rule, shared with the line-set path
+        frame, fw = fr["frame"], fr["pair"]
+        checks.append(chk("a_frame_line_is_no_wall", True, fw["id"] if fw else None, p["frame_wall_reach_m"],
+                          f"the lines are on the {frame['role']} layer {frame['layer']}: the wall is the wall-layer pair beside them" if fw else
+                          f"the lines are on the {frame['role']} layer {frame['layer']} and no wall pair stands within {p['frame_wall_reach_m']:g} m: built on the line"))
+        if fr["unpaired"]:
+            effect.update(frame=frame, frame_unpaired=True)
+            frame_note = "; " + AB.frame_unpaired_note(frame, p)
         if fw is not None:
-            frame = {"ref": ref, "entity": effect.get("entities"), "layer": layers[0], "role": LN.layer_role(layers[0]), "line": [list(q) for q in made["line"]]}
             made = dict(made, line=fw["line"], width=fw["width"] or made["width"], pair=bool(fw["width"]), entities=[fw["id"]], layers=[fw["layer"]], length=line_string(fw["line"]).length)
             g = line_string(fw["line"])
             layers, on_wall_layer = [fw["layer"]], True
@@ -933,18 +934,33 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("meets_the_building", meets is None, meets, p["line_box_meet_reach_m"], "a wall end or the hull of the level"))
     if meets is not None:
         return REJECTED, f"the line of {ref} {meets}: a wall stands in the building", checks, effect, True
-    for w in cx.src.reading.of_level("walls", lid):
-        if w.get("start") and w.get("end") and AB._along(made["line"], w, max(made["width"], float(w.get("thickness") or 0.0)) / 2.0
-                                                          + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
-            ext = AB.level_extension(cx.src.building, w, made["line"], p)               # round R7 (cause 1c): a line that runs on past the wall extends it
-            if ext:
-                return extension_verdict(cx, ref, w, made["line"], ext, effect, checks, on_wall_layer)
-            checks.append(chk("no_wall_stands_there", False, w.get("id")))
-            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    got = stands_or_extends(cx, ref, made["line"], made["width"], lid, effect, checks, on_wall_layer, stands=True)
+    if got is not None:
+        return got
     what = (f"a drawn pair {made['width']:.2f} m apart" if made["pair"] else f"a single drawn line (a wall of the level's {made['width']:.2f} m)")
     how = f"on the wall layer {layers[0]}" if on_wall_layer else f"on layer {layers[0] if layers else '?'}"
     return (FROM_DOCUMENTS if on_wall_layer else INFERRED), (f"{ref}: {what}, {made['length']:.1f} m long, {how}; it cuts no room"
                                                              + (f" (the completion {completion} names this line)" if completion else "") + frame_note), checks, effect, True
+
+
+def stands_or_extends(cx: Ctx, ref: str, line, width: float, lid: str, effect: dict, checks: list, on_wall_layer: bool, stands: bool):
+    """The one check of the two ``wall`` paths (the line-set path and the picture-box path; round R7, review pass 1 finding 2): a built wall of the level
+    that the line lies on. If the line runs on past it, the verdict is that wall's extension (``extension_verdict``); else, when ``stands``, the wall
+    stands there already (``INFERRED``, ``changes_draft`` False: nothing to build, the apply says ``confirmed``). None when no built wall lies on the
+    line (or ``stands`` is false and none is extended): the wall is built."""
+    from wenart.ingest import agent_build as AB
+
+    p = cx.p
+    for w in cx.src.reading.of_level("walls", lid):
+        if not (w.get("start") and w.get("end")):
+            continue
+        ext = AB.level_extension(cx.src.building, w, line, p)
+        if ext:
+            return extension_verdict(cx, ref, w, line, ext, effect, checks, on_wall_layer)
+        if stands and AB._along(line, w, max(width, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
+            checks.append(chk("no_wall_stands_there", False, w.get("id")))
+            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    return None
 
 
 def extension_verdict(cx: Ctx, ref: str, w: dict, line, ext: dict, effect: dict, checks: list, on_wall_layer: bool):
@@ -1264,22 +1280,25 @@ def v_line_role(cx: Ctx, rec: dict, glazed: bool = False):
         return INFERRED, f"{ref} bounds no room ({bound:.0%}); nothing confirms it as a wall, nothing against {role}", checks, effect, True
     # proposed wall on a line the draft reads as a notation
     frame_note = ""
-    if t.kind == "line_set" and AB_is_frame(layer):                 # round R7 (cause 2): a line on a door or window frame layer is the frame, not the wall
-        fw = frame_wall(cx, t, g)
-        frame = {"ref": ref, "entity": t.data.get("entity"), "layer": layer, "role": LN.layer_role(layer),
-                 "line": [[round(q[0], 4), round(q[1], 4)] for q in (g.coords[0], g.coords[-1])] if g is not None and g.geom_type == "LineString" else None}
+    fr = None
+    if t.kind == "line_set" and g is not None and g.geom_type == "LineString" and g.length > 0:        # round R7 (cause 2): the one frame rule, shared with the box path
+        from wenart.ingest import agent_build as AB
+
+        fr = AB.frame_resolve(cx.src.decisions(lid), [list(g.coords[0]), list(g.coords[-1])], layer, ref, t.data.get("entity"), p, skip=t.data.get("entity"), glazed=glazed)
+    if fr is not None:
+        frame, fw = fr["frame"], fr["pair"]
         checks.append(chk("a_frame_line_is_no_wall", True, fw["id"] if fw else None, p["frame_wall_reach_m"],
-                          f"the line is on the {frame['role']} layer {layer}: the wall is the wall-layer pair beside it" if fw else
-                          f"the line is on the {frame['role']} layer {layer} and no wall pair stands within {p['frame_wall_reach_m']:.1f} m: the line itself is the wall"))
-        if fw is None and not glazed:
-            frame_note = (f"; {ref} lies on the {frame['role']} layer {layer} and no drawn wall pair stands within {p['frame_wall_reach_m']:.1f} m of it: the line "
-                          f"itself is built as the wall (nothing contradicts it)")
+                          f"the line is on the {frame['role']} layer {frame['layer']}: the wall is the wall-layer pair beside it" if fw else
+                          f"the line is on the {frame['role']} layer {frame['layer']} and no wall pair stands within {p['frame_wall_reach_m']:g} m: built on the line"))
+        if fr["unpaired"]:
+            effect.update(frame=frame, frame_unpaired=True)
+            frame_note = "; " + AB.frame_unpaired_note(frame, p)
         if fw is not None:
             g = line_string(fw["line"])
             bound, cut = room_bound(cx, g, lid)
             layer, lrole = fw["layer"], "wall"
             effect.update(line=fw["line"], width=fw["width"], pair=bool(fw["width"]), entities=fw["id"], layer=fw["layer"], from_box=True, frame=frame, resolved_to=fw["id"])
-            frame_note = (f"; {ref} is the {frame['role']} frame ({layer}), the wall is the drawn pair {fw['id']} ({layer_note(fw)}) {fw['distance']:.2f} m "
+            frame_note = (f"; {ref} is the {frame['role']} frame ({frame['layer']}), the wall is the drawn pair {fw['id']} ({layer_note(fw)}) {fw['distance']:.2f} m "
                           f"from it and the frame line is kept as evidence")
     cuts = cut >= p["line_cuts_room_share"]
     checks.append(chk("does_not_cut_a_room", not cuts, r3(cut), p["line_cuts_room_share"]))
@@ -1289,15 +1308,11 @@ def v_line_role(cx: Ctx, rec: dict, glazed: bool = False):
     checks.append(chk("layer_can_hold_a_wall", not bad_layer, lrole))
     if bad_layer:
         return REJECTED, f"{ref} lies on a {lrole} layer ({layer})", checks, effect, True
-    if t.kind == "line_set" and len(t.bpoints or []) >= 2 and not effect.get("frame"):                 # round R7 (cause 1c): a wall proposed on a line that a built wall lies on extends it
-        from wenart.ingest import agent_build as AB
-
-        line = [list(t.bpoints[0]), list(t.bpoints[-1])]
-        for w in cx.src.reading.of_level("walls", lid):
-            if w.get("start") and w.get("end"):
-                ext = AB.level_extension(cx.src.building, w, line, p)
-                if ext:
-                    return extension_verdict(cx, ref, w, line, ext, effect, checks, lrole == "wall")
+    if t.kind == "line_set" and len(t.bpoints or []) >= 2:                 # round R7 (cause 1c): a wall proposed on a line that a built wall lies on extends it
+        line = [list(q) for q in effect["line"]] if effect.get("line") else [list(t.bpoints[0]), list(t.bpoints[-1])]
+        got = stands_or_extends(cx, ref, line, float(effect.get("width") or 0.0), lid, effect, checks, lrole == "wall", stands=bool(effect.get("frame")))
+        if got is not None:
+            return got
     if bound >= p["line_bound_share"] and lrole == "wall":
         return FROM_DOCUMENTS, f"{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})" + frame_note, checks, effect, True
     return INFERRED, f"{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall" + frame_note, checks, effect, True

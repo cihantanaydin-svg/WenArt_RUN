@@ -338,15 +338,16 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
             return AR.outcome(dec, "recorded", f"{e.get('target')}: the wall reader's pair record is not in this run (a stored reading holds "
                                               f"none); the decision is recorded")
         line = rec["line"]
-        frame = e.get("frame")
-        if not frame and not e.get("from_box") and is_frame_layer(rec.get("layer")):
-            # round R7 (cause 2): a decision made before the frame rule (or by a reader that did not see it): a wall line on a door or window frame
-            # layer is the frame; the wall is the wall-layer pair beside it, and with none the line itself stays the wall (as before)
-            fw = frame_wall_of((decisions or {}).get(lid), line, p, skip=rec.get("id"))
-            if fw is not None:
-                frame = {"ref": e.get("target"), "entity": rec.get("id"), "layer": rec.get("layer"), "line": [list(q[:2]) for q in line[:2]]}
-                rec = {"id": fw["id"], "line": fw["line"], "layer": fw["layer"], "rule": "wall pair beside a frame line", "features": {"width": fw["width"]}}
-                line = rec["line"]
+        frame, unpaired = e.get("frame"), bool(e.get("frame_unpaired"))
+        if not frame and not e.get("from_box") and not e.get("glazed_wall"):
+            # round R7 (cause 2): a decision made before the frame rule (or by a reader that did not see it): the one rule (``frame_resolve``)
+            fr = frame_resolve((decisions or {}).get(lid), line, rec.get("layer"), e.get("target"), rec.get("id"), p, skip=rec.get("id"))
+            if fr is not None:
+                frame, unpaired = fr["frame"], fr["unpaired"]
+                if fr["pair"] is not None:
+                    fw = fr["pair"]
+                    rec = {"id": fw["id"], "line": fw["line"], "layer": fw["layer"], "rule": "wall pair beside a frame line", "features": {"width": fw["width"]}}
+                    line = rec["line"]
         if math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) <= 1e-6:
             return AR.outcome(dec, "failed", f"{e.get('target')}: the pair has no length")
         measured = bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width"))
@@ -371,10 +372,14 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         ev.update(method="vector" if rec.get("layer") and rec.get("id") else "inferred", entity=rec.get("id"), layer=rec.get("layer"),
                   note=f"the drawn pair {rec.get('id')} (layer {rec.get('layer')}, {width:.2f} m apart) that the wall reader left as "
                        f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}"
-                       + (f"; the line {frame.get('entity')} on the frame layer {frame.get('layer')} ({frame.get('line')}) is the frame, kept as evidence, not the wall"
-                          if frame else ""))
+                       + ((f"; the line {frame.get('entity')} on the frame layer {frame.get('layer')}: frame line, no wall pair within "
+                           f"{p['frame_wall_reach_m']:g} m; built on the line") if unpaired else
+                          (f"; the line {frame.get('entity')} on the frame layer {frame.get('layer')} ({frame.get('line')}) is the frame, kept as evidence, not the wall"
+                           if frame else "")))
         if frame:
             ev["frame"] = {k: frame.get(k) for k in ("ref", "entity", "layer", "line")}
+        if unpaired:
+            ev["frame_unpaired"] = True                           # the self-check lists every such wall (RC7, kind frame_wall_unpaired)
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
                "thickness": thick, "exterior": False, "status": "unverified", "inferred": dec.get("label") == "inferred", "evidence": [ev],
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
@@ -459,6 +464,28 @@ def is_frame_layer(layer) -> bool:
     from wenart.ingest.generic import layer_names as LN
 
     return bool(layer) and LN.layer_role(layer) in FRAME_ROLES
+
+
+def frame_resolve(records, line, layer, ref, entity, p: dict, skip=None, glazed: bool = False) -> Optional[dict]:
+    """The one rule for a ``wall`` answered on a line (round R7, cause 2, review pass 1 finding 1), shared by the line-set path, the picture-box path
+    and the apply of an older decision: None when ``layer`` is no door or window frame layer. Otherwise ``{"frame": {ref, entity, layer, role,
+    line}, "pair": <``frame_wall_of``'s record or None>, "unpaired": bool}``. With a wall pair beside the frame line (within ``frame_wall_reach_m``) the
+    wall is the pair and the frame line is evidence. With none, ``unpaired`` is true (unless the answer is a glazed wall, which keeps its own line):
+    a frame drawn alone is a glazed or framed front, the wall is BUILT on the line itself, ``inferred``, never rejected, and the self-check lists it
+    (RC7, kind ``frame_wall_unpaired``). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+
+    if not is_frame_layer(layer):
+        return None
+    fw = frame_wall_of(records, line, p, skip=skip)
+    return {"frame": {"ref": ref, "entity": entity, "layer": layer, "role": LN.layer_role(layer), "line": [[round(q[0], 4), round(q[1], 4)] for q in line[:2]]},
+            "pair": fw, "unpaired": fw is None and not glazed}
+
+
+def frame_unpaired_note(frame: dict, p: dict) -> str:
+    """The words of a wall built on a frame line with no wall pair beside it (one text for both paths)."""
+    return (f"{frame.get('ref')} lies on the {frame.get('role')} frame layer {frame.get('layer')}: frame line, no wall pair within "
+            f"{p['frame_wall_reach_m']:g} m; built on the line")
 
 
 def frame_wall_of(records, line, p: dict, skip=None) -> Optional[dict]:
