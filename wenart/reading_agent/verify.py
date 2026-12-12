@@ -918,8 +918,7 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     if meets is not None:
         return REJECTED, f"the line of {ref} {meets}: a wall stands in the building", checks, effect, True
     for w in cx.src.reading.of_level("walls", lid):
-        if w.get("start") and w.get("end") and AB._along(made["line"], w, max(made["width"], float(w.get("thickness") or 0.0)) / 2.0
-                                                          + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
+        if w.get("start") and w.get("end") and AB.wall_stands_on(w, made["line"], made["width"], p)["stands"]:
             checks.append(chk("no_wall_stands_there", False, w.get("id")))
             return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
     what = (f"a drawn pair {made['width']:.2f} m apart" if made["pair"] else f"a single drawn line (a wall of the level's {made['width']:.2f} m)")
@@ -1100,7 +1099,7 @@ def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
     for w in cx.src.reading.of_level("walls", lid):
         if w.get("made_by") or not (w.get("start") and w.get("end")):
             continue
-        if AB._along(line, w, max(width, float(w.get("thickness") or 0.0)) / 2.0 + cx.p["line_wall_confirm_pad_m"]) >= cx.p["line_wall_overlap_share"]:
+        if AB.wall_stands_on(w, line, width, cx.p)["stands"]:          # review B1: the one measure of ``agent_build`` (inside the wall's span, across its thickness)
             return w["id"]
     return None
 
@@ -1139,7 +1138,8 @@ def v_line_role(cx: Ctx, rec: dict):
                           "a wall of the reading (no decision made it) lies along the line set"))
         if stand is None:
             unbuilt = (f"the draft's role label reads wall ({t.data.get('rule') or 'no rule'}) but no built wall stands on {ref} (the walls of the reading "
-                       f"within {cx.p['line_wall_confirm_pad_m']:.2f} m of its lines are none, or a decision's own): this decision builds it; ")
+                       f"stand on its lines, within half their thickness plus {cx.p['line_wall_confirm_pad_m']:.2f} m and between their ends, or the walls there are a decision's "
+                       f"own): this decision builds it; ")
             effect["draft_role"], effect["was"], draft_role = "wall", "notation", "notation"
     side_same = (role == "wall") == (draft_role == "wall")
     if side_same:

@@ -65,6 +65,38 @@ def _along(line, wall, tol: float) -> float:
     return hits / float(n + 1)
 
 
+def wall_stands_on(wall: dict, line, width: float, p: Optional[dict] = None) -> dict:
+    """Does the built ``wall`` stand on a drawn line set (``line``: its two end points, ``width``: the drawn pair's width)? (round R10 review, B1: ONE measure for
+    the apply guard, ``verify.built_wall_on`` and the dry run.) The line is sampled; a sample counts only when it projects INSIDE the wall's span (between its
+    two ends; a point past an end never counts, the clamped distance of ``_along`` counted every point within the pad of an end) and lies within half the wall's
+    thickness plus ``line_wall_confirm_pad_m`` of the wall's axis; the wall must also cover the line set's cross-section (the line set is not wider than the
+    wall plus the pad on both sides: a 0.45 m pier does not stand on a 0.2 m wall). Returns ``inside`` (share of the line inside the span), ``covered`` (share
+    inside the span AND in the band), ``overlap_m`` (length of the line that stands on the wall), ``wide`` (the cross-section is covered) and ``stands``
+    (``covered`` at least ``line_wall_overlap_share`` and ``wide``)."""
+    p = p or _p()
+    pad = float(p["line_wall_confirm_pad_m"])
+    (ax, ay), (bx, by) = wall["start"], wall["end"]
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy
+    thick = float(wall.get("thickness") or 0.0)
+    (x0, y0), (x1, y1) = line[0], line[1]
+    n = 12
+    inside = covered = 0
+    for i in range(n + 1):
+        x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+        t = ((x - ax) * dx + (y - ay) * dy) / ll if ll > 1e-12 else -1.0
+        if not -1e-6 <= t <= 1.0 + 1e-6:
+            continue
+        inside += 1
+        if _seg_dist((x, y), wall["start"], wall["end"]) <= thick / 2.0 + pad:
+            covered += 1
+    wide = float(width or 0.0) <= thick + 2.0 * pad + 1e-9
+    length = math.hypot(x1 - x0, y1 - y0)
+    cov = covered / float(n + 1)
+    return {"inside": inside / float(n + 1), "covered": cov, "overlap_m": round(length * cov, 3), "wide": wide,
+            "stands": bool(wide and cov >= float(p["line_wall_overlap_share"]))}
+
+
 def _record(decisions, level: str, rid) -> Optional[dict]:
     rows = (decisions or {}).get(level) or []
     return next((r for r in rows if r.get("id") == rid and (r.get("line") or r.get("place"))), None)
@@ -297,7 +329,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
             else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
         for w in walls:
-            if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
+            if wall_stands_on(w, line, width, p)["stands"]:          # round R10 review (B1): the one measure, inside the wall's span and across its thickness
                 return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already", {"wall": w["id"]})
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1

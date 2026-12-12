@@ -131,3 +131,51 @@ def test_the_contract_refuses_a_role_label_confirmed_with_no_wall():
     assert any("draft_role" in x for x in C.check_accepted(doc))
     d["effect"]["was"] = "notation"
     assert C.check_accepted(doc) == []
+
+
+# ---- review pass 1, B1: one measure (``agent_build.wall_stands_on``) for apply, verify and the dry run ------------------------------------------------
+
+PIER_REC = {"id": "LINE:94E37B+LINE:982F97+LINE:982F99", "line": [[0.7655, 2.5266], [0.7655, 2.7266]], "layer": "DUVAR", "rule": "wall_chosen_layer",
+            "features": {"width": 0.45}}
+
+
+def _pier_dec():
+    return {"id": "i4_p054", "kind": "line_role", "label": "inferred", "model": "m", "round": 4, "reason": "the south pier", "inherited": {"round": 4, "from": "p054"},
+            "effect": {"op": "line_role", "target": "ls_L0_650", "level": "L0", "role": "wall", "was": "wall", "entities": PIER_REC["id"], "layer": "DUVAR"}}
+
+
+def _long_wall(thick=0.2):
+    return _wall("w_L0_a1", made_by="i4_p053", start=(0.6405, 2.7266), end=(0.6405, 6.0766), thick=thick)
+
+
+def test_a_pier_beyond_the_end_of_a_wall_is_built_not_confirmed():
+    """B1, the wrong case: the 0.45 m pier (0.2 m long) lies BEYOND the end of the 0.2 m wall next to it; the clamped distance of ``_along`` counted every
+    point within the pad of the wall's end, so apply said "w_L0_a1 stands on ls_L0_650 already" and built nothing."""
+    b = {"walls": [_long_wall()], "openings": [], "rooms": []}
+    out = AB.set_line_role(b, _pier_dec(), {}, {"L0": [PIER_REC]}, None)
+    assert out["outcome"] == "applied", out
+    assert len(b["walls"]) == 2 and b["walls"][1]["start"] == [0.7655, 2.5266]
+    m = AB.wall_stands_on(_long_wall(), PIER_REC["line"], 0.45)
+    assert m["inside"] < 0.2 and m["overlap_m"] < 0.02 and not m["stands"], m
+
+
+def test_a_pier_wider_than_the_wall_it_sits_on_is_built():
+    """B1: a 0.45 m pier along a 0.2 m wall (inside its span, on its axis) is not covered by the wall: the cross-section is wider than the wall plus the pad."""
+    wall = _wall("w_L0_a1", made_by="i4_p053", start=(0.7655, 2.0), end=(0.7655, 6.0), thick=0.2)
+    m = AB.wall_stands_on(wall, PIER_REC["line"], 0.45)
+    assert m["inside"] == 1.0 and not m["wide"] and not m["stands"], m
+    b = {"walls": [wall], "openings": [], "rooms": []}
+    assert AB.set_line_role(b, _pier_dec(), {}, {"L0": [PIER_REC]}, None)["outcome"] == "applied"
+
+
+def test_a_wall_along_the_line_inside_its_span_still_stands_on_it():
+    """B1, as before: the line along the wall, inside its ends, within its band, is confirmed."""
+    m = AB.wall_stands_on(_wall("w", start=(0.0, 0.0), end=(0.0, 3.0), thick=0.25), [[0.02, 0.5], [0.02, 2.5]], 0.25)
+    assert m["stands"] and m["inside"] == 1.0 and m["overlap_m"] == 2.0, m
+
+
+def test_verify_and_apply_agree_on_the_pier():
+    """B1: the verdict (``built_wall_on``) and the apply (``set_line_role``) measure with the same function; a wall beyond the pier's end is no stand."""
+    cx = _cx([_wall("w_L0_050", start=(0.7655, 2.7266), end=(0.7655, 6.0766), thick=0.2)])
+    cx.src.decisions = lambda lid: [dict(_record("wall"), features={"width": 0.45})] if lid == "L0" else []
+    assert VF.built_wall_on(cx, SimpleNamespace(data={"line": LINE, "entity": REC_ID}), "L0") is None
