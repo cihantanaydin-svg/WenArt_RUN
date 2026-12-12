@@ -13070,3 +13070,38 @@ Gates run at the code head: R10 test files 41 passed; R1 .. R6 test files and `t
 thresholds-consistency test passes (`tag_fills_line_tol_m` is in `defaults.yaml` and `BUILTIN`; this round adds no other threshold). The earlier gates
 (replay of 63 projects, `reading_check regress`, the two `test_lessons.py` failures that fail at the base too) are as in the first re-run and are repeated
 at the merge.
+
+### Round R10, review pass 2: S4 to S7, C5, C6 (12 Dec 2026)
+
+**S4, S5, S6 (one measure, completed).** `agent_build.wall_stands_on` also tests the angle: the line set runs parallel to the wall within
+`line_pair_angle_deg` (the verifier's own tolerance, `verify.wall_pair`; no second value; a line exactly at the tolerance is within it, one at 5 degrees
+or more stands on nothing). `agent_build.walls_stand_on` takes the walls of a level together: a sample of the line set is covered when ANY parallel,
+wide-enough wall covers it, and the line set stands when the union reaches `line_wall_overlap_share`; two walls end to end (0-2 m and 2-4 m on a 4 m line
+set) confirm it, no third wall is built over both, the message and `verify.built_wall_on` name every wall (the one that covers most is the host of a glazed
+wall). Apply, `built_wall_on`, the picture-box check and the dry run use it. The removal path (`notation` on a line set the draft labels wall) uses the same
+measure in both directions: the wall must stand on the pair, and the pair must stand on the wall (the wall does not run on beyond it); a drawn 0.45 m pier
+past the pair's end or a 0.2 m wall 0.125 m beside the 0.45 m pair is never removed (`not_found`), and the measure of both directions is written into the
+`agent_removed_walls` record.
+
+**S7.** With a recorded maker and no wall of it in the run, `target_wall_id` takes the wall at the recorded place only when it is the maker's wall again:
+parallel to the axis the verdict recorded (`effect.target_axis`: start, end, thickness of the wall it pointed at; contract), its span holding the recorded
+centre, within `ident_place_tol_m` of it, nearest first; a drawn wall (no maker) only when it stands on that axis by `wall_stands_on`. A perpendicular wall, a
+parallel wall beside the maker's line, or a record with no axis gives `not_found`.
+
+**C5, C6.** An inherited decision that took over a maker key carries `alias_of` into the record it is verified again as; a two-round test (round 6 answers
+`i4_p046` again, round 7 inherits it, the wall carries both keys, a record of the first key finds it) runs it end to end.
+
+**Tests** 9 new (`tests/test_roundR10_stale_confirm_20261212.py` 4: S4, S5, S6 twice; `tests/test_roundR10_made_by_20261212.py` 5: S7 three, the verdict's axis and
+contract, C6): 8 of them fail without the code of this pass. R10 files 50 passed, R1 to R6 files and `tests/test_m1*_contracts*.py` 499 passed, the
+thresholds-consistency test passes. No new threshold.
+
+**Lesson (text for `lessons add`, numbered at the merge).** One measure answers "does a wall stand on this line set": inside its span, across its thickness,
+parallel; walls end to end count together; the same measure confirms a wall, removes a wall and finds a wall again by its place. A place alone never picks a
+wall: it must also be the same wall again (parallel, standing on the maker's axis).
+
+**real13 round 6 at d767a739 (re-run, same inputs).** Packet reading 467 walls, 280 findings; inherited 122, left out 7 (supersessions), dropped 0; accepted
+133, change the draft 101; apply outcomes applied 83, confirmed 5 (three stairs, an anchor, a door), recorded 45, failed 0, not_found 0; the 8 piers applied
+(`w_L0_a2`, `w_L0_a3`, `w_L1_a2`, `w_L1_a3`, `w_L2_a2`, `w_L2_a3`, `w_L3_a2`, `w_L3_a3`); `i5_p028` to `p031` applied in `w_L0_a5` to `w_L3_a5`; rerun
+building 470 walls; self-check 280 -> 266 (apply.md), 282 -> 271, 42 new / 53 gone (gate.md); gate holds, 0 -> 0 critical, loop open 84 -> 84. All as at
+55781e00: the new measure changes no outcome on real13 (`dup_check`: the made walls that lie inside other walls are the 0.3 m walls of the L-1 stubs and the
+four P3 window walls `w_Lx_a5`, as before).
