@@ -917,10 +917,10 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("meets_the_building", meets is None, meets, p["line_box_meet_reach_m"], "a wall end or the hull of the level"))
     if meets is not None:
         return REJECTED, f"the line of {ref} {meets}: a wall stands in the building", checks, effect, True
-    for w in cx.src.reading.of_level("walls", lid):
-        if w.get("start") and w.get("end") and AB.wall_stands_on(w, made["line"], made["width"], p)["stands"]:
-            checks.append(chk("no_wall_stands_there", False, w.get("id")))
-            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    on = AB.walls_stand_on(cx.src.reading.of_level("walls", lid), made["line"], made["width"], p)
+    if on["stands"]:
+        checks.append(chk("no_wall_stands_there", False, ", ".join(on["walls"])))
+        return INFERRED, f"{', '.join(on['walls'])} stand{'s' if len(on['walls']) == 1 else ''} on the drawn lines of {ref} already", checks, effect, False
     what = (f"a drawn pair {made['width']:.2f} m apart" if made["pair"] else f"a single drawn line (a wall of the level's {made['width']:.2f} m)")
     how = f"on the wall layer {layers[0]}" if on_wall_layer else f"on layer {layers[0] if layers else '?'}"
     return (FROM_DOCUMENTS if on_wall_layer else INFERRED), (f"{ref}: {what}, {made['length']:.1f} m long, {how}; it cuts no room"
@@ -1086,8 +1086,8 @@ def v_glazed_wall(cx: Ctx, rec: dict):
 
 
 def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
-    """Round R10 (cause 2): the id of a wall of the reading that stands on the drawn lines of the line set ``t`` (``apply``'s own test: along the line over
-    ``line_wall_overlap_share``, within half the wall's thickness plus ``line_wall_confirm_pad_m``), None when none does. A wall a DECISION made
+    """Round R10 (cause 2): the id of the wall (or the ids, ``, ``-joined, of the walls end to end) of the reading that stands on the drawn lines of the
+    line set ``t`` (``apply``'s own test, ``agent_build.walls_stand_on``), None when none does. A wall a DECISION made
     (``made_by``) is not counted: the packet's reading has the published decisions pinned, so it holds the wall this very decision built, and the reading
     the file is applied to (the draft) does not. The role label of the line set (``final_answer``) is read off the walls of the pinned reading, so it
     says "wall" for the decision's own work; it is no wall."""
@@ -1098,12 +1098,9 @@ def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
         return None
     rec = next((r for r in cx.src.decisions(lid) if r.get("id") == t.data.get("entity")), None)
     width = float(((rec or {}).get("features") or {}).get("width") or cx.p["line_wall_thickness_m"][0])
-    for w in cx.src.reading.of_level("walls", lid):
-        if w.get("made_by") or not (w.get("start") and w.get("end")):
-            continue
-        if AB.wall_stands_on(w, line, width, cx.p)["stands"]:          # review B1: the one measure of ``agent_build`` (inside the wall's span, across its thickness)
-            return w["id"]
-    return None
+    # review B1, S4, S5: the one measure of ``agent_build`` (inside the wall's span, across its thickness, parallel; walls end to end count together)
+    on = AB.walls_stand_on([w for w in cx.src.reading.of_level("walls", lid) if not w.get("made_by")], line, width, cx.p)
+    return ", ".join(on["walls"]) if on["stands"] else None
 
 
 def v_line_role(cx: Ctx, rec: dict):
@@ -1124,6 +1121,10 @@ def v_line_role(cx: Ctx, rec: dict):
               "layer": t.data.get("layer") if t.kind == "line_set" else None}
     if t.kind == "wall" and t.data.get("made_by"):
         effect["target_made_by"] = str(t.data["made_by"])        # round R10 (cause 1): a wall a decision made is named by its maker (``agent_build.target_wall_id``), not by its number in this run
+        if t.data.get("start") and t.data.get("end"):
+            effect["target_axis"] = {"start": [round(float(t.data["start"][0]), 4), round(float(t.data["start"][1]), 4)],
+                                     "end": [round(float(t.data["end"][0]), 4), round(float(t.data["end"][1]), 4)],
+                                     "thickness": round(float(t.data.get("thickness") or 0.0), 3)}      # review S7: its axis, so the wall at its place is found only when it is the same wall again
     g = line_geometry(t)
     bound, cut = room_bound(cx, g, lid)
     layer = layer_of(cx, t)

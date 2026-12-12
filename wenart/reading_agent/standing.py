@@ -229,7 +229,8 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
                     "consumed": PT.consumed(cx.src, d)}
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
-                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5}
+                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5,
+                           **({"alias_of": list((d.get("effect") or {}).get("alias_of"))} if (d.get("effect") or {}).get("alias_of") else {})}      # review C5: a decision that took over a maker key keeps it when it is inherited
             recs.append(meta["rec"])
             metas.append(meta)
             continue
@@ -254,7 +255,8 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         if kind != "keep":                # a draft kept as it was has nothing to measure: the decision stands as it was (``kept_verdict``)
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
-                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5}
+                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5,
+                           **({"alias_of": list((d.get("effect") or {}).get("alias_of"))} if (d.get("effect") or {}).get("alias_of") else {})}      # review C5: a decision that took over a maker key keeps it when it is inherited
             recs.append(meta["rec"])
         metas.append(meta)
     return recs, metas, skipped

@@ -80,36 +80,82 @@ def _along(line, wall, tol: float) -> float:
     return hits / float(n + 1)
 
 
-def wall_stands_on(wall: dict, line, width: float, p: Optional[dict] = None) -> dict:
-    """Does the built ``wall`` stand on a drawn line set (``line``: its two end points, ``width``: the drawn pair's width)? (round R10 review, B1: ONE measure for
-    the apply guard, ``verify.built_wall_on`` and the dry run.) The line is sampled; a sample counts only when it projects INSIDE the wall's span (between its
-    two ends; a point past an end never counts, the clamped distance of ``_along`` counted every point within the pad of an end) and lies within half the wall's
-    thickness plus ``line_wall_confirm_pad_m`` of the wall's axis; the wall must also cover the line set's cross-section (the line set is not wider than the
-    wall plus the pad on both sides: a 0.45 m pier does not stand on a 0.2 m wall). Returns ``inside`` (share of the line inside the span), ``covered`` (share
-    inside the span AND in the band), ``overlap_m`` (length of the line that stands on the wall), ``wide`` (the cross-section is covered) and ``stands``
-    (``covered`` at least ``line_wall_overlap_share`` and ``wide``)."""
+def parallel(a0, a1, b0, b1, p: Optional[dict] = None) -> bool:
+    """Do the segments ``a0-a1`` and ``b0-b1`` run parallel within ``line_pair_angle_deg`` (the verifier's own tolerance, ``verify.wall_pair``)? A segment with
+    no length has no direction: it is not tested."""
     p = p or _p()
+    ax, ay, bx, by = a1[0] - a0[0], a1[1] - a0[1], b1[0] - b0[0], b1[1] - b0[1]
+    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+    if la <= 1e-9 or lb <= 1e-9:
+        return True
+    return abs(ax * by - ay * bx) / (la * lb) <= math.sin(math.radians(float(p["line_pair_angle_deg"]))) + 1e-12
+
+
+_STAND_N = 12
+
+
+def _stand_samples(wall: dict, line, width: float, p: dict) -> tuple:
+    """``(covered sample indices, inside count, wide, parallel)`` of ``wall`` against the sampled ``line`` (``wall_stands_on``)."""
     pad = float(p["line_wall_confirm_pad_m"])
     (ax, ay), (bx, by) = wall["start"], wall["end"]
     dx, dy = bx - ax, by - ay
     ll = dx * dx + dy * dy
     thick = float(wall.get("thickness") or 0.0)
     (x0, y0), (x1, y1) = line[0], line[1]
-    n = 12
-    inside = covered = 0
-    for i in range(n + 1):
-        x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+    wide = float(width or 0.0) <= thick + 2.0 * pad + 1e-9
+    par = parallel(wall["start"], wall["end"], line[0], line[1], p)
+    inside, covered = 0, set()
+    for i in range(_STAND_N + 1):
+        x, y = x0 + (x1 - x0) * i / _STAND_N, y0 + (y1 - y0) * i / _STAND_N
         t = ((x - ax) * dx + (y - ay) * dy) / ll if ll > 1e-12 else -1.0
         if not -1e-6 <= t <= 1.0 + 1e-6:
             continue
         inside += 1
         if _seg_dist((x, y), wall["start"], wall["end"]) <= thick / 2.0 + pad:
-            covered += 1
-    wide = float(width or 0.0) <= thick + 2.0 * pad + 1e-9
-    length = math.hypot(x1 - x0, y1 - y0)
-    cov = covered / float(n + 1)
-    return {"inside": inside / float(n + 1), "covered": cov, "overlap_m": round(length * cov, 3), "wide": wide,
-            "stands": bool(wide and cov >= float(p["line_wall_overlap_share"]))}
+            covered.add(i)
+    return covered, inside, wide, par
+
+
+def wall_stands_on(wall: dict, line, width: float, p: Optional[dict] = None) -> dict:
+    """Does the built ``wall`` stand on a drawn line set (``line``: its two end points, ``width``: the drawn pair's width)? (round R10 review, B1: ONE measure for
+    the apply guard, ``verify.built_wall_on``, the removal of a wall and the dry run.) The line is sampled; a sample counts only when it projects INSIDE the
+    wall's span (between its two ends; a point past an end never counts, the clamped distance of ``_along`` counted every point within the pad of an end) and lies
+    within half the wall's thickness plus ``line_wall_confirm_pad_m`` of the wall's axis; the wall must also cover the line set's cross-section (the line set is
+    not wider than the wall plus the pad on both sides: a 0.45 m pier does not stand on a 0.2 m wall) and run parallel to it within ``line_pair_angle_deg``
+    (review S4: a slanted line across a wall stands on nothing). Returns ``inside`` (share of the line inside the span), ``covered`` (share inside the span AND
+    in the band), ``overlap_m`` (length of the line that stands on the wall), ``wide``, ``parallel`` and ``stands`` (``covered`` at least
+    ``line_wall_overlap_share``, ``wide`` and ``parallel``)."""
+    p = p or _p()
+    covered, inside, wide, par = _stand_samples(wall, line, width, p)
+    n = float(_STAND_N + 1)
+    cov = len(covered) / n
+    length = math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1])
+    return {"inside": inside / n, "covered": cov, "overlap_m": round(length * cov, 3), "wide": wide, "parallel": par,
+            "stands": bool(wide and par and cov >= float(p["line_wall_overlap_share"]))}
+
+
+def walls_stand_on(walls: list, line, width: float, p: Optional[dict] = None) -> dict:
+    """Do the walls of a level, together, stand on a line set (round R10 review, S5)? A drawn wall split at a junction is two walls end to end on one line: each
+    covers part of the line set, together they cover it. A sample is covered when ANY wall that is parallel to the line set and wide enough covers it (the
+    union of ``wall_stands_on``'s samples); the line set stands when the union reaches ``line_wall_overlap_share``. Returns ``stands``, ``covered`` (the union),
+    ``overlap_m`` and ``walls``: the ids of the walls that cover more than one sample, the one that covers most first (the host of a glazed wall)."""
+    p = p or _p()
+    union: set = set()
+    own: list = []
+    for w in walls:
+        if not (w.get("start") and w.get("end")):
+            continue
+        covered, _inside, wide, par = _stand_samples(w, line, width, p)
+        if wide and par and covered:
+            union |= covered
+            own.append((len(covered), w.get("id"), covered))
+    own.sort(key=lambda r: -r[0])
+    n = float(_STAND_N + 1)
+    cov = len(union) / n
+    length = math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1])
+    ids = [i for k, i, _c in own if k > 1] or [i for _k, i, _c in own[:1]]
+    stands = cov >= float(p["line_wall_overlap_share"]) and bool(own)
+    return {"stands": stands, "covered": cov, "overlap_m": round(length * cov, 3), "walls": ids if stands else []}
 
 
 def _record(decisions, level: str, rid) -> Optional[dict]:
@@ -337,11 +383,31 @@ def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
         if len(cands) > 1 and at:
             cands.sort(key=lambda w: _seg_dist(at, w["start"], w["end"]))
         return cands[0]["id"]
-    if not at:
+    # the maker's wall is not here (round R10 review, B2, S7): the wall at the recorded place, and only a wall that is the maker's wall again: PARALLEL to the
+    # axis the verdict recorded (``effect.target_axis``, within ``line_pair_angle_deg``), its span holding the recorded centre, within ``ident_place_tol_m``
+    # of it, nearest first; a DRAWN wall (no maker) only when it stands on that axis by ``wall_stands_on``. Never a perpendicular or a beside wall; no axis
+    # recorded or none such: None (the caller says ``not_found``)
+    axis = e.get("target_axis")
+    if not at or not (isinstance(axis, dict) and axis.get("start") and axis.get("end")):
         return None
-    tol = float(_p()["ident_place_tol_m"])
-    near = sorted(((_seg_dist(at, w["start"], w["end"]), w["id"]) for w in walls if w.get("start") and w.get("end")))
-    return near[0][1] if near and near[0][0] <= tol else None
+    p = _p()
+    a0, a1 = _moved([axis["start"], axis["end"]], e.get("level"), shifts)
+    maker_line = {"start": a0, "end": a1, "thickness": float(axis.get("thickness") or 0.0)}
+    tol = float(p["ident_place_tol_m"])
+    near = []
+    for w in walls:
+        if not (w.get("start") and w.get("end")) or not parallel(w["start"], w["end"], a0, a1, p):
+            continue
+        dx, dy = w["end"][0] - w["start"][0], w["end"][1] - w["start"][1]
+        ll = dx * dx + dy * dy
+        t = ((at[0] - w["start"][0]) * dx + (at[1] - w["start"][1]) * dy) / ll if ll > 1e-12 else -1.0
+        d = _seg_dist(at, w["start"], w["end"])
+        if not 0.0 <= t <= 1.0 or d > tol:
+            continue
+        if not w.get("made_by") and not wall_stands_on(w, [a0, a1], maker_line["thickness"], p)["stands"]:
+            continue
+        near.append((d, w["id"]))
+    return min(near)[1] if near else None
 
 
 def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
@@ -376,9 +442,10 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
             else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
-        for w in walls:
-            if wall_stands_on(w, line, width, p)["stands"]:          # round R10 review (B1): the one measure, inside the wall's span and across its thickness
-                return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already", {"wall": w["id"]})
+        on = walls_stand_on(walls, line, width, p)          # round R10 review (B1, S5): the one measure; walls end to end on the line set count together
+        if on["stands"]:
+            return AR.outcome(dec, "confirmed", f"{', '.join(on['walls'])} {'stands' if len(on['walls']) == 1 else 'stand together'} on {e.get('target')} already "
+                                                f"({on['overlap_m']:.2f} m of the line set)", {"wall": on["walls"][0], **({"walls": on["walls"]} if len(on["walls"]) > 1 else {})})
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
         wid = f"w_{lid}_a{n}"
@@ -409,7 +476,8 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
             rec = _record(decisions, lid, e.get("entities"))
             line = (rec or {}).get("line")
             if line:
-                match = [w for w in walls if _along(line, w, max(p["line_wall_thickness_min_m"], float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_pad_m"]) >= p["line_wall_overlap_share"]]
+                lw = float(((rec or {}).get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
+                match = [w for w in walls if wall_stands_on(w, line, lw, p)["stands"]]          # review S6: the same measure as the confirmation
                 target = match[0] if len(match) == 1 else None
         if target is None:
             return AR.outcome(dec, "not_found", f"no wall of {lid} stands on {e.get('target')}")
@@ -425,16 +493,24 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         if not pair:
             return AR.outcome(dec, "recorded", f"{target['id']}: the wall reader's pair record is not in this run, so it cannot be shown that the "
                                                f"wall is only that pair; the decision is recorded")
-        tol = max(p["line_wall_thickness_min_m"], float(target.get("thickness") or 0.0), float((rec.get("features") or {}).get("width") or 0.0)) / 2.0 \
-            + p["line_wall_pad_m"]
-        share = _along([tuple(target["start"]), tuple(target["end"])], {"start": pair[0], "end": pair[1]}, tol)
-        if share < p["line_wall_overlap_share"]:
-            return AR.outcome(dec, "failed", f"{target['id']} runs on beyond the drawn pair {rec.get('id')} (only {share:.0%} of it lies on the pair, "
-                                             f"at least {p['line_wall_overlap_share']:.0%}): it carries more than that pair, it stays a wall")
+        # review S6: a wall is removed only when it stands on that line set by the same measure as a confirmation (inside the span, across the thickness,
+        # parallel), and the pair stands on the wall the other way round (the wall does not run on beyond the pair): both are logged in the removal record
+        pair_w = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
+        on_pair = wall_stands_on(target, pair, pair_w, p)
+        pair_on_wall = wall_stands_on({"start": pair[0], "end": pair[1], "thickness": pair_w}, [tuple(target["start"]), tuple(target["end"])],
+                                      float(target.get("thickness") or 0.0), p)
+        measure = {"wall_on_pair": on_pair, "pair_covers_wall": pair_on_wall}
+        if not on_pair["stands"]:
+            return AR.outcome(dec, "failed", f"{target['id']} does not stand on the drawn pair {rec.get('id')} (inside its span {on_pair['inside']:.0%}, covered "
+                                             f"{on_pair['covered']:.0%}, across its thickness {'yes' if on_pair['wide'] else 'no'}, parallel "
+                                             f"{'yes' if on_pair['parallel'] else 'no'}): a drawn wall that is not that pair is not removed")
+        if not pair_on_wall["stands"]:
+            return AR.outcome(dec, "failed", f"{target['id']} runs on beyond the drawn pair {rec.get('id')} (only {pair_on_wall['covered']:.0%} of it lies on the "
+                                             f"pair, at least {p['line_wall_overlap_share']:.0%}): it carries more than that pair, it stays a wall")
         building["walls"] = [w for w in building["walls"] if w is not target]
         building.setdefault("agent_removed_walls", []).append({"wall": target, "role": role, "decision": dec.get("id"), "model": dec.get("model"),
                                                               "round": dec.get("round"), "label": dec.get("label"),
-                                                              "reason": str(dec.get("reason") or "")[:300]})
+                                                              "reason": str(dec.get("reason") or "")[:300], "measure": measure})
         return AR.outcome(dec, "applied", f"{target['id']} is {role}, no room needs it: removed (its record is kept in agent_removed_walls)",
                           {"role": ["wall", role], "wall": target["id"]})
     return AR.outcome(dec, "confirmed", f"{target_id} is {was or 'a wall'} already: nothing to change"

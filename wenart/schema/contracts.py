@@ -490,6 +490,10 @@ def check_accepted(doc) -> list:
             out.append(f"{where}: effect.pointed.made_by is not text (the key of the decision that made the thing, agent_build.maker_key)")
         if e.get("target_made_by") is not None and not _text(e.get("target_made_by")):
             out.append(f"{where}: effect.target_made_by is not text (the key of the decision that made the wall this one stands on)")
+        ax = e.get("target_axis")
+        if ax is not None and not (isinstance(ax, dict) and all(isinstance(ax.get(k), (list, tuple)) and len(ax[k]) == 2 for k in ("start", "end"))
+                                   and isinstance(ax.get("thickness"), (int, float))):
+            out.append(f"{where}: effect.target_axis is not {{start: [x, y], end: [x, y], thickness}} (the axis of the wall this one stands on, agent_build.target_wall_id)")
         al = e.get("alias_of")
         if al is not None and not (isinstance(al, list) and all(_text(x) and re.match(r"^i\d+_\S+$", x) for x in al)):
             out.append(f"{where}: effect.alias_of is not a list of decision keys i<round>_<id> (the standing decisions this one answers again, agent_build.made_fields)")

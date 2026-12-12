@@ -201,6 +201,7 @@ TAG = {"tag_id": "MTEXT:1", "tag": "P3 120/150", "type": "window", "width": 1.2,
 
 def _glazed_dec(target="w_L0_a3", mk="i4_p057", alias=None):
     e = {"op": "line_role", "target": target, "target_made_by": mk, "level": "L0", "role": "wall", "was": "wall", "glazed_wall": True, "openings": [copy.deepcopy(TAG)],
+         "target_axis": {"start": [1.75, 2.0], "end": [3.5, 2.0], "thickness": 0.2},
          "pointed": {target: {"kind": "wall", "level": "L0", "file": "f.dxf", "at": [267.0, 200.0], "mpu": MPU, "at_m": [2.67, 2.0], "made_by": mk}}}
     return {"id": "i5_p028", "kind": "line_role", "label": "from_documents", "model": "m", "round": 5, "reason": "a window", "inherited": {"round": 5, "from": "p028"},
             "effect": e}
@@ -279,3 +280,66 @@ def test_s1_the_made_thing_answers_to_both_keys_and_a_later_record_of_the_old_ke
     # the contract
     assert not [x for x in C.check_building({"walls": [dict(wall, start=[0, 0], end=[1, 0])]}) if "made_by" in x]
     assert any("made_by_alias" in x for x in C.check_building({"walls": [dict(wall, made_by_alias="i4_p046")]}))
+
+
+# ---- review pass 2: S7 (the place fallback takes only the maker's wall again), C5/C6 (the alias lasts through the rounds) --------------------------------
+def test_s7_a_perpendicular_or_a_beside_drawn_wall_at_the_place_is_never_the_host():
+    """The wrong case: the maker built nothing and a DRAWN wall perpendicular to the recorded wall passed 0.3 m from its centre: the window was cut across it."""
+    perp = {"id": "w_L0_012", "level_id": "L0", "start": [2.97, -1.0], "end": [2.97, 6.0], "thickness": 0.2, "height": 2.8, "evidence": []}
+    beside = _wall("w_L0_013", 0.5, 5.0, y=2.35)                  # parallel, 0.35 m off: another wall, not the maker's again
+    for w in (perp, beside):
+        b = {"walls": [copy.deepcopy(w)], "openings": [], "rooms": []}
+        out = AB.set_line_role(b, _glazed_dec(), {}, None, None)
+        assert out["outcome"] == "not_found" and b["openings"] == [], (w["id"], out)
+
+
+def test_s7_a_drawn_wall_on_the_makers_line_and_a_wall_of_another_maker_are_found():
+    for w, host in ((_wall("w_L0_007", 1.0, 4.0, y=2.0), "w_L0_007"), (_wall("w_L0_a4", 1.75, 3.5, y=2.0, made_by="i7_p003"), "w_L0_a4")):
+        b = {"walls": [w], "openings": [], "rooms": []}
+        out = AB.set_line_role(b, _glazed_dec(), {}, None, None)
+        assert out["outcome"] == "applied" and out["changed"]["wall"] == host, out
+
+
+def test_s7_a_recorded_maker_without_an_axis_finds_no_wall_by_place():
+    d = _glazed_dec()
+    del d["effect"]["target_axis"]
+    b = {"walls": [_wall("w_L0_007", 1.0, 4.0, y=2.0)], "openings": [], "rooms": []}
+    assert AB.set_line_role(b, d, {}, None, None)["outcome"] == "not_found"
+
+
+def test_s7_the_verdict_records_the_axis_of_a_made_wall():
+    from wenart.reading_agent import verify as VF
+    assert "target_axis" in open(VF.__file__).read() and C.check_accepted({"project": "t", "round": 6, "model": "m", "decisions": [
+        dict(P028, decided_by="agent", label="inferred", model="m", effect=dict(_glazed_dec()["effect"]))]}) == []
+    bad = _glazed_dec()["effect"]
+    bad["target_axis"] = {"start": [1, 2]}
+    assert any("target_axis" in x for x in C.check_accepted({"project": "t", "round": 6, "model": "m", "decisions": [
+        dict(P028, decided_by="agent", label="inferred", model="m", effect=bad)]}))
+
+
+def test_c6_the_alias_lasts_through_the_rounds(monkeypatch):
+    """Round 6 answers the standing ``i4_p046`` again (``p004``): ``alias_of``. Round 7 inherits ``p004``: it keeps the alias, the wall it makes carries both keys,
+    and a record of the first key still finds that wall in the reading of round 7."""
+    old, new = _alias_pair()
+    items = [{"id": "st075", "from": "p046", "round": 4, "kind": "line_role", "op": "line_role", "points_at": ["ls_L0_001"], "decision": old}]
+    ST.inheritable(SimpleNamespace(src=_source([]), p=params(), draft={}), {"standing": items}, [new], {})
+    assert new["alias_of"] == ["i4_p046"]
+    # the round-6 decision as the file stores it (``verify.verdict_of`` copies ``alias_of`` of the proposal into the effect)
+    d6 = _line_role("p004", 6, LINES_AT)
+    d6["effect"].update(alias_of=list(new["alias_of"]), entities="REC")
+    d6["inherited"] = None
+    # round 7: the decision is inherited again (the line set it points at is found again: ``map_points`` is the subject of the other tests)
+    monkeypatch.setattr(ST.PT, "map_points", lambda *a, **k: (["ls_L0_001"], {}, None))
+    recs, metas, skipped = ST.inheritable(SimpleNamespace(src=_source([]), p=params(), draft={}), {"standing": [
+        {"id": "st001", "from": "p004", "round": 6, "kind": "line_role", "op": "line_role", "points_at": ["ls_L0_001"], "decision": d6}]}, [], {})
+    assert [r["alias_of"] for r in recs] == [["i4_p046"]], (recs, skipped)
+    monkeypatch.undo()
+    dec7 = dict(d6, id="i6_p004", label="inferred", model="m", inherited={"round": 6, "from": "p004"}, round=6)
+    dec7["effect"] = dict(d6["effect"], was="notation")
+    rec = {"id": "REC", "line": [[1.75, 2.0], [3.5, 2.0]], "layer": "DUVAR", "rule": "x", "features": {"width": 0.2}}
+    b = {"walls": [], "openings": [], "rooms": []}
+    assert AB.set_line_role(b, dec7, {}, {"L0": [rec]}, None)["outcome"] == "applied"
+    wall = b["walls"][0]
+    assert wall["made_by"] == "i6_p004" and wall["made_by_alias"] == ["i4_p046"]
+    new_ids, moved, why, resolved = _maps(_source(b["walls"]), _glazed("p028", 5, "w_L0_a9", WALL_AT, 1.75, made_by="i4_p046"), [])
+    assert why is None and new_ids == [wall["id"]], (new_ids, why)

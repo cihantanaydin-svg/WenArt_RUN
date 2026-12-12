@@ -179,3 +179,79 @@ def test_verify_and_apply_agree_on_the_pier():
     cx = _cx([_wall("w_L0_050", start=(0.7655, 2.7266), end=(0.7655, 6.0766), thick=0.2)])
     cx.src.decisions = lambda lid: [dict(_record("wall"), features={"width": 0.45})] if lid == "L0" else []
     assert VF.built_wall_on(cx, SimpleNamespace(data={"line": LINE, "entity": REC_ID}), "L0") is None
+
+
+# ---- review pass 2: S4 (parallel), S5 (walls end to end), S6 (the removal path) ---------------------------------------------------------------------------
+import math as _m
+
+from wenart.reading_agent import params as _params
+
+
+def _wall_at(wid, a, b, thick=0.2, made_by=None):
+    w = {"id": wid, "level_id": "L0", "start": list(a), "end": list(b), "thickness": thick, "height": 2.8, "status": "unverified", "evidence": []}
+    if made_by:
+        w["made_by"] = made_by
+    return w
+
+
+def _role_dec(role="wall", was="notation", rid="REC"):
+    return {"id": "p001", "kind": "line_role", "label": "inferred", "model": "m", "round": 6, "reason": "r",
+            "effect": {"op": "line_role", "target": "ls_L0_001", "level": "L0", "role": role, "was": was, "entities": rid}}
+
+
+def test_s4_a_line_set_slanted_across_a_wall_stands_on_nothing():
+    """The wrong case: a 1.2 m line set crossing a 0.2 m wall at 5 degrees was 'covered' by it. The tolerance is the verifier's own ``line_pair_angle_deg``."""
+    p = _params()
+    w = _wall_at("w1", (0, 0), (4, 0))
+    def line(deg):
+        r, h = _m.radians(deg), 0.6
+        return [[2.0 - h * _m.cos(r), -h * _m.sin(r)], [2.0 + h * _m.cos(r), h * _m.sin(r)]]
+    assert AB.wall_stands_on(w, line(0), 0.2, p)["stands"] and AB.wall_stands_on(w, line(2.0), 0.2, p)["stands"]
+    for deg in (5, 8, 15, 90):
+        r = AB.wall_stands_on(w, line(deg), 0.2, p)
+        assert not r["parallel"] and not r["stands"], (deg, r)
+    assert "line_pair_angle_deg" in open(AB.__file__).read() and not [k for k in p if "angle" in k and k != "line_pair_angle_deg" and "stands" in k]
+
+
+def test_s5_two_walls_end_to_end_on_one_line_set_stand_on_it_together_and_no_third_is_built():
+    """The wrong case: walls 0..2 m and 2..4 m on a 4 m line set covered 0.54 each, neither stood, and a third 4 m wall was built over both."""
+    p = _params()
+    a, b = _wall_at("wa", (0, 0), (2, 0)), _wall_at("wb", (2, 0), (4, 0))
+    line = [[0.0, 0.0], [4.0, 0.0]]
+    assert not AB.wall_stands_on(a, line, 0.2, p)["stands"] and not AB.wall_stands_on(b, line, 0.2, p)["stands"]
+    on = AB.walls_stand_on([a, b], line, 0.2, p)
+    assert on["stands"] and sorted(on["walls"]) == ["wa", "wb"] and on["overlap_m"] == pytest.approx(4.0)
+    rec = {"id": "REC", "line": line, "layer": "DUVAR", "rule": "x", "features": {"width": 0.2}}
+    bld = {"walls": [a, b], "openings": [], "rooms": []}
+    out = AB.set_line_role(bld, _role_dec(), {}, {"L0": [rec]}, None)
+    assert out["outcome"] == "confirmed" and "wa" in out["message"] and "wb" in out["message"] and len(bld["walls"]) == 2, out
+    # a gap between them is not covered: the line set is built
+    bld = {"walls": [_wall_at("wa", (0, 0), (1.5, 0)), _wall_at("wb", (2.5, 0), (4, 0))], "openings": [], "rooms": []}
+    assert AB.set_line_role(bld, _role_dec(), {}, {"L0": [rec]}, None)["outcome"] == "applied"
+    # verify agrees
+    cx = _cx([_wall_at("wa", (0, 0), (2, 0)), _wall_at("wb", (2, 0), (4, 0))])
+    cx.src.decisions = lambda lid: [dict(_record("wall"), features={"width": 0.2})] if lid == "L0" else []
+    assert VF.built_wall_on(cx, SimpleNamespace(data={"line": [[0.0, 0.0], [4.0, 0.0]], "entity": REC_ID}), "L0") in ("wa, wb", "wb, wa")
+
+
+def test_s6_a_drawn_pier_past_the_pair_and_a_wall_beside_it_are_never_removed():
+    """The wrong case: a ``notation`` on a line set the draft labels wall removed a drawn 0.45 m pier lying past the end of the pair and a 0.2 m wall
+    0.125 m beside the 0.45 m pair (the clamped ``_along`` called both 'the wall on the pair')."""
+    rec = {"id": "REC2", "line": [[0.7655, 2.5266], [0.7655, 2.7266]], "layer": "DUVAR", "rule": "x", "features": {"width": 0.45}}
+    dec = _role_dec("notation", "wall", "REC2")
+    for w in (_wall_at("w_L0_007", (0.7655, 2.7266), (0.7655, 2.9266), thick=0.45), _wall_at("w_L0_008", (0.8905, 2.5266), (0.8905, 2.7266))):
+        bld = {"walls": [w], "openings": [], "rooms": []}
+        out = AB.set_line_role(bld, dict(dec, effect=dict(dec["effect"], target="ls_L0_650")), {}, {"L0": [rec]}, None)
+        assert bld["walls"] == [w] and not bld.get("agent_removed_walls") and out["outcome"] in ("not_found", "failed"), (w["id"], out)
+
+
+def test_s6_the_wall_that_is_the_pair_is_removed_and_the_measure_is_logged():
+    rec = {"id": "REC", "line": [[0.0, 0.0], [3.0, 0.0]], "layer": "DUVAR", "rule": "x", "features": {"width": 0.2}}
+    bld = {"walls": [_wall_at("w_L0_a1", (0, 0), (3, 0))], "openings": [], "rooms": []}
+    out = AB.set_line_role(bld, _role_dec("notation", "wall"), {}, {"L0": [rec]}, None)
+    assert out["outcome"] == "applied" and bld["walls"] == []
+    m = bld["agent_removed_walls"][0]["measure"]
+    assert m["wall_on_pair"]["stands"] and m["pair_covers_wall"]["stands"]
+    # a wall that runs on beyond the pair stays
+    bld = {"walls": [_wall_at("w_L0_a1", (0, 0), (9, 0))], "openings": [], "rooms": []}
+    assert AB.set_line_role(bld, _role_dec("notation", "wall"), {}, {"L0": [rec]}, None)["outcome"] == "failed" and len(bld["walls"]) == 1
