@@ -13013,6 +13013,17 @@ in ONE frame, the packet's, against the pins both storeys get from the lower sto
 where they disagree it is recorded as superseded with the ids of the pins that supersede it, never applied and never dropped silently; an anchor that is a
 storey's only placement is never superseded.
 
+**Review pass 1, findings 5, 6 and 9 (the sheets stage, `pin_registration`).** A mirror the verifier measured that does not hold in the frames as they
+stand (the second anchor over `anchor_flip_residual_m` off the reflection about the applied axis for an anchors-carried mirror, over `stacking_flip_tol_m`
+for a stack-confirmed one, another axis, no reflection) is no longer dropped to the first anchor's shift: that shift was refused by the verifier alone
+(it is the mirror that made the pair). Every decision of the storey is `failed` with the reason and "recorded, not applied", the storey is not moved, and a
+warning says so. A pair the STACK confirmed is mirrored only when the confirming pair (`confirmed_with`) was itself placed mirrored in the same run: such a
+pair is placed after the storey that confirms it (a dependency), and when that storey failed the sibling fails with "the storey that confirmed it (L2, by
+...) was not placed mirrored in this run". The second anchor of a mirror says "second anchor of the mirror, X m off the reflection", not "differs by".
+Tests: `test_review5`, `test_review6`, `test_review8_9`. Lesson (to be numbered at the merge): a mirror measured by the verifier is re-measured where it is
+applied; when it does not hold there, nothing is placed by the shift the verifier refused, and the failure is recorded with its reason; a mirror confirmed
+by the stack stands only on a confirming storey that was mirrored in the same run.
+
 ### Round R9, re-verification of real19 round 6 (12 Dec 2026; fresh packet, verify, apply and gate at code head 0967c987)
 
 The stored proposals of reader round 6 (`--reader-packet` the coordinator's packet, identity i4-7d7370cd0cb9) verified against a fresh packet made at

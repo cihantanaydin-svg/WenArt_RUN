@@ -339,6 +339,14 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         return None
 
     deps = {rid: {root_of(row[1].id) for row in rows} & set(groups) - {rid} for rid, rows in groups.items()}
+    # round R9 (review finding 6): a pair the STACK confirmed is placed after the storey that confirms it (it is mirrored only when that one was)
+    owner = {row[0]["id"]: rid for rid, rows in groups.items() for row in rows}
+    for rid, rows in groups.items():
+        for row in rows:
+            pfd = (row[0].get("effect") or {}).get("pair_flip") or {}
+            if pfd.get("measured_by") == "stack":
+                deps[rid] |= {owner[c] for c in pfd.get("confirmed_with") or [] if c in owner and owner[c] != rid}
+    mirrored_ids: set = set()                  # the decisions that placed a storey MIRRORED in this run
     sequence: list = []
     pending = set(groups)
     while pending:
@@ -362,6 +370,7 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         dec0, (pa0, pb0), a0, b0 = pairs[0]
         shift = (pa0[0] - pb0[0], pa0[1] - pb0[1])
         d_theta, pivot, note, flip_axis = 0.0, pb0, "", None
+        mirror_fail = None
         used = [dec0]
         distinct = [x for x in pairs[1:] if (x[2].get("thing"), x[3].get("thing")) != (a0.get("thing"), b0.get("thing"))]
         if distinct:
@@ -382,17 +391,32 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             pf = (dec1.get("effect") or {}).get("pair_flip") or {}
             if pf.get("applied") and pf.get("ok") and pf.get("kind") in ("x", "y") and sorted(pf.get("with") or []) == sorted([dec0["id"], dec1["id"]]):
                 fl, fnote = RG.anchor_flip(pa0, pb0, pa1, pb1, q)
-                if fl is not None and fl["kind"] == pf["kind"] and pf.get("measured_by") == "anchors" and fl["residual_m"] > q["anchor_flip_residual_m"]:
-                    fl, fnote = None, (f"the second anchor lies {fl['residual_m']:.2f} m off the reflection (over {q['anchor_flip_residual_m']:.2f}): "
-                                       f"the anchors no longer carry it")      # round R9 (cause 1): the measure that carried it must hold in these frames too
-                if fl is not None and fl["kind"] == pf["kind"]:
+                measure = pf.get("measured_by") or "wall_overlap"
+                lim = q["anchor_flip_residual_m"] if measure == "anchors" else q["stacking_flip_tol_m"]
+                if fl is None:
+                    mirror_fail = fnote.lstrip("; ") or "no reflection"
+                elif fl["kind"] != pf["kind"]:
+                    mirror_fail = f"the axis is {fl['kind'] or 'no axis of the drawing'} now, not {pf['kind']}"
+                elif measure in ("anchors", "stack") and fl["snapped_residual_m"] > lim:
+                    # round R9 (findings 3, 5): the measure that carried the mirror must hold in these frames, about the axis the pin applies
+                    mirror_fail = (f"the second anchor lies {fl['snapped_residual_m']:.2f} m off the reflection about the axis the pin applies "
+                                   f"(over {lim:.2f} m): the {measure} no longer carry it")
+                elif measure == "stack" and not (pf.get("confirmed_with") and all(c in mirrored_ids for c in pf["confirmed_with"])):
+                    mirror_fail = (f"the storey that confirmed it ({pf.get('confirmed_by')}, by {', '.join(pf.get('confirmed_with') or []) or 'no anchors'}) "
+                                   f"was not placed mirrored in this run")
+                else:
                     flip_axis = 90.0 if fl["kind"] == "x" else 0.0
                     used.append(dec1)
                     d_theta, note = 0.0, (f"; MIRRORED about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis (the two anchors say the "
-                                          f"storey is drawn as the mirror image of the one below: {pf.get('why')}; carried by "
-                                          f"{pf.get('measured_by') or 'the wall overlap'}; inferred)")
-                else:
-                    note += f"; the mirror the verifier measured does not hold in the frames as they stand: {fnote or 'another axis'}"
+                                          f"storey is drawn as the mirror image of the one below: {pf.get('why')}; carried by {measure}; inferred)")
+        if mirror_fail:
+            # the shift alone was refused by the verifier (it is the mirror that made the pair): the storey is NOT placed by it, and no decision is applied
+            msg = (f"the mirror the verifier measured does not hold in the frames as they stand: {mirror_fail}; the storey is not moved "
+                   f"(the shift alone was refused: recorded, not applied)")
+            for dec, *_ in pairs:
+                out.append(outcome(dec, "failed", msg))
+            warnings.append(f"the reasoning reader's stacking_anchor decisions {', '.join(d[0]['id'] for d in pairs)} ({rb.id}): {msg}")
+            continue
         state, why = RG.anchor_state_flipped(shift, True, False, q, rb.id, flip_axis is not None)   # a storey on its anchor already still has to be mirrored
         if state in ("failed", "confirmed"):
             for dec, *_ in pairs:
@@ -431,6 +455,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         # round R9 (cause 3): a shift-only anchor that stands on ANOTHER lower storey than the anchor used (two upper storeys, the lower one placed
         # by its own anchors) and that the mirror placement leaves over ``anchor_confirm_m`` off is superseded: recorded, not applied
         placed = RG.Pin(shift[0], shift[1], flip_axis, pivot) if flip_axis is not None else None
+        if placed is not None:
+            mirrored_ids.update(d["id"] for d in used)
         superseded: dict = {}
         if placed is not None:
             for dec, (pa, pb), a, _b in pairs:
@@ -454,11 +480,11 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                 changed.update(mirrored=True, flip_axis_deg=flip_axis, pivot=[round(float(pivot[0]), 4), round(float(pivot[1]), 4)])
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
-                               + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q, placed), changed))
+                               + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q, placed, any(dec is u for u in used[1:])), changed))
     return out
 
 
-def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict, pin=None) -> str:
+def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict, pin=None, second: bool = False) -> str:
     """Review of 9 Dec 2026 (S1): of several anchors of one pair of storeys, the first one moves the storey; the verdict of each says
     which was used and how the other stands against the placement: ``confirmed within`` (its two things lie within ``anchor_confirm_m``
     of each other after the move) or ``differs by`` (the metres they still lie apart)."""
@@ -475,6 +501,8 @@ def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict, pin=
         gap = math.hypot(pa[0] - pm[0], pa[1] - pm[1])
     else:
         gap = math.hypot(pa[0] - pb[0] - shift[0], pa[1] - pb[1] - shift[1])
+    if second:                                       # round R9 (review finding 9): the second anchor of a mirror is used too; its distance is the residual
+        return f"; {used['id']} is the anchor used; this is the second anchor of the mirror, {gap:.2f} m off the reflection"
     if gap <= q["anchor_confirm_m"]:
         return f"; {used['id']} is the anchor used; this one is confirmed within {gap:.3f} m of it"
     return f"; {used['id']} is the anchor used; this one differs by {gap:.2f} m from it"

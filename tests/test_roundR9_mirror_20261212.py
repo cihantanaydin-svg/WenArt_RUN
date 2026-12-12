@@ -471,6 +471,56 @@ def test_review4_the_mirror_line_of_the_map_is_compared_not_the_pivots():
     assert done[0]["effect"]["pair_flip"]["applied"] is False and not done[0]["effect"]["pair_flip"].get("confirmed_by")
 
 
+def two_region_case(l2_extra=0.0, l1_by="anchors", with_l1_stack=False):
+    """L1 and L2 on the reference storey; both drawn mirrored. ``l2_extra``: the second pair of L2 is that much longer (m)."""
+    from shapely.geometry import Polygon
+
+    outline = Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])
+    ref = R2._fake_region("r1", [1, 0, 0, 0, 1, 0], outline, "L0", 0, "Zemin Kat")
+
+    def upper(rid, level, order, box):
+        return R2._fake_region(rid, [1, 0, 3.0, 0, 1, 1.0], outline, level, order, f"{order}. Kat", box=box)
+    l1, l2 = upper("r3", "L1", 1, (60, 0, 70, 10)), upper("r4", "L2", 2, (80, 0, 90, 10))
+    a0, a1 = (4.0, 3.0), (16.0, 7.0)
+    b0, b1 = (23.0, 2.0), (11.0, 6.0)
+    va = (a1[0] - a0[0], a1[1] - a0[1])
+    ln = math.hypot(*va)
+    k = (ln + l2_extra) / ln
+    b1_long = (b0[0] - va[0] * k, b0[1] + va[1] * k)
+    decs = []
+    for n, (up, second, by) in enumerate(((l1, b1, l1_by), (l2, b1_long, "anchors"))):
+        pf = {"ok": True, "applied": True, "kind": "x", "axis_deg": 90.0, "pivot": [26.0, 3.0], "measured_by": by, "why": "carried",
+              "with": [f"n{n}0", f"n{n}1"]}
+        if by == "stack":
+            pf.update(confirmed_by="L2", confirmed_with=["n10", "n11"])
+        for k_, (a, b) in enumerate(((a0, b0), (a1, second))):
+            d = R2._decision(f"n{n}{k_}", ref, up, list(a), list(b), f"ta{n}{k_}", f"tb{n}{k_}")
+            d["effect"]["measured"] = True
+            d["effect"]["pair_flip"] = dict(pf)
+            decs.append(d)
+    from wenart.ingest import agent_reading as AGR
+
+    out = AGR.pin_registration([ref, l1, l2], ref, {"r1": outline, "r3": outline, "r4": outline}, {"project": "x", "decisions": decs}, [])
+    return {o["id"]: o for o in out}, l1, l2
+
+
+def test_review5_a_mirror_that_fails_at_apply_is_recorded_not_applied_and_the_storey_is_not_moved_by_the_shift_alone():
+    out, l1, l2 = two_region_case(l2_extra=0.12)                         # over anchor_flip_residual_m (0.10), under stacking_flip_tol_m
+    assert [out[k]["outcome"] for k in ("n10", "n11")] == ["failed", "failed"], out
+    assert "not hold" in out["n11"]["message"] and "off the reflection" in out["n11"]["message"] and "recorded, not applied" in out["n11"]["message"]
+    assert l2.transform_to_building == [1, 0, 3.0, 0, 1, 1.0] and not l2.registration.get("mirrored"), l2.transform_to_building
+    assert l1.registration.get("mirrored") is True, "the other storey is placed as before"
+
+
+def test_review6_a_stack_confirmed_pair_is_mirrored_only_when_the_confirming_storey_was_mirrored_in_the_same_run():
+    out, l1, l2 = two_region_case(l1_by="stack")
+    assert [out[k]["outcome"] for k in ("n00", "n01", "n10", "n11")] == ["applied"] * 4
+    assert l1.registration.get("mirrored") is True and l2.registration.get("mirrored") is True
+    out, l1, l2 = two_region_case(l2_extra=0.12, l1_by="stack")           # the confirming storey fails at apply
+    assert [out[k]["outcome"] for k in ("n00", "n01")] == ["failed", "failed"] and "was not placed mirrored in this run" in out["n01"]["message"], out
+    assert not l1.registration.get("mirrored")
+
+
 def test_review7_two_mirror_pins_within_their_residuals_do_not_supersede_a_shared_thing():
     cx, done = two_mirrored_storeys()
     a = mirror_up(A1)
@@ -482,18 +532,9 @@ def test_review7_two_mirror_pins_within_their_residuals_do_not_supersede_a_share
     assert BUILTIN["anchor_supersede_m"] == params()["anchor_supersede_m"] >= params()["anchor_flip_residual_m"]
 
 
-def test_review10_a_record_that_the_second_run_removes_takes_its_text_and_its_changes_draft_with_it():
-    cx, done = two_mirrored_storeys()
-    a = mirror_up(A1)
-    done[4] = inherited("i1", a, (a[0] + 1.7, a[1]))
-    VF.supersede_inherited(cx, done)
-    assert done[4]["changes_draft"] is False and "superseded by" in done[4]["message"]
-    done[4]["effect"]["anchor_b"]["at"] = list(a)                         # the effect was replaced in between: the two things lie together now
-    VF.supersede_inherited(cx, done)
-    assert "superseded" not in done[4]["effect"] and done[4]["changes_draft"] is True and "superseded by" not in done[4]["message"], done[4]["message"]
-
-
-def test_review8_the_superseded_note_says_recorded_not_applied_once():
+def test_review8_9_the_notes_say_each_thing_once_and_the_second_anchor_of_a_mirror_is_not_a_disagreement():
+    out, l1, l2 = two_region_case()
+    assert "second anchor of the mirror" in out["n01"]["message"] and "differs by" not in out["n01"]["message"], out["n01"]["message"]
     from wenart.ingest import agent_reading as AGR
     from shapely.geometry import Polygon
 
@@ -505,3 +546,14 @@ def test_review8_the_superseded_note_says_recorded_not_applied_once():
     d["effect"]["superseded"] = {"by": ["p1"], "gap_m": 1.7, "why": "a shift only"}
     got = AGR.pin_registration([ref, up], ref, {}, {"project": "x", "decisions": [d]}, [])[0]["message"]
     assert got.count("recorded, not applied") == 1, got
+
+
+def test_review10_a_record_that_the_second_run_removes_takes_its_text_and_its_changes_draft_with_it():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, (a[0] + 1.7, a[1]))
+    VF.supersede_inherited(cx, done)
+    assert done[4]["changes_draft"] is False and "superseded by" in done[4]["message"]
+    done[4]["effect"]["anchor_b"]["at"] = list(a)                         # the effect was replaced in between: the two things lie together now
+    VF.supersede_inherited(cx, done)
+    assert "superseded" not in done[4]["effect"] and done[4]["changes_draft"] is True and "superseded by" not in done[4]["message"], done[4]["message"]
