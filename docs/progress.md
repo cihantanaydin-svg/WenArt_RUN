@@ -13026,22 +13026,23 @@ by the stack stands only on a confirming storey that was mirrored in the same ru
 
 **Review pass 1, finding 11 (contract).** `check_anchor_effect` also checks `effect.measured_by` (anchors, wall_overlap or stack) and `pair_flip.confirmed_with` (the two ids of the confirming anchors). Test: `test_review11`.
 
-### Round R9, re-verification of real19 round 6 (12 Dec 2026; fresh packet, verify, apply and gate at code head 0967c987)
+### Round R9, re-verification of real19 round 6 (12 Dec 2026; fresh packet, verify, apply and gate at code head 1451ce85, after review pass 1)
 
 The stored proposals of reader round 6 (`--reader-packet` the coordinator's packet, identity i4-7d7370cd0cb9) verified against a fresh packet made at
-the code head of the three causes (`packet --project real19 --round 6`, `round5/feedback.md` copied), then `apply` and `gate --projects real19 --round 6`.
+the code head (`packet --project real19 --round 6`, `round5/feedback.md` copied), then `apply` and `gate --projects real19 --round 6`. The first
+re-verification (head 0967c987) had superseded `i2_p002` / `i2_p004`; review pass 1 showed that was a frame mix (see cause 3) and it is withdrawn.
 
 | pair | storey | before R9 | now | measure that carried it |
 |---|---|---|---|---|
-| p001 / p002 | L1 on L0 | p001 from_documents, p002 rejected (0.23 to 0.26: gain under 0.05) | both `inferred`, mirrored | anchors (residual 0.049 m, shift leaves 4.87 m, overlap 0.23 to 0.26 does not fall) |
-| p003 / p004 | L2 on L0 | inferred, mirrored (0.26 to 0.35) | unchanged | wall_overlap (the gain is enough: a sufficient measure as before) |
-| p005 / p006 | L3 on L0 | p005 from_documents, p006 rejected (0.23 to 0.27) | both `inferred`, mirrored | anchors (residual 0.063 m, shift leaves 4.86 m, overlap 0.23 to 0.27 does not fall) |
-| i2_p002 / i2_p004 | L2 on L1 (inherited shift 1.70 m) | applied (a shift on the mirrored L2) | recorded, superseded by p001 to p004 (gap 1.70 m under the pins) | cause 3 |
-| i2_p003 | L3 on L1 (inherited) | applied | applied, "confirmed within 0.011 m" of the mirrored placement | the pins agree: nothing to supersede |
+| p001 / p002 | L1 on L0 | p001 from_documents, p002 rejected (0.23 to 0.26: gain under 0.05) | both `inferred`, mirrored | anchors (residual 0.053 m about the applied axis, shift gap 4.87 m, overlap 0.23 to 0.26 does not fall) |
+| p003 / p004 | L2 on L0 | inferred, mirrored (0.26 to 0.35) | unchanged | wall_overlap (the gain is enough) |
+| p005 / p006 | L3 on L0 | p005 from_documents, p006 rejected (0.23 to 0.27) | both `inferred`, mirrored | anchors (residual 0.063 m, shift gap 4.86 m, overlap 0.23 to 0.27 does not fall) |
+| i2_p002 / i2_p004 | L2 on L1 (inherited) | applied | applied, "confirmed within 0.000 m" of the mirrored placement (packet frame) | the pins agree: nothing to supersede |
+| i2_p003 | L3 on L1 (inherited) | applied | applied, "confirmed within 0.011 m" | the pins agree |
 
-Cause 2 (the stack confirms) did not need to act here: all three pairs stand on their own measures (L1 and L3 by the anchors, L2 by the walls).
-The sheets stage places r4 (L1), r5 (L2) and r6 (L3) `agent_anchor`, mirrored about the vertical axis (90 degrees). Gate (`holds`, fresh process 0
-critical against re-run 0):
+Cause 2 did not act on real19 (all three pairs stand on their own measures), and cause 3 is a guard only here. `apply.md` says of the second anchors "second
+anchor of the mirror, 0.05 m (0.06 m) off the reflection". r4 (L1), r5 (L2) and r6 (L3) are `agent_anchor`, mirrored about the vertical axis. Gate
+(`holds`, fresh process 0 critical against re-run 0):
 
 | | before (published round-4 state / unpinned baseline) | this run (R9) | round 6 as coordinated (before R9) |
 |---|---|---|---|
@@ -13049,5 +13050,5 @@ critical against re-run 0):
 | self-check findings (new / gone) | 85 | 78 (17 / 24) | 85 (12 / 12) |
 | critical findings | 0 | 0 | 0 |
 
-The phase-2 target (loop open findings fall by more than half) is not met; the round only places the three storeys as the drawings say.
-Not published (the coordinator decides after the review).
+The phase-2 target (loop open findings fall by more than half) is not met; the round only places the three storeys as the drawings say. Not published
+(the coordinator decides after the review).
