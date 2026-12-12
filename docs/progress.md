@@ -12950,3 +12950,31 @@ accepted on an entrance-only plan and refused when an interior door is drawn.
 
 **Lesson (text for `lessons add`, the coordinator numbers it).** "A plan that draws the entrance doors of its flats and no other door draws no
 interior door: the refusal of the door-from-twin rule counts the flat's own doors, never a door onto the common space or to the outside."
+
+## Round R8, cause 1: fit rules for the finding kinds the round-5 readers could not answer (12 Dec 2026)
+
+**What was seen.** Reader round 5 on real19 could answer a finding only where `reading_agent.fit` had a rule for its kind; for `balcony_no_door` on a plan
+that draws no door at all, `habitable_no_window` / `kitchen_no_window` on a plan that draws no window, RC14 `mirror_twins` and RC14 `no_entrance` the
+verdict was recorded and refuted nothing ("a kind with no fit rule").
+
+**The rules** (`wenart/reading_agent/fit.py`; each measures what the reader points at against the drawing and refuses otherwise):
+
+| key | the verdict fits when | label |
+|---|---|---|
+| `balcony_no_door` (beside `fit_canopy`) | `fit_no_door_drawn`: the plan of the finding's level draws no door at all: no door with drawn evidence, size tag or drawn gap (`doors.draws_door`, `drawn_door_evidence`), no `stroke_role` door decision of the level | waiver, `inferred` |
+| `habitable_no_window`, `kitchen_no_window`, `RC14:room_without_window` | `fit_no_window_drawn`: no window of the reading that is not inferred, no window or glass stroke role, no `draws_windows` in the sheets' record `level_inference.windows` | waiver, `inferred` |
+| `RC14:mirror_twins` | the evidence is one of the two twin rooms or a text inside one, and either `fit_twins_named_apart` (both labels are the drawing's own, not mirrored from the twin, and share no word) or `fit_twins_doors_not_drawn` (a "ways in" finding on a level that draws no interior door, `doors.level_draws_interior_doors`) | named apart: by the drawing; no doors: waiver, `inferred` |
+| `RC14:no_entrance` | `fit_entrance_door_drawn` (a drawn door of the level's outer wall, a room on exactly one side, on the other neither a room nor a balcony or terrace) or `fit_entrance_label_door` (a text of the room-name table's entrance role with such a door within the loop's own entrance reach) | by the drawing |
+
+A verdict accepted by a waiver rule carries `effect.waived` `{rule, reason, evidence, level}` (`fit.waiver_of`), its status reason ends "[waived: ...]", its label is
+`inferred` even when the evidence is a drawn thing, and the row of `finding_verdicts.json` / `agent_finding_verdicts` carries `waived` (contract
+`check_waiver`). The status stays `refuted_by_agent` (no new status: the loop, the self-check and the contracts already read it); "waived" is the field. The
+tests that used `habitable_no_window` as the kind without a rule (`test_roundR2_findings`) use `bedroom_through_bathroom`. No new threshold.
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (cause 1, 6): each kind accepted on its case and refused where the plan draws the thing (a door, a
+window, an interior door, a label alike, a door with no drawn evidence, a door onto the balcony strip, a label with no door beside it), the waiver
+through the row, the contract and the status reason. They fail on the code before.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A finding that names a door or a window the reading lacks is a fact about the drawing
+only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole
+level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing."

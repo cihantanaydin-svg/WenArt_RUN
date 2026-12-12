@@ -82,11 +82,17 @@ def finding_verdict_rows(doc: dict) -> list:
     finding that was not open) is recorded in ``accepted.json`` and refutes nothing (review of 9 Dec 2026, pass 2, B2). Round R3 (item 2): the
     ``finding`` of a loop finding is the LOOP's own id (with ``/``, ``#`` and ``|``), mapped from the packet id or question id the reader
     named (``verify.finding_of``); the structure loop matches it (``loop.mark_refuted_by_agent``)."""
-    return [{"id": d["id"], "finding": d["effect"].get("loop_id") or d["effect"]["finding"], "verdict": d["effect"]["verdict"],
-             "because": d["effect"].get("because"),
-             "evidence": d["effect"]["evidence"], "fingerprint": d["effect"].get("fingerprint"), "model": d.get("model"),
-             "round": d.get("round"), "fit_rule": d["effect"]["fit_rule"]}
-            for d in doc["decisions"] if d["effect"].get("op") == "finding_verdict" and d["effect"].get("fit_rule") and d.get("changes_draft")]
+    out = []
+    for d in doc["decisions"]:
+        e = d["effect"]
+        if e.get("op") != "finding_verdict" or not e.get("fit_rule") or not d.get("changes_draft"):
+            continue
+        row = {"id": d["id"], "finding": e.get("loop_id") or e["finding"], "verdict": e["verdict"], "because": e.get("because"),
+               "evidence": e["evidence"], "fingerprint": e.get("fingerprint"), "model": d.get("model"), "round": d.get("round"), "fit_rule": e["fit_rule"]}
+        if e.get("waived"):
+            row["waived"] = e["waived"]            # round R8 (cause 1): the plan's convention that explains the finding
+        out.append(row)
+    return out
 
 
 def self_check_of(doc: Optional[dict]) -> dict:

@@ -90,3 +90,211 @@ def test_r8_cause3_the_reader_is_accepted_on_a_plan_that_draws_its_entrance_door
     no, msg2, *_ = VF.v_door_from_twin(SimpleNamespace(src=SimpleNamespace(building=b2)), dict(rec, points_at=["r_L1_kitchen"]),
                                        SimpleNamespace(kind="room", id="r_L1_kitchen"), [], {})
     assert no == VF.REJECTED and "interior door" in msg2
+
+
+# ================================================================================================================ cause 1
+import json  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+import test_roundR3_reading_agent_20261209 as R3  # noqa: E402
+
+ARC = [{"file": "x.dwg", "method": "vector", "confidence": 0.9, "entity": "ARC:7"}]
+
+
+def _sq(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def _b8(door=False, window=False, balcony=True, entrance=False) -> dict:
+    """One storey 8 x 6 m with four outer walls; a living room and a bedroom side by side, a balcony strip beside the south wall."""
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "documents": [], "level_marks": [], "furniture": [], "openings": [],
+         "walls": [{"id": f"w_L0_{k}", "level_id": "L0", "start": s, "end": e, "thickness": 0.2, "exterior": True}
+                   for k, (s, e) in {"s": ([0, 0], [8, 0]), "e": ([8, 0], [8, 6]), "n": ([8, 6], [0, 6]), "w": ([0, 6], [0, 0])}.items()],
+         "rooms": [{"id": "r_L0_liv", "level_id": "L0", "label": "Salon", "label_raw": "SALON", "room_type": "living", "polygon": _sq(0, 0, 4, 6)},
+                   {"id": "r_L0_bed", "level_id": "L0", "label": "Yatak", "label_raw": "YATAK", "room_type": "bedroom", "polygon": _sq(4, 0, 8, 6)}],
+         "site": {"outdoor_spaces": [{"id": "os_L0_bal", "level_id": "L0", "kind": "balcony", "label": "Balkon", "polygon": _sq(0, -2, 4, 0)}]
+                  if balcony else []}}
+    if door:
+        b["openings"].append({"id": "d_L0_x", "type": "door", "level_id": "L0", "wall_id": "w_L0_s", "center": [6.0, 0.0], "width": 0.9,
+                              "height": 2.1, "evidence": ARC})
+    if window:
+        b["openings"].append({"id": "o_L0_win", "type": "window", "level_id": "L0", "wall_id": "w_L0_n", "center": [2.0, 6.0], "width": 1.2,
+                              "evidence": [{"file": "x.dwg", "method": "vector", "confidence": 0.9, "entity": "LINE:1"}]})
+    if entrance:
+        b["openings"].append({"id": "d_L0_in", "type": "door", "level_id": "L0", "wall_id": "w_L0_n", "center": [6.0, 6.0], "width": 1.0,
+                              "height": 2.1, "evidence": ARC})
+    return b
+
+
+def _cx8(b, loop=(), sc=(), reading_dir=None):
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    rows = [dict(r, id=f"sc{k + 1:03d}", advisory=False, severity=r.get("severity", "major")) for k, r in enumerate(sc)]
+    draft = {"self_check": {"findings": rows}, "per_level": {}, "levels": [], "stairs": [], "completions": [], "regions": [],
+             "loop_findings": {"open": len(loop), "rows": DR.loop_rows([R3._loop_finding(id=f"loop/p/L0#{k}", **l) for k, l in enumerate(loop)])}}
+    return VF.Ctx(Source("p", b, {}, reading_dir=reading_dir), draft, [], VF.params())
+
+
+def _verdict8(cx, finding, evidence, verdict="false"):
+    from wenart.reading_agent import verify as VF
+
+    return VF.v_finding_verdict(cx, {"id": "f", "kind": "finding_verdict", "points_at": list(evidence),
+                                     "answer": {"finding": finding, "verdict": verdict, "because": "the plan says so"}})
+
+
+def _lf(cx, kind):
+    return next(r["id"] for r in cx.draft["loop_findings"]["rows"] if r["kind"] == kind)
+
+
+def test_r8_cause1_balcony_without_a_door_is_waived_when_the_plan_draws_no_door_and_refused_when_it_draws_one(tmp_path):
+    loop = [{"kind": "balcony_no_door", "check": "plausibility", "level": "L0", "place": [2.0, -1.0], "element_ids": ["os_L0_bal"],
+             "description": "os_L0_bal: a balcony with no door"}]
+    cx = _cx8(_b8(), loop)
+    v, msg, checks, effect, changes = _verdict8(cx, _lf(cx, "balcony_no_door"), ["os_L0_bal"])
+    assert v == "accepted_inferred" and changes and effect["fit_rule"] == "balcony_no_door", msg
+    assert effect["waived"]["rule"] == "fit_no_door_drawn" and effect["waived"]["evidence"] == ["os_L0_bal"] and "no door" in effect["waived"]["reason"]
+    # the wrong case: the plan draws a door (anywhere on the level): the missing balcony door is a reading miss
+    cx2 = _cx8(_b8(door=True), loop)
+    v2, msg2, *_ = _verdict8(cx2, _lf(cx2, "balcony_no_door"), ["os_L0_bal"])
+    assert v2 == "rejected" and "draws doors" in msg2, msg2
+    # the reader's own stroke roles count: a door stroke role on the level, no door opening in the reading
+    d = tmp_path / "reading_check"
+    d.mkdir()
+    (d / "decisions_L0.json").write_text(json.dumps({"records": [{"kind": "stroke_role", "role": "door", "final_answer": "door", "n": 4}]}))
+    cx3 = _cx8(_b8(), loop, reading_dir=tmp_path)
+    v3, msg3, *_ = _verdict8(cx3, _lf(cx3, "balcony_no_door"), ["os_L0_bal"])
+    assert v3 == "rejected" and "stroke role" in msg3, msg3
+
+
+def test_r8_cause1_a_room_without_a_window_is_waived_only_on_a_plan_that_draws_no_window():
+    loop = [{"kind": "habitable_no_window", "check": "plausibility", "level": "L0", "place": [2.0, 3.0], "element_ids": ["r_L0_liv"],
+             "description": "r_L0_liv: a habitable room with no window"},
+            {"kind": "kitchen_no_window", "check": "plausibility", "level": "L0", "place": [6.0, 3.0], "element_ids": ["r_L0_bed"],
+             "description": "r_L0_bed: a kitchen with no window"}]
+    cx = _cx8(_b8(), loop)
+    for kind, room in (("habitable_no_window", "r_L0_liv"), ("kitchen_no_window", "r_L0_bed")):
+        v, msg, checks, effect, changes = _verdict8(cx, _lf(cx, kind), [room])
+        assert v == "accepted_inferred" and changes and effect["waived"]["rule"] == "fit_no_window_drawn", (kind, msg)
+    cx2 = _cx8(_b8(window=True), loop)
+    v2, msg2, *_ = _verdict8(cx2, _lf(cx2, "habitable_no_window"), ["r_L0_liv"])
+    assert v2 == "rejected" and "draws windows" in msg2, msg2
+    # the sheets' own record that the plan draws windows is a window drawn, though the reading holds none
+    b3 = _b8()
+    b3["level_inference"] = {"windows": {"levels": {"L0": {"drawing": {"draws_windows": True}, "windows_read": 0}}}}
+    cx3 = _cx8(b3, loop)
+    assert _verdict8(cx3, _lf(cx3, "kitchen_no_window"), ["r_L0_bed"])[0] == "rejected"
+    # an inferred window is no drawn window
+    b4 = _b8(window=True)
+    b4["openings"][0]["inferred"] = True
+    cx4 = _cx8(b4, loop)
+    assert _verdict8(cx4, _lf(cx4, "habitable_no_window"), ["r_L0_liv"])[0] == "accepted_inferred"
+
+
+def _twin_sc(a="r_L0_liv", b="r_L0_bed", msg="r_L0_liv 'Salon' and its twin r_L0_bed 'Yatak' (label mirrored) differ: ways in 1 / 0: one of them cannot be entered"):
+    return [{"check": "RC14", "rule": "mirror_twins", "level": "L0", "message": msg, "element_ids": [a, b], "place": [6.0, 3.0]}]
+
+
+def test_r8_cause1_mirror_twins_the_two_rooms_the_drawing_names_apart_or_a_plan_without_interior_doors():
+    cx = _cx8(_b8(), sc=_twin_sc())
+    v, msg, checks, effect, changes = _verdict8(cx, "sc001", ["r_L0_liv", "r_L0_bed"])
+    assert effect["fit_rule"] == "RC14:mirror_twins"
+    # (1) the labels are the drawing's own and share no word: the drawing names them apart; the plan draws no interior door either
+    assert v == "accepted_inferred" and changes, msg
+    # the wrong cases: a label that was mirrored from the twin is no name the drawing wrote ...
+    b = _b8(door=True)                             # ... and the plan draws a door (an interior one: it joins nothing outside)
+    b["openings"][0].update(wall_id="w_L0_s", center=[4.0, 0.0])
+    b["walls"].append({"id": "w_L0_m", "level_id": "L0", "start": [4, 0], "end": [4, 6], "thickness": 0.2})
+    b["openings"][0].update(wall_id="w_L0_m", center=[4.0, 3.0])
+    b["rooms"][1]["label_inferred"] = {"method": "mirror", "of": "r_L0_liv"}
+    cx2 = _cx8(b, sc=_twin_sc())
+    v2, msg2, *_ = _verdict8(cx2, "sc001", ["r_L0_liv", "r_L0_bed"])
+    assert v2 == "rejected" and "interior door" in msg2 and "mirrored from its twin" in msg2, msg2
+    # a text that is no twin, a room that is none of the pair, and a finding of another kind (the type differs, not the way in)
+    cx3 = _cx8(_b8(), sc=_twin_sc(msg="r_L0_liv 'Salon' and its twin r_L0_bed 'Yatak' differ: area 20 / 10 m2"))
+    v3, msg3, *_ = _verdict8(cx3, "sc001", ["r_L0_liv"])
+    assert v3 == "accepted_inferred", "named apart by the drawn labels: the area finding is refuted too"
+    b4 = _b8()
+    b4["rooms"].append({"id": "r_L0_x", "level_id": "L0", "label": "Salon", "label_raw": "SALON", "room_type": "living", "polygon": _sq(10, 0, 12, 2)})
+    b4["rooms"][1].update(label="Salon", label_raw="SALON")
+    cx4 = _cx8(b4, sc=_twin_sc())
+    v4, msg4, *_ = _verdict8(cx4, "sc001", ["r_L0_x"])
+    assert v4 == "rejected", msg4
+    v5, msg5, *_ = _verdict8(cx4, "sc001", ["r_L0_liv"])
+    assert v5 == "accepted_inferred" and "doors_not_drawn" in json.dumps(_verdict8(cx4, "sc001", ["r_L0_liv"])[3]["waived"]), msg5   # the labels are alike: only the plan's no-door convention remains
+
+
+def test_r8_cause1_a_text_inside_one_of_the_twins_is_evidence_like_the_room():
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import source as SRC
+    from wenart.reading_agent.source import Source
+
+    cx = SimpleNamespace(p=FT_params(), src=Source("p", _b8(), {}))
+    row = _twin_sc()[0]
+    inside = SRC.Thing(id="TEXT:1", kind="text", level="L0", text="SALON", bpoints=[(2.0, 3.0)])
+    outside = SRC.Thing(id="TEXT:2", kind="text", level="L0", text="SALON", bpoints=[(20.0, 3.0)])
+    assert FT.fit_twins_named_apart(cx, row, inside) is None
+    assert "neither of the twin rooms" in FT.fit_twins_named_apart(cx, row, outside)
+
+
+def FT_params():
+    from wenart.reading_agent import params as RAP
+
+    return RAP()
+
+
+def test_r8_cause1_no_entrance_a_drawn_door_of_the_outer_wall_or_the_entrance_label_beside_one():
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent import source as SRC
+    from wenart.reading_agent.source import Source
+
+    b = _b8(entrance=True)
+    cx = SimpleNamespace(p=FT_params(), src=Source("p", b, {}))
+    row = {"check": "RC14", "rule": "no_entrance", "level": "L0", "message": "no door leads from the outside into the building on L0", "element_ids": [], "place": None}
+    door = cx.src.resolve("d_L0_in")
+    assert FT.fit_entrance_door_drawn(cx, row, door) is None
+    label = SRC.Thing(id="TEXT:9", kind="text", level="L0", text="GİRİŞ", bpoints=[(6.0, 6.8)])
+    assert FT.fit_entrance_label_door(cx, row, label) is None
+    # the wrong cases: a door with no drawn evidence; an inside door; a door onto the balcony; a label with no door beside it; a label that names no entrance
+    b["openings"][0]["evidence"] = [{"file": "x.dwg", "method": "inferred", "rule": "inferred_door"}]
+    assert "no drawn door evidence" in FT.fit_entrance_door_drawn(cx, row, cx.src.resolve("d_L0_in"))
+    b["openings"][0]["evidence"] = ARC
+    b["walls"].append({"id": "w_L0_m", "level_id": "L0", "start": [4, 0], "end": [4, 6], "thickness": 0.2})
+    b["openings"].append({"id": "d_L0_mid", "type": "door", "level_id": "L0", "wall_id": "w_L0_m", "center": [4.0, 3.0], "width": 0.9, "height": 2.1, "evidence": ARC})
+    cx = SimpleNamespace(p=FT_params(), src=Source("p", b, {}))
+    assert "inside the plan's outline" in FT.fit_entrance_door_drawn(cx, row, cx.src.resolve("d_L0_mid"))
+    b["openings"].append({"id": "d_L0_bal", "type": "door", "level_id": "L0", "wall_id": "w_L0_s", "center": [2.0, 0.0], "width": 0.9, "height": 2.1, "evidence": ARC})
+    cx = SimpleNamespace(p=FT_params(), src=Source("p", b, {}))
+    assert FT.fit_entrance_door_drawn(cx, row, cx.src.resolve("d_L0_bal")), "a door onto the balcony strip is no way in from the outside"
+    far = SRC.Thing(id="TEXT:8", kind="text", level="L0", text="GİRİŞ", bpoints=[(0.5, 3.0)])
+    assert "no drawn entrance door" in FT.fit_entrance_label_door(cx, row, far)
+    salon = SRC.Thing(id="TEXT:7", kind="text", level="L0", text="SALON", bpoints=[(6.0, 6.8)])
+    assert "names no entrance" in FT.fit_entrance_label_door(cx, row, salon)
+    # the verdict end to end: the door is accepted as evidence (inferred: the reading did not count it), a balcony door is rejected
+    cx = _cx8(b, sc=[row])
+    v, msg, checks, effect, changes = _verdict8(cx, "sc001", ["d_L0_in"])
+    assert v == "accepted_from_documents" and changes and effect["fit_rule"] == "RC14:no_entrance", msg
+    assert _verdict8(cx, "sc001", ["d_L0_bal"])[0] == "rejected"
+
+
+def test_r8_cause1_a_waiver_is_carried_into_the_verdict_row_the_contract_and_the_status_reason():
+    from wenart.reading_agent import apply as AP
+    from wenart.reading_check import loop as LP
+    from wenart.schema import contracts as C
+
+    loop = [{"kind": "habitable_no_window", "check": "plausibility", "level": "L0", "place": [2.0, 3.0], "element_ids": ["r_L0_liv"],
+             "description": "r_L0_liv: a habitable room with no window"}]
+    cx = _cx8(_b8(), loop)
+    v, msg, checks, effect, changes = _verdict8(cx, _lf(cx, "habitable_no_window"), ["r_L0_liv"])
+    assert "[waived: the plan draws no window at all]" in msg and v == "accepted_inferred"
+    doc = AP.accepted_doc({"project": "p", "round": 1, "model": "m", "verdicts": [
+        {"id": "p001", "kind": "finding_verdict", "points_at": ["r_L0_liv"], "answer": {}, "reason_given": "r", "confidence": 0.7, "verdict": v,
+         "label": "inferred", "message": msg, "effect": effect, "changes_draft": changes}]})
+    rows = AP.finding_verdict_rows(doc)
+    assert rows[0]["waived"]["rule"] == "fit_no_window_drawn"
+    C.enforce(C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": rows}), "finding_verdicts.json")
+    bad = [dict(rows[0], waived={"rule": "x"})]
+    assert any("waived.reason" in m for m in C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": bad}))
+    recs = [dict(R3._loop_finding(id=effect["loop_id"]), status="open")]
+    assert LP.mark_refuted_by_agent(recs, rows) == 1 and "[waived:" in recs[0]["status_reason"]

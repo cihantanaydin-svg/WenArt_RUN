@@ -842,7 +842,8 @@ def refute_finding(building: dict, dec: dict) -> dict:
     rows.append({"id": dec["id"], "finding": e["finding"], "source": e.get("source"), "verdict": e["verdict"], "because": e.get("because"),
                  "evidence": list(e["evidence"]), "fit_rule": e["fit_rule"], "fingerprint": e.get("fingerprint"), "status": "refuted_by_agent",
                  "decided_by": "agent",
-                 "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300]})
+                 "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300],
+                 **({"waived": e["waived"]} if e.get("waived") else {})})
     return outcome(dec, "applied", f"{e['finding']} ({e.get('source')}) is {e['verdict']}: its status becomes refuted_by_agent, "
                                    f"evidence {', '.join(e['evidence'][:4])}")
 

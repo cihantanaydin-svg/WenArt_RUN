@@ -102,7 +102,7 @@ def test_item5_a_door_finding_needs_a_door_of_a_landing_room_and_a_mirror_twin_n
 
 
 def test_item5_a_kind_without_a_rule_is_recorded_and_refutes_nothing():
-    cx = _finding_cx(kind="habitable_no_window", description="r_L0_001: a habitable room with no window")
+    cx = _finding_cx(kind="bedroom_through_bathroom", description="r_L0_001: a bedroom reachable only through a bathroom")
     verdict, msg, checks, effect, changes = _fv(cx, ["r_L0_001"])
     assert verdict == VF.INFERRED and changes is False and "no fit rule" in msg and effect["fit_rule"] is None
     assert not next(c for c in checks if c["name"] == "a_fit_rule_exists")["ok"]
@@ -517,7 +517,7 @@ def test_review_p2_b2_a_finding_kind_without_a_rule_leaves_no_count_and_no_loop_
     from wenart.reading_check import loop as LP
 
     # a kind that has no fit rule, and the one that has: verify -> apply (accepted.json, finding_verdicts.json) -> ingest -> reading check -> loop
-    for kind, evidence, refutes in (("habitable_no_window", ["r_L0_001"], False), ("room_missing", ["r_L0_001"], True)):
+    for kind, evidence, refutes in (("bedroom_through_bathroom", ["r_L0_001"], False), ("room_missing", ["r_L0_001"], True)):
         cx = _finding_cx(kind=kind)
         vd = _verdict_doc(cx, evidence)
         assert vd["verdicts"][0]["effect"].get("fit_rule") == (kind if refutes else None)

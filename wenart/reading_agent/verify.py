@@ -2660,7 +2660,14 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
     drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)
+    waiver = FT.waiver_of(rule, cx, row, [cx.thing(r) for r in fit])     # round R8 (cause 1): the plan's convention, not a drawn thing, explains the finding
+    if waiver:
+        effect["waived"] = waiver
+        effect["because"] = f"{because} [waived: {waiver['reason']}]"      # the status reason of the finding says it is a waiver
+        drawn = False
     msg = f"{fid} ({key}) is {verdict}: {len(fit)} evidence id(s) fit its rule ({', '.join(fit[:3])}); {because}"
+    if waiver:
+        msg += f" [waived: {waiver['reason']}]"
     if waived is not None:                                         # round R4 (cause 5): said, so the reader and the user can see the waiver
         msg += (f" [the finding's point lies {waived.get('distance_m')} m off the plan"
                 + (f" ({waived['basis']})" if waived.get("basis") else "") + f", beyond {waived.get('reach_m')} m: the reach test is waived, the evidence still fits the rule]")

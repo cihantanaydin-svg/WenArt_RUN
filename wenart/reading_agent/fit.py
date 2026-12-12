@@ -796,6 +796,211 @@ def fit_canopy(cx, row: dict, t) -> Optional[str]:
     return f"it is a {t.kind}{' ' + repr(label) if label else ''}, whose label names no canopy and which is no roof element"
 
 
+# ------------------------------------------------------------------------------------------------------ round R8, cause 1
+# What a plan does not draw: the finding names a thing the reading lacks (a door to a balcony, a window of a room) on a plan whose drawing holds
+# none of that kind at all. The reader points at the plan (the balcony or the room); code measures the whole level against the drawing's own records
+# (openings the reading holds that are not inferred, the reader's stroke roles of the level, the sheets' record of the windows it saw) and refuses the
+# verdict when the plan does draw some. An accepted verdict is a WAIVER: the finding stays what it was, the plan's convention explains it
+# (``WAIVER_RULES``: ``effect.waived`` with the rule, the reason and the evidence ids; labelled ``inferred``).
+def _stroke_roles(cx, level, roles: tuple) -> int:
+    """How many of the reader's stroke-role decisions of the level (``reading_check/decisions_<level>.json``) have one of ``roles``."""
+    return sum(1 for r in cx.src.decisions(level) if r.get("kind") == "stroke_role" and (r.get("final_answer") or r.get("role")) in roles)
+
+
+def drawn_doors(cx, level) -> dict:
+    """What the plan of ``level`` draws of doors: ``{"openings": [ids], "stroke_roles": n}`` (``openings``: a door with drawn evidence, a size tag
+    or a drawn gap, ``doors.draws_door``, ``architect_actions.drawn_door_evidence``; a lift door and an inferred door are none)."""
+    from wenart.blender import architect_actions as AA
+    from wenart.blender.complete import doors as DO
+
+    ids = [o["id"] for o in cx.src.openings.values() if o.get("level_id") == level
+           and (DO.draws_door(o) or (o.get("type") == "door" and AA.drawn_door_evidence(o)))]
+    return {"openings": ids, "stroke_roles": _stroke_roles(cx, level, ("door",))}
+
+
+def drawn_windows(cx, level) -> dict:
+    """What the plan of ``level`` draws of windows: ``{"openings": [ids], "stroke_roles": n, "sheets": bool}`` (a window of the reading that is not
+    inferred, the reader's window or glass stroke roles, the sheets stage's own record that the plan draws windows: window-layer geometry, blocks or tags)."""
+    ids = [o["id"] for o in cx.src.openings.values() if o.get("level_id") == level and o.get("type") == "window" and not o.get("inferred")]
+    rec = (((cx.src.building.get("level_inference") or {}).get("windows") or {}).get("levels") or {}).get(level) or {}
+    return {"openings": ids, "stroke_roles": _stroke_roles(cx, level, ("window", "glass")), "sheets": bool((rec.get("drawing") or {}).get("draws_windows"))}
+
+
+def _nothing_drawn(what: str, drawn: dict, row: dict, t) -> Optional[str]:
+    level = row.get("level")
+    if not level:
+        return f"the finding has no level to measure what the plan draws of {what}s on"
+    if t.level not in (None, level):
+        return f"{t.id} is on {t.level}, not on {level}, the plan the finding is about"
+    got = [f"{len(drawn['openings'])} {what}(s) of the reading" if drawn["openings"] else "",
+           f"{drawn['stroke_roles']} {what} stroke role(s)" if drawn["stroke_roles"] else "",
+           "the sheets' record that it draws them" if drawn.get("sheets") else ""]
+    got = [g for g in got if g]
+    if got:
+        return f"{level} draws {what}s ({'; '.join(got)}): a missing one is a reading miss, not the plan's convention"
+    return None
+
+
+def fit_no_door_drawn(cx, row: dict, t) -> Optional[str]:
+    """``balcony_no_door`` (an outdoor space no door reaches): the evidence is the plan itself, the balcony or a drawn thing of its level, when the
+    plan draws no door at all (no drawn door, gap or size tag, no door stroke role on the whole level): a door the drawing never shows cannot be
+    read, so the finding names the drawing's convention, not a reading miss."""
+    return _nothing_drawn("door", drawn_doors(cx, row.get("level")), row, t)
+
+
+def fit_no_window_drawn(cx, row: dict, t) -> Optional[str]:
+    """``habitable_no_window``, ``kitchen_no_window``, ``RC14:room_without_window``: the same for windows: the plan draws none at all (no window
+    that is not inferred, no window or glass stroke role, no window the sheets saw)."""
+    return _nothing_drawn("window", drawn_windows(cx, row.get("level")), row, t)
+
+
+def _twin_rooms(cx, row: dict) -> list:
+    return [cx.src.rooms[i] for i in (row.get("element_ids") or []) if i in cx.src.rooms]
+
+
+def _twin_of_thing(cx, row: dict, t) -> Optional[dict]:
+    """The twin room of the finding the thing stands for: the room itself, or the room that holds the text (``Source`` building metres)."""
+    from shapely.geometry import Point, Polygon
+
+    rooms = _twin_rooms(cx, row)
+    if t.kind == "room":
+        return next((r for r in rooms if r.get("id") == t.id), None)
+    c = t.bcentre() if t.kind == "text" else None
+    for r in rooms:
+        if c is not None and len(r.get("polygon") or []) >= 3:
+            g = Polygon(r["polygon"])
+            if (g if g.is_valid else g.buffer(0)).distance(Point(c)) <= cx.p["finding_inside_tol_m"]:
+                return r
+    return None
+
+
+def _own_label(r: dict) -> frozenset:
+    """The words of the label a text of the drawing gave the room: none for a label the reader inferred (mirrored from the twin, a role name)."""
+    from wenart.reading_agent import verify as V
+
+    if r.get("label_role") or (r.get("label_inferred") or {}).get("method") or r.get("twin_of"):
+        return frozenset()
+    return V._label_words(r.get("label_raw") or r.get("label"))
+
+
+def fit_twins_named_apart(cx, row: dict, t) -> Optional[str]:
+    """``RC14:mirror_twins`` (the two halves of a mirrored plan read differently): the evidence is one of the two rooms, or a drawn text inside one
+    of them, when BOTH rooms carry a label the drawing itself wrote (not one mirrored from the twin) and the two labels share no word: the
+    drawing names them differently, so they are no twins and the finding's pairing is the reading's own."""
+    rooms = _twin_rooms(cx, row)
+    if len(rooms) != 2:
+        return f"the finding names {len(rooms)} twin room(s) of this reading, not a pair"
+    if _twin_of_thing(cx, row, t) is None:
+        return f"{t.id} is neither of the twin rooms ({', '.join(r['id'] for r in rooms)}) nor a text inside one"
+    a, b = (_own_label(r) for r in rooms)
+    if not a or not b:
+        return "a label of the pair is not the drawing's own (mirrored from its twin, or none): the drawing does not name them apart"
+    if a & b:
+        return f"the drawn labels {sorted(a)} and {sorted(b)} share a word: the drawing names them alike"
+    return None
+
+
+def fit_twins_doors_not_drawn(cx, row: dict, t) -> Optional[str]:
+    """``RC14:mirror_twins`` that says one twin cannot be entered (``ways in 1 / 0``): the evidence is one of the two rooms (or a text inside one)
+    when the finding's level draws no interior door (``complete.doors.level_draws_interior_doors``): the plan's convention leaves its doors to the
+    reader, so a twin without a way in is a gap of the drawing."""
+    from wenart.blender.complete import doors as DO
+
+    rooms = _twin_rooms(cx, row)
+    if len(rooms) != 2 or _twin_of_thing(cx, row, t) is None:
+        return f"{t.id} is not one of the two twin rooms the finding names (or a text inside one)"
+    if "ways in" not in str(row.get("message") or ""):
+        return "the finding is not about a way in"
+    level = row.get("level")
+    n = DO.level_draws_interior_doors(cx.src.building, level)
+    if n:
+        return f"{level} draws {n} interior door(s) or gap(s): the drawing says where its doors are"
+    return None
+
+
+def drawn_entrance_door(cx, level, o: dict) -> Optional[str]:
+    """None when the opening ``o`` is a drawn door of the outer wall of ``level`` that opens from a room to the outside: it has drawn evidence, lies
+    on the outline of the plan (``opening_wall_reach_m`` plus half its wall), has a room on exactly one side and, on the other, no room and no
+    balcony or terrace (``sense.OUTDOOR_REACH_M``); else why not. It is the door ``completion.outer_doors`` would count, measured without the
+    reading's own refusal of it."""
+    from shapely.geometry import Point
+
+    from wenart.blender import architect_actions as AA
+    from wenart.reading_check import sense as SN
+
+    if o.get("type") != "door" or o.get("lift_door") or o.get("virtual") or not o.get("center"):
+        return "it is no door of an outer wall"
+    if not AA.drawn_door_evidence(o):
+        return "it has no drawn door evidence (no swing arc, door block, leaves or size tag)"
+    wall = cx.src.walls.get(o.get("wall_id"))
+    hull = cx.src.plan_footprint(level)[0]
+    if wall is None or hull is None:
+        return "its wall or the plan's outline is not in the reading"
+    c = Point(o["center"][:2])
+    half = float(wall.get("thickness") or 0.1) / 2.0
+    if float(hull.boundary.distance(c)) > cx.p["opening_wall_reach_m"] + half:
+        return f"it lies {hull.boundary.distance(c):.1f} m inside the plan's outline"
+    (x0, y0), (x1, y1) = wall["start"][:2], wall["end"][:2]
+    ln = math.hypot(x1 - x0, y1 - y0)
+    if ln <= 0:
+        return "its wall has no length"
+    nx, ny = -(y1 - y0) / ln, (x1 - x0) / ln
+    d = half + cx.p["finding_inside_tol_m"] + SN.OUTDOOR_REACH_M
+    sides = [Point(c.x + k * nx * d, c.y + k * ny * d) for k in (1, -1)]
+    polys = [SN._poly(r.get("polygon")) for r in cx.src.rooms.values() if r.get("level_id") == level]
+    polys = [q for q in polys if q is not None]
+    indoor = [any(q.contains(pt) for q in polys) for pt in sides]
+    if sum(indoor) != 1:
+        return "it has a room on both sides or on neither: it is no way in from the outside"
+    far = sides[indoor.index(False)]
+    if any(q.buffer(SN.OUTDOOR_REACH_M).contains(far) for _o, q in SN._outdoor_of(cx.src.building, level)):
+        return "it opens onto a balcony or a terrace, not onto the outside"
+    return None
+
+
+def fit_entrance_door_drawn(cx, row: dict, t) -> Optional[str]:
+    """``RC14:no_entrance`` (no door leads from the outside into the building): the evidence is a drawn door of the finding's level that opens
+    from a room through the plan's outer wall to the outside (``drawn_entrance_door``): the drawing shows the way in the reading did not count."""
+    if t.kind != "opening" or t.level != row.get("level"):
+        return f"it is a {t.kind}{' of ' + str(t.level) if t.level else ''}, not a door of {row.get('level')}"
+    return drawn_entrance_door(cx, row.get("level"), t.data or {})
+
+
+def fit_entrance_label_door(cx, row: dict, t) -> Optional[str]:
+    """``RC14:no_entrance``: the evidence is a drawn label that names an entrance (the room-name table's porch role) on the finding's level with a
+    drawn entrance door (``drawn_entrance_door``) within the loop's own entrance reach of it: a label alone says nothing, a door alone is the
+    other rule's."""
+    from wenart.ingest import room_names as RN
+
+    if t.kind != "text" or t.level != row.get("level"):
+        return f"it is a {t.kind}, not a text of {row.get('level')}"
+    if not RN.names_role(t.text, "porch"):
+        return f"the text {t.text!r} names no entrance (the room-name table's porch role)"
+    c, reach = t.bcentre(), entrance_reach_m()
+    if c is None:
+        return "the text has no place"
+    for o in cx.src.openings.values():
+        if o.get("level_id") == row.get("level") and o.get("center") and math.hypot(o["center"][0] - c[0], o["center"][1] - c[1]) <= reach \
+                and drawn_entrance_door(cx, row.get("level"), o) is None:
+            return None
+    return f"no drawn entrance door of {row.get('level')} lies within {reach:g} m of the text {t.text!r}"
+
+
+WAIVER_RULES = {fit_no_door_drawn: "the plan draws no door at all", fit_no_window_drawn: "the plan draws no window at all",
+                fit_twins_doors_not_drawn: "the plan draws no interior door: its convention leaves them to the reader"}
+
+
+def waiver_of(rule, cx, row: dict, things: list) -> Optional[dict]:
+    """Round R8 (cause 1): ``{"rule", "reason", "evidence", "level"}`` when the rule that confirmed the verdict is a waiver (``WAIVER_RULES``: the
+    plan's convention explains the finding, the finding is not refuted by a drawn thing), else None. ``things`` are the evidence that fit."""
+    for r in rule if isinstance(rule, tuple) else (rule,):
+        if r in WAIVER_RULES:
+            ids = [t.id for t in things if r(cx, row, t) is None]
+            if ids:
+                return {"rule": r.__name__, "reason": WAIVER_RULES[r], "evidence": ids, "level": row.get("level")}
+    return None
+
+
 def room_rules() -> tuple:
     from wenart.reading_agent import verify as V
 
@@ -817,6 +1022,9 @@ def rules() -> dict:
             "room_missing": r, "plan_not_read": r, "mirror_twin_missing": r,
             "lift_door_into_flat": l, "stair_no_landing_door": l,
             "lift_missing": fit_element_within_reach, "stair_missing": fit_element_within_reach,
-            "balcony_missing": fit_element_within_reach, "balcony_no_door": fit_canopy,
+            "balcony_missing": fit_element_within_reach, "balcony_no_door": (fit_canopy, fit_no_door_drawn),
+            "habitable_no_window": fit_no_window_drawn, "kitchen_no_window": fit_no_window_drawn, "RC14:room_without_window": fit_no_window_drawn,
+            "RC14:mirror_twins": (fit_twins_named_apart, fit_twins_doors_not_drawn),
+            "RC14:no_entrance": (fit_entrance_door_drawn, fit_entrance_label_door),
             "RC17:core_space_unbuilt": fit_core_room_near,
             "entrance_missing": fit_entrance_door}

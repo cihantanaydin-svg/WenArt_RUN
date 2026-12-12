@@ -554,6 +554,7 @@ def check_finding_effect(e: dict, where: str) -> list:
     fp = e.get("fingerprint")
     if not (isinstance(fp, dict) and _text(fp.get("check")) and _text(fp.get("message")) and fp.get("source") in ("self_check", "loop")):
         out.append(f"{where}: effect.fingerprint is missing its source, check or message (how the finding is found again)")
+    out += check_waiver(e.get("waived"), f"{where}: effect")
     return out
 
 
@@ -579,6 +580,21 @@ def check_finding_verdict_row(row, where: str) -> list:
         out.append(f"{where}: fingerprint is missing its source, check or message")
     if "status" in row and row["status"] not in FINDING_STATUSES_AGENT:
         out.append(f"{where}: status {row['status']!r} is none of {', '.join(FINDING_STATUSES_AGENT)}")
+    out += check_waiver(row.get("waived"), where)
+    return out
+
+
+def check_waiver(w, where: str) -> list:
+    """Round R8 (cause 1): the optional ``waived`` of a verdict (``reading_agent.fit.waiver_of``): the plan's convention that explains the finding
+    (the plan draws no door, no window, no interior door), not a drawn thing that refutes it: ``{rule, reason, evidence: [ids], level}``."""
+    if w is None:
+        return []
+    if not isinstance(w, dict):
+        return [f"{where}: waived is not a record"]
+    out = [f"{where}: waived.{k} is missing" for k in ("rule", "reason") if not _text(w.get(k))]
+    ev = w.get("evidence")
+    if not (isinstance(ev, list) and ev and all(_text(x) for x in ev)):
+        out.append(f"{where}: waived.evidence is empty or not a list of ids")
     return out
 
 
