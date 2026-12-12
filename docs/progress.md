@@ -12928,3 +12928,25 @@ coordinator): RC2 does not see a storey turned 180 degrees; `stroke_role_train` 
 "Leave real19 at round 4, let round 6 try again." The stacking tolerance is not widened for the 0.051 m miss; real19
 round 5 stays unpublished (its proposals are kept in the round-5 feedback for the reader) and reader round 6 runs on
 real19 and real13 (lesson UL798).
+
+## Round R8, cause 3: a plan that draws its entrance doors only still draws no interior door (12 Dec 2026)
+
+**What was seen.** Reader round 5 on real19: L0 draws the entrance door of each flat (the 100/210 doors from the stair hall into the antre) and no
+interior door; the RC14 twin findings say "ways in 1 / 0: one of them cannot be entered". `door_from_twin` (round R5, cause 3) refuses the level, because
+`level_draws_doors` counts every drawn door and the rule was "never on a level that draws a door". (The brief named `wenart/ingest/twins.py`; the rule
+lives in `wenart/blender/complete/doors.py`.)
+
+**The rule.** The refusal is about the plan's INTERIOR doors. `doors.interior_doors` lists the drawn doors (`draws_door`) that are a flat's own; a
+door is an entrance, not an interior door, when it touches a common room (`doors.common_rooms`: a core or open-air type, a room that holds
+`door_twin_stair_share` of a stair piece, a room a lift's landing door opens into) or opens from one room through an outer wall to the outside; a door on an
+inner wall with a room unread behind it stays interior (the drawing draws interior doors there). `no_door_levels`, `room_doors`, `v_door_from_twin`
+and the reader's check use `level_draws_interior_doors`; `twin_sources` carries only interior doors, so a level that draws entrances only is no source.
+The doors are still cut only into an interior wall between the same kinds of rooms, clear of the openings there, `inferred`, the twin door as evidence.
+Threshold `door_twin_stair_share` 0.5 (`defaults.yaml` `complete:` and `BUILTIN`).
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (4, cause 3; 3 fail on the code before): entrance-only level completes (no door in an outer wall), a
+door from the common space is an entrance and a drawn interior door is not, a source gives only its interior doors, the reader's `door_from_twin` is
+accepted on an entrance-only plan and refused when an interior door is drawn.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A plan that draws the entrance doors of its flats and no other door draws no
+interior door: the refusal of the door-from-twin rule counts the flat's own doors, never a door onto the common space or to the outside."

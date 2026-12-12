@@ -2016,11 +2016,11 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
     checks.append(chk("room_cannot_be_entered", needs, access.get(room["id"]) or []))
     if not needs:
         return REJECTED, f"{ref} has a way in already ({', '.join(access.get(room['id']) or []) or 'it needs none'}): no door is completed", checks, effect, True
-    drawn = DO.level_draws_doors(b, lid)
-    checks.append(chk("level_draws_no_door", drawn == 0, drawn, 0, "never on a plan that draws doors"))
+    drawn = DO.level_draws_interior_doors(b, lid, cp)           # round R8 (cause 3): the entrance doors of the flats are no interior doors
+    checks.append(chk("level_draws_no_interior_door", drawn == 0, drawn, 0, "never on a plan that draws its interior doors"))
     if drawn:
-        return REJECTED, (f"{lid} draws {drawn} door(s) or gap(s): the drawing says where its doors are; a door is never completed on a "
-                          f"plan that draws doors"), checks, effect, True
+        return REJECTED, (f"{lid} draws {drawn} interior door(s) or gap(s): the drawing says where its doors are; a door is never completed on a "
+                          f"plan that draws doors (its flats' interior doors: only the entrance doors do not count)"), checks, effect, True
     found = DO.room_doors(b, room, cp)
     checks.append(chk("a_twin_lies_on_the_room", found["twin"] is not None, found["twin"], f"overlap {cp['door_twin_iou_min']}"))
     checks.append(chk("the_twins_doors_find_a_place", bool(found["openings"]), len(found["openings"]), 1, "; ".join(found["skipped"][:3])))
