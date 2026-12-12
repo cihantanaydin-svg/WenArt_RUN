@@ -376,11 +376,15 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             pf = (dec1.get("effect") or {}).get("pair_flip") or {}
             if pf.get("applied") and pf.get("ok") and pf.get("kind") in ("x", "y") and sorted(pf.get("with") or []) == sorted([dec0["id"], dec1["id"]]):
                 fl, fnote = RG.anchor_flip(pa0, pb0, pa1, pb1, q)
+                if fl is not None and fl["kind"] == pf["kind"] and pf.get("measured_by") == "anchors" and fl["residual_m"] > q["anchor_flip_residual_m"]:
+                    fl, fnote = None, (f"the second anchor lies {fl['residual_m']:.2f} m off the reflection (over {q['anchor_flip_residual_m']:.2f}): "
+                                       f"the anchors no longer carry it")      # round R9 (cause 1): the measure that carried it must hold in these frames too
                 if fl is not None and fl["kind"] == pf["kind"]:
                     flip_axis = 90.0 if fl["kind"] == "x" else 0.0
                     used.append(dec1)
                     d_theta, note = 0.0, (f"; MIRRORED about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis (the two anchors say the "
-                                          f"storey is drawn as the mirror image of the one below: {pf.get('why')}; inferred)")
+                                          f"storey is drawn as the mirror image of the one below: {pf.get('why')}; carried by "
+                                          f"{pf.get('measured_by') or 'the wall overlap'}; inferred)")
                 else:
                     note += f"; the mirror the verifier measured does not hold in the frames as they stand: {fnote or 'another axis'}"
         state, why = RG.anchor_state_flipped(shift, True, False, q, rb.id, flip_axis is not None)   # a storey on its anchor already still has to be mirrored

@@ -748,6 +748,10 @@ def check_anchor_effect(e: dict, where: str) -> list:
         elif pf["applied"] and (not pf["ok"] or pf.get("kind") not in ("x", "y") or not _num(pf.get("axis_deg"))
                                 or not (isinstance(pf.get("pivot"), (list, tuple)) and len(pf["pivot"]) == 2)):
             out.append(f"{where}: effect.pair_flip is applied without a measured ok, an x or y axis and a pivot")
+        if isinstance(pf, dict) and pf.get("ok") is True and pf.get("measured_by") not in (None, "anchors", "wall_overlap"):
+            out.append(f"{where}: effect.pair_flip.measured_by is neither anchors nor wall_overlap")      # round R9 (cause 1)
+        if isinstance(pf, dict) and pf.get("applied") is True and pf.get("measured_by") is None and "measured_by" in pf:
+            out.append(f"{where}: effect.pair_flip is applied without saying which measure carried it (measured_by)")
     if e.get("measured") is not None and not isinstance(e["measured"], bool):
         out.append(f"{where}: effect.measured is not true or false")
     # round R6 (review pass 1, finding 3): an anchor kept WITHOUT being measured again (its baseline could not be made) says in which frame and round it was

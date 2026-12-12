@@ -12928,3 +12928,31 @@ coordinator): RC2 does not see a storey turned 180 degrees; `stroke_role_train` 
 "Leave real19 at round 4, let round 6 try again." The stacking tolerance is not widened for the 0.051 m miss; real19
 round 5 stays unpublished (its proposals are kept in the round-5 feedback for the reader) and reader round 6 runs on
 real19 and real13 (lesson UL798).
+
+## Round R9, cause 1: the anchors themselves measure a mirror the wall overlap cannot (12 Dec 2026)
+
+**What was seen.** real19 round 6: the reader proposed, for L1, L2 and L3 against L0, the core stair as first anchor and the lift shaft room as
+second, and said all three upper storeys are drawn as the MIRROR IMAGE of L0. Code accepted the mirror for L2 only (`pair_flip` gain 0.26 to 0.35)
+and refused it for L1 (0.23 to 0.26) and L3 (0.23 to 0.27): "a gain under 0.05". The mirror axis is the same for all three pairs (90.23, 90.23 and
+89.96 degrees, kind x), the mirror lays the second anchor's thing on its partner within 0.05 to 0.06 m, and the shift alone leaves them 4.86 m apart.
+**Cause.** `pair_flip` accepted a mirror on one measure only, the gain in the overlap of the drawn walls (`anchor_gain_min`). That measure is capped
+by the drawing, not by the frame: L0 draws 53 walls (its upper half is an unfinished twin flat with no inner walls), L1 and L3 draw 80, so the
+overlap share stays low whatever the frame. The two anchors, which are the stronger evidence (two distinct drawn things whose positions agree under
+the reflection and disagree under the shift), were not read as a measure at all.
+
+**The rule.** A pair of anchors of distinct drawn things on two storeys is a mirror when (a) the reflection `register.anchor_flip` finds is the
+drawing's own x or y axis, (b) it lays the second anchor's thing on its partner within `anchor_flip_residual_m` (0.10 m, new; the candidate bound
+`stacking_flip_tol_m` of 0.15 m stays) while the shift alone leaves them farther than `anchor_m` apart, no turn within `anchor_rotation_max_deg`
+explains the pair, and (c) the overlap of the drawn walls under the mirror does not fall below the shift's by more than `anchor_overlap_drop`. The
+overlap gain stays a sufficient measure as before. The record says which carried it: `pair_flip.measured_by` (`wall_overlap` | `anchors`), also
+`effect.measured_by` of both verdicts and a phrase in the message; `pair_flip.shift_gap_m` is the distance the shift leaves. The sheets stage
+(`pin_registration`) measures the reflection again in the frames as they stand and, for a mirror the anchors carried, also holds it to the residual
+there. Label stays `inferred`. A pair along the axis itself (a pure shift of two things on a vertical line maps onto itself under a vertical-axis
+mirror) is no mirror: the shift gap is nil. The contract (`check_anchor_effect`) names the two measures.
+
+**Tests** `tests/test_roundR9_mirror_20261212.py` (7): the anchors carry a mirror the walls cannot tell (failed before: refused as "a gain under
+0.05"); the overlap gain stays sufficient and is named; a second anchor 0.13 m off the reflection (between the two named bounds) is no mirror; a pure
+shift along the axis is no mirror; a mirror under which the walls overlap less than under the shift is refused; the threshold is in the yaml and in
+`BUILTIN`; the contract. Lesson (to be numbered at the merge): when two anchors of distinct drawn things lie on a reflection about the drawing's own
+axis within a named residual and the shift alone leaves them apart, the pair is a mirror even where the wall overlap cannot gain, because that overlap
+is capped by how much each storey draws; the verdict names the measure that carried it.

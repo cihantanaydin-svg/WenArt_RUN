@@ -89,6 +89,7 @@ BUILTIN = {
     "room_open_end_gap_min_m": 0.03,
     "stacking_flip_tol_m": 0.15,
     "stacking_flip_axis_tol_deg": 1.0,
+    "anchor_flip_residual_m": 0.10,
     "fresh_critical_slack": 0,
     "fresh_run_timeout_s": 7200,
     "finding_inside_tol_m": 0.05,

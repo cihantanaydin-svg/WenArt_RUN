@@ -614,6 +614,7 @@ def mirror_pairs(cx: Ctx, done: dict) -> None:
                 v["message"] = v["message"] + "; " + why
                 v["verdict"], v["label"] = INFERRED, "inferred"          # review 1.2: the mirror is inferred, so is the anchor that carries it
             v["effect"]["mirrored"] = True
+            v["effect"]["measured_by"] = rec.get("measured_by")           # round R9 (cause 1): the anchors or the wall overlap carried the mirror
             v["effect"]["measured"] = True
             v["changes_draft"] = True
             v["checks"] = [c for c in v.get("checks") or [] if c.get("name") not in MIRROR_CHECKS] + [
@@ -625,7 +626,9 @@ def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
     reflection that lays the second pair on the first (the reader only pointed at the pairs; code measures the axis), and the drawn walls
     measure it like the shift: ``ok`` when enough drawn walls stand on both storeys, the overlap with the mirror rises over the shift alone by
     ``anchor_gain_min`` AND over the turn the pair gives (a turn within ``anchor_rotation_max_deg`` that holds is the better reading, a mirror
-    never replaces it), and the mirror axis is the drawing's own x or y axis (``kind``; another axis is recorded, not applied).
+    never replaces it), and the mirror axis is the drawing's own x or y axis (``kind``; another axis is recorded, not applied). Round R9 (cause 1): where
+    the walls give no such gain (a lower storey drawn half, a plan the shift lays on itself about as well), the anchors measure the mirror
+    (``measured_by`` ``anchors``, the other ``wall_overlap``): see the thresholds ``anchor_flip_residual_m``, ``anchor_m`` and ``anchor_overlap_drop``.
     ``applied`` is True only then: ``agent_reading.pin_registration`` mirrors the storey, and the level is labelled ``inferred`` (mirrored)."""
     from wenart.sheets import register as RG
 
@@ -648,15 +651,33 @@ def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
         rec["overlap_with_turn"] = r3(turned)
     measured = min(len(da), len(db)) >= cx.p["anchor_walls_min"]
     best_other = max(base, turned if turned is not None else 0.0)
+    # round R9 (cause 1): the anchors themselves measure the mirror: it lays the second anchor's thing on its partner (``residual_m``, within
+    # ``anchor_flip_residual_m``) where the shift alone leaves them farther than ``anchor_m`` apart, on an axis of the drawing, with no turn that
+    # explains the pair, and the drawn walls do not overlap less under it than under the shift (``anchor_overlap_drop``)
+    pa1, pb1 = e1["centres_m"]["a"], e1["centres_m"]["b"]
+    gap = math.hypot(pa1[0] - pb1[0] - shift[0], pa1[1] - pb1[1] - shift[1])
+    rec["shift_gap_m"] = r3(gap)
+    anchors_carry = bool(fl["kind"] and turned is None and fl["residual_m"] <= cx.p["anchor_flip_residual_m"] and gap > cx.p["anchor_m"]
+                         and mirror >= base - cx.p["anchor_overlap_drop"])
+    rec["measured_by"] = None
     if not measured:
         rec["why"] = f"too few drawn walls to measure it ({len(da)} and {len(db)})"
-    elif mirror < best_other + cx.p["anchor_gain_min"]:
-        rec["why"] = (f"the mirror lifts the overlap of the drawn walls only from {best_other:.2f} to {mirror:.2f} (a gain under "
-                      f"{cx.p['anchor_gain_min']:.2f}): the shift or the turn explains the pair as well")
-    else:
+    elif mirror >= best_other + cx.p["anchor_gain_min"]:
         rec["ok"] = True
+        rec["measured_by"] = "wall_overlap"
         rec["why"] = (f"the mirror lifts the overlap of the drawn walls from {best_other:.2f} to {mirror:.2f}"
                       + ("" if fl["kind"] else f"; the axis is no axis of the drawing (x or y within {cx.p['stacking_flip_axis_tol_deg']:.0f} degrees): recorded only"))
+    elif anchors_carry:
+        rec["ok"] = True
+        rec["measured_by"] = "anchors"
+        rec["why"] = (f"the two anchors carry the mirror: it lays the second anchor on its partner within {fl['residual_m']:.2f} m "
+                      f"(at most {cx.p['anchor_flip_residual_m']:.2f}) where the shift alone leaves them {gap:.2f} m apart, the axis is the drawing's own "
+                      f"{fl['kind']} axis, and the overlap of the drawn walls does not fall ({base:.2f} to {mirror:.2f}; "
+                      f"a gain under {cx.p['anchor_gain_min']:.2f} is all the walls can say)")
+    else:
+        rec["why"] = (f"the mirror lifts the overlap of the drawn walls only from {best_other:.2f} to {mirror:.2f} (a gain under "
+                      f"{cx.p['anchor_gain_min']:.2f}): the shift or the turn explains the pair as well"
+                      + ("" if mirror >= base - cx.p["anchor_overlap_drop"] else f"; under the mirror the overlap falls ({base:.2f} to {mirror:.2f})"))
     rec["applied"] = bool(rec["ok"] and fl["kind"])
     return rec
 
