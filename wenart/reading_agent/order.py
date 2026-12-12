@@ -11,7 +11,7 @@ sees the wall and a room after it does not, on both sides.
 """
 from __future__ import annotations
 
-WALL_ROLES = ("wall", "glazed_wall")       # the roles that build a wall (``schemas.LINE_ROLES`` minus the removals)
+WALL_ROLES = ("wall", "glazed_wall", "wall_extension")       # the roles that build a wall (``schemas.LINE_ROLES`` minus the removals)
 
 
 def tier_of_effect(effect: dict) -> int:

@@ -533,12 +533,123 @@ def check_accepted(doc) -> list:
                        f"would confirm it and build nothing)")
         if e["op"] == "line_role" and e.get("glazed_wall"):
             out += check_glazed_effect(e, where)
+        if e["op"] == "line_role" and (e.get("role") == "wall_extension" or e.get("extend") is not None):      # a plain wall that verify turned into an extension too
+            out += check_extension_effect(e, where)
+        if e["op"] == "line_role" and e.get("frame") is not None:
+            out += check_frame_effect(e["frame"], where)
+        if e["op"] == "line_role" and e.get("frame_unpaired") is not None:
+            if e.get("frame_unpaired") is not True or e.get("frame") is None or e.get("resolved_to"):
+                out.append(f"{where}: effect.frame_unpaired is {e.get('frame_unpaired')!r}: it is true only with effect.frame and no resolved_to "
+                           f"(a wall built on a frame line with no wall pair beside it)")
+        if e["op"] == "opening_add" and e.get("openings") is not None:
+            out += check_glazed_effect(e, where)
+            if not _text(e.get("wall")):
+                out.append(f"{where}: effect.wall is missing (the built wall that hosts the door or window line)")
+        if e["op"] == "room_add" and e.get("face") is not None:
+            out += check_face_effect(e["face"], where)
+        if e["op"] == "room_add" and e.get("strip") is not None:
+            out += check_strip_effect(e["strip"], where)
+            if not e.get("polygon"):
+                out.append(f"{where}: effect.polygon is missing (the apply finds a strip of the facade by the outline the verdict closed)")
         if e["op"] == "finding_verdict":
             out += check_finding_effect(e, where)
         if e["op"] == "completion" and e.get("completion") == "none" and (set(STAIR_VETO_KINDS) & set(e.get("veto_kinds") or [])):
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+    return out
+
+
+def _is_line(v) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) == 2 and all(
+        isinstance(q, (list, tuple)) and len(q) >= 2 and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in q[:2]) for q in v)
+
+
+def check_strip_effect(strip, where: str) -> list:
+    """The ``strip`` record of a ``room_add`` effect (round R7, cause 3: an open strip of the facade closed by drawn lines; ``verify.v_room_add_box``
+    writes it from ``agent_build.strip_face``'s ``info``, ``agent_build.add_room`` writes it into the room's evidence): ``strokes`` (the ids of the
+    drawn lines that close it, at least one), ``layers`` (their layers), ``facade_m`` (how far its ring runs along the facade wall, above 0),
+    ``bridges`` (a count)."""
+    if not isinstance(strip, dict):
+        return [f"{where}: effect.strip is not a record"]
+    out = []
+    st = strip.get("strokes")
+    if not (isinstance(st, list) and st and all(isinstance(x, str) and x for x in st)):
+        out.append(f"{where}: effect.strip.strokes is {st!r}, not a list of the drawn lines' ids (at least one)")
+    ly = strip.get("layers")
+    if not (isinstance(ly, list) and all(isinstance(x, str) for x in ly)):
+        out.append(f"{where}: effect.strip.layers is {ly!r}, not a list of layer names")
+    fm = strip.get("facade_m")
+    if not (isinstance(fm, (int, float)) and not isinstance(fm, bool) and fm > 0):
+        out.append(f"{where}: effect.strip.facade_m is {fm!r}, not a length above 0 along the facade")
+    br = strip.get("bridges")
+    if not (isinstance(br, int) and not isinstance(br, bool) and br >= 0):
+        out.append(f"{where}: effect.strip.bridges is {br!r}, not a count")
+    return out
+
+
+def check_face_effect(face, where: str) -> list:
+    """The ``face`` record of a ``room_add`` effect (round R7, cause 1: what the face closer did to the lines; ``verify.v_room_add`` writes it
+    from ``agent_build.room_face``'s ``info``, ``agent_build.add_room`` reads ``snap_m`` and writes the duplicates into the room's evidence):
+    ``{"snap_m": the tolerance the verdict was measured with, "hair_bridges": n, "duplicates": [{"line": kept line, "duplicates": [line, ...]}],
+    "jog_bridges": [{"end": [x, y], "to_line": line, "length_m": m}]}`` (the jog bridges that close the face, review pass 2).
+    A malformed record is refused here, not left to change what the apply measures."""
+    if not isinstance(face, dict):
+        return [f"{where}: effect.face is not a record"]
+    out = []
+    sm = face.get("snap_m")
+    if isinstance(sm, bool) or not isinstance(sm, (int, float)) or not 0 < sm <= 0.05:
+        out.append(f"{where}: effect.face.snap_m is {sm!r}, not a tolerance in metres (0 to 0.05)")
+    hb = face.get("hair_bridges")
+    if hb is not None and (isinstance(hb, bool) or not isinstance(hb, int) or hb < 0):
+        out.append(f"{where}: effect.face.hair_bridges is {hb!r}, not a count")
+    jb = face.get("jog_bridges")
+    if jb is not None:
+        if not isinstance(jb, list):
+            out.append(f"{where}: effect.face.jog_bridges is not a list")
+        else:
+            for k, j in enumerate(jb):
+                if not (isinstance(j, dict) and isinstance(j.get("end"), list) and len(j["end"]) == 2 and _is_line(j.get("to_line"))
+                        and isinstance(j.get("length_m"), (int, float)) and not isinstance(j.get("length_m"), bool) and j["length_m"] > 0):
+                    out.append(f"{where}: effect.face.jog_bridges/{k} is not {{end: [x, y], to_line: line, length_m > 0}} (the free end, the line it was bridged to, the length)")
+    rows = face.get("duplicates")
+    if not isinstance(rows, list):
+        return out + [f"{where}: effect.face.duplicates is not a list"]
+    for k, d in enumerate(rows):
+        if not (isinstance(d, dict) and _is_line(d.get("line")) and isinstance(d.get("duplicates"), list) and d["duplicates"]
+                and all(_is_line(x) for x in d["duplicates"])):
+            out.append(f"{where}: effect.face.duplicates/{k} is not {{line, duplicates: [line, ...]}} (the kept line and the lines drawn on it again)")
+    return out
+
+
+def check_frame_effect(frame, where: str) -> list:
+    """The ``frame`` record of a ``line_role`` effect (round R7, cause 2: the line the reader pointed at is a door or window frame, the wall is the
+    wall-layer pair beside it; ``verify.v_line_role`` writes it, ``agent_build._set_line_role`` writes it into the wall's evidence):
+    ``{"ref", "entity", "layer", "role", "line"}`` (``role``: door or window)."""
+    if not isinstance(frame, dict):
+        return [f"{where}: effect.frame is not a record"]
+    out = []
+    if not _text(frame.get("layer")):
+        out.append(f"{where}: effect.frame.layer is missing (the frame's own layer)")
+    if frame.get("role") not in ("door", "window"):
+        out.append(f"{where}: effect.frame.role is {frame.get('role')!r}, not door or window")
+    if not _is_line(frame.get("line")):
+        out.append(f"{where}: effect.frame.line is {frame.get('line')!r}, not [[x, y], [x, y]] (the frame line kept as evidence)")
+    return out
+
+
+def check_extension_effect(e: dict, where: str) -> list:
+    """The effect of a ``line_role`` ``wall_extension`` (round R7, cause 1c): the wall that is extended, by how much at each end, and the drawn line it
+    is extended to (``verify.v_wall_extension`` writes them, ``agent_build._extend_by_decision`` reads them). A malformed record is refused here."""
+    out = []
+    if not _text(e.get("wall")):
+        out.append(f"{where}: effect.wall is missing (the built wall that stops short of the line)")
+    ex = e.get("extend")
+    if not (isinstance(ex, dict) and all(isinstance(ex.get(k), (int, float)) and not isinstance(ex.get(k), bool) and ex[k] >= 0 for k in ("start_m", "end_m"))
+            and (ex["start_m"] > 0 or ex["end_m"] > 0)):
+        out.append(f"{where}: effect.extend is {ex!r}, not {{start_m, end_m}} (metres, at least one above 0)")
+    if not _is_line(e.get("line")):
+        out.append(f"{where}: effect.line is {e.get('line')!r}, not [[x, y], [x, y]] (the drawn line the wall is extended to)")
     return out
 
 

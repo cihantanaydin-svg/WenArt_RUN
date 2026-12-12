@@ -929,7 +929,7 @@ def line_meets_building(cx: Ctx, g, lid) -> Optional[str]:
     return f"meets no wall of {lid} (within {reach:.1f} m of an end) and lies off its plan hull"
 
 
-def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = None):
+def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = None, glazed: bool = False):
     """Round R3 (item 6): ``line_role`` ``wall`` on a picture box (or a drawn entity, or a ``hull_wall`` completion that names a line): code reads
     the drawn lines of the box (``box_lines``), makes the wall of them (``wall_from_lines``: a parallel pair, else a single line at the level's wall
     thickness), and measures it as the R2 wall decision does: it must not cut a room (``line_cuts_room_share``), lie on a layer that holds no walls
@@ -970,6 +970,24 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("layer_can_hold_a_wall", not bad, bad or [LN.name_role(x) for x in layers]))
     if bad:
         return REJECTED, f"the lines of {ref} lie on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
+    frame_note = ""
+    fr = AB.frame_resolve(cx.src.decisions(lid), made["line"], layers[0], ref, effect.get("entities"), p, glazed=glazed) \
+        if layers and all(AB.is_frame_layer(x) for x in layers) and not on_wall_layer else None
+    if fr is not None:                                        # round R7 (cause 2): the box holds a door or window frame: the one frame rule, shared with the line-set path
+        frame, fw = fr["frame"], fr["pair"]
+        checks.append(chk("a_frame_line_is_no_wall", True, fw["id"] if fw else None, p["frame_wall_reach_m"],
+                          f"the lines are on the {frame['role']} layer {frame['layer']}: the wall is the wall-layer pair beside them" if fw else
+                          f"the lines are on the {frame['role']} layer {frame['layer']} and no wall pair stands within {p['frame_wall_reach_m']:g} m: built on the line"))
+        if fr["unpaired"]:
+            effect.update(frame=frame, frame_unpaired=True)
+            frame_note = "; " + AB.frame_unpaired_note(frame, p)
+        if fw is not None:
+            made = dict(made, line=fw["line"], width=fw["width"] or made["width"], pair=bool(fw["width"]), entities=[fw["id"]], layers=[fw["layer"]], length=line_string(fw["line"]).length)
+            g = line_string(fw["line"])
+            layers, on_wall_layer = [fw["layer"]], True
+            effect.update(line=fw["line"], width=r3(made["width"]), pair=made["pair"], entities=fw["id"], layer=fw["layer"], layers=layers, frame=frame, resolved_to=fw["id"])
+            frame_note = (f"; the lines of {ref} are the {frame['role']} frame ({frame['layer']}), the wall is the drawn pair {fw['id']} ({layer_note(fw)}) "
+                          f"{fw['distance']:.2f} m from it and the frame line is kept as evidence")
     _, cut = room_bound(cx, g, lid)
     checks.append(chk("does_not_cut_a_room", cut < p["line_cuts_room_share"], r3(cut), p["line_cuts_room_share"]))
     if cut >= p["line_cuts_room_share"]:
@@ -978,14 +996,112 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("meets_the_building", meets is None, meets, p["line_box_meet_reach_m"], "a wall end or the hull of the level"))
     if meets is not None:
         return REJECTED, f"the line of {ref} {meets}: a wall stands in the building", checks, effect, True
-    on = AB.walls_stand_on(cx.src.reading.of_level("walls", lid), made["line"], made["width"], p)
-    if on["stands"]:
-        checks.append(chk("no_wall_stands_there", False, ", ".join(on["walls"])))
-        return INFERRED, f"{', '.join(on['walls'])} stand{'s' if len(on['walls']) == 1 else ''} on the drawn lines of {ref} already", checks, effect, False
+    got = stands_or_extends(cx, ref, made["line"], made["width"], lid, effect, checks, on_wall_layer, stands=True)
+    if got is not None:
+        return got
     what = (f"a drawn pair {made['width']:.2f} m apart" if made["pair"] else f"a single drawn line (a wall of the level's {made['width']:.2f} m)")
     how = f"on the wall layer {layers[0]}" if on_wall_layer else f"on layer {layers[0] if layers else '?'}"
     return (FROM_DOCUMENTS if on_wall_layer else INFERRED), (f"{ref}: {what}, {made['length']:.1f} m long, {how}; it cuts no room"
-                                                             + (f" (the completion {completion} names this line)" if completion else "")), checks, effect, True
+                                                             + (f" (the completion {completion} names this line)" if completion else "") + frame_note), checks, effect, True
+
+
+def stands_or_extends(cx: Ctx, ref: str, line, width: float, lid: str, effect: dict, checks: list, on_wall_layer: bool, stands: bool):
+    """The one check of the two ``wall`` paths (the line-set path and the picture-box path; round R7, review pass 1 finding 2): a built wall of the level
+    that the line lies on. If the line runs on past it, the verdict is that wall's extension (``extension_verdict``); else, when ``stands``, the wall
+    stands there already (``INFERRED``, ``changes_draft`` False: nothing to build, the apply says ``confirmed``). None when no built wall lies on the
+    line (or ``stands`` is false and none is extended): the wall is built."""
+    from wenart.ingest import agent_build as AB
+
+    p = cx.p
+    for w in cx.src.reading.of_level("walls", lid):
+        if not (w.get("start") and w.get("end")):
+            continue
+        ext = AB.level_extension(cx.src.building, w, line, p)
+        if ext:
+            return extension_verdict(cx, ref, w, line, ext, effect, checks, on_wall_layer)
+        if stands and AB._along(line, w, max(width, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
+            checks.append(chk("no_wall_stands_there", False, w.get("id")))
+            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    return None
+
+
+def extension_verdict(cx: Ctx, ref: str, w: dict, line, ext: dict, effect: dict, checks: list, on_wall_layer: bool):
+    """The verdict of a wall that a drawn line extends (round R7, cause 1c), shared by the role ``wall_extension`` and by a ``wall`` whose line lies
+    on a built wall: the new part of the wall (the stretch the line adds at each end) must cut no room (``line_cuts_room_share``), and the wall is
+    the wall of the effect (``wall``, ``extend``, ``line``). ``from_documents`` when the line is drawn on a wall layer, else ``inferred``."""
+    from shapely.geometry import LineString
+
+    p = cx.p
+    (sx, sy), (ex, ey) = w["start"][:2], w["end"][:2]
+    n = math.hypot(ex - sx, ey - sy)
+    ux, uy = (ex - sx) / n, (ey - sy) / n
+    pieces = []
+    if ext["start_m"] > 0:
+        pieces.append(LineString([(sx - ux * ext["start_m"], sy - uy * ext["start_m"]), (sx, sy)]))
+    if ext["end_m"] > 0:
+        pieces.append(LineString([(ex, ey), (ex + ux * ext["end_m"], ey + uy * ext["end_m"])]))
+    cut = max((room_bound(cx, g, w.get("level_id"))[1] for g in pieces), default=0.0)
+    checks.append(chk("the_extension_cuts_no_room", cut < p["line_cuts_room_share"], r3(cut), p["line_cuts_room_share"]))
+    effect.update(wall=w["id"], extend={"start_m": r3(ext["start_m"]), "end_m": r3(ext["end_m"])}, line=[[round(q[0], 4), round(q[1], 4)] for q in line[:2]])
+    if cut >= p["line_cuts_room_share"]:
+        return REJECTED, f"{ref}: the stretch that would extend {w['id']} runs inside a room over {cut:.0%} of its length: a wall does not cut a room", \
+            checks, effect, True
+    words = " and ".join(x for x in (f"{ext['start_m']:.2f} m at its start" if ext["start_m"] else "", f"{ext['end_m']:.2f} m at its end" if ext["end_m"] else "") if x)
+    return (FROM_DOCUMENTS if on_wall_layer else INFERRED), (f"{w['id']} lies on the drawn line of {ref} and stops short of it: extended by {words}; "
+                                                              f"the new stretch cuts no room"), checks, effect, True
+
+
+def v_wall_extension(cx: Ctx, rec: dict):
+    """Round R7 (cause 1c): ``line_role`` ``wall_extension``: the line (a line set, a picture box or a drawn entity) is the drawn line of a wall the reading
+    built SHORT of it: a built wall lies on the line (``agent_build.wall_extension``: parallel, on its axis, over ``line_wall_overlap_share``) and the line
+    runs on past one or both of its ends by at least ``wall_extend_min_m``. The new stretch must cut no room and the line must lie on a layer that can
+    hold a wall. Applied: ``agent_build`` moves the wall's ends to the line's ends (``adjusted_by_ai``: both ends before and after, the line as evidence)."""
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest.generic import layer_names as LN
+
+    p = cx.p
+    ref = rec["points_at"][0]
+    t = cx.thing(ref, "line_set", "image_box", "entity")
+    lid = t.level
+    effect = {"op": "line_role", "target": ref, "level": lid, "role": "wall_extension", "was": "wall", "from_box": t.kind != "line_set"}
+    checks = [chk("has_a_place", bool(lid and (t.bpoints or t.box)), lid)]
+    if not lid:
+        return REJECTED, f"{ref} has no place in the building frame", checks, effect, True
+    layers: list = []
+    if t.kind == "line_set":
+        pts = [tuple(q) for q in t.bpoints]
+        if len(pts) < 2:
+            return REJECTED, f"{ref} has no line in the building frame", checks, effect, True
+        line = [list(pts[0]), list(pts[-1])]
+        layer = layer_of(cx, t)
+        layers = [layer] if layer else []
+        effect.update(entities=t.data.get("entity"), layer=layer)
+    else:
+        win, rows = box_lines(cx, t, p["line_pair_gap_max_m"] if t.kind == "entity" else 0.0)
+        made = wall_from_lines(cx, win, rows, lid) if win is not None else None
+        checks.append(chk("a_line_of_wall_length", made is not None, len(rows), p["line_box_wall_min_m"]))
+        if made is None:
+            return REJECTED, f"{ref}: the box holds no drawn line of wall length ({p['line_box_wall_min_m']:.1f} m)", checks, effect, True
+        line, layers = made["line"], [x for x in made["layers"] if x]
+        effect.update(entities=",".join(made["entities"]), layer=layers[0] if layers else None, layers=layers, width=r3(made["width"]), pair=made["pair"])
+    bad = [x for x in layers if LN.name_role(x) in ("text", "dimension", "furniture", "hatch", "axis")]
+    checks.append(chk("layer_can_hold_a_wall", not bad, bad or [LN.name_role(x) for x in layers]))
+    if bad:
+        return REJECTED, f"{ref} lies on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
+    best = None
+    for w in cx.src.reading.of_level("walls", lid):
+        if not (w.get("start") and w.get("end")):
+            continue
+        ext = AB.level_extension(cx.src.building, w, line, p)
+        if ext and (best is None or ext["overlap_m"] > best[1]["overlap_m"]):
+            best = (w, ext)
+    checks.append(chk("a_built_wall_lies_on_the_line_and_stops_short", best is not None, best[0]["id"] if best else None, p["wall_extend_min_m"],
+                      "a wall on the line (parallel, on its axis) that the line runs on past by at least wall_extend_min_m"))
+    if best is None:
+        return REJECTED, (f"{ref}: no built wall of {lid} lies on that line and stops short of it (the line runs past a wall's end by at least "
+                          f"{p['wall_extend_min_m']:.2f} m): answer wall where nothing is built there"), checks, effect, True
+    on_wall_layer = bool(layers) and all(LN.draws_walls(x) for x in layers)
+    return extension_verdict(cx, ref, best[0], line, best[1], effect, checks, on_wall_layer)
 
 
 def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
@@ -1086,8 +1202,10 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         if last is not None and mid - width / 2.0 < last - 1e-6:
             notes.append(f"{tg['id']} ({s_.text}): would overlap the opening of the tag before it")
             continue
-        if any(math.hypot(o["center"][0] - place[0], o["center"][1] - place[1]) <= float(o.get("width") or 0.0) / 2.0 + p["apply_place_tol_m"] for o in existing):
-            notes.append(f"{tg['id']} ({s_.text}): an opening of the reading stands there already")
+        clash = AB.opening_clash(existing, line, mid, width, p["opening_wall_reach_m"])          # review pass 1 finding 3: extents along the wall, not centres
+        if clash is not None:
+            notes.append(f"{tg['id']} ({s_.text}): an opening of the reading stands there already ({clash.get('id')}: {float(clash.get('width') or 0.0):.2f} m, "
+                         f"its extent meets this one)")
             continue
         height = min(s_.h, wall_h)
         sill = 0.0 if kind == "door" or s_.floor_level else p["apply_window_sill_m"]
@@ -1108,7 +1226,7 @@ def v_glazed_wall(cx: Ctx, rec: dict):
     openings with the evidence of ``opening_add``: the tag's text, width, height."""
     ref = rec["points_at"][0]
     as_wall = dict(rec, answer=dict(rec["answer"], role="wall"))
-    verdict, msg, checks, effect, changes = v_line_role(cx, as_wall)
+    verdict, msg, checks, effect, changes = v_line_role(cx, as_wall, glazed=True)
     effect["glazed_wall"] = True
     if verdict == REJECTED:
         return verdict, msg, checks, effect, changes
@@ -1120,7 +1238,7 @@ def v_glazed_wall(cx: Ctx, rec: dict):
     # the role's defining condition (review fix B8): the line lies on a window or door layer, or a drawn size tag stands on the line itself
     from wenart.ingest.generic import layer_names as LN
 
-    layers = [x for x in (effect.get("layers") or [effect.get("layer")] or []) if x]
+    layers = [x for x in ((effect.get("layers") or [effect.get("layer")] or []) if not effect.get("frame") else [effect["frame"]["layer"]]) if x]
     if not layers and t.kind == "wall":
         layers = [str(e.get("layer")) for e in t.data.get("evidence") or [] if e.get("layer")]
     on_layer = any(LN.name_role(x) in ("door", "window") for x in layers)
@@ -1164,16 +1282,43 @@ def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
     return ", ".join(on["walls"]) if on["stands"] else None
 
 
-def v_line_role(cx: Ctx, rec: dict):
-    from shapely.geometry import Polygon
+def AB_is_frame(layer) -> bool:
+    from wenart.ingest import agent_build as AB
+
+    return AB.is_frame_layer(layer)
+
+
+def line_string(line):
+    from shapely.geometry import LineString
+
+    return LineString([tuple(q[:2]) for q in line])
+
+
+def layer_note(fw: dict) -> str:
+    return f"{fw['width']:.2f} m wide, layer {fw['layer']}" if fw.get("width") else f"a single line, layer {fw['layer']}"
+
+
+def frame_wall(cx: Ctx, t: Thing, g) -> Optional[dict]:
+    """Round R7 (cause 2): ``agent_build.frame_wall_of`` on the level's decision records, for the line ``g`` of the thing ``t`` (the frame line)."""
+    from wenart.ingest import agent_build as AB
+
+    if g is None or g.geom_type != "LineString" or g.length <= 0 or not t.level:
+        return None
+    return AB.frame_wall_of(cx.src.decisions(t.level), [list(g.coords[0]), list(g.coords[-1])], p=cx.p, skip=t.data.get("entity"))
+
+
+def v_line_role(cx: Ctx, rec: dict, glazed: bool = False):
+    from shapely.geometry import LineString, Polygon
 
     p, src = cx.p, cx.src
     ref = rec["points_at"][0]
     if rec["answer"].get("role") == "glazed_wall":
         return v_glazed_wall(cx, rec)
+    if rec["answer"].get("role") == "wall_extension":
+        return v_wall_extension(cx, rec)
     t = cx.thing(ref, "line_set", "wall", "image_box", "entity")
     if t.kind in ("image_box", "entity"):
-        return v_line_role_box(cx, rec, t)
+        return v_line_role_box(cx, rec, t, glazed=glazed)
     role = rec["answer"]["role"]
     lid = t.level
     draft_role = "wall" if t.kind == "wall" else (t.data.get("role") or "")
@@ -1249,6 +1394,27 @@ def v_line_role(cx: Ctx, rec: dict):
                     return REJECTED, f"{ref} lies {m:.1f} units from the edge of {t.region}: no sheet frame", checks, effect, True
         return INFERRED, f"{ref} bounds no room ({bound:.0%}); nothing confirms it as a wall, nothing against {role}", checks, effect, True
     # proposed wall on a line the draft reads as a notation
+    frame_note = ""
+    fr = None
+    if t.kind == "line_set" and g is not None and g.geom_type == "LineString" and g.length > 0:        # round R7 (cause 2): the one frame rule, shared with the box path
+        from wenart.ingest import agent_build as AB
+
+        fr = AB.frame_resolve(cx.src.decisions(lid), [list(g.coords[0]), list(g.coords[-1])], layer, ref, t.data.get("entity"), p, skip=t.data.get("entity"), glazed=glazed)
+    if fr is not None:
+        frame, fw = fr["frame"], fr["pair"]
+        checks.append(chk("a_frame_line_is_no_wall", True, fw["id"] if fw else None, p["frame_wall_reach_m"],
+                          f"the line is on the {frame['role']} layer {frame['layer']}: the wall is the wall-layer pair beside it" if fw else
+                          f"the line is on the {frame['role']} layer {frame['layer']} and no wall pair stands within {p['frame_wall_reach_m']:g} m: built on the line"))
+        if fr["unpaired"]:
+            effect.update(frame=frame, frame_unpaired=True)
+            frame_note = "; " + AB.frame_unpaired_note(frame, p)
+        if fw is not None:
+            g = line_string(fw["line"])
+            bound, cut = room_bound(cx, g, lid)
+            layer, lrole = fw["layer"], "wall"
+            effect.update(line=fw["line"], width=fw["width"], pair=bool(fw["width"]), entities=fw["id"], layer=fw["layer"], from_box=True, frame=frame, resolved_to=fw["id"])
+            frame_note = (f"; {ref} is the {frame['role']} frame ({frame['layer']}), the wall is the drawn pair {fw['id']} ({layer_note(fw)}) {fw['distance']:.2f} m "
+                          f"from it and the frame line is kept as evidence")
     cuts = cut >= p["line_cuts_room_share"]
     checks.append(chk("does_not_cut_a_room", not cuts, r3(cut), p["line_cuts_room_share"]))
     if cuts:
@@ -1257,9 +1423,14 @@ def v_line_role(cx: Ctx, rec: dict):
     checks.append(chk("layer_can_hold_a_wall", not bad_layer, lrole))
     if bad_layer:
         return REJECTED, f"{ref} lies on a {lrole} layer ({layer})", checks, effect, True
+    if t.kind == "line_set" and len(t.bpoints or []) >= 2:                 # round R7 (cause 1c): a wall proposed on a line that a built wall lies on extends it
+        line = [list(q) for q in effect["line"]] if effect.get("line") else [list(t.bpoints[0]), list(t.bpoints[-1])]
+        got = stands_or_extends(cx, ref, line, float(effect.get("width") or 0.0), lid, effect, checks, lrole == "wall", stands=bool(effect.get("frame")))
+        if got is not None:
+            return got
     if bound >= p["line_bound_share"] and lrole == "wall":
-        return FROM_DOCUMENTS, f"{unbuilt}{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})", checks, effect, True
-    return INFERRED, f"{unbuilt}{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall", checks, effect, True
+        return FROM_DOCUMENTS, f"{unbuilt}{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})" + frame_note, checks, effect, True
+    return INFERRED, f"{unbuilt}{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall" + frame_note, checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ opening_type
@@ -2406,6 +2577,45 @@ def drawn_dimension_texts(cx: Ctx, t: Thing) -> tuple:
     return ids, areas
 
 
+def face_note(info: Optional[dict]) -> str:
+    """Round R7 (cause 1): what the face closer did to the lines, in words (``"; 2 duplicate drawn lines recorded once, 1 hair bridge"``), empty when
+    it did nothing."""
+    dups = sum(len(d.get("duplicates") or []) for d in (info or {}).get("duplicates") or [])
+    hair = int((info or {}).get("hair_bridges") or 0)
+    jogs = (info or {}).get("jog_bridges") or []
+    if not (dups or hair or jogs):
+        return ""
+    return "; " + ", ".join(x for x in (f"{dups} duplicate drawn line(s) recorded once with the line they repeat" if dups else "",
+                                        f"{hair} line end(s) within {(info or {}).get('snap_m', 0):g} m of the next line joined" if hair else "",
+                                        f"{len(jogs)} jog bridge(s) of {', '.join(format(j['length_m'], 'g') for j in jogs[:4])} m close the face (a free end joined to the nearest line)" if jogs else "") if x)
+
+
+def strip_strokes(cx: Ctx, t: Thing, at) -> list:
+    """The drawn lines near a box that close a strip of the facade (round R7, cause 3): every LINE, LWPOLYLINE or POLYLINE of the box's file within
+    ``strip_reach_m`` of its centre, on a layer that is a wall, railing, outline or unknown building layer and no dimension, hatch, text, door, window, furniture or site layer (``agent_build.strip_layer_ok``), one
+    stroke per straight segment (``{"id": <entity id>, "pts", "layer"}``, building metres)."""
+    from shapely.geometry import LineString, Point
+
+    from wenart.ingest import agent_build as AB
+
+    src, p = cx.src, cx.p
+    if not (t.file and t.box and t.level):
+        return []
+    pad = float(p["strip_reach_m"]) / (t.mpu or 1.0)
+    box = (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad)
+    pt = Point(at[0], at[1])
+    out = []
+    for e in src.entities_in(t.file, box):
+        layer = str(getattr(e.dxf, "layer", "") or "")
+        if not AB.strip_layer_ok(layer):
+            continue
+        handle = str(getattr(e.dxf, "handle", "") or "")
+        for a, b in src.segments_of(e, t.level):
+            if LineString([a, b]).distance(pt) <= p["strip_reach_m"]:
+                out.append({"id": f"{e.dxftype()}:{handle}", "pts": [tuple(a), tuple(b)], "layer": layer})
+    return out
+
+
 def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     """Round R3 (item 5): ``room_add`` with ``{"type": <room type>}`` points at a picture box in a face that draws no label. Code takes the
     place of the box, refuses it when a drawn text of the box names a room (point at that text instead), closes the face of the level's
@@ -2441,8 +2651,21 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
                 return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
     lo, hi = (p["room_shop_m2"] if rtype in SC.COMMERCIAL_ROOM_TYPES else (LB.AREA_RANGES.get(rtype) or (p["room_small_m2"][0], p["room_large_m2"][1]))[:2])
     drawn = AB.drawn_wall_lines(src.decisions(t.level))
-    ring, area, why = AB.room_face(src.building, t.level, at, lo, hi, p, drawn)
-    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or f"built walls and {len(drawn)} drawn wall lines"))
+    face_info: dict = {}
+    ring, area, why = AB.room_face(src.building, t.level, at, lo, hi, p, drawn, mpu=t.mpu, info=face_info)
+    strip: dict = {}
+    if ring is None and rtype in AB.OUTDOOR_ROOM_TYPES:
+        # round R7 (cause 3): the box is the label place; an open strip of the facade that the drawing closes with its own lines is a closed face
+        slo, shi = (p["strip_area_m2"].get(rtype) or (lo, hi))[:2]               # the strip has its own named range: the indoor one is no bound on it
+        ring, area, why2 = AB.strip_face(src.building, t.level, at, slo, shi, p, strip_strokes(cx, t, at), info=strip)
+        if ring is None:
+            why = f"{why}; {why2}"
+        else:
+            why = None
+            lo, hi = slo, shi
+            effect["strip"] = strip
+    checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or (f"the drawn lines and the facade of {t.level}" if strip
+                                                                                        else f"built walls and {len(drawn)} drawn wall lines")))
     if ring is None:
         return REJECTED, f"{ref}: {why}", checks, effect, True
     ids, areas = drawn_dimension_texts(cx, t)
@@ -2462,10 +2685,14 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     lang = "en" if any(re.sub(r"\W", "", str(r.get("label") or "").lower()) == "room" for r in src.rooms.values() if r.get("level_id") == t.level) else "tr"
     size = "small" if area <= p["room_small_m2"][1] else ("medium" if area <= p["room_medium_m2"][1] else "large")
     effect.update(label=RNM.ROLE_NAMES[lang].get(rtype, RNM.ROLE_NAMES[lang]["unknown"]), size=size, area_m2=area, polygon=ring,
-                  area_limits=[lo, hi], evidence_texts=ids[:6], drawn_wall_lines=len(drawn))
+                  area_limits=[lo, hi], evidence_texts=ids[:6], drawn_wall_lines=len(drawn), face=face_info)
+    if strip:
+        return INFERRED, (f"{ref}: no label is drawn; {len(strip['strokes'])} drawn line(s) and the facade wall of {t.level} close an open strip of "
+                          f"{area:.1f} m2 round the box ({rtype}: {lo:.0f} to {hi:.0f} m2, {strip['facade_m']} m along the facade)"
+                          + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred"), checks, effect, True
     return INFERRED, (f"{ref}: no label is drawn; the built walls of {t.level}" + (f" and {len(drawn)} drawn wall lines" if drawn else "")
                       + f" close a face of {area:.1f} m2 round it ({rtype}: {lo:.0f} to {hi:.0f} m2)"
-                      + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred"), checks, effect, True
+                      + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred" + face_note(face_info)), checks, effect, True
 
 
 def v_room_add(cx: Ctx, rec: dict):
@@ -2505,7 +2732,8 @@ def v_room_add(cx: Ctx, rec: dict):
                 return INFERRED, f"{r['id']} ({r.get('label')}) covers {ref} already: nothing to add", checks, effect, False
     lo, hi = p[f"room_{size}_m2"]
     drawn = AB.drawn_wall_lines(cx.src.decisions(t.level))             # round R4 (cause 3): the text variant counts the drawn wall lines like the box variant
-    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p, drawn)
+    face_info: dict = {}
+    ring, area, why = AB.room_face(cx.src.building, t.level, at, lo, hi, p, drawn, mpu=t.mpu, info=face_info)
     checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or (f"built walls and {len(drawn)} drawn wall lines" if drawn else "")))
     if ring is None:
         return REJECTED, f"{ref}: {why}", checks, effect, True
@@ -2521,9 +2749,9 @@ def v_room_add(cx: Ctx, rec: dict):
         checks.append(chk("face_matches_the_area_text", ok, r3(area), nm[1], f"within {tol:.0%}"))
         if not ok:
             return REJECTED, f"the face round {ref} is {area:.1f} m2, its label says {nm[1]:g} m2 (within {tol:.0%} wanted)", checks, effect, True
-    effect.update(area_m2=area, polygon=ring)
-    return INFERRED, f"{ref} ({label!r}): the walls of {t.level} close a face of {area:.1f} m2 round it ({size}: {lo:.0f} to {hi:.0f} m2), no room covers it", \
-        checks, effect, True
+    effect.update(area_m2=area, polygon=ring, face=face_info)
+    return INFERRED, f"{ref} ({label!r}): the walls of {t.level} close a face of {area:.1f} m2 round it ({size}: {lo:.0f} to {hi:.0f} m2), no room covers it" \
+        + face_note(face_info), checks, effect, True
 
 
 def tag_heights_m() -> tuple:
@@ -2609,6 +2837,76 @@ def v_opening_merge(cx: Ctx, rec: dict):
                             f"{tags[0].get('text')} + {tags[1].get('text')} are one {want} of {total:.2f} m"), checks, effect, True
 
 
+def v_opening_add_frame(cx: Ctx, rec: dict, t: Thing):
+    """Round R7 (cause 2): ``opening_add`` on a drawn door or window line (a line set on a door or window frame layer, ``is_frame_layer``): a size tag that
+    stands within ``frame_tag_reach_m`` of the line and has no opening of the reading at its place is the opening of that line (real13: the tag 120/150 stood
+    0.05 m from the window line, no opening was cut). Code finds the built wall that hosts the line (parallel, within the wall's half thickness plus
+    ``opening_wall_reach_m``), reads every size tag beside the wall (``glazed_openings``: type, width, height from the tag, the place projected on the wall),
+    keeps those near the line and of the answered type, and leaves out those an opening stands at. No wall, no tag, a tag of the other type: rejected with the
+    measurement. ``inferred`` always (the tag is the evidence). Applied: ``agent_build.add_opening`` cuts them (``effect.openings``)."""
+    from wenart.ingest import agent_build as AB
+
+    p, src = cx.p, cx.src
+    ref = rec["points_at"][0]
+    want = rec["answer"]["type"]
+    lid = t.level
+    layer = layer_of(cx, t)
+    pts = [tuple(q) for q in t.bpoints or []]
+    effect = {"op": "opening_add", "target": ref, "level": lid, "type": want}
+    checks = [chk("on_a_door_or_window_layer", AB.is_frame_layer(layer), layer, None, "the line is a drawn door or window line")]
+    if not (lid and len(pts) >= 2):
+        return REJECTED, f"{ref} has no line in the building frame", checks, effect, True
+    if not AB.is_frame_layer(layer):
+        return REJECTED, f"{ref} lies on the layer {layer or '?'}, not a door or window layer: point at the gap or the symbol of the opening instead", checks, effect, True
+    from shapely.geometry import LineString, Point
+
+    frame = LineString([pts[0], pts[-1]])
+    effect["frame_line"] = [[round(q[0], 4), round(q[1], 4)] for q in (pts[0], pts[-1])]
+    best = None
+    for w in src.reading.of_level("walls", lid):
+        if not (w.get("start") and w.get("end")):
+            continue
+        wg = LineString([tuple(w["start"][:2]), tuple(w["end"][:2])])
+        if wg.length <= 0:
+            continue
+        d = abs(math.atan2(wg.coords[-1][1] - wg.coords[0][1], wg.coords[-1][0] - wg.coords[0][0]) - math.atan2(frame.coords[-1][1] - frame.coords[0][1], frame.coords[-1][0] - frame.coords[0][0])) % math.pi
+        if math.degrees(min(d, math.pi - d)) > p["line_pair_angle_deg"]:
+            continue
+        dist = frame.distance(wg)
+        if dist > float(w.get("thickness") or 0.0) / 2.0 + p["opening_wall_reach_m"]:
+            continue
+        key = (round(dist, 3), -wg.length)
+        if best is None or key < best[0]:
+            best = (key, w)
+    checks.append(chk("a_built_wall_hosts_the_line", best is not None, best[1]["id"] if best else None, p["opening_wall_reach_m"]))
+    if best is None:
+        return REJECTED, (f"{ref}: no built wall of {lid} runs along the line within {p['opening_wall_reach_m']:.1f} m: nothing to cut the opening in "
+                          f"(build the wall first: line_role wall or glazed_wall)"), checks, effect, True
+    host = best[1]
+    host_line = [list(host["start"][:2]), list(host["end"][:2])]
+    tags, _ = glazed_tags(cx, t, host_line)
+    near = {g["id"] for g in tags if frame.distance(Point(g["at"])) <= p["frame_tag_reach_m"]}
+    ops, notes = glazed_openings(cx, t, host_line, lid)
+    standing = [n for n in notes if "stands there already" in n]
+    ops = [o for o in ops if o["tag_id"] in near]
+    checks.append(chk("a_size_tag_beside_the_line_has_no_opening", bool(ops), [o["tag"] for o in ops], p["frame_tag_reach_m"],
+                      "; ".join(notes[:3]) or "a size tag within frame_tag_reach_m of the line with no opening at its place"))
+    effect.update(wall=host["id"])
+    if not ops:
+        if standing and near:
+            return INFERRED, f"{ref}: an opening of the reading stands at every size tag beside the line already: nothing to add", checks, effect, False
+        return REJECTED, (f"{ref}: no size tag within {p['frame_tag_reach_m']:.2f} m of the line is without an opening" + (f" ({'; '.join(notes[:3])})" if notes else "")
+                          + ": nothing to cut"), checks, effect, True
+    wrong = [o for o in ops if o["type"] != want]
+    checks.append(chk("the_tag_says_the_answered_type", not wrong, [f"{o['tag']}: {o['type']}" for o in wrong]))
+    if wrong:
+        return REJECTED, f"{ref}: the tag {wrong[0]['tag']} says a {wrong[0]['type']}, the answer is {want}", checks, effect, True
+    effect.update(place=ops[0]["place"], width=ops[0]["width"], openings=ops)
+    names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
+    return INFERRED, (f"{ref} is a drawn {want} line (layer {layer}) in {host['id']}; the size tag(s) beside it have no opening: {names}; the opening(s) are "
+                      f"inferred, the tag is the evidence"), checks, effect, True
+
+
 def v_opening_add(cx: Ctx, rec: dict):
     """Round R2 (item 6): ``opening_add`` points at a gap decision (``gp_...``) or a pixel box on a gap or its door or window symbol, and says
     ``door`` or ``window``. Code needs a gap decision in the box (within ``opening_box_reach_m``) or the gap itself: none, and no opening
@@ -2619,7 +2917,9 @@ def v_opening_add(cx: Ctx, rec: dict):
         return v_opening_merge(cx, rec)
     ref = rec["points_at"][0]
     want = rec["answer"]["type"]
-    t = cx.thing(ref, "gap", "image_box")
+    t = cx.thing(ref, "gap", "image_box", "line_set")
+    if t.kind == "line_set":
+        return v_opening_add_frame(cx, rec, t)
     effect = {"op": "opening_add", "target": ref, "level": t.level, "type": want}
     checks = []
     gaps = []

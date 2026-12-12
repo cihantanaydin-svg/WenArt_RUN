@@ -13456,3 +13456,142 @@ wall: it must also be the same wall again (parallel, standing on the maker's axi
 building 470 walls; self-check 280 -> 266 (apply.md), 282 -> 271, 42 new / 53 gone (gate.md); gate holds, 0 -> 0 critical, loop open 84 -> 84. All as at
 55781e00: the new measure changes no outcome on real13 (`dup_check`: the made walls that lie inside other walls are the 0.3 m walls of the L-1 stubs and the
 four P3 window walls `w_Lx_a5`, as before).
+
+## Round R7, cause 1: the face closer closes what the drawing draws as one line; a wall extension (12 Dec 2026)
+
+**What was seen.** Real13: SALON on L0-L3 and DUKKAN on L-1 are "no closed face holds the label" although the drawing closes them. Measured on the
+fresh reading at c1a9b50c (the free-end list of the label's face): a wall end 1 mm off the line it belongs to, a run of walls that jogs a few cm,
+and the same line drawn twice.
+
+**Real reasons (checked in `agent_build.room_face` / `snap_gaps`, not taken from the brief).**
+1. `snap_gaps(touch=1e-3)` called an end within 1 mm of another line "joined" and made no bridge: the two ends never met in the face polygon, the
+   face stayed open. The tolerance was one number in code, not in units of the drawing.
+2. A duplicate drawn line (the same line twice, or a short line lying on a longer one) counted as "the other line" of an end, so the end was
+   "joined" to its own twin and no bridge was made; the duplicate was never recorded.
+3. A wall the reader proposed on a line that runs on past a built wall (the wall built short of its drawn line) was "confirmed: built already" at 77 %
+   overlap, or refused: no kind of answer moved a wall end.
+
+**The rule.** (a) A named snap tolerance `room_face_snap_units` x the drawing's units, between `room_face_snap_m` (3 mm) and `room_face_snap_max_m`
+(1 cm); two ends within it are one corner (a hair bridge to the nearest point is drawn when they do not touch exactly), and an end that no ray joins is
+bridged to the nearest drawn line within `room_face_jog_m` (a jog between two wall runs; never a door's width). (b) `dedupe_lines`: a line that lies
+within the tolerance of a longer one (a built wall of a drawn line, never the other way round) is dropped for the face and recorded once, with its
+duplicates, in `effect.face.duplicates` (capped by `room_face_duplicates_max`) and in the room's evidence. (c) A new reader role `line_role:
+wall_extension` (packet.md lists it, `verify.v_wall_extension` measures it, `apply` moves the wall end, `adjusted_by_ai` rule
+`reading_agent_wall_extension` with before / after, the line as evidence); a plain `wall` on a line that lies mostly on a built wall and runs past its end
+is the same extension; it stops at a wall on the axis and at an opening, and is refused where it would cut a room. New thresholds (yaml and BUILTIN, one
+block): `room_face_snap_m`, `room_face_snap_units`, `room_face_snap_max_m`, `room_face_jog_m`, `room_face_duplicates_max`, `wall_extend_min_m`.
+Contracts: `check_face_effect`, `check_extension_effect` (wired into `check_accepted`).
+
+**Tests** `tests/test_roundR7_reader_causes_20261212.py` (13 for this cause; 13 of 13 fail on c1a9b50c, 13 pass now): a hair offset closes the face;
+the tolerance is scale-aware and never a hand; a duplicate never blocks a bridge and is recorded once; a built wall is never a duplicate; the verdict
+carries the face record; thresholds named; a jog is bridged, a door gap not; the wall extension (pure, verify, apply, refusals, contract, stops).
+The tests use generated plans (a box with the exact defect). Lesson UL799.
+
+**Real13 self-check** (`python -m wenart.preflight reading --project real13` on a fresh checkout, `reading_check/reading_check.md`):
+before (c1a9b50c) 0 critical / 23 major / 55 minor; after (commit 593310ed) 0 critical / 23 major / 55 minor, the same: the published `accepted.json` of real13 holds no SALON or DUKKAN `room_add`, and SALON's west and north sides are glazed or frame walls (cause 2 and the next reader round), so the face closer alone does not clear the RC7 rows. What changed on the drawing: the free-end list of SALON's "no closed face" shrank from about 8 to 5 entries and a 9.6 m2 face east of x 4.9 now closes (a hand measurement on the reading's decision records, `docs/progress.md` carries no script for it).
+
+## Round R7, cause 2: a wall line on a door or window frame is the frame; a size tag beside a frame line is its opening (12 Dec 2026)
+
+**What was seen.** Real13 (and the reader's round-5 feedback): the reader answered `line_role: wall` on line sets that lie on a door or window
+FRAME layer (the stroke role of the frame, not of the wall), so the wall was built on the frame line, off the wall pair beside it, and a drawn
+window line with a size tag beside it and no opening in the reading stayed a wall with no window.
+
+**Real reasons.** `verify.v_line_role` / `agent_build._set_line_role` took the answer at face value: any line the reader named a wall became a
+wall of the line's own width; nothing looked at the layer's role, and `opening_add` knew only a gap id, a pixel box or two openings.
+
+**The rule.** (a) A `wall` answered on a line (or a box that holds one) whose layer role is door or window (`layer_names.layer_role`) resolves to the
+nearest drawn wall-layer pair record (`agent_build.frame_wall_of`: parallel within `line_pair_angle_deg`, overlapping `line_pair_overlap_share` of the
+frame line, its centre line within `frame_wall_reach_m`) and the wall is built on that pair; the frame line is `evidence.frame` and named in the
+note. With no pair beside it (coordinator decision, review pass 1): the wall is BUILT on the line itself on both paths (box and line set, one function,
+`agent_build.frame_resolve`), never rejected, `inferred`, its note says "frame line, no wall pair within 0.5 m; built on the line", the effect and
+the wall's evidence carry `frame_unpaired: true`, and the self-check lists every such wall (RC7, minor, kind `frame_wall_unpaired`); a `glazed_wall`
+keeps the line. A decision of an older round
+without the record is resolved the same way when it is applied. (b) `opening_add` on a line-set id on a door or window layer cuts an opening of the
+wall that hosts the line for every size tag within `frame_tag_reach_m` of it that has no opening at its place (`verify.v_opening_add_frame`,
+`agent_build.add_opening`, rule `reading_agent_frame_tag`): `inferred`, the tag as evidence, the type from the tag and the layer, refused where
+the tag speaks of the other type or no wall hosts the line. New thresholds (yaml and BUILTIN): `frame_wall_reach_m` 0.5, `frame_tag_reach_m` 0.3.
+Contracts: `check_frame_effect`, `opening_add` with `openings` checked as a glazed effect with its `wall`.
+
+**Tests** `tests/test_roundR7_reader_causes_20261212.py` (7 for this cause, 20 in the file; the 7 fail on the code of cause 1's commit, the other 13
+were already passing): frame to pair; no pair: the line stays the wall and the message says so, glazed keeps the line; glazed beside a pair; an old decision resolved at apply; the tag
+opening, inferred; refusals; thresholds named. Generated plans, no project layer names. Lesson UL800.
+
+## Round R7, cause 3: a room_add box on an unlabelled drawn balcony (12 Dec 2026)
+
+**What was seen.** Real19 round 5: three balcony `room_add` by pixel box were rejected "no closed face of the walls holds the label" (p010 and two
+more) although the drawn strip is a closed rectangle (three drawn lines and the facade wall).
+
+**Real reason.** `v_room_add_box` took the box centre as the label place (that was right) but closed the face only from the BUILT walls and the drawn
+wall-layer PAIRS (`drawn_wall_lines`). The three lines of a balcony strip are single lines on a layer that draws no walls (a railing or balcony
+layer): they are in no pair record, so the strip never closed. `levels.outdoor` closes a LABELLED space from strokes of any layer; a box had no such path.
+
+**The rule.** For a box whose answered type is an outdoor strip (`agent_build.OUTDOOR_ROOM_TYPES`: balcony, porch) and where the indoor closer finds no
+face, `agent_build.strip_face` closes the face from the drawn lines near the box (`verify.strip_strokes`: LINE and polylines of the box's file within
+`strip_reach_m` (4.0 m, yaml and BUILTIN) of its centre, any layer that is no text, hatch, dimension, door or furniture layer) and the filled outline of
+the level's built walls (`level_facade`), outside it (`outdoor._faces`, free ends bridged up to `SPACE["gap_m"]`); the ring must run at least
+`railing_facade_min_m` along the facade (the existing named value) and the area must be inside the type's range. The indoor closer is tried first
+and unchanged. The room is `inferred` (name inferred, type from the reader's answer), the box and the closing lines (ids, layers, metres along the
+facade) are the evidence (`effect.strip`, the room's evidence note); apply keeps the verdict's outline only where it is still outside the level's wall
+outline and a wall still runs along it. Contract: `check_strip_effect` (and `effect.polygon` required with a strip).
+
+**Tests** `tests/test_roundR7_reader_causes_20261212.py` (4 for this cause, 24 in the file; the 4 fail on the code before this commit): the strip
+closed by three lines and the facade becomes a balcony, inferred, box as evidence, applied; an indoor type, a missing side, 0.5 m of facade and a loop
+inside the walls stay refused; apply refuses a strip no wall runs along, the contract names the record; the reach is named. Generated plan. Lesson
+UL801. Not measured on real19's DXF here (its published file holds no room_add of this kind; round 6 proposes them again).
+
+## Round R7, cause 4: one source for the wall-partner numbers; the brief keys the reading cannot reach (12 Dec 2026)
+
+Cosmetics left by R5 pass 5. (a) `reading_check.PAIR_GAP_M` / `PAIR_OVERLAP_M` (and the same two numbers in `reading_check.vector_text`) were literals; they
+now read `levels.rules.BUILTIN_PARAMS` (`partner_gap_m`, `partner_overlap_m`), the source `levels.outdoor.SPACE` already reads (a test pins that copy
+equal to the `levels:` block of `defaults.yaml`). (b) The comment at `defaults.yaml` `railing_height_m` said "`levels.outdoor.SPACE` mirrors it": it now
+says SPACE and the checks read the four keys from `BUILTIN_PARAMS`. (c) A brief's `levels.railing_height_m`, `railing_facade_min_m`, `partner_gap_m`,
+`partner_overlap_m` never reached `outdoor.SPACE` (the drawing's outdoor-space reading runs before the brief is applied, there is no brief in the
+ingest step that reads it): `level_params` now keeps the default for these four (`READING_TIME_KEYS`), leaves them out of `_from_brief` and
+warns "not used in this run" when the brief's value differs. Reaching `SPACE` for a run would mean threading the brief into the ingest's reading step: not
+small, left for a round that wants it. Tests (2, `tests/test_roundR7_reader_causes_20261212.py`, both fail before this commit; 26 in the file). Lesson UL802.
+
+
+## Round R7, review pass 1 (12 Dec 2026)
+
+The reviewer made 13 findings (1 blocking, 6 should fix, 6 cosmetic), fixed in commits on top of c2a802b9. Finding 1, the coordinator's decision: ONE rule
+for a `wall` answered on a door or window frame line, on the box path and the line-set path (`agent_build.frame_resolve`): with a wall pair within
+`frame_wall_reach_m` the wall is the pair; with none it is BUILT on the line itself, never rejected (a frame drawn alone is a glazed or framed front; shop
+fronts stay closed until a glazed rule exists), `inferred`, note "frame line, no wall pair within 0.5 m; built on the line", `frame_unpaired: true` on the
+effect and in the wall's evidence, and the self-check lists it (`low_confidence_findings`: RC7, minor, kind `frame_wall_unpaired`, numbered after the
+other places). Before the fix the box path rejected such an answer, the line-set path built it; on real13 none of the 19 published wall decisions on
+door-frame layers (4 box, 15 line set) finds a pair, so at the next reader round the 4 box decisions would have dropped out. Finding 2: the line-set path
+now runs the same "a wall stands there already" check as the box path after the resolve (`verify.stands_or_extends`, one function for both), so verify
+says `changes_draft` false exactly where apply says `confirmed`. Cosmetic 8: the note names the frame layer, not the pair's.
+Finding 6: `check_accepted` checks a `line_role` effect that carries `extend` like a `wall_extension` (a plain `wall` that verify turned into an extension was unchecked: `start_m: -1` passed).
+Finding 3: a tag opening (`opening_add` on a frame line, and a glazed wall's openings) is compared with the openings of the level by EXTENT along the wall
+(`agent_build.opening_clash`: an opening within `opening_wall_reach_m` of the line whose extent meets the new one), never by centre distance; an opening
+wider than its host wall minus `build_opening_margin_m` is never cut (verify and apply). Before: a 1.2 m window 0.15 m over an existing door was cut.
+Findings 4 and 5: `wall_extension` measures "lies mostly on" against the PROPOSED line (the wall covers `line_wall_overlap_share` of the line, not of the shorter
+of the two), so a 6 m line over a 1 m stub is a wall of its own at the drawn thickness, not the stub's extension. The extension stops at what stands there:
+a wall that crosses it or meets it in a T (it ends at that wall's near face, probe `wall_extend_probe_m`), the near end of a wall on the same axis (only when
+the gap is under `door_width_min_m`: a gap of a door's width or more with no opening record is a door or window the reading missed, the wall is not
+extended across it), and an opening of the level. The apply runs the room check (`extension_room_cut`, `line_cuts_room_share`) on the extended wall, for
+an extension answered as `wall_extension` and for a plain `wall` that verify turned into one; the docstring matches the code. Tests: 3 new, all fail before.
+
+Finding 7 (cause 3 closer): a strip of the facade has named limits (`defaults.yaml` `reading_agent:` and `BUILTIN`): `strip_area_m2` (balcony 1.5 to 12 m2, porch 1.5 to 15 m2; the
+strip's own range, the indoor types' table is no bound on it) and `strip_depth_max_m` (3.5 m: how far its ring reaches out of the level's wall outline,
+`agent_build.strip_depth`; verify and apply both check it). Only lines on a wall, railing, outline or unknown-building layer close a strip
+(`agent_build.strip_layer_ok`: `layer_skipped` plus any layer whose name says a role that is no wall role: dimension, hatch, text, door, window, glass,
+furniture, site, axis ...). Before: a 5 x 3.9 m (19 m2) "balcony" of lines on layer `0` and a 4 m deep "porch" on a garden layer were accepted. Tests: 2, both fail before.
+Cosmetics: 9 `snap_gaps` takes `collinear=wall_join_m()`: a gap on the wall's own axis is measured end to end (no half thickness added: a 0.45 m gap was bridged
+before, the join tolerance is 0.40 m); a jog may bridge across a door where a wall line crosses it, collinear gaps up to 0.4 m and jogs are bridged for room faces only,
+never in the walls (test fails before). 10 the buffers are named: `strip_touch_tol_m` 0.01 (strip face and apply), `frame_touch_tol_m` 0.001 (`frame_wall_of`).
+11 the `levels/rules.py` warning says "change it in levels.rules.BUILTIN_PARAMS and defaults.yaml levels:". 12 the strip room's apply message says "the open strip of
+the drawn lines and the facade". 13 the commit ids of the round are the real ones (593310ed, 6b991017, 8fc0a909, c2a802b9).
+
+Finding 1, stored decisions: apply ran the frame rule only for a line-set decision; a stored box decision (`from_box`, made before the rule, no `frame` in its effect)
+built on its drawn pair without it. It now runs the same `frame_resolve` (test fails before). On the fresh real13 reading the 4 published box decisions on the door
+frame layer build as agent walls (listed); the 15 line-set decisions find the wall reader's own wall on the line (`was wall`: "stands already", confirmed), so no
+agent wall is built for them.
+
+## Round R7, review pass 2 (12 Dec 2026)
+
+P2-1: the jog bridge is recorded. `snap_gaps(jogs=[...])` returns each jog bridge (`end`, `to_line`, `length_m`); `room_face` keeps those that close the chosen face
+as `info["jog_bridges"]`; it lands in `effect.face.jog_bridges` (contract `check_face_effect`), in `face_note` of the verdict ("N jog bridge(s) of ... m close the face")
+and in `face_evidence` of the room's evidence (apply re-measures it). Test fails before. P2-4: lesson UL799 states one rule: a jog of at most `room_face_jog_m`
+from a free end may close a room face across a door where a wall line crosses it; room faces only, never walls; recorded in `jog_bridges`.

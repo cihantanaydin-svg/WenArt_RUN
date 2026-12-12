@@ -23,6 +23,7 @@ from typing import Optional
 from wenart.ingest import agent_reading as AR
 
 NON_WALL = ("notation", "frame", "stair_edge", "furniture")
+EXACT_TOUCH_M = 1e-9                         # round R7: two lines that meet to this are one node for the polygonizer
 SCHEMA_ROOM_TYPE = {"shop": "other"}        # round R4 (cause 4): a room type of the reader's list that the building schema has no enum value for
 
 
@@ -286,14 +287,38 @@ def partition_thickness(building: dict, lid, p: dict) -> float:
     return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
 
 
-def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None, refused: Optional[list] = None) -> tuple:
+def opening_clash(openings, line, along: float, width: float, reach: float) -> Optional[dict]:
+    """The first opening of ``openings`` (``{"center", "width"}``) that an opening of ``width`` centred ``along`` metres from the start of the wall
+    ``line`` would overlap (round R7, review pass 1 finding 3): its centre stands within ``reach`` of the line and its EXTENT along the line meets
+    the new opening's extent (centres are not compared: a wide neighbour whose centre is far off still overlaps). None when there is no clash. Pure."""
+    (x0, y0), (x1, y1) = line[0][:2], line[1][:2]
+    ln = math.hypot(x1 - x0, y1 - y0)
+    if ln <= 1e-9:
+        return None
+    ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
+    for o in openings or []:
+        c = o.get("center")
+        if not c:
+            continue
+        if abs((c[0] - x0) * uy - (c[1] - y0) * ux) > reach:
+            continue
+        a = (c[0] - x0) * ux + (c[1] - y0) * uy
+        if abs(a - along) < (float(o.get("width") or 0.0) + width) / 2.0 - 1e-6:
+            return o
+    return None
+
+
+def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None, refused: Optional[list] = None,
+                        rule: str = "reading_agent_glazed_wall") -> tuple:
     """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
     projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
     An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``. Review S2: an opening as wide as the drawn line
     (``fills_line``, measured on the packet's reading) is clamped to the host of THIS run, between its ends (centred where the tag says, kept inside the
     wall); when the host is shorter by more than ``tag_fills_line_tol_m`` the line the tag measured is not this wall: the opening is not cut and the reason is
     appended to ``refused`` (``set_line_role`` says ``failed``). The solid margin ``build_opening_margin_m`` is the rule of a tag that does not fill its line
-    (``verify.glazed_openings``); a tag that fills it has none by its own evidence."""
+    (``verify.glazed_openings``); a tag that fills it has none by its own evidence. Round R7 (review pass 1 finding 3): an opening of the level whose EXTENT along the wall overlaps the new
+    one is left (``skipped``, compared by extent, not by centres) whether or not the tag fills its line; a tag wider than the wall less the margin is left too, except a
+    ``fills_line`` one (the clamp above is its rule). ``rule`` names the rule of the label (a frame tag: ``reading_agent_frame_tag``)."""
     p = _p()
     rp = AR.params()
     lid = host.get("level_id")
@@ -318,12 +343,15 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
             half = width / 2.0
             tt = max(half / ln, min(1.0 - half / ln, t))                    # review S2: the whole opening lies on the wall
             centre = [round(x0 + (x1 - x0) * tt, 4), round(y0 + (y1 - y0) * tt, 4)]
-        if any(math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1]) <= float(o.get("width") or 0.0) / 2.0 + rp["place_tol_m"]
-               for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")):
-            skipped.append(op.get("tag"))
+            t = tt
+        # round R7 x R10 (merge): the margin cap is the rule of a tag that does not fill its line; a ``fills_line`` opening is clamped above (S2) and has no margin by its
+        # own evidence. The clash by EXTENT along the wall (R7) applies to both
+        if (not op.get("fills_line") and width > ln - p["build_opening_margin_m"]) or opening_clash(
+                [o for o in building.get("openings") or [] if o.get("level_id") == lid], [host["start"], host["end"]], t * ln, width, p["opening_wall_reach_m"]) is not None:
+            skipped.append(op.get("tag"))          # wider than its wall, or overlapping an opening that stands there already: left out (the verdict says so)
             continue
         n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
-        ev = AR.evidence(dec, "reading_agent_glazed_wall")
+        ev = AR.evidence(dec, rule)
         ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
                                                 f"{width:.2f} x {float(op['height']):.2f} m"
                                                 + (f"; the tag is as wide as the drawn line ({float(op.get('tag_width') or width):.2f} m tag, {width:.2f} m line): "
@@ -331,7 +359,7 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
              "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], **made_fields(dec),
-             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
+             "adjusted_by_ai": AR.adjusted(dec, rule, {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
         if op.get("fills_line"):
@@ -410,12 +438,163 @@ def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
     return min(near)[1] if near else None
 
 
+def wall_extension(wall: dict, line, p: dict, others=(), openings=()) -> Optional[dict]:
+    """The extension a drawn line asks of a built wall that lies on it (round R7, cause 1c): ``{"start_m", "end_m", "overlap_m"}``, how far the line
+    runs on past the wall's start and past its end (along the wall's own axis, each only when it is at least ``wall_extend_min_m``), or None when
+    the wall does not lie on the line (the two are not parallel within ``line_pair_angle_deg``, the line is not within the wall's half thickness plus
+    ``line_wall_confirm_pad_m`` of the wall's axis, or the wall covers less than ``line_wall_overlap_share`` of the LINE: review pass 1 finding 5, the
+    proposed line lies mostly on the wall, so a 6 m line over a 1 m stub is a wall of its own, not the stub's extension) or the line ends where the
+    wall ends. A proposed wall that lies mostly on an existing one is that wall, longer: it extends it, it never counts as built beside it.
+    The extension stops at what stands there already (finding 4): another built wall whose footprint the extended stretch would enter, a wall crossing
+    it or meeting it in a T (it stops at its near face); the near end of a built wall on the same axis, but only when the gap is under
+    ``door_width_min_m`` (a gap of a door's width or more with no opening record is a door or window the reading missed: the wall is not
+    extended across it); and the near edge of an opening of ``openings`` (``{"center", "width"}``): a line drawn across a door does not close it. Pure."""
+    from shapely.geometry import LineString
+
+    (sx, sy), (ex, ey) = wall["start"][:2], wall["end"][:2]
+    n = math.hypot(ex - sx, ey - sy)
+    (ax, ay), (bx, by) = line[0][:2], line[1][:2]
+    m = math.hypot(bx - ax, by - ay)
+    if n <= 1e-6 or m <= 1e-6:
+        return None
+    ux, uy = (ex - sx) / n, (ey - sy) / n
+    if abs(ux * (by - ay) / m - uy * (bx - ax) / m) > math.sin(math.radians(p["line_pair_angle_deg"])):
+        return None
+    half = float(wall.get("thickness") or 0.0) / 2.0
+    tol = half + p["line_wall_confirm_pad_m"]
+    if any(abs((q[0] - sx) * uy - (q[1] - sy) * ux) > tol for q in ((ax, ay), (bx, by))):
+        return None
+    sa, sb = sorted(((ax - sx) * ux + (ay - sy) * uy, (bx - sx) * ux + (by - sy) * uy))
+    overlap = min(n, sb) - max(0.0, sa)
+    if overlap < p["line_wall_overlap_share"] * m:
+        return None
+    lo, hi = max(0.0, -sa), max(0.0, sb - n)
+    eps = 1e-6
+    door = float(p["door_width_min_m"])
+    for o in others:                                       # what stands there already stops the extension
+        if o is wall or not (o.get("start") and o.get("end")):
+            continue
+        t0, t1 = sorted(((o["start"][0] - sx) * ux + (o["start"][1] - sy) * uy, (o["end"][0] - sx) * ux + (o["end"][1] - sy) * uy))
+        otol = tol + float(o.get("thickness") or 0.0) / 2.0
+        if any(abs((q[0] - sx) * uy - (q[1] - sy) * ux) > otol for q in (o["start"], o["end"])):
+            continue                                        # not on this axis
+        if t1 > n + eps and t0 < n + hi:
+            gap = max(0.0, t0 - n)
+            hi = 0.0 if gap >= door else min(hi, gap)       # a door-wide gap with no opening record is not closed
+        if t0 < -eps and t1 > -lo:
+            gap = max(0.0, -t1)
+            lo = 0.0 if gap >= door else min(lo, gap)
+    for op in openings:
+        c, w = op.get("center"), float(op.get("width") or 0.0)
+        if not c:
+            continue
+        t = (c[0] - sx) * ux + (c[1] - sy) * uy
+        if abs((c[0] - sx) * uy - (c[1] - sy) * ux) > tol + w / 2.0:
+            continue
+        if n - eps < t + w / 2.0 and t - w / 2.0 < n + hi:
+            hi = min(hi, max(0.0, t - w / 2.0 - n))
+        if t - w / 2.0 < eps and t + w / 2.0 > -lo:
+            lo = min(lo, max(0.0, -(t + w / 2.0)))
+    for side, reach in (("end", hi), ("start", lo)):        # a wall crossing the stretch, or meeting it in a T: stop at its near face
+        if reach <= 0.0:
+            continue
+        d = 1.0 if side == "end" else -1.0
+        base = (ex, ey) if side == "end" else (sx, sy)
+        band = LineString([base, (base[0] + d * ux * reach, base[1] + d * uy * reach)]).buffer(max(half - p["wall_extend_probe_m"], p["wall_extend_probe_m"]), cap_style=2)
+        for o in others:
+            if o is wall or not (o.get("start") and o.get("end")):
+                continue
+            fp = LineString([tuple(o["start"][:2]), tuple(o["end"][:2])]).buffer(float(o.get("thickness") or 0.0) / 2.0, cap_style=2)
+            hit = band.intersection(fp)
+            if hit.is_empty or hit.area <= p["wall_extend_probe_m"] ** 2:
+                continue
+            enter = min((c[0] - base[0]) * d * ux + (c[1] - base[1]) * d * uy for c in _coords_of(hit))
+            if side == "end":
+                hi = min(hi, max(0.0, enter))
+            else:
+                lo = min(lo, max(0.0, enter))
+    lo, hi = (lo if lo >= p["wall_extend_min_m"] else 0.0), (hi if hi >= p["wall_extend_min_m"] else 0.0)
+    if lo <= 0.0 and hi <= 0.0:
+        return None
+    return {"start_m": round(lo, 4), "end_m": round(hi, 4), "overlap_m": round(overlap, 4)}
+
+
+def extension_room_cut(building: dict, wall: dict, ext: dict, p: dict) -> float:
+    """The largest share of the new stretch of an extension (``wall_extension``'s ``ext``) that runs inside a room of the wall's level (review pass 1
+    finding 4: the apply measures what verify measured, so a verdict of an older run or a moved room cannot cut a room). Pure."""
+    from shapely.geometry import LineString, Polygon
+
+    (sx, sy), (ex, ey) = wall["start"][:2], wall["end"][:2]
+    n = math.hypot(ex - sx, ey - sy)
+    if n <= 1e-9:
+        return 0.0
+    ux, uy = (ex - sx) / n, (ey - sy) / n
+    pieces = []
+    if ext["start_m"] > 0:
+        pieces.append(LineString([(sx - ux * ext["start_m"], sy - uy * ext["start_m"]), (sx, sy)]))
+    if ext["end_m"] > 0:
+        pieces.append(LineString([(ex, ey), (ex + ux * ext["end_m"], ey + uy * ext["end_m"])]))
+    rooms = [Polygon(r["polygon"]) for r in building.get("rooms") or [] if r.get("level_id") == wall.get("level_id") and len(r.get("polygon") or []) >= 3]
+    rooms = [g.buffer(-p["wall_extend_probe_m"]) for g in rooms if g.is_valid]
+    return max((max((pc.intersection(g).length for g in rooms), default=0.0) / pc.length for pc in pieces), default=0.0)
+
+
+def _coords_of(geom) -> list:
+    """Every vertex of a shapely geometry (polygons, collections): what ``wall_extension`` measures an entry distance on."""
+    out = []
+    for g in getattr(geom, "geoms", [geom]):
+        if g.geom_type == "Polygon":
+            out += list(g.exterior.coords)
+        elif hasattr(g, "coords"):
+            out += list(g.coords)
+        else:
+            out += _coords_of(g)
+    return out
+
+
+def level_extension(building: dict, wall: dict, line, p: dict) -> Optional[dict]:
+    """``wall_extension`` of ``wall`` against the other walls and the openings of its level (what verify and apply both measure)."""
+    lid = wall.get("level_id")
+    return wall_extension(wall, line, p, [w for w in building.get("walls") or [] if w.get("level_id") == lid],
+                          [o for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")])
+
+
+def extend_wall(wall: dict, ext: dict) -> dict:
+    """The wall's two ends moved along its own axis by ``ext`` (``wall_extension``), in place; returns ``{"before": [start, end], "after": [start, end]}``."""
+    (sx, sy), (ex, ey) = wall["start"][:2], wall["end"][:2]
+    n = math.hypot(ex - sx, ey - sy)
+    ux, uy = (ex - sx) / n, (ey - sy) / n
+    before = [list(wall["start"]), list(wall["end"])]
+    wall["start"] = [round(sx - ux * ext["start_m"], 4), round(sy - uy * ext["start_m"], 4)]
+    wall["end"] = [round(ex + ux * ext["end_m"], 4), round(ey + uy * ext["end_m"], 4)]
+    return {"before": before, "after": [list(wall["start"]), list(wall["end"])]}
+
+
+def apply_extension(building: dict, wall: dict, ext: dict, dec: dict, rec_line, was: str = "wall") -> dict:
+    """The extension of ``wall`` applied (round R7, cause 1c): the wall's ends move to the drawn line's ends, its ``adjusted_by_ai`` records the
+    decision, the reason, both ends before and after and the drawn line as evidence, and the wall gets one more evidence entry for the line."""
+    moved = extend_wall(wall, ext)
+    changed = {"extended": ext, **moved, "line": [[round(q[0], 4), round(q[1], 4)] for q in rec_line[:2]]}
+    prior = wall.get("adjusted_by_ai")
+    wall["adjusted_by_ai"] = AR.adjusted(dec, "reading_agent_wall_extension", changed) if not prior else dict(
+        AR.adjusted(dec, "reading_agent_wall_extension", changed), earlier=prior)
+    ev = AR.evidence(dec, "reading_agent_wall_extension")
+    ev.update(method="vector" if (dec.get("effect") or {}).get("layer") else "inferred", entity=(dec.get("effect") or {}).get("entities"),
+              layer=(dec.get("effect") or {}).get("layer"),
+              note=f"the drawn line {[list(q[:2]) for q in rec_line[:2]]} runs on past the built wall by {ext['start_m']:.2f} m at its start and "
+                   f"{ext['end_m']:.2f} m at its end: the wall is extended to it ({dec.get('reason')})")
+    wall.setdefault("evidence", []).append(ev)
+    return changed
+
+
 def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
     """The wall of a ``line_role`` decision (``set_line_role``)."""
     p = _p()
     e = dec["effect"]
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
+    if role == "wall_extension":
+        return _extend_by_decision(building, dec, walls, p, decisions, shifts)
     target_id = target_wall_id(walls, e, shifts)
     if e.get("target_made_by") and target_id is None:
         return AR.outcome(dec, "not_found", f"{e.get('target')}: no wall made by {e['target_made_by']} stands in this run and none stands at the place the "
@@ -436,12 +615,31 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
             return AR.outcome(dec, "recorded", f"{e.get('target')}: the wall reader's pair record is not in this run (a stored reading holds "
                                               f"none); the decision is recorded")
         line = rec["line"]
+        frame, unpaired = e.get("frame"), bool(e.get("frame_unpaired"))
+        if not frame and not e.get("glazed_wall"):
+            # round R7 (cause 2): a decision made before the frame rule (or by a reader that did not see it): the one rule (``frame_resolve``)
+            fr = frame_resolve((decisions or {}).get(lid), line, rec.get("layer"), e.get("target"), rec.get("id"), p, skip=rec.get("id"))
+            if fr is not None:
+                frame, unpaired = fr["frame"], fr["unpaired"]
+                if fr["pair"] is not None:
+                    fw = fr["pair"]
+                    rec = {"id": fw["id"], "line": fw["line"], "layer": fw["layer"], "rule": "wall pair beside a frame line", "features": {"width": fw["width"]}}
+                    line = rec["line"]
         if math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) <= 1e-6:
             return AR.outcome(dec, "failed", f"{e.get('target')}: the pair has no length")
         measured = bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width"))
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
             else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
+        for w in walls:                                            # round R7 (cause 1c): a line that runs on past the wall it lies on extends it
+            ext = level_extension(building, w, line, p)
+            if ext:
+                cut = extension_room_cut(building, w, ext, p)
+                if cut >= p["line_cuts_room_share"]:
+                    return AR.outcome(dec, "failed", f"{w['id']}: the stretch that would extend it to {e.get('target')} runs inside a room over {cut:.0%} of its length: not extended")
+                changed = apply_extension(building, w, ext, dec, line, was)
+                return AR.outcome(dec, "applied", f"{w['id']} lay on {e.get('target')} and stopped short of it: extended by {ext['start_m']:.2f} m at its "
+                                                  f"start and {ext['end_m']:.2f} m at its end", {"wall": w["id"], "extended": ext, **{k: changed[k] for k in ("before", "after")}})
         on = walls_stand_on(walls, line, width, p)          # round R10 review (B1, S5): the one measure; walls end to end on the line set count together
         if on["stands"]:
             return AR.outcome(dec, "confirmed", f"{', '.join(on['walls'])} {'stands' if len(on['walls']) == 1 else 'stand together'} on {e.get('target')} already "
@@ -455,7 +653,15 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         # whatever the decision's label says (the label says how sure the reading of them is, ``inferred`` on the wall)
         ev.update(method="vector" if rec.get("layer") and rec.get("id") else "inferred", entity=rec.get("id"), layer=rec.get("layer"),
                   note=f"the drawn pair {rec.get('id')} (layer {rec.get('layer')}, {width:.2f} m apart) that the wall reader left as "
-                       f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}")
+                       f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}"
+                       + ((f"; the line {frame.get('entity')} on the frame layer {frame.get('layer')}: frame line, no wall pair within "
+                           f"{p['frame_wall_reach_m']:g} m; built on the line") if unpaired else
+                          (f"; the line {frame.get('entity')} on the frame layer {frame.get('layer')} ({frame.get('line')}) is the frame, kept as evidence, not the wall"
+                           if frame else "")))
+        if frame:
+            ev["frame"] = {k: frame.get(k) for k in ("ref", "entity", "layer", "line")}
+        if unpaired:
+            ev["frame_unpaired"] = True                           # the self-check lists every such wall (RC7, kind frame_wall_unpaired)
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
                "thickness": thick, "exterior": False, "status": "unverified", "inferred": dec.get("label") == "inferred", "evidence": [ev],
                **made_fields(dec),
@@ -518,6 +724,101 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                       {"wall": target_id} if role == "wall" and target_id in {w.get("id") for w in walls} else None)
 
 
+def _extend_by_decision(building: dict, dec: dict, walls: list, p: dict, decisions=None, shifts=None) -> dict:
+    """A ``line_role`` ``wall_extension`` applied (round R7, cause 1c): the built wall the verdict names lies on the drawn line (the verdict's
+    own line of a picture box or entity, else the wall reader's pair record) and runs short of it: its ends go to the line's ends."""
+    e = dec["effect"]
+    lid = e.get("level")
+    line = _moved(e["line"], lid, shifts) if e.get("line") else None
+    if line is None:
+        rec = _record(decisions, lid, e.get("entities"))
+        line = (rec or {}).get("line")
+    if not line:
+        return AR.outcome(dec, "recorded", f"{e.get('target')}: the drawn line is not in this run (a stored reading holds no pair records); "
+                                          f"the decision is recorded")
+    w = next((x for x in walls if x.get("id") == e.get("wall")), None)
+    if w is None:
+        return AR.outcome(dec, "not_found", f"{e.get('wall')}: no such wall on {lid}")
+    ext = level_extension(building, w, line, p)
+    if ext is None:
+        return AR.outcome(dec, "confirmed", f"{w['id']} reaches both ends of {e.get('target')} already (or does not lie on it): nothing to extend",
+                          {"wall": w["id"]})
+    cut = extension_room_cut(building, w, ext, p)
+    if cut >= p["line_cuts_room_share"]:
+        return AR.outcome(dec, "failed", f"{w['id']}: the stretch that would extend it to {e.get('target')} runs inside a room over {cut:.0%} of its length: not extended")
+    changed = apply_extension(building, w, ext, dec, line)
+    return AR.outcome(dec, "applied", f"{w['id']} extended to the drawn line {e.get('target')}: {ext['start_m']:.2f} m at its start, {ext['end_m']:.2f} m at its end",
+                      {"wall": w["id"], "extended": ext, "before": changed["before"], "after": changed["after"]})
+
+
+FRAME_ROLES = ("door", "window")          # the stroke roles of a door or window frame: the line is the frame, not the wall it stands in
+PAIR_KINDS = ("wall_or_notation", "wall_fill", "thin_wall", "wall_join", "wall_part")      # the wall reader's decision records of a drawn line or pair
+
+
+def is_frame_layer(layer) -> bool:
+    """Whether a layer (a name, or the pseudo-layer of a stroke role) draws door or window frames (``layer_names.layer_role``): round R7, cause 2."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return bool(layer) and LN.layer_role(layer) in FRAME_ROLES
+
+
+def frame_resolve(records, line, layer, ref, entity, p: dict, skip=None, glazed: bool = False) -> Optional[dict]:
+    """The one rule for a ``wall`` answered on a line (round R7, cause 2, review pass 1 finding 1), shared by the line-set path, the picture-box path
+    and the apply of an older decision: None when ``layer`` is no door or window frame layer. Otherwise ``{"frame": {ref, entity, layer, role,
+    line}, "pair": <``frame_wall_of``'s record or None>, "unpaired": bool}``. With a wall pair beside the frame line (within ``frame_wall_reach_m``) the
+    wall is the pair and the frame line is evidence. With none, ``unpaired`` is true (unless the answer is a glazed wall, which keeps its own line):
+    a frame drawn alone is a glazed or framed front, the wall is BUILT on the line itself, ``inferred``, never rejected, and the self-check lists it
+    (RC7, kind ``frame_wall_unpaired``). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+
+    if not is_frame_layer(layer):
+        return None
+    fw = frame_wall_of(records, line, p, skip=skip)
+    return {"frame": {"ref": ref, "entity": entity, "layer": layer, "role": LN.layer_role(layer), "line": [[round(q[0], 4), round(q[1], 4)] for q in line[:2]]},
+            "pair": fw, "unpaired": fw is None and not glazed}
+
+
+def frame_unpaired_note(frame: dict, p: dict) -> str:
+    """The words of a wall built on a frame line with no wall pair beside it (one text for both paths)."""
+    return (f"{frame.get('ref')} lies on the {frame.get('role')} frame layer {frame.get('layer')}: frame line, no wall pair within "
+            f"{p['frame_wall_reach_m']:g} m; built on the line")
+
+
+def frame_wall_of(records, line, p: dict, skip=None) -> Optional[dict]:
+    """The wall a door or window frame line stands in (round R7, cause 2): the nearest drawn wall-layer pair of the wall reader's decision ``records``
+    (kind in ``PAIR_KINDS`` on a layer that draws walls, its ``line`` the pair's centre line, building metres) that runs parallel to ``line`` (within
+    ``line_pair_angle_deg``), along at least ``line_pair_overlap_share`` of it, with its centre line within ``frame_wall_reach_m`` of it. ``skip`` is the
+    frame's own entity id. Returns ``{"id", "line", "width", "layer", "distance"}`` (``id``: the pair's entity ids) or None. A line on a frame layer is the
+    frame: code never builds a wall on it where the drawing shows the wall beside it. Pure."""
+    from shapely.geometry import LineString
+
+    from wenart.ingest.generic import layer_names as LN
+
+    g = LineString([tuple(line[0][:2]), tuple(line[-1][:2])])
+    if g.length <= 1e-9:
+        return None
+    ang = math.atan2(g.coords[-1][1] - g.coords[0][1], g.coords[-1][0] - g.coords[0][0])
+    best = None
+    for r in records or []:
+        ln = r.get("line")
+        if r.get("kind") not in PAIR_KINDS or not ln or len(ln) < 2 or r.get("id") == skip or not LN.draws_walls(r.get("layer")):
+            continue
+        og = LineString([tuple(ln[0][:2]), tuple(ln[-1][:2])])
+        if og.length <= 1e-9:
+            continue
+        d = abs(math.atan2(og.coords[-1][1] - og.coords[0][1], og.coords[-1][0] - og.coords[0][0]) - ang) % math.pi
+        if math.degrees(min(d, math.pi - d)) > p["line_pair_angle_deg"]:
+            continue
+        dist = g.distance(og)
+        if dist > p["frame_wall_reach_m"] or g.intersection(og.buffer(dist + p["frame_touch_tol_m"], cap_style=2)).length / g.length < p["line_pair_overlap_share"]:
+            continue
+        key = (round(dist, 3), -og.length)
+        if best is None or key < best[0]:
+            best = (key, {"id": r.get("id"), "line": [[round(c, 4) for c in og.coords[0]], [round(c, 4) for c in og.coords[-1]]],
+                          "width": (r.get("features") or {}).get("width"), "layer": r.get("layer"), "distance": round(dist, 3)})
+    return best[1] if best else None
+
+
 # ------------------------------------------------------------------------------------------------------ room_add
 def drawn_wall_lines(records) -> list:
     """The centre lines (building metres) of the drawn pairs the wall reader recorded on a layer that draws walls (``records``: the
@@ -534,13 +835,81 @@ def drawn_wall_lines(records) -> list:
     return out
 
 
-def snap_gaps(lines: list, reach: float, touch: float = 1e-3) -> list:
+def snap_tol_m(p: dict, mpu: Optional[float] = None) -> float:
+    """The snap tolerance of the face closer in metres (round R7, cause 1): ``room_face_snap_units`` drawing units (the drawing's own coordinate
+    resolution, ``mpu`` metres per unit) kept between ``room_face_snap_m`` (a few mm: two lines the drawing draws as one meet within that) and
+    ``room_face_snap_max_m`` (no drawing's units may make two walls a hand apart one). Without ``mpu`` (a verdict of an older run, a building with
+    no scale) it is ``room_face_snap_m``. Pure."""
+    lo, hi = float(p["room_face_snap_m"]), float(p["room_face_snap_max_m"])
+    if not mpu or mpu <= 0:
+        return lo
+    return min(hi, max(lo, float(p["room_face_snap_units"]) * float(mpu)))
+
+
+def _seg_inside(a, b, c, d, tol: float) -> bool:
+    """Whether the segment ``a-b`` lies within ``tol`` of the segment ``c-d`` (both its ends do)."""
+    return _seg_dist(a, c, d) <= tol and _seg_dist(b, c, d) <= tol
+
+
+def dedupe_lines(lines: list, tol: float, rank: Optional[list] = None) -> tuple:
+    """``(kept, duplicates)`` (round R7, cause 1): the lines of ``lines`` (``[(a, b), ...]``, building metres) with every duplicate drawn line
+    left out, a duplicate being a line that lies within ``tol`` of another, longer (or equal and earlier) line over its whole length: a wall
+    drawn twice, a line drawn again on another layer. ``rank`` (one number per line, the lower the more trusted: the built wall 0, a drawn line 1)
+    keeps a built wall: a wall is never dropped for a drawn line, however long. ``kept`` is the list of the indices kept (the order of
+    ``lines``); ``duplicates`` is ``[{"kept": index, "dropped": [indices]}]``, one row per kept line that has duplicates: the evidence the
+    caller records once. A line of no length is kept alone. Pure."""
+    n = len(lines)
+    rank = list(rank) if rank is not None else [0] * n
+    length = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in lines]
+    owner: dict = {}
+    for j in range(n):
+        if length[j] <= 1e-9:
+            continue
+        best = None
+        for i in range(n):
+            if i == j or length[i] <= 1e-9 or i in owner:
+                continue
+            if rank[j] < rank[i]:
+                continue                                                       # a built wall is never the duplicate of a drawn line
+            if not _seg_inside(lines[j][0], lines[j][1], lines[i][0], lines[i][1], tol):
+                continue
+            longer = length[i] > length[j] + 1e-9 or (abs(length[i] - length[j]) <= 1e-9 and (rank[i] < rank[j] or i < j))
+            if longer and (best is None or length[i] > length[best]):
+                best = i
+        if best is not None:
+            owner[j] = best
+    root = {}
+    for j in owner:
+        r = owner[j]
+        while r in owner:
+            r = owner[r]
+        root[j] = r
+    rows: dict = {}
+    for j, r in root.items():
+        rows.setdefault(r, []).append(j)
+    return [i for i in range(n) if i not in owner], [{"kept": r, "dropped": sorted(js)} for r, js in sorted(rows.items())]
+
+
+def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, collinear: Optional[float] = None, jogs: Optional[list] = None) -> list:
     """The short segments that close the gaps between drawn wall lines the way the builder joins walls (round R4, cause 3): a free end of a
     line (no other line within ``touch``) is carried along its own axis to the first other line within ``reach`` (a wall that stops a few
     cm short of the wall it belongs to); no line is moved or cut, the bridges are returned. ``lines``: ``[(a, b), ...]`` in building metres;
     ``reach``: the builder's join tolerance (``wall_join_m()``) and half the walls' thickness (the builder measures to the other wall's face,
-    the lines here are centre lines)."""
+    the lines here are centre lines).
+
+    Round R7 (cause 1): ``touch`` is the snap tolerance (``snap_tol_m``). An end that lies within it of another line but does not touch it (a line
+    drawn 1 mm off the line it belongs to) is no joined end: the polygonizer sees no contact there. It gets a hair of a bridge to the nearest
+    point of that line; only an end that touches exactly is joined. The caller removes the duplicates first (``dedupe_lines``): a line drawn
+    twice is not 'the other line' that joins an end. ``jog`` (``room_face_jog_m``): an end that no axis ray joins but that lies within ``jog``
+    of another line (two wall lines drawn a few cm apart side by side, a jog in a wall run: the axis never meets the other line) is bridged to the
+    nearest point of that line.
+
+    Review pass 1 (finding 9): a ``reach`` that adds half a wall's thickness serves a corner or a T (the ray meets the other wall's FACE); a gap on
+    the same axis is measured end to end, so ``collinear`` (``wall_join_m()``, no thickness added) limits it: collinear gaps up to the join
+    tolerance close, and a jog (``jog``) may bridge across a door where a wall line crosses it. Both are for room faces only, never the walls.
+    ``jogs`` (a list) receives one ``{"end", "to_line", "length_m"}`` per jog bridge made (review pass 2, P2-1: the jog is recorded)."""
     from shapely.geometry import LineString, Point
+    from shapely.ops import nearest_points
     from shapely.strtree import STRtree
 
     geoms = [LineString([a, b]) for a, b in lines if math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9]
@@ -554,8 +923,14 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3) -> list:
         for (px, py), (dx, dy) in (((ax, ay), ((ax - bx) / ln, (ay - by) / ln)), ((bx, by), ((bx - ax) / ln, (by - ay) / ln))):
             pt = Point(px, py)
             near = [int(i) for i in tree.query(pt.buffer(max(reach, touch)))]
-            if any(i != k and geoms[i].distance(pt) <= touch for i in near):
-                continue                                              # joined already
+            close = [(geoms[i].distance(pt), i) for i in near if i != k]
+            nearest = min(close, default=None)
+            if nearest is not None and nearest[0] <= EXACT_TOUCH_M:
+                continue                                              # joined: the end lies on the other line
+            if nearest is not None and nearest[0] <= touch:
+                q = nearest_points(geoms[nearest[1]], pt)[0]          # within the snap tolerance, not touching: a hair's bridge
+                out.append(((px, py), (q.x, q.y)))
+                continue
             ray = LineString([(px, py), (px + dx * reach, py + dy * reach)])
             best = None
             for i in near:
@@ -565,12 +940,23 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3) -> list:
                 if hit.is_empty:
                     continue
                 for h in getattr(hit, "geoms", [hit]):
+                    if h.geom_type == "LineString":                   # round R7: a line on the same axis (a collinear run with a gap): its near end
+                        h = Point(min(h.coords, key=lambda c: math.hypot(c[0] - px, c[1] - py)))
+                        if collinear is not None and pt.distance(h) > collinear:
+                            continue                                    # review pass 1: end to end, no half thickness added
                     if h.geom_type == "Point":
                         d = pt.distance(h)
                         if best is None or d < best[0]:
                             best = (d, (h.x, h.y))
             if best is not None and best[0] > touch:
                 out.append(((px, py), best[1]))
+            elif best is None and jog > touch and nearest is not None and nearest[0] <= jog:
+                q = nearest_points(geoms[nearest[1]], pt)[0]
+                out.append(((px, py), (q.x, q.y)))
+                if jogs is not None:
+                    tl = geoms[nearest[1]].coords
+                    jogs.append({"end": [round(px, 4), round(py, 4)], "to_line": [[round(c, 4) for c in tl[0]], [round(c, 4) for c in tl[-1]]],
+                                 "length_m": round(math.hypot(q.x - px, q.y - py), 4)})
     return out
 
 
@@ -616,10 +1002,16 @@ def open_ends_note(lines: list, bridges: list, point, p: dict, subject: int = No
         f"({x:g}, {y:g}) {d:g} m from it" + (f", {g:g} m from the next wall" if g is not None else "") for x, y, d, g in ends)
 
 
-def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=()) -> tuple:
+def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=(), mpu: Optional[float] = None, info: Optional[dict] = None,
+              snap_m: Optional[float] = None) -> tuple:
     """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
     drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
-    ``[lo, hi]`` m2; ``(None, None, why)`` otherwise."""
+    ``[lo, hi]`` m2; ``(None, None, why)`` otherwise.
+
+    Round R7 (cause 1): the lines are deduplicated first (``dedupe_lines``: a line drawn twice never counts as the line that joins another's end,
+    and the face's evidence records it once), and an end that lies within the snap tolerance (``snap_tol_m``, ``mpu`` the drawing's metres per
+    unit) of another line without touching it is bridged. ``snap_m`` overrides the tolerance (apply: the verdict's own). ``info`` (a dict the caller owns) receives ``{"snap_m", "duplicates": [{"line",
+    "duplicates": [line, ...]}], "hair_bridges": n}``: what the closer did to the lines, for the verdict's evidence."""
     from shapely.geometry import LineString, Point
     from shapely.ops import polygonize, unary_union
 
@@ -628,19 +1020,151 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
         return None, None, f"{lid} has no wall to close a room with"
     thick = sorted(float(w.get("thickness") or p["build_wall_thickness_m"]) for w in walls)[len(walls) // 2] if walls else p["build_wall_thickness_m"]
     lines = [(tuple(w["start"][:2]), tuple(w["end"][:2])) for w in walls] + [(tuple(a[:2]), tuple(b[:2])) for a, b in extra_lines]
-    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0)
+    tol = float(snap_m) if snap_m else snap_tol_m(p, mpu)           # a verdict carries the tolerance it was measured with: apply uses the same
+    keep, dups = dedupe_lines(lines, tol, [0] * len(walls) + [1] * len(extra_lines))
+    subject = sum(1 for i in keep if i < len(walls))
+    all_lines = lines
+    lines = [lines[i] for i in keep]
+    jog_list: list = []
+    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]), collinear=wall_join_m(), jogs=jog_list)
+    if info is not None:
+        info.update(snap_m=round(tol, 4), hair_bridges=sum(1 for a, b in bridges if math.hypot(b[0] - a[0], b[1] - a[1]) <= tol + 1e-9),
+                    duplicates=[{"line": [[round(c, 4) for c in all_lines[d["kept"]][0]], [round(c, 4) for c in all_lines[d["kept"]][1]]],
+                                 "duplicates": [[[round(c, 4) for c in all_lines[j][0]], [round(c, 4) for c in all_lines[j][1]]] for j in d["dropped"]]}
+                                for d in dups][:int(p["room_face_duplicates_max"])])
     faces = list(polygonize(unary_union([LineString(list(ln)) for ln in lines] + [LineString(list(b)) for b in bridges])))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
     if not hit:
-        return None, None, "no closed face of the walls holds the label" + open_ends_note(lines, bridges, point, p, len(walls))
-    face = min(hit, key=lambda f: f.area).buffer(-thick / 2.0)
+        return None, None, "no closed face of the walls holds the label" + open_ends_note(lines, bridges, point, p, subject)
+    closed = min(hit, key=lambda f: f.area)
+    if info is not None:                                  # review pass 2 (P2-1): the jog bridges that close THIS face are recorded
+        info["jog_bridges"] = [j for j in jog_list if closed.exterior.distance(Point(*j["end"])) < 1e-3]
+    face = closed.buffer(-thick / 2.0)
     if face.is_empty or face.geom_type != "Polygon":
         return None, None, "the face of the walls round the label is too thin to hold a room"
     if not lo <= face.area <= hi:
         return None, round(face.area, 3), f"the closed face round the label is {face.area:.1f} m2, outside {lo:.1f} to {hi:.1f} m2"
     ring = [[round(x, 4), round(y, 4)] for x, y in list(face.exterior.coords)[:-1]]
     return ring, round(face.area, 3), None
+
+
+OUTDOOR_ROOM_TYPES = ("balcony", "porch")          # the room types of the reader's list that are open strips of the facade (the type says it, never a label)
+
+
+def _outdoor_space() -> dict:
+    from wenart.levels import outdoor as OUT
+
+    return OUT.SPACE
+
+
+def level_facade(building: dict, lid: str):
+    """The filled outline of the level's built walls (shapely, building metres: the union of the wall bodies with the holes they close filled), None when it has no wall. Pure (round R7, cause 3)."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    parts = []
+    for w in building.get("walls") or []:
+        if w.get("level_id") == lid and w.get("start") and w.get("end") and tuple(w["start"][:2]) != tuple(w["end"][:2]):
+            parts.append(LineString([tuple(w["start"][:2]), tuple(w["end"][:2])]).buffer(float(w.get("thickness") or _p()["build_wall_thickness_m"]) / 2.0, cap_style=2))
+    if not parts:
+        return None
+    from shapely.geometry import Polygon
+
+    u = unary_union(parts)
+    return unary_union([Polygon(g.exterior) for g in getattr(u, "geoms", [u]) if g.geom_type == "Polygon"] or [u])
+
+
+def strip_depth(poly, facade) -> float:
+    """How far a strip reaches out of the facade: the largest distance of its ring's corners from the level's wall outline (round R7, review pass 1,
+    finding 7). Pure."""
+    from shapely.geometry import Point
+
+    return max((float(facade.distance(Point(c))) for c in poly.exterior.coords), default=0.0)
+
+
+def strip_layer_ok(layer) -> bool:
+    """A drawn line may close a strip of the facade when its layer is a wall, railing, outline or unknown building layer: not one whose name says
+    dimension, hatch, text, door, window, furniture, site or any other role of its own (round R7, review pass 1, finding 7). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.levels import outdoor as OUT
+
+    if OUT.layer_skipped(layer):
+        return False
+    role = LN.name_role(layer)
+    return role is None or role in LN.WALL_ROLES
+
+
+def strip_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, strokes: list, info: Optional[dict] = None) -> tuple:
+    """``(ring, area, why)`` (round R7, cause 3): the open strip of the facade a reader names where no label is drawn (a balcony, a porch) and the
+    drawing closes with its own lines on the other sides: the face round ``point`` (the box the reader pointed at is the label place) of the drawn
+    ``strokes`` (``[{"id", "pts", "layer"}]``, building metres; any drawn layer that is no text, hatch or dimension: the caller filters them) and the
+    OUTLINE of the level's built walls, outside that outline (``levels.outdoor._faces``: free stroke ends bridged up to ``SPACE["gap_m"]``). It counts
+    only where its area is inside ``[lo, hi]`` and its ring runs along the facade for at least ``railing_facade_min_m`` (a strip is a strip of the
+    facade, not a loop of lines). ``info`` receives ``{"strokes", "layers", "facade_m", "bridges"}``, the evidence. Pure; the indoor face closer
+    (``room_face``) is tried first and never changes."""
+    from wenart.levels import outdoor as OUT
+
+    facade = level_facade(building, lid)
+    if facade is None or facade.is_empty:
+        return None, None, f"{lid} has no wall to close a strip of the facade with"
+    if not strokes:
+        return None, None, "no drawn line lies near the box"
+    faces = OUT._faces(tuple(point[:2]), strokes, facade, OUT.SPACE["gap_m"])
+    if not faces:
+        return None, None, "no closed face of the drawn lines and the facade holds the box"
+    need = float(OUT.SPACE["railing_facade_min_m"])
+    best = None
+    why = "no face of the drawn lines and the facade holds the box"
+    for f in faces:
+        poly = f["polygon"]
+        along = float(poly.exterior.intersection(facade.buffer(p["strip_touch_tol_m"])).length)
+        depth = strip_depth(poly, facade)
+        if not lo <= poly.area <= hi:
+            why = f"the strip of drawn lines and the facade round the box is {poly.area:.1f} m2, outside {lo:.1f} to {hi:.1f} m2"
+        elif depth > float(p["strip_depth_max_m"]):
+            why = f"the strip round the box reaches {depth:.1f} m out of the facade, more than {float(p['strip_depth_max_m']):g} m: it is no balcony or porch"
+        elif along < need:
+            why = f"the strip round the box runs {along:.2f} m along the facade, under {need:.1f} m: it is no strip of the facade"
+        elif best is None or poly.area < best[0].area:
+            best = (poly, along, f)
+    if best is None:
+        return None, None, why
+    poly, along, f = best
+    ring = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
+    if info is not None:
+        by_id = {s["id"]: s for s in strokes}
+        info.update(strokes=list(f["ids"]), layers=sorted({str(by_id[i].get("layer") or "") for i in f["ids"] if i in by_id}),
+                    facade_m=round(along, 3), bridges=len(f["bridges"]))
+    return ring, round(poly.area, 3), None
+
+
+def strip_evidence(strip: Optional[dict]) -> str:
+    """The evidence text of a strip face (round R7, cause 3), empty when the room has none."""
+    if not strip:
+        return ""
+    return (f"; the open strip is closed by {len(strip.get('strokes') or [])} drawn line(s) ({', '.join(str(i) for i in (strip.get('strokes') or [])[:6])}; "
+            f"layer {', '.join(strip.get('layers') or []) or 'none'}) and runs {strip.get('facade_m')} m along the facade wall")
+
+
+def face_evidence(info: Optional[dict]) -> str:
+    """The evidence text of a face the closer drew round duplicate lines (round R7, cause 1): each kept line with the lines drawn on it again,
+    written once; empty when there are none."""
+    rows = (info or {}).get("duplicates") or []
+    out = ""
+    if rows:
+        out = "; duplicate drawn lines (within " + f"{(info or {}).get('snap_m', 0):g} m) recorded once: " + "; ".join(
+            f"{d['line']} repeated by {len(d['duplicates'])} line(s) {d['duplicates'][:3]}" for d in rows[:4])
+    return out + jog_evidence(info)
+
+
+def jog_evidence(info: Optional[dict]) -> str:
+    """The evidence text of the jog bridges that close a face (review pass 2, P2-1): each free end, the line it was bridged to and the length; empty when none."""
+    rows = (info or {}).get("jog_bridges") or []
+    if not rows:
+        return ""
+    return "; the face is closed by " + f"{len(rows)} jog bridge(s) (a free wall end joined to the nearest line, room faces only): " + "; ".join(
+        f"end {j['end']} to the line {j['to_line']}, {j['length_m']:g} m" for j in rows[:4])
 
 
 def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
@@ -664,9 +1188,25 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
             return AR.outcome(dec, "confirmed", f"{r['id']} ({r.get('label')}) covers the label of {e.get('target')} already")
     by_type = bool(e.get("by_type"))
     lo, hi = e.get("area_limits") or p[f"room_{e['size']}_m2"]
-    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)))   # round R4 (cause 3): a label's face counts the drawn lines too
-    if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid):
+    face_info: dict = {}
+    ring, area, why = room_face(building, lid, at, lo, hi, p, drawn_wall_lines((decisions or {}).get(lid)), info=face_info,
+                                snap_m=(e.get('face') or {}).get('snap_m'))   # round R4 (cause 3): a label's face counts the drawn lines too; R7: the verdict's snap tolerance
+    if ring is None and by_type and e.get("polygon") and not (decisions or {}).get(lid) and not e.get("strip"):
         ring, area, why = _moved(e["polygon"], lid, shifts), e.get("area_m2"), None   # a stored reading holds no pair records: the verdict's own outline
+    if ring is None and by_type and e.get("strip") and e.get("polygon"):
+        # round R7 (cause 3): a strip of the facade was closed by drawn lines the apply has no records of: the verdict's outline stands where the walls
+        # it was closed against still stand (it runs along them) and it still lies outside the level's wall outline
+        from shapely.geometry import Polygon as _P
+
+        cand = _moved(e["polygon"], lid, shifts)
+        facade = level_facade(building, lid)
+        gp = _P(cand)
+        if facade is not None and gp.is_valid and gp.buffer(p["strip_touch_tol_m"]).intersection(facade).length > 0 and gp.intersection(facade).area <= p["room_overlap_max"] * gp.area \
+                and gp.exterior.intersection(facade.buffer(p["strip_touch_tol_m"])).length >= float(_outdoor_space()["railing_facade_min_m"]) \
+                and strip_depth(gp, facade) <= float(p["strip_depth_max_m"]):
+            ring, area, why = cand, e.get("area_m2"), None
+        else:
+            why = "the strip of the facade the verdict closed is not outside the level's walls any more, or no wall stands along it"
     if ring is None:
         return AR.outcome(dec, "failed", f"{e.get('target')}: {why}")
     g = Polygon(ring)
@@ -680,7 +1220,8 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
     if by_type:
         ev.update(method="inferred", entity=e.get("target"), text=None,
                   note=f"no label is drawn in the closed face of the built and drawn walls of {lid} ({area:.1f} m2): the reader names it a "
-                       f"{e.get('type')}; dimension texts in the box: {', '.join(e.get('evidence_texts') or []) or 'none'}; {dec.get('reason')}")
+                       f"{e.get('type')}; dimension texts in the box: {', '.join(e.get('evidence_texts') or []) or 'none'}; {dec.get('reason')}"
+                       + face_evidence(face_info) + strip_evidence(e.get("strip")))
         room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label, "label_raw": None, "room_type": SCHEMA_ROOM_TYPE.get(e["type"], e["type"]), "polygon": ring,
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
@@ -690,10 +1231,10 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
         if e["type"] in SCHEMA_ROOM_TYPE:
             room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
         building.setdefault("rooms", []).append(room)
-        return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} (the closed face of the built "
-                                          f"and drawn walls)", {"room": room["id"]})
+        how = "the open strip of the drawn lines and the facade" if e.get("strip") else "the closed face of the built and drawn walls"
+        return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} ({how})", {"room": room["id"]})
     ev.update(entity=e.get("target"), text=label, note=f"the label {label!r} ({e.get('target')}) inside the closed face of the walls of {lid}: "
-                                                      f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}")
+                                                      f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}" + face_evidence(face_info))
     room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label.title(), "label_raw": label, "room_type": B.room_type_for(label, area),
             "polygon": ring, "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
             **made_fields(dec),
@@ -753,10 +1294,20 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------------ opening_add
-def add_opening(building: dict, dec: dict, params: dict) -> dict:
-    """``opening_add`` applied (module docstring)."""
+def add_opening(building: dict, dec: dict, params: dict, shifts=None) -> dict:
+    """``opening_add`` applied (module docstring). Round R7 (cause 2): an ``opening_add`` on a drawn door or window line (``effect.openings``, the size tags
+    beside it that have no opening) cuts those openings in the built wall that hosts the line (``effect.wall``), the tag as evidence, ``inferred``."""
     p = _p()
     e = dec["effect"]
+    if e.get("openings"):
+        host = next((w for w in building.get("walls") or [] if w.get("id") == e.get("wall") and w.get("level_id") == e.get("level")), None)
+        if host is None:
+            return AR.outcome(dec, "not_found", f"{e.get('wall')}: no such wall on {e.get('level')} to cut the openings of {e.get('target')} in")
+        ids, skipped = cut_glazed_openings(building, host, e["openings"], dec, shifts, rule="reading_agent_frame_tag")
+        if not ids:
+            return AR.outcome(dec, "confirmed", f"{e.get('target')}: an opening stands at every drawn size tag already ({', '.join(str(x) for x in skipped)})")
+        return AR.outcome(dec, "applied", f"{len(ids)} opening(s) cut in {host['id']} from the drawn size tags beside {e.get('target')} ({', '.join(ids)})"
+                          + (f"; {len(skipped)} stand already" if skipped else ""), {"opening": ids[0], "openings": ids})
     lid, at, kind = e.get("level"), e.get("place"), e.get("type")
     if not lid or not at:
         return AR.outcome(dec, "failed", "the gap has no place in the building frame")

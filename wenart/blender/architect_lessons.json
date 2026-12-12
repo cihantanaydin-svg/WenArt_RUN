@@ -8052,6 +8052,90 @@
    "request": "Leave real19 at round 4, let round 6 try again (user, 12 Dec 2026: real19 round 5 is not published because its gate falls on RC2 L1 0.051 m against the 0.05 m stacking tolerance; the tolerance is not widened; the next reader round tries again)",
    "lesson": "Leave real19 at round 4, let round 6 try again (user, 12 Dec 2026: real19 round 5 is not published because its gate falls on RC2 L1 0.051 m against the 0.05 m stacking tolerance; the tolerance is not widened; the next reader round tries again)",
    "question": null
+  },
+  {
+   "id": "UL799",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1a_a_wall_end_one_mm_off_the_line_it_belongs_to_closes_the_face_the_old_code_called_it_joined",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1a_the_snap_tolerance_is_a_few_mm_scale_aware_and_never_a_hand",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1b_a_duplicate_drawn_line_never_blocks_a_bridge_and_is_recorded_once",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1b_a_built_wall_is_never_the_duplicate_of_a_longer_drawn_line",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1_the_verdict_carries_the_face_record_and_the_apply_writes_it_into_the_rooms_evidence",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1_the_thresholds_are_named_in_the_defaults_and_in_the_builtin_set",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1_a_jog_between_two_wall_runs_a_few_cm_apart_is_bridged_a_gap_of_a_door_is_not",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1c_a_wall_on_a_line_that_runs_on_past_it_asks_an_extension_not_nothing",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1c_the_reader_names_the_role_verify_measures_it_apply_moves_the_wall_end_and_records_it",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1c_a_wall_proposed_on_a_line_a_built_wall_lies_on_extends_it_where_the_old_code_counted_it_built",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1c_the_extension_is_refused_where_it_would_cut_a_room_or_no_wall_lies_on_the_line_or_the_layer_is_text",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1c_the_contract_refuses_a_malformed_extension_and_the_order_builds_it_with_the_walls",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause1c_the_extension_stops_at_what_stands_there_a_wall_on_the_axis_or_an_opening",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding4_the_extension_stops_at_a_crossing_wall_a_t_wall_and_a_door_wide_gap_and_the_apply_measures_the_rooms",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding4_a_door_wide_gap_with_no_opening_record_is_not_closed_and_the_apply_refuses_a_stretch_that_cuts_a_room",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding5_a_long_line_over_a_short_stub_is_a_wall_of_its_own_not_the_stubs_extension",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding9_a_collinear_gap_is_measured_end_to_end_without_half_a_wall_thickness",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review2_p21_a_face_closed_across_a_door_by_a_jog_records_the_jog_in_the_effect_the_note_and_the_rooms_evidence"
+   ],
+   "request": "The face closer closes a room on what the drawing draws as one line, and a wall the reader proposes on a line that runs on past a built wall extends it (R7 cause 1, real13 SALON on L0-L3 and DUKKAN on L-1: 'no closed face holds the label'): two drawn ends within a named few-mm snap tolerance (room_face_snap_m, scale-aware through the drawing's units, never above room_face_snap_max_m) are one corner and an end that no ray joins is bridged to the nearest drawn line within room_face_jog_m (a jog between two wall runs); a duplicate drawn line (one that lies on a longer one) never blocks a bridge and is recorded once with its duplicates as evidence (face.duplicates); a built wall is never dropped for a drawn line; a wall proposed on a line that lies mostly on an existing wall (the wall covers most of the PROPOSED line; a long line over a short stub is a wall of its own at the drawn thickness) and runs past its end is a wall_extension (a reader line_role kind: packet.md lists it, verify measures it, apply checks the extended wall against the rooms and moves the wall end, labelled adjusted_by_ai with before and after), stopped at a wall that crosses it or meets it in a T (at its near face), at a wall on the axis, at a recorded opening, and at a gap of a door's width or more (door_width_min_m) that has no opening record; a jog of at most room_face_jog_m from a free end may close a room face across a door where a wall line crosses it; room faces only, never walls; every jog that closes a face is recorded in jog_bridges (effect.face, the verdict's note, the room's evidence; contract check_face_effect). (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "lesson": "The face closer closes a room on what the drawing draws as one line, and a wall the reader proposes on a line that runs on past a built wall extends it (R7 cause 1, real13 SALON on L0-L3 and DUKKAN on L-1: 'no closed face holds the label'): two drawn ends within a named few-mm snap tolerance (room_face_snap_m, scale-aware through the drawing's units, never above room_face_snap_max_m) are one corner and an end that no ray joins is bridged to the nearest drawn line within room_face_jog_m (a jog between two wall runs); a duplicate drawn line (one that lies on a longer one) never blocks a bridge and is recorded once with its duplicates as evidence (face.duplicates); a built wall is never dropped for a drawn line; a wall proposed on a line that lies mostly on an existing wall (the wall covers most of the PROPOSED line; a long line over a short stub is a wall of its own at the drawn thickness) and runs past its end is a wall_extension (a reader line_role kind: packet.md lists it, verify measures it, apply checks the extended wall against the rooms and moves the wall end, labelled adjusted_by_ai with before and after), stopped at a wall that crosses it or meets it in a T (at its near face), at a wall on the axis, at a recorded opening, and at a gap of a door's width or more (door_width_min_m) that has no opening record; a jog of at most room_face_jog_m from a free end may close a room face across a door where a wall line crosses it; room faces only, never walls; every jog that closes a face is recorded in jog_bridges (effect.face, the verdict's note, the room's evidence; contract check_face_effect). (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "question": null
+  },
+  {
+   "id": "UL800",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_a_wall_answered_on_a_door_frame_line_is_built_on_the_wall_pair_beside_it_the_frame_is_evidence",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_a_frame_line_with_no_wall_pair_beside_it_stays_the_wall_as_before_and_says_so_a_glazed_wall_keeps_the_line",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_a_glazed_wall_beside_a_wall_pair_stands_on_the_pair_and_its_openings_are_the_tags",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_a_decision_made_before_the_rule_is_resolved_the_same_way_when_it_is_applied",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_a_size_tag_beside_a_drawn_window_line_with_no_opening_gets_the_opening_inferred_with_the_tag_as_evidence",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_the_tag_rule_refuses_a_tag_far_from_the_line_a_line_on_no_frame_layer_a_missing_wall_and_a_tag_of_the_other_type",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause2_the_thresholds_are_named_in_the_defaults_and_in_the_builtin_set",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding1_a_wall_on_a_frame_line_with_no_pair_is_built_on_the_line_on_the_box_path_too_and_both_paths_say_the_same",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding1_the_self_check_lists_every_wall_built_on_an_unpaired_frame_line_and_the_contract_names_the_flag",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding2_a_frame_line_resolved_to_a_pair_that_stands_built_already_changes_nothing_and_verify_and_apply_agree",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding6_a_plain_wall_effect_that_carries_an_extension_is_checked_like_one",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding3_a_tag_opening_never_overlaps_an_opening_of_its_wall_extents_are_compared_not_centres",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding3_an_opening_wider_than_its_host_wall_is_never_cut",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding1_a_stored_box_decision_on_a_frame_layer_is_resolved_like_a_line_set_one_when_applied"
+   ],
+   "request": "A wall answered on a door or window frame line is the frame, not the wall, and a size tag beside a drawn frame line with no opening is its opening (R7 cause 2, real13): a reader line_role wall on a line set whose layer draws door or window frames resolves to the nearest drawn wall-layer pair within frame_wall_reach_m (parallel, along it) and builds the wall there, the frame line kept as evidence (evidence.frame); with no pair beside it the wall is BUILT on the line itself on both paths (one function, frame_resolve), never rejected, inferred, noted 'frame line, no wall pair within X m; built on the line', effect and evidence carry frame_unpaired and the self-check lists it (RC7 minor, kind frame_wall_unpaired) (a glazed wall keeps the line); an answer made before the rule is resolved the same way when it is applied; an opening_add on a drawn door or window line cuts an opening of the wall that hosts it at every size tag within frame_tag_reach_m of the line that has no opening, labelled inferred with the tag as evidence (rule reading_agent_frame_tag). (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "lesson": "A wall answered on a door or window frame line is the frame, not the wall, and a size tag beside a drawn frame line with no opening is its opening (R7 cause 2, real13): a reader line_role wall on a line set whose layer draws door or window frames resolves to the nearest drawn wall-layer pair within frame_wall_reach_m (parallel, along it) and builds the wall there, the frame line kept as evidence (evidence.frame); with no pair beside it the wall is BUILT on the line itself on both paths (one function, frame_resolve), never rejected, inferred, noted 'frame line, no wall pair within X m; built on the line', effect and evidence carry frame_unpaired and the self-check lists it (RC7 minor, kind frame_wall_unpaired) (a glazed wall keeps the line); an answer made before the rule is resolved the same way when it is applied; an opening_add on a drawn door or window line cuts an opening of the wall that hosts it at every size tag within frame_tag_reach_m of the line that has no opening, labelled inferred with the tag as evidence (rule reading_agent_frame_tag). (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "question": null
+  },
+  {
+   "id": "UL801",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause3_an_unlabelled_strip_closed_by_three_drawn_lines_and_the_facade_is_a_balcony_inferred_with_the_box_as_evidence",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause3_the_rule_is_for_an_outdoor_type_a_missing_side_a_hair_of_facade_and_a_strip_inside_the_walls_stay_refused",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause3_the_apply_refuses_a_strip_that_no_wall_runs_along_and_the_contract_names_the_record",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause3_the_reach_is_named_in_the_defaults_and_in_the_builtin_set",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding7_a_strip_has_a_named_area_and_depth_and_only_wall_railing_outline_or_unknown_layers_close_it",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_review1_finding7_the_apply_refuses_a_strip_deeper_than_the_named_depth"
+   ],
+   "request": "An unlabelled drawn balcony is a room the reader may add by its pixel box (R7 cause 3, real19: three balcony room_add rejected as 'no closed face of the walls holds the label' although the drawn strip is a closed rectangle): for a room_add by box the box itself is the label place; where the indoor face closer finds no face and the answered type is an outdoor strip (balcony, porch), the face is the open strip that the drawn lines of a wall, railing, outline or unknown-building layer (never a dimension, hatch, text, door, window, furniture or site layer; within strip_reach_m of the box) close with the outline of the level's built walls, outside that outline, its ring running at least railing_facade_min_m along the facade, its area inside the named range of the type (strip_area_m2: balcony 1.5 to 12, porch 1.5 to 15 m2) and its depth out of the facade at most strip_depth_max_m; the room is inferred, the box and the closing lines (ids, layers, metres along the facade) are its evidence (effect.strip, contract check_strip_effect), the type is the reader's answer, and the apply keeps the verdict's outline only where a wall still stands along it outside the walls. (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "lesson": "An unlabelled drawn balcony is a room the reader may add by its pixel box (R7 cause 3, real19: three balcony room_add rejected as 'no closed face of the walls holds the label' although the drawn strip is a closed rectangle): for a room_add by box the box itself is the label place; where the indoor face closer finds no face and the answered type is an outdoor strip (balcony, porch), the face is the open strip that the drawn lines of a wall, railing, outline or unknown-building layer (never a dimension, hatch, text, door, window, furniture or site layer; within strip_reach_m of the box) close with the outline of the level's built walls, outside that outline, its ring running at least railing_facade_min_m along the facade, its area inside the named range of the type (strip_area_m2: balcony 1.5 to 12, porch 1.5 to 15 m2) and its depth out of the facade at most strip_depth_max_m; the room is inferred, the box and the closing lines (ids, layers, metres along the facade) are its evidence (effect.strip, contract check_strip_effect), the type is the reader's answer, and the apply keeps the verdict's outline only where a wall still stands along it outside the walls. (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "question": null
+  },
+  {
+   "id": "UL802",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause4_the_checks_read_the_wall_partner_numbers_from_the_level_rules_and_the_comment_names_the_one_source",
+    "test:tests/test_roundR7_reader_causes_20261212.py::test_cause4_a_brief_value_of_a_key_the_drawings_reading_takes_from_the_defaults_is_not_used_and_says_so"
+   ],
+   "request": "A number the checks and the reading both use has one source (R7 cause 4, review of round 5): reading_check.PAIR_GAP_M / PAIR_OVERLAP_M (and the copy in reading_check.vector_text) read levels.rules.BUILTIN_PARAMS partner_gap_m / partner_overlap_m, as levels.outdoor.SPACE does, so a wall face's partner distance cannot differ between the check and the reading; the four levels keys the drawing's outdoor-space reading takes at import (railing_height_m, railing_facade_min_m, partner_gap_m, partner_overlap_m) cannot be reached by a brief (the reading runs before the brief is applied): level_params keeps the default and warns that the brief's value is not used in this run. (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "lesson": "A number the checks and the reading both use has one source (R7 cause 4, review of round 5): reading_check.PAIR_GAP_M / PAIR_OVERLAP_M (and the copy in reading_check.vector_text) read levels.rules.BUILTIN_PARAMS partner_gap_m / partner_overlap_m, as levels.outdoor.SPACE does, so a wall face's partner distance cannot differ between the check and the reading; the four levels keys the drawing's outdoor-space reading takes at import (railing_height_m, railing_facade_min_m, partner_gap_m, partner_overlap_m) cannot be reached by a brief (the reading runs before the brief is applied): level_params keeps the default and warns that the brief's value is not used in this run. (A coordinator finding of round R7; no user words: the user made no request this round.)",
+   "question": null
   }
  ]
 }

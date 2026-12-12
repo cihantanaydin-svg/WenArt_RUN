@@ -37,6 +37,8 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from wenart.levels.rules import BUILTIN_PARAMS as _LEVEL_RULES      # round R7 (cause 4): the wall-partner numbers have one source
+
 ENV = "CRITIC_VECTOR_TEXT"
 MODES = ("0", "1", "text")
 CAP_TOKENS = 2400              # the text block of one question at most (the measured prompts: 1.7k-5.8k tokens)
@@ -44,8 +46,8 @@ CONTEXT_TOKENS = 16384         # scripts/jobs/critic.sh: --max-model-len 16384
 MARGIN_TOKENS = 512            # the chat template and the labels of the images
 FOCUS_M = 2.5                  # a compare mark's items: this near it
 EDGE_M = 0.5                   # a window or arc this near a room's outline belongs to it (the plausibility block)
-PAIR_GAP_M = (0.05, 0.60)      # two parallel wall-layer lines this far apart are the two faces of one wall
-PAIR_OVERLAP_M = 0.3
+PAIR_GAP_M = tuple(_LEVEL_RULES["partner_gap_m"])      # two parallel wall-layer lines this far apart are the two faces of one wall (one source: ``levels.rules.BUILTIN_PARAMS``)
+PAIR_OVERLAP_M = _LEVEL_RULES["partner_overlap_m"]
 PARALLEL_SIN = 0.02            # about one degree
 SEGMENT_MIN_M = 0.3
 LONE_MIN_M = 0.8               # a lone wall-layer line this long is listed

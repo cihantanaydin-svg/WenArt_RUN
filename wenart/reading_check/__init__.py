@@ -58,6 +58,8 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from wenart.levels.rules import BUILTIN_PARAMS as _LEVEL_RULES      # round R7 (cause 4): the wall-partner numbers have one source
+
 STACK_TOL_M = 0.05
 STACK_CRITICAL_M = 0.30
 STACK_CORE_OVERLAP = 0.5      # round R8 (cause 4): a stair core stacks on the core below when their outlines overlap by this share of the smaller
@@ -77,6 +79,7 @@ CHECKS = {"RC1": "level left out", "RC2": "floors do not stack", "RC3": "room ar
 # carries (``pipeline.READING_CONFIDENCE_LOW``)
 CLOSURE_RULE = "outline_closure"
 CONFIDENCE_LOW = "low"
+FRAME_UNPAIRED_KIND = "frame_wall_unpaired"      # round R7: a wall the reading agent built on a frame line with no wall pair beside it (``evidence.frame_unpaired``)
 
 
 def _finding(check: str, severity: str, level: Optional[str], message: str, **extra) -> dict:
@@ -694,8 +697,8 @@ def drawn_wall_segments(page, tf, layers: set = frozenset()) -> list:
     return out
 
 
-PAIR_GAP_M = (0.05, 0.60)     # a wall face has a parallel partner this far away (the other face)
-PAIR_OVERLAP_M = 0.3
+PAIR_GAP_M = tuple(_LEVEL_RULES["partner_gap_m"])     # a wall face has a parallel partner this far away (the other face): one source, ``levels.rules.BUILTIN_PARAMS``
+PAIR_OVERLAP_M = _LEVEL_RULES["partner_overlap_m"]
 
 
 def paired(segs: list) -> list:
@@ -861,6 +864,16 @@ def low_confidence_findings(building: dict) -> list:
                                 at=[round(float(p["at"][0]), 2), round(float(p["at"][1]), 2)],
                                 kind=p.get("kind"), text=p.get("text"),
                                 claim=None if p.get("kind") == "undecided_gap" else "label_in_no_face"))
+    for w in building.get("walls") or []:                          # round R7 (review pass 1, finding 1): a wall built on a frame line with no wall pair beside it
+        ev = next((e for e in w.get("evidence") or [] if isinstance(e, dict) and e.get("frame_unpaired")), None)
+        if ev is None or not (w.get("start") and w.get("end")):
+            continue
+        n += 1
+        (x0, y0), (x1, y1) = w["start"], w["end"]
+        out.append(_finding("RC7", "minor", w.get("level_id"), f"place {n}: wall {w.get('id')} ({math.dist(w['start'], w['end']):.2f} m) is built on a door or "
+                            f"window frame line with no wall pair beside it (kind {FRAME_UNPAIRED_KIND}): {ev.get('note') or ''}".rstrip(),
+                            place=n, wall_id=w.get("id"), at=[round((x0 + x1) / 2.0, 2), round((y0 + y1) / 2.0, 2)], kind=FRAME_UNPAIRED_KIND,
+                            confidence=ev.get("confidence")))
     return out
 
 

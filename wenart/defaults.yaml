@@ -188,7 +188,7 @@ levels:
   plinth_min: 0.15                 # the facade plinth is at least this high
   mark_tol: 0.02                   # L4: built floors and ground vs the marks
   parapet: 0.30                    # flat_cut roof (a single drawn ground floor): the parapet above the roof slab (our assumption)
-  railing_height_m: 1.00           # round R5 (cause 5): a railing edge (a single drawn line on the wall layer that closes an outdoor label's face with the facade) is this high (levels.outdoor.SPACE mirrors it)
+  railing_height_m: 1.00           # round R5 (cause 5): a railing edge (a single drawn line on the wall layer that closes an outdoor label's face with the facade) is this high (levels.outdoor.SPACE and reading_check.PAIR_* read these four from levels.rules.BUILTIN_PARAMS, a test pins that copy equal to this block; a brief's value is not used by the drawing's reading, see level_params)
   railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
   partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
@@ -430,6 +430,20 @@ reading_agent:
   room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
   room_open_end_count: 6           # ... at most this many, nearest first
   room_open_end_gap_min_m: 0.03    # ... an end within this of another line is joined (drawing precision), not open
+  room_face_snap_m: 0.003          # round R7 (cause 1): the face closer joins two wall lines that meet within this (a few mm: a line drawn 1 mm off the line it belongs to)
+  room_face_snap_units: 2.0        # ... the drawing's own coordinate resolution, in drawing units (x the page's metres per unit), kept between room_face_snap_m and room_face_snap_max_m
+  room_face_snap_max_m: 0.01       # ... and never more than this, whatever the drawing's units
+  room_face_jog_m: 0.10             # ... a free end no axis ray joins, within this of another line (a jog in a wall run, two lines drawn a few cm apart), is bridged to it
+  room_face_duplicates_max: 8      # ... at most this many duplicate drawn lines are written to a verdict's evidence (one row per kept line)
+  wall_extend_probe_m: 0.01         # round R7 (review pass 1): the stretch of a wall extension is probed against other walls and rooms this far inside their edges (a touch is no entry)
+  wall_extend_min_m: 0.05          # round R7 (cause 1c): a drawn line that runs on past a built wall it lies on by at least this extends the wall (less is the same end)
+  frame_wall_reach_m: 0.5          # round R7 (cause 2): a wall line on a door or window frame layer is the frame; the wall is the drawn wall-layer pair whose centre line is within this of it
+  frame_tag_reach_m: 0.3           # ... a size tag this close to a drawn door or window line, with no opening at its place, is that line's opening (inferred, the tag as evidence)
+  strip_reach_m: 4.0               # round R7 (cause 3): a room_add box naming an outdoor type (balcony, porch) with no label: the drawn lines within this of the box close its open strip with the facade
+  strip_depth_max_m: 3.5           # round R7 (review pass 1): a strip of the facade (balcony, porch) reaches at most this far out of the facade; a deeper closed space is a terrace or a yard
+  strip_area_m2: {balcony: [1.5, 12.0], porch: [1.5, 15.0]}   # ... the area (m2) of such a strip: the named range of each outdoor type of the strip closer (not the indoor types' table)
+  strip_touch_tol_m: 0.01          # ... a drawn ring touches the facade within this (m)
+  frame_touch_tol_m: 0.001         # round R7 (cause 2): a wall pair's overlap with a frame line is measured within this much more than their distance (m)
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
   anchor_flip_residual_m: 0.10     # round R9 (cause 1): two anchors prove a mirror when it lays the second anchor's thing on its partner within this (m), the shift alone leaves them over anchor_m apart and the drawn-wall overlap does not fall (anchor_overlap_drop)
