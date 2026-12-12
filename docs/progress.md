@@ -12922,3 +12922,9 @@ RC2 L1 0.051 m against the 0.05 m stacking tolerance, against the published roun
 tolerance or wait for the next reader round is the user's decision. Open after R6 (in the scratch carry-over of the
 coordinator): RC2 does not see a storey turned 180 degrees; `stroke_role_train` does not mirror; the two copies of
 `same_commit` must stay in step.
+
+### User decision, 12 Dec 2026: real19 stays at round 4
+
+"Leave real19 at round 4, let round 6 try again." The stacking tolerance is not widened for the 0.051 m miss; real19
+round 5 stays unpublished (its proposals are kept in the round-5 feedback for the reader) and reader round 6 runs on
+real19 and real13 (lesson UL798).
