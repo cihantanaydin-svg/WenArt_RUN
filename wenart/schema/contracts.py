@@ -555,7 +555,8 @@ def check_strip_effect(strip, where: str) -> list:
 def check_face_effect(face, where: str) -> list:
     """The ``face`` record of a ``room_add`` effect (round R7, cause 1: what the face closer did to the lines; ``verify.v_room_add`` writes it
     from ``agent_build.room_face``'s ``info``, ``agent_build.add_room`` reads ``snap_m`` and writes the duplicates into the room's evidence):
-    ``{"snap_m": the tolerance the verdict was measured with, "hair_bridges": n, "duplicates": [{"line": kept line, "duplicates": [line, ...]}]}``.
+    ``{"snap_m": the tolerance the verdict was measured with, "hair_bridges": n, "duplicates": [{"line": kept line, "duplicates": [line, ...]}],
+    "jog_bridges": [{"end": [x, y], "to_line": line, "length_m": m}]}`` (the jog bridges that close the face, review pass 2).
     A malformed record is refused here, not left to change what the apply measures."""
     if not isinstance(face, dict):
         return [f"{where}: effect.face is not a record"]
@@ -566,6 +567,15 @@ def check_face_effect(face, where: str) -> list:
     hb = face.get("hair_bridges")
     if hb is not None and (isinstance(hb, bool) or not isinstance(hb, int) or hb < 0):
         out.append(f"{where}: effect.face.hair_bridges is {hb!r}, not a count")
+    jb = face.get("jog_bridges")
+    if jb is not None:
+        if not isinstance(jb, list):
+            out.append(f"{where}: effect.face.jog_bridges is not a list")
+        else:
+            for k, j in enumerate(jb):
+                if not (isinstance(j, dict) and isinstance(j.get("end"), list) and len(j["end"]) == 2 and _is_line(j.get("to_line"))
+                        and isinstance(j.get("length_m"), (int, float)) and not isinstance(j.get("length_m"), bool) and j["length_m"] > 0):
+                    out.append(f"{where}: effect.face.jog_bridges/{k} is not {{end: [x, y], to_line: line, length_m > 0}} (the free end, the line it was bridged to, the length)")
     rows = face.get("duplicates")
     if not isinstance(rows, list):
         return out + [f"{where}: effect.face.duplicates is not a list"]

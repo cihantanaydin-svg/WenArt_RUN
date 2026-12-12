@@ -2463,10 +2463,12 @@ def face_note(info: Optional[dict]) -> str:
     it did nothing."""
     dups = sum(len(d.get("duplicates") or []) for d in (info or {}).get("duplicates") or [])
     hair = int((info or {}).get("hair_bridges") or 0)
-    if not (dups or hair):
+    jogs = (info or {}).get("jog_bridges") or []
+    if not (dups or hair or jogs):
         return ""
     return "; " + ", ".join(x for x in (f"{dups} duplicate drawn line(s) recorded once with the line they repeat" if dups else "",
-                                        f"{hair} line end(s) within {(info or {}).get('snap_m', 0):g} m of the next line joined" if hair else "") if x)
+                                        f"{hair} line end(s) within {(info or {}).get('snap_m', 0):g} m of the next line joined" if hair else "",
+                                        f"{len(jogs)} jog bridge(s) of {', '.join(format(j['length_m'], 'g') for j in jogs[:4])} m close the face (a free end joined to the nearest line)" if jogs else "") if x)
 
 
 def strip_strokes(cx: Ctx, t: Thing, at) -> list:

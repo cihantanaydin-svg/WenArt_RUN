@@ -681,7 +681,7 @@ def dedupe_lines(lines: list, tol: float, rank: Optional[list] = None) -> tuple:
     return [i for i in range(n) if i not in owner], [{"kept": r, "dropped": sorted(js)} for r, js in sorted(rows.items())]
 
 
-def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, collinear: Optional[float] = None) -> list:
+def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, collinear: Optional[float] = None, jogs: Optional[list] = None) -> list:
     """The short segments that close the gaps between drawn wall lines the way the builder joins walls (round R4, cause 3): a free end of a
     line (no other line within ``touch``) is carried along its own axis to the first other line within ``reach`` (a wall that stops a few
     cm short of the wall it belongs to); no line is moved or cut, the bridges are returned. ``lines``: ``[(a, b), ...]`` in building metres;
@@ -697,7 +697,8 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, 
 
     Review pass 1 (finding 9): a ``reach`` that adds half a wall's thickness serves a corner or a T (the ray meets the other wall's FACE); a gap on
     the same axis is measured end to end, so ``collinear`` (``wall_join_m()``, no thickness added) limits it: collinear gaps up to the join
-    tolerance close, and a jog (``jog``) may bridge across a door where a wall line crosses it. Both are for room faces only, never the walls."""
+    tolerance close, and a jog (``jog``) may bridge across a door where a wall line crosses it. Both are for room faces only, never the walls.
+    ``jogs`` (a list) receives one ``{"end", "to_line", "length_m"}`` per jog bridge made (review pass 2, P2-1: the jog is recorded)."""
     from shapely.geometry import LineString, Point
     from shapely.ops import nearest_points
     from shapely.strtree import STRtree
@@ -743,6 +744,10 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, 
             elif best is None and jog > touch and nearest is not None and nearest[0] <= jog:
                 q = nearest_points(geoms[nearest[1]], pt)[0]
                 out.append(((px, py), (q.x, q.y)))
+                if jogs is not None:
+                    tl = geoms[nearest[1]].coords
+                    jogs.append({"end": [round(px, 4), round(py, 4)], "to_line": [[round(c, 4) for c in tl[0]], [round(c, 4) for c in tl[-1]]],
+                                 "length_m": round(math.hypot(q.x - px, q.y - py), 4)})
     return out
 
 
@@ -811,7 +816,8 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     subject = sum(1 for i in keep if i < len(walls))
     all_lines = lines
     lines = [lines[i] for i in keep]
-    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]), collinear=wall_join_m())
+    jog_list: list = []
+    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]), collinear=wall_join_m(), jogs=jog_list)
     if info is not None:
         info.update(snap_m=round(tol, 4), hair_bridges=sum(1 for a, b in bridges if math.hypot(b[0] - a[0], b[1] - a[1]) <= tol + 1e-9),
                     duplicates=[{"line": [[round(c, 4) for c in all_lines[d["kept"]][0]], [round(c, 4) for c in all_lines[d["kept"]][1]]],
@@ -822,7 +828,10 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     hit = [f for f in faces if f.contains(pt)]
     if not hit:
         return None, None, "no closed face of the walls holds the label" + open_ends_note(lines, bridges, point, p, subject)
-    face = min(hit, key=lambda f: f.area).buffer(-thick / 2.0)
+    closed = min(hit, key=lambda f: f.area)
+    if info is not None:                                  # review pass 2 (P2-1): the jog bridges that close THIS face are recorded
+        info["jog_bridges"] = [j for j in jog_list if closed.exterior.distance(Point(*j["end"])) < 1e-3]
+    face = closed.buffer(-thick / 2.0)
     if face.is_empty or face.geom_type != "Polygon":
         return None, None, "the face of the walls round the label is too thin to hold a room"
     if not lo <= face.area <= hi:
@@ -933,10 +942,20 @@ def face_evidence(info: Optional[dict]) -> str:
     """The evidence text of a face the closer drew round duplicate lines (round R7, cause 1): each kept line with the lines drawn on it again,
     written once; empty when there are none."""
     rows = (info or {}).get("duplicates") or []
+    out = ""
+    if rows:
+        out = "; duplicate drawn lines (within " + f"{(info or {}).get('snap_m', 0):g} m) recorded once: " + "; ".join(
+            f"{d['line']} repeated by {len(d['duplicates'])} line(s) {d['duplicates'][:3]}" for d in rows[:4])
+    return out + jog_evidence(info)
+
+
+def jog_evidence(info: Optional[dict]) -> str:
+    """The evidence text of the jog bridges that close a face (review pass 2, P2-1): each free end, the line it was bridged to and the length; empty when none."""
+    rows = (info or {}).get("jog_bridges") or []
     if not rows:
         return ""
-    return "; duplicate drawn lines (within " + f"{(info or {}).get('snap_m', 0):g} m) recorded once: " + "; ".join(
-        f"{d['line']} repeated by {len(d['duplicates'])} line(s) {d['duplicates'][:3]}" for d in rows[:4])
+    return "; the face is closed by " + f"{len(rows)} jog bridge(s) (a free wall end joined to the nearest line, room faces only): " + "; ".join(
+        f"end {j['end']} to the line {j['to_line']}, {j['length_m']:g} m" for j in rows[:4])
 
 
 def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:

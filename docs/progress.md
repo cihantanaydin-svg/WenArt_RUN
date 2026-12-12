@@ -13060,3 +13060,10 @@ Finding 1, stored decisions: apply ran the frame rule only for a line-set decisi
 built on its drawn pair without it. It now runs the same `frame_resolve` (test fails before). On the fresh real13 reading the 4 published box decisions on the door
 frame layer build as agent walls (listed); the 15 line-set decisions find the wall reader's own wall on the line (`was wall`: "stands already", confirmed), so no
 agent wall is built for them.
+
+## Round R7, review pass 2 (12 Dec 2026)
+
+P2-1: the jog bridge is recorded. `snap_gaps(jogs=[...])` returns each jog bridge (`end`, `to_line`, `length_m`); `room_face` keeps those that close the chosen face
+as `info["jog_bridges"]`; it lands in `effect.face.jog_bridges` (contract `check_face_effect`), in `face_note` of the verdict ("N jog bridge(s) of ... m close the face")
+and in `face_evidence` of the room's evidence (apply re-measures it). Test fails before. P2-4: lesson UL799 states one rule: a jog of at most `room_face_jog_m`
+from a free end may close a room face across a door where a wall line crosses it; room faces only, never walls; recorded in `jog_bridges`.

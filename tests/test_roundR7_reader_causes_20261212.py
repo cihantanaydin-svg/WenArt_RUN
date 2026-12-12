@@ -798,3 +798,30 @@ def test_review1_finding1_a_stored_box_decision_on_a_frame_layer_is_resolved_lik
     out2 = AB.set_line_role(b2, old, VF.params(), {"L0": cx2.src.decisions("L0")})
     w2 = [x for x in b2["walls"] if x["id"].startswith("w_L0_a")][0]
     assert not w2["evidence"][0].get("frame_unpaired") and w2["evidence"][0].get("frame"), "with a pair beside it the wall is the pair"
+
+
+def test_review2_p21_a_face_closed_across_a_door_by_a_jog_records_the_jog_in_the_effect_the_note_and_the_rooms_evidence():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    b = _building([((0, 0), (2.0, 0)), ((2.9, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])        # a 0.9 m door gap in the south wall
+    cx = R4._cx_file(b)
+    cx.src._decisions["L0"] = [{"id": "LINE:9", "kind": "wall_or_notation", "layer": "A-WALL", "line": [[1.5, -0.05], [3.4, -0.05]]}]   # a wall line across the door
+    v = VF.verify_all(cx, [R4.ROOM])[0]
+    assert v["verdict"] == VF.INFERRED, v["message"]
+    jb = v["effect"]["face"].get("jog_bridges")
+    assert jb and {tuple(j["end"]) for j in jb} == {(2.0, 0.0), (2.9, 0.0)} and all(0 < j["length_m"] <= 0.1 for j in jb), jb      # in the effect
+    assert "jog bridge(s)" in v["message"], v["message"]                                                                          # in the note
+    dec = {"id": "pr", "kind": "room_add", "label": v["label"], "reason": "the salon", "message": v["message"], "effect": v["effect"], "model": "m", "round": 1,
+           "confidence": 0.8, "decided_by": "agent"}
+    assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec)]}) == []
+    bad = dict(dec, effect=dict(v["effect"], face=dict(v["effect"]["face"], jog_bridges=[{"end": [2.0], "to_line": "x", "length_m": -1}])))
+    assert any("jog_bridges" in x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [bad]}))     # in the contract
+    out = AB.add_room(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied", out
+    room = [r for r in b["rooms"] if r["id"].startswith("r_L0_a")][0]
+    assert "jog bridge(s)" in room["evidence"][0]["note"] and "[2.0, 0.0]" in room["evidence"][0]["note"], room["evidence"][0]["note"]   # in the room's evidence
+    plain = _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    v2 = VF.verify_all(R4._cx_file(plain), [R4.ROOM])[0]
+    assert not v2["effect"]["face"].get("jog_bridges"), "a face closed without a jog records none"
