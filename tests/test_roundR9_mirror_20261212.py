@@ -204,7 +204,7 @@ def test_cause2_a_confirmed_pair_confirms_no_third_one():
         return lambda q: (20.0 - q[0] + 1.0 + dx, q[1] - 2.0)
 
     tol = 0.05
-    near, far = mover(0.04), mover(0.08)          # the mirror lines of the maps lie 0.04 m and 0.08 m from the confirming storey's (0.04 m from each other)
+    near, far = mover(0.08), mover(0.16)          # the mirror lines of the maps lie 0.04 m and 0.08 m from the confirming storey's (0.04 m from each other)
     cx = stack_cx(long_lines(), [long_lines(near), long_lines(far), long_lines(mirror_up)])
     rows = {}
     for n, (up, mv) in enumerate((("L1", near), ("L2", far))):
@@ -417,6 +417,58 @@ def test_review2_an_anchor_that_is_a_storeys_only_placement_is_never_superseded(
     done[2] = inherited("i1", a, (a[0], a[1] + 3.0))
     VF.supersede_inherited(cx, done)
     assert sorted(cx.pins) == ["L1"] and "superseded" not in done[2]["effect"] and done[2]["changes_draft"] is True
+
+
+def test_review3_the_residual_is_measured_about_the_axis_the_pin_applies():
+    from wenart.sheets import register as RG
+
+    def cluster(move):
+        sq = [((4.5, 4.5), (5.5, 4.5)), ((5.5, 4.5), (5.5, 5.5)), ((5.5, 5.5), (4.5, 5.5)), ((4.5, 5.5), (4.5, 4.5)), ((4.5, 5.0), (5.5, 5.0)), ((5.0, 4.5), (5.0, 5.5))]
+        return [(move(a), move(b)) for a, b in sq]
+    th = math.radians(90.5)                                              # the true axis: within 1 degree of the drawing's own, kind x
+    R = [[math.cos(2 * th), math.sin(2 * th)], [math.sin(2 * th), -math.cos(2 * th)]]
+
+    def mirror(q):
+        x, y = q[0] - 5.0, q[1] - 5.0
+        return (R[0][0] * x + R[0][1] * y + 6.0, R[1][0] * x + R[1][1] * y + 3.0)
+    a0, a1 = (5.0, 5.0), (30.0, 5.0)                                    # a 25 m pair: the bisector hides 2 L sin(0.5 degrees) = 0.44 m
+    cx = R2._walls_cx(cluster(lambda q: q), cluster(lambda q: (q[0] + 1.0, q[1] - 2.0)))
+    done = {0: R2._anchor_verdict("p1", ["ta0", "tb0"], a0, mirror(a0)), 1: R2._anchor_verdict("p2", ["ta1", "tb1"], a1, mirror(a1))}
+    fl, _ = RG.anchor_flip(a0, mirror(a0), a1, mirror(a1), cx.p)
+    assert fl["residual_m"] < 0.01 and fl["snapped_residual_m"] > 0.4, fl
+    VF.mirror_pairs(cx, done)
+    pf = done[0]["effect"]["pair_flip"]
+    assert pf["residual_m"] == fl["snapped_residual_m"] and pf["applied"] is False and pf["measured_by"] is None, pf
+    # the pin the verdict would give lands the second anchor exactly where the verdict says
+    b1 = RG.pin_point(RG.Pin(*fl["shift"], 90.0, fl["pivot"]), mirror(a1))
+    assert math.hypot(b1[0] - a1[0], b1[1] - a1[1]) == pytest.approx(fl["snapped_residual_m"], abs=0.01)
+
+
+def test_review4_the_mirror_line_of_the_map_is_compared_not_the_pivots():
+    def very_long(move=lambda q: q, n=6):
+        return [(move((-1000.0, 2.0 * k)), move((1000.0, 2.0 * k))) for k in range(n)]
+
+    # A: the same map for L1 and L2, but L1's first anchor is the OTHER thing: the pivots lie 13 m apart, the lines of the maps coincide
+    cx = stack_cx(very_long(), [very_long(mirror_up), very_long(mirror_up)])
+    s0, s1 = pair_rows("L1", "s", off_along(mirror_up(A1), mirror_up(A0), 0.12), a0=A1, a1=A0)
+    c0, c1 = pair_rows("L2", "c", mirror_up(A1))
+    done = {0: s0, 1: s1, 2: c0, 3: c1}
+    VF.mirror_pairs(cx, done)
+    sib = done[0]["effect"]["pair_flip"]
+    assert sib["applied"] is True and sib["measured_by"] == "stack" and sib["confirmed_by"] == "L2" and sib["confirmed_with"] == ["c1", "c2"], sib
+    # B: the same pivot, another map (the lower thing 1 m further on): the lines lie 0.5 m apart, the stack does not confirm, and says nothing of 0.000 m
+    def other(q):
+        return (20.0 - q[0] + 1.0, q[1] - 2.0)
+    cx = stack_cx(very_long(), [very_long(other), very_long(mirror_up)])
+    pb0 = mirror_up(A0)
+    s0 = R2._anchor_verdict("s1", ["ta0s", "tb0s"], (A0[0] + 1.0, A0[1]), pb0)
+    s1 = R2._anchor_verdict("s2", ["ta1s", "tb1s"], (A1[0] + 1.0, A1[1]), off_along(pb0, mirror_up(A1), 0.12))
+    for v in (s0, s1):
+        v["effect"]["levels"] = ["L0", "L1"]
+    c0, c1 = pair_rows("L2", "c", mirror_up(A1))
+    done = {0: s0, 1: s1, 2: c0, 3: c1}
+    VF.mirror_pairs(cx, done)
+    assert done[0]["effect"]["pair_flip"]["applied"] is False and not done[0]["effect"]["pair_flip"].get("confirmed_by")
 
 
 def test_review7_two_mirror_pins_within_their_residuals_do_not_supersede_a_shared_thing():

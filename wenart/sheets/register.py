@@ -1504,7 +1504,7 @@ def anchor_flip(pa0, pb0, pa1, pb1, q: dict) -> tuple:
     lands its second pair on the wrong side after the shift (and the turn that would fix it is the 180 degrees of a mirror about an axis along the
     pair). The reflection that lays ``pb1 - pb0`` on ``pa1 - pa0`` is about the axis at ``phi = (angle(va) + angle(vb)) / 2``; it is a candidate
     when the two distances differ by at most ``stacking_flip_tol_m`` (the second pair lands within it) and the pair is at least
-    ``anchor_pair_min_m`` long. ``{"axis_deg", "kind": "x" | "y" | None, "residual_m", "pivot", "shift"}``: ``kind`` ``x`` is a mirror in x
+    ``anchor_pair_min_m`` long. ``{"axis_deg", "kind": "x" | "y" | None, "residual_m", "snapped_residual_m", "pivot", "shift"}`` (``snapped_residual_m``: how far the second anchor lies off its partner under the reflection about the drawing's own axis, the one the pin applies; None for another axis): ``kind`` ``x`` is a mirror in x
     (``x -> -x``: the axis is vertical), ``y`` one in y; any other axis is None (the pipeline mirrors a drawing about its own axes only). Pure; the
     verifier measures the drawn walls against it and the pipeline applies it only when that measure held."""
     va, vb = (pa1[0] - pa0[0], pa1[1] - pa0[1]), (pb1[0] - pb0[0], pb1[1] - pb0[1])
@@ -1520,7 +1520,12 @@ def anchor_flip(pa0, pb0, pa1, pb1, q: dict) -> tuple:
     for name, ref in (("y", 0.0), ("x", 90.0)):
         if min(abs(phi - ref), abs(phi - ref - 180.0), abs(phi - ref + 180.0)) <= q["stacking_flip_axis_tol_deg"]:
             kind = name
-    return {"axis_deg": round(phi, 4), "kind": kind, "residual_m": round(resid, 4), "pivot": [round(float(pb0[0]), 4), round(float(pb0[1]), 4)],
+    snapped = None
+    if kind:                                                  # round R9 (finding 3): the pin applies the SNAPPED axis (90 or 0 degrees), not the bisector
+        r = reflection_matrix(90.0 if kind == "x" else 0.0) @ np.asarray(vb, dtype=float)
+        snapped = round(float(math.hypot(r[0] - va[0], r[1] - va[1])), 4)
+    return {"axis_deg": round(phi, 4), "kind": kind, "residual_m": round(resid, 4), "snapped_residual_m": snapped,
+            "pivot": [round(float(pb0[0]), 4), round(float(pb0[1]), 4)],
             "shift": [round(float(pa0[0] - pb0[0]), 4), round(float(pa0[1] - pb0[1]), 4)]}, ""
 
 

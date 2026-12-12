@@ -12947,7 +12947,9 @@ explains the pair, and (c) the overlap of the drawn walls under the mirror does 
 overlap gain stays a sufficient measure as before. The record says which carried it: `pair_flip.measured_by` (`wall_overlap` | `anchors`), also
 `effect.measured_by` of both verdicts and a phrase in the message; `pair_flip.shift_gap_m` is the distance the shift leaves. The sheets stage
 (`pin_registration`) measures the reflection again in the frames as they stand and, for a mirror the anchors carried, also holds it to the residual
-there. Label stays `inferred`. A pair along the axis itself (a pure shift of two things on a vertical line maps onto itself under a vertical-axis
+there. (Review pass 1, finding 3: the residual is measured about the axis the pin APPLIES, the drawing's own x or y axis, not about the bisector the pair
+suggests: `anchor_flip` gives `snapped_residual_m = |R_axis(vb) - va|` and `pair_flip` records it as `residual_m`, so the verdict's residual is what the pin
+lands; a 25 m pair at 90.5 degrees hid 0.44 m behind a bisector residual of 0.00.) Label stays `inferred`. A pair along the axis itself (a pure shift of two things on a vertical line maps onto itself under a vertical-axis
 mirror) is no mirror: the shift gap is nil. The contract (`check_anchor_effect`) names the two measures.
 
 **Tests** `tests/test_roundR9_mirror_20261212.py` (7): the anchors carry a mirror the walls cannot tell (failed before: refused as "a gain under
@@ -12971,7 +12973,7 @@ stack (the same lower storey) is measured mirrored, a sibling pair of that lower
 between the two parallel lines: the pivot is a drawn thing of the pair, so only its distance across the axis counts), the shift alone leaves its second
 anchor over `anchor_m` away (a pair along the axis cannot tell a mirror from a shift), no turn explains it, enough drawn walls measure it and the
 overlap does not fall (`anchor_overlap_drop`). The record gets `measured_by: stack`, `confirmed_by` (the storey that confirms) and `confirmed_with`
-(its two anchors); the message names the storey. Only a pair measured by itself confirms (no chain: a confirmed pair confirms no other). The contract
+(its two anchors); the message names the storey. Only a pair measured by itself confirms (no chain: a confirmed pair confirms no other). (Review pass 1, finding 4: the line compared is the mirror line of the MAP the pin applies, through `(pa0 + pb0) / 2` of the first pair, not the line through the pivots, which are drawn things of the pairs; the message and `why` give the real distance of the two lines, and a pair must also lie within `stacking_flip_tol_m` of the reflection about the applied axis.) The contract
 (`check_anchor_effect`) requires `confirmed_by` for `stack`. The sheets stage mirrors the storey as for any applied flip (the reflection is measured
 again in its frames).
 

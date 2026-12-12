@@ -627,31 +627,34 @@ def mirror_pairs(cx: Ctx, done: dict) -> None:
 
 def stack_confirms(cx: Ctx, pairs: dict) -> None:
     """Round R9 (cause 2): a mirror the stack confirms. ``pairs`` is ``{(lower, upper): (first, second, pair_flip record)}`` as ``mirror_pairs``
-    measured it. When one storey of a stack (the same lower storey) is measured mirrored (``applied``) about an axis, a sibling pair of the same
-    lower storey whose own reflection has the same axis (within ``stacking_flip_axis_tol_deg``) and the same pivot (the mirror lines lie within
-    ``stacking_flip_pivot_tol_m`` of each other), whose second anchor tells the mirror from the shift (the shift alone leaves it over ``anchor_m``
-    away), whose drawn walls are enough to measure and do not overlap less under it than under the shift (``anchor_overlap_drop``), is a mirror
-    too: ``measured_by`` ``stack``, ``confirmed_by`` the confirming storey, said in ``why`` (and so in the message). Nothing is written but the
-    records; a pair that is applied already, or has no reflection, is left alone."""
-    done_axes = [(k, r) for k, (_, _, r) in sorted(pairs.items()) if r.get("applied") and r.get("axis_deg") is not None and r.get("pivot")]
+    measured it. When one storey of a stack (the same lower storey) is measured mirrored (``applied``) about an axis, a sibling pair of that lower
+    storey is a mirror too when it is the SAME MAP: the same axis (the drawing's own x or y) and the same mirror line. The map a pin applies is
+    ``p -> reflect(p - pivot) + pivot + shift``; its mirror line runs through the point ``(pa0 + pb0) / 2`` of the first pair (``line_point``), not
+    through the pivot (a drawn thing of the pair), so two pairs on different first things are compared by the distance of their lines across the axis,
+    which must be within ``stacking_flip_pivot_tol_m``. The sibling's second anchor must also tell the mirror from the shift (the shift alone leaves it
+    over ``anchor_m`` away), lie within ``stacking_flip_tol_m`` of the reflection about the applied axis, have no turn that explains it, enough drawn
+    walls, and the overlap must not fall (``anchor_overlap_drop``). The record gets ``measured_by`` ``stack``, ``confirmed_by`` (the storey),
+    ``confirmed_with`` (its two anchors) and the real distance of the lines in ``why``. Nothing is written but the records; only a pair measured by
+    itself confirms (no chain)."""
+    done_axes = [(k, r) for k, (_, _, r) in sorted(pairs.items()) if r.get("applied") and r.get("kind") in ("x", "y") and r.get("line_point")
+                 and r.get("measured_by") != "stack"]
     for (la, lb), (_, _, rec) in sorted(pairs.items()):
-        if rec.get("applied") or rec.get("axis_deg") is None or not rec.get("pivot") or rec.get("kind") not in ("x", "y") or not rec.get("measured"):
+        if rec.get("applied") or rec.get("kind") not in ("x", "y") or not rec.get("line_point") or not rec.get("measured"):
             continue
         if rec.get("overlap_with_flip", 0.0) < rec.get("overlap_shift_only", 0.0) - cx.p["anchor_overlap_drop"] or rec.get("shift_gap_m", 0.0) <= cx.p["anchor_m"] \
-                or rec.get("overlap_with_turn") is not None:
+                or rec.get("overlap_with_turn") is not None or rec.get("residual_m", 0.0) > cx.p["stacking_flip_tol_m"]:
             continue
         for (la2, lb2), other in done_axes:
-            if la2 != la or lb2 == lb or other.get("kind") != rec["kind"]:
+            if la2 != la or lb2 == lb or other["kind"] != rec["kind"]:
                 continue
-            dphi = abs(float(rec["axis_deg"]) - float(other["axis_deg"])) % 180.0
-            dphi = min(dphi, 180.0 - dphi)
-            th = math.radians(float(other["axis_deg"]))
-            off = abs((rec["pivot"][0] - other["pivot"][0]) * -math.sin(th) + (rec["pivot"][1] - other["pivot"][1]) * math.cos(th))   # between the mirror lines
-            if dphi <= cx.p["stacking_flip_axis_tol_deg"] and off <= cx.p["stacking_flip_pivot_tol_m"]:
-                rec.update(ok=True, applied=True, measured_by="stack", confirmed_by=lb2, confirmed_with=other["with"])
-                rec["why"] = (f"{lb2} is measured mirrored on the same lower storey {la} about the same axis ({other['axis_deg']:.2f} and {rec['axis_deg']:.2f} "
-                              f"degrees, the mirror lines {off:.3f} m apart): the stack confirms it; the shift alone leaves the second anchor "
-                              f"{rec['shift_gap_m']:.2f} m off and the overlap of the drawn walls does not fall ({rec['overlap_shift_only']:.2f} to {rec['overlap_with_flip']:.2f})")
+            th = math.radians(90.0 if rec["kind"] == "x" else 0.0)
+            off = abs((rec["line_point"][0] - other["line_point"][0]) * -math.sin(th) + (rec["line_point"][1] - other["line_point"][1]) * math.cos(th))
+            if off <= cx.p["stacking_flip_pivot_tol_m"]:
+                rec.update(ok=True, applied=True, measured_by="stack", confirmed_by=lb2, confirmed_with=list(other["with"]))
+                rec["why"] = (f"{lb2} is measured mirrored on the same lower storey {la} about the same axis and the same mirror line (the lines of the two "
+                              f"maps lie {off:.3f} m apart across the {rec['kind']} axis): the stack confirms it; the shift alone leaves the second anchor "
+                              f"{rec['shift_gap_m']:.2f} m off, the second anchor lies {rec['residual_m']:.2f} m off the reflection, and the overlap of the drawn "
+                              f"walls does not fall ({rec['overlap_shift_only']:.2f} to {rec['overlap_with_flip']:.2f})")
                 break
 
 
@@ -672,7 +675,9 @@ def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
     if fl is None:
         rec["why"] = note.lstrip("; ")
         return rec
-    rec.update({"axis_deg": fl["axis_deg"], "kind": fl["kind"], "residual_m": fl["residual_m"], "pivot": fl["pivot"]})
+    resid = fl["snapped_residual_m"] if fl.get("snapped_residual_m") is not None else fl["residual_m"]       # round R9: about the axis the pin applies
+    rec.update({"axis_deg": fl["axis_deg"], "kind": fl["kind"], "residual_m": resid, "bisector_residual_m": fl["residual_m"], "pivot": fl["pivot"],
+                "line_point": [round((pa0[0] + pb0[0]) / 2.0, 4), round((pa0[1] + pb0[1]) / 2.0, 4)]})   # a point of the mirror line of the map the pin applies
     da, _ = drawn_walls(cx, la)
     db, _ = drawn_walls(cx, lb)
     wa = wall_union(cx, la)
@@ -692,7 +697,7 @@ def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
     gap = math.hypot(pa1[0] - pb1[0] - shift[0], pa1[1] - pb1[1] - shift[1])
     rec["shift_gap_m"] = r3(gap)
     rec["measured"] = bool(measured)
-    anchors_carry = bool(fl["kind"] and turned is None and fl["residual_m"] <= cx.p["anchor_flip_residual_m"] and gap > cx.p["anchor_m"]
+    anchors_carry = bool(fl["kind"] and turned is None and resid <= cx.p["anchor_flip_residual_m"] and gap > cx.p["anchor_m"]
                          and mirror >= base - cx.p["anchor_overlap_drop"])
     rec["measured_by"] = None
     if not measured:
@@ -705,7 +710,7 @@ def pair_flip(cx: Ctx, la: str, lb: str, rows: tuple, pa0, pb0, turn) -> dict:
     elif anchors_carry:
         rec["ok"] = True
         rec["measured_by"] = "anchors"
-        rec["why"] = (f"the two anchors carry the mirror: it lays the second anchor on its partner within {fl['residual_m']:.2f} m "
+        rec["why"] = (f"the two anchors carry the mirror: it lays the second anchor on its partner within {resid:.2f} m "
                       f"(at most {cx.p['anchor_flip_residual_m']:.2f}) where the shift alone leaves them {gap:.2f} m apart, the axis is the drawing's own "
                       f"{fl['kind']} axis, and the overlap of the drawn walls does not fall ({base:.2f} to {mirror:.2f}; "
                       f"a gain under {cx.p['anchor_gain_min']:.2f} is all the walls can say)")
