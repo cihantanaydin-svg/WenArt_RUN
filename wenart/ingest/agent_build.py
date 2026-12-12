@@ -578,11 +578,36 @@ def _coords_of(geom) -> list:
     return out
 
 
-def level_extension(building: dict, wall: dict, line, p: dict) -> Optional[dict]:
-    """``wall_extension`` of ``wall`` against the other walls and the openings of its level (what verify and apply both measure)."""
+def level_extension(building: dict, wall: dict, line, p: dict, walls: Optional[list] = None) -> Optional[dict]:
+    """``wall_extension`` of ``wall`` against the other walls and the openings of its level (what verify and apply both measure). ``walls``: the walls of
+    the level to measure against, when the caller holds them (verify: the walls as the draft has them, ``wall_before_extensions``); ``wall`` must be one of them."""
     lid = wall.get("level_id")
-    return wall_extension(wall, line, p, [w for w in building.get("walls") or [] if w.get("level_id") == lid],
+    return wall_extension(wall, line, p, walls if walls is not None else [w for w in building.get("walls") or [] if w.get("level_id") == lid],
                           [o for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")])
+
+
+def wall_before_extensions(wall: dict) -> dict:
+    """The wall as the draft has it (round R7 x R10, merge review pass 1, S1, C3): a wall a decision extended carries the extension in its ``adjusted_by_ai``
+    (``apply_extension``: ``changed.extended``, ``start_m`` and ``end_m``, one record per decision, the older ones in ``earlier``). The draft does not hold
+    that work: the wall's ends are moved back by what every such record added, along its own axis. ``wall`` itself when no decision extended it, else a copy
+    (``start`` and ``end`` moved back, the rest as it is). Pure."""
+    lo = hi = 0.0
+    rec, seen = wall.get("adjusted_by_ai"), 0
+    while isinstance(rec, dict) and seen < 50:
+        seen += 1
+        x = (rec.get("changed") or {}).get("extended") if rec.get("rule") == "reading_agent_wall_extension" else None
+        if isinstance(x, dict):
+            lo += float(x.get("start_m") or 0.0)
+            hi += float(x.get("end_m") or 0.0)
+        rec = rec.get("earlier")
+    if (lo <= 0.0 and hi <= 0.0) or not (wall.get("start") and wall.get("end")):
+        return wall
+    (sx, sy), (ex, ey) = wall["start"][:2], wall["end"][:2]
+    n = math.hypot(ex - sx, ey - sy)
+    if n - lo - hi <= 1e-6:
+        return wall
+    ux, uy = (ex - sx) / n, (ey - sy) / n
+    return dict(wall, start=[round(sx + ux * lo, 4), round(sy + uy * lo, 4)], end=[round(ex - ux * hi, 4), round(ey - uy * hi, 4)])
 
 
 def extend_wall(wall: dict, ext: dict) -> dict:

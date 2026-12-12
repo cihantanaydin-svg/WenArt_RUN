@@ -1013,10 +1013,11 @@ def stands_or_extends(cx: Ctx, ref: str, line, width: float, lid: str, effect: d
     from wenart.ingest import agent_build as AB
 
     p = cx.p
-    for w in cx.src.reading.of_level("walls", lid):                 # an extension may be of any wall, a wall another decision made too (it is recorded by its maker)
+    drafted = level_walls_as_drafted(cx, lid)
+    for w in drafted:                                               # an extension may be of any wall, a wall another decision made too (it is recorded by its maker)
         if not (w.get("start") and w.get("end")):
             continue
-        ext = AB.level_extension(cx.src.building, w, line, p)
+        ext = AB.level_extension(cx.src.building, w, line, p, drafted)
         if ext:
             return extension_verdict(cx, ref, w, line, ext, effect, checks, on_wall_layer)
     if stands:
@@ -1098,10 +1099,11 @@ def v_wall_extension(cx: Ctx, rec: dict):
     if bad:
         return REJECTED, f"{ref} lies on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
     best = None
-    for w in cx.src.reading.of_level("walls", lid):
+    drafted = level_walls_as_drafted(cx, lid)
+    for w in drafted:
         if not (w.get("start") and w.get("end")):
             continue
-        ext = AB.level_extension(cx.src.building, w, line, p)
+        ext = AB.level_extension(cx.src.building, w, line, p, drafted)
         if ext and (best is None or ext["overlap_m"] > best[1]["overlap_m"]):
             best = (w, ext)
     checks.append(chk("a_built_wall_lies_on_the_line_and_stops_short", best is not None, best[0]["id"] if best else None, p["wall_extend_min_m"],
@@ -1184,7 +1186,7 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     heights = sorted(float(w["height"]) for w in cx.src.reading.of_level("walls", lid) if w.get("height"))
     wall_h = heights[len(heights) // 2] if heights else p["build_wall_height_m"]
     margin = p["build_opening_margin_m"]
-    existing = [o for o in cx.src.reading.of_level("openings", lid) if o.get("center")]
+    existing = [o for o in things_of_the_draft(cx, lid, "openings") if o.get("center")]       # an opening a decision made (a pinned one) is no opening of the draft
     out: list = []
     last = None
     for tg in tags:
@@ -1291,14 +1293,38 @@ def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
     return ", ".join(on["walls"]) if on["stands"] else None
 
 
-def walls_of_the_draft(cx: Ctx, lid) -> list:
-    """The walls of the reading of ``lid`` that no decision made (round R7 x R10, merge): what the draft holds. The packet's reading has the published
-    decisions pinned, so a wall a decision built (``made_by`` or ``made_by_alias``) stands in it for that very decision; the file is applied to the draft, which does
-    not hold it. Every check of "a wall stands there already" (``built_wall_on``, ``stands_or_extends``) counts these walls only: a decision is never
-    confirmed against its own wall."""
+def made_by_a_decision(thing) -> bool:
+    """Whether a decision made ``thing`` (``made_by`` or ``made_by_alias``): it is no part of the draft (``things_of_the_draft``)."""
     from wenart.ingest import agent_build as AB
 
-    return [w for w in cx.src.reading.of_level("walls", lid) if not AB.made_by_keys(w)]
+    return bool(thing) and bool(AB.made_by_keys(thing))
+
+
+def things_of_the_draft(cx: Ctx, lid, kind: str) -> list:
+    """The things of ``kind`` (``walls``, ``openings``, ``rooms``) of the reading of ``lid`` that no decision made (round R7 x R10, merge review pass 1, B1):
+    what the draft holds. Verify measures a decision against the draft. The packet's reading has the published decisions pinned, so a thing a decision
+    made (``made_by`` or ``made_by_alias``: a wall, an opening, a room) stands in it for that very decision; the file is applied to the draft, which does
+    not hold it. Every check of "it stands there already" counts these things only: a decision is never confirmed by its own work."""
+    from wenart.ingest import agent_build as AB
+
+    return [x for x in cx.src.reading.of_level(kind, lid) if not AB.made_by_keys(x)]
+
+
+def level_walls_as_drafted(cx: Ctx, lid) -> list:
+    """Every wall of the reading of ``lid`` with the ends the draft gives it: a wall a decision extended is measured before that extension
+    (``agent_build.wall_before_extensions``), else the wall itself (round R7 x R10, merge review pass 1, S1). The walls a decision made stay in: they are
+    the things an extension is recorded on (``effect.target_made_by``)."""
+    from wenart.ingest import agent_build as AB
+
+    return [AB.wall_before_extensions(w) for w in cx.src.reading.of_level("walls", lid)]
+
+
+def walls_of_the_draft(cx: Ctx, lid) -> list:
+    """The walls of the draft (``things_of_the_draft``), each with the ends the draft gives it: a drawn wall that a decision extended stands as drawn
+    (``agent_build.wall_before_extensions``), so the stand measure of ``built_wall_on`` and ``stands_or_extends`` does not read the extension as the drawing's."""
+    from wenart.ingest import agent_build as AB
+
+    return [AB.wall_before_extensions(w) for w in things_of_the_draft(cx, lid, "walls")]
 
 
 def AB_is_frame(layer) -> bool:
@@ -2663,7 +2689,7 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
         return REJECTED, (f"{ref} holds the label {named[0]['text']!r} ({named[0]['id']}): point at that text (area_range) instead of naming "
                           f"the room by type"), checks, effect, True
     for r in src.rooms.values():
-        if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3:
+        if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3 and not made_by_a_decision(r):
             g = Polygon(r["polygon"])
             if g.is_valid and g.contains(Point(at[0], at[1])):
                 checks.append(chk("no_room_covers_it", False, r["id"]))
@@ -2744,7 +2770,7 @@ def v_room_add(cx: Ctx, rec: dict):
     if nm[1] is not None:
         effect["area_text_m2"] = nm[1]
     for r in cx.src.rooms.values():
-        if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3:
+        if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3 and not made_by_a_decision(r):
             g = Polygon(r["polygon"])
             if g.is_valid and g.contains(Point(at[0], at[1])):
                 checks.append(chk("no_room_covers_it", False, r["id"]))
@@ -2950,7 +2976,8 @@ def v_opening_add(cx: Ctx, rec: dict):
         lo = (min(q[0] for q in t.bpoints) - r, min(q[1] for q in t.bpoints) - r)
         hi = (max(q[0] for q in t.bpoints) + r, max(q[1] for q in t.bpoints) + r)
         gaps = [g for g in src.gap_decisions(t.level) if g.get("place") and lo[0] <= g["place"][0] <= hi[0] and lo[1] <= g["place"][1] <= hi[1]]
-    built = [x["id"] for x in src.things_in(t, p["opening_box_reach_m"]) if x["kind"] == "opening"] if t.kind == "image_box" else []
+    built = [x["id"] for x in src.things_in(t, p["opening_box_reach_m"]) if x["kind"] == "opening" and not made_by_a_decision(src.openings.get(x["id"]))] \
+        if t.kind == "image_box" else []
     checks.append(chk("a_gap_or_symbol_is_there", bool(gaps or built), [g["id"] for g in gaps] or built))
     if not gaps and not built:
         return REJECTED, f"{ref}: no gap decision and no opening of the reading lies in the box: no gap or symbol to cut a {want} at", checks, effect, True
