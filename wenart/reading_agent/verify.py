@@ -1017,7 +1017,7 @@ def stands_or_extends(cx: Ctx, ref: str, line, width: float, lid: str, effect: d
     for w in drafted:                                               # an extension may be of any wall, a wall another decision made too (it is recorded by its maker)
         if not (w.get("start") and w.get("end")):
             continue
-        ext = AB.level_extension(cx.src.building, w, line, p, drafted)
+        ext = AB.level_extension(cx.src.building, w, line, p, drafted, things_of_the_draft(cx, lid, "openings"))
         if ext:
             return extension_verdict(cx, ref, w, line, ext, effect, checks, on_wall_layer)
     if stands:
@@ -1103,7 +1103,7 @@ def v_wall_extension(cx: Ctx, rec: dict):
     for w in drafted:
         if not (w.get("start") and w.get("end")):
             continue
-        ext = AB.level_extension(cx.src.building, w, line, p, drafted)
+        ext = AB.level_extension(cx.src.building, w, line, p, drafted, things_of_the_draft(cx, lid, "openings"))
         if ext and (best is None or ext["overlap_m"] > best[1]["overlap_m"]):
             best = (w, ext)
     checks.append(chk("a_built_wall_lies_on_the_line_and_stops_short", best is not None, best[0]["id"] if best else None, p["wall_extend_min_m"],
@@ -2722,7 +2722,7 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
             return REJECTED, f"the face round {ref} is {area:.1f} m2, the area text in the box says {areas[0]:g} m2 (within {tol:.0%} wanted)", \
                 checks, effect, True
     g = Polygon(ring)
-    over = [r["id"] for r in src.rooms.values() if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3
+    over = [r["id"] for r in src.rooms.values() if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3 and not made_by_a_decision(r)
             and Polygon(r["polygon"]).is_valid and g.intersection(Polygon(r["polygon"])).area > p["room_overlap_max"] * g.area]
     checks.append(chk("overlaps_no_room", not over, over, p["room_overlap_max"]))
     if over:
@@ -2783,7 +2783,7 @@ def v_room_add(cx: Ctx, rec: dict):
     if ring is None:
         return REJECTED, f"{ref}: {why}", checks, effect, True
     g = Polygon(ring)
-    over = [r["id"] for r in cx.src.rooms.values() if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3
+    over = [r["id"] for r in cx.src.rooms.values() if r.get("level_id") == t.level and len(r.get("polygon") or []) >= 3 and not made_by_a_decision(r)
             and Polygon(r["polygon"]).is_valid and g.intersection(Polygon(r["polygon"])).area > p["room_overlap_max"] * g.area]
     checks.append(chk("overlaps_no_room", not over, over, p["room_overlap_max"]))
     if over:

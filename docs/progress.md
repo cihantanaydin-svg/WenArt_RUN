@@ -13714,3 +13714,17 @@ decisions pinned, so a thing a decision made (a wall, an opening, a room: `made_
 Every "it stands there already" check of verify counts only what no decision made (`verify.things_of_the_draft`, `agent_build.wall_before_extensions`); a standing decision whose own work
 is what stands there holds with `changes_draft` True and keeps its measured effect. Every new decision type that writes a thing gets a round trip test: verify, apply, the next packet
 reading, verify: the same verdict.
+
+**Review 2 (12 Dec 2026): the same rule, applied to the room overlap and the openings that stop an extension.** Review pass 2 found two checks that still measured a decision against
+its own work. (S1) `room_add` (`v_room_add` and `v_room_add_box`): the "overlaps no room" check counted rooms a decision made, so a published `room_add` re-verified in the next round
+overlapped its own room 100 % and was REJECTED and dropped; both overlap checks now leave out a room a decision made, the same as the "covers it already" check next to them
+(`made_by_a_decision`). (C1) `agent_build.level_extension(..., openings=None)`: the openings that stop an extension were every opening of the reading, so a window a glazed decision cut in the
+extended stretch shortened the re-measured extension (0.70 to 0.20 m: `effect.extend` and the message were wrong, apply was right); verify now passes the openings of the draft
+(`things_of_the_draft(cx, lid, "openings")`) in `stands_or_extends` and `v_wall_extension`, and a drawn opening on the stretch still stops it. Apply is unchanged (default: the openings of the
+building). No new threshold, no new record field. C2 (a picture-box `opening_add` with no gap whose only evidence is another decision's opening is REJECTED where it was "stands in the box
+already"; a no-op either way) is left as noted: it needs a message decision, not a rule.
+Tests (`tests/test_merge_review1_20261212.py`, now 14, 5 new; 4 fail on `18d4c35e`, the other holds the rule that a drawn room or opening still counts): a `room_add` round trip where the room
+it made IS the face (text path and box path, `made_by` and `made_by_alias`), a drawn room over a fifth of the face still refuses it, and the extension re-measured with a made opening on its stretch
+gives the same extension and message. Run: R7 40, R8 29, R9 35, R10 50, merge 32, `m1*_contracts` 62: all pass. The R1 to R6 globs were not run (not allowed in this session; the reviewer ran them
+at `18d4c35e`). Round 6 re-verified at this head (`reading_agent packet` + `verify --reader-packet` from the `r6pk` inputs, nothing published or applied; `p2/r6fix2/`): `jdiff` against
+`p2/r6merge2` finds no difference in verdict, label, `changes_draft`, message or effect for real13 (135 verdicts, 2 rejected) and real19 (43, 0 rejected), so S1 and C1 move no round-6 verdict.

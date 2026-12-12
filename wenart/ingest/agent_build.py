@@ -578,12 +578,13 @@ def _coords_of(geom) -> list:
     return out
 
 
-def level_extension(building: dict, wall: dict, line, p: dict, walls: Optional[list] = None) -> Optional[dict]:
+def level_extension(building: dict, wall: dict, line, p: dict, walls: Optional[list] = None, openings: Optional[list] = None) -> Optional[dict]:
     """``wall_extension`` of ``wall`` against the other walls and the openings of its level (what verify and apply both measure). ``walls``: the walls of
-    the level to measure against, when the caller holds them (verify: the walls as the draft has them, ``wall_before_extensions``); ``wall`` must be one of them."""
+    the level to measure against, when the caller holds them (verify: the walls as the draft has them, ``wall_before_extensions``); ``wall`` must be one of them.
+    ``openings``: likewise the openings that stop the extension (verify: those of the draft, no opening a decision made, merge review pass 2, C1)."""
     lid = wall.get("level_id")
     return wall_extension(wall, line, p, walls if walls is not None else [w for w in building.get("walls") or [] if w.get("level_id") == lid],
-                          [o for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")])
+                          [o for o in (openings if openings is not None else building.get("openings") or []) if o.get("level_id") == lid and o.get("center")])
 
 
 def wall_before_extensions(wall: dict) -> dict:

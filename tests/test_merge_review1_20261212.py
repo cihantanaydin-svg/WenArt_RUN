@@ -158,3 +158,79 @@ def test_a_room_a_decision_made_does_not_cover_that_decisions_own_point_a_drawn_
     cx.src.rooms = {"r_drawn": dict(room, id="r_drawn")}
     drawn_cover = VF.v_room_add(cx, R4.ROOM)
     assert drawn_cover[4] is False and "covers" in drawn_cover[1]
+
+
+# ---- merge review pass 2 (12 Dec 2026): the same rule for the room overlap check and the openings that stop an extension -----------------------------------
+
+def _room_add_face():
+    drawn = [{"kind": "wall_or_notation", "id": "LINE:1", "layer": "A-WALL", "line": [[0, 5], [5, 5]]}]
+    cx = R4._cx_file(R4._open_box())
+    cx.src._decisions["L0"] = drawn
+    v = VF.v_room_add(cx, R4.ROOM)
+    assert v[0] == VF.INFERRED and v[4] is True and v[3].get("polygon"), v[1]
+    return cx, v
+
+
+def test_room_add_round_trip_the_room_it_made_is_the_face_and_does_not_refuse_it():
+    cx, v = _room_add_face()
+    cx.src.rooms = {"r_L0_a1": {"id": "r_L0_a1", "level_id": "L0", "label": "salon", "polygon": v[3]["polygon"], "made_by": "i4_pr"}}        # 100 % of the face
+    again = VF.v_room_add(cx, R4.ROOM)
+    assert again[0] == v[0] and again[4] is True and again[3].get("polygon") == v[3]["polygon"], again[1]
+    cx.src.rooms["r_L0_a1"].pop("made_by")
+    cx.src.rooms["r_L0_a1"]["made_by_alias"] = ["i4_pr"]
+    assert VF.v_room_add(cx, R4.ROOM)[0] == v[0], "the maker may also be recorded as an alias"
+
+
+def test_room_add_a_drawn_room_over_a_fifth_of_the_face_still_refuses_it():
+    cx, v = _room_add_face()
+    xs = [q[0] for q in v[3]["polygon"]]
+    ys = [q[1] for q in v[3]["polygon"]]
+    x1 = min(xs) + 0.4 * (max(xs) - min(xs))
+    assert x1 < v[3]["at"][0], "the strip must not hold the point, or 'covers it already' answers first"
+    strip = [[min(xs), min(ys)], [x1, min(ys)], [x1, max(ys)], [min(xs), max(ys)]]
+    cx.src.rooms = {"r_drawn": {"id": "r_drawn", "level_id": "L0", "label": "kitchen", "polygon": strip}}
+    again = VF.v_room_add(cx, R4.ROOM)
+    assert again[0] == VF.REJECTED and "overlaps r_drawn" in again[1], again[1]
+    cx.src.rooms["r_drawn"]["made_by"] = "i4_pr"
+    assert VF.v_room_add(cx, R4.ROOM)[0] == v[0], "the same strip, made by a decision, is no overlap"
+
+
+def _extension_with_opening_on_its_stretch(made):
+    b = R7._short_north()
+    cx = R7._ext_cx(copy.deepcopy(b))
+    v = VF.verify_all(cx, [R7.EXT])[0]
+    out = AB.set_line_role(b, _dec("pe", v, 4), params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied"
+    o = {"id": "o_L0_a1", "type": "window", "level_id": "L0", "wall_id": "w2", "center": [4.6, 5.0], "width": 0.4, "height": 1.2}
+    b["openings"].append(dict(o, made_by="i5_pg") if made else o)
+    v2 = VF.verify_all(R7._ext_cx(copy.deepcopy(b)), [dict(R7.EXT, id="i4_pe")])[0]
+    return v, v2
+
+
+def test_extension_re_verified_with_an_opening_a_decision_made_on_its_stretch_is_the_same_extension():
+    v, v2 = _extension_with_opening_on_its_stretch(made=True)
+    assert v2["verdict"] == v["verdict"] and v2["changes_draft"] is True, (v2["verdict"], v2["message"])
+    assert v2["effect"]["extend"] == v["effect"]["extend"] and v2["message"] == v["message"], (v["effect"]["extend"], v2["effect"]["extend"])
+
+
+def test_extension_still_stops_at_a_drawn_opening_on_its_stretch():
+    v, v2 = _extension_with_opening_on_its_stretch(made=False)
+    assert v2["effect"]["extend"] != v["effect"]["extend"] and v2["effect"]["extend"]["end_m"] < v["effect"]["extend"]["end_m"], v2["effect"]["extend"]
+
+
+def test_room_add_box_round_trip_the_room_it_made_is_the_face_and_does_not_refuse_it():
+    from wenart.reading_agent import source as SR
+
+    box = SR.Thing(id="image:plan:1,1,2,2", kind="image_box", level="L0", file="f.dxf", mpu=1.0, box=(2.0, 2.0, 3.0, 3.0), bpoints=[(2.0, 2.0), (3.0, 3.0)])
+    rec = {"id": "r", "kind": "room_add", "points_at": [box.id], "answer": {"type": "shop"}}
+    cx = R4._cx_file(R4._open_box())
+    cx.src._decisions["L0"] = [{"kind": "wall_or_notation", "id": "LINE:1", "layer": "A-WALL", "line": [[0, 5], [5, 5]]}]
+    cx.src.texts_in = lambda file, box, limit=200: []
+    v = VF.v_room_add_box(cx, rec, box)
+    assert v[0] == VF.INFERRED and v[3].get("polygon"), v[1]
+    cx.src.rooms = {"r_L0_a1": {"id": "r_L0_a1", "level_id": "L0", "label": "shop", "polygon": v[3]["polygon"], "made_by": "i4_r"}}
+    again = VF.v_room_add_box(cx, rec, box)
+    assert again[0] == v[0] and again[4] is True and again[3].get("polygon") == v[3]["polygon"], again[1]
+    cx.src.rooms["r_L0_a1"].pop("made_by")
+    drawn = VF.v_room_add_box(cx, rec, box)
+    assert drawn[4] is False, "the same room, drawn, covers the box already: nothing to add"
