@@ -1787,13 +1787,15 @@ def completion_stair(c: dict) -> Optional[str]:
     return m.group(1) if m else None
 
 
-def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
+def compose_pins(verdicts, p: Optional[dict] = None, src=None, used: Optional[dict] = None) -> dict:
     """``{level id: (dx, dy)}``: how far the file's verified stacking anchors move each level from where the registration put it, by the
     SAME rules ``agent_reading.pin_registration`` applies (a mirrored storey's entry is a ``register.Pin`` that carries the reflection, review 1.2) (review of 9 Dec 2026, pass 2, B1; ``register.anchor_state``): an anchor the
     drawn walls did not measure moves nothing, nor does one on the reference plan; the FIRST anchor of each region places it (not the first
     of its level); the move is the anchor's own shift PLUS what the plan it rests on moved (a plan laid on stairs, ``stair_layer``, rests
     on and moves with its target, a chain of them too); a move over ``anchor_shift_max_m`` or within ``anchor_confirm_m`` moves nothing;
-    anchors that rest on each other leave their levels out. ``src`` (the Source) gives the reference plan and the followers."""
+    anchors that rest on each other leave their levels out. ``src`` (the Source) gives the reference plan and the followers. Round R9 (cause 3): an
+    anchor whose effect says it is ``superseded`` moves nothing; ``used``, when given, is filled with ``{level id: [ids of the verdicts that place
+    it]}`` (the anchor that moves the storey and, for a mirrored one, the second anchor of its pair): the ids that supersede another anchor."""
     from wenart.sheets import register as RG
 
     p = p or params()
@@ -1801,7 +1803,8 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
     first: dict = {}
     for v in verdicts:
         e = v.get("effect") or {}
-        if not (e.get("op") == "stacking_anchor" and v.get("verdict") != REJECTED and e.get("shift_m") and len(e.get("levels") or []) == 2):
+        if not (e.get("op") == "stacking_anchor" and v.get("verdict") != REJECTED and e.get("shift_m") and len(e.get("levels") or []) == 2) \
+                or e.get("superseded"):
             continue
         up = (e.get("anchor_b") or {}).get("region") or e["levels"][1]
         lo = (e.get("anchor_a") or {}).get("region") or e["levels"][0]
@@ -1811,7 +1814,10 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None) -> dict:
         pf = e.get("pair_flip") or {}
         flip = ((90.0 if pf["kind"] == "x" else 0.0), tuple(pf["pivot"])) if e.get("mirrored") and pf.get("applied") and pf.get("kind") in ("x", "y") \
             and pf.get("pivot") else None                     # review 1.2: a mirrored storey is pinned with its reflection, as ``pin_registration`` pins it
-        first.setdefault(up, (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1], flip))
+        if up not in first:
+            first[up] = (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1], flip)
+            if used is not None:
+                used[e["levels"][1]] = sorted({str(v.get("id"))} | (set(map(str, pf.get("with") or [])) if flip else set()))
     follows: dict = {}
     if src is not None:
         for rid, r in src.regions.items():
@@ -3178,12 +3184,53 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
         mirror_pairs(cx, done)
         repin(cx, done)
     pair_rotations(cx, done)
+    supersede_inherited(cx, done)                   # round R9 (cause 3): a shift-only anchor of two upper storeys that the mirrors to the lower storey contradict
     return done
 
 
 def repin(cx: Ctx, done: dict) -> None:
     """``cx.pins`` from every accepted anchor of ``done`` (the pins are composed again after ``mirror_pairs`` turned rejected anchors into inferred ones)."""
     cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
+
+
+def supersede_inherited(cx: Ctx, done: dict) -> None:
+    """Round R9 (cause 3): an inherited stacking anchor (``frame: unpinned``: measured on the reading without the agent's decisions) between two
+    storeys that the pins of this file place by other anchors, where one of the two is placed MIRRORED, says where its two things lie in the unpinned
+    frames; the composed pins (``compose_pins``: each storey on the common lower storey, the mirror included) put them ``gap_m`` apart. A gap over
+    ``anchor_confirm_m`` means the anchor, a shift only, disagrees with the placement the pins give: it is SUPERSEDED, recorded and not applied
+    (``effect.superseded``: the ids of the anchors whose pins supersede it, the gap and the reason; ``changes_draft`` false; the message says so), so
+    that a shift-only anchor of two upper storeys never pulls a storey that its mirror to the lower storey placed. An anchor whose two things lie
+    within ``anchor_confirm_m`` under the pins stays as it is. Stale ``superseded`` records of an earlier round are measured again, not kept."""
+    from wenart.sheets import register as RG
+
+    used: dict = {}
+    compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src, used=used)
+    for i in sorted(done):
+        v = done[i]
+        e = v.get("effect") or {}
+        if e.get("op") != "stacking_anchor" or e.get("frame") != "unpinned":
+            continue
+        e.pop("superseded", None)
+        if v.get("verdict") == REJECTED or not (e.get("centres_m") and len(e.get("levels") or []) == 2):
+            continue
+        la, lb = e["levels"]
+        pa_, pb_ = cx.pins.get(la), cx.pins.get(lb)
+        if not any(getattr(x, "flip_axis_deg", None) is not None for x in (pa_, pb_)):
+            continue
+        a = RG.pin_point(pa_ if pa_ is not None else (0.0, 0.0), e["centres_m"]["a"])
+        b = RG.pin_point(pb_ if pb_ is not None else (0.0, 0.0), e["centres_m"]["b"])
+        gap = math.hypot(a[0] - b[0], a[1] - b[1])
+        if gap <= cx.p["anchor_confirm_m"]:
+            continue
+        by = sorted({x for lv in (la, lb) for x in used.get(lv, [])})
+        if not by:
+            continue
+        why = (f"its two things lie {gap:.2f} m apart under the pins that {', '.join(by)} give {la} and {lb} on the lower storey "
+               f"(a mirror is no shift): it is a shift only, recorded, not applied")
+        e["superseded"] = {"by": by, "gap_m": r3(gap), "why": why}
+        v["changes_draft"] = False
+        if "; superseded by " not in (v.get("message") or ""):
+            v["message"] = (v.get("message") or "") + f"; superseded by {', '.join(by)}: {why}"
 
 
 def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:
@@ -3375,6 +3422,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
             if v["verdict"] == REJECTED:
                 skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",
                                 "why": "it no longer fits the drawing: " + v["message"][:240]})
+        supersede_inherited(cx, dict(enumerate(verdicts)))        # round R9 (cause 3): after the standing marks (they set ``changes_draft``) and for the anchors kept as they were
         if (anchors or consumed_all) and unp is None:
             baseline_unavailable = {"why": str(unp_note), "packet_commit": packet_commit, "code_commit": _head(),
                                     "same_commit": _same_commit(packet_commit, _head()),

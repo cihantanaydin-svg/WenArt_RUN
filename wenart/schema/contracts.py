@@ -756,6 +756,11 @@ def check_anchor_effect(e: dict, where: str) -> list:
             out.append(f"{where}: effect.pair_flip is applied without saying which measure carried it (measured_by)")
     if e.get("measured") is not None and not isinstance(e["measured"], bool):
         out.append(f"{where}: effect.measured is not true or false")
+    # round R9 (cause 3): a shift-only anchor that the composed pins supersede is recorded, not applied: it names the anchors that supersede it
+    sp = e.get("superseded")
+    if sp is not None and not (isinstance(sp, dict) and isinstance(sp.get("by"), list) and sp["by"] and all(isinstance(x, str) for x in sp["by"])
+                               and isinstance(sp.get("why"), str) and _num(sp.get("gap_m"))):
+        out.append(f"{where}: effect.superseded is not a record with the ids that supersede it (by), a gap in metres and the reason")
     # round R6 (review pass 1, finding 3): an anchor kept WITHOUT being measured again (its baseline could not be made) says in which frame and round it was
     # measured and that it was not measured on this packet
     if e.get("unpinned_unavailable") is not None:

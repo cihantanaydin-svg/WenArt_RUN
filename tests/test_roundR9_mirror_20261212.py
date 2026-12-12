@@ -227,3 +227,144 @@ def test_cause2_the_pivot_threshold_is_named_and_the_contract_checks_the_confirm
     assert [x for x in C.check_anchor_effect(eff, "d") if "confirm" in x]
     eff["pair_flip"]["confirmed_by"] = "L2"
     assert not [x for x in C.check_anchor_effect(eff, "d") if "confirm" in x]
+
+
+# ------------------------------------------------------------------------------------------------------ cause 3: a shift-only anchor between two upper storeys
+def inherited(vid, a, b, la="L1", lb="L2", verdict=None):
+    """A stacking anchor inherited from the published file: measured on the unpinned reading (``frame: unpinned``), a shift only."""
+    v = R2._anchor_verdict(vid, [f"ta{vid}", f"tb{vid}"], a, b)
+    v["effect"]["levels"] = [la, lb]
+    v["effect"]["frame"] = "unpinned"
+    if verdict:
+        v["verdict"] = verdict
+    return v
+
+
+def two_mirrored_storeys():
+    """L1 and L2 are both the mirror image of L0 (the same drawing), each placed by its own pair of anchors."""
+    cx = stack_cx(long_lines(), [long_lines(mirror_up), long_lines(mirror_up)])
+    done = {}
+    for n, up in enumerate(("L1", "L2")):
+        done[2 * n], done[2 * n + 1] = pair_rows(up, f"m{n}", mirror_up(A1))
+    VF.mirror_pairs(cx, done)
+    VF.repin(cx, done)
+    return cx, done
+
+
+def test_cause3_compose_pins_names_the_anchors_that_place_each_storey():
+    cx, done = two_mirrored_storeys()
+    used: dict = {}
+    pins = VF.compose_pins([done[k] for k in sorted(done)], cx.p, cx.src, used=used)
+    assert used == {"L1": ["m01", "m02"], "L2": ["m11", "m12"]} and getattr(pins["L2"], "flip_axis_deg", None) == 90.0
+
+
+def test_cause3_a_shift_only_anchor_of_two_upper_storeys_that_the_mirrors_contradict_is_superseded_not_applied():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)                                           # L1's stair, in the unpinned frame; the pins lay it on L0's
+    done[4] = inherited("i1", a, (a[0] + 1.697, a[1]))          # a shift of 1.70 m that the mirrors to L0 do not say
+    VF.supersede_inherited(cx, done)
+    e = done[4]["effect"]
+    assert e["superseded"]["by"] == ["m01", "m02", "m11", "m12"] and e["superseded"]["gap_m"] > cx.p["anchor_confirm_m"], e.get("superseded")
+    assert done[4]["changes_draft"] is False and "superseded by m01, m02, m11, m12" in done[4]["message"], done[4]["message"]
+    # it moves nothing: the pins do not change when it is part of the list
+    before = VF.compose_pins([done[k] for k in sorted(done) if k != 4], cx.p, cx.src)
+    after = VF.compose_pins([done[k] for k in sorted(done)], cx.p, cx.src)
+    assert before == after
+
+
+def test_cause3_an_anchor_the_pins_confirm_or_without_a_mirror_or_rejected_is_left_alone():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, a)                                                     # the two things lie together under both pins
+    done[5] = inherited("i2", a, (a[0] + 1.697, a[1]), verdict=VF.REJECTED)             # a refused one stays refused, untouched
+    done[6] = inherited("i3", a, (a[0] + 1.697, a[1]), la="L0", lb="L3")                # L3 is not pinned and L0 is the reference: no mirror on either side
+    VF.supersede_inherited(cx, done)
+    assert not any("superseded" in done[k]["effect"] for k in (4, 5, 6)) and done[4]["changes_draft"] is True
+    # no mirror anywhere: a disagreeing shift stays an ordinary anchor (the old behaviour)
+    cx2 = stack_cx(long_lines(), [long_lines(), long_lines()])
+    d2 = {0: inherited("i4", (1.0, 1.0), (2.7, 1.0))}
+    VF.supersede_inherited(cx2, d2)
+    assert "superseded" not in d2[0]["effect"]
+
+
+def test_cause3_a_stale_record_of_an_earlier_round_is_measured_again():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, a)
+    done[4]["effect"]["superseded"] = {"by": ["x"], "gap_m": 9.0, "why": "old"}
+    VF.supersede_inherited(cx, done)
+    assert "superseded" not in done[4]["effect"]
+
+
+def _apply_case(inherited_b_shift):
+    from wenart.ingest import agent_reading as AGR
+
+    from shapely.geometry import Polygon
+
+    outline = Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])
+    ref = R2._fake_region("r1", [1, 0, 0, 0, 1, 0], outline, "L0", 0, "Zemin Kat")
+
+    def upper(rid, level, order, box):
+        return R2._fake_region(rid, [1, 0, 3.0, 0, 1, 1.0], outline, level, order, f"{order}. Kat", box=box)
+    l1, l2 = upper("r3", "L1", 1, (60, 0, 70, 10)), upper("r4", "L2", 2, (80, 0, 90, 10))
+    a0, a1 = (4.0, 3.0), (16.0, 7.0)
+    b0, b1 = (23.0, 2.0), (11.0, 6.0)                              # drawing places of the upper drawing: building = drawing + (3, 1)
+    pf = {"ok": True, "applied": True, "kind": "x", "axis_deg": 90.0, "pivot": [26.0, 3.0], "measured_by": "anchors", "why": "the anchors carry it"}
+    decs = []
+    for n, up in enumerate((l1, l2)):
+        for k, (a, b) in enumerate(((a0, b0), (a1, b1))):
+            d = R2._decision(f"m{n}{k}", ref, up, list(a), list(b), f"ta{n}{k}", f"tb{n}{k}")
+            d["effect"]["measured"] = True
+            d["effect"]["pair_flip"] = dict(pf, **{"with": [f"m{n}0", f"m{n}1"]})
+            decs.append(d)
+    inh = R2._decision("i1", l1, l2, list(b1), [b1[0] + inherited_b_shift, b1[1]], "tai", "tbi")
+    inh["effect"]["measured"] = True
+    decs.append(inh)
+    out = AGR.pin_registration([ref, l1, l2], ref, {"r1": outline, "r3": outline, "r4": outline}, {"project": "x", "decisions": decs}, [])
+    return {o["id"]: o for o in out}, l1, l2
+
+
+def test_cause3_apply_records_a_shift_only_anchor_the_mirror_placement_contradicts():
+    out, l1, l2 = _apply_case(1.697)
+    assert out["i1"]["outcome"] == "recorded" and "superseded by m10, m11" in out["i1"]["message"] and "not applied" in out["i1"]["message"], out["i1"]
+    assert [out[k]["outcome"] for k in ("m00", "m01", "m10", "m11")] == ["applied"] * 4
+    assert l2.registration.get("mirrored") is True and l1.registration.get("mirrored") is True
+
+
+def test_cause3_apply_keeps_an_anchor_the_mirror_placement_confirms():
+    out, _, _ = _apply_case(0.0)
+    assert out["i1"]["outcome"] == "applied" and "superseded" not in out["i1"]["message"], out["i1"]
+
+
+def test_cause3_apply_records_a_decision_the_verifier_superseded():
+    from wenart.ingest import agent_reading as AGR
+    from shapely.geometry import Polygon
+
+    outline = Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])
+    ref = R2._fake_region("r1", [1, 0, 0, 0, 1, 0], outline, "L0", 0, "Zemin Kat")
+    up = R2._fake_region("r3", [1, 0, 3.0, 0, 1, 1.0], outline, "L1", 1, "1. Kat", box=(60, 0, 70, 10))
+    d = R2._decision("d0", ref, up, [4.0, 3.0], [23.0, 2.0], "ta", "tb")
+    d["effect"]["measured"] = True
+    d["effect"]["superseded"] = {"by": ["p1", "p2"], "gap_m": 1.7, "why": "a shift only"}
+    out = AGR.pin_registration([ref, up], ref, {}, {"project": "x", "decisions": [d]}, [])
+    assert out[0]["outcome"] == "recorded" and "superseded by p1, p2" in out[0]["message"] and up.transform_to_building[2] == 3.0
+
+
+def test_cause3_the_contract_checks_the_superseded_record():
+    from wenart.schema import contracts as C
+
+    eff = {"op": "stacking_anchor", "levels": ["L1", "L2"], "things": ["a", "b"], "shift_m": [1.0, 0.0],
+           "superseded": {"by": ["p1"], "gap_m": 1.7, "why": "a shift only"}}
+    assert not [x for x in C.check_anchor_effect(eff, "d") if "superseded" in x]
+    for bad in ({"by": [], "gap_m": 1.7, "why": "x"}, {"by": ["p1"], "why": "x"}, "yes"):
+        assert [x for x in C.check_anchor_effect(dict(eff, superseded=bad), "d") if "superseded" in x], bad
+
+
+def test_cause3_the_standing_mark_that_sets_changes_draft_again_does_not_undo_the_supersession_and_the_message_is_said_once():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, (a[0] + 1.697, a[1]))
+    VF.supersede_inherited(cx, done)
+    done[4]["changes_draft"] = True                              # ``standing.mark``: what changed the draft before still does
+    VF.supersede_inherited(cx, done)                             # ``verify`` measures the verdicts once more after the marks
+    assert done[4]["changes_draft"] is False and done[4]["message"].count("superseded by") == 1, done[4]["message"]

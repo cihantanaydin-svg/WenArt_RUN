@@ -304,6 +304,12 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             out.append(outcome(dec, "failed", why))
             warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: {why}")
             continue
+        if e.get("superseded"):
+            sup = e["superseded"]
+            out.append(outcome(dec, "recorded", f"superseded by {', '.join(sup.get('by') or [])}: {sup.get('why') or 'the pins of the lower storey place it'} "
+                                                f"(recorded, not applied)"))
+            warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: superseded by {', '.join(sup.get('by') or [])}: recorded, not applied")
+            continue
         state, note = RG.anchor_state(None, anchor_measured(e, q), rb is reference, q, rb.id)
         if state != "applied":
             out.append(outcome(dec, state, note))
@@ -422,18 +428,37 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
         warnings.append(f"registration: {moved} ({level_id}) placed by the reasoning reader ({dec0.get('model')}, round {dec0.get('round')}, "
                         f"{dec0.get('label')}; decided_by agent): anchors {'; '.join(agent['anchors'])}, moved ({shift[0]:+.3f}, {shift[1]:+.3f}) m"
                         + (f", turned {d_theta:+.3f} degrees" if abs(d_theta) > 1e-9 else "") + note)
+        # round R9 (cause 3): a shift-only anchor that stands on ANOTHER lower storey than the anchor used (two upper storeys, the lower one placed
+        # by its own anchors) and that the mirror placement leaves over ``anchor_confirm_m`` off is superseded: recorded, not applied
+        placed = RG.Pin(shift[0], shift[1], flip_axis, pivot) if flip_axis is not None else None
+        superseded: dict = {}
+        if placed is not None:
+            for dec, (pa, pb), a, _b in pairs:
+                if any(dec is u for u in used) or a.get("region") == a0.get("region"):
+                    continue
+                pm = RG.pin_point(placed, pb)
+                gap = math.hypot(pa[0] - pm[0], pa[1] - pm[1])
+                if gap > q["anchor_confirm_m"]:
+                    superseded[dec["id"]] = gap
         for dec, (pa, pb), *_ in pairs:
+            if dec["id"] in superseded:
+                by = [d["id"] for d in used]
+                out.append(outcome(dec, "recorded", f"superseded by {', '.join(by)}: {rb.id} ({level_id}) is placed MIRRORED on its lower storey; this shift-only "
+                                                    f"anchor between two upper storeys leaves its two things {superseded[dec['id']]:.2f} m apart there "
+                                                    f"(recorded, not applied)"))
+                warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: superseded by {', '.join(by)} (a mirrored placement): recorded, not applied")
+                continue
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
                        "was": recs[0].get("was"), "regions": [r.id for r in group], "level": level_id, "followers": followers}
             if flip_axis is not None:
                 changed.update(mirrored=True, flip_axis_deg=flip_axis, pivot=[round(float(pivot[0]), 4), round(float(pivot[1]), 4)])
             out.append(outcome(dec, "applied", f"{rb.id} ({level_id}) moved ({shift[0]:+.2f}, {shift[1]:+.2f}) m onto its anchor"
                                + (f", turned {d_theta:+.2f} degrees" if abs(d_theta) > 1e-9 else "") + note
-                               + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q), changed))
+                               + anchor_used_note(dec, dec0, pa, pb, shift, len(pairs), q, placed), changed))
     return out
 
 
-def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict) -> str:
+def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict, pin=None) -> str:
     """Review of 9 Dec 2026 (S1): of several anchors of one pair of storeys, the first one moves the storey; the verdict of each says
     which was used and how the other stands against the placement: ``confirmed within`` (its two things lie within ``anchor_confirm_m``
     of each other after the move) or ``differs by`` (the metres they still lie apart)."""
@@ -443,7 +468,13 @@ def anchor_used_note(dec: dict, used: dict, pa, pb, shift, n: int, q: dict) -> s
         return f"; {dec['id']} is the anchor used"
     import math
 
-    gap = math.hypot(pa[0] - pb[0] - shift[0], pa[1] - pb[1] - shift[1])
+    if pin is not None:                              # round R9 (cause 3): a mirrored storey is placed by the reflection AND the shift
+        from wenart.sheets import register as RG
+
+        pm = RG.pin_point(pin, pb)
+        gap = math.hypot(pa[0] - pm[0], pa[1] - pm[1])
+    else:
+        gap = math.hypot(pa[0] - pb[0] - shift[0], pa[1] - pb[1] - shift[1])
     if gap <= q["anchor_confirm_m"]:
         return f"; {used['id']} is the anchor used; this one is confirmed within {gap:.3f} m of it"
     return f"; {used['id']} is the anchor used; this one differs by {gap:.2f} m from it"

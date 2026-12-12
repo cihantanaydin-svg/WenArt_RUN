@@ -12980,3 +12980,27 @@ pair alone is none; a mirror line 0.2 m elsewhere is not confirmed; a pair along
 pair confirms no third; the threshold and the contract. Lesson (to be numbered at the merge): a storey of a stack measured mirrored about the drawing's
 own axis confirms its siblings of the same lower storey that lie on the same mirror line, because the drawing's convention is the same for the whole
 stack; the verdict names the storey that confirms it and no confirmed pair confirms another.
+
+## Round R9, cause 3: a shift-only anchor between two upper storeys that the mirrors to the lower storey contradict is superseded (12 Dec 2026)
+
+**What was seen.** real19 round 6 carries two inherited shift-only anchors between upper storeys (st016-st018: L1-L2 `i2_p002` / `i2_p004`, 1.70 m;
+L1-L3 `i2_p003`). Once L2 stands MIRRORED on L0 (p003 / p004), an anchor that says "L2 is L1 moved by 1.70 m" contradicts the placement the mirror gave
+L2; the apply report nevertheless listed it as `applied` ("r5 (L2) moved ... MIRRORED"), with a "differs by" note that measured the gap by the shift
+alone (a mirrored storey is placed by the reflection AND the shift). **Cause.** Nothing compared an inherited anchor of two upper storeys with the
+composed pins to the common lower storey, and the "which anchor was used" note of the sheets stage ignored the reflection.
+
+**The rule.** `verify.supersede_inherited` (run at the end of `verify_all` and again over the verdicts after the standing marks, which set `changes_draft` again): an inherited anchor (`frame: unpinned`, accepted) between two storeys of
+which at least one is placed mirrored by the file's pins is measured again under the composed pins (`compose_pins`, which now also says which
+verdicts place each storey: `used`). When its two things lie over `anchor_confirm_m` apart there, it is SUPERSEDED: `effect.superseded`
+(`by` the ids of the anchors that pin the two storeys, `gap_m`, `why`), `changes_draft` false, the message says so; `compose_pins` skips it; a stale
+record of an earlier round is measured again. The sheets stage (`pin_registration`) records such a decision as `recorded` ("superseded by ..., not
+applied", a warning) and, on its own measure in the frames as they stand, also records a shift-only anchor of ANOTHER lower storey that the mirror
+placement leaves over `anchor_confirm_m` off; the "anchor used / differs by" note now measures through the reflection. An anchor the pins confirm
+stays applied; without a mirror nothing changes (the old behaviour). Contract: `check_anchor_effect` checks the `superseded` record. No new threshold
+(`anchor_confirm_m`).
+
+**Tests** (`tests/test_roundR9_mirror_20261212.py`, 8 more): `compose_pins` names the placing anchors; a contradicting shift is superseded and moves
+nothing; a confirmed, rejected, unpinned-level or mirror-less anchor is left alone; a stale record is measured again; the sheets stage records it
+(and applies the one the mirror placement confirms; and records a decision the verifier superseded); the contract. Lesson (to be numbered at the
+merge): an inherited shift-only anchor between two upper storeys is judged against the pins both storeys get from the lower storey, mirror included;
+where they disagree it is recorded as superseded, with the ids of the pins that supersede it, never applied and never dropped silently.
