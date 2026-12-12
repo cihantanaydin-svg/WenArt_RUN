@@ -111,3 +111,119 @@ def test_cause1_the_accepted_contract_checks_the_measure_that_carried_the_mirror
     assert [x for x in C.check_anchor_effect(eff, "d") if "measured_by" in x]
     eff["pair_flip"]["measured_by"] = None
     assert [x for x in C.check_anchor_effect(eff, "d") if "measured_by" in x]
+
+
+# ------------------------------------------------------------------------------------------------------ cause 2: a mirror the stack confirms
+def stack_cx(lower, ups):
+    """A source with the lower storey ``L0`` and the upper storeys ``L1``, ``L2`` ... (``ups``: lists of drawn walls in building metres)."""
+    from wenart.reading_agent import BUILTIN
+    from wenart.reading_agent.source import Source
+
+    walls = []
+    levels = [{"id": "L0", "order": 0, "elevation": 0.0}]
+    for n, (lid, segs) in enumerate([("L0", lower)] + [(f"L{i + 1}", u) for i, u in enumerate(ups)]):
+        if n:
+            levels.append({"id": lid, "order": n, "elevation": 3.0 * n})
+        for i, (a, b) in enumerate(segs):
+            walls.append({"id": f"w_{lid}_{i + 1:03d}", "level_id": lid, "start": list(a), "end": list(b), "thickness": 0.2,
+                          "evidence": [{"method": "vector", "file": "x.dxf", "entity": f"LINE:{n}:{i}"}]})
+    b = {"levels": levels, "walls": walls, "rooms": [], "openings": [], "furniture": [], "level_marks": [], "documents": [], "site": {}}
+    return VF.Ctx(Source("p", b, {}), {"self_check": {"findings": []}, "loop_findings": {"rows": []}, "completions": []}, [], dict(BUILTIN))
+
+
+def pair_rows(upper, vid, second_b, move=mirror_up, lower="L0", a0=A0, a1=A1):
+    v0 = R2._anchor_verdict(f"{vid}1", [f"ta0{vid}", f"tb0{vid}"], a0, move(a0))
+    v1 = R2._anchor_verdict(f"{vid}2", [f"ta1{vid}", f"tb1{vid}"], a1, second_b)
+    for v in (v0, v1):
+        v["effect"]["levels"] = [lower, upper]
+    return v0, v1
+
+
+def off_along(q0, q1, d):
+    vb = (q1[0] - q0[0], q1[1] - q0[1])
+    ln = math.hypot(*vb)
+    return (q1[0] + vb[0] / ln * d, q1[1] + vb[1] / ln * d)
+
+
+def stack_case(sibling_residual=0.12, sibling_move=mirror_up, sibling_a1=A1):
+    """L2 is mirrored by its anchors (residual nil); its sibling L1 of the same lower storey has a second anchor 0.12 m off the reflection (over
+    ``anchor_flip_residual_m``, under ``stacking_flip_tol_m``) and walls that give no gain."""
+    cx = stack_cx(long_lines(), [long_lines(sibling_move), long_lines(mirror_up)])
+    s0, s1 = pair_rows("L1", "s", off_along(sibling_move(A0), sibling_move(sibling_a1), sibling_residual), move=sibling_move, a1=sibling_a1)
+    c0, c1 = pair_rows("L2", "c", mirror_up(A1))
+    return cx, {0: s0, 1: s1, 2: c0, 3: c1}
+
+
+def test_cause2_a_sibling_pair_with_the_confirming_storeys_mirror_line_is_a_mirror_too_and_names_it():
+    cx, done = stack_case()
+    VF.mirror_pairs(cx, done)
+    conf, sib = done[2]["effect"]["pair_flip"], done[0]["effect"]["pair_flip"]
+    assert conf["applied"] and conf["measured_by"] == "anchors", conf
+    assert sib["applied"] is True and sib["measured_by"] == "stack" and sib["confirmed_by"] == "L2", sib
+    assert "L2" in done[0]["message"] and "stack" in done[0]["message"] and done[0]["effect"]["mirrored"] and done[1]["effect"]["mirrored"]
+    assert done[0]["verdict"] == VF.INFERRED, "inferred, as every mirror"
+
+
+def test_cause2_the_same_pair_without_a_confirming_storey_is_no_mirror():
+    cx, done = stack_case()
+    VF.mirror_pairs(cx, {0: done[0], 1: done[1]})
+    pf = done[0]["effect"]["pair_flip"]
+    assert pf["applied"] is False and not done[0]["effect"].get("mirrored"), pf
+
+
+def test_cause2_a_mirror_line_that_lies_elsewhere_is_not_confirmed():
+    # the sibling's first anchor stands 0.4 m further along x: its mirror line lies 0.2 m off the confirming storey's (over stacking_flip_pivot_tol_m)
+    def moved(q):
+        return (20.0 - q[0] + 1.4, q[1] - 2.0)
+
+    cx, done = stack_case(sibling_move=moved)
+    VF.mirror_pairs(cx, done)
+    sib = done[0]["effect"]["pair_flip"]
+    assert sib["applied"] is False and not sib.get("confirmed_by"), sib
+
+
+def test_cause2_a_sibling_pair_along_the_axis_cannot_tell_the_mirror_from_the_shift_and_is_not_confirmed():
+    cx, done = stack_case(sibling_residual=0.0, sibling_a1=(A0[0], 8.0))                  # the pair runs along the vertical axis: the shift lays it
+    VF.mirror_pairs(cx, done)
+    sib = done[0]["effect"]["pair_flip"]
+    assert sib["shift_gap_m"] <= cx.p["anchor_m"] and sib["applied"] is False, sib
+
+
+def test_cause2_another_lower_storey_is_another_stack():
+    cx, done = stack_case()
+    for v in (done[2], done[3]):                                    # the confirming mirror is L1 on L0 ... the sibling is L2 on L1: no common lower storey
+        v["effect"]["levels"] = ["L0", "L1"]
+    for v in (done[0], done[1]):
+        v["effect"]["levels"] = ["L1", "L2"]
+    VF.mirror_pairs(cx, done)
+    assert done[0]["effect"]["pair_flip"]["applied"] is False and not done[0]["effect"]["pair_flip"].get("confirmed_by")
+
+
+def test_cause2_a_confirmed_pair_confirms_no_third_one():
+    def mover(dx):
+        return lambda q: (20.0 - q[0] + 1.0 + dx, q[1] - 2.0)
+
+    tol = 0.05
+    near, far = mover(0.04), mover(0.08)                  # mirror lines 0.04 m and 0.08 m from the confirming storey's (and 0.04 m from each other)
+    cx = stack_cx(long_lines(), [long_lines(near), long_lines(far), long_lines(mirror_up)])
+    rows = {}
+    for n, (up, mv) in enumerate((("L1", near), ("L2", far))):
+        rows[2 * n], rows[2 * n + 1] = pair_rows(up, f"s{n}", off_along(mv(A0), mv(A1), 0.12), move=mv)
+    rows[4], rows[5] = pair_rows("L3", "c", mirror_up(A1))
+    assert cx.p["stacking_flip_pivot_tol_m"] == tol
+    VF.mirror_pairs(cx, rows)
+    got = [rows[i]["effect"]["pair_flip"] for i in (0, 2, 4)]
+    assert got[0]["applied"] and got[0]["confirmed_by"] == "L3", got[0]
+    assert got[1]["applied"] is False and not got[1].get("confirmed_by"), "a pair the stack confirmed confirms no other: its line is 0.08 m from the measured one"
+
+
+def test_cause2_the_pivot_threshold_is_named_and_the_contract_checks_the_confirming_storey():
+    from wenart.reading_agent import BUILTIN, params
+    from wenart.schema import contracts as C
+
+    assert BUILTIN["stacking_flip_pivot_tol_m"] == params()["stacking_flip_pivot_tol_m"]
+    eff = {"op": "stacking_anchor", "levels": ["L0", "L1"], "things": ["a", "b"], "shift_m": [0.0, 0.0],
+           "pair_flip": {"ok": True, "applied": True, "kind": "x", "axis_deg": 90.0, "pivot": [1.0, 2.0], "measured_by": "stack"}}
+    assert [x for x in C.check_anchor_effect(eff, "d") if "confirm" in x]
+    eff["pair_flip"]["confirmed_by"] = "L2"
+    assert not [x for x in C.check_anchor_effect(eff, "d") if "confirm" in x]

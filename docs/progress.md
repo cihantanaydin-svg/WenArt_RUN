@@ -12956,3 +12956,27 @@ shift along the axis is no mirror; a mirror under which the walls overlap less t
 `BUILTIN`; the contract. Lesson (to be numbered at the merge): when two anchors of distinct drawn things lie on a reflection about the drawing's own
 axis within a named residual and the shift alone leaves them apart, the pair is a mirror even where the wall overlap cannot gain, because that overlap
 is capped by how much each storey draws; the verdict names the measure that carried it.
+
+## Round R9, cause 2: a mirror the stack confirms (12 Dec 2026)
+
+**What was seen.** Same case (real19 round 6). The three upper storeys are drawn as mirror images of L0 about the same axis (90.23, 90.23, 89.96
+degrees; the mirror lines of L1 and L2 within 1 cm); L2 was measured mirrored and L1 and L3 were not, each judged alone. **Cause.** `pair_flip`
+judged every pair of storeys alone: a storey of the same stack that is measured mirrored said nothing about its siblings, so a pair whose own two
+measures were weak (a second anchor a little further off the reflection than the residual, walls that give no gain) was refused although the stack
+shows that the lower storey is the one that is mirrored in these drawings.
+
+**The rule.** `verify.stack_confirms` (run by `mirror_pairs` after every pair is measured and before any verdict is changed): when one storey of a
+stack (the same lower storey) is measured mirrored, a sibling pair of that lower storey is a mirror too when its reflection has the same axis (within
+`stacking_flip_axis_tol_deg`) and its mirror line lies within `stacking_flip_pivot_tol_m` (0.05 m, new) of the confirming storey's (the distance
+between the two parallel lines: the pivot is a drawn thing of the pair, so only its distance across the axis counts), the shift alone leaves its second
+anchor over `anchor_m` away (a pair along the axis cannot tell a mirror from a shift), no turn explains it, enough drawn walls measure it and the
+overlap does not fall (`anchor_overlap_drop`). The record gets `measured_by: stack`, `confirmed_by` (the storey that confirms) and `confirmed_with`
+(its two anchors); the message names the storey. Only a pair measured by itself confirms (no chain: a confirmed pair confirms no other). The contract
+(`check_anchor_effect`) requires `confirmed_by` for `stack`. The sheets stage mirrors the storey as for any applied flip (the reflection is measured
+again in its frames).
+
+**Tests** (`tests/test_roundR9_mirror_20261212.py`, 7 more): a sibling with the confirming mirror line is a mirror and names the storey; the same
+pair alone is none; a mirror line 0.2 m elsewhere is not confirmed; a pair along the axis is not; another lower storey is another stack; a confirmed
+pair confirms no third; the threshold and the contract. Lesson (to be numbered at the merge): a storey of a stack measured mirrored about the drawing's
+own axis confirms its siblings of the same lower storey that lie on the same mirror line, because the drawing's convention is the same for the whole
+stack; the verdict names the storey that confirms it and no confirmed pair confirms another.

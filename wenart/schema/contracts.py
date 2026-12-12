@@ -748,8 +748,10 @@ def check_anchor_effect(e: dict, where: str) -> list:
         elif pf["applied"] and (not pf["ok"] or pf.get("kind") not in ("x", "y") or not _num(pf.get("axis_deg"))
                                 or not (isinstance(pf.get("pivot"), (list, tuple)) and len(pf["pivot"]) == 2)):
             out.append(f"{where}: effect.pair_flip is applied without a measured ok, an x or y axis and a pivot")
-        if isinstance(pf, dict) and pf.get("ok") is True and pf.get("measured_by") not in (None, "anchors", "wall_overlap"):
-            out.append(f"{where}: effect.pair_flip.measured_by is neither anchors nor wall_overlap")      # round R9 (cause 1)
+        if isinstance(pf, dict) and pf.get("ok") is True and pf.get("measured_by") not in (None, "anchors", "wall_overlap", "stack"):
+            out.append(f"{where}: effect.pair_flip.measured_by is none of anchors, wall_overlap and stack")      # round R9 (causes 1 and 2)
+        if isinstance(pf, dict) and pf.get("measured_by") == "stack" and not (isinstance(pf.get("confirmed_by"), str) and pf["confirmed_by"]):
+            out.append(f"{where}: effect.pair_flip is confirmed by the stack without naming the storey that confirms it (confirmed_by)")
         if isinstance(pf, dict) and pf.get("applied") is True and pf.get("measured_by") is None and "measured_by" in pf:
             out.append(f"{where}: effect.pair_flip is applied without saying which measure carried it (measured_by)")
     if e.get("measured") is not None and not isinstance(e["measured"], bool):
