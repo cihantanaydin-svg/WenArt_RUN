@@ -12928,3 +12928,36 @@ coordinator): RC2 does not see a storey turned 180 degrees; `stroke_role_train` 
 "Leave real19 at round 4, let round 6 try again." The stacking tolerance is not widened for the 0.051 m miss; real19
 round 5 stays unpublished (its proposals are kept in the round-5 feedback for the reader) and reader round 6 runs on
 real19 and real13 (lesson UL798).
+
+## Round R7, cause 1: the face closer closes what the drawing draws as one line; a wall extension (12 Dec 2026)
+
+**What was seen.** Real13: SALON on L0-L3 and DUKKAN on L-1 are "no closed face holds the label" although the drawing closes them. Measured on the
+fresh reading at c1a9b50c (the free-end list of the label's face): a wall end 1 mm off the line it belongs to, a run of walls that jogs a few cm,
+and the same line drawn twice.
+
+**Real reasons (checked in `agent_build.room_face` / `snap_gaps`, not taken from the brief).**
+1. `snap_gaps(touch=1e-3)` called an end within 1 mm of another line "joined" and made no bridge: the two ends never met in the face polygon, the
+   face stayed open. The tolerance was one number in code, not in units of the drawing.
+2. A duplicate drawn line (the same line twice, or a short line lying on a longer one) counted as "the other line" of an end, so the end was
+   "joined" to its own twin and no bridge was made; the duplicate was never recorded.
+3. A wall the reader proposed on a line that runs on past a built wall (the wall built short of its drawn line) was "confirmed: built already" at 77 %
+   overlap, or refused: no kind of answer moved a wall end.
+
+**The rule.** (a) A named snap tolerance `room_face_snap_units` x the drawing's units, between `room_face_snap_m` (3 mm) and `room_face_snap_max_m`
+(1 cm); two ends within it are one corner (a hair bridge to the nearest point is drawn when they do not touch exactly), and an end that no ray joins is
+bridged to the nearest drawn line within `room_face_jog_m` (a jog between two wall runs; never a door's width). (b) `dedupe_lines`: a line that lies
+within the tolerance of a longer one (a built wall of a drawn line, never the other way round) is dropped for the face and recorded once, with its
+duplicates, in `effect.face.duplicates` (capped by `room_face_duplicates_max`) and in the room's evidence. (c) A new reader role `line_role:
+wall_extension` (packet.md lists it, `verify.v_wall_extension` measures it, `apply` moves the wall end, `adjusted_by_ai` rule
+`reading_agent_wall_extension` with before / after, the line as evidence); a plain `wall` on a line that lies mostly on a built wall and runs past its end
+is the same extension; it stops at a wall on the axis and at an opening, and is refused where it would cut a room. New thresholds (yaml and BUILTIN, one
+block): `room_face_snap_m`, `room_face_snap_units`, `room_face_snap_max_m`, `room_face_jog_m`, `room_face_duplicates_max`, `wall_extend_min_m`.
+Contracts: `check_face_effect`, `check_extension_effect` (wired into `check_accepted`).
+
+**Tests** `tests/test_roundR7_reader_causes_20261212.py` (13 for this cause; 13 of 13 fail on c1a9b50c, 13 pass now): a hair offset closes the face;
+the tolerance is scale-aware and never a hand; a duplicate never blocks a bridge and is recorded once; a built wall is never a duplicate; the verdict
+carries the face record; thresholds named; a jog is bridged, a door gap not; the wall extension (pure, verify, apply, refusals, contract, stops).
+The tests use generated plans (a box with the exact defect). Lesson UL799.
+
+**Real13 self-check** (`python -m wenart.preflight reading --project real13` on a fresh checkout, `reading_check/reading_check.md`):
+before (c1a9b50c) 0 critical / 23 major / 55 minor; after (commit 1a47b13d) 0 critical / 23 major / 55 minor, the same: the published `accepted.json` of real13 holds no SALON or DUKKAN `room_add`, and SALON's west and north sides are glazed or frame walls (cause 2 and the next reader round), so the face closer alone does not clear the RC7 rows. What changed on the drawing: the free-end list of SALON's "no closed face" shrank from about 8 to 5 entries and a 9.6 m2 face east of x 4.9 now closes (a hand measurement on the reading's decision records, `docs/progress.md` carries no script for it).

@@ -26,7 +26,7 @@ KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", 
          "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
-LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings
+LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall", "wall_extension")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings; round R7 (cause 1c): wall_extension = the drawn line of a wall the reading built short of it
 OPENING_TYPES = ("door", "window", "opening", "closed")
 DIRECTIONS = ("up", "down", "left", "right")
 COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
@@ -428,7 +428,8 @@ POINTS_CELL = {
     "line_role": "a line-set id (`ls_...`) or a wall id; or, for a wall the draft missed, a pixel box on the drawn line or pair (role `wall` only: code "
                  "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity; `glazed_wall`: a "
                  "wall whose line is drawn on a window or door layer and has drawn size tags beside it (`P6 100/150`): code builds the wall and cuts one "
-                 "opening per tag, its width and height from the tag", "opening_type": "an opening id or a gap id (`gp_...`)",
+                 "opening per tag, its width and height from the tag; `wall_extension`: the drawn line of a wall that the reading built SHORT of it (a built wall "
+                 "lies on the line and the line runs on past its end): code moves the wall's end to the line's end, the new stretch must cut no room", "opening_type": "an opening id or a gap id (`gp_...`)",
     "stair_route": "a stair id", "completion": "a room, level or region id; `hull_wall`: the drawn line or pair the hull wall stands on (a pixel box or "
                   "a line-set id), code builds it as a wall decision",
     "storey_from_section": "the section region id, then the level texts or marks it reads",

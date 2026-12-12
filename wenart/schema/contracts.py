@@ -497,12 +497,60 @@ def check_accepted(doc) -> list:
             out += check_anchor_effect(e, where)
         if e["op"] == "line_role" and e.get("glazed_wall"):
             out += check_glazed_effect(e, where)
+        if e["op"] == "line_role" and e.get("role") == "wall_extension":
+            out += check_extension_effect(e, where)
+        if e["op"] == "room_add" and e.get("face") is not None:
+            out += check_face_effect(e["face"], where)
         if e["op"] == "finding_verdict":
             out += check_finding_effect(e, where)
         if e["op"] == "completion" and e.get("completion") == "none" and (set(STAIR_VETO_KINDS) & set(e.get("veto_kinds") or [])):
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+    return out
+
+
+def _is_line(v) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) == 2 and all(
+        isinstance(q, (list, tuple)) and len(q) >= 2 and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in q[:2]) for q in v)
+
+
+def check_face_effect(face, where: str) -> list:
+    """The ``face`` record of a ``room_add`` effect (round R7, cause 1: what the face closer did to the lines; ``verify.v_room_add`` writes it
+    from ``agent_build.room_face``'s ``info``, ``agent_build.add_room`` reads ``snap_m`` and writes the duplicates into the room's evidence):
+    ``{"snap_m": the tolerance the verdict was measured with, "hair_bridges": n, "duplicates": [{"line": kept line, "duplicates": [line, ...]}]}``.
+    A malformed record is refused here, not left to change what the apply measures."""
+    if not isinstance(face, dict):
+        return [f"{where}: effect.face is not a record"]
+    out = []
+    sm = face.get("snap_m")
+    if isinstance(sm, bool) or not isinstance(sm, (int, float)) or not 0 < sm <= 0.05:
+        out.append(f"{where}: effect.face.snap_m is {sm!r}, not a tolerance in metres (0 to 0.05)")
+    hb = face.get("hair_bridges")
+    if hb is not None and (isinstance(hb, bool) or not isinstance(hb, int) or hb < 0):
+        out.append(f"{where}: effect.face.hair_bridges is {hb!r}, not a count")
+    rows = face.get("duplicates")
+    if not isinstance(rows, list):
+        return out + [f"{where}: effect.face.duplicates is not a list"]
+    for k, d in enumerate(rows):
+        if not (isinstance(d, dict) and _is_line(d.get("line")) and isinstance(d.get("duplicates"), list) and d["duplicates"]
+                and all(_is_line(x) for x in d["duplicates"])):
+            out.append(f"{where}: effect.face.duplicates/{k} is not {{line, duplicates: [line, ...]}} (the kept line and the lines drawn on it again)")
+    return out
+
+
+def check_extension_effect(e: dict, where: str) -> list:
+    """The effect of a ``line_role`` ``wall_extension`` (round R7, cause 1c): the wall that is extended, by how much at each end, and the drawn line it
+    is extended to (``verify.v_wall_extension`` writes them, ``agent_build._extend_by_decision`` reads them). A malformed record is refused here."""
+    out = []
+    if not _text(e.get("wall")):
+        out.append(f"{where}: effect.wall is missing (the built wall that stops short of the line)")
+    ex = e.get("extend")
+    if not (isinstance(ex, dict) and all(isinstance(ex.get(k), (int, float)) and not isinstance(ex.get(k), bool) and ex[k] >= 0 for k in ("start_m", "end_m"))
+            and (ex["start_m"] > 0 or ex["end_m"] > 0)):
+        out.append(f"{where}: effect.extend is {ex!r}, not {{start_m, end_m}} (metres, at least one above 0)")
+    if not _is_line(e.get("line")):
+        out.append(f"{where}: effect.line is {e.get('line')!r}, not [[x, y], [x, y]] (the drawn line the wall is extended to)")
     return out
 
 

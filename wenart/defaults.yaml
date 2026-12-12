@@ -419,6 +419,12 @@ reading_agent:
   room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
   room_open_end_count: 6           # ... at most this many, nearest first
   room_open_end_gap_min_m: 0.03    # ... an end within this of another line is joined (drawing precision), not open
+  room_face_snap_m: 0.003          # round R7 (cause 1): the face closer joins two wall lines that meet within this (a few mm: a line drawn 1 mm off the line it belongs to)
+  room_face_snap_units: 2.0        # ... the drawing's own coordinate resolution, in drawing units (x the page's metres per unit), kept between room_face_snap_m and room_face_snap_max_m
+  room_face_snap_max_m: 0.01       # ... and never more than this, whatever the drawing's units
+  room_face_jog_m: 0.10             # ... a free end no axis ray joins, within this of another line (a jog in a wall run, two lines drawn a few cm apart), is bridged to it
+  room_face_duplicates_max: 8      # ... at most this many duplicate drawn lines are written to a verdict's evidence (one row per kept line)
+  wall_extend_min_m: 0.05          # round R7 (cause 1c): a drawn line that runs on past a built wall it lies on by at least this extends the wall (less is the same end)
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
   fresh_critical_slack: 0          # round R6 (cause 1): the reading of the pod's own path (fresh processes) may have this many more critical self-check findings than apply's re-run; a file that reads differently by process is not published

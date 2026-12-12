@@ -1,0 +1,249 @@
+"""Round R7 (12 Dec 2026): the causes the reasoning reader of round 5 could not express (phase 2 of ``docs/roadmap_structure.md``).
+
+One section per cause of ``docs/progress.md`` "Round R7"; each test has the wrong case that failed on the code of round R6.
+The plans are generated here (a box of wall centre lines with the exact defect), not read from a project.
+"""
+from __future__ import annotations
+
+import math
+from types import SimpleNamespace
+
+import pytest
+
+import test_roundR4_reading_agent_20261210 as R4
+
+
+def _building(pts, thick=0.2, lid="L0"):
+    return {"levels": [{"id": lid, "order": 0, "elevation": 0.0}], "rooms": [], "openings": [], "level_marks": [], "documents": [], "furniture": [],
+            "walls": [{"id": f"w{k}", "level_id": lid, "start": list(a), "end": list(b), "thickness": thick} for k, (a, b) in enumerate(pts)]}
+
+
+# ------------------------------------------------------------------------------------------------------ cause 1: the face closer
+def test_cause1a_a_wall_end_one_mm_off_the_line_it_belongs_to_closes_the_face_the_old_code_called_it_joined():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    p = VF.params()
+    # the east wall starts 0.9 mm above the south wall's end: the old tolerance (1 mm) took the two for joined, the polygonizer sees no contact
+    b = _building([((0, 0), (5, 0)), ((5.0, 0.0009), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    ring, area, why = AB.room_face(b, "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert ring is not None and area == pytest.approx(4.8 * 4.8, abs=0.05), why
+    info = {}
+    AB.room_face(b, "L0", (2.5, 2.5), 6.0, 35.0, p, info=info)
+    assert info["hair_bridges"] >= 1 and info["snap_m"] == 0.003
+
+
+def test_cause1a_the_snap_tolerance_is_a_few_mm_scale_aware_and_never_a_hand():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    assert AB.snap_tol_m(p) == 0.003, "no scale: the named floor"
+    assert AB.snap_tol_m(p, 0.001) == 0.003, "a drawing in mm: two of its units are below the floor"
+    assert AB.snap_tol_m(p, 0.01) == 0.01 and AB.snap_tol_m(p, 1.0) == 0.01, "cm and m drawings: capped at room_face_snap_max_m"
+    # two lines 5 cm apart are not one line: the snap does not join them (the jog rule does, and only along a free end)
+    lines = [((0, 0), (5, 0)), ((5.0, 0.05), (5, 5))]
+    assert AB.snap_gaps(lines, 0.0, touch=0.003) == [], "reach 0 and a 5 cm offset: no snap, no ray"
+
+
+def test_cause1b_a_duplicate_drawn_line_never_blocks_a_bridge_and_is_recorded_once():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    p = VF.params()
+    # the north wall stops 0.3 m short of the east wall; its drawn line is drawn again on top of it (and 0.6 mm off)
+    b = _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 5), (4.7, 5)), ((0, 0), (0, 5))])
+    dup = [((0.0, 5.0006), (4.7, 5.0006)), ((0.0, 5.0), (4.7, 5.0))]
+    ring, area, why = AB.room_face(b, "L0", (2.5, 2.5), 6.0, 35.0, p, extra_lines=dup)
+    assert ring is not None and area == pytest.approx(4.8 * 4.8, abs=0.05), why
+    info = {}
+    AB.room_face(b, "L0", (2.5, 2.5), 6.0, 35.0, p, extra_lines=dup, info=info)
+    assert len(info["duplicates"]) == 1 and len(info["duplicates"][0]["duplicates"]) == 2, info
+    assert info["duplicates"][0]["line"] == [[0.0, 5.0], [4.7, 5.0]], "recorded once: the built wall's line is the one that is kept"
+    # the wrong case: with the duplicates left in, each is the 'other line' that joins the end of the other: nothing bridges the 0.3 m
+    lines = [((0, 0), (0, 5))] + [((0, 5), (4.7, 5))] + dup + [((5, 0), (5, 5)), ((0, 0), (5, 0))]
+    assert not [x for x in AB.snap_gaps(lines, 0.5, touch=0.003) if x[1][0] > 4.9], "the ends count as joined to their own twin: nothing reaches the east wall"
+    keep, dups = AB.dedupe_lines(lines, 0.003, [0] + [0] + [1, 1] + [0, 0])
+    assert dups and set(dups[0]["dropped"]) == {2, 3}
+
+
+def test_cause1b_a_built_wall_is_never_the_duplicate_of_a_longer_drawn_line():
+    from wenart.ingest import agent_build as AB
+
+    lines = [((1.0, 0.0), (3.0, 0.0)), ((0.0, 0.0), (5.0, 0.0))]
+    keep, dups = AB.dedupe_lines(lines, 0.003, [0, 1])
+    assert keep == [0, 1] and dups == [], "the shorter built wall and the longer drawn line are both kept: the second is the wall's extension"
+    keep, dups = AB.dedupe_lines(lines, 0.003, [1, 1])
+    assert keep == [1] and dups == [{"kept": 1, "dropped": [0]}]
+
+
+def test_cause1_the_verdict_carries_the_face_record_and_the_apply_writes_it_into_the_rooms_evidence():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    b = _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 5), (4.7, 5)), ((0, 0), (0, 5))])
+    cx = R4._cx_file(b)
+    cx.src._decisions["L0"] = [{"id": "LINE:9", "kind": "wall_or_notation", "layer": "A-WALL", "line": [[0.0, 5.0006], [4.7, 5.0006]]},
+                               {"id": "LINE:10", "kind": "wall_or_notation", "layer": "A-WALL", "line": [[0.0, 5.0], [4.7, 5.0]]}]
+    v = VF.verify_all(cx, [R4.ROOM])[0]
+    assert v["verdict"] == VF.INFERRED, v["message"]
+    face = v["effect"]["face"]
+    assert face["snap_m"] == 0.003 and face["duplicates"] and "duplicate drawn line(s) recorded once" in v["message"], v["message"]
+    dec = {"id": "pr", "kind": "room_add", "label": v["label"], "reason": "the salon", "message": v["message"], "effect": v["effect"], "model": "m", "round": 1,
+           "confidence": 0.8, "decided_by": "agent"}
+    doc = {"project": "p", "round": 1, "model": "m", "decisions": [dict(dec)]}
+    assert C.check_accepted(doc) == [], C.check_accepted(doc)
+    bad = dict(dec, effect=dict(v["effect"], face={"snap_m": "3 mm", "duplicates": [{"line": [[0, 0], [1, 0]], "duplicates": []}]}))
+    assert any("effect.face" in x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [bad]}))
+    out = AB.add_room(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied", out
+    room = [r for r in b["rooms"] if r["id"].startswith("r_L0_a")][0]
+    assert "recorded once" in room["evidence"][0]["note"] and "[[0.0, 5.0], [4.7, 5.0]]" in room["evidence"][0]["note"]
+
+
+def test_cause1_the_thresholds_are_named_in_the_defaults_and_in_the_builtin_set():
+    from wenart.reading_agent import BUILTIN, params
+
+    p = params()
+    for k in ("room_face_snap_m", "room_face_snap_units", "room_face_snap_max_m", "room_face_jog_m", "room_face_duplicates_max", "wall_extend_min_m"):
+        assert k in BUILTIN and p[k] == BUILTIN[k], k
+    assert BUILTIN["room_face_snap_m"] <= 0.005, "a few mm"
+
+
+def test_cause1_a_jog_between_two_wall_runs_a_few_cm_apart_is_bridged_a_gap_of_a_door_is_not():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    p = VF.params()
+    # the south wall is two runs 3 cm apart (ends coincide in x): the axis of one never meets the other
+    jog = _building([((0, 0.03), (2.5, 0.03)), ((2.5, 0.0), (5, 0.0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0.03))])
+    ring, area, why = AB.room_face(jog, "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert ring is not None, why
+    door = _building([((0, 0), (2.0, 0)), ((3.0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    ring, area, why = AB.room_face(door, "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert ring is None and "no closed face" in why, "a gap of a door's width is a door, not a crack"
+
+
+# ------------------------------------------------------------------------------------------------------ cause 1c: a wall extension
+def _short_north(end=4.0):
+    """A box whose north wall is built only to x = ``end``; the drawn line of the north wall runs to x = 5."""
+    return _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 5), (end, 5)), ((0, 0), (0, 5))])
+
+
+def _ext_cx(building, layer="A-WALL", role="notation"):
+    from wenart.reading_agent import source as SR
+
+    cx = R4._cx_file(building)
+    cx.src._decisions["L0"] = [{"id": "LINE:5", "kind": "wall_or_notation", "layer": layer, "line": [[0.0, 5.0], [5.0, 5.0]], "features": {"width": 0.2}}]
+    t = SR.Thing(id="ls_L0_001", kind="line_set", level="L0", file="f.dxf", mpu=1.0, box=(0.0, 5.0, 5.0, 5.0), points=[(0.0, 5.0), (5.0, 5.0)],
+                 bpoints=[(0.0, 5.0), (5.0, 5.0)], data={"id": "ls_L0_001", "entity": "LINE:5", "layer": layer, "role": role, "level": "L0"})
+    inner = cx.thing
+    cx.thing = lambda ref, *kinds: t if ref == "ls_L0_001" else inner(ref, *kinds)
+    return cx
+
+
+EXT = {"id": "pe", "kind": "line_role", "points_at": ["ls_L0_001"], "answer": {"role": "wall_extension"}, "reason": "the north wall is built short of its line", "confidence": 0.8}
+
+
+def test_cause1c_a_wall_on_a_line_that_runs_on_past_it_asks_an_extension_not_nothing():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    w = {"start": [0, 5], "end": [4.0, 5], "thickness": 0.2}
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p) == {"start_m": 0.0, "end_m": 1.0, "overlap_m": 4.0}
+    assert AB.wall_extension(w, [(-0.5, 5.001), (5, 5.001)], p) == {"start_m": 0.5, "end_m": 1.0, "overlap_m": 4.0}, "1 mm off the axis: still the same line"
+    assert AB.wall_extension(w, [(0, 5), (4.03, 5)], p) is None, "3 cm past the end is the same end (under wall_extend_min_m)"
+    assert AB.wall_extension(w, [(0, 5), (4, 5)], p) is None, "it reaches the line's ends already"
+    assert AB.wall_extension(w, [(0, 5.4), (5, 5.4)], p) is None, "40 cm beside the wall is another line"
+    assert AB.wall_extension(w, [(3.9, 5), (9, 5)], p) is None, "the wall lies on only 0.1 m of it: not mostly on it"
+    assert AB.wall_extension(w, [(4.0, 5), (4.0, 9)], p) is None, "a perpendicular line is no extension"
+
+
+def test_cause1c_the_reader_names_the_role_verify_measures_it_apply_moves_the_wall_end_and_records_it():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import schemas as SC
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    assert "wall_extension" in SC.LINE_ROLES and "wall_extension" in SC.FORMAT_MD, "packet.md lists it"
+    b = _short_north()
+    cx = _ext_cx(b)
+    v = VF.verify_all(cx, [EXT])[0]
+    assert v["verdict"] == VF.FROM_DOCUMENTS and v["changes_draft"], v["message"]
+    e = v["effect"]
+    assert e["wall"] == "w2" and e["extend"] == {"start_m": 0.0, "end_m": 1.0} and e["role"] == "wall_extension" and e["line"] == [[0.0, 5.0], [5.0, 5.0]]
+    dec = {"id": "pe", "kind": "line_role", "label": v["label"], "reason": "the north wall is built short", "message": v["message"], "effect": e, "model": "m", "round": 1,
+           "confidence": 0.8, "decided_by": "agent"}
+    assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec)]}) == []
+    out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied" and out["changed"]["after"] == [[0.0, 5.0], [5.0, 5.0]], out
+    w = next(x for x in b["walls"] if x["id"] == "w2")
+    assert w["end"] == [5.0, 5.0] and w["start"] == [0.0, 5.0]
+    adj = w["adjusted_by_ai"]
+    assert adj["rule"] == "reading_agent_wall_extension" and adj["changed"]["before"] == [[0, 5], [4.0, 5]] and adj["changed"]["extended"]["end_m"] == 1.0
+    assert w["evidence"][-1]["rule"] == "reading_agent_wall_extension" and "extended to it" in w["evidence"][-1]["note"]
+    again = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert again["outcome"] == "confirmed", "the second time the wall reaches the line already"
+
+
+def test_cause1c_a_wall_proposed_on_a_line_a_built_wall_lies_on_extends_it_where_the_old_code_counted_it_built():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    b = _short_north()
+    cx = _ext_cx(b)
+    plain = dict(EXT, id="pw", answer={"role": "wall"})
+    v = VF.verify_all(cx, [plain])[0]
+    assert v["verdict"] != VF.REJECTED and v["effect"].get("wall") == "w2" and v["effect"]["extend"]["end_m"] == 1.0, v["message"]
+    dec = {"id": "pw", "kind": "line_role", "label": v["label"], "reason": "r", "message": v["message"], "effect": v["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied" and "extended" in out["message"], out        # the code of round R6 answered: confirmed, w2 stands on it already
+    assert next(x for x in b["walls"] if x["id"] == "w2")["end"] == [5.0, 5.0]
+    assert len([x for x in b["walls"] if x["level_id"] == "L0"]) == 4, "no second wall beside the first"
+
+
+def test_cause1c_the_extension_is_refused_where_it_would_cut_a_room_or_no_wall_lies_on_the_line_or_the_layer_is_text():
+    from wenart.reading_agent import verify as VF
+
+    b = _short_north()
+    b["rooms"] = [{"id": "r1", "level_id": "L0", "label": "Hall", "polygon": [[3.9, 4.0], [5.2, 4.0], [5.2, 5.4], [3.9, 5.4]]}]
+    v = VF.verify_all(_ext_cx(b), [EXT])[0]
+    assert v["verdict"] == VF.REJECTED and "cut a room" in v["message"], v["message"]
+    none = VF.verify_all(_ext_cx(_building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 0), (0, 5))])), [EXT])[0]
+    assert none["verdict"] == VF.REJECTED and "no built wall" in none["message"], none["message"]
+    txt = VF.verify_all(_ext_cx(_short_north(), layer="TEXT"), [EXT])[0]
+    assert txt["verdict"] == VF.REJECTED and "layer" in txt["message"], txt["message"]
+
+
+def test_cause1c_the_contract_refuses_a_malformed_extension_and_the_order_builds_it_with_the_walls():
+    from wenart.reading_agent import order as OD
+    from wenart.schema import contracts as C
+
+    d = {"id": "pe", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "model": "m", "round": 1, "decided_by": "agent",
+         "effect": {"op": "line_role", "target": "ls_L0_001", "role": "wall_extension", "wall": "w2", "extend": {"start_m": 0.0, "end_m": 1.0},
+                    "line": [[0, 5], [5, 5]]}}
+    doc = {"project": "p", "round": 1, "model": "m", "decisions": [d]}
+    assert C.check_accepted(doc) == []
+    for k, v in (("wall", ""), ("extend", {"start_m": 0.0, "end_m": 0.0}), ("extend", {"start_m": -1, "end_m": 1}), ("line", [[0, 5]])):
+        bad = dict(d, effect=dict(d["effect"], **{k: v}))
+        assert [x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [bad]}) if "effect." in x], (k, v)
+    assert OD.tier_of_effect(d["effect"]) == 1 and OD.tier_of_rec(EXT) == 1, "the wall is extended before the room that rests on it is measured"
+
+
+def test_cause1c_the_extension_stops_at_what_stands_there_a_wall_on_the_axis_or_an_opening():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    w = {"id": "a", "start": [0, 5], "end": [4.0, 5], "thickness": 0.2, "level_id": "L0"}
+    other = {"id": "b", "start": [4.6, 5], "end": [5.0, 5], "thickness": 0.2, "level_id": "L0"}
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w, other])["end_m"] == pytest.approx(0.6), "up to the next run: the two runs meet"
+    door = {"center": [4.5, 5.0], "width": 0.9}
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w], [door]) is None, "a door's near edge is 0.05 m from the end: under the minimum, nothing"
+    far = {"center": [4.9, 5.0], "width": 0.5}
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w], [far])["end_m"] == pytest.approx(0.65), "a line drawn across a window stops at its near edge"
+    twin = dict(w, id="c")
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w, twin])["end_m"] == pytest.approx(1.0), "a duplicate record of the same wall stops nothing"
+
