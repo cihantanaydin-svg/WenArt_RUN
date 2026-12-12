@@ -217,13 +217,17 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
         ev = AR.evidence(dec, "reading_agent_glazed_wall")
         ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
-                                                f"{width:.2f} x {float(op['height']):.2f} m; {dec.get('reason')}")
+                                                f"{width:.2f} x {float(op['height']):.2f} m"
+                                                + (f"; the tag is as wide as the drawn line ({float(op.get('tag_width') or width):.2f} m tag, {width:.2f} m line): "
+                                                   f"the whole line is the opening, no solid margin" if op.get("fills_line") else "") + f"; {dec.get('reason')}")
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
              "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], "made_by": maker_key(dec),
              "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
+        if op.get("fills_line"):
+            o["fills_line"] = True
         building.setdefault("openings", []).append(o)
         made.append(o["id"])
     return made, skipped

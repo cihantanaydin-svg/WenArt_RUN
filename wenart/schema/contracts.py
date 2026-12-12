@@ -535,6 +535,8 @@ def check_glazed_effect(e: dict, where: str) -> list:
         pl = o.get("place")
         if not (isinstance(pl, (list, tuple)) and len(pl) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in pl)):
             out.append(f"{where}: effect.openings/{k}.place is {pl!r}, not [x, y]")
+        if "fills_line" in o and o["fills_line"] is not True:
+            out.append(f"{where}: effect.openings/{k}.fills_line is {o['fills_line']!r}, not true (a tag as wide as its line: the whole line is the opening)")
         if not _text(o.get("tag_id")) or not _text(o.get("tag")):
             out.append(f"{where}: effect.openings/{k} names no tag (tag_id, tag): the evidence of the opening")
     return out

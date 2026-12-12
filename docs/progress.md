@@ -12980,3 +12980,26 @@ decision's own wall does not, notation as before, glazed, apply builds / confirm
 **Lesson (text for `lessons add`, UL800).** A role label the reader read off a reading that holds the decision's own work is not a confirmation: a
 decision is confirmed only by a wall of the reading it will be applied to, standing on the thing it points at; otherwise it applies and the message says
 what was read and what is built.
+
+## Round R10, cause 3: a size tag as wide as its drawn line is the whole line (12 Dec 2026)
+
+**What was seen.** Real13 round 6, the shop front of L-1: the tags `P10` and `P9` (470) stand on a 4.70 m line, `P9` (450) on a 4.49 m line. The 0.2 m
+solid margin (`build_opening_margin_m`, `verify.glazed_openings`: `width > ln - margin`) refused every one of them ("does not fit a wall of 4.70 m"), so
+the glazed verdict had no opening and the reader had to propose solid walls for a front that is glass. The margin is for a tag that leaves wall on both
+sides of the opening; a tag that is as wide as the line leaves none.
+
+**The rule.** When the width of a size tag equals the length of its line within `tag_fills_line_tol_m` (0.10 m, `defaults.yaml` and `BUILTIN`), the
+whole line is the opening: width = the line's length, centred on the line, `fills_line: true` with the tag's own width kept (`tag_width`), the tag its
+evidence, the opening `inferred`, and the glazed verdict `inferred` with the sentence in its message. A tag wider than its line by more than the
+tolerance stays refused ("does not fit a wall of ..."), and so does a tag narrower than the line by more than the tolerance but less than the margin
+(a solid strip too thin to be a wall). Contract: `effect.openings/k.fills_line` is true or absent. The tolerance is the width of a tag written to the
+nearest 5 cm against a line the drawing draws to the nearest centimetre; the other tags named in the case (`P11` 373 on 3.15 m, `P4` 355 on 3.35 m) are
+0.58 m and 0.20 m wider than their lines, so by this rule they stay refused: whether a looser tolerance is right for them is the coordinator's call, the
+rule does not guess.
+
+**Tests** `tests/test_roundR10_tag_fills_line_20261212.py` (8): a tag as wide as its line (wrong case: refused before), within the tolerance on both
+sides, wider than the tolerance refused, between the margin and the tolerance refused, a tag that fits with a margin cut as before, the threshold named
+in both places, the opening spans the line with the tag as evidence and the contract, the glazed verdict inferred.
+
+**Lesson (text for `lessons add`, UL801).** A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn
+line names the whole line, and the code says so (inferred, the tag as evidence) instead of refusing it and leaving the reader to propose a solid wall.

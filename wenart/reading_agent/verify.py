@@ -1009,10 +1009,17 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
             notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
             continue
         width = s_.w
-        if width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
+        # round R10 (cause 3): a tag as wide as its drawn line (within ``tag_fills_line_tol_m``) names the whole line: a glazed front has no solid margin
+        # (the margin is for a tag that leaves wall on both sides); a tag wider than the line by more than the tolerance names more than the line holds
+        fills = abs(width - ln) <= p["tag_fills_line_tol_m"]
+        if fills and ln >= (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
+            width = ln
+        elif width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
             notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m")
             continue
-        mid = min(max(tg["along"], width / 2.0 + margin / 2.0), ln - width / 2.0 - margin / 2.0)
+        else:
+            fills = False
+        mid = ln / 2.0 if fills else min(max(tg["along"], width / 2.0 + margin / 2.0), ln - width / 2.0 - margin / 2.0)
         place = [round(x0 + ux * mid, 4), round(y0 + uy * mid, 4)]
         if last is not None and mid - width / 2.0 < last - 1e-6:
             notes.append(f"{tg['id']} ({s_.text}): would overlap the opening of the tag before it")
@@ -1026,7 +1033,8 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
             sill = max(0.0, wall_h - height)
         last = mid + width / 2.0
         out.append({"tag_id": tg["id"], "tag": s_.text, "type": kind, "width": r3(width), "height": r3(height), "sill": r3(sill), "place": place,
-                    "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"]})
+                    "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"],
+                    **({"fills_line": True, "tag_width": r3(s_.w)} if fills else {})})
     return out, notes
 
 
@@ -1068,7 +1076,12 @@ def v_glazed_wall(cx: Ctx, rec: dict):
             checks, effect, True
     effect["openings"] = ops
     names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
-    return verdict, f"{msg}; the drawn size tags are its openings: {names}" + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
+    whole = [o["tag"] for o in ops if o.get("fills_line")]
+    if whole and verdict == FROM_DOCUMENTS:
+        verdict = INFERRED                     # round R10 (cause 3): the width of the opening is the line's, the tag says it is as wide: inferred, the tag its evidence
+    return verdict, f"{msg}; the drawn size tags are its openings: {names}" \
+        + (f" [{', '.join(whole)}: as wide as the drawn line within {cx.p['tag_fills_line_tol_m']:.2f} m, so the whole line is the opening (inferred)]" if whole else "") \
+        + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
 
 
 def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
