@@ -13024,6 +13024,8 @@ Tests: `test_review5`, `test_review6`, `test_review8_9`. Lesson (to be numbered 
 applied; when it does not hold there, nothing is placed by the shift the verifier refused, and the failure is recorded with its reason; a mirror confirmed
 by the stack stands only on a confirming storey that was mirrored in the same run.
 
+**Review pass 2, P1 (variant regions).** `compose_pins` fills `used` by (level, region), and `supersede_inherited` keys each side of an anchor by its own region: an anchor on a variant region of a level (its own transform, placed by its own anchors) is never measured in the level's main frame, and counts as placed only by an anchor of that region, so it is never superseded as an only placement. Test: `test_review_p1`. The comment of `anchor_supersede_m` now says what the bound holds for (second anchors of anchors- or stack-carried mirrors; contradictions measured in metres).
+
 **Review pass 1, finding 11 (contract).** `check_anchor_effect` also checks `effect.measured_by` (anchors, wall_overlap or stack) and `pair_flip.confirmed_with` (the two ids of the confirming anchors). Test: `test_review11`.
 
 ### Round R9, re-verification of real19 round 6 (12 Dec 2026; fresh packet, verify, apply and gate at code head 1451ce85, after review pass 1)

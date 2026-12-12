@@ -1799,8 +1799,8 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None, used: Optional[di
     of its level); the move is the anchor's own shift PLUS what the plan it rests on moved (a plan laid on stairs, ``stair_layer``, rests
     on and moves with its target, a chain of them too); a move over ``anchor_shift_max_m`` or within ``anchor_confirm_m`` moves nothing;
     anchors that rest on each other leave their levels out. ``src`` (the Source) gives the reference plan and the followers. Round R9 (cause 3): an
-    anchor whose effect says it is ``superseded`` moves nothing; ``used``, when given, is filled with ``{level id: [ids of the verdicts that place
-    it]}`` (the anchor that moves the storey and, for a mirrored one, the second anchor of its pair): the ids that supersede another anchor."""
+    anchor whose effect says it is ``superseded`` moves nothing; ``used``, when given, is filled with ``{(level id, region id): [ids of the verdicts that place
+    it]}`` (the anchor that moves the storey and, for a mirrored one, the second anchor of its pair; a variant region of a level has its own entry): the ids that supersede another anchor."""
     from wenart.sheets import register as RG
 
     p = p or params()
@@ -1822,7 +1822,7 @@ def compose_pins(verdicts, p: Optional[dict] = None, src=None, used: Optional[di
         if up not in first:
             first[up] = (lo, (float(e["shift_m"][0]), float(e["shift_m"][1])), e["levels"][1], flip)
             if used is not None:
-                used[e["levels"][1]] = sorted({str(v.get("id"))} | (set(map(str, pf.get("with") or [])) if flip else set()))
+                used[(e["levels"][1], up)] = sorted({str(v.get("id"))} | (set(map(str, pf.get("with") or [])) if flip else set()))
     follows: dict = {}
     if src is not None:
         for rid, r in src.regions.items():
@@ -3239,7 +3239,12 @@ def supersede_inherited(cx: Ctx, done: dict) -> None:
         if v.get("verdict") == REJECTED or len(e.get("levels") or []) != 2:
             continue
         la, lb = e["levels"]
-        if not all(lv in used or is_reference_level(cx, lv) for lv in (la, lb)):
+        keys = [(lv, (e.get("anchor_" + sd) or {}).get("region") or lv) for sd, lv in (("a", la), ("b", lb))]
+        # a variant region of a level is placed by its own anchors and has its own transform (``Source.frame`` is the level's main region only):
+        # an anchor on one is never measured in the wrong frame, and it counts as placed only by an anchor of that region
+        if any(rg != lv and rg != cx.src.level_region(lv) for lv, rg in keys):
+            continue
+        if not all(k in used or is_reference_level(cx, k[0]) for k in keys):
             continue
         pa_, pb_ = cx.pins.get(la), cx.pins.get(lb)
         if not any(getattr(x, "flip_axis_deg", None) is not None for x in (pa_, pb_)):
@@ -3252,7 +3257,7 @@ def supersede_inherited(cx: Ctx, done: dict) -> None:
         gap = math.hypot(a[0] - b[0], a[1] - b[1])
         if gap <= cx.p["anchor_supersede_m"]:
             continue
-        by = sorted({x for lv in (la, lb) for x in used.get(lv, [])})
+        by = sorted({x for k in keys for x in used.get(k, [])})
         why = (f"its two things lie {gap:.2f} m apart under the pins that {', '.join(by)} give {la} and {lb} on the lower storey "
                f"(over {cx.p['anchor_supersede_m']:.2f} m; a mirror is no shift): it is a shift only")
         note = f"; superseded by {', '.join(by)}: {why}; recorded, not applied"

@@ -263,7 +263,7 @@ def test_cause3_compose_pins_names_the_anchors_that_place_each_storey():
     cx, done = two_mirrored_storeys()
     used: dict = {}
     pins = VF.compose_pins([done[k] for k in sorted(done)], cx.p, cx.src, used=used)
-    assert used == {"L1": ["m01", "m02"], "L2": ["m11", "m12"]} and getattr(pins["L2"], "flip_axis_deg", None) == 90.0
+    assert used == {("L1", "L1"): ["m01", "m02"], ("L2", "L2"): ["m11", "m12"]} and getattr(pins["L2"], "flip_axis_deg", None) == 90.0
 
 
 def test_cause3_a_shift_only_anchor_of_two_upper_storeys_that_the_mirrors_contradict_is_superseded_not_applied():
@@ -569,3 +569,28 @@ def test_review11_the_contract_checks_the_verdicts_measure_and_the_confirming_an
     assert [x for x in C.check_anchor_effect(dict(eff, measured_by="luck"), "d") if "measured_by" in x]
     bad = dict(eff, pair_flip=dict(eff["pair_flip"], confirmed_with=["p1"]))
     assert [x for x in C.check_anchor_effect(bad, "d") if "confirmed_with" in x]
+
+
+def test_review_p1_an_anchor_on_a_variant_region_of_a_level_is_never_superseded_on_the_levels_placement():
+    """A level of two regions (its main plan r2 and a variant plan r2v of the same storey): the variant is placed by its own anchors, in its own transform."""
+    cx = stack_cx(long_lines(), [long_lines(mirror_up), long_lines(mirror_up)])
+    done = {}
+    for n, (up, rg) in enumerate((("L1", "r1"), ("L2", "r2"))):
+        done[2 * n], done[2 * n + 1] = pair_rows(up, f"m{n}", mirror_up(A1))
+        for v in (done[2 * n], done[2 * n + 1]):
+            v["effect"]["anchor_a"], v["effect"]["anchor_b"] = {"region": "r0"}, {"region": rg}
+    VF.mirror_pairs(cx, done)
+    VF.repin(cx, done)
+    frames(cx)
+    cx.src.level_region = lambda lv: {"L0": "r0", "L1": "r1", "L2": "r2"}.get(lv)
+    used = {}
+    VF.compose_pins([done[k] for k in sorted(done)], cx.p, cx.src, used=used)
+    assert sorted(used) == [("L1", "r1"), ("L2", "r2")], used
+    a = mirror_up(A1)
+    far = (a[0] + 3.0, a[1])
+    done[4] = inherited("i_main", a, far)                                   # the main region r2 is placed by other anchors: contradicted, superseded
+    done[4]["effect"]["anchor_a"], done[4]["effect"]["anchor_b"] = {"region": "r1", "at": list(a)}, {"region": "r2", "at": list(far)}
+    done[5] = inherited("i_variant", a, far)                                # r2v is not placed by any anchor of this file: this one is its only placement
+    done[5]["effect"]["anchor_a"], done[5]["effect"]["anchor_b"] = {"region": "r1", "at": list(a)}, {"region": "r2v", "at": list(far)}
+    VF.supersede_inherited(cx, done)
+    assert done[4]["effect"].get("superseded") and "superseded" not in done[5]["effect"] and done[5]["changes_draft"] is True
