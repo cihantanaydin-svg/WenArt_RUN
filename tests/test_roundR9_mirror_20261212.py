@@ -204,7 +204,7 @@ def test_cause2_a_confirmed_pair_confirms_no_third_one():
         return lambda q: (20.0 - q[0] + 1.0 + dx, q[1] - 2.0)
 
     tol = 0.05
-    near, far = mover(0.04), mover(0.08)                  # mirror lines 0.04 m and 0.08 m from the confirming storey's (and 0.04 m from each other)
+    near, far = mover(0.04), mover(0.08)          # the mirror lines of the maps lie 0.04 m and 0.08 m from the confirming storey's (0.04 m from each other)
     cx = stack_cx(long_lines(), [long_lines(near), long_lines(far), long_lines(mirror_up)])
     rows = {}
     for n, (up, mv) in enumerate((("L1", near), ("L2", far))):
@@ -235,6 +235,7 @@ def inherited(vid, a, b, la="L1", lb="L2", verdict=None):
     v = R2._anchor_verdict(vid, [f"ta{vid}", f"tb{vid}"], a, b)
     v["effect"]["levels"] = [la, lb]
     v["effect"]["frame"] = "unpinned"
+    v["effect"]["anchor_a"], v["effect"]["anchor_b"] = {"at": list(a)}, {"at": list(b)}        # the places in the drawing (here the unpinned frame is the drawing)
     if verdict:
         v["verdict"] = verdict
     return v
@@ -248,7 +249,14 @@ def two_mirrored_storeys():
         done[2 * n], done[2 * n + 1] = pair_rows(up, f"m{n}", mirror_up(A1))
     VF.mirror_pairs(cx, done)
     VF.repin(cx, done)
+    frames(cx)
     return cx, done
+
+
+def frames(cx, shifts=None):
+    """The packet's frame of each level: the drawing laid by the pins the published file made (``shifts``: level -> (dx, dy); none: the drawing itself)."""
+    sh = shifts or {}
+    cx.src.to_building = lambda lv, p: (p[0] + sh.get(lv, (0.0, 0.0))[0], p[1] + sh.get(lv, (0.0, 0.0))[1])
 
 
 def test_cause3_compose_pins_names_the_anchors_that_place_each_storey():
@@ -368,3 +376,80 @@ def test_cause3_the_standing_mark_that_sets_changes_draft_again_does_not_undo_th
     done[4]["changes_draft"] = True                              # ``standing.mark``: what changed the draft before still does
     VF.supersede_inherited(cx, done)                             # ``verify`` measures the verdicts once more after the marks
     assert done[4]["changes_draft"] is False and done[4]["message"].count("superseded by") == 1, done[4]["message"]
+
+
+# ------------------------------------------------------------------------------------------------------ review pass 1 (12 Dec 2026)
+def test_review1_an_inherited_anchor_that_agrees_with_the_mirror_in_the_packets_frame_is_not_superseded():
+    """Finding 1: the pins are composed on the packet's frames (the published pins applied); the inherited centres are of the unpinned reading. The two
+    things lie together in the packet frame; read as they stand they lie 1.7 m apart."""
+    cx, done = two_mirrored_storeys()
+    s1, s2 = (1.747, -2.198), (0.998, -0.675)                          # what the published file moved L1 and L2 by
+    frames(cx, {"L1": s1, "L2": s2})
+    p = mirror_up(A1)                                                   # both things at p in the packet frame
+    a = (p[0] - s1[0], p[1] - s1[1])
+    b = (p[0] - s2[0], p[1] - s2[1])                                    # the unpinned centres differ by (0.749, -1.523)
+    done[4] = inherited("i1", a, b)
+    VF.supersede_inherited(cx, done)
+    assert "superseded" not in done[4]["effect"] and done[4]["changes_draft"] is True, done[4]["effect"].get("superseded")
+    # the same anchor with its second thing really 1.7 m off in the packet frame is still superseded
+    done[5] = inherited("i2", a, (b[0] + 1.7, b[1]))
+    VF.supersede_inherited(cx, done)
+    assert done[5]["effect"]["superseded"]["gap_m"] == pytest.approx(1.7, abs=0.05)
+
+
+def test_review1_an_inherited_anchor_without_a_place_in_the_drawing_is_not_measured_at_all():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, (a[0] + 1.7, a[1]))
+    done[4]["effect"].pop("anchor_a"), done[4]["effect"].pop("anchor_b")
+    VF.supersede_inherited(cx, done)
+    assert "superseded" not in done[4]["effect"], "two frames cannot be told apart without the drawn place: nothing is superseded on a guess"
+
+
+def test_review2_an_anchor_that_is_a_storeys_only_placement_is_never_superseded():
+    cx = stack_cx(long_lines(), [long_lines(mirror_up), long_lines(mirror_up)])
+    done = {}
+    done[0], done[1] = pair_rows("L1", "m0", mirror_up(A1))             # L1 is mirrored on L0; L2 has no anchor of its own
+    VF.mirror_pairs(cx, done)
+    VF.repin(cx, done)
+    frames(cx)
+    a = mirror_up(A1)
+    done[2] = inherited("i1", a, (a[0], a[1] + 3.0))
+    VF.supersede_inherited(cx, done)
+    assert sorted(cx.pins) == ["L1"] and "superseded" not in done[2]["effect"] and done[2]["changes_draft"] is True
+
+
+def test_review7_two_mirror_pins_within_their_residuals_do_not_supersede_a_shared_thing():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, (a[0] + 0.2, a[1]))                      # 0.2 m: the two mirrors' accepted residuals can add up to that
+    done[5] = inherited("i2", a, (a[0] + 0.5, a[1]))
+    VF.supersede_inherited(cx, done)
+    assert "superseded" not in done[4]["effect"] and done[5]["effect"]["superseded"]["gap_m"] == pytest.approx(0.5, abs=0.01)
+    from wenart.reading_agent import BUILTIN, params
+    assert BUILTIN["anchor_supersede_m"] == params()["anchor_supersede_m"] >= params()["anchor_flip_residual_m"]
+
+
+def test_review10_a_record_that_the_second_run_removes_takes_its_text_and_its_changes_draft_with_it():
+    cx, done = two_mirrored_storeys()
+    a = mirror_up(A1)
+    done[4] = inherited("i1", a, (a[0] + 1.7, a[1]))
+    VF.supersede_inherited(cx, done)
+    assert done[4]["changes_draft"] is False and "superseded by" in done[4]["message"]
+    done[4]["effect"]["anchor_b"]["at"] = list(a)                         # the effect was replaced in between: the two things lie together now
+    VF.supersede_inherited(cx, done)
+    assert "superseded" not in done[4]["effect"] and done[4]["changes_draft"] is True and "superseded by" not in done[4]["message"], done[4]["message"]
+
+
+def test_review8_the_superseded_note_says_recorded_not_applied_once():
+    from wenart.ingest import agent_reading as AGR
+    from shapely.geometry import Polygon
+
+    outline = Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])
+    ref = R2._fake_region("r1", [1, 0, 0, 0, 1, 0], outline, "L0", 0, "Zemin Kat")
+    up = R2._fake_region("r3", [1, 0, 3.0, 0, 1, 1.0], outline, "L1", 1, "1. Kat", box=(60, 0, 70, 10))
+    d = R2._decision("d0", ref, up, [4.0, 3.0], [23.0, 2.0], "ta", "tb")
+    d["effect"]["measured"] = True
+    d["effect"]["superseded"] = {"by": ["p1"], "gap_m": 1.7, "why": "a shift only"}
+    got = AGR.pin_registration([ref, up], ref, {}, {"project": "x", "decisions": [d]}, [])[0]["message"]
+    assert got.count("recorded, not applied") == 1, got

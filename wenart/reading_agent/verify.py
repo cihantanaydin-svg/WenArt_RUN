@@ -3193,14 +3193,30 @@ def repin(cx: Ctx, done: dict) -> None:
     cx.pins = compose_pins([done[k] for k in sorted(done) if (done[k].get("effect") or {}).get("frame") != "unpinned"], cx.p, cx.src)
 
 
+def is_reference_level(cx: Ctx, level: str) -> bool:
+    """The level whose region is the reading's reference plan (it is not moved by any anchor)."""
+    rid = cx.src.level_region(level)
+    return ((cx.src.regions.get(rid or "") or {}).get("registration") or {}).get("method") == "reference"
+
+
+def packet_centre(cx: Ctx, e: dict, side: str, level: str):
+    """Where the thing of an anchor's ``side`` (``a`` or ``b``) lies in the frame of THIS packet's reading (``cx``: the published pins applied), from
+    the place the anchor records in the drawing (``anchor_<side>.at``, source units) and the level's transform in ``cx``; None without one. The centres
+    of an inherited anchor (``effect.centres_m``) are measured on the reading WITHOUT the agent's decisions (``frame: unpinned``): the pins of this
+    round are composed on the packet's frames, so the two must not be mixed (review of 12 Dec 2026, finding 1)."""
+    at = (e.get("anchor_" + side) or {}).get("at")
+    c = cx.src.to_building(level, at) if at else None
+    return tuple(c) if c else None
+
+
 def supersede_inherited(cx: Ctx, done: dict) -> None:
     """Round R9 (cause 3): an inherited stacking anchor (``frame: unpinned``: measured on the reading without the agent's decisions) between two
-    storeys that the pins of this file place by other anchors, where one of the two is placed MIRRORED, says where its two things lie in the unpinned
-    frames; the composed pins (``compose_pins``: each storey on the common lower storey, the mirror included) put them ``gap_m`` apart. A gap over
-    ``anchor_confirm_m`` means the anchor, a shift only, disagrees with the placement the pins give: it is SUPERSEDED, recorded and not applied
-    (``effect.superseded``: the ids of the anchors whose pins supersede it, the gap and the reason; ``changes_draft`` false; the message says so), so
-    that a shift-only anchor of two upper storeys never pulls a storey that its mirror to the lower storey placed. An anchor whose two things lie
-    within ``anchor_confirm_m`` under the pins stays as it is. Stale ``superseded`` records of an earlier round are measured again, not kept."""
+    storeys that the pins of this file place by OTHER anchors (each one pinned, or the reference plan), where at least one of the two is placed
+    MIRRORED. Its two things are laid in ONE frame, the packet's (``packet_centre``), and moved by the composed pins (``compose_pins``: each storey on
+    the lower storey, the mirror included). When they lie over ``anchor_supersede_m`` apart the anchor, a shift only, disagrees with the placement the
+    pins give: it is SUPERSEDED, recorded and not applied (``effect.superseded``: the ids of the anchors whose pins supersede it, the gap, the reason;
+    ``changes_draft`` false; the message says so). An anchor that is a storey's only placement is never superseded (nothing else places that storey),
+    nor one the pins confirm. A record of an earlier run is measured again, and what it changed is undone first."""
     from wenart.sheets import register as RG
 
     used: dict = {}
@@ -3210,27 +3226,34 @@ def supersede_inherited(cx: Ctx, done: dict) -> None:
         e = v.get("effect") or {}
         if e.get("op") != "stacking_anchor" or e.get("frame") != "unpinned":
             continue
-        e.pop("superseded", None)
-        if v.get("verdict") == REJECTED or not (e.get("centres_m") and len(e.get("levels") or []) == 2):
+        old = e.pop("superseded", None)
+        if old:                                                      # undo what the earlier run did before measuring again
+            v["changes_draft"] = bool(old.get("changes_draft_was", v.get("changes_draft")))
+            if old.get("note") and old["note"] in (v.get("message") or ""):
+                v["message"] = v["message"].replace(old["note"], "")
+        if v.get("verdict") == REJECTED or len(e.get("levels") or []) != 2:
             continue
         la, lb = e["levels"]
+        if not all(lv in used or is_reference_level(cx, lv) for lv in (la, lb)):
+            continue
         pa_, pb_ = cx.pins.get(la), cx.pins.get(lb)
         if not any(getattr(x, "flip_axis_deg", None) is not None for x in (pa_, pb_)):
             continue
-        a = RG.pin_point(pa_ if pa_ is not None else (0.0, 0.0), e["centres_m"]["a"])
-        b = RG.pin_point(pb_ if pb_ is not None else (0.0, 0.0), e["centres_m"]["b"])
+        ca, cb = packet_centre(cx, e, "a", la), packet_centre(cx, e, "b", lb)
+        if ca is None or cb is None:
+            continue
+        a = RG.pin_point(pa_ if pa_ is not None else (0.0, 0.0), ca)
+        b = RG.pin_point(pb_ if pb_ is not None else (0.0, 0.0), cb)
         gap = math.hypot(a[0] - b[0], a[1] - b[1])
-        if gap <= cx.p["anchor_confirm_m"]:
+        if gap <= cx.p["anchor_supersede_m"]:
             continue
         by = sorted({x for lv in (la, lb) for x in used.get(lv, [])})
-        if not by:
-            continue
         why = (f"its two things lie {gap:.2f} m apart under the pins that {', '.join(by)} give {la} and {lb} on the lower storey "
-               f"(a mirror is no shift): it is a shift only, recorded, not applied")
-        e["superseded"] = {"by": by, "gap_m": r3(gap), "why": why}
+               f"(over {cx.p['anchor_supersede_m']:.2f} m; a mirror is no shift): it is a shift only")
+        note = f"; superseded by {', '.join(by)}: {why}; recorded, not applied"
+        e["superseded"] = {"by": by, "gap_m": r3(gap), "why": why, "note": note, "changes_draft_was": bool(v.get("changes_draft"))}
         v["changes_draft"] = False
-        if "; superseded by " not in (v.get("message") or ""):
-            v["message"] = (v.get("message") or "") + f"; superseded by {', '.join(by)}: {why}"
+        v["message"] = (v.get("message") or "") + note
 
 
 def anchor_ids_agree(cx: Ctx, unp: Ctx, recs: list) -> dict:

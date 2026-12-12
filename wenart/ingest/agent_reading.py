@@ -306,8 +306,8 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
             continue
         if e.get("superseded"):
             sup = e["superseded"]
-            out.append(outcome(dec, "recorded", f"superseded by {', '.join(sup.get('by') or [])}: {sup.get('why') or 'the pins of the lower storey place it'} "
-                                                f"(recorded, not applied)"))
+            out.append(outcome(dec, "recorded", f"superseded by {', '.join(sup.get('by') or [])}: {sup.get('why') or 'the pins of the lower storey place it'}; "
+                                                f"recorded, not applied"))
             warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: superseded by {', '.join(sup.get('by') or [])}: recorded, not applied")
             continue
         state, note = RG.anchor_state(None, anchor_measured(e, q), rb is reference, q, rb.id)
@@ -438,14 +438,14 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                     continue
                 pm = RG.pin_point(placed, pb)
                 gap = math.hypot(pa[0] - pm[0], pa[1] - pm[1])
-                if gap > q["anchor_confirm_m"]:
+                if gap > q["anchor_supersede_m"]:
                     superseded[dec["id"]] = gap
         for dec, (pa, pb), *_ in pairs:
             if dec["id"] in superseded:
                 by = [d["id"] for d in used]
                 out.append(outcome(dec, "recorded", f"superseded by {', '.join(by)}: {rb.id} ({level_id}) is placed MIRRORED on its lower storey; this shift-only "
                                                     f"anchor between two upper storeys leaves its two things {superseded[dec['id']]:.2f} m apart there "
-                                                    f"(recorded, not applied)"))
+                                                    f"(over {q['anchor_supersede_m']:.2f} m); recorded, not applied"))
                 warnings.append(f"the reasoning reader's stacking_anchor decision {dec['id']}: superseded by {', '.join(by)} (a mirrored placement): recorded, not applied")
                 continue
             changed = {"shift_m": [round(shift[0], 3), round(shift[1], 3)], "rotation_deg": round(d_theta, 4),
