@@ -85,6 +85,7 @@ class Ctx:
         self.dry_snap: Optional[dict] = None   # ... and the lists as the packet holds them, taken before the first one (``undry`` puts them back)
         self.standing: dict = {}        # round R4 (cause 8): the packet's standing items by id (``standing.json``): what a ``standing_veto`` may point at
         self.pins: dict = {}            # round R2 (item 4, review B2): level id -> where the file's verified anchors put it, composed along the chain (``compose_pins``)
+        self.round: Optional[int] = None  # round R10 (cause 1): the round being verified; a thing a proposal makes in memory (``dry_apply``) carries its ``made_by`` as the file will
 
     # ------------------------------------------------------------------------------------------------ helpers
     def thing(self, ref: str, *kinds) -> Thing:
@@ -977,11 +978,10 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("meets_the_building", meets is None, meets, p["line_box_meet_reach_m"], "a wall end or the hull of the level"))
     if meets is not None:
         return REJECTED, f"the line of {ref} {meets}: a wall stands in the building", checks, effect, True
-    for w in cx.src.reading.of_level("walls", lid):
-        if w.get("start") and w.get("end") and AB._along(made["line"], w, max(made["width"], float(w.get("thickness") or 0.0)) / 2.0
-                                                          + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
-            checks.append(chk("no_wall_stands_there", False, w.get("id")))
-            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    on = AB.walls_stand_on(cx.src.reading.of_level("walls", lid), made["line"], made["width"], p)
+    if on["stands"]:
+        checks.append(chk("no_wall_stands_there", False, ", ".join(on["walls"])))
+        return INFERRED, f"{', '.join(on['walls'])} stand{'s' if len(on['walls']) == 1 else ''} on the drawn lines of {ref} already", checks, effect, False
     what = (f"a drawn pair {made['width']:.2f} m apart" if made["pair"] else f"a single drawn line (a wall of the level's {made['width']:.2f} m)")
     how = f"on the wall layer {layers[0]}" if on_wall_layer else f"on layer {layers[0] if layers else '?'}"
     return (FROM_DOCUMENTS if on_wall_layer else INFERRED), (f"{ref}: {what}, {made['length']:.1f} m long, {how}; it cuts no room"
@@ -1069,10 +1069,19 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
             notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
             continue
         width = s_.w
-        if width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
-            notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m")
+        # round R10 (cause 3): a tag as wide as its drawn line (within ``tag_fills_line_tol_m``) names the whole line: a glazed front has no solid margin
+        # (the margin is for a tag that leaves wall on both sides); a tag wider than the line by more than the tolerance names more than the line holds
+        fills = abs(width - ln) <= p["tag_fills_line_tol_m"]
+        if fills and ln >= (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
+            width = ln
+        elif width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
+            why = (f" (narrower than the line by {ln - width:.2f} m: more than {p['tag_fills_line_tol_m']:.2f} m, so not the whole line, and less than the "
+                   f"{margin:.2f} m margin, so no solid wall on both sides)" if p["tag_fills_line_tol_m"] < ln - width < margin else "")
+            notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m{why}")
             continue
-        mid = min(max(tg["along"], width / 2.0 + margin / 2.0), ln - width / 2.0 - margin / 2.0)
+        else:
+            fills = False
+        mid = ln / 2.0 if fills else min(max(tg["along"], width / 2.0 + margin / 2.0), ln - width / 2.0 - margin / 2.0)
         place = [round(x0 + ux * mid, 4), round(y0 + uy * mid, 4)]
         if last is not None and mid - width / 2.0 < last - 1e-6:
             notes.append(f"{tg['id']} ({s_.text}): would overlap the opening of the tag before it")
@@ -1086,7 +1095,8 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
             sill = max(0.0, wall_h - height)
         last = mid + width / 2.0
         out.append({"tag_id": tg["id"], "tag": s_.text, "type": kind, "width": r3(width), "height": r3(height), "sill": r3(sill), "place": place,
-                    "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"]})
+                    "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"],
+                    **({"fills_line": True, "tag_width": r3(s_.w)} if fills else {})})
     return out, notes
 
 
@@ -1128,7 +1138,30 @@ def v_glazed_wall(cx: Ctx, rec: dict):
             checks, effect, True
     effect["openings"] = ops
     names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
-    return verdict, f"{msg}; the drawn size tags are its openings: {names}" + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
+    whole = [o["tag"] for o in ops if o.get("fills_line")]
+    if whole and verdict == FROM_DOCUMENTS:
+        verdict = INFERRED                     # round R10 (cause 3): the width of the opening is the line's, the tag says it is as wide: inferred, the tag its evidence
+    return verdict, f"{msg}; the drawn size tags are its openings: {names}" \
+        + (f" [{', '.join(whole)}: as wide as the drawn line within {cx.p['tag_fills_line_tol_m']:.2f} m, so the whole line is the opening (inferred)]" if whole else "") \
+        + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
+
+
+def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
+    """Round R10 (cause 2): the id of the wall (or the ids, ``, ``-joined, of the walls end to end) of the reading that stands on the drawn lines of the
+    line set ``t`` (``apply``'s own test, ``agent_build.walls_stand_on``), None when none does. A wall a DECISION made
+    (``made_by``) is not counted: the packet's reading has the published decisions pinned, so it holds the wall this very decision built, and the reading
+    the file is applied to (the draft) does not. The role label of the line set (``final_answer``) is read off the walls of the pinned reading, so it
+    says "wall" for the decision's own work; it is no wall."""
+    from wenart.ingest import agent_build as AB
+
+    line = t.data.get("line")
+    if not (isinstance(line, (list, tuple)) and len(line) == 2):
+        return None
+    rec = next((r for r in cx.src.decisions(lid) if r.get("id") == t.data.get("entity")), None)
+    width = float(((rec or {}).get("features") or {}).get("width") or cx.p["line_wall_thickness_m"][0])
+    # review B1, S4, S5: the one measure of ``agent_build`` (inside the wall's span, across its thickness, parallel; walls end to end count together)
+    on = AB.walls_stand_on([w for w in cx.src.reading.of_level("walls", lid) if not w.get("made_by")], line, width, cx.p)
+    return ", ".join(on["walls"]) if on["stands"] else None
 
 
 def v_line_role(cx: Ctx, rec: dict):
@@ -1147,6 +1180,12 @@ def v_line_role(cx: Ctx, rec: dict):
     effect = {"op": "line_role", "target": ref, "level": lid, "role": role, "was": draft_role,
               "entities": t.data.get("entity") if t.kind == "line_set" else [e.get("entity") for e in t.data.get("evidence") or []][:4],
               "layer": t.data.get("layer") if t.kind == "line_set" else None}
+    if t.kind == "wall" and t.data.get("made_by"):
+        effect["target_made_by"] = str(t.data["made_by"])        # round R10 (cause 1): a wall a decision made is named by its maker (``agent_build.target_wall_id``), not by its number in this run
+        if t.data.get("start") and t.data.get("end"):
+            effect["target_axis"] = {"start": [round(float(t.data["start"][0]), 4), round(float(t.data["start"][1]), 4)],
+                                     "end": [round(float(t.data["end"][0]), 4), round(float(t.data["end"][1]), 4)],
+                                     "thickness": round(float(t.data.get("thickness") or 0.0), 3)}      # review S7: its axis, so the wall at its place is found only when it is the same wall again
     g = line_geometry(t)
     bound, cut = room_bound(cx, g, lid)
     layer = layer_of(cx, t)
@@ -1154,6 +1193,18 @@ def v_line_role(cx: Ctx, rec: dict):
     lrole = LN.name_role(layer) if layer else None
     checks = [chk("draft_role", True, draft_role), chk("layer", True, layer, None, f"the layer name reads as {lrole}" if lrole else ""),
               chk("bounds_a_room", True, r3(bound)), chk("inside_a_room", True, r3(cut))]
+    unbuilt = ""
+    if role == "wall" and draft_role == "wall" and t.kind == "line_set":
+        # round R10 (cause 2): a role label of "wall" is what was READ; a wall confirms the decision only when one is BUILT on the line set (``built_wall_on``)
+        stand = built_wall_on(cx, t, lid)
+        effect["built_wall"] = stand
+        checks.append(chk("a_built_wall_stands_there", stand is not None, stand, cx.p["line_wall_overlap_share"],
+                          "a wall of the reading (no decision made it) lies along the line set"))
+        if stand is None:
+            unbuilt = (f"the draft's role label reads wall ({t.data.get('rule') or 'no rule'}) but no built wall stands on {ref} (the walls of the reading "
+                       f"stand on its lines, within half their thickness plus {cx.p['line_wall_confirm_pad_m']:.2f} m and between their ends, or the walls there are a decision's "
+                       f"own): this decision builds it; ")
+            effect["draft_role"], effect["was"], draft_role = "wall", "notation", "notation"
     side_same = (role == "wall") == (draft_role == "wall")
     if side_same:
         return FROM_DOCUMENTS, f"the reader says {role}, the draft reads {draft_role or 'wall'} ({t.data.get('rule') or 'built wall'})", \
@@ -1207,8 +1258,8 @@ def v_line_role(cx: Ctx, rec: dict):
     if bad_layer:
         return REJECTED, f"{ref} lies on a {lrole} layer ({layer})", checks, effect, True
     if bound >= p["line_bound_share"] and lrole == "wall":
-        return FROM_DOCUMENTS, f"{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})", checks, effect, True
-    return INFERRED, f"{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall", checks, effect, True
+        return FROM_DOCUMENTS, f"{unbuilt}{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})", checks, effect, True
+    return INFERRED, f"{unbuilt}{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall", checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ opening_type
@@ -2947,6 +2998,8 @@ def verdict_of(cx: Ctx, rec: dict) -> dict:
         msg = accepted_note(msg, effect)
         if isinstance(effect, dict) and rec["kind"] != "standing_veto":
             effect["pointed"] = PT.pointed(cx.src, rec["points_at"])        # review pass 2, C8-1: what each thing pointed at was (kind, place, extent), so a later round finds it again
+            if rec.get("alias_of"):
+                effect["alias_of"] = list(rec["alias_of"])          # round R10 review (S1): this decision answers a standing one again: it takes over its maker key
     return dict(base, verdict=verdict, label=label, message=msg, checks=checks, effect=None if verdict == REJECTED else effect,
                 changes_draft=bool(changes), rejected_effect=effect if verdict == REJECTED else None)
 
@@ -3095,7 +3148,7 @@ def dry_apply(cx: Ctx, v: dict) -> list:
     walls_before = {w["id"] for w in b.setdefault("walls", [])}
     rooms_before = {r["id"] for r in b.get("rooms") or []}
     dec = {"id": v["id"], "kind": v["kind"], "label": v.get("label"), "reason": v.get("message"), "message": v.get("message"), "effect": e,
-           "model": None, "round": None, "confidence": v.get("confidence")}
+           "model": None, "round": cx.round, "confidence": v.get("confidence")}
     lid = e["level"]
     if e["op"] == "line_role":
         out = AB.set_line_role(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
@@ -3397,6 +3450,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     if doc is not None:
         src.ensure_converted()
         cx = Ctx(src, draft, qs, p)
+        cx.round = n
         standing = ST.load(packet, project, published)
         cx.standing = {it["id"]: it for it in standing.get("standing") or []}
         vetoes = {r["points_at"][0]: r for r in doc["proposals"] if r.get("kind") == "standing_veto" and r.get("points_at")}

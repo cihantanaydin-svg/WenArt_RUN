@@ -27,6 +27,7 @@ list of problems (empty = holds); ``enforce`` raises ``ContractError`` with all 
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
@@ -506,6 +507,17 @@ def check_accepted(doc) -> list:
         pt = e.get("pointed")                         # review pass 2, C8-1: what each thing pointed at was; a later round finds it again by this
         if pt is not None and not (isinstance(pt, dict) and all(isinstance(v, dict) and _text(v.get("kind")) for v in pt.values())):
             out.append(f"{where}: effect.pointed is not {{id: {{kind, level, file, at, at_m, extent_m}}}}")
+        if isinstance(pt, dict) and any("made_by" in v and not _text(v["made_by"]) for v in pt.values() if isinstance(v, dict)):
+            out.append(f"{where}: effect.pointed.made_by is not text (the key of the decision that made the thing, agent_build.maker_key)")
+        if e.get("target_made_by") is not None and not _text(e.get("target_made_by")):
+            out.append(f"{where}: effect.target_made_by is not text (the key of the decision that made the wall this one stands on)")
+        ax = e.get("target_axis")
+        if ax is not None and not (isinstance(ax, dict) and all(isinstance(ax.get(k), (list, tuple)) and len(ax[k]) == 2 for k in ("start", "end"))
+                                   and isinstance(ax.get("thickness"), (int, float))):
+            out.append(f"{where}: effect.target_axis is not {{start: [x, y], end: [x, y], thickness}} (the axis of the wall this one stands on, agent_build.target_wall_id)")
+        al = e.get("alias_of")
+        if al is not None and not (isinstance(al, list) and all(_text(x) and re.match(r"^i\d+_\S+$", x) for x in al)):
+            out.append(f"{where}: effect.alias_of is not a list of decision keys i<round>_<id> (the standing decisions this one answers again, agent_build.made_fields)")
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
@@ -516,6 +528,9 @@ def check_accepted(doc) -> list:
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
+        if e["op"] == "line_role" and e.get("draft_role") == "wall" and e.get("was") == "wall":
+            out.append(f"{where}: effect.draft_role is wall and effect.was is wall: a role label with no built wall says was: notation (``agent_build`` "
+                       f"would confirm it and build nothing)")
         if e["op"] == "line_role" and e.get("glazed_wall"):
             out += check_glazed_effect(e, where)
         if e["op"] == "finding_verdict":
@@ -548,6 +563,8 @@ def check_glazed_effect(e: dict, where: str) -> list:
         pl = o.get("place")
         if not (isinstance(pl, (list, tuple)) and len(pl) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in pl)):
             out.append(f"{where}: effect.openings/{k}.place is {pl!r}, not [x, y]")
+        if "fills_line" in o and o["fills_line"] is not True:
+            out.append(f"{where}: effect.openings/{k}.fills_line is {o['fills_line']!r}, not true (a tag as wide as its line: the whole line is the opening)")
         if not _text(o.get("tag_id")) or not _text(o.get("tag")):
             out.append(f"{where}: effect.openings/{k} names no tag (tag_id, tag): the evidence of the opening")
     return out
@@ -860,6 +877,11 @@ def check_building(building) -> list:
                 continue
             where = f"{key}/{i} {_id(rec)}"
             out += check_adjusted(rec.get("adjusted_by_ai"), where)
+            if "made_by" in rec and not (key in ("walls", "openings", "rooms") and _text(rec["made_by"]) and re.match(r"^i\d+_\S+$", rec["made_by"])):
+                out.append(f"{where}: made_by {rec['made_by']!r} is not a decision key i<round>_<id> on a wall, opening or room (agent_build.maker_key)")
+            if "made_by_alias" in rec and not (key in ("walls", "openings", "rooms") and "made_by" in rec and isinstance(rec["made_by_alias"], list)
+                                               and all(_text(x) and re.match(r"^i\d+_\S+$", x) for x in rec["made_by_alias"])):
+                out.append(f"{where}: made_by_alias {rec['made_by_alias']!r} is not a list of decision keys next to a made_by (agent_build.made_fields)")
             if key != "levels":
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":

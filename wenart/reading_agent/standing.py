@@ -98,7 +98,9 @@ def md(doc: dict) -> list:
              "on the reading that already has them, so their questions are gone. They STAY unless you veto one: every one that is not vetoed, "
              "not answered again by a proposal of yours and still fits the drawing (code measures it again) is carried into this round's "
              "`accepted.json` as `inherited`; a proposal of kind `standing_veto` pointing at its `st` id with a reason removes it. "
-             "A veto that opens a finding (a stack that breaks) makes the round's gate fall."]
+             "A veto that opens a finding (a stack that breaks) makes the round's gate fall. A standing decision on a wall, opening or room that another decision "
+             "MADE (`w_L0_a3`: the third agent wall of a run) is found by that decision (`made_by`) and its place, never by the number, which follows the "
+             "order of one run; the id it has now is in its message."]
     return lines
 
 
@@ -156,6 +158,30 @@ def _finding_match(cx, fp: dict) -> Optional[str]:
     return found[0] if len(found) == 1 else None
 
 
+WALL_BUILDING = ("wall", "glazed_wall")         # the answers of a ``line_role`` that build the wall on the line set
+
+
+def _alias(old: dict, old_answer, twin: Optional[dict]) -> str:
+    """Round R10 review (S1): the reader answers a standing decision again, on the same thing, with the same role (a ``glazed_wall`` answers the wall it builds
+    too): what the new decision makes is what the old one made, so it takes over the old key. The key goes in ``twin['alias_of']`` (``verify.verdict_of``
+    writes it to the effect; ``agent_build.made_fields`` to the thing as ``made_by_alias``), so a record that names the old maker finds the thing. Returns the
+    text for the reason of the skip."""
+    if not twin or (twin.get("kind") == "standing_veto"):
+        return ""
+    new_answer = (twin.get("answer") or {}).get("answer") if twin.get("kind") == "question_answer" else twin.get("answer")
+    a, b = ((old_answer or {}).get("role"), (new_answer or {}).get("role")) if isinstance(old_answer, dict) and isinstance(new_answer, dict) else (old_answer, new_answer)
+    same = a == b or (a in WALL_BUILDING and b in WALL_BUILDING)
+    if not same:
+        return ""
+    from wenart.ingest import agent_build as AB
+
+    key = AB.maker_key({"id": old.get("id"), "round": old.get("round"), "inherited": old.get("inherited")})
+    keys = [k for k in [key] + list((old.get("effect") or {}).get("alias_of") or []) if k]
+    have = list(twin.get("alias_of") or [])
+    twin["alias_of"] = have + [k for k in keys if k not in have]
+    return f" (it takes over the maker key {', '.join(keys)}: a record naming that maker finds what this decision makes)"
+
+
 def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
     """``(recs, metas, skipped)``: the standing items to verify again, as proposals (``id`` ``i<round>_<id>``) with the item each came from,
     and the items left out with the reason (vetoed by the reader, answered again by it, a finding no longer in the packet).
@@ -163,8 +189,10 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
     mine = {_key(inner_of_proposal(p), p.get("points_at"), (p.get("answer") or {}).get("answer") if p.get("kind") == "question_answer"
                  else p.get("answer")): p["id"] for p in proposals if p.get("kind") != "standing_veto"}
     taken = {p["id"] for p in proposals}
+    by_id = {p["id"]: p for p in proposals}
     recs, metas, skipped = [], [], []
     known = PT.known_places([it["decision"] for it in standing.get("standing") or []])
+    makers = PT.known_makers([it["decision"] for it in standing.get("standing") or []])    # round R10 (cause 1): who built what, for files that predate ``made_by``
     for it in standing.get("standing") or []:
         d = it["decision"]
         if it["id"] in vetoed:
@@ -187,7 +215,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         twin = mine.get(_key(kind, points, ans))
         if twin:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
-                            "why": f"the reader answers it again as {twin}"})
+                            "why": f"the reader answers it again as {twin}" + _alias(d, ans, by_id.get(twin))})
             continue
         if kind != "keep" and PT.consumed(cx.src, d):
             # round R6 (cause 3; review pass 1, finding 9): a thing it points at was consumed by a decision of the published file (a merge, a wall taken
@@ -201,11 +229,13 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
                     "consumed": PT.consumed(cx.src, d)}
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
-                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5}
+                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5,
+                           **({"alias_of": list((d.get("effect") or {}).get("alias_of"))} if (d.get("effect") or {}).get("alias_of") else {})}      # review C5: a decision that took over a maker key keeps it when it is inherited
             recs.append(meta["rec"])
             metas.append(meta)
             continue
-        newpts, moved, why = PT.map_points(cx.src, d, cx.p, known)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
+        resolved: dict = {}
+        newpts, moved, why = PT.map_points(cx.src, d, cx.p, known, makers, resolved)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
         if newpts is None:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "dropped",
                             "why": "what it pointed at is not found again in this reading: " + str(why)})
@@ -214,17 +244,19 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         twin = mine.get(_key(kind, points, ans))
         if twin:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "superseded",
-                            "why": f"the reader answers it again as {twin}"})
+                            "why": f"the reader answers it again as {twin}" + _alias(d, ans, by_id.get(twin))})
             continue
         rid = f"i{it['round']}_{it['from']}"[:32]
         while rid in taken:
             rid += "x"
         taken.add(rid)
-        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None, "points": points, "moved": moved}
+        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None, "points": points, "moved": moved,
+                "by_maker": resolved}
         if kind != "keep":                # a draft kept as it was has nothing to measure: the decision stands as it was (``kept_verdict``)
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
-                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5}
+                           "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.5,
+                           **({"alias_of": list((d.get("effect") or {}).get("alias_of"))} if (d.get("effect") or {}).get("alias_of") else {})}      # review C5: a decision that took over a maker key keeps it when it is inherited
             recs.append(meta["rec"])
         metas.append(meta)
     return recs, metas, skipped
@@ -249,8 +281,9 @@ def mark(v: dict, meta: dict) -> dict:
     v["inherited"] = {"round": meta["round"], "from": meta["from"], "standing": meta["standing"], "model": d.get("model")}
     if meta.get("moved"):
         v["inherited"]["moved"] = dict(meta["moved"])                  # review pass 2, C8-1: the ids that are other ids in this reading, found again by place
+    made = "".join(f" [{old} is {r['id']} in this reading: the thing {r['made_by']} made, at the place it recorded]" for old, r in (meta.get("by_maker") or {}).items())
     if v["verdict"] != "rejected":
-        v["message"] = f"[inherited from round {meta['round']}, {meta['from']}] " + v["message"]
+        v["message"] = f"[inherited from round {meta['round']}, {meta['from']}]{made} " + v["message"]
         if d.get("changes_draft") and meta["kind"] != "finding_verdict":
             v["changes_draft"] = True                      # the same decision: what changed the draft before still does (a pinned anchor measures 0 m on the pinned reading)
         # a finding verdict is NOT forced (review pass 2, C8-2): it changes the draft when its own fit rule holds against this packet

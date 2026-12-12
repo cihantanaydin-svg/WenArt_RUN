@@ -20,7 +20,9 @@ def tier_of_effect(effect: dict) -> int:
     if op == "stacking_anchor":
         return 0
     if op == "line_role" and (effect or {}).get("role") in WALL_ROLES:
-        return 1
+        # round R10 (cause 1): a decision on a wall ANOTHER decision made (``target_made_by``) builds nothing: it waits for its maker, whatever the
+        # file's order (a glazed wall of round 5 stands before the line_role of round 4 that built its wall)
+        return 2 if (effect or {}).get("target_made_by") else 1
     return 2
 
 

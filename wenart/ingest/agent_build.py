@@ -32,6 +32,38 @@ def _p() -> dict:
     return params()
 
 
+def maker_key(dec: dict) -> Optional[str]:
+    """The name a thing carries in ``made_by`` (round R10, cause 1): ``i<round>_<id>``, the decision's id in the round it was first written in. A decision
+    inherited into later files is renamed by the file (``i4_p057``) and keeps its first round and id (``inherited``); a decision of the file being made has
+    its own id and round (``p057``, round 4). Both read ``i4_p057``, so what a decision made is found again by the same key in every later file. A decision
+    measured in memory (``verify.dry_apply``) carries the round of the packet and, when inherited, already the ``i<round>_<id>`` id. None when the round
+    is not known (review C3): a bare id is no key (``contracts.check_building``)."""
+    import re
+
+    ident = str(dec.get("id") or "")
+    inh = dec.get("inherited") or {}
+    if isinstance(inh.get("round"), int) and inh.get("from"):
+        return f"i{inh['round']}_{inh['from']}"
+    if re.match(r"^i\d+_", ident):
+        return ident
+    rnd = dec.get("round")
+    return f"i{rnd}_{ident}" if isinstance(rnd, int) and not isinstance(rnd, bool) and ident else None
+
+
+def made_fields(dec: dict) -> dict:
+    """What a thing a decision makes records of its maker: ``made_by`` (``maker_key``; nothing when the round is unknown) and, when the decision answers a
+    standing decision of an earlier round again on the same thing (``effect.alias_of``, ``standing.inheritable``), ``made_by_alias``: the keys of the
+    decisions it superseded, so a later record of the old key still finds the thing (round R10 review, S1)."""
+    key = maker_key(dec)
+    if not key:
+        return {}
+    out = {"made_by": key}
+    alias = [a for a in ((dec.get("effect") or {}).get("alias_of") or []) if a and a != key]
+    if alias:
+        out["made_by_alias"] = list(alias)
+    return out
+
+
 def _seg_dist(pt, a, b) -> float:
     ax, ay, bx, by = a[0], a[1], b[0], b[1]
     dx, dy = bx - ax, by - ay
@@ -46,6 +78,84 @@ def _along(line, wall, tol: float) -> float:
     n = 12
     hits = sum(1 for i in range(n + 1) if _seg_dist((x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n), wall["start"], wall["end"]) <= tol)
     return hits / float(n + 1)
+
+
+def parallel(a0, a1, b0, b1, p: Optional[dict] = None) -> bool:
+    """Do the segments ``a0-a1`` and ``b0-b1`` run parallel within ``line_pair_angle_deg`` (the verifier's own tolerance, ``verify.wall_pair``)? A segment with
+    no length has no direction: it is not tested."""
+    p = p or _p()
+    ax, ay, bx, by = a1[0] - a0[0], a1[1] - a0[1], b1[0] - b0[0], b1[1] - b0[1]
+    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+    if la <= 1e-9 or lb <= 1e-9:
+        return True
+    return abs(ax * by - ay * bx) / (la * lb) <= math.sin(math.radians(float(p["line_pair_angle_deg"]))) + 1e-12
+
+
+_STAND_N = 12
+
+
+def _stand_samples(wall: dict, line, width: float, p: dict) -> tuple:
+    """``(covered sample indices, inside count, wide, parallel)`` of ``wall`` against the sampled ``line`` (``wall_stands_on``)."""
+    pad = float(p["line_wall_confirm_pad_m"])
+    (ax, ay), (bx, by) = wall["start"], wall["end"]
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy
+    thick = float(wall.get("thickness") or 0.0)
+    (x0, y0), (x1, y1) = line[0], line[1]
+    wide = float(width or 0.0) <= thick + 2.0 * pad + 1e-9
+    par = parallel(wall["start"], wall["end"], line[0], line[1], p)
+    inside, covered = 0, set()
+    for i in range(_STAND_N + 1):
+        x, y = x0 + (x1 - x0) * i / _STAND_N, y0 + (y1 - y0) * i / _STAND_N
+        t = ((x - ax) * dx + (y - ay) * dy) / ll if ll > 1e-12 else -1.0
+        if not -1e-6 <= t <= 1.0 + 1e-6:
+            continue
+        inside += 1
+        if _seg_dist((x, y), wall["start"], wall["end"]) <= thick / 2.0 + pad:
+            covered.add(i)
+    return covered, inside, wide, par
+
+
+def wall_stands_on(wall: dict, line, width: float, p: Optional[dict] = None) -> dict:
+    """Does the built ``wall`` stand on a drawn line set (``line``: its two end points, ``width``: the drawn pair's width)? (round R10 review, B1: ONE measure for
+    the apply guard, ``verify.built_wall_on``, the removal of a wall and the dry run.) The line is sampled; a sample counts only when it projects INSIDE the
+    wall's span (between its two ends; a point past an end never counts, the clamped distance of ``_along`` counted every point within the pad of an end) and lies
+    within half the wall's thickness plus ``line_wall_confirm_pad_m`` of the wall's axis; the wall must also cover the line set's cross-section (the line set is
+    not wider than the wall plus the pad on both sides: a 0.45 m pier does not stand on a 0.2 m wall) and run parallel to it within ``line_pair_angle_deg``
+    (review S4: a slanted line across a wall stands on nothing). Returns ``inside`` (share of the line inside the span), ``covered`` (share inside the span AND
+    in the band), ``overlap_m`` (length of the line that stands on the wall), ``wide``, ``parallel`` and ``stands`` (``covered`` at least
+    ``line_wall_overlap_share``, ``wide`` and ``parallel``)."""
+    p = p or _p()
+    covered, inside, wide, par = _stand_samples(wall, line, width, p)
+    n = float(_STAND_N + 1)
+    cov = len(covered) / n
+    length = math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1])
+    return {"inside": inside / n, "covered": cov, "overlap_m": round(length * cov, 3), "wide": wide, "parallel": par,
+            "stands": bool(wide and par and cov >= float(p["line_wall_overlap_share"]))}
+
+
+def walls_stand_on(walls: list, line, width: float, p: Optional[dict] = None) -> dict:
+    """Do the walls of a level, together, stand on a line set (round R10 review, S5)? A drawn wall split at a junction is two walls end to end on one line: each
+    covers part of the line set, together they cover it. A sample is covered when ANY wall that is parallel to the line set and wide enough covers it (the
+    union of ``wall_stands_on``'s samples); the line set stands when the union reaches ``line_wall_overlap_share``. Returns ``stands``, ``covered`` (the union),
+    ``overlap_m`` and ``walls``: the ids of the walls that cover more than one sample, the one that covers most first (the host of a glazed wall)."""
+    p = p or _p()
+    union: set = set()
+    own: list = []
+    for w in walls:
+        if not (w.get("start") and w.get("end")):
+            continue
+        covered, _inside, wide, par = _stand_samples(w, line, width, p)
+        if wide and par and covered:
+            union |= covered
+            own.append((len(covered), w.get("id"), covered))
+    own.sort(key=lambda r: -r[0])
+    n = float(_STAND_N + 1)
+    cov = len(union) / n
+    length = math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1])
+    ids = [i for k, i, _c in own if k > 1] or [i for _k, i, _c in own[:1]]
+    stands = cov >= float(p["line_wall_overlap_share"]) and bool(own)
+    return {"stands": stands, "covered": cov, "overlap_m": round(length * cov, 3), "walls": ids if stands else []}
 
 
 def _record(decisions, level: str, rid) -> Optional[dict]:
@@ -176,10 +286,14 @@ def partition_thickness(building: dict, lid, p: dict) -> float:
     return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
 
 
-def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None) -> tuple:
+def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None, refused: Optional[list] = None) -> tuple:
     """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
     projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
-    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``."""
+    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``. Review S2: an opening as wide as the drawn line
+    (``fills_line``, measured on the packet's reading) is clamped to the host of THIS run, between its ends (centred where the tag says, kept inside the
+    wall); when the host is shorter by more than ``tag_fills_line_tol_m`` the line the tag measured is not this wall: the opening is not cut and the reason is
+    appended to ``refused`` (``set_line_role`` says ``failed``). The solid margin ``build_opening_margin_m`` is the rule of a tag that does not fill its line
+    (``verify.glazed_openings``); a tag that fills it has none by its own evidence."""
     p = _p()
     rp = AR.params()
     lid = host.get("level_id")
@@ -193,6 +307,17 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         t = max(0.0, min(1.0, ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)))
         centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
         width = float(op["width"])
+        if op.get("fills_line") and width > ln:
+            if width - ln > p["tag_fills_line_tol_m"] + 1e-9:
+                if refused is not None:
+                    refused.append(f"{op.get('tag')}: the opening is {width:.2f} m (the whole drawn line) and {host['id']} is {ln:.2f} m between its ends "
+                                   f"(more than {p['tag_fills_line_tol_m']:.2f} m shorter): the line the tag measured is not this wall")
+                continue
+            width = ln                                                      # within the tolerance: the opening is the wall between its ends
+        if op.get("fills_line"):
+            half = width / 2.0
+            tt = max(half / ln, min(1.0 - half / ln, t))                    # review S2: the whole opening lies on the wall
+            centre = [round(x0 + (x1 - x0) * tt, 4), round(y0 + (y1 - y0) * tt, 4)]
         if any(math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1]) <= float(o.get("width") or 0.0) / 2.0 + rp["place_tol_m"]
                for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")):
             skipped.append(op.get("tag"))
@@ -200,13 +325,17 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
         ev = AR.evidence(dec, "reading_agent_glazed_wall")
         ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
-                                                f"{width:.2f} x {float(op['height']):.2f} m; {dec.get('reason')}")
+                                                f"{width:.2f} x {float(op['height']):.2f} m"
+                                                + (f"; the tag is as wide as the drawn line ({float(op.get('tag_width') or width):.2f} m tag, {width:.2f} m line): "
+                                                   f"the whole line is the opening, no solid margin" if op.get("fills_line") else "") + f"; {dec.get('reason')}")
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
-             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev],
+             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], **made_fields(dec),
              "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
+        if op.get("fills_line"):
+            o["fills_line"] = True
         building.setdefault("openings", []).append(o)
         made.append(o["id"])
     return made, skipped
@@ -221,11 +350,64 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
     host = next((w for w in building.get("walls") or [] if w.get("id") == (out.get("changed") or {}).get("wall")), None)
     if host is None:
         return dict(out, message=out["message"] + "; its openings are recorded: the wall it stands on is not in this reading")
-    ids, skipped = cut_glazed_openings(building, host, ops, dec, shifts)
+    refused: list = []
+    ids, skipped = cut_glazed_openings(building, host, ops, dec, shifts, refused)
+    if refused and not ids and not skipped:
+        return dict(AR.outcome(dec, "failed", f"{out['message']}; no opening cut: " + "; ".join(refused)), changed=out.get("changed"))
     note = (f"; cut {len(ids)} opening(s) from the drawn size tags ({', '.join(ids)})" if ids else "; no opening cut") \
-        + (f", {len(skipped)} stand already ({', '.join(str(x) for x in skipped)})" if skipped else "")
+        + (f", {len(skipped)} stand already ({', '.join(str(x) for x in skipped)})" if skipped else "") + (f"; not cut: {'; '.join(refused)}" if refused else "")
     changed = dict(out.get("changed") or {}, openings=ids)
     return dict(out, outcome="applied" if ids or out["outcome"] == "applied" else "confirmed", message=out["message"] + note, changed=changed)
+
+
+def made_by_keys(thing: dict) -> set:
+    """The keys a thing a decision made answers to: its ``made_by`` and the keys of the decisions it superseded (``made_by_alias``, round R10 review S1)."""
+    return ({thing["made_by"]} if thing.get("made_by") else set()) | set(thing.get("made_by_alias") or [])
+
+
+def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
+    """The id of the wall a ``line_role`` decision stands on (round R10, cause 1). ``a3`` is the third agent wall of a storey IN THE ORDER THIS RUN BUILT
+    THEM: a run with one more wall built before it (a decision that was confirmed in another run and builds here) numbers it ``a4``. A decision on a wall
+    another decision made therefore records the maker (``effect.target_made_by``, the ``made_by`` of the wall it pointed at) and is carried to the wall
+    that decision made in THIS run, the one nearest the place it recorded when the maker made several. The positional ``effect.target`` is used ONLY when
+    no maker is recorded. When a maker is recorded and no wall of it stands in this run (it built nothing here, or it was answered again, review B2), the wall is
+    the one at the place the decision recorded (``pointed[target].at_m``, within ``ident_place_tol_m``), whatever its id; none there: None (the caller says
+    ``not_found``). The positional id of a recorded maker is never used: the number may name another decision's wall."""
+    mk = e.get("target_made_by")
+    if not mk:
+        return e.get("target")
+    at = (((e.get("pointed") or {}).get(e.get("target"))) or {}).get("at_m")
+    at = _moved([at], e.get("level"), shifts)[0] if at else None
+    cands = [w for w in walls if mk in made_by_keys(w)]
+    if cands:
+        if len(cands) > 1 and at:
+            cands.sort(key=lambda w: _seg_dist(at, w["start"], w["end"]))
+        return cands[0]["id"]
+    # the maker's wall is not here (round R10 review, B2, S7): the wall at the recorded place, and only a wall that is the maker's wall again: PARALLEL to the
+    # axis the verdict recorded (``effect.target_axis``, within ``line_pair_angle_deg``), its span holding the recorded centre, within ``ident_place_tol_m``
+    # of it, nearest first; a DRAWN wall (no maker) only when it stands on that axis by ``wall_stands_on``. Never a perpendicular or a beside wall; no axis
+    # recorded or none such: None (the caller says ``not_found``)
+    axis = e.get("target_axis")
+    if not at or not (isinstance(axis, dict) and axis.get("start") and axis.get("end")):
+        return None
+    p = _p()
+    a0, a1 = _moved([axis["start"], axis["end"]], e.get("level"), shifts)
+    maker_line = {"start": a0, "end": a1, "thickness": float(axis.get("thickness") or 0.0)}
+    tol = float(p["ident_place_tol_m"])
+    near = []
+    for w in walls:
+        if not (w.get("start") and w.get("end")) or not parallel(w["start"], w["end"], a0, a1, p):
+            continue
+        dx, dy = w["end"][0] - w["start"][0], w["end"][1] - w["start"][1]
+        ll = dx * dx + dy * dy
+        t = ((at[0] - w["start"][0]) * dx + (at[1] - w["start"][1]) * dy) / ll if ll > 1e-12 else -1.0
+        d = _seg_dist(at, w["start"], w["end"])
+        if not 0.0 <= t <= 1.0 or d > tol:
+            continue
+        if not w.get("made_by") and not wall_stands_on(w, [a0, a1], maker_line["thickness"], p)["stands"]:
+            continue
+        near.append((d, w["id"]))
+    return min(near)[1] if near else None
 
 
 def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
@@ -234,7 +416,15 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
     e = dec["effect"]
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
-    if role == "wall" and was != "wall":
+    target_id = target_wall_id(walls, e, shifts)
+    if e.get("target_made_by") and target_id is None:
+        return AR.outcome(dec, "not_found", f"{e.get('target')}: no wall made by {e['target_made_by']} stands in this run and none stands at the place the "
+                                            f"decision recorded (within {p['ident_place_tol_m']:.1f} m): nothing is cut or changed in another wall")
+    # round R10 (cause 2): ``was: wall`` on a LINE SET (``entities`` is the one record id of the pair: a published file of before the fix, the draft's role
+    # label) says what was read, not that a wall stands: the pair is built unless a wall stands on it (below). A decision on a built wall (``entities`` are
+    # its evidence) has nothing to build
+    unbuilt_label = was == "wall" and isinstance(e.get("entities"), str) and target_id not in {w.get("id") for w in walls}
+    if role == "wall" and (was != "wall" or unbuilt_label):
         if e.get("from_box") and e.get("line"):
             # round R3 (item 6): the drawn lines the code resolved in a picture box (a pair or a single line): the verdict carries them, no
             # decision record of the wall reader is needed
@@ -252,12 +442,14 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
             else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
-        for w in walls:
-            if _along(line, w, max(thick, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
-                return AR.outcome(dec, "confirmed", f"{w['id']} stands on {e.get('target')} already", {"wall": w["id"]})
+        on = walls_stand_on(walls, line, width, p)          # round R10 review (B1, S5): the one measure; walls end to end on the line set count together
+        if on["stands"]:
+            return AR.outcome(dec, "confirmed", f"{', '.join(on['walls'])} {'stands' if len(on['walls']) == 1 else 'stand together'} on {e.get('target')} already "
+                                                f"({on['overlap_m']:.2f} m of the line set)", {"wall": on["walls"][0], **({"walls": on["walls"]} if len(on["walls"]) > 1 else {})})
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
         wid = f"w_{lid}_a{n}"
+        was = "notation" if was == "wall" else was
         ev = AR.evidence(dec, "reading_agent_line_role")
         # review of 9 Dec 2026 (S4): the method is where the geometry comes from: strokes drawn on a layer of the file are ``vector``
         # whatever the decision's label says (the label says how sure the reading of them is, ``inferred`` on the wall)
@@ -266,6 +458,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                        f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}")
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
                "thickness": thick, "exterior": False, "status": "unverified", "inferred": dec.get("label") == "inferred", "evidence": [ev],
+               **made_fields(dec),
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
         if heights:
             new["height"] = heights[len(heights) // 2]
@@ -278,12 +471,13 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                           + (f", joined at {len(joins)} end(s) to {', '.join(sorted({j['to'] for j in joins}))}" if joins else ""),
                           {"role": [was, "wall"], "wall": wid, **({"joined": joins} if joins else {})})
     if role in NON_WALL and was == "wall":
-        target = next((w for w in walls if w.get("id") == e.get("target")), None)
+        target = next((w for w in walls if w.get("id") == target_id), None)
         if target is None:
             rec = _record(decisions, lid, e.get("entities"))
             line = (rec or {}).get("line")
             if line:
-                match = [w for w in walls if _along(line, w, max(p["line_wall_thickness_min_m"], float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_pad_m"]) >= p["line_wall_overlap_share"]]
+                lw = float(((rec or {}).get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
+                match = [w for w in walls if wall_stands_on(w, line, lw, p)["stands"]]          # review S6: the same measure as the confirmation
                 target = match[0] if len(match) == 1 else None
         if target is None:
             return AR.outcome(dec, "not_found", f"no wall of {lid} stands on {e.get('target')}")
@@ -299,20 +493,29 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         if not pair:
             return AR.outcome(dec, "recorded", f"{target['id']}: the wall reader's pair record is not in this run, so it cannot be shown that the "
                                                f"wall is only that pair; the decision is recorded")
-        tol = max(p["line_wall_thickness_min_m"], float(target.get("thickness") or 0.0), float((rec.get("features") or {}).get("width") or 0.0)) / 2.0 \
-            + p["line_wall_pad_m"]
-        share = _along([tuple(target["start"]), tuple(target["end"])], {"start": pair[0], "end": pair[1]}, tol)
-        if share < p["line_wall_overlap_share"]:
-            return AR.outcome(dec, "failed", f"{target['id']} runs on beyond the drawn pair {rec.get('id')} (only {share:.0%} of it lies on the pair, "
-                                             f"at least {p['line_wall_overlap_share']:.0%}): it carries more than that pair, it stays a wall")
+        # review S6: a wall is removed only when it stands on that line set by the same measure as a confirmation (inside the span, across the thickness,
+        # parallel), and the pair stands on the wall the other way round (the wall does not run on beyond the pair): both are logged in the removal record
+        pair_w = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
+        on_pair = wall_stands_on(target, pair, pair_w, p)
+        pair_on_wall = wall_stands_on({"start": pair[0], "end": pair[1], "thickness": pair_w}, [tuple(target["start"]), tuple(target["end"])],
+                                      float(target.get("thickness") or 0.0), p)
+        measure = {"wall_on_pair": on_pair, "pair_covers_wall": pair_on_wall}
+        if not on_pair["stands"]:
+            return AR.outcome(dec, "failed", f"{target['id']} does not stand on the drawn pair {rec.get('id')} (inside its span {on_pair['inside']:.0%}, covered "
+                                             f"{on_pair['covered']:.0%}, across its thickness {'yes' if on_pair['wide'] else 'no'}, parallel "
+                                             f"{'yes' if on_pair['parallel'] else 'no'}): a drawn wall that is not that pair is not removed")
+        if not pair_on_wall["stands"]:
+            return AR.outcome(dec, "failed", f"{target['id']} runs on beyond the drawn pair {rec.get('id')} (only {pair_on_wall['covered']:.0%} of it lies on the "
+                                             f"pair, at least {p['line_wall_overlap_share']:.0%}): it carries more than that pair, it stays a wall")
         building["walls"] = [w for w in building["walls"] if w is not target]
         building.setdefault("agent_removed_walls", []).append({"wall": target, "role": role, "decision": dec.get("id"), "model": dec.get("model"),
                                                               "round": dec.get("round"), "label": dec.get("label"),
-                                                              "reason": str(dec.get("reason") or "")[:300]})
+                                                              "reason": str(dec.get("reason") or "")[:300], "measure": measure})
         return AR.outcome(dec, "applied", f"{target['id']} is {role}, no room needs it: removed (its record is kept in agent_removed_walls)",
                           {"role": ["wall", role], "wall": target["id"]})
-    return AR.outcome(dec, "confirmed", f"{e.get('target')} is {was or 'a wall'} already: nothing to change",
-                      {"wall": e["target"]} if role == "wall" and e.get("target") in {w.get("id") for w in walls} else None)
+    return AR.outcome(dec, "confirmed", f"{target_id} is {was or 'a wall'} already: nothing to change"
+                      + (f" ({e.get('target')} in the packet: the wall {e['target_made_by']} made here)" if target_id != e.get("target") else ""),
+                      {"wall": target_id} if role == "wall" and target_id in {w.get("id") for w in walls} else None)
 
 
 # ------------------------------------------------------------------------------------------------------ room_add
@@ -482,7 +685,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
                                                                                        f"({dec.get('reason')})"},
-                "label_role": True, "label_placeholder": None,
+                "label_role": True, "label_placeholder": None, **made_fields(dec),
                 "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
         if e["type"] in SCHEMA_ROOM_TYPE:
             room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
@@ -493,6 +696,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                                                       f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}")
     room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label.title(), "label_raw": label, "room_type": B.room_type_for(label, area),
             "polygon": ring, "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
+            **made_fields(dec),
             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
     building.setdefault("rooms", []).append(room)
     return AR.outcome(dec, "applied", f"{room['id']}: {label!r}, {area:.1f} m2 on {lid} (the closed face round the label)", {"room": room["id"]})
@@ -536,7 +740,7 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
          "height": max(float(a.get("height") or 0), float(b.get("height") or 0)) or None,
          "sill_height": 0.0 if e["type"] == "door" else next((x.get("sill_height") for x in (a, b) if x.get("type") == "window"), a.get("sill_height")),
          "swing_side": next((x.get("swing_side") for x in (a, b) if x.get("swing_side")), None), "status": "unverified", "inferred": True, "merged_from": ids,
-         "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
+         **made_fields(dec), "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening_merge", {"merged": [ids, f"o_{e.get('level')}_m{n}"]})}
     if o["height"] is None:
         o.pop("height")
@@ -582,6 +786,7 @@ def add_opening(building: dict, dec: dict, params: dict) -> dict:
          "height": min(rp["window_height_m"], h - rp["window_sill_m"]) if kind == "window" else min(rp["door_height_m"], h),
          "sill_height": rp["window_sill_m"] if kind == "window" else 0.0, "swing_side": None, "status": "unverified", "inferred": True,
          "assumed": ["height", "sill_height"] + (["width"] if not e.get("width") else []), "evidence": [ev],
+         **made_fields(dec),
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening", {"added": [None, f"o_{lid}_a{n}"]})}
     building.setdefault("openings", []).append(o)
     return AR.outcome(dec, "applied", f"{o['id']}: a {kind} of {width:.2f} m in {wall['id']} at {e.get('target')}", {"opening": o["id"]})
