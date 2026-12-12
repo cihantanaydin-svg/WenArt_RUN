@@ -12978,3 +12978,34 @@ through the row, the contract and the status reason. They fail on the code befor
 **Lesson (text for `lessons add`, the coordinator numbers it).** "A finding that names a door or a window the reading lacks is a fact about the drawing
 only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole
 level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing."
+
+## Round R8, cause 4: RC2 sees a storey the reader's pin turned half a circle or mirrored (12 Dec 2026)
+
+**What was seen.** In the R6 cause-1 fixture (`synthetic-43-storey-twice`, first-floor plans drawn as the mirror image of the ground floor's, two door-pair
+anchors) the pinned L1 is the drawing turned 180 degrees and mirrored; its stair room stands 5.9 m from L0's (centres: Merdiven 3.61 against 9.39 m in x),
+and RC2 said nothing: it reads anchors FROM THE DRAWING (axis bubbles, arc sets, stair-layer lines), and on a storey laid upside down none of them fits
+a level's anchors in either frame, so `gaps` is empty and the level is skipped.
+
+**The rule** (`reading_check.core_stacking`, `pinned_levels`). For a storey the reader's pin placed (its region registration is `agent_anchor`, or the
+page record says the ingest `mirrored` it) the MODEL's stair core (its stair rooms, else its stair pieces) must lie over the core of the storey below it:
+the outlines overlap by `STACK_CORE_OVERLAP` (0.5) of the smaller (a stair room differs in size from floor to floor, so a distance to its outline would
+say nothing for a room 5 m wide: the fixture's two rooms are 0.16 m apart at their nearest edges and 5.9 m apart at their centres). A storey whose core
+lies elsewhere, with the centres more than `STACK_TOL_M` apart, is an RC2 major (`claim: pinned_core`, `offset_m`, `candidates`): the message names the
+frames that would stack it, the storey turned 180 degrees about its own plan centre or mirrored about the vertical or horizontal axis through it (the
+inverse of what the pin did). Major, not critical: it is a hypothesis of the reader's pin. A storey no pin placed is not asked this.
+
+**Why the pair's flip kind (x) and the registered transform (y) differ.** Both are right, in two frames. The pair of anchors measures the mirror in the
+BUILDING frame against the registration the storey had before the pin (the stair-layer registration put L1 turned 180 degrees, `was.rotation_deg` 180), so
+the mirror is about the vertical axis (`x`). The transform a page keeps (`transform_to_building`, the page record's `mirrored`) is relative to the DRAWING:
+a mirror about the vertical axis after a turn of 180 degrees is a reflection in y of the drawing. The wording was incomplete, not wrong: the outcome now
+says "[the storey was registered turned 180 degrees: the mirror about the vertical axis of the building is, in the drawing's own frame, a reflection in y
+(page record `mirrored`)]" and `registration` of `sheets.json` carries `net_reflection` (`y`) and `pre_pin_rotation_deg` (180). The old `rotation_deg: 180` of a
+mirrored registration stays (it is the turn before the mirror).
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (cause 4, 3): the unit case (a core off the core below is reported with the frame that stacks it; overlapping
+cores, an unpinned storey and a storey with no core are not), `pinned_levels`, and the R6 fixture (RC2 reports L1 once, the registration and the outcome carry the
+explanation). `tests/test_roundR6_fresh_reading_20261211.py` still proves path consistency; its docstring now says RC2 sees the case. `STACK_CORE_OVERLAP` is a
+module constant of `reading_check` like `STACK_TOL_M` (neither is in `defaults.yaml`).
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A storey the reader's pin turned or mirrored is checked on the model, not only on the
+drawing's anchors: its stair core must lie over the core below it, else RC2 says so and names the frame that would stack it."

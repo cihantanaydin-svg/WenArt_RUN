@@ -381,6 +381,10 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                     used.append(dec1)
                     d_theta, note = 0.0, (f"; MIRRORED about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis (the two anchors say the "
                                           f"storey is drawn as the mirror image of the one below: {pf.get('why')}; inferred)")
+                    turn = float((rb.registration or {}).get("rotation_deg") or 0.0) % 360.0
+                    if abs(turn - 180.0) <= 1.0:      # round R8 (cause 4): the axis is the building frame's, the page record's kind is the drawing's
+                        note += (f" [the storey was registered turned 180 degrees: the mirror about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis "
+                                 f"of the building is, in the drawing's own frame, a reflection in {'y' if fl['kind'] == 'x' else 'x'} (page record `mirrored`)]")
                 else:
                     note += f"; the mirror the verifier measured does not hold in the frames as they stand: {fnote or 'another axis'}"
         state, why = RG.anchor_state_flipped(shift, True, False, q, rb.id, flip_axis is not None)   # a storey on its anchor already still has to be mirrored

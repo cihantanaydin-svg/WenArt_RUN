@@ -60,6 +60,7 @@ from typing import Optional
 
 STACK_TOL_M = 0.05
 STACK_CRITICAL_M = 0.30
+STACK_CORE_OVERLAP = 0.5      # round R8 (cause 4): a stair core stacks on the core below when their outlines overlap by this share of the smaller
 AREA_TOL_SHARE = 0.05
 AREA_TOL_M2 = 1.0
 WALL_NEAR_M = 0.12            # a drawn face line this far beyond a model wall's half thickness still counts as built
@@ -351,6 +352,90 @@ def stacking(anchors: dict, reference: str, orders: Optional[dict] = None) -> li
                                 f"{sum(1 for g in gaps if g[1].startswith('the arc sets'))} arc sets"
                                 + (f", {lines[0][1]} {lines[0][0]:.2f} m" if lines else "") + ")",
                                 offset_m=round(typical, 3)))
+    return out
+
+
+def _stair_cores(building: dict, lid: str) -> list:
+    """The stair cores of a level, shapely outlines in building metres: its stair rooms (``sense.sense_type``), else its stair pieces."""
+    from wenart.reading_check import sense as S
+
+    rooms = [p for r in building.get("rooms") or [] if r.get("level_id") == lid and S.sense_type(r) == "stair"
+             for p in [S._poly(r.get("polygon"))] if p is not None]
+    if rooms:
+        return rooms
+    return [p for f in building.get("furniture") or [] if f.get("level_id") == lid and f.get("type") == "stair"
+            for p in [S._footprint(f)] if p is not None]
+
+
+def pinned_levels(building: dict, sheets: dict, pages: dict) -> dict:
+    """Round R8 (cause 4): ``{level: how}`` of the levels whose frame the reasoning reader's pin set: the page record says the ingest mirrored it
+    (``mirrored``) or its region's registration method is ``agent_anchor``."""
+    regions = {r.get("id"): r for r in (sheets or {}).get("regions") or []}
+    out = {}
+    for lid, pg in pages.items():
+        reg = (regions.get(pg.get("region")) or {}).get("registration") or {}
+        if pg.get("mirrored") or reg.get("method") == "agent_anchor":
+            how = []
+            if reg.get("method") == "agent_anchor":
+                how.append("placed by the reader's stacking anchor")
+            if pg.get("mirrored"):
+                how.append(f"the drawing mirrored in {pg['mirrored']}")
+            if reg.get("pre_pin_rotation_deg") not in (None, 0, 0.0):
+                how.append(f"registered turned {float(reg['pre_pin_rotation_deg']):.0f} degrees before the pin")
+            out[lid] = ", ".join(how)
+    return out
+
+
+def _core_overlap(a, b) -> float:
+    """The share of the smaller of two cores (shapely) that lies over the other: 1.0 for one over the other, 0.0 for two apart."""
+    small = min(a.area, b.area)
+    return float(a.intersection(b).area / small) if small > 0 else 0.0
+
+
+def core_stacking(building: dict, pinned: dict) -> list:
+    """Round R8 (cause 4): RC2 for a storey the reader's pin placed. The anchors RC2 reads from the drawing (axes, arc sets, stair lines) are
+    silent on a storey whose drawing was laid on the building turned half a circle or mirrored: nothing there fits a level's anchors in either
+    frame. The stair cores of the MODEL do not need them: a storey's stair core (its stair rooms, else its stair pieces) lies over the core of the
+    storey below it (the outlines overlap by ``STACK_CORE_OVERLAP`` of the smaller, a stair room differs in size from floor to floor, so a distance
+    to its outline would say nothing for a room 5 m wide). A pinned storey whose core lies elsewhere is reported (major: a hypothesis of the
+    reader's pin, not a measured fact) with the distance of the two cores' centres, which must exceed ``STACK_TOL_M``; the message says which frame
+    would stack it: the storey turned 180 degrees about its own plan centre, or mirrored about the vertical or horizontal axis through it (the
+    inverse of what the pin did)."""
+    from shapely import affinity
+    from shapely.ops import unary_union
+
+    from wenart.reading_check import sense as S
+
+    base = sorted((lv for lv in building.get("levels") or [] if not lv.get("base_level_id")), key=lambda lv: (lv.get("order") or 0, lv["id"]))
+    out = []
+    for lid, how in pinned.items():
+        me = next((lv for lv in base if lv["id"] == lid), None)
+        if me is None:
+            continue
+        mine = _stair_cores(building, lid)
+        below = next(((lv["id"], c) for lv in reversed(base) if (lv.get("order") or 0) < (me.get("order") or 0)
+                      for c in [_stair_cores(building, lv["id"])] if c), None)
+        if not mine or below is None:
+            continue
+        under_id, under = below
+        core, ref = unary_union(mine), unary_union(under)
+        gap = float(core.centroid.distance(ref.centroid))
+        if _core_overlap(core, ref) >= STACK_CORE_OVERLAP or gap <= STACK_TOL_M:
+            continue
+        rooms = [p for r in building.get("rooms") or [] if r.get("level_id") == lid for p in [S._poly(r.get("polygon"))] if p is not None]
+        centre = unary_union(rooms).centroid if rooms else core.centroid
+        cands = {"turned 180 degrees": affinity.rotate(core, 180.0, origin=(centre.x, centre.y)),
+                 "mirrored about the vertical axis": affinity.scale(core, xfact=-1.0, yfact=1.0, origin=(centre.x, centre.y)),
+                 "mirrored about the horizontal axis": affinity.scale(core, xfact=1.0, yfact=-1.0, origin=(centre.x, centre.y))}
+        shares = {k: round(_core_overlap(v, ref), 3) for k, v in cands.items()}
+        best = max(shares, key=shares.get)
+        stacks = [k for k, v in shares.items() if v >= STACK_CORE_OVERLAP]
+        out.append(_finding("RC2", "major", lid,
+                            f"{lid} does not stack on {under_id}: its stair core lies {gap:.2f} m from the core of {under_id} (their outlines overlap "
+                            f"{_core_overlap(core, ref):.0%}) in the frame its pin gave it ({how}); about its own plan centre it would overlap "
+                            + ", ".join(f"{v:.0%} {k}" for k, v in shares.items())
+                            + (f" (the frame '{best}' stacks it)" if stacks else " (no frame of these stacks it)"),
+                            offset_m=round(gap, 3), claim="pinned_core", candidates=shares, pinned=how))
     return out
 
 
@@ -883,6 +968,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     ref = reference or next((lid for lid in ("L0", "L1") if lid in anchors), next(iter(anchors), None))
     if ref:
         findings += stacking(anchors, ref, {lv["id"]: lv.get("order") for lv in building.get("levels") or []})
+    findings += core_stacking(building, pinned_levels(building, sheets, pages))      # round R8 (cause 4): a storey the reader's pin turned or mirrored
     # 5 Nov 2026 (Milestone 14 R5): the cross-document checks RC8-RC12 (elevations against the plans per floor,
     # sections against the levels, the site plan against the model, size tags against the openings read, twins and
     # typical floors against each other) join the reading check as ADVISORY findings: reported and counted apart,

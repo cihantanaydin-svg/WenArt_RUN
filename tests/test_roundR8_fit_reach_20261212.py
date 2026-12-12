@@ -10,7 +10,12 @@ from __future__ import annotations
 
 import copy
 
+import pytest
+
 import test_roundR5_reading_agent_20261210 as R5
+import test_roundR6_fresh_reading_20261211 as R6
+
+R6needs = pytest.mark.skipif(not R6.BASE.exists(), reason="projects/synthetic-43-storey-twice not present")
 
 
 # ================================================================================================================ cause 3
@@ -298,3 +303,66 @@ def test_r8_cause1_a_waiver_is_carried_into_the_verdict_row_the_contract_and_the
     assert any("waived.reason" in m for m in C.check_finding_verdicts_doc({"project": "p", "round": 1, "model": "m", "verdicts": bad}))
     recs = [dict(R3._loop_finding(id=effect["loop_id"]), status="open")]
     assert LP.mark_refuted_by_agent(recs, rows) == 1 and "[waived:" in recs[0]["status_reason"]
+
+
+# ================================================================================================================ cause 4
+def _core_building(upper_x=(10.0, 14.0)) -> dict:
+    def room(rid, lid, x0, x1, typ="stair"):
+        return {"id": rid, "level_id": lid, "label": "Merdiven" if typ == "stair" else "Salon", "room_type": typ, "polygon": _sq(x0, 0, x1, 4)}
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}],
+            "rooms": [room("r_L0_st", "L0", 0, 4), room("r_L0_sa", "L0", 4, 12, "living"), room("r_L1_st", "L1", *upper_x), room("r_L1_sa", "L1", 0, 10, "living")],
+            "walls": [], "openings": [], "furniture": []}
+
+
+def test_r8_cause4_rc2_reports_a_pinned_storey_whose_stair_core_lies_off_the_core_below_and_names_the_frame_that_stacks_it():
+    from wenart import reading_check as RC
+
+    b = _core_building()
+    out = RC.core_stacking(b, {"L1": "placed by the reader's stacking anchor, the drawing mirrored in y"})
+    assert len(out) == 1 and out[0]["check"] == "RC2" and out[0]["level_id"] == "L1" and out[0]["severity"] == "major"
+    assert out[0]["offset_m"] == 10.0 and out[0]["claim"] == "pinned_core" and "does not stack on L0" in out[0]["message"]
+    # the storey's plan spans x 0..14, its centre at x 7: turned 180 degrees or mirrored about the vertical axis puts its core at x 0..4 (over the core below)
+    assert out[0]["candidates"]["mirrored about the vertical axis"] >= RC.STACK_CORE_OVERLAP and "stacks it" in out[0]["message"]
+    # wrong cases: the cores overlap (a stair room differs in size from floor to floor); the level is not pinned (nothing is asked of it)
+    assert RC.core_stacking(_core_building(upper_x=(1.0, 6.0)), {"L1": "x"}) == []
+    assert RC.core_stacking(b, {}) == []
+    # no core on one of the two storeys: nothing to compare
+    b2 = _core_building()
+    b2["rooms"] = [r for r in b2["rooms"] if r["id"] != "r_L0_st"]
+    assert RC.core_stacking(b2, {"L1": "x"}) == []
+
+
+def test_r8_cause4_the_levels_a_pin_placed_are_the_pinned_levels():
+    from wenart import reading_check as RC
+
+    sheets = {"regions": [{"id": "r3", "registration": {"method": "agent_anchor", "pre_pin_rotation_deg": 180.0}},
+                          {"id": "r2", "registration": {"method": "reference"}}]}
+    pages = {"L1": {"region": "r3", "mirrored": "y"}, "L0": {"region": "r2"}}
+    got = RC.pinned_levels({}, sheets, pages)
+    assert list(got) == ["L1"] and "mirrored in y" in got["L1"] and "turned 180 degrees" in got["L1"]
+    assert RC.pinned_levels({}, {"regions": [{"id": "r3", "registration": {"method": "stair_layer"}}]}, {"L1": {"region": "r3"}}) == {}
+
+
+@R6needs
+def test_r8_cause4_the_r6_fixture_a_storey_turned_half_a_circle_is_seen_by_rc2_and_the_two_flip_kinds_are_explained(tmp_path_factory):
+    import json
+    from pathlib import Path
+
+    from wenart import reading_check as RC
+    from wenart import sheets as SH
+    from wenart.reading_agent import apply as AP
+
+    root = tmp_path_factory.mktemp("r8c4")
+    pd = R6._mirrored_project(root / "projects" / "mirrored-43")
+    sheets_doc = SH.run(pd, root / "sheets_only", no_ai=True).doc
+    doc = R6._accepted("mirrored-43", sheets_doc)
+    res = AP.rerun("mirrored-43", doc, root / "rerun", projects_dir=pd.parent)
+    rc2 = [f for f in RC.check(root / "rerun")["findings"] if f["check"] == "RC2"]
+    assert len(rc2) == 1 and rc2[0]["level_id"] == "L1" and rc2[0]["claim"] == "pinned_core", rc2
+    assert rc2[0]["offset_m"] > 4.0 and "does not stack on L0" in rc2[0]["message"] and "mirrored in y" in rc2[0]["message"]
+    # why the pair's flip kind (x, the building frame, against the registration the storey had) and the registered transform (y, the drawing's frame) differ
+    sheets = json.loads(Path(root / "rerun" / "sheets.json").read_text(encoding="utf-8"))
+    reg = next(r["registration"] for r in sheets["regions"] if r["id"] == "r3")
+    assert reg["pre_pin_rotation_deg"] == 180.0 and reg["net_reflection"] == "y" and reg["flip_axis_deg"] == 90.0
+    msg = next(o["message"] for o in res["sheet_outcomes"] if o["id"] == "a1")
+    assert "MIRRORED about the vertical axis" in msg and "registered turned 180 degrees" in msg and "a reflection in y" in msg, msg

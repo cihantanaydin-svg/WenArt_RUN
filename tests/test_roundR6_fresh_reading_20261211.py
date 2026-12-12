@@ -17,8 +17,8 @@ What the case proves, and what it does not (review pass 1 of round R6, finding 1
 ``apply`` and in fresh processes gives the same transforms, the same page records and the same self-check. It does not prove that the pinned first floor
 STACKS on the ground floor: the plan is drawn mirrored about its vertical middle (an ``x`` mirror in drawing units), the pins register it through the
 pre-pin turn of 180 degrees, so the transform the ingest keeps is a reflection in ``y`` (page record ``mirrored: y``) while the pair's flip is recorded
-as ``x`` ("MIRRORED about the vertical axis" in the outcome), and the stair room of the first floor stands about 4.7 m from the ground floor's. RC2 does
-not report it (it does not see a storey turned 180 degrees: carried over in ``r6_carryover.md``). No pod, no model, no network.
+as ``x`` ("MIRRORED about the vertical axis" in the outcome), and the stair room of the first floor stands about 4.7 m from the ground floor's. RC2 did
+not report it then; round R8 (cause 4, ``tests/test_roundR8_fit_reach_20261212.py``) adds the stair-core check of a pinned storey and reports it. No pod, no model, no network.
 """
 from __future__ import annotations
 
