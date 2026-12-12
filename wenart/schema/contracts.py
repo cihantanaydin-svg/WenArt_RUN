@@ -756,6 +756,12 @@ def check_anchor_effect(e: dict, where: str) -> list:
             out.append(f"{where}: effect.pair_flip is applied without saying which measure carried it (measured_by)")
     if e.get("measured") is not None and not isinstance(e["measured"], bool):
         out.append(f"{where}: effect.measured is not true or false")
+    # round R9 (review finding 11): the measure that carried a mirror is on the verdict too
+    if e.get("measured_by") is not None and e.get("measured_by") not in ("anchors", "wall_overlap", "stack"):
+        out.append(f"{where}: effect.measured_by is none of anchors, wall_overlap and stack")
+    if isinstance(pf, dict) and pf.get("confirmed_with") is not None and not (isinstance(pf["confirmed_with"], list) and len(pf["confirmed_with"]) == 2
+                                                                            and all(isinstance(x, str) for x in pf["confirmed_with"])):
+        out.append(f"{where}: effect.pair_flip.confirmed_with is not the two ids of the confirming anchors")
     # round R9 (cause 3): a shift-only anchor that the composed pins supersede is recorded, not applied: it names the anchors that supersede it
     sp = e.get("superseded")
     if sp is not None and not (isinstance(sp, dict) and isinstance(sp.get("by"), list) and sp["by"] and all(isinstance(x, str) for x in sp["by"])

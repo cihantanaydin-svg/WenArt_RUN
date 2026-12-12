@@ -557,3 +557,15 @@ def test_review10_a_record_that_the_second_run_removes_takes_its_text_and_its_ch
     done[4]["effect"]["anchor_b"]["at"] = list(a)                         # the effect was replaced in between: the two things lie together now
     VF.supersede_inherited(cx, done)
     assert "superseded" not in done[4]["effect"] and done[4]["changes_draft"] is True and "superseded by" not in done[4]["message"], done[4]["message"]
+
+
+def test_review11_the_contract_checks_the_verdicts_measure_and_the_confirming_anchors():
+    from wenart.schema import contracts as C
+
+    eff = {"op": "stacking_anchor", "levels": ["L0", "L1"], "things": ["a", "b"], "shift_m": [0.0, 0.0], "measured_by": "anchors",
+           "pair_flip": {"ok": True, "applied": True, "kind": "x", "axis_deg": 90.0, "pivot": [1.0, 2.0], "measured_by": "stack", "confirmed_by": "L2",
+                         "confirmed_with": ["p1", "p2"]}}
+    assert not [x for x in C.check_anchor_effect(eff, "d") if "measured_by" in x or "confirmed_with" in x]
+    assert [x for x in C.check_anchor_effect(dict(eff, measured_by="luck"), "d") if "measured_by" in x]
+    bad = dict(eff, pair_flip=dict(eff["pair_flip"], confirmed_with=["p1"]))
+    assert [x for x in C.check_anchor_effect(bad, "d") if "confirmed_with" in x]

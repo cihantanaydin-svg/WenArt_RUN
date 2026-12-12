@@ -13024,6 +13024,8 @@ Tests: `test_review5`, `test_review6`, `test_review8_9`. Lesson (to be numbered 
 applied; when it does not hold there, nothing is placed by the shift the verifier refused, and the failure is recorded with its reason; a mirror confirmed
 by the stack stands only on a confirming storey that was mirrored in the same run.
 
+**Review pass 1, finding 11 (contract).** `check_anchor_effect` also checks `effect.measured_by` (anchors, wall_overlap or stack) and `pair_flip.confirmed_with` (the two ids of the confirming anchors). Test: `test_review11`.
+
 ### Round R9, re-verification of real19 round 6 (12 Dec 2026; fresh packet, verify, apply and gate at code head 0967c987)
 
 The stored proposals of reader round 6 (`--reader-packet` the coordinator's packet, identity i4-7d7370cd0cb9) verified against a fresh packet made at
