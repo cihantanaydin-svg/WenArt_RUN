@@ -13134,3 +13134,24 @@ private (a door to a bedroom) joins every flat through the door union; the fallb
 
 **Lesson (text for `lessons add`, the coordinator numbers it).** "A thickness that separates flats from partitions is measured on the building itself (the gaps of
 the pairs a door joins) with a tolerance, never a fixed number; a door onto a balcony is neither an entrance nor an interior door."
+
+## Round R8, review pass 4 (12 Dec 2026)
+
+**P4-1: the `partition_m` cache is gone.** It was keyed on the building's memory id plus its opening and room counts, so an in-place edit that keeps the counts
+(every door retyped to a window) returned the old value, the three partition parameters were not in the key, and a freed building's id reused by another building
+with the same counts returned that building's value. `partition_m` is now computed once per call of a completion rule (`no_door_levels`, `complete`) and passed
+down (`partition=` of `flats_of`, `interior_doors`, `level_draws_interior_doors`); a caller that passes none gets a fresh value. The wrong-case test
+(`test_r8_review4_partition_m_is_never_stale...`) retypes the doors in place, builds two buildings in turn and changes the three parameters; it fails on the cached code.
+
+**Named limits for the next round (not fixed).**
+- L-1: the fallback partition of a building with no door-joined pair should be the level's thinnest wall class (the reading already has `line_partition_max_m` /
+  `line_partition_default_m` in `reading_agent`), not one default; real21 with its doors stripped gives 8 flats.
+- L-2: a flat's hall becomes a common room when no door is drawn, because the private-door guard of `common_rooms` cannot act without doors.
+- L-3: the entrance storey (smallest |elevation|) is wrong for a raised ground floor, for elevations measured from a lowest garage, for twin storeys and when
+  elevations are missing; it should come from the terrain and the level marks, and several storeys should be allowed.
+- L-4: a one-dwelling ground floor with a front and a back door and no interior door counts as "draws interior doors" (2 entrances > 1 flat); the completion is
+  refused, which is the safe side.
+- L-5: a group of rooms with no habitable room counts as a flat, and a hall misread as private joins every flat.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A measured value is computed per call or keyed on a content fingerprint with every parameter,
+never on a memory id and counts; an in-place edit must give a fresh value."

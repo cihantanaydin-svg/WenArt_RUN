@@ -761,3 +761,26 @@ def test_r8_review3_a_balcony_door_is_no_entrance_and_no_interior_door_so_a_two_
     assert DO.level_draws_interior_doors(b, "L1", p) == 0
     b["levels"] = [{"id": "L1", "order": 1, "elevation": 0.0}]
     assert {o["id"]: k for o, _w, _t, k in DO.door_kinds(b, "L1", p)}["d_out"] == "entrance"
+
+
+# ================================================================================================================ review pass 4
+def test_r8_review4_partition_m_is_never_stale_after_an_in_place_edit_for_two_buildings_or_for_other_parameters():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    b = _plan_with_flats(0.25, doors=True)
+    assert abs(DO.partition_m(b, p) - 0.25) < 1e-6
+    for o in b["openings"]:                      # in place, the counts unchanged: no door joins a pair any more
+        o["type"] = "window"
+    assert DO.partition_m(b, p) == p["door_twin_partition_default_m"]
+    # two buildings, one after the other (and a freed one: the memory id may be reused): each gets its own value
+    for gap in (0.10, 0.25, 0.10, 0.25):
+        x = _plan_with_flats(gap, doors=True)
+        assert abs(DO.partition_m(x, p) - gap) < 1e-6, gap
+        del x
+    # the three parameters are read on every call
+    c = _plan_with_flats(0.25, doors=True)
+    assert abs(DO.partition_m(c, p) - 0.25) < 1e-6
+    assert DO.partition_m(c, dict(p, door_twin_partition_range_m=[0.05, 0.2])) == p["door_twin_partition_default_m"]
+    assert DO.partition_m(c, dict(p, door_twin_partition_default_m=0.07, door_twin_partition_range_m=[0.3, 0.4])) == 0.07
+    assert not hasattr(DO, "_PARTITION_CACHE")

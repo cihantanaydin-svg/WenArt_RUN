@@ -148,18 +148,13 @@ def common_rooms(vb: dict, lid: str, p: dict, links: Optional[list] = None) -> s
     return out | {rid for rid in cand if rid not in joined_private and not _private(rid)}
 
 
-_PARTITION_CACHE: dict = {}
-
-
 def partition_m(vb: dict, p: dict) -> float:
     """Round R8 review (P3-1): the thickness of the building's partitions, measured on the reading itself: the median outline gap of the pairs of
     non-common rooms that a door, gap or separator joins (so certainly one flat), over all levels, gaps within ``door_twin_partition_range_m``. A building
-    with no such pair gets ``door_twin_partition_default_m``."""
+    with no such pair gets ``door_twin_partition_default_m``. No cache (review of R8, P4-1: a key on the building's id and counts returned stale values): it is
+    computed once per call of a rule and passed down (``partition=`` of ``flats_of``, ``interior_doors`` and ``level_draws_interior_doors``)."""
     from wenart.reading_check import sense as S
 
-    key = (id(vb), len(vb.get("openings") or []), len(vb.get("rooms") or []))
-    if key in _PARTITION_CACHE:
-        return _PARTITION_CACHE[key]
     lo, hi = (float(x) for x in p["door_twin_partition_range_m"])
     gaps = []
     for lv in vb.get("levels") or []:
@@ -179,13 +174,10 @@ def partition_m(vb: dict, p: dict) -> float:
                         gaps.append(d)
     gaps.sort()
     out = (gaps[len(gaps) // 2] if len(gaps) % 2 else (gaps[len(gaps) // 2 - 1] + gaps[len(gaps) // 2]) / 2.0) if gaps else float(p["door_twin_partition_default_m"])
-    if len(_PARTITION_CACHE) > 64:
-        _PARTITION_CACHE.clear()
-    _PARTITION_CACHE[key] = out
     return out
 
 
-def flats_of(vb: dict, lid: str, p: dict, common: set, links: Optional[list] = None) -> int:
+def flats_of(vb: dict, lid: str, p: dict, common: set, links: Optional[list] = None, partition: Optional[float] = None) -> int:
     """The number of flats of a level (round R8 review, P2-1 and P3-1): the groups of its rooms that are not common. Two rooms are in one flat when a door,
     gap or separator joins them, or when only a partition stands between them: their outline gap is at most the building's own partition thickness
     (``partition_m``, measured from the door-joined pairs) plus ``door_twin_partition_tol_m``; a thicker wall is a party wall and separates them unless a door
@@ -194,7 +186,7 @@ def flats_of(vb: dict, lid: str, p: dict, common: set, links: Optional[list] = N
 
     polys = {r["id"]: _poly(r.get("polygon")) for r in vb.get("rooms") or [] if r.get("level_id") == lid and r["id"] not in common}
     polys = {k: q for k, q in polys.items() if q is not None}
-    gap, parent = partition_m(vb, p) + float(p["door_twin_partition_tol_m"]), {k: k for k in polys}
+    gap, parent = (partition if partition is not None else partition_m(vb, p)) + float(p["door_twin_partition_tol_m"]), {k: k for k in polys}
 
     def find(x):
         while parent[x] != x:
@@ -271,7 +263,7 @@ def entrance_doors(vb: dict, lid: str, p: dict, signs: bool = False) -> list:
     return [(o, t) for o, _w, t, k in door_kinds(vb, lid, p, signs) if k == "entrance"]
 
 
-def interior_doors(vb: dict, lid: str, p: dict, signs: bool = False) -> list:
+def interior_doors(vb: dict, lid: str, p: dict, signs: bool = False, partition: Optional[float] = None) -> list:
     """Round R8 (cause 3, reviewed): ``[(opening, [room ids])]``, the DRAWN doors of a level that are a flat's own (``door_kinds`` ``interior``). The
     entrance doors of a level cannot be more than its flats (``flats_of`` x ``door_twin_entrance_per_flat``), the doors from the outside into the common space
     left out; when they are more, the plan draws interior doors that the reading took for entrances: every drawn door but the balcony and outer ones is
@@ -282,25 +274,26 @@ def interior_doors(vb: dict, lid: str, p: dict, signs: bool = False) -> list:
     common = common_rooms(vb, lid, p, links)
     kinds = door_kinds(vb, lid, p, signs, links, common)
     own = [o for o, wall, t, k in kinds if k == "entrance" and not (wall is not None and wall.get("exterior") and any(rid in common for rid in t))]
-    if len(own) > flats_of(vb, lid, p, common, links) * int(p["door_twin_entrance_per_flat"]):
+    if len(own) > flats_of(vb, lid, p, common, links, partition) * int(p["door_twin_entrance_per_flat"]):
         return [(o, t) for o, _w, t, k in kinds if k in ("entrance", "interior")]
     return [(o, t) for o, _w, t, k in kinds if k == "interior"]
 
 
-def level_draws_interior_doors(vb: dict, lid: str, p: Optional[dict] = None, signs: bool = False) -> int:
+def level_draws_interior_doors(vb: dict, lid: str, p: Optional[dict] = None, signs: bool = False, partition: Optional[float] = None) -> int:
     """How many interior doors or gaps the level draws (``interior_doors``). A plan that draws only the entrance doors of its flats draws no
     interior door: it leaves them to the reader (round R8, cause 3)."""
-    return len(interior_doors(vb, lid, p if p is not None else C.params(), signs))
+    return len(interior_doors(vb, lid, p if p is not None else C.params(), signs, partition))
 
 
 def no_door_levels(vb: dict, p: dict) -> list:
     """The levels that draw no interior door and hold at least ``door_twin_rooms_min`` rooms: ``[{"level", "rooms", "drawn_doors"}]``
     (``drawn_doors``: the entrance doors it draws, round R8 cause 3)."""
     out = []
+    part = partition_m(vb, p)                 # once for the call, not per level
     for lv in vb.get("levels") or []:
         lid = lv.get("id")
         rooms = [r for r in vb.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon")) is not None]
-        if len(rooms) >= int(p["door_twin_rooms_min"]) and level_draws_interior_doors(vb, lid, p) == 0:
+        if len(rooms) >= int(p["door_twin_rooms_min"]) and level_draws_interior_doors(vb, lid, p, partition=part) == 0:
             out.append({"level": lid, "rooms": len(rooms), "drawn_doors": level_draws_doors(vb, lid)})
     return out
 
@@ -329,9 +322,10 @@ def twin_sources(vb: dict, p: dict) -> list:
     from wenart.reading_check import sense as S
 
     out = []
+    part = partition_m(vb, p)                 # once for the call, not per level
     for lv in vb.get("levels") or []:
         lid = lv.get("id")
-        inner = {o["id"] for o, _t in interior_doors(vb, lid, p)}       # round R8 (cause 3): only a flat's interior doors are carried
+        inner = {o["id"] for o, _t in interior_doors(vb, lid, p, partition=part)}       # round R8 (cause 3): only a flat's interior doors are carried
         if not inner:
             continue
         rooms = {r["id"]: r for r in vb.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon")) is not None}
