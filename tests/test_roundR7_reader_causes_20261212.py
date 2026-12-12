@@ -126,7 +126,7 @@ def test_cause1_a_jog_between_two_wall_runs_a_few_cm_apart_is_bridged_a_gap_of_a
 
 
 # ------------------------------------------------------------------------------------------------------ cause 1c: a wall extension
-def _short_north(end=4.0):
+def _short_north(end=4.2):
     """A box whose north wall is built only to x = ``end``; the drawn line of the north wall runs to x = 5."""
     return _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 5), (end, 5)), ((0, 0), (0, 5))])
 
@@ -151,13 +151,13 @@ def test_cause1c_a_wall_on_a_line_that_runs_on_past_it_asks_an_extension_not_not
     from wenart.reading_agent import params
 
     p = params()
-    w = {"start": [0, 5], "end": [4.0, 5], "thickness": 0.2}
-    assert AB.wall_extension(w, [(0, 5), (5, 5)], p) == {"start_m": 0.0, "end_m": 1.0, "overlap_m": 4.0}
-    assert AB.wall_extension(w, [(-0.5, 5.001), (5, 5.001)], p) == {"start_m": 0.5, "end_m": 1.0, "overlap_m": 4.0}, "1 mm off the axis: still the same line"
-    assert AB.wall_extension(w, [(0, 5), (4.03, 5)], p) is None, "3 cm past the end is the same end (under wall_extend_min_m)"
-    assert AB.wall_extension(w, [(0, 5), (4, 5)], p) is None, "it reaches the line's ends already"
+    w = {"start": [0, 5], "end": [4.5, 5], "thickness": 0.2}
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p) == {"start_m": 0.0, "end_m": 0.5, "overlap_m": 4.5}
+    assert AB.wall_extension(w, [(-0.4, 5.001), (5, 5.001)], p) == {"start_m": 0.4, "end_m": 0.5, "overlap_m": 4.5}, "1 mm off the axis: still the same line"
+    assert AB.wall_extension(w, [(0, 5), (4.53, 5)], p) is None, "3 cm past the end is the same end (under wall_extend_min_m)"
+    assert AB.wall_extension(w, [(0, 5), (4.5, 5)], p) is None, "it reaches the line's ends already"
     assert AB.wall_extension(w, [(0, 5.4), (5, 5.4)], p) is None, "40 cm beside the wall is another line"
-    assert AB.wall_extension(w, [(3.9, 5), (9, 5)], p) is None, "the wall lies on only 0.1 m of it: not mostly on it"
+    assert AB.wall_extension(w, [(3.9, 5), (9, 5)], p) is None, "the wall lies on only 0.6 m of it: not mostly on it"
     assert AB.wall_extension(w, [(4.0, 5), (4.0, 9)], p) is None, "a perpendicular line is no extension"
 
 
@@ -173,16 +173,16 @@ def test_cause1c_the_reader_names_the_role_verify_measures_it_apply_moves_the_wa
     v = VF.verify_all(cx, [EXT])[0]
     assert v["verdict"] == VF.FROM_DOCUMENTS and v["changes_draft"], v["message"]
     e = v["effect"]
-    assert e["wall"] == "w2" and e["extend"] == {"start_m": 0.0, "end_m": 1.0} and e["role"] == "wall_extension" and e["line"] == [[0.0, 5.0], [5.0, 5.0]]
+    assert e["wall"] == "w2" and e["extend"] == {"start_m": 0.0, "end_m": 0.7} and e["role"] == "wall_extension" and e["line"] == [[0.0, 5.0], [5.0, 5.0]]
     dec = {"id": "pe", "kind": "line_role", "label": v["label"], "reason": "the north wall is built short", "message": v["message"], "effect": e, "model": "m", "round": 1,
            "confidence": 0.8, "decided_by": "agent"}
     assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec)]}) == []
     out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
-    assert out["outcome"] == "applied" and out["changed"]["after"] == [[0.0, 5.0], [5.0, 5.0]], out
+    assert out["outcome"] == "applied" and out["changed"]["after"] == [[0.0, 5.0], [4.9, 5.0]], out
     w = next(x for x in b["walls"] if x["id"] == "w2")
-    assert w["end"] == [5.0, 5.0] and w["start"] == [0.0, 5.0]
+    assert w["end"] == [4.9, 5.0] and w["start"] == [0.0, 5.0], "it stops at the near face of the east wall (x 4.9), it does not enter it"
     adj = w["adjusted_by_ai"]
-    assert adj["rule"] == "reading_agent_wall_extension" and adj["changed"]["before"] == [[0, 5], [4.0, 5]] and adj["changed"]["extended"]["end_m"] == 1.0
+    assert adj["rule"] == "reading_agent_wall_extension" and adj["changed"]["before"] == [[0, 5], [4.2, 5]] and adj["changed"]["extended"]["end_m"] == 0.7
     assert w["evidence"][-1]["rule"] == "reading_agent_wall_extension" and "extended to it" in w["evidence"][-1]["note"]
     again = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
     assert again["outcome"] == "confirmed", "the second time the wall reaches the line already"
@@ -196,11 +196,11 @@ def test_cause1c_a_wall_proposed_on_a_line_a_built_wall_lies_on_extends_it_where
     cx = _ext_cx(b)
     plain = dict(EXT, id="pw", answer={"role": "wall"})
     v = VF.verify_all(cx, [plain])[0]
-    assert v["verdict"] != VF.REJECTED and v["effect"].get("wall") == "w2" and v["effect"]["extend"]["end_m"] == 1.0, v["message"]
+    assert v["verdict"] != VF.REJECTED and v["effect"].get("wall") == "w2" and v["effect"]["extend"]["end_m"] == 0.7, v["message"]
     dec = {"id": "pw", "kind": "line_role", "label": v["label"], "reason": "r", "message": v["message"], "effect": v["effect"], "model": "m", "round": 1, "confidence": 0.8}
     out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
     assert out["outcome"] == "applied" and "extended" in out["message"], out        # the code of round R6 answered: confirmed, w2 stands on it already
-    assert next(x for x in b["walls"] if x["id"] == "w2")["end"] == [5.0, 5.0]
+    assert next(x for x in b["walls"] if x["id"] == "w2")["end"] == [4.9, 5.0]
     assert len([x for x in b["walls"] if x["level_id"] == "L0"]) == 4, "no second wall beside the first"
 
 
@@ -238,8 +238,8 @@ def test_cause1c_the_extension_stops_at_what_stands_there_a_wall_on_the_axis_or_
 
     p = params()
     w = {"id": "a", "start": [0, 5], "end": [4.0, 5], "thickness": 0.2, "level_id": "L0"}
-    other = {"id": "b", "start": [4.6, 5], "end": [5.0, 5], "thickness": 0.2, "level_id": "L0"}
-    assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w, other])["end_m"] == pytest.approx(0.6), "up to the next run: the two runs meet"
+    other = {"id": "b", "start": [4.4, 5], "end": [5.0, 5], "thickness": 0.2, "level_id": "L0"}
+    assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w, other])["end_m"] == pytest.approx(0.4), "up to the next run: a gap under a door's width, the two runs meet"
     door = {"center": [4.5, 5.0], "width": 0.9}
     assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w], [door]) is None, "a door's near edge is 0.05 m from the end: under the minimum, nothing"
     far = {"center": [4.9, 5.0], "width": 0.5}
@@ -650,3 +650,71 @@ def test_review1_finding3_an_opening_wider_than_its_host_wall_is_never_cut():
     dec = {"id": "po", "kind": "opening_add", "label": "inferred", "reason": "r", "message": "m", "effect": {}, "model": "m", "round": 1, "confidence": 0.8}
     ids, skipped = AB.cut_glazed_openings(b, host, [op], dec)
     assert ids == [] and skipped == ["P9 900/150"], (ids, skipped)
+
+
+def test_review1_finding4_the_extension_stops_at_a_crossing_wall_a_t_wall_and_a_door_wide_gap_and_the_apply_measures_the_rooms():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    w = {"id": "a", "start": [0, 5], "end": [1.0, 5], "thickness": 0.2, "level_id": "L0"}
+    line = [(0, 5), (1.2, 5)]
+    cross = {"id": "x", "start": [1.1, 3.0], "end": [1.1, 7.0], "thickness": 0.2, "level_id": "L0"}              # crosses the axis 0.1 m past the end: its near face is 1.0
+    assert AB.wall_extension(w, line, p, [w]) is not None
+    assert AB.wall_extension(w, line, p, [w, cross]) is None, "the extension would enter the crossing wall (it stops at its face, under the minimum)"
+    w4 = {"id": "a", "start": [0, 5], "end": [3.8, 5], "thickness": 0.2, "level_id": "L0"}
+    cross4 = {"id": "x", "start": [4.5, 3.0], "end": [4.5, 7.0], "thickness": 0.2, "level_id": "L0"}
+    assert AB.wall_extension(w4, [(0, 5), (4.5, 5)], p, [w4, cross4])["end_m"] == pytest.approx(0.6), "it stops at the crossing wall's near face (x 4.4)"
+    tee = {"id": "t", "start": [4.5, 5.0], "end": [4.5, 9.0], "thickness": 0.2, "level_id": "L0"}                  # a T-wall that starts on the axis
+    assert AB.wall_extension(w4, [(0, 5), (4.5, 5)], p, [w4, tee])["end_m"] == pytest.approx(0.6), "a T-wall stops it too"
+
+
+def test_review1_finding4_a_door_wide_gap_with_no_opening_record_is_not_closed_and_the_apply_refuses_a_stretch_that_cuts_a_room():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params, verify as VF
+
+    p = params()
+    w = {"id": "a", "start": [0, 5], "end": [4.8, 5], "thickness": 0.2, "level_id": "L0"}
+    nxt = {"id": "b", "start": [5.4, 5], "end": [5.9, 5], "thickness": 0.2, "level_id": "L0"}                    # 0.6 m gap, no opening record
+    assert AB.wall_extension(w, [(0, 5), (5.9, 5)], p, [w, nxt]) is None, "0.6 m is a door's width (door_width_min_m 0.55): the gap is not closed"
+    small = dict(nxt, start=[5.1, 5])
+    assert AB.wall_extension(w, [(0, 5), (5.9, 5)], p, [w, small])["end_m"] == pytest.approx(0.3), "0.3 m is a jog: the runs meet"
+    # apply: a room that appeared under the stretch (a verdict of an older run)
+    b = _short_north()
+    cx = _ext_cx(b)
+    v = VF.verify_all(cx, [EXT])[0]
+    b["rooms"] = [{"id": "r1", "level_id": "L0", "label": "Hall", "polygon": [[4.0, 4.0], [5.2, 4.0], [5.2, 5.4], [4.0, 5.4]]}]
+    dec = {"id": "pe", "kind": "line_role", "label": v["label"], "reason": "r", "message": v["message"], "effect": v["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "failed" and "runs inside a room" in out["message"], out
+    assert next(x for x in b["walls"] if x["id"] == "w2")["end"] == [4.2, 5], "the wall is not moved"
+
+
+def test_review1_finding5_a_long_line_over_a_short_stub_is_a_wall_of_its_own_not_the_stubs_extension():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+    from wenart.reading_agent import verify as VF
+
+    p = params()
+    stub = {"id": "s", "start": [0, 5], "end": [1.0, 5], "thickness": 0.1, "level_id": "L0"}
+    assert AB.wall_extension(stub, [(0, 5), (6, 5)], p, [stub]) is None, "the stub covers 1 of the line's 6 m: the line does not lie mostly on it"
+    mostly = {"id": "s", "start": [0, 5], "end": [5.0, 5], "thickness": 0.1, "level_id": "L0"}
+    assert AB.wall_extension(mostly, [(0, 5), (6, 5)], p, [mostly])["end_m"] == pytest.approx(1.0), "5 of 6 m: mostly on the wall: it extends it"
+    # the verdict and the apply: the wall is built at the drawn pair's thickness, the stub keeps its own
+    b = _building([((0, 0), (6, 0)), ((6, 0), (6, 5)), ((0, 5), (1.0, 5)), ((0, 0), (0, 5))], thick=0.1)
+    cx = _ext_cx(b)
+    cx.src._decisions["L0"] = [{"id": "LINE:5", "kind": "wall_or_notation", "layer": "A-WALL", "line": [[0.0, 5.0], [6.0, 5.0]], "features": {"width": 0.25}}]
+    from wenart.reading_agent import source as SR
+
+    t = SR.Thing(id="ls_L0_001", kind="line_set", level="L0", file="f.dxf", mpu=1.0, box=(0.0, 5.0, 6.0, 5.0), points=[(0.0, 5.0), (6.0, 5.0)],
+                 bpoints=[(0.0, 5.0), (6.0, 5.0)], data={"id": "ls_L0_001", "entity": "LINE:5", "layer": "A-WALL", "role": "notation", "level": "L0"})
+    inner = cx.thing
+    cx.thing = lambda ref, *kinds: t if ref == "ls_L0_001" else inner(ref, *kinds)
+    v = VF.verify_all(cx, [dict(EXT, id="pw", answer={"role": "wall"})])[0]
+    assert v["verdict"] != VF.REJECTED and not v["effect"].get("extend"), (v["verdict"], v["message"])
+    dec = {"id": "pw", "kind": "line_role", "label": v["label"], "reason": "r", "message": v["message"], "effect": v["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied" and "extended" not in out["message"], out
+    new = [w for w in b["walls"] if w["id"].startswith("w_L0_a")][0]
+    assert new["thickness"] == 0.25 and new["end"] == [6.0, 5.0], "a wall of its own at the drawn pair's measured thickness"
+    assert next(x for x in b["walls"] if x["id"] == "w2")["end"] == [1.0, 5], "the stub is untouched"

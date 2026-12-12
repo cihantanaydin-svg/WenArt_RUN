@@ -254,10 +254,15 @@ def wall_extension(wall: dict, line, p: dict, others=(), openings=()) -> Optiona
     """The extension a drawn line asks of a built wall that lies on it (round R7, cause 1c): ``{"start_m", "end_m", "overlap_m"}``, how far the line
     runs on past the wall's start and past its end (along the wall's own axis, each only when it is at least ``wall_extend_min_m``), or None when
     the wall does not lie on the line (the two are not parallel within ``line_pair_angle_deg``, the line is not within the wall's half thickness plus
-    ``line_wall_confirm_pad_m`` of the wall's axis, or they overlap over less than ``line_wall_overlap_share`` of the shorter) or the line ends where the
+    ``line_wall_confirm_pad_m`` of the wall's axis, or the wall covers less than ``line_wall_overlap_share`` of the LINE: review pass 1 finding 5, the
+    proposed line lies mostly on the wall, so a 6 m line over a 1 m stub is a wall of its own, not the stub's extension) or the line ends where the
     wall ends. A proposed wall that lies mostly on an existing one is that wall, longer: it extends it, it never counts as built beside it.
-    The extension stops at what stands there already: the near end of another built wall of ``others`` on the same axis (the two runs then meet) and
-    the near edge of an opening of ``openings`` (``{"center", "width"}``): a line drawn across a door does not close it. Pure."""
+    The extension stops at what stands there already (finding 4): another built wall whose footprint the extended stretch would enter, a wall crossing
+    it or meeting it in a T (it stops at its near face); the near end of a built wall on the same axis, but only when the gap is under
+    ``door_width_min_m`` (a gap of a door's width or more with no opening record is a door or window the reading missed: the wall is not
+    extended across it); and the near edge of an opening of ``openings`` (``{"center", "width"}``): a line drawn across a door does not close it. Pure."""
+    from shapely.geometry import LineString
+
     (sx, sy), (ex, ey) = wall["start"][:2], wall["end"][:2]
     n = math.hypot(ex - sx, ey - sy)
     (ax, ay), (bx, by) = line[0][:2], line[1][:2]
@@ -267,15 +272,17 @@ def wall_extension(wall: dict, line, p: dict, others=(), openings=()) -> Optiona
     ux, uy = (ex - sx) / n, (ey - sy) / n
     if abs(ux * (by - ay) / m - uy * (bx - ax) / m) > math.sin(math.radians(p["line_pair_angle_deg"])):
         return None
-    tol = float(wall.get("thickness") or 0.0) / 2.0 + p["line_wall_confirm_pad_m"]
+    half = float(wall.get("thickness") or 0.0) / 2.0
+    tol = half + p["line_wall_confirm_pad_m"]
     if any(abs((q[0] - sx) * uy - (q[1] - sy) * ux) > tol for q in ((ax, ay), (bx, by))):
         return None
     sa, sb = sorted(((ax - sx) * ux + (ay - sy) * uy, (bx - sx) * ux + (by - sy) * uy))
     overlap = min(n, sb) - max(0.0, sa)
-    if overlap < p["line_wall_overlap_share"] * min(n, m):
+    if overlap < p["line_wall_overlap_share"] * m:
         return None
     lo, hi = max(0.0, -sa), max(0.0, sb - n)
     eps = 1e-6
+    door = float(p["door_width_min_m"])
     for o in others:                                       # what stands there already stops the extension
         if o is wall or not (o.get("start") and o.get("end")):
             continue
@@ -284,9 +291,11 @@ def wall_extension(wall: dict, line, p: dict, others=(), openings=()) -> Optiona
         if any(abs((q[0] - sx) * uy - (q[1] - sy) * ux) > otol for q in (o["start"], o["end"])):
             continue                                        # not on this axis
         if t1 > n + eps and t0 < n + hi:
-            hi = min(hi, max(0.0, t0 - n))
+            gap = max(0.0, t0 - n)
+            hi = 0.0 if gap >= door else min(hi, gap)       # a door-wide gap with no opening record is not closed
         if t0 < -eps and t1 > -lo:
-            lo = min(lo, max(0.0, -t1))
+            gap = max(0.0, -t1)
+            lo = 0.0 if gap >= door else min(lo, gap)
     for op in openings:
         c, w = op.get("center"), float(op.get("width") or 0.0)
         if not c:
@@ -298,10 +307,61 @@ def wall_extension(wall: dict, line, p: dict, others=(), openings=()) -> Optiona
             hi = min(hi, max(0.0, t - w / 2.0 - n))
         if t - w / 2.0 < eps and t + w / 2.0 > -lo:
             lo = min(lo, max(0.0, -(t + w / 2.0)))
+    for side, reach in (("end", hi), ("start", lo)):        # a wall crossing the stretch, or meeting it in a T: stop at its near face
+        if reach <= 0.0:
+            continue
+        d = 1.0 if side == "end" else -1.0
+        base = (ex, ey) if side == "end" else (sx, sy)
+        band = LineString([base, (base[0] + d * ux * reach, base[1] + d * uy * reach)]).buffer(max(half - p["wall_extend_probe_m"], p["wall_extend_probe_m"]), cap_style=2)
+        for o in others:
+            if o is wall or not (o.get("start") and o.get("end")):
+                continue
+            fp = LineString([tuple(o["start"][:2]), tuple(o["end"][:2])]).buffer(float(o.get("thickness") or 0.0) / 2.0, cap_style=2)
+            hit = band.intersection(fp)
+            if hit.is_empty or hit.area <= p["wall_extend_probe_m"] ** 2:
+                continue
+            enter = min((c[0] - base[0]) * d * ux + (c[1] - base[1]) * d * uy for c in _coords_of(hit))
+            if side == "end":
+                hi = min(hi, max(0.0, enter))
+            else:
+                lo = min(lo, max(0.0, enter))
     lo, hi = (lo if lo >= p["wall_extend_min_m"] else 0.0), (hi if hi >= p["wall_extend_min_m"] else 0.0)
     if lo <= 0.0 and hi <= 0.0:
         return None
     return {"start_m": round(lo, 4), "end_m": round(hi, 4), "overlap_m": round(overlap, 4)}
+
+
+def extension_room_cut(building: dict, wall: dict, ext: dict, p: dict) -> float:
+    """The largest share of the new stretch of an extension (``wall_extension``'s ``ext``) that runs inside a room of the wall's level (review pass 1
+    finding 4: the apply measures what verify measured, so a verdict of an older run or a moved room cannot cut a room). Pure."""
+    from shapely.geometry import LineString, Polygon
+
+    (sx, sy), (ex, ey) = wall["start"][:2], wall["end"][:2]
+    n = math.hypot(ex - sx, ey - sy)
+    if n <= 1e-9:
+        return 0.0
+    ux, uy = (ex - sx) / n, (ey - sy) / n
+    pieces = []
+    if ext["start_m"] > 0:
+        pieces.append(LineString([(sx - ux * ext["start_m"], sy - uy * ext["start_m"]), (sx, sy)]))
+    if ext["end_m"] > 0:
+        pieces.append(LineString([(ex, ey), (ex + ux * ext["end_m"], ey + uy * ext["end_m"])]))
+    rooms = [Polygon(r["polygon"]) for r in building.get("rooms") or [] if r.get("level_id") == wall.get("level_id") and len(r.get("polygon") or []) >= 3]
+    rooms = [g.buffer(-p["wall_extend_probe_m"]) for g in rooms if g.is_valid]
+    return max((max((pc.intersection(g).length for g in rooms), default=0.0) / pc.length for pc in pieces), default=0.0)
+
+
+def _coords_of(geom) -> list:
+    """Every vertex of a shapely geometry (polygons, collections): what ``wall_extension`` measures an entry distance on."""
+    out = []
+    for g in getattr(geom, "geoms", [geom]):
+        if g.geom_type == "Polygon":
+            out += list(g.exterior.coords)
+        elif hasattr(g, "coords"):
+            out += list(g.coords)
+        else:
+            out += _coords_of(g)
+    return out
 
 
 def level_extension(building: dict, wall: dict, line, p: dict) -> Optional[dict]:
@@ -378,6 +438,9 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         for w in walls:                                            # round R7 (cause 1c): a line that runs on past the wall it lies on extends it
             ext = level_extension(building, w, line, p)
             if ext:
+                cut = extension_room_cut(building, w, ext, p)
+                if cut >= p["line_cuts_room_share"]:
+                    return AR.outcome(dec, "failed", f"{w['id']}: the stretch that would extend it to {e.get('target')} runs inside a room over {cut:.0%} of its length: not extended")
                 changed = apply_extension(building, w, ext, dec, line, was)
                 return AR.outcome(dec, "applied", f"{w['id']} lay on {e.get('target')} and stopped short of it: extended by {ext['start_m']:.2f} m at its "
                                                   f"start and {ext['end_m']:.2f} m at its end", {"wall": w["id"], "extended": ext, **{k: changed[k] for k in ("before", "after")}})
@@ -471,6 +534,9 @@ def _extend_by_decision(building: dict, dec: dict, walls: list, p: dict, decisio
     if ext is None:
         return AR.outcome(dec, "confirmed", f"{w['id']} reaches both ends of {e.get('target')} already (or does not lie on it): nothing to extend",
                           {"wall": w["id"]})
+    cut = extension_room_cut(building, w, ext, p)
+    if cut >= p["line_cuts_room_share"]:
+        return AR.outcome(dec, "failed", f"{w['id']}: the stretch that would extend it to {e.get('target')} runs inside a room over {cut:.0%} of its length: not extended")
     changed = apply_extension(building, w, ext, dec, line)
     return AR.outcome(dec, "applied", f"{w['id']} extended to the drawn line {e.get('target')}: {ext['start_m']:.2f} m at its start, {ext['end_m']:.2f} m at its end",
                       {"wall": w["id"], "extended": ext, "before": changed["before"], "after": changed["after"]})

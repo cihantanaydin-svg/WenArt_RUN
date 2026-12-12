@@ -13038,3 +13038,9 @@ Finding 6: `check_accepted` checks a `line_role` effect that carries `extend` li
 Finding 3: a tag opening (`opening_add` on a frame line, and a glazed wall's openings) is compared with the openings of the level by EXTENT along the wall
 (`agent_build.opening_clash`: an opening within `opening_wall_reach_m` of the line whose extent meets the new one), never by centre distance; an opening
 wider than its host wall minus `build_opening_margin_m` is never cut (verify and apply). Before: a 1.2 m window 0.15 m over an existing door was cut.
+Findings 4 and 5: `wall_extension` measures "lies mostly on" against the PROPOSED line (the wall covers `line_wall_overlap_share` of the line, not of the shorter
+of the two), so a 6 m line over a 1 m stub is a wall of its own at the drawn thickness, not the stub's extension. The extension stops at what stands there:
+a wall that crosses it or meets it in a T (it ends at that wall's near face, probe `wall_extend_probe_m`), the near end of a wall on the same axis (only when
+the gap is under `door_width_min_m`: a gap of a door's width or more with no opening record is a door or window the reading missed, the wall is not
+extended across it), and an opening of the level. The apply runs the room check (`extension_room_cut`, `line_cuts_room_share`) on the extended wall, for
+an extension answered as `wall_extension` and for a plain `wall` that verify turned into one; the docstring matches the code. Tests: 3 new, all fail before.

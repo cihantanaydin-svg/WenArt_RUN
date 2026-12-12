@@ -424,6 +424,7 @@ reading_agent:
   room_face_snap_max_m: 0.01       # ... and never more than this, whatever the drawing's units
   room_face_jog_m: 0.10             # ... a free end no axis ray joins, within this of another line (a jog in a wall run, two lines drawn a few cm apart), is bridged to it
   room_face_duplicates_max: 8      # ... at most this many duplicate drawn lines are written to a verdict's evidence (one row per kept line)
+  wall_extend_probe_m: 0.01         # round R7 (review pass 1): the stretch of a wall extension is probed against other walls and rooms this far inside their edges (a touch is no entry)
   wall_extend_min_m: 0.05          # round R7 (cause 1c): a drawn line that runs on past a built wall it lies on by at least this extends the wall (less is the same end)
   frame_wall_reach_m: 0.5          # round R7 (cause 2): a wall line on a door or window frame layer is the frame; the wall is the drawn wall-layer pair whose centre line is within this of it
   frame_tag_reach_m: 0.3           # ... a size tag this close to a drawn door or window line, with no opening at its place, is that line's opening (inferred, the tag as evidence)
