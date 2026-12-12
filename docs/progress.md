@@ -13003,3 +13003,29 @@ in both places, the opening spans the line with the tag as evidence and the cont
 
 **Lesson (text for `lessons add`, UL801).** A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn
 line names the whole line, and the code says so (inferred, the tag as evidence) instead of refusing it and leaving the reader to propose a solid wall.
+
+### Round R10, re-verification: real13 reader round 6 at c00edb38 (12 Dec 2026; nothing published)
+
+Fresh packet at the head (`packet --round 6`, `round5/feedback.md` copied in), the stored proposals of round 6 (13 proposals, `--reader-packet` the
+packet they were written for), `verify`, `apply`, `gate`.
+
+| | round 6 at c1a9b50c (coordinator) | round 6 at c00edb38 |
+|---|---|---|
+| packet reading (published file pinned) | 448 walls, 265 self-check findings, apply 55 applied / 29 confirmed | 459 walls, 280 findings, apply 66 applied / 18 confirmed (the confirmed-and-never-built walls are built) |
+| standing decisions inherited / left out | 118 / 11 (4 dropped: `st026` to `st029`, 7 superseded) | 122 / 7 (0 dropped, 7 superseded: `st075` to `st081` answered again by `p004` to `p010`) |
+| accepted / change the draft | 129 / 97 | 133 / 101 |
+| apply outcomes | applied 71, confirmed 13, recorded 45 | applied 75, confirmed 13, recorded 45 |
+| glazed walls of the published file (`i5_p028` to `i5_p031`) | dropped | applied: `o_L0_a1`, `o_L1_a1`, `o_L2_a1`, `o_L3_a1` cut (P3 120/150) in the wall `i4_p057`, `p063`, `p069`, `p075` made |
+| self-check findings before -> after | 282 -> 275 (43 new / 50 gone) | 282 -> 271 (42 new / 53 gone) |
+| gate | holds: 0 -> 0 critical, loop open 84 -> 84 | holds: 0 -> 0 critical, loop open 84 -> 84, fresh process 0 critical vs re-run 0 |
+
+The eight confirmations that stay (`i4_p054`, `p055`, `p060`, `p061`, `p066`, `p067`, `p072`, `p073`) now say which wall stands: "w_L0_a1 stands on
+ls_L0_650 already", the wall `i4_p053` (`p059`, `p065`, `p071`) builds first in the same file, 0.125 m beside the 0.2 m pier; it lies within the pad
+(half the pair's measured 0.45 m width plus `line_wall_confirm_pad_m`), so by the existing pad rule they are true confirmations. No confirmation without a
+wall remains. The tags `P10`, `P9`, `P11` of the L-1 shop front are written with the code BELOW the two numbers (`470`, `205`, then `P9` 0.24 m
+lower): `tag_grammar.join_split` reads such a group top to bottom as `470 205 P9` and cannot parse it, so `glazed_tags` finds no tag there and
+cause 3 does not fire on these fronts yet (it needs a code-last order in `join_split`, a file outside this round). Gates run: replay (`replay run`, 63
+projects): all ok, `real11` and `real12` stop at review as known. `reading_check regress` on `real13` and `real19`: identical to the base
+(`real13` ok, `real19` REGRESSED at c1a9b50c too); `real03`, `real06`, `real07` REGRESSED identically at the base; the other projects have no
+published reading, so the change cannot reach them. Tests: R-series, contracts and the files that import the reading agent: all pass but two
+`test_lessons.py` failures that fail at the base too.
