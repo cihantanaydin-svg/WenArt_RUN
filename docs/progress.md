@@ -13109,3 +13109,28 @@ rooms would be common; no stored level is affected).
 counted on the flats, not on the rooms that touch."
 2. "A face onto a light well, a balcony or a courtyard is an outer face: a room lit only through one still lacks its window."
 3. "A routed finding is said at the head of the message, listed in the feedback and the apply report, and its route is checked by a contract."
+
+## Round R8, review pass 3 (12 Dec 2026)
+
+**P3-1: the partition thickness is measured, not fixed.** A fixed `door_twin_flat_gap_m` (0.15) fitted real19 (partitions 0.1 m, party walls 0.2 m) but the
+partitions that certainly sit inside one flat (door-joined pairs of the 63 stored readings) range from 0.10 to 0.25 m, so in cause 3's own case (no
+interior door drawn) it split one dwelling into 3 to 15 flats. The key is gone. `doors.partition_m` is the median outline gap of the pairs of non-common rooms
+that a door, gap or separator joins, over all levels of the building (`door_twin_partition_range_m` [0.05, 0.4]); a building with no such pair gets
+`door_twin_partition_default_m` (0.15). `flats_of`: two rooms are one flat when a door joins them or their gap is at most that partition plus
+`door_twin_partition_tol_m` (0.03; a tolerance, never an exact compare); a thicker wall is a party wall. Per-project flat counts (levels of 4 rooms or more,
+`p3_mine.py`): every synthetic 1 (synthetic-12 two twin halves: 2), with its doors stripped the same; real19 3 on L1 to L3, stripped 3; real10 1 to 2 with doors, 1 to 3
+stripped (the default 0.15 replaces its measured 0.149); real13 1 to 3, stripped 1 to 5 (stripping the doors also changes which rooms are common); real21 2, stripped 8
+(its partitions are 0.2 m: with no door to measure them the default cannot know).
+
+**P3-2: a balcony door is neither an entrance nor an interior door.** `doors.door_kinds` classes each drawn door: `balcony` (the door touches a room of
+`door_twin_open_air_types` (balcony, terrace, loggia, garden, roof) or, on an outer wall, lies within the probe of a drawn balcony outline), `entrance` (a door
+onto a common room, or to the outside from a room of `door_twin_entrance_room_types` or on the storey nearest the ground), `outer` (any other door to the outside), else
+`interior`. The cap counts `entrance` doors only; balcony and outer doors are in no count. A two-flat storey with 2 entrances and 4 balcony doors gives flats 2,
+entrances 2, interior 0, and the completion's level list holds it; on real10 L2 (doors stripped) flats 2, balcony 4, entrance 2. `flip_levels.py` still lists real10 L7
+and real17 L4 (plans whose only drawn doors lead onto the core or the open air).
+
+**P3-3 (named limits, next round, not fixed).** A group of rooms with no habitable room counts as a flat (a 1.6 m2 storage, a sliver of a stair); one hall misread as
+private (a door to a bedroom) joins every flat through the door union; the fallback partition fits a building whose partitions are about 0.15 m and cannot know 0.2 m ones.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A thickness that separates flats from partitions is measured on the building itself (the gaps of
+the pairs a door joins) with a tolerance, never a fixed number; a door onto a balcony is neither an entrance nor an interior door."

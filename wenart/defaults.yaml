@@ -256,7 +256,11 @@ complete:
   door_twin_through_stair_levels: 2  # ... on at least this many other storeys (a duplex or house stair serves one flat and joins two storeys at most)
   door_twin_private_types: [bedroom, bathroom, kitchen]   # ... a room with a door to one of these is a flat's own room, never the common space
   door_twin_entrance_per_flat: 1     # ... the entrance doors of a level (outside doors into the common space left out) are at most this many per flat, else the plan draws interior doors
-  door_twin_flat_gap_m: 0.15         # ... two rooms that are not common are one flat when a door joins them or only a partition (an outline gap up to this) stands between them; a thicker wall is a party wall
+  door_twin_partition_tol_m: 0.03        # review of R8 (P3-1): two rooms that are not common are one flat when a door joins them or their outline gap is at most the building's own partition thickness (the median gap of its door-joined pairs) plus this
+  door_twin_partition_default_m: 0.15    # ... a building with no door-joined pair: this partition thickness
+  door_twin_partition_range_m: [0.05, 0.4]   # ... only gaps in this range count as a partition (a smaller gap is open plan, a larger one a room apart)
+  door_twin_open_air_types: [balcony, terrace, loggia, garden, roof]   # review of R8 (P3-2): a door onto a room of these types is a balcony door: never an entrance, never interior
+  door_twin_entrance_room_types: [hall, corridor, entry, vestibule, lobby, foyer]   # ... a door to the outside is an entrance when the room it leaves is of these types (or the storey is the one nearest the ground)
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;

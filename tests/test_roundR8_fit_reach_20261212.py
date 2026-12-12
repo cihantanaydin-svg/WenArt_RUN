@@ -629,7 +629,7 @@ def test_r8_review2_two_flats_behind_a_party_wall_are_two_flats_and_their_entran
     b["openings"].append({"id": "d_x", "type": "door", "level_id": "L1", "wall_id": "w_a", "center": [3.0, 2.0], "width": 0.9, "height": 2.1, "evidence": ARC})
     common = DO.common_rooms(b, "L1", p)
     assert DO.flats_of(_two_flats(0.2), "L1", p, common) == 2
-    assert p["door_twin_flat_gap_m"] < 0.2, "the gap is below a party wall's thickness"
+    assert 0 < p["door_twin_partition_tol_m"] < 0.1
 
 
 def _lit_room(face_type):
@@ -681,3 +681,83 @@ def test_r8_review2_the_route_is_said_first_listed_in_the_feedback_and_the_apply
     # evidence that is not the room measures nothing about the window: no route
     v2, msg2, _c, eff2, _ch = _verdict8(cx, fid, ["r_L0_bed"])
     assert v2 == "rejected" and "route" not in eff2 and not msg2.startswith("[route")
+
+
+# ================================================================================================================ review pass 3
+def _plan_with_flats(gap: float, doors: bool = False) -> dict:
+    """One dwelling (a hall, three rooms) on a storey whose rooms lie ``gap`` m apart (its partitions); ``doors``: the hall joins them by drawn doors."""
+    rooms = [("h", "hall", "Antre", _sq(0, 0, 3, 2.5)), ("b", "bedroom", "Oda", _sq(0, 2.5 + gap, 3, 6)), ("l", "living", "Salon", _sq(3 + gap, 0, 8, 6)),
+             ("k", "kitchen", "Mutfak", _sq(0, 6 + gap, 8, 9))]
+    b = {"levels": [{"id": "L1", "order": 1, "elevation": 3.0}], "furniture": [], "site": {"outdoor_spaces": []},
+         "rooms": [{"id": f"r_{k}", "level_id": "L1", "room_type": t, "label": l, "polygon": q} for k, t, l, q in rooms], "walls": [], "openings": []}
+    if doors:
+        b["walls"] = [{"id": "w1", "level_id": "L1", "start": [0, 2.5], "end": [3, 2.5 + gap], "thickness": gap},
+                      {"id": "w2", "level_id": "L1", "start": [3, 1.2], "end": [3 + gap, 1.2], "thickness": gap}]
+        b["openings"] = [{"id": "d1", "type": "door", "level_id": "L1", "wall_id": "w1", "center": [1.5, 2.5 + gap / 2], "width": 0.9, "height": 2.1, "evidence": ARC},
+                         {"id": "d2", "type": "door", "level_id": "L1", "wall_id": "w2", "center": [3 + gap / 2, 1.2], "width": 0.9, "height": 2.1, "evidence": ARC}]
+    return b
+
+
+def test_r8_review3_the_partition_is_measured_on_the_building_and_one_dwelling_is_one_flat_at_any_thickness_even_without_doors():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    for gap in (0.10, 0.15, 0.16, 0.25):
+        b = _plan_with_flats(gap, doors=True)
+        c = DO.common_rooms(b, "L1", p)
+        assert abs(DO.partition_m(b, p) - gap) < 1e-6, gap
+        assert DO.flats_of(b, "L1", p, c) == 1, gap
+        # the same hairline either side of the limit is no flip: a 0.1500001 m partition is a partition (a tolerance, never an exact compare)
+    b = _plan_with_flats(0.1500001)
+    assert DO.flats_of(b, "L1", p, DO.common_rooms(b, "L1", p)) == 1
+    for gap in (0.10, 0.15):                                     # no door at all: the building's default partition and its tolerance
+        b = _plan_with_flats(gap)
+        assert DO.partition_m(b, p) == p["door_twin_partition_default_m"]
+        assert DO.flats_of(b, "L1", p, DO.common_rooms(b, "L1", p)) == 1, gap
+    # a 0.2 m party wall in a building whose measured partitions are 0.1 m is a party wall; where the partitions measure 0.25 m, 0.2 m is a partition
+    two = _two_flats(0.2)
+    assert DO.flats_of(two, "L1", p, DO.common_rooms(two, "L1", p)) == 2
+    assert p["door_twin_partition_tol_m"] == 0.03 and "door_twin_flat_gap_m" not in p
+
+
+def _two_flats_with_balconies(kind="room") -> dict:
+    """The two-flat storey on an upper level (L0 under it is the entrance storey), each flat with two balcony doors from its bedroom and living room."""
+    b = _two_flats(0.2)
+    b["levels"] = [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}]
+    spots = [("a1", [0.0, 4.0]), ("a2", [0.0, 8.0]), ("b1", [8.2, 4.0]), ("b2", [8.2, 8.0])]
+    for k, (rid, c) in enumerate(spots):
+        left = c[0] == 0.0
+        x0, x1 = (-2.0, 0.0) if left else (8.2, 10.2)
+        poly = _sq(x0, c[1] - 1.5, x1, c[1] + 1.5)
+        if kind == "room":
+            b["rooms"].append({"id": f"r_bal{k}", "level_id": "L1", "room_type": "balcony", "label": "Balkon", "polygon": poly})
+        else:
+            b["site"]["outdoor_spaces"].append({"id": f"os_bal{k}", "level_id": "L1", "kind": "balcony", "label": "Balkon", "polygon": poly})
+        b["walls"].append({"id": f"w_bal{k}", "level_id": "L1", "start": [c[0], c[1] - 1.5], "end": [c[0], c[1] + 1.5], "thickness": 0.2, "exterior": True})
+        b["openings"].append({"id": f"d_bal{k}", "type": "door", "level_id": "L1", "wall_id": f"w_bal{k}", "center": c, "width": 0.9, "height": 2.1, "evidence": ARC})
+    return b
+
+
+def test_r8_review3_a_balcony_door_is_no_entrance_and_no_interior_door_so_a_two_flat_storey_still_draws_none():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    for kind in ("room", "outline"):
+        b = _two_flats_with_balconies(kind)
+        common = DO.common_rooms(b, "L1", p)
+        kinds = {o["id"]: k for o, _w, _t, k in DO.door_kinds(b, "L1", p)}
+        assert [i for i, k in kinds.items() if k == "balcony"] == ["d_bal0", "d_bal1", "d_bal2", "d_bal3"], (kind, kinds)
+        assert DO.flats_of(b, "L1", p, common) == 2, kind
+        assert [o["id"] for o, _t in DO.entrance_doors(b, "L1", p)] == ["d_a", "d_b"], kind
+        assert DO.level_draws_interior_doors(b, "L1", p) == 0, kind        # the old count: 6 entrance-like doors over 2 flats made every door interior
+        assert [x["level"] for x in DO.no_door_levels(b, p)] == ["L1"], kind
+    # a door to the outside from a bedroom that is no balcony: an outer door on an upper storey, neither an entrance nor an interior door; the same on the
+    # entrance storey, or from a hall, is an entrance
+    b = _two_flats(0.2)
+    b["levels"] = [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}]
+    b["walls"].append({"id": "w_out", "level_id": "L1", "start": [0, 3], "end": [0, 5], "thickness": 0.2, "exterior": True})
+    b["openings"].append({"id": "d_out", "type": "door", "level_id": "L1", "wall_id": "w_out", "center": [0.0, 4.0], "width": 0.9, "height": 2.1, "evidence": ARC})
+    assert {o["id"]: k for o, _w, _t, k in DO.door_kinds(b, "L1", p)}["d_out"] == "outer"
+    assert DO.level_draws_interior_doors(b, "L1", p) == 0
+    b["levels"] = [{"id": "L1", "order": 1, "elevation": 0.0}]
+    assert {o["id"]: k for o, _w, _t, k in DO.door_kinds(b, "L1", p)}["d_out"] == "entrance"
