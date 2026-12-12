@@ -8136,6 +8136,258 @@
    "request": "A number the checks and the reading both use has one source (R7 cause 4, review of round 5): reading_check.PAIR_GAP_M / PAIR_OVERLAP_M (and the copy in reading_check.vector_text) read levels.rules.BUILTIN_PARAMS partner_gap_m / partner_overlap_m, as levels.outdoor.SPACE does, so a wall face's partner distance cannot differ between the check and the reading; the four levels keys the drawing's outdoor-space reading takes at import (railing_height_m, railing_facade_min_m, partner_gap_m, partner_overlap_m) cannot be reached by a brief (the reading runs before the brief is applied): level_params keeps the default and warns that the brief's value is not used in this run. (A coordinator finding of round R7; no user words: the user made no request this round.)",
    "lesson": "A number the checks and the reading both use has one source (R7 cause 4, review of round 5): reading_check.PAIR_GAP_M / PAIR_OVERLAP_M (and the copy in reading_check.vector_text) read levels.rules.BUILTIN_PARAMS partner_gap_m / partner_overlap_m, as levels.outdoor.SPACE does, so a wall face's partner distance cannot differ between the check and the reading; the four levels keys the drawing's outdoor-space reading takes at import (railing_height_m, railing_facade_min_m, partner_gap_m, partner_overlap_m) cannot be reached by a brief (the reading runs before the brief is applied): level_params keeps the default and warns that the brief's value is not used in this run. (A coordinator finding of round R7; no user words: the user made no request this round.)",
    "question": null
+  },
+  {
+   "id": "UL803",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_cause3_a_level_that_draws_its_entrance_doors_only_gets_the_interior_doors_of_the_twin_flat"
+   ],
+   "request": "A plan that draws the entrance doors of its flats and no other door draws no interior door: the refusal of the door-from-twin rule counts the flat's own doors, never a door onto the common space or to the outside.",
+   "lesson": "A plan that draws the entrance doors of its flats and no other door draws no interior door: the refusal of the door-from-twin rule counts the flat's own doors, never a door onto the common space or to the outside.",
+   "question": null
+  },
+  {
+   "id": "UL804",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_cause1_balcony_without_a_door_is_waived_when_the_plan_draws_no_door_and_refused_when_it_draws_one"
+   ],
+   "request": "A finding that names a door or a window the reading lacks is a fact about the drawing only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing.",
+   "lesson": "A finding that names a door or a window the reading lacks is a fact about the drawing only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing.",
+   "question": null
+  },
+  {
+   "id": "UL805",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_cause4_rc2_reports_a_pinned_storey_whose_stair_core_lies_off_the_core_below_and_names_the_frame_that_stacks_it"
+   ],
+   "request": "A storey the reader's pin turned or mirrored is checked on the model, not only on the drawing's anchors: its stair core must lie over the core below it, else RC2 says so and names the frame that would stack it.",
+   "lesson": "A storey the reader's pin turned or mirrored is checked on the model, not only on the drawing's anchors: its stair core must lie over the core below it, else RC2 says so and names the frame that would stack it.",
+   "question": null
+  },
+  {
+   "id": "UL806",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_cause2_the_reach_follows_the_size_of_the_thing_with_the_old_constant_as_its_floor_and_a_cap"
+   ],
+   "request": "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's point lies off a stair or a room by a part of its size, not by a fixed length; a point on the title area of the sheet, a named distance from the plan, still counts as on the plan.",
+   "lesson": "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's point lies off a stair or a room by a part of its size, not by a fixed length; a point on the title area of the sheet, a named distance from the plan, still counts as on the plan.",
+   "question": null
+  },
+  {
+   "id": "UL807",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review1_a_hall_that_holds_a_flats_own_stair_is_no_common_space_and_its_doors_are_interior_doors"
+   ],
+   "request": "A room is common space only by what it is (a core or open-air type, or the building's through stair with no door to a bedroom, bathroom or kitchen), never because it holds a stair; a level cannot have more entrance doors than flats, else its doors are interior doors.",
+   "lesson": "A room is common space only by what it is (a core or open-air type, or the building's through stair with no door to a bedroom, bathroom or kitchen), never because it holds a stair; a level cannot have more entrance doors than flats, else its doors are interior doors.",
+   "question": null
+  },
+  {
+   "id": "UL808",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_cause1_a_room_without_a_window_is_refuted_only_where_code_measures_that_it_needs_none"
+   ],
+   "request": "When a plan draws no window the completion infers them; a room left without one is a miss of the completion, not a convention: refuse the waiver, route the finding to the completion, and accept a no-window verdict only for a type that needs none or a room with no outer face.",
+   "lesson": "When a plan draws no window the completion infers them; a room left without one is a miss of the completion, not a convention: refuse the waiver, route the finding to the completion, and accept a no-window verdict only for a type that needs none or a room with no outer face.",
+   "question": null
+  },
+  {
+   "id": "UL809",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review1_the_no_interior_door_waiver_is_refused_for_a_drawn_entrance_a_tagged_door_and_an_untyped_finding"
+   ],
+   "request": "One definition of a drawn door for every waiver; a waiver is recorded only when no rule that refutes with a drawn thing fits; a finding's kind is read from its typed field, never from its English text.",
+   "lesson": "One definition of a drawn door for every waiver; a waiver is recorded only when no rule that refutes with a drawn thing fits; a finding's kind is read from its typed field, never from its English text.",
+   "question": null
+  },
+  {
+   "id": "UL810",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review2_two_flats_behind_a_party_wall_are_two_flats_and_their_entrance_doors_are_no_interior_doors"
+   ],
+   "request": "A flat is the rooms joined by doors or by partitions only; a wall as thick as a party wall separates flats, so the cap of entrance doors per flat is counted on the flats, not on the rooms that touch.",
+   "lesson": "A flat is the rooms joined by doors or by partitions only; a wall as thick as a party wall separates flats, so the cap of entrance doors per flat is counted on the flats, not on the rooms that touch.",
+   "question": null
+  },
+  {
+   "id": "UL811",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review2_a_face_onto_a_light_well_or_a_balcony_read_as_a_room_is_an_outer_face"
+   ],
+   "request": "A face onto a light well, a balcony or a courtyard is an outer face: a room lit only through one still lacks its window.",
+   "lesson": "A face onto a light well, a balcony or a courtyard is an outer face: a room lit only through one still lacks its window.",
+   "question": null
+  },
+  {
+   "id": "UL812",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review2_the_route_is_said_first_listed_in_the_feedback_and_the_apply_report_and_checked_by_the_contract"
+   ],
+   "request": "A routed finding is said at the head of the message, listed in the feedback and the apply report, and its route is checked by a contract.",
+   "lesson": "A routed finding is said at the head of the message, listed in the feedback and the apply report, and its route is checked by a contract.",
+   "question": null
+  },
+  {
+   "id": "UL813",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review3_the_partition_is_measured_on_the_building_and_one_dwelling_is_one_flat_at_any_thickness_even_without_doors"
+   ],
+   "request": "A thickness that separates flats from partitions is measured on the building itself (the gaps of the pairs a door joins) with a tolerance, never a fixed number; a door onto a balcony is neither an entrance nor an interior door.",
+   "lesson": "A thickness that separates flats from partitions is measured on the building itself (the gaps of the pairs a door joins) with a tolerance, never a fixed number; a door onto a balcony is neither an entrance nor an interior door.",
+   "question": null
+  },
+  {
+   "id": "UL814",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR8_fit_reach_20261212.py::test_r8_review4_partition_m_is_never_stale_after_an_in_place_edit_for_two_buildings_or_for_other_parameters"
+   ],
+   "request": "A measured value is computed per call or keyed on a content fingerprint with every parameter, never on a memory id and counts; an in-place edit must give a fresh value.",
+   "lesson": "A measured value is computed per call or keyed on a content fingerprint with every parameter, never on a memory id and counts; an in-place edit must give a fresh value.",
+   "question": null
+  },
+  {
+   "id": "UL815",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR9_mirror_20261212.py::test_cause1_two_anchors_that_lay_a_mirror_carry_it_when_the_drawn_walls_cannot_tell_it_from_the_shift"
+   ],
+   "request": "When two anchors of distinct drawn things lie on a reflection about the drawing's own axis within a named residual and the shift alone leaves them apart, the pair is a mirror even where the wall overlap cannot gain, because that overlap is capped by how much each storey draws; the verdict names the measure that carried it.",
+   "lesson": "When two anchors of distinct drawn things lie on a reflection about the drawing's own axis within a named residual and the shift alone leaves them apart, the pair is a mirror even where the wall overlap cannot gain, because that overlap is capped by how much each storey draws; the verdict names the measure that carried it.",
+   "question": null
+  },
+  {
+   "id": "UL816",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR9_mirror_20261212.py::test_cause2_a_sibling_pair_with_the_confirming_storeys_mirror_line_is_a_mirror_too_and_names_it"
+   ],
+   "request": "A storey of a stack measured mirrored about the drawing's own axis confirms its siblings of the same lower storey that lie on the same mirror line, because the drawing's convention is the same for the whole stack; the verdict names the storey that confirms it and no confirmed pair confirms another.",
+   "lesson": "A storey of a stack measured mirrored about the drawing's own axis confirms its siblings of the same lower storey that lie on the same mirror line, because the drawing's convention is the same for the whole stack; the verdict names the storey that confirms it and no confirmed pair confirms another.",
+   "question": null
+  },
+  {
+   "id": "UL817",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR9_mirror_20261212.py::test_cause3_a_shift_only_anchor_of_two_upper_storeys_that_the_mirrors_contradict_is_superseded_not_applied"
+   ],
+   "request": "An inherited shift-only anchor between two upper storeys is judged in one frame, the packet's, against the pins both storeys get from the lower storey, mirror included, with the tolerance of the mirror's own residuals; where they disagree it is recorded as superseded with the ids of the pins that supersede it, never applied and never dropped silently; an anchor that is a storey's only placement is never superseded.",
+   "lesson": "An inherited shift-only anchor between two upper storeys is judged in one frame, the packet's, against the pins both storeys get from the lower storey, mirror included, with the tolerance of the mirror's own residuals; where they disagree it is recorded as superseded with the ids of the pins that supersede it, never applied and never dropped silently; an anchor that is a storey's only placement is never superseded.",
+   "question": null
+  },
+  {
+   "id": "UL818",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR9_mirror_20261212.py::test_review5_a_mirror_that_fails_at_apply_is_recorded_not_applied_and_the_storey_is_not_moved_by_the_shift_alone"
+   ],
+   "request": "A mirror measured by the verifier is re-measured where it is applied; when it does not hold there, nothing is placed by the shift the verifier refused, and the failure is recorded with its reason; a mirror confirmed by the stack stands only on a confirming storey that was mirrored in the same run.",
+   "lesson": "A mirror measured by the verifier is re-measured where it is applied; when it does not hold there, nothing is placed by the shift the verifier refused, and the failure is recorded with its reason; a mirror confirmed by the stack stands only on a confirming storey that was mirrored in the same run.",
+   "question": null
+  },
+  {
+   "id": "UL819",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR10_made_by_20261212.py::test_a_published_decision_on_a_wall_another_decision_made_follows_the_maker_not_the_number"
+   ],
+   "request": "An id that a run numbers itself (the third agent wall of a level) names whatever that run built third; a decision on a thing another decision made is carried by the decision that made it and the place, and the id it has now is logged. Never find such a thing by its number.",
+   "lesson": "An id that a run numbers itself (the third agent wall of a level) names whatever that run built third; a decision on a thing another decision made is carried by the decision that made it and the place, and the id it has now is logged. Never find such a thing by its number.",
+   "question": null
+  },
+  {
+   "id": "UL820",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR10_stale_confirm_20261212.py::test_a_role_label_of_wall_with_no_wall_standing_is_not_a_confirmation"
+   ],
+   "request": "A role label the reader read off a reading that holds the decision's own work is not a confirmation: a decision is confirmed only by a wall of the reading it will be applied to, standing on the thing it points at; otherwise it applies and the message says what was read and what is built.",
+   "lesson": "A role label the reader read off a reading that holds the decision's own work is not a confirmation: a decision is confirmed only by a wall of the reading it will be applied to, standing on the thing it points at; otherwise it applies and the message says what was read and what is built.",
+   "question": null
+  },
+  {
+   "id": "UL821",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR10_tag_fills_line_20261212.py::test_a_tag_as_wide_as_its_line_is_the_whole_line"
+   ],
+   "request": "A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn line names the whole line, and the code says so (inferred, the tag as evidence) instead of refusing it and leaving the reader to propose a solid wall.",
+   "lesson": "A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn line names the whole line, and the code says so (inferred, the tag as evidence) instead of refusing it and leaving the reader to propose a solid wall.",
+   "question": null
+  },
+  {
+   "id": "UL822",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundR10_stale_confirm_20261212.py::test_s5_two_walls_end_to_end_on_one_line_set_stand_on_it_together_and_no_third_is_built"
+   ],
+   "request": "One measure answers whether a wall stands on a line set: inside its span, across its thickness, parallel; walls end to end count together; the same measure confirms a wall, removes a wall and finds a wall again by its place. A place alone never picks a wall: it must also be the same wall again (parallel, standing on the maker's axis).",
+   "lesson": "One measure answers whether a wall stands on a line set: inside its span, across its thickness, parallel; walls end to end count together; the same measure confirms a wall, removes a wall and finds a wall again by its place. A place alone never picks a wall: it must also be the same wall again (parallel, standing on the maker's axis).",
+   "question": null
+  },
+  {
+   "id": "UL823",
+   "date": "2026-12-12",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_merge_review1_20261212.py::test_glazed_wall_round_trip_keeps_its_openings_and_its_verdict"
+   ],
+   "request": "Verify measures a decision against the draft, never against the decision's own work: the packet's reading has the published decisions pinned, so a thing a decision made (a wall, an opening, a room; made_by or made_by_alias) or an extension it recorded on a wall stands in it for that very decision. Every 'it stands there already' check counts only what no decision made; a standing decision whose own work is what stands there holds, with changes_draft true, and keeps its measured effect. Every new decision type that writes a thing gets a round-trip test: verify, apply, the next packet reading, verify, the same verdict.",
+   "lesson": "Verify measures a decision against the draft, never against the decision's own work: the packet's reading has the published decisions pinned, so a thing a decision made (a wall, an opening, a room; made_by or made_by_alias) or an extension it recorded on a wall stands in it for that very decision. Every 'it stands there already' check counts only what no decision made; a standing decision whose own work is what stands there holds, with changes_draft true, and keeps its measured effect. Every new decision type that writes a thing gets a round-trip test: verify, apply, the next packet reading, verify, the same verdict.",
+   "question": null
   }
  ]
 }

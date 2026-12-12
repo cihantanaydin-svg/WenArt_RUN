@@ -12955,7 +12955,7 @@ mirror) is no mirror: the shift gap is nil. The contract (`check_anchor_effect`)
 **Tests** `tests/test_roundR9_mirror_20261212.py` (7): the anchors carry a mirror the walls cannot tell (failed before: refused as "a gain under
 0.05"); the overlap gain stays sufficient and is named; a second anchor 0.13 m off the reflection (between the two named bounds) is no mirror; a pure
 shift along the axis is no mirror; a mirror under which the walls overlap less than under the shift is refused; the threshold is in the yaml and in
-`BUILTIN`; the contract. Lesson (to be numbered at the merge): when two anchors of distinct drawn things lie on a reflection about the drawing's own
+`BUILTIN`; the contract. Lesson UL815: when two anchors of distinct drawn things lie on a reflection about the drawing's own
 axis within a named residual and the shift alone leaves them apart, the pair is a mirror even where the wall overlap cannot gain, because that overlap
 is capped by how much each storey draws; the verdict names the measure that carried it.
 
@@ -12979,7 +12979,7 @@ again in its frames).
 
 **Tests** (`tests/test_roundR9_mirror_20261212.py`, 7 more): a sibling with the confirming mirror line is a mirror and names the storey; the same
 pair alone is none; a mirror line 0.2 m elsewhere is not confirmed; a pair along the axis is not; another lower storey is another stack; a confirmed
-pair confirms no third; the threshold and the contract. Lesson (to be numbered at the merge): a storey of a stack measured mirrored about the drawing's
+pair confirms no third; the threshold and the contract. Lesson UL816: a storey of a stack measured mirrored about the drawing's
 own axis confirms its siblings of the same lower storey that lie on the same mirror line, because the drawing's convention is the same for the whole
 stack; the verdict names the storey that confirms it and no confirmed pair confirms another.
 
@@ -13008,7 +13008,7 @@ also a shift-only anchor of ANOTHER lower storey that the mirror placement leave
 **Tests** (`tests/test_roundR9_mirror_20261212.py`): `compose_pins` names the placing anchors; a contradicting shift is superseded and moves nothing; a
 confirmed, rejected, unpinned-level, mirror-less or only-placement anchor is left alone; an anchor that agrees in the packet's frame while the unpinned
 centres differ by the published pins is left alone (the wrong case of review 1); two mirrors' residuals do not supersede; a stale record is undone; the
-sheets stage records a superseded decision once. Lesson (to be numbered at the merge): an inherited shift-only anchor between two upper storeys is judged
+sheets stage records a superseded decision once. Lesson UL817: an inherited shift-only anchor between two upper storeys is judged
 in ONE frame, the packet's, against the pins both storeys get from the lower storey, mirror included, with the tolerance of the mirror's own residuals;
 where they disagree it is recorded as superseded with the ids of the pins that supersede it, never applied and never dropped silently; an anchor that is a
 storey's only placement is never superseded.
@@ -13020,7 +13020,7 @@ for a stack-confirmed one, another axis, no reflection) is no longer dropped to 
 warning says so. A pair the STACK confirmed is mirrored only when the confirming pair (`confirmed_with`) was itself placed mirrored in the same run: such a
 pair is placed after the storey that confirms it (a dependency), and when that storey failed the sibling fails with "the storey that confirmed it (L2, by
 ...) was not placed mirrored in this run". The second anchor of a mirror says "second anchor of the mirror, X m off the reflection", not "differs by".
-Tests: `test_review5`, `test_review6`, `test_review8_9`. Lesson (to be numbered at the merge): a mirror measured by the verifier is re-measured where it is
+Tests: `test_review5`, `test_review6`, `test_review8_9`. Lesson UL818: a mirror measured by the verifier is re-measured where it is
 applied; when it does not hold there, nothing is placed by the shift the verifier refused, and the failure is recorded with its reason; a mirror confirmed
 by the stack stands only on a confirming storey that was mirrored in the same run.
 
@@ -13073,7 +13073,7 @@ Threshold `door_twin_stair_share` 0.5 (`defaults.yaml` `complete:` and `BUILTIN`
 door from the common space is an entrance and a drawn interior door is not, a source gives only its interior doors, the reader's `door_from_twin` is
 accepted on an entrance-only plan and refused when an interior door is drawn.
 
-**Lesson (text for `lessons add`, the coordinator numbers it).** "A plan that draws the entrance doors of its flats and no other door draws no
+**Lesson UL803.** "A plan that draws the entrance doors of its flats and no other door draws no
 interior door: the refusal of the door-from-twin rule counts the flat's own doors, never a door onto the common space or to the outside."
 
 ## Round R8, cause 1: fit rules for the finding kinds the round-5 readers could not answer (12 Dec 2026)
@@ -13102,7 +13102,7 @@ through the row, the contract and the status reason. They fail on the code befor
 
 **Follow-up (found by the wider run).** A door with a size tag and no other drawn evidence is a drawn sign of a door (`drawn_doors` counts it: a plan that tags doors draws doors); two R5 tests that name the canopy rule were updated for the rule tuple (`fit_canopy` is one of two rules of `balcony_no_door`).
 
-**Lesson (text for `lessons add`, the coordinator numbers it).** "A finding that names a door or a window the reading lacks is a fact about the drawing
+**Lesson UL804.** "A finding that names a door or a window the reading lacks is a fact about the drawing
 only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole
 level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing."
 
@@ -13134,7 +13134,7 @@ cores, an unpinned storey and a storey with no core are not), `pinned_levels`, a
 explanation). `tests/test_roundR6_fresh_reading_20261211.py` still proves path consistency; its docstring now says RC2 sees the case. `STACK_CORE_OVERLAP` is a
 module constant of `reading_check` like `STACK_TOL_M` (neither is in `defaults.yaml`).
 
-**Lesson (text for `lessons add`, the coordinator numbers it).** "A storey the reader's pin turned or mirrored is checked on the model, not only on the
+**Lesson UL805.** "A storey the reader's pin turned or mirrored is checked on the model, not only on the
 drawing's anchors: its stair core must lie over the core below it, else RC2 says so and names the frame that would stack it."
 
 ## Round R8, cause 2: the reach follows the size of the thing, and the title area of the plan counts as on the plan (12 Dec 2026)
@@ -13157,7 +13157,7 @@ entrance) stays as it was; the packet says so. The three constants are in `defau
 real19 `lf_011` as a synthetic hall and a 2.62 x 1.88 m stair at 1.19 m (held; a stair 3 m off and a small subject stay refused), `lf_027` as a 1.2 x 1.7 m
 labelled room 3.7 m off the point (accepted; a room 7 m off refused), and the title area (kept ring at 1.5 m, dropped at 4 m).
 
-**Lesson (text for `lessons add`, the coordinator numbers it).** "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's
+**Lesson UL806.** "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's
 point lies off a stair or a room by a part of its size, not by a fixed length; a point on the title area of the sheet, a named distance from the plan, still
 counts as on the plan."
 
@@ -13199,7 +13199,7 @@ evidence: a refuting rule gives a refutation with its own reason.
 the reach test waived; `net_reflection` is `page_mirror.kind_of` (one rule), `check_pin_registration` is the contract of `net_reflection` and
 `pre_pin_rotation_deg`, enforced where the pin is made; the convex-hull limit of `drawn_entrance_door` is in its docstring.
 
-**Lessons (texts for `lessons add`, the coordinator numbers them).**
+**Lessons UL807-UL809.**
 1. "A room is common space only by what it is (a core or open-air type, or the building's through stair with no door to a bedroom, bathroom or kitchen), never
 because it holds a stair; a level cannot have more entrance doors than flats, else its doors are interior doors."
 2. "When a plan draws no window the completion infers them; a room left without one is a miss of the completion, not a convention: refuse the waiver, route the
@@ -13229,7 +13229,7 @@ changed: it stays open, the route lives in the verdict.
 3-storey house stair pass the through-stair test; only the private-door guard keeps their hall private (a house hall that opens only onto living or dining
 rooms would be common; no stored level is affected).
 
-**Lessons (texts for `lessons add`, the coordinator numbers them).**
+**Lessons UL810-UL812.**
 1. "A flat is the rooms joined by doors or by partitions only; a wall as thick as a party wall separates flats, so the cap of entrance doors per flat is
 counted on the flats, not on the rooms that touch."
 2. "A face onto a light well, a balcony or a courtyard is an outer face: a room lit only through one still lacks its window."
@@ -13257,7 +13257,7 @@ and real17 L4 (plans whose only drawn doors lead onto the core or the open air).
 **P3-3 (named limits, next round, not fixed).** A group of rooms with no habitable room counts as a flat (a 1.6 m2 storage, a sliver of a stair); one hall misread as
 private (a door to a bedroom) joins every flat through the door union; the fallback partition fits a building whose partitions are about 0.15 m and cannot know 0.2 m ones.
 
-**Lesson (text for `lessons add`, the coordinator numbers it).** "A thickness that separates flats from partitions is measured on the building itself (the gaps of
+**Lesson UL813.** "A thickness that separates flats from partitions is measured on the building itself (the gaps of
 the pairs a door joins) with a tolerance, never a fixed number; a door onto a balcony is neither an entrance nor an interior door."
 
 ## Round R8, review pass 4 (12 Dec 2026)
@@ -13278,7 +13278,7 @@ down (`partition=` of `flats_of`, `interior_doors`, `level_draws_interior_doors`
   refused, which is the safe side.
 - L-5: a group of rooms with no habitable room counts as a flat, and a hall misread as private joins every flat.
 
-**Lesson (text for `lessons add`, the coordinator numbers it).** "A measured value is computed per call or keyed on a content fingerprint with every parameter,
+**Lesson UL814.** "A measured value is computed per call or keyed on a content fingerprint with every parameter,
 never on a memory id and counts; an in-place edit must give a fresh value."
 ## Round R10, cause 1: a standing decision on a thing another decision made is found by the maker, not by the number (12 Dec 2026)
 
@@ -13310,7 +13310,7 @@ alias recorded and not for another role, S1 end to end with the old key found): 
 before), a record that names its maker, the place still decides, an old-numbered reading with no maker, `inheritable` end to end, the key in every
 file, every made thing carries it, the glazed openings go to the wall the maker made, the order, the contracts, the dry run.
 
-**Lesson (text for `lessons add`, numbered at the merge).** An id that a run numbers itself (`w_L0_a3`, the third agent wall) names whatever that run built third; a
+**Lesson UL819.** An id that a run numbers itself (`w_L0_a3`, the third agent wall) names whatever that run built third; a
 decision on a thing another decision made is carried by the decision that made it and the place, and the id it has now is logged. Never find such a
 thing by its number.
 
@@ -13351,7 +13351,7 @@ width plus `line_wall_confirm_pad_m`, C1). R7's `stands_or_extends` must call th
 built, a wall along the line inside its span still confirms, verify and apply agree): the label with no wall (wrong case: confirmed before), a wall on the
 line confirms, a decision's own wall does not, notation as before, glazed, apply builds / confirms / records, the contract.
 
-**Lesson (text for `lessons add`, numbered at the merge).** A role label the reader read off a reading that holds the decision's own work is not a confirmation: a
+**Lesson UL820.** A role label the reader read off a reading that holds the decision's own work is not a confirmation: a
 decision is confirmed only by a wall of the reading it will be applied to, standing on the thing it points at; otherwise it applies and the message says
 what was read and what is built.
 
@@ -13379,7 +13379,7 @@ rule does not guess.
 sides, wider than the tolerance refused, between the margin and the tolerance refused, a tag that fits with a margin cut as before, the threshold named
 in both places, the opening spans the line with the tag as evidence and the contract, the glazed verdict inferred.
 
-**Lesson (text for `lessons add`, numbered at the merge).** A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn
+**Lesson UL821.** A margin that a rule keeps solid is for a tag that leaves wall beside it; a tag that is as wide as its drawn
 line names the whole line, and the code says so (inferred, the tag as evidence) instead of refusing it and leaving the reader to propose a solid wall.
 
 ### Round R10, re-verification: real13 reader round 6 at 55781e00 (12 Dec 2026; nothing published; replaces the first one at c00edb38, which was wrong)
@@ -13446,7 +13446,7 @@ parallel wall beside the maker's line, or a record with no axis gives `not_found
 contract, C6): 8 of them fail without the code of this pass. R10 files 50 passed, R1 to R6 files and `tests/test_m1*_contracts*.py` 499 passed, the
 thresholds-consistency test passes. No new threshold.
 
-**Lesson (text for `lessons add`, numbered at the merge).** One measure answers "does a wall stand on this line set": inside its span, across its thickness,
+**Lesson UL822.** One measure answers "does a wall stand on this line set": inside its span, across its thickness,
 parallel; walls end to end count together; the same measure confirms a wall, removes a wall and finds a wall again by its place. A place alone never picks a
 wall: it must also be the same wall again (parallel, standing on the maker's axis).
 
@@ -13603,7 +13603,7 @@ rounds' behaviour in every hunk: `cut_glazed_openings` keeps R7's `rule` and `op
 and `target_wall_id` stand side by side; `_set_line_role` tries R7's `wall_extension` role first, then R10's `target_id` and `unbuilt_label`; the end of `v_line_role` has
 R10's `{unbuilt}` prefix and R7's `frame_note`; the box path calls R7's `stands_or_extends`) and the semantic fixes below. Tests: `tests/test_merge_r7_r10_20261212.py`,
 18 tests; 9 of them fail on the plain textual merge (a, b), the other 9 (c, d and the contract) hold on both and pin what the merge got right. No new threshold.
-The lesson numbers of R7 (UL799 to UL802) stand; the lessons of R8, R9 and R10 are numbered by the coordinator.
+The lesson numbers of R7 (UL799 to UL802) stand; R8 holds UL803 to UL814, R9 UL815 to UL818, R10 UL819 to UL822, the merge review UL823.
 
 **a. One measure for "a wall stands there already".** `verify.stands_or_extends` (R7: the line-set path and the picture-box path) used R7's `_along` over every wall of the
 packet's reading, the walls a decision made included: the packet's reading has the published decisions pinned, so a decision was confirmed against its own wall (the
@@ -13709,7 +13709,7 @@ earlier merged run (no label changed between the earlier merged run and this one
 message and the count; no duplicate wall, test 4 of the reviewer); left as documented. A made room, opening or wall is left out of the check for every decision, also when another
 decision of the same file made it first: that decision's apply finds it standing (`confirmed`), as before. The R1 to R6 test globs were not run in this session (the glob was refused).
 
-Lesson (text for lessons add, the coordinator numbers it): Verify measures a decision against the draft, never against the decision's own work. The packet's reading has the published
+Lesson UL823: Verify measures a decision against the draft, never against the decision's own work. The packet's reading has the published
 decisions pinned, so a thing a decision made (a wall, an opening, a room: `made_by` / `made_by_alias`) or an extension it recorded on a wall stands in it for that very decision.
 Every "it stands there already" check of verify counts only what no decision made (`verify.things_of_the_draft`, `agent_build.wall_before_extensions`); a standing decision whose own work
 is what stands there holds with `changes_draft` True and keeps its measured effect. Every new decision type that writes a thing gets a round trip test: verify, apply, the next packet
