@@ -24,7 +24,9 @@ lay on the title block above the plan, and the crop drew its ring there). A find
 (``PLACE_KINDS``) gets ``place_check``: ``on_plan`` when its point lies within ``loop_place_reach_m`` of the level's plan (the hull
 of its walls, rooms and outdoor spaces; a ``balcony_missing`` finding within ``loop_balcony_depth_m`` of it, a balcony being drawn outside
 the walls), ``off_plan`` when it does not (the place is dropped, kept as ``place_stored``, and the
-question shows its region's image instead of a ring on blank paper), ``unknown`` when the level holds under
+question shows its region's image instead of a ring on blank paper; round R8, cause 2: a point within ``loop_title_reach_m`` of the plan lies on its
+title area, a caption or a title block beside the drawing: ``title_area: true``, it counts as on the plan, its place is kept and the ring is drawn there, the
+reach test of a verdict on it is still waived), ``unknown`` when the level holds under
 ``loop_place_walls_min`` walls (a barely read level has no plan to test against), unless the point lies off the hull of every level
 that has a plan by more than ``finding_evidence_reach_m`` (round R4, cause 5): then it is ``off_plan`` (``basis: every level's hull``).
 
@@ -83,7 +85,8 @@ def every_hull_distance(src: Source, pt, walls_min: int) -> Optional[float]:
 def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
     """Whether a loop finding's own point lies on the drawn plan (pure but for shapely): ``None`` when the finding needs no
     test (an element names it, its point was moved to a drawn text, or its kind is not a plan kind), else ``{state, distance_m}``
-    with ``state`` ``on_plan`` | ``off_plan`` | ``unknown`` (the module docstring)."""
+    with ``state`` ``on_plan`` | ``off_plan`` | ``unknown`` (the module docstring); an ``off_plan`` point within ``loop_title_reach_m`` of the plan also
+    carries ``title_area: true`` (round R8, cause 2)."""
     pl = row.get("place")
     lid = row.get("level")
     if row.get("element_ids") or row.get("point_from_drawing") or row.get("kind") not in PLACE_KINDS or not lid:
@@ -104,13 +107,17 @@ def place_check(src: Source, row: dict, p: dict) -> Optional[dict]:
             d_all = min(d_all, float(hull.distance(Point(float(pl[0]), float(pl[1])))))
         reach = max(p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"], p["finding_evidence_reach_m"])
         if d_all is not None and d_all > reach:
-            return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull"}
+            return {"state": "off_plan", "distance_m": round(d_all, 2), "walls": nw, "reach_m": reach, "basis": "every level's hull",
+                    "title_area": d_all <= p["loop_title_reach_m"]}      # round R8 (cause 2): the plan's title area counts as on the plan
         return {"state": "unknown", "distance_m": None, "walls": nw}
     d = float(hull.distance(Point(float(pl[0]), float(pl[1]))))
     # a balcony is drawn outside the hull of the walls: its point may lie one balcony depth off the plan (``loop_balcony_depth_m``),
     # every other plan kind within the plan reach (``loop_place_reach_m``)
     reach = p["loop_balcony_depth_m"] if row.get("kind") == "balcony_missing" else p["loop_place_reach_m"]
-    return {"state": "on_plan" if d <= reach else "off_plan", "distance_m": round(d, 2), "walls": nw, "reach_m": reach}
+    out = {"state": "on_plan" if d <= reach else "off_plan", "distance_m": round(d, 2), "walls": nw, "reach_m": reach}
+    if d > reach:
+        out["title_area"] = d <= p["loop_title_reach_m"]            # round R8 (cause 2): the plan's title area counts as on the plan
+    return out
 
 
 def region_splits(src: Source, draft: dict, p: dict) -> list:
@@ -233,7 +240,7 @@ def build(src: Source, draft: dict, p: dict) -> list:
         extra: dict = {}
         if chk:
             extra["place_check"] = chk
-            if chk["state"] == "off_plan":
+            if chk["state"] == "off_plan" and not chk.get("title_area"):
                 extra["place_stored"] = place
                 place = None
         add("loop_finding", r.get("level"), list(r.get("element_ids") or []), place,

@@ -99,6 +99,10 @@ BUILTIN = {
     "tag_part_width_per_height": 0.6,
     "tag_part_size_cm": [30, 600, 400],
     "ident_scaleless_tol_units": 0.5,
+    # round R8, cause 2: the reach follows the size of the thing, and the title area of a plan counts as on it
+    "finding_reach_size_share": 0.5,
+    "finding_reach_cap_m": 4.0,
+    "loop_title_reach_m": 2.5,
 }
 
 

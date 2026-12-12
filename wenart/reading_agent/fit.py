@@ -49,6 +49,22 @@ def level_ok(row: dict, key: str, t) -> bool:
     return t.level is None and t.kind == "text" and key in TEXT_OFF_PLAN
 
 
+def thing_diag(t) -> float:
+    """The diagonal (metres) of the box of a drawn thing's points in building metres: a room's outline, a stair's box; 0.0 for a thing of one point."""
+    pts = list(getattr(t, "bpoints", None) or [])
+    if len(pts) < 2:
+        return 0.0
+    xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+    return math.hypot(max(xs) - min(xs), max(ys) - min(ys))
+
+
+def size_reach(p: dict, floor_m: float, diag_m: float) -> float:
+    """Round R8 (cause 2): a reach that follows the size of the thing it is measured to: ``floor_m`` (the old constant: it never gets shorter) plus
+    ``finding_reach_size_share`` of the thing's box diagonal, at most ``finding_reach_cap_m`` (a floor above the cap stays). A stair of 3 m or a room of 2
+    m lies farther off a vision model's point than a door does, and the point is the model's, not the drawing's."""
+    return min(max(float(p["finding_reach_cap_m"]), float(floor_m)), float(floor_m) + float(p["finding_reach_size_share"]) * float(diag_m))
+
+
 def point_of(row: dict):
     """The point a finding stands at, building metres: its ``place`` when that is a pair (a number is a place's number), else ``at``."""
     for k in ("place", "at"):
@@ -376,6 +392,18 @@ def landing_reason(cx, rm: Optional[dict]) -> Optional[str]:
     return None
 
 
+def _subject_diag(cx, row: dict) -> float:
+    """The size of what a landing finding stands at: the diagonal of the stair's footprint, the width of the lift door; 0.0 when it names neither."""
+    for eid in row.get("element_ids") or []:
+        o = cx.src.openings.get(eid)
+        if o and o.get("center"):
+            return float(o.get("width") or 0.0)
+        f = cx.src.stairs.get(eid)
+        if f and (f.get("footprint") or {}).get("size"):
+            return math.hypot(*[float(v) for v in f["footprint"]["size"][:2]])
+    return 0.0
+
+
 def _subject_point(cx, row: dict):
     """Where a landing finding stands: the lift door's or the stair's centre (its own element), else its place."""
     for eid in row.get("element_ids") or []:
@@ -403,8 +431,10 @@ def fit_landing_room(cx, row: dict, t) -> Optional[str]:
         return "the room has no outline on the finding's level"
     g = Polygon(poly)
     g = g if g.is_valid else g.buffer(0)
-    if g.distance(Point(pt)) > cx.p["opening_wall_reach_m"]:
-        return f"the room {t.id} does not hold the {'stair' if row.get('kind') == 'stair_no_landing_door' else 'lift door'}"
+    reach = size_reach(cx.p, cx.p["opening_wall_reach_m"], _subject_diag(cx, row))      # round R8 (cause 2): a stair's centre may lie farther in than a door's
+    if g.distance(Point(pt)) > reach:
+        return (f"the room {t.id} does not hold the {'stair' if row.get('kind') == 'stair_no_landing_door' else 'lift door'} "
+                f"(its centre lies {g.distance(Point(pt)):.2f} m off it, the reach is {reach:.2f} m)")
     doors = flat_doors(cx, rm)
     if len(doors) >= cx.p["finding_flat_doors_min"]:
         return None
@@ -814,7 +844,8 @@ def drawn_doors(cx, level) -> dict:
     from wenart.blender.complete import doors as DO
 
     ids = [o["id"] for o in cx.src.openings.values() if o.get("level_id") == level
-           and (DO.draws_door(o) or (o.get("type") == "door" and AA.drawn_door_evidence(o)))]
+           and (DO.draws_door(o) or (o.get("type") == "door" and (AA.drawn_door_evidence(o) or (o.get("size_tag") and not o.get("inferred")
+                                                                                              and not o.get("lift_door") and not o.get("virtual")))))]
     return {"openings": ids, "stroke_roles": _stroke_roles(cx, level, ("door",))}
 
 

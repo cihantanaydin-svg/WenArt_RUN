@@ -196,7 +196,7 @@ def test_one_accepted_file_gives_the_same_transforms_through_apply_and_through_t
 def test_one_accepted_file_gives_the_same_self_check_through_apply_and_through_the_pod_path(case):
     ca, cf = _j(case["rerun"] / "reading_check" / "reading_check.json"), _j(case["fresh"] / "reading_check" / "reading_check.json")
     assert ca["counts"] == cf["counts"] and ca["verdict"] == cf["verdict"], (ca["counts"], cf["counts"])
-    rc2 = lambda c: sorted((f["level"], f["severity"], f["message"]) for f in c["findings"] if f.get("check") == "RC2")        # noqa: E731
+    rc2 = lambda c: sorted((f.get("level_id"), f["severity"], f["message"]) for f in c["findings"] if f.get("check") == "RC2")        # noqa: E731
     assert rc2(ca) == rc2(cf), "the stacking check reads the mirrored storey the same way in both processes"
     assert not [f for f in cf["findings"] if f["severity"] == "critical"]
 

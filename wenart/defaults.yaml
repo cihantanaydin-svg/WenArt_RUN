@@ -432,3 +432,6 @@ reading_agent:
   tag_part_width_per_height: 0.6   # the width of a character in text heights where a text carries no box; tag_grammar.TAG_PART_WIDTH_PER_HEIGHT
   tag_part_size_cm: [30, 600, 400] # parts read as a tag only when width is 30-600 cm and height 30-400 cm; tag_grammar.TAG_PART_SIZE_CM
   ident_scaleless_tol_units: 0.5   # review 1.9 (cause 8): two signatures of one drawing file with no scale on either compare their places in the drawing's own units, within this
+  finding_reach_size_share: 0.5    # round R8 (cause 2): a reach test of a finding's evidence (the floor: finding_evidence_reach_m, opening_wall_reach_m) grows by this share of the thing's box diagonal ...
+  finding_reach_cap_m: 4.0         # ... to at most this (never below its floor): a stair of 3 m or a small room of 2 m may lie farther off the vision model's point than a door
+  loop_title_reach_m: 2.5          # round R8 (cause 2): a loop point beyond the plan reach but within this of the plan lies on the plan's title area: it counts as on the plan (its place is kept, the ring is drawn), the evidence reach test is still waived

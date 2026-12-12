@@ -2647,7 +2647,7 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         located = place is None     # a finding of a whole level: the level is its place
         own = key in FT.SELF_MEASURED       # review of 10 Dec 2026 (B1): the rule measures it, the finding's own element is no shortcut
         if not ((ref in ids and not own) or (here and (own or waived is not None or (located and not ids)
-                                                         or (near is not None and near <= p["finding_evidence_reach_m"])))):
+                                                         or (near is not None and near <= FT.size_reach(p, p["finding_evidence_reach_m"], FT.thing_diag(t)))))):
             why.append(f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
                        + ("" if here else f" and on {t.level}, not {FT.evidence_level(row, key)}"))
             continue
@@ -2729,9 +2729,10 @@ def fit_room_label(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
 
         g = Polygon(holder["polygon"])
         d = float((g if g.is_valid else g.buffer(0)).distance(Point(float(place[0]), float(place[1]))))
-        if d > cx.p["finding_evidence_reach_m"]:
+        reach = FT.size_reach(cx.p, cx.p["finding_evidence_reach_m"], FT.thing_diag(t) if t.kind == "room" else FT.thing_diag(cx.thing(holder["id"])))   # round R8 (cause 2)
+        if d > reach:
             return (f"the room {holder.get('id')} labelled {label!r} lies {d:.1f} m from the finding's place (it must hold it or lie within "
-                    f"{cx.p['finding_evidence_reach_m']:.1f} m)")
+                    f"{reach:.1f} m, the room's size counted)")
     return None
 
 

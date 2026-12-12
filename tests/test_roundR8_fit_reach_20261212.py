@@ -366,3 +366,98 @@ def test_r8_cause4_the_r6_fixture_a_storey_turned_half_a_circle_is_seen_by_rc2_a
     assert reg["pre_pin_rotation_deg"] == 180.0 and reg["net_reflection"] == "y" and reg["flip_axis_deg"] == 90.0
     msg = next(o["message"] for o in res["sheet_outcomes"] if o["id"] == "a1")
     assert "MIRRORED about the vertical axis" in msg and "registered turned 180 degrees" in msg and "a reflection in y" in msg, msg
+
+
+# ================================================================================================================ cause 2
+def _sp8(**kw) -> dict:
+    from wenart.reading_agent import params
+
+    return dict(params(), **kw)
+
+
+def test_r8_cause2_the_three_reach_constants_are_named_in_the_defaults_and_in_builtin():
+    import yaml
+    from pathlib import Path
+    from wenart.reading_agent import BUILTIN
+
+    ya = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text())["reading_agent"]
+    for k in ("finding_reach_size_share", "finding_reach_cap_m", "loop_title_reach_m"):
+        assert k in BUILTIN and ya[k] == BUILTIN[k], k
+
+
+def test_r8_cause2_the_reach_follows_the_size_of_the_thing_with_the_old_constant_as_its_floor_and_a_cap():
+    from wenart.reading_agent import fit as FT
+
+    p = _sp8()
+    assert FT.size_reach(p, 0.5, 0.0) == 0.5, "a thing of no size keeps the old constant"
+    assert FT.size_reach(p, 3.0, 0.0) == 3.0
+    assert FT.size_reach(p, 0.5, 3.22) == pytest.approx(0.5 + p["finding_reach_size_share"] * 3.22)
+    assert FT.size_reach(p, 0.5, 40.0) == p["finding_reach_cap_m"], "the cap"
+    assert FT.size_reach(p, 6.0, 40.0) == 6.0, "a floor above the cap stays"
+    assert FT.size_reach(p, 0.5, 3.0) > 0.5 and FT.size_reach(p, 3.0, 2.0) > 3.0
+
+
+def _landing_cx(stair_at, size=(2.62, 1.88)):
+    """A hall (4 x 3 m) with the stair's centre ``stair_at`` m beyond its edge (the real19 winder: 2.62 x 1.88 m, centre 1.19 m off the room)."""
+    from types import SimpleNamespace
+    from wenart.reading_agent import params
+
+    hall = {"id": "r_L1_hall", "level_id": "L1", "label": "Hall", "polygon": _sq(0, 0, 4, 3)}
+    st = {"id": "f_L1_004", "level_id": "L1", "footprint": {"center": [4.0 + stair_at, 1.5], "size": list(size)}}
+    src = SimpleNamespace(openings={}, stairs={"f_L1_004": st})
+    return SimpleNamespace(p=params(), src=src), hall
+
+
+def test_r8_cause2_a_stair_whose_centre_lies_beyond_the_old_reach_of_its_hall_is_held_by_the_hall(monkeypatch):
+    from wenart.reading_agent import fit as FT
+    from wenart.reading_agent.source import Thing
+
+    cx, hall = _landing_cx(stair_at=1.19)
+    monkeypatch.setattr(FT, "flat_doors", lambda cx_, rm: ["d_a", "d_b"])           # the hall holds two flat entrance doors: a landing
+    row = {"kind": "stair_no_landing_door", "level": "L1", "element_ids": ["f_L1_004"], "place": [5.0, 1.5]}
+    t = Thing(id="r_L1_hall", kind="room", file=None, mpu=1.0, points=[], level="L1", data=hall, bpoints=[tuple(q) for q in hall["polygon"]])
+    assert FT.fit_landing_room(cx, row, t) is None, "the stair's centre stands 1.19 m off the hall: its box is 3.2 m across"
+    # the wrong case stays refused: a stair far from the room, and a tiny subject that is not near
+    cx.src.stairs["f_L1_004"]["footprint"]["center"] = [4.0 + 3.0, 1.5]
+    assert "does not hold" in FT.fit_landing_room(cx, row, t)
+    cx2, _ = _landing_cx(stair_at=1.19, size=(0.3, 0.3))
+    assert "does not hold" in FT.fit_landing_room(cx2, row, t), "a small thing keeps the old reach"
+
+
+def test_r8_cause2_a_small_labelled_room_that_lies_beyond_the_old_3_m_holds_the_finding_by_its_size():
+    from wenart.reading_agent import verify as VF
+
+    b = _b8(balcony=False)
+    b["rooms"].append({"id": "r_L0_dus", "level_id": "L0", "label": "Duş", "label_raw": "DUŞ", "room_type": "bathroom", "polygon": _sq(6.4, 4.0, 7.6, 5.7)})
+    loop = [{"kind": "plan_not_read", "check": "inventory", "level": "L0", "place": [3.0, 2.5], "element_ids": [],
+             "description": "the drawing labels 'Duş' here; the reading has no room there"}]
+    cx = _cx8(b, loop)
+    fid = _lf(cx, "plan_not_read")
+    v, msg, checks, effect, changes = _verdict8(cx, fid, ["r_L0_dus"])
+    from shapely.geometry import Point, Polygon
+    d = Polygon(_sq(6.4, 4.0, 7.6, 5.7)).distance(Point(3.0, 2.5))
+    assert 3.0 < d < 4.0, d
+    assert v != "rejected", (d, msg)
+    # the wrong case: a room of that label beyond the capped reach is still no evidence for the point
+    cx2 = _cx8(b, [dict(loop[0], place=[0.2, 0.2])])
+    v2, msg2, *_ = _verdict8(cx2, _lf(cx2, "plan_not_read"), ["r_L0_dus"])
+    assert v2 == "rejected" and "m from the finding" in msg2, msg2
+
+
+def test_r8_cause2_a_point_on_the_title_area_within_the_named_distance_counts_as_on_the_plan():
+    import test_roundR2_packet_20261209 as P2
+    from wenart.reading_agent import questions as Q
+    from wenart.reading_agent.source import Source
+
+    src = Source("p", P2._building(), {})
+    p = _sp8()
+    near = Q.place_check(src, P2._row(kind="stair_missing", place=(10.0, 13.5)), p)           # 1.5 m beyond the plan's edge (reach 0.5 m, title reach 2.5 m)
+    assert near["state"] == "off_plan" and near["title_area"] is True and near["distance_m"] == 1.5
+    far = Q.place_check(src, P2._row(kind="stair_missing", place=(10.0, 16.0)), p)             # 4 m beyond: the sheet's margin, no title
+    assert far["state"] == "off_plan" and far["title_area"] is False
+    on = Q.place_check(src, P2._row(kind="stair_missing", place=(10.0, 12.3)), p)
+    assert on["state"] == "on_plan" and "title_area" not in on
+    qs = Q.build(src, P2._draft([P2._row(kind="stair_missing", place=(10.0, 13.5)), P2._row(kind="stair_missing", place=(10.0, 16.0))]), p)
+    q1, q2 = [x for x in qs if x["kind"] == "loop_finding"][:2]
+    assert q1["place"] == [10.0, 13.5] and q1["place_check"]["title_area"], "the title area keeps its ring"
+    assert q2["place"] is None and q2["place_stored"] == [10.0, 16.0], "the margin of the sheet does not"

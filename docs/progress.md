@@ -12975,6 +12975,8 @@ tests that used `habitable_no_window` as the kind without a rule (`test_roundR2_
 window, an interior door, a label alike, a door with no drawn evidence, a door onto the balcony strip, a label with no door beside it), the waiver
 through the row, the contract and the status reason. They fail on the code before.
 
+**Follow-up (found by the wider run).** A door with a size tag and no other drawn evidence is a drawn sign of a door (`drawn_doors` counts it: a plan that tags doors draws doors); two R5 tests that name the canopy rule were updated for the rule tuple (`fit_canopy` is one of two rules of `balcony_no_door`).
+
 **Lesson (text for `lessons add`, the coordinator numbers it).** "A finding that names a door or a window the reading lacks is a fact about the drawing
 only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole
 level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing."
@@ -13009,3 +13011,27 @@ module constant of `reading_check` like `STACK_TOL_M` (neither is in `defaults.y
 
 **Lesson (text for `lessons add`, the coordinator numbers it).** "A storey the reader's pin turned or mirrored is checked on the model, not only on the
 drawing's anchors: its stair core must lie over the core below it, else RC2 says so and names the frame that would stack it."
+
+## Round R8, cause 2: the reach follows the size of the thing, and the title area of the plan counts as on the plan (12 Dec 2026)
+
+**What was seen.** Real19, round 5: `lf_011` (`stair_no_landing_door`) was refused because the stair's centre stands 1.19 m from its hall (the stair box is
+2.62 x 1.88 m; the reach was the 0.5 m of an opening); `lf_027` (`plan_not_read`, a 'DUŞ' room of 1.2 x 1.7 m) because the room lies 3.33 m from the
+vision model's point (the reach was one constant, 3.0 m). A vision model's point lies off its target by a share of the target's size, not by a fixed length. And a
+loop point on the title area of a sheet (a caption beside the drawing, up to 2.5 m off the walls) lost its ring, as if it lay on blank paper.
+
+**The rule** (`fit.size_reach`, `fit.thing_diag`). A reach test of a finding's evidence is `min(max(finding_reach_cap_m, floor), floor + finding_reach_size_share
+x diagonal of the thing's box)`: the old constant (`finding_evidence_reach_m` 3.0, `opening_wall_reach_m` 0.5) is the FLOOR and never gets shorter, the
+share is `finding_reach_size_share` (0.5), the cap `finding_reach_cap_m` (4.0; a floor above the cap stays). Used by the landing rule (`fit_landing_room`: the
+diagonal of the stair's footprint, or the lift door's width), the room-label rule (`fit_room_label`: the diagonal of the labelled room) and the generic evidence
+test of `v_finding_verdict` (the evidence's own box). A thing of no size (a door point, a text) keeps the old reach. The refusal message says the distance and the
+reach. Title area (`questions.place_check`): an `off_plan` point within `loop_title_reach_m` (2.5 m) of the plan carries `title_area: true`; the question keeps
+its place and its ring (`place_stored` stays for the points beyond, the sheet's margin), the verdict's waiver of the reach test (a missing lift, stair, balcony,
+entrance) stays as it was; the packet says so. The three constants are in `defaults.yaml` and `BUILTIN`.
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (cause 2, 5; all 5 fail before): the constants in both places, the size reach (floor, share, cap), the
+real19 `lf_011` as a synthetic hall and a 2.62 x 1.88 m stair at 1.19 m (held; a stair 3 m off and a small subject stay refused), `lf_027` as a 1.2 x 1.7 m
+labelled room 3.7 m off the point (accepted; a room 7 m off refused), and the title area (kept ring at 1.5 m, dropped at 4 m).
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's
+point lies off a stair or a room by a part of its size, not by a fixed length; a point on the title area of the sheet, a named distance from the plan, still
+counts as on the plan."
