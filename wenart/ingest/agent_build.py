@@ -270,7 +270,11 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     target_id = target_wall_id(walls, e, shifts)
-    if role == "wall" and was != "wall":
+    # round R10 (cause 2): ``was: wall`` on a LINE SET (``entities`` is the one record id of the pair: a published file of before the fix, the draft's role
+    # label) says what was read, not that a wall stands: the pair is built unless a wall stands on it (below). A decision on a built wall (``entities`` are
+    # its evidence) has nothing to build
+    unbuilt_label = was == "wall" and isinstance(e.get("entities"), str) and target_id not in {w.get("id") for w in walls}
+    if role == "wall" and (was != "wall" or unbuilt_label):
         if e.get("from_box") and e.get("line"):
             # round R3 (item 6): the drawn lines the code resolved in a picture box (a pair or a single line): the verdict carries them, no
             # decision record of the wall reader is needed
@@ -294,6 +298,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         heights = sorted(float(w["height"]) for w in walls if w.get("height"))
         n = sum(1 for w in building.get("walls") or [] if str(w.get("id", "")).startswith(f"w_{lid}_a")) + 1
         wid = f"w_{lid}_a{n}"
+        was = "notation" if was == "wall" else was
         ev = AR.evidence(dec, "reading_agent_line_role")
         # review of 9 Dec 2026 (S4): the method is where the geometry comes from: strokes drawn on a layer of the file are ``vector``
         # whatever the decision's label says (the label says how sure the reading of them is, ``inferred`` on the wall)

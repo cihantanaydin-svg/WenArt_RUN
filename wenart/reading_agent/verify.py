@@ -1071,6 +1071,27 @@ def v_glazed_wall(cx: Ctx, rec: dict):
     return verdict, f"{msg}; the drawn size tags are its openings: {names}" + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
 
 
+def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
+    """Round R10 (cause 2): the id of a wall of the reading that stands on the drawn lines of the line set ``t`` (``apply``'s own test: along the line over
+    ``line_wall_overlap_share``, within half the wall's thickness plus ``line_wall_confirm_pad_m``), None when none does. A wall a DECISION made
+    (``made_by``) is not counted: the packet's reading has the published decisions pinned, so it holds the wall this very decision built, and the reading
+    the file is applied to (the draft) does not. The role label of the line set (``final_answer``) is read off the walls of the pinned reading, so it
+    says "wall" for the decision's own work; it is no wall."""
+    from wenart.ingest import agent_build as AB
+
+    line = t.data.get("line")
+    if not (isinstance(line, (list, tuple)) and len(line) == 2):
+        return None
+    rec = next((r for r in cx.src.decisions(lid) if r.get("id") == t.data.get("entity")), None)
+    width = float(((rec or {}).get("features") or {}).get("width") or cx.p["line_wall_thickness_m"][0])
+    for w in cx.src.reading.of_level("walls", lid):
+        if w.get("made_by") or not (w.get("start") and w.get("end")):
+            continue
+        if AB._along(line, w, max(width, float(w.get("thickness") or 0.0)) / 2.0 + cx.p["line_wall_confirm_pad_m"]) >= cx.p["line_wall_overlap_share"]:
+            return w["id"]
+    return None
+
+
 def v_line_role(cx: Ctx, rec: dict):
     from shapely.geometry import Polygon
 
@@ -1096,6 +1117,17 @@ def v_line_role(cx: Ctx, rec: dict):
     lrole = LN.name_role(layer) if layer else None
     checks = [chk("draft_role", True, draft_role), chk("layer", True, layer, None, f"the layer name reads as {lrole}" if lrole else ""),
               chk("bounds_a_room", True, r3(bound)), chk("inside_a_room", True, r3(cut))]
+    unbuilt = ""
+    if role == "wall" and draft_role == "wall" and t.kind == "line_set":
+        # round R10 (cause 2): a role label of "wall" is what was READ; a wall confirms the decision only when one is BUILT on the line set (``built_wall_on``)
+        stand = built_wall_on(cx, t, lid)
+        effect["built_wall"] = stand
+        checks.append(chk("a_built_wall_stands_there", stand is not None, stand, cx.p["line_wall_overlap_share"],
+                          "a wall of the reading (no decision made it) lies along the line set"))
+        if stand is None:
+            unbuilt = (f"the draft's role label reads wall ({t.data.get('rule') or 'no rule'}) but no built wall stands on {ref} (the walls of the reading "
+                       f"within {cx.p['line_wall_confirm_pad_m']:.2f} m of its lines are none, or a decision's own): this decision builds it; ")
+            effect["draft_role"], effect["was"], draft_role = "wall", "notation", "notation"
     side_same = (role == "wall") == (draft_role == "wall")
     if side_same:
         return FROM_DOCUMENTS, f"the reader says {role}, the draft reads {draft_role or 'wall'} ({t.data.get('rule') or 'built wall'})", \
@@ -1149,8 +1181,8 @@ def v_line_role(cx: Ctx, rec: dict):
     if bad_layer:
         return REJECTED, f"{ref} lies on a {lrole} layer ({layer})", checks, effect, True
     if bound >= p["line_bound_share"] and lrole == "wall":
-        return FROM_DOCUMENTS, f"{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})", checks, effect, True
-    return INFERRED, f"{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall", checks, effect, True
+        return FROM_DOCUMENTS, f"{unbuilt}{ref} bounds a room over {bound:.0%} of its length on a wall layer ({layer})", checks, effect, True
+    return INFERRED, f"{unbuilt}{ref}: bounds a room over {bound:.0%}, layer {layer or '?'}; nothing against a wall", checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ opening_type

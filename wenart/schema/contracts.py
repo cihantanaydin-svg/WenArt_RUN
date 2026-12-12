@@ -500,6 +500,9 @@ def check_accepted(doc) -> list:
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
+        if e["op"] == "line_role" and e.get("draft_role") == "wall" and e.get("was") == "wall":
+            out.append(f"{where}: effect.draft_role is wall and effect.was is wall: a role label with no built wall says was: notation (``agent_build`` "
+                       f"would confirm it and build nothing)")
         if e["op"] == "line_role" and e.get("glazed_wall"):
             out += check_glazed_effect(e, where)
         if e["op"] == "finding_verdict":

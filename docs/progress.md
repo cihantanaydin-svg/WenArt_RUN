@@ -12953,3 +12953,30 @@ file, every made thing carries it, the glazed openings go to the wall the maker 
 **Lesson (text for `lessons add`, UL799).** An id that a run numbers itself (`w_L0_a3`, the third agent wall) names whatever that run built third; a
 decision on a thing another decision made is carried by the decision that made it and the place, and the id it has now is logged. Never find such a
 thing by its number.
+
+## Round R10, cause 2: a role label of "wall" is no wall standing, so it confirms nothing (12 Dec 2026)
+
+**What was seen.** Real13 round 6: `i4_p054`, `i4_p055`, `i4_p060`, `i4_p061`, `i4_p066`, `i4_p067` (`ls_L0_650`, `ls_L0_652`, `ls_L1_750` ...) came out
+of the apply as "confirmed: is wall already: nothing to change", and no wall stands on those line sets in the reading the pipeline builds.
+
+**Real reason (read from the stored readings, not taken from the brief).** `verify.v_line_role` took the draft's role of a line set from the decision
+record's `final_answer`. That field is read off the BUILT walls of the reading it sits in (`decisions.final_answers_from_building`). In the packet's
+pinned reading the decision's own wall stands, so the label is "wall" (`wall_chosen_layer`, `core_final_answer: notation`); in the reading `apply`
+builds from, the same record says `notation` and nothing stands. The verdict said "the reader says wall, the draft reads wall", the effect
+`was: wall`, and `agent_build` took `role wall` with `was wall` as a confirmation: of the 32 wall decisions of the published file the published run
+confirmed 19 (`i4_p053`, `p056`, `p057` ...) and built 13; whether a wall stands under each of the 19 is what the fix now asks.
+
+**The rule.** A `line_role` `wall` on a line set is confirmed only when a built wall of the reading stands on it (`verify.built_wall_on`: `apply`'s own
+test, along the line over `line_wall_overlap_share` within half the thickness plus `line_wall_confirm_pad_m`), and a wall a decision made (`made_by`,
+cause 1) is the decision's own work, not a confirmation. Otherwise the verdict goes the way of "a wall proposed on a notation": it applies and changes
+the draft, `effect.was: notation`, `effect.draft_role: wall`, `effect.built_wall: null`, and the message says what was read and what is built. The same
+holds for `glazed_wall` (it is measured as the wall it is). `agent_build` does the same on its side: `was: wall` on a line set (the record id of the pair)
+whose target is no built wall of the level is built, not confirmed, so a published file of before the fix builds its walls; a decision on a built wall still
+confirms that wall. Contract: `draft_role: wall` with `was: wall` is refused. No new threshold.
+
+**Tests** `tests/test_roundR10_stale_confirm_20261212.py` (9): the label with no wall (wrong case: confirmed before), a wall on the line confirms, a
+decision's own wall does not, notation as before, glazed, apply builds / confirms / records, the contract.
+
+**Lesson (text for `lessons add`, UL800).** A role label the reader read off a reading that holds the decision's own work is not a confirmation: a
+decision is confirmed only by a wall of the reading it will be applied to, standing on the thing it points at; otherwise it applies and the message says
+what was read and what is built.
