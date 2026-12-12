@@ -27,6 +27,7 @@ list of problems (empty = holds); ``enforce`` raises ``ContractError`` with all 
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
@@ -485,6 +486,10 @@ def check_accepted(doc) -> list:
         pt = e.get("pointed")                         # review pass 2, C8-1: what each thing pointed at was; a later round finds it again by this
         if pt is not None and not (isinstance(pt, dict) and all(isinstance(v, dict) and _text(v.get("kind")) for v in pt.values())):
             out.append(f"{where}: effect.pointed is not {{id: {{kind, level, file, at, at_m, extent_m}}}}")
+        if isinstance(pt, dict) and any("made_by" in v and not _text(v["made_by"]) for v in pt.values() if isinstance(v, dict)):
+            out.append(f"{where}: effect.pointed.made_by is not text (the key of the decision that made the thing, agent_build.maker_key)")
+        if e.get("target_made_by") is not None and not _text(e.get("target_made_by")):
+            out.append(f"{where}: effect.target_made_by is not text (the key of the decision that made the wall this one stands on)")
         need = {"region_class": ("region", "class"), "storey": ("region", "level_name"), "repeat_of": ("region", "of"),
                 "opening_type": ("target", "type"), "stair_route": ("stair", "climbs_toward"), "completion": ("target", "completion"),
                 "storey_from_section": ("section_region", "level_name", "repeat_plan"), "line_role": ("target", "role"),
@@ -806,6 +811,8 @@ def check_building(building) -> list:
                 continue
             where = f"{key}/{i} {_id(rec)}"
             out += check_adjusted(rec.get("adjusted_by_ai"), where)
+            if "made_by" in rec and not (key in ("walls", "openings", "rooms") and _text(rec["made_by"]) and re.match(r"^i\d+_\S+$", rec["made_by"])):
+                out.append(f"{where}: made_by {rec['made_by']!r} is not a decision key i<round>_<id> on a wall, opening or room (agent_build.maker_key)")
             if key != "levels":
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":

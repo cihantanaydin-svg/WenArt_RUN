@@ -18,6 +18,7 @@ No model, no HTTP. Pure code over the reading.
 from __future__ import annotations
 
 import math
+import re
 from typing import Optional
 
 from wenart.reading_agent.source import ResolveError
@@ -31,6 +32,8 @@ from wenart.reading_agent.source import ResolveError
 # a stair route on an assumed direction is "not contradicted" by any stair, a ``door_landing`` only checks that the thing is a door).
 SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep")
 NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item", "slab")
+MADE_KINDS = ("wall", "opening", "room")           # the things a decision of the reader makes (``agent_build``): they carry ``made_by``
+AGENT_ID = re.compile(r"_[am]\d+$")                # the ids ``agent_build`` mints for them (``w_L0_a3``, ``o_L0_m1``): numbered in the order of one run
 
 
 def _extent_m(t) -> Optional[float]:
@@ -51,6 +54,8 @@ def sig_of(t) -> dict:
         out["at"] = [round(float(c[0]), 3), round(float(c[1]), 3)]
     if t.mpu:
         out["mpu"] = float(t.mpu)
+    if t.kind in MADE_KINDS and isinstance(t.data, dict) and t.data.get("made_by"):
+        out["made_by"] = str(t.data["made_by"])                  # round R10, cause 1: who made it (``agent_build.maker_key``): the id numbers it by the run
     bc = t.bcentre()
     if bc is not None:
         out["at_m"] = [round(float(bc[0]), 3), round(float(bc[1]), 3)]
@@ -172,11 +177,33 @@ def pool(src, kind: str) -> list:
     return []
 
 
+def by_maker(src, ref: str, old: dict, p: dict) -> Optional[str]:
+    """Round R10 (cause 1): the id, in THIS reading, of the thing the decision ``old.made_by`` made at the place ``old`` records (kind, level, file and
+    the place in the drawing's frame within ``ident_place_tol_m``; the extent is NOT compared: a wall the builder joined is longer than the line it
+    was made on). One thing: its id, whatever it is called here (``w_L0_a3`` of the published file is ``w_L0_a5`` of a run that built two more agent
+    walls first). None when the reading holds no thing of that maker at that place, or several do: the place logic of ``find`` goes on."""
+    kind = old.get("kind") or (signature(src, ref) or {}).get("kind")
+    if kind not in MADE_KINDS:
+        return None
+    flat = {k: v for k, v in old.items() if k not in ("extent_m", "made_by")}
+    hits = []
+    for cid in pool(src, kind):
+        s = signature(src, cid)
+        if s and s.get("made_by") == old["made_by"] and agrees(flat, s, p) is not False:
+            hits.append((cid, agrees(flat, s, p) is True))
+    sure = [c for c, ok in hits if ok]
+    return sure[0] if len(sure) == 1 else (hits[0][0] if len(hits) == 1 and not flat.get("at") else None)
+
+
 def find(src, ref: str, old: Optional[dict], p: dict, strict: bool) -> tuple:
     """``(new id, how, why)``: where the thing ``ref`` was is now. ``how``: ``same`` (the id stands where it stood), ``weak`` (the id and its kind
     stand, the record holds no place to say more), ``moved`` (the id of the thing at the place now differs). ``new id`` None with the ``why``
     when nothing, or more than one thing, lies there. ``strict``: a record with no place for a numbered thing cannot say it is the same."""
     here = signature(src, ref)
+    if old and old.get("made_by"):
+        hit = by_maker(src, ref, old, p)
+        if hit is not None:
+            return hit, ("same" if hit == ref else "maker"), None
     if old is None or not old:
         if here is None:
             return None, None, f"{ref} is no thing of this reading"
@@ -251,11 +278,42 @@ def known_places(decisions) -> dict:
     return out
 
 
-def map_points(src, decision: dict, p: dict, known: Optional[dict] = None) -> tuple:
+def known_makers(decisions) -> list:
+    """Round R10 (cause 1): who made what in ONE published file that predates ``made_by``: ``[{key, level, file, at, mpu}]`` of the ``line_role`` decisions
+    that ask for a wall (they build one on the drawn lines they point at), at the place of those lines in the drawing's frame. A decision on a wall
+    such a decision built (``w_L0_a3``) carries no ``made_by`` in its record, but the place of the wall is the place of the lines it was built on."""
+    from wenart.ingest import agent_build as AB
+
+    out = []
+    for d in decisions or []:
+        e = d.get("effect") or {}
+        if e.get("op") != "line_role" or e.get("role") != "wall":
+            continue
+        rec = e.get("pointed") if isinstance(e.get("pointed"), dict) else None
+        for ref, sig in (rec or {}).items():
+            if isinstance(sig, dict) and sig.get("kind") in ("line_set", "image_box", "entity") and sig.get("at") and sig.get("mpu"):
+                out.append({"key": AB.maker_key(d), "level": sig.get("level"), "file": sig.get("file"), "at": sig["at"], "mpu": sig["mpu"]})
+    return out
+
+
+def maker_of(ref: str, old: dict, makers: list, p: dict) -> Optional[str]:
+    """The ``made_by`` of an agent-numbered thing (``w_L0_a3``) of a record that has none: the one decision of the same file whose lines lie at its place
+    (same level and file, within ``ident_place_tol_m`` in the drawing's frame). None when no decision, or more than one, lies there."""
+    if old.get("made_by") or not AGENT_ID.search(ref) or not old.get("at") or not old.get("mpu"):
+        return None
+    tol = float(p.get("ident_place_tol_m", 0.5))
+    near = {m["key"] for m in makers if m["level"] == old.get("level") and m["file"] == old.get("file")
+            and math.hypot(m["at"][0] - old["at"][0], m["at"][1] - old["at"][1]) * float(old["mpu"]) <= tol}
+    return next(iter(near)) if len(near) == 1 else None
+
+
+def map_points(src, decision: dict, p: dict, known: Optional[dict] = None, makers: Optional[list] = None, resolved: Optional[dict] = None) -> tuple:
     """``(new points_at, moved, why)`` of a published decision: every id it points at found again (``find``); ``why`` None unless the decision is
     lost (it is then dropped, with that reason). ``moved``: ``{old id: new id}`` for the ids that moved. A finding verdict's evidence is a list
     of which any fitting piece will do (the fit rule measures each against the finding): the evidence that is lost is left out and the decision
-    stands while one piece is left; every other decision needs every thing it points at."""
+    stands while one piece is left; every other decision needs every thing it points at. Round R10 (cause 1): a thing a decision MADE is found by the
+    maker (``find``: ``made_by`` of the record, or for a published file that predates it the decision of ``makers`` whose lines lie at its place) and
+    its place, never by the positional id; ``resolved`` (when given) gets ``{old id: {"id", "made_by"}}`` for each, so the round can say it."""
     e = decision.get("effect") or {}
     rec = e.get("pointed") if isinstance(e.get("pointed"), dict) else None
     old = rec if rec else legacy(e)
@@ -265,7 +323,13 @@ def map_points(src, decision: dict, p: dict, known: Optional[dict] = None) -> tu
         sig = old.get(ref)
         if (known or {}).get(ref) and not (sig or {}).get("at"):
             sig = {**known[ref], **{k: v for k, v in (sig or {}).items() if v is not None}}      # the file's own record of the same id
+        if makers and isinstance(sig, dict) and not sig.get("made_by"):
+            mk = maker_of(ref, sig, makers, p)
+            if mk:
+                sig = dict(sig, made_by=mk)
         new, _how, why = find(src, ref, sig, p, strict=op not in SELF_MEASURING_OPS)
+        if new is not None and _how == "maker" and resolved is not None:
+            resolved[ref] = {"id": new, "made_by": sig["made_by"]}
         if new is None:
             if op != "finding_verdict":
                 return None, moved, why

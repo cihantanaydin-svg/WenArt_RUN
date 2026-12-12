@@ -32,6 +32,23 @@ def _p() -> dict:
     return params()
 
 
+def maker_key(dec: dict) -> str:
+    """The name a thing carries in ``made_by`` (round R10, cause 1): ``i<round>_<id>``, the decision's id in the round it was first written in. A decision
+    inherited into later files is renamed by the file (``i4_p057``) and keeps its first round and id (``inherited``); a decision of the file being made has
+    its own id and round (``p057``, round 4). Both read ``i4_p057``, so what a decision made is found again by the same key in every later file. A decision
+    measured in memory (``verify.dry_apply``) carries the round of the packet and, when inherited, already the ``i<round>_<id>`` id."""
+    import re
+
+    ident = str(dec.get("id") or "")
+    inh = dec.get("inherited") or {}
+    if isinstance(inh.get("round"), int) and inh.get("from"):
+        return f"i{inh['round']}_{inh['from']}"
+    if re.match(r"^i\d+_", ident):
+        return ident
+    rnd = dec.get("round")
+    return f"i{rnd}_{ident}" if isinstance(rnd, int) and not isinstance(rnd, bool) and ident else ident
+
+
 def _seg_dist(pt, a, b) -> float:
     ax, ay, bx, by = a[0], a[1], b[0], b[1]
     dx, dy = bx - ax, by - ay
@@ -203,7 +220,7 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
                                                 f"{width:.2f} x {float(op['height']):.2f} m; {dec.get('reason')}")
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
-             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev],
+             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], "made_by": maker_key(dec),
              "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
@@ -228,12 +245,31 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
     return dict(out, outcome="applied" if ids or out["outcome"] == "applied" else "confirmed", message=out["message"] + note, changed=changed)
 
 
+def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
+    """The id of the wall a ``line_role`` decision stands on (round R10, cause 1). ``a3`` is the third agent wall of a storey IN THE ORDER THIS RUN BUILT
+    THEM: a run with one more wall built before it (a decision that was confirmed in another run and builds here) numbers it ``a4``. A decision on a wall
+    another decision made therefore records the maker (``effect.target_made_by``, the ``made_by`` of the wall it pointed at) and is carried to the wall
+    that decision made in THIS run, the one nearest the place it recorded when the maker made several; the positional ``effect.target`` is used only
+    when no maker is recorded or none of its walls stands (the wall is then looked for where it was)."""
+    mk = e.get("target_made_by")
+    cands = [w for w in walls if mk and w.get("made_by") == mk]
+    if not cands:
+        return e.get("target")
+    if len(cands) > 1:
+        at = (((e.get("pointed") or {}).get(e.get("target"))) or {}).get("at_m")
+        if at:
+            at = _moved([at], e.get("level"), shifts)[0]
+            cands.sort(key=lambda w: _seg_dist(at, w["start"], w["end"]))
+    return cands[0]["id"]
+
+
 def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shifts=None) -> dict:
     """The wall of a ``line_role`` decision (``set_line_role``)."""
     p = _p()
     e = dec["effect"]
     lid, role, was = e.get("level"), e.get("role"), e.get("was")
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
+    target_id = target_wall_id(walls, e, shifts)
     if role == "wall" and was != "wall":
         if e.get("from_box") and e.get("line"):
             # round R3 (item 6): the drawn lines the code resolved in a picture box (a pair or a single line): the verdict carries them, no
@@ -266,6 +302,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                        f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}")
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
                "thickness": thick, "exterior": False, "status": "unverified", "inferred": dec.get("label") == "inferred", "evidence": [ev],
+               "made_by": maker_key(dec),
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
         if heights:
             new["height"] = heights[len(heights) // 2]
@@ -278,7 +315,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                           + (f", joined at {len(joins)} end(s) to {', '.join(sorted({j['to'] for j in joins}))}" if joins else ""),
                           {"role": [was, "wall"], "wall": wid, **({"joined": joins} if joins else {})})
     if role in NON_WALL and was == "wall":
-        target = next((w for w in walls if w.get("id") == e.get("target")), None)
+        target = next((w for w in walls if w.get("id") == target_id), None)
         if target is None:
             rec = _record(decisions, lid, e.get("entities"))
             line = (rec or {}).get("line")
@@ -311,8 +348,9 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                                                               "reason": str(dec.get("reason") or "")[:300]})
         return AR.outcome(dec, "applied", f"{target['id']} is {role}, no room needs it: removed (its record is kept in agent_removed_walls)",
                           {"role": ["wall", role], "wall": target["id"]})
-    return AR.outcome(dec, "confirmed", f"{e.get('target')} is {was or 'a wall'} already: nothing to change",
-                      {"wall": e["target"]} if role == "wall" and e.get("target") in {w.get("id") for w in walls} else None)
+    return AR.outcome(dec, "confirmed", f"{target_id} is {was or 'a wall'} already: nothing to change"
+                      + (f" ({e.get('target')} in the packet: the wall {e['target_made_by']} made here)" if target_id != e.get("target") else ""),
+                      {"wall": target_id} if role == "wall" and target_id in {w.get("id") for w in walls} else None)
 
 
 # ------------------------------------------------------------------------------------------------------ room_add
@@ -482,7 +520,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                 "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
                 "label_inferred": {"method": "agent_type", "role": e["type"], "reason": f"no text names it: the reader named it a {e['type']} "
                                                                                        f"({dec.get('reason')})"},
-                "label_role": True, "label_placeholder": None,
+                "label_role": True, "label_placeholder": None, "made_by": maker_key(dec),
                 "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
         if e["type"] in SCHEMA_ROOM_TYPE:
             room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
@@ -493,6 +531,7 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                                                       f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}")
     room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label.title(), "label_raw": label, "room_type": B.room_type_for(label, area),
             "polygon": ring, "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
+            "made_by": maker_key(dec),
             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
     building.setdefault("rooms", []).append(room)
     return AR.outcome(dec, "applied", f"{room['id']}: {label!r}, {area:.1f} m2 on {lid} (the closed face round the label)", {"room": room["id"]})
@@ -536,7 +575,7 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
          "height": max(float(a.get("height") or 0), float(b.get("height") or 0)) or None,
          "sill_height": 0.0 if e["type"] == "door" else next((x.get("sill_height") for x in (a, b) if x.get("type") == "window"), a.get("sill_height")),
          "swing_side": next((x.get("swing_side") for x in (a, b) if x.get("swing_side")), None), "status": "unverified", "inferred": True, "merged_from": ids,
-         "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
+         "made_by": maker_key(dec), "evidence": [ev] + [x for src in (a, b) for x in (src.get("evidence") or [])][:6],
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening_merge", {"merged": [ids, f"o_{e.get('level')}_m{n}"]})}
     if o["height"] is None:
         o.pop("height")
@@ -582,6 +621,7 @@ def add_opening(building: dict, dec: dict, params: dict) -> dict:
          "height": min(rp["window_height_m"], h - rp["window_sill_m"]) if kind == "window" else min(rp["door_height_m"], h),
          "sill_height": rp["window_sill_m"] if kind == "window" else 0.0, "swing_side": None, "status": "unverified", "inferred": True,
          "assumed": ["height", "sill_height"] + (["width"] if not e.get("width") else []), "evidence": [ev],
+         "made_by": maker_key(dec),
          "adjusted_by_ai": AR.adjusted(dec, "reading_agent_opening", {"added": [None, f"o_{lid}_a{n}"]})}
     building.setdefault("openings", []).append(o)
     return AR.outcome(dec, "applied", f"{o['id']}: a {kind} of {width:.2f} m in {wall['id']} at {e.get('target')}", {"opening": o["id"]})

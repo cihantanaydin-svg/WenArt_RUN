@@ -98,7 +98,9 @@ def md(doc: dict) -> list:
              "on the reading that already has them, so their questions are gone. They STAY unless you veto one: every one that is not vetoed, "
              "not answered again by a proposal of yours and still fits the drawing (code measures it again) is carried into this round's "
              "`accepted.json` as `inherited`; a proposal of kind `standing_veto` pointing at its `st` id with a reason removes it. "
-             "A veto that opens a finding (a stack that breaks) makes the round's gate fall."]
+             "A veto that opens a finding (a stack that breaks) makes the round's gate fall. A standing decision on a wall, opening or room that another decision "
+             "MADE (`w_L0_a3`: the third agent wall of a run) is found by that decision (`made_by`) and its place, never by the number, which follows the "
+             "order of one run; the id it has now is in its message."]
     return lines
 
 
@@ -165,6 +167,7 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
     taken = {p["id"] for p in proposals}
     recs, metas, skipped = [], [], []
     known = PT.known_places([it["decision"] for it in standing.get("standing") or []])
+    makers = PT.known_makers([it["decision"] for it in standing.get("standing") or []])    # round R10 (cause 1): who built what, for files that predate ``made_by``
     for it in standing.get("standing") or []:
         d = it["decision"]
         if it["id"] in vetoed:
@@ -205,7 +208,8 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
             recs.append(meta["rec"])
             metas.append(meta)
             continue
-        newpts, moved, why = PT.map_points(cx.src, d, cx.p, known)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
+        resolved: dict = {}
+        newpts, moved, why = PT.map_points(cx.src, d, cx.p, known, makers, resolved)    # review pass 2, C8-1: the things it pointed at, found again by place, not by id
         if newpts is None:
             skipped.append({"standing": it["id"], "from": it["from"], "round": it["round"], "how": "dropped",
                             "why": "what it pointed at is not found again in this reading: " + str(why)})
@@ -220,7 +224,8 @@ def inheritable(cx, standing: dict, proposals: list, vetoed: dict) -> tuple:
         while rid in taken:
             rid += "x"
         taken.add(rid)
-        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None, "points": points, "moved": moved}
+        meta = {"standing": it["id"], "from": it["from"], "round": it["round"], "decision": d, "rid": rid, "kind": kind, "rec": None, "points": points, "moved": moved,
+                "by_maker": resolved}
         if kind != "keep":                # a draft kept as it was has nothing to measure: the decision stands as it was (``kept_verdict``)
             meta["rec"] = {"id": rid, "kind": kind, "points_at": points, "answer": ans,
                            "reason": str(d.get("reason") or d.get("message") or "standing")[:300],
@@ -249,8 +254,9 @@ def mark(v: dict, meta: dict) -> dict:
     v["inherited"] = {"round": meta["round"], "from": meta["from"], "standing": meta["standing"], "model": d.get("model")}
     if meta.get("moved"):
         v["inherited"]["moved"] = dict(meta["moved"])                  # review pass 2, C8-1: the ids that are other ids in this reading, found again by place
+    made = "".join(f" [{old} is {r['id']} in this reading: the thing {r['made_by']} made, at the place it recorded]" for old, r in (meta.get("by_maker") or {}).items())
     if v["verdict"] != "rejected":
-        v["message"] = f"[inherited from round {meta['round']}, {meta['from']}] " + v["message"]
+        v["message"] = f"[inherited from round {meta['round']}, {meta['from']}]{made} " + v["message"]
         if d.get("changes_draft") and meta["kind"] != "finding_verdict":
             v["changes_draft"] = True                      # the same decision: what changed the draft before still does (a pinned anchor measures 0 m on the pinned reading)
         # a finding verdict is NOT forced (review pass 2, C8-2): it changes the draft when its own fit rule holds against this packet

@@ -85,6 +85,7 @@ class Ctx:
         self.dry_snap: Optional[dict] = None   # ... and the lists as the packet holds them, taken before the first one (``undry`` puts them back)
         self.standing: dict = {}        # round R4 (cause 8): the packet's standing items by id (``standing.json``): what a ``standing_veto`` may point at
         self.pins: dict = {}            # round R2 (item 4, review B2): level id -> where the file's verified anchors put it, composed along the chain (``compose_pins``)
+        self.round: Optional[int] = None  # round R10 (cause 1): the round being verified; a thing a proposal makes in memory (``dry_apply``) carries its ``made_by`` as the file will
 
     # ------------------------------------------------------------------------------------------------ helpers
     def thing(self, ref: str, *kinds) -> Thing:
@@ -1086,6 +1087,8 @@ def v_line_role(cx: Ctx, rec: dict):
     effect = {"op": "line_role", "target": ref, "level": lid, "role": role, "was": draft_role,
               "entities": t.data.get("entity") if t.kind == "line_set" else [e.get("entity") for e in t.data.get("evidence") or []][:4],
               "layer": t.data.get("layer") if t.kind == "line_set" else None}
+    if t.kind == "wall" and t.data.get("made_by"):
+        effect["target_made_by"] = str(t.data["made_by"])        # round R10 (cause 1): a wall a decision made is named by its maker (``agent_build.target_wall_id``), not by its number in this run
     g = line_geometry(t)
     bound, cut = room_bound(cx, g, lid)
     layer = layer_of(cx, t)
@@ -3009,7 +3012,7 @@ def dry_apply(cx: Ctx, v: dict) -> list:
     walls_before = {w["id"] for w in b.setdefault("walls", [])}
     rooms_before = {r["id"] for r in b.get("rooms") or []}
     dec = {"id": v["id"], "kind": v["kind"], "label": v.get("label"), "reason": v.get("message"), "message": v.get("message"), "effect": e,
-           "model": None, "round": None, "confidence": v.get("confidence")}
+           "model": None, "round": cx.round, "confidence": v.get("confidence")}
     lid = e["level"]
     if e["op"] == "line_role":
         out = AB.set_line_role(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
@@ -3242,6 +3245,7 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
     if doc is not None:
         src.ensure_converted()
         cx = Ctx(src, draft, qs, p)
+        cx.round = n
         standing = ST.load(packet, project, published)
         cx.standing = {it["id"]: it for it in standing.get("standing") or []}
         vetoes = {r["points_at"][0]: r for r in doc["proposals"] if r.get("kind") == "standing_veto" and r.get("points_at")}

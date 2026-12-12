@@ -12928,3 +12928,28 @@ coordinator): RC2 does not see a storey turned 180 degrees; `stroke_role_train` 
 "Leave real19 at round 4, let round 6 try again." The stacking tolerance is not widened for the 0.051 m miss; real19
 round 5 stays unpublished (its proposals are kept in the round-5 feedback for the reader) and reader round 6 runs on
 real19 and real13 (lesson UL798).
+
+## Round R10, cause 1: a standing decision on a thing another decision made is found by the maker, not by the number (12 Dec 2026)
+
+**What was seen.** Real13 round 6: `st026` to `st029` (round 5 `p028` to `p031`, a glazed wall on `w_L0_a3` .. `w_L3_a3`) were dropped as "no wall
+lies at its place now (w_L0_a3 is another wall)". `w_L0_a3` is the third AGENT wall of the storey in the order one run built them: the wall the published
+`line_role` `p057` made on the lines of `ls_L0_1096`. The published run had built `w_L0_a1` and `w_L0_a2` from `p054` and `p055` (and not `p053`,
+`p056`, `p057`: see cause 2); a run that builds the confirmed ones numbers the same wall `a3`, `a4`, ... and the number names another wall.
+
+**The rule.** Every thing a decision makes carries `made_by` (`agent_build.maker_key`: `i<round>_<id>`, the decision's id in the round it was first
+written in; an inherited decision keeps it, `inherited.round` and `inherited.from`; `verify.dry_apply` writes the same key as `apply`): walls, openings
+(added, merged, glazed), rooms. `pointed.sig_of` records it in `effect.pointed`; `pointed.find` looks first for the thing of that maker at the place
+the record holds (`pointed.by_maker`: the place in the drawing's frame within `ident_place_tol_m`, never the extent: a joined wall is longer than its
+lines); a published file that predates `made_by` is read by the lines the file's own `line_role` decisions stood on (`pointed.known_makers`,
+`maker_of`: one decision at the place of an agent-numbered id). The resolved id is logged in `inherited.moved` and in the message ("w_L0_a3 is
+w_L0_a4 in this reading: the thing i4_p057 made"). On the apply side a decision on a made wall records `effect.target_made_by` and
+`agent_build.target_wall_id` resolves the host in the run that applies it; `order.tier_of_effect` puts such a decision after its maker whatever the
+file's order. No new threshold; contracts: `made_by` of a wall, opening or room, `effect.pointed.made_by`, `effect.target_made_by`.
+
+**Tests** `tests/test_roundR10_made_by_20261212.py` (11): the decision follows the maker when another agent wall is built first (wrong case: dropped
+before), a record that names its maker, the place still decides, an old-numbered reading with no maker, `inheritable` end to end, the key in every
+file, every made thing carries it, the glazed openings go to the wall the maker made, the order, the contracts, the dry run.
+
+**Lesson (text for `lessons add`, UL799).** An id that a run numbers itself (`w_L0_a3`, the third agent wall) names whatever that run built third; a
+decision on a thing another decision made is carried by the decision that made it and the place, and the id it has now is logged. Never find such a
+thing by its number.
