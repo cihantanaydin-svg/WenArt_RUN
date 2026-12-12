@@ -13004,3 +13004,29 @@ nothing; a confirmed, rejected, unpinned-level or mirror-less anchor is left alo
 (and applies the one the mirror placement confirms; and records a decision the verifier superseded); the contract. Lesson (to be numbered at the
 merge): an inherited shift-only anchor between two upper storeys is judged against the pins both storeys get from the lower storey, mirror included;
 where they disagree it is recorded as superseded, with the ids of the pins that supersede it, never applied and never dropped silently.
+
+### Round R9, re-verification of real19 round 6 (12 Dec 2026; fresh packet, verify, apply and gate at code head 0967c987)
+
+The stored proposals of reader round 6 (`--reader-packet` the coordinator's packet, identity i4-7d7370cd0cb9) verified against a fresh packet made at
+the code head of the three causes (`packet --project real19 --round 6`, `round5/feedback.md` copied), then `apply` and `gate --projects real19 --round 6`.
+
+| pair | storey | before R9 | now | measure that carried it |
+|---|---|---|---|---|
+| p001 / p002 | L1 on L0 | p001 from_documents, p002 rejected (0.23 to 0.26: gain under 0.05) | both `inferred`, mirrored | anchors (residual 0.049 m, shift leaves 4.87 m, overlap 0.23 to 0.26 does not fall) |
+| p003 / p004 | L2 on L0 | inferred, mirrored (0.26 to 0.35) | unchanged | wall_overlap (the gain is enough: a sufficient measure as before) |
+| p005 / p006 | L3 on L0 | p005 from_documents, p006 rejected (0.23 to 0.27) | both `inferred`, mirrored | anchors (residual 0.063 m, shift leaves 4.86 m, overlap 0.23 to 0.27 does not fall) |
+| i2_p002 / i2_p004 | L2 on L1 (inherited shift 1.70 m) | applied (a shift on the mirrored L2) | recorded, superseded by p001 to p004 (gap 1.70 m under the pins) | cause 3 |
+| i2_p003 | L3 on L1 (inherited) | applied | applied, "confirmed within 0.011 m" of the mirrored placement | the pins agree: nothing to supersede |
+
+Cause 2 (the stack confirms) did not need to act here: all three pairs stand on their own measures (L1 and L3 by the anchors, L2 by the walls).
+The sheets stage places r4 (L1), r5 (L2) and r6 (L3) `agent_anchor`, mirrored about the vertical axis (90 degrees). Gate (`holds`, fresh process 0
+critical against re-run 0):
+
+| | before (published round-4 state / unpinned baseline) | this run (R9) | round 6 as coordinated (before R9) |
+|---|---|---|---|
+| loop findings open | 33 | 31 (2 stale) | 33 |
+| self-check findings (new / gone) | 85 | 78 (17 / 24) | 85 (12 / 12) |
+| critical findings | 0 | 0 | 0 |
+
+The phase-2 target (loop open findings fall by more than half) is not met; the round only places the three storeys as the drawings say.
+Not published (the coordinator decides after the review).
