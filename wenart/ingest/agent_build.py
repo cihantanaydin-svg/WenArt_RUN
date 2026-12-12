@@ -240,10 +240,14 @@ def partition_thickness(building: dict, lid, p: dict) -> float:
     return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
 
 
-def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None) -> tuple:
+def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None, refused: Optional[list] = None) -> tuple:
     """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
     projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
-    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``."""
+    An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``. Review S2: an opening as wide as the drawn line
+    (``fills_line``, measured on the packet's reading) is clamped to the host of THIS run, between its ends (centred where the tag says, kept inside the
+    wall); when the host is shorter by more than ``tag_fills_line_tol_m`` the line the tag measured is not this wall: the opening is not cut and the reason is
+    appended to ``refused`` (``set_line_role`` says ``failed``). The solid margin ``build_opening_margin_m`` is the rule of a tag that does not fill its line
+    (``verify.glazed_openings``); a tag that fills it has none by its own evidence."""
     p = _p()
     rp = AR.params()
     lid = host.get("level_id")
@@ -257,6 +261,17 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         t = max(0.0, min(1.0, ((at[0] - x0) * (x1 - x0) + (at[1] - y0) * (y1 - y0)) / (ln * ln)))
         centre = [round(x0 + (x1 - x0) * t, 4), round(y0 + (y1 - y0) * t, 4)]
         width = float(op["width"])
+        if op.get("fills_line") and width > ln:
+            if width - ln > p["tag_fills_line_tol_m"] + 1e-9:
+                if refused is not None:
+                    refused.append(f"{op.get('tag')}: the opening is {width:.2f} m (the whole drawn line) and {host['id']} is {ln:.2f} m between its ends "
+                                   f"(more than {p['tag_fills_line_tol_m']:.2f} m shorter): the line the tag measured is not this wall")
+                continue
+            width = ln                                                      # within the tolerance: the opening is the wall between its ends
+        if op.get("fills_line"):
+            half = width / 2.0
+            tt = max(half / ln, min(1.0 - half / ln, t))                    # review S2: the whole opening lies on the wall
+            centre = [round(x0 + (x1 - x0) * tt, 4), round(y0 + (y1 - y0) * tt, 4)]
         if any(math.hypot(o["center"][0] - centre[0], o["center"][1] - centre[1]) <= float(o.get("width") or 0.0) / 2.0 + rp["place_tol_m"]
                for o in building.get("openings") or [] if o.get("level_id") == lid and o.get("center")):
             skipped.append(op.get("tag"))
@@ -289,9 +304,12 @@ def set_line_role(building: dict, dec: dict, params: dict, decisions=None, shift
     host = next((w for w in building.get("walls") or [] if w.get("id") == (out.get("changed") or {}).get("wall")), None)
     if host is None:
         return dict(out, message=out["message"] + "; its openings are recorded: the wall it stands on is not in this reading")
-    ids, skipped = cut_glazed_openings(building, host, ops, dec, shifts)
+    refused: list = []
+    ids, skipped = cut_glazed_openings(building, host, ops, dec, shifts, refused)
+    if refused and not ids and not skipped:
+        return dict(AR.outcome(dec, "failed", f"{out['message']}; no opening cut: " + "; ".join(refused)), changed=out.get("changed"))
     note = (f"; cut {len(ids)} opening(s) from the drawn size tags ({', '.join(ids)})" if ids else "; no opening cut") \
-        + (f", {len(skipped)} stand already ({', '.join(str(x) for x in skipped)})" if skipped else "")
+        + (f", {len(skipped)} stand already ({', '.join(str(x) for x in skipped)})" if skipped else "") + (f"; not cut: {'; '.join(refused)}" if refused else "")
     changed = dict(out.get("changed") or {}, openings=ids)
     return dict(out, outcome="applied" if ids or out["outcome"] == "applied" else "confirmed", message=out["message"] + note, changed=changed)
 

@@ -1014,7 +1014,9 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         if fills and ln >= (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
             width = ln
         elif width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
-            notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m")
+            why = (f" (narrower than the line by {ln - width:.2f} m: more than {p['tag_fills_line_tol_m']:.2f} m, so not the whole line, and less than the "
+                   f"{margin:.2f} m margin, so no solid wall on both sides)" if p["tag_fills_line_tol_m"] < ln - width < margin else "")
+            notes.append(f"{tg['id']} ({s_.text}): {width:.2f} m does not fit a wall of {ln:.2f} m{why}")
             continue
         else:
             fills = False

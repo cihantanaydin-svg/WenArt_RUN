@@ -77,7 +77,7 @@ def test_a_tag_between_the_margin_and_the_tolerance_is_not_the_whole_line():
     assert p["tag_fills_line_tol_m"] < gap < p["build_opening_margin_m"]
     line = 4.0
     ops, notes = _ops(_cx(line), f"P9 {round((line - gap) * 100)}/150", line)
-    assert ops == [] and any("does not fit" in n for n in notes), notes
+    assert ops == [] and any("does not fit" in n and "so not the whole line" in n and "no solid wall on both sides" in n for n in notes), notes   # review C2
 
 
 def test_a_tag_that_fits_with_a_margin_is_cut_as_before():
@@ -120,3 +120,43 @@ def test_a_glazed_verdict_with_a_tag_as_wide_as_the_line_is_inferred_and_says_so
     verdict, msg, checks, effect, changes = VF.v_line_role(cx, {"id": "p9", "kind": "line_role", "points_at": ["ls_L0_001"], "answer": {"role": "glazed_wall"}})
     assert verdict == VF.INFERRED and changes, (verdict, msg)
     assert effect["openings"][0]["fills_line"] is True and "whole line is the opening" in msg and "P10 470/150" in msg
+
+
+# ---- review pass 1, S2: a fills_line opening is clamped to the host of THIS run ---------------------------------------------------------------------------
+def _fills_op(ln=4.70):
+    ops, _ = _ops(_cx(ln), "P10 470/150" if ln > 4.6 else "P9 450/150", ln)
+    return ops[0]
+
+
+def _glazed_line_role(op, host):
+    effect = {"op": "line_role", "target": host["id"], "level": "L0", "role": "wall", "was": "wall", "glazed_wall": True, "openings": [op]}
+    return {"id": "i6_p009", "kind": "line_role", "label": "inferred", "model": "m", "round": 6, "reason": "a shop front", "effect": effect}
+
+
+def test_s2_an_opening_wider_than_the_host_of_this_run_is_refused_with_the_reason():
+    """The wrong case: a 4.70 m opening was cut in a 4.30 m wall (wider than the wall that carries it)."""
+    host = {"id": "w_L0_a1", "level_id": "L0", "start": [0.2, 0.0], "end": [4.5, 0.0], "thickness": 0.2, "height": 2.8}
+    b = {"walls": [host], "openings": [], "rooms": []}
+    refused: list = []
+    ids, skipped = AB.cut_glazed_openings(b, host, [_fills_op()], {"id": "p9", "round": 6, "label": "inferred", "model": "m", "reason": "r"}, None, refused)
+    assert ids == [] and b["openings"] == [] and "4.30" in refused[0] and "not this wall" in refused[0], refused
+    # through the decision: the outcome is failed and says why
+    b = {"walls": [dict(host, start=[0.0, 0.0], end=[4.3, 0.0])], "openings": [], "rooms": []}
+    out = AB.set_line_role(b, _glazed_line_role(_fills_op(), host) | {}, {}, None, None)
+    assert out["outcome"] == "failed" and "not this wall" in out["message"] and b["openings"] == [], out
+
+
+def test_s2_a_host_a_little_shorter_clamps_the_opening_to_the_wall_between_its_ends():
+    op = _fills_op(4.70)
+    host = {"id": "w_L0_a1", "level_id": "L0", "start": [0.0, 0.0], "end": [4.65, 0.0], "thickness": 0.2, "height": 2.8}
+    b = {"walls": [host], "openings": [], "rooms": []}
+    ids, _ = AB.cut_glazed_openings(b, host, [op], {"id": "p9", "round": 6, "label": "inferred", "model": "m", "reason": "r"}, None)
+    o = b["openings"][0]
+    assert ids and o["width"] == pytest.approx(4.65) and o["center"] == pytest.approx([2.325, 0.0])
+
+
+def test_s2_an_opening_as_wide_as_its_host_is_cut_whole():
+    host = {"id": "w_L0_a1", "level_id": "L0", "start": [0.0, 0.0], "end": [4.70, 0.0], "thickness": 0.2, "height": 2.8}
+    b = {"walls": [host], "openings": [], "rooms": []}
+    ids, _ = AB.cut_glazed_openings(b, host, [_fills_op()], {"id": "p9", "round": 6, "label": "inferred", "model": "m", "reason": "r"}, None)
+    assert ids and b["openings"][0]["width"] == pytest.approx(4.70)
