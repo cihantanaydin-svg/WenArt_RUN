@@ -300,6 +300,9 @@ AGENT_VERDICTS = ("accepted_from_documents", "accepted_inferred", "rejected")
 AGENT_LABELS = {"accepted_from_documents": "from_documents", "accepted_inferred": "inferred", "rejected": None}
 
 
+VERDICT_ROUTES = ("completion",)       # round R8 review (P2-3): a rejected finding verdict may name the stage the finding is left to
+
+
 def check_verdicts(doc) -> list:
     """``verdicts.json`` of ``reading_agent verify`` (round R1). Consumers: ``apply`` (the accepted ones, by ``effect``), the next
     round's ``feedback.md`` and the gate. Every verdict names its kind, its measurement (``message``) and its checks; an accepted
@@ -349,6 +352,9 @@ def check_verdicts(doc) -> list:
         if v["verdict"] == "rejected":
             if v.get("effect") is not None:
                 out.append(f"{where}: a rejected proposal carries no effect")
+            rt = (v.get("rejected_effect") or {}).get("route") if isinstance(v.get("rejected_effect"), dict) else None
+            if rt is not None and rt not in VERDICT_ROUTES:          # round R8 review (P2-3): where a rejected finding verdict sends the finding
+                out.append(f"{where}: route {rt!r} is none of {', '.join(VERDICT_ROUTES)}")
             if isinstance(v.get("checks"), list) and v["checks"] and all(c.get("ok") for c in v["checks"] if isinstance(c, dict)):
                 out.append(f"{where}: rejected, and every check passed")
         else:

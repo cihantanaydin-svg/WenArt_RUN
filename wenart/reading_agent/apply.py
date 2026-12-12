@@ -145,7 +145,9 @@ def apply(project: str, packet, verdicts, out, projects_dir: Optional[Path] = No
         vdoc = {"project": project, "round": doc["round"], "model": doc["model"], "verdicts": verdict_rows}
         C.enforce(C.check_finding_verdicts_doc(vdoc), "finding_verdicts.json")
         write_json(out / "finding_verdicts.json", vdoc)
-    res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"],
+    routed = [{"id": v["id"], "kind": v["kind"], "route": v["rejected_effect"]["route"], "message": v["message"]}
+              for v in vd.get("verdicts") or [] if v.get("verdict") == "rejected" and (v.get("rejected_effect") or {}).get("route")]
+    res = {"project": project, "round": doc["round"], "model": doc["model"], "counts": doc["counts"], "routed": routed,
            "accepted": (out / ACCEPTED_NAME).as_posix(), "rerun": None,
            "baseline_unavailable": vd.get("baseline_unavailable")}
     draft = read_json_or_none(packet / "draft.json") or {}
@@ -225,6 +227,9 @@ def apply_md(res: dict, doc: dict) -> str:
             lines.append(f"- {x['standing']} ({x['from']}, round {x['round']}) {x['how']}: {str(x['why'])[:220]}")
         if doc.get("dropped_inherited"):
             lines.append("")
+    if res.get("routed"):                        # review of R8 (P2-3): rejected with a route: the finding stays open and goes to that stage
+        lines += ["", f"## Rejected and left to another stage ({len(res['routed'])})", ""]
+        lines += [f"- {x['id']} ({x['kind']}) route {x['route']}: {str(x['message'])[:200]}" for x in res["routed"]] + [""]
     lines.append("Nothing is published: run `gate`, and `publish` when the gate holds.")
     lines.append("")
     rr = res.get("rerun")

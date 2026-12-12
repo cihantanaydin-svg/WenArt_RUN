@@ -13081,3 +13081,31 @@ because it holds a stair; a level cannot have more entrance doors than flats, el
 finding to the completion, and accept a no-window verdict only for a type that needs none or a room with no outer face."
 3. "One definition of a drawn door for every waiver; a waiver is recorded only when no rule that refutes with a drawn thing fits; a finding's kind is read from its
 typed field, never from its English text."
+
+## Round R8, review pass 2 (12 Dec 2026)
+
+**P2-1 (blocking for cause 3): two flats behind a party wall are two flats.** `flats_of` grouped rooms that touch within 0.5 m, so two flats behind a 0.2 m
+party wall were one flat; their two entrance doors broke the cap of one per flat and every drawn door counted as interior (cause 3 never completed a
+two-flat entrance-only storey; the mirror_twins waiver was refused on real19 L1 to L3). Rule now: two rooms that are not common are one flat when a door,
+gap or separator joins them, or when only a partition stands between them (outline gap up to `door_twin_flat_gap_m`, now 0.15 m: real19's partitions are 0.1 m,
+its party walls 0.2 m); a thicker wall is a party wall and separates them unless a door joins them. On real19 L1 to L3 `flats_of` gives 3, entrance doors 2 to
+3, interior doors (size tags counted) 0. The synthetic two-flat storey gives flats 2, interior 0 at 0.2 m and at 0.6 m.
+
+**P2-2: a face onto an open-air room is an outer face.** `_exterior_face_m` leaves out rooms of `finding_open_air_types` (balcony, terrace, loggia,
+light well, courtyard, void, outdoor, garden, roof; in `defaults.yaml` and `BUILTIN`): a bedroom lit only through a light well keeps its no-window finding
+(routed to the completion). A room against rooms on every side still "can take no window" (the verdict wording says so; it is a line for the report).
+
+**P2-3: the route has a reader.** The rejected message starts with "[route: completion: no window drawn or inferred; the completion stage missed it]"
+(never cut after three reasons); `feedback.md` has a section "Left to the completion stage"; `apply.md` has "Rejected and left to another stage" (`apply` keeps
+`routed` in `apply.json`); `contracts.check_verdicts` checks `rejected_effect.route` against `VERDICT_ROUTES` (`completion`). The finding itself is not
+changed: it stays open, the route lives in the verdict.
+
+**Cosmetic.** The `ways_in` test runs `sense.mirror_twins` on a two-twin building instead of reading its source. Named limit (next-round item): stacked duplexes or a
+3-storey house stair pass the through-stair test; only the private-door guard keeps their hall private (a house hall that opens only onto living or dining
+rooms would be common; no stored level is affected).
+
+**Lessons (texts for `lessons add`, the coordinator numbers them).**
+1. "A flat is the rooms joined by doors or by partitions only; a wall as thick as a party wall separates flats, so the cap of entrance doors per flat is
+counted on the flats, not on the rooms that touch."
+2. "A face onto a light well, a balcony or a courtyard is an outer face: a room lit only through one still lacks its window."
+3. "A routed finding is said at the head of the message, listed in the feedback and the apply report, and its route is checked by a contract."

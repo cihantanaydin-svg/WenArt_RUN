@@ -2657,10 +2657,11 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,
                       f"the fit rule of {key}, and within {p['finding_evidence_reach_m']:.1f} m of the finding's place or one of its element ids"))
     if len(fit) < need:
-        if key in FT.ROUTE_COMPLETION:             # review of R8 (finding 2): no rule explains the missing window: the completion stage left it, the finding stays open
+        head = ""
+        if key in FT.ROUTE_COMPLETION and any(FT._twin_of_thing(cx, row, cx.thing(r)) is not None for r in points):             # the evidence IS the room and it needs a window: review of R8 (finding 2, P2-3): no rule explains the missing window: the completion stage left it; said FIRST
             effect["route"] = "completion"
-            why.append("(route: completion)")
-        return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
+            head = f"[route: {effect['route']}: no window drawn or inferred; the completion stage missed it] "
+        return REJECTED, (head + f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
     drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)
     waiver = FT.waiver_of(rule, cx, row, [cx.thing(r) for r in fit])     # round R8 (cause 1): the plan's convention, not a drawn thing, explains the finding
@@ -2902,6 +2903,13 @@ def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list,
                 "another region); it is not an error of the format."]
     else:
         out += ["None."]
+    routed = [v for v in rej if (v.get("rejected_effect") or {}).get("route")]
+    if routed:       # review of R8 (P2-3): a finding no rule explains goes to the stage that should have answered it; it stays open
+        out += ["", f"## Left to the completion stage ({len(routed)})", "",
+                "These findings stay open: no drawing and no measurement explains them, so the stage that completes the building missed something. "
+                "Do not argue them again; point at the room or the missing element in a proposal of that stage.", ""]
+        out += [f"- {v['id']} ({(v.get('rejected_effect') or {}).get('route')}): {', '.join(v['points_at'])[:60]}: {v['message'].replace('|', '/')[:200]}"
+                for v in routed]
     acc = [v for v in verdicts if v["verdict"] != REJECTED]
     out += ["", f"## Accepted ({len(acc)})", ""]
     if acc:

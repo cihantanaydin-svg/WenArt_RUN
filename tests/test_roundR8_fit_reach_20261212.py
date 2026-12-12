@@ -578,10 +578,11 @@ def test_r8_review1_the_no_interior_door_waiver_is_refused_for_a_drawn_entrance_
     cx4 = _cx8(plain, sc=sc)
     v4, msg4, *_ = _verdict8(cx4, "sc001", ["r_L0_liv"])
     assert v4 == "rejected" and "not about a way in" in msg4, msg4
-    # the reading check writes the field
+    # the reading check writes the field (behaviour: the twin of a kitchen that has no door)
     from wenart.reading_check import sense as SN
-    import inspect
-    assert "ways_in=[na, nb]" in inspect.getsource(SN.mirror_twins)
+    import test_reading_sense_20261106 as RS
+    f = SN.mirror_twins(RS._twins(b_doors=0))
+    assert len(f) == 1 and f[0]["ways_in"] == [1, 0]
 
 
 def test_r8_review1_a_mirrored_pin_registration_carries_its_typed_fields_and_the_contract_says_so():
@@ -593,3 +594,90 @@ def test_r8_review1_a_mirrored_pin_registration_carries_its_typed_fields_and_the
     assert C.check_pin_registration({"mirrored": True, "net_reflection": "z", "pre_pin_rotation_deg": 180.0}, "r1")
     assert C.check_pin_registration({"mirrored": True, "net_reflection": "x"}, "r1"), "pre_pin_rotation_deg is missing"
     assert C.check_pin_registration({"mirrored": True, "net_reflection": None, "pre_pin_rotation_deg": "a"}, "r1")
+
+
+# ================================================================================================================ review pass 2
+def _two_flats(party: float) -> dict:
+    """A storey with a stair hall between two flats, each entered by one drawn door off the hall; the flats share a party wall ``party`` m thick
+    behind the hall (their rooms lie ``party`` m apart); inside a flat the partitions are 0.1 m."""
+    h = 4.0 + party
+    rooms = [("hall", "stair", "Merdiven", _sq(3.0, 0, 5.0 + party, 2.5)),
+             ("a0", "hall", "Antre", _sq(0, 0, 3.0, 2.5)), ("a1", "bedroom", "Oda", _sq(0, 2.6, 4.0, 6.0)), ("a2", "living", "Salon", _sq(0, 6.1, 4.0, 10.0)),
+             ("b0", "hall", "Antre", _sq(5.0 + party, 0, 8.0 + party, 2.5)), ("b1", "bedroom", "Oda", _sq(h, 2.6, 8.0 + party, 6.0)),
+             ("b2", "living", "Salon", _sq(h, 6.1, 8.0 + party, 10.0))]
+    return {"levels": [{"id": "L1", "order": 1}], "furniture": [], "site": {"outdoor_spaces": []},
+            "rooms": [{"id": f"r_{k}", "level_id": "L1", "room_type": t, "label": l, "polygon": q} for k, t, l, q in rooms],
+            "walls": [{"id": "w_a", "level_id": "L1", "start": [3.0, 0], "end": [3.0, 2.5], "thickness": 0.1},
+                      {"id": "w_b", "level_id": "L1", "start": [5.0 + party, 0], "end": [5.0 + party, 2.5], "thickness": 0.1}],
+            "openings": [{"id": "d_a", "type": "door", "level_id": "L1", "wall_id": "w_a", "center": [3.0, 1.2], "width": 1.0, "height": 2.1, "evidence": ARC},
+                         {"id": "d_b", "type": "door", "level_id": "L1", "wall_id": "w_b", "center": [5.0 + party, 1.2], "width": 1.0, "height": 2.1, "evidence": ARC}]}
+
+
+def test_r8_review2_two_flats_behind_a_party_wall_are_two_flats_and_their_entrance_doors_are_no_interior_doors():
+    from wenart.blender.complete import doors as DO, params
+
+    p = params()
+    for party in (0.2, 0.6):
+        b = _two_flats(party)
+        common = DO.common_rooms(b, "L1", p)
+        assert common == {"r_hall"}
+        assert DO.flats_of(b, "L1", p, common) == 2, party            # the old 0.5 m reach made the 0.2 m party wall one flat
+        assert DO.level_draws_interior_doors(b, "L1", p) == 0, party
+        assert [x["level"] for x in DO.no_door_levels(b, p)] == ["L1"], party
+    # a partition inside a flat does not split it; a door across a party wall joins what it joins
+    b = _two_flats(0.2)
+    b["openings"].append({"id": "d_x", "type": "door", "level_id": "L1", "wall_id": "w_a", "center": [3.0, 2.0], "width": 0.9, "height": 2.1, "evidence": ARC})
+    common = DO.common_rooms(b, "L1", p)
+    assert DO.flats_of(_two_flats(0.2), "L1", p, common) == 2
+    assert p["door_twin_flat_gap_m"] < 0.2, "the gap is below a party wall's thickness"
+
+
+def _lit_room(face_type):
+    ring = [("r_n", "bedroom", "Oda", _sq(0, 7, 10, 10)), ("r_s", "bedroom", "Oda", _sq(0, 0, 10, 3)), ("r_w", "living", "Salon", _sq(0, 3, 3, 7))]
+    rooms = ring + ([("r_e", face_type, "Doğu", _sq(7, 3, 10, 7))] if face_type else []) + [("r_t", "bedroom", "Yatak", _sq(3, 3, 7, 7))]
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}], "documents": [], "level_marks": [], "furniture": [], "openings": [], "walls": [],
+         "site": {"outdoor_spaces": []}, "rooms": [dict(id=i, level_id="L0", room_type=t, label=l, label_raw=l.upper(), polygon=q) for i, t, l, q in rooms]}
+    loop = [{"kind": "habitable_no_window", "check": "plausibility", "level": "L0", "place": [5.0, 5.0], "element_ids": ["r_t"],
+             "description": "r_t: a habitable room with no window"}]
+    cx = _cx8(b, loop)
+    return cx, _verdict8(cx, _lf(cx, "habitable_no_window"), ["r_t"])
+
+
+def test_r8_review2_a_face_onto_a_light_well_or_a_balcony_read_as_a_room_is_an_outer_face():
+    from wenart.reading_agent import fit as FT
+
+    for typ in ("light_well", "balcony", "terrace"):
+        cx, (v, msg, _c, eff, _ch) = _lit_room(typ)
+        assert FT._exterior_face_m(cx, cx.src.rooms["r_t"], "L0") >= 3.0 and v == "rejected" and eff["route"] == "completion", (typ, msg)
+    cx, (v, msg, *_r) = _lit_room("kitchen")                 # a room against a room on every side can take no window
+    assert FT._exterior_face_m(cx, cx.src.rooms["r_t"], "L0") == 0.0 and v == "accepted_inferred", msg
+    cx, (v, msg, _c, eff, _ch) = _lit_room(None)             # an open east face
+    assert v == "rejected" and eff["route"] == "completion"
+
+
+def test_r8_review2_the_route_is_said_first_listed_in_the_feedback_and_the_apply_report_and_checked_by_the_contract():
+    from wenart.reading_agent import apply as AP
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    loop = [{"kind": "habitable_no_window", "check": "plausibility", "level": "L0", "place": [2.0, 3.0], "element_ids": ["r_L0_liv"],
+             "description": "r_L0_liv: a habitable room with no window"}]
+    cx = _cx8(_b8(), loop)
+    fid = _lf(cx, "habitable_no_window")
+    v, msg, ch, eff, changes = _verdict8(cx, fid, ["r_L0_bed", "os_L0_bal", "w_L0_s", "r_L0_liv"])     # four evidence ids: the old tail was cut at three
+    assert v == "rejected" and eff["route"] == "completion" and msg.startswith("[route: completion"), msg
+    row = {"id": "p001", "kind": "finding_verdict", "points_at": ["r_L0_liv"], "verdict": "rejected", "label": None, "message": msg, "changes_draft": False,
+           "checks": [{"name": "evidence_fits_the_finding", "ok": False}], "effect": None, "rejected_effect": eff}
+    md = VF.feedback_md("p", 1, {}, [row], [], {"self_check": {"findings": []}}, [], set())
+    assert "## Left to the completion stage (1)" in md and "p001" in md
+    res = {"project": "p", "round": 1, "model": "m", "counts": {"accepted": 0, "from_documents": 0, "inferred": 0, "changes_draft": 0, "rejected": 1},
+           "routed": [{"id": "p001", "kind": "finding_verdict", "route": "completion", "message": msg}], "rerun": None}
+    assert "Rejected and left to another stage (1)" in AP.apply_md(res, {"decisions": []})
+    doc = {"project": "p", "round": 1, "rejected_whole": [], "verdicts": [row]}
+    assert not [m for m in C.check_verdicts(doc) if "route" in m]
+    doc["verdicts"] = [dict(row, rejected_effect=dict(eff, route="somewhere"))]
+    assert any("route 'somewhere'" in m for m in C.check_verdicts(doc))
+    assert C.VERDICT_ROUTES == ("completion",)
+    # evidence that is not the room measures nothing about the window: no route
+    v2, msg2, _c, eff2, _ch = _verdict8(cx, fid, ["r_L0_bed"])
+    assert v2 == "rejected" and "route" not in eff2 and not msg2.startswith("[route")

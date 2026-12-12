@@ -100,7 +100,8 @@ def _centre(poly: Polygon) -> tuple:
 def through_stairs(vb: dict, lid: str, p: dict) -> list:
     """Round R8 review (finding 1): ``[(id, Polygon)]``, the stair pieces of ``lid`` that run through the building: a stair whose footprint stands at
     the same place (centre within ``door_twin_through_stair_m``) on at least ``door_twin_through_stair_levels`` other storeys. A duplex or a house
-    stair of one flat joins two storeys at most and is none of them."""
+    stair of one flat joins two storeys at most and is none of them. Limit (review of R8, P2-5): stacked duplexes, or a house stair over three storeys, pass
+    this test too; only the private-door guard of ``common_rooms`` keeps their hall private (a hall with a door to a bedroom, bathroom or kitchen)."""
     from wenart.reading_check import sense as S
 
     here = [(i, q) for i, q in S.stairs_of(vb, lid)]
@@ -147,8 +148,12 @@ def common_rooms(vb: dict, lid: str, p: dict, links: Optional[list] = None) -> s
     return out | {rid for rid in cand if rid not in joined_private and not _private(rid)}
 
 
-def flats_of(vb: dict, lid: str, p: dict, common: set) -> int:
-    """The number of flats of a level: the groups of its rooms that are not common, rooms of one group touching within ``door_twin_flat_gap_m``."""
+def flats_of(vb: dict, lid: str, p: dict, common: set, links: Optional[list] = None) -> int:
+    """The number of flats of a level (round R8 review, P2-1): the groups of its rooms that are not common. Two rooms are in one flat when a door,
+    gap or separator joins them, or when only a partition stands between them (their outlines lie within ``door_twin_flat_gap_m``, a partition's
+    thickness); a thicker wall is a party wall and separates them unless a door joins them. Rooms of two flats that share a party wall are two flats."""
+    from wenart.reading_check import sense as S
+
     polys = {r["id"]: _poly(r.get("polygon")) for r in vb.get("rooms") or [] if r.get("level_id") == lid and r["id"] not in common}
     polys = {k: q for k, q in polys.items() if q is not None}
     gap, parent = float(p["door_twin_flat_gap_m"]), {k: k for k in polys}
@@ -158,6 +163,12 @@ def flats_of(vb: dict, lid: str, p: dict, common: set) -> int:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
+    for o, _w, touched in links if links is not None else S.opening_rooms(vb, lid):
+        if o.get("lift_door") or o.get("type") not in ("door", "opening"):
+            continue
+        t = [rid for rid in touched if rid in polys]
+        for x in t[1:]:
+            parent[find(x)] = find(t[0])
     ids = sorted(polys)
     for i, a in enumerate(ids):
         for b in ids[i + 1:]:
@@ -196,7 +207,7 @@ def interior_doors(vb: dict, lid: str, p: dict, signs: bool = False) -> list:
     drawn = [(o, wall, touched) for o, wall, touched in links if (draws_door_sign(o) if signs else draws_door(o)) and o.get("center")]
     ent = [(o, wall, t) for o, wall, t in drawn if any(rid in common for rid in t) or (len(t) < 2 and (wall is None or wall.get("exterior")))]
     own = [(o, wall, t) for o, wall, t in ent if not (wall is not None and wall.get("exterior") and any(rid in common for rid in t))]
-    if len(own) > flats_of(vb, lid, p, common) * int(p["door_twin_entrance_per_flat"]):
+    if len(own) > flats_of(vb, lid, p, common, links) * int(p["door_twin_entrance_per_flat"]):
         return [(o, t) for o, _w, t in drawn]
     ids = {o["id"] for o, _w, _t in ent}
     return [(o, t) for o, _w, t in drawn if o["id"] not in ids]

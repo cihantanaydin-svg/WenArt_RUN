@@ -102,6 +102,7 @@ BUILTIN = {
     # round R8, cause 2: the reach follows the size of the thing, and the title area of a plan counts as on it
     "finding_no_window_types": ["storage", "store", "wc", "corridor", "hall", "utility", "wardrobe", "closet", "technical"],
     "finding_face_gap_m": 0.5,
+    "finding_open_air_types": ["balcony", "terrace", "loggia", "light_well", "courtyard", "void", "outdoor", "garden", "roof"],
     "finding_exterior_face_min_m": 0.6,
     "finding_reach_size_share": 0.5,
     "finding_reach_cap_m": 4.0,

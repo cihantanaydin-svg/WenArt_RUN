@@ -876,14 +876,18 @@ ROUTE_COMPLETION = WINDOW_KINDS      # a room without a window that no rule expl
 
 
 def _exterior_face_m(cx, room: dict, level: str) -> float:
-    """The length (metres) of the room's outline that no other room of the level lies against (within ``finding_face_gap_m``: a wall's thickness)."""
+    """The length (metres) of the room's outline that no other room of the level lies against (within ``finding_face_gap_m``: a wall's thickness).
+    A room of an open-air type (``finding_open_air_types``) is no neighbour: a window onto a light well or a balcony is what a room there lacks."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
     g = Polygon(room["polygon"])
     g = g if g.is_valid else g.buffer(0)
+    from wenart.reading_check import sense as SN
+
+    air = set(cx.p["finding_open_air_types"])         # round R8 review (P2-2): a face onto a light well, a balcony or a courtyard read as a room is an OUTER face
     others = [Polygon(r["polygon"]) for r in cx.src.rooms.values() if r.get("level_id") == level and r.get("id") != room.get("id")
-              and len(r.get("polygon") or []) >= 3]
+              and len(r.get("polygon") or []) >= 3 and r.get("room_type") not in air and SN.sense_type(r) not in air]
     others = [q if q.is_valid else q.buffer(0) for q in others]
     if not others:
         return float(g.length)
@@ -892,7 +896,7 @@ def _exterior_face_m(cx, room: dict, level: str) -> float:
 
 def fit_window_not_needed(cx, row: dict, t) -> Optional[str]:
     """``habitable_no_window``, ``kitchen_no_window``, ``RC14:room_without_window`` (round R8 review, finding 2): the evidence is the room (or a text
-    inside it) and code measures that it needs no window: its type is one that needs none (``finding_no_window_types``), or no outer face of it is
+    inside it) and code measures that it needs, or can take, no window: its type is one that needs none (``finding_no_window_types``), or no outer face of it is
     left (every face lies against a neighbouring room: ``finding_exterior_face_min_m``). Nothing else refutes the finding: when the plan draws no
     window the completion infers them, and a room left without one is a miss of that stage (``ROUTE_COMPLETION``), never the plan's convention."""
     from wenart.reading_check import sense as SN
@@ -908,7 +912,7 @@ def fit_window_not_needed(cx, row: dict, t) -> Optional[str]:
         return f"{room.get('id')} has no outline"
     face = _exterior_face_m(cx, room, room.get("level_id"))
     if face < float(cx.p["finding_exterior_face_min_m"]):
-        return None
+        return None            # the room can take no window (no outer face): the report lists it, a habitable room with none is a misread room or a planning fact
     from shapely.geometry import Point, Polygon
 
     g = Polygon(room["polygon"])

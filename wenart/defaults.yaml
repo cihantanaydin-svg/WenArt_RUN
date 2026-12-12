@@ -256,7 +256,7 @@ complete:
   door_twin_through_stair_levels: 2  # ... on at least this many other storeys (a duplex or house stair serves one flat and joins two storeys at most)
   door_twin_private_types: [bedroom, bathroom, kitchen]   # ... a room with a door to one of these is a flat's own room, never the common space
   door_twin_entrance_per_flat: 1     # ... the entrance doors of a level (outside doors into the common space left out) are at most this many per flat, else the plan draws interior doors
-  door_twin_flat_gap_m: 0.5          # ... two rooms that are not common and touch within this are one flat
+  door_twin_flat_gap_m: 0.15         # ... two rooms that are not common are one flat when a door joins them or only a partition (an outline gap up to this) stands between them; a thicker wall is a party wall
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
@@ -439,6 +439,7 @@ reading_agent:
   ident_scaleless_tol_units: 0.5   # review 1.9 (cause 8): two signatures of one drawing file with no scale on either compare their places in the drawing's own units, within this
   finding_no_window_types: [storage, store, wc, corridor, hall, utility, wardrobe, closet, technical]   # review of R8 (finding 2): a room of these types needs no window: a no-window finding on it is refuted
   finding_face_gap_m: 0.5       # ... a room's outline lies against a neighbouring room within this (a wall's thickness) ...
+  finding_open_air_types: [balcony, terrace, loggia, light_well, courtyard, void, outdoor, garden, roof]   # ... a room of these types is no neighbour: a face onto it is an outer face (a window onto a light well or a balcony is what is missing)
   finding_exterior_face_min_m: 0.6   # ... a room with less outer face than this (a window and its margins) has no exterior face: it needs no window
   finding_reach_size_share: 0.5    # round R8 (cause 2): a reach test of a finding's evidence (the floor: finding_evidence_reach_m, opening_wall_reach_m) grows by this share of the thing's box diagonal ...
   finding_reach_cap_m: 4.0         # ... to at most this (never below its floor): a stair of 3 m or a small room of 2 m may lie farther off the vision model's point than a door
