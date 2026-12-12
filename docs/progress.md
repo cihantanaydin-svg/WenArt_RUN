@@ -13595,3 +13595,69 @@ P2-1: the jog bridge is recorded. `snap_gaps(jogs=[...])` returns each jog bridg
 as `info["jog_bridges"]`; it lands in `effect.face.jog_bridges` (contract `check_face_effect`), in `face_note` of the verdict ("N jog bridge(s) of ... m close the face")
 and in `face_evidence` of the room's evidence (apply re-measures it). Test fails before. P2-4: lesson UL799 states one rule: a jog of at most `room_face_jog_m`
 from a free end may close a room face across a door where a wall line crosses it; room faces only, never walls; recorded in `jog_bridges`.
+
+## Merge R7 x R10 (12 Dec 2026)
+
+R7 (face closer, frame rule, strip faces, wall extension; `82d7f017`) was merged onto R8 + R9 + R10 (`13097cc3`) in two commits: the textual merge (`ad35e580`, both
+rounds' behaviour in every hunk: `cut_glazed_openings` keeps R7's `rule` and `opening_clash` and R10's `made_by`, `fills_line` and `refused`; the extension functions
+and `target_wall_id` stand side by side; `_set_line_role` tries R7's `wall_extension` role first, then R10's `target_id` and `unbuilt_label`; the end of `v_line_role` has
+R10's `{unbuilt}` prefix and R7's `frame_note`; the box path calls R7's `stands_or_extends`) and the semantic fixes below. Tests: `tests/test_merge_r7_r10_20261212.py`,
+18 tests; 9 of them fail on the plain textual merge (a, b), the other 9 (c, d and the contract) hold on both and pin what the merge got right. No new threshold.
+The lesson numbers of R7 (UL799 to UL802) stand; the lessons of R8, R9 and R10 are numbered by the coordinator.
+
+**a. One measure for "a wall stands there already".** `verify.stands_or_extends` (R7: the line-set path and the picture-box path) used R7's `_along` over every wall of the
+packet's reading, the walls a decision made included: the packet's reading has the published decisions pinned, so a decision was confirmed against its own wall (the
+stale self-confirmation R10 cause 2 had removed) while the apply, on the draft that holds no such wall, builds it. It now takes `agent_build.walls_stand_on` (inside
+the wall's span, across its thickness, parallel within `line_pair_angle_deg`, walls end to end counted together) over `verify.walls_of_the_draft`: the walls no decision
+made (`made_by` and `made_by_alias` both count as made). `built_wall_on` (R10) uses the same list. An EXTENSION may still be of a wall another decision made (it is
+recorded by its maker, b). Verify says `changes_draft` False only when the apply says `confirmed`: the test builds the same plan both ways. Two limits, kept as R10 has
+them: a wall another decision made earlier in the same file is counted by the apply and not by verify (one decision of the file may stand on another's wall; rare), and
+a wall of the draft that stands on the line is the confirmation on both sides.
+
+**b. An extension of a wall a decision made is found by its maker.** `_extend_by_decision` looked its wall up by `effect.wall`, the number the wall had in the packet's
+reading: the problem R10 cause 1 fixed for a `line_role` on a wall. `extension_verdict` and `v_opening_add_frame` now record `effect.target_made_by` and
+`effect.target_axis` (`agent_build.made_wall_record`) when the wall (the extended wall, the host of a frame-tag opening) carries a `made_by`; the apply resolves it with
+`agent_build.host_wall_id`, which is `target_wall_id` (maker and alias first, then the wall at the recorded axis by the S7 rule, else `not_found`; the number of a recorded
+maker is never used) for `wall_extension`, a plain `wall` that verify turned into an extension (`effect.extend`; the wall named first in the apply's extension loop) and the
+`opening_add` of a frame tag (`add_opening`). `target_wall_id` finds the place from the axis when `pointed` holds the line, not the wall. `order.tier_of_effect` was already
+tier 2 for any wall role with a `target_made_by`: an extension of a made wall is built after its maker, an extension of a drawn wall stays tier 1 (test). Contract:
+`check_made_host` (a maker needs its axis, an axis needs its maker) for both effects; `target_made_by` and `target_axis` are the R10 fields.
+
+**c. The margin cap and `fills_line`.** R7's `width > ln - build_opening_margin_m` refused every R10 whole-line opening at apply (verify said "the whole line"). The cap
+now applies to a tag that does not fill its line; a `fills_line` opening is clamped to the host by R10's S2 rule (and refused when the host is shorter by more than
+`tag_fills_line_tol_m`). `opening_clash` (by extent along the wall, R7) applies to both, with the clamped place. Verify (`glazed_openings`) already had both.
+
+**d. `made_by` on everything R7 makes.** Frame walls (paired or unpaired: one `_set_line_role` dict), tag openings (`cut_glazed_openings`) and strip rooms (`add_room`) carry
+`made_fields(dec)`, `made_by_alias` included; tests build each and run `check_building`. An extension makes no thing: the lengthened wall keeps its identity (a drawn wall stays
+a wall of the draft, so the stand checks still count it; a made wall keeps its maker) and the decision is recorded as `target_made_by` (b).
+
+**e. The frame-layer walls of real13 (round 6 re-verified at the merged code, below).** All 19 decisions of real13 on door or window frame layers (7 L-1 line sets of
+`i4_p046` .. `p052` answered again as `p004` .. `p010`, 8 line sets `i4_p053/057/059/063/065/069/071/075`, 4 box decisions `i4_p058/064/070/076`) find no wall pair of the
+wall reader within `frame_wall_reach_m` (the walls next to those frames are 0.2 m jamb stubs, at 90 degrees or overlapping under `line_pair_overlap_share`). None is
+confirmed, none is rejected, none is an extension: 18 are BUILT on the frame line, `inferred`, `frame_unpaired`, `made_by` (the L-1 walls carry `made_by_alias`
+`i4_p046` .. `p052`), and listed (RC7 minor `frame_wall_unpaired`, 16 -> 34); the 19th (`p009`) is a glazed wall and keeps its line. Before the merge fix the box decision
+`i4_p058` read "w_L0_a6 stands on the drawn lines already" (its own wall). RC5 on the 1.75 m walls `w_Lx_a5` (the hosts of the P3 windows) and RC11 on the L-1 tags stay as
+they are: nothing is silenced.
+
+### Merge R7 x R10, re-verification of reader round 6 at the merged code (12 Dec 2026; fresh packets, `verify --reader-packet`, `apply`, `gate`; nothing published)
+
+| | real13 R10 head (`d767a739`) | real13 merged | real19 R9 head (documented above) | real19 merged |
+|---|---|---|---|---|
+| packet reading | 467 walls, 280 findings | 467 walls, 299 findings | not stored | 283 walls, 81 findings |
+| inherited / left out / dropped | 122 / 7 / 0 | 122 / 7 / 0 | not stored | 33 / 1 (`st015`, superseded by `p001`) / 0 |
+| accepted / change the draft / rejected | 133 / 101 / 2 | 133 / 101 / 2 (`p011` DUKKAN `room_add`: no closed face holds the label; `p013`: no evidence fits) | not stored | 43 / 24 / 0 |
+| apply outcomes | applied 83, confirmed 5, recorded 45 | applied 83, confirmed 5, recorded 45 | not stored | applied 25, confirmed 7, recorded 11 |
+| self-check, apply.md (draft -> run) | 280 -> 266 | 299 -> 284 | not stored | 81 -> 78 |
+| self-check, gate.md | 282 -> 271 (42 / 53) | 282 -> 289 (60 / 53) | 85 -> 78 (17 / 24) | 85 -> 78 (17 / 24) |
+| loop open | 84 -> 84 | 84 -> 84 | 33 -> 31 | 33 -> 31 |
+| gate | holds | holds, 0 -> 0 critical, fresh 0 vs re-run 0 | holds | holds, 0 -> 0 critical, fresh 0 vs re-run 0 |
+
+real13: the 8 piers applied (`w_L0_a2`, `w_L0_a3`, `w_L1_a2`, `w_L1_a3`, `w_L2_a2`, `w_L2_a3`, `w_L3_a2`, `w_L3_a3`, 0.45 m, `made_by` their decisions); `i5_p028` to `p031` applied
+(`o_L0_a1` .. `o_L3_a1`, P3 120/150, in `w_L0_a5` .. `w_L3_a5`, the walls of `i4_p057/063/069/075`, found by their maker); the rerun building has 470 walls, 35 agent
+walls of which 18 are unpaired frame walls (the 19 of e less the glazed one). The +18 self-check findings against R10 are exactly the 18 RC7 minors `frame_wall_unpaired`
+(the walls the R10 run built too, now listed: R7's rule); all other counts of the two runs are equal. `check_accepted` and the `made_by` contracts of `check_building` pass on
+both projects' files. real19: L1, L2 and L3 placed mirrored (`p001/p002` and `p005/p006` by the anchors, residual 0.05 and 0.06 m; `p003/p004` by the wall overlap
+0.26 to 0.35), `i2_p002` / `i2_p004` / `i2_p003` applied; the replay of both projects is `ok` (22 ok, 2 warning each).
+
+Known limit (R7, not changed here): a published `wall_extension` decision is measured again in the next round on a pinned reading in which the wall is extended already, where
+`v_wall_extension` finds no wall that stops short of the line and refuses it: it would be left out of that round. No real project holds one yet.

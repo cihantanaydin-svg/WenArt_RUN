@@ -405,6 +405,11 @@ def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
     if not mk:
         return e.get("target")
     at = (((e.get("pointed") or {}).get(e.get("target"))) or {}).get("at_m")
+    ax0 = e.get("target_axis")
+    if not at and isinstance(ax0, dict) and ax0.get("start") and ax0.get("end"):
+        # round R7 x R10 (merge): a decision that records the wall it acts on by its axis alone (an extension, a tag opening: ``pointed`` holds the line or the
+        # frame, not the wall) is found at the middle of that axis
+        at = [(ax0["start"][0] + ax0["end"][0]) / 2.0, (ax0["start"][1] + ax0["end"][1]) / 2.0]
     at = _moved([at], e.get("level"), shifts)[0] if at else None
     cands = [w for w in walls if mk in made_by_keys(w)]
     if cands:
@@ -436,6 +441,27 @@ def target_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
             continue
         near.append((d, w["id"]))
     return min(near)[1] if near else None
+
+
+def host_wall_id(walls: list, e: dict, shifts=None) -> Optional[str]:
+    """The id of the wall an extension (``line_role`` ``wall_extension``, or a ``wall`` that verify turned into one) or a tag opening (``opening_add`` with
+    ``effect.openings``) acts on (round R7 x R10, merge): ``effect.wall``, the id the wall had in the packet's reading, UNLESS the wall is one a decision
+    made (``effect.target_made_by``): then it is found as ``target_wall_id`` finds a wall a ``line_role`` stands on, by its maker, else by the wall at the
+    place the verdict recorded (``effect.target_axis``, the S7 rule), never by the number, which follows the order one run built its agent walls in."""
+    if not e.get("target_made_by"):
+        return e.get("wall")
+    return target_wall_id(walls, dict(e, target=e.get("wall")), shifts)
+
+
+def made_wall_record(w: dict, effect: dict) -> None:
+    """Write into ``effect`` what a later run needs to find the wall ``w`` again when a decision made it (round R7 x R10, merge): its maker
+    (``target_made_by``) and its axis (``target_axis``); nothing for a drawn wall (its id is the drawing's)."""
+    if w.get("made_by"):
+        effect["target_made_by"] = str(w["made_by"])
+        if w.get("start") and w.get("end"):
+            effect["target_axis"] = {"start": [round(float(w["start"][0]), 4), round(float(w["start"][1]), 4)],
+                                     "end": [round(float(w["end"][0]), 4), round(float(w["end"][1]), 4)],
+                                     "thickness": round(float(w.get("thickness") or 0.0), 3)}
 
 
 def wall_extension(wall: dict, line, p: dict, others=(), openings=()) -> Optional[dict]:
@@ -595,7 +621,8 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     if role == "wall_extension":
         return _extend_by_decision(building, dec, walls, p, decisions, shifts)
-    target_id = target_wall_id(walls, e, shifts)
+    # a ``wall`` that verify turned into an extension (``effect.extend``) names the wall it extends in ``effect.wall`` (``target`` is the drawn line)
+    target_id = host_wall_id(walls, e, shifts) if e.get("extend") is not None else target_wall_id(walls, e, shifts)
     if e.get("target_made_by") and target_id is None:
         return AR.outcome(dec, "not_found", f"{e.get('target')}: no wall made by {e['target_made_by']} stands in this run and none stands at the place the "
                                             f"decision recorded (within {p['ident_place_tol_m']:.1f} m): nothing is cut or changed in another wall")
@@ -631,7 +658,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         width = float((rec.get("features") or {}).get("width") or p["line_wall_thickness_m"][0])
         thick = round(min(max(width, p["line_wall_thickness_m"][0]), p["line_wall_thickness_m"][1]), 3) if measured \
             else partition_thickness(building, lid, p)          # review fix S6: a single line is a partition, not the wall it meets
-        for w in walls:                                            # round R7 (cause 1c): a line that runs on past the wall it lies on extends it
+        for w in sorted(walls, key=lambda x: x.get("id") != (target_id if e.get("extend") is not None else None)):   # round R7 (cause 1c): a line that runs on past the wall it lies on extends it (the wall the verdict named first)
             ext = level_extension(building, w, line, p)
             if ext:
                 cut = extension_room_cut(building, w, ext, p)
@@ -736,8 +763,12 @@ def _extend_by_decision(building: dict, dec: dict, walls: list, p: dict, decisio
     if not line:
         return AR.outcome(dec, "recorded", f"{e.get('target')}: the drawn line is not in this run (a stored reading holds no pair records); "
                                           f"the decision is recorded")
-    w = next((x for x in walls if x.get("id") == e.get("wall")), None)
+    wid = host_wall_id(walls, e, shifts)
+    w = next((x for x in walls if x.get("id") == wid), None)
     if w is None:
+        if e.get("target_made_by"):
+            return AR.outcome(dec, "not_found", f"{e.get('wall')}: no wall made by {e['target_made_by']} stands in this run and none stands at the place the decision "
+                                                f"recorded (within {p['ident_place_tol_m']:.1f} m): nothing is extended in another wall")
         return AR.outcome(dec, "not_found", f"{e.get('wall')}: no such wall on {lid}")
     ext = level_extension(building, w, line, p)
     if ext is None:
@@ -1300,8 +1331,13 @@ def add_opening(building: dict, dec: dict, params: dict, shifts=None) -> dict:
     p = _p()
     e = dec["effect"]
     if e.get("openings"):
-        host = next((w for w in building.get("walls") or [] if w.get("id") == e.get("wall") and w.get("level_id") == e.get("level")), None)
+        lw = [w for w in building.get("walls") or [] if w.get("level_id") == e.get("level") and w.get("start") and w.get("end")]
+        hid = host_wall_id(lw, e, shifts)                          # round R7 x R10 (merge): a host a decision made is found by its maker, not by its number
+        host = next((w for w in lw if w.get("id") == hid), None)
         if host is None:
+            if e.get("target_made_by"):
+                return AR.outcome(dec, "not_found", f"{e.get('wall')}: no wall made by {e['target_made_by']} stands in this run and none stands at the place the decision "
+                                                    f"recorded: the openings of {e.get('target')} are cut in no other wall")
             return AR.outcome(dec, "not_found", f"{e.get('wall')}: no such wall on {e.get('level')} to cut the openings of {e.get('target')} in")
         ids, skipped = cut_glazed_openings(building, host, e["openings"], dec, shifts, rule="reading_agent_frame_tag")
         if not ids:

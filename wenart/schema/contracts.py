@@ -545,6 +545,7 @@ def check_accepted(doc) -> list:
             out += check_glazed_effect(e, where)
             if not _text(e.get("wall")):
                 out.append(f"{where}: effect.wall is missing (the built wall that hosts the door or window line)")
+            out += check_made_host(e, where, "the wall that hosts the door or window line")
         if e["op"] == "room_add" and e.get("face") is not None:
             out += check_face_effect(e["face"], where)
         if e["op"] == "room_add" and e.get("strip") is not None:
@@ -650,6 +651,19 @@ def check_extension_effect(e: dict, where: str) -> list:
         out.append(f"{where}: effect.extend is {ex!r}, not {{start_m, end_m}} (metres, at least one above 0)")
     if not _is_line(e.get("line")):
         out.append(f"{where}: effect.line is {e.get('line')!r}, not [[x, y], [x, y]] (the drawn line the wall is extended to)")
+    out += check_made_host(e, where, "the wall that is extended")
+    return out
+
+
+def check_made_host(e: dict, where: str, what: str) -> list:
+    """A decision that acts on a wall another decision made (round R7 x R10, merge: an extension, a tag opening) names the wall by its maker
+    (``effect.target_made_by``) and records its axis (``effect.target_axis``): ``agent_build.host_wall_id`` finds the wall by the maker, else at the axis
+    (the S7 rule). A maker without an axis, or an axis without a maker, is refused here."""
+    out = []
+    if e.get("target_made_by") and not isinstance(e.get("target_axis"), dict):
+        out.append(f"{where}: effect.target_made_by names the maker of {what} but effect.target_axis is missing (the place the wall is found at when its maker built nothing here)")
+    if e.get("target_axis") is not None and not e.get("target_made_by"):
+        out.append(f"{where}: effect.target_axis is set without effect.target_made_by ({what} is a drawn wall: its id is the drawing's)")
     return out
 
 

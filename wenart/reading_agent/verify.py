@@ -1013,15 +1013,21 @@ def stands_or_extends(cx: Ctx, ref: str, line, width: float, lid: str, effect: d
     from wenart.ingest import agent_build as AB
 
     p = cx.p
-    for w in cx.src.reading.of_level("walls", lid):
+    for w in cx.src.reading.of_level("walls", lid):                 # an extension may be of any wall, a wall another decision made too (it is recorded by its maker)
         if not (w.get("start") and w.get("end")):
             continue
         ext = AB.level_extension(cx.src.building, w, line, p)
         if ext:
             return extension_verdict(cx, ref, w, line, ext, effect, checks, on_wall_layer)
-        if stands and AB._along(line, w, max(width, float(w.get("thickness") or 0.0)) / 2.0 + p["line_wall_confirm_pad_m"]) >= p["line_wall_overlap_share"]:
-            checks.append(chk("no_wall_stands_there", False, w.get("id")))
-            return INFERRED, f"{w['id']} stands on the drawn lines of {ref} already", checks, effect, False
+    if stands:
+        # round R7 x R10 (merge): the one measure of ``apply`` (``agent_build.walls_stand_on``: inside the wall's span, across its thickness, parallel within
+        # ``line_pair_angle_deg``, walls end to end counted together), on the walls no decision made: verify never confirms a decision against its own wall,
+        # and says "nothing to build" only when the apply confirms
+        on = AB.walls_stand_on(walls_of_the_draft(cx, lid), line, width, p)
+        if on["stands"]:
+            checks.append(chk("no_wall_stands_there", False, ", ".join(on["walls"])))
+            return INFERRED, (f"{', '.join(on['walls'])} stand{'s' if len(on['walls']) == 1 else ''} on the drawn lines of {ref} already "
+                              f"({on['overlap_m']:.2f} m of the line)"), checks, effect, False
     return None
 
 
@@ -1030,6 +1036,8 @@ def extension_verdict(cx: Ctx, ref: str, w: dict, line, ext: dict, effect: dict,
     on a built wall: the new part of the wall (the stretch the line adds at each end) must cut no room (``line_cuts_room_share``), and the wall is
     the wall of the effect (``wall``, ``extend``, ``line``). ``from_documents`` when the line is drawn on a wall layer, else ``inferred``."""
     from shapely.geometry import LineString
+
+    from wenart.ingest import agent_build as AB
 
     p = cx.p
     (sx, sy), (ex, ey) = w["start"][:2], w["end"][:2]
@@ -1043,6 +1051,7 @@ def extension_verdict(cx: Ctx, ref: str, w: dict, line, ext: dict, effect: dict,
     cut = max((room_bound(cx, g, w.get("level_id"))[1] for g in pieces), default=0.0)
     checks.append(chk("the_extension_cuts_no_room", cut < p["line_cuts_room_share"], r3(cut), p["line_cuts_room_share"]))
     effect.update(wall=w["id"], extend={"start_m": r3(ext["start_m"]), "end_m": r3(ext["end_m"])}, line=[[round(q[0], 4), round(q[1], 4)] for q in line[:2]])
+    AB.made_wall_record(w, effect)                      # round R7 x R10 (merge): a wall a decision made is found again by its maker, not by its number (``agent_build.host_wall_id``)
     if cut >= p["line_cuts_room_share"]:
         return REJECTED, f"{ref}: the stretch that would extend {w['id']} runs inside a room over {cut:.0%} of its length: a wall does not cut a room", \
             checks, effect, True
@@ -1278,8 +1287,18 @@ def built_wall_on(cx: Ctx, t: Thing, lid) -> Optional[str]:
     rec = next((r for r in cx.src.decisions(lid) if r.get("id") == t.data.get("entity")), None)
     width = float(((rec or {}).get("features") or {}).get("width") or cx.p["line_wall_thickness_m"][0])
     # review B1, S4, S5: the one measure of ``agent_build`` (inside the wall's span, across its thickness, parallel; walls end to end count together)
-    on = AB.walls_stand_on([w for w in cx.src.reading.of_level("walls", lid) if not w.get("made_by")], line, width, cx.p)
+    on = AB.walls_stand_on(walls_of_the_draft(cx, lid), line, width, cx.p)
     return ", ".join(on["walls"]) if on["stands"] else None
+
+
+def walls_of_the_draft(cx: Ctx, lid) -> list:
+    """The walls of the reading of ``lid`` that no decision made (round R7 x R10, merge): what the draft holds. The packet's reading has the published
+    decisions pinned, so a wall a decision built (``made_by`` or ``made_by_alias``) stands in it for that very decision; the file is applied to the draft, which does
+    not hold it. Every check of "a wall stands there already" (``built_wall_on``, ``stands_or_extends``) counts these walls only: a decision is never
+    confirmed against its own wall."""
+    from wenart.ingest import agent_build as AB
+
+    return [w for w in cx.src.reading.of_level("walls", lid) if not AB.made_by_keys(w)]
 
 
 def AB_is_frame(layer) -> bool:
@@ -2892,6 +2911,7 @@ def v_opening_add_frame(cx: Ctx, rec: dict, t: Thing):
     checks.append(chk("a_size_tag_beside_the_line_has_no_opening", bool(ops), [o["tag"] for o in ops], p["frame_tag_reach_m"],
                       "; ".join(notes[:3]) or "a size tag within frame_tag_reach_m of the line with no opening at its place"))
     effect.update(wall=host["id"])
+    AB.made_wall_record(host, effect)                   # round R7 x R10 (merge): a host a decision made is found again by its maker (``agent_build.host_wall_id``)
     if not ops:
         if standing and near:
             return INFERRED, f"{ref}: an opening of the reading stands at every size tag beside the line already: nothing to add", checks, effect, False
