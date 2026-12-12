@@ -247,3 +247,145 @@ def test_cause1c_the_extension_stops_at_what_stands_there_a_wall_on_the_axis_or_
     twin = dict(w, id="c")
     assert AB.wall_extension(w, [(0, 5), (5, 5)], p, [w, twin])["end_m"] == pytest.approx(1.0), "a duplicate record of the same wall stops nothing"
 
+
+# ------------------------------------------------------------------------------------------------------ cause 2: a frame line is no wall
+def _frame_cx(frame_layer="A-DOOR", pair=True, tags=(), walls_built=True, frame_at=5.1):
+    """The north wall is missing from the reading (or built); the drawing has its wall pair on a wall layer (centre line y = 5, 0.2 m wide) and, 0.1 m
+    beside it, a door or window FRAME line on ``frame_layer``; ``tags``: drawn size texts ``(text, (x, y))``."""
+    from wenart.reading_agent import source as SR
+
+    b = R4._open_box() if not walls_built else _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((0, 5), (5, 5)), ((0, 0), (0, 5))])
+    cx = R4._cx_file(b)
+    recs = [{"id": "LINE:7", "kind": "wall_or_notation", "layer": frame_layer, "line": [[1.0, frame_at], [3.0, frame_at]], "features": {"width": 0.0}}]
+    if pair:
+        recs.append({"id": "LINE:5+LINE:6", "kind": "wall_or_notation", "layer": "A-WALL", "line": [[0.0, 5.0], [5.0, 5.0]], "features": {"width": 0.2}})
+    cx.src._decisions["L0"] = recs
+    rows = [{"id": f"TEXT:{i}", "text": txt, "at": list(at), "layer": "TAGS", "height": 0.15} for i, (txt, at) in enumerate(tags)]
+    cx.src.texts_in = lambda file, box, limit=200: rows
+    cx.src.to_building = lambda lvl, pt: tuple(pt)
+    t = SR.Thing(id="ls_L0_001", kind="line_set", level="L0", file="f.dxf", mpu=1.0, box=(1.0, frame_at, 3.0, frame_at), points=[(1.0, frame_at), (3.0, frame_at)],
+                 bpoints=[(1.0, frame_at), (3.0, frame_at)], data={"id": "ls_L0_001", "entity": "LINE:7", "layer": frame_layer, "role": "notation", "level": "L0"})
+    inner = cx.thing
+    cx.thing = lambda ref, *kinds: t if ref == "ls_L0_001" else inner(ref, *kinds)
+    return cx, b
+
+
+FRAME_WALL = {"id": "pf", "kind": "line_role", "points_at": ["ls_L0_001"], "answer": {"role": "wall"}, "reason": "the north wall", "confidence": 0.8}
+
+
+def test_cause2_a_wall_answered_on_a_door_frame_line_is_built_on_the_wall_pair_beside_it_the_frame_is_evidence():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    cx, b = _frame_cx("A-DOOR", walls_built=False)
+    v = VF.verify_all(cx, [FRAME_WALL])[0]
+    assert v["verdict"] != VF.REJECTED, v["message"]
+    e = v["effect"]
+    assert e["line"] == [[0.0, 5.0], [5.0, 5.0]] and e["entities"] == "LINE:5+LINE:6" and e["layer"] == "A-WALL" and e["width"] == 0.2, e
+    assert e["frame"]["layer"] == "A-DOOR" and e["frame"]["role"] == "door" and e["frame"]["line"] == [[1.0, 5.1], [3.0, 5.1]], "the frame line is the evidence"
+    assert "the wall is the drawn pair" in v["message"]
+    dec = {"id": "pf", "kind": "line_role", "label": v["label"], "reason": "the north wall", "message": v["message"], "effect": e, "model": "m", "round": 1, "confidence": 0.8,
+           "decided_by": "agent"}
+    assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec)]}) == []
+    bad = dict(dec, effect=dict(e, frame={"layer": "A-DOOR", "role": "stair", "line": [[1, 5]]}))
+    assert len([x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [bad]}) if "effect.frame" in x]) == 2
+    out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied", out
+    w = [x for x in b["walls"] if x["id"].startswith("w_L0_a")][0]
+    assert w["start"] == [0.0, 5.0] and w["end"] == [5.0, 5.0], "built on the wall's centre line, not on the frame line at y 5.1 / x 1 to 3"
+    assert w["evidence"][0]["frame"]["layer"] == "A-DOOR" and "is the frame, kept as evidence, not the wall" in w["evidence"][0]["note"]
+
+
+def test_cause2_a_frame_line_with_no_wall_pair_beside_it_stays_the_wall_as_before_and_says_so_a_glazed_wall_keeps_the_line():
+    from wenart.reading_agent import verify as VF
+
+    cx, _ = _frame_cx("A-DOOR", pair=False, walls_built=False)
+    v = VF.verify_all(cx, [FRAME_WALL])[0]
+    assert v["verdict"] != VF.REJECTED and "no drawn wall pair stands within 0.5 m" in v["message"] and "built as the wall" in v["message"], v["message"]
+    assert "frame" not in v["effect"], "no pair: nothing is resolved, the line is the wall as in the rounds before"
+    cx, _ = _frame_cx("A-GLAZ", pair=False, walls_built=False, tags=[("P6 120/150", (1.6, 5.1))])
+    g = VF.verify_all(cx, [dict(FRAME_WALL, id="pg", answer={"role": "glazed_wall"})])[0]
+    assert g["verdict"] != VF.REJECTED and g["effect"]["glazed_wall"] and "frame" not in g["effect"], g["message"]
+    assert g["effect"]["openings"][0]["tag"] == "P6 120/150"
+
+
+def test_cause2_a_glazed_wall_beside_a_wall_pair_stands_on_the_pair_and_its_openings_are_the_tags():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    cx, b = _frame_cx("A-GLAZ", walls_built=False, tags=[("P6 120/150", (1.6, 5.15))])
+    g = VF.verify_all(cx, [dict(FRAME_WALL, id="pg", answer={"role": "glazed_wall"})])[0]
+    assert g["verdict"] != VF.REJECTED, g["message"]
+    assert g["effect"]["line"] == [[0.0, 5.0], [5.0, 5.0]] and g["effect"]["frame"]["role"] == "window"
+    dec = {"id": "pg", "kind": "line_role", "label": g["label"], "reason": "r", "message": g["message"], "effect": g["effect"], "model": "m", "round": 1, "confidence": 0.8}
+    out = AB.set_line_role(b, dec, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied" and len(out["changed"]["openings"]) == 1, out
+    wall = [x for x in b["walls"] if x["id"].startswith("w_L0_a")][0]
+    assert wall["end"] == [5.0, 5.0] and wall["start"] == [0.0, 5.0]
+
+
+def test_cause2_a_decision_made_before_the_rule_is_resolved_the_same_way_when_it_is_applied():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    cx, b = _frame_cx("A-DOOR", walls_built=False)
+    old = {"id": "pf", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "model": "m", "round": 1, "confidence": 0.8,
+           "effect": {"op": "line_role", "target": "ls_L0_001", "level": "L0", "role": "wall", "was": "notation", "entities": "LINE:7", "layer": "A-DOOR"}}
+    out = AB.set_line_role(b, old, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied", out
+    assert [x for x in b["walls"] if x["id"].startswith("w_L0_a")][0]["end"] == [5.0, 5.0]
+    cx2, b2 = _frame_cx("A-DOOR", pair=False, walls_built=False)
+    out2 = AB.set_line_role(b2, old, VF.params(), {"L0": cx2.src.decisions("L0")})
+    assert out2["outcome"] == "applied", out2
+    assert [x for x in b2["walls"] if x["id"].startswith("w_L0_a")][0]["start"][1] == 5.1, "with no pair beside it the line itself stays the wall (as before)"
+    glazed = dict(old, effect=dict(old["effect"], glazed_wall=True))
+    cx3, b3 = _frame_cx("A-DOOR", pair=False, walls_built=False)
+    assert AB.set_line_role(b3, glazed, VF.params(), {"L0": cx3.src.decisions("L0")})["outcome"] == "applied", "a glazed wall may stand on its own line"
+
+
+def test_cause2_a_size_tag_beside_a_drawn_window_line_with_no_opening_gets_the_opening_inferred_with_the_tag_as_evidence():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+    from wenart.schema import contracts as C
+
+    ADD = {"id": "po", "kind": "opening_add", "points_at": ["ls_L0_001"], "answer": {"type": "window"}, "reason": "the tag 120/150 stands on the window line", "confidence": 0.8}
+    cx, b = _frame_cx("A-GLAZ", walls_built=True, tags=[("P6 120/150", (1.6, 5.05))])
+    v = VF.verify_all(cx, [ADD])[0]
+    assert v["verdict"] == VF.INFERRED and v["changes_draft"], v["message"]
+    e = v["effect"]
+    assert e["wall"] == "w2" and [(o["type"], o["width"], o["height"], o["tag"]) for o in e["openings"]] == [("window", 1.2, 1.5, "P6 120/150")], e
+    dec = {"id": "po", "kind": "opening_add", "label": v["label"], "reason": "r", "message": v["message"], "effect": e, "model": "m", "round": 1, "confidence": 0.8,
+           "decided_by": "agent"}
+    assert C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec)]}) == []
+    assert any("effect.openings" in x for x in C.check_accepted({"project": "p", "round": 1, "model": "m", "decisions": [dict(dec, effect=dict(e, openings=[]))]}))
+    out = AB.add_opening(b, dec, VF.params())
+    assert out["outcome"] == "applied", out
+    o = [x for x in b["openings"] if x["id"].startswith("o_L0_a")][0]
+    assert o["type"] == "window" and o["wall_id"] == "w2" and o["inferred"] and o["size_tag"]["text"] == "P6 120/150"
+    assert o["evidence"][0]["rule"] == "reading_agent_frame_tag" and o["evidence"][0]["entity"] == "TEXT:0" and "P6 120/150" in o["evidence"][0]["note"]
+    assert AB.add_opening(b, dec, VF.params())["outcome"] == "confirmed", "the second time an opening stands at the tag"
+    again = VF.verify_all(_frame_cx("A-GLAZ", walls_built=True, tags=[("P6 120/150", (1.6, 5.05))])[0], [ADD])[0]
+    assert again["verdict"] == VF.INFERRED
+
+
+def test_cause2_the_tag_rule_refuses_a_tag_far_from_the_line_a_line_on_no_frame_layer_a_missing_wall_and_a_tag_of_the_other_type():
+    from wenart.reading_agent import verify as VF
+
+    ADD = {"id": "po", "kind": "opening_add", "points_at": ["ls_L0_001"], "answer": {"type": "window"}, "reason": "r", "confidence": 0.8}
+    far = VF.verify_all(_frame_cx("A-GLAZ", tags=[("P6 120/150", (1.6, 5.9))])[0], [ADD])[0]
+    assert far["verdict"] == VF.REJECTED and "no size tag within" in far["message"], far["message"]
+    wall_layer = VF.verify_all(_frame_cx("A-WALL", tags=[("P6 120/150", (1.6, 5.05))])[0], [ADD])[0]
+    assert wall_layer["verdict"] == VF.REJECTED and "not a door or window layer" in wall_layer["message"], wall_layer["message"]
+    nowall = VF.verify_all(_frame_cx("A-GLAZ", walls_built=False, tags=[("P6 120/150", (1.6, 5.05))])[0], [ADD])[0]
+    assert nowall["verdict"] != VF.REJECTED or "no built wall" in nowall["message"]
+    other = VF.verify_all(_frame_cx("A-GLAZ", tags=[("K1 100/220", (1.6, 5.05))])[0], [ADD])[0]
+    assert other["verdict"] == VF.REJECTED and "says a door" in other["message"], other["message"]
+
+
+def test_cause2_the_thresholds_are_named_in_the_defaults_and_in_the_builtin_set():
+    from wenart.reading_agent import BUILTIN, params
+
+    p = params()
+    for k in ("frame_wall_reach_m", "frame_tag_reach_m"):
+        assert k in BUILTIN and p[k] == BUILTIN[k], k

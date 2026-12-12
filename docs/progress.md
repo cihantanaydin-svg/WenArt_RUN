@@ -12961,3 +12961,27 @@ The tests use generated plans (a box with the exact defect). Lesson UL799.
 
 **Real13 self-check** (`python -m wenart.preflight reading --project real13` on a fresh checkout, `reading_check/reading_check.md`):
 before (c1a9b50c) 0 critical / 23 major / 55 minor; after (commit 1a47b13d) 0 critical / 23 major / 55 minor, the same: the published `accepted.json` of real13 holds no SALON or DUKKAN `room_add`, and SALON's west and north sides are glazed or frame walls (cause 2 and the next reader round), so the face closer alone does not clear the RC7 rows. What changed on the drawing: the free-end list of SALON's "no closed face" shrank from about 8 to 5 entries and a 9.6 m2 face east of x 4.9 now closes (a hand measurement on the reading's decision records, `docs/progress.md` carries no script for it).
+
+## Round R7, cause 2: a wall line on a door or window frame is the frame; a size tag beside a frame line is its opening (12 Dec 2026)
+
+**What was seen.** Real13 (and the reader's round-5 feedback): the reader answered `line_role: wall` on line sets that lie on a door or window
+FRAME layer (the stroke role of the frame, not of the wall), so the wall was built on the frame line, off the wall pair beside it, and a drawn
+window line with a size tag beside it and no opening in the reading stayed a wall with no window.
+
+**Real reasons.** `verify.v_line_role` / `agent_build._set_line_role` took the answer at face value: any line the reader named a wall became a
+wall of the line's own width; nothing looked at the layer's role, and `opening_add` knew only a gap id, a pixel box or two openings.
+
+**The rule.** (a) A `wall` answered on a line (or a box that holds one) whose layer role is door or window (`layer_names.layer_role`) resolves to the
+nearest drawn wall-layer pair record (`agent_build.frame_wall_of`: parallel within `line_pair_angle_deg`, overlapping `line_pair_overlap_share` of the
+frame line, its centre line within `frame_wall_reach_m`) and the wall is built on that pair; the frame line is `evidence.frame` and named in the
+note. With no pair beside it nothing contradicts the answer: the line itself stays the wall as in the rounds before (R4's "a plain wall cuts no
+opening" test pins that), the verdict message says no pair stands beside it; a `glazed_wall` keeps the line. A decision of an older round
+without the record is resolved the same way when it is applied. (b) `opening_add` on a line-set id on a door or window layer cuts an opening of the
+wall that hosts the line for every size tag within `frame_tag_reach_m` of it that has no opening at its place (`verify.v_opening_add_frame`,
+`agent_build.add_opening`, rule `reading_agent_frame_tag`): `inferred`, the tag as evidence, the type from the tag and the layer, refused where
+the tag speaks of the other type or no wall hosts the line. New thresholds (yaml and BUILTIN): `frame_wall_reach_m` 0.5, `frame_tag_reach_m` 0.3.
+Contracts: `check_frame_effect`, `opening_add` with `openings` checked as a glazed effect with its `wall`.
+
+**Tests** `tests/test_roundR7_reader_causes_20261212.py` (7 for this cause, 20 in the file; the 7 fail on the code of cause 1's commit, the other 13
+were already passing): frame to pair; no pair: the line stays the wall and the message says so, glazed keeps the line; glazed beside a pair; an old decision resolved at apply; the tag
+opening, inferred; refusals; thresholds named. Generated plans, no project layer names. Lesson UL800.

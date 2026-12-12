@@ -1007,7 +1007,7 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(AB.merge_openings(building, dec, p))
             elif op == "opening_add":
                 from wenart.ingest import agent_build as AB
-                outs.append(AB.add_opening(building, dec, p))
+                outs.append(AB.add_opening(building, dec, p, shifts))
             elif op == "finding_verdict":
                 outs.append(refute_finding(building, dec))
             elif op in RECORDED_OPS:

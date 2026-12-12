@@ -425,6 +425,8 @@ reading_agent:
   room_face_jog_m: 0.10             # ... a free end no axis ray joins, within this of another line (a jog in a wall run, two lines drawn a few cm apart), is bridged to it
   room_face_duplicates_max: 8      # ... at most this many duplicate drawn lines are written to a verdict's evidence (one row per kept line)
   wall_extend_min_m: 0.05          # round R7 (cause 1c): a drawn line that runs on past a built wall it lies on by at least this extends the wall (less is the same end)
+  frame_wall_reach_m: 0.5          # round R7 (cause 2): a wall line on a door or window frame layer is the frame; the wall is the drawn wall-layer pair whose centre line is within this of it
+  frame_tag_reach_m: 0.3           # ... a size tag this close to a drawn door or window line, with no opening at its place, is that line's opening (inferred, the tag as evidence)
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
   fresh_critical_slack: 0          # round R6 (cause 1): the reading of the pod's own path (fresh processes) may have this many more critical self-check findings than apply's re-run; a file that reads differently by process is not published

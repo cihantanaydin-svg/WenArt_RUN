@@ -93,6 +93,8 @@ BUILTIN = {
     "room_face_jog_m": 0.10,
     "room_face_duplicates_max": 8,
     "wall_extend_min_m": 0.05,
+    "frame_wall_reach_m": 0.5,
+    "frame_tag_reach_m": 0.3,
     "stacking_flip_tol_m": 0.15,
     "stacking_flip_axis_tol_deg": 1.0,
     "fresh_critical_slack": 0,

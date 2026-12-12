@@ -177,7 +177,7 @@ def partition_thickness(building: dict, lid, p: dict) -> float:
     return round(thin[len(thin) // 2], 3) if thin else float(p["line_partition_default_m"])
 
 
-def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None) -> tuple:
+def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts=None, rule: str = "reading_agent_glazed_wall") -> tuple:
     """The openings of a glazed wall (round R4, cause 4; ``verify.glazed_openings``): one per drawn size tag, in ``host``, at the tag's place
     projected on the wall, of the tag's type, width and height; the evidence is the tag's text (``entity``), as ``add_opening``'s is the gap's.
     An opening of the level that holds the place already is left (``skipped``). Returns ``(ids, skipped)``."""
@@ -199,13 +199,13 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
             skipped.append(op.get("tag"))
             continue
         n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_a")) + 1
-        ev = AR.evidence(dec, "reading_agent_glazed_wall")
+        ev = AR.evidence(dec, rule)
         ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
                                                 f"{width:.2f} x {float(op['height']):.2f} m; {dec.get('reason')}")
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
              "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev],
-             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_glazed_wall", {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
+             "adjusted_by_ai": AR.adjusted(dec, rule, {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
         building.setdefault("openings", []).append(o)
@@ -338,6 +338,15 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
             return AR.outcome(dec, "recorded", f"{e.get('target')}: the wall reader's pair record is not in this run (a stored reading holds "
                                               f"none); the decision is recorded")
         line = rec["line"]
+        frame = e.get("frame")
+        if not frame and not e.get("from_box") and is_frame_layer(rec.get("layer")):
+            # round R7 (cause 2): a decision made before the frame rule (or by a reader that did not see it): a wall line on a door or window frame
+            # layer is the frame; the wall is the wall-layer pair beside it, and with none the line itself stays the wall (as before)
+            fw = frame_wall_of((decisions or {}).get(lid), line, p, skip=rec.get("id"))
+            if fw is not None:
+                frame = {"ref": e.get("target"), "entity": rec.get("id"), "layer": rec.get("layer"), "line": [list(q[:2]) for q in line[:2]]}
+                rec = {"id": fw["id"], "line": fw["line"], "layer": fw["layer"], "rule": "wall pair beside a frame line", "features": {"width": fw["width"]}}
+                line = rec["line"]
         if math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) <= 1e-6:
             return AR.outcome(dec, "failed", f"{e.get('target')}: the pair has no length")
         measured = bool(e["pair"]) if e.get("from_box") and "pair" in e else bool((rec.get("features") or {}).get("width"))
@@ -361,7 +370,11 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
         # whatever the decision's label says (the label says how sure the reading of them is, ``inferred`` on the wall)
         ev.update(method="vector" if rec.get("layer") and rec.get("id") else "inferred", entity=rec.get("id"), layer=rec.get("layer"),
                   note=f"the drawn pair {rec.get('id')} (layer {rec.get('layer')}, {width:.2f} m apart) that the wall reader left as "
-                       f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}")
+                       f"{was or 'notation'} ({rec.get('rule')}): {dec.get('reason')}"
+                       + (f"; the line {frame.get('entity')} on the frame layer {frame.get('layer')} ({frame.get('line')}) is the frame, kept as evidence, not the wall"
+                          if frame else ""))
+        if frame:
+            ev["frame"] = {k: frame.get(k) for k in ("ref", "entity", "layer", "line")}
         new = {"id": wid, "level_id": lid, "start": [round(line[0][0], 4), round(line[0][1], 4)], "end": [round(line[1][0], 4), round(line[1][1], 4)],
                "thickness": thick, "exterior": False, "status": "unverified", "inferred": dec.get("label") == "inferred", "evidence": [ev],
                "adjusted_by_ai": AR.adjusted(dec, "reading_agent_line_role", {"role": [was, "wall"]})}
@@ -435,6 +448,52 @@ def _extend_by_decision(building: dict, dec: dict, walls: list, p: dict, decisio
     changed = apply_extension(building, w, ext, dec, line)
     return AR.outcome(dec, "applied", f"{w['id']} extended to the drawn line {e.get('target')}: {ext['start_m']:.2f} m at its start, {ext['end_m']:.2f} m at its end",
                       {"wall": w["id"], "extended": ext, "before": changed["before"], "after": changed["after"]})
+
+
+FRAME_ROLES = ("door", "window")          # the stroke roles of a door or window frame: the line is the frame, not the wall it stands in
+PAIR_KINDS = ("wall_or_notation", "wall_fill", "thin_wall", "wall_join", "wall_part")      # the wall reader's decision records of a drawn line or pair
+
+
+def is_frame_layer(layer) -> bool:
+    """Whether a layer (a name, or the pseudo-layer of a stroke role) draws door or window frames (``layer_names.layer_role``): round R7, cause 2."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return bool(layer) and LN.layer_role(layer) in FRAME_ROLES
+
+
+def frame_wall_of(records, line, p: dict, skip=None) -> Optional[dict]:
+    """The wall a door or window frame line stands in (round R7, cause 2): the nearest drawn wall-layer pair of the wall reader's decision ``records``
+    (kind in ``PAIR_KINDS`` on a layer that draws walls, its ``line`` the pair's centre line, building metres) that runs parallel to ``line`` (within
+    ``line_pair_angle_deg``), along at least ``line_pair_overlap_share`` of it, with its centre line within ``frame_wall_reach_m`` of it. ``skip`` is the
+    frame's own entity id. Returns ``{"id", "line", "width", "layer", "distance"}`` (``id``: the pair's entity ids) or None. A line on a frame layer is the
+    frame: code never builds a wall on it where the drawing shows the wall beside it. Pure."""
+    from shapely.geometry import LineString
+
+    from wenart.ingest.generic import layer_names as LN
+
+    g = LineString([tuple(line[0][:2]), tuple(line[-1][:2])])
+    if g.length <= 1e-9:
+        return None
+    ang = math.atan2(g.coords[-1][1] - g.coords[0][1], g.coords[-1][0] - g.coords[0][0])
+    best = None
+    for r in records or []:
+        ln = r.get("line")
+        if r.get("kind") not in PAIR_KINDS or not ln or len(ln) < 2 or r.get("id") == skip or not LN.draws_walls(r.get("layer")):
+            continue
+        og = LineString([tuple(ln[0][:2]), tuple(ln[-1][:2])])
+        if og.length <= 1e-9:
+            continue
+        d = abs(math.atan2(og.coords[-1][1] - og.coords[0][1], og.coords[-1][0] - og.coords[0][0]) - ang) % math.pi
+        if math.degrees(min(d, math.pi - d)) > p["line_pair_angle_deg"]:
+            continue
+        dist = g.distance(og)
+        if dist > p["frame_wall_reach_m"] or g.intersection(og.buffer(dist + 1e-3, cap_style=2)).length / g.length < p["line_pair_overlap_share"]:
+            continue
+        key = (round(dist, 3), -og.length)
+        if best is None or key < best[0]:
+            best = (key, {"id": r.get("id"), "line": [[round(c, 4) for c in og.coords[0]], [round(c, 4) for c in og.coords[-1]]],
+                          "width": (r.get("features") or {}).get("width"), "layer": r.get("layer"), "distance": round(dist, 3)})
+    return best[1] if best else None
 
 
 # ------------------------------------------------------------------------------------------------------ room_add
@@ -774,10 +833,20 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------------ opening_add
-def add_opening(building: dict, dec: dict, params: dict) -> dict:
-    """``opening_add`` applied (module docstring)."""
+def add_opening(building: dict, dec: dict, params: dict, shifts=None) -> dict:
+    """``opening_add`` applied (module docstring). Round R7 (cause 2): an ``opening_add`` on a drawn door or window line (``effect.openings``, the size tags
+    beside it that have no opening) cuts those openings in the built wall that hosts the line (``effect.wall``), the tag as evidence, ``inferred``."""
     p = _p()
     e = dec["effect"]
+    if e.get("openings"):
+        host = next((w for w in building.get("walls") or [] if w.get("id") == e.get("wall") and w.get("level_id") == e.get("level")), None)
+        if host is None:
+            return AR.outcome(dec, "not_found", f"{e.get('wall')}: no such wall on {e.get('level')} to cut the openings of {e.get('target')} in")
+        ids, skipped = cut_glazed_openings(building, host, e["openings"], dec, shifts, rule="reading_agent_frame_tag")
+        if not ids:
+            return AR.outcome(dec, "confirmed", f"{e.get('target')}: an opening stands at every drawn size tag already ({', '.join(str(x) for x in skipped)})")
+        return AR.outcome(dec, "applied", f"{len(ids)} opening(s) cut in {host['id']} from the drawn size tags beside {e.get('target')} ({', '.join(ids)})"
+                          + (f"; {len(skipped)} stand already" if skipped else ""), {"opening": ids[0], "openings": ids})
     lid, at, kind = e.get("level"), e.get("place"), e.get("type")
     if not lid or not at:
         return AR.outcome(dec, "failed", "the gap has no place in the building frame")

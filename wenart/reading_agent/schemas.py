@@ -414,7 +414,9 @@ def _answer_cell(kind: str) -> str:
                     'it and checks its area against the named size) or, where no label is drawn, `{"type": "' + _alt(ROOM_ADD_TYPES) + '"}` and a '
                     'picture box in the face (code closes the face from the built and the drawn walls, names the room by its type, marks the name inferred; `shop` is a commercial unit)',
         "opening_add": '`{"type": "door\\|window"}` (a door or window where the draft built none; two ids of openings side by side in one wall '
-                       'whose drawn size tags are one door: code merges them into one opening of that type and the summed width)',
+                       'whose drawn size tags are one door: code merges them into one opening of that type and the summed width; or the id of a drawn door or '
+                       'window LINE (`ls_...` on a door or window layer): every size tag within a few cm of it that has no opening at its place is cut as an '
+                       'opening of the wall that hosts the line, the tag as evidence)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
         "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
@@ -428,7 +430,8 @@ POINTS_CELL = {
     "line_role": "a line-set id (`ls_...`) or a wall id; or, for a wall the draft missed, a pixel box on the drawn line or pair (role `wall` only: code "
                  "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity; `glazed_wall`: a "
                  "wall whose line is drawn on a window or door layer and has drawn size tags beside it (`P6 100/150`): code builds the wall and cuts one "
-                 "opening per tag, its width and height from the tag; `wall_extension`: the drawn line of a wall that the reading built SHORT of it (a built wall "
+                 "opening per tag, its width and height from the tag; a `wall` answered on a line set that lies on a door or window FRAME layer is built on the "
+                 "drawn wall pair beside the frame (the frame line is kept as evidence) and, with no pair beside it, on the line itself; `wall_extension`: the drawn line of a wall that the reading built SHORT of it (a built wall "
                  "lies on the line and the line runs on past its end): code moves the wall's end to the line's end, the new stretch must cut no room", "opening_type": "an opening id or a gap id (`gp_...`)",
     "stair_route": "a stair id", "completion": "a room, level or region id; `hull_wall`: the drawn line or pair the hull wall stands on (a pixel box or "
                   "a line-set id), code builds it as a wall decision",
@@ -440,7 +443,8 @@ POINTS_CELL = {
                        "itself for a missing lift, stair or balcony, a schedule table's text for a label no room was read for",
     "room_add": "the text id of the room's name (a drawn label no room covers, `<letters> <area>` labels and any text layer count), or a pixel box in a "
                 "face that draws no label (answer `type`)",
-    "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge)",
+    "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge); "
+                   "or a line-set id on a door or window layer whose size tag stands beside it with no opening",
     "question_answer": "the question's own ids",
     "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",
 }

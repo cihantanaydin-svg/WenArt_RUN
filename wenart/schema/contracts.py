@@ -499,6 +499,12 @@ def check_accepted(doc) -> list:
             out += check_glazed_effect(e, where)
         if e["op"] == "line_role" and e.get("role") == "wall_extension":
             out += check_extension_effect(e, where)
+        if e["op"] == "line_role" and e.get("frame") is not None:
+            out += check_frame_effect(e["frame"], where)
+        if e["op"] == "opening_add" and e.get("openings") is not None:
+            out += check_glazed_effect(e, where)
+            if not _text(e.get("wall")):
+                out.append(f"{where}: effect.wall is missing (the built wall that hosts the door or window line)")
         if e["op"] == "room_add" and e.get("face") is not None:
             out += check_face_effect(e["face"], where)
         if e["op"] == "finding_verdict":
@@ -536,6 +542,22 @@ def check_face_effect(face, where: str) -> list:
         if not (isinstance(d, dict) and _is_line(d.get("line")) and isinstance(d.get("duplicates"), list) and d["duplicates"]
                 and all(_is_line(x) for x in d["duplicates"])):
             out.append(f"{where}: effect.face.duplicates/{k} is not {{line, duplicates: [line, ...]}} (the kept line and the lines drawn on it again)")
+    return out
+
+
+def check_frame_effect(frame, where: str) -> list:
+    """The ``frame`` record of a ``line_role`` effect (round R7, cause 2: the line the reader pointed at is a door or window frame, the wall is the
+    wall-layer pair beside it; ``verify.v_line_role`` writes it, ``agent_build._set_line_role`` writes it into the wall's evidence):
+    ``{"ref", "entity", "layer", "role", "line"}`` (``role``: door or window)."""
+    if not isinstance(frame, dict):
+        return [f"{where}: effect.frame is not a record"]
+    out = []
+    if not _text(frame.get("layer")):
+        out.append(f"{where}: effect.frame.layer is missing (the frame's own layer)")
+    if frame.get("role") not in ("door", "window"):
+        out.append(f"{where}: effect.frame.role is {frame.get('role')!r}, not door or window")
+    if not _is_line(frame.get("line")):
+        out.append(f"{where}: effect.frame.line is {frame.get('line')!r}, not [[x, y], [x, y]] (the frame line kept as evidence)")
     return out
 
 
