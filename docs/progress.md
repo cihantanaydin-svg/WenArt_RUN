@@ -12960,7 +12960,7 @@ carries the face record; thresholds named; a jog is bridged, a door gap not; the
 The tests use generated plans (a box with the exact defect). Lesson UL799.
 
 **Real13 self-check** (`python -m wenart.preflight reading --project real13` on a fresh checkout, `reading_check/reading_check.md`):
-before (c1a9b50c) 0 critical / 23 major / 55 minor; after (commit 1a47b13d) 0 critical / 23 major / 55 minor, the same: the published `accepted.json` of real13 holds no SALON or DUKKAN `room_add`, and SALON's west and north sides are glazed or frame walls (cause 2 and the next reader round), so the face closer alone does not clear the RC7 rows. What changed on the drawing: the free-end list of SALON's "no closed face" shrank from about 8 to 5 entries and a 9.6 m2 face east of x 4.9 now closes (a hand measurement on the reading's decision records, `docs/progress.md` carries no script for it).
+before (c1a9b50c) 0 critical / 23 major / 55 minor; after (commit 593310ed) 0 critical / 23 major / 55 minor, the same: the published `accepted.json` of real13 holds no SALON or DUKKAN `room_add`, and SALON's west and north sides are glazed or frame walls (cause 2 and the next reader round), so the face closer alone does not clear the RC7 rows. What changed on the drawing: the free-end list of SALON's "no closed face" shrank from about 8 to 5 entries and a 9.6 m2 face east of x 4.9 now closes (a hand measurement on the reading's decision records, `docs/progress.md` carries no script for it).
 
 ## Round R7, cause 2: a wall line on a door or window frame is the frame; a size tag beside a frame line is its opening (12 Dec 2026)
 
@@ -13044,3 +13044,14 @@ a wall that crosses it or meets it in a T (it ends at that wall's near face, pro
 the gap is under `door_width_min_m`: a gap of a door's width or more with no opening record is a door or window the reading missed, the wall is not
 extended across it), and an opening of the level. The apply runs the room check (`extension_room_cut`, `line_cuts_room_share`) on the extended wall, for
 an extension answered as `wall_extension` and for a plain `wall` that verify turned into one; the docstring matches the code. Tests: 3 new, all fail before.
+
+Finding 7 (cause 3 closer): a strip of the facade has named limits (`defaults.yaml` `reading_agent:` and `BUILTIN`): `strip_area_m2` (balcony 1.5 to 12 m2, porch 1.5 to 15 m2; the
+strip's own range, the indoor types' table is no bound on it) and `strip_depth_max_m` (3.5 m: how far its ring reaches out of the level's wall outline,
+`agent_build.strip_depth`; verify and apply both check it). Only lines on a wall, railing, outline or unknown-building layer close a strip
+(`agent_build.strip_layer_ok`: `layer_skipped` plus any layer whose name says a role that is no wall role: dimension, hatch, text, door, window, glass,
+furniture, site, axis ...). Before: a 5 x 3.9 m (19 m2) "balcony" of lines on layer `0` and a 4 m deep "porch" on a garden layer were accepted. Tests: 2, both fail before.
+Cosmetics: 9 `snap_gaps` takes `collinear=wall_join_m()`: a gap on the wall's own axis is measured end to end (no half thickness added: a 0.45 m gap was bridged
+before, the join tolerance is 0.40 m); a jog may bridge across a door where a wall line crosses it, collinear gaps up to 0.4 m and jogs are bridged for room faces only,
+never in the walls (test fails before). 10 the buffers are named: `strip_touch_tol_m` 0.01 (strip face and apply), `frame_touch_tol_m` 0.001 (`frame_wall_of`).
+11 the `levels/rules.py` warning says "change it in levels.rules.BUILTIN_PARAMS and defaults.yaml levels:". 12 the strip room's apply message says "the open strip of
+the drawn lines and the facade". 13 the commit ids of the round are the real ones (593310ed, 6b991017, 8fc0a909, c2a802b9).

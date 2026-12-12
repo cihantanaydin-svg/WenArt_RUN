@@ -718,3 +718,64 @@ def test_review1_finding5_a_long_line_over_a_short_stub_is_a_wall_of_its_own_not
     new = [w for w in b["walls"] if w["id"].startswith("w_L0_a")][0]
     assert new["thickness"] == 0.25 and new["end"] == [6.0, 5.0], "a wall of its own at the drawn pair's measured thickness"
     assert next(x for x in b["walls"] if x["id"] == "w2")["end"] == [1.0, 5], "the stub is untouched"
+
+
+def test_review1_finding7_a_strip_has_a_named_area_and_depth_and_only_wall_railing_outline_or_unknown_layers_close_it():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import BUILTIN
+    from wenart.reading_agent import verify as VF
+
+    def run(lines, layer, box, rtype="balcony"):
+        cx, t, b = _strip_cx(lines=lines, layer=layer, box=box)
+        return VF.v_room_add_box(cx, _strip_rec(t, rtype), t)
+
+    deep = [((1.25, 0.0), (1.25, -3.9)), ((1.25, -3.9), (3.75, -3.9)), ((3.75, -3.9), (3.75, 0.0))]                  # 2.5 x 3.9 m = 9.75 m2, in range
+    v = run(deep, "A-RAIL", (2.0, -2.5, 3.0, -1.5))
+    assert v[0] == "rejected" and "out of the facade" in v[1], v
+    big = [((0.0, 0.0), (0.0, -3.4)), ((0.0, -3.4), (5.0, -3.4)), ((5.0, -3.4), (5.0, 0.0))]                          # 5 x 3.4 m = 17 m2: a terrace
+    v = run(big, "A-RAIL", (2.0, -2.5, 3.0, -1.5))
+    assert v[0] == "rejected" and "m2, outside" in v[1], v
+    v = run(big, "A-RAIL", (2.0, -2.5, 3.0, -1.5), "porch")
+    assert v[0] == "rejected", "a porch is held to its own named range too (15 m2)"
+    ok = run(None, "A-RAIL", (1.2, -1.0, 3.8, -0.2))
+    assert ok[0] == "accepted_inferred" and ok[3]["area_m2"] == pytest.approx(3.6, abs=0.5), ok
+    for layer in ("SITE-FENCE", "A-DIM", "S-HATCH", "A-GLAZ", "A-FURN", "A-DOOR"):
+        v = run(None, layer, (1.2, -1.0, 3.8, -0.2))
+        assert v[0] == "rejected", (layer, v)
+    for layer in ("0", "A-RAIL", "KORKULUK", "A-WALL", "DUVAR"):
+        assert AB.strip_layer_ok(layer), layer
+    assert BUILTIN["strip_depth_max_m"] == 3.5 and BUILTIN["strip_area_m2"] == {"balcony": [1.5, 12.0], "porch": [1.5, 15.0]}
+    assert BUILTIN["strip_touch_tol_m"] == 0.01 and BUILTIN["frame_touch_tol_m"] == 0.001
+
+
+def test_review1_finding7_the_apply_refuses_a_strip_deeper_than_the_named_depth():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    cx, t, b = _strip_cx()
+    v = VF.v_room_add_box(cx, _strip_rec(t), t)
+    assert v[0] == "accepted_inferred", v
+    deep = [[1.0, 0.0], [1.0, -3.9], [4.0, -3.9], [4.0, 0.0]]
+    eff = dict(v[3], polygon=deep, area_m2=11.7, evidence_texts=[])
+    dec = {"id": "pb", "model": "m", "round": 6, "label": "inferred", "reason": "r", "effect": eff}
+    b2 = _building([((0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    out = AB.add_room(b2, dec, {}, {"L0": []})
+    assert out["outcome"] == "failed", out
+
+
+def test_review1_finding9_a_collinear_gap_is_measured_end_to_end_without_half_a_wall_thickness():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest.generic import core
+    from wenart.reading_agent import verify as VF
+
+    p = VF.params()
+    gap = core.JOIN_MAX_M + 0.05                                  # inside join + thick / 2, outside the join tolerance itself
+    half = gap / 2.0
+    wide = _building([((0, 0), (2.5 - half, 0)), ((2.5 + half, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    ring, area, why = AB.room_face(wide, "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert ring is None, f"a {gap:g} m gap on the wall's own axis is wider than the join tolerance {core.JOIN_MAX_M:g} m: not closed"
+    gap = core.JOIN_MAX_M - 0.05
+    half = gap / 2.0
+    ok = _building([((0, 0), (2.5 - half, 0)), ((2.5 + half, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
+    ring, area, why = AB.room_face(ok, "L0", (2.5, 2.5), 6.0, 35.0, p)
+    assert ring is not None, why

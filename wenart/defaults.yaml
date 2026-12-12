@@ -429,6 +429,10 @@ reading_agent:
   frame_wall_reach_m: 0.5          # round R7 (cause 2): a wall line on a door or window frame layer is the frame; the wall is the drawn wall-layer pair whose centre line is within this of it
   frame_tag_reach_m: 0.3           # ... a size tag this close to a drawn door or window line, with no opening at its place, is that line's opening (inferred, the tag as evidence)
   strip_reach_m: 4.0               # round R7 (cause 3): a room_add box naming an outdoor type (balcony, porch) with no label: the drawn lines within this of the box close its open strip with the facade
+  strip_depth_max_m: 3.5           # round R7 (review pass 1): a strip of the facade (balcony, porch) reaches at most this far out of the facade; a deeper closed space is a terrace or a yard
+  strip_area_m2: {balcony: [1.5, 12.0], porch: [1.5, 15.0]}   # ... the area (m2) of such a strip: the named range of each outdoor type of the strip closer (not the indoor types' table)
+  strip_touch_tol_m: 0.01          # ... a drawn ring touches the facade within this (m)
+  frame_touch_tol_m: 0.001         # round R7 (cause 2): a wall pair's overlap with a frame line is measured within this much more than their distance (m)
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only
   fresh_critical_slack: 0          # round R6 (cause 1): the reading of the pod's own path (fresh processes) may have this many more critical self-check findings than apply's re-run; a file that reads differently by process is not published

@@ -85,7 +85,7 @@ def level_params(brief: Optional[dict] = None) -> dict:
             # and the warning says so (a value equal to the default is no news)
             if given != params[key]:
                 params["_warnings"].append(f"brief levels.{key}: {given!r} is read by the drawing's outdoor-space reading, which runs before the brief: "
-                                           f"not used in this run ({params[key]!r} stands; change it in wenart/defaults.yaml levels:)")
+                                           f"not used in this run ({params[key]!r} stands; change it in levels.rules.BUILTIN_PARAMS and defaults.yaml levels:)")
             continue
         params[key] = copy.deepcopy(given)
         params["_from_brief"].append(key)

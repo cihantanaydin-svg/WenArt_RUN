@@ -601,7 +601,7 @@ def frame_wall_of(records, line, p: dict, skip=None) -> Optional[dict]:
         if math.degrees(min(d, math.pi - d)) > p["line_pair_angle_deg"]:
             continue
         dist = g.distance(og)
-        if dist > p["frame_wall_reach_m"] or g.intersection(og.buffer(dist + 1e-3, cap_style=2)).length / g.length < p["line_pair_overlap_share"]:
+        if dist > p["frame_wall_reach_m"] or g.intersection(og.buffer(dist + p["frame_touch_tol_m"], cap_style=2)).length / g.length < p["line_pair_overlap_share"]:
             continue
         key = (round(dist, 3), -og.length)
         if best is None or key < best[0]:
@@ -681,7 +681,7 @@ def dedupe_lines(lines: list, tol: float, rank: Optional[list] = None) -> tuple:
     return [i for i in range(n) if i not in owner], [{"kept": r, "dropped": sorted(js)} for r, js in sorted(rows.items())]
 
 
-def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0) -> list:
+def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, collinear: Optional[float] = None) -> list:
     """The short segments that close the gaps between drawn wall lines the way the builder joins walls (round R4, cause 3): a free end of a
     line (no other line within ``touch``) is carried along its own axis to the first other line within ``reach`` (a wall that stops a few
     cm short of the wall it belongs to); no line is moved or cut, the bridges are returned. ``lines``: ``[(a, b), ...]`` in building metres;
@@ -693,7 +693,11 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0) 
     point of that line; only an end that touches exactly is joined. The caller removes the duplicates first (``dedupe_lines``): a line drawn
     twice is not 'the other line' that joins an end. ``jog`` (``room_face_jog_m``): an end that no axis ray joins but that lies within ``jog``
     of another line (two wall lines drawn a few cm apart side by side, a jog in a wall run: the axis never meets the other line) is bridged to the
-    nearest point of that line."""
+    nearest point of that line.
+
+    Review pass 1 (finding 9): a ``reach`` that adds half a wall's thickness serves a corner or a T (the ray meets the other wall's FACE); a gap on
+    the same axis is measured end to end, so ``collinear`` (``wall_join_m()``, no thickness added) limits it: collinear gaps up to the join
+    tolerance close, and a jog (``jog``) may bridge across a door where a wall line crosses it. Both are for room faces only, never the walls."""
     from shapely.geometry import LineString, Point
     from shapely.ops import nearest_points
     from shapely.strtree import STRtree
@@ -728,6 +732,8 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0) 
                 for h in getattr(hit, "geoms", [hit]):
                     if h.geom_type == "LineString":                   # round R7: a line on the same axis (a collinear run with a gap): its near end
                         h = Point(min(h.coords, key=lambda c: math.hypot(c[0] - px, c[1] - py)))
+                        if collinear is not None and pt.distance(h) > collinear:
+                            continue                                    # review pass 1: end to end, no half thickness added
                     if h.geom_type == "Point":
                         d = pt.distance(h)
                         if best is None or d < best[0]:
@@ -805,7 +811,7 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     subject = sum(1 for i in keep if i < len(walls))
     all_lines = lines
     lines = [lines[i] for i in keep]
-    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]))
+    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]), collinear=wall_join_m())
     if info is not None:
         info.update(snap_m=round(tol, 4), hair_bridges=sum(1 for a, b in bridges if math.hypot(b[0] - a[0], b[1] - a[1]) <= tol + 1e-9),
                     duplicates=[{"line": [[round(c, 4) for c in all_lines[d["kept"]][0]], [round(c, 4) for c in all_lines[d["kept"]][1]]],
@@ -851,6 +857,26 @@ def level_facade(building: dict, lid: str):
     return unary_union([Polygon(g.exterior) for g in getattr(u, "geoms", [u]) if g.geom_type == "Polygon"] or [u])
 
 
+def strip_depth(poly, facade) -> float:
+    """How far a strip reaches out of the facade: the largest distance of its ring's corners from the level's wall outline (round R7, review pass 1,
+    finding 7). Pure."""
+    from shapely.geometry import Point
+
+    return max((float(facade.distance(Point(c))) for c in poly.exterior.coords), default=0.0)
+
+
+def strip_layer_ok(layer) -> bool:
+    """A drawn line may close a strip of the facade when its layer is a wall, railing, outline or unknown building layer: not one whose name says
+    dimension, hatch, text, door, window, furniture, site or any other role of its own (round R7, review pass 1, finding 7). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+    from wenart.levels import outdoor as OUT
+
+    if OUT.layer_skipped(layer):
+        return False
+    role = LN.name_role(layer)
+    return role is None or role in LN.WALL_ROLES
+
+
 def strip_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, strokes: list, info: Optional[dict] = None) -> tuple:
     """``(ring, area, why)`` (round R7, cause 3): the open strip of the facade a reader names where no label is drawn (a balcony, a porch) and the
     drawing closes with its own lines on the other sides: the face round ``point`` (the box the reader pointed at is the label place) of the drawn
@@ -874,9 +900,12 @@ def strip_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, s
     why = "no face of the drawn lines and the facade holds the box"
     for f in faces:
         poly = f["polygon"]
-        along = float(poly.exterior.intersection(facade.buffer(0.01)).length)
+        along = float(poly.exterior.intersection(facade.buffer(p["strip_touch_tol_m"])).length)
+        depth = strip_depth(poly, facade)
         if not lo <= poly.area <= hi:
             why = f"the strip of drawn lines and the facade round the box is {poly.area:.1f} m2, outside {lo:.1f} to {hi:.1f} m2"
+        elif depth > float(p["strip_depth_max_m"]):
+            why = f"the strip round the box reaches {depth:.1f} m out of the facade, more than {float(p['strip_depth_max_m']):g} m: it is no balcony or porch"
         elif along < need:
             why = f"the strip round the box runs {along:.2f} m along the facade, under {need:.1f} m: it is no strip of the facade"
         elif best is None or poly.area < best[0].area:
@@ -944,8 +973,9 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
         cand = _moved(e["polygon"], lid, shifts)
         facade = level_facade(building, lid)
         gp = _P(cand)
-        if facade is not None and gp.is_valid and gp.buffer(0.01).intersection(facade).length > 0 and gp.intersection(facade).area <= p["room_overlap_max"] * gp.area \
-                and gp.exterior.intersection(facade.buffer(0.01)).length >= float(_outdoor_space()["railing_facade_min_m"]):
+        if facade is not None and gp.is_valid and gp.buffer(p["strip_touch_tol_m"]).intersection(facade).length > 0 and gp.intersection(facade).area <= p["room_overlap_max"] * gp.area \
+                and gp.exterior.intersection(facade.buffer(p["strip_touch_tol_m"])).length >= float(_outdoor_space()["railing_facade_min_m"]) \
+                and strip_depth(gp, facade) <= float(p["strip_depth_max_m"]):
             ring, area, why = cand, e.get("area_m2"), None
         else:
             why = "the strip of the facade the verdict closed is not outside the level's walls any more, or no wall stands along it"
@@ -973,8 +1003,8 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
         if e["type"] in SCHEMA_ROOM_TYPE:
             room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
         building.setdefault("rooms", []).append(room)
-        return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} (the closed face of the built "
-                                          f"and drawn walls)", {"room": room["id"]})
+        how = "the open strip of the drawn lines and the facade" if e.get("strip") else "the closed face of the built and drawn walls"
+        return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} ({how})", {"room": room["id"]})
     ev.update(entity=e.get("target"), text=label, note=f"the label {label!r} ({e.get('target')}) inside the closed face of the walls of {lid}: "
                                                       f"{area:.1f} m2 ({e['size']}); {dec.get('reason')}" + face_evidence(face_info))
     room = {"id": f"r_{lid}_a{n}", "level_id": lid, "label": label.title(), "label_raw": label, "room_type": B.room_type_for(label, area),

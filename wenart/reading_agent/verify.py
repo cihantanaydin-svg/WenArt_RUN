@@ -2471,11 +2471,11 @@ def face_note(info: Optional[dict]) -> str:
 
 def strip_strokes(cx: Ctx, t: Thing, at) -> list:
     """The drawn lines near a box that close a strip of the facade (round R7, cause 3): every LINE, LWPOLYLINE or POLYLINE of the box's file within
-    ``strip_reach_m`` of its centre, on any layer that is no text, hatch, dimension, door or furniture layer (``levels.outdoor.layer_skipped``), one
+    ``strip_reach_m`` of its centre, on a layer that is a wall, railing, outline or unknown building layer and no dimension, hatch, text, door, window, furniture or site layer (``agent_build.strip_layer_ok``), one
     stroke per straight segment (``{"id": <entity id>, "pts", "layer"}``, building metres)."""
     from shapely.geometry import LineString, Point
 
-    from wenart.levels import outdoor as OUT
+    from wenart.ingest import agent_build as AB
 
     src, p = cx.src, cx.p
     if not (t.file and t.box and t.level):
@@ -2486,7 +2486,7 @@ def strip_strokes(cx: Ctx, t: Thing, at) -> list:
     out = []
     for e in src.entities_in(t.file, box):
         layer = str(getattr(e.dxf, "layer", "") or "")
-        if OUT.layer_skipped(layer):
+        if not AB.strip_layer_ok(layer):
             continue
         handle = str(getattr(e.dxf, "handle", "") or "")
         for a, b in src.segments_of(e, t.level):
@@ -2535,11 +2535,13 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     strip: dict = {}
     if ring is None and rtype in AB.OUTDOOR_ROOM_TYPES:
         # round R7 (cause 3): the box is the label place; an open strip of the facade that the drawing closes with its own lines is a closed face
-        ring, area, why2 = AB.strip_face(src.building, t.level, at, lo, hi, p, strip_strokes(cx, t, at), info=strip)
+        slo, shi = (p["strip_area_m2"].get(rtype) or (lo, hi))[:2]               # the strip has its own named range: the indoor one is no bound on it
+        ring, area, why2 = AB.strip_face(src.building, t.level, at, slo, shi, p, strip_strokes(cx, t, at), info=strip)
         if ring is None:
             why = f"{why}; {why2}"
         else:
             why = None
+            lo, hi = slo, shi
             effect["strip"] = strip
     checks.append(chk("closed_face_in_range", ring is not None, area, [lo, hi], why or (f"the drawn lines and the facade of {t.level}" if strip
                                                                                         else f"built walls and {len(drawn)} drawn wall lines")))
