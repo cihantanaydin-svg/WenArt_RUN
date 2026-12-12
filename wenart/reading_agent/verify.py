@@ -2056,8 +2056,8 @@ def v_door_veto(cx: Ctx, rec: dict, t: Thing, ref: str):
 
 
 def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
-    """Round R5 (cause 3): the reader points at a room of a plan that draws no door and says its way in is its twin's. Code measures all of it
-    (``complete.doors.room_doors``): the room cannot be entered, its level draws no door or gap at all, a room of a level that draws doors
+    """Round R5 (cause 3): the reader points at a room of a plan that draws no interior door and says its way in is its twin's. Code measures all of it
+    (``complete.doors.room_doors``): the room cannot be entered, its level draws no interior door or gap (entrance doors do not count), a room of a level that draws doors
     lies on it, and the twin's doors find a place in the walls. The reader gives no coordinate; ``effect.openings`` are the records
     ``apply`` cuts into the reading."""
     from wenart.blender.complete import doors as DO
@@ -2083,11 +2083,11 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
     checks.append(chk("room_cannot_be_entered", needs, access.get(room["id"]) or []))
     if not needs:
         return REJECTED, f"{ref} has a way in already ({', '.join(access.get(room['id']) or []) or 'it needs none'}): no door is completed", checks, effect, True
-    drawn = DO.level_draws_doors(b, lid)
-    checks.append(chk("level_draws_no_door", drawn == 0, drawn, 0, "never on a plan that draws doors"))
+    drawn = DO.level_draws_interior_doors(b, lid, cp)           # round R8 (cause 3): the entrance doors of the flats are no interior doors
+    checks.append(chk("level_draws_no_interior_door", drawn == 0, drawn, 0, "never on a plan that draws its interior doors"))
     if drawn:
-        return REJECTED, (f"{lid} draws {drawn} door(s) or gap(s): the drawing says where its doors are; a door is never completed on a "
-                          f"plan that draws doors"), checks, effect, True
+        return REJECTED, (f"{lid} draws {drawn} interior door(s) or gap(s): the drawing says where its doors are; a door is never completed on a "
+                          f"plan that draws doors (its flats' interior doors: only the entrance doors do not count)"), checks, effect, True
     found = DO.room_doors(b, room, cp)
     checks.append(chk("a_twin_lies_on_the_room", found["twin"] is not None, found["twin"], f"overlap {cp['door_twin_iou_min']}"))
     checks.append(chk("the_twins_doors_find_a_place", bool(found["openings"]), len(found["openings"]), 1, "; ".join(found["skipped"][:3])))
@@ -2095,7 +2095,7 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
                   skipped=found["skipped"])
     if not found["openings"]:
         return REJECTED, found["why"], checks, effect, True
-    return INFERRED, (f"{ref} on {lid}, which draws no door: {len(found['openings'])} door(s) of its twin {found['twin']} ({found['frame']}, overlap "
+    return INFERRED, (f"{ref} on {lid}, which draws no interior door: {len(found['openings'])} door(s) of its twin {found['twin']} ({found['frame']}, overlap "
                       f"{found['iou']:.0%}) are completed (inferred)"), checks, effect, True
 
 
@@ -2714,7 +2714,7 @@ def v_finding_verdict(cx: Ctx, rec: dict):
         located = place is None     # a finding of a whole level: the level is its place
         own = key in FT.SELF_MEASURED       # review of 10 Dec 2026 (B1): the rule measures it, the finding's own element is no shortcut
         if not ((ref in ids and not own) or (here and (own or waived is not None or (located and not ids)
-                                                         or (near is not None and near <= p["finding_evidence_reach_m"])))):
+                                                         or (near is not None and near <= FT.size_reach(p, p["finding_evidence_reach_m"], FT.thing_diag(t)))))):
             why.append(f"{ref} is " + (f"{near:.1f} m from the finding" if near is not None else "not at the finding")
                        + ("" if here else f" and on {t.level}, not {FT.evidence_level(row, key)}"))
             continue
@@ -2724,10 +2724,21 @@ def v_finding_verdict(cx: Ctx, rec: dict):
     checks.append(chk("evidence_fits_the_finding", len(fit) >= need, fit, need,
                       f"the fit rule of {key}, and within {p['finding_evidence_reach_m']:.1f} m of the finding's place or one of its element ids"))
     if len(fit) < need:
-        return REJECTED, (f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
+        head = ""
+        if key in FT.ROUTE_COMPLETION and any(FT._twin_of_thing(cx, row, cx.thing(r)) is not None for r in points):             # the evidence IS the room and it needs a window: review of R8 (finding 2, P2-3): no rule explains the missing window: the completion stage left it; said FIRST
+            effect["route"] = "completion"
+            head = f"[route: {effect['route']}: no window drawn or inferred; the completion stage missed it] "
+        return REJECTED, (head + f"{len(fit)} of the evidence ids fit {fid} ({key}; it needs {need}"
                           + (", it is critical" if row.get("severity") == "critical" else "") + "): " + "; ".join(why[:3])), checks, effect, True
     drawn = any(effect["evidence_kinds"].get(r) in ("text", "entity", "level_mark", "opening") for r in fit)
+    waiver = FT.waiver_of(rule, cx, row, [cx.thing(r) for r in fit])     # round R8 (cause 1): the plan's convention, not a drawn thing, explains the finding
+    if waiver:
+        effect["waived"] = waiver
+        effect["because"] = f"{because} [waived: {waiver['reason']}]"      # the status reason of the finding says it is a waiver
+        drawn = False
     msg = f"{fid} ({key}) is {verdict}: {len(fit)} evidence id(s) fit its rule ({', '.join(fit[:3])}); {because}"
+    if waiver:
+        msg += f" [waived: {waiver['reason']}]"
     if waived is not None:                                         # round R4 (cause 5): said, so the reader and the user can see the waiver
         msg += (f" [the finding's point lies {waived.get('distance_m')} m off the plan"
                 + (f" ({waived['basis']})" if waived.get("basis") else "") + f", beyond {waived.get('reach_m')} m: the reach test is waived, the evidence still fits the rule]")
@@ -2789,9 +2800,10 @@ def fit_room_label(cx: Ctx, row: dict, t: Thing) -> Optional[str]:
 
         g = Polygon(holder["polygon"])
         d = float((g if g.is_valid else g.buffer(0)).distance(Point(float(place[0]), float(place[1]))))
-        if d > cx.p["finding_evidence_reach_m"]:
+        reach = FT.size_reach(cx.p, cx.p["finding_evidence_reach_m"], FT.thing_diag(t) if t.kind == "room" else FT.thing_diag(cx.thing(holder["id"])))   # round R8 (cause 2)
+        if d > reach:
             return (f"the room {holder.get('id')} labelled {label!r} lies {d:.1f} m from the finding's place (it must hold it or lie within "
-                    f"{cx.p['finding_evidence_reach_m']:.1f} m)")
+                    f"{reach:.1f} m, the room's size counted)")
     return None
 
 
@@ -2958,6 +2970,13 @@ def feedback_md(project: str, round_n: int, doc: Optional[dict], verdicts: list,
                 "another region); it is not an error of the format."]
     else:
         out += ["None."]
+    routed = [v for v in rej if (v.get("rejected_effect") or {}).get("route")]
+    if routed:       # review of R8 (P2-3): a finding no rule explains goes to the stage that should have answered it; it stays open
+        out += ["", f"## Left to the completion stage ({len(routed)})", "",
+                "These findings stay open: no drawing and no measurement explains them, so the stage that completes the building missed something. "
+                "Do not argue them again; point at the room or the missing element in a proposal of that stage.", ""]
+        out += [f"- {v['id']} ({(v.get('rejected_effect') or {}).get('route')}): {', '.join(v['points_at'])[:60]}: {v['message'].replace('|', '/')[:200]}"
+                for v in routed]
     acc = [v for v in verdicts if v["verdict"] != REJECTED]
     out += ["", f"## Accepted ({len(acc)})", ""]
     if acc:

@@ -13054,3 +13054,229 @@ anchor of the mirror, 0.05 m (0.06 m) off the reflection". r4 (L1), r5 (L2) and 
 
 The phase-2 target (loop open findings fall by more than half) is not met; the round only places the three storeys as the drawings say. Not published
 (the coordinator decides after the review).
+## Round R8, cause 3: a plan that draws its entrance doors only still draws no interior door (12 Dec 2026)
+
+**What was seen.** Reader round 5 on real19: L0 draws the entrance door of each flat (the 100/210 doors from the stair hall into the antre) and no
+interior door; the RC14 twin findings say "ways in 1 / 0: one of them cannot be entered". `door_from_twin` (round R5, cause 3) refuses the level, because
+`level_draws_doors` counts every drawn door and the rule was "never on a level that draws a door". (The brief named `wenart/ingest/twins.py`; the rule
+lives in `wenart/blender/complete/doors.py`.)
+
+**The rule.** The refusal is about the plan's INTERIOR doors. `doors.interior_doors` lists the drawn doors (`draws_door`) that are a flat's own; a
+door is an entrance, not an interior door, when it touches a common room (`doors.common_rooms`: a core or open-air type, a room that holds
+`door_twin_stair_share` of a stair piece, a room a lift's landing door opens into) or opens from one room through an outer wall to the outside; a door on an
+inner wall with a room unread behind it stays interior (the drawing draws interior doors there). `no_door_levels`, `room_doors`, `v_door_from_twin`
+and the reader's check use `level_draws_interior_doors`; `twin_sources` carries only interior doors, so a level that draws entrances only is no source.
+The doors are still cut only into an interior wall between the same kinds of rooms, clear of the openings there, `inferred`, the twin door as evidence.
+Threshold `door_twin_stair_share` 0.5 (`defaults.yaml` `complete:` and `BUILTIN`).
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (4, cause 3; 3 fail on the code before): entrance-only level completes (no door in an outer wall), a
+door from the common space is an entrance and a drawn interior door is not, a source gives only its interior doors, the reader's `door_from_twin` is
+accepted on an entrance-only plan and refused when an interior door is drawn.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A plan that draws the entrance doors of its flats and no other door draws no
+interior door: the refusal of the door-from-twin rule counts the flat's own doors, never a door onto the common space or to the outside."
+
+## Round R8, cause 1: fit rules for the finding kinds the round-5 readers could not answer (12 Dec 2026)
+
+**What was seen.** Reader round 5 on real19 could answer a finding only where `reading_agent.fit` had a rule for its kind; for `balcony_no_door` on a plan
+that draws no door at all, `habitable_no_window` / `kitchen_no_window` on a plan that draws no window, RC14 `mirror_twins` and RC14 `no_entrance` the
+verdict was recorded and refuted nothing ("a kind with no fit rule").
+
+**The rules** (`wenart/reading_agent/fit.py`; each measures what the reader points at against the drawing and refuses otherwise):
+
+| key | the verdict fits when | label |
+|---|---|---|
+| `balcony_no_door` (beside `fit_canopy`) | `fit_no_door_drawn`: the plan of the finding's level draws no door at all: no door with drawn evidence, size tag or drawn gap (`doors.draws_door`, `drawn_door_evidence`), no `stroke_role` door decision of the level | waiver, `inferred` |
+| `habitable_no_window`, `kitchen_no_window`, `RC14:room_without_window` | `fit_no_window_drawn`: no window of the reading that is not inferred, no window or glass stroke role, no `draws_windows` in the sheets' record `level_inference.windows` | waiver, `inferred` |
+| `RC14:mirror_twins` | the evidence is one of the two twin rooms or a text inside one, and either `fit_twins_named_apart` (both labels are the drawing's own, not mirrored from the twin, and share no word) or `fit_twins_doors_not_drawn` (a "ways in" finding on a level that draws no interior door, `doors.level_draws_interior_doors`) | named apart: by the drawing; no doors: waiver, `inferred` |
+| `RC14:no_entrance` | `fit_entrance_door_drawn` (a drawn door of the level's outer wall, a room on exactly one side, on the other neither a room nor a balcony or terrace) or `fit_entrance_label_door` (a text of the room-name table's entrance role with such a door within the loop's own entrance reach) | by the drawing |
+
+A verdict accepted by a waiver rule carries `effect.waived` `{rule, reason, evidence, level}` (`fit.waiver_of`), its status reason ends "[waived: ...]", its label is
+`inferred` even when the evidence is a drawn thing, and the row of `finding_verdicts.json` / `agent_finding_verdicts` carries `waived` (contract
+`check_waiver`). The status stays `refuted_by_agent` (no new status: the loop, the self-check and the contracts already read it); "waived" is the field. The
+tests that used `habitable_no_window` as the kind without a rule (`test_roundR2_findings`) use `bedroom_through_bathroom`. No new threshold.
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (cause 1, 6): each kind accepted on its case and refused where the plan draws the thing (a door, a
+window, an interior door, a label alike, a door with no drawn evidence, a door onto the balcony strip, a label with no door beside it), the waiver
+through the row, the contract and the status reason. They fail on the code before.
+
+**Follow-up (found by the wider run).** A door with a size tag and no other drawn evidence is a drawn sign of a door (`drawn_doors` counts it: a plan that tags doors draws doors); two R5 tests that name the canopy rule were updated for the rule tuple (`fit_canopy` is one of two rules of `balcony_no_door`).
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A finding that names a door or a window the reading lacks is a fact about the drawing
+only where the drawing draws that kind of thing at all: on a plan that draws none, a verdict that says so is a waiver of the finding, measured on the whole
+level (the reading's drawn openings, the reader's stroke roles, the sheets' record), never a refutation by one drawn thing."
+
+## Round R8, cause 4: RC2 sees a storey the reader's pin turned half a circle or mirrored (12 Dec 2026)
+
+**What was seen.** In the R6 cause-1 fixture (`synthetic-43-storey-twice`, first-floor plans drawn as the mirror image of the ground floor's, two door-pair
+anchors) the pinned L1 is the drawing turned 180 degrees and mirrored; its stair room stands 5.9 m from L0's (centres: Merdiven 3.61 against 9.39 m in x),
+and RC2 said nothing: it reads anchors FROM THE DRAWING (axis bubbles, arc sets, stair-layer lines), and on a storey laid upside down none of them fits
+a level's anchors in either frame, so `gaps` is empty and the level is skipped.
+
+**The rule** (`reading_check.core_stacking`, `pinned_levels`). For a storey the reader's pin placed (its region registration is `agent_anchor`, or the
+page record says the ingest `mirrored` it) the MODEL's stair core (its stair rooms, else its stair pieces) must lie over the core of the storey below it:
+the outlines overlap by `STACK_CORE_OVERLAP` (0.5) of the smaller (a stair room differs in size from floor to floor, so a distance to its outline would
+say nothing for a room 5 m wide: the fixture's two rooms are 0.16 m apart at their nearest edges and 5.9 m apart at their centres). A storey whose core
+lies elsewhere, with the centres more than `STACK_TOL_M` apart, is an RC2 major (`claim: pinned_core`, `offset_m`, `candidates`): the message names the
+frames that would stack it, the storey turned 180 degrees about its own plan centre or mirrored about the vertical or horizontal axis through it (the
+inverse of what the pin did). Major, not critical: it is a hypothesis of the reader's pin. A storey no pin placed is not asked this.
+
+**Why the pair's flip kind (x) and the registered transform (y) differ.** Both are right, in two frames. The pair of anchors measures the mirror in the
+BUILDING frame against the registration the storey had before the pin (the stair-layer registration put L1 turned 180 degrees, `was.rotation_deg` 180), so
+the mirror is about the vertical axis (`x`). The transform a page keeps (`transform_to_building`, the page record's `mirrored`) is relative to the DRAWING:
+a mirror about the vertical axis after a turn of 180 degrees is a reflection in y of the drawing. The wording was incomplete, not wrong: the outcome now
+says "[the storey was registered turned 180 degrees: the mirror about the vertical axis of the building is, in the drawing's own frame, a reflection in y
+(page record `mirrored`)]" and `registration` of `sheets.json` carries `net_reflection` (`y`) and `pre_pin_rotation_deg` (180). The old `rotation_deg: 180` of a
+mirrored registration stays (it is the turn before the mirror).
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (cause 4, 3): the unit case (a core off the core below is reported with the frame that stacks it; overlapping
+cores, an unpinned storey and a storey with no core are not), `pinned_levels`, and the R6 fixture (RC2 reports L1 once, the registration and the outcome carry the
+explanation). `tests/test_roundR6_fresh_reading_20261211.py` still proves path consistency; its docstring now says RC2 sees the case. `STACK_CORE_OVERLAP` is a
+module constant of `reading_check` like `STACK_TOL_M` (neither is in `defaults.yaml`).
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A storey the reader's pin turned or mirrored is checked on the model, not only on the
+drawing's anchors: its stair core must lie over the core below it, else RC2 says so and names the frame that would stack it."
+
+## Round R8, cause 2: the reach follows the size of the thing, and the title area of the plan counts as on the plan (12 Dec 2026)
+
+**What was seen.** Real19, round 5: `lf_011` (`stair_no_landing_door`) was refused because the stair's centre stands 1.19 m from its hall (the stair box is
+2.62 x 1.88 m; the reach was the 0.5 m of an opening); `lf_027` (`plan_not_read`, a 'DUŞ' room of 1.2 x 1.7 m) because the room lies 3.33 m from the
+vision model's point (the reach was one constant, 3.0 m). A vision model's point lies off its target by a share of the target's size, not by a fixed length. And a
+loop point on the title area of a sheet (a caption beside the drawing, up to 2.5 m off the walls) lost its ring, as if it lay on blank paper.
+
+**The rule** (`fit.size_reach`, `fit.thing_diag`). A reach test of a finding's evidence is `min(max(finding_reach_cap_m, floor), floor + finding_reach_size_share
+x diagonal of the thing's box)`: the old constant (`finding_evidence_reach_m` 3.0, `opening_wall_reach_m` 0.5) is the FLOOR and never gets shorter, the
+share is `finding_reach_size_share` (0.5), the cap `finding_reach_cap_m` (4.0; a floor above the cap stays). Used by the landing rule (`fit_landing_room`: the
+diagonal of the stair's footprint, or the lift door's width), the room-label rule (`fit_room_label`: the diagonal of the labelled room) and the generic evidence
+test of `v_finding_verdict` (the evidence's own box). A thing of no size (a door point, a text) keeps the old reach. The refusal message says the distance and the
+reach. Title area (`questions.place_check`): an `off_plan` point within `loop_title_reach_m` (2.5 m) of the plan carries `title_area: true`; the question keeps
+its place and its ring (`place_stored` stays for the points beyond, the sheet's margin), the verdict's waiver of the reach test (a missing lift, stair, balcony,
+entrance) stays as it was; the packet says so. The three constants are in `defaults.yaml` and `BUILTIN`.
+
+**Tests** `tests/test_roundR8_fit_reach_20261212.py` (cause 2, 5; all 5 fail before): the constants in both places, the size reach (floor, share, cap), the
+real19 `lf_011` as a synthetic hall and a 2.62 x 1.88 m stair at 1.19 m (held; a stair 3 m off and a small subject stay refused), `lf_027` as a 1.2 x 1.7 m
+labelled room 3.7 m off the point (accepted; a room 7 m off refused), and the title area (kept ring at 1.5 m, dropped at 4 m).
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A reach limit is a floor plus a share of the thing's own size, capped: a vision model's
+point lies off a stair or a room by a part of its size, not by a fixed length; a point on the title area of the sheet, a named distance from the plan, still
+counts as on the plan."
+
+## Round R8, review pass 1 (12 Dec 2026)
+
+The reviewer found two blocking faults and four that should be fixed; all were answered. Every fix is a general rule; the wrong cases are in
+`tests/test_roundR8_fit_reach_20261212.py` (`test_r8_review1_*` and the changed cause 1 tests; all fail on the commit before).
+
+**Finding 1 (blocking): a flat's own hall was "common space".** `doors.common_rooms` took a room for common because it held half of a stair piece, so a
+hall with a duplex or house stair made every interior door off it an "entrance", and 15 stored levels that draw 6 to 11 interior doors were read as
+drawing none (real09 L2, real13 L3, real02 L1, real04 L1, real13 L4, real18 L3 ...). The rule now: a room is common when it is of a core or open-air type, or it
+holds `door_twin_stair_share` of a THROUGH stair (`through_stairs`: a stair whose footprint centre stands within `door_twin_through_stair_m` of the same
+place on at least `door_twin_through_stair_levels` other storeys) or a lift's landing door opens into it, and no door joins it to a room of a private type
+(`door_twin_private_types`: bedroom, bathroom, kitchen). A duplex or house stair serves one flat and joins two storeys at most: it makes nothing common. A
+cap: the entrance doors of a level (the doors from the outside into the common space left out) are at most `door_twin_entrance_per_flat` per flat
+(`flats_of`: the groups of non-common rooms that touch within `door_twin_flat_gap_m`); when they are more, the plan draws interior doors that the
+reading took for entrances and every drawn door of the level counts as interior (`door_from_twin` and the mirror_twins waiver are then refused, with the
+count in the message). The five constants are in `defaults.yaml` and `BUILTIN`. On the stored readings `flip_levels.py` now lists two levels: real10 L7
+(the roof storey: its two drawn doors are the machine room's and the terrace's) and real17 L4 (one terrace door): plans that draw only doors onto the core or the
+open air, no finished flat.
+
+**Finding 2 (blocking): the window waiver is gone.** When a plan draws no window the completion infers them (`completion.infer_level`); a habitable room, a
+kitchen or an RC14 `room_without_window` still without one is a miss of that stage, not the plan's convention (real19: lf_015, lf_029, lf_030, lf_039,
+lf_040, sc067, sc074 are no longer waived). `fit_window_not_needed` accepts a verdict only when code measures that the room needs none: its type is one of
+`finding_no_window_types`, or no outer face is left (`finding_exterior_face_min_m` of its outline outside `finding_face_gap_m` of the neighbouring rooms).
+Otherwise the verdict is rejected with "no window drawn or inferred; the completion stage missed it", `effect.route = "completion"`, and the finding stays
+open. A drawn `opening` gap in the room's wall is named in the message as a window candidate the completion may type (finding 5). `drawn_windows` and
+`fit_no_window_drawn` are removed. Not done: the same reasoning for `balcony_no_door` (`infer_level` also infers balcony doors); the waiver there stays as it was
+and is named here for the next round.
+
+**Finding 3, 4, 6, 8.** `fit_twins_doors_not_drawn` is refused when the plan draws an entrance door of one of the twins (`doors.entrance_doors`), naming it; it
+reads the finding's typed `ways_in` field (`sense.mirror_twins` writes `[na, nb]`), not the English text. One definition of a drawn door for both waivers:
+`doors.draws_door_sign` (a drawn door or gap, a door with only its size tag, a frame line with a size tag); `door_from_twin` itself keeps `draws_door` (a tag
+alone does not stop a completion, lesson UL789: an R5 question). `waiver_of` records a waiver only when no rule of the tuple that is no waiver fits any
+evidence: a refuting rule gives a refutation with its own reason.
+
+**Cosmetic.** Wording "draws no interior door" in the completed doors' reasons, the rule table, the guard text and the verifier's docstring; the
+`title_area` key dropped from the every-level's-hull branch (it was always false there) and the packet says a title-area point is `off_plan` with its ring kept and
+the reach test waived; `net_reflection` is `page_mirror.kind_of` (one rule), `check_pin_registration` is the contract of `net_reflection` and
+`pre_pin_rotation_deg`, enforced where the pin is made; the convex-hull limit of `drawn_entrance_door` is in its docstring.
+
+**Lessons (texts for `lessons add`, the coordinator numbers them).**
+1. "A room is common space only by what it is (a core or open-air type, or the building's through stair with no door to a bedroom, bathroom or kitchen), never
+because it holds a stair; a level cannot have more entrance doors than flats, else its doors are interior doors."
+2. "When a plan draws no window the completion infers them; a room left without one is a miss of the completion, not a convention: refuse the waiver, route the
+finding to the completion, and accept a no-window verdict only for a type that needs none or a room with no outer face."
+3. "One definition of a drawn door for every waiver; a waiver is recorded only when no rule that refutes with a drawn thing fits; a finding's kind is read from its
+typed field, never from its English text."
+
+## Round R8, review pass 2 (12 Dec 2026)
+
+**P2-1 (blocking for cause 3): two flats behind a party wall are two flats.** `flats_of` grouped rooms that touch within 0.5 m, so two flats behind a 0.2 m
+party wall were one flat; their two entrance doors broke the cap of one per flat and every drawn door counted as interior (cause 3 never completed a
+two-flat entrance-only storey; the mirror_twins waiver was refused on real19 L1 to L3). Rule now: two rooms that are not common are one flat when a door,
+gap or separator joins them, or when only a partition stands between them (outline gap up to `door_twin_flat_gap_m`, now 0.15 m: real19's partitions are 0.1 m,
+its party walls 0.2 m); a thicker wall is a party wall and separates them unless a door joins them. On real19 L1 to L3 `flats_of` gives 3, entrance doors 2 to
+3, interior doors (size tags counted) 0. The synthetic two-flat storey gives flats 2, interior 0 at 0.2 m and at 0.6 m.
+
+**P2-2: a face onto an open-air room is an outer face.** `_exterior_face_m` leaves out rooms of `finding_open_air_types` (balcony, terrace, loggia,
+light well, courtyard, void, outdoor, garden, roof; in `defaults.yaml` and `BUILTIN`): a bedroom lit only through a light well keeps its no-window finding
+(routed to the completion). A room against rooms on every side still "can take no window" (the verdict wording says so; it is a line for the report).
+
+**P2-3: the route has a reader.** The rejected message starts with "[route: completion: no window drawn or inferred; the completion stage missed it]"
+(never cut after three reasons); `feedback.md` has a section "Left to the completion stage"; `apply.md` has "Rejected and left to another stage" (`apply` keeps
+`routed` in `apply.json`); `contracts.check_verdicts` checks `rejected_effect.route` against `VERDICT_ROUTES` (`completion`). The finding itself is not
+changed: it stays open, the route lives in the verdict.
+
+**Cosmetic.** The `ways_in` test runs `sense.mirror_twins` on a two-twin building instead of reading its source. Named limit (next-round item): stacked duplexes or a
+3-storey house stair pass the through-stair test; only the private-door guard keeps their hall private (a house hall that opens only onto living or dining
+rooms would be common; no stored level is affected).
+
+**Lessons (texts for `lessons add`, the coordinator numbers them).**
+1. "A flat is the rooms joined by doors or by partitions only; a wall as thick as a party wall separates flats, so the cap of entrance doors per flat is
+counted on the flats, not on the rooms that touch."
+2. "A face onto a light well, a balcony or a courtyard is an outer face: a room lit only through one still lacks its window."
+3. "A routed finding is said at the head of the message, listed in the feedback and the apply report, and its route is checked by a contract."
+
+## Round R8, review pass 3 (12 Dec 2026)
+
+**P3-1: the partition thickness is measured, not fixed.** A fixed `door_twin_flat_gap_m` (0.15) fitted real19 (partitions 0.1 m, party walls 0.2 m) but the
+partitions that certainly sit inside one flat (door-joined pairs of the 63 stored readings) range from 0.10 to 0.25 m, so in cause 3's own case (no
+interior door drawn) it split one dwelling into 3 to 15 flats. The key is gone. `doors.partition_m` is the median outline gap of the pairs of non-common rooms
+that a door, gap or separator joins, over all levels of the building (`door_twin_partition_range_m` [0.05, 0.4]); a building with no such pair gets
+`door_twin_partition_default_m` (0.15). `flats_of`: two rooms are one flat when a door joins them or their gap is at most that partition plus
+`door_twin_partition_tol_m` (0.03; a tolerance, never an exact compare); a thicker wall is a party wall. Per-project flat counts (levels of 4 rooms or more,
+`p3_mine.py`): every synthetic 1 (synthetic-12 two twin halves: 2), with its doors stripped the same; real19 3 on L1 to L3, stripped 3; real10 1 to 2 with doors, 1 to 3
+stripped (the default 0.15 replaces its measured 0.149); real13 1 to 3, stripped 1 to 5 (stripping the doors also changes which rooms are common); real21 2, stripped 8
+(its partitions are 0.2 m: with no door to measure them the default cannot know).
+
+**P3-2: a balcony door is neither an entrance nor an interior door.** `doors.door_kinds` classes each drawn door: `balcony` (the door touches a room of
+`door_twin_open_air_types` (balcony, terrace, loggia, garden, roof) or, on an outer wall, lies within the probe of a drawn balcony outline), `entrance` (a door
+onto a common room, or to the outside from a room of `door_twin_entrance_room_types` or on the storey nearest the ground), `outer` (any other door to the outside), else
+`interior`. The cap counts `entrance` doors only; balcony and outer doors are in no count. A two-flat storey with 2 entrances and 4 balcony doors gives flats 2,
+entrances 2, interior 0, and the completion's level list holds it; on real10 L2 (doors stripped) flats 2, balcony 4, entrance 2. `flip_levels.py` still lists real10 L7
+and real17 L4 (plans whose only drawn doors lead onto the core or the open air).
+
+**P3-3 (named limits, next round, not fixed).** A group of rooms with no habitable room counts as a flat (a 1.6 m2 storage, a sliver of a stair); one hall misread as
+private (a door to a bedroom) joins every flat through the door union; the fallback partition fits a building whose partitions are about 0.15 m and cannot know 0.2 m ones.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A thickness that separates flats from partitions is measured on the building itself (the gaps of
+the pairs a door joins) with a tolerance, never a fixed number; a door onto a balcony is neither an entrance nor an interior door."
+
+## Round R8, review pass 4 (12 Dec 2026)
+
+**P4-1: the `partition_m` cache is gone.** It was keyed on the building's memory id plus its opening and room counts, so an in-place edit that keeps the counts
+(every door retyped to a window) returned the old value, the three partition parameters were not in the key, and a freed building's id reused by another building
+with the same counts returned that building's value. `partition_m` is now computed once per call of a completion rule (`no_door_levels`, `complete`) and passed
+down (`partition=` of `flats_of`, `interior_doors`, `level_draws_interior_doors`); a caller that passes none gets a fresh value. The wrong-case test
+(`test_r8_review4_partition_m_is_never_stale...`) retypes the doors in place, builds two buildings in turn and changes the three parameters; it fails on the cached code.
+
+**Named limits for the next round (not fixed).**
+- L-1: the fallback partition of a building with no door-joined pair should be the level's thinnest wall class (the reading already has `line_partition_max_m` /
+  `line_partition_default_m` in `reading_agent`), not one default; real21 with its doors stripped gives 8 flats.
+- L-2: a flat's hall becomes a common room when no door is drawn, because the private-door guard of `common_rooms` cannot act without doors.
+- L-3: the entrance storey (smallest |elevation|) is wrong for a raised ground floor, for elevations measured from a lowest garage, for twin storeys and when
+  elevations are missing; it should come from the terrain and the level marks, and several storeys should be allowed.
+- L-4: a one-dwelling ground floor with a front and a back door and no interior door counts as "draws interior doors" (2 entrances > 1 flat); the completion is
+  refused, which is the safe side.
+- L-5: a group of rooms with no habitable room counts as a flat, and a hall misread as private joins every flat.
+
+**Lesson (text for `lessons add`, the coordinator numbers it).** "A measured value is computed per call or keyed on a content fingerprint with every parameter,
+never on a memory id and counts; an in-place edit must give a fresh value."

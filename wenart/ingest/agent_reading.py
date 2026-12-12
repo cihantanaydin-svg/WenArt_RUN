@@ -409,6 +409,10 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                     used.append(dec1)
                     d_theta, note = 0.0, (f"; MIRRORED about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis (the two anchors say the "
                                           f"storey is drawn as the mirror image of the one below: {pf.get('why')}; carried by {measure}; inferred)")
+                    turn = float((rb.registration or {}).get("rotation_deg") or 0.0) % 360.0
+                    if abs(turn - 180.0) <= 1.0:      # round R8 (cause 4): the axis is the building frame's, the page record's kind is the drawing's
+                        note += (f" [the storey was registered turned 180 degrees: the mirror about the {'vertical' if fl['kind'] == 'x' else 'horizontal'} axis "
+                                 f"of the building is, in the drawing's own frame, a reflection in {'y' if fl['kind'] == 'x' else 'x'} (page record `mirrored`)]")
         if mirror_fail:
             # the shift alone was refused by the verifier (it is the mirror that made the pair): the storey is NOT placed by it, and no decision is applied
             msg = (f"the mirror the verifier measured does not hold in the frames as they stand: {mirror_fail}; the storey is not moved "
@@ -430,6 +434,9 @@ def pin_registration(plans: list, reference, outlines: dict, pins: Optional[dict
                  "anchors": [f"{x[2].get('thing')} ({x[2].get('level')}) = {x[3].get('thing')} ({x[3].get('level')})" for x in pairs[:3]],
                  "reason": str(dec0.get("reason") or "")[:300]}
         recs = [RG.pin_level(r, reference, outlines, d_theta, pivot, shift, agent, flip_axis) for r in group]
+        from wenart.schema import contracts as _C
+
+        _C.enforce([m for r in group for m in _C.check_pin_registration(r.registration, f"pin of {r.id}")], "pin registration")    # R8 review, finding 10
         # a plan the rule reader laid on this plan's stairs (``stair_layer``) stands where it does: it follows the pin
         # (unless it has an anchor of its own: that places it)
         # (pass 2, S4) and so does a plan laid on a plan that follows: the chain of followers moves with its first plan
@@ -905,7 +912,8 @@ def refute_finding(building: dict, dec: dict) -> dict:
     rows.append({"id": dec["id"], "finding": e["finding"], "source": e.get("source"), "verdict": e["verdict"], "because": e.get("because"),
                  "evidence": list(e["evidence"]), "fit_rule": e["fit_rule"], "fingerprint": e.get("fingerprint"), "status": "refuted_by_agent",
                  "decided_by": "agent",
-                 "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300]})
+                 "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"), "reason": str(dec.get("reason") or "")[:300],
+                 **({"waived": e["waived"]} if e.get("waived") else {})})
     return outcome(dec, "applied", f"{e['finding']} ({e.get('source')}) is {e['verdict']}: its status becomes refuted_by_agent, "
                                    f"evidence {', '.join(e['evidence'][:4])}")
 

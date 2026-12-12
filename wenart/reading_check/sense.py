@@ -1387,7 +1387,7 @@ def mirror_twins(building: dict) -> list:
                                 f"{a['id']} '{_label(a)}' and its twin {b['id']} '{_label(b)}' ({how}{where}) "
                                 f"differ: " + ", ".join(diffs) + (": one of them cannot be entered" if sev == "major"
                                                                   else ""),
-                                _centre(b), [a["id"], b["id"]], part="pair", how=how))
+                                _centre(b), [a["id"], b["id"]], part="pair", how=how, ways_in=[na, nb]))
     return out
 
 

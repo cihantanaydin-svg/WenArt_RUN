@@ -300,6 +300,9 @@ AGENT_VERDICTS = ("accepted_from_documents", "accepted_inferred", "rejected")
 AGENT_LABELS = {"accepted_from_documents": "from_documents", "accepted_inferred": "inferred", "rejected": None}
 
 
+VERDICT_ROUTES = ("completion",)       # round R8 review (P2-3): a rejected finding verdict may name the stage the finding is left to
+
+
 def check_verdicts(doc) -> list:
     """``verdicts.json`` of ``reading_agent verify`` (round R1). Consumers: ``apply`` (the accepted ones, by ``effect``), the next
     round's ``feedback.md`` and the gate. Every verdict names its kind, its measurement (``message``) and its checks; an accepted
@@ -349,6 +352,9 @@ def check_verdicts(doc) -> list:
         if v["verdict"] == "rejected":
             if v.get("effect") is not None:
                 out.append(f"{where}: a rejected proposal carries no effect")
+            rt = (v.get("rejected_effect") or {}).get("route") if isinstance(v.get("rejected_effect"), dict) else None
+            if rt is not None and rt not in VERDICT_ROUTES:          # round R8 review (P2-3): where a rejected finding verdict sends the finding
+                out.append(f"{where}: route {rt!r} is none of {', '.join(VERDICT_ROUTES)}")
             if isinstance(v.get("checks"), list) and v["checks"] and all(c.get("ok") for c in v["checks"] if isinstance(c, dict)):
                 out.append(f"{where}: rejected, and every check passed")
         else:
@@ -412,6 +418,21 @@ def check_gate_fresh(fr, where: str) -> list:
         out.append(f"{where}: fresh.new_critical is not a list")
     if not isinstance(fr.get("worse"), list):
         out.append(f"{where}: fresh.worse is not a list")
+    return out
+
+
+def check_pin_registration(reg, where: str) -> list:
+    """The registration of a region the reasoning reader's pin placed (round R8 review, finding 10; written by ``sheets.register.pin_level``, read by
+    ``reading_check.pinned_levels``): a mirrored pin carries ``net_reflection`` (``x``, ``y`` or None: the reflection of the DRAWING that the pin
+    made, the page record's ``mirrored``) and ``pre_pin_rotation_deg`` (the turn the storey was registered with before the pin: a number or None)."""
+    if not isinstance(reg, dict):
+        return [f"{where}: the registration is not a record"]
+    out = []
+    if reg.get("mirrored"):
+        if "net_reflection" not in reg or reg["net_reflection"] not in ("x", "y", None):
+            out.append(f"{where}: a mirrored pin has net_reflection {reg.get('net_reflection')!r}, none of x, y or None")
+        if "pre_pin_rotation_deg" not in reg or not (reg["pre_pin_rotation_deg"] is None or _num(reg["pre_pin_rotation_deg"])):
+            out.append(f"{where}: a mirrored pin has pre_pin_rotation_deg {reg.get('pre_pin_rotation_deg')!r}, not a number or None")
     return out
 
 
@@ -554,6 +575,7 @@ def check_finding_effect(e: dict, where: str) -> list:
     fp = e.get("fingerprint")
     if not (isinstance(fp, dict) and _text(fp.get("check")) and _text(fp.get("message")) and fp.get("source") in ("self_check", "loop")):
         out.append(f"{where}: effect.fingerprint is missing its source, check or message (how the finding is found again)")
+    out += check_waiver(e.get("waived"), f"{where}: effect")
     return out
 
 
@@ -579,6 +601,21 @@ def check_finding_verdict_row(row, where: str) -> list:
         out.append(f"{where}: fingerprint is missing its source, check or message")
     if "status" in row and row["status"] not in FINDING_STATUSES_AGENT:
         out.append(f"{where}: status {row['status']!r} is none of {', '.join(FINDING_STATUSES_AGENT)}")
+    out += check_waiver(row.get("waived"), where)
+    return out
+
+
+def check_waiver(w, where: str) -> list:
+    """Round R8 (cause 1): the optional ``waived`` of a verdict (``reading_agent.fit.waiver_of``): the plan's convention that explains the finding
+    (the plan draws no door, no interior door), not a drawn thing that refutes it: ``{rule, reason, evidence: [ids], level}``."""
+    if w is None:
+        return []
+    if not isinstance(w, dict):
+        return [f"{where}: waived is not a record"]
+    out = [f"{where}: waived.{k} is missing" for k in ("rule", "reason") if not _text(w.get(k))]
+    ev = w.get("evidence")
+    if not (isinstance(ev, list) and ev and all(_text(x) for x in ev)):
+        out.append(f"{where}: waived.evidence is empty or not a list of ids")
     return out
 
 

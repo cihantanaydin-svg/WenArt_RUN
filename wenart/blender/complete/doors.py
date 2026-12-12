@@ -12,8 +12,11 @@ is cut into the wall of this level that lies within ``door_twin_wall_reach_m`` o
 and as high as the twin's door, clear of the openings already there. The openings are ``inferred`` (rule, twin room, twin door,
 frame and overlap as evidence), listed as ``door_from_twin`` in ``building["completions"]``.
 
-Never on a level that draws doors (one drawn door or gap is enough: the drawing then says where the doors are, and a room without
-one is a finding for the reader, not a convention); never for a room with no twin; never over an opening or on a wall too short.
+Never on a level that draws its interior doors (one drawn interior door or gap is enough: the drawing then says where the doors are, and a
+room without one is a finding for the reader, not a convention). Round R8 (cause 3): the ENTRANCE doors of the flats (a door onto the common
+space, a stair or lift hall, or from a room through an outer wall to the outside, ``interior_doors``) are no interior doors: a plan that
+draws them and no other door still draws no interior door, and completes from the twin flat's interior doors (carried only from a level that
+draws interior doors); never for a room with no twin; never over an opening or on a wall too short.
 A twin matches in PLACE: the frame of a source level is found for the whole flat (the offset that puts at least ``door_twin_votes_min`` of its
 rooms on rooms of this level, ``level_frames``), and a room has a twin only where the carried source room lies on it. A carried door is cut only into an
 INTERIOR wall: the room is on one side and a room of the same kind as the twin's neighbour on the other (never an outer wall, never a door to the
@@ -74,19 +77,224 @@ def draws_door(o: dict) -> bool:
     return not o.get("inferred") and any(e.get("method") == "vector" for e in ev)
 
 
+def draws_door_sign(o: dict) -> bool:
+    """Round R8 review (finding 4): the ONE definition of "the plan draws a door" for the reader's waivers: a drawn door or gap (``draws_door``), a
+    door that only carries its size tag, a door read from a frame line that has a size tag. A lift's landing door, a virtual separator and an
+    opening a rule inferred are none. ``door_from_twin`` itself keeps ``draws_door`` (a tag alone does not stop a completion: lesson UL789)."""
+    if draws_door(o):
+        return True
+    return (o.get("type") in ("door", "opening") and bool(o.get("size_tag")) and not o.get("inferred") and not o.get("lift_door")
+            and not o.get("virtual") and o.get("completed_by") != RULE)
+
+
 def level_draws_doors(vb: dict, lid: str) -> int:
     """How many drawn doors or gaps the level has (``draws_door``)."""
     return sum(1 for o in vb.get("openings") or [] if o.get("level_id") == lid and draws_door(o))
 
 
-def no_door_levels(vb: dict, p: dict) -> list:
-    """The levels that draw no door at all and hold at least ``door_twin_rooms_min`` rooms: ``[{"level", "rooms", "drawn_doors"}]``."""
+def _centre(poly: Polygon) -> tuple:
+    c = poly.centroid
+    return (c.x, c.y)
+
+
+def through_stairs(vb: dict, lid: str, p: dict) -> list:
+    """Round R8 review (finding 1): ``[(id, Polygon)]``, the stair pieces of ``lid`` that run through the building: a stair whose footprint stands at
+    the same place (centre within ``door_twin_through_stair_m``) on at least ``door_twin_through_stair_levels`` other storeys. A duplex or a house
+    stair of one flat joins two storeys at most and is none of them. Limit (review of R8, P2-5): stacked duplexes, or a house stair over three storeys, pass
+    this test too; only the private-door guard of ``common_rooms`` keeps their hall private (a hall with a door to a bedroom, bathroom or kitchen)."""
+    from wenart.reading_check import sense as S
+
+    here = [(i, q) for i, q in S.stairs_of(vb, lid)]
+    others = [S.stairs_of(vb, lv.get("id")) for lv in vb.get("levels") or [] if lv.get("id") != lid]
+    tol, need = float(p["door_twin_through_stair_m"]), int(p["door_twin_through_stair_levels"])
     out = []
+    for i, q in here:
+        c = _centre(q)
+        n = sum(1 for lst in others if any(math.hypot(c[0] - _centre(o)[0], c[1] - _centre(o)[1]) <= tol for _, o in lst))
+        if n >= need:
+            out.append((i, q))
+    return out
+
+
+def common_rooms(vb: dict, lid: str, p: dict, links: Optional[list] = None) -> set:
+    """Round R8 (cause 3, reviewed): the ids of the rooms of a level that are the building's COMMON space, not a flat's: a room of a core or
+    open-air type (``sense.CORE_TYPES``, ``sense.OPEN_TO_SKY_TYPES``), a room that holds ``door_twin_stair_share`` of a THROUGH stair
+    (``through_stairs``) or that a lift's landing door opens into, when no door joins it to a room of a private type
+    (``door_twin_private_types``: a bedroom, bathroom or kitchen: a flat's own hall has such a door, a stair hall has none). A room is never
+    common because it holds a stair that serves one flat (a duplex or house stair). A door onto a common room is a flat's way in from the common
+    space or the outside, never one of its interior doors. ``links`` is ``sense.opening_rooms(vb, lid)`` when the caller has it."""
+    from wenart.reading_check import sense as S
+
+    rooms = {r["id"]: r for r in vb.get("rooms") or [] if r.get("level_id") == lid}
+    polys = {k: q for k, q in ((k, _poly(r.get("polygon"))) for k, r in rooms.items()) if q is not None}
+    kinds = set(S.CORE_TYPES) | set(S.OPEN_TO_SKY_TYPES)
+    out = {rid for rid in polys if rooms[rid].get("room_type") in kinds or S.sense_type(rooms[rid]) in kinds}
+    links = links if links is not None else S.opening_rooms(vb, lid)
+    private = set(p["door_twin_private_types"])
+
+    def _private(rid) -> bool:
+        return rooms[rid].get("room_type") in private or S.sense_type(rooms[rid]) in private
+
+    joined_private = {rid for o, _w, touched in links if o.get("type") in ("door", "opening") and not o.get("lift_door")
+                      for rid in touched if rid in polys and any(x != rid and x in polys and _private(x) for x in touched)}
+    share = float(p["door_twin_stair_share"])
+    cand = set()
+    for _sid, sp in through_stairs(vb, lid, p):
+        if sp.area > 0:
+            cand |= {rid for rid, q in polys.items() if q.intersection(sp).area >= share * sp.area}
+    for o, _wall, touched in links:
+        if o.get("lift_door"):
+            cand |= {rid for rid in touched if rid in polys}
+    return out | {rid for rid in cand if rid not in joined_private and not _private(rid)}
+
+
+def partition_m(vb: dict, p: dict) -> float:
+    """Round R8 review (P3-1): the thickness of the building's partitions, measured on the reading itself: the median outline gap of the pairs of
+    non-common rooms that a door, gap or separator joins (so certainly one flat), over all levels, gaps within ``door_twin_partition_range_m``. A building
+    with no such pair gets ``door_twin_partition_default_m``. No cache (review of R8, P4-1: a key on the building's id and counts returned stale values): it is
+    computed once per call of a rule and passed down (``partition=`` of ``flats_of``, ``interior_doors`` and ``level_draws_interior_doors``)."""
+    from wenart.reading_check import sense as S
+
+    lo, hi = (float(x) for x in p["door_twin_partition_range_m"])
+    gaps = []
+    for lv in vb.get("levels") or []:
+        lid = lv.get("id")
+        links = S.opening_rooms(vb, lid)
+        common = common_rooms(vb, lid, p, links)
+        polys = {r["id"]: _poly(r.get("polygon")) for r in vb.get("rooms") or [] if r.get("level_id") == lid and r["id"] not in common}
+        polys = {k: q for k, q in polys.items() if q is not None}
+        for o, _w, touched in links:
+            if o.get("lift_door") or o.get("type") not in ("door", "opening"):
+                continue
+            t = sorted(rid for rid in touched if rid in polys)
+            for i, a in enumerate(t):
+                for c in t[i + 1:]:
+                    d = float(polys[a].distance(polys[c]))
+                    if lo <= d <= hi:
+                        gaps.append(d)
+    gaps.sort()
+    out = (gaps[len(gaps) // 2] if len(gaps) % 2 else (gaps[len(gaps) // 2 - 1] + gaps[len(gaps) // 2]) / 2.0) if gaps else float(p["door_twin_partition_default_m"])
+    return out
+
+
+def flats_of(vb: dict, lid: str, p: dict, common: set, links: Optional[list] = None, partition: Optional[float] = None) -> int:
+    """The number of flats of a level (round R8 review, P2-1 and P3-1): the groups of its rooms that are not common. Two rooms are in one flat when a door,
+    gap or separator joins them, or when only a partition stands between them: their outline gap is at most the building's own partition thickness
+    (``partition_m``, measured from the door-joined pairs) plus ``door_twin_partition_tol_m``; a thicker wall is a party wall and separates them unless a door
+    joins them. Limits (named for the next round): a group with no habitable room counts as a flat, and one hall misread as private joins every flat."""
+    from wenart.reading_check import sense as S
+
+    polys = {r["id"]: _poly(r.get("polygon")) for r in vb.get("rooms") or [] if r.get("level_id") == lid and r["id"] not in common}
+    polys = {k: q for k, q in polys.items() if q is not None}
+    gap, parent = (partition if partition is not None else partition_m(vb, p)) + float(p["door_twin_partition_tol_m"]), {k: k for k in polys}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for o, _w, touched in links if links is not None else S.opening_rooms(vb, lid):
+        if o.get("lift_door") or o.get("type") not in ("door", "opening"):
+            continue
+        t = [rid for rid in touched if rid in polys]
+        for x in t[1:]:
+            parent[find(x)] = find(t[0])
+    ids = sorted(polys)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            if polys[a].distance(polys[b]) <= gap:
+                parent[find(a)] = find(b)
+    return len({find(k) for k in polys})
+
+
+def _entrance_storey(vb: dict, lid: str) -> bool:
+    """The storey whose floor is nearest the ground (z 0): the one a building is entered from."""
+    levels = [lv for lv in vb.get("levels") or [] if lv.get("id")]
+
+    def z(lv):
+        v = lv.get("elevation")
+        v = v.get("value") if isinstance(v, dict) else v
+        return abs(float(v)) if isinstance(v, (int, float)) else float("inf")
+    best = min(levels, key=z, default=None)
+    return bool(best) and best.get("id") == lid
+
+
+def door_kinds(vb: dict, lid: str, p: dict, signs: bool = False, links: Optional[list] = None, common: Optional[set] = None) -> list:
+    """Round R8 review (P3-2): ``[(opening, wall, [room ids], kind)]`` for the DRAWN doors of a level (``draws_door``, ``signs``: ``draws_door_sign``), ``kind``:
+    ``balcony`` (a door from a flat's room onto an open-air room, ``door_twin_open_air_types``, or onto a drawn balcony outline: never an entrance and never
+    interior), ``entrance`` (a door onto a common room, or to the outside from a room of ``door_twin_entrance_room_types`` or on the entrance storey),
+    ``outer`` (any other door to the outside: neither), ``interior`` (the rest)."""
+    from wenart.reading_check import sense as S
+
+    links = links if links is not None else S.opening_rooms(vb, lid)
+    common = common if common is not None else common_rooms(vb, lid, p, links)
+    rooms = {r["id"]: r for r in vb.get("rooms") or [] if r.get("level_id") == lid}
+    air, ent_types = set(p["door_twin_open_air_types"]), set(p["door_twin_entrance_room_types"])
+
+    def _is(rid, kinds) -> bool:
+        r = rooms.get(rid) or {}
+        return r.get("room_type") in kinds or S.sense_type(r) in kinds
+
+    outdoor = [q for _o, q in S._outdoor_of(vb, lid)]
+    walls = {w["id"]: w for w in _walls(vb, lid)}
+    out = []
+    for o, wall, touched in links:
+        if not (draws_door_sign(o) if signs else draws_door(o)) or not o.get("center"):
+            continue
+        outside = len(touched) < 2 and (wall is None or wall.get("exterior"))
+        if any(_is(rid, air) for rid in touched):
+            kind = "balcony"
+        elif outside and outdoor and any(q.distance(Point(o["center"][:2])) <= float((wall or walls.get(o.get("wall_id")) or {}).get("thickness") or 0.1) / 2.0
+                                         + S.DOOR_AIR_PROBE_M + S.OUTDOOR_REACH_M for q in outdoor):
+            kind = "balcony"
+        elif any(rid in common for rid in touched):
+            kind = "entrance"
+        elif outside:
+            kind = "entrance" if (any(_is(rid, ent_types) for rid in touched) or _entrance_storey(vb, lid)) else "outer"
+        else:
+            kind = "interior"
+        out.append((o, wall, touched, kind))
+    return out
+
+
+def entrance_doors(vb: dict, lid: str, p: dict, signs: bool = False) -> list:
+    """Round R8 (cause 3, reviewed): ``[(opening, [room ids])]``, the DRAWN doors of a level that are a way in (``door_kinds`` ``entrance``): a door onto a
+    common room, or from a hall or on the entrance storey through an outer wall to the outside. Not a flat's interior doors, not a balcony door."""
+    return [(o, t) for o, _w, t, k in door_kinds(vb, lid, p, signs) if k == "entrance"]
+
+
+def interior_doors(vb: dict, lid: str, p: dict, signs: bool = False, partition: Optional[float] = None) -> list:
+    """Round R8 (cause 3, reviewed): ``[(opening, [room ids])]``, the DRAWN doors of a level that are a flat's own (``door_kinds`` ``interior``). The
+    entrance doors of a level cannot be more than its flats (``flats_of`` x ``door_twin_entrance_per_flat``), the doors from the outside into the common space
+    left out; when they are more, the plan draws interior doors that the reading took for entrances: every drawn door but the balcony and outer ones is
+    then counted as one. ``signs``: as ``entrance_doors``."""
+    from wenart.reading_check import sense as S
+
+    links = S.opening_rooms(vb, lid)
+    common = common_rooms(vb, lid, p, links)
+    kinds = door_kinds(vb, lid, p, signs, links, common)
+    own = [o for o, wall, t, k in kinds if k == "entrance" and not (wall is not None and wall.get("exterior") and any(rid in common for rid in t))]
+    if len(own) > flats_of(vb, lid, p, common, links, partition) * int(p["door_twin_entrance_per_flat"]):
+        return [(o, t) for o, _w, t, k in kinds if k in ("entrance", "interior")]
+    return [(o, t) for o, _w, t, k in kinds if k == "interior"]
+
+
+def level_draws_interior_doors(vb: dict, lid: str, p: Optional[dict] = None, signs: bool = False, partition: Optional[float] = None) -> int:
+    """How many interior doors or gaps the level draws (``interior_doors``). A plan that draws only the entrance doors of its flats draws no
+    interior door: it leaves them to the reader (round R8, cause 3)."""
+    return len(interior_doors(vb, lid, p if p is not None else C.params(), signs, partition))
+
+
+def no_door_levels(vb: dict, p: dict) -> list:
+    """The levels that draw no interior door and hold at least ``door_twin_rooms_min`` rooms: ``[{"level", "rooms", "drawn_doors"}]``
+    (``drawn_doors``: the entrance doors it draws, round R8 cause 3)."""
+    out = []
+    part = partition_m(vb, p)                 # once for the call, not per level
     for lv in vb.get("levels") or []:
         lid = lv.get("id")
         rooms = [r for r in vb.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon")) is not None]
-        if len(rooms) >= int(p["door_twin_rooms_min"]) and level_draws_doors(vb, lid) == 0:
-            out.append({"level": lid, "rooms": len(rooms), "drawn_doors": 0})
+        if len(rooms) >= int(p["door_twin_rooms_min"]) and level_draws_interior_doors(vb, lid, p, partition=part) == 0:
+            out.append({"level": lid, "rooms": len(rooms), "drawn_doors": level_draws_doors(vb, lid)})
     return out
 
 
@@ -114,15 +322,17 @@ def twin_sources(vb: dict, p: dict) -> list:
     from wenart.reading_check import sense as S
 
     out = []
+    part = partition_m(vb, p)                 # once for the call, not per level
     for lv in vb.get("levels") or []:
         lid = lv.get("id")
-        if not level_draws_doors(vb, lid):
+        inner = {o["id"] for o, _t in interior_doors(vb, lid, p, partition=part)}       # round R8 (cause 3): only a flat's interior doors are carried
+        if not inner:
             continue
         rooms = {r["id"]: r for r in vb.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon")) is not None}
         touching: dict = {rid: [] for rid in rooms}
         sides: dict = {}                      # a drawn door -> the rooms it touches (review 1.5: a door is carried only between the same two kinds of room)
         for o, _wall, touched in S.opening_rooms(vb, lid):
-            if not draws_door(o) or not o.get("center"):
+            if o.get("id") not in inner:
                 continue
             sides[o["id"]] = [rid for rid in touched if rid in rooms]
             for rid in touched:
@@ -278,7 +488,7 @@ def cut_doors(vb: dict, room: dict, twin: dict, p: dict) -> tuple:
             skipped.append(f"{od['id']}: {clash.get('id')} stands there already")
             continue
         n = sum(1 for o in vb.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_dt")) + len(made) + 1
-        reason = (f"{lid} draws no door or gap: {room['id']} takes the way in of its twin {twin['source']['room']['id']} on "
+        reason = (f"{lid} draws no interior door or gap: {room['id']} takes the way in of its twin {twin['source']['room']['id']} on "
                   f"{twin['source']['level']} ({twin['frame']}, overlap {twin['iou']:.0%}), door {od['id']}")
         made.append({"id": f"o_{lid}_dt{n}", "type": od.get("type") or "door", "level_id": lid, "wall_id": wall["id"], "center": centre,
                      "width": round(width, 3), "height": float(od.get("height") or p["stair_door_height_m"]), "sill_height": 0.0,
@@ -295,9 +505,9 @@ def room_doors(vb: dict, room: dict, p: dict, sources: Optional[list] = None, fr
     ``why`` says why there is no door: the level draws doors, no twin, no place for the twin's doors."""
     lid = room.get("level_id")
     out = {"room": room["id"], "twin": None, "frame": None, "iou": None, "openings": [], "skipped": [], "why": ""}
-    drawn = level_draws_doors(vb, lid)
+    drawn = level_draws_interior_doors(vb, lid, p)
     if drawn:
-        out["why"] = f"{lid} draws {drawn} door(s) or gap(s): the drawing says where its doors are, nothing is completed"
+        out["why"] = f"{lid} draws {drawn} door(s) or gap(s) inside its flats (interior): the drawing says where its doors are, nothing is completed"
         return out
     sources = sources if sources is not None else twin_sources(vb, p)
     if frames is None:
@@ -320,7 +530,7 @@ def add_doors(vb: dict, room: dict, found: dict) -> Optional[dict]:
         return None
     vb.setdefault("openings", []).extend(found["openings"])
     ids = [o["id"] for o in found["openings"]]
-    reason = (f"{room['level_id']} draws no door: {room['id']} gets {len(ids)} door(s) of its twin {found['twin']} ({found['frame']}, "
+    reason = (f"{room['level_id']} draws no interior door: {room['id']} gets {len(ids)} door(s) of its twin {found['twin']} ({found['frame']}, "
               f"overlap {found['iou']:.0%}): {', '.join(ids)}")
     return C.record(vb, RULE, KIND, room["level_id"], ids, reason,
                     measured={"room": room["id"], "twin": found["twin"], "frame": found["frame"], "iou": found["iou"],
@@ -328,7 +538,7 @@ def add_doors(vb: dict, room: dict, found: dict) -> Optional[dict]:
 
 
 def complete(vb: dict, p: dict) -> list:
-    """The rule: every room of a level that draws no door (``no_door_levels``) that cannot be entered gets the doors of its twin."""
+    """The rule: every room of a level that draws no interior door (``no_door_levels``) that cannot be entered gets the doors of its twin."""
     from wenart.reading_check import sense as S
 
     made: list = []

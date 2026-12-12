@@ -17,8 +17,8 @@ What the case proves, and what it does not (review pass 1 of round R6, finding 1
 ``apply`` and in fresh processes gives the same transforms, the same page records and the same self-check. It does not prove that the pinned first floor
 STACKS on the ground floor: the plan is drawn mirrored about its vertical middle (an ``x`` mirror in drawing units), the pins register it through the
 pre-pin turn of 180 degrees, so the transform the ingest keeps is a reflection in ``y`` (page record ``mirrored: y``) while the pair's flip is recorded
-as ``x`` ("MIRRORED about the vertical axis" in the outcome), and the stair room of the first floor stands about 4.7 m from the ground floor's. RC2 does
-not report it (it does not see a storey turned 180 degrees: carried over in ``r6_carryover.md``). No pod, no model, no network.
+as ``x`` ("MIRRORED about the vertical axis" in the outcome), and the stair room of the first floor stands about 4.7 m from the ground floor's. RC2 did
+not report it then; round R8 (cause 4, ``tests/test_roundR8_fit_reach_20261212.py``) adds the stair-core check of a pinned storey and reports it. No pod, no model, no network.
 """
 from __future__ import annotations
 
@@ -196,7 +196,7 @@ def test_one_accepted_file_gives_the_same_transforms_through_apply_and_through_t
 def test_one_accepted_file_gives_the_same_self_check_through_apply_and_through_the_pod_path(case):
     ca, cf = _j(case["rerun"] / "reading_check" / "reading_check.json"), _j(case["fresh"] / "reading_check" / "reading_check.json")
     assert ca["counts"] == cf["counts"] and ca["verdict"] == cf["verdict"], (ca["counts"], cf["counts"])
-    rc2 = lambda c: sorted((f["level"], f["severity"], f["message"]) for f in c["findings"] if f.get("check") == "RC2")        # noqa: E731
+    rc2 = lambda c: sorted((f.get("level_id"), f["severity"], f["message"]) for f in c["findings"] if f.get("check") == "RC2")        # noqa: E731
     assert rc2(ca) == rc2(cf), "the stacking check reads the mirrored storey the same way in both processes"
     assert not [f for f in cf["findings"] if f["severity"] == "critical"]
 

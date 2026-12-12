@@ -462,7 +462,7 @@ def test_cause4b_a_balcony_without_a_door_that_is_a_canopy_is_refuted_by_the_spa
     assert FT.fit_canopy(cx, row, roof) is None
     terrace = _thing("outdoor_space", "os_L0_teras", level="L0", label="GEZİLMEYEN TERAS", kind="terrace")
     assert "names no canopy" in FT.fit_canopy(cx, row, terrace)
-    assert FT.rules()["balcony_no_door"] is FT.fit_canopy
+    assert FT.fit_canopy in FT.rules()["balcony_no_door"]       # round R8 (cause 1): with the rule for a plan that draws no door (one passing is enough)
     # review 1.3: a canopy that is not the space the finding names (a balcony beside it) and does not hold its place refutes nothing
     beside = dict(row, element_ids=["os_L0_bal"])
     assert "is not the space the finding names" in FT.fit_canopy(cx, beside, canopy)

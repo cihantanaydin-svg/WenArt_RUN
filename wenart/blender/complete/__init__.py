@@ -17,7 +17,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 | 3 | ``f1_roof_cover`` | ``roofs`` | a flat roof over the top storey where none is read; a stored outline grows to the top storey's rooms |
 | 4 | ``f1_hull_closed`` | ``hulls`` | an outer wall end that leaves an unexplained gap is closed along the line of a wall or at an L corner, never on a free diagonal |
 | 6 | ``f1_door_landing`` | ``landings`` | E1's option for a drawn door of an upper storey that steps onto nothing: a landing room outside it |
-| 7 | ``r5_door_from_twin`` | ``doors`` | a level that draws no door at all: each room it cannot enter gets the way in of its twin on a level that draws doors (round R5) |
+| 7 | ``r5_door_from_twin`` | ``doors`` | a level that draws no interior door (its entrance doors, if any, are no interior doors): each room it cannot enter gets the way in of its twin on a level that draws doors (round R5) |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
 works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
@@ -48,7 +48,10 @@ BUILTIN = {
     "landing_depth_m": 1.20, "landing_side_m": 0.30, "landing_min_m2": 0.60,
     "landing_door_min_m": 0.70, "landing_door_max_m": 3.00,
     "door_twin_rooms_min": 4, "door_twin_iou_min": 0.90, "door_twin_area_tol": 0.08, "door_twin_wall_reach_m": 0.30,
-    "door_twin_margin_m": 0.05, "door_twin_votes_min": 2, "door_twin_side_probe_m": 0.15,
+    "door_twin_margin_m": 0.05, "door_twin_votes_min": 2, "door_twin_side_probe_m": 0.15, "door_twin_stair_share": 0.5, "door_twin_through_stair_m": 0.3, "door_twin_through_stair_levels": 2,
+    "door_twin_private_types": ["bedroom", "bathroom", "kitchen"], "door_twin_entrance_per_flat": 1, "door_twin_partition_tol_m": 0.03, "door_twin_partition_default_m": 0.15, "door_twin_partition_range_m": [0.05, 0.4],
+    "door_twin_open_air_types": ["balcony", "terrace", "loggia", "garden", "roof"],
+    "door_twin_entrance_room_types": ["hall", "corridor", "entry", "vestibule", "lobby", "foyer"],
     "fallback_opening_width_m": 0.90, "fallback_wall_thickness_m": 0.20,
 }
 
