@@ -420,7 +420,7 @@ def _set_line_role(building: dict, dec: dict, params: dict, decisions=None, shif
                                               f"none); the decision is recorded")
         line = rec["line"]
         frame, unpaired = e.get("frame"), bool(e.get("frame_unpaired"))
-        if not frame and not e.get("from_box") and not e.get("glazed_wall"):
+        if not frame and not e.get("glazed_wall"):
             # round R7 (cause 2): a decision made before the frame rule (or by a reader that did not see it): the one rule (``frame_resolve``)
             fr = frame_resolve((decisions or {}).get(lid), line, rec.get("layer"), e.get("target"), rec.get("id"), p, skip=rec.get("id"))
             if fr is not None:

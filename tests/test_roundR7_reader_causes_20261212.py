@@ -779,3 +779,22 @@ def test_review1_finding9_a_collinear_gap_is_measured_end_to_end_without_half_a_
     ok = _building([((0, 0), (2.5 - half, 0)), ((2.5 + half, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))])
     ring, area, why = AB.room_face(ok, "L0", (2.5, 2.5), 6.0, 35.0, p)
     assert ring is not None, why
+
+
+def test_review1_finding1_a_stored_box_decision_on_a_frame_layer_is_resolved_like_a_line_set_one_when_applied():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import verify as VF
+
+    old = {"id": "pb", "kind": "line_role", "label": "inferred", "reason": "r", "message": "m", "model": "m", "round": 4, "confidence": 0.8,
+           "effect": {"op": "line_role", "target": "image:plan:1,1,2,2", "level": "L0", "role": "wall", "was": "notation", "entities": "LINE:7", "layer": "A-DOOR",
+                      "from_box": True, "line": [[0.0, 5.1], [5.0, 5.1]], "width": 0.2, "pair": False}}
+    cx, b = _frame_cx("A-DOOR", pair=False, walls_built=False)
+    out = AB.set_line_role(b, old, VF.params(), {"L0": cx.src.decisions("L0")})
+    assert out["outcome"] == "applied", out
+    w = [x for x in b["walls"] if x["id"].startswith("w_L0_a")][0]
+    ev = w["evidence"][0]
+    assert ev["frame_unpaired"] is True and "no wall pair within" in ev["note"], ev
+    cx2, b2 = _frame_cx("A-DOOR", pair=True, walls_built=False)
+    out2 = AB.set_line_role(b2, old, VF.params(), {"L0": cx2.src.decisions("L0")})
+    w2 = [x for x in b2["walls"] if x["id"].startswith("w_L0_a")][0]
+    assert not w2["evidence"][0].get("frame_unpaired") and w2["evidence"][0].get("frame"), "with a pair beside it the wall is the pair"

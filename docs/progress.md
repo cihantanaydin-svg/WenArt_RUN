@@ -13055,3 +13055,8 @@ before, the join tolerance is 0.40 m); a jog may bridge across a door where a wa
 never in the walls (test fails before). 10 the buffers are named: `strip_touch_tol_m` 0.01 (strip face and apply), `frame_touch_tol_m` 0.001 (`frame_wall_of`).
 11 the `levels/rules.py` warning says "change it in levels.rules.BUILTIN_PARAMS and defaults.yaml levels:". 12 the strip room's apply message says "the open strip of
 the drawn lines and the facade". 13 the commit ids of the round are the real ones (593310ed, 6b991017, 8fc0a909, c2a802b9).
+
+Finding 1, stored decisions: apply ran the frame rule only for a line-set decision; a stored box decision (`from_box`, made before the rule, no `frame` in its effect)
+built on its drawn pair without it. It now runs the same `frame_resolve` (test fails before). On the fresh real13 reading the 4 published box decisions on the door
+frame layer build as agent walls (listed); the 15 line-set decisions find the wall reader's own wall on the line (`was wall`: "stands already", confirmed), so no
+agent wall is built for them.
