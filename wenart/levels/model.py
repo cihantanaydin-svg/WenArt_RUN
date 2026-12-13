@@ -1480,7 +1480,96 @@ def street_storey(b: dict, marks: Sequence[dict], params: dict, gl: dict, outlin
     return rec
 
 
-def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: list, warnings: list) -> dict:
+def _not_ground_reason(b: dict, m: dict, params: dict, gl: dict) -> Optional[str]:
+    """13 Dec 2026 (round S5; real13: the '+2.50' under the entrance canopy of its first flat storey was the ground, the
+    terrain 2.64 m over the street door): why the ground mark ``m`` is no ground, or None (pure). On a plan above the
+    street storey ``gl`` a mark that equals its own plan's floor level is a slab or a canopy's level; a mark at or above
+    its floor that stands in or at the label of an outdoor space (a canopy, a roof, a terrace, a balcony) is that space's
+    floor. A mark an agent set, a site plan's mark and the street storey's own plan and those under it stay."""
+    from wenart.levels import read as RD
+
+    if m.get("site_plan") or m.get("corrected_by_ai") or m.get("point") is None or m.get("z") is None or \
+            any(e.get("method") == "ai" for e in m.get("evidence") or [] if isinstance(e, dict)):
+        return None
+    lv = next((x for x in b.get("levels") or [] if x.get("id") == m.get("level_id")), None)
+    if lv is None or lv.get("elevation") is None:
+        return None
+    floor, flush = float(lv["elevation"]), float(params["flush_max"])
+    if floor <= float(gl["elevation"]) + flush:
+        return None
+    z = float(m["z"])
+    if abs(z - floor) <= flush:
+        return (f"{m.get('raw')} = {z:+.2f} m is the floor of its own plan {lv['id']} ({floor:+.2f} m), which stands "
+                f"above the street storey {gl['id']}: a slab or a canopy's level, not the ground (S5)")
+    area = RD.outdoor_area_at(b, lv["id"], m["point"], kinds=None)
+    if area is not None and z >= floor - RD.RAISED_FLOOR_TOL_M:
+        return (f"{m.get('raw')} = {z:+.2f} m stands at the label '{area.get('label')}' of an outdoor space on "
+                f"{lv['id']}, at or over its floor ({floor:+.2f} m), above the street storey {gl['id']}: that space's "
+                f"level, not the ground (S5)")
+    return None
+
+
+def _terrain_at_doors(points: list, doors: list, params: Optional[dict]) -> list:
+    """``[(door, terrain z)]``: the terrain of the ground marks ``points`` (the plane or the TIN of three or more, else the
+    nearest mark) ``entrance_pin_reach_m`` in front of each of ``doors`` (pure; the surface as ``_buried_doors`` fits it)."""
+    pts = [(float(m["point"][0]), float(m["point"][1]), float(m["z"])) for m in points]
+    surf = None
+    if len(pts) >= 3:
+        surf = T.fit_surface(pts, plane_residual=float((params or {}).get("plane_residual") or 0.10),
+                             blend_m=float((params or {}).get("terrain_blend") or 20.0))
+        if surf.get("kind") not in ("planar", "tin"):
+            surf = None
+    out = []
+    reach = float((params or {}).get("entrance_pin_reach_m") or 0.3)
+    for d in doors:
+        x = float(d["face"][0]) + float(d["outward"][0]) * reach
+        y = float(d["face"][1]) + float(d["outward"][1]) * reach
+        z = T.surface_z(surf, x, y) if surf is not None else min(pts, key=lambda q: math.hypot(q[0] - x, q[1] - y))[2]
+        out.append((d, z))
+    return out
+
+
+def _entrance_pins(b: dict, gl: dict, outline, points: list, params: dict, street: Optional[dict]) -> list:
+    """13 Dec 2026 (round S5; real13: three marks on the south and east sides made a plane that stood 4 m under the main
+    entrance, and the canopy's mark over it): the ground points that hold the terrain at the street doors (pure). The doors
+    that give the pavement their storey (``street["doors"]``: an outside door of the street storey whose threshold lies
+    within ``street_door_tol_m`` of the printed ±0.00; never a garage's or a ramp's) get a pin when the terrain of the marks
+    does not reach them: over the threshold (the building sunk into its ground there) or under it by more than
+    ``door_into_air`` (an extrapolated plane or TIN: no entrance stands that high with nothing drawn). The pin stands
+    ``entrance_pin_reach_m`` in front of the door's face at its threshold, until no such door is left. A door with no printed
+    ±0.00 beside it, or on a storey the title names, is not pinned: the drawn marks there are the ground. Marks as
+    ``_ground`` keeps them (``id``, ``point``, ``z``, ``kind``, ``raw``, ``evidence``) with ``pinned_by`` the door."""
+    named = {d["id"] for d in (street or {}).get("doors") or []}
+    doors = [d for d in _limiting_doors(b, gl, outline) if d["id"] in named]
+    if not doors or not points:
+        return []
+    reach = float(params["entrance_pin_reach_m"])
+    file = _file_of(b)
+    pins: list = []
+    for _ in range(3):
+        held = {p["pinned_by"] for p in pins}
+        off = []
+        for d, z in _terrain_at_doors(points + pins, [d for d in doors if d["id"] not in held], params):
+            thr = float(d["threshold"])
+            if z > thr + GROUND_GATE_M or z < thr - float(params["door_into_air"]):
+                off.append((d, z))
+        if not off:
+            break
+        for d, z in off:
+            thr = float(d["threshold"])
+            way = "over its threshold" if z > thr else "under its threshold, farther than a door reaches"
+            pins.append({"id": f"pin_{d['id']}", "point": [_r(d["face"][0] + d["outward"][0] * reach, 4),
+                                                           _r(d["face"][1] + d["outward"][1] * reach, 4)],
+                         "z": _r(thr), "kind": "ground_finished", "raw": f"threshold {thr:+.2f}", "level_id": gl["id"],
+                         "pinned_by": d["id"], "pinned_from_z": _r(z),
+                         "evidence": [_evidence(file, "entrance_pin",
+                                                f"the terrain of the marks stands at {z:+.2f} m in front of {d['id']}, "
+                                                f"{way} {thr:+.2f} m: pinned to the threshold", 0.8)]})
+    return pins
+
+
+def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: list, warnings: list,
+            street: Optional[dict] = None) -> dict:
     """Step 5: the ground (points, surface, levels). Returns ``{"source", "points", "surface"}``."""
     from wenart.blender import site as S
 
@@ -1493,12 +1582,24 @@ def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: lis
     drawn_levels = [g for g in ground.get("levels") or [] if isinstance(g, dict) and not g.get("from_mark")
                     and not g.get("from_frame") and (g.get("z") or {}).get("method") not in (None, "assumed")]
     file = _file_of(b)
-    cand, notes = [], []
+    cand, notes, not_ground = [], [], []
     for m in marks:
+        ng = m.get("not_ground")
+        if isinstance(ng, dict) and ng.get("rule") == "S5" and m.get("kind") == "unknown":
+            m["kind"] = ng.get("kind_was")        # 13 Dec 2026 (round S5): an earlier run's refusal is judged again
+            m.pop("not_ground")
         if m.get("kind") not in GROUND_KINDS or m.get("z") is None or m.get("copy_of"):
             continue                              # (R03-05) a storey copy's re-read marks are never the ground's
         if m.get("note") or m.get("point") is None:
             notes.append(m)
+            continue
+        why_not = _not_ground_reason(b, m, params, gl)
+        if why_not:
+            # 13 Dec 2026 (round S5): the mark is a slab's or a canopy's level; it stays listed, its kind becomes unknown
+            m["not_ground"] = {"rule": "S5", "kind_was": m["kind"], "reason": why_not}
+            m["kind"] = "unknown"
+            not_ground.append((m, why_not))
+            warnings.append(f"{m['id']}: {why_not}: listed, not used")
             continue
         p = tuple(m["point"])
         if len(outline) >= 3 and G.point_in_polygon(p, outline):
@@ -1533,9 +1634,20 @@ def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: lis
         points = [m for m in points if m["id"] not in gate["refused"]]
         warnings.append(f"levels: {gate['why']}")
         b.setdefault("level_inference", {})["ground_gate"] = gate
+    pins = _entrance_pins(b, gl, outline, points, params, street) if points and force is None else []
+    for pin in pins:
+        warnings.append(f"levels: the terrain of the ground marks stood {pin['pinned_from_z']:+.2f} m in front of the door "
+                        f"{pin['pinned_by']} (threshold {pin['z']:+.2f} m, at the printed ±0.00): the terrain is pinned to "
+                        f"its threshold (S5)")
+    points = points + pins
     ground["points"] = [{"x": _r(m["point"][0], 4), "y": _r(m["point"][1], 4), "z": _r(m["z"]),
-                         "kind": m["kind"], "mark_id": m["id"], "inferred": False, "used": m not in rejected,
-                         "evidence": _mark_ev(m)} for m in points + rejected]
+                         "kind": m["kind"], "mark_id": m["id"], "inferred": bool(m.get("pinned_by")),
+                         "used": m not in rejected, "evidence": _mark_ev(m),
+                         **({"pinned_by": m["pinned_by"], "pinned_from_z": m["pinned_from_z"]}
+                            if m.get("pinned_by") else {})} for m in points + rejected]
+    ground["points"] += [{"x": _r(m["point"][0], 4), "y": _r(m["point"][1], 4), "z": _r(m["z"]),
+                          "kind": m["not_ground"]["kind_was"], "mark_id": m["id"], "inferred": False, "used": False,
+                          "refused": why, "evidence": _mark_ev(m)} for m, why in not_ground]
     sgate = _section_ground_gate(b, marks, gl, outline, drawn_levels, params) if drawn_levels and force is None \
         else None
     if sgate is not None:
@@ -2488,7 +2600,7 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
         record["ground_floor"] = gl["id"]
         warnings.append(f"levels: ground floor {gl['id']}, not {street['title_id']}: {street['reason']}")
         inferred.append({"item": "ground floor", "value": gl["id"], "reason": street["reason"]})
-    g = _ground(b, marks, params, gl, outline, inferred, warnings)
+    g = _ground(b, marks, params, gl, outline, inferred, warnings, street)
     record["ground_source"] = g["source"]
     tm = terrain_for(b, levels, BB.ground_outline(b, outlines), outlines)
     site = b["site"]

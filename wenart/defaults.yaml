@@ -193,6 +193,7 @@ levels:
   partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
   street_door_tol_m: 1.0           # round S5 (13 Dec 2026): a storey is the street storey when an outside door's threshold lies this close to the printed ±0.00 (``levels.model.street_storey``)
+  entrance_pin_reach_m: 0.3        # round S5: a terrain pin in front of a buried street door stands this far out of its face, at its threshold
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

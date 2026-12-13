@@ -257,19 +257,21 @@ RAISED_SPACE_KINDS = ("terrace", "balcony", "loggia", "deck", "veranda")   # ...
 RAISED_FLOOR_TOL_M = 0.20         # 27 Nov 2026 (audit H5): ... when it stands at most this (a step) under its storey's floor
 
 
-def outdoor_area_at(building: dict, level_id: Optional[str], p) -> Optional[dict]:
+def outdoor_area_at(building: dict, level_id: Optional[str], p, kinds: Optional[Sequence[str]] = RAISED_SPACE_KINDS) -> Optional[dict]:
     """26 Nov 2026 (R01 d): the labelled outdoor space (``site.areas`` whose label names one of ``RAISED_SPACE_KINDS``,
     ``outdoor.space_kind``: a terrace, a balcony, a loggia, a deck, a veranda) of ``level_id`` whose drawn or inferred
     outline holds ``p``, or, for a space without an outline, whose label stands within ``OUTDOOR_LABEL_REACH_M`` of it
     (a garden mark beside a terrace's outline stays the ground's; a mark under an entrance canopy, in a courtyard or a
-    patio is the ground there: real13's '+2.50' under GİRİŞ SAÇAĞI); None (pure)."""
+    patio is the ground there, on the ground floor's plan); None (pure). 13 Dec 2026 (round S5): ``kinds`` None takes the
+    label of any outdoor space (a canopy too): the levels model asks it for the marks on plans above the street storey."""
     from wenart.levels import outdoor as OD
 
     site = building.get("site") if isinstance(building.get("site"), dict) else {}
     best = None
     for a in site.get("areas") or []:
         kind = OD.space_kind(a.get("label")) if isinstance(a, dict) else None
-        if kind is None or kind.get("kind") not in RAISED_SPACE_KINDS or a.get("level_id") not in (None, level_id):
+        if kind is None or (kinds is not None and kind.get("kind") not in kinds) or \
+                a.get("level_id") not in (None, level_id):
             continue
         poly = a.get("polygon") or (a.get("outline_inferred") or {}).get("polygon")
         if poly and len(poly) >= 3:

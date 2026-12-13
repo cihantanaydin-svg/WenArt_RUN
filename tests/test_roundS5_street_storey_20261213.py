@@ -2,8 +2,11 @@
 
 A generated two-storey building (a lower storey at -3.0 m with a street door, a storey titled 'ground' at 0.0 m with a
 balcony door; the same rectangle on both) with generated mark sets:
-- the street door under the pavement: the street storey is the one whose door lies at the printed ±0.00, the plinth ends
-  at its floor; a building whose titled storey carries the street door is unchanged.
+- the plan-floor mark: a ground mark on the upper plan that equals that plan's own floor is no ground;
+- the canopy mark: a mark at an outdoor space's label on a plan above the street storey is that space's level;
+- the street door under the pavement: the street storey is the one whose door lies at the printed ±0.00; the terrain the
+  marks make never stands over its threshold (a pin), the plinth ends at its floor;
+- a project with a drawn ground line keeps it; a building whose titled storey carries the street door is unchanged.
 Words of no project, layer, block or language are in the code under test; the labels below are the vocabulary table's."""
 import copy
 
@@ -77,11 +80,55 @@ def test_the_plinth_ends_at_the_street_storeys_floor():
     assert b["site"]["plinth"]["top_z"] == -3.0           # before: 0.0, the stone base over the whole lower storey
 
 
+def test_a_street_door_under_the_pavement_is_not_buried_by_the_terrain_of_the_marks():
+    b = M.infer_levels(with_marks(*PAVEMENT))
+    terrain, threshold = door_terrain(b, "d_m1_front")
+    assert threshold == -3.0 and terrain == pytest.approx(-3.0, abs=0.15)      # before: -2.5, 0.5 m of earth over it
+    pins = [p for p in b["site"]["ground"]["points"] if p.get("pinned_by")]
+    assert [p["pinned_by"] for p in pins] == ["d_m1_front"] and pins[0]["z"] == -3.0 and pins[0]["used"]
+    assert pins[0]["evidence"][0]["rule"] == "entrance_pin" and pins[0]["inferred"] is True
+    assert any("pinned to its threshold" in w for w in b["level_inference"]["warnings"])
+
+
 def test_marks_all_over_the_street_door_give_the_ground_at_its_threshold_by_the_gate():
     b = M.infer_levels(with_marks(*PAVEMENT[:3]))
     terrain, threshold = door_terrain(b, "d_m1_front")
     assert b["level_inference"]["street_storey"]["id"] == "L-1" and "ground_gate" in b["level_inference"]
     assert terrain == pytest.approx(threshold, abs=0.15)
+
+
+def test_a_mark_that_equals_its_own_plans_floor_is_no_ground_above_the_street_storey():
+    plan_floor = F.mark("lm_029", 2.5, kind="ground_finished", point=(5.0, 11.0), level="L0", raw="+2.50", z=0.0)
+    b = M.infer_levels(with_marks(*PAVEMENT, plan_floor))
+    g = b["site"]["ground"]
+    row = next(p for p in g["points"] if p["mark_id"] == "lm_029")
+    assert row["used"] is False and "floor of its own plan L0" in row["refused"]
+    m = next(x for x in b["level_marks"] if x["id"] == "lm_029")
+    assert m["kind"] == "unknown" and m["not_ground"]["rule"] == "S5" and m["not_ground"]["kind_was"] == "ground_finished"
+    terrain, threshold = door_terrain(b, "d_m1_front")
+    assert terrain == pytest.approx(threshold, abs=0.15)                        # before: 2.6 m of earth over the door
+
+
+def test_a_mark_at_a_canopy_label_above_the_street_storey_is_that_spaces_level_not_ground():
+    area = {"id": "sa_L0_canopy", "level_id": "L0", "label": "GİRİŞ SAÇAĞI", "label_raw": "GİRİŞ SAÇAĞI",
+            "polygon": None, "anchor": [5.0, 11.0], "kind": "other"}
+    canopy = F.mark("lm_030", 2.8, kind="ground_finished", point=(5.2, 11.3), level="L0", raw="+2.80", z=0.3)
+    b = M.infer_levels(with_marks(*PAVEMENT, canopy, areas=[area]))
+    row = next(p for p in b["site"]["ground"]["points"] if p["mark_id"] == "lm_030")
+    assert row["used"] is False and "GİRİŞ SAÇAĞI" in row["refused"]
+    # the same mark far from any label stays a ground mark (a hillside's ground behind the house may stand there)
+    far = F.mark("lm_031", 2.8, kind="ground_finished", point=(5.0, 14.0), level="L0", raw="+2.80", z=0.3)
+    b2 = M.infer_levels(with_marks(*PAVEMENT, far, areas=[area]))
+    assert next(p for p in b2["site"]["ground"]["points"] if p["mark_id"] == "lm_031")["used"] is True
+
+
+def test_the_street_storeys_own_plan_and_a_site_plan_mark_stay_ground():
+    own = F.mark("lm_040", 0.0, kind="ground_finished", point=(5.0, -5.0), level="L-1", raw="-0.50", z=-3.0)
+    site_plan = F.mark("lm_041", 2.5, kind="ground_finished", point=(5.0, 12.5), level="L0", raw="+2.50", z=0.0,
+                       site_plan=True)
+    b = M.infer_levels(with_marks(*PAVEMENT, own, site_plan))
+    used = {p["mark_id"]: p["used"] for p in b["site"]["ground"]["points"]}
+    assert used["lm_040"] is True and used["lm_041"] is True
 
 
 def test_a_titled_ground_storey_whose_door_lies_at_the_pavement_is_unchanged():
@@ -93,6 +140,24 @@ def test_a_titled_ground_storey_whose_door_lies_at_the_pavement_is_unchanged():
     st = out["level_inference"]["street_storey"]
     assert st["id"] == "L0" and st["changed"] is False and st["by"] == "pavement"
     assert out["level_inference"]["ground_floor"] == "L0" and not C.check_street_storey(out)
+
+
+def test_a_drawn_ground_line_is_kept():
+    b = two_storeys()
+    b["site"] = {"boundary_walls": [], "areas": [], "decor": [], "openings": [],
+                 "ground": {"levels": [{"side": "all", "azimuth_deg": None,
+                                        "z": {"value": -3.0, "method": "vector", "confidence": 1.0,
+                                              "evidence": [{"file": "t.dxf", "method": "vector", "confidence": 1.0}],
+                                              "note": "section ground line"}}]}}
+    b["level_marks"] = list(PAVEMENT) + [F.mark("lm_029", 2.5, kind="ground_finished", point=(5.0, 11.0), level="L0",
+                                                raw="+2.50", z=0.0)]
+    out = M.infer_levels(b)
+    g = out["site"]["ground"]
+    line = g["levels"][0]
+    assert line["z"]["value"] == -3.0 and line["z"]["method"] == "vector" and line["z"]["note"] == "section ground line"
+    assert not line.get("from_mark")                                   # the drawn line stays, no mark's level replaces it
+    assert [p for p in g["points"] if p["mark_id"] == "lm_029"][0]["used"] is False      # the plan-floor mark is no ground
+    assert out["level_inference"]["street_storey"]["id"] == "L-1"
 
 
 def test_without_a_pavement_mark_the_titled_storey_stays_unless_it_has_no_outside_door():
@@ -126,4 +191,4 @@ def test_the_contract_names_the_faults_of_a_street_storey_record():
 
 def test_the_new_thresholds_are_in_the_builtin_and_the_yaml():
     from wenart.levels.rules import BUILTIN_PARAMS
-    assert BUILTIN_PARAMS["street_door_tol_m"] == 1.0
+    assert BUILTIN_PARAMS["street_door_tol_m"] == 1.0 and BUILTIN_PARAMS["entrance_pin_reach_m"] == 0.3

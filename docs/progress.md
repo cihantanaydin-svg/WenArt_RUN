@@ -13748,3 +13748,62 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S5: the ground comes from the drawing's marks, thresholds and section (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". real13's renders show a grass hill against the back of the
+house that buries the main entrance, and a blank stone podium under the flats.
+
+**Cause.** (1) The ground floor was the storey the title names (`levels/model.py:ground_level`, order 0 = "ZEMİN"), the first flat
+storey, 2.5 m over the street. The street is the storey under it: its shop and entrance doors stand 0.5 m under the printed ±0.00
+mark. So the plinth rose to the title storey's floor and `facade.storey_claddings` clad the whole shop storey in stone. (2) The
+"+2.50" on the title storey's plan under the entrance canopy (equal to that plan's own floor) was read as a ground point
+(z 0.00): the terrain was a TIN with that point at the back, -0.36 m (2.64 m over) at the main door whose threshold is -3.00 m.
+
+**Rule** (level marks are source data with the trust order of geometry; steps, plinth and terrain are inferred from them).
+1. `street_storey` (`levels/model.py`): the street storey is decided from the printed ±0.00 ground marks and the outside doors
+   (no garage's, no drawn ramp's): the titled storey stays when one of its doors lies within `street_door_tol_m` of a ±0.00; else
+   the storey at or under it whose door lies nearest the ±0.00 within that tolerance; with no ±0.00 mark the titled storey stays
+   unless it has no outside door (then the highest storey under it with one). `level_inference.street_storey` records `id`,
+   `title_id`, `changed`, `by` (title | pavement | doors), the mark ids, the doors and the reason (contract
+   `contracts.check_street_storey`, also in `check_building`). `ground_level()` returns it when `changed`; the ground gate, the
+   entrances, the plinth (top at its floor), the basements and RC9 therefore follow it. Logged in `inferred` and `warnings`.
+2. `_not_ground_reason`: on a plan above the street storey a ground mark that equals its own plan's floor (within `flush_max`), or
+   that stands at or over its floor at the label of any outdoor space (canopy, roof, terrace, balcony: anchor within 1 m or
+   inside its outline), is that slab's or space's level: not ground. The mark becomes kind `unknown` with `not_ground`
+   {rule S5, kind_was, reason}; `site.ground.points` lists it with `used: false` and `refused`. A run judges an earlier run's
+   refusal again. An agent's mark, a site plan's mark and the street storey's own plan (and those under it) stay.
+3. `_entrance_pins`: an outside street door that gives the street storey its pavement (rule 1 `doors`) is pinned to its threshold
+   (a ground point `pin_<door>` ``entrance_pin_reach_m`` in front, `pinned_by`, evidence) when the terrain of the marks stands
+   over its threshold by more than 0.05 m or under it by more than `door_into_air`: no entrance is buried, none stands on an
+   extrapolated plane. Doors with no ±0.00 beside them are not pinned (drawn marks are the ground there).
+Thresholds: `levels.street_door_tol_m` 1.0 and `levels.entrance_pin_reach_m` 0.3 in `wenart/defaults.yaml` and
+`levels/rules.py` BUILTIN_PARAMS (pinned equal by `tests/test_levels_model.py`); reused: `flush_max`, `door_into_air`,
+`read.RAISED_FLOOR_TOL_M`, `read.OUTDOOR_LABEL_REACH_M`. A drawn section line is untouched (`ground.levels`); the section of
+real13 is still not read (`heights.section_regions` empty), so its ground line is not yet used: the ±0.00 mark and the doors
+give the same level.
+
+**Files.** `wenart/levels/model.py`, `wenart/levels/read.py` (`outdoor_area_at(kinds=)`), `wenart/levels/rules.py`,
+`wenart/defaults.yaml`, `wenart/schema/contracts.py`, `tests/test_roundS5_street_storey_20261213.py` (13 tests on a generated two-storey
+building: plan-floor mark, canopy-label mark, street door under the pavement by pin and by gate, titled storey unchanged, drawn
+ground line kept, no ±0.00, idempotence, contract, thresholds; 12 of 13 fail before).
+
+**Measured** (real13 pod building `renders/real13/building_built.json` through `infer_levels`, before -> after): ground floor
+L0 -> L-1; terrain at the main entrance (BİNA GİRİŞİ, threshold -3.00) -0.20 -> -3.00 m, shop doors o_L-1_a1 -2.62 -> -3.00,
+a2 -2.18 -> -3.00; plinth top 0.00 -> -3.00 (sides 0.38 to 1.02 m, was up to 2.53 m); storeys clad as plinth by
+`plinth_storeys`: L-1 in 5 stretches of 1.8 to 2.9 m -> none; RC9 "terrain off the ground floor" 1 finding (2 of 2 entrances, 2.97 m)
+-> 0. On all 63 stored readings (`infer_levels` before/after, every field of ground, plinth, entrances, RC9 compared): real19 and
+61 others identical; real11 (same canopy marks "+2.50"/"+2.70" at GIRIS SACAK, same shop-storey doors under the ±0.00) changes the
+same way (ground floor L-1, plinth -3.00, RC9 1 finding -> 0, terrain default -3.15 because the ±0.00 stands over the doors).
+`reading_check regress` real13 ok, real19 identical to the base (REGRESSED against the old baseline in the same lines, reader rounds
+7+); `replay run --projects real13,real19` ok (22 ok, 2 warnings each, 0 failed). Tests: 568 passed in the levels, entrance,
+ground-floor, audit-5b, site and contract files.
+
+**Not done.** The section's ground line is not read for real13 (reader side); the shop front's glazing (diag #2a/b) and the
+canopy deck (diag #4) are other rounds. A door under the pavement is pinned flush (the section draws the ground at the shop
+floor); a sunken court is not modelled.
+
+Lesson (text for lessons add, the coordinator numbers it): "The ground floor is the street storey the plans' marks and doors say,
+never the storey a title word names: a storey whose outside door lies at the printed ±0.00 is the street; a level mark that equals
+its own plan's floor, or stands at an outdoor space's label on a plan above the street, is that slab's level, never the ground; a
+street door is never under the terrain of the marks."
