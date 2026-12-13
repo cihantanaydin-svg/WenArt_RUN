@@ -271,9 +271,9 @@ def test_the_pavement_mark_is_no_outlier_and_no_gate_victim_and_pins_the_street_
     # plot side lengths read as ground marks (a median far under the floors) must not refuse the printed +-0.00
     junk = [F.mark(f"lm_j{i}", z + 2.5, kind="ground_finished", point=(15.0 + i, 20.0), level="L-1",
                    raw=f"--{-z:.2f}--", z=z) for i, z in enumerate((-30.0, -50.0, -70.0))]
-    b = M.infer_levels(with_marks(PAVEMENT[0], *junk))
+    b = M.infer_levels(with_marks(*PAVEMENT[:3], *junk))
     rows = {p["mark_id"]: p for p in b["site"]["ground"]["points"]}
-    assert rows["lm_p1"]["used"] is True and all(not rows[f"lm_j{i}"]["used"] for i in range(3))
+    assert all(rows[f"lm_p{i}"]["used"] is True for i in (1, 2, 3)) and all(not rows[f"lm_j{i}"]["used"] for i in range(3))
     assert rows["pin_d_m1_front"]["used"] is True and rows["pin_d_m1_front"]["z"] == -3.0
     terrain, threshold = door_terrain(b, "d_m1_front")
     assert terrain == pytest.approx(threshold, abs=0.15)
@@ -289,3 +289,45 @@ def test_the_readers_skip_the_ground_rows_a_run_refused():
     assert p["z_source"] != "level marks" and not p["marks"]
     site["ground"]["points"][0]["used"] = True
     assert next(x for x in BS.platforms(site) if x["id"] == "sp_001")["marks"] == ["lm_1"]
+
+
+def test_a_pin_never_takes_the_side_of_a_drawn_mark_the_mark_keeps_it_and_the_disagreement_is_reported():
+    # one drawn ground mark on the door's side (one level per side): the pin is an inference, the mark is drawn
+    pav = F.mark("lm_p1", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
+    b = M.infer_levels(with_marks(pav))
+    g = b["site"]["ground"]
+    levels = g["levels"]
+    assert [lv["from_mark"] for lv in levels] == ["lm_p1"]                      # before: the pin's -3.00 took the side
+    assert levels[0]["z"]["value"] == -2.5 and levels[0]["z"]["method"] == "vector" and levels[0]["z"]["confidence"] == 1.0
+    rows = {p["mark_id"]: p for p in g["points"]}
+    assert rows["lm_p1"]["used"] is True and rows["pin_d_m1_front"]["used"] is False
+    assert "holds the drawn ground mark lm_p1" in rows["pin_d_m1_front"]["not_used"]
+    conflict = [c for c in b["level_inference"]["conflicts"] if c["kind"] == "level_mark_mismatch"
+                and "d_m1_front" in c["element_ids"] and "lm_p1" in c["element_ids"]]
+    assert len(conflict) == 1 and "-3.00" in conflict[0]["description"] and "-2.50" in conflict[0]["description"]
+
+
+def test_a_pin_on_a_free_side_is_labelled_inferred_with_the_door_not_drawn():
+    # a drawn mark at the back, the door at the front: the pin takes the free front side, as an inference
+    pav = F.mark("lm_p1", 0.0, kind="ground_finished", point=(5.0, 12.0), level="L-1", raw="+-0.00", z=-2.5)
+    b = M.infer_levels(with_marks(pav))
+    levels = {lv["side"]: lv for lv in b["site"]["ground"]["levels"]}
+    pin = [lv for lv in levels.values() if str(lv.get("from_mark", "")).startswith("pin_")]
+    assert len(pin) == 1 and levels and len(levels) == 2
+    z = pin[0]["z"]
+    assert z["method"] == "inferred" and z["confidence"] == 0.8 and "d_m1_front" in z["note"] and z["value"] == -3.0
+    drawn = next(lv for lv in levels.values() if lv["from_mark"] == "lm_p1")
+    assert drawn["z"]["method"] == "vector" and drawn["z"]["confidence"] == 1.0
+
+
+def test_a_surface_with_pins_counts_marks_and_pins_apart_and_is_inferred():
+    b = M.infer_levels(with_marks(*PAVEMENT))
+    surface = b["site"]["ground"]["surface"]
+    assert surface["kind"] in ("planar", "tin") and surface["inferred"] is True
+    assert "4 ground marks and 1 entrance pins" in surface["reason"]            # before: "5 ground marks", inferred False
+    # no pin: the surface is as drawn
+    b2 = M.infer_levels(with_marks(*PAVEMENT[:2], F.mark("lm_p5", 0.0, kind="ground_finished", point=(-4.0, -4.0),
+                                                         level="L-1", raw="+-0.00", z=-3.0), PAVEMENT[3]))
+    s2 = b2["site"]["ground"]["surface"]
+    if not any(p.get("pinned_by") for p in b2["site"]["ground"]["points"]):
+        assert s2["inferred"] is False and "entrance pins" not in s2["reason"]

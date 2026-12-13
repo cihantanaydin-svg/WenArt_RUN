@@ -1575,7 +1575,7 @@ def _entrance_pins(b: dict, gl: dict, outline, points: list, params: dict, stree
 
 
 def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: list, warnings: list,
-            street: Optional[dict] = None) -> dict:
+            street: Optional[dict] = None, conflicts: Optional[list] = None) -> dict:
     """Step 5: the ground (points, surface, levels). Returns ``{"source", "points", "surface"}``."""
     from wenart.blender import site as S
 
@@ -1701,9 +1701,11 @@ def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: lis
                                 plane_residual=residual, blend_m=float(params["terrain_blend"]))
         if surface["kind"] in ("planar", "tin"):
             source = "marks"
-            surface.update(inferred=False, source="ground marks",
-                           reason=f"{len(points)} ground marks: {surface['kind']} (largest residual "
-                                  f"{surface['residual']:.2f} m)")
+            n_pins = sum(1 for m in points if m.get("pinned_by"))
+            surface.update(inferred=n_pins > 0, source="ground marks",
+                           reason=f"{len(points) - n_pins} ground marks" + (f" and {n_pins} entrance pins (inferred: the "
+                                  f"thresholds of the street doors)" if n_pins else "") +
+                                  f": {surface['kind']} (largest residual {surface['residual']:.2f} m)")
         else:
             surface = None
     if source is None and points and force != "flat":
@@ -1715,18 +1717,54 @@ def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: lis
         cy = sum(p[1] for p in outline) / max(len(outline), 1)
         have = {g.get("side") for g in drawn_levels}
         added = []
-        for m in points:
+
+        def side_at(m):
             d = (m["point"][0] - cx, m["point"][1] - cy)
             n = math.hypot(*d) or 1.0
-            side = side_of((d[0] / n, d[1] / n), north, known)
+            return side_of((d[0] / n, d[1] / n), north, known)
+
+        # 13 Dec 2026 (round S5, review 2): a drawn mark keeps its side; a pin (an inference from a door) takes only a side
+        # no drawn mark holds, and says so (``inferred``, the pin's confidence, the door); a pin on a drawn mark's side
+        # stays out and the disagreement (mark against threshold, both drawn) goes to the conflicts: the entrance step
+        # then reports the door below the drawn ground (a drawn ground side is never lowered, ``terrain_model``)
+        drawn_sides = {side_at(m) for m in points if not m.get("pinned_by")} | have
+        skipped: set = set()
+        for m in sorted(points, key=lambda x: bool(x.get("pinned_by"))):
+            side = side_at(m)
+            if m.get("pinned_by") and side in drawn_sides:
+                held = [g_["from_mark"] for g_ in drawn_levels if g_.get("side") == side and g_.get("from_mark")] or \
+                       [x["id"] for x in points if not x.get("pinned_by") and side_at(x) == side]
+                held_z = [float(x["z"]) for x in points if x["id"] in held] or \
+                         [float(g_["z"]["value"]) for g_ in drawn_levels if g_.get("side") == side]
+                why = (f"its side {side} holds the drawn ground mark {', '.join(held) or 'level'}: the mark keeps the "
+                       f"side (the door {m['pinned_by']} has its threshold {float(m['z']):+.2f} m, the drawn ground "
+                       f"is different)")
+                if conflicts is not None:
+                    conflicts.append({"kind": "level_mark_mismatch", "element_ids": [m["pinned_by"]] + held[:6],
+                                      "description": f"{m['pinned_by']}: the threshold ({float(m['z']):+.2f} m) and "
+                                                     f"the drawn ground mark {', '.join(held)} on its side "
+                                                     f"({', '.join(f'{z:+.2f} m' for z in held_z)}) differ",
+                                      "resolution": "the drawn mark keeps the ground side; the entrance step "
+                                                    "reports the door"})
+                for row in ground["points"]:
+                    if row.get("mark_id") == m["id"]:
+                        row.update(used=False, not_used=why)
+                warnings.append(f"levels: pin {m['id']}: {why}")
+                skipped.add(m["id"])
+                continue
             if side in have or side in added:
                 continue
             added.append(side)
+            pin = bool(m.get("pinned_by"))
             drawn_levels.append({"side": side, "azimuth_deg": None, "from_mark": m["id"],
-                                 "z": {"value": _r(m["z"]), "method": "vector", "confidence": 1.0,
+                                 "z": {"value": _r(m["z"]), "method": "inferred" if pin else "vector",
+                                       "confidence": 0.8 if pin else 1.0,
                                        "evidence": _mark_ev(m) or [_evidence(file, "level_mark", m.get("raw") or "",
                                                                              1.0)],
-                                       "note": f"ground mark {m.get('raw')} ({m['id']})"}})
+                                       "note": (f"the threshold of the door {m['pinned_by']} ({m['id']}): the ground "
+                                                f"there is held at the street door (S5)" if pin else
+                                                f"ground mark {m.get('raw')} ({m['id']})")}})
+        points = [m for m in points if m["id"] not in skipped]
         source = "marks"
     if source is None and notes and not drawn_levels:
         m = notes[0]
@@ -2615,7 +2653,7 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
         record["ground_floor"] = gl["id"]
         warnings.append(f"levels: ground floor {gl['id']}, not {street['title_id']}: {street['reason']}")
         inferred.append({"item": "ground floor", "value": gl["id"], "reason": street["reason"]})
-    g = _ground(b, marks, params, gl, outline, inferred, warnings, street)
+    g = _ground(b, marks, params, gl, outline, inferred, warnings, street, conflicts)
     record["ground_source"] = g["source"]
     tm = terrain_for(b, levels, BB.ground_outline(b, outlines), outlines)
     site = b["site"]
