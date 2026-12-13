@@ -261,3 +261,19 @@ def test_one_riser_under_the_outdoor_minimum_has_no_cheek_walls():
     assert low["low_step"] and low["cheeks"] == [] and "no cheek walls" in low["reason"]
     high = GR.down_flight(dict(pf, z=0.45), lambda x, y: 0.0)
     assert high is not None and not high["low_step"] and high["cheeks"]
+
+
+def test_a_roof_only_is_no_walk_node_so_a_path_end_at_its_edge_is_a_dead_end_not_a_meet():
+    """Round S7 (pass 3): a canopy or a roof surface has no floor to walk on; a path that ends at its edge is a dead end."""
+    base = _site()
+    z0 = GR.graded_paths(base)[1]["slices"][0]["z0"]
+    roof = {"id": "c1", "kind": "canopy", "polygon": _rect(11.0, -5.0, 12.2, -3.0), "z": z0, "holes": [], "sloped": False,
+            "steps_edge": None, "against_edges": [], "edge": "none", "railing_edges": [], "roof_only": True}
+    site = dict(base, platforms=base["platforms"] + [roof])
+    g = SW.walk_graph(site)
+    assert "platform:c1" not in {n["id"] for n in g["nodes"]}
+    assert not any("platform:c1" in k for k in g["edges"])
+    assert ("dead_end_drop", "path_side") in _problems(SW.analyse(site)["findings"])
+    walked = dict(roof, id="c2", kind="terrace", roof_only=False)             # the same slab as a floor is a node
+    g2 = SW.walk_graph(dict(base, platforms=base["platforms"] + [walked]))
+    assert "platform:c2" in {n["id"] for n in g2["nodes"]}
