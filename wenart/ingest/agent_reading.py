@@ -939,7 +939,7 @@ def apply_door_from_twin(building: dict, dec: dict) -> dict:
     lid = room.get("level_id")
     # the room is measured again on THIS reading (review 1.5): a room that has its way in, or needs none, gets nothing from a proposal made on another one
     lv = next((x for x in building.get("levels") or [] if x.get("id") == lid), {})
-    if not S.room_needs_door(room, lv, S.room_access(building, lid)[0], [sp for _, sp in S.stairs_of(building, lid)]):
+    if not S.room_needs_door(room, lv, S.room_access(building, lid, ways_in=True)[0], [sp for _, sp in S.stairs_of(building, lid)]):
         return outcome(dec, "failed", f"{room_id} has a way in already or needs none (the reading check's rule 5): no door is completed")
     found = DO.room_doors(building, room, cparams())
     rec = DO.add_doors(building, room, found)

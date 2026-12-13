@@ -895,17 +895,42 @@ def opening_rooms(building: dict, lid: str) -> list:
     return out
 
 
-def room_access(building: dict, lid: str) -> tuple[dict, list, dict, dict]:
+def dead_end_doors(building: dict, lid: str, entries: Optional[list] = None) -> set:
+    """Round S3 review (13 Dec 2026, finding 3): the ids of the doors of a level that open onto an ELEVATED outdoor space (a balcony slab with a
+    guard: no steps lead down to it) that no other room's door reaches: every door of the space opens from the same one room. Such a door is
+    no way into that room: the space leads nowhere, and a room whose only door it is has no way in from the flat. ``entries`` is
+    ``opening_rooms(building, lid)`` when the caller has it."""
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    spaces = [s for s in site.get("outdoor_spaces") or [] if isinstance(s, dict) and s.get("level_id") == lid and s.get("elevated")]
+    if not spaces:
+        return set()
+    touched_of = {o.get("id"): touched for o, _w, touched in (entries if entries is not None else opening_rooms(building, lid))}
+    dead: set = set()
+    for sp in spaces:
+        ids = [d for d in sp.get("doors") or [] if d in touched_of]
+        sides = [tuple(touched_of[d]) for d in ids]
+        if ids and all(len(t) == 1 for t in sides) and len({t[0] for t in sides}) == 1:
+            dead.update(ids)
+    return dead
+
+
+def room_access(building: dict, lid: str, ways_in: bool = False) -> tuple[dict, list, dict, dict]:
     """``(access, links, outer, loose)`` of a level's rooms (pure): ``access[room] = [opening ids]`` (doors, openings
     and the virtual separators that touch the room: the opening's wall within half its thickness plus ``ROOM_REACH_M``
     of the polygon, a separator's line within ``ROOM_REACH_M``), ``links`` the pairs of rooms an opening joins,
     ``outer[room]`` the doors and openings on an exterior wall that touch only that room and ``loose[room]`` those on
-    an inner wall that touch only that room (they lead into space no room closes)."""
+    an inner wall that touch only that room (they lead into space no room closes). With ``ways_in`` (the question "can this room
+    be entered": ``room_needs_door``, the circulation rule, the doors completion) a door onto an elevated outdoor space that no
+    other room's door reaches (``dead_end_doors``) is left out of all four."""
     rooms = [r for r in _rooms_of(building, lid) if _poly(r.get("polygon")) is not None]
     access = {r["id"]: [] for r in rooms}
     links, outer, loose = [], {}, {}
-    for o, wall, touched in opening_rooms(building, lid):
+    entries = opening_rooms(building, lid)
+    dead = dead_end_doors(building, lid, entries) if ways_in else set()
+    for o, wall, touched in entries:
         if not o.get("virtual") and o.get("type") not in ("door", "opening"):
+            continue
+        if o.get("id") in dead:
             continue
         for rid in touched:
             access[rid].append(o.get("id"))
@@ -944,15 +969,25 @@ def circulation(building: dict, false_ids: Optional[set] = None) -> list:
         rooms = {r["id"]: r for r in _rooms_of(building, lid) if _poly(r.get("polygon")) is not None}
         if not rooms:
             continue
-        access, links, outer, loose = room_access(building, lid)
+        access, links, outer, loose = room_access(building, lid, ways_in=True)
+        plain = room_access(building, lid)[0]
+        dead = dead_end_doors(building, lid)
+        dead_spaces = [sp for sp in ((building.get("site") or {}).get("outdoor_spaces") or [])
+                       if isinstance(sp, dict) and sp.get("level_id") == lid and set(sp.get("doors") or []) & dead]
         stair_polys = [p for _, p in stairs_of(building, lid)]
         for rid, r in rooms.items():
             if not room_needs_door(r, lv, access, stair_polys):
                 continue                                         # a stair standing in a room is its way in
             a = _area(r) or 0.0
+            dead_ids = [d for d in plain.get(rid) or [] if d in dead]
+            if dead_ids:                  # review S3 pass 2: it has a door, onto a balcony no other room reaches: say so
+                onto = sorted({sp["id"] for sp in dead_spaces if set(dead_ids) & set(sp.get("doors") or [])})
+                why = (f"its only door(s) {', '.join(dead_ids)} open onto {', '.join(onto)} that no other room reaches: it cannot be "
+                       f"entered from the flat")
+            else:
+                why = "has no door, opening or open side read: it cannot be entered"
             out.append(_finding("circulation", "minor", lid, f"{rid} '{_label(r)}' ({_fmt(a)} m2, type "
-                                f"{r.get('room_type')}) has no door, opening or open side read: it cannot be "
-                                f"entered", _centre(r), [rid], part="room"))
+                                f"{r.get('room_type')}) {why}", _centre(r), [rid], part="room"))
         # groups of rooms joined by doors
         parent = {rid: rid for rid in rooms}
 

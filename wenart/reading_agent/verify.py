@@ -2345,7 +2345,7 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
         return REJECTED, f"{ref} is a {t.kind}: a door is completed for a room (point at its id)", checks, effect, True
     lid = room["level_id"]
     cp = cparams()
-    access = SN.room_access(b, lid)[0]
+    access = SN.room_access(b, lid, ways_in=True)[0]
     needs = DO._needs_door(b, lid, room, access)
     checks.append(chk("room_cannot_be_entered", needs, access.get(room["id"]) or []))
     if not needs:

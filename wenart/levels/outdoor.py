@@ -60,6 +60,7 @@ from wenart import textfold as B
 from wenart import geometry as G
 from wenart.levels.columns import join_stacked_posts
 from wenart.levels.rules import BUILTIN_PARAMS as _R
+from wenart.reading_agent import BUILTIN as _RA_BUILTIN      # round S3: the typical strip areas are round R7's ``strip_area_m2`` (one source)
 from wenart.drawn import keep_drawn
 
 # --------------------------------------------------------------------------
@@ -130,6 +131,14 @@ SPACE = {
     "railing_height_m": _R["railing_height_m"],      # round R5 (cause 5): the height of a railing edge (one source: ``rules.BUILTIN_PARAMS`` = defaults.yaml levels:)
     "railing_facade_min_m": _R["railing_facade_min_m"],   # ... a face closes on single lines only where this much of its ring runs along the building's outline
     "partner_gap_m": tuple(_R["partner_gap_m"]), "partner_overlap_m": _R["partner_overlap_m"],   # ... a line with a parallel partner this far away (the other face of a wall) is no single line (= reading_check.PAIR_*)
+    # round S3 (13 Dec 2026): the outer-line pass (``_close_outer``) and the slab clip of the inner-corner rectangle
+    "outer_line_gap_m": _R["outer_line_gap_m"],              # free ends of the slab's outer line are bridged up to this
+    "outer_line_area_tol": _R["outer_line_area_tol"],        # the closed region is `confirmed` within this share of the written area
+    "outer_line_area_max_off": _R["outer_line_area_max_off"],   # ... kept as `differs` (drawn geometry beats the text) up to this share
+    # ... with no written area: the typical area (m2) of each strip kind (balcony, porch): ONE source with round R7's ``strip_area_m2``
+    # (``reading_agent.BUILTIN`` = defaults.yaml ``reading_agent:``); any other kind (terrace, veranda ...) has no typical size and needs a written area
+    "outer_line_unstated_m2": {k: tuple(v) for k, v in _RA_BUILTIN["strip_area_m2"].items()},
+    "slab_box_tol_m": _R["slab_box_tol_m"],                # an inner-corner rectangle is cut to the oriented bounding box of the outline widened by this
 }
 
 
@@ -375,7 +384,7 @@ def railing_face(name: str, group: list, faces: list, facade) -> Optional[dict]:
 
 
 def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
-                 gap: float = SPACE["gap_m"]) -> Optional[dict]:
+                 gap: float = SPACE["gap_m"], outer: Sequence[dict] = (), kind: Optional[str] = None) -> Optional[dict]:
     """The region a site label sits in, closed from the drawn strokes around it (pure, shapely; module docstring).
     ``strokes``: ``[{"id", "pts", "layer", "closed"}]`` (metres, the label's frame); ``facade``: the building's
     filled outline (a shapely polygon) or None. Returns ``{"polygon": [[x, y]], "area_m2", "stated_m2", "off",
@@ -383,7 +392,12 @@ def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, 
 
     19 Nov 2026 (review A4, A4FC-3: real18 L0's south BALKON label stood 4.85 m from both legs of its L-shaped railing,
     so nothing closed within 4 m and a rectangle ran past the railing): with no stated area, the reach grows
-    (``SPACE["reach_grow"]``) until a face closes around the label."""
+    (``SPACE["reach_grow"]``) until a face closes around the label.
+
+    13 Dec 2026 (round S3, real19's corner balconies: a ~2 x 2 m notch of the plan closed by the thin outer line of the slab, which the
+    wall mask had taken as a wall stroke, so ``strokes`` never held it and the balcony fell back to "a rectangle in the inner corner",
+    0.87 x 3.25 m and 1.45 m past the slab): ``outer`` holds the strokes the wall mask consumed; when no pass above closes the label, the
+    ``outer_line`` pass (``_close_outer``) closes it with them and the facade."""
     if stated:
         reaches = [min(SPACE["reach_max"], max(SPACE["reach_min"], 2.5 * math.sqrt(stated)))]
     else:
@@ -392,7 +406,104 @@ def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, 
         got = _close_within(anchor, strokes, facade, stated, gap, reach)
         if got is not None:
             return got
+    if outer:
+        for reach in reaches:
+            got = _close_outer(anchor, strokes, outer, facade, stated, reach, kind)
+            if got is not None:
+                return got
     return None
+
+
+def _close_outer(anchor, strokes, outer: Sequence[dict], facade, stated: Optional[float], reach: float,
+                 kind: Optional[str] = None) -> Optional[dict]:
+    """Round S3 (13 Dec 2026): the region the label sits in, closed by the drawn OUTER LINE of the slab (pure, shapely): the strokes the
+    wall mask consumed (``outer``) and the strokes of the page on layers that draw walls, within ``reach`` of the label, with the
+    building's outline as the boundary the face leans on, free ends bridged up to ``SPACE["outer_line_gap_m"]``. The face that holds the
+    label must lie outside the facade and run along it for at least ``railing_facade_min_m`` (a balcony leans on a wall); with a written
+    area it is accepted when within ``outer_line_area_tol`` of it (``area_check`` ``confirmed``) and, drawn geometry beating the text
+    (CLAUDE.md trust order), up to ``outer_line_area_max_off`` as ``differs`` (the reason says so); with no written area its area must be
+    in the typical range of its ``kind`` (``outer_line_unstated_m2``: the strip kinds balcony and porch only, inferred; another kind
+    needs a written area). The record keeps ``crop_box_m`` (the plan crop that shows it) and the ids of the closing strokes.
+    Returns the ``close_region`` record (pass ``outer_line``, key ``outer_line``) or None."""
+    from shapely.geometry import LineString, Point
+
+    if facade is None or getattr(facade, "is_empty", True):
+        return None
+    try:
+        from wenart.ingest.generic import layer_names as LN
+    except ImportError:
+        return None
+    pt = Point(anchor)
+    outer_ids = {s["id"] for s in outer}
+    near, seen = [], set()
+    for s in list(outer) + [x for x in strokes if LN.draws_walls(x.get("layer"))]:
+        pts = [tuple(p) for p in s.get("pts") or []]
+        if s["id"] in seen or len(pts) < 2 or layer_skipped(s.get("layer")):
+            continue
+        if LineString(pts).distance(pt) > reach:
+            continue
+        seen.add(s["id"])
+        near.append(dict(s, pts=pts))
+    if not near:
+        return None
+    gap = SPACE["outer_line_gap_m"]
+    faces = _faces(anchor, near, facade, gap)
+    tol, wide = SPACE["outer_line_area_tol"], SPACE["outer_line_area_max_off"]
+    typical = SPACE["outer_line_unstated_m2"].get(kind or "")
+    lo, hi = typical if typical else (0.0, 0.0)
+    best = None
+    for f in faces:
+        poly = f["polygon"]
+        along = poly.exterior.intersection(facade.buffer(0.01)).length
+        if along < SPACE["railing_facade_min_m"] or not f["ids"]:
+            continue
+        if stated:
+            off = abs(poly.area - stated) / stated
+            if off > wide:
+                continue
+            check = "confirmed" if off <= tol else "differs"
+        else:
+            off = None
+            if typical is None or not lo <= poly.area <= hi:
+                continue
+            check = "no_written_area"
+        key = (off if off is not None else 0.0, poly.area)
+        if best is None or key < best[0]:
+            best = (key, f, along, off, check)
+    if best is None:
+        return None
+    _key, f, along, off, check = best
+    poly = f["polygon"].buffer(-0.002, join_style=2).buffer(0.002, join_style=2)
+    if poly.geom_type != "Polygon":
+        poly = max(getattr(poly, "geoms", [f["polygon"]]), key=lambda g: g.area)
+    poly = poly.simplify(0.005)
+    coords = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
+    area = round(poly.area, 3)
+    layers = sorted({str(s.get("layer") or "") for s in near if s["id"] in f["ids"]})
+    x0, y0, x1, y1 = poly.bounds
+    margin = 1.0
+    ids = f["ids"][:40]
+    bridges = [b[2] for b in f["bridges"]]
+    said = {"confirmed": f"{off * 100:.1f} % off the written {stated:.2f} m² (within {tol * 100:.0f} %)" if stated else "",
+            "differs": (f"{off * 100:.1f} % off the written {stated:.2f} m² (more than {tol * 100:.0f} %, within "
+                        f"{wide * 100:.0f} %: the drawn line is the source, the text a second one)") if stated else "",
+            "no_written_area": (f"no written area: a typical {kind} size (inferred), {lo:g} to {hi:g} m²")}[check]
+    reason = (f"closed by the drawn outer line of the slab: {len(ids)} stroke(s) on layer(s) "
+              f"{', '.join(repr(x) for x in layers[:3])} and the facade (it runs {along:.2f} m along it)"
+              + (f", {len(bridges)} gap(s) of up to {max(bridges):.2f} m closed" if bridges else "")
+              + f": {area:.2f} m², {said}")
+    rec = {"polygon": coords, "area_m2": area, "stated_m2": stated, "off": None if off is None else round(off, 4),
+           "layers": layers, "entities": ids, "bridges": bridges, "pass": "outer_line", "method": "strokes",
+           "reason": reason,
+           "outer_line": {"edge_ids": ids, "from_wall_strokes": sorted(i for i in ids if i in outer_ids)[:40],
+                          "facade_m": round(float(along), 3), "area_check": check, "stated_m2": stated, "area_m2": area,
+                          "off": None if off is None else round(off, 4),
+                          "gap_m": round(max(bridges), 3) if bridges else 0.0,
+                          "crop_box_m": [round(x0 - margin, 3), round(y0 - margin, 3), round(x1 + margin, 3), round(y1 + margin, 3)],
+                          "inferred": True, "reason": reason}}
+    from wenart.schema import contracts as CT
+    CT.enforce(CT.check_outer_line(rec["outer_line"], "outer_line"), "the outer-line record of an outdoor space")
+    return rec
 
 
 def _close_within(anchor, strokes, facade, stated: Optional[float], gap: float, reach: float) -> Optional[dict]:
@@ -531,7 +642,7 @@ def drawn_steps(polygon: Sequence[Sequence[float]], strokes: Sequence[dict]) -> 
     return best
 
 
-def read_outline(area: dict, strokes: Sequence[dict], facade=None) -> Optional[dict]:
+def read_outline(area: dict, strokes: Sequence[dict], facade=None, outer: Sequence[dict] = ()) -> Optional[dict]:
     """The reading's step for one site area (page metres; ``wenart.ingest.generic.core``): an outdoor-space label
     without a closed face gets ``outline_inferred`` (``close_region``, with its ``steps`` when drawn) when its
     strokes close; the area's drawn ``polygon`` stays None. Returns the record (also set on the area) or None."""
@@ -539,7 +650,7 @@ def read_outline(area: dict, strokes: Sequence[dict], facade=None) -> Optional[d
     if area.get("polygon") or space_kind(label) is None or not area.get("anchor"):
         return None
     st = stated_area(area)
-    rec = close_region(area["anchor"], strokes, facade, st["m2"] if st else None)
+    rec = close_region(area["anchor"], strokes, facade, st["m2"] if st else None, outer=outer, kind=space_kind(label)["kind"])
     if rec is None:
         return None
     steps = drawn_steps(rec["polygon"], [s for s in strokes if not layer_skipped(s.get("layer"))
@@ -580,9 +691,11 @@ def _front_of(p, e) -> tuple[float, float]:
 
 
 def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]], stated: Optional[float] = None,
-                    doors: Sequence[dict] = ()) -> Optional[dict]:
+                    doors: Sequence[dict] = (), clip_to_slab: bool = False) -> Optional[dict]:
     """The space a label names when no drawn strokes close it (pure; module docstring): ``{"polygon", "method",
-    "area_m2", "reason"}`` or None (no facade within ``rect_reach``)."""
+    "area_m2", "reason"}`` or None (no facade within ``rect_reach``). ``clip_to_slab`` (round S3, 13 Dec 2026; a balcony is a slab
+    hung on the facade): a rectangle built in an inner corner is cut to the outline's oriented bounding box widened by
+    ``SPACE["slab_box_tol_m"]`` (``slab_clip`` in the record); a veranda or porch on the ground may run past the wings, so it is not."""
     from shapely.geometry import Point, Polygon
 
     ring = _ccw(outline)
@@ -638,8 +751,24 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
             cand = Polygon(pts)
             if cand.is_valid and cand.buffer(0.01).contains(Point(p)):
                 corners.append((G.distance(p, corner), cand))
+    slab_clip = None
     if corners:
         rect, method = min(corners, key=lambda x: x[0])[1], "rectangle in the inner corner"
+        # 13 Dec 2026 (round S3, real19: a corner balcony's rectangle ran 1.45 m past the slab's end): a rectangle that fills an inner
+        # corner lies between the wings of the building: a balcony (a slab hung on the facade, ``clip_to_slab``) never hangs past their ends, so it is cut to the level outline's oriented
+        # bounding box (an L's missing quadrant stays whole) widened by ``slab_box_tol_m`` (logged: ``slab_clip``)
+        from wenart import robust as RB0
+        hull = building.minimum_rotated_rectangle.buffer(SPACE["slab_box_tol_m"], join_style=2)
+        cut = RB0.overlay("intersection", rect, hull) if clip_to_slab else rect
+        parts0 = [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "Polygon" and g.area > 0.05]
+        if clip_to_slab and parts0 and rect.area - sum(g.area for g in parts0) > 0.01:
+            keep0 = next((g for g in parts0 if g.buffer(0.01).contains(Point(p))), max(parts0, key=lambda g: g.area))
+            slab_clip = {"from_m2": round(rect.area, 3), "to_m2": round(keep0.area, 3), "box_tol_m": SPACE["slab_box_tol_m"],
+                         "reason": f"the rectangle ran {rect.area - keep0.area:.2f} m² past the slab's edge (the oriented bounding box of "
+                                   f"the level's outline widened by {SPACE['slab_box_tol_m']:g} m): cut to it"}
+            rect = keep0
+        elif not parts0:                    # review S3 (finding 6): the clip took the whole rectangle: the facade rectangle below, not "nothing built"
+            rect, method = None, None
     if rect is None:
         d, t, e = min(facing, key=lambda x: x[0])
         depth = min(hi_d, max(lo_d, 2.0 * d))
@@ -672,9 +801,13 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
     keep = keep.simplify(0.005)
     coords = [[round(x, 4), round(y, 4)] for x, y in list(keep.exterior.coords)[:-1]]
     area = round(keep.area, 3)
-    return {"polygon": coords, "method": method, "area_m2": area,
-            "reason": f"no drawn outline closes around the label: a {method} holding the label at its centre"
-                      + (f", scaled to the stated {stated:.2f} m²" if stated else "") + f" ({area:.2f} m², inferred)"}
+    out = {"polygon": coords, "method": method, "area_m2": area,
+           "reason": f"no drawn outline closes around the label: a {method} holding the label at its centre"
+                     + (f", scaled to the stated {stated:.2f} m²" if stated else "") + f" ({area:.2f} m², inferred)"}
+    if slab_clip is not None:
+        out["slab_clip"] = slab_clip
+        out["reason"] += f"; {slab_clip['reason']}"
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -1069,8 +1202,9 @@ def _columns(building: dict) -> list[dict]:
 
 
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
-                   doors: Sequence[dict], gz, inferred: list, warnings: list) -> list[dict]:
-    """``site.outdoor_spaces`` (pure apart from ``inferred`` / ``warnings``; module docstring). ``levels``: the base
+                   doors: Sequence[dict], gz, inferred: list, warnings: list,
+                   conflicts: Optional[list] = None) -> list[dict]:
+    """``site.outdoor_spaces`` (pure apart from ``inferred`` / ``warnings`` / ``conflicts``; module docstring). ``levels``: the base
     levels; ``outlines``: each level's wall outline; ``marks``: the level marks; ``doors``: the outside doors
     (``{"id", "level_id", "face", "outward", "threshold", "width"}``); ``gz(x, y)``: the ground."""
     from shapely.geometry import Point
@@ -1118,11 +1252,18 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             rec = a["outline_inferred"]
             poly, method, why = rec["polygon"], "strokes", rec.get("reason") or "closed from the drawn strokes"
             extra = {"layers": rec.get("layers"), "entities": rec.get("entities"), "bridges": rec.get("bridges")}
+            if rec.get("outer_line"):          # round S3 (13 Dec 2026): closed by the drawn outer line of the slab (the record is a contract)
+                from wenart.schema import contracts as CT
+                extra["outer_line"] = rec["outer_line"]
+                for problem in CT.check_outer_line(rec["outer_line"], f"{a.get('id')}.outer_line"):
+                    warnings.append(f"outdoor space {a.get('id')}: {problem} (round S3 contract)")
         else:
             mine = [d for d in doors if d.get("level_id") == level_id]
-            rect = rectangle_space(a["anchor"], outline, st["m2"] if st else None, mine)
+            rect = rectangle_space(a["anchor"], outline, st["m2"] if st else None, mine, clip_to_slab=sk["kind"] == "balcony")
             if rect is not None:
                 poly, method, why = rect["polygon"], rect["method"], rect["reason"]
+                if rect.get("slab_clip"):          # round S3 (13 Dec 2026): cut to the slab's edge, logged
+                    extra = {"slab_clip": rect["slab_clip"]}
         if poly is None:
             warnings.append(f"outdoor space {a.get('id')} ({a.get('label')}): no drawn outline and no facade within "
                             f"{SPACE['rect_reach']:g} m of the label: not built (to review)")
@@ -1277,6 +1418,30 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 + " (inferred)")
         s["reason"] = what
         inferred.append({"item": f"outdoor space {s['id']}", "value": s["polygon"], "reason": what})
+    if conflicts is not None:
+        conflicts.extend(outer_line_conflicts(out))
+    return out
+
+
+def outer_line_conflicts(spaces: Sequence[dict]) -> list[dict]:
+    """Round S3 review (13 Dec 2026, finding 2; CLAUDE.md: every conflict is listed in the report): the spaces whose drawn outer line
+    closes a region that ``differs`` from the area the plan writes (more than ``outer_line_area_tol``, within ``outer_line_area_max_off``)
+    each give one ``area_label_vs_computed`` conflict: the space's id, the drawn and the written area, the plan crop box, and the
+    resolution (the drawn outline is kept: geometry beats the text). Pure; the ids are the final ones of ``outdoor_spaces``."""
+    out = []
+    for sp in spaces:
+        ol = (sp.get("outline") or {}).get("outer_line")
+        if not isinstance(ol, dict) or ol.get("area_check") != "differs" or not ol.get("stated_m2"):
+            continue
+        drawn = float(ol.get("area_m2") or sp.get("area_m2") or 0.0)
+        stated = float(ol["stated_m2"])
+        box = ol.get("crop_box_m")
+        out.append({"kind": "area_label_vs_computed", "element_ids": [sp["id"]],
+                    "description": (f"{sp.get('kind')} '{sp.get('label')}' on {sp.get('level_id')}: the plan writes {stated:.2f} m², the drawn outer "
+                                    f"line closes {drawn:.2f} m² ({abs(drawn - stated) / stated * 100:.0f} % off; more than "
+                                    f"{SPACE['outer_line_area_tol'] * 100:.0f} %)"
+                                    + (f"; plan crop box {[round(float(v), 2) for v in box]} (page metres)" if box else "")),
+                    "resolution": "kept the drawn outline (geometry > text)"})
     return out
 
 

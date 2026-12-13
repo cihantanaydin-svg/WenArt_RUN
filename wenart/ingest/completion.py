@@ -81,6 +81,8 @@ LIFT_MIN_SIDE_M = 1.0           # ... and one under this a side is a duct named 
 SAMPLE_M = 0.10                 # a wall is probed every this many metres
 PROBE_M = 0.25                  # ... this far beyond each face
 EDGE_M = 0.30                   # a window keeps this far from a corner and from another opening
+from wenart.levels.rules import BUILTIN_PARAMS as _LR  # noqa: E402  (round S3: the level rules, one source with defaults.yaml `levels:`)
+BALCONY_EDGE_M = _LR["balcony_door_edge_m"]   # a balcony door keeps this far from the corner its face ends in (round S3)
 MIN_FACE_M = 0.80               # a face shorter than this takes no window
 LONG_FACE_M = 5.0               # a habitable room's free face this long takes two windows
 PIER_M = 0.90                   # ... with this much wall between them
@@ -370,10 +372,11 @@ class Level:
             out.append((t - half, t + half))
         return out
 
-    def free(self, face: dict) -> list:
-        """The free pieces ``[(t0, t1)]`` of a face (``EDGE_M`` from its ends and from every opening)."""
+    def free(self, face: dict, end_m: float = EDGE_M) -> list:
+        """The free pieces ``[(t0, t1)]`` of a face (``end_m`` from its ends, ``EDGE_M`` from every opening; a balcony door passes
+        ``BALCONY_EDGE_M`` for the ends: round S3)."""
         wall = self.walls[face["wall_id"]]
-        pieces = [(face["t0"] + EDGE_M, face["t1"] - EDGE_M)]
+        pieces = [(face["t0"] + end_m, face["t1"] - end_m)]
         for s0, s1 in self.taken(wall):
             nxt = []
             for p0, p1 in pieces:
@@ -593,7 +596,7 @@ def infer_level(building: dict, lid: str, party: dict, sizes: dict, size_source:
         if rtype in HABITABLE:
             onto = sorted((f for f in faces if f["kind"] == "balcony"), key=lambda f: -(f["t1"] - f["t0"]))
             for f in onto[:1]:
-                pieces = sorted(level.free(f), key=lambda p: -(p[1] - p[0]))
+                pieces = sorted(level.free(f, BALCONY_EDGE_M), key=lambda p: -(p[1] - p[0]))
                 if not pieces or pieces[0][1] - pieces[0][0] < BALCONY_DOOR[0]:
                     continue
                 p0, p1 = pieces[0]

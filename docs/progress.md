@@ -14007,3 +14007,96 @@ the review fixes; the probes b (3:1 -> 1:1 finding) and c2 (a split row) behave 
 `tests/test_roundS4_storey_labels_20261213.py` (6 new), `test_m10_contracts.py`, `test_reading_check_20261102.py`,
 `test_reading_check_wiring_20261105.py`: 59 pass. Lesson text addition: when a whole flat is blank, the footprint alone decides; votes
 count drawings, not levels, and a non-unanimous vote is a minor finding.
+
+## Structure round S3: a balcony is closed by the drawn outer line and gets its door (13 Dec 2026)
+
+**Cause (real19 diagnosis #3).** The plans draw each balcony as a ~2 x 2 m corner notch closed by a thin outer line of the slab. That line runs
+on from the walls' outer faces (one `LINE` along a stub wall's outer face and across the notch), so the wall mask consumed it as a wall stroke;
+`close_region` got only the other strokes and never saw it, and all 17 balconies fell back to "a rectangle in the inner corner" (os_L1_balkon_4
+0.87 x 3.24 m, 1.45 m past the slab; railings skewed). The balcony-door rule (`completion.infer_level`) then found a face of 1.2 to 1.3 m on the
+room wall, took the window's 0.30 m off both ends and had 0.6 m left for a 0.90 m door: 9 of 17 balconies had no way out (the M10 O1 criticals).
+**Rule (three commits, one cause each; review pass 1 added four more, below).** (1) `close_region(outer=...)`: the strokes the wall mask consumed go
+to `read_outline`; when no other pass closes a space label, the `outer_line` pass closes it with them, the strokes on layers that draw walls and the
+facade (free ends bridged up to `outer_line_gap_m` 0.5); the face must run along the facade (`railing_facade_min_m`); its area is checked against the
+written one: `confirmed` within `outer_line_area_tol` 0.15, `differs` up to `outer_line_area_max_off` 0.35 (drawn geometry beats the text, the reason
+says so), no match beyond; with no written area it must lie in the typical area of its kind (see fix 4). The record `outline_inferred.outer_line` keeps
+the closing stroke ids, `area_check`, the widest bridged gap, the drawn `area_m2` and `crop_box_m` (the plan crop that shows it); it has a contract
+(`contracts.check_outer_line`, enforced by the writer, checked when the level model copies it into `site.outdoor_spaces[].outline`). (2)
+`Level.free(face, end_m)`: the balcony door keeps `balcony_door_edge_m` 0.10 from the corner its face ends in (windows keep 0.30; from another opening
+the door keeps 0.30). (3) A rectangle built in an inner corner of a balcony label (no line closes it) is cut to the outline's oriented bounding box
+widened by `slab_box_tol_m` 0.25 (`slab_clip` in the record): it never hangs past the slab's edge; a veranda or porch on the ground is not cut (the
+real06 veranda keeps 22.8 m2).
+**Review pass 1 (13 Dec 2026, four fixes, one commit each).** Fix 4: the unstated-area range is per kind, ONE source with round R7's
+`strip_area_m2` (`reading_agent.BUILTIN` = defaults.yaml `reading_agent:`; balcony [1.5, 12], porch [1.5, 15]); only a strip kind may be closed with no
+written area, a terrace, veranda, courtyard, patio or deck needs its written area; the reason says "a typical <kind> size (inferred)";
+`outer_line_unstated_m2` is no `levels:` key any more (`OD.SPACE` derives it). Fix 2: a region that `differs` from the written area is now one
+`area_label_vs_computed` conflict in the report's Conflicts table (`outdoor.outer_line_conflicts`, called by `outdoor_spaces` into the level model's
+conflicts that `apply_levels` copies): the space id, written and drawn area, the plan crop box, resolution "kept the drawn outline (geometry > text)".
+Fix 3 (RC14, see below). Fix 6: when the slab clip takes the whole inner-corner rectangle, `rectangle_space` builds the facade rectangle instead of
+returning None (the caller's reason "no drawn outline and no facade within 8 m" was wrong).
+**RC14 and the 8 salons (review finding 3), said plainly.** The 8 RC14 "cannot be entered" minors that vanished on real19 L1-L3 after the first three
+commits did not go because the flats got inner doors: the salons now counted the inferred BALCONY door as their way in, while they still have no door
+from the flat (diag #7: the A and B plans draw only the doors of the flat's rooms). That is not a gain. Fix 3 (a separate commit, a small change of
+`reading_check.sense`): `dead_end_doors` names the doors of a level that open onto an ELEVATED outdoor space (a slab with a guard: no steps down) whose
+doors all open from the same one room; `room_access(ways_in=True)` leaves them out of `access`, `links`, `outer` and `loose`; the question "can this
+room be entered" asks with `ways_in=True` (the circulation rule, `complete.doors` for the twin's doors, the reader's `door_from_twin` and its verify);
+the plain opening list (mirror twins, unnamed exit) is unchanged. A balcony that two rooms open onto, and a ground terrace, still count. On real19 the
+finding returns for 15 rooms (L1 4 salons and kitchens, L2 6, L3 5): the 8 that vanished and 7 more that had their balcony door from the base (the old
+rule counted that door too, wrongly). The finding's message now says so for such a room: "its only door(s) d_... open onto os_... that no other room reaches: it
+cannot be entered from the flat" (a room with no door at all keeps "has no door, opening or open side read"). The cause (no door from the flat to its salon)
+is round-level work, not S3. The doors completion (`complete.doors`), measured on the CPU on real19's `building_final.json` (review pass 2): 0 completions at
+the base and at HEAD (L1-L3 draw no doors and `r5_door_from_twin` is active, but L0 is another block, so no twin: "no room of a level that draws doors lies
+on ..."); the rooms that cannot be entered go from 36 to 43, the 7 new ones are the kitchens, each with that same answer. So the RC14 change moves no
+door on real19.
+**Review pass 2, finding B (a separate cause outside S3's balconies, general).** On the pod, `completion r5_door_from_twin could not run:
+ModuleNotFoundError: No module named 'jsonschema'` (run 20261213-094121, real19 and real13): Blender's Python has no `jsonschema` (the code
+says so in many places; `scripts/pod_setup.sh` installs only `shapely` into it, and there is no requirements list for Blender's Python, so no install
+step was added), `reading_check.sense` imports `wenart.building`, and that imported `jsonschema` at its top. Fix: `wenart.building` imports it guarded;
+without it `validation_errors` returns [] and logs "jsonschema is not installed here (Blender's Python): the building JSON is not validated against
+its schema" once; `validate` then raises nothing; everything else (the rule included) runs. Test: a subprocess with `sys.modules['jsonschema'] = None`
+imports `sense` and `complete.doors`, runs the circulation and `doors.complete`, checks the logged warning (fails before). The scene manifests of that
+run hold no other "could not run" line (real19 and real13: this one only; their other "failed" / "skipped" words are status fields). So the rule has
+never run on the pod before this fix; on real19 it adds no door anyway (no twin, see above).
+**Files.** `wenart/levels/outdoor.py`, `wenart/ingest/generic/core.py` (`_outdoor_outlines(wall_lines)`), `wenart/ingest/completion.py`,
+`wenart/levels/rules.py` and `wenart/defaults.yaml` `levels:` (5 named keys, all reading-time keys), `wenart/levels/model.py`, `wenart/schema/contracts.py`,
+`wenart/reading_check/sense.py`, `wenart/blender/complete/doors.py`, `wenart/ingest/agent_reading.py`, `wenart/reading_agent/verify.py`.
+**Tests** `tests/test_roundS3_balcony_notch_20261213.py` (21: generated corner notch, written area confirmed / differs / absent, the unstated range per kind,
+gap bridged or not, facade / layer / label guards, another pass still wins, the reading step, the level model copies the record, the contract, the
+thresholds and the one source of the typical areas, the door on a 1.3 m face, the slab clip for balcony and veranda, the `differs` conflict, the dead-end
+balcony door and the cases where it still counts, the clip fallback; all fail before). `test_roundR7_reader_causes` now pins the four R5 keys as a subset
+of `READING_TIME_KEYS`. Other suites run (outdoor, levels, completion, B1, contracts, replay, reading check, door completion, reader): 373 + 249 passed;
+the one failure is `test_fingerprint_code_covers_the_build_import_closure` (191 modules missing from the build fingerprint, none of them new: base failure).
+**Measured on real19** (reading + fit + completion on the CPU, `building_final.json`, base 54d4743e -> final code):
+
+| | before | after |
+|---|---|---|
+| outdoor spaces built by | 17 x "rectangle in the inner corner" | 17 x drawn outer line (`outer_line`) |
+| areas against the written ones | 0.87 x 3.24 m box, 4.25 vs 4.27 and others scaled to the text | 12 confirmed (0.0-1.5 %), 2 differs (the NW notch on L1 and on L3: 3.20 vs 4.27 written, 25 %; two conflicts in the report), 3 with no written area (2.68, 2.91, 2.68 m2: typical balcony size, inferred) |
+| balcony sizes (width x depth, m) | 0.52-3.1 x 0.74-3.57 (os_L3_balkon_4 0.52 x 3.45, os_L1_balkon_4 0.87 x 3.24) | 1.0-3.1 x 0.92-3.18 (corner notches 1.3-1.9 x 1.8) |
+| balconies with a door | 8 of 17 | 17 of 17 (9 inferred balcony doors added, 0.90 m) |
+| balconies with an A-R16 finding | 9 (no door) | 2 (os_L2_balkon_4 and _5: 2.4 and 2.1 m past the smaller plan of L1, kept as listed cantilevers; that is the stacking of round S1) |
+| conflicts (report table) | 29 `area_label_vs_computed` + 23 others | 31 `area_label_vs_computed` (the two `differs` notches) + 23 others |
+| reading check | 0 critical, 2 major; advisory 6 major, 45 minor, 23 info | 0 critical, 2 major; advisory 6 major, 52 minor, 10 info (RC14 "cannot be entered" for salons and kitchens whose only door is the balcony's: 15 more, see above) |
+| doors per level (L0 / L1 / L2 / L3) | 11 / 5 / 7 / 5 | 12 / 7 / 10 / 8 |
+
+M10 O1 ("nobody can step out onto the balcony") needs the built scene (no pod here): 9 balconies had no door on the stored fit, none have one now.
+The 10 M10 criticals of the pod included 2 O2 edge findings that came from the old rectangles; they are re-measured on the next pod.
+**real10, real03, real06 (base 54d4743e against the final code, same machine).** real10: walls (1723) and openings identical; what S3 changes is 14
+balcony outlines (2 on every storey L0-L6; the ids carry `L0` from the reading's area id, `level_id` does not; no written area): from "rectangle in the
+inner corner" to the drawn outer line, 3.73 -> 3.71 m2, IoU 0.88, the drawn depth 1.30 m against 1.16 m (1.48 m is the bounding box with the drawn AC niche,
+now inside the outline); the other 18 spaces are unchanged. real03:
+walls and openings identical (review pass 1's base-against-S3 measurement; the only difference is the new keys in `level_inference.params`). real06: the veranda keeps its 22.8 m2. The
+first version of this paragraph named "real10 doors 29 -> 31" and "real03 L0 windows 22 -> 23": those are differences to an old stored baseline that the
+base code has too, not S3 effects (withdrawn). Regress (`reading_check regress`, the full 38 were not run: 3 to 25 min each on the shared CPU): real19,
+real10, real03 and real06 print REGRESSED only against baselines older than the current levels and walls, with the same numbers as at the base; real13 and
+real09 ok. Replay `real13,real19`: ok, 22 ok / 2 warnings each.
+**Not done / later rounds (review pass 1, findings 5, 7, 8, 9).** (5) The slab clip covers only the inner-corner rectangle; the facade rectangle of a balcony
+(stated width and depth) can still run past the end of the facade: clip it along the facade to the outline's box too (not reached on real19). (7) The
+evidence is a box, not a crop: `outer_line` has no region or file id (the space's evidence does), and the report's Site section still says "no closed
+outline" for every area with `outline_inferred`; add `region_id` / `file` and read `outline_inferred.pass`. (8) Every space's `reason` still says "no door
+opens onto it" while `doors` lists the inferred door: refresh the sentence after the doors are attached. (9) `balcony_door_edge_m` sits under `levels:` but
+is read by `ingest.completion` (the brief cannot reach it; consistent, the `levels:` comment says so). The pod scene was not rebuilt (no GPU); the exterior
+look of the balconies is measured on the manifest only. The two cantilever findings of L2 are round S1's. A `loggia` has no typical size in
+`strip_area_m2` and so needs a written area for the outer-line pass.
+
+Lesson (text for `lessons add`, the coordinator numbers it): "A balcony drawn as a notch of the plan is closed by the thin outer line of the slab, even when the wall mask took that line as a wall stroke; the drawn region beats the written area (kept as 'differs' up to 35 %, listed as a conflict in the report), the plan crop box is kept as evidence, a region with no written area is accepted only as a typical size of its strip kind (balcony, porch: the R7 table), an inferred balcony door keeps 0.10 m (not a window's 0.30 m) from the corner of its short face, and a balcony in an inner corner never hangs past the slab's box; a door onto an elevated balcony that no other room's door reaches is no way into its room (RC14), so a finding that vanishes after a change must be traced to its cause, not counted as a gain; check every outdoor space of a plan for the method it was built by ('rectangle in the inner corner' means the drawn lines did not close it)."
