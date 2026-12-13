@@ -198,8 +198,8 @@ def street_text_place(region: Region, text, plan_features: bool = True) -> str:
     completion share): ``"outside_outline"`` (outside the drawing's own outline, ``geometry_box``: its frame, a caption
     beside it, a legend), ``"sheet_text"`` (a text that ``SHEET_TEXT_REGIONS`` regions of the sheet carry, only for a
     region that shows plan features) or ``"keep"``."""
-    shared = (getattr(region.sheet, "_text_regions", None) or {}) if plan_features else {}
-    b = region.geometry_box
+    shared = (getattr(getattr(region, "sheet", None), "_text_regions", None) or {}) if plan_features else {}
+    b = getattr(region, "geometry_box", None)
     px, py = text.point
     if b is not None and not (b[0] <= px <= b[2] and b[1] <= py <= b[3]):
         return "outside_outline"
@@ -210,7 +210,7 @@ def street_text_place(region: Region, text, plan_features: bool = True) -> str:
 
 def plan_shown(region: Region) -> bool:
     """The region shows plan features (two room labels, two door swings, no site words) as its features recorded them."""
-    f = region.features or {}
+    f = getattr(region, "features", None) or {}
     return f.get("room_labels", 0) >= 2 and f.get("door_swings", 0) >= 2 and not f.get("site_words")
 
 
