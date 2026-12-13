@@ -122,8 +122,10 @@ def block_findings(building: dict) -> list:
     for r in rec.get("undecided") or []:
         fit = rows.get(r, {})
         if fit.get("fits_built") is False:     # stacked into the built block without any evidence and its outline does not fit it
-            out.append(_finding("RC6", "major", None, f"plan {r}: no block title, area table or outline places it in a block and it "
-                                f"is stacked into block {rec.get('built')}; {fit.get('fit_reason')}; open point "
+            what = (f"it is left out (not stacked into block {rec.get('built')}; its storey is the typical floor repeated)"
+                    if fit.get("built") is False else f"it is stacked into block {rec.get('built')}")
+            out.append(_finding("RC6", "major", None, f"plan {r}: no block title, area table or outline places it in a block and "
+                                f"{what}; {fit.get('fit_reason')}; open point "
                                 f"{(rec.get('open_point') or {}).get('key')}", region=r))
         else:
             out.append(_finding("RC6", "minor", None, f"plan {r}: no block title or area table places it in a block (kept, asked)",

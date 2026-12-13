@@ -1049,6 +1049,10 @@ def check_blocks(rec, where: str = "blocks") -> list:
     for i, m in enumerate(rec.get("levels_moved") or []):
         if not (isinstance(m, dict) and m.get("region") in regions and _text(m.get("was")) and _text(m.get("now"))):
             out.append(f"{where}/levels_moved/{i}: needs a plan among the plans, the level it had and the level it has")
+    for i, lo in enumerate(rec.get("left_out") or []):
+        if not (isinstance(lo, dict) and lo.get("region") in (rec.get("undecided") or []) and _text(lo.get("level_id"))
+                and _text(lo.get("reason"))):
+            out.append(f"{where}/left_out/{i}: needs an undecided plan, its level and a reason")
     for r in rec.get("undecided") or []:
         if r not in regions:
             out.append(f"{where}/undecided: {r!r} is none of the plans")

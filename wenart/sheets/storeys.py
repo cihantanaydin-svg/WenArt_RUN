@@ -603,6 +603,13 @@ def infer(plans: list, regions: list, docs: list, values: dict, warnings: list, 
     if blocks:
         rec = rec if rec is not None else {"count": None, "rule": None, "inferred": [], "note": "no plan is read"}
         rec["blocks"] = blocks
+        for lo in blocks.get("left_out") or []:      # a plan no block claims is left out: its storey is the typical floor repeated
+            for item in rec.get("inferred") or []:
+                if item.get("level_id") == lo["level_id"]:
+                    item["how"] = "block"
+                    item["left_out"] = lo["region"]
+                    item["reason"] = (f"{item.get('reason')}; plan {lo['region']} fits no block and is left out "
+                                      f"(block {blocks.get('built')}): the typical floor is repeated")
     if agent:
         rec = rec if rec is not None else {"count": None, "rule": None, "inferred": [], "note": "no plan is read"}
         rec["agent"] = agent_outcomes(rec, agent)

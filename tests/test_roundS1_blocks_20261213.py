@@ -212,16 +212,51 @@ def test_a_plan_without_a_title_takes_the_block_whose_table_and_outline_agree(tm
     assert rec["built"] == "B"
 
 
-def test_a_plan_the_evidence_does_not_settle_stays_undecided_and_is_kept(tmp_path):
+def test_a_plan_no_block_claims_and_that_fits_no_block_is_left_out_not_stacked(tmp_path):
     odd = dict(w=2400.0, d=1200.0, ground=300, typical=300)          # 24 x 12 m: no block's table, no block's size
     rows = [("ZEMİN KAT PLANI", "B", odd, (500, 4400), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
             ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
     doc = read(tmp_path, rows)
     rec = doc["blocks"]
     row = next(x for x in rec["plans"] if x["region"] == "r1")
-    assert row["block"] is None and row["decided_by"] == "undecided" and row["reason"]
-    assert rec["undecided"] == ["r1"]
-    assert use_of(doc)["r1"][0] == "read"                             # kept: asked, never dropped silently
+    assert row["block"] is None and row["decided_by"] == "undecided" and row["reason"] and row["built"] is False
+    assert rec["undecided"] == ["r1"] and [x["region"] for x in rec["left_out"]] == ["r1"]
+    assert use_of(doc)["r1"][0] == "ignored"                          # left out and listed, never dropped silently
+    region = next(r for r in doc["regions"] if r["id"] == "r1")
+    assert "fits no block" in region["ignored_reason"] and region["ignored_reason"].startswith(ST.OTHER_BLOCK)
+    assert "r1" in rec["typical"][0].get("left_out", []) and "r1" in rec["typical"][0]["reason"]
+    assert "L0" in rec["typical"][0]["inferred"]
+    assert CT.check_blocks(rec) == []
+
+
+def test_the_brief_or_the_answer_keeps_a_plan_that_fits_no_block_in_the_stack(tmp_path):
+    odd = dict(w=2400.0, d=1200.0, ground=300, typical=300)
+    rows = [("ZEMİN KAT PLANI", "B", odd, (500, 4400), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+            ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
+    doc = read(tmp_path, rows, brief={"blocks": {"build": "A"}})
+    rec = doc["blocks"]
+    assert rec["built_by"] == "brief" and rec["undecided"] == ["r1"] and rec["left_out"] == []
+    assert use_of(doc)["r1"][0] == "read" and "kept because the choice is the brief" in rec["open_point"]["question"]
+
+
+def test_the_storey_of_a_left_out_plan_is_the_typical_floor_repeated_in_the_building(tmp_path):
+    from wenart.ingest import pipeline as P
+
+    odd = dict(w=2400.0, d=1200.0, ground=300, typical=300)
+    d = project(tmp_path, [("ZEMİN KAT PLANI", "B", odd, (500, 4400), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+                           ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))])
+    out = tmp_path / "pipe_odd"
+    out.mkdir()
+    P.run_project(d, out, no_ai=True)
+    b = json.loads((out / "building.json").read_text(encoding="utf-8"))
+    st = b["level_inference"]["storeys"]
+    ground = next(i for i in st["inferred"] if i["level_id"] == "L0")
+    assert ground["how"] == "block" and ground["left_out"] == "r1" and "r1" in ground["reason"]
+    assert CT.check_building(b) == []
+    def width(lid):
+        xs = [p[0] for w in b["walls"] if w["level_id"] == lid and w.get("exterior") for p in (w["start"], w["end"])]
+        return round(max(xs) - min(xs), 1)
+    assert width("L0") <= width("L1") + 0.5 and width("L1") == width("L2") == width("L3") == 10.0     # no overhang of the odd plan
 
 
 def test_two_titles_in_one_plan_are_no_block(tmp_path):
@@ -398,7 +433,7 @@ def test_a_ground_plan_whose_area_fits_the_other_blocks_typical_area_and_whose_s
     row = next(x for x in rec["plans"] if x["region"] == "r1")
     assert row["block"] is None and row["decided_by"] == "undecided" and "do not name the same block" in row["reason"]
     assert rec["built"] == "A" and rec["built_by"] == "code"                # block A has two plans, block B one
-    assert rec["undecided"] == ["r1"] and rec["undecided_misfit"] == ["r1"]
+    assert rec["undecided"] == ["r1"] and rec["undecided_misfit"] == ["r1"] and row["built"] is False
     assert row["fits_built"] is False and "does not fit the stack" in row["fit_reason"]
     assert CT.check_blocks(rec) == []
 
@@ -409,10 +444,14 @@ def test_an_undecided_plan_that_does_not_fit_the_built_block_is_a_major_finding_
             ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
     rec = read(tmp_path, rows)["blocks"]
     assert rec["undecided_misfit"] == ["r1"] and "r1" in rec["open_point"]["question"]
-    assert "does not fit it" in rec["open_point"]["question"]
+    assert "left out, not stacked" in rec["open_point"]["question"]
     b = {"level_inference": {"storeys": {"blocks": rec}}}
     found = [f for f in block_findings(b) if f.get("region") == "r1"]
-    assert len(found) == 1 and found[0]["severity"] == "major" and "stacked into block" in found[0]["message"]
+    assert len(found) == 1 and found[0]["severity"] == "major" and "left out" in found[0]["message"]
+    kept = json.loads(json.dumps(rec))               # the choice was the user's: the plan stays in the stack, still major
+    kept["plans"][0]["built"] = True
+    again = [f for f in block_findings({"level_inference": {"storeys": {"blocks": kept}}}) if f.get("region") == "r1"]
+    assert again[0]["severity"] == "major" and "stacked into block" in again[0]["message"]
     # a plan whose outline fits the built block stays a minor finding
     fits = json.loads(json.dumps(rec))
     fits["plans"][0]["fits_built"] = True

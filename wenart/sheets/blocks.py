@@ -408,10 +408,22 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     for row in rows:
         if row["block"] is None:       # a plan no evidence placed stays in the built block's stack: does its outline fit?
             row["fits_built"], row["fit_reason"] = _fits(row, built, built_sizes, p)
-    not_built = []
+    # a plan no block claims and that does not fit the built block is not stacked into it (the user can force it with the brief's
+    # ``blocks: build`` or the answer to N1b: then it stays)
+    drop = choice["by"] == "code"
+    not_built, left_out = [], []
     for row in rows:
         r = row.pop("_r")
         row["built"] = row["block"] in (built, None)
+        if drop and row["block"] is None and row.get("fits_built") is False:
+            row["built"] = False
+            r.use = "ignored"
+            r.ignored_reason = (f"{OTHER_BLOCK}: fits no block, it does not fit the built block {built} ({row['fit_reason']}); "
+                                f"the typical floor of block {built} is repeated for its storey")
+            left_out.append({"region": r.id, "level_id": row["level_id"], "level_order": row["level_order"],
+                             "reason": r.ignored_reason})
+            warnings.append(f"{r.file} {r.id}: fits no block and does not fit the built block {built} ({row['fit_reason']}): "
+                            f"left out, not stacked ({ids_before[r.id]} by the brief); the typical floor is repeated for it")
         if row["block"] not in (built, None):
             r.use = "ignored"
             r.ignored_reason = f"{OTHER_BLOCK} (block {row['block']}; block {built} is built: {choice['reason']})"
@@ -426,6 +438,13 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     names: dict = {}
     ground_ids = frozenset(row["region"] for row in rows if row["level_order"] == 0 or row.get("role") == "ground")
     runs, merged = typical_runs(kept, p, names, ground_ids)
+    for lo in left_out:
+        run = next((t for t in runs if lo["level_order"] in t["orders"] or lo["level_order"] < t["orders"][0]), None)
+        if run is not None:
+            run.setdefault("left_out", []).append(lo["region"])
+            run["reason"] += f"; {lo['level_id']} has no plan of this block ({lo['region']} fits no block): the typical floor is repeated"
+            if lo["level_id"] not in run["inferred"]:
+                run["inferred"].append(lo["level_id"])
     for m in merged:
         warnings.append(f"block {built}: plan {m['region']} ({m['level_id']}) repeats {m['into']}: one typical floor")
     for run in runs:
@@ -438,9 +457,16 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     moved = [m for m in moved if m["now"] and m["now"] != m["was"]]
     options = list(block_tags)
     misfit = [x["region"] for x in rows if x["block"] is None and x.get("fits_built") is False]
-    stacked = ("" if not undecided else
-               f" No evidence places {', '.join(undecided)} in a block; it stays in the stack of block {built}"
-               + (f" although its outline does not fit it ({', '.join(misfit)})" if misfit else "") + ".")
+    if not undecided:
+        stacked = ""
+    elif left_out:
+        stacked = (f" No evidence places {', '.join(undecided)} in a block and its outline does not fit block {built}: "
+                   f"{', '.join(x['region'] for x in left_out)} is left out, not stacked, and the typical floor of block {built} is "
+                   f"repeated for its storey (the brief's blocks: build or this answer keeps it).")
+    else:
+        stacked = (f" No evidence places {', '.join(undecided)} in a block; it stays in the stack of block {built}"
+                   + (f" although its outline does not fit it ({', '.join(misfit)}; kept because the choice is the {choice['by']}'s)"
+                      if misfit else "") + ".")
     open_point = {"key": OPEN_POINT_KEY, "default": built, "options": options, "severity": "major",
                   "question": (f"The drawing holds {len(block_tags)} blocks ({', '.join(block_tags)}); their plans cannot be "
                                f"stacked into one house. Block {built} is built ({choice['reason']}).{stacked} Which block should be built? "
@@ -450,7 +476,7 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
            "plans": [{k: v for k, v in x.items() if not k.startswith("_")} for x in rows], "built": built,
            "built_by": choice["by"], "built_margin": choice["margin"], "built_reason": choice["reason"],
            "not_built": not_built, "merged": merged, "typical": runs, "levels_count": levels_count,
-           "levels_moved": moved, "undecided": undecided, "undecided_misfit": misfit, "open_point": open_point, "params": p}
+           "levels_moved": moved, "undecided": undecided, "undecided_misfit": misfit, "left_out": left_out, "open_point": open_point, "params": p}
     if choice["by"] != "brief" and choice["by"] != "architect":
         conflict("other", [x["region"] for x in rows],
                  f"the plans belong to {len(block_tags)} blocks ({', '.join(block_tags)}) that the brief's plan_levels stack into "
@@ -484,7 +510,12 @@ def report_lines(rec: Optional[dict], heading: str = "## Blocks") -> list:
     for m in rec["merged"]:
         lines.append(f"\n- {m['region']} ({m['level_id']}) is left out: it repeats {m['into']}.")
     if rec.get("undecided"):
-        lines.append(f"\n- Undecided (kept in the stack, asked): {', '.join(rec['undecided'])}.")
+        out = {x["region"] for x in rec.get("left_out") or []}
+        kept = [r for r in rec["undecided"] if r not in out]
+        if kept:
+            lines.append(f"\n- Undecided (kept in the stack, asked): {', '.join(kept)}.")
+        for x in rec.get("left_out") or []:
+            lines.append(f"\n- {x['region']} ({x['level_id']} by the brief): **fits no block**, left out, not stacked: {x['reason']}.")
         for x in rec["plans"]:
             if x.get("fit_reason") and x["region"] in rec["undecided"]:
                 lines.append(f"  - {x['region']}: {x['fit_reason']}.")
