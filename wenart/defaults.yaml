@@ -267,7 +267,7 @@ complete:
 exterior_sun:
   min_offset_deg: 45.0             # no exterior view looks within this angle of the sun's azimuth (into the sun: the facades are in shade, the sky blown out)
   sunlit_min_share: 0.5            # a view's building rays must be at least this sunlit (the face turned to the sun and not in a shadow) to be a sunlit view
-  shaded_views_max: 1              # at most this many shaded views in a set (the entrance and drawn elevations count first: they show what no other view shows)
+  shaded_views_max: 0              # no shaded corner view (a mostly shaded view of a facade turned from the sun is a dark render); the entrance and drawn elevations stay exempt and are noted
   view_apart_deg: 30.0             # two corner views of a set look along lines at least this far apart
   corner_lens_mm: 35.0             # the eye-level 3/4 (corner) views take this lens (the near corner no longer looms); 26 mm only where the step back is blocked
   corner_lens_range_mm: [32.0, 40.0]   # the lens range of an eye-level 3/4 view (an agent's camera may use it too)

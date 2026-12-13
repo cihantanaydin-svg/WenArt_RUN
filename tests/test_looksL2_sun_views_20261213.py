@@ -70,7 +70,7 @@ def test_builtin_is_the_defaults_block():
     import yaml
     data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
     assert data["exterior_sun"] == E.BUILTIN
-    assert E.SUN_MIN_OFFSET_DEG == 45.0 and E.SUNLIT_MIN_SHARE == 0.5 and E.SHADED_VIEWS_MAX == 1
+    assert E.SUN_MIN_OFFSET_DEG == 45.0 and E.SUNLIT_MIN_SHARE == 0.5 and E.SHADED_VIEWS_MAX == 0
     assert E.CORNER_LENS_MM == 35.0 and E.CORNER_LENS_RANGE_MM == (32.0, 40.0)
     assert E.EYE_LENS_MM == 26.0                      # the frontal, elevation and entrance views keep the Milestone 11 lens
     assert E.EYE_LENS_RANGE_MM == (24.0, 28.0)        # an agent's eye-level camera may use the 3/4 lens range too:
@@ -327,6 +327,21 @@ def test_a_fixed_view_is_one_of_the_views_the_corners_keep_apart_from(box):
     assert all(E._view_angle_deg(p, frontal2) >= E.VIEW_APART_DEG - 1e-6 for p in plans2 if p["view"] == "corner")
 
 
+@pytest.mark.parametrize("az", [225.0, 45.0, 135.0, 315.0, 0.0, 100.0])
+def test_by_default_no_corner_view_is_shaded_and_the_slot_is_dropped_with_its_reason(box, az, monkeypatch):
+    """Review pass 2: ``shaded_views_max`` is 0, a mostly shaded corner view (a dark render) is one view fewer; with 1 the
+    old allowance is still there."""
+    plans, dropped, log = _plan(box, _sun(az))
+    assert E.SHADED_VIEWS_MAX == 0 and log["thresholds"]["shaded_views_max"] == 0
+    assert all(p["sun"]["status"] == "sunlit" for p in plans if p["view"] == "corner")
+    for d in dropped:
+        if d.get("view") == "corner":
+            assert "0 shaded corner view(s) are allowed" in d["dropped_reason"]
+    monkeypatch.setattr(E, "SHADED_VIEWS_MAX", 1)
+    plans1, _d1, _l1 = _plan(box, _sun(az))
+    assert len([p for p in plans1 if p["view"] == "corner"]) >= len([p for p in plans if p["view"] == "corner"])
+
+
 def test_a_fixed_view_that_is_shaded_is_never_dropped_and_the_excess_is_logged(box, monkeypatch):
     monkeypatch.setattr(E, "SHADED_VIEWS_MAX", 0)
     plans, _dropped, log = _plan(box, _sun(225.0))
@@ -405,7 +420,9 @@ def test_real19_set_before_and_after():
                                       main=prep.get("main_facade"), log=log)
     corner = [p for p in after if p["view"] == "corner"]
     assert all(p["sun"]["offset_deg"] > E.SUN_MIN_OFFSET_DEG for p in corner)
-    assert sum(p["sun"]["status"] != "sunlit" for p in corner) <= E.SHADED_VIEWS_MAX
+    assert sum(p["sun"]["status"] != "sunlit" for p in corner) == 0 and E.SHADED_VIEWS_MAX == 0
+    assert sorted(p["name"] for p in after if p["view"] in ("corner", "aerial", "frontal") and not p.get("site_view")) == \
+        ["ext_1", "ext_2", "ext_5", "ext_6"]
     assert {p["name"]: p["sun"]["status"] for p in after if p["view"] == "frontal"} == {"ext_6": "sunlit"}
     assert next(p for p in after if p["view"] == "frontal")["main_facade"] == prep["main_facade"]["axis"]
     assert K.check_exterior_sun(log) == []

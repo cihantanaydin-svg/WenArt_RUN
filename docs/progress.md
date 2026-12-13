@@ -13770,7 +13770,7 @@ view's building rays whose face turns to the sun and meets nothing on the way to
 **Rule.** `plan_exterior(..., sun={"azimuth_deg" (building frame), "elevation_deg"}, main=..., log=...)`: (1) a view is `into_sun` when its horizontal direction is within `min_offset_deg` (45) of the sun's azimuth, `shaded` when
 less than `sunlit_min_share` (0.5) of its building rays are sunlit, else `sunlit`; (2) a corner slot whose default view (the facade nearer the main facade, 30 deg off it) is into the sun or shaded takes, in order, the same facade
 nearer square on (15 deg; `corner_angles_deg`), the corner's other facade (30, 15 deg), then the other corners' views ordered by how squarely their facade faces the sun (a view whose facade turns away from the sun is not planned at
-all: it cannot be mostly lit), the first sunlit one that looks along a line at least `view_apart_deg` (30) from every kept view; (3) when none is left, at most `shaded_views_max` (1) shaded corner view is kept, only if it shows a
+all: it cannot be mostly lit), the first sunlit one that looks along a line at least `view_apart_deg` (30) from every kept view; (3) when none is left, at most `shaded_views_max` (1 at that time, 0 since part 4) shaded corner view is kept, only if it shows a
 facade no sunlit view of the set shows (the drawn elevations and the frontal view are never dropped for their light: they take the allowance first); else the slot is dropped with the reason; (4) the aerial is tried from the corner
 with the most openings first, then the others, and takes the first sunlit one (still one aerial); (5) eye-level 3/4 (corner) views take `corner_lens_mm` 35 (range 32-40) instead of 26 and step back farther; the 26 mm only where no place at 35 is
 free (`lens_rule` says so); the frontal, elevation and entrance views keep 26. Everything is logged: every candidate view with its position, offset, sunlit share, status and why it was kept or not, per kept view `sun.decision`
@@ -13836,3 +13836,25 @@ so the aerial stays 16.4 deg from ext_1 and the decision says so. The slot that 
 sentence is kept, both yaml blocks are kept.
 
 Lesson (text for lessons add, the coordinator numbers it): A "views apart" rule holds between every pair of views of the set, the fixed ones (drawn elevations, the entrance view) and the aerial included, not only among the views the search chooses; and a rule that cannot be met is logged with its gap, never skipped.
+
+## Looks round L2, part 4: no shaded corner view by default (13 Dec 2026)
+
+**Cause** (review pass 2). The one shaded corner view of the set (`shaded_views_max: 1`) was real19's right facade at 27 % lit: a dark render of a facade that faces away from the sun, the kind the user complained about.
+
+**Rule.** `exterior_sun.shaded_views_max` is 0 in `defaults.yaml` and in `exterior.BUILTIN`: a corner slot with no sunlit view is dropped, with the reason (first reason and count, all candidates in the log). The drawn elevations and the frontal view stay exempt (never dropped for their light)
+and are noted in `exterior_sun.notes` and the build warnings. A brief that sets `shaded_views_max: 1` gets the old allowance back.
+
+**Files.** `wenart/defaults.yaml`, `wenart/blender/exterior.py` (BUILTIN, drop text), `tests/test_looksL2_sun_views_20261213.py` (a parametrized test for 6 azimuths, the pin and the real19 set).
+
+**Measured** (real19, sun 225 deg, 35 deg up). 4 views, all sunlit, 14 candidates planned:
+
+| view | placement | heading | offset to sun | lit |
+|---|---|---|---|---|
+| ext_1 | corner 1 A30, 35 mm | 38.0 | 173 | 92 % |
+| ext_2 | corner 4 B15, 35 mm (left facade) | 114.9 | 110 | 51 % |
+| ext_5 aerial | corner 1 | 54.4 | 171 | 98 % |
+| ext_6 frontal | main facade -y | 360 | 135 | 88 % |
+
+ext_3 (corner 3 faces the sun) and ext_4 (corner 4 A, 16 % lit) are dropped. The gaps are unchanged (aerial to ext_1 16.4 deg, logged).
+
+Lesson (text for lessons add, the coordinator numbers it): A view that shows a facade facing away from the sun is a dark render, not a view; the set has one view fewer instead, and only the views that are fixed by the drawings (elevations, the entrance) are kept shaded, with a note.

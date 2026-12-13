@@ -158,14 +158,14 @@ CLIP_END = 3000.0                                       # beyond the flat ground
 # ``exterior_sun:`` block of wenart/defaults.yaml (Blender's Python has no PyYAML; tests/test_looksL2_sun_views_20261213.py
 # pins the two).
 BUILTIN = {
-    "min_offset_deg": 45.0, "sunlit_min_share": 0.5, "shaded_views_max": 1, "view_apart_deg": 30.0,
+    "min_offset_deg": 45.0, "sunlit_min_share": 0.5, "shaded_views_max": 0, "view_apart_deg": 30.0,
     "corner_lens_mm": 35.0, "corner_lens_range_mm": [32.0, 40.0], "corner_angles_deg": [30.0, 15.0],
     "shadow_skip": ["tree", "plot_wall", "hedge", "ground"], "normal_eps_m": 0.05,
     "sun_to_main_facade_deg": 45.0,
 }
 SUN_MIN_OFFSET_DEG = BUILTIN["min_offset_deg"]            # no view looks within this of the sun's azimuth
 SUNLIT_MIN_SHARE = BUILTIN["sunlit_min_share"]            # a sunlit view: at least this share of its building rays lit
-SHADED_VIEWS_MAX = BUILTIN["shaded_views_max"]            # at most this many shaded views in a set
+SHADED_VIEWS_MAX = BUILTIN["shaded_views_max"]            # shaded corner views allowed in a set (0: none; the fixed views are exempt)
 VIEW_APART_DEG = BUILTIN["view_apart_deg"]                # corner views of a set look along lines this far apart
 CORNER_LENS_MM = BUILTIN["corner_lens_mm"]                # the eye-level 3/4 views' lens (32-40 mm)
 CORNER_LENS_RANGE_MM = tuple(BUILTIN["corner_lens_range_mm"])
@@ -1608,8 +1608,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     for k in range(4):
         if k not in chosen:
             reason = (f"no sunlit view for this slot: its own view {why_default.get(k) or 'was refused'}; no other sunlit "
-                      f"view looks along a different line, and a shaded view is allowed only {SHADED_VIEWS_MAX} time(s) "
-                      f"and only where it shows a facade no sunlit view shows")
+                      f"view looks along a different line, and {SHADED_VIEWS_MAX} shaded corner view(s) are allowed "
+                      f"(only where one shows a facade no sunlit view shows)")
             keep({"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
                   "index": k + 1, "dropped": True, "dropped_reason": reason, "corner": k + 1,
                   "sides": sides_at(corners[k]), "region_id": None, "variant": variant})
