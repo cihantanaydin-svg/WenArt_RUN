@@ -35,6 +35,9 @@ BUILTIN_PARAMS = {
     # round S7 (13 Dec 2026): a canopy label is a roof over its door (``levels.outdoor.canopy_space``; a brief's ``levels:`` block may set them: the levels stage runs after the brief)
     "canopy_door_reach_m": 4.5, "canopy_depth_m": 1.5, "canopy_depth_min_m": 0.8, "canopy_depth_max_m": 4.0,
     "canopy_side_m": 0.5, "canopy_head_gap_m": 0.10, "canopy_label_margin_m": 0.3,
+    "canopy_storey_reach_m": 3.0, "canopy_door_height_m": 2.1, "canopy_min_area_m2": 0.3, "canopy_open_edge_m": 0.3,
+    "canopy_mark_reach_m": 1.0, "canopy_slab_max_m": 0.5, "canopy_span_reach_m": 8.0, "canopy_wing_m": 0.5, "door_probe_m": 0.3,
+    "roof_surface_support_min": 0.5, "roof_surface_parapet_m": 0.9, "roof_surface_parapet_t_m": 0.2,
 }
 
 

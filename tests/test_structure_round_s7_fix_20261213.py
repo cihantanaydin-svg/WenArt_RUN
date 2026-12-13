@@ -76,3 +76,121 @@ def test_a_roof_only_is_no_surface_for_paths_plants_wells_or_hedges():
     hedge = {"id": "h1", "polyline": [[c_[0] - 0.5, c_[1]], [c_[0] + 0.5, c_[1]]], "width_m": 0.6}
     out, assumed = S.fit_hedges([hedge], pfs, [])
     assert assumed == [] and out[0]["polyline"] == hedge["polyline"]
+
+
+# ------------------------------------------------------------------------------------------------ the canopy's height
+from tests import _levels_fixture as F
+from tests.test_outdoor_spaces_20261026 import _two_levels
+
+
+def _canopy_with(marks, label_at=(8.0, -1.0)):
+    b = _box_building()
+    b["site"]["areas"] = [_area("Entrance canopy", label_at)]
+    b["level_marks"] = marks
+    return M.infer_levels(b)
+
+
+def _the(n):
+    return next(s for s in n["site"]["outdoor_spaces"] if s["kind"] == "canopy")
+
+
+def test_a_level_mark_at_the_canopy_label_gives_its_height_before_the_plan_floor_and_the_door_head():
+    plain = _the(_canopy_with([]))
+    assert plain["roof"]["top_z"] == pytest.approx(2.1 + 0.10 + 0.18)                  # head + gap + slab
+    one = _the(_canopy_with([F.mark("lm_a", 3.4, kind="ground_finished", point=(8.2, -0.9))]))
+    assert one["roof"]["top_z"] == pytest.approx(3.4) and "level mark" in one["z_source"]
+    two = _the(_canopy_with([F.mark("lm_a", 3.0, kind="ground_finished", point=(8.2, -0.9)),
+                             F.mark("lm_b", 3.2, kind="ground_finished", point=(7.8, -1.2))]))
+    assert two["roof"]["top_z"] == pytest.approx(3.2) and two["roof"]["thickness"] == pytest.approx(0.2)
+    assert two["z"] == pytest.approx(3.0) and "underside" in two["z_source"]
+    assert two["canopy"]["marks"] == ["lm_a", "lm_b"]
+
+
+def test_a_level_mark_far_from_the_label_or_of_another_plan_or_under_the_door_head_is_not_its_level():
+    far = _the(_canopy_with([F.mark("lm_a", 3.4, kind="ground_finished", point=(8.2, -4.0))]))
+    other = _the(_canopy_with([F.mark("lm_a", 3.4, kind="ground_finished", point=(8.2, -0.9), level="L9")]))
+    low = _the(_canopy_with([F.mark("lm_a", 1.0, kind="ground_finished", point=(8.2, -0.9))]))
+    thr = _the(_canopy_with([F.mark("lm_a", 3.4, kind="threshold", point=(8.2, -0.9))]))
+    for c in (far, other, thr):
+        assert c["roof"]["top_z"] == pytest.approx(2.38), c["z_source"]
+    assert low["roof"]["top_z"] == pytest.approx(2.38) and "not taken" in low["z_source"]
+
+
+def test_the_canopy_mark_reach_is_a_named_threshold_a_brief_may_set():
+    b = _box_building()
+    b["site"]["areas"] = [_area("Entrance canopy", (8.0, -1.0))]
+    b["level_marks"] = [F.mark("lm_a", 3.4, kind="ground_finished", point=(8.2, -2.5))]
+    assert _the(M.infer_levels(copy.deepcopy(b)))["roof"]["top_z"] == pytest.approx(2.38)
+    b["project"]["brief"] = {"levels": {"canopy_mark_reach_m": 2.0}}
+    assert _the(M.infer_levels(b))["roof"]["top_z"] == pytest.approx(3.4)
+
+
+# ------------------------------------------------------------------------------------------------ two labels, one door
+def _two_labels(mark_on):
+    b = _two_levels()
+    b["site"]["areas"] = [_area("GİRİŞ SAÇAĞI", (8.0, -1.0), level="L0"), _area("GİRİŞ SAÇAĞI", (8.0, -1.0), level="L1")]
+    b["level_marks"] = [F.mark("lm_a", 3.0, kind="ground_finished", point=(8.1, -0.9), level=mark_on)]
+    return M.infer_levels(b)
+
+
+def test_of_two_labels_of_one_door_the_one_with_the_drawing_wins_the_order_of_plans_only_breaks_a_tie():
+    tie = _two_labels("L9")
+    c = [s for s in tie["site"]["outdoor_spaces"] if s["kind"] == "canopy"]
+    assert len(c) == 1 and c[0]["level_id"] == "L0"                                 # a tie: the lower storey's label
+    n = _two_labels("L1")                                                           # the mark is on the upper plan
+    c = [s for s in n["site"]["outdoor_spaces"] if s["kind"] == "canopy"]
+    assert len(c) == 1 and c[0]["level_id"] == "L1" and c[0]["roof"]["top_z"] == pytest.approx(3.0)
+    ref = next(a for a in n["site"]["areas"] if a["level_id"] == "L0")
+    assert "more of the drawing stands behind it" in ref["space"]["reason"]
+
+
+# ------------------------------------------------------------------------------------------------ the canopy's size
+def _wings_building(wings=True):
+    b = _box_building()
+    if wings:                                              # two wings of the door's storey, 1.5 m out of the facade
+        b["rooms"] += [F._room("r_w_west", [(5.0, -1.5), (6.5, -1.5), (6.5, 0.0), (5.0, 0.0)], "storage", label="Depo"),
+                       F._room("r_w_east", [(9.5, -1.5), (11.0, -1.5), (11.0, 0.0), (9.5, 0.0)], "storage", label="Depo")]
+    b["site"]["areas"] = [_area("Entrance canopy", (8.0, -1.0))]
+    return M.infer_levels(b)
+
+
+def test_a_door_between_two_wings_gets_a_canopy_from_wall_to_wall_and_the_default_is_a_finding():
+    c = _the(_wings_building())
+    xs = [p[0] for p in c["polygon"]]
+    assert c["method"] == "canopy spanning its inner corner"
+    assert min(xs) == pytest.approx(6.5, abs=0.05) and max(xs) == pytest.approx(9.5, abs=0.05)     # wing to wing
+    assert c["canopy"]["shape_read"] is False
+    assert c["canopy"]["finding"]["rule"] == "S7-canopy-shape" and "drawn shape not read" in c["canopy"]["finding"]["reason"]
+
+
+def test_a_door_in_a_plain_facade_keeps_the_door_wide_default_and_logs_it_as_a_finding():
+    c = _the(_wings_building(wings=False))
+    xs = [p[0] for p in c["polygon"]]
+    assert c["method"] == "canopy over its door" and max(xs) - min(xs) == pytest.approx(2.0, abs=0.05)
+    assert "default rectangle, drawn shape not read" in c["canopy"]["finding"]["reason"]
+
+
+def test_a_drawn_face_is_read_as_the_shape_and_logs_no_finding():
+    b = _box_building()
+    area = _area("Entrance canopy", (8.0, -1.0))
+    area["polygon"] = [[6.0, -0.1], [10.0, -0.1], [10.0, -2.0], [6.0, -2.0]]
+    b["site"]["areas"] = [area]
+    c = _the(M.infer_levels(b))
+    assert c["canopy"]["shape_read"] is True and "finding" not in c["canopy"] and c["method"] == "drawn face"
+
+
+# ------------------------------------------------------------------------------------------------ the door probe
+def test_a_door_in_a_thick_wall_still_faces_the_space_outside_it():
+    from shapely.geometry import Polygon
+
+    from wenart.ingest import outdoor_checks as OC
+
+    b = F.building()
+    wall = next(w for w in b["walls"] if w["id"] == "w_1")
+    wall["thickness"] = 0.8                                               # the wall's inner face at y = 0.4
+    b["rooms"] = [F._room("r_hall", [(6.1, 0.4), (9.9, 0.4), (9.9, 7.9), (6.1, 7.9)], "hall", label="Hol")]
+    door = next(o for o in b["openings"] if o["id"] == "d_front")
+    outside = Polygon([(7.0, -0.4), (9.0, -0.4), (9.0, -3.0), (7.0, -3.0)])
+    assert OC.faces_outdoors(b, door, outside), "both probes fell in the wall: the door was no landing"
+    inside = Polygon([(7.0, 1.0), (9.0, 1.0), (9.0, 3.0), (7.0, 3.0)])
+    assert not OC.faces_outdoors(b, door, inside)                          # a space on the room's side is not outside it

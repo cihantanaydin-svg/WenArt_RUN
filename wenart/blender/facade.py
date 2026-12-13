@@ -547,6 +547,13 @@ CANOPY = {"eaves_gap_m": 0.5, "probe_m": 0.6, "window_gap_m": 0.15, "min_over_do
           "plate": (0.08, 0.012, 0.16)}
 
 
+def _canopy_roof_t() -> float:
+    """The slab thickness of a roof record that names none (``levels.outdoor.SPACE["roof_t"]``, one source)."""
+    from wenart.levels import outdoor as OD
+
+    return float(OD.SPACE["roof_t"])
+
+
 def canopy_height(e: dict, o: dict, lv: dict, door_top: float, building: dict, levels: Sequence[dict],
                   roof_model: Optional[dict], face) -> tuple[Optional[float], str]:
     """``(top z, reason)`` of an entrance door's canopy, or ``(None, why not)`` (pure; lesson UL171): none where the
@@ -573,7 +580,7 @@ def canopy_height(e: dict, o: dict, lv: dict, door_top: float, building: dict, l
     for sp in (building.get("site") or {}).get("outdoor_spaces") or []:
         rf = sp.get("roof") if isinstance(sp, dict) and isinstance(sp.get("roof"), dict) else None
         if rf and len(rf.get("polygon") or []) >= 3 and G.point_in_polygon(probe, rf["polygon"]) \
-                and float(rf.get("top_z") or 0.0) - float(rf.get("thickness") or 0.18) - door_top >= CANOPY["min_over_door_m"] - 1e-6:
+                and float(rf.get("top_z") or 0.0) - float(rf.get("thickness") or _canopy_roof_t()) - door_top >= CANOPY["min_over_door_m"] - 1e-6:
             return None, (f"no canopy over {e['opening_id']}: the roof of {sp.get('id')} ({sp.get('label') or sp.get('kind')}) "
                           f"covers the door already (round S7)")
     elev = float(lv["elevation"])

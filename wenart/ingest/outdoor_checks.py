@@ -44,6 +44,8 @@ from __future__ import annotations
 import math
 from typing import Optional
 
+from wenart.levels.rules import BUILTIN_PARAMS as _R
+
 RECT_AREA_SHARE = (0.8, 1.2)    # a rectangle fallback within this share of the stated area is the space
 UPPER_REACH_M = 2.0             # an inferred upper space reaches at most this beyond the storeys under it
 MARK_REACH_M = 1.2              # a level mark this close to the label is the label's own
@@ -52,12 +54,13 @@ TWIN_REACH_M = 0.6              # a space of another storey this close (centres)
 UPPER_MIN_M = 0.5               # a storey this far over the ground storey is an upper storey
 LOW_SILL_M = 0.60               # a window this near the floor facing a doorless space is its probable door
 RULE = "A-R16"
+CANOPY_SHAPE_RULE = "S7-canopy-shape"      # ... a canopy built as a default rectangle: the drawn shape is not read (a finding)
 CANOPY_RULE = "S7-canopy"       # 13 Dec 2026 (round S7): a canopy is a roof over its door (its refusals are made again on every run)
 OUTSIDE_RULE = "S7-outside"     # ... an inferred rectangle stays outside the building, a door lands through an outer wall only
 ROOF_SURFACE_RULE = "S7-roof-surface"   # ... a space labelled as not walkable is a roof surface
 RULES = (RULE, CANOPY_RULE)     # the refusals the levels model makes again on every run
 OPEN_AIR_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
-DOOR_PROBE_M = 0.3              # S7: the two sides of a door are read this far off its wall's centre line
+DOOR_PROBE_M = _R["door_probe_m"]   # S7: the two sides of a door are read this far past its wall's face (= defaults.yaml levels:)
 UPPER_PAST_M2 = 0.5             # 28 Nov 2026 (fold of round 5b's upper support): less past the storey below is no reach
 UPPER_TOL_M = 0.05              # ... a reach within this of UPPER_REACH_M is a drawing tolerance (the cut stays within it)
 UPPER_KEEP_M2 = 1.0             # ... a cut leaving less than this keeps nothing of the space
@@ -128,7 +131,9 @@ def faces_outdoors(building: dict, o: dict, sp, rooms: Optional[list] = None) ->
         return True
     nx, ny = -(by - ay) / ln, (bx - ax) / ln
     cx, cy = float(o["center"][0]), float(o["center"][1])
-    probes = [Point(cx + nx * DOOR_PROBE_M, cy + ny * DOOR_PROBE_M), Point(cx - nx * DOOR_PROBE_M, cy - ny * DOOR_PROBE_M)]
+    # a thick wall: the probe starts at the wall's face (half its thickness from the centre line), not at the centre line
+    reach = float(wall.get("thickness") or 0.0) / 2.0 + DOOR_PROBE_M
+    probes = [Point(cx + nx * reach, cy + ny * reach), Point(cx - nx * reach, cy - ny * reach)]
     inside = [any(r.buffer(0.05).contains(p) for r in rooms) for p in probes]
     if inside[0] == inside[1]:
         return False                    # both sides are rooms (an interior door), or both are open (no door of a room)
