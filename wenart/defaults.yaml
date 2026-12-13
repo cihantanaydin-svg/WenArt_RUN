@@ -480,3 +480,6 @@ angled_walls:
   join_overlap_m: 0.02         # a wall within angled_deg of the axes meeting another such wall runs on this far into its face (not to the centre line)
   join_gap_m: 0.60             # ... and overlapping or at most this far apart along the line (a crossing wall) are one wall
   small_bin_deg: 0.25          # the openings reader's frames within angled_deg of the plan's own are this fine
+  join_touch_m: 0.05           # walls of one drawn line that touch or stop this near each other are one wall
+  line_gap_m: 3.0              # one drawn line is decided as a whole across gaps up to this (the openings reader's gap_max_m)
+  join_slack_m: 0.05           # two near-axis walls whose ends meet within this past each other's face are an L corner

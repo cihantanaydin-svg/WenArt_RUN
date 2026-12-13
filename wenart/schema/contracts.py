@@ -184,7 +184,7 @@ def check_evidence_entry(ev, where: str) -> list:
 
 def check_angled_evidence(ev, where: str) -> list:
     """S2 (13 Dec 2026): the record ``evidence["angled"]`` of a wall the wall reader builds on its drawn angle
-    (``walls.angled_face_walls``; written there, read by ``openings.at_angle`` to keep the wall out of the axis pieces):
+    (``walls.angled_face_walls`` and ``walls.angled_band_walls``: the face-pair and the filled-band walls; written there, read by ``openings.at_angle`` to keep the wall out of the axis pieces; the walls of the G3 angled frames carry none and are tested by their angle):
     ``off_deg`` (the angle off the plan's axes), ``length_m``, ``drift_m`` (what an axis rectangle would drift over that
     length) as numbers and ``rule`` (text). An entry without the record is no angled wall."""
     rec = ev.get("angled") if isinstance(ev, dict) else None

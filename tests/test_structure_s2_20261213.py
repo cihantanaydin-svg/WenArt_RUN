@@ -210,7 +210,10 @@ def test_the_thresholds_match_defaults_yaml():
     block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["angled_walls"]
     assert block == {"angled_deg": W.ANGLED_DEG, "min_off_deg": W.ANGLED_MIN_OFF_DEG, "drift_share": W.ANGLED_DRIFT_SHARE,
                      "join_angle_deg": W.ANGLED_JOIN_ANGLE_DEG, "join_off_m": W.ANGLED_JOIN_OFF_M,
-                     "join_gap_m": W.ANGLED_JOIN_GAP_M, "join_overlap_m": W.ANGLED_JOIN_OVERLAP_M, "small_bin_deg": O.ANGLED_SMALL_BIN_DEG}
+                     "join_gap_m": W.ANGLED_JOIN_GAP_M, "join_overlap_m": W.ANGLED_JOIN_OVERLAP_M, "small_bin_deg": O.ANGLED_SMALL_BIN_DEG,
+                     "join_touch_m": W.ANGLED_JOIN_TOUCH_M, "line_gap_m": W.ANGLED_LINE_GAP_M,
+                     "join_slack_m": W.ANGLED_JOIN_SLACK_M}
+    assert W.ANGLED_LINE_GAP_M == O.GAP_MAX_M
 
 
 def test_near_axis_walls_meet_face_to_face():
@@ -225,3 +228,172 @@ def test_near_axis_walls_meet_face_to_face():
     slanted = _wall((0.0, 5.0), (8.0, 7.3))
     post = _wall((4.0, 0.0), (4.0, 5.9), t=0.1)
     assert W.join_angled_ends([slanted, post], [slanted], theta=0.0) == 1 and abs(post.end[1] - 6.15) < 0.01
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 1
+def _band_wall(a, b, t=0.2):
+    return _wall(a, b, t)
+
+
+def _corner_square_cover(walls, w1, w2):
+    """The share of the square where the two walls' bands cross (the lines extended) that the walls' union covers."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    def line(w):
+        dx, dy = w.end[0] - w.start[0], w.end[1] - w.start[1]
+        n = math.hypot(dx, dy)
+        return LineString([(w.start[0] - dx / n * 50, w.start[1] - dy / n * 50), (w.end[0] + dx / n * 50, w.end[1] + dy / n * 50)])
+    a = line(w1).buffer(w1.thickness / 2.0, cap_style=2)
+    b = line(w2).buffer(w2.thickness / 2.0, cap_style=2)
+    sq = a.intersection(b)
+    u = unary_union([LineString([w.start, w.end]).buffer(w.thickness / 2.0, cap_style=2) for w in walls])
+    return u.intersection(sq).area / sq.area
+
+
+def _l_corner():
+    south = _wall((0.0, 0.0), (10.0, 0.35), entity="S")                  # 2 deg off, the longer wall
+    east = _wall((10.15, 0.45), (10.05, -7.0), entity="E")               # 0.8 deg off, meets its end
+    # each stops 5 cm short of the other's centre line
+    return south, east
+
+
+def test_an_l_corner_of_two_near_axis_walls_is_closed_by_the_longer_wall_running_through():
+    south, east = _l_corner()
+    south.end = (10.1, 0.3535)
+    east.start = (10.145, 0.3)
+    assert W.join_angled_ends([south, east], [south, east], theta=0.0) >= 1
+    assert _corner_square_cover([south, east], south, east) > 0.98
+    assert any(r["kind"].startswith("L corner") for w in (south, east) for r in w.evidence.get("run_on", []))
+    # the longer wall went on past the other's centre line to its far face, the shorter one only to the near face
+    assert south.end[0] > 10.15 and east.start[1] < 0.3 + 0.2
+
+
+def test_a_t_junction_still_runs_on_only_to_the_face():
+    facade = _wall((0.0, 5.0), (12.0, 5.42))
+    stub = _wall((6.0, 0.0), (6.0, 5.0), t=0.1)                           # 21 cm short of the facade's centre line
+    assert W.join_angled_ends([facade, stub], [facade], theta=0.0) == 1
+    run = stub.evidence["run_on"][0]
+    assert run["kind"].startswith("T junction") and run["onto"] == "w" and run["metres"] > 0.0
+    assert stub.end[1] == pytest.approx(5.21 - 0.1 + W.ANGLED_JOIN_OVERLAP_M, abs=0.01)
+
+
+def _windowed_house(deg, gap, xs, width=12.0):
+    """A house whose north facade is drawn ``deg`` off the axes as face lines broken at window gaps (``gap`` wide, centred
+    at ``xs``), three window lines across each gap on a window layer (generated)."""
+    from wenart.ingest.generic.model import TextRun
+    s = math.tan(math.radians(deg))
+    top_in, top_out = (lambda x: 5.0 - 0.2 + s * x), (lambda x: 5.0 + s * x)
+    faces = [R.stroke([(0, 0), (width, 0), (width, 5 + s * width)]), R.stroke([(0, 5), (0, 0)]),
+             R.stroke([(0.2, 0.2), (width - 0.2, 0.2)]), R.stroke([(0.2, 0.2), (0.2, top_in(0.2))]),
+             R.stroke([(width - 0.2, 0.2), (width - 0.2, top_in(width - 0.2))])]
+    cuts = [0.0] + [v for x in xs for v in (x - gap / 2, x + gap / 2)] + [width]
+    wins = []
+    for i in range(0, len(cuts), 2):
+        a, b = cuts[i], cuts[i + 1]
+        faces.append(R.stroke([(a, top_out(a)), (b, top_out(b))]))
+        ai, bi = max(a, 0.2), min(b, width - 0.2)
+        faces.append(R.stroke([(ai, top_in(ai)), (bi, top_in(bi))]))
+        if i > 0:
+            faces.append(R.stroke([(a, top_in(a)), (a, top_out(a))]))
+        if i + 1 < len(cuts) - 1:
+            faces.append(R.stroke([(b, top_in(b)), (b, top_out(b))]))
+    for x in xs:
+        a, b = x - gap / 2, x + gap / 2
+        for f in (0.0, 0.1, 0.2):
+            wins.append(R.stroke([(a, top_in(a) + f), (b, top_in(b) + f)]))
+    for st in faces:
+        st.layer = "W1"
+    for st in wins:
+        st.layer = "WINDOW"
+    return R.synthetic_page(faces + wins, [TextRun(id="t1", text="SALON", box=(3.4, 2.4, 4.4, 2.6), height=0.2)])
+
+
+def _north(walls):
+    return sorted((w for w in walls if min(w.start[1], w.end[1]) > 4.0 and math.dist(w.start, w.end) > 1.0),
+                  key=lambda w: min(w.start[0], w.end[0]))
+
+
+@pytest.mark.parametrize("deg,gap,xs", [(2.0, 1.0, [3.0, 6.5, 9.0]), (2.0, 1.0, [4.0, 8.0]), (1.5, 1.2, [4.0, 8.0])])
+def test_a_facade_with_windows_is_decided_as_one_drawn_line(deg, gap, xs):
+    """Every pier is shorter than the length an axis rectangle holds, the line as a whole is not: one angle for all of
+    them and every window read."""
+    walls, info, rest = _read(_windowed_house(deg, gap, xs))
+    north = _north(walls)
+    assert north and all(abs(_ang(w) - deg) < 0.1 for w in north), [(round(_ang(w), 2), round(math.dist(w.start, w.end), 2)) for w in north]
+    walls2, openings, _, _ = O.gaps_and_openings(walls, rest, "t.pdf", 1)
+    assert sorted(round(o.center[0], 1) for o in openings if o.kind == "window") == sorted(xs)
+    assert all(abs(_ang(w) - deg) < 0.1 for w in _north(walls2))
+
+
+def test_a_mixed_facade_keeps_its_windows_and_builds_every_piece_at_the_lines_angle():
+    walls, info, rest = _read(_windowed_house(2.0, 0.6, [2.0, 6.0]))
+    assert all(abs(_ang(w) - 2.0) < 0.1 for w in _north(walls))
+    walls2, openings, _, _ = O.gaps_and_openings(walls, rest, "t.pdf", 1)
+    assert len([o for o in openings if o.kind == "window"]) == 2
+
+
+def test_a_short_slightly_turned_line_with_windows_stays_on_the_axis():
+    walls, info, rest = _read(_windowed_house(0.4, 1.0, [4.0, 8.0]))
+    assert info.get("angled_walls", 0) == 0 and all(_ang(w) < 1e-6 for w in walls)
+
+
+def test_a_line_is_decided_on_its_drawn_span_through_a_window_gap():
+    page = _windowed_house(2.0, 1.0, [3.0, 6.5, 9.0])
+    prims = W.wall_primitives(page, 1.0)
+    prims, _ = W.face_pair_walls(page, 1.0, prims)
+    out, used, notes = W.angled_face_walls(prims, 0.0, "t.pdf", 1, None)
+    north = [w for _k, w in out if min(w.start[1], w.end[1]) > 4.0]
+    assert len(north) >= 2 and all(abs(_ang(w) - 2.0) < 0.1 for w in north)         # piers: gaps of a window stay gaps
+    assert all(w.evidence["angled"]["length_m"] > 11.0 for w in north)              # but the decision is on the line
+    assert notes == []
+    short = _windowed_house(0.8, 1.0, [3.0], width=6.0)
+    prims = W.wall_primitives(short, 1.0)
+    prims, _ = W.face_pair_walls(short, 1.0, prims)
+    out, used, notes = W.angled_face_walls(prims, 0.0, "t.pdf", 1, None)
+    assert out == [] and any("kept on the axis" in n for n in notes)
+
+
+def test_one_and_a_half_degrees_on_the_production_path():
+    page = _tilted_house(1.5)
+    prims = W.wall_primitives(page, 1.0)
+    prims, _ = W.face_pair_walls(page, 1.0, prims)
+    out, used, notes = W.angled_face_walls(prims, 0.0, "t.pdf", 1, None)
+    assert len(out) == 1 and used and abs(_ang(out[0][1]) - 1.5) < 0.1 and abs(out[0][1].evidence["angled"]["off_deg"] - 1.5) < 0.1
+
+
+def test_the_frame_of_a_bin_takes_every_wall_of_its_bin():
+    long_ = _wall((0.0, 0.0), (14.0 * math.cos(math.radians(2.13)), 14.0 * math.sin(math.radians(2.13))))
+    short = _wall((0.0, 10.0), (8.0 * math.cos(math.radians(2.37)), 10.0 + 8.0 * math.sin(math.radians(2.37))))
+    axis = [_wall((0, 0), (0, 12)), _wall((14, 0), (14, 12)), _wall((0, 12), (14, 12)), _wall((3, 0), (3, 12)),
+            _wall((6, 0), (6, 12))]
+    walls = [long_, short] + axis
+    plan = O.dominant_angle(walls)
+    frames = O.angled_frames(walls, plan)
+    assert len(frames) == 1
+    covered = set()
+    for f in [plan] + frames:
+        covered |= {p.k for p in O.pieces_of(walls, f)[0]}
+    assert covered == set(range(len(walls)))                                  # no wall falls into no frame
+    on_frame = {p.k for p in O.pieces_of(walls, frames[0])[0]}
+    assert on_frame == {0, 1}                                                 # both walls of the bin, none of the axis walls
+
+
+def test_the_join_of_collinear_pieces_follows_the_switch_and_only_near_axis_walls(monkeypatch):
+    a = _wall((0.0, 0.0), (4.0, 0.14), entity="A")
+    b = _wall((4.0, 0.14), (8.0, 0.28), entity="B")
+    assert W.join_collinear_angled([(1, a), (2, b)], 0.0)[1] == 1
+    steep_a = _wall((0.0, 0.0), (4.0, 1.2), entity="A")                         # 16.7 deg
+    steep_b = _wall((4.0, 1.2), (8.0, 2.4), entity="B")
+    assert W.join_collinear_angled([(1, steep_a), (2, steep_b)], 0.0)[1] == 0
+    gap = _wall((4.3, 0.1505), (8.0, 0.28), entity="G")                         # a 0.3 m gap: a window, stays a gap
+    assert W.join_collinear_angled([(1, a), (2, gap)], 0.0)[1] == 0
+    monkeypatch.setenv("WENART_RULES_OFF", "angled_wall")
+    assert W.join_collinear_angled([(1, a), (2, b)], 0.0)[1] == 0
+
+
+def test_a_filled_band_wall_carries_the_angled_record():
+    t = 0.2
+    prim = W.WallPrim(kind="dxf_hatch", entity="h", stroke_ids=[], method="vector", confidence=0.9, polygons=[_band(8.0, 1.5, t)])
+    out = W.angled_band_walls([prim], 0.0, "t.pdf", 1, None)
+    assert len(out) == 1 and out[0][1].evidence["angled"]["rule"] == "angled_wall"
