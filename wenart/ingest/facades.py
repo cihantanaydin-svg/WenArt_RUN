@@ -116,6 +116,26 @@ def notes(level, edges: list, texts: Optional[list], side_points: Optional[list]
     return out
 
 
+def street_sides(outline, items: list) -> list:
+    """The street texts as plot sides (pure; review pass 2 of L3, S3): ``items`` ``[{text, at, ...}]`` (the side texts of kind
+    street, ``at`` in the building frame) and the outline (a shapely polygon): the side of the outline a text lies on is
+    the axis its offset from the outline's centre is largest along, in half-extents (``+x`` ... ``-y``). ``[(axis, item)]``,
+    language neutral: the text decides nothing but that it is a street."""
+    if outline is None or outline.is_empty:
+        return []
+    x0, y0, x1, y1 = outline.bounds
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    hw, hh = max((x1 - x0) / 2.0, 0.5), max((y1 - y0) / 2.0, 0.5)
+    out = []
+    for it in items:
+        dx, dy = (it["at"][0] - cx) / hw, (it["at"][1] - cy) / hh
+        if abs(dx) < 1.0 and abs(dy) < 1.0:
+            continue                                   # inside the outline's box: no side
+        axis = ("+x" if dx > 0 else "-x") if abs(dx) >= abs(dy) else ("+y" if dy > 0 else "-y")
+        out.append((axis, it))
+    return out
+
+
 def _next_floor(b: dict, lv: dict) -> Optional[float]:
     base = sorted((x for x in b.get("levels") or [] if not x.get("base_level_id")),
                   key=lambda x: (x.get("order") or 0, x["id"]))

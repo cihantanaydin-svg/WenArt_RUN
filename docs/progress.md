@@ -14460,3 +14460,144 @@ and counts a `reached_by` door as a way in. (P4-4) `levels/edits.py` allows `sol
 record carries a ramp for the drop, the build waits for the way-down round; a warning says so); steps stay refused. (P4-5) the
 fallback sorts of `facade.main_entrance` and `core_rules` use `max(0, rise)`. (P4-6) the `room_details.intercoms` case is in the
 consumer test.
+
+## Looks round L3: every plot gets an inferred street and neighbours (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". Diagnosis row 5 (`looks/diag_looks.md`): every view of real13 and real19 is a flat
+lawn to the horizon with a hedge rectangle and three trees: no street, no pavement, no path, no neighbours (`plot_source none`, `paths []`, no `streets` record).
+
+**Cause.** `site.outside_roads` built a street only from the dead end of a drawn drive (`road_dead_ends`), and `neighbour_plots` / `neighbour_houses` only
+around that street. The one fallback (`inferred_forecourt`, UL252) needs a main-facade entrance door at grade that opens onto no outdoor space: real13's
+main door opens onto a drawn balcony (`onto`), real19 has no door at grade. real04's street, fences and neighbours came only from its drive.
+
+**Rule (a rule for every plot).** Where no drive, no forecourt and no street is drawn (no `road` area came of them), `site.street_side` infers the street on the
+plot edge a ray from the outline's centre leaves by, along the main facade's direction; the plot is the drawn plot or the outline + `plot_margin_m`.
+`outside_roads(seeds=...)` builds on that edge the same street section a drive's street has (carriageway `street_w_m`, pavement `pave_m` on each side, kerbs, dashed
+centre line, lamps, edging), `street_half_length_m` (100 m) each way from the middle of the edge (a drive's street keeps its 1000 m), the fenced neighbouring plots on
+the other sides (`neighbour_plots`) and, through the existing `neighbour_houses` rule, their houses.
+
+**One main facade (review pass 1 of L3).** `site.main_facade` is the single decision, taken once by `site_plan` and stored as `prep["main_facade"]` (`build.prepare`);
+`street_side`, `inferred_forecourt`, `inferred_site` and `exterior.plan_exterior(main=...)` take that record and never decide again (the next round L2 reads
+`prep["main_facade"]` too). Order: (1) an entrance the reading marks `main: True` (`decided_by: reading_main_entrance`); (2) the side with most entrance doors
+that reach the ground (a door high over the ground with no flight, a balcony door, does not count: `reaches_ground`); (3) most outside openings; (4) the longest
+facade (`longest_facade_direction`, now inside `main_facade`); (5) -y with no outline. The reason and `decided_by` go to `assumed` (`main_facade`). real13: the street
+faced a balcony door 2.97 m up with no flight (`d_L0_012`); the reading marks `d_L-1_002` as the main entrance (outward +y, no rise), so the street now runs on
+the +y edge. A street-side entrance that cannot be reached (`unreachable`), a street with no entrance that reaches the ground, and a street-facing door whose path
+was dropped (UL129 surface in the way) are findings in `warnings` and `assumed` (`entrance_unreachable`, visitor check Q9), never silence.
+
+**Paths.** An entrance whose straight way out meets the street's plot edge keeps `entrance_paths`; any other entrance (a side or back door) gets a shortest path
+round the building (`street_route`), now built as straight legs with a square level landing at each bend (`architect.path_areas`, one path area per leg, `areas`
+of the record): `grading.path_plan` only grades a straight strip, so the old bent polygon was draped ungraded; every leg is now stepped or sloped and pinned
+(`graded_paths`). A path whose start lies more than `start_mismatch_m` (1 m) over or under the door's ground is dropped with the reason and a finding (the steps
+cannot bridge it). A path ends where it arrives at another surface (`ends_at`) and is dropped when shorter than `PATH_STOP["min_m"]` or when no way exists; the
+hedge opens where its end meets the edge.
+
+**Neighbours and cameras.** `view_corridor` (`view_corridor_m` = 50 m): the strip in front of the main facade, as wide as the outline; no neighbour house covers it
+(skipped with the reason), because the frontal and corner exterior views stand there and look back at the building. Before this, real19's frontal view ext_6 was
+dropped ("inside the neighbour"). A test builds a long box with and without the street and checks that the camera set never shrinks.
+
+**What a drawn street does.** A drawn drive that reaches the plot edge makes a street (nothing is inferred). A drawn drive that stops farther than
+`ROADS["link_m"]` from the edge points the street: `street_side` takes the edge its dead end leads to (`decided_by: drawn_drive`). A drawn plot is the edge the street
+follows. A drawn road or drive area that touches no plot edge is not otherwise read (the claim "a drawn street wins" is exactly this). Switch: `inferred_street.enabled`
+(false = the rule of before). `INFERRED_STREET` now holds only values the code reads (`enabled`, `street_half_length_m`, `view_corridor_m`, `start_mismatch_m`,
+`route_clear_m`, `lead_step_m`, `lead_max_m`, `goal_inset_m`, `goal_edge_m`); the street width, pavement and margin stay in `ROADS`, `STREET` and `INFERRED`.
+
+**Files.** `wenart/blender/site.py` (`INFERRED_STREET`, `main_facade`, `reaches_ground`, `street_side`, `view_corridor`, `street_route`, `street_paths`,
+`_edge_street`, `_edge_of`, `drawn_surfaces`, `outside_roads` / `with_outside_roads` `seeds`, `inferred_site` `street` / `main`, `neighbour_houses` `view_free`,
+`boundary_segments` routed, `site_plan`, the scene manifest), `wenart/blender/build.py` (`prepare`), `wenart/blender/exterior.py` (`plan_exterior(main=)`),
+`wenart/schema/contracts.py` (`check_inferred_street`, `check_main_facade`, `check_routed_path`, enforced where the records are made), `wenart/defaults.yaml`
+(`inferred_street:`; the module's `INFERRED_STREET` is the copy, a test pins the two and that every key is read).
+
+**Tests.** `tests/test_looksL3_street_20261213.py`, 29: a generated plot case without drive or street (street on the entrance side, pavement, kerbs, lamps, neighbours
+with fences and houses, all listed), a drawn plot, a drawn drive that joins (unchanged) and one that stops short (the street follows its edge), the switch, the edge for
+all four facade directions and a bent plot, the one decision (`main_facade` order: the reading's main entrance, the door high over the ground, openings, the longest
+facade; `street_side` never decides again; the cameras take the record), the street half-length, the view corridor and the camera set that never shrinks, the routed
+path (never through the building, inside the plot, square end, hedge gap, straight legs graded on a slope, start mismatch dropped with a finding), a blocked route, a
+path that ends at a surface, an entrance on the street side that cannot be reached and a street-facing door with a dropped path (findings), the thresholds against
+`defaults.yaml`, the contracts. The broader site and exterior tests: see the run noted in the commit.
+
+**Measured on the stored `building_built.json` of the pod run `20261213-094121-full` (CPU, `site_plan` and `prepare` as the build calls them; final head after review pass 2; real19 with `site.streets` written by the reading's own `_street_records` from the stored sheets).**
+
+| | real13 before | real13 final | real19 before | real19 final |
+|---|---|---|---|---|
+| main facade | -y | -y (`outside_openings`: the reading's main door `d_L-1_002` conflicts with the terrain, so it decides nothing) | +y (cameras), -y (sun) | -y (`outside_openings`) |
+| streets | none | 1 inferred, -y edge, 81 m (the ground extent) | none | 3 named by the drawing (`drawn_street`): -y Aşık Mahzuni Sokağı, +y Türkü Sokağı, +x Birey Sokağı; 200 m each way across the crossing, no street on -x |
+| kerb runs, dashes, lamps | 0, 0, 0 | 2, 9, 3 | 0, 0, 0 | 20, 66, 21 |
+| neighbouring plots, houses | 0, 0 | 3, 2 (1 plot too small for a house) | 0, 0 | 1, 1 (only the -x side: the sides with a named street get none) |
+| paths | 0 | 0 (`d_L-1_002` conflicts with the terrain: no path; `d_L0_012` is a balcony door, no flight) | 0 | 0 (no door at grade) |
+| findings (Q9) | none | `entrance_conflict:d_L-1_002` (threshold -3.00 against terrain -0.24), `entrance d_L0_012 faces the street ... cannot be reached`, "no entrance door reaches the ground" | none | "no entrance door is drawn at grade: the street at the -y edge leads to no door" |
+| exterior cameras | 6 (ext_2 to ext_7) | 6 (ext_2 to ext_7; the frontal ext_7 is back; the elevation ext_6 moved 19.4 m in front of its facade with the 14 mm lens: "the building does not fit", a neighbour's fence stood in the way) | 6 (ext_1 to ext_6) | 6 (ext_1 to ext_6, ext_6 frontal at the same place, no plot or fence on its sight line) |
+
+The first L3 commit had 5 cameras on real19 (ext_6 lost) and review pass 1's single main facade gave real13 5 cameras (+y); both are 6 now. Top views of the same site plans, drawn
+in Blender 5.2.2 (Cycles CPU, flat emission colours, orthographic from above, `l3_blender_top.py`; the full scene build was not run), named here:
+`/tmp/claude-0/s/802876671724/scratchpad/looks/L3_evidence/real13_site_top_blender.png` and `real19_site_top_blender.png` (matplotlib plans of the first commit: `real13_site_after.png`,
+`real19_site_after.png`). A street text counts by the reader's own verdict (pass 3 of L3 below replaces the first rule, which used the region box): the real19 text "temel sokak" lies outside the outline of its plan, so
+it is no street.
+
+Lesson (text for lessons add, the coordinator numbers it): When the documents draw no drive and no street, the site still gets a street: a street with its pavement
+runs along the plot edge in front of the one main (entrance) facade, the neighbouring fenced plots with their houses stand around but never in the strip the exterior
+views look through, and a path of straight, graded legs leads from the street to each entrance at grade; an entrance the street cannot reach is a finding (visitor check
+Q9); all `inferred` with the reason, a drawn drive, street or plot wins (user, 13 Dec 2026: "Terrible renders continues you need to fix them"; looks round L3).
+
+**Review pass 2 of L3 (13 Dec 2026).** (B1) Neighbour plots, not only houses, stay out of the view corridor (`neighbour_plots(keep_free=)`); `ExteriorModel` knows
+the neighbour fences (a closed wall of the fence height) and the neighbour plots: no eye-level camera stands in a plot below `neighbour_plot_top_m`, and a view is
+refused when a fence crosses its line to the aim within `fence_sight_clear_m` (both in `inferred_street:`). real19's frontal view no longer stands behind a gate. (B2) The Q9
+"no entrance door is drawn" warning needs at least one door in the building. (S1) `site.ground_conflict`: an entrance flush by the reading but farther than
+`start_mismatch_m` from the ground marks' terrain at its face is a finding naming both levels; `reaches_ground(e, terrain)` and `main_facade` skip it, no path, forecourt or
+street goes to it (real13 `d_L-1_002`: -3.0 against -0.24). (S2) Main facade against the base on the stored readings, each following the reading's main entrance (`main_reason`):
+real06 -y to +x (the door in the open porch, level mark 0.50 m under its floor), real11 -y to +y (a 1.67 m swing door into the hall of the apartment entrance), real17 -x to +x
+(named as the building entrance, 1.65 m outside the walls), real18 -y to -x (the bedroom door is refused as main, d_L0_009 instead). real13 no longer flips (-y, the main door
+conflicts with the terrain). (S3) `site.streets` (schema, `check_site_streets`): the reading writes the street texts of each plan on their side of that plan's outline
+(`completion._street_records`, `facades.street_sides`, language neutral); `named_streets` builds a street on every named plot edge (`decided_by: drawn_street`), no neighbour
+plot on those sides, the entrance's side first; streets on all four sides close a ring that never fills the plot (`_hole_free`). Gated as the inferred street (no drive street).
+(C1) The forecourt street entry is only written when the forecourt's own road made it. (C2) Blender 5.2.2 is installed (see above). Checked at the end of the round: the site and exterior batch (`test_blender_site`, `test_outside_roads_20261030`, `test_streets_access_20261030`, `test_blender_exterior`, `test_m11_exterior`,
+`test_exterior_sky_20261102`, `test_outdoor_spaces_20261026`, `test_m13_exterior_framing`, `test_site_buildings`, `test_m13_site`, `test_site_grading_20261028`, `test_levels_build`) 187 passed,
+7 skipped (one known base failure deselected); the round file 39 passed; `python -m wenart.replay run --projects real13,real19` ok on both (22 ok, 2 warnings, 0 failed). Pass 3 of L3 below replaces the street-text rule of this
+paragraph and so the three named streets of real19 (see there).
+
+**Review pass 3 of L3 (13 Dec 2026).** One cause per commit, after the corridor commits 90086d04 and 5db52476.
+(B1) The view corridor covers the sight line of every drawn elevation and of the frontal view (`site.view_strips`: the main facade's strip and one strip per drawn
+elevation's outward direction, `exterior.elevation_views`), kept free of neighbour plots, fences and houses. An elevation that fits only below the policy's lens is a finding
+(`INFERRED_STREET["elevation_lens_min_mm"]` = 16, `exterior._try(lens_min=)`: the policy's lens at the nearest free distance, the view cropped, a warning), never a silent 14 mm.
+(B2) `completion._side_points` maps each side text (sheet units) with the region record's own `transform_to_building`, not the extraction's, which carries no mirror: on a fresh
+real19 reading the plans of L1-L3 are mirrored (scale -0.01) and every street came out on +x at 170-190 m. `party_walls` reads the same list and had the same fault. (S1) One
+verdict for a street text: `classify.street_text_place` (`keep`, `outside_outline` = outside the drawing's `geometry_box`, `sheet_text` = a text `SHEET_TEXT_REGIONS` regions of
+the sheet carry); `street_word_texts` and `storeys.side_texts` both use it, `side_texts` writes it as `place`, `_street_records` keeps `keep` only (the region box stands in
+for a reading stored before the verdict). A house number is an address, not a street beside the plot: `textfold.NUMBER_WORDS` / `has_house_number` (the table `generic.labels`
+reads for its flat-type words) gives `place: address`. No layer name or street word is new in the code. Fresh readings: real03 "Marmara Cad. ... No:22/78" (legend layer,
+inside the outline) gives no street (address); real17 "HALIL FAHRI ORMAN CAD.NO:101" (the same text in 5 regions) gives none (sheet text). (S2) `agent_build.entrances_through_merge`:
+when the reasoning reader merges openings, `site.entrances.door_id` follows `merged_from` and `main` / `main_reason` are kept (one record when both leaves had one; a merge that is
+no door leaves no entrance, logged in `entrances_removed`); contract `check_site_entrances` (every `door_id` is an opening id, at most one `main`, part of `check_building`).
+A fresh real13 reading has `o_L-1_m1 main: True`. (S3) `neighbour_plots(street_depth=)` replaces `skip_axes`: on the side of a named street the plots stand across the
+street, `verge_m` beyond its pavements (`_reach_beyond`), never nearer than `gap_m`; a ring of four streets keeps the plots outside it.
+
+**Consequence for real19 (a decision for the coordinator, not for L3).** The reader's sheet-text rule marks the three names (Aşık Mahzuni, Türkü, Birey Sokağı) as `sheet_text`:
+the plans of L1, L2 and L3 each carry them (3 regions = `SHEET_TEXT_REGIONS`, the same place in each plan), and "temel sokak" lies outside the outline. So on a fresh reading
+real19 has **no named street** and gets the inferred street on its main facade, like real13. The earlier table with three named streets used the stored sheets (unmirrored,
+no verdict). If the three names are real streets, the change belongs in the reader (`SHEET_TEXT_REGIONS`, or a text that stands beside the outline of each plan), not in L3.
+The columns below give both: the reader's verdict, and the same reading with the sheet-text rule switched off for those three names (`sheetoff`: the B2 frame, the S3 plots).
+
+| final head of pass 3 (pod `building_built.json`; real13 with S2 applied, real19 with the streets of a fresh reading) | real13 | real19, reader's verdict | real19, `sheetoff` (3 named streets) |
+|---|---|---|---|
+| main facade | -y (`outside_openings`; `o_L-1_m1`, the merged door, conflicts with the terrain: threshold -3.00, terrain -0.24) | -y (`outside_openings`) | -y |
+| streets | 1 inferred, -y, 81 m | 1 inferred, -y, 200 m | 3 named: -y Aşık Mahzuni (10.8, -1.4), +y Türkü (10.5, 15.2), -x Birey (1.4, 7.4), each 200 m; the frame is the mirrored one |
+| kerb runs, dashes, lamps | 2, 9, 3 | 4, 22, 7 | 20, 66, 21 |
+| neighbouring plots, houses | 2, 2 (the +y corridor of the elevation removes the plot of pass 2) | 7, 7 | 7, 7 (before S3: 1, 1) |
+| paths | 0 (no door at grade reaches the ground) | 0 (no door at grade) | 0 |
+| exterior cameras (position, lens) | 6: ext_2 (29.8, -19.1) 26, ext_3 (30.3, 29.6) 26, ext_4 (-12.8, 28.3) 26, ext_5 aerial 24, **ext_6 elevation (8.0, 46.1) 32.4**, ext_7 frontal (8.0, -23.8) 26; no warning (pass 2: ext_6 at 14 mm, 19.4 m from the facade) | 6, all 26 mm, ext_6 frontal (11.0, -21.6) | 6, all 26 mm, lamps in view 4 to 8 |
+
+Top views (Blender 5.2.2 Cycles CPU, flat colours; the scene build was not run): `/tmp/claude-0/s/802876671724/scratchpad/looks/L3_evidence3/real13_site_top_blender.png`,
+`real19_site_top_blender.png` (the `sheetoff` case: three streets with plots across each).
+
+(C1) The reading gates, at the head of this pass. `python -m wenart.reading_check regress --projects real19,real03,real17,real13` and the same three projects at the base 54d4743e
+give the same lines, so none is L3's (the stored baseline is old: structure counts): real19 `L0 windows 0 -> 9`, `L1 rooms 1 -> 22`, `L1 doors 2 -> 5`, `L1 windows 0 -> 7`, `L1 room
+area 440.6 -> 210.4 m2`, new levels L2 and L3; real03 `L0 rooms 47 -> 57`, `L0 walls 161 -> 135`, `L0 doors 25 -> 32`, `L0 openings 12 -> 19`, new levels L-1, L1 to L12; real17 `L-1 rooms 1 -> 5`,
+`L-1 room area 152.0 -> 147.1 m2`, new levels L0 to L4. `python -m wenart.reading_check score --gate`: GATE holds against 381016c0d787 (synthetic gated overall 98.5, real
+projects 100 on their sparse truths). `python -m wenart.synthetic fuzz --gate --seed 20261207 --count 100`: GATE holds against 850329063b84 (100 projects, mean 93.74, 44 failing; the gate compares with the stored entry and holds);
+the work dir was deleted.
+
+Tests at the head of this pass: the site and exterior batch (`test_blender_site`, `test_outside_roads_20261030`, `test_streets_access_20261030` with the known base failure deselected, `test_blender_exterior`,
+`test_m11_exterior`, `test_exterior_sky_20261102`, `test_outdoor_spaces_20261026`, `test_m13_exterior_framing`, `test_site_buildings`, `test_m13_site`, `test_site_grading_20261028`,
+`test_levels_build`) passed, then `test_completion_20261106`, `test_completion_synthetic_20261106`, `test_exterior_facades_20261112`, `test_m10_contracts`, `test_roundR3_reading_agent_20261209`,
+`test_sheets_classify`, `test_classify`, `test_sheets_stage`, `test_generic_labels` and the round file (`test_looksL3_street_20261213`, 46 tests) with 349 passed; `python -m wenart.replay run --projects
+real13,real19`: ok on both (22 ok, 2 warnings, 0 failed each).

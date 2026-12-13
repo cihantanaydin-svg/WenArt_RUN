@@ -2235,8 +2235,10 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
                 out["assumed"].append({"object": "site_columns", "field": "column_design", "value": "slender",
                                        "reason": why})
         out["warnings"] += out["site"]["warnings"]
-        out["main_facade"] = S.main_facade(vb, vb["levels"], out["site"]["terrain"], out["ground_outline"],
-                                           out["outlines"])
+        # 13 Dec 2026 (looks round L3): the one main-facade decision, made once by the site plan (with the outlines)
+        # and read by the street, the sun and ``exterior.plan_exterior``
+        out["main_facade"] = out["site"].get("main_facade") or S.main_facade(
+            vb, vb["levels"], out["site"]["terrain"], out["ground_outline"], out["outlines"])
     out["faces"], warnings = facade_faces(vb, out["outlines"])
     out["warnings"] += warnings
     # 29 Oct 2026 (lesson UL109, user: "There are no chimneys there could be some chimney in the projects"): the

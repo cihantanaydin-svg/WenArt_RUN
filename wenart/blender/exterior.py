@@ -197,6 +197,11 @@ LONG_LOW_FILL_RANGE = (FILL_RANGE[0], LONG_LOW_FILL)    # X6's fill range for th
 LONG_LOW_STEPS_M = tuple(s for s in MOVE_STEPS_M if s >= 0.0)   # a blocked close view only moves out
 LONG_LOW_NOTE = " (long, low building, {length:.1f} m long and {height:.1f} m high: framed closer)"
 KIND = "exterior"
+# 13 Dec 2026 (looks round L3, review pass 2 B1): an eye-level view is refused when a neighbour's fence crosses its line to
+# the aim within ``fence_sight_clear_m`` of the camera (the view would be a board fence), and no eye-level camera stands in a
+# neighbouring plot (below ``neighbour_plot_top_m`` over its ground)
+# (named in ``site.INFERRED_STREET``: ``fence_sight_clear_m``, ``neighbour_plot_top_m``; wenart/defaults.yaml)
+
 LABELS = {"nothing": 0, "building": 1, "plot_wall": 2, "tree": 3, "ground": 4, "copy": 5,    # copy: 11 Oct 2026
           "hedge": 6,                                                                           # hedge: Milestone 13
           "neighbour": 7}              # 2 Nov 2026: the neighbouring houses (site.neighbour_houses)
@@ -428,11 +433,30 @@ class ExteriorModel:
         self.walls: list[tuple] = []            # plot walls: (start, end, half thickness, z top)
         self.trees: list[tuple] = []            # (centre, rx, ry, z0 crown, z1 crown, trunk radius, ground z)
         self.hedges: list[tuple] = []           # Milestone 13: (start, end, half width, z top) per hedge segment
+        self.neighbour_plots: list[list] = []   # 13 Dec 2026 (L3): the neighbouring plots (no eye-level camera stands in one)
+        self.neighbour_fences: list[tuple] = []  # 13 Dec 2026 (L3): (start, end) of every neighbour fence piece and gate
         self.terrain: Optional[dict] = None
         self.outline: list = []
         self.z_range = (0.0, 0.0)
         self._arrays = None
         self.tops: list[float] = []             # the highest z of every triangle (the hedge rule of view_check)
+
+    def fence_on_sight(self, pos, aim) -> Optional[float]:
+        """The distance from ``pos`` to the nearest neighbour fence piece that crosses the line to ``aim`` within
+        ``INFERRED_STREET["fence_sight_clear_m"]`` (None: none does)."""
+        from shapely.geometry import LineString, Point
+        if not self.neighbour_fences:
+            return None
+        line = LineString([(float(pos[0]), float(pos[1])), (float(aim[0]), float(aim[1]))])
+        best = None
+        for a, b in self.neighbour_fences:
+            hit = line.intersection(LineString([a, b]))
+            if hit.is_empty:
+                continue
+            d = Point(float(pos[0]), float(pos[1])).distance(hit)
+            if d <= S.INFERRED_STREET["fence_sight_clear_m"] and (best is None or d < best):
+                best = d
+        return best
 
     def add_mesh(self, verts, faces, label: str) -> None:
         code = LABELS[label]
@@ -578,6 +602,10 @@ class ExteriorModel:
         for (a, b, half, ztop) in self.hedges:
             if G.point_segment_distance((x, y), a, b) < half + CLEARANCE and z <= ztop + CLEARANCE:
                 return "hedge"
+        if self.neighbour_plots and (self.terrain is None or z < S.ground_z(self.terrain, x, y) + S.INFERRED_STREET["neighbour_plot_top_m"]):
+            for ring in self.neighbour_plots:     # 13 Dec 2026 (L3): no eye-level camera stands in a neighbour's fenced plot
+                if G.point_in_polygon((x, y), ring):
+                    return "neighbour plot"
         for (cx, cy), rx, ry, z0, z1, trunk, gz in self.trees:
             zc, rz = (z0 + z1) / 2.0, (z1 - z0) / 2.0
             if ((x - cx) / (rx + CLEARANCE)) ** 2 + ((y - cy) / (ry + CLEARANCE)) ** 2 + \
@@ -685,6 +713,19 @@ def build_model(building: dict, levels: Sequence[dict], roof_model: Optional[dic
             v, f, slots = S.neighbour_house_parts(h)
             m.add_mesh(v, [face for face, slot in zip(f, slots) if slot != "window"], "neighbour")
             m.neighbour_prisms.append(([tuple(p) for p in h["footprint"]], float(h["base_z"]), float(h["top_z"])))
+        # 13 Dec 2026 (looks round L3, review pass 2 B1): the neighbours' fenced plots. The fence is an obstacle of its own
+        # (a closed wall of the fence's height: the boards' gaps are ignored, as for the hedge) and no eye-level camera stands
+        # in a plot: the frontal view of real19 stood behind a neighbour's gate, 4.7 m in front
+        for nb in site_plan.get("neighbours") or []:
+            if len(nb.get("polygon") or []) >= 3:
+                m.neighbour_plots.append([tuple(q) for q in nb["polygon"]])
+            for seg in nb.get("fence") or []:
+                wall = {"start": seg["start"], "end": seg["end"], "thickness": S.FENCE["post"],
+                        "height": {"value": S.FENCE["height_m"], "method": "assumed"}}
+                v, f, info = S.plot_wall_parts(wall, m.terrain)
+                m.add_mesh(v, f, "plot_wall")
+                m.neighbour_fences.append((tuple(seg["start"]), tuple(seg["end"])))
+                m.walls.append((tuple(seg["start"]), tuple(seg["end"]), S.FENCE["post"] / 2.0, info["z_range"][1]))
         for item in site_plan["trees"]:
             parts = S.tree_parts(item, stand)
             for mesh in (parts["trunk"], parts["crown"]):
@@ -1108,7 +1149,8 @@ def share_only(check: dict) -> bool:
 
 
 def _try(model, building, levels, name, view, candidates, aim, level_cam=True, extra=None,
-         lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False) -> dict:
+         lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False,
+         lens_min: Optional[float] = None) -> dict:
     """The first candidate position that is free and sees the building; the plan or the drop record (the
     camera record with ``dropped: true`` and ``dropped_reason``). ``lens_mm`` (Milestone 11): a fixed lens for a
     level camera (``frame_fixed``; the plan records the ``fill``). ``lens_max`` (fix round after P3, 16-17 Oct
@@ -1119,11 +1161,17 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     pts = building_points(model)
     reasons = []
     best = None                 # (share, k, pos, how, lens, shift_y, target, warn, fill, check) of a share-only fail
+    short = None                # (k, pos, how, aim, needed lens) of the first free candidate that needs a lens under lens_min
     for k, (pos, how) in enumerate(candidates):
         inside = model.inside(pos)
         if inside:
             reasons.append(f"{how}: inside the {inside}")
             continue
+        if level_cam:
+            near = model.fence_on_sight(pos, aim)
+            if near is not None:
+                reasons.append(f"{how}: a neighbour's fence stands {near:.1f} m in front")
+                continue
         fill = None
         if lens_mm is not None and level_cam:
             rec = frame_fixed(pos, aim, pts, lens_mm)
@@ -1134,6 +1182,12 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             lens, shift_y, target, warn = frame(pos, aim, pts, level=level_cam)
             if lens_max is not None and lens > lens_max:
                 lens = float(lens_max)
+            if lens_min is not None and lens < lens_min - 1e-6:        # review pass 3 of L3: never under the policy's lens
+                # the policy's lens is kept and the view cropped: the nearest free distance that does not fit is the
+                # fallback (a finding in the plan's warning), a farther one that fits is taken when there is one
+                short = short or (k, pos, how, aim, lens)
+                reasons.append(f"{how}: the building does not fit at {lens_min:g} mm from here (needs {lens:g} mm)")
+                continue
         check = view_check(model, pos, target, lens, shift_y, aim)
         if not check["ok"]:
             reasons.append(f"{how}: {check['why']}")
@@ -1143,6 +1197,16 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
         warning = "; ".join([w for w in ([warn] + ([f"moved: {reasons[-1]}"] if reasons else [])) if w]) or None
         return _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
                         check, extra)
+    if short is not None and lens_min is not None:
+        k, pos, how, aim_, need = short
+        lens, shift_y, target, warn = frame(pos, aim_, pts, level=level_cam)
+        lens = float(lens_min)
+        check = view_check(model, pos, target, lens, shift_y, aim_)
+        if check["ok"]:
+            warning = (f"the building does not fit at {lens_min:g} mm from {how}: it needs {need:g} mm; the policy's lens is "
+                       f"kept and the view is cropped (finding, never a shorter lens)")
+            return _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, None,
+                            check, extra)
     if keep_best_share and best is not None:
         share, k, pos, how, lens, shift_y, target, warn, fill, check = best
         kept = SHARE_KEPT_WARNING.format(share=share, floor=MIN_BUILDING_SHARE)
@@ -1362,7 +1426,9 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     ``SHADED_VIEWS_MAX`` shaded ones); without it the set is chosen as before. ``main``: the build's main (entrance)
     facade (``site.main_facade`` with the level outlines), so the views and the sun the build turned to it agree; else it
     is found here. ``log`` (a dict, filled): the sun, the thresholds, every candidate view with its offset, sunlit share,
-    status and why it was kept or not, and what each kept view replaced."""
+    status and why it was kept or not, and what each kept view replaced. ``main`` is the one main-facade decision of the build (``prep["main_facade"]``, ``site.main_facade``;
+    13 Dec 2026, looks round L3): the street and the sun use it too; decided here from the model's outline only when not
+    given (tests)."""
     if len(model.outline) < 3:
         return [], [{"name": "ext_*", "kind": KIND, "view": None, "room_id": None, "level_id": None, "sides": [],
                      "region_id": None, "variant": variant, "dropped": True, "dropped_reason": "no building outline"}]
@@ -1427,7 +1493,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         fixed_axis[name] = S.nearest_axis(u)
         elevation_plans.append(with_sun(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
                                              extra={"side": side, "sides": [side], "region_id": ev["region_id"],
-                                                    "variant": variant}, keep_best_share=True)))
+                                                    "variant": variant}, keep_best_share=True,
+                                             lens_min=S.INFERRED_STREET["elevation_lens_min_mm"])))
 
     # Milestone 11 E14: one frontal view of the entrance facade, unless a drawn elevation already looks at it.
     main_side = S.side_of(md, north, north_known)

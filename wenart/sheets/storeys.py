@@ -53,6 +53,8 @@ from typing import Callable, Optional
 
 from wenart import building as B
 from wenart.ingest import lift_words as LW
+from wenart import textfold as TF
+from wenart.sheets import classify as CL
 
 OPEN_POINT_KEY = "N1:storeys"         # the architect's open point (wenart/blender/architect.py, rule N1)
 STOREY_M = 3.0                        # the storey height a height limit is divided by (the reading's default pitch)
@@ -920,7 +922,9 @@ def _extend(base, own: list, new_up: list, ground: list, is_typical: bool, keep_
 def side_texts(region, texts: list, others: tuple = ()) -> list:
     """``[{kind: party | street, text, point (source units), entity, layer}]`` (pure): the party-wall and street texts
     near a plan (inside its box or up to ``SIDE_REACH_M`` outside it), never one inside another drawing's region box
-    (``others``: R45, R46) nor a road level mark or an escape route (YOL KOTU, KAÇIŞ YOLU)."""
+    (``others``: R45, R46) nor a road level mark or an escape route (YOL KOTU, KAÇIŞ YOLU). A street text carries ``place``
+    (``classify.street_text_place``: ``keep`` | ``outside_outline`` | ``sheet_text``, or ``address``: a house number
+    stands in the text, ``textfold.has_house_number``)."""
     from wenart.sheets.model import point_box_distance
 
     from wenart.ingest import rule_guards as RGU
@@ -942,8 +946,15 @@ def side_texts(region, texts: list, others: tuple = ()) -> list:
         if point_box_distance(t.point, region.box) > 0 and any(point_box_distance(t.point, o) <= 0 for o in others):
             continue                                   # inside another drawing's region box
         ev = getattr(t, "evidence", None) or {}
-        out.append({"kind": kind, "text": t.text.strip(), "point": [round(t.point[0], 4), round(t.point[1], 4)],
-                    "entity": ev.get("entity") or t.id, "layer": ev.get("layer") or t.layer})
+        row = {"kind": kind, "text": t.text.strip(), "point": [round(t.point[0], 4), round(t.point[1], 4)],
+               "entity": ev.get("entity") or t.id, "layer": ev.get("layer") or t.layer}
+        if kind == "street":
+            # review pass 3 of L3 (S1): the reader's own verdict on where the street text stands (``classify.street_text_place``:
+            # outside the drawing's outline, a sheet text, or kept), so the completion applies the same rule as the reader
+            row["place"] = CL.street_text_place(region, t, CL.plan_shown(region))
+            if row["place"] in ("keep", "sheet_text") and TF.has_house_number(t.text):
+                row["place"] = "address"          # a number word and a number ('CAD.NO:101'): an address, not a street
+        out.append(row)
     return out
 
 

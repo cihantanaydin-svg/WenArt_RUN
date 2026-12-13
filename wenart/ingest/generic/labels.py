@@ -33,6 +33,7 @@ from typing import Optional
 
 from wenart import building as B
 from wenart import units
+from wenart.textfold import NUMBER_WORDS
 from wenart.ingest.generic.model import TextRun
 
 MAX_NAME_WORDS = 5            # a run with more words is a note, not a room name
@@ -161,7 +162,7 @@ def is_drawing_title(text: str) -> bool:
 # upper text; Turkish, English, German, French.
 _FLAT_WORDS = {"DAIRE", "DAIRESI", "FLAT", "APARTMENT", "APT", "UNIT", "WOHNUNG", "APPARTEMENT", "LOGEMENT", "BHK",
                "KONUT", "BAGIMSIZ", "BOLUM", "BLOK", "BLOCK"}
-_TYPE_WORDS = {"TIP", "TIPI", "TYPE", "TYP", "NO", "NR", "NUMARA", "NUMBER"}
+_TYPE_WORDS = {"TIP", "TIPI", "TYPE", "TYP"} | {w.upper() for w in NUMBER_WORDS}     # NUMBER_WORDS: wenart.textfold
 _SUMMARY_WORDS = {"NET", "BRUT", "GROSS", "NETTO", "BRUTTO", "TOPLAM", "TOTAL", "KULLANIM", "INSAAT", "EMSAL",
                   "CARPET", "BUILT", "UP", "BUILTUP", "SALEABLE", "SUPER", "PLINTH", "KAT", "PLOT", "SITE", "ARSA",
                   "PARSEL", "OTURUM", "TABAN", "TAKS", "KAKS", "NFL", "BGF", "WFL", "NF", "GFA", "NIA", "GIA",

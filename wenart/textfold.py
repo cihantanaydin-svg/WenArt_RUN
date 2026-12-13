@@ -34,6 +34,18 @@ def fold_ascii(text: str) -> str:
     return folded.lower()
 
 
+# 13 Dec 2026 (looks round L3, review pass 3, S1: a street text with a house number is an address, never a street beside
+# the plot): the words that introduce a number on fold_ascii text (Turkish, German, English), one table for the street
+# reader (``sheets.storeys.side_texts``) and the flat-type words of ``generic.labels``
+NUMBER_WORDS = ("no", "nr", "numara", "number")
+_HOUSE_NUMBER = re.compile(r"(?<![^\W\d_])(?:" + "|".join(NUMBER_WORDS) + r")(?![^\W\d_])[\s:.\-/#]*\d")
+
+
+def has_house_number(text: str) -> bool:
+    """Whether ``text`` carries a number word with a number after it (``CAD.NO:101``, ``No: 22/78``): an address."""
+    return bool(_HOUSE_NUMBER.search(fold_ascii(str(text))))
+
+
 def slugify(text: str) -> str:
     """ASCII slug for IDs: ``Yatak Odası`` -> ``yatak_odasi``. Empty input -> ``room`` (27 Nov 2026, audit O1: here, so
     ``wenart.levels.outdoor``, which the architect's actions call inside Blender, needs no jsonschema;

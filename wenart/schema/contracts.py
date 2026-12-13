@@ -109,6 +109,117 @@ def check_stair_access(result) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- inferred street
+STREET_RULE = "site.inferred_street"          # looks round L3 (13 Dec 2026): wenart.blender.site.INFERRED_STREET_RULE
+COMPASS_AXES = ("+x", "-x", "+y", "-y")
+
+
+def _point(v) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) >= 2 and _num(v[0]) and _num(v[1])
+
+
+def check_inferred_street(rec, where: str = "inferred street") -> list:
+    """The street record ``site.street_side`` writes (``site_plan`` -> ``inferred_site`` ``street``): consumers are
+    ``outside_roads`` (``edge_a`` and ``edge_b`` find the plot edge the street runs along), ``street_paths`` (the edge
+    and ``direction``, the street's outside, to end the routes square), ``build_site`` (the manifest's
+    ``site.inferred.street``: ``axis``, ``source``, ``opening_ids``, ``reason``) and the audit (the reason text)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if rec.get("rule") != STREET_RULE:
+        out.append(f"{where}: rule is {rec.get('rule')!r}, not {STREET_RULE!r}")
+    for key in ("edge_a", "edge_b", "direction"):
+        if not _point(rec.get(key)):
+            out.append(f"{where}: {key} is not a point (got {rec.get(key)!r})")
+    d = rec.get("direction")
+    if _point(d) and abs((d[0] ** 2 + d[1] ** 2) ** 0.5 - 1.0) > 0.01:
+        out.append(f"{where}: direction {d!r} is not a unit vector")
+    if rec.get("axis") not in COMPASS_AXES:
+        out.append(f"{where}: axis {rec.get('axis')!r} is none of {', '.join(COMPASS_AXES)}")
+    if not isinstance(rec.get("opening_ids"), list):
+        out.append(f"{where}: opening_ids is not a list")
+    for key in ("source", "reason", "decided_by"):
+        if not _text(rec.get(key)):
+            out.append(f"{where}: {key} is missing (text)")
+    return out
+
+
+def check_site_streets(recs, where: str = "site.streets") -> list:
+    """``site.streets`` (the reading writes it, ``ingest.completion._street_records``; ``site.named_streets`` reads it;
+    review pass 2 of L3, S3): the streets the drawing names, ``[{"id", "side", "name", "at", "evidence"}]``: ``side`` the
+    plot side in the building frame (``+x`` ...), ``name`` the text as drawn, ``at`` where the text stands (building frame,
+    metres) and ``evidence`` (file, page, layer or entity, method, confidence)."""
+    if not isinstance(recs, list):
+        return [f"{where}: is {type(recs).__name__}, not a list"]
+    out = []
+    for k, r in enumerate(recs):
+        tag = f"{where}[{k}]"
+        if not isinstance(r, dict):
+            out.append(f"{tag}: is {type(r).__name__}, not a record")
+            continue
+        if r.get("side") not in COMPASS_AXES:
+            out.append(f"{tag}: side {r.get('side')!r} is none of {', '.join(COMPASS_AXES)}")
+        for key in ("id", "name"):
+            if not _text(r.get(key)):
+                out.append(f"{tag}: {key} is missing (text)")
+        if not _point(r.get("at")):
+            out.append(f"{tag}: at is not a point (got {r.get('at')!r})")
+        ev = r.get("evidence")
+        if not isinstance(ev, list) or not ev or not all(isinstance(x, dict) and x.get("method") for x in ev):
+            out.append(f"{tag}: evidence is missing (a list of records with a method)")
+    return out
+
+
+def check_main_facade(rec, where: str = "main facade") -> list:
+    """The one main-facade decision ``site.main_facade`` returns (``site_plan["main_facade"]``, ``prep["main_facade"]``):
+    consumers are ``street_side`` and ``view_corridor`` (``direction``, ``decided_by``, ``source``, ``opening_ids``),
+    ``build.sun_from_main_facade`` (``direction``, ``axis``), ``exterior.plan_exterior`` (``axis``, ``direction``,
+    ``source``) and the exterior checks (``axis``)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if rec.get("axis") not in COMPASS_AXES:
+        out.append(f"{where}: axis {rec.get('axis')!r} is none of {', '.join(COMPASS_AXES)}")
+    if not _point(rec.get("direction")):
+        out.append(f"{where}: direction is not a point (got {rec.get('direction')!r})")
+    if not isinstance(rec.get("opening_ids"), list):
+        out.append(f"{where}: opening_ids is not a list")
+    for key in ("source", "decided_by", "reason"):
+        if not _text(rec.get(key)):
+            out.append(f"{where}: {key} is missing (text)")
+    return out
+
+
+def check_routed_path(rec, where: str = "routed path") -> list:
+    """A path ``site.street_paths`` makes (an item of ``inferred["paths"]`` with ``routed`` true): consumers are the site
+    plan's path areas (``polygon``), ``boundary_segments`` (the hedge's gap where the route's end meets the plot edge),
+    ``place_trees`` (``polygon``, ``outward``), the manifest (``opening_ids``, ``length``, ``width``, ``route``), the exterior
+    checks (``opening_ids``) and ``site_plan`` (``areas``: the legs and corner landings, straight strips ``grading`` steps)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    ids = rec.get("opening_ids")
+    if not (isinstance(ids, list) and ids and all(_text(i) for i in ids)):
+        out.append(f"{where}: opening_ids is not a list of ids")
+    if not (isinstance(rec.get("polygon"), list) and len(rec["polygon"]) >= 3 and all(_point(q) for q in rec["polygon"])):
+        out.append(f"{where}: polygon has fewer than 3 points")
+    if not (isinstance(rec.get("route"), list) and len(rec["route"]) >= 2 and all(_point(q) for q in rec["route"])):
+        out.append(f"{where}: route has fewer than 2 points")
+    for key in ("length", "width"):
+        if not (_num(rec.get(key)) and rec[key] > 0):
+            out.append(f"{where}: {key} is not a positive number (got {rec.get(key)!r})")
+    if not _point(rec.get("outward")):
+        out.append(f"{where}: outward is not a direction")
+    if rec.get("routed") is not True:
+        out.append(f"{where}: routed is not true")
+    areas = rec.get("areas")
+    if not (isinstance(areas, list) and areas and all(isinstance(a, dict) and _text(a.get("id")) and a.get("kind") == "path"
+                                                       and isinstance(a.get("polygon"), list) and len(a["polygon"]) >= 3
+                                                       for a in areas)):
+        out.append(f"{where}: areas is not a list of path areas (one per leg and corner landing)")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- adjusted_by_ai
 def check_adjusted(rec, where: str) -> list:
     """An ``adjusted_by_ai`` record. Consumers: ``furniture.locked._changed_piece_problems`` (a piece without a ``reason``
@@ -886,6 +997,28 @@ def check_agent_removed_walls(building) -> list:
     return out
 
 
+def check_site_entrances(building) -> list:
+    """``site.entrances`` of a building (review pass 3 of L3, S2): every ``door_id`` is the id of an opening of the building
+    (a stage that merges, splits or drops openings rewrites the record: ``agent_build.entrances_through_merge``), and at most
+    one record is the ``main`` entrance."""
+    site = building.get("site") if isinstance(building, dict) else None
+    recs = site.get("entrances") if isinstance(site, dict) else None
+    if recs is None:
+        return []
+    if not isinstance(recs, list):
+        return [f"site.entrances: is {type(recs).__name__}, not a list"]
+    ids = {o.get("id") for o in building.get("openings") or [] if isinstance(o, dict)}
+    out = []
+    for k, r in enumerate(recs):
+        if not isinstance(r, dict):
+            out.append(f"site.entrances/{k}: is {type(r).__name__}, not a record")
+        elif r.get("door_id") not in ids:
+            out.append(f"site.entrances/{k}: door_id {r.get('door_id')!r} is no opening of the building")
+    if sum(1 for r in recs if isinstance(r, dict) and r.get("main")) > 1:
+        out.append("site.entrances: more than one record is main")
+    return out
+
+
 def check_agent_merged_openings(building) -> list:
     """``building["agent_merged_openings"]`` (round R3, item 5; written by ``agent_build.merge_openings``): the merged opening's id, the two
     opening records it replaced (``from``) and the decision, model, round and reason."""
@@ -1305,6 +1438,7 @@ def check_building(building) -> list:
     out += check_agent_finding_verdicts(building)
     out += check_agent_removed_walls(building)
     out += check_agent_merged_openings(building)
+    out += check_site_entrances(building)
     out += check_agent_completion_skips(building)
     out += check_storey_labels(building)
     return out

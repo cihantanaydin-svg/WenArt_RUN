@@ -878,6 +878,21 @@ def _region_for(sheets: Optional[dict], record) -> Optional[dict]:
     return cands[0] if len(cands) == 1 else None
 
 
+def _side_points(info: Optional[dict], region: Optional[dict], ex, to_building: Callable) -> list:
+    """The region's side texts (``sheets.storeys.side_texts``) with ``at`` in the building frame (pure; review pass 3 of L3,
+    B2). Their ``point`` is in the sheet's own units, the frame of the region record, so it goes through the region's
+    ``transform_to_building`` (a mirrored plan has a negative scale there that the extraction's transform does not carry);
+    ``to_building`` of the extraction only when the region has none. ``party_walls`` and the street records read ``at``."""
+    t = (region or {}).get("transform_to_building")
+    out = []
+    for s in (info or {}).get("side_texts") or []:
+        x, y = s["point"][0], s["point"][1]
+        at = ((t[0] * x + t[1] * y + t[2], t[3] * x + t[4] * y + t[5]) if t and len(t) == 6
+              else to_building(ex, (x, y)))
+        out.append(dict(s, at=list(at)))
+    return out
+
+
 def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callable) -> None:
     """The pipeline hook (the module docstring): storeys, the inferred ground floor, the roof, the windows."""
     from wenart.ingest import rule_guards as RG
@@ -909,7 +924,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         reg = _region_for(sheets, w.record)
         region_by_level[lid] = reg
         info = regions.get((reg or {}).get("id")) if reg else None
-        side = [dict(s, at=list(to_building(ex, tuple(s["point"])))) for s in (info or {}).get("side_texts") or []]
+        side = _side_points(info, reg, ex, to_building)
         side_by_level[lid] = side
         party = {w: ev for w, ev in party_walls(Level(b, lid, texts_by_level[lid]), side).items()
                  if not RG.blocked("party_wall", b, {"level_id": lid, "wall": w, "why": ev.get("text")})}
@@ -932,6 +947,15 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                 if _on_side(w, edges[i]) and not RG.blocked("party_wall", b, {"level_id": lid, "wall": w["id"],
                                                                               "why": ev["text"]}):
                     party_by_level.setdefault(lid, {}).setdefault(w["id"], ev)
+    # the streets the drawing names (review pass 2 of L3, S3): the site builds a street along each
+    streets = _street_records(b, side_by_level, region_by_level)
+    if streets:
+        from wenart.schema import contracts as K
+
+        K.enforce(K.check_site_streets(streets), "completion.site.streets")
+        if not isinstance(b.get("site"), dict):
+            b["site"] = {}
+        b["site"]["streets"] = streets
     vetoed = party_vetoes(b, party_by_level)
     if vetoed:
         b["level_inference"]["party_vetoes"] = vetoed
@@ -1928,6 +1952,81 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
                       f"with a free exterior face and no opening on it gets one ({PARTIAL_ID})"
                       + (" (windows only on its exposed facades, R24)" if under else ""))
     return True, "the plan draws no window" + (" (windows only on its exposed facades, R24)" if under else "")
+
+
+def _site_notes(b: dict, side_by_level: dict, region_by_level: dict) -> dict:
+    """``{id(side text): {"regions", "spread_m", "sheet_spread_m"}}`` for the street texts that the reader's count rule calls
+    sheet text (``place: sheet_text``) but that are a site annotation repeated beside each plan (coordinator's decision of 13 Dec
+    2026, after review pass 3 of L3): the same text in ``SHEET_TEXT_REGIONS`` regions or more, at the same place in the BUILDING
+    frame (each region's own transform: ``at``) and not at one place in the sheet frame (``classify.site_note_verdict``), outside
+    the plan's outline and within ``SITE_NOTE["reach_m"]`` of it. A text with a house number is ``address``, never here."""
+    from wenart.sheets import classify as CL
+
+    groups: dict = {}
+    for lid, side in side_by_level.items():
+        reg = region_by_level.get(lid) or {}
+        t = reg.get("transform_to_building")
+        scale = math.hypot(t[0], t[3]) if t and len(t) == 6 else 1.0
+        for sp in side or []:
+            if sp.get("kind") == "street" and sp.get("place") == "sheet_text" and sp.get("at") and sp.get("point"):
+                groups.setdefault(_fold(str(sp.get("text") or "")), []).append(
+                    (lid, sp, {"region": reg.get("id") or lid, "point": sp["point"], "at": sp["at"], "scale": scale}))
+    out = {}
+    for rows in groups.values():
+        verdict = CL.site_note_verdict([r for _l, _s, r in rows])
+        if not verdict or verdict["verdict"] != "site_note":
+            continue
+        note = {"regions": verdict["regions"], "spread_m": verdict["spread_m"], "sheet_spread_m": verdict["sheet_spread_m"]}
+        for lid, sp, _r in rows:
+            outline = Level(b, lid).outline
+            if outline is not None and not outline.is_empty and \
+                    not outline.contains(Point(sp["at"])) and outline.distance(Point(sp["at"])) <= CL.SITE_NOTE["reach_m"]:
+                out[id(sp)] = note
+    return out
+
+
+def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list:
+    """``site.streets`` (review pass 2 of L3, S3; pure but for the record): the streets the drawing names, from the side
+    texts of kind street of every plan (``sheets.storeys.side_texts``: the language-neutral street pattern), each on the
+    side of the building it lies on (``facades.street_sides``) with its evidence. One record per side and name."""
+    from wenart.ingest import facades as FC
+
+    notes = _site_notes(b, side_by_level, region_by_level)
+    found = []
+    for lid, side in side_by_level.items():           # each text lies beside its own plan: its side of that plan's outline
+        outline = Level(b, lid).outline
+        reg = region_by_level.get(lid) or {}
+        box = reg.get("box")
+        # the reader's own rule (``sheets.classify.street_text_place``, carried on each text as ``place``): a street word
+        # outside the drawing's own outline (its frame, a caption or a legend beside it) or written on the sheet's regions
+        # alike (an address of the title block) is no evidence: the reader logs it as ``street_words_excluded``, never a
+        # street here. A reading stored before the verdict existed has no ``place``: its region box stands in
+        def counts(sp) -> bool:
+            if id(sp) in notes:
+                return True                      # a site annotation repeated beside each plan (``_site_notes``)
+            if sp.get("place") is not None:
+                return sp["place"] == "keep"
+            pt = sp.get("point") or sp["at"]
+            return not box or (box[0] <= pt[0] <= box[2] and box[1] <= pt[1] <= box[3])
+        items = [dict(sp, _region=reg, _note=notes.get(id(sp))) for sp in side or []
+                 if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip() and counts(sp)]
+        found += FC.street_sides(outline, items)
+    out, seen = [], set()
+    for axis, it in found:
+        name = " ".join(str(it["text"]).split())
+        key = (axis, _fold(name))
+        if key in seen:
+            continue
+        seen.add(key)
+        reg = it["_region"]
+        out.append({"id": f"street_{axis}_{len([r for r in out if r['side'] == axis]) + 1}", "side": axis, "name": name,
+                    "at": [round(it["at"][0], 3), round(it["at"][1], 3)],
+                    "evidence": [{"file": reg.get("file"), "page": reg.get("page"), "layer": it.get("layer"),
+                                  "entity": it.get("entity"), "method": "vector", "confidence": 1.0,
+                                  "region_id": reg.get("id"), **({"decided_by": "repeated_site_note", **it["_note"]}
+                                                                 if it.get("_note") else {})}],
+                    "source": "documents"})
+    return out
 
 
 def _facades(b: dict, texts_by_level: dict, side_by_level: dict, party_by_level: dict) -> dict:
