@@ -343,3 +343,37 @@ def test_s6_review_b2_a_passage_between_two_partitions_a_decision_made_is_not_cl
 
 def w_ext(b, wid):
     return next(x for x in b["walls"] if x["id"] == wid).get("exterior")
+
+
+def test_s6_review_b3_the_round_trip_through_verify_gives_the_same_verdict_and_effect_in_the_next_round():
+    """UL823: verify (round N) -> apply -> the next packet's reading holds the decision's walls, rooms and completion records -> verify again: the same
+    verdict, ``changes_draft`` true, the same measured effect; the decision's own records are no completion of the planner."""
+    import copy
+
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+    from wenart.reading_agent import source as SR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    def cx_of(building, completions=()):
+        cx = VF.Ctx(Source("p", building, {}), {"completions": list(completions)}, [], VF.params())
+        cx.round = 4
+        lv = SR.Thing(id="L0", kind="level", level="L0")
+        cx.thing = lambda ref, *kinds: lv if ref == "L0" else (_ for _ in ()).throw(VF.Reject(ref))
+        return cx
+
+    rec = {"id": "p41", "kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}, "reason": "close the open corner", "confidence": 0.5}
+    draft = _hull_building()
+    v1 = VF.verify_all(cx_of(copy.deepcopy(draft)), [rec])[0]
+    assert v1["verdict"] == VF.INFERRED and v1["changes_draft"] is True and v1["effect"]["hull"]["walls"] and v1["effect"]["hull"]["rooms"], v1
+    b = copy.deepcopy(draft)
+    dec = {"id": "p41", "kind": "completion", "label": "inferred", "reason": "r", "model": "m", "round": 4, "confidence": 0.5, "effect": v1["effect"]}
+    assert AH.apply_hull(b, dec, AB._p())["outcome"] == "applied"
+    flipped = [x for x in b["walls"] if x.get("exterior") and x.get("exterior_by")]
+    assert flipped and all(x["exterior_by"] == "i4_p41" for x in flipped), "a wall the closure joined records who set its exterior flag"
+    stale = [{"id": c["id"], "kind": c["kind"], "level": c["level_id"], "items": c["items"]} for c in b["completions"]]        # a packet's draft that lists them
+    v2 = VF.verify_all(cx_of(copy.deepcopy(b), stale), [dict(rec, id="i4_p41")])[0]
+    assert v2["verdict"] == v1["verdict"] and v2["changes_draft"] is True, v2
+    assert v2["effect"]["hull"] == v1["effect"]["hull"] and "confirms" not in v2["effect"], (v1["effect"]["hull"], v2["effect"])
+    assert "planner makes this hull_wall" not in v2["message"]

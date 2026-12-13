@@ -2424,6 +2424,34 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
                       f"{found['iou']:.0%}) are completed (inferred)"), checks, effect, True
 
 
+def hull_own_work(cx: Ctx, rec: dict, effect: dict, copy_without: bool = False):
+    """Round S6 (review 1, B3, UL823): what a hull completion's own earlier work is in the reading, and the reading without it. The packet's reading
+    holds the published decisions pinned, so the walls (``made_by``), the rooms and the completion records a standing hull decision made stand in it;
+    the decision is measured on the draft, which holds none of them (the file is applied to the draft), so the same decision gives the same verdict, the
+    same measured effect and ``changes_draft`` true in the next round. Returns ``(reading, dec, ids)``: ``reading`` a copy of the building without
+    that work (the ``exterior`` flags it set on drawn walls undone: ``exterior_by``) when ``copy_without``, else None; ``dec`` the decision as
+    ``agent_hull.apply_hull`` takes it; ``ids`` the ids of the walls it made."""
+    from wenart.ingest import agent_build as AB
+
+    dec = {"id": rec["id"], "kind": "completion", "label": INFERRED, "reason": rec.get("reason"), "model": None, "round": cx.round,
+           "confidence": rec.get("confidence"), "inherited": rec.get("inherited"), "effect": effect}
+    own = {k for k in (AB.maker_key(dec),) if k}
+    own |= {str(a) for a in (rec.get("alias_of") or (rec.get("inherited") or {}).get("alias_of") or [])}
+    b = cx.src.building
+    mine = {w["id"] for w in b.get("walls") or [] if AB.made_by_keys(w) & own}
+    if not copy_without:
+        return None, dec, mine
+    walls = [copy.deepcopy(w) for w in b.get("walls") or [] if w["id"] not in mine]
+    for w in walls:
+        if w.get("exterior_by") in own:
+            w["exterior"] = False
+            w.pop("exterior_by", None)
+    rooms = [r for r in b.get("rooms") or [] if not (AB.made_by_keys(r) & own)]
+    comps = [copy.deepcopy(c) for c in b.get("completions") or []
+             if not (c.get("by") == "reading_agent" and (c.get("decision") in own | {rec["id"]} or set(c.get("items") or []) & mine))]
+    return dict(b, walls=walls, rooms=rooms, completions=comps), dec, mine
+
+
 def v_completion(cx: Ctx, rec: dict):
     src, p = cx.src, cx.p
     ref = rec["points_at"][0]
@@ -2451,6 +2479,11 @@ def v_completion(cx: Ctx, rec: dict):
     lid = t.level
     effect = {"op": "completion", "target": ref, "level": lid, "completion": kind}
     here = [c for c in cx.completions if ref in (c.get("items") or []) or (c.get("level") == lid and t.kind in ("level", "region"))]
+    if kind == "hull_wall":
+        # round S6 (review 1, B3): a hull the reader's own decision closed is no completion of the planner: the packet's draft lists its records
+        # (``by: reading_agent``) beside the planner's; this decision's own work never confirms it
+        _, _, mine_ids = hull_own_work(cx, rec, effect)
+        here = [c for c in here if not (set(c.get("items") or []) & mine_ids)]
     same = [c for c in here if c.get("kind") == kind]
     checks = [chk("planner_completions_here", True, [c.get("id") for c in here])]
     if kind == "none":
@@ -2548,10 +2581,7 @@ def v_completion(cx: Ctx, rec: dict):
         # verdict in the next round: what it would close, which labels get a closed face, what stays open and why
         from wenart.ingest import agent_hull as AH
 
-        b = src.building
-        b2 = dict(b, walls=copy.deepcopy(b.get("walls") or []), rooms=list(b.get("rooms") or []), completions=copy.deepcopy(b.get("completions") or []))
-        dec = {"id": rec["id"], "kind": "completion", "label": INFERRED, "reason": rec.get("reason"), "model": None, "round": cx.round,
-               "confidence": rec.get("confidence"), "effect": effect}
+        b2, dec, _ = hull_own_work(cx, rec, effect, copy_without=True)
         out = AH.apply_hull(b2, dec, p, {lid: src.decisions(lid)})
         ch = out.get("changed") or {}
         effect["hull"] = {"outcome": out["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "left_open": ch.get("left_open") or [],

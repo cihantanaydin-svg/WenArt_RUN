@@ -130,6 +130,8 @@ def apply_hull(building: dict, dec: dict, p: dict, decisions=None) -> dict:
             for wid in (g["wall_a"], g["wall_b"]):
                 if wid in byid and not byid[wid].get("exterior"):
                     byid[wid]["exterior"] = True
+                    if key.get("made_by"):
+                        byid[wid]["exterior_by"] = key["made_by"]          # the decision that set the flag: verify measures the draft without it
                     joined.append(wid)
     rooms, left = _faces(building, lid, m["labels"], p, decisions)
     for r in rooms:
