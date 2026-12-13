@@ -362,13 +362,20 @@ def complete(vb: dict, p: Optional[dict] = None, levels: Optional[list] = None, 
                 continue
             n = sum(1 for w in walls if str(w.get("id", "")).startswith(f"w_{g['level_id']}_f1_")) + 1
             wid = f"w_{g['level_id']}_f1_{n}"
+            ta, tb = wa, wb
+            if made_ok:
+                # round S6 (review 1, S9): each leg is as thick and as high as the wall whose end it extends (a pier's 0.45 m does not thicken the
+                # leg that goes on along a 0.30 m wall)
+                def _near(w, pts=(a, b)):
+                    return min(math.hypot(q[0] - e[0], q[1] - e[1]) for q in pts for e in (w["start"][:2], w["end"][:2]))
+                ta = tb = wa if _near(wa) <= _near(wb) else wb
             new = {"id": wid, "level_id": g["level_id"], "start": [round(a[0], 4), round(a[1], 4)],
                    "end": [round(b[0], 4), round(b[1], 4)],
-                   "thickness": float(wa.get("thickness") or wb.get("thickness") or p["fallback_wall_thickness_m"]),
-                   "height": wa.get("height") or wb.get("height"), "exterior": True, "status": "unverified",
+                   "thickness": float(ta.get("thickness") or tb.get("thickness") or p["fallback_wall_thickness_m"]),
+                   "height": ta.get("height") or tb.get("height"), "exterior": True, "status": "unverified",
                    "inferred": True,
                    "inference": {"rule": RULE, "reason": reason, "wall_a": g["wall_a"], "wall_b": g["wall_b"],
-                                 "kind": g["kind"], "length_m": g["length"]},
+                                 "kind": g["kind"], "length_m": g["length"], **({"extends": ta["id"]} if made_ok else {})},
                    "evidence": [C.evidence(RULE, reason)]}
             if new["height"] is None:
                 del new["height"]

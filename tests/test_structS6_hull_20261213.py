@@ -341,6 +341,7 @@ def test_s6_thresholds_are_named_in_the_yaml_and_the_builtin():
         assert data["reading_agent"][k] == BUILTIN[k], k
     assert data["complete"]["hull_label_m"] == C.BUILTIN["hull_label_m"]
     assert data["complete"]["hull_side_probe_m"] == C.BUILTIN["hull_side_probe_m"]
+    assert data["complete"]["hull_confirm_m"] == C.BUILTIN["hull_confirm_m"]
 
 
 def test_s6_review_b2_a_passage_between_two_partitions_a_decision_made_is_not_closed():
@@ -406,3 +407,20 @@ def test_s6_review_b3_the_round_trip_through_verify_gives_the_same_verdict_and_e
     assert v2["verdict"] == v1["verdict"] and v2["changes_draft"] is True, v2
     assert v2["effect"]["hull"] == v1["effect"]["hull"] and "confirms" not in v2["effect"], (v1["effect"]["hull"], v2["effect"])
     assert "planner makes this hull_wall" not in v2["message"]
+
+
+def test_s6_review_s9_each_closure_leg_is_as_thick_as_the_wall_it_extends_and_records_a_drawn_line_on_it():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+
+    b = _hull_building(pier=True)
+    for x in b["walls"]:
+        if x["id"] == "wmade":
+            x["thickness"] = 0.3                       # a pier of 0.45 m lies on its end: the leg that goes on along the 0.30 m wall is 0.30 m
+    drawn = {"L0": [{"kind": "wall_or_notation", "layer": "A-WALL", "line": [[0.0, 0.0], [0.0, 0.6]]}]}
+    assert AH.apply_hull(b, _hull_dec(), AB._p(), drawn)["outcome"] == "applied"
+    legs = {x["id"]: x for x in b["walls"] if "_f1_" in x["id"]}
+    along_south = [x for x in legs.values() if x["inference"]["extends"] == "s"][0]
+    along_west = [x for x in legs.values() if x["inference"]["extends"] == "wmade"][0]
+    assert along_south["thickness"] == 0.2 and along_west["thickness"] == 0.3, (along_south["thickness"], along_west["thickness"])
+    assert along_west["inference"]["drawn_line_confirms"] is True and along_south["inference"]["drawn_line_confirms"] is False

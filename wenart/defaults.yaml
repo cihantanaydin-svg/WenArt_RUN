@@ -239,6 +239,7 @@ complete:
   hull_back_m: 0.30                # ... a parallel wall within this of the new line (over half of it) already backs the facade
   hull_room_m: 0.60                # ... a longer closure needs a room (not open-air) within this of it: a wall closes something
   hull_recess_m: 0.30              # ... another wall ending this close to the line, inside its span, makes it a recess mouth: kept open
+  hull_confirm_m: 0.10             # round S6 (review 1): a drawn wall line of the level within this of a closure leg (the leg lies on it, or it on the leg) confirms the leg: recorded on the wall, inference.drawn_line_confirms
   hull_side_probe_m: 0.5           # round S6: a closure line of the reader's applied hull completion is refused when a room (or a room label within hull_label_m) lies on BOTH sides, the point this far off its middle holds the room: a passage inside the storey has no outside
   hull_label_m: 4.0                # round S6: with the reader's applied hull completion, a room label that lies in no closed face counts as the room behind a closure when it lies this close to its line (the caller then measures that the face closes)
   landing_depth_m: 1.20            # f1_door_landing: the landing outside a door that steps onto nothing is this deep ...

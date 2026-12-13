@@ -124,8 +124,15 @@ def apply_hull(building: dict, dec: dict, p: dict, decisions=None) -> dict:
                        f"{dec.get('id')}: {str(dec.get('reason') or '')[:200]}]")
         byid = {w["id"]: w for w in building["walls"]}
         walls_made = sorted(w["id"] for w in building["walls"] if w["id"] not in before)
+        drawn = AB.drawn_wall_lines((decisions or {}).get(lid))
+        tol = float(cp["hull_confirm_m"])
         for wid in walls_made:
             byid[wid]["adjusted_by_ai"] = AR.adjusted(dec, "reading_agent_hull", {"added": [None, wid]})
+            # round S6 (review 1, S9): whether a drawn wall line of the level lies on the leg (then the drawing confirms it), recorded on the wall
+            w = byid[wid]
+            on = any(AB._seg_inside(tuple(w["start"][:2]), tuple(w["end"][:2]), a, b, tol) or AB._seg_inside(a, b, tuple(w["start"][:2]), tuple(w["end"][:2]), tol)
+                     for a, b in drawn)
+            w["inference"]["drawn_line_confirms"] = bool(on)
         for g in m["gaps"]:                       # the walls a closure joins stand on the building's edge
             for wid in (g["wall_a"], g["wall_b"]):
                 if wid in byid and not byid[wid].get("exterior"):
