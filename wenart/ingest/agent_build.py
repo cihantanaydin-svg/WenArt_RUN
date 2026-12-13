@@ -1301,6 +1301,37 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
 
 
 # ------------------------------------------------------------------------------------------------------ opening_merge
+def entrances_through_merge(building: dict, ids: list, merged: dict) -> list:
+    """``site.entrances`` after two openings became one (review pass 3 of L3, S2: ``d_L-1_002`` merged into ``o_L-1_m1`` left
+    the entrance record on an id that no opening has, and the next ``infer_levels`` lost its ``main`` flag): the record of a
+    merged door now names the merged opening and keeps ``main`` and ``main_reason``; one record when both leaves had one
+    (the main one, else the first); a merge that is no door leaves no entrance (``site.entrances_removed``, with the reason).
+    Returns the ids of the records it rewrote (mutates ``building``)."""
+    site = building.get("site")
+    if not isinstance(site, dict) or not isinstance(site.get("entrances"), list):
+        return []
+    hit = [e for e in site["entrances"] if isinstance(e, dict) and e.get("door_id") in ids]
+    if not hit:
+        return []
+    keep = next((e for e in hit if e.get("main")), hit[0])
+    rest = [e for e in site["entrances"] if e not in hit]
+    if merged.get("type") != "door":
+        site["entrances"] = rest
+        site.setdefault("entrances_removed", []).extend(
+            dict(e, removed_by="opening_merge", removed_reason=f"{e.get('door_id')} merged into {merged['id']}, a "
+                 f"{merged.get('type')}: no entrance") for e in hit)
+        return [e.get("door_id") for e in hit]
+    was = keep.get("door_id")
+    keep["door_id"] = merged["id"]
+    if was != merged["id"]:
+        keep["merged_from"] = list(ids)
+    if any(e.get("main") for e in hit):
+        keep["main"] = True
+        keep["main_reason"] = keep.get("main_reason") or next((e.get("main_reason") for e in hit if e.get("main_reason")), None)
+    site["entrances"] = [e for e in site["entrances"] if e not in hit or e is keep]
+    return [e.get("door_id") for e in hit]
+
+
 def merge_openings(building: dict, dec: dict, params: dict) -> dict:
     """``opening_add`` on two openings applied (round R3, item 5): the two leaves of one wall become ONE opening of the drawn type and the
     width their size tags sum to, centred on the span both covered; the originals are removed and kept in ``building["agent_merged_openings"]``."""
@@ -1343,6 +1374,7 @@ def merge_openings(building: dict, dec: dict, params: dict) -> dict:
     if o["height"] is None:
         o.pop("height")
     building["openings"] = [x for x in building["openings"] if x.get("id") not in ids] + [o]
+    entrances_through_merge(building, ids, o)
     building.setdefault("agent_merged_openings", []).append({"opening": o["id"], "from": [a, b], "decision": dec.get("id"), "model": dec.get("model"),
                                                             "round": dec.get("round"), "label": dec.get("label"),
                                                             "reason": str(dec.get("reason") or "")[:300]})

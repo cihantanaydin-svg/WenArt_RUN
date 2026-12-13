@@ -768,3 +768,51 @@ def test_a_drawn_elevation_opposite_the_main_facade_keeps_distance_and_lens_with
     ev = next(p for p in plans if p["view"] == "elevation")
     assert ev["lens_mm"] >= S.INFERRED_STREET["elevation_lens_min_mm"] and not ev["warning"]
     assert ev["position"][1] > 16.0 + 10.0                                     # well in front of the +y face, as without neighbours
+
+
+# --------------------------------------------------------------------------- an entrance through a merge (S2)
+def _merge_scenario(site, typ="door"):
+    from wenart.ingest import agent_build as AB
+    b = {"levels": [{"id": "L0"}], "walls": [{"id": "w0", "level_id": "L0", "start": [0.0, 0.0], "end": [10.0, 0.0]}],
+         "openings": [{"id": "win_a", "type": "window", "level_id": "L0", "wall_id": "w0", "center": [2.0, 0.0], "width": 1.0,
+                       "height": 2.2, "sill_height": 0.0, "evidence": []},
+                      {"id": "d_b", "type": "door", "level_id": "L0", "wall_id": "w0", "center": [3.0, 0.0], "width": 0.9,
+                       "height": 2.2, "sill_height": 0.0, "evidence": []}],
+         "site": site}
+    dec = {"id": "p1", "model": "m", "round": 1, "label": "from_documents", "reason": "one double door",
+           "effect": {"op": "opening_merge", "targets": ["win_a", "d_b"], "width": 1.9, "type": typ, "level": "L0",
+                      "tags": ["100/220", "90/220"]}}
+    out = AB.merge_openings(b, dec, {})
+    return b, out
+
+
+def test_an_entrance_of_a_merged_door_follows_the_merged_opening_and_keeps_main():
+    """Review pass 3 of L3, S2: the entrance record named the id that the merge removed; ``main`` was lost on the next run."""
+    site = {"entrances": [{"door_id": "d_b", "level_id": "L0", "main": True, "main_reason": "named BINA GIRISI"},
+                          {"door_id": "d_other", "level_id": "L0", "main": False}]}
+    b, out = _merge_scenario(site)
+    assert out["outcome"] == "applied", out
+    merged = next(o["id"] for o in b["openings"] if o.get("merged_from"))
+    ents = {e["door_id"]: e for e in b["site"]["entrances"]}
+    assert merged in ents and "d_b" not in ents and ents[merged]["main"] is True
+    assert ents[merged]["main_reason"] == "named BINA GIRISI" and ents[merged]["merged_from"] == ["win_a", "d_b"]
+    assert [p for p in K.check_site_entrances(b) if "d_other" not in p] == []      # only the made-up second record is off
+    # both leaves had a record: one stays, the main one
+    b, _ = _merge_scenario({"entrances": [{"door_id": "win_a", "level_id": "L0", "main": False},
+                                         {"door_id": "d_b", "level_id": "L0", "main": True}]})
+    assert [e["door_id"] for e in b["site"]["entrances"]] == [next(o["id"] for o in b["openings"] if o.get("merged_from"))]
+    assert b["site"]["entrances"][0]["main"] is True
+    # a merge that is no door is no entrance
+    b, _ = _merge_scenario({"entrances": [{"door_id": "d_b", "level_id": "L0", "main": True}]}, typ="window")
+    assert b["site"]["entrances"] == [] and b["site"]["entrances_removed"][0]["removed_by"] == "opening_merge"
+    assert K.check_site_entrances(b) == []
+
+
+def test_the_contract_every_entrance_door_id_is_an_opening_id():
+    b = {"openings": [{"id": "o1"}], "site": {"entrances": [{"door_id": "o1", "main": True}, {"door_id": "gone"}]}}
+    problems = K.check_site_entrances(b)
+    assert len(problems) == 1 and "gone" in problems[0]
+    assert any("main" in p for p in K.check_site_entrances(
+        {"openings": [{"id": "a"}, {"id": "b"}], "site": {"entrances": [{"door_id": "a", "main": True},
+                                                                         {"door_id": "b", "main": True}]}}))
+    assert K.check_site_entrances({"openings": [], "site": {}}) == [] and any("gone" in p for p in K.check_building(b))

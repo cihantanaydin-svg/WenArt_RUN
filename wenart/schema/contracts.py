@@ -956,6 +956,28 @@ def check_agent_removed_walls(building) -> list:
     return out
 
 
+def check_site_entrances(building) -> list:
+    """``site.entrances`` of a building (review pass 3 of L3, S2): every ``door_id`` is the id of an opening of the building
+    (a stage that merges, splits or drops openings rewrites the record: ``agent_build.entrances_through_merge``), and at most
+    one record is the ``main`` entrance."""
+    site = building.get("site") if isinstance(building, dict) else None
+    recs = site.get("entrances") if isinstance(site, dict) else None
+    if recs is None:
+        return []
+    if not isinstance(recs, list):
+        return [f"site.entrances: is {type(recs).__name__}, not a list"]
+    ids = {o.get("id") for o in building.get("openings") or [] if isinstance(o, dict)}
+    out = []
+    for k, r in enumerate(recs):
+        if not isinstance(r, dict):
+            out.append(f"site.entrances/{k}: is {type(r).__name__}, not a record")
+        elif r.get("door_id") not in ids:
+            out.append(f"site.entrances/{k}: door_id {r.get('door_id')!r} is no opening of the building")
+    if sum(1 for r in recs if isinstance(r, dict) and r.get("main")) > 1:
+        out.append("site.entrances: more than one record is main")
+    return out
+
+
 def check_agent_merged_openings(building) -> list:
     """``building["agent_merged_openings"]`` (round R3, item 5; written by ``agent_build.merge_openings``): the merged opening's id, the two
     opening records it replaced (``from``) and the decision, model, round and reason."""
@@ -1128,6 +1150,7 @@ def check_building(building) -> list:
     out += check_agent_finding_verdicts(building)
     out += check_agent_removed_walls(building)
     out += check_agent_merged_openings(building)
+    out += check_site_entrances(building)
     out += check_agent_completion_skips(building)
     return out
 
