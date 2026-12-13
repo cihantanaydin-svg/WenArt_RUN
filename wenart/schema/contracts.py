@@ -1034,10 +1034,28 @@ def check_blocks(rec, where: str = "blocks") -> list:
             out.append(f"{w}: reason is missing")
         if not isinstance(x.get("built"), bool):
             out.append(f"{w}: built is not true or false")
+        if x.get("decided_by") == "agent" and not (_text(x.get("model")) and x.get("round") is not None):
+            out.append(f"{w}: a plan the agent decided carries the model and the round")
+        if x.get("fits_built") is not None and not isinstance(x.get("fits_built"), bool):
+            out.append(f"{w}: fits_built is not true or false")
     for i, n in enumerate(rec.get("not_built") or []):
         if not (isinstance(n, dict) and _text(n.get("region")) and n.get("block") in tags and _text(n.get("reason"))
                 and n.get("block") != rec.get("built")):
             out.append(f"{where}/not_built/{i}: needs a region, a block other than the one built and a reason")
+    regions = {x.get("region") for x in plans if isinstance(x, dict)}
+    for i, m in enumerate(rec.get("merged") or []):
+        if not (isinstance(m, dict) and m.get("region") in regions and m.get("into") in regions and _text(m.get("level_id"))):
+            out.append(f"{where}/merged/{i}: needs a plan, the plan it repeats (both among the plans) and its level")
+    for i, m in enumerate(rec.get("levels_moved") or []):
+        if not (isinstance(m, dict) and m.get("region") in regions and _text(m.get("was")) and _text(m.get("now"))):
+            out.append(f"{where}/levels_moved/{i}: needs a plan among the plans, the level it had and the level it has")
+    for r in rec.get("undecided") or []:
+        if r not in regions:
+            out.append(f"{where}/undecided: {r!r} is none of the plans")
+    for i, b in enumerate(rec.get("blocks") or []):
+        if not (isinstance(b, dict) and b.get("tag") in tags and isinstance(b.get("plans"), list)
+                and all(r in regions for r in b["plans"])):
+            out.append(f"{where}/blocks/{i}: needs a tag and plans that are among the plans")
     for i, t in enumerate(rec.get("typical") or []):
         if not (isinstance(t, dict) and _text(t.get("region")) and isinstance(t.get("orders"), list) and t["orders"]
                 and _text(t.get("reason"))):

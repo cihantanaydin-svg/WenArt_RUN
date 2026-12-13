@@ -929,7 +929,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
     vetoed = party_vetoes(b, party_by_level)
     if vetoed:
         b["level_inference"]["party_vetoes"] = vetoed
-    if rec and (rec.get("inferred") or rec.get("open_point")):
+    if rec and (rec.get("inferred") or rec.get("open_point") or rec.get("blocks")):   # blocks: S1, the record travels on
         _storeys(build, rec, texts_by_level, party_by_level, drawn_by_level, side_by_level)
     if rec and rec.get("basements_inferred"):
         # 20 Nov 2026 (pre-pod review R03-01): a basement a document lists that no plan draws: the footprint with the

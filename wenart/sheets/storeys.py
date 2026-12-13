@@ -55,7 +55,7 @@ from wenart import building as B
 from wenart.ingest import lift_words as LW
 
 OPEN_POINT_KEY = "N1:storeys"         # the architect's open point (wenart/blender/architect.py, rule N1)
-OTHER_BLOCK = "another block, not built"   # the ``ignored_reason`` prefix of a plan of a block not built (``blocks.OTHER_BLOCK``)
+OTHER_BLOCK = "another block, not built"   # the ``ignored_reason`` prefix of a plan of a block not built (``blocks.py`` imports it)
 STOREY_M = 3.0                        # the storey height a height limit is divided by (the reading's default pitch)
 HEIGHT_MIN_M = 5.5                    # a height limit under this is no building height (a ceiling, a window)
 COUNT_MAX = 60
@@ -552,6 +552,13 @@ def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gro
 
 
 # --------------------------------------------------------------------------------------------------- the apply
+def typical_name(label) -> str:
+    """The name of a typical floor whose plan is labelled ``label``: English labels (FLOOR / LEVEL, not GROUND) get the English
+    name, the others the name the drawings use (one rule for the storey rule and the block rule)."""
+    folded = _fold(label)
+    return "Typical Floor" if re.search(r"FLOOR|LEVEL", folded) and "GROUND" not in folded else "Normal Kat"
+
+
 def _label_for(order: int, base_label: str, typical_label: Optional[str], names: dict) -> str:
     if order in names:
         return names[order]
@@ -906,9 +913,7 @@ def _extend(base, own: list, new_up: list, ground: list, is_typical: bool, keep_
     orders = sorted(set(own) | set(new_up) | set(ground))
     typical_label = (typ or {}).get("label")
     if is_typical and not typical_label:
-        folded = _fold(lev.get("label"))
-        typical_label = "Typical Floor" if re.search(r"FLOOR|LEVEL", folded) and "GROUND" not in folded else \
-            "Normal Kat"
+        typical_label = typical_name(lev.get("label"))
     old_labels = (dict(zip(typ["orders"], typ["labels"])) if typ else {lev["order"]: lev["label"]}) if keep_labels \
         else {}
     labels = [old_labels.get(o) or _label_for(o, lev["label"], typical_label, names) for o in orders]

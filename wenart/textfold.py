@@ -54,6 +54,12 @@ VOID_WORDS = ("void", "open to below", "double height", "luftraum", "vide", "vac
               "doppia altezza")
 
 
+# 13 Dec 2026 (structure round S1): the words that name a block of a project of several blocks in a title text (``A BLOK``,
+# ``BLOCK B``, ``BAU 2``); upper case on ``fold_ascii`` text. ``wenart.sheets.blocks`` builds its title pattern from them.
+BLOCK_TITLE_WORDS = ("BLOK", "BLOCK", "BLOC", "BLOCCO", "BAU", "BUILDING", "BINA", "HAUS", "BATIMENT", "GEBAUDE", "TORRE",
+                     "TOWER", "KULE", "TURM")
+
+
 def english_keyword_re(keyword: str) -> "re.Pattern":
     """Whole-word pattern for an English keyword on ``fold_ascii`` text (see ``wenart.building._ENGLISH_ROOM_KEYWORDS``)."""
     words = [re.escape(w) for w in keyword.split()]

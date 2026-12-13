@@ -63,8 +63,8 @@ def _plan(msp, origin, title, block, dims, tag=True, table=True):
     if tag:
         msp.add_text(f"{block} BLOK", height=60, dxfattribs={"insert": (ox + 30, oy + d + 40), "layer": "0"})
     if table:
-        msp.add_text(f"OTURUM {dims['ground']} M2", height=35, dxfattribs={"insert": (ox + w - 400, oy + d + 90), "layer": "0"})
-        msp.add_text(f"NORMAL {dims['typical']} M2", height=35, dxfattribs={"insert": (ox + w - 400, oy + d + 40), "layer": "0"})
+        msp.add_text(f"OTURUM {dims['ground']} M2", height=35, dxfattribs={"insert": (ox + 30, oy + d + 150), "layer": "0"})
+        msp.add_text(f"NORMAL {dims['typical']} M2", height=35, dxfattribs={"insert": (ox + 30, oy + d + 110), "layer": "0"})
 
 
 def project(tmp_path, rows, brief=None, name="p"):
@@ -199,14 +199,16 @@ def test_a_drawing_that_names_one_block_is_read_as_before(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------------------------- (b)
-def test_a_plan_without_a_title_takes_the_block_whose_table_its_area_fits(tmp_path):
-    # the ground plan has no block title and no table: its gross area (14 x 8 m) is block B's, never block A's
-    rows = [("ZEMİN KAT PLANI", "B", B, (500, 2500), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
-            ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
+def test_a_plan_without_a_title_takes_the_block_whose_table_and_outline_agree(tmp_path):
+    # the ground plan has no block title and no table: its gross area (14 x 8 m = block B's ground area 112) and its outline
+    # both say block B; never block A
+    b = dict(B, ground=112)
+    rows = [("ZEMİN KAT PLANI", "B", b, (500, 2500), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+            ("2. KAT PLANI", "B", b, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
     rec = read(tmp_path, rows)["blocks"]
     row = next(x for x in rec["plans"] if x["region"] == "r1")
-    assert row["block"] == "B" and row["decided_by"] == "code" and row["method"] in ("area_table", "outline")
-    assert row["margin"] >= BK.BUILTIN["margin_min"] and row["reason"]
+    assert row["block"] == "B" and row["decided_by"] == "code" and row["method"] == "area_table+outline"
+    assert row["margin"] >= BK.BUILTIN["margin_min"] and row["reason"] and row["role"] == "ground"
     assert rec["built"] == "B"
 
 
@@ -370,3 +372,86 @@ def test_plans_of_one_typical_floor_stand_for_the_run_and_the_storeys_between_ta
     ground, up = plan("g", 0), plan("u", 2)
     runs, merged = BK.typical_runs([ground, up], BK.params(), {}, frozenset({"g"}))
     assert merged == [] and runs[0]["orders"] == [1, 2] and ground.level.get("typical") is None
+
+
+# ----------------------------------------------------------------------------------- review pass 1 of S1 (13 Dec 2026)
+def test_a_ground_plan_is_matched_only_to_ground_areas_and_an_upper_plan_to_typical_areas():
+    # real19's numbers: the untitled ground plan is 304.5 m2; the blocks' areas are 172 / 206 (ground) and 253 / 289 (typical)
+    p = BK.params()
+    tabs = {"A": {"ground": 172.0, "typical": 253.0}, "B": {"ground": 206.0, "typical": 289.0}}
+    tag, margin, why = BK.by_area({"gross_m2": 304.5}, tabs, p, ground=True)
+    assert tag is None and "ground plan" in why and "% off" in why          # 48 % off B's ground area: no block
+    assert BK.by_area({"gross_m2": 304.5}, tabs, p, ground=False)[0] == "B"   # as an upper plan it would be B's typical floor
+    assert BK.by_area({"gross_m2": 206.0}, tabs, p, ground=True)[0] == "B"
+    assert BK.by_area({"gross_m2": 206.0}, tabs, p, ground=False)[0] is None   # an upper plan is never a ground area
+    assert BK.by_area({"gross_m2": 174.0}, tabs, p, ground=False)[0] is None
+
+
+def test_a_ground_plan_whose_area_fits_the_other_blocks_typical_area_and_whose_size_fits_a_block_stays_undecided(tmp_path):
+    # real19-shaped: ground plan of 14.5 x 8 m (116 m2: 11.5 % off B's typical 104, 29 % off B's ground 90); its outline is B's
+    # (3.5 % off) but the area says no block for a ground plan: area and size do not agree, so it is undecided
+    odd = dict(w=1450.0, d=800.0, ground=90, typical=104)
+    rows = [("ZEMİN KAT PLANI", "B", odd, (500, 4400), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+            ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
+    doc = read(tmp_path, rows)
+    rec = doc["blocks"]
+    row = next(x for x in rec["plans"] if x["region"] == "r1")
+    assert row["block"] is None and row["decided_by"] == "undecided" and "do not name the same block" in row["reason"]
+    assert rec["built"] == "A" and rec["built_by"] == "code"                # block A has two plans, block B one
+    assert rec["undecided"] == ["r1"] and rec["undecided_misfit"] == ["r1"]
+    assert row["fits_built"] is False and "does not fit the stack" in row["fit_reason"]
+    assert CT.check_blocks(rec) == []
+
+
+def test_an_undecided_plan_that_does_not_fit_the_built_block_is_a_major_finding_and_named_in_the_question(tmp_path):
+    odd = dict(w=2400.0, d=1200.0, ground=300, typical=300)
+    rows = [("ZEMİN KAT PLANI", "B", odd, (500, 4400), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+            ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
+    rec = read(tmp_path, rows)["blocks"]
+    assert rec["undecided_misfit"] == ["r1"] and "r1" in rec["open_point"]["question"]
+    assert "does not fit it" in rec["open_point"]["question"]
+    b = {"level_inference": {"storeys": {"blocks": rec}}}
+    found = [f for f in block_findings(b) if f.get("region") == "r1"]
+    assert len(found) == 1 and found[0]["severity"] == "major" and "stacked into block" in found[0]["message"]
+    # a plan whose outline fits the built block stays a minor finding
+    fits = json.loads(json.dumps(rec))
+    fits["plans"][0]["fits_built"] = True
+    assert [f["severity"] for f in block_findings({"level_inference": {"storeys": {"blocks": fits}}})
+            if f.get("region") == "r1"] == ["minor"]
+
+
+@pytest.mark.parametrize("text", ["BINA H=12.50", "BINA : 4 KATLI", "BLOK 20 CM", "GAZBETON BLOK 20 CM", "BINA H 12.50",
+                                  "BLOCK H=3.00", "BAU 2.50 M"])
+def test_a_note_that_carries_a_block_word_is_no_block_title(text):
+    assert BK.tag_of(text) is None
+
+
+def test_the_block_words_are_the_shared_word_table_and_one_name_rule_names_the_typical_floor():
+    from wenart import textfold as TF
+
+    assert "BLOK" in TF.BLOCK_TITLE_WORDS and all(w in BK._WORDS for w in TF.BLOCK_TITLE_WORDS)
+    assert ST.typical_name("Ground Floor") == "Normal Kat" and ST.typical_name("1st Floor") == "Typical Floor"
+    assert ST.typical_name("1. KAT PLANI") == "Normal Kat" and ST.typical_name("ZEMİN KAT") == "Normal Kat"
+    assert BK.OTHER_BLOCK is ST.OTHER_BLOCK
+
+
+def test_the_contract_checks_the_merged_the_moved_the_undecided_and_the_agents_model():
+    rec = {"rule": "block_identity", "tags": ["A", "B"], "built": "B", "built_by": "code", "built_reason": "most plans",
+           "built_margin": 0.0, "levels_count": 4,
+           "plans": [{"region": "r1", "block": "B", "decided_by": "agent", "margin": 0.5, "reason": "x", "built": True,
+                      "model": "m", "round": 1},
+                     {"region": "r2", "block": "A", "decided_by": "title", "margin": 1.0, "reason": "title", "built": False}],
+           "not_built": [{"region": "r2", "block": "A", "reason": "another block, not built"}], "typical": [],
+           "merged": [{"region": "r1", "into": "r2", "level_id": "L1"}], "levels_moved": [{"region": "r1", "was": "L0", "now": "L1"}],
+           "undecided": [], "blocks": [{"tag": "B", "plans": ["r1"]}, {"tag": "A", "plans": ["r2"]}],
+           "open_point": {"key": BK.OPEN_POINT_KEY, "default": "B", "options": ["A", "B"], "question": "which?"}}
+    assert CT.check_blocks(rec) == []
+    bad = json.loads(json.dumps(rec))
+    bad["plans"][0].pop("model")
+    bad["merged"][0]["into"] = "r9"
+    bad["levels_moved"][0].pop("now")
+    bad["undecided"] = ["r7"]
+    bad["blocks"][0]["plans"] = ["r8"]
+    problems = "\n".join(CT.check_blocks(bad))
+    for key in ("model and the round", "merged/0", "levels_moved/0", "undecided", "blocks/0"):
+        assert key in problems, (key, problems)

@@ -43,12 +43,14 @@ import re
 from typing import Callable, Optional
 
 from wenart import building as B
+from wenart import textfold as TF
 from wenart.sheets import storeys as ST
 from wenart.sheets.model import in_box, point_box_distance
 
 OPEN_POINT_KEY = "N1b:block"            # the architect's open point (wenart/blender/architect_storeys.py)
 RULE = "block_identity"
-OTHER_BLOCK = "another block, not built"     # the ``ignored_reason`` prefix of a plan of a block that is not built
+NO_EVIDENCE = "no "                  # the start of a ``by_area`` / ``by_size`` reason when there was nothing to compare
+OTHER_BLOCK = ST.OTHER_BLOCK                 # the ``ignored_reason`` prefix of a plan of a block that is not built (one constant)
 # The thresholds: ``BUILTIN`` is a copy of the ``block_reading:`` block of wenart/defaults.yaml (a test pins the two)
 BUILTIN = {
     "title_reach_m": 3.0,         # a block title outside a plan's box but this near it names the plan's block
@@ -59,9 +61,15 @@ BUILTIN = {
     "copy_rms_m": 0.15,           # two plans of one block whose outlines fit within this RMS ...
     "copy_inside": 0.95,          # ... with this share of one over the other are copies of one typical floor
 }
-_WORDS = (r"(?:BLOK|BLOCK|BLOC|BLOCCO|BAU|BUILDING|BINA|HAUS|BATIMENT|GEBAUDE|TORRE|TOWER|KULE|TURM)")
-_TAG = r"(?:[A-Z]\d{0,2}|\d{1,2}[A-Z]?)"
-TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_TAG})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}\s*[-.:]?\s*(?P<b>{_TAG})(?![A-Z0-9]))")
+_WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
+_LETTER_TAG = r"[A-Z]\d{0,2}"
+_NUMBER_TAG = r"\d{1,2}[A-Z]?"
+# A title names its block by a tag (``A``, ``B2``, ``2``) beside a block word. A note that merely carries such a word is not a
+# title: a tag followed by ``=`` or a decimal number is a measure (``BINA H=12.50``); a number followed by a word is a count or
+# a size (``BLOK 20 CM``, ``BINA : 4 KATLI``).
+_AFTER_WORD = (rf"(?:(?P<b>{_LETTER_TAG})(?![A-Z0-9])(?!\s*=)(?!\s*\d+[.,]\d)"
+               rf"|(?P<n>{_NUMBER_TAG})(?![A-Z0-9])(?![.,]\d)(?!\s*[-.:]?\s*[A-Z])(?!\s*=)(?!\s*\d+[.,]\d))")
+TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_LETTER_TAG}|{_NUMBER_TAG})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
 
 
 def params() -> dict:
@@ -81,7 +89,7 @@ def params() -> dict:
 def tag_of(text) -> Optional[str]:
     """The block tag a title text names (``A BLOK`` -> ``A``, ``BLOCK B2`` -> ``B2``), else None (pure)."""
     m = TITLE_RE.search(ST._fold(text))
-    return (m.group("a") or m.group("b")) if m else None
+    return (m.group("a") or m.group("b") or m.group("n")) if m else None
 
 
 def is_other_block(r) -> bool:
@@ -177,15 +185,24 @@ def _share(a: Optional[float], b: Optional[float]) -> Optional[float]:
     return abs(a - b) / b if a and b else None
 
 
-def by_area(fact: dict, tabs: dict, p: dict) -> tuple:
-    """``(tag | None, margin, reason)``: the block whose table the gross area matches (pure)."""
+def by_area(fact: dict, tabs: dict, p: dict, ground: Optional[bool] = None) -> tuple:
+    """``(tag | None, margin, reason)``: the block whose table the gross area matches (pure). ``ground`` says which areas count:
+    a ground plan (True) is matched only against the blocks' ground areas, an upper plan (False) only against their typical
+    areas (a ground plan never takes a block through the other block's typical area); None compares both."""
     g = fact.get("gross_m2")
+    kinds = ("ground", "typical") if ground is None else (("ground",) if ground else ("typical",))
     shares = {}
     for tag, tab in tabs.items():
-        cands = [s for s in (_share(g, tab.get("ground")), _share(g, tab.get("typical"))) if s is not None]
+        cands = [s for s in (_share(g, tab.get(k)) for k in kinds) if s is not None]
         if cands:
             shares[tag] = min(cands)
-    return _pick(shares, p["area_match"], p["margin_min"], "gross area", g, "m2")
+    what = "gross area" if ground is None else f"gross area of a {'ground' if ground else 'upper'} plan"
+    return _pick(shares, p["area_match"], p["margin_min"], what, g, "m2")
+
+
+def has_evidence(reason: str) -> bool:
+    """False when a ``by_area`` / ``by_size`` answer says there was nothing to compare (pure)."""
+    return not str(reason).startswith(NO_EVIDENCE)
 
 
 def by_size(fact: dict, titled: dict, p: dict) -> tuple:
@@ -201,7 +218,7 @@ def by_size(fact: dict, titled: dict, p: dict) -> tuple:
 
 def _pick(shares: dict, match: float, margin_min: float, what: str, value, unit: str) -> tuple:
     if not shares:
-        return None, 0.0, f"no {what} to compare"
+        return None, 0.0, f"{NO_EVIDENCE}{what} to compare"
     order = sorted(shares.items(), key=lambda kv: kv[1])
     best_tag, best = order[0]
     nxt = order[1][1] if len(order) > 1 else 1.0
@@ -293,7 +310,7 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
         own_orders = {m.level["order"] for m in g}
         run = list(range(lo, hi + 1))
         if len(run) > 1 or len(g) > 1:
-            typ_label = "Normal Kat" if str(rep.level["label"]).endswith("Kat") else "Typical Floor"
+            typ_label = ST.typical_name(rep.level["label"])
             labels = [ST._label_for(o, rep.level["label"], typ_label, names) for o in run]
             infer_ids = [B.level_id(o) for o in run if o not in own_orders]
             was = dict(order=rep.level["order"], label=rep.level["label"])
@@ -356,14 +373,20 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
         agent = by_region.get(row["region"])
         if agent and agent.get("block"):
             row.update(block=agent["block"], decided_by="agent", margin=float(agent.get("margin") or 0.0),
-                       reason=str(agent.get("reason") or "decided by the reading agent"), method="agent")
+                       reason=str(agent.get("reason") or "decided by the reading agent"), method="agent",
+                       model=agent.get("model"), round=agent.get("round"))
             continue
-        tag_a, m_a, why_a = by_area(row, tabs, p)
+        tag_a, m_a, why_a = by_area(row, tabs, p, ground=row["level_order"] == 0)
         tag_s, m_s, why_s = by_size(row, sizes, p)
-        if tag_a and tag_s and tag_a != tag_s:
-            row["reason"] = f"its area says block {tag_a} ({why_a}), its outline block {tag_s} ({why_s})"
+        both = has_evidence(why_a) and has_evidence(why_s)
+        if both and tag_a != tag_s:
+            # the area and the outline size both speak and do not agree (or one finds no block): the plan is undecided
+            row["reason"] = (f"its area ({why_a}) and its outline ({why_s}) do not name the same block")
         elif tag_a or tag_s:
             tag, margin, why, method = (tag_a, m_a, why_a, "area_table") if tag_a else (tag_s, m_s, why_s, "outline")
+            if both:
+                why, margin = f"{why_a}; {why_s}", min(m_a, m_s)
+                method = "area_table+outline"
             row.update(block=tag, decided_by="code", margin=margin, method=method, reason=why)
             tab = tabs.get(tag)
             row["role"] = _role(row["gross_m2"], tab, p) if tab and row["gross_m2"] else None
@@ -381,6 +404,10 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     levels_all = [x["level_order"] for x in rows]
     levels_count = max(levels_all) + 1 if levels_all and max(levels_all) >= 0 else None
     ids_before = {x["region"]: x["level_id"] for x in rows}
+    built_sizes = [(x["long_m"], x["short_m"]) for x in rows if x["block"] == built and x["long_m"]]
+    for row in rows:
+        if row["block"] is None:       # a plan no evidence placed stays in the built block's stack: does its outline fit?
+            row["fits_built"], row["fit_reason"] = _fits(row, built, built_sizes, p)
     not_built = []
     for row in rows:
         r = row.pop("_r")
@@ -410,16 +437,20 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
              for x in rows if x["built"] and x["block"] == built]
     moved = [m for m in moved if m["now"] and m["now"] != m["was"]]
     options = list(block_tags)
+    misfit = [x["region"] for x in rows if x["block"] is None and x.get("fits_built") is False]
+    stacked = ("" if not undecided else
+               f" No evidence places {', '.join(undecided)} in a block; it stays in the stack of block {built}"
+               + (f" although its outline does not fit it ({', '.join(misfit)})" if misfit else "") + ".")
     open_point = {"key": OPEN_POINT_KEY, "default": built, "options": options, "severity": "major",
                   "question": (f"The drawing holds {len(block_tags)} blocks ({', '.join(block_tags)}); their plans cannot be "
-                               f"stacked into one house. Block {built} is built ({choice['reason']}). Which block should be built? "
+                               f"stacked into one house. Block {built} is built ({choice['reason']}).{stacked} Which block should be built? "
                                f"The brief's plan_levels ({', '.join(f'{k} = {v}' for k, v in ids_before.items())}) is a brief input and "
                                f"is asked again where it contradicts the block evidence")}
     rec = {"rule": RULE, "label": "inferred", "n_blocks": len(block_tags), "tags": block_tags, "blocks": blocks,
            "plans": [{k: v for k, v in x.items() if not k.startswith("_")} for x in rows], "built": built,
            "built_by": choice["by"], "built_margin": choice["margin"], "built_reason": choice["reason"],
            "not_built": not_built, "merged": merged, "typical": runs, "levels_count": levels_count,
-           "levels_moved": moved, "undecided": undecided, "open_point": open_point, "params": p}
+           "levels_moved": moved, "undecided": undecided, "undecided_misfit": misfit, "open_point": open_point, "params": p}
     if choice["by"] != "brief" and choice["by"] != "architect":
         conflict("other", [x["region"] for x in rows],
                  f"the plans belong to {len(block_tags)} blocks ({', '.join(block_tags)}) that the brief's plan_levels stack into "
@@ -453,11 +484,26 @@ def report_lines(rec: Optional[dict], heading: str = "## Blocks") -> list:
     for m in rec["merged"]:
         lines.append(f"\n- {m['region']} ({m['level_id']}) is left out: it repeats {m['into']}.")
     if rec.get("undecided"):
-        lines.append(f"\n- Undecided (kept, asked): {', '.join(rec['undecided'])}.")
+        lines.append(f"\n- Undecided (kept in the stack, asked): {', '.join(rec['undecided'])}.")
+        for x in rec["plans"]:
+            if x.get("fit_reason") and x["region"] in rec["undecided"]:
+                lines.append(f"  - {x['region']}: {x['fit_reason']}.")
     op = rec["open_point"]
     lines.append(f"\nOpen point {op['key']} ({op['severity']}): {op['question']}; default {op['default']}, choices {op['options']} "
                  f"(brief `blocks: {{build: X}}`).")
     return lines
+
+
+def _fits(row: dict, built: str, sizes: list, p: dict) -> tuple:
+    """``(True | False | None, reason)``: whether a plan the evidence did not place has the outline size of one of the built
+    block's plans (within ``size_match``); None where there is no size to compare (pure)."""
+    if not (row.get("long_m") and row.get("short_m") and sizes):
+        return None, f"no outline to compare with block {built}"
+    best = min(max(_share(row["long_m"], l), _share(row["short_m"], s)) for l, s in sizes)
+    if best <= p["size_match"]:
+        return True, f"its outline {row['long_m']} x {row['short_m']} m is {best * 100:.1f} % off a plan of block {built}"
+    return False, (f"its outline {row['long_m']} x {row['short_m']} m is {best * 100:.0f} % off the nearest plan of block "
+                   f"{built} (more than {p['size_match'] * 100:.0f} %): it does not fit the stack")
 
 
 def _role(gross: float, tab: dict, p: dict) -> Optional[str]:
