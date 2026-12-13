@@ -13813,6 +13813,16 @@ most labelled rooms, and the labels of the other copies are carried into it only
 labels both plans share onto each other (at least one must agree, and no other transform may agree as well: a tie carries nothing and says why), as `inferred` text of source `inferred` (never drawn text) with the source
 plan; two labelled plans whose rooms do not agree are not copies; a tie and the choice are logged.
 
+Review pass 5 (13 Dec 2026). (6) A storey-word number is removed from a title only when a tag follows the block word (`STOREY_NUMBER_RE` has the
+lookahead): `ZEMIN KAT 1. BLOK PLANI` is block 1, `NORMAL KAT 2 BLOK` block 2, `BODRUM KAT 1-2 BLOK` blocks 1+2; `KAT 1-2 BLOK A` is still A,
+`1. BLOK A TIPI KAT PLANI` 1, `FLOOR 3 BLOCK C` C, `3. KAT BLOK 2` 2. (7) The sort-key test now gives the mirror the lower outline RMS and the worse
+label residual, so it fails when the residual is taken out of the key. The round file has 115 tests.
+
+Lesson (text for lessons add, round S1 as a whole; the coordinator numbers it): A plan is stacked only with the plans of its own block (a block
+title, the area table and the outline size say which; one block is built, the others are listed as not built); a plan shared by several blocks is
+built whole, but the part of its outline outside the built block is measured and reported (and what belongs to no block); a reading that would
+measure the outline of a huge plan is bounded by its geometry box, with a warning.
+
 Review pass 4 (13 Dec 2026), the blocker. real08's sheets stage no longer finished: `blocks.facts` took the outline of every plan, and on real08's r1
 (617 679 entities) `register.enclosing_outlines` built the list of all other boxes for every closed entity before testing `b != geom`
 (quadratic: 1000 s and more in one call, the base never takes that outline). Fixed in the rule, not the project: `enclosing_outlines` tests

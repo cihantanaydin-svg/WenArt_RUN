@@ -606,7 +606,9 @@ def test_a_hyphen_before_the_block_word_is_no_second_tag(text, tag):
                                        ("SCALE 1/100 BLOK B", ["B"]), ("BLOK 2/3", ["2", "3"]), ("2-3 BLOK", ["2", "3"]),
                                        ("BLOK 2", ["2"]), ("1. BLOK", ["1"]),
                                        ("1. BLOK A TIPI KAT PLANI", ["1"]), ("2. BLOK B TIPI NORMAL KAT", ["2"]), ("1 BLOK A-B TIPI", ["1"]),
-                                       ("FLOOR 3 BLOCK C", ["C"]), ("3. KAT BLOK 2", ["2"]), ("A BLOK B TIPI", ["A"])])
+                                       ("FLOOR 3 BLOCK C", ["C"]), ("3. KAT BLOK 2", ["2"]), ("A BLOK B TIPI", ["A"]),
+                                       ("ZEMİN KAT 1. BLOK PLANI", ["1"]), ("NORMAL KAT 2 BLOK", ["2"]), ("BODRUM KAT 1-2 BLOK", ["1", "2"]),
+                                       ("1. BLOK A TİPİ KAT PLANI", ["1"])])
 def test_a_storey_range_and_a_drawing_scale_are_no_block_tags(text, tags):
     assert BK.tags_of(text) == tags
 
@@ -762,11 +764,17 @@ def test_two_fits_that_land_every_other_label_alike_are_no_tie(plain_rooms):
     assert [c["text"] for c in BK.carry_labels(rep, [cp], BK.params())[0]] == ["YATAK ODASI"]
 
 
-def test_the_label_residual_is_in_the_sort_key_before_the_outline_rms(plain_rooms):
+def test_the_label_residual_is_in_the_sort_key_before_the_outline_rms(plain_rooms, monkeypatch):
     rep = _flat("rep", [("SALON", (2.5, 3.5))])
     cp = _flat("cp", [("SALON", (2.5, 3.5))])
+    real = BK._transforms
+
+    def mirror_fits_the_outline_better(moving, reference, p):             # the mirror's outline RMS is the lower one, its label residual 1.0 m
+        return [dict(t, rms_m=0.001 if t["mirrored"] else 0.12) for t in real(moving, reference, p)]
+
+    monkeypatch.setattr(BK, "_transforms", mirror_fits_the_outline_better)
     tr = BK.label_fit(rep, cp, BK.params())[0]
-    assert tr["rotation_deg"] == 0.0 and tr["mirrored"] is False                      # residual 0 beats the mirror's 1.0 m
+    assert tr["rotation_deg"] == 0.0 and tr["mirrored"] is False and tr["rms_m"] == 0.12      # residual 0 beats the lower RMS
 
 
 def test_the_label_fit_of_a_pair_is_computed_once(plain_rooms, monkeypatch):

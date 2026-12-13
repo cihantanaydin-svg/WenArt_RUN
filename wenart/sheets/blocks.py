@@ -82,7 +82,9 @@ _AFTER_WORD = (rf"(?:(?P<b>{_LETTERS})(?!\s*=)(?!\s*\d+[.,]\d)"
 TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_LETTERS}|{_NUMBERS})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
 # a number (or a range) after a storey word is a storey number (``KAT 1-2 BLOK A``: block A, not block 1+2); ``1. BLOK A TIPI`` is block 1
 _STOREYS = "(?:" + "|".join(TF.STOREY_TITLE_WORDS) + ")"
-STOREY_NUMBER_RE = re.compile(rf"(?<![A-Z0-9]){_STOREYS}\s*[-.:]?\s*\d{{1,2}}(?:\s*[-/&,+]\s*\d{{1,2}})*(?![A-Z0-9])")
+# ... and only where a tag follows the block word (``ZEMIN KAT 1. BLOK PLANI`` is block 1: the number is the block's, no tag follows)
+STOREY_NUMBER_RE = re.compile(rf"(?<![A-Z0-9]){_STOREYS}\s*[-.:]?\s*\d{{1,2}}(?:\s*[-/&,+]\s*\d{{1,2}})*(?![A-Z0-9])"
+                              rf"(?=\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
 
 
 def params() -> dict:
