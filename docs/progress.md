@@ -13778,7 +13778,7 @@ line and keeps its own width; a window-coded tag wider than `glazed_door_max_wid
 `wenart/reading_agent/verify.py` (`frame_glazed`, `glazed_tags`, `glazed_openings`, `open_air_beside`, `hull_own_work`, `v_completion`, `dry_apply`), `order.py`, `draft.py`, `schemas.py` (the reader's
 tool text), `wenart/schema/contracts.py` (`check_agent_hulls`).
 
-**Tests.** `tests/test_structS6_hull_20261213.py` (21; the rule tests fail on `54d4743e`): split-code tag, nearest-part distance, wider covering tag, non-covering tag, window code and
+**Tests.** `tests/test_structS6_hull_20261213.py` (20; the rule tests fail on `54d4743e`): split-code tag, nearest-part distance, wider covering tag, non-covering tag, window code and
 the door-width bound, a balcony keeps the door, `frame_glazed`, face gap closes and a door width does not, the walls-only retry and a drawn partition that still cuts, the hull closed with its
 room, the passage between two partitions stays open, per-leg thickness, the round trip through `verify_all` (verify, apply, next packet, verify: same verdict, effect, `changes_draft` true),
 a pier is no column, two names in one face, thresholds named. Earlier tests that state the old rules were rewritten in the commit whose rule they state (R4 x3, R5 x1, R10 x1).
@@ -13788,4 +13788,18 @@ without its own work with the apply's own function (verify, apply, next packet, 
 A face is closed for a label across a named gap of free wall ends. A frame line that carries window tags is glazed, never solid; a tag is as far from a line as its nearest part. A room a
 stage adds carries every field the schema and the report read. A rule that retypes an opening has a width bound and keeps the door onto a balcony.
 
-**Measured before / after (real13 round 6, re-verify at the head `H1`, `real13/r6s6`):** to be filled in below.
+**Measured before / after (real13 round 6, re-verify made at `4367c5ac`: packet, verify, apply and gate all at that one commit; nothing published).**
+
+| | before (`p2/r6final`, `54d4743e`) | after (S6) |
+|---|---|---|
+| verdicts | 135: 133 accepted, 2 rejected | 132: 131 accepted, 1 rejected (3 inherited reader findings gone from the packet) |
+| DÜKKAN (p011) | rejected (gap 0.325 m, no closed face) | accepted_inferred, room `r_L-1_a1` 131.2 m2 built (label 127 m2); a drawn partition still cuts the face |
+| west salons L0 to L3 | open corners, recorded only | `i4_p041` to `p044` applied: 4 closure walls each (0.45 m legs on the piers, 0.30 m along the wall) and a SALON of 18.5 m2 each; L-1: 1 wall of 0.08 m between two shop fronts |
+| round trip (UL823) | "accepted, not applied (recorded)" | the next round's verify finds the same closures, `changes_draft` true, the decision's own records are no planner completions |
+| glazed walls | shop fronts p004 to p008, p010 solid; salon window wall `w_L0_a1` solid | p004 to p008, p010 and `i4_p053/059/065/071` (P4 355/270) glazed: 8 shop-front openings on L-1 (windows 3.15, 2.15, 4.70, 4.49, 1.15, 2.05, 1.62 m, door 1.0 m) and a 3.35 m window on each of L0 to L3 |
+| self-check findings | draft 299, after apply 284 | draft 285, after apply 264 |
+| gate | self-check 282 -> 289 (60 new / 53 gone), holds | 282 -> 269 (51 new / 64 gone), holds; loop open 84 -> 71 (13 stale), building status ok -> ok, 0 critical |
+
+Other gates: tests of the rounds R1 to R10, F1, the merge rounds, contracts, replay, the audit rounds and outline walls pass; `replay run --projects real13,real19`: ok, ok; `reading_check regress`: real13 ok,
+real19 REGRESSED exactly as at `54d4743e` (a stale baseline: the same numbers), real03, real06 and real07 REGRESSED exactly as at `54d4743e` (stale baselines). Known difference: verify's in-memory
+application of the glazed walls leaves a 0.30 m gap between two shop fronts that the real apply trims, so round 6's verify of `i4_p040` says "no gap" where apply closes it with one 0.08 m wall; the next round measures it as apply built it.
