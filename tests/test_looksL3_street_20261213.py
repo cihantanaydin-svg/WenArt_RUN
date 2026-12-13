@@ -623,6 +623,13 @@ def test_the_street_text_verdict_is_the_readers_and_the_completion_applies_it():
     rows = ST.side_texts(reg, [(t, "plan.dwg") for t in (inside, near, addr)])
     assert {r["text"]: r.get("place") for r in rows if r["kind"] == "street"} == {
         "Elm Street": "outside_outline", "Oak Road": "keep", "Pine Avenue": "sheet_text"}
+    # an address (a number word and a number) inside the outline is no street either: the title block's office address
+    from wenart.textfold import has_house_number
+    assert all(has_house_number(t) for t in ("Marmara Cad. 1. Erenler Merkezi No:22/78", "HALIL ORMAN CAD.NO:101", "Elm St Nr. 4"))
+    assert not any(has_house_number(t) for t in ("Elm Street", "Nora Street", "Anno Road", "Number Road", "Sokak 12"))
+    adr = _txt("Elm Street No: 22", (50.0, 52.0), 4)
+    got = ST.side_texts(_region([adr]), [(adr, "plan.dwg")])
+    assert [(r["text"], r["place"]) for r in got] == [("Elm Street No: 22", "address")]
     b = copy.deepcopy(EXAMPLE)
     lid = b["levels"][0]["id"]
     side = {lid: [dict(r, at=[5.0, -9.0 - i]) for i, r in enumerate(rows) if r["kind"] == "street"]}

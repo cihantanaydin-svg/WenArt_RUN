@@ -53,6 +53,7 @@ from typing import Callable, Optional
 
 from wenart import building as B
 from wenart.ingest import lift_words as LW
+from wenart import textfold as TF
 from wenart.sheets import classify as CL
 
 OPEN_POINT_KEY = "N1:storeys"         # the architect's open point (wenart/blender/architect.py, rule N1)
@@ -922,7 +923,8 @@ def side_texts(region, texts: list, others: tuple = ()) -> list:
     """``[{kind: party | street, text, point (source units), entity, layer}]`` (pure): the party-wall and street texts
     near a plan (inside its box or up to ``SIDE_REACH_M`` outside it), never one inside another drawing's region box
     (``others``: R45, R46) nor a road level mark or an escape route (YOL KOTU, KAÇIŞ YOLU). A street text carries ``place``
-    (``classify.street_text_place``: ``keep`` | ``outside_outline`` | ``sheet_text``)."""
+    (``classify.street_text_place``: ``keep`` | ``outside_outline`` | ``sheet_text``, or ``address``: a house number
+    stands in the text, ``textfold.has_house_number``)."""
     from wenart.sheets.model import point_box_distance
 
     from wenart.ingest import rule_guards as RGU
@@ -950,6 +952,8 @@ def side_texts(region, texts: list, others: tuple = ()) -> list:
             # review pass 3 of L3 (S1): the reader's own verdict on where the street text stands (``classify.street_text_place``:
             # outside the drawing's outline, a sheet text, or kept), so the completion applies the same rule as the reader
             row["place"] = CL.street_text_place(region, t, CL.plan_shown(region))
+            if row["place"] == "keep" and TF.has_house_number(t.text):
+                row["place"] = "address"          # a number word and a number ('CAD.NO:101'): an address, not a street
         out.append(row)
     return out
 
