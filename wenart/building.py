@@ -19,13 +19,18 @@ the tests can compare them element by element.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-import jsonschema
+try:
+    import jsonschema
+except ImportError:          # Blender's own Python has no jsonschema (scripts/pod_setup.sh installs only shapely there): the schema check is
+    jsonschema = None        # skipped with a logged warning (``validation_errors``), everything else of this module (and ``reading_check.sense``,
+                             # which the completion rule ``r5_door_from_twin`` imports inside Blender) works without it
 
 from wenart import textfold as _textfold
 from wenart import units
@@ -726,12 +731,21 @@ def load_schema() -> dict:
     return _schema_cache
 
 
+_no_jsonschema_said = False
+
+
 def validation_errors(building: dict) -> list[str]:
     """All schema violations as readable strings (empty list = valid).
 
     Note: ``format: date-time`` is not enforced because jsonschema has no
     date-time checker installed here; it stays an annotation.
     """
+    if jsonschema is None:       # review S3 pass 2, finding B: no schema check where the module is missing, said once in the log
+        global _no_jsonschema_said
+        if not _no_jsonschema_said:
+            _no_jsonschema_said = True
+            logging.getLogger(__name__).warning("jsonschema is not installed here (Blender's Python): the building JSON is not validated against its schema")
+        return []
     validator = jsonschema.Draft202012Validator(load_schema())
     errors = sorted(validator.iter_errors(building), key=lambda e: list(e.absolute_path))
     out = []

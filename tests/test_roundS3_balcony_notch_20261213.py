@@ -372,3 +372,28 @@ def test_the_circulation_message_names_the_dead_end_door_and_the_space():
     assert "has no door" not in msgs["r_L0_living"]
     assert "has no door, opening or open side read: it cannot be entered" in msgs["r_L0_oda"], "a room with no door keeps the plain message"
 
+
+# ------------------------------------------------------------------------------ review pass 2, finding B: Blender's Python has no jsonschema
+def test_the_door_from_twin_rule_and_its_imports_run_without_jsonschema():
+    """The pod run 20261213-094121: "completion r5_door_from_twin could not run: ModuleNotFoundError: No module named 'jsonschema'"
+    (Blender's Python has none; ``reading_check.sense`` imported ``wenart.building``, which imported it at the top)."""
+    import subprocess
+
+    code = (
+        "import sys, json, logging\n"
+        "sys.modules['jsonschema'] = None                      # as in Blender's Python: an import raises\n"
+        f"sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'tests')!r}]\n"
+        "logging.basicConfig(level=logging.WARNING)\n"
+        "from wenart import building as B\n"
+        "from wenart.reading_check import sense as SN\n"
+        "from wenart.blender.complete import doors as DO\n"
+        "from test_roundS3_balcony_notch_20261213 import _flat_with_balcony\n"
+        "b = _flat_with_balcony()\n"
+        "assert B.validation_errors(b) == [], 'no schema check without the module'\n"
+        "assert any('cannot be entered' in f['message'] for f in SN.circulation(b))\n"
+        "from wenart.blender import complete as C\n"
+        "assert isinstance(DO.complete(b, C.params()), list)\n"
+        "print('OK')\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
+    assert "OK" in r.stdout, r.stderr[-1500:]
+    assert "jsonschema is not installed" in r.stderr, "the skipped validation is logged"

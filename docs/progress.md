@@ -13789,6 +13789,15 @@ is round-level work, not S3. The doors completion (`complete.doors`), measured o
 the base and at HEAD (L1-L3 draw no doors and `r5_door_from_twin` is active, but L0 is another block, so no twin: "no room of a level that draws doors lies
 on ..."); the rooms that cannot be entered go from 36 to 43, the 7 new ones are the kitchens, each with that same answer. So the RC14 change moves no
 door on real19.
+**Review pass 2, finding B (a separate cause outside S3's balconies, general).** On the pod, `completion r5_door_from_twin could not run:
+ModuleNotFoundError: No module named 'jsonschema'` (run 20261213-094121, real19 and real13): Blender's Python has no `jsonschema` (the code
+says so in many places; `scripts/pod_setup.sh` installs only `shapely` into it, and there is no requirements list for Blender's Python, so no install
+step was added), `reading_check.sense` imports `wenart.building`, and that imported `jsonschema` at its top. Fix: `wenart.building` imports it guarded;
+without it `validation_errors` returns [] and logs "jsonschema is not installed here (Blender's Python): the building JSON is not validated against
+its schema" once; `validate` then raises nothing; everything else (the rule included) runs. Test: a subprocess with `sys.modules['jsonschema'] = None`
+imports `sense` and `complete.doors`, runs the circulation and `doors.complete`, checks the logged warning (fails before). The scene manifests of that
+run hold no other "could not run" line (real19 and real13: this one only; their other "failed" / "skipped" words are status fields). So the rule has
+never run on the pod before this fix; on real19 it adds no door anyway (no twin, see above).
 **Files.** `wenart/levels/outdoor.py`, `wenart/ingest/generic/core.py` (`_outdoor_outlines(wall_lines)`), `wenart/ingest/completion.py`,
 `wenart/levels/rules.py` and `wenart/defaults.yaml` `levels:` (5 named keys, all reading-time keys), `wenart/levels/model.py`, `wenart/schema/contracts.py`,
 `wenart/reading_check/sense.py`, `wenart/blender/complete/doors.py`, `wenart/ingest/agent_reading.py`, `wenart/reading_agent/verify.py`.
