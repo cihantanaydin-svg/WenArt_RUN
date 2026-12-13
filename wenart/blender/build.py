@@ -2398,7 +2398,7 @@ def main(argv: list[str]) -> int:
         prep["overrides_applied"]["materials"] += applied
         prep["overrides_applied"]["sun"] = sun_applied
     if whole and facade_sun_applies(sun_applied):
-        style, sun_rule = sun_from_main_facade(style, prep.get("main_facade"), building)
+        style, sun_rule = sun_from_main_facade(style, main_facade_of(prep), building)
         if sun_rule:
             assumed.append({"object": "sun", "field": "azimuth_deg", "value": sun_rule["azimuth_deg"],
                             "reason": sun_rule["reason"]})
@@ -2908,8 +2908,26 @@ def main(argv: list[str]) -> int:
             if ext_replayed and not cameras_extra:
                 ext_plans, dropped = [], []
             else:
+                # looks round L2 (13 Dec 2026): the set is chosen with the sun the build lights the scene with, and on
+                # the main facade the sun was turned to (one main facade for the sun and the views)
+                ext_sun = exterior_sun_of(style, building)
+                ext_sun_log: dict = {}
                 ext_plans, dropped = E.plan_exterior(model, building, levels, (prep["site"] or {}).get("plot") or [],
-                                                     variant=prep["variant"])
+                                                     variant=prep["variant"], sun=ext_sun,
+                                                     main=main_facade_of(prep), log=ext_sun_log)
+                if ext_sun_log:
+                    from wenart.schema import contracts as K
+                    K.enforce(K.check_exterior_sun(ext_sun_log), "exterior_sun")
+                    whole_info["exterior_sun"] = ext_sun_log
+                    for name, text in ext_sun_log["kept"].items():
+                        if text.startswith(("replaces", "kept")):
+                            warnings.append(f"{name}: exterior view chosen with the sun: {text}")
+                    warnings.extend(f"exterior views and the sun: {t}" for t in ext_sun_log.get("notes") or [])
+                    print(f"EXTERIOR_SUN azimuth {ext_sun_log['sun']['azimuth_deg']:g} deg, main facade "
+                          f"{ext_sun_log['main_facade']['axis']}: {len(ext_sun_log['kept'])} view(s) kept, "
+                          f"{len(ext_sun_log['replaced'])} replaced, {ext_sun_log['shaded_views']} shaded; "
+                          f"{ext_sun_log['candidates_planned']} candidate(s) planned in {ext_sun_log['elapsed_s']:g} s",
+                          flush=True)
                 if ext_replayed:
                     for p in ext_plans:
                         p["name"] = p["name"] + EXTRA_CAMERA_SUFFIX
@@ -3812,7 +3830,6 @@ def geom_centre(outline) -> tuple[float, float]:
     return ((min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0) if xs else (0.0, 0.0)
 
 
-SUN_TO_MAIN_FACADE_DEG = 45.0    # Milestone 11 (§7): the sun 45 degrees off the main facade's normal
 
 
 def facade_sun_applies(sun_applied: dict | None) -> bool:
@@ -3822,11 +3839,41 @@ def facade_sun_applies(sun_applied: dict | None) -> bool:
     return sun_applied is None or "azimuth_deg" not in sun_applied
 
 
+def main_facade_of(prep: dict) -> dict | None:
+    """The one main (entrance) facade of a build (looks round L2): ``prep["main_facade"]`` as ``prepare`` stored it;
+    where the plan has none (a prep made without it) ``site.main_facade`` is called once, with the level outlines, and
+    stored. The sun's aim (``sun_from_main_facade``) and the exterior cameras (``exterior.plan_exterior(main=...)``) both
+    read it, never a decision of their own (real19: the sun said -y, every camera +y)."""
+    from wenart.blender import site as S
+
+    main = prep.get("main_facade")
+    site = prep.get("site")
+    if main is None and prep.get("ground_outline") and isinstance(site, dict) and site.get("terrain") is not None:
+        building = prep["building"]
+        main = S.main_facade(building, building["levels"], site["terrain"], prep["ground_outline"], prep.get("outlines"))
+        prep["main_facade"] = main
+    return main
+
+
+def exterior_sun_of(style: dict, building: dict) -> dict:
+    """The sun the exterior set is chosen with (pure; looks round L2): ``{"azimuth_deg": clockwise from the building's
+    +Y, "elevation_deg"}`` of the style's lighting after ``sun_from_main_facade`` and the agent's sun, in the building
+    frame like the lamp (``lighting.building_azimuth``, with its defaults 210 / 35)."""
+    from wenart.blender import lighting as LI
+    from wenart.blender import site as S
+
+    light = (style or {}).get("lighting") or {}
+    north, _src = S.north_deg(building)
+    return {"azimuth_deg": LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north),
+            "elevation_deg": float(light.get("sun_elevation_deg", 35.0))}
+
+
 def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tuple[dict, dict | None]:
     """``(style, rule)``: with no north arrow (``site.north_deg`` unknown, so the compass means nothing) the sun
-    comes from the main (entrance) facade's side, ``SUN_TO_MAIN_FACADE_DEG`` off its normal, at the style's
+    comes from the main (entrance) facade's side, ``exterior.SUN_TO_MAIN_FACADE_DEG`` off its normal, at the style's
     elevation (pure; docs/milestone11.md §4.1 X7, §7: the facade the views show is lit, with shadows); with a known
     north the style's sun stays. ``rule``: ``{"azimuth_deg", "reason"}`` or None."""
+    from wenart.blender import exterior as E
     from wenart.blender import site as S
 
     north, source = S.north_deg(building)
@@ -3834,10 +3881,10 @@ def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tupl
         return style, None
     dx, dy = main["direction"]
     facade_az = math.degrees(math.atan2(dx, dy)) % 360.0           # clockwise from +Y (= north, assumed)
-    az = round((facade_az + SUN_TO_MAIN_FACADE_DEG) % 360.0, 3)
+    az = round((facade_az + E.SUN_TO_MAIN_FACADE_DEG) % 360.0, 3)
     lighting = dict(style.get("lighting") or {}, sun_azimuth_deg=az)
     return dict(style, lighting=lighting), {
-        "azimuth_deg": az, "reason": f"no north arrow: the sun {SUN_TO_MAIN_FACADE_DEG:g} degrees off the main "
+        "azimuth_deg": az, "reason": f"no north arrow: the sun {E.SUN_TO_MAIN_FACADE_DEG:g} degrees off the main "
                                      f"({main['axis']}) facade, so the views of it show light and shadows "
                                      f"(docs/milestone11.md §4.1 X7; was {(style.get('lighting') or {}).get('sun_azimuth_deg')})"}
 

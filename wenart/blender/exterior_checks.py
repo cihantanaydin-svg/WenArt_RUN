@@ -804,7 +804,7 @@ def eye_level_problems(prep: Optional[dict], position, target, lens_mm: Optional
     from wenart.blender import exterior as E
 
     lens = None if lens_mm is None else float(lens_mm)
-    off = lens is not None and not E.EYE_LENS_RANGE_MM[0] - 1e-6 <= lens <= E.EYE_LENS_RANGE_MM[1] + 1e-6
+    off = lens is not None and not E.eye_lens_ok(lens)
     if not off and not sky:
         return []
     m = model if model is not None else exterior_model(prep)
@@ -813,7 +813,8 @@ def eye_level_problems(prep: Optional[dict], position, target, lens_mm: Optional
     out = []
     if off and E.long_low(m) is None:
         out.append(f"lens {lens:g} mm outside the eye-level range {E.EYE_LENS_RANGE_MM[0]:g}-"
-                   f"{E.EYE_LENS_RANGE_MM[1]:g} mm (Milestone 11 E14; a wider framing is for a long, low building "
+                   f"{E.EYE_LENS_RANGE_MM[1]:g} mm or the 3/4 range {E.CORNER_LENS_RANGE_MM[0]:g}-"
+                   f"{E.CORNER_LENS_RANGE_MM[1]:g} mm (Milestone 11 E14; a wider framing is for a long, low building "
                    f"only, decision of 22 Oct 2026)")
     if sky:
         share = E.sky_share(m, position, target, lens if lens is not None else E.EYE_LENS_MM)

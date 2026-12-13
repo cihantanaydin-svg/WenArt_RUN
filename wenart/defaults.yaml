@@ -304,6 +304,21 @@ finishes:
   upper_setback_min_m: 0.30           # the top storey is its own volume (takes the upper cladding) when a strip this wide separates its outline from every storey below's ...
   upper_iou_min: 0.95                 # ... or its overlap with each of them is under this share
 
+
+# Looks round L2 (13 Dec 2026): the exterior view set is chosen with the sun (wenart/blender/exterior.py; a copy is
+# BUILTIN there: Blender's Python has no PyYAML; tests/test_looksL2_sun_views_20261213.py pins the two).
+exterior_sun:
+  min_offset_deg: 45.0             # no exterior view looks within this angle of the sun's azimuth (into the sun: the facades are in shade, the sky blown out)
+  sunlit_min_share: 0.5            # a view's building rays must be at least this sunlit (the face turned to the sun and not in a shadow) to be a sunlit view
+  shaded_views_max: 0              # no shaded corner view (a mostly shaded view of a facade turned from the sun is a dark render); the entrance and drawn elevations stay exempt and are noted
+  view_apart_deg: 30.0             # two corner views of a set look along lines at least this far apart
+  corner_lens_mm: 35.0             # the eye-level 3/4 (corner) views take this lens (the near corner no longer looms); 26 mm only where the step back is blocked
+  corner_lens_range_mm: [32.0, 40.0]   # the lens range of an eye-level 3/4 view (an agent's camera may use it too)
+  corner_angles_deg: [30.0, 15.0]  # the angles off a facade a corner view tries: the first is the default; a slot with no sunlit view tries the others (nearer square on to the lit facade) before another corner
+  shadow_skip: [tree, plot_wall, hedge, ground]   # model labels that cast no shadow in the sunlit share (foliage is porous, the ground lies under the face)
+  normal_eps_m: 0.05               # a shadow ray starts this far off the face
+  sun_to_main_facade_deg: 45.0     # no north arrow: the sun this far off the main facade's normal (build.sun_from_main_facade), so the facade the views show is lit
+
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
 # tests/test_roundR1_reading_agent_20261209.py pins the two). The reader runs outside the pipeline, in a session before the
