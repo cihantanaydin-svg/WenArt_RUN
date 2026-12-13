@@ -147,6 +147,10 @@ def _rect(x0, y0, x1, y1):
 
 def _stack(upper=(2.0, 0.0, 18.0, 10.0), extra_rooms=(), below_rooms=(), below_kind="floor"):
     levels = [{"id": "L0", "elevation": 0.0, "kind": below_kind}, {"id": "L1", "elevation": 3.0, "kind": "floor"}]
+    if below_kind == "basement":
+        # merge round M2: a basement lies BELOW the street storey (a storey at or above it is none, whatever its title says):
+        # the street storey is the upper one here
+        levels = [{"id": "L0", "elevation": -3.0, "kind": "basement"}, {"id": "L1", "elevation": 0.0, "kind": "floor", "order": 0}]
     rooms = [{"id": "r0", "level_id": "L0", "room_type": "living", "polygon": _rect(0, 0, 20, 10)},
              {"id": "r1", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(*upper)}]
     rooms += list(extra_rooms) + list(below_rooms)
@@ -154,7 +158,7 @@ def _stack(upper=(2.0, 0.0, 18.0, 10.0), extra_rooms=(), below_rooms=(), below_k
     outlines = {"L0": _rect(0, 0, 20, 10), "L1": _rect(*upper)}
     slabs = {"slabs": [{"id": "sl_L0", "above_level_id": "L0", "below_level_id": None, "z_top": 0.0, "thickness": 0.2,
                         "outline": _rect(0, 0, 20, 10), "voids": []},
-                       {"id": "sl_L1", "above_level_id": "L1", "below_level_id": "L0", "z_top": 3.0, "thickness": 0.2,
+                       {"id": "sl_L1", "above_level_id": "L1", "below_level_id": "L0", "z_top": levels[1]["elevation"], "thickness": 0.2,
                         "outline": _rect(0, 0, 20, 10), "voids": []}]}
     return building, levels, slabs, outlines
 

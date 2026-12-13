@@ -381,6 +381,18 @@ inferred_street:
   elevation_lens_min_mm: 16.0      # a drawn elevation's view is never framed with a lens shorter than this (the camera policy's floor): a farther place that fits is taken, else the lens is kept and the view cropped (a finding)
   neighbour_plot_top_m: 3.0        # no eye-level exterior camera stands in a neighbouring plot below this height over its ground
 
+# Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
+# note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
+# different places in the SHEET frame (a copy is BUILTIN as ``SITE_NOTE`` in wenart/sheets/classify.py; tests/test_mergeM2_20261213.py
+# pins the two). ``min_regions``: how many plan regions must show it (the built block's ignored copies count, merge round M2);
+# ``spread_m``: how far apart its building-frame points may lie; ``sheet_same_m``: how far apart its sheet points may lie to count as
+# one place (a stamp); ``reach_m``: how far from the building's outline it may lie to be a street beside the plot.
+site_note:
+  min_regions: 2
+  spread_m: 2.0
+  sheet_same_m: 0.5
+  reach_m: 15.0
+
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
 # tests/test_roundR1_reading_agent_20261209.py pins the two). The reader runs outside the pipeline, in a session before the

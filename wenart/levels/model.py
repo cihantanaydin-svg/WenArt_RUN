@@ -65,14 +65,15 @@ from wenart.levels import terrain as T
 
 # 28 Oct 2026: the pure rules live in wenart.levels.rules (the build reads them without the sheet pipeline)
 from wenart.levels.rules import (BUILTIN_PARAMS, _brief_values, _default_params,  # noqa: F401
-                                 drive_for, ground_floor_of, level_params, ramp_for, steps_for)
+                                 at_or_above_street, drive_for, ground_floor_of, is_basement, level_params, ramp_for,
+                                 relabel_street_basements, steps_for)
 from wenart.ingest import structure_type as ST  # G3 fix round (F3): structure reads its type here
 
 GROUND_KINDS = ("ground_natural", "ground_finished", "slope_top")
 # the keys of ``level_inference`` the levels model writes (13 Nov 2026): every other key is kept on a run again
 MODEL_KEYS = ("version", "ground_floor", "ground_source", "inferred", "conflicts", "warnings", "inner_steps", "basements",
               "params", "params_from_brief", "flagged", "single_level_whole", "edits", "conflicts_copied", "frame",
-              "level_frames", "ground_gate", "stage_failed", "street_storey")
+              "level_frames", "ground_gate", "stage_failed", "street_storey", "kind_adjusted")
 FLOOR_KINDS = ("floor", "entrance")
 NO_FLOOR_ROOMS = ("stair", "shaft")
 FLAT_THICKNESS = 0.30                       # the flat_cut roof slab (roof.DEFAULTS["flat_thickness"])
@@ -2631,8 +2632,12 @@ def _basements(b: dict, params: dict, gl: dict, levels: list, outline, outlines:
     from wenart import building as B
 
     out = []
+    # merge round M2 (finding 3): a titled basement ("BODRUM" in the label, kind basement) counts only below the street storey
+    # (``rules.is_basement``: the street storey ``gl`` is the one rule; a storey at or above it is none, whatever its title says)
+    li = b.get("level_inference")
     below = [lv for lv in levels if float(lv["elevation"]) < float(gl["elevation"]) - 0.5
-             or lv.get("kind") == "basement" or "BODRUM" in B.fold_ascii(str(lv.get("label") or "")).upper()]
+             or is_basement(lv, levels, li)
+             or ("BODRUM" in B.fold_ascii(str(lv.get("label") or "")).upper() and not at_or_above_street(lv, levels, li))]
     if not below:
         return out
     court = "auto"
@@ -2726,6 +2731,14 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
         record["ground_floor"] = gl["id"]
         warnings.append(f"levels: ground floor {gl['id']}, not {street['title_id']}: {street['reason']}")
         inferred.append({"item": "ground floor", "value": gl["id"], "reason": street["reason"]})
+    # 13 Dec 2026 (merge round M2, finding 3): a storey at or above the street storey is no basement, whatever its title says
+    # (``rules.relabel_street_basements``: ``drawn_kind`` keeps the reading's kind, ``adjusted_by_ai`` the reason)
+    adjusted = relabel_street_basements(levels, b["level_inference"])
+    if adjusted:
+        record["kind_adjusted"] = adjusted
+        for x in adjusted:
+            warnings.append(f"levels: {x['reason']}")
+            inferred.append({"item": f"level kind {x['level_id']}", "value": x["kind"], "reason": x["reason"]})
     g = _ground(b, marks, params, gl, outline, inferred, warnings, street, conflicts)
     record["ground_source"] = g["source"]
     tm = terrain_for(b, levels, BB.ground_outline(b, outlines), outlines)

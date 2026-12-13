@@ -486,6 +486,10 @@ SKY_FAR_MARGIN_M = 100.0           # surfaces this far beyond the nearest haze-s
 # and the surfaces the pull left alone within ``SKY_EDGE_NEAR_PX`` and over the edge pixels next to it is a dot.
 SKY_EDGE_DOT_MARGIN = 0.05
 SKY_EDGE_NEAR_PX = 3               # SKY_RING_PX + 1: a dot between two mask pixels has the surface 3 px away
+# Merge round M2 (finding 8): this angle only RECORDS a rendered view as looking into the sun (``sky_pull.into_sun``, for the report);
+# it refuses nothing. The choice of the exterior views refuses a view within ``exterior.BUILTIN["min_offset_deg"]`` (45) of the sun
+# (looks round L2), the fixed views (entrance, drawn elevation) exempt: such a view 30 to 45 degrees off the sun is ``into_sun`` in
+# the choice's log but not here. Two purposes, two values; ``exterior.BUILTIN["sun_to_main_facade_deg"]`` (45) aims the sun.
 SKY_INTO_SUN_DEG = 30.0            # a view whose azimuth is this close to the sun's looks into the sun (recorded)
 HAZE_NORMAL_EPS = 1e-6             # fix round part 3: a Normal pass component above this is a surface behind the haze
 PANE_ALBEDO_MAX = 0.05             # pane = window index and Diffuse Color luminance below this (glass, not frame)

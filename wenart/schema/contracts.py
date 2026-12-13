@@ -1470,6 +1470,12 @@ def check_blocks(rec, where: str = "blocks") -> list:
     for i, m in enumerate(rec.get("merged") or []):
         if not (isinstance(m, dict) and m.get("region") in regions and m.get("into") in regions and _text(m.get("level_id"))):
             out.append(f"{where}/merged/{i}: needs a plan, the plan it repeats (both among the plans) and its level")
+        fr = m.get("frame") if isinstance(m, dict) else None
+        if fr is not None and not (isinstance(fr, dict) and fr.get("into") == m.get("into") and (
+                _text(fr.get("reason")) or (_num(fr.get("rotation_deg")) and isinstance(fr.get("mirrored"), bool)
+                                            and _point(fr.get("shift")) and _num(fr.get("mpu")) and _num(fr.get("into_mpu"))))):
+            out.append(f"{where}/merged/{i}/frame: needs the plan it lies on and either a reason (no fit) or the turn, the mirror, "
+                       f"the shift and both scales (round M2: the texts beside a copy are carried into that plan's frame)")
     for i, m in enumerate(rec.get("levels_moved") or []):
         if not (isinstance(m, dict) and m.get("region") in regions and _text(m.get("was")) and _text(m.get("now"))):
             out.append(f"{where}/levels_moved/{i}: needs a plan among the plans, the level it had and the level it has")

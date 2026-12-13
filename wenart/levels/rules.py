@@ -97,6 +97,44 @@ def ground_floor_of(levels, level_inference: Optional[dict] = None) -> Optional[
     return (zero or up or order)[0]
 
 
+def at_or_above_street(level: dict, levels, level_inference: Optional[dict] = None) -> bool:
+    """Whether ``level`` stands at or above the street storey (pure; merge round M2, 13 Dec 2026): its floor is not below the floor of
+    ``ground_floor_of`` (the street storey the levels model decided, else the one of order 0 ...). The one test every module takes
+    for "this storey is below the street"; a variant of a level counts as the base level it repeats."""
+    base = [lv for lv in levels or [] if isinstance(lv, dict) and not lv.get("base_level_id")]
+    gf = ground_floor_of(base, level_inference)
+    if gf is None or not isinstance(level, dict) or level.get("elevation") is None:
+        return False
+    return float(level["elevation"]) >= float(gf.get("elevation") or 0.0) - 1e-6
+
+
+def is_basement(level: dict, levels, level_inference: Optional[dict] = None) -> bool:
+    """Whether ``level`` is a basement (pure; merge round M2, finding 3 of the combined review: round S5 made real13's titled
+    basement L-1 the street storey, and round L4 still took it for a basement, so the open-sky parts of the slab over it had no roof
+    finish and ``_basements`` listed it): a storey the drawing or the reading calls a basement (``kind``) that lies below the street
+    storey. A storey at or above the street storey is no basement, whatever its title says (``relabel_street_basements``)."""
+    return isinstance(level, dict) and level.get("kind") == "basement" and not at_or_above_street(level, levels, level_inference)
+
+
+def relabel_street_basements(levels, level_inference: Optional[dict] = None) -> list:
+    """In place: the levels typed ``basement`` that stand at or above the street storey become ``floor`` (merge round M2); the
+    title stays as drawn: ``drawn_kind`` keeps the kind the reading gave, ``adjusted_by_ai`` carries the reason (by code), the
+    ``label`` is never touched. ``[{"level_id", "drawn_kind", "kind", "reason"}]`` for the log (empty when none changed)."""
+    out = []
+    base = [lv for lv in levels or [] if isinstance(lv, dict) and not lv.get("base_level_id")]
+    gf = ground_floor_of(base, level_inference)
+    for lv in levels or []:
+        if not (isinstance(lv, dict) and lv.get("kind") == "basement" and at_or_above_street(lv, levels, level_inference)):
+            continue
+        why = (f"{lv.get('id')} (titled {lv.get('label')!r}, kind basement) stands at or above the street storey "
+               f"{gf.get('id') if gf else '?'}: a storey at the street is no basement, whatever its title says")
+        lv["drawn_kind"] = lv.get("drawn_kind") or "basement"
+        lv["kind"] = "floor"
+        lv["adjusted_by_ai"] = {"reason": why, "by": "code", "changed": {"kind": "basement"}}
+        out.append({"level_id": lv.get("id"), "drawn_kind": lv["drawn_kind"], "kind": "floor", "reason": why})
+    return out
+
+
 def _default_params() -> dict:
     out = copy.deepcopy(BUILTIN_PARAMS)
     try:

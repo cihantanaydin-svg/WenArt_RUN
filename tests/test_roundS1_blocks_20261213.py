@@ -154,7 +154,8 @@ def test_the_brief_names_the_block_to_build_and_the_copies_of_its_typical_floor_
     rec = doc["blocks"]
     assert rec["built"] == "A" and rec["built_by"] == "brief" and rec["built_margin"] == 1.0
     assert [n["region"] for n in rec["not_built"]] == ["r1", "r3"]
-    assert rec["merged"] == [{"region": "r2", "into": "r4", "level_id": "L1"}]
+    assert [{k: v for k, v in m.items() if k != "frame"} for m in rec["merged"]] == [{"region": "r2", "into": "r4", "level_id": "L1"}]
+    assert rec["merged"][0]["frame"]["shift"] == [0.0, -17.0] and rec["merged"][0]["frame"]["by"] == "labels"     # round M2: where the copy lies on r4
     run = rec["typical"][0]
     assert run["region"] == "r4" and run["orders"] == [1, 2, 3] and run["inferred"] == ["L2"]
     uses = use_of(doc)
@@ -420,7 +421,8 @@ def test_plans_of_one_typical_floor_stand_for_the_run_and_the_storeys_between_ta
         return r
     kept = [plan("r1", 1), plan("r2", 3)]
     runs, merged = BK.typical_runs(kept, BK.params(), {})
-    assert merged == [{"region": "r1", "into": "r2", "level_id": "L1"}] and runs[0]["orders"] == [1, 2, 3]
+    assert [{k: v for k, v in m.items() if k != "frame"} for m in merged] == [{"region": "r1", "into": "r2", "level_id": "L1"}]
+    assert runs[0]["orders"] == [1, 2, 3] and "no room label" in merged[0]["frame"]["reason"]     # round M2: a bare rectangle has four fits
     assert kept[0].use == "ignored" and kept[1].level["typical"]["ids"] == ["L1", "L2", "L3"]
     assert kept[1].level["typical"]["inferred"] == ["L2"] and kept[1].level["typical"]["how"] == "block"
     # a ground plan stays: nothing merges into it
