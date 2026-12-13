@@ -13748,3 +13748,51 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S3: a balcony is closed by the drawn outer line and gets its door (13 Dec 2026)
+
+**Cause (real19 diagnosis #3).** The plans draw each balcony as a ~2 x 2 m corner notch closed by a thin outer line of the slab. That line runs
+on from the walls' outer faces (one `LINE` along a stub wall's outer face and across the notch), so the wall mask consumed it as a wall stroke;
+`close_region` got only the other strokes and never saw it, and all 17 balconies fell back to "a rectangle in the inner corner" (os_L1_balkon_4
+0.87 x 3.24 m, 1.45 m past the slab; railings skewed). The balcony-door rule (`completion.infer_level`) then found a face of 1.2 to 1.3 m on the
+room wall, took the window's 0.30 m off both ends and had 0.6 m left for a 0.90 m door: 9 of 17 balconies had no way out (the M10 O1 criticals).
+**Rule (three commits, one cause each).** (1) `close_region(outer=...)`: the strokes the wall mask consumed go to `read_outline`; when no other
+pass closes a space label, the `outer_line` pass closes it with them, the strokes on layers that draw walls and the facade (free ends bridged up to
+`outer_line_gap_m` 0.5); the face must run along the facade (`railing_facade_min_m`); its area is checked against the written one: `confirmed`
+within `outer_line_area_tol` 0.15, `differs` up to `outer_line_area_max_off` 0.35 (drawn geometry beats the text, the reason says so), no match
+beyond; with no written area it must lie in `outer_line_unstated_m2` [1.5, 12]. The record `outline_inferred.outer_line` keeps the closing stroke ids,
+`area_check`, the widest bridged gap and `crop_box_m` (the plan crop that shows it); it has a contract (`contracts.check_outer_line`, enforced by
+the writer, checked when the level model copies it into `site.outdoor_spaces[].outline`). (2) `Level.free(face, end_m)`: the balcony door keeps
+`balcony_door_edge_m` 0.10 from the corner its face ends in (windows keep 0.30; from another opening the door keeps 0.30). (3) A rectangle built
+in an inner corner of a balcony label (no line closes it) is cut to the outline's oriented bounding box widened by `slab_box_tol_m` 0.25
+(`slab_clip` in the record): it never hangs past the slab's edge; a veranda or porch on the ground is not cut (the real06 veranda keeps 22.8 m2).
+**Files.** `wenart/levels/outdoor.py`, `wenart/ingest/generic/core.py` (`_outdoor_outlines(wall_lines)`), `wenart/ingest/completion.py`,
+`wenart/levels/rules.py` and `wenart/defaults.yaml` `levels:` (6 named keys, all reading-time keys), `wenart/schema/contracts.py`.
+**Tests** `tests/test_roundS3_balcony_notch_20261213.py` (14: generated corner notch, written area confirmed / differs / absent, gap bridged or not,
+facade / layer / label guards, another pass still wins, the reading step, the level model copies the record, the contract, the three thresholds, the
+door on a 1.3 m face, the slab clip for balcony and veranda; all 14 fail before). `test_roundR7_reader_causes` now pins the four R5 keys as a subset
+of `READING_TIME_KEYS`. Other suites run (outdoor, levels, completion, B1, contracts, replay): 571 passed; the two failures are
+`test_fingerprint_code_covers_the_build_import_closure` (191 modules missing from the build fingerprint, none of them new: base failure) and
+the real06 veranda case that this round first broke and then fixed by cutting balconies only.
+**Measured on real19** (reading + fit + completion on the CPU, `building_final.json`, before -> after):
+
+| | before | after |
+|---|---|---|
+| outdoor spaces built by | 17 x "rectangle in the inner corner" | 17 x drawn outer line (`outer_line`) |
+| areas against the written ones | 0.87 x 3.24 m box, 4.25 vs 4.27 and others scaled to the text | 14 confirmed (0.0-1.5 %), 1 differs (NW corner 3.20 vs 4.27 written, 25 %: the notch is 1.87 x 1.80 m), 2 with no written area (2.67, 2.91 m2) |
+| balcony sizes (width x depth, m) | 0.52-3.1 x 0.74-3.57 (os_L3_balkon_4 0.52 x 3.45, os_L1_balkon_4 0.87 x 3.24) | 1.0-3.1 x 0.92-3.18 (corner notches 1.3-1.9 x 1.8) |
+| balconies with a door | 8 of 17 | 17 of 17 (9 inferred balcony doors added, 0.90 m) |
+| balconies with an A-R16 finding | 9 (no door) | 2 (os_L2_balkon_4 and _5: 2.4 and 2.1 m past the smaller plan of L1, kept as listed cantilevers; that is the stacking of round S1) |
+| reading check | 0 critical, 2 major; advisory 6 major, 45 minor, 23 info | 0 critical, 2 major; advisory 6 major, 37 minor, 10 info |
+| doors per level (L0 / L1 / L2 / L3) | 11 / 5 / 7 / 5 | 12 / 7 / 10 / 8 |
+
+M10 O1 ("nobody can step out onto the balcony") needs the built scene (no pod here): 9 balconies had no door on the stored fit, none have one now.
+The 10 M10 criticals of the pod included 2 O2 edge findings that came from the old rectangles; they are re-measured on the next pod. Regress (final code, selected projects with outdoor spaces; the full 38 were not run, the readings take 3 to 25 min each on the shared CPU; real01
+and real02 ok on the first code): real13 ok; real09 ok; real06 numbers equal the base reading's (L0 doors 6, openings 3, windows 6; listed REGRESSED against a
+baseline older than round 5a, as at the base); real19: the only difference to the base reading is +1 / +2 / +3 / +3 balcony doors on L0 / L1 / L2 / L3 (walls,
+rooms, windows identical; REGRESSED only against a baseline without levels L2 and L3, as at the base); real10: L1-L6 doors 29 -> 31 (two balcony doors per
+storey, within the tolerance); real03: L0 windows 22 -> 23, the rest "new level" notes of the old baseline. Replay `real13,real19`: ok, 22 ok / 2 warnings each.
+**Not done.** The pod scene was not rebuilt (no GPU); the exterior look of the balconies is measured on the manifest only. A notch whose written area
+is 25 % off the drawn notch (NW corner) is kept as drawn and flagged `differs`; the user may want to see it. The two cantilever findings of L2 are round S1's.
+
+Lesson (text for `lessons add`, the coordinator numbers it): "A balcony drawn as a notch of the plan is closed by the thin outer line of the slab, even when the wall mask took that line as a wall stroke; the drawn region beats the written area (kept as 'differs' up to 35 %), the plan crop box is kept as evidence, an inferred balcony door keeps 0.10 m (not a window's 0.30 m) from the corner of its short face, and a balcony in an inner corner never hangs past the slab's box; check every outdoor space of a plan for the method it was built by ('rectangle in the inner corner' means the drawn lines did not close it)."

@@ -196,3 +196,36 @@ def test_the_balcony_door_edge_is_one_value_in_the_defaults_the_builtin_and_the_
     k = "balcony_door_edge_m"
     assert yaml_levels[k] == builtin[k] and k in reading_keys
     assert CP.BALCONY_EDGE_M == builtin[k] < CP.EDGE_M
+
+
+# ------------------------------------------------------------------------------ a balcony that cannot be closed stays inside the slab
+def test_a_rectangle_in_an_inner_corner_never_hangs_past_the_slab_and_an_l_corner_stays_whole():
+    # a small L (wings 6 x 2 and 2 x 6): the label far from the corner makes a 5 x 5 rectangle that would run 1 m past both wings
+    small = box(0, 0, 6, 2).union(box(0, 0, 2, 6))
+    ring = [list(p) for p in small.exterior.coords][:-1]
+    free = OD.rectangle_space((4.5, 4.5), ring, 25.0)                      # a veranda on the ground may run past the wings: not cut
+    assert free is not None and "slab_clip" not in free and free["area_m2"] == pytest.approx(25.0, abs=0.05)
+    rect = OD.rectangle_space((4.5, 4.5), ring, 25.0, clip_to_slab=True)   # a balcony is a slab hung on the facade: cut
+    assert rect is not None and rect["method"] == "rectangle in the inner corner" and rect["slab_clip"]["from_m2"] == pytest.approx(25.0, abs=0.05)
+    x0, y0, x1, y1 = Polygon(rect["polygon"]).bounds
+    tol = OD.SPACE["slab_box_tol_m"]
+    assert x1 <= 6 + tol + 1e-6 and y1 <= 6 + tol + 1e-6, (x1, y1)
+    assert rect["slab_clip"]["to_m2"] == pytest.approx(rect["area_m2"], abs=0.01) and "past the slab" in rect["reason"]
+    # a big L: the inner-corner rectangle fits the bounding box and is not touched (the veranda of an L-shaped house)
+    big = box(0, 0, 14, 4).union(box(0, 0, 4, 14))
+    ok = OD.rectangle_space((6.5, 6.5), [list(p) for p in big.exterior.coords][:-1], 22.8, clip_to_slab=True)
+    assert ok is not None and ok["method"] == "rectangle in the inner corner" and "slab_clip" not in ok
+    assert ok["area_m2"] == pytest.approx(22.8, abs=0.1)
+    # the level model passes the kind: a balcony label is cut, a veranda label is not
+    for word, cut in (("BALKON", True), ("VERANDA", False)):
+        area = {"id": "sa_x", "label": word, "label_raw": word, "polygon": None, "anchor": (4.5, 4.5), "level_id": "L0",
+                "stated_area_m2": 25.0, "area_text": "25 m2"}
+        out = OD.outdoor_spaces({"site": {"areas": [area]}, "levels": [], "walls": [], "rooms": [], "furniture": []},
+                                [{"id": "L0", "elevation": 0.0, "order": 0}], {"L0": ring}, [], [], lambda x, y: 0.0, [], [])
+        assert len(out) == 1 and bool(out[0].get("outline", {}).get("slab_clip")) is cut, word
+
+
+def test_the_slab_box_tolerance_is_one_value_in_the_defaults_the_builtin_and_the_module():
+    yaml_levels, builtin, reading_keys = _levels_block()
+    k = "slab_box_tol_m"
+    assert yaml_levels[k] == builtin[k] and k in reading_keys and OD.SPACE[k] == builtin[k]

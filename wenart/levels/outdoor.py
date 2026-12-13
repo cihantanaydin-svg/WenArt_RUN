@@ -130,11 +130,12 @@ SPACE = {
     "railing_height_m": _R["railing_height_m"],      # round R5 (cause 5): the height of a railing edge (one source: ``rules.BUILTIN_PARAMS`` = defaults.yaml levels:)
     "railing_facade_min_m": _R["railing_facade_min_m"],   # ... a face closes on single lines only where this much of its ring runs along the building's outline
     "partner_gap_m": tuple(_R["partner_gap_m"]), "partner_overlap_m": _R["partner_overlap_m"],   # ... a line with a parallel partner this far away (the other face of a wall) is no single line (= reading_check.PAIR_*)
-    # round S3 (13 Dec 2026): the outer-line pass (``_close_outer``)
+    # round S3 (13 Dec 2026): the outer-line pass (``_close_outer``) and the slab clip of the inner-corner rectangle
     "outer_line_gap_m": _R["outer_line_gap_m"],              # free ends of the slab's outer line are bridged up to this
     "outer_line_area_tol": _R["outer_line_area_tol"],        # the closed region is `confirmed` within this share of the written area
     "outer_line_area_max_off": _R["outer_line_area_max_off"],   # ... kept as `differs` (drawn geometry beats the text) up to this share
     "outer_line_unstated_m2": tuple(_R["outer_line_unstated_m2"]),   # with no written area: the range (m2) of the closed region
+    "slab_box_tol_m": _R["slab_box_tol_m"],                # an inner-corner rectangle is cut to the oriented bounding box of the outline widened by this
 }
 
 
@@ -684,9 +685,11 @@ def _front_of(p, e) -> tuple[float, float]:
 
 
 def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]], stated: Optional[float] = None,
-                    doors: Sequence[dict] = ()) -> Optional[dict]:
+                    doors: Sequence[dict] = (), clip_to_slab: bool = False) -> Optional[dict]:
     """The space a label names when no drawn strokes close it (pure; module docstring): ``{"polygon", "method",
-    "area_m2", "reason"}`` or None (no facade within ``rect_reach``)."""
+    "area_m2", "reason"}`` or None (no facade within ``rect_reach``). ``clip_to_slab`` (round S3, 13 Dec 2026; a balcony is a slab
+    hung on the facade): a rectangle built in an inner corner is cut to the outline's oriented bounding box widened by
+    ``SPACE["slab_box_tol_m"]`` (``slab_clip`` in the record); a veranda or porch on the ground may run past the wings, so it is not."""
     from shapely.geometry import Point, Polygon
 
     ring = _ccw(outline)
@@ -742,8 +745,24 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
             cand = Polygon(pts)
             if cand.is_valid and cand.buffer(0.01).contains(Point(p)):
                 corners.append((G.distance(p, corner), cand))
+    slab_clip = None
     if corners:
         rect, method = min(corners, key=lambda x: x[0])[1], "rectangle in the inner corner"
+        # 13 Dec 2026 (round S3, real19: a corner balcony's rectangle ran 1.45 m past the slab's end): a rectangle that fills an inner
+        # corner lies between the wings of the building: a balcony (a slab hung on the facade, ``clip_to_slab``) never hangs past their ends, so it is cut to the level outline's oriented
+        # bounding box (an L's missing quadrant stays whole) widened by ``slab_box_tol_m`` (logged: ``slab_clip``)
+        from wenart import robust as RB0
+        hull = building.minimum_rotated_rectangle.buffer(SPACE["slab_box_tol_m"], join_style=2)
+        cut = RB0.overlay("intersection", rect, hull) if clip_to_slab else rect
+        parts0 = [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "Polygon" and g.area > 0.05]
+        if clip_to_slab and parts0 and rect.area - sum(g.area for g in parts0) > 0.01:
+            keep0 = next((g for g in parts0 if g.buffer(0.01).contains(Point(p))), max(parts0, key=lambda g: g.area))
+            slab_clip = {"from_m2": round(rect.area, 3), "to_m2": round(keep0.area, 3), "box_tol_m": SPACE["slab_box_tol_m"],
+                         "reason": f"the rectangle ran {rect.area - keep0.area:.2f} m² past the slab's edge (the oriented bounding box of "
+                                   f"the level's outline widened by {SPACE['slab_box_tol_m']:g} m): cut to it"}
+            rect = keep0
+        elif not parts0:
+            return None
     if rect is None:
         d, t, e = min(facing, key=lambda x: x[0])
         depth = min(hi_d, max(lo_d, 2.0 * d))
@@ -776,9 +795,13 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
     keep = keep.simplify(0.005)
     coords = [[round(x, 4), round(y, 4)] for x, y in list(keep.exterior.coords)[:-1]]
     area = round(keep.area, 3)
-    return {"polygon": coords, "method": method, "area_m2": area,
-            "reason": f"no drawn outline closes around the label: a {method} holding the label at its centre"
-                      + (f", scaled to the stated {stated:.2f} m²" if stated else "") + f" ({area:.2f} m², inferred)"}
+    out = {"polygon": coords, "method": method, "area_m2": area,
+           "reason": f"no drawn outline closes around the label: a {method} holding the label at its centre"
+                     + (f", scaled to the stated {stated:.2f} m²" if stated else "") + f" ({area:.2f} m², inferred)"}
+    if slab_clip is not None:
+        out["slab_clip"] = slab_clip
+        out["reason"] += f"; {slab_clip['reason']}"
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -1229,9 +1252,11 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                     warnings.append(f"outdoor space {a.get('id')}: {problem} (round S3 contract)")
         else:
             mine = [d for d in doors if d.get("level_id") == level_id]
-            rect = rectangle_space(a["anchor"], outline, st["m2"] if st else None, mine)
+            rect = rectangle_space(a["anchor"], outline, st["m2"] if st else None, mine, clip_to_slab=sk["kind"] == "balcony")
             if rect is not None:
                 poly, method, why = rect["polygon"], rect["method"], rect["reason"]
+                if rect.get("slab_clip"):          # round S3 (13 Dec 2026): cut to the slab's edge, logged
+                    extra = {"slab_clip": rect["slab_clip"]}
         if poly is None:
             warnings.append(f"outdoor space {a.get('id')} ({a.get('label')}): no drawn outline and no facade within "
                             f"{SPACE['rect_reach']:g} m of the label: not built (to review)")
