@@ -13830,13 +13830,21 @@ ground hole under them** (the pass-1 build cut both); real11's canopy 5.93 m² o
 the other 18 projects identical; the contract finds 0 problems over the 20 readings; `regress` real13 and real11 ok, real19 REGRESSED
 as at 54d4743e (a stale baseline, `L0 windows 0 -> 9`); replay real13 and real19 22 ok, 2 warning, 0 failed.
 
+Review pass 3. **P3-1** `furniture/outdoor_sets.furnish` skips a space that is `roof_only` (a canopy, a roof surface): nobody sits on a roof, so a 12 m² non-walkable
+terrace gets no lounge set (a walked one still does). A roof surface keeps the space kind `terrace` (only its platform kind is `roof_surface`), so the readers of the
+*space* kind were checked one by one: safe as they are are `edge_guards.OUTDOOR_KINDS` and `completion.OPEN_AIR` (a roof is open air, and its edge wants a parapet band),
+`sense_rules` (open air over a room), `decor_ai` and `judge` (they read the notes and items `furnish` writes: none for a roof), `architect.py` 1656 and `sense.py` 1766
+(read `onto`: no door lands on a roof only), `model_review` 1025/1062/1084 (a roof over a room is what they look for), `tag_binding` and `completion` (read polygons
+and doors). **P3-2** `site_walk.walk_graph` takes `ground_platforms`. **P3-3/P3-4** the comment of `canopy_span_reach_m` says the total cap decides; the kind assertion of
+`test_m13_site` lists the new kinds; the legacy `grading` uses fallback does not count a roof only as a terrace or pool deck.
+
 Every reader of `site.platforms` after the grep of pass 2 (`grep -rn 'platforms' wenart`), by what it does with a roof only.
 *Use `ground_platforms`:* `landing_at` (both loops), the paths' stops, `stand_terrain`, `facade_aprons`, `wells_on_platforms`,
 `_hedge_keeps`, `over_lower_space`, `ground_holes`, `cut_flights`, the architect's path keep-out (`site_keep_out`), the flight-step
 obstacle lists (`architect.access_edge`, `architect_walk.fix_flight`), and in `grading.py` `walk_surfaces` (a path never arrives at a
 roof), the path holes and `walkable` (a path is not edged against a roof). *Skip it by kind (`terrace`, `pool`, `parking`):* the A2/A5/S1
-architect answers, `architect_rules` tree keep, the railings, `landscape` beds (1039), the parking and vehicle-access readers, `site_walk`
-`USE_KINDS`. *Read it on purpose:* `landscape` 334 (a canopy is hard ground a tree keeps out of), `model_review` and `build` (pass
+architect answers, `architect_rules` tree keep, the railings, `landscape` beds (1039), the parking and vehicle-access readers. Pass 3: `site_walk.walk_graph`
+(G15, `path_ends`, the architect's A6 meet and run-on fixes) takes `ground_platforms` too (its `USE_KINDS` only marks what must be reached; a roof only is no walk node, a path end at its edge is a dead end); the legacy `grading` uses fallback skips a roof only. *Read it on purpose:* `landscape` 334 (a canopy is hard ground a tree keeps out of), `model_review` and `build` (pass
 the list to `landing_at`, which skips it), `exterior_checks`, `conservation` and `site_sense` (list what was built), `outdoor_review`
 (a roof only is judged as a roof), `site.py` plan summary, `pool_extras`, `architect_details` (read railing edges, a roof has none), the
 plan-vs-model and audit readers (they list the platform and its kind). *Merge requirement:* L4's `exposed_roof._spaces` must skip

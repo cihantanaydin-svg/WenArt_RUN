@@ -1904,8 +1904,8 @@ def review(site: Optional[dict], manifest: Optional[dict] = None) -> tuple[list[
                 uses.setdefault(str(o["slug"]).split("__")[0], set()).add(use)
     else:
         fs = floor_set(None, site.get("style_family"))
-        kinds = {"terrace": any(slab_use(pf) == "terrace" for pf in pfs if not pf.get("parent")),
-                 "pool_deck": any(slab_use(pf) == "pool_deck" for pf in pfs if not pf.get("parent")),
+        kinds = {"terrace": any(slab_use(pf) == "terrace" for pf in pfs if not pf.get("parent") and not pf.get("roof_only")),
+                 "pool_deck": any(slab_use(pf) == "pool_deck" for pf in pfs if not pf.get("parent") and not pf.get("roof_only")),
                  "drive": any(pf.get("kind") == "parking" for pf in pfs),
                  "path": any(a.get("kind") == "path" for a in site.get("areas") or []),
                  "steps": any(pf.get("steps_edge") is not None for pf in pfs)}

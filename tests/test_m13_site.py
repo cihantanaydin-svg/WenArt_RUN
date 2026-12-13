@@ -693,7 +693,7 @@ def test_platforms_into_the_building_after_the_levels_and_the_cli(tmp_path):
     rec = S.platforms_into_building(building)
     pfs = building["site"]["platforms"]
     assert rec["count"] == len(pfs) >= 4 and rec["ids"] == [pf["id"] for pf in pfs]
-    assert {pf["kind"] for pf in pfs} <= {"terrace", "pool", "parking", "path"}
+    assert {pf["kind"] for pf in pfs} <= {"terrace", "pool", "parking", "path", "canopy", "roof_surface"}
     assert all(pf["edge"] in ("retaining", "kerb", "steps", "none") and len(pf["polygon"]) >= 3 for pf in pfs)
     assert all(isinstance(pf["z"], (int, float)) for pf in pfs)
     assert sum(rec["kinds"].values()) == rec["count"]
