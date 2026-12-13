@@ -47,7 +47,8 @@ def mesh(kind, name, loc, scale, mat, index):
 
 
 # the wall albedo of the pipeline's off-white render (materials.render: 0.392 x tint 2.5 = 0.91) and a green lawn
-mesh("plane", "lawn", (0, 0, 0), (120, 120, 1), material("lawn", (0.10, 0.22, 0.05)), 1)
+lawn = mesh("plane", "lawn", (0, 0, 0), (120, 120, 1), material("lawn", (0.10, 0.22, 0.05)), 1)
+lawn["wenart_kind"] = "terrain"                       # the build's terrain: the render reserves its pass index (R.reserve_terrain_index)
 mesh("cube", "box", (0, 0, 2.0), (6, 6, 4), material("wall", (0.91, 0.91, 0.91)), 2)
 
 # the sun as lighting.build_lighting makes it
@@ -110,6 +111,7 @@ look = R.Look(scene, args, "warm daylight", set(), None, None, limits=R.EXPOSURE
 look.sun_wm2 = R.scene_sun_wm2(scene)
 look.floor_shift = R.sun_floor_shift(look.sun_wm2)
 look.haze = set()
+R.reserve_terrain_index(scene)
 
 # the stored record of real13's 9 Dec / 13 Dec pods: metered on a car park under three storeys
 previous = {"whitepoint": [1.851575, 0.818008, 0.295235], "from_camera": "cam_r_L-3_otopark_2",

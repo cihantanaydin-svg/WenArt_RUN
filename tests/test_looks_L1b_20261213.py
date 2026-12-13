@@ -21,10 +21,11 @@ from wenart.blender import cli
 from wenart.blender import render as R
 
 ROOT = Path(__file__).resolve().parents[1]
+TERRAIN = 32766                    # site.TERRAIN_PASS_INDEX, the terrain's reserved pass index
 BLENDER = cli.find_blender()
 
 
-def _scene(bank_albedo=(0.1, 0.22, 0.05), bank_nz=0.7, n=12, bank_index=0):
+def _scene(bank_albedo=(0.1, 0.22, 0.05), bank_nz=0.7, n=12, bank_index=TERRAIN):
     """A (4n x 4n) px frame of n x n blocks of 4 px: the top half a facade (n * n / 2 blocks, the first quarter of them sunlit at 100,
     the rest shaded at 20), the bottom half a lawn bank of ``bank_albedo`` facing ``bank_nz`` (light 50), pass index ``bank_index``."""
     h = w = 4 * n
@@ -45,7 +46,7 @@ def _scene(bank_albedo=(0.1, 0.22, 0.05), bank_nz=0.7, n=12, bank_index=0):
 
 def _stats(scene, n=12, **kw):
     light, albedo, index, depth, nz = scene
-    return R.meter_stats(light, albedo, index, depth, set(), blocks_across=n, normal_z=nz, **kw)
+    return R.meter_stats(light, albedo, index, depth, set(), blocks_across=n, normal_z=nz, terrain_indices={TERRAIN}, **kw)
 
 
 def test_ground_is_picked_by_material_not_by_slope():
@@ -62,14 +63,31 @@ def test_ground_is_picked_by_material_not_by_slope():
 
 
 def test_a_green_canopy_or_hedge_top_is_no_ground():
-    """Review pass 1: a green surface that has a pass index (a tree crown, a hedge) is no lawn bank, however it faces."""
-    assert _stats(_scene(bank_index=7))["ground_p50"] is None
-    light, albedo, index, depth, nz = _scene(bank_index=7)
-    assert not R.lawn_mask(albedo, np.stack([np.zeros_like(nz), np.zeros_like(nz), nz], axis=-1), depth, index=index).any()
-    light, albedo, index, depth, nz = _scene(bank_index=0)
+    """Review passes 1 and 2: only the terrain's reserved index makes a green bank a lawn. A tree crown, a hedge top, a car or a
+    plot wall keep pass index 0 in the build (only windows, openings, furniture, the haze and now the terrain carry indices), so
+    a green surface at index 0 must stay out however it faces."""
+    crown = _scene(bank_index=0)                                 # a "tree": green, index 0, facing 0.7
+    assert _stats(crown)["ground_p50"] is None and _stats(crown)["ground_basis"] == {"flat_px": 0, "lawn_bank_px": 0}
+    light, albedo, index, depth, nz = crown
     normal = np.stack([np.zeros_like(nz), np.zeros_like(nz), nz], axis=-1)
-    assert R.lawn_mask(albedo, normal, depth, index=index)[24:].all()               # the terrain's bank is lawn
-    assert not R.lawn_mask(albedo, normal, depth)[24:].any()                         # no index given: the old flat-only rule
+    assert not R.lawn_mask(albedo, normal, depth, index=index, terrain_indices={TERRAIN}).any()
+    light, albedo, index, depth, nz = _scene()                   # the terrain's bank
+    normal = np.stack([np.zeros_like(nz), np.zeros_like(nz), nz], axis=-1)
+    assert R.lawn_mask(albedo, normal, depth, index=index, terrain_indices={TERRAIN})[24:].all()
+    assert not R.lawn_mask(albedo, normal, depth)[24:].any()                       # no index given: the old flat-only rule
+    assert R.lawn_mask(albedo, normal, depth, index=index)[24:].all()               # the default is the reserved terrain index
+    assert not R.lawn_mask(albedo, normal, depth, index=index, terrain_indices=())[24:].any()     # none known: no bank
+
+
+def test_ground_basis_is_counted_after_the_haze_shell_cut():
+    light, albedo, index, depth, nz = _scene(bank_nz=1.0)
+    shell = 31000
+    index[24:28, :] = shell                                       # a haze shell hit on 4 rows of the ground, at depth 1
+    depth[24:28, :] = 1.0
+    depth[28:, :] = 5.0                                           # the ground behind the shell
+    s = R.meter_stats(light, albedo, index, depth, set(), blocks_across=12, normal_z=nz, haze_indices={shell},
+                      terrain_indices={TERRAIN})
+    assert s["ground_basis"]["flat_px"] == 0 and s["ground_p50"] is None      # everything of the ground is at or behind the shell
 
 
 def test_the_sunlit_wall_is_the_high_quantile_of_a_facade_of_enough_blocks():

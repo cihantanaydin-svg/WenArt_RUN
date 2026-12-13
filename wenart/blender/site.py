@@ -6447,6 +6447,10 @@ HAZE = {"reach_m": 1200.0, "below_m": 50.0, "above_m": 250.0, "hole_above_m": 80
 # so ``render.sky_mask`` reads a hit with this index and no normal behind it as sky; the render keeps the index out of
 # its helper maps and its pass index table (the haze is no object in view).
 HAZE_PASS_INDEX = 32767
+# Looks round L1 (review pass 2): the terrain objects' reserved pass index (ground, skirt, backdrop; the render reserves it
+# too for a scene built before). Trees, hedges, cars and plot walls keep index 0, so the metering finds a lawn bank by this
+# index and not by "no index"; like the haze's it stays out of the render's helper maps and tables.
+TERRAIN_PASS_INDEX = 32766
 
 
 def haze_box(near: Sequence[Sequence[float]], z_range: tuple[float, float], cfg: Optional[dict] = None
@@ -7885,6 +7889,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
     verts, faces = draped_faces(plan["extent"], holes, terrain)
     ob = common.new_mesh_object("ground", verts, faces, collection=collection, wenart_id="ground", kind="terrain",
                                 status="assumed", materials=[ground_mat])
+    ob.pass_index = TERRAIN_PASS_INDEX             # looks round L1: only the terrain can be a lawn bank
     zs = [v[2] for v in verts] or [0.0]
     entry(ob.name, "ground", "terrain", ground_mat, "assumed",
           {"assumed": {"extent": [list(p) for p in plan["extent"]], "terrain": terrain.get("kind"),
@@ -7930,6 +7935,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
         sv, sf = skirt_faces(plan["extent"], terrain)
         ob = common.new_mesh_object("ground_skirt", sv, sf, collection=collection, wenart_id="ground_skirt",
                                     kind="terrain", status="assumed", materials=[ground_mat])
+        ob.pass_index = TERRAIN_PASS_INDEX             # looks round L1: only the terrain can be a lawn bank
         entry(ob.name, "ground_skirt", "terrain", ground_mat, "assumed",
               {"assumed": {"reason": "the ground beyond the sloped ground's rectangle to the horizon, at the ground's "
                                      "level there"}, "look_source": ground_look.get("source")})
@@ -7941,6 +7947,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
         bv, bf = backdrop_faces(outer_rect, terrain)
         ob = common.new_mesh_object("ground_backdrop", bv, bf, collection=collection, wenart_id="ground_backdrop",
                                     kind="terrain", status="assumed", materials=[ground_mat])
+        ob.pass_index = TERRAIN_PASS_INDEX             # looks round L1: only the terrain can be a lawn bank
         entry(ob.name, "ground_backdrop", "terrain", ground_mat, "assumed",
               {"assumed": {"reason": "a rising ground ring to the clip distance: a soft hill line at the horizon "
                                      "(inferred; no context drawn)"}, "inferred": True,

@@ -13797,7 +13797,10 @@ Rule (general). (1) The facade exposure of an exterior view meters the sunlit wa
 incident-equivalent of a sunlit off-white wall (albedo 0.91) at `exterior_wall_display_srgb` 230 (measured by rendering one, AgX Punchy: EV -5.0 at an incident of 239.9 gives luma 229.7). The quantile is used only on a
 facade metering with at least `exterior_wall_min_blocks` (20 of the 880 blocks) blocks, else the median and the interior target stay and `facade_basis` says so. The lawn is judged by its own target
 (`exterior_ground_target` 0.9) with the same 1.5 stops of headroom. (2) Ground is picked by material: a green (lawn) albedo facing up more than sideways (`ground_bank_nz_min` 0.5) counts with the flat ground, in the ground
-cap and in `lawn_mask`, only on the terrain (no pass index: an indexed tree crown or hedge top is no lawn); the exposure record has `ground_basis` (`flat_px`, `lawn_bank_px`), which rule picked the ground.
+cap and in `lawn_mask`, only on the terrain objects. Review pass 2 found that "pass index 0 = terrain" was false (trees, hedges, cars, plot walls, lawn and terrain all keep index 0; only windows, openings,
+furniture and the haze are indexed), so the terrain (`wenart_kind` terrain: ground, skirt, backdrop) now has a reserved pass index `site.TERRAIN_PASS_INDEX` 32766 (set in the build, and by `reserve_terrain_index` for a scene
+built before, like the haze's); `meter_stats` and `lawn_mask` use it by default (`terrain_indices`), the render writes it as 0 in its helper maps and leaves it out of its table. A green crown or hedge top at index 0 stays out. The exposure
+record has `ground_basis` (`flat_px`, `lawn_bank_px`, counted after the haze-shell cut), which rule picked the ground.
 Logged: the exposure record (`facade_basis`, `incident_hi`, `incident_hi_blocks`, `target`, `wall_display_srgb`, `ground_target`, `ground_cap`, `stops_capped`, `ground_basis`), `RENDER_CODE_VERSION` m13.8.
 
 No sky rule (review pass 1 replaced the first version of this part). The first version set the camera sky 2.5 stops under the sunlit wall, from a tiny scene whose sky had been dimmed by hand to the 4.7 stops of the
@@ -13818,14 +13821,15 @@ pod's navy slab. Measured on the pod's real previews (`review/L1/pod_sky_vs_wall
 | real13 ext_6 | 0.62 | 220 | 221 | 0.07 | -4.33 | 1 |
 | real13 ext_7 | 0.37 | 99 | 184 | 2.43 | -7.50 | 0 |
 
-The median is 0.57 display stops (range -2.5 to 2.4). The sky is not under-exposed relative to the wall. The dark "navy" views (real19 ext_1, real13 ext_2, ext_7) have the sky 1.9-2.4 display stops under the wall, already
-inside the natural 2-3; they look dark because the whole view is exposed 1.3-2 stops low (sky median 84-99 where the wall is 170-185), which the exposure change lifts together. In 6 of 12 views the sky is as bright as or brighter than the
-wall (haze, into the sun): that is the sky pull's and round L2's matter. A rule that set the camera sky under the wall would have dimmed them; with the world's own Strength (7.71) in the tiny scene the first version's gain was 0.64. So
+CAVEAT (review pass 2): the median of 0.57 stops and the count "sky as bright as or brighter than the wall in 6 of 12 views" are biased by the hazy and pulled views: a hazy sky has saturation 0.04-0.13, under the 0.35 cut, so it
+enters the wall mask, and the sky number is the median before the pull while the wall is read on the preview after it. Only the valid views count: the dark "navy" ones (real19 ext_1, real13 ext_2, ext_4, ext_7: saturated sky, no pull) have the sky
+1.9-2.4 display stops under the wall, already inside the natural 2-3 (an independent linear check with the world's Strength 7.71 gives 1.6). They look dark because the whole view is exposed 1.3-2 stops low (sky median 84-99 where the wall is 170-185)
+and cast blue (commit 1's white point); the exposure change lifts sky and wall together. Hazy or into-sun views are the sky pull's and round L2's matter. A rule that set the camera sky under the wall would have dimmed them; with the world's own Strength (7.71) in the tiny scene the first version's gain was 0.64. So
 `camera_sky_strength`, `apply_camera_sky`, the `camera_sky` key, `exterior_sky` and their two thresholds are removed.
 
 Files: `wenart/blender/render.py` (`LOOKS_BUILTIN`, `meter_stats`, `exterior_exposure`, `Look._decide`, `lawn_mask`, `key_settings`), `wenart/defaults.yaml` (`looks:`),
 `tests/test_looks_L1b_20261213.py` (8 tests), `tests/fixtures/looks_tiny_exterior.py`. The lock now runs up to 14 metering passes (8 interior tries and up to 6 exterior views). Pre-existing failures at the base commit: 12
-(10 in `test_blender_look`, `test_look_m6`, `test_blender_render`, the fingerprint test, plus 2 example builds of `test_m11_exterior`); none new.
+(4 in `test_blender_look`, the fingerprint test included, and 6 in `test_look_m6`; `test_blender_render` does not fail; 2 example builds of `test_m11_exterior` are the other two); none new.
 
 Measured (tiny Blender render, 192 x 108, 24 samples; an off-white box on a lawn, the pipeline's sun and exterior world as built, AgX Punchy, white point of the scene's own daylight):
 
@@ -13841,7 +13845,7 @@ TRADE-OFF for the coordinator: with AgX Punchy a wall at luma 230 and a lawn at 
 than the pod's 170) and the record says so (`ground_cap`, `stops_capped`). Raising `EXTERIOR_GROUND_HEADROOM_STOPS` (now 1.5) or lowering `exterior_wall_display_srgb` moves the balance; the ground height `wb_above_ground_z_m` assumes the ground at z 0.
 
 Lesson (text for lessons add, the coordinator numbers it): An exterior exposure aims the sunlit wall (a high quantile of a facade of enough blocks, else the labelled median), not the median of the facade, at a named display value measured by rendering a white wall; the lawn is
-judged against its own target and found by material on the terrain, not by slope. Measure the real renders before writing a rule for a look: the pod's sky was not under its wall (median 0.6 stops over it), so a sky rule written from a hand-dimmed tiny scene had no cause. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
+judged against its own target and found by material on the terrain objects (a reserved terrain pass index; "index 0" is every tree, hedge and car), not by slope. Measure the real renders before writing a rule for a look: the pod's sky was not under its wall (median 0.6 stops over it), so a sky rule written from a hand-dimmed tiny scene had no cause. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
 
 ### Looks round L1, review pass 1, white point fixes (13 Dec 2026)
 
@@ -13851,6 +13855,6 @@ raised `ContractError`; real19's stored 5,434.2 K record is this case. Now the r
 `Look.lock_project_whitepoint` in Blender (`test_a_good_stored_record_is_reused_and_passes_the_contract`; `looks_tiny_exterior.py reuse`).
 Finding 3: the Kelvin range 4500-6500 ignored the mood (golden evening 3,200 K sun reads 4,311 K, overcast about 6,900 K; both fell back to daylight and never locked). The window is now
 `wb_kelvin_mired_tolerance` (60 mired) either side of Blender's reading of the scene's own sun with the mood's residual (`wb_kelvin_window`, `Look.lock_project_whitepoint`); the named
-4500-6500 range is only the fallback for a scene without a sun lamp. A record set from the scene's own daylight (`metered_on` None) is never judged by the interior window or minimum
-(`previous_whitepoint_usable`). Test: windows for warm daylight, golden evening and overcast; the car park (2,890.7 K) is outside all three.
+4500-6500 range is only the fallback for a scene without a sun lamp. A record set from the scene's own daylight (`metered_on` None) is judged by the current mood's window too, but not by the light minimum (review pass 2: a scene rebuilt from one mood to another sets it again;
+`previous_whitepoint_usable`). Test: windows for warm daylight, golden evening and overcast; the car park (2,890.7 K) is outside all three.
 Pod time: the lock now runs up to 8 interior and 6 exterior metering passes (3 before): seconds at 1/8 resolution, 16 samples.

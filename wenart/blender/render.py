@@ -1087,7 +1087,7 @@ FACADE_MIN_SHARE = 0.02           # ... when that leaves at least this share of 
 
 def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int = METER_BLOCKS_ACROSS,
                 min_coverage: float = METER_BLOCK_COVERAGE, min_albedo: float = METER_MIN_ALBEDO,
-                normal_z=None, haze_indices=(), wall_normal_z=None) -> dict:
+                normal_z=None, haze_indices=(), wall_normal_z=None, terrain_indices=None) -> dict:
     """Incident-light statistics of a metering render.
 
     ``light`` = Diffuse Direct + Indirect (H x W x 3, colour-free), ``albedo``
@@ -1127,6 +1127,8 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
     albedo = np.nan_to_num(np.asarray(albedo, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
     idx = np.rint(np.nan_to_num(np.asarray(index, dtype=np.float64))).astype(np.int64)
     d = np.nan_to_num(np.asarray(depth, dtype=np.float64), nan=DEPTH_BACKGROUND, posinf=DEPTH_BACKGROUND)
+    if terrain_indices is None:                       # the terrain's reserved pass index (site.TERRAIN_PASS_INDEX)
+        terrain_indices = (_terrain_index(),)
     surfaces = (~np.isin(idx, sorted(int(v) for v in window_indices))) & (d < DEPTH_BACKGROUND) & \
         (luminance(albedo) >= min_albedo)
     mask = surfaces
@@ -1143,14 +1145,15 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
         alb = albedo[..., :3]
         green = (alb[..., 1] >= LAWN_GREEN_RATIO * np.maximum(alb[..., 0], alb[..., 2])) & \
             (luminance(alb) >= LAWN_MIN_ALBEDO)
-        # (review pass 1: only on objects without a pass index, the terrain; an indexed tree crown or hedge is not a lawn)
+        # (review passes 1 and 2: only on the terrain objects, the reserved ``site.TERRAIN_PASS_INDEX`` of
+        # ``terrain_indices``; trees, hedges, cars and plot walls keep index 0 and are no lawn bank)
         flat = surfaces & (nz > GROUND_NZ_MIN)
-        bank = surfaces & (nz > GROUND_BANK_NZ_MIN) & green & (idx == 0) & ~flat
+        bank = surfaces & (nz > GROUND_BANK_NZ_MIN) & green & np.isin(idx, sorted(int(v) for v in terrain_indices or ())) & ~flat
         ground = flat | bank
-        ground_px = (int(flat.sum()), int(bank.sum()))
         shell = (d < DEPTH_BACKGROUND) & np.isin(idx, sorted(int(v) for v in haze_indices or ()))
         if shell.any():
             ground &= d < float(d[shell].min())
+        ground_px = (int((ground & flat).sum()), int((ground & bank).sum()))        # counted after the haze-shell cut
     y = luminance(light)
     h, w = mask.shape
     b = max(1, w // max(1, blocks_across))
@@ -1192,7 +1195,8 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
         from wenart.views import WALL_NZ_ABS_MAX
 
         wnz = np.nan_to_num(np.asarray(wall_normal_z, dtype=np.float64), nan=1.0)
-        walls = surfaces & (idx == 0) & (np.abs(wnz) < WALL_NZ_ABS_MAX)
+        unindexed = (idx == 0) | np.isin(idx, sorted(int(v) for v in terrain_indices or ()))
+        walls = surfaces & unindexed & (np.abs(wnz) < WALL_NZ_ABS_MAX)
         stats["wall_frac"] = round(float(walls.mean()), 4) if walls.size else 0.0
         stats["wall_illuminant"] = None
         if walls.any():
@@ -1733,7 +1737,7 @@ def interior_window_indices(window_objects, manifest: dict | None) -> set[int]:
     return {int(p) for w, p in window_objects or () if w is not None and str(w) in ids and int(p) > 0}
 
 
-def lawn_mask(albedo, normal, depth, index=None, haze_indices=()):
+def lawn_mask(albedo, normal, depth, index=None, haze_indices=(), terrain_indices=None):
     """bool H x W: the lawn of an exterior view (pure; fix round after P4b, 17 Oct 2026): surface hits facing up
     (world normal z above ``GROUND_NZ_MIN``) whose Diffuse Color is green (G at least ``LAWN_GREEN_RATIO`` times the
     larger of R and B, luminance at least ``LAWN_MIN_ALBEDO``), nearer than the first hit on the haze shell (the
@@ -1747,11 +1751,15 @@ def lawn_mask(albedo, normal, depth, index=None, haze_indices=()):
     hit = d < DEPTH_BACKGROUND
     green = (alb[..., 1] >= LAWN_GREEN_RATIO * np.maximum(alb[..., 0], alb[..., 2])) & \
         (luminance(alb) >= LAWN_MIN_ALBEDO)
-    # looks round L1: a lawn bank counts (by material), on the terrain only (no pass index: not a tree crown or a hedge top)
+    # looks round L1: a lawn bank counts (by material), on the terrain objects only (``terrain_indices``, the reserved terrain
+    # index: not a tree crown or a hedge top, which keep index 0)
     up = n[..., 2] > GROUND_NZ_MIN
-    if index is not None:
-        idx0 = np.rint(np.nan_to_num(np.asarray(index, dtype=np.float64))).astype(np.int64) == 0
-        up = up | ((n[..., 2] > GROUND_BANK_NZ_MIN) & idx0)
+    if terrain_indices is None:
+        terrain_indices = (_terrain_index(),)
+    if index is not None and terrain_indices:
+        on_terrain = np.isin(np.rint(np.nan_to_num(np.asarray(index, dtype=np.float64))).astype(np.int64),
+                             sorted(int(v) for v in terrain_indices))
+        up = up | ((n[..., 2] > GROUND_BANK_NZ_MIN) & on_terrain)
     out = hit & green & up
     if index is not None and haze_indices:
         idx = np.rint(np.nan_to_num(np.asarray(index, dtype=np.float64))).astype(np.int64)
@@ -2372,8 +2380,9 @@ def pass_products(channels: dict, haze_indices=()) -> dict:
         out["depth_mm"] = views.encode_depth_mm(depth)
     if index is not None:
         idx16 = views.encode_index(index)
-        if haze_indices:
-            idx16[np.isin(idx16, sorted(int(v) for v in haze_indices))] = 0
+        hidden = sorted({int(v) for v in haze_indices} | {_terrain_index()})
+        if hidden:                                     # the reserved indices are no object in view (looks round L1: terrain too)
+            idx16[np.isin(idx16, hidden)] = 0
         out["index"] = idx16
         stats = views.compute_index_stats(idx16)
         out["index_values"] = sorted(stats)
@@ -2893,7 +2902,7 @@ def previous_whitepoint_usable(previous: dict | None, min_incident: float = WB_M
     if check_white_balance_project(previous, require_decision=False):      # a record that breaks the contract is metered again
         return False
     # a record set from the scene's own daylight (``metered_on`` None, no interior candidate qualified) is judged by the current
-    # mood window too (review pass 2: a scene rebuilt from golden evening to overcast must not keep the evening's white
+    # mood window too (review pass 2: a scene rebuilt from golden evening to warm daylight must not keep the evening's white
     # point); only the light minimum is skipped, since it was never an interior reading
     if previous.get("metered_on") is None:
         return wb_candidate_verdict({"whitepoint": previous["whitepoint"], "kelvin": previous.get("kelvin"),
@@ -3206,9 +3215,30 @@ def reserve_haze_index(scene) -> set[int]:
     return {reserved} if found else set()
 
 
+def _terrain_index() -> int:
+    from wenart.blender.site import TERRAIN_PASS_INDEX
+
+    return TERRAIN_PASS_INDEX
+
+
+def reserve_terrain_index(scene) -> set[int]:
+    """Looks round L1 (review pass 2): give every terrain object (``wenart_kind`` ``terrain``: the ground, its skirt and
+    backdrop; the lawn is its albedo) ``site.TERRAIN_PASS_INDEX`` and return ``{TERRAIN_PASS_INDEX}``, or an empty set when
+    the scene has none. Trees, hedges, cars and plot walls keep index 0, so only the terrain can be a lawn bank in
+    ``meter_stats`` and ``lawn_mask``; the render keeps the index out of its helper maps and its table, as the haze's."""
+    reserved = _terrain_index()
+    found = False
+    for o in scene.objects:
+        if o.get("wenart_kind") == "terrain":
+            if o.pass_index != reserved:
+                o.pass_index = reserved
+            found = True
+    return {reserved} if found else set()
+
+
 def _indexed(o) -> bool:
-    """An object with a pass index of its own: the reserved haze index is no object (fix round part 3)."""
-    return o.pass_index > 0 and o.pass_index != _haze_index()
+    """An object with a pass index of its own: the reserved haze and terrain indices are no object (fix round part 3)."""
+    return o.pass_index > 0 and o.pass_index not in (_haze_index(), _terrain_index())
 
 
 def pass_index_table(scene) -> dict[str, int]:
@@ -4443,6 +4473,7 @@ class Context:
         self.blender_version = bpy.app.version_string
         # fix round part 3: the haze's reserved index (main reserved it already; idempotent), kept out of the table
         self.haze = reserve_haze_index(scene)
+        reserve_terrain_index(scene)                   # looks round L1 (review pass 2): idempotent, as the haze's
         # fix round after P4a: the haze objects a view under the interior world hides from its camera rays
         self.haze_objects = [o for o in scene.objects if is_haze(o)]
         self.pass_index = pass_index_table(scene)
@@ -4524,6 +4555,7 @@ def main(argv: list[str]) -> int:
 
     # fix round part 3 (17 Oct 2026): the haze shell under its reserved index before any render (the sky mask)
     haze = reserve_haze_index(scene)
+    reserve_terrain_index(scene)           # looks round L1 (review pass 2): the terrain's reserved index (a lawn bank is found by it)
     if haze:
         print(f"HAZE pass index {sorted(haze)}: the haze shell with nothing behind it is sky in the sky pull")
     hider = Hider(scene, _load_scene_manifest())
