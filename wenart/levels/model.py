@@ -2315,8 +2315,27 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
             how = ("a slab with a guard on its open edges" if space.get("elevated") else
                    "its own edge and steps lead down to the ground" if float(space["z"]) - gz > float(params["flush_max"])
                    else "at the ground")
-            rec.update(solution="none", steps=None, ramp=None, landing=None, into_air=False, below_ground=False,
+            # 13 Dec 2026 (round S5, review 2: real11's main entrance sat 0.4-0.5 m under the terrain and read "at the
+            # ground"): a landing under the ground stays below the ground, with its true (negative) rise; a drawn ramp
+            # that no solution builds is a finding, not a silent loss
+            under = rise < -float(params["flush_max"]) and float(space["z"]) - gz < -float(params["flush_max"])
+            if under:
+                how = (f"{gz - float(space['z']):.2f} m below the ground in front, {gsrc}: the ground there must be "
+                       f"lowered, or a drawn ramp or steps lead up to it (L3)")
+            if o["id"] in ramp_doors:
+                ramp_row = next((r for r in (b.get("site") or {}).get("drawn_ramps") or []
+                                 if isinstance(r, dict) and r.get("door_id") == o["id"]), {})
+                msg = (f"{o['id']}: the drawn ramp {ramp_row.get('text') or ''} at {ramp_row.get('point')} is not built: "
+                       f"the door opens onto {space['id']} (floor {float(space['z']):+.2f} m, threshold "
+                       f"{threshold:+.2f} m) and the ground in front is {gz:+.2f} m ({gsrc})")
+                warnings.append(f"levels: S5 {msg}")
+                conflicts.append({"kind": "other", "element_ids": [o["id"], space["id"]], "rule": "S5",
+                                  "description": f"drawn ramp not built (S5): {msg}",
+                                  "resolution": "listed: the door keeps its landing; the ramp from the pavement mark to "
+                                                "the threshold is not built yet"})
+            rec.update(solution="none", steps=None, ramp=None, landing=None, into_air=False, below_ground=under,
                        upper_floor=upper, onto=space["id"],
+                       **({"rise": _r(rise)} if under else {}),
                        reason=f"opens onto the {space['kind']} {space['id']} ('{space.get('label')}') at "
                               f"{float(space['z']):+.2f} m: the {space['kind']} is its landing ({how}); no steps of "
                               f"its own (inferred)")

@@ -331,3 +331,26 @@ def test_a_surface_with_pins_counts_marks_and_pins_apart_and_is_inferred():
     s2 = b2["site"]["ground"]["surface"]
     if not any(p.get("pinned_by") for p in b2["site"]["ground"]["points"]):
         assert s2["inferred"] is False and "entrance pins" not in s2["reason"]
+
+
+def _ramp_door_on_a_porch_under_the_ground():
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+            "anchor": [5.0, -1.2], "kind": "porch"}
+    b = with_marks(*PAVEMENT, areas=[area])
+    b["site"]["drawn_ramps"] = [{"door_id": "d_m1_front", "text": "RAMPA", "point": [5.0, -1.5]}]
+    return M.infer_levels(b)
+
+
+def test_a_door_on_a_porch_under_the_ground_stays_below_the_ground_with_its_true_rise():
+    b = _ramp_door_on_a_porch_under_the_ground()
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert e.get("onto") and e["threshold_z"] == -3.0 and e["ground_z"] == pytest.approx(-2.5, abs=0.15)
+    assert e["below_ground"] is True and e["rise"] < -0.3 and "below the ground in front" in e["reason"]   # before: False, 0
+
+
+def test_a_drawn_ramp_that_no_solution_builds_is_a_finding_with_the_door_the_threshold_and_the_ground():
+    b = _ramp_door_on_a_porch_under_the_ground()
+    f = [c for c in b["level_inference"]["conflicts"] if c.get("rule") == "S5" and "drawn ramp not built" in c["description"]]
+    assert len(f) == 1 and f[0]["element_ids"][0] == "d_m1_front"
+    assert "RAMPA" in f[0]["description"] and "threshold -3.00 m" in f[0]["description"] and "ground mark" in f[0]["description"]
+    assert any("drawn ramp RAMPA" in w and "not built" in w for w in b["level_inference"]["warnings"])
