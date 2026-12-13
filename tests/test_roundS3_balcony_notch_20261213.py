@@ -298,3 +298,57 @@ def test_the_conflict_kind_is_one_the_schema_knows_and_the_record_carries_the_dr
     good = OD.read_outline(label("BALKON 4 m2"), [], facade_with_notch(), outer_lines())["outer_line"]
     assert good["area_m2"] == pytest.approx(4.0, abs=0.05) and not CT.check_outer_line(good, "t")
     assert CT.check_outer_line(dict(good, area_m2=0), "t") and not CT.check_outer_line({k: v for k, v in good.items() if k != "area_m2"}, "t")
+
+
+# ------------------------------------------------------------------------------ review pass 1, finding 3: RC14 and a dead-end balcony door
+def _flat_with_balcony(second_room_door=False, elevated=True):
+    """A flat of two rooms with NO door between them; the living room's only door opens onto a balcony on its east wall."""
+    from test_sense_rules_20261112 import building, flat
+
+    lv, walls, rooms, ops = flat()
+    ops = [{"id": "d_bal", "type": "door", "level_id": "L0", "wall_id": "w_L0_2", "center": [10.0, 3.0], "width": 0.9}]
+    doors = ["d_bal"]
+    if second_room_door:                          # the bedroom's door onto the same (wrapped) balcony, on the south wall
+        ops.append({"id": "d_bal_2", "type": "door", "level_id": "L0", "wall_id": "w_L0_1", "center": [2.5, 0.0], "width": 0.9})
+        doors.append("d_bal_2")
+    space = {"id": "os_1", "kind": "balcony", "level_id": "L0", "polygon": rect_poly(10.1, 2.0, 12.0, 4.0), "doors": doors,
+             "elevated": elevated}
+    return building((lv, walls, rooms, ops), site={"outdoor_spaces": [space]})
+
+
+def rect_poly(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def _cannot_be_entered(b):
+    from wenart.reading_check import sense as SN
+
+    return sorted(f["element_ids"][0] for f in SN.circulation(b) if "cannot be entered" in f["message"])
+
+
+def test_a_door_onto_a_balcony_no_other_door_reaches_is_no_way_into_the_room():
+    from wenart.reading_check import sense as SN
+
+    b = _flat_with_balcony()
+    assert SN.dead_end_doors(b, "L0") == {"d_bal"}
+    assert _cannot_be_entered(b) == ["r_L0_living", "r_L0_oda"], "the living room is not entered through its balcony"
+    access = SN.room_access(b, "L0")[0]
+    assert access["r_L0_living"] == ["d_bal"], "the plain opening list still names the door"
+    assert SN.room_access(b, "L0", ways_in=True)[0]["r_L0_living"] == []
+    room = next(r for r in b["rooms"] if r["id"] == "r_L0_living")
+    assert SN.room_needs_door(room, b["levels"][0], SN.room_access(b, "L0", ways_in=True)[0], [])
+    assert not SN.room_needs_door(room, b["levels"][0], access, [])
+
+
+def test_a_balcony_door_still_counts_where_the_space_is_not_a_dead_end():
+    from wenart.reading_check import sense as SN
+
+    ground = _flat_with_balcony(elevated=False)                   # a terrace reached from the garden: its door is a way in
+    assert SN.dead_end_doors(ground, "L0") == set() and "r_L0_living" not in _cannot_be_entered(ground)
+    shared = _flat_with_balcony(second_room_door=True)            # two rooms open onto the same balcony: it joins them
+    assert SN.dead_end_doors(shared, "L0") == set() and "r_L0_living" not in _cannot_be_entered(shared)
+    # a normal interior door is untouched by the rule
+    from test_sense_rules_20261112 import building, flat
+
+    assert _cannot_be_entered(building(flat())) == []
+

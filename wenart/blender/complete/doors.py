@@ -550,7 +550,7 @@ def complete(vb: dict, p: dict) -> list:
         lid = item["level"]
         frames = level_frames([r for r in vb.get("rooms") or [] if r.get("level_id") == lid], sources, p)
         for room in [r for r in vb.get("rooms") or [] if r.get("level_id") == lid]:
-            access = S.room_access(vb, lid)[0]
+            access = S.room_access(vb, lid, ways_in=True)[0]
             if not _needs_door(vb, lid, room, access):
                 continue
             rec = add_doors(vb, room, room_doors(vb, room, p, sources, frames))
