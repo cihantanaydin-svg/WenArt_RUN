@@ -508,3 +508,28 @@ def test_s6_review2_s2_one_tag_one_line_a_partition_behind_a_tagged_facade_gets_
     pier = {"id": "w_pier", "level_id": "L0", "start": [3.5, 0.0], "end": [3.5, 2.0], "thickness": 0.3}
     ops, _ = VF.glazed_openings(_glaze_cx(rows, walls=[pier]), _line_thing(3.35), ((0.0, 0.0), (3.35, 0.0)), "L0")
     assert len(ops) == 1
+
+
+def test_s6_review2_s3_only_a_room_of_the_open_air_within_the_door_cap_makes_the_window_coded_tag_a_door():
+    """The open-air set is the one the build knows (``outdoor.OPEN_AIR_ROOMS``): an entrance hall, a garage or a parking area is no balcony; and a tag
+    wider than the ingest's door cap (``tag_binding.DOOR_MAX_W_M``) is glass whatever lies outside."""
+    from wenart.ingest import tag_binding as TB
+    from wenart.reading_agent import verify as VF
+
+    def outside(rt, label, depth=1.4):
+        return {"id": "r1", "level_id": "L0", "label": label, "room_type": rt, "polygon": [[0, -0.1], [6, -0.1], [6, -depth], [0, -depth]]}
+
+    def kinds(rows, room, width):
+        ops, notes = VF.glazed_openings(_glaze_cx(rows, rooms=[room]), _line_thing(width), ((0.0, 0.0), (width, 0.0)), "L0")
+        return [(o["type"], o["width"]) for o in ops], notes
+
+    win = _parts(("P6", 1.2, 0.25), ("240", 1.0, 0.3), ("220", 1.45, 0.3), h=0.15)             # P6 240/220: a window code, as high as a door, 2.4 m wide
+    got, _ = kinds(win, outside("terrace", "Terrace"), 2.4)
+    assert got == [("door", 2.4)], got
+    for rt, label in (("hall", "Entrance hall"), ("garage", "Garage"), ("other", "Parking")):
+        got, notes = kinds(win, outside(rt, label), 2.4)
+        assert got and got[0][0] == "window", (rt, got, notes)
+    wide = _parts(("P6", 2.3, 0.25), ("470", 2.1, 0.3), ("220", 2.55, 0.3), h=0.15)
+    assert 4.7 > TB.DOOR_MAX_W_M
+    got, notes = kinds(wide, outside("terrace", "Terrace"), 4.7)
+    assert got and got[0][0] == "window", (got, notes)

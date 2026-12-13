@@ -1231,17 +1231,18 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
 
 
 def open_air_beside(cx: Ctx, lid, line) -> bool:
-    """Round S6 (review 1, S5): a room of the open air (balcony, terrace, loggia, porch: ``complete.hulls._open_air``) of the level lies within
-    ``glazed_open_air_m`` of the line: the glass door of a wall onto it is the way out, never a window."""
+    """Round S6 (review 1, S5; review 2, S3): a room of the open air of the level (``outdoor.open_air_room``: a balcony, terrace, loggia, veranda,
+    patio, porch or garden room, or one marked open to the sky) lies within ``glazed_open_air_m`` of the line: the glass door of a wall onto it is
+    the way out, never a window. A garage, a parking area or an entrance hall is not: a shop front beside one stays a window."""
     from shapely.geometry import LineString, Polygon
 
-    from wenart.blender.complete import hulls as HU
+    from wenart.blender import outdoor as OD
 
     ls = LineString([tuple(line[0]), tuple(line[1])])
     reach = float(cx.p["glazed_open_air_m"])
     for r in cx.src.reading.of_level("rooms", lid):
         try:
-            if len(r.get("polygon") or []) >= 3 and HU._open_air(r) and Polygon(r["polygon"]).distance(ls) <= reach:
+            if len(r.get("polygon") or []) >= 3 and OD.open_air_room(r) and Polygon(r["polygon"]).distance(ls) <= reach:
                 return True
         except (TypeError, ValueError):
             continue
@@ -1255,6 +1256,7 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     has none) lowered so the head stays under the wall's height, a door's none; the place is the tag's, projected on the line and kept
     inside it. A tag whose opening would overlap an earlier one, or whose place an opening of the reading holds already, is left out (noted)."""
     from wenart.ingest import agent_build as AB
+    from wenart.ingest import tag_binding as TB
 
     p = cx.p
     tags, notes = glazed_tags(cx, t, line)
@@ -1271,7 +1273,8 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     for tg in tags:
         s_ = tg["tag"]
         kind = tag_kind({"w": s_.w, "h": s_.h}, {}, p) or ("door" if s_.says_door else ("window" if s_.says_window else None))
-        if kind == "door" and s_.says_window and not s_.says_door and s_.w > p["glazed_door_max_width_m"] and not air:
+        onto_air = air and s_.w <= TB.DOOR_MAX_W_M        # the ingest's own cap: a floor-level glazed opening wider than a balcony door is glass, never that door
+        if kind == "door" and s_.says_window and not s_.says_door and s_.w > p["glazed_door_max_width_m"] and not onto_air:
             kind = "window"        # round S6 (cause 3): a tag whose code says window and that is wider than any door leaf pair is floor-level glass (a shop front), never a door;
             #                        with a balcony or terrace outside it stays the door onto it, as the ingest's own rule keeps it (``tag_binding._door_may``)
         if kind is None:
