@@ -1057,7 +1057,8 @@ SLOT_ROLES = ("glass", "frame", "hardware", "kept")
 
 def check_library_slots(slots, where: str = "library_model") -> list:
     """The ``slots`` of a library window or door's ``library_model`` record (``opening_build.slot_report``, written by the build
-    into the scene manifest; read by the scene review and the audit's door/window checks): one row per material slot with a
+    into the scene manifest's objects; read by the review of the run, the coordinator's measurement of which slots a rule changes:
+    no stage reads them): one row per material slot with a
     non-empty ``slot`` name, a ``role`` of ``SLOT_ROLES``, ``repainted`` a bool and a non-empty ``reason``. A slot repainted is
     never ``glass`` or ``hardware``."""
     if not isinstance(slots, list) or not slots:
@@ -1085,7 +1086,8 @@ def check_exposed_roof(rec, where: Optional[str] = None) -> list:
     """One piece of ``exposed_roof.plan`` (read by ``exposed_roof.build``/``parts`` and the scene manifest's
     ``whole_building.exposed_roofs``): ``id``, ``slab_id``, ``level_id``, ``below_level_id`` text, ``z_top`` and ``area_m2`` > 0
     numbers, ``parapet_m`` a number >= 0, ``polygon`` a ring of at least three points, ``holes`` a list of rings, ``inferred``
-    True and a ``reason``."""
+    True and a ``reason``; ``free_edges`` (the lines the parapet stands on, each of at least two points) and ``subtracted``
+    (the ids of the outdoor spaces taken out) are lists."""
     w = where or f"exposed_roof {_id(rec)}"
     if not isinstance(rec, dict):
         return [f"{w}: not a record"]
@@ -1101,6 +1103,11 @@ def check_exposed_roof(rec, where: Optional[str] = None) -> list:
         out.append(f"{w}: polygon is not a ring of at least three points")
     if not isinstance(rec.get("holes"), list):
         out.append(f"{w}: holes is not a list")
+    edges = rec.get("free_edges")
+    if not (isinstance(edges, list) and all(isinstance(e, list) and len(e) >= 2 for e in edges)):
+        out.append(f"{w}: free_edges is not a list of lines of at least two points")
+    if not (isinstance(rec.get("subtracted"), list) and all(isinstance(x, str) for x in rec["subtracted"])):
+        out.append(f"{w}: subtracted is not a list of ids")
     if rec.get("inferred") is not True:
         out.append(f"{w}: inferred is not True (the documents draw no roof of a lower storey)")
     if not _text(rec.get("reason")):

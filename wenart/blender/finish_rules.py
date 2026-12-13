@@ -27,14 +27,35 @@ BUILTIN = {
     "exposed_wall_tol_m": 0.05,          # an edge this close to the storey above's outline is its wall: no parapet
     "exposed_below_reach_m": 0.30,       # the roof lies over the storey below: its outline plus this much (an eaves lip)
     "exposed_open_air_types": ["balcony", "terrace", "loggia", "garden", "roof"],   # rooms of these types under the slab are no roof
+    "exposed_platform_z_tol_m": 0.15,    # a platform / outdoor space of the storey above (its level, or its floor within this of the slab top) is no roof
+    "exposed_enclosed_share_max": 0.05,  # a piece with at most this share of free edge, inside the storey above's wall hull, is no roof ...
+    "exposed_courtyard_types": ["light_well", "lightwell", "air_shaft", "atrium_void", "courtyard", "void"],   # ... unless a room of these types is on it
     # the top storey takes the style's upper cladding only when it is its own volume
     "upper_setback_min_m": 0.30,         # a strip of this width (either way) between its outline and a storey below's: a set-back
     "upper_iou_min": 0.95,               # ... or an overlap under this share (intersection over union): a different outline
+    # glass of a library model (opening_build.is_glass): a slot with transmission over / alpha under these is glass ...
+    "glass_transmission_min": 0.5,
+    "glass_alpha_max": 0.7,
+    # ... and in a window or glazed door (frame slots) a frosted or tinted pane reaches further: it is glass, never frame
+    "frame_glass_transmission_min": 0.2,
+    "frame_glass_alpha_max": 0.95,
+    "frame_glass_satin_roughness_min": 0.3,   # a frosted pane at least this rough takes the satin glass
 }
+
+_CACHE: dict = {}
+
+
+def value(key: str):
+    """One threshold (the cached ``params()`` entry; do not mutate a list it returns)."""
+    if "p" not in _CACHE:
+        params()
+    return _CACHE["p"][key]
 
 
 def params() -> dict:
     """The thresholds (``BUILTIN`` over ``defaults.yaml``'s ``finishes:`` block where PyYAML and the file are there)."""
+    if "p" in _CACHE:
+        return copy.deepcopy(_CACHE["p"])
     out = copy.deepcopy(BUILTIN)
     try:
         import yaml
@@ -44,4 +65,5 @@ def params() -> dict:
         out.update(copy.deepcopy(data.get("finishes") or {}))
     except (ImportError, OSError):
         pass
+    _CACHE["p"] = copy.deepcopy(out)
     return out

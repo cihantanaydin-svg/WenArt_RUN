@@ -13767,7 +13767,7 @@ takes the style's window frame finish (`facade.reveal_look`, switch `finishes.re
 (3) New `wenart/blender/exposed_roof.py`: exposed = slab outline - (outline and rooms of the storey standing on it) - open-air rooms of the storey below, within the outline of the storey below + 0.30 m;
 slivers (< 1 m2, < 0.5 m wide) and a basement below are left and listed. Each piece gets the style's flat covering (`build.flat_covering`: the style's roof look when it is a flat covering, else gravel on
 the membrane) 3 cm thick, a 0.30 m x 0.10 m parapet in the facade look on every free edge (none along a wall) and a 3 cm anthracite aluminium coping, all `inferred` with the reason, in
-`whole_building.exposed_roofs`, in `assumed` (`exposed_slab_roof`) and as objects of kind `roof`, detail `exposed_slab_roof`, in the collection of the storey above (so its top-down shows them). Contract `check_exposed_roof`.
+`whole_building.exposed_roofs`, in `assumed` (`exposed_slab_roof`) and as objects of kind `exposed_roof` (review pass 1: first built as kind `roof`, which `topdown.HIDE_KINDS` hides, so the top-downs never showed them; see "Looks round L4, review pass 1"), detail `exposed_slab_roof`, in the collection of the storey above. Contract `check_exposed_roof`.
 Thresholds: new block `finishes:` of `wenart/defaults.yaml` = `finish_rules.BUILTIN`.
 
 **Files.** `wenart/blender/finish_rules.py` (new), `exposed_roof.py` (new), `opening_build.py`, `facade.py`, `build.py`, `schema/contracts.py`, `defaults.yaml`, `tests/test_looksL4_finishes_20261213.py` (12 tests; the
@@ -13800,3 +13800,21 @@ and the record says `measured: false`.
 real13 (L0..L4): L4 vs L3 overlap 50 %, set-back 4.7 m, so `clad: true` (a real penthouse keeps the upper finish); L0 to L2 are one plan (100 %, nothing to clad).
 
 Lesson (text for lessons add, the coordinator numbers it): A cladding of the top storey says "this is a separate volume": give it only to a storey whose outline is set back from, or differs from, every storey below (a named distance and overlap, measured on the level outlines); a straight stack or a typical floor repeated over another plan keeps the finish of the storeys below. Log the decision and its measurement either way.
+
+## Looks round L4, review pass 1 (13 Dec 2026)
+
+Review `looks/review/L4/pass1.md` found seven defects in the exposed roof and the window slots; all fixed, with tests (`tests/test_looksL4_finishes_20261213.py`, now 19).
+
+- **B1 kind.** The pieces were kind `roof`: `topdown.HIDE_KINDS` hides it (the white band stayed in every top-down; the "shows them" of the first paragraph was false) and `vision_check/elevation.roof_check` read the first kind `roof` object as the roof (the pieces are built before `build_roof`: ridge 3.36 m on real19).
+  They are now kind `exposed_roof` (`common.KINDS`, `schemas.WHOLE_BUILDING_KINDS`, `vision_check/expected.NON_ELEMENT_KINDS`, `topdown.COVER_KEEP_KINDS`; not in `HIDE_KINDS`); `roof_check` takes the object with `wenart_id == "roof"` (a dormer or chimney is kind `roof` too).
+  A Blender 5.2 run of `topdown.render_level` on real19's L1 scene (`looks/L4_topdown_L1.png`, qa ok) shows the gravel strips; a test pins the sets.
+- **B2 balconies.** Platforms and outdoor spaces of the storey above (`site.outdoor_spaces`, `site.platforms`, the built site's platforms; the storey's `level_id`, or a floor within `finishes.exposed_platform_z_tol_m` 0.15 of the slab top) are taken out, are no parapet edge and are named in the piece's `subtracted` and reason.
+- **S3 roof model.** Where a roof model's outline lies over the slab and its lowest underside is above the slab top + covering + parapet the slab is not open sky: clipped and listed in `left` (real15: 140 m2 under the hip roof).
+- **S4 frosted glass.** In a window or glazed door a slot with transmission over `finishes.frame_glass_transmission_min` (0.2) or alpha under `frame_glass_alpha_max` (0.95) is glass (satin when its roughness is at least `frame_glass_satin_roughness_min` 0.3), never frame; the old thresholds 0.5 / 0.7 moved from `is_glass` to `finishes.glass_transmission_min` / `glass_alpha_max`.
+- **S5 width filter.** The area it drops is listed per slab in `left`; the parapet stands on `free_edges` only (edges of the raw exposed area that border no wall, balcony or roof), so a cut the filter makes gets none.
+- **S6 enclosed pieces.** A piece with at most `finishes.exposed_enclosed_share_max` (0.05) free edge inside the storey above's wall hull is no roof unless a courtyard-type room is on it; listed in `left`.
+- **C.** `check_library_slots` names its real reader (none: the run's review); `opening_models.GLAZED` replaces the repeated tuple; a hardware word is a name token (long words may sit inside a token), so "Block" is no lock.
+
+Measured on real19's stored building: before 8 pieces (A: sl_L1 29.6 + 21.2 m2 with the balconies os_L1_balkon_2..4 inside, sl_L3 six pieces of which five were mostly L3 balconies); now 4 pieces (sl_L1 29.6 and 14.8 m2, sl_L3 26.7 and 2.7 m2), balconies named in `subtracted`, 1.4 + 2.2 m2 of narrow strips and four slivers listed. real15 (hip roof): 139 m2 piece gone (listed), real14: the two 51 and 11 m2 pieces inside L7 are listed, not built.
+
+Lesson (text for lessons add, the coordinator numbers it): A finish that stays under the open sky must be proved open: take out everything that has its own deck or cover (balconies and terraces held as site platforms as well as rooms, a roof model over the storey, a piece enclosed by the walls above), list what was dropped and why, and give the objects a kind every consumer (top-down hide set, roof checks, schemas) treats as intended: a new object takes a new kind, never the kind of something a view hides or a check reads.

@@ -2771,7 +2771,8 @@ def main(argv: list[str]) -> int:
             # the style's flat covering with a parapet and a coping, not the slab's bare plaster
             from wenart.blender import exposed_roof as XR
             from wenart.blender import facade as FA_
-            xr_plan = XR.plan(building, levels, plan, prep["outlines"])
+            xr_plan = XR.plan(building, levels, plan, prep["outlines"], platforms=(prep["site"] or {}).get("platforms"),
+                              roof=roof)
             gm, gc, _gw = FA_.KIT_LOOKS["gutter"]
             xr_coping = {"material": gm, "colour": gc, "rgb": None, "asset": None, "source": "build", "assumed": True,
                          "reason": "coping of an exposed flat roof: slim anthracite aluminium, like a flat roof's fascia",

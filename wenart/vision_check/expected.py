@@ -101,7 +101,7 @@ REQUIRED_KINDS = ("door", "window", "furniture")
 # Scene-manifest kinds of the whole building (docs/milestone10.md §1.6b row 11): never furniture, never "rendered,
 # not in the JSON" (they have no pass index; a stray one is a shell part, not an element).
 NON_ELEMENT_KINDS = ("slab", "roof", "facade", "terrain", "site_wall", "site_area", "site_decor", "light_well",
-                     "railing")
+                     "railing", "exposed_roof")
 FEATURE1_KEYS = ("modified_by_ai", "drawn_type", "completes_room", "type_proposal")
 TYPE_UNVERIFIED_TEXT = "furniture piece (type unverified)"
 NEAR_M = 0.05                 # camera clip_start of wenart/blender/cameras.py

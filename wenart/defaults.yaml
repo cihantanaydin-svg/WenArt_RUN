@@ -277,6 +277,14 @@ finishes:
   exposed_wall_tol_m: 0.05            # an edge this near the storey above's outline is its wall: no parapet
   exposed_below_reach_m: 0.30         # the roof lies over the storey below: its outline plus this much
   exposed_open_air_types: [balcony, terrace, loggia, garden, roof]   # a room of these types under the slab is no roof
+  exposed_platform_z_tol_m: 0.15      # a platform / outdoor space of the storey above (its level, or its floor within this of the slab top) is no roof
+  exposed_enclosed_share_max: 0.05    # a piece with at most this share of free edge, inside the storey above's wall hull, is no roof ...
+  exposed_courtyard_types: [light_well, lightwell, air_shaft, atrium_void, courtyard, void]   # ... unless a room of these types is on it
+  glass_transmission_min: 0.5         # glass of a library model: a slot with transmission over this ...
+  glass_alpha_max: 0.7                # ... or alpha under this is glass
+  frame_glass_transmission_min: 0.2   # in a window or glazed door a frosted or tinted pane reaches further: transmission over this ...
+  frame_glass_alpha_max: 0.95         # ... or alpha under this is glass, never frame
+  frame_glass_satin_roughness_min: 0.3   # a frosted pane at least this rough takes the satin glass
   upper_setback_min_m: 0.30           # the top storey is its own volume (takes the upper cladding) when a strip this wide separates its outline from every storey below's ...
   upper_iou_min: 0.95                 # ... or its overlap with each of them is under this share
 

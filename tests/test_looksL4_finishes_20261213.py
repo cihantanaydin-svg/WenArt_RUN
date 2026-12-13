@@ -227,3 +227,121 @@ def test_the_thresholds_are_one_block_in_defaults_and_in_the_module():
     data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
     assert data["finishes"] == FR.BUILTIN
     assert FR.params() == FR.BUILTIN
+
+
+# ================================================================== review pass 1 (13 Dec 2026)
+def test_the_exposed_roof_has_a_kind_the_top_downs_show_and_the_roof_checks_leave_alone():
+    from wenart.blender import common, schemas, topdown as TD
+    from wenart.vision_check import elevation as EL
+    from wenart.vision_check import expected as EX
+
+    kind = XR.KIND
+    assert kind != "roof" and kind in common.KINDS and kind in schemas.WHOLE_BUILDING_KINDS and kind in EX.NON_ELEMENT_KINDS
+    assert kind not in TD.HIDE_KINDS                      # the top-down hides "roof": the white band stayed in the image
+    assert kind in TD.COVER_KEEP_KINDS                    # and its parapet over a floor is no cover of the room
+    # the elevation check reads the object built as "roof", never a dormer, a chimney or a roof finish before it
+    scene = {"objects": [{"kind": "roof", "wenart_id": "chimney_1", "z_range": [3.0, 3.4], "planes": []},
+                         {"kind": "roof", "wenart_id": "roof", "z_range": [3.0, 9.0],
+                          "planes": [{"points": [[0, 0, 6.0], [1, 0, 9.0]]}]}]}
+    assert EL.roof_check({}, scene, None, 0.1)["built"]["ridge"] == pytest.approx(9.0)
+
+
+def test_a_balcony_that_is_a_site_platform_keeps_its_deck_and_gets_no_parapet():
+    building, levels, slabs, outlines = _stack()
+    plain = XR.plan(building, levels, slabs, outlines)
+    east_plain = next(p for p in plain["pieces"] if min(x for x, _ in p["polygon"]) > 17.0)
+    building["site"] = {"platforms": [{"id": "os_L1_b", "polygon": _rect(18, 0, 20, 5), "z": 3.0, "elevated": True},
+                                      {"id": "os_L0_b", "polygon": _rect(18, 5, 20, 10), "z": 0.0, "level_id": "L0"}]}
+    got = XR.plan(building, levels, slabs, outlines)
+    east = next(p for p in got["pieces"] if min(x for x, _ in p["polygon"]) > 17.0)
+    assert east["subtracted"] == ["os_L1_b"] and "os_L1_b" in east["reason"]        # named; the L0 platform at z 0 stays out
+    assert east["area_m2"] == pytest.approx(east_plain["area_m2"] / 2.0, abs=0.3)
+    assert east["parapet_m"] < east_plain["parapet_m"] - 5.0                         # no parapet along the balcony's edges
+    for edge in east["free_edges"]:
+        assert all(y >= 4.9 for _, y in edge), edge                                  # none on the balcony half
+    # the same balcony as an outdoor space with the storey's id and no height
+    building["site"] = {"outdoor_spaces": [{"id": "os_b2", "polygon": _rect(18, 0, 20, 5), "level_id": "L1"}]}
+    assert next(p for p in XR.plan(building, levels, slabs, outlines)["pieces"]
+                if min(x for x, _ in p["polygon"]) > 17.0)["subtracted"] == ["os_b2"]
+    # given with the built site's platforms
+    building["site"] = {}
+    got = XR.plan(building, levels, slabs, outlines, platforms=[{"id": "pf", "polygon": _rect(18, 0, 20, 5), "z": 3.05}])
+    assert [p["subtracted"] for p in got["pieces"] if min(x for x, _ in p["polygon"]) > 17.0] == [["pf"]]
+
+
+def test_a_roof_over_the_lower_storey_is_not_open_sky():
+    building, levels, slabs, outlines = _stack()
+    hip = {"equations": [(0.1, 0.0, 6.0)], "outline": _rect(-1, -1, 21, 11), "eaves_z": 6.0, "thickness": 0.2}
+    got = XR.plan(building, levels, slabs, outlines, roof=hip)
+    assert got["pieces"] == [] and any("roof model" in x["reason"] for x in got["left"])
+    low = dict(hip, eaves_z=3.2)                    # an underside under the parapet's top: the roof does not cover it
+    assert len(XR.plan(building, levels, slabs, outlines, roof=low)["pieces"]) == 2
+    small = dict(hip, outline=_rect(8, 0, 12, 10))  # a roof outline that misses the strips
+    assert len(XR.plan(building, levels, slabs, outlines, roof=small)["pieces"]) == 2
+
+
+def test_what_the_width_filter_drops_is_listed_and_its_cuts_get_no_parapet():
+    building, levels, slabs, outlines = _stack(upper=(0.0, 0.0, 19.8, 10.0))       # a 0.2 m strip
+    got = XR.plan(building, levels, slabs, outlines)
+    assert got["pieces"] == [] and any("narrower" in x["reason"] and "1.9" in x["reason"] for x in got["left"])
+    # two blocks joined by a 0.3 m neck: the neck is dropped, the edges its cut leaves are no building edges
+    rooms = [{"id": "a", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(4, 0, 8, 4.85)},
+             {"id": "b", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(4, 5.15, 8, 10)},
+             {"id": "c", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(12, 0, 20, 10)}]
+    building, levels, slabs, outlines = _stack(extra_rooms=rooms)
+    building["rooms"] = [r for r in building["rooms"] if r["id"] != "r1"]
+    outlines.pop("L1")
+    got = XR.plan(building, levels, slabs, outlines)
+    assert len(got["pieces"]) == 2
+    dropped = [x["reason"] for x in got["left"] if "narrower than 0.5 m" in x["reason"]]
+    assert len(dropped) == 1 and float(dropped[0].split(" m2")[0]) >= 1.2           # the 4 m x 0.3 m neck
+    west = next(p for p in got["pieces"] if max(x for x, _ in p["polygon"]) < 5.0)
+    for edge in west["free_edges"]:
+        assert all(x < 0.1 or y < 0.1 or y > 9.9 for x, y in edge), edge          # nothing across the cut at x = 4
+    assert west["parapet_m"] == pytest.approx(10.0 + 2 * 4.0, abs=0.7)
+
+
+def test_a_piece_inside_the_walls_above_with_no_free_edge_is_no_roof_unless_a_courtyard_is_recorded():
+    ring = [{"id": "n", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(0, 0, 20, 3)},
+            {"id": "s", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(0, 7, 20, 10)},
+            {"id": "w", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(0, 3, 8, 7)},
+            {"id": "e", "level_id": "L1", "room_type": "bedroom", "polygon": _rect(12, 3, 20, 7)}]
+
+    def stack(court=()):
+        building, levels, slabs, outlines = _stack(extra_rooms=ring + list(court))
+        building["rooms"] = [r for r in building["rooms"] if r["id"] != "r1"]
+        outlines.pop("L1")
+        return building, levels, slabs, outlines
+
+    got = XR.plan(*stack())
+    assert got["pieces"] == [] and any("no courtyard is recorded" in x["reason"] for x in got["left"])
+    court = {"id": "c", "level_id": "L0", "room_type": "courtyard", "polygon": _rect(8, 3, 12, 7)}
+    got = XR.plan(*stack([court]))
+    assert len(got["pieces"]) == 1 and got["pieces"][0]["parapet_m"] == pytest.approx(0.0)
+
+
+def test_a_frosted_or_tinted_pane_is_glass_in_a_window_and_never_frame():
+    mats = [_Mat("FP_FRAME"), _Mat("material.006", transmission=0.3), _Mat("material.007", alpha=0.8),
+            _Mat("material.008", transmission=0.3), _Mat("Pane_clear", transmission=1.0)]
+    mats[1].node_tree.nodes[0].inputs["Roughness"] = _Sock(0.5)         # frosted and rough: satin
+    mats[3].node_tree.nodes[0].inputs["Roughness"] = _Sock(0.05)        # tinted and smooth: clear
+    glass, satin, finish = _Mat("scene_glass"), _Mat("satin"), _Mat("anthracite")
+    shares = [0.5, 0.2, 0.1, 0.1, 0.1]
+    door = OB.material_map(mats, glass, finish, shares)                 # the old thresholds: 0.3 and 0.8 are frame
+    assert [m is finish for m in door] == [True, True, True, True, False]
+    win = OB.material_map(mats, glass, finish, shares, frame_slots=True, satin=satin)
+    assert win == [finish, satin, glass, glass, glass]
+    rows = OB.slot_report(mats, win, finish, shares, frame_slots=True)
+    assert [r["role"] for r in rows] == ["frame", "glass", "glass", "glass", "glass"]
+    assert "satin" in rows[1]["reason"] and "clear" in rows[3]["reason"] and CT.check_library_slots(rows) == []
+    assert FR.params()["frame_glass_transmission_min"] < FR.params()["glass_transmission_min"]
+    assert FR.params()["frame_glass_alpha_max"] > FR.params()["glass_alpha_max"]
+
+
+def test_a_hardware_word_is_a_name_token_so_block_is_no_lock():
+    assert OB.hardware_named("Door_Handle.001") == ["handle"] and OB.hardware_named("DoorHandleBase") == ["handle"]
+    assert OB.hardware_named("DOORHANDLE") == ["handle"]                  # a long word inside one upper-case token
+    assert OB.hardware_named("Lock_plate") == ["lock"] and OB.hardware_named("Block_wall") == []
+    assert OB.hardware_named("Clock") == [] and OB.hardware_named("Pulley") == []
+    block = _Mat("Block_frame", metallic=1.0)
+    assert OB.material_map([block], _Mat("g"), _Mat("f"), [0.01], frame_slots=True)[0].name == "f"

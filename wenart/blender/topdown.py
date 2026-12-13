@@ -329,7 +329,7 @@ def _report_covers(level_id: str, z: float, box=None) -> list:
 COVER_RISE_M = 0.3
 # the kinds the build gives objects that may stand over the floor in a room (furniture holds the stairs too)
 COVER_KEEP_KINDS = {"floor", "furniture", "furniture_proxy", "decor", "railing", "light", "camera", "splashback",
-                    "wall_plate", "opening"}
+                    "wall_plate", "opening", "exposed_roof"}
 
 
 def _plan_contains(poly, x: float, y: float) -> bool:

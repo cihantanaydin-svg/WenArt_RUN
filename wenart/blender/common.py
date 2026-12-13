@@ -31,7 +31,10 @@ KINDS = ("wall", "floor", "ceiling", "door", "window", "opening", "furniture_pro
          "site_ramp", "site_handrail",
          # 29 Oct 2026 (lesson UL112): a level's light switches and power sockets (wall_plates.build_wall_plates), a
          # finish on the walls like the splashback, never a wall of the JSON; also in schemas.WHOLE_BUILDING_KINDS
-         "wall_plate")
+         "wall_plate",
+         # 13 Dec 2026 (looks round L4): the roof finish of an exposed flat slab (exposed_roof.py); not "roof": the top-downs
+         # hide that kind and the roof checks read it; also in schemas.WHOLE_BUILDING_KINDS and topdown.COVER_KEEP_KINDS
+         "exposed_roof")
 STATUSES = ("verified", "unverified", "assumed")
 
 
