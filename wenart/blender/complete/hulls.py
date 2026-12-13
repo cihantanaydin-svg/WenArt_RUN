@@ -165,6 +165,29 @@ def _recess(line, wa, wb, segs: list, p: dict, made_ok: bool = False) -> bool:
     return False
 
 
+def _passage(lines: list, rooms: list, marks: list, p: dict) -> bool:
+    """Round S6: a closure LINE (or leg of an L) with a room or an unplaced room label on BOTH of its sides is a passage inside the storey, not
+    the outer edge: the outside lies on one side of a hull wall. A side is occupied by a room that holds the point ``hull_side_probe_m`` off the
+    line's middle, or by a label within ``hull_label_m`` of the line that lies on that side."""
+    probe, reach = float(p["hull_side_probe_m"]), float(p["hull_label_m"])
+    for line in lines:
+        (x0, y0), (x1, y1) = line.coords[0], line.coords[-1]
+        ln = math.hypot(x1 - x0, y1 - y0)
+        if ln < 1e-6:
+            continue
+        nx, ny = -(y1 - y0) / ln, (x1 - x0) / ln
+        mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        occupied = 0
+        for sign in (1.0, -1.0):
+            q = Point(mx + sign * nx * probe, my + sign * ny * probe)
+            held = any(r.contains(q) for r in rooms) or any(
+                line.distance(Point(m)) <= reach and ((m[0] - mx) * nx + (m[1] - my) * ny) * sign > 0.0 for m in marks)
+            occupied += 1 if held else 0
+        if occupied == 2:
+            return True
+    return False
+
+
 def _closures(wa, pa, da, wb, pb, db, p: dict) -> list:
     """Candidate closures between two free ends: ``[(kind, [points], length)]`` (a polyline from ``pa`` to ``pb``)."""
     out = []
@@ -242,6 +265,13 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                     continue
                 if not q.is_empty:
                     inner.append(q)
+        shells = []
+        for r in building.get("rooms") or []:
+            if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3 and not _open_air(r):
+                try:
+                    shells.append(Polygon(r["polygon"]))
+                except (TypeError, ValueError):
+                    continue
         usable = []
         for w, which, pt, d in ends:
             col = (_length(w) <= float(p["hull_column_max_m"]) and not (made_ok and made_by_a_decision(w))) \
@@ -284,6 +314,8 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                         if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3 and not _open_air(r))
                         or any(line.distance(Point(m)) <= float(p["hull_label_m"]) for m in marks)):
                     why = "no room lies behind the line (a wall that closes nothing)"
+                elif made_ok and _passage(lines, shells, marks, p):
+                    why = "a room or a room label lies on both sides of the line: a passage inside the storey, not its outer edge"
                 else:
                     for o, so in segs:
                         if o is wa or o is wb or so is None:

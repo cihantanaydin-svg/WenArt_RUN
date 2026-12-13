@@ -311,3 +311,35 @@ def test_s6_thresholds_are_named_in_the_yaml_and_the_builtin():
     for k in ("tag_span_slack_m", "room_face_gap_m"):
         assert data["reading_agent"][k] == BUILTIN[k], k
     assert data["complete"]["hull_label_m"] == C.BUILTIN["hull_label_m"]
+    assert data["complete"]["hull_side_probe_m"] == C.BUILTIN["hull_side_probe_m"]
+
+
+def test_s6_review_b2_a_passage_between_two_partitions_a_decision_made_is_not_closed():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+
+    def w(i, a, b, ext=True, made=None, t=0.2):
+        d = {"id": i, "level_id": "L0", "start": list(a), "end": list(b), "thickness": t, "exterior": ext, "height": 2.7}
+        if made:
+            d["made_by"] = made
+        return d
+
+    p = AB._p()
+    for gap in (0.8, 0.9, 1.2):
+        y0 = (6 - gap) / 2
+        walls = [w("n", (0, 6), (10, 6)), w("e", (10, 6), (10, 0)), w("s", (10, 0), (0, 0)), w("west", (0, 0), (0, 6)),
+                 w("p1", (5, 0), (5, y0), ext=False, made="i4_p1", t=0.1), w("p2", (5, y0 + gap), (5, 6), ext=False, made="i4_p2", t=0.1)]
+        places = [{"kind": "unplaced_label", "text": "ALPHA", "at": [2.5, 3.0]}, {"kind": "unplaced_label", "text": "BETA", "at": [7.5, 3.0]}]
+        b = {"levels": [{"id": "L0", "reading_places": places}], "walls": walls, "rooms": [], "openings": [], "symbols": [], "furniture": []}
+        m = AH.measure(b, "L0", p)
+        assert m["gaps"] == [], (gap, m["gaps"])
+        assert any("both sides" in r["reason"] for r in m["rejected"]), m["rejected"]
+        dec = {"id": "i4_p41", "kind": "completion", "label": "inferred", "reason": "close the hull", "model": "m", "round": 4, "confidence": 0.5,
+               "effect": {"op": "completion", "target": "L0", "level": "L0", "completion": "hull_wall"}}
+        out = AH.apply_hull(b, dec, p)
+        assert out["outcome"] != "applied" and not any(x["id"].startswith("w_L0_f1_") for x in b["walls"]) and not b["rooms"], out
+        assert not w_ext(b, "p1") and not w_ext(b, "p2"), "no interior partition is flipped to exterior"
+
+
+def w_ext(b, wid):
+    return next(x for x in b["walls"] if x["id"] == wid).get("exterior")
