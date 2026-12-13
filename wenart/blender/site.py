@@ -7754,7 +7754,8 @@ def disc_polygon(center: Sequence[float], radius: float, sides: int = RELIEF_KEE
 
 def ground_holes(plan: dict) -> list:
     """The holes of the ground mesh (pure; ``build_site``): the building's outline, the light wells, the other
-    buildings (``copy_holes``), the pools no platform holds and every platform with a flat slab."""
+    buildings (``copy_holes``), the pools no platform holds and every platform with a flat slab (never a roof only: a canopy or a roof surface has no
+    slab, the ground stays under it; round S7)."""
     pfs = list(plan.get("platforms") or [])
     pooled = {pid for pf in pfs for pid in pf.get("pools") or []}
     terrain = GR.plan_terrain(plan)
@@ -7768,7 +7769,7 @@ def ground_holes(plan: dict) -> list:
                  if fl is not None]
     return [plan["outline"]] + [w["polygon"] for w in plan.get("wells") or []] + list(plan.get("copy_holes") or []) \
         + [p["polygon"] for p in plan.get("pools") or [] if p["id"] not in pooled] \
-        + [pf["polygon"] for pf in pfs if not pf.get("sloped")] \
+        + [pf["polygon"] for pf in ground_platforms(pfs) if not pf.get("sloped")] \
         + [fl["footprint"] for fl in (up_flight(pf, plan.get("terrain")) for pf in pfs) if fl is not None] \
         + downs + [geom2d.ccw(r["polygon"]) for r in GR.graded_paths(plan) if r.get("graded")] \
         + [geom2d.ccw(ld["polygon"]) for ld in GR.entrance_landings(plan)]          # UL203: the landings at grade

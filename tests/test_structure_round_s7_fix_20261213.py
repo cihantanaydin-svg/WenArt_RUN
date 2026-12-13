@@ -266,3 +266,28 @@ def test_a_typing_the_facade_gap_step_made_earlier_is_made_again_from_the_drawn_
     b2["openings"][-1]["type_inferred"] = {"method": "reading_agent", "reason": "not this step's"}   # another stage's typing stays
     n2 = M.infer_levels(b2)
     assert next(x for x in n2["openings"] if x["id"] == "o_gap")["type"] == "window"
+
+
+# ------------------------------------------------------------------------------------------------ the ground under a roof only
+def _plan_of(n):
+    return {"platforms": S.platforms(n["site"]), "outline": [[0, 0], [10, 0], [10, 8], [0, 8]], "terrain": None, "wells": [],
+            "pools": [], "copy_holes": [], "areas": [], "site": {}}
+
+
+def test_the_ground_mesh_has_no_hole_under_a_canopy_or_a_roof_surface():
+    for n in (_canopy_site()[0], M.infer_levels(_l_building_nonwalk_p2())):
+        plan = _plan_of(n)
+        roofs = [pf for pf in plan["platforms"] if pf.get("roof_only")]
+        assert roofs
+        holes = S.ground_holes(plan)
+        for pf in roofs:
+            assert pf["polygon"] not in holes, f"the ground is cut open under {pf['id']}"
+    walk = M.infer_levels(_l_building_nonwalk_p2(label="TERAS"))
+    plan = _plan_of(walk)
+    flat = [pf for pf in plan["platforms"] if not pf.get("sloped") and not pf.get("roof_only")]
+    assert flat and all(pf["polygon"] in S.ground_holes(plan) for pf in flat)           # a walked terrace still holds its hole
+
+
+def _l_building_nonwalk_p2(label="NON-WALKABLE TERRACE"):
+    from tests.test_outdoor_spaces_20261026 import _l_building
+    return _l_building(label=label)
