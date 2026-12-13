@@ -970,6 +970,10 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("layer_can_hold_a_wall", not bad, bad or [LN.name_role(x) for x in layers]))
     if bad:
         return REJECTED, f"the lines of {ref} lie on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
+    if not glazed and not on_wall_layer:
+        up = frame_glazed(cx, rec, t, [list(q) for q in made["line"]], layers)           # round S6 (cause 3)
+        if up is not None:
+            return up
     frame_note = ""
     fr = AB.frame_resolve(cx.src.decisions(lid), made["line"], layers[0], ref, effect.get("entities"), p, glazed=glazed) \
         if layers and all(AB.is_frame_layer(x) for x in layers) and not on_wall_layer else None
@@ -1158,8 +1162,14 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
         along = (at[0] - x0) * ux + (at[1] - y0) * uy
         d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
-        if d > p["glazed_tag_reach_m"] or not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
+        if d > p["glazed_tag_reach_m"]:
             continue
+        if not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
+            # round S6 (cause 3): a tag standing ON the line whose width covers it names a run of panes this line belongs to, though its place
+            # projects past the line's end (the size is written once for the run); one that covers nothing of the line belongs to the wall past it
+            if not (d <= p["glazed_on_line_m"] and not tg.ambiguous and tg.w > ln
+                    and along - tg.w / 2.0 <= p["tag_span_slack_m"] and along + tg.w / 2.0 >= ln - p["tag_span_slack_m"]):
+                continue
         if tg.ambiguous:
             notes.append(f"{r['id']} ({tg.text}): the width reads two ways, no width taken")
             continue
@@ -1192,6 +1202,8 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     for tg in tags:
         s_ = tg["tag"]
         kind = tag_kind({"w": s_.w, "h": s_.h}, {}, p) or ("door" if s_.says_door else ("window" if s_.says_window else None))
+        if kind == "door" and s_.says_window and not s_.says_door and s_.w > p["glazed_door_max_width_m"]:
+            kind = "window"        # round S6 (cause 3): a tag whose code says window and that is wider than any door leaf pair is floor-level glass (a shop front), never a door
         if kind is None:
             notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
             continue
@@ -1199,6 +1211,13 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         # round R10 (cause 3): a tag as wide as its drawn line (within ``tag_fills_line_tol_m``) names the whole line: a glazed front has no solid margin
         # (the margin is for a tag that leaves wall on both sides); a tag wider than the line by more than the tolerance names more than the line holds
         fills = abs(width - ln) <= p["tag_fills_line_tol_m"]
+        # round S6 (cause 3): a tag WIDER than its line, standing on it, names a run of panes of which this line is one (a shop front drawn in several
+        # line sets, the size written once for the run): its extent, centred on its place, covers the line within ``tag_span_slack_m``; the whole line is the
+        # opening, never a solid wall. A tag that does not cover the line belongs to the wall that continues past it and stays refused.
+        wider = (not fills) and width > ln + p["tag_fills_line_tol_m"] and tg["d"] <= p["glazed_on_line_m"] \
+            and tg["along"] - width / 2.0 <= p["tag_span_slack_m"] and tg["along"] + width / 2.0 >= ln - p["tag_span_slack_m"]
+        if wider:
+            fills = True
         if fills and ln >= (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
             width = ln
         elif width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
@@ -1225,8 +1244,33 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         last = mid + width / 2.0
         out.append({"tag_id": tg["id"], "tag": s_.text, "type": kind, "width": r3(width), "height": r3(height), "sill": r3(sill), "place": place,
                     "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"],
-                    **({"fills_line": True, "tag_width": r3(s_.w)} if fills else {})})
+                    **({"fills_line": True, "tag_width": r3(s_.w)} if fills else {}), **({"tag_wider_than_line": True} if wider else {})})
     return out, notes
+
+
+def frame_glazed(cx: Ctx, rec: dict, t: Thing, line, layers: list):
+    """Round S6 (cause 3): a ``wall`` answered on a line that lies on a window or door FRAME layer (none of the lines is on a wall layer) and that a
+    drawn size tag stands on (within ``glazed_on_line_m``) is a glazed wall, never a solid one: the frame layer says the line is glass or a door, the
+    tag says how wide and how high. Returns the verdict of the ``glazed_wall`` measure (its message says the answer was turned, its effect carries
+    ``auto_glazed``), or None when the line is no tagged frame line or the glazed measure refuses it (the plain wall measure then goes on, and its
+    message says why the glazed one did not take it). Pure: the reader's own answer is never changed in the file, the verdict records the turn."""
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest.generic import layer_names as LN
+
+    if not (layers and line and all(AB.is_frame_layer(x) for x in layers) and not any(LN.draws_walls(x) for x in layers)):
+        return None
+    tags, _ = glazed_tags(cx, t, line)
+    on = [g for g in tags if g["d"] <= cx.p["glazed_on_line_m"]]
+    if not on:
+        return None
+    verdict, msg, checks, effect, changes = v_glazed_wall(cx, dict(rec, answer=dict(rec["answer"], role="glazed_wall")))
+    if verdict == REJECTED:
+        return None
+    effect["auto_glazed"] = {"answered": "wall", "layers": list(layers), "tags": [g["text"] for g in on][:6],
+                             "reason": "a line on a window or door frame layer with a drawn size tag on it is glazed, never a solid wall"}
+    checks.append(chk("frame_line_with_tags_is_glazed", True, [g["text"] for g in on][:6], cx.p["glazed_on_line_m"],
+                      f"the line is on the frame layer {layers[0]} and a size tag stands on it: answered wall, measured as glazed_wall"))
+    return verdict, f"the answer wall is a glazed wall here (the line is on the frame layer {layers[0]} and carries the tag {on[0]['text']}): {msg}", checks, effect, changes
 
 
 def v_glazed_wall(cx: Ctx, rec: dict):
@@ -1267,11 +1311,14 @@ def v_glazed_wall(cx: Ctx, rec: dict):
             checks, effect, True
     effect["openings"] = ops
     names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
-    whole = [o["tag"] for o in ops if o.get("fills_line")]
-    if whole and verdict == FROM_DOCUMENTS:
+    whole = [o["tag"] for o in ops if o.get("fills_line") and not o.get("tag_wider_than_line")]
+    wider = [f"{o['tag']} ({o['tag_width']:.2f} m)" for o in ops if o.get("tag_wider_than_line")]
+    if (whole or wider) and verdict == FROM_DOCUMENTS:
         verdict = INFERRED                     # round R10 (cause 3): the width of the opening is the line's, the tag says it is as wide: inferred, the tag its evidence
     return verdict, f"{msg}; the drawn size tags are its openings: {names}" \
         + (f" [{', '.join(whole)}: as wide as the drawn line within {cx.p['tag_fills_line_tol_m']:.2f} m, so the whole line is the opening (inferred)]" if whole else "") \
+        + (f" [{', '.join(wider)}: wider than the {math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]):.2f} m line it stands on and covering it within {cx.p['tag_span_slack_m']:.2f} m: the tag names a run of "
+           f"panes, this line is one of them, so the whole line is glazed, never a solid wall (inferred)]" if wider else "") \
         + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
 
 
@@ -1395,6 +1442,10 @@ def v_line_role(cx: Ctx, rec: dict, glazed: bool = False):
                        f"stand on its lines, within half their thickness plus {cx.p['line_wall_confirm_pad_m']:.2f} m and between their ends, or the walls there are a decision's "
                        f"own): this decision builds it; ")
             effect["draft_role"], effect["was"], draft_role = "wall", "notation", "notation"
+    if role == "wall" and not glazed and t.kind == "line_set" and g is not None and g.geom_type == "LineString" and g.length > 0 and layer:
+        up = frame_glazed(cx, rec, t, [list(g.coords[0]), list(g.coords[-1])], [layer])        # round S6 (cause 3)
+        if up is not None:
+            return up
     side_same = (role == "wall") == (draft_role == "wall")
     if side_same:
         return FROM_DOCUMENTS, f"the reader says {role}, the draft reads {draft_role or 'wall'} ({t.data.get('rule') or 'built wall'})", \

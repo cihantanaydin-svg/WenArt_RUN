@@ -343,13 +343,15 @@ def test_cause4_a_glazed_wall_without_a_tag_beside_it_is_refused_a_far_tag_is_no
     not_a_tag = VF.verify_all(_glazed_cx([("OFIS 2", (1.5, 5.3))]), [GLAZED])[0]
     assert not_a_tag["verdict"] == VF.REJECTED
     plain = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3))]), [dict(GLAZED, answer={"role": "wall"})])[0]
-    assert plain["verdict"] != VF.REJECTED and not plain["effect"].get("openings"), "a plain wall cuts no opening"
+    assert plain["verdict"] != VF.REJECTED and plain["effect"].get("auto_glazed") and plain["effect"].get("openings"), "round S6: a wall answered on a tagged frame line is glazed"
+    bare = VF.verify_all(_glazed_cx([]), [dict(GLAZED, answer={"role": "wall"})])[0]
+    assert bare["verdict"] != VF.REJECTED and not bare["effect"].get("openings"), "a plain wall with no tag cuts no opening"
 
 
 def test_cause4_tags_that_overlap_or_do_not_fit_are_left_out_and_said():
     from wenart.reading_agent import verify as VF
 
-    done = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3)), ("P7 100/150", (1.9, 5.3)), ("P8 800/150", (3.0, 5.3))]), [GLAZED])[0]
+    done = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3)), ("P7 100/150", (1.9, 5.3)), ("P8 800/150", (5.3, 5.3))]), [GLAZED])[0]       # round S6: a wider tag that covers the line is its whole opening, one that does not stays out
     assert [o["tag"] for o in done["effect"]["openings"]] == ["P6 100/150"], done["effect"]["openings"]
     assert "overlap" in done["message"] and "does not fit" in done["message"]
     # the same text twice at one place (drawn on two layers) is one tag

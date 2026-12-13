@@ -61,13 +61,20 @@ def test_a_tag_a_little_narrower_or_wider_than_the_line_within_the_tolerance_fil
         assert len(ops) == 1 and ops[0]["fills_line"] is True and ops[0]["width"] == pytest.approx(line), (tag_w, line, notes)
 
 
-def test_a_tag_wider_than_its_line_beyond_the_tolerance_stays_refused():
+def test_a_tag_wider_than_its_line_beyond_the_tolerance_is_the_whole_line_only_when_it_covers_it():
+    """Round S6 (cause 3) supersedes the round R10 refusal: a tag wider than the line it stands on, centred on it, names a run of panes of which the
+    line is one: the whole line is the opening. A tag whose extent covers nothing of the line (it stands past its end) stays refused."""
     p = params()
     line = 3.15
     ops, notes = _ops(_cx(line), "P11 373/150", line)
-    assert ops == [] and any("does not fit a wall of 3.15 m" in n for n in notes), notes
+    assert len(ops) == 1 and ops[0]["fills_line"] is True and ops[0]["tag_wider_than_line"] is True and ops[0]["width"] == pytest.approx(line), notes
     ops, notes = _ops(_cx(4.0), f"P9 {round((4.0 + p['tag_fills_line_tol_m'] + 0.05) * 100)}/150", 4.0)
-    assert ops == [], "wider than the line by more than the tolerance"
+    assert len(ops) == 1 and ops[0]["tag_wider_than_line"] is True, "wider than the line by more than the tolerance, centred on it"
+    cx = _cx(line)
+    far = line / MPU + 600.0          # 6 m past the end: its extent (3.73 m wide) covers none of the 3.15 m line
+    cx.src.texts_in = lambda f, box, limit=0: [{"id": "TEXT:T1", "text": "P11 373/150", "at": [far, 30.0], "layer": "TAG", "height": 8.0}]
+    ops, _ = VF.glazed_openings(cx, _thing(cx, line), [[0.0, 0.0], [line, 0.0]], "L0")
+    assert ops == []
 
 
 def test_a_tag_between_the_margin_and_the_tolerance_is_not_the_whole_line():
