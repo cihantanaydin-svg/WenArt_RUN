@@ -13827,6 +13827,11 @@ it agrees as many labels, its summed label residual is within `tie_residual_m` (
 match more than `carry_near_m` elsewhere (the note names those labels); the label residual is in the sort key before the outline RMS. The two
 tests of pass 3 are back on their on-axis geometry; new tests for the copy-pasted rectangle and for fits that land every other label alike.
 
+Review pass 4, the tag grammar (13 Dec 2026). Pass 3 let a letter tag after the block word beat a number before it, which read `1. BLOK A TIPI KAT
+PLANI` as block A and `1 BLOK A-B TIPI` as a shared A+B plan. Now a number (or range) is dropped only when a storey word goes with it
+(`textfold.STOREY_TITLE_WORDS`, `blocks.STOREY_NUMBER_RE`: `KAT 1-2 BLOK A` is block A); `N. BLOK X ...` is block N. `BLOK 1/100` is still no
+tag (a scale); `BLOK 10/12` reads no tag now (a number followed by `/` and two digits).
+
 Review pass 3 (13 Dec 2026). (1) A shared plan (`A+B`) is built whole and skips the fit test against the built block, so its row now records how
 much of its outline stands outside the built block's own plans (`outside_built_m2`, `outside_built_share`, `outside_built_reason`: `fit_ring` on
 the nearest own plan; no geometry changes this round): above `size_match` it is an RC6 minor naming the plan and the N1b question says so;

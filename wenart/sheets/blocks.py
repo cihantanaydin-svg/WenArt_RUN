@@ -79,11 +79,10 @@ _NUMBERS = rf"{_NUMBER_TAG}(?:{_JOIN}{_NUMBER_TAG})*"
 # a size (``BLOK 20 CM``, ``BINA : 4 KATLI``).
 _AFTER_WORD = (rf"(?:(?P<b>{_LETTERS})(?!\s*=)(?!\s*\d+[.,]\d)"
                rf"|(?P<n>{_NUMBERS})(?![.,]\d)(?!\s*[-.:]?\s*[A-Z])(?!\s*=)(?!\s*\d+[.,]\d))")
-# a number before the block word that is followed by a letter tag is a storey range or count (``KAT 1-2 BLOK A``: block A), not
-# the block's tag: the letter tag after the word names the block
-TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_LETTERS})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])"
-                      rf"|(?P<c>{_NUMBERS})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])(?!\s*[-.:]?\s*{_LETTER_TAG})"
-                      rf"|{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
+TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_LETTERS}|{_NUMBERS})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
+# a number (or a range) after a storey word is a storey number (``KAT 1-2 BLOK A``: block A, not block 1+2); ``1. BLOK A TIPI`` is block 1
+_STOREYS = "(?:" + "|".join(TF.STOREY_TITLE_WORDS) + ")"
+STOREY_NUMBER_RE = re.compile(rf"(?<![A-Z0-9]){_STOREYS}\s*[-.:]?\s*\d{{1,2}}(?:\s*[-/&,+]\s*\d{{1,2}})*(?![A-Z0-9])")
 
 
 def params() -> dict:
@@ -104,8 +103,8 @@ def tags_of(text) -> list:
     """Every block tag a text names, sorted (``A BLOK`` -> ``[A]``, ``A-B BLOK`` -> ``[A, B]``, ``A BLOK - B BLOK`` -> ``[A, B]``);
     empty when the text is no block title (pure)."""
     out = set()
-    for m in TITLE_RE.finditer(ST._fold(text)):
-        out.update(t for t in re.split(_JOIN, m.group("a") or m.group("c") or m.group("b") or m.group("n")) if t)
+    for m in TITLE_RE.finditer(STOREY_NUMBER_RE.sub(" ", ST._fold(text))):
+        out.update(t for t in re.split(_JOIN, m.group("a") or m.group("b") or m.group("n")) if t)
     return sorted(out)
 
 

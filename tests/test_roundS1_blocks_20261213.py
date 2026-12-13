@@ -604,7 +604,9 @@ def test_a_hyphen_before_the_block_word_is_no_second_tag(text, tag):
 
 @pytest.mark.parametrize("text,tags", [("KAT 1-2 BLOK A", ["A"]), ("1-2 KAT BLOK B", ["B"]), ("BLOK 1/100", []), ("BLOK 1/50", []),
                                        ("SCALE 1/100 BLOK B", ["B"]), ("BLOK 2/3", ["2", "3"]), ("2-3 BLOK", ["2", "3"]),
-                                       ("BLOK 2", ["2"]), ("1. BLOK", ["1"])])
+                                       ("BLOK 2", ["2"]), ("1. BLOK", ["1"]),
+                                       ("1. BLOK A TIPI KAT PLANI", ["1"]), ("2. BLOK B TIPI NORMAL KAT", ["2"]), ("1 BLOK A-B TIPI", ["1"]),
+                                       ("FLOOR 3 BLOCK C", ["C"]), ("3. KAT BLOK 2", ["2"]), ("A BLOK B TIPI", ["A"])])
 def test_a_storey_range_and_a_drawing_scale_are_no_block_tags(text, tags):
     assert BK.tags_of(text) == tags
 
