@@ -592,3 +592,22 @@ def test_s6_review2_c1_a_label_outside_the_facade_is_no_room_behind_a_closure_li
     b["levels"][0]["reading_places"].append({"kind": "unplaced_label", "text": "NOTE", "at": [-2.0, 0.3]})         # a text outside the west wall, within the label reach
     m = AH.measure(b, "L0", p)
     assert len(m["gaps"]) == 1 and m["gaps"][0]["kind"] == "corner", m
+
+
+def test_s6_review3_s2_the_distance_starts_from_the_numbers_and_a_tag_near_two_walls_goes_to_one_line():
+    """C1: the mean of all parts (the code stands farther off) is no start of the distance; C2: a tag between two built walls belongs to the nearer one,
+    also inside the margin of a few centimetres, never to both."""
+    from wenart.reading_agent import verify as VF
+
+    rows = _parts(("P4", 1.675, 0.51), ("355", 1.55, 0.27), ("270", 1.8, 0.27), h=0.15)
+    tags, _ = VF.glazed_tags(_glaze_cx(rows), _line_thing(3.35), ((0.0, 0.6), (3.35, 0.6)))
+    assert len(tags) == 1 and abs(tags[0]["d"] - 0.33) < 1e-6, [t["d"] for t in tags]            # the mean of the parts stands 0.21 m off: not the distance
+    walls = [{"id": "a", "level_id": "L0", "start": [0.0, 0.0], "end": [3.35, 0.0], "thickness": 0.1},
+             {"id": "b", "level_id": "L0", "start": [0.0, 0.6], "end": [3.35, 0.6], "thickness": 0.1}]
+    for ny in (0.27, 0.29, 0.31):
+        rows = _parts(("P4", 1.675, ny + 0.2), ("355", 1.55, ny), ("270", 1.8, ny), h=0.15)
+        got = []
+        for y in (0.0, 0.6):
+            ops, _ = VF.glazed_openings(_glaze_cx(rows, walls=walls), _line_thing(3.35), ((0.0, y), (3.35, y)), "L0")
+            got.append(len(ops))
+        assert got == ([1, 0] if ny < 0.3 else [0, 1]), (ny, got)

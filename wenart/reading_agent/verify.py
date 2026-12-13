@@ -1121,9 +1121,9 @@ def v_wall_extension(cx: Ctx, rec: dict):
 
 def nearer_wall(cx: Ctx, lid, line, points: list):
     """Review 2 (S2): ``(wall id, distance)`` of a built wall of the level that a size tag (the places of its numbers, ``points``) stands nearer to
-    than to ``line`` by more than ``glazed_tag_nearer_m``, that runs parallel to the line (within ``line_pair_angle_deg``), and that the tag runs along (the place projects within the wall's span plus
+    than to ``line`` (review 3, C2: strictly nearer; an exact tie keeps the tag on both), that runs parallel to the line (within ``line_pair_angle_deg``), and that the tag runs along (the place projects within the wall's span plus
     ``glazed_tag_along_m``): one tag belongs to one line, the nearest. A wall that is this line's own (parallel, its centre within its half
-    thickness and the margin of the line) is no competitor. None when no wall is nearer."""
+    thickness and ``glazed_tag_nearer_m`` of the line) is no competitor. None when no wall is nearer."""
     from shapely.geometry import LineString, Point
 
     p = cx.p
@@ -1150,7 +1150,7 @@ def nearer_wall(cx: Ctx, lid, line, points: list):
             continue                                       # the line's own wall
         for q in points:
             dist, along, n = off(a, b, q)
-            if -along_tol <= along <= n + along_tol and dist < d_self - margin and (best is None or dist < best[1]):
+            if -along_tol <= along <= n + along_tol and dist < d_self - 1e-6 and (best is None or dist < best[1]):
                 best = (w.get("id"), dist)
     return best
 
@@ -1200,13 +1200,17 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         along = (at[0] - x0) * ux + (at[1] - y0) * uy
         d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
         seen_at = [(at[0], at[1])]
+        numbers = []
         for q in r.get("parts_at") or []:
             # round S6 (cause 3): a tag written as several texts stands where its NUMBERS stand, not at the mean of its parts: a code written under
             # the numbers pulls the mean off the line the numbers stand on. Review 2 (S2): the code only joins the parts; it never reaches further
+            # (review 3, C1: the mean of all parts is not the start of the distance either)
             bq = src.to_building(t.level, q)
             if bq:
-                d = min(d, abs((bq[0] - x0) * uy - (bq[1] - y0) * ux))
-                seen_at.append((bq[0], bq[1]))
+                numbers.append((bq[0], bq[1]))
+        if numbers:
+            d = min(abs((bq[0] - x0) * uy - (bq[1] - y0) * ux) for bq in numbers)
+            seen_at += numbers
         if d > p["glazed_tag_reach_m"]:
             continue
         # review 2 (S2): one tag, one line: a built wall of the level that the numbers of the tag stand nearer to (and that the tag runs along) has the tag
