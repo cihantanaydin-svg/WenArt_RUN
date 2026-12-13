@@ -596,7 +596,13 @@ class _Ledger:
         return f"{el['id']}@{pos}"
 
     def texts(self) -> None:
-        rows = self.items.get("texts") or []
+        every = self.items.get("texts") or []
+        # a label carried from another copy of a typical floor (``method: inferred``, structure round S1) is the reading's own
+        # inference, not a source text: counted apart, never a must-use text (13 Dec 2026)
+        rows = [r for r in every if r.get("method") != "inferred"]
+        for r in every:
+            if r.get("method") == "inferred":
+                self.count("text:carried_label", False, True)
         kinds = {r["id"]: classify_text(r) for r in rows}
         self.kinds = kinds
         self.label_rows: dict[tuple, list[dict]] = {}

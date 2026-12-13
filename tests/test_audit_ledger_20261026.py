@@ -224,6 +224,21 @@ def test_a_room_label_no_room_uses_is_critical():
     assert "TEXT:3" not in found and "TEXT:1" not in found          # its area joins it; SALON is a room
 
 
+def test_a_label_carried_from_another_copy_is_counted_apart_never_a_must_use_text():
+    """Structure round S1 (13 Dec 2026): a carried label (``method: inferred``) is no source text."""
+    b = _building(rooms=[_room("r_salon", "SALON", text_id="TEXT:1")])
+    items = _items(texts=[_t("TEXT:1", "SALON", (2, 2), role="room_label", label="SALON", label_part="name", label_id="TEXT:1"),
+                          _t("TEXT:2", "MUTFAK", (12, 2), role="room_label", label="MUTFAK", label_part="name", label_id="TEXT:2",
+                             method="inferred")])
+    out = L.ledger(b, items)
+    assert "TEXT:2" not in _by_target(out)                                   # a source text no room uses would be critical
+    cov = out["coverage"]["by_kind"]
+    assert cov["text:carried_label"]["items"] == 1 and cov["text:carried_label"]["must"] == 0
+    assert cov["text:space_name"]["items"] == 1                              # the source texts are counted without it
+    drawn = _items(texts=[dict(items["texts"][1], method=None)])
+    assert _by_target(L.ledger(b, drawn))["TEXT:2"]["severity"] == "critical"   # the same text, drawn: still found
+
+
 def test_an_outdoor_word_the_reading_did_not_take_as_a_label_is_still_found():
     """SUNDURMA is no room keyword of the reading: the ledger's own vocabulary finds it."""
     b = _building(rooms=[_room("r_salon", "SALON", text_id="TEXT:1")])
