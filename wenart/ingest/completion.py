@@ -1943,8 +1943,13 @@ def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list
     for lid, side in side_by_level.items():           # each text lies beside its own plan: its side of that plan's outline
         outline = Level(b, lid).outline
         reg = region_by_level.get(lid) or {}
+        box = reg.get("box")
+        # the reader's own rule (``sheets.classify.street_word_texts``): a street word outside the drawing's own box (its
+        # frame, a caption beside it) is no evidence: logged by the reader as ``street_words_excluded``, never a street here
+        inside = (lambda pt: not box or (box[0] <= pt[0] <= box[2] and box[1] <= pt[1] <= box[3]))
         items = [dict(sp, _region=reg) for sp in side or []
-                 if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip()]
+                 if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip()
+                 and inside(sp.get("point") or sp["at"])]
         found += FC.street_sides(outline, items)
     out, seen = [], set()
     for axis, it in found:

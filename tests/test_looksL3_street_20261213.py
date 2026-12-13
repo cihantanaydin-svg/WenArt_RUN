@@ -582,6 +582,13 @@ def test_the_reading_writes_the_streets_the_drawing_names_with_their_evidence():
     assert [(r["side"], r["name"]) for r in recs] == [("-y", "Elm Street"), ("+x", "Oak Road")]    # one per side and name
     assert K.check_site_streets(recs) == [] and recs[0]["evidence"][0]["file"] == "plan.dwg"
     assert any("evidence" in p for p in K.check_site_streets([dict(recs[0], evidence=[])]))
+    # the reader's rule: a street word outside the drawing's own box is no street (classify.street_word_texts)
+    box = [0.0, 0.0, 100.0, 100.0]
+    side2 = {lid: [{"kind": "street", "text": "Elm Street", "at": [5.0, -9.0], "point": [50.0, 50.0], "entity": "T1"},
+                   {"kind": "street", "text": "Stray Road", "at": [max(xs) + 12.0, 4.0], "point": [150.0, 50.0],
+                    "entity": "T2"}]}
+    recs = C._street_records(b, side2, {lid: {"id": "r1", "file": "plan.dwg", "page": 1, "box": box}})
+    assert [(r["side"], r["name"]) for r in recs] == [("-y", "Elm Street")]
     assert any("side" in p for p in K.check_site_streets([dict(recs[0], side="north")]))
 
 
