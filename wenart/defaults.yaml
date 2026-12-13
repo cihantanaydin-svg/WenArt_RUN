@@ -211,7 +211,7 @@ levels:
   canopy_wing_m: 0.5               # ... a wing is what projects at least this far out of the facade (less is a pilaster or a reveal)
   door_probe_m: 0.3                # a door's two sides are read this far past the wall's face (outer wall: one side in a room, the other outside)
   roof_surface_support_min: 0.5    # a roof surface (a space labelled as not walkable) stands on the storey below when this share of it lies over its rooms
-  roof_surface_parapet_m: 0.9      # a roof surface with nothing under it gets its own slab and a parapet this high on its free edges, in the facade's look
+  roof_surface_parapet_m: 0.30     # a roof surface nobody walks, with nothing under it, gets its own slab and a parapet this high on its free edges (the exposed-roof parapet, one height for every roof nobody walks; 0.9 m is a guard height for walked surfaces only), in the facade's look
   roof_surface_parapet_t_m: 0.2    # ... this thick
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.

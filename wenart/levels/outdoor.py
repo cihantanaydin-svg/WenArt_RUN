@@ -1471,6 +1471,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
     # the canopy labels: where two cover one door (the same canopy drawn on two storeys' plans) the one with the drawing
     # behind it wins (a face, strokes, level marks, a stated area), the order of the plans only breaks a tie (round S7)
     canopy_pick: dict = {}
+    canopy_rivals: dict = {}                              # door -> [(label id, evidence tuple)] of every label that reaches it
     for i_a, a in enumerate(site.get("areas") or []):
         if not isinstance(a, dict) or not a.get("anchor") or not (space_kind(a.get("label_raw") or a.get("label")) or {}).get("kind") == "canopy":
             continue
@@ -1483,6 +1484,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             continue
         if cand is not None:
             rank = (canopy_evidence(a, lid, marks, params), -i_a)
+            canopy_rivals.setdefault(cand["door"], []).append((a.get("id"), rank[0]))
             if cand["door"] not in canopy_pick or rank > canopy_pick[cand["door"]][0]:
                 canopy_pick[cand["door"]] = (rank, a.get("id"))
 
@@ -1543,10 +1545,17 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                         "canopy": {"rule": OC.CANOPY_RULE, "door": part["door"], "label_distance_m": part["label_distance_m"],
                                    "building_cut": part["building_cut"], "reason": part["why"],
                                    "shape_read": part["shape_read"], "marks": part["marks"]},
+                        **({"decided_by": "code"} if len(canopy_rivals.get(part["door"]) or []) > 1 else {}),
                         "reason": (f"canopy '{a.get('label')}' on {level_id}: a roof over {part['door']} "
                                    f"({part['door_level_id']}), {roof['area_m2']:.2f} m², {part['method']}; its top "
                                    f"{roof['top_z']:+.2f} m ({part['z_source']}); no floor, railing or steps (inferred)")})
             a["space"] = {"built": True, "id": sid}
+            if len(canopy_rivals.get(part["door"]) or []) > 1:
+                # two labels reach this door: what code compared (face, strokes, marks, stated area), the winner and the others
+                out[-1]["canopy"]["evidence_compared"] = {
+                    "fields": ["drawn_face", "closed_strokes", "level_marks", "stated_area"], "decided_by": "code",
+                    "winner": {"area": a.get("id"), "evidence": list(canopy_pick[part["door"]][0][0])},
+                    "others": [{"area": i, "evidence": list(e)} for i, e in canopy_rivals[part["door"]] if i != a.get("id")]}
             if not part["shape_read"]:
                 # the drawn shape is not read: the rectangle is a default; a finding, not only a word in the reason
                 find = (f"canopy {sid} ('{a.get('label')}', {level_id}): default rectangle, drawn shape not read ({part['why']}); "
@@ -1694,17 +1703,28 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 rec["roof"]["parapet"] = roof_surface_parapet(rec, outline, params)
                 rec["finding"] = {"rule": OC.ROOF_SURFACE_RULE,
                                   "reason": f"roof surface {sid} ({a.get('label')}): {sup['reason']} (S7; a finding to review)"}
+                rec["findings"] = [dict(rec["finding"])]
                 warnings.append(rec["finding"]["reason"])
             rec["not_walkable"] = {"rule": OC.ROOF_SURFACE_RULE, "word": sk.get("not_walkable_word"),
                                    "reason": f"the label {a.get('label')!r} says the {sk['kind']} is not walkable: a roof "
                                              f"surface, built as a flat roof slab at {z:+.2f} m; no floor, railing, "
                                              f"steps or landing door"}
         if r16:
-            rec["finding"] = {"rule": OC.RULE, "reason": r16}     # 28 Nov 2026 (R16 fix-up): built, with its finding
+            # 28 Nov 2026 (R16 fix-up): built, with its finding; round S7 pass 2 (N5): a finding the space already has (the
+            # roof surface's) stays, the two are listed in ``findings`` and ``finding`` carries both reasons
+            had = rec.get("findings") or []
+            rec["findings"] = had + [{"rule": OC.RULE, "reason": r16}]
+            rec["finding"] = ({"rule": OC.RULE, "reason": r16} if not had else
+                              {"rule": had[0]["rule"], "reason": "; ".join(f["reason"] for f in rec["findings"])})
         if upper_rec is not None:
             rec["upper_support"] = upper_rec
             if upper_rec["action"] == "kept":                     # a cantilever kept as read: a finding to review
-                rec["finding"] = {"rule": OC.RULE, "reason": (f"{r16}; " if r16 else "") + upper_rec["reason"]}
+                had = rec.get("findings") or []
+                one = {"rule": OC.RULE, "reason": (f"{r16}; " if r16 else "") + upper_rec["reason"]}
+                if r16:                                           # the R16 line is in the sentence: it replaces its own entry
+                    had = [f for f in had if f.get("reason") != r16]
+                rec["findings"] = had + [one]
+                rec["finding"] = one if not had else {"rule": had[0]["rule"], "reason": "; ".join(f["reason"] for f in rec["findings"])}
         out.append(rec)
         a["space"] = {"built": True, "id": sid}
     if not out:

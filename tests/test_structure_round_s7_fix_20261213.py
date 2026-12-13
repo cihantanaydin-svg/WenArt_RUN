@@ -336,3 +336,30 @@ def test_a_canopy_spans_an_inner_corner_only_up_to_the_named_width_wider_gets_th
     b = _u_building(3.0, 3.0)
     b["project"]["brief"] = {"levels": {"canopy_span_max_m": 4.0}}         # a brief may set it
     assert _the(M.infer_levels(b))["method"] == "canopy over its door"
+
+
+# ------------------------------------------------------------------------------------------------ pass 2 cosmetics
+def test_one_parapet_height_for_a_roof_nobody_walks():
+    assert OD.SPACE["roof_surface_parapet_m"] == pytest.approx(0.30)
+    t = M.infer_levels(_l_building_nonwalk_p2())["site"]["outdoor_spaces"][0]
+    assert t["roof"]["parapet"]["height_m"] == pytest.approx(0.30)
+
+
+def test_a_roof_surface_keeps_both_findings_when_the_rectangle_check_fires_too(monkeypatch):
+    from wenart.ingest import outdoor_checks as OC
+    real = OC.verdict
+    monkeypatch.setattr(OC, "verdict", lambda *a, **k: (lambda r: (r[0], "its rectangle fallback is a guess"))(real(*a, **k)))
+    t = M.infer_levels(_l_building_nonwalk_p2())["site"]["outdoor_spaces"][0]
+    assert [f["rule"] for f in t["findings"]] == [OC.ROOF_SURFACE_RULE, OC.RULE]
+    assert "nothing holds it up" in t["finding"]["reason"] and "its rectangle fallback is a guess" in t["finding"]["reason"]
+
+
+def test_the_winning_canopy_record_says_code_decided_and_shows_both_evidence_tuples():
+    n = _two_labels("L1")
+    c = next(s for s in n["site"]["outdoor_spaces"] if s["kind"] == "canopy")
+    ev = c["canopy"]["evidence_compared"]
+    assert ev["decided_by"] == "code" and ev["fields"] == ["drawn_face", "closed_strokes", "level_marks", "stated_area"]
+    assert ev["winner"]["area"] == c["area_id"] and ev["winner"]["evidence"][2] == 1
+    assert len(ev["others"]) == 1 and ev["others"][0]["evidence"][2] == 0
+    solo = _the(_canopy_site()[0])
+    assert "evidence_compared" not in solo["canopy"]
