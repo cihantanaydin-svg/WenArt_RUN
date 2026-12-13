@@ -1699,6 +1699,16 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
     from wenart.blender import site as S
     from wenart.levels import outdoor as OD
 
+    # 13 Dec 2026 (round S7, review pass 1: a stored reading kept the door this step once made onto a terrace that is now
+    # a roof surface, so the typing never followed the new spaces): a typing this step made earlier is made again from
+    # the drawn opening, as a fresh reading has it
+    for o in b.get("openings") or []:
+        if (o.get("type_inferred") or {}).get("method") == "facade_gap" and o.get("drawn_type"):
+            o["type"] = o.pop("drawn_type")
+            for drawn_key, key in (("drawn_sill_height", "sill_height"), ("drawn_height", "height")):
+                if drawn_key in o:
+                    o[key] = o.pop(drawn_key)
+            o.pop("type_inferred", None)
     rooms_by: dict = {}
     for r in b.get("rooms") or []:
         rooms_by.setdefault(r.get("level_id"), []).append(r)
@@ -1790,8 +1800,8 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
         floor = room_floor_z(b, room)
         onto = None
         for sp in spaces:
-            if sp.get("level_id") == lv["id"] and len(sp.get("polygon") or []) >= 3 \
-                    and OD._shp(sp["polygon"]).distance(Point(probe)) <= OD.SPACE["door_reach"]:
+            if sp.get("level_id") == lv["id"] and len(sp.get("polygon") or []) >= 3 and not sp.get("roof_only") \
+                    and OD._shp(sp["polygon"]).distance(Point(probe)) <= OD.SPACE["door_reach"]:   # S7: a roof is no landing
                 onto = sp
                 break
         drop = floor - float(S.ground_z(tm, *probe))
@@ -1846,8 +1856,14 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
             o["sill_height"], o["height"] = round(sill, 3), round(height, 3)
             for k in ("swing_side", "operation", "operation_source", "threshold_z"):
                 o.pop(k, None)
-            why = (f"a gap with unreadable lines in the outside wall, {drop:.2f} m over the ground outside and no "
-                   f"balcony or terrace drawn there: a window (sill {sill:.2f} m, height {height:.2f} m, "
+            roofed = next((sp for sp in spaces if sp.get("level_id") == lv["id"] and sp.get("roof_only")
+                           and len(sp.get("polygon") or []) >= 3
+                           and OD._shp(sp["polygon"]).distance(Point(probe)) <= OD.SPACE["door_reach"]), None)
+            outside_why = (f"the {roofed.get('kind')} outside it ({roofed['id']}) is a roof surface (round S7: its label says "
+                           f"nobody walks it), so no door opens onto it" if roofed is not None else
+                           "no balcony or terrace drawn there")
+            why = (f"a gap with unreadable lines in the outside wall, {drop:.2f} m over the ground outside and "
+                   f"{outside_why}: a window (sill {sill:.2f} m, height {height:.2f} m, "
                    + ("the level's windows)" if typical.get(lv["id"]) else
                       "the building's windows)" if rows else "the default)"))
         else:
@@ -2409,10 +2425,33 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
         site.update(copy.deepcopy(before))
         del inferred[n_inferred:]
 
-    site["outdoor_spaces"] = RB.run_stage(
-        "outdoor_spaces", lambda: OD.outdoor_spaces(b, levels, outlines, marks, doors,
-                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings, conflicts),
-        record, warnings, default=[], restore=_restore)
+    def _outdoor_spaces() -> list:
+        spaces = OD.outdoor_spaces(b, levels, outlines, marks, doors, lambda x, y: S.ground_z(tm, x, y), inferred,
+                                   warnings, conflicts, params=params)
+        # 13 Dec 2026 (round S7): the record the platforms, the visitor checks and the entrance kit read has a contract
+        # (``contracts.check_outdoor_space``); a record that breaks it is left out with its problems listed, never the
+        # whole stage (review pass 1: one bad record must not drop every balcony)
+        from wenart.schema import contracts as K
+        kept, seen = [], set()
+        for rec in spaces:
+            problems = K.check_outdoor_space(rec, b, f"outdoor_spaces {rec.get('id') if isinstance(rec, dict) else '?'}")
+            if isinstance(rec, dict) and rec.get("id") in seen:
+                problems.append(f"outdoor_spaces {rec.get('id')}: id used twice")
+            if not problems:
+                kept.append(rec)
+                seen.add(rec.get("id"))
+                continue
+            rid = rec.get("id") if isinstance(rec, dict) else None
+            why = f"outdoor space {rid} left out: it breaks its record contract ({'; '.join(problems[:3])})"
+            warnings.append(why + " (round S7; a finding to review)")
+            record.setdefault("outdoor_spaces_contract", []).append({"id": rid, "problems": problems[:8]})
+            area = next((x for x in (site.get("areas") or []) if isinstance(rec, dict) and x.get("id") == rec.get("area_id")), None)
+            if area is not None:
+                area["space"] = {"built": False, "reason": why, "finding": "S7-contract"}
+            inferred[:] = [x for x in inferred if x.get("item") != f"outdoor space {rid}"]
+        return kept
+
+    site["outdoor_spaces"] = RB.run_stage("outdoor_spaces", _outdoor_spaces, record, warnings, default=[], restore=_restore)
     OD.mark_decor_used(b, site["outdoor_spaces"])
     inferred += OD.decor_summary(b)
     # 3 Nov 2026 (real10): the outside walls' unreadable gaps: a door onto a drawn balcony or terrace, a window over a

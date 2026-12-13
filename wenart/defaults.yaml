@@ -197,6 +197,27 @@ levels:
   outer_line_area_max_off: 0.35    # ... drawn geometry beats the text: a closed region up to this share off the written area is kept as `differs` (reason in the record), a larger one is no match; with no written area a balcony or porch region must be within its typical area (reading_agent: strip_area_m2, one source), any other kind needs a written area
   slab_box_tol_m: 0.25            # ... a rectangle built in an inner corner (no line closes it) is cut to the oriented bounding box of the level's outline widened by this: it never hangs past the slab's edge
   balcony_door_edge_m: 0.10        # round S3: an inferred balcony door (ingest.completion) keeps this far from the corner its face ends in (a notch balcony's face is 1.2 m long: with a window's 0.30 m no 0.90 m door fits); from another opening it keeps the window's 0.30 m
+  # Round S7 (13 Dec 2026): a canopy label (saçak, canopy, auvent ...) is a roof over the outer door it stands in front of, never a floor
+  canopy_door_reach_m: 4.5         # the door a canopy covers lies within this of its label (in front of the door), on the label's storey or the one under it
+  canopy_depth_m: 1.5              # a canopy with no drawn outline projects this far out of the wall face, deeper where its label stands farther out (a named default, our assumption)
+  canopy_depth_min_m: 0.8          # ... never less than this (a stated area gives the depth, within the range)
+  canopy_depth_max_m: 4.0          # ... never more than this
+  canopy_side_m: 0.5               # ... and reaches this far past each jamb of the door
+  canopy_head_gap_m: 0.10          # its underside stands this far over the door's head
+  canopy_label_margin_m: 0.3       # its outline reaches this far past the label's text (the label stands under it)
+  canopy_storey_reach_m: 3.0       # a canopy label drawn on the storey over its door's takes that plan's floor as its top only when the floor lies within this over the door's head
+  canopy_door_height_m: 2.1        # a door with no height read stands this high (the canopy's head)
+  canopy_min_area_m2: 0.3          # a canopy keeping less than this once the building is cut out is no canopy
+  canopy_open_edge_m: 0.3          # an edge of its roof within this of a wall is no open edge (no edge beam)
+  canopy_mark_reach_m: 1.0         # a level mark of the label's plan inside the canopy outline or within this of the label's anchor is its level (the order: marks, the plan floor, the door's head)
+  canopy_slab_max_m: 0.5           # two such marks within this are its underside and its top; further apart: the highest is the top
+  canopy_span_reach_m: 8.0         # a door in an inner corner: the canopy spans wall to wall when the building stands on both sides within this (per side; the total cap canopy_span_max_m below decides)
+  canopy_span_max_m: 7.0           # ... and spans no more than this in all (real entrance canopies of glass or steel run 2 to 6 m wide; wider inner corners get the door's default and the shape finding)
+  canopy_wing_m: 0.5               # ... a wing is what projects at least this far out of the facade (less is a pilaster or a reveal)
+  door_probe_m: 0.3                # a door's two sides are read this far past the wall's face (outer wall: one side in a room, the other outside)
+  roof_surface_support_min: 0.5    # a roof surface (a space labelled as not walkable) stands on the storey below when this share of it lies over its rooms
+  roof_surface_parapet_m: 0.30     # a roof surface nobody walks, with nothing under it, gets its own slab and a parapet this high on its free edges (the exposed-roof parapet, one height for every roof nobody walks; 0.9 m is a guard height for walked surfaces only), in the facade's look
+  roof_surface_parapet_t_m: 0.2    # ... this thick
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

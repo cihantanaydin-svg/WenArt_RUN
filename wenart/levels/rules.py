@@ -22,6 +22,10 @@ def _r(v: float, nd: int = 3) -> float:
 
 # A copy of the ``levels:`` block of wenart/defaults.yaml and of the brief's ``levels:`` defaults (tests pin it): the
 # code runs where PyYAML is missing.
+# One list of the room types that are open air (round S7, review pass 1: it stood in two modules): a drawn open-air room is
+# no part of the building (``levels.outdoor``, ``ingest.outdoor_checks``)
+OPEN_AIR_ROOM_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
+
 BUILTIN_PARAMS = {
     "ground_rise": 0.15, "accessible_entrance": False,
     "flush_max": 0.05, "riser_max_outdoor": 0.15, "riser_min_outdoor": 0.10, "riser_max_indoor": 0.18, "tread": 0.30,
@@ -36,6 +40,12 @@ BUILTIN_PARAMS = {
     "outer_line_gap_m": 0.5, "outer_line_area_tol": 0.15, "outer_line_area_max_off": 0.35,
     "slab_box_tol_m": 0.25,
     "balcony_door_edge_m": 0.10,   # round S3: an inferred balcony door keeps this far from the corner its face ends in (``ingest.completion``)
+    # round S7 (13 Dec 2026): a canopy label is a roof over its door (``levels.outdoor.canopy_space``; a brief's ``levels:`` block may set them: the levels stage runs after the brief)
+    "canopy_door_reach_m": 4.5, "canopy_depth_m": 1.5, "canopy_depth_min_m": 0.8, "canopy_depth_max_m": 4.0,
+    "canopy_side_m": 0.5, "canopy_head_gap_m": 0.10, "canopy_label_margin_m": 0.3,
+    "canopy_storey_reach_m": 3.0, "canopy_door_height_m": 2.1, "canopy_min_area_m2": 0.3, "canopy_open_edge_m": 0.3,
+    "canopy_mark_reach_m": 1.0, "canopy_slab_max_m": 0.5, "canopy_span_reach_m": 8.0, "canopy_span_max_m": 7.0, "canopy_wing_m": 0.5, "door_probe_m": 0.3,
+    "roof_surface_support_min": 0.5, "roof_surface_parapet_m": 0.30, "roof_surface_parapet_t_m": 0.2,
 }
 
 

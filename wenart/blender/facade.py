@@ -664,6 +664,13 @@ CANOPY = {"eaves_gap_m": 0.5, "probe_m": 0.6, "window_gap_m": 0.15, "min_over_do
           "plate": (0.08, 0.012, 0.16)}
 
 
+def _canopy_roof_t() -> float:
+    """The slab thickness of a roof record that names none (``levels.outdoor.SPACE["roof_t"]``, one source)."""
+    from wenart.levels import outdoor as OD
+
+    return float(OD.SPACE["roof_t"])
+
+
 def canopy_height(e: dict, o: dict, lv: dict, door_top: float, building: dict, levels: Sequence[dict],
                   roof_model: Optional[dict], face) -> tuple[Optional[float], str]:
     """``(top z, reason)`` of an entrance door's canopy, or ``(None, why not)`` (pure; lesson UL171): none where the
@@ -685,6 +692,14 @@ def canopy_height(e: dict, o: dict, lv: dict, door_top: float, building: dict, l
         if under is not None and under - want < CANOPY["eaves_gap_m"]:
             return None, (f"no canopy over {e['opening_id']}: the roof's eaves pass {max(0.0, under - door_top):.2f} m "
                           f"over the door and shelter it (lesson UL171)")
+    # 13 Dec 2026 (round S7, real13: a drawn canopy label is built as a roof over its door, and the kit added a second
+    # canopy under it): the roof of a labelled outdoor space (a drawn canopy, a veranda or porch roof) over the door shelters it
+    for sp in (building.get("site") or {}).get("outdoor_spaces") or []:
+        rf = sp.get("roof") if isinstance(sp, dict) and isinstance(sp.get("roof"), dict) else None
+        if rf and len(rf.get("polygon") or []) >= 3 and G.point_in_polygon(probe, rf["polygon"]) \
+                and float(rf.get("top_z") or 0.0) - float(rf.get("thickness") or _canopy_roof_t()) - door_top >= CANOPY["min_over_door_m"] - 1e-6:
+            return None, (f"no canopy over {e['opening_id']}: the roof of {sp.get('id')} ({sp.get('label') or sp.get('kind')}) "
+                          f"covers the door already (round S7)")
     elev = float(lv["elevation"])
     above = [x["id"] for x in levels if float(x["elevation"]) > elev]
     for r in building.get("rooms") or []:

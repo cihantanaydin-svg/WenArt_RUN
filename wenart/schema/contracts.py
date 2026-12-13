@@ -1071,6 +1071,168 @@ def check_storey_labels(building) -> list:
         if rows is not None and not (isinstance(rows, list) and all(isinstance(x, dict) and _text(x.get("room")) and _text(x.get("level_id"))
                                                                     and isinstance(x.get("dissent"), list) and x["dissent"] for x in rows)):
             out.append("level_inference.storey_labels.split: is not a list of rows with a room, a level_id and the dissent")
+
+
+# ---------------------------------------------------------------------------------------------------- outdoor spaces
+OUTDOOR_RECORD_TOL_M2 = 0.01        # the overlap an inferred rectangle may keep with the rooms of its level after ``building_cut``
+
+
+def _ring_ok(poly) -> bool:
+    """A ring: three or more points of two numbers, with an area (shoelace; pure)."""
+    if not (isinstance(poly, (list, tuple)) and len(poly) >= 3):
+        return False
+    if not all(isinstance(p, (list, tuple)) and len(p) == 2 and _num(p[0]) and _num(p[1]) for p in poly):
+        return False
+    area = sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))
+    return abs(area) > 1e-9
+
+
+def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list:
+    """One record of ``site.outdoor_spaces`` (round S7, 13 Dec 2026; written by ``wenart.levels.outdoor.outdoor_spaces``, read
+    by ``blender.site`` (the platforms), ``blender.outdoor_review`` (M10), ``blender.facade`` (the entrance canopy kit),
+    ``ingest.outdoor_checks`` (R16) and ``levels.model`` (the facade gaps)). Always: ``id``, a ``kind`` of the label table
+    (``outdoor.SPACE_WORDS``), a ``level_id``, a ``polygon`` that is a ring and a number ``z`` (the floor, or the roof
+    top). The fields of round S7 are optional (a reading stored before it has none) and typed and consistent when set:
+
+    - ``roof_only`` (bool): a roof and nothing else, so ``walkable`` is not true, no door lands on it (``doors`` empty), no
+      ``steps``, not ``elevated`` and it has a ``roof`` record; ``walkable`` (bool);
+    - ``covers_doors`` (the ids of the doors a roof covers) and ``door_level_id``: set together, a text list and a level;
+    - a ``canopy`` record is ``roof_only``, never ``walkable``, with ``covers_doors`` (not empty), ``door_level_id`` and a
+      ``canopy`` evidence record with its ``rule`` and ``door``;
+    - ``not_walkable`` (rule, reason): a space that is ``roof_only`` and not ``walkable``;
+    - ``building_cut`` (the part the building took from an inferred rectangle: ``cut_m2`` a number, ``kept`` a bool, a
+      ``rule``): with the ``building`` given and shapely at hand, the outline overlaps the (indoor) rooms of its level by
+      at most ``OUTDOOR_RECORD_TOL_M2``; a canopy's own ``canopy.building_cut`` the same against the rooms of its level
+      and its door's;
+    - ``roof_surface`` (True, on a roof only) with ``roof_support`` (``slab_under``, ``fraction``, ``owner``
+      ``exposed_roof`` or ``space``, ``reason``): the roof's ``own_slab`` is False exactly when a slab lies under it."""
+    if not isinstance(rec, dict):
+        return [f"{where or 'outdoor_spaces'}: a record is {type(rec).__name__}"]
+    name = where or f"outdoor_spaces {rec.get('id')}"
+    out = []
+    if not _text(rec.get("id")):
+        out.append(f"{name}: id is missing")
+    kinds = _outdoor_kinds()
+    if kinds and rec.get("kind") not in kinds:
+        out.append(f"{name}: kind {rec.get('kind')!r} is none of the label table's kinds")
+    if not _text(rec.get("level_id")):
+        out.append(f"{name}: level_id is missing")
+    if not _ring_ok(rec.get("polygon")):
+        out.append(f"{name}: polygon is not a ring (three points or more, with an area)")
+    if not _num(rec.get("z")):
+        out.append(f"{name}: z is {rec.get('z')!r}, not a number")
+    for key in ("roof_only", "walkable"):
+        if key in rec and not isinstance(rec[key], bool):
+            out.append(f"{name}: {key} is {rec[key]!r}, not true or false")
+    roof_only = rec.get("roof_only") is True
+    if roof_only:
+        if rec.get("walkable") is True:
+            out.append(f"{name}: a roof only is walkable")
+        if rec.get("doors"):
+            out.append(f"{name}: a roof only has landing doors {rec.get('doors')!r}")
+        if rec.get("steps"):
+            out.append(f"{name}: a roof only has steps")
+        if rec.get("elevated"):
+            out.append(f"{name}: a roof only is elevated (it has no floor, railing or stair)")
+        for key in ("railing", "guard", "stair"):
+            if rec.get(key):
+                out.append(f"{name}: a roof only has a {key}")
+        if not isinstance(rec.get("roof"), dict):
+            out.append(f"{name}: a roof only has no roof record")
+    if "covers_doors" in rec or "door_level_id" in rec:
+        cd = rec.get("covers_doors")
+        if not (isinstance(cd, list) and cd and all(_text(d) for d in cd)):
+            out.append(f"{name}: covers_doors is {cd!r}, not a list of door ids")
+        if not _text(rec.get("door_level_id")):
+            out.append(f"{name}: door_level_id is missing next to covers_doors")
+    if rec.get("kind") == "canopy" and "roof_only" in rec:
+        if not roof_only:
+            out.append(f"{name}: a canopy is not a roof only")
+        if "covers_doors" not in rec:
+            out.append(f"{name}: a canopy covers no door")
+        c = rec.get("canopy")
+        if not (isinstance(c, dict) and _text(c.get("rule")) and _text(c.get("door"))):
+            out.append(f"{name}: canopy has no rule and door")
+    if "not_walkable" in rec:
+        nw = rec["not_walkable"]
+        if not (isinstance(nw, dict) and _text(nw.get("rule")) and _text(nw.get("reason"))):
+            out.append(f"{name}: not_walkable has no rule and reason")
+        if not roof_only or rec.get("walkable") is not False:
+            out.append(f"{name}: not_walkable on a space that is not a roof only and not walkable")
+    if "building_cut" in rec:
+        bc = rec["building_cut"]
+        if not (isinstance(bc, dict) and _num(bc.get("cut_m2")) and isinstance(bc.get("kept"), bool) and _text(bc.get("rule"))):
+            out.append(f"{name}: building_cut has no cut_m2, kept and rule")
+        elif isinstance(building, dict) and _ring_ok(rec.get("polygon")):
+            over = _rooms_overlap(building, rec, [rec.get("level_id")])
+            if over is not None and over > OUTDOOR_RECORD_TOL_M2:
+                out.append(f"{name}: building_cut: the outline still overlaps the rooms of {rec.get('level_id')} by {over:.3f} m2 "
+                           f"(an inferred outdoor rectangle never crosses the building)")
+    cb = rec["canopy"].get("building_cut") if isinstance(rec.get("canopy"), dict) else None
+    if isinstance(cb, dict):
+        if not (_num(cb.get("cut_m2")) and isinstance(cb.get("kept"), bool)):
+            out.append(f"{name}: canopy.building_cut has no cut_m2 and kept")
+        elif isinstance(building, dict) and _ring_ok(rec.get("polygon")):
+            lids = [x for x in (rec.get("level_id"), rec.get("door_level_id")) if x]
+            over = _rooms_overlap(building, rec, lids)
+            if over is not None and over > OUTDOOR_RECORD_TOL_M2:
+                out.append(f"{name}: canopy.building_cut: the roof still overlaps the rooms of {', '.join(lids)} by {over:.3f} m2 "
+                           f"(a canopy never reaches into the building)")
+    if "roof_surface" in rec or "roof_support" in rec:
+        sup = rec.get("roof_support")
+        if rec.get("roof_surface") is not True or not roof_only:
+            out.append(f"{name}: roof_surface is {rec.get('roof_surface')!r} on a space that is not a roof only")
+        if not (isinstance(sup, dict) and isinstance(sup.get("slab_under"), bool) and _num(sup.get("fraction"))
+                and sup.get("owner") in ("exposed_roof", "space") and _text(sup.get("reason"))):
+            out.append(f"{name}: roof_support has no slab_under, fraction, owner and reason")
+        elif isinstance(rec.get("roof"), dict) and rec["roof"].get("own_slab") is not (not sup["slab_under"]):
+            out.append(f"{name}: roof.own_slab {rec['roof'].get('own_slab')!r} disagrees with roof_support.slab_under "
+                       f"{sup['slab_under']!r} (one owner of the slab: coplanar faces otherwise)")
+    return out
+
+
+def _outdoor_kinds() -> tuple:
+    try:
+        from wenart.levels import outdoor as OD
+        return tuple(k for k, _cover, _rx in OD.SPACE_WORDS)
+    except Exception:  # noqa: BLE001 - the check runs where the levels module cannot be imported: the kind is then unchecked
+        return ()
+
+
+def _rooms_overlap(building: dict, rec: dict, level_ids) -> Optional[float]:
+    """The area of ``rec["polygon"]`` inside the indoor rooms of ``level_ids``; None when shapely is not at hand."""
+    try:
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        from wenart.levels import outdoor as OD
+    except Exception:  # noqa: BLE001
+        return None
+    rooms = [Polygon(r["polygon"]).buffer(0) for r in building.get("rooms") or []
+             if r.get("level_id") in level_ids and _ring_ok(r.get("polygon"))
+             and str(r.get("room_type") or "") not in OD.OPEN_AIR_ROOM_TYPES]
+    if not rooms:
+        return 0.0
+    return Polygon(rec["polygon"]).buffer(0).intersection(unary_union(rooms)).area
+
+
+def check_outdoor_spaces(building, spaces=None) -> list:
+    """``check_outdoor_space`` over ``site.outdoor_spaces`` of a building (or over ``spaces``, the list a stage has just made),
+    each id used once."""
+    if not isinstance(building, dict):
+        return []
+    if spaces is None:
+        spaces = (building.get("site") or {}).get("outdoor_spaces")
+    if not spaces:
+        return []
+    if not isinstance(spaces, list):
+        return [f"outdoor_spaces: is {type(spaces).__name__}, not a list"]
+    out, seen = [], set()
+    for i, rec in enumerate(spaces):
+        out += check_outdoor_space(rec, building, f"outdoor_spaces/{i} {_id(rec)}")
+        if isinstance(rec, dict):
+            if rec.get("id") in seen:
+                out.append(f"outdoor_spaces/{i} {_id(rec)}: id used twice")
+            seen.add(rec.get("id"))
     return out
 
 
@@ -1102,6 +1264,7 @@ def check_building(building) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_page_records(building)
+    out += check_outdoor_spaces(building)
     out += check_completions(building)
     out += check_agent_completions(building)
     out += check_agent_finding_verdicts(building)

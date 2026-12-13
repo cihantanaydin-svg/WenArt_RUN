@@ -108,7 +108,9 @@ def _floor_slug(pf: dict) -> Optional[str]:
 def review(built: dict, prep: Optional[dict]) -> tuple[list[dict], int]:
     """``(findings, checked)`` of check M10 (module docstring) on the build plan ``prep`` of ``built``."""
     site = (prep or {}).get("site") or {}
-    spaces = [pf for pf in site.get("platforms") or [] if pf.get("source") == "outdoor_space"]
+    # 13 Dec 2026 (round S7): a canopy and a roof surface are roofs only: no floor to step onto, guard or tile
+    spaces = [pf for pf in site.get("platforms") or [] if pf.get("source") == "outdoor_space"
+              and not pf.get("roof_only")]
     if not spaces:
         return [], 0
     openings = {o["id"]: o for o in built.get("openings") or []}

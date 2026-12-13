@@ -196,7 +196,7 @@ def walk_graph(site: dict) -> dict:
         hedges = list(site.get("hedges") or [])
     for h in hedges:
         barriers += [_xy(p) for p in S._hedge_footprints(h)]
-    for pf in site.get("platforms") or []:
+    for pf in S.ground_platforms(site.get("platforms")):          # round S7: a roof only is no walk node
         poly = pf.get("polygon") or []
         if pf.get("parent") or len(poly) < 3 or not isinstance(pf.get("z"), (int, float)):
             continue                                     # a terrace's planted tier is a bed, no walk

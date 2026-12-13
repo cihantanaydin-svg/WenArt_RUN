@@ -14210,3 +14210,109 @@ and are noted in `exterior_sun.notes` and the build warnings. The only way back 
 ext_3 (corner 3 faces the sun) and ext_4 (corner 4 A, 16 % lit) are dropped. The gaps are unchanged (aerial to ext_1 16.4 deg, logged).
 
 Lesson (text for lessons add, the coordinator numbers it): A view that shows a facade facing away from the sun is a dark render, not a view; the set has one view fewer instead, and only the views that are fixed by the drawings (elevations, the entrance) are kept shaded, with a note.
+
+## Structure round S7: a canopy is a roof over its door; an inferred outdoor rectangle stays outside; a non-walkable terrace is a roof (13 Dec 2026)
+
+**Cause (real13 diagnosis #4 and #7, measured on the stored reading).** (1) The word list of `wenart/levels/outdoor.py` put a
+canopy and a porch in one kind, so a "entrance canopy" label became a roofed porch with a floor (L3: 25.5 m², reaching into a
+bathroom the wall outline leaves out) or a deck with steps (L0). (2) `doors_near` took every door inside the rectangle as a
+landing, so an interior door of that bathroom, a window and a lift door "landed" on the porch and the A-R16 refusal was skipped.
+(3) The inferred rectangle was cut only against a part of the building, never against the whole outline. (4) A terrace labelled
+not walkable was built as a walkable platform with a stair (M10 O1 critical, no door opens onto it).
+
+**Rule.** A canopy label makes a roof over its door only: no floor, no railing, no steps. It sits on the storey whose outer door it
+covers (the label's own storey, or the one under it when the label is on the storey above), its size comes from the label's
+outline, a stated area or the default rectangle (door width + 2 x side, depth from the label's distance to the door, clamped), and
+the building outline is cut out of it. One roof per door (the lowest storey's label wins); a canopy with no outer door in reach is
+refused with the reason (`S7-canopy`), not built. An outdoor region counts a door as its landing only when that door is in an outer
+wall with the space on its outer side (`faces_outdoors`). An inferred outdoor rectangle never crosses the building outline: the part
+that holds the label's anchor is kept (`S7-outside`, logged as `building_cut`). A terrace, balcony, deck or patio whose label says
+it is not walkable (language-neutral table `NON_WALKABLE_WORDS`, no word in any rule) is a roof surface with no floor, railing or
+stair and no landing door (`S7-roof-surface`). The facade's entrance canopy kit adds no second canopy under a drawn one.
+
+**Thresholds** (`wenart/defaults.yaml` `levels:` and `levels/rules.py` `BUILTIN_PARAMS`, read through `outdoor.SPACE["canopy_*"]`
+and the brief's `params`): `canopy_door_reach_m` 4.5, `canopy_depth_m` 1.5, `canopy_depth_min_m` 0.8, `canopy_depth_max_m` 4.0,
+`canopy_side_m` 0.5, `canopy_head_gap_m` 0.10, `canopy_label_margin_m` 0.3. Review pass 1 adds `canopy_storey_reach_m` 3.0, `canopy_door_height_m` 2.1, `canopy_min_area_m2` 0.3,
+`canopy_open_edge_m` 0.3, `canopy_mark_reach_m` 1.0, `canopy_slab_max_m` 0.5, `canopy_span_reach_m` 8.0, `canopy_wing_m` 0.5,
+`door_probe_m` 0.3, `roof_surface_support_min` 0.5, `roof_surface_parapet_m` 0.30 (pass 2; was 0.9), `roof_surface_parapet_t_m` 0.2. Pass 2 adds `canopy_span_max_m` 7.0.
+
+**Files.** `wenart/levels/outdoor.py` (vocabulary, `canopy_space`, `building_cut`, `roof_surface`, the branches of
+`outdoor_spaces`), `wenart/ingest/outdoor_checks.py` (`faces_outdoors`, rules), `wenart/levels/model.py` (params passed, a roof is no
+facade landing), `wenart/blender/site.py` (`roof_only` platform: roof and edge beams only), `wenart/blender/outdoor_review.py` (the
+visitor checks ask nothing of a roof), `wenart/blender/facade.py` (kit canopy not doubled), `wenart/levels/rules.py`,
+`wenart/defaults.yaml`. Records `site.outdoor_spaces[*]` carry `roof_only`, `walkable`, `covers_doors`, `door_level_id`, `canopy`,
+`not_walkable`, `building_cut` with the rule and the reason.
+The record has a contract, `wenart/schema/contracts.py` `check_outdoor_space` / `check_outdoor_spaces` (kind, ring, level, z; the S7 fields typed and
+consistent: a roof only has no landing door, steps or railing, a canopy covers a door, `building_cut` keeps the outline off the rooms); the levels stage
+enforces it (a break fails the stage, logged by `run_stage`) and `check_building` runs it; test `tests/test_structure_round_s7_contract_20261213.py`.
+
+**Tests.** `tests/test_structure_round_s7_20261213.py` (generated plans, no project word; they fail at 54d4743e and pass here).
+
+**Measured** (the stored readings of the 20 projects through `infer_levels`, the site platforms and the M10 review). Only real13 and
+real11 change; real19 and the other 17 are identical. real13 outdoor regions per level before -> after: L0 4 -> 4, L1 2 -> 2,
+L2 2 -> 2, L3 3 -> 2, L4 3 -> 3; regions with a floor: L0 4 -> 2, L1 2 -> 2, L2 2 -> 2, L3 3 -> 2, L4 3 -> 3. The L0 canopy is a
+2.94 m² roof (2.00 x 1.47, the default rectangle: logged as the finding "default rectangle, drawn shape not read") whose top is the
+level mark +2.50 at its label (model 0.00; the underside -0.18), the non-walkable terrace is a roof only, the L3 canopy is refused (no
+outer door of L3 or L2 within 4.5 m); refused list 6 -> 7. M10 findings 3 -> 1 (the two on `os_L3_giris_sacagi` and the pod's
+`o_L0_gezilemeyen_teras` O1 are gone; the remaining O1 on the L4 shared terrace is another cause). Side effects: real11's canopy is
+now the L0 label's (the one with the level marks +2.50 and +2.70 on it; the L-1 copy is refused as the duplicate): a 5.93 m² roof
+spanning its inner corner (3.09 m wide, 2.87 m out) with its underside at 0.00 and its top at +0.20 (before, at -0.80, from the
+duplicate on L-1 and 10.04 m²; the drawn arc is about 7.1 m wide and is not read, so the finding is logged), and the door `d_L-1_019`
+shows "below the ground" until the ground round lowers the terrain.
+
+Review pass 1 (same day): `site.landing_at` and every other reader of a platform as ground (the paths' stops, the plants' stands, the
+aprons, the light wells' platforms, the hedge sides, the lower-space test) leave a roof only out (`site.ground_platforms`), so a door at a
+roof surface's height gets its guard and `win_L0_004` and `o_L0_003` land on nothing; the canopy's top follows its level marks, then the
+plan floor, then the door's head; of two labels of one door the one with the drawing wins; a door with the building on both sides gets a
+canopy from wall to wall; a roof surface says what holds it up (`roof_support`: over a floor slab of the storey below it builds no slab of
+its own and is marked `roof_surface` for the exposed roof, which builds its finish and parapet; with nothing under it, as on real13, S7
+builds the slab and a parapet of the facade look and lists the finding); the hard-coded numbers are named in `defaults.yaml` `levels:`
+(the door probe now starts at the wall's face); the contract drops only a broken record, with a finding, and checks the canopy's own cut.
+Correction: `o_L0_003` is not "a door into the air" in a pipeline run. That came from a stored typing (`type_inferred: facade_gap`, a door
+onto the terrace); `facade_gaps` now makes its own earlier typing again from the drawn opening, and a fresh run types it a window like its
+L1 to L3 copies, with the reason "the terrace outside it is a roof surface". Follow-up (not done): a canopy word held by a room (the text
+stands in the entrance hall) is left out by the room's hold; it should name the canopy of that room's outer door.
+
+Review pass 2 (same day). **N1 (blocker)** `site.ground_holes` takes `ground_platforms(pfs)`, so the ground mesh has no hole under a
+canopy or a roof surface (the roof sits over a lawn that stays). **N2** a roof only is a platform of its own kind, `canopy` or
+`roof_surface` (the platform schema's kind enum has both), so every reader that asks `kind in ("terrace", "pool")` skips it by
+construction (the architect's A2 access answer, A5 deck-door question, the railings, the tree keep-outs); the readers that take every
+platform as ground use `ground_platforms`. **N3** a canopy spans an inner corner only up to `canopy_span_max_m` 7.0 (a real entrance
+canopy of glass or steel runs 2 to 6 m wide; a brief may set it): a door between two wings 15 m apart gets the door's default and the
+`S7-canopy-shape` finding with the reason. **N4** one parapet height for a roof nobody walks, 0.30 m (`roof_surface_parapet_m`; the
+exposed-roof parapet of L4 must use this one value when the two rounds merge); 0.9 m is a guard height for walked surfaces only.
+**N5** when the rectangle check (R16) and the roof-surface rule both find something in one space, both stay (`findings`; `finding`
+carries both reasons). **C2** where two labels reach one door, the winning canopy record carries `canopy.evidence_compared`
+(`decided_by: "code"`, the winner's and the others' evidence tuples: drawn face, closed strokes, level marks, stated area).
+
+Pass 2 measured (stored readings through `infer_levels`, the build plan and M10; the stages after the pass-1 numbers): real13 still 3 -> 1 M10
+findings (the O1 of `os_L4_ortak_teras` is another cause), regions per level L0 4, L1 2, L2 2, L3 2, L4 3 (with a floor 2, 2, 2, 2, 3), refused 7;
+the L0 canopy 2.94 m² (default 2.00 x 1.47 m, top 0.00 from the mark +2.50) and the non-walkable terrace 2.95 m² (roof, 0.30 m parapet) have **no
+ground hole under them** (the pass-1 build cut both); real11's canopy 5.93 m² over its inner corner (3.09 m, inside the 7 m cap), top +0.20;
+the other 18 projects identical; the contract finds 0 problems over the 20 readings; `regress` real13 and real11 ok, real19 REGRESSED
+as at 54d4743e (a stale baseline, `L0 windows 0 -> 9`); replay real13 and real19 22 ok, 2 warning, 0 failed.
+
+Review pass 3. **P3-1** `furniture/outdoor_sets.furnish` skips a space that is `roof_only` (a canopy, a roof surface): nobody sits on a roof, so a 12 m² non-walkable
+terrace gets no lounge set (a walked one still does). A roof surface keeps the space kind `terrace` (only its platform kind is `roof_surface`), so the readers of the
+*space* kind were checked one by one: safe as they are are `edge_guards.OUTDOOR_KINDS` and `completion.OPEN_AIR` (a roof is open air, and its edge wants a parapet band),
+`sense_rules` (open air over a room), `decor_ai` and `judge` (they read the notes and items `furnish` writes: none for a roof), `architect.py` 1656 and `sense.py` 1766
+(read `onto`: no door lands on a roof only), `model_review` 1025/1062/1084 (a roof over a room is what they look for), `tag_binding` and `completion` (read polygons
+and doors). **P3-2** `site_walk.walk_graph` takes `ground_platforms`. **P3-3/P3-4** the comment of `canopy_span_reach_m` says the total cap decides; the kind assertion of
+`test_m13_site` lists the new kinds; the legacy `grading` uses fallback does not count a roof only as a terrace or pool deck.
+
+Every reader of `site.platforms` after the grep of pass 2 (`grep -rn 'platforms' wenart`), by what it does with a roof only.
+*Use `ground_platforms`:* `landing_at` (both loops), the paths' stops, `stand_terrain`, `facade_aprons`, `wells_on_platforms`,
+`_hedge_keeps`, `over_lower_space`, `ground_holes`, `cut_flights`, the architect's path keep-out (`site_keep_out`), the flight-step
+obstacle lists (`architect.access_edge`, `architect_walk.fix_flight`), and in `grading.py` `walk_surfaces` (a path never arrives at a
+roof), the path holes and `walkable` (a path is not edged against a roof). *Skip it by kind (`terrace`, `pool`, `parking`):* the A2/A5/S1
+architect answers, `architect_rules` tree keep, the railings, `landscape` beds (1039), the parking and vehicle-access readers. Pass 3: `site_walk.walk_graph`
+(G15, `path_ends`, the architect's A6 meet and run-on fixes) takes `ground_platforms` too (its `USE_KINDS` only marks what must be reached; a roof only is no walk node, a path end at its edge is a dead end); the legacy `grading` uses fallback skips a roof only. *Read it on purpose:* `landscape` 334 (a canopy is hard ground a tree keeps out of), `model_review` and `build` (pass
+the list to `landing_at`, which skips it), `exterior_checks`, `conservation` and `site_sense` (list what was built), `outdoor_review`
+(a roof only is judged as a roof), `site.py` plan summary, `pool_extras`, `architect_details` (read railing edges, a roof has none), the
+plan-vs-model and audit readers (they list the platform and its kind). *Merge requirement:* L4's `exposed_roof._spaces` must skip
+`roof_only` records, and its parapet is this round's 0.30 m.
+
+Lesson (text for lessons add, the coordinator numbers it): A label that names a roof over an entrance is a roof over its outer
+door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the
+landing of an outdoor region only through an outer wall that faces the region. A terrace the label says nobody can walk on is a roof
+surface. The word tables carry the languages; no rule holds a word.

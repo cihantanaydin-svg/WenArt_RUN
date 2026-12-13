@@ -1264,7 +1264,7 @@ def walk_surfaces(plan: dict, gz: Callable, terrain: Optional[dict] = None) -> l
     streets = [{"id": "street", "polygon": [tuple(map(float, q[:2])) for q in a["polygon"]], "holes": [], "z": None}
                for a in plan.get("areas") or [] if a.get("kind") in ("road", "pavement")
                and len(a.get("polygon") or []) >= 3]
-    for pf in plan.get("platforms") or []:
+    for pf in S.ground_platforms(plan.get("platforms")):
         poly = pf.get("polygon") or []
         if pf.get("parent") or pf.get("elevated") or len(poly) < 3 or not isinstance(pf.get("z"), (int, float)):
             continue
@@ -1317,7 +1317,7 @@ def graded_paths(plan: dict) -> list[dict]:
     acc = accessible_paths(plan)
     holes = [h for h in [plan.get("outline") or []] + list(plan.get("copy_holes") or [])
              + [p["polygon"] for p in plan.get("pools") or []] + [w["polygon"] for w in plan.get("wells") or []]
-             + [pf["polygon"] for pf in plan.get("platforms") or [] if not pf.get("sloped")] if len(h or []) >= 3]
+             + [pf["polygon"] for pf in S.ground_platforms(plan.get("platforms")) if not pf.get("sloped")] if len(h or []) >= 3]
     landings = entrance_landings(plan)
     surfaces = walk_surfaces(plan, gz, terrain)
     out = []
@@ -1396,11 +1396,11 @@ def walkable(plan: dict) -> list:
 
     out = [a["polygon"] for a in plan.get("areas") or [] if len(a.get("polygon") or []) >= 3
            and a.get("kind") in ("path", "paving", "parking")]
-    out += [pf["polygon"] for pf in plan.get("platforms") or [] if len(pf.get("polygon") or []) >= 3]
+    out += [pf["polygon"] for pf in S.ground_platforms(plan.get("platforms")) if len(pf.get("polygon") or []) >= 3]
     terrain = plan_terrain(plan)
     if terrain:
         gz = (lambda x, y: S.ground_z(terrain, x, y))
-        for pf in plan.get("platforms") or []:
+        for pf in S.ground_platforms(plan.get("platforms")):
             fl = down_flight(pf, gz)
             if fl is not None:
                 out.append(fl["footprint"])
@@ -1904,8 +1904,8 @@ def review(site: Optional[dict], manifest: Optional[dict] = None) -> tuple[list[
                 uses.setdefault(str(o["slug"]).split("__")[0], set()).add(use)
     else:
         fs = floor_set(None, site.get("style_family"))
-        kinds = {"terrace": any(slab_use(pf) == "terrace" for pf in pfs if not pf.get("parent")),
-                 "pool_deck": any(slab_use(pf) == "pool_deck" for pf in pfs if not pf.get("parent")),
+        kinds = {"terrace": any(slab_use(pf) == "terrace" for pf in pfs if not pf.get("parent") and not pf.get("roof_only")),
+                 "pool_deck": any(slab_use(pf) == "pool_deck" for pf in pfs if not pf.get("parent") and not pf.get("roof_only")),
                  "drive": any(pf.get("kind") == "parking" for pf in pfs),
                  "path": any(a.get("kind") == "path" for a in site.get("areas") or []),
                  "steps": any(pf.get("steps_edge") is not None for pf in pfs)}
