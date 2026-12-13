@@ -13825,3 +13825,28 @@ real11: L-1 doors -3.00 / -3.00 / -3.00 / -3.00, L0 spaces elevated, plinth -3.0
 readings: only real11 and real13 change.
 Reader finding (not done here): real11's "--34.55--", "--48.79--", "--98.54--" (plot-boundary side lengths in the parcel outline) are read
 as level marks of kind ground; the reader should type a text between double dashes as a dimension, not a level.
+
+**Review pass 2 (13 Dec 2026), applied.** (P2-1) A pin is an inference and never takes the side of a drawn mark. With one or two
+ground points (one level per side) a pin used to be written as drawn (`method: vector`, confidence 1.0) and took the side of a drawn
+mark, which then shaped nothing. Now the drawn mark keeps its side; a pin takes only a free side and carries `method: inferred`,
+confidence 0.8 and the door in its note; a pin on a drawn mark's side stays out (its `site.ground.points` row `used: false` with the
+reason) and a `level_mark_mismatch` conflict (door threshold against the drawn mark) goes to the report. A drawn ground side is never
+lowered by the terrain model ("the drawn ground is kept"), so the door is not held there: the entrance step reports it below the
+ground (the existing L3 finding). The TIN surface reason counts marks and pins apart and is `inferred: true` when a pin is in it
+(real11: now "1 ground marks and 4 entrance pins (inferred: ...)", `inferred: true`; it said "5 ground marks", `inferred: false`).
+(P2-2, minimum) The entrance branch that opens onto an outdoor space no longer clears `below_ground` and the rise when the landing
+stands under the ground: real11's main entrance d_L-1_019 (threshold -3.00, ground mark lm_025 -2.50) now reads `below_ground: true`,
+`rise -0.50`, and its drawn RAMPA (`site.drawn_ramps`), which no solution builds, is a finding (conflict kind `other`, rule S5, and
+a warning) naming the door, the ramp text, the threshold, the space and the ground in front. Not done, the next round: building the
+drawn ramp from the pavement mark to the threshold (a ramp polygon from the drawn text, its slope from the 0.50 m drop), and the
+choice of the main entrance among doors that are not below the ground (the completion keeps the main it decided; the stored real11
+main stays d_L-1_019). (P2-3) `vision_check.plan_crop.exterior_level` takes the ground floor from the one rule, so with no order-0
+level it takes the lowest level at or above -0.5 m (before: the lowest level of the camera's variant). Tests: 5 new in
+`tests/test_roundS5_street_storey_20261213.py` (the one-mark wrong case, the free-side pin, the surface label, the below-ground landing,
+the drawn-ramp finding); the first three and the last two fail on c4791101. Measured: real13 unchanged by pass 2 (ground L-1, terrain
+-3.00 at its three doors, plinth -3.00, L0 spaces elevated); real11 changes in d_L-1_019 only (`rise` 0.0 -> -0.5, `below_ground`
+false -> true, the ramp finding); `infer_levels` over the stored readings: see the review report.
+
+Lesson (text for lessons add, the coordinator numbers it): "A level inferred from a door (an entrance pin) never overrides a drawn
+mark and is never written as drawn; a door that lands under the ground in front stays below the ground with its true rise, and a drawn
+ramp that no solution builds is a finding, never silent."
