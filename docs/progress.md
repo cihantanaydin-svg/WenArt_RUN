@@ -13842,7 +13842,7 @@ Lesson (text for lessons add, the coordinator numbers it): A "views apart" rule 
 **Cause** (review pass 2). The one shaded corner view of the set (`shaded_views_max: 1`) was real19's right facade at 27 % lit: a dark render of a facade that faces away from the sun, the kind the user complained about.
 
 **Rule.** `exterior_sun.shaded_views_max` is 0 in `defaults.yaml` and in `exterior.BUILTIN`: a corner slot with no sunlit view is dropped, with the reason (first reason and count, all candidates in the log). The drawn elevations and the frontal view stay exempt (never dropped for their light)
-and are noted in `exterior_sun.notes` and the build warnings. A brief that sets `shaded_views_max: 1` gets the old allowance back.
+and are noted in `exterior_sun.notes` and the build warnings. The only way back to the old allowance is to edit `defaults.yaml` and `exterior.BUILTIN` together (a pin test keeps them equal); the planner reads `BUILTIN`, no brief sets it.
 
 **Files.** `wenart/defaults.yaml`, `wenart/blender/exterior.py` (BUILTIN, drop text), `tests/test_looksL2_sun_views_20261213.py` (a parametrized test for 6 azimuths, the pin and the real19 set).
 

@@ -1460,10 +1460,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                     f"never dropped for its light")
             sun_log["kept"][p["name"]] = p["sun"]["decision"]
         elif p.get("sun"):
-            sun_log["kept"][p["name"]] = sun_outcome_text("sunlit", p["sun"])
+            p["sun"]["decision"] = sun_outcome_text("sunlit", p["sun"])
+            sun_log["kept"][p["name"]] = p["sun"]["decision"]
     if sun_dir is not None and shaded_used > SHADED_VIEWS_MAX:
         sun_log["notes"].append(
-            f"{shaded_used} fixed views (drawn elevations or the entrance view) are shaded or into the sun, more than the "
+            f"{shaded_used} fixed view(s) (drawn elevations or the entrance view) are shaded or into the sun, more than the "
             f"{SHADED_VIEWS_MAX} shaded view(s) a set may have: they are never dropped for their light, so no corner view "
             f"is shaded")
 

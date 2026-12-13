@@ -342,15 +342,26 @@ def test_by_default_no_corner_view_is_shaded_and_the_slot_is_dropped_with_its_re
     assert len([p for p in plans1 if p["view"] == "corner"]) >= len([p for p in plans if p["view"] == "corner"])
 
 
-def test_a_fixed_view_that_is_shaded_is_never_dropped_and_the_excess_is_logged(box, monkeypatch):
-    monkeypatch.setattr(E, "SHADED_VIEWS_MAX", 0)
-    plans, _dropped, log = _plan(box, _sun(225.0))
-    shaded_fixed = [p for p in plans if p["view"] in ("frontal", "elevation") and p["sun"]["status"] != "sunlit"]
-    for p in shaded_fixed:
-        assert "never dropped for its light" in p["sun"]["decision"] and "no sunlit view shows" not in p["sun"]["decision"]
-    if log["shaded_views"] > 0:
-        assert log["notes"] and "more than" in log["notes"][0]
+@pytest.mark.parametrize("az", [0.0, 45.0, 90.0])
+def test_a_fixed_view_that_is_shaded_is_never_dropped_and_the_excess_is_logged(box, az):
+    """At these suns the frontal view of the box is shaded or into the sun: it is kept, says why, and the set's note says
+    that fixed views exceed ``shaded_views_max`` (0)."""
+    plans, _dropped, log = _plan(box, _sun(az))
+    frontal = [p for p in plans if p["view"] == "frontal"]
+    assert len(frontal) == 1 and frontal[0]["sun"]["status"] != "sunlit"
+    assert "never dropped for its light" in frontal[0]["sun"]["decision"] and "no sunlit view shows" not in frontal[0]["sun"]["decision"]
+    assert log["kept"][frontal[0]["name"]] == frontal[0]["sun"]["decision"]
+    assert log["shaded_views"] >= 1 and log["notes"] and "more than the 0 shaded" in log["notes"][0]
+    assert all(p["sun"]["status"] == "sunlit" for p in plans if p["view"] == "corner")      # no corner view is shaded
     assert K.check_exterior_sun(log) == []
+
+
+def test_a_sunlit_fixed_view_has_its_decision_too(box):
+    plans, _dropped, log = _plan(box, _sun(225.0))
+    for p in plans:
+        if p["view"] in ("frontal", "elevation"):
+            assert p["sun"]["status"] == "sunlit" and p["sun"]["decision"] and log["kept"][p["name"]] == p["sun"]["decision"]
+    assert log["notes"] == []
 
 
 def test_the_log_carries_the_time_the_count_and_short_texts(box):
