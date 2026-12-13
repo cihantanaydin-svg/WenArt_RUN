@@ -1948,12 +1948,44 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
     return True, "the plan draws no window" + (" (windows only on its exposed facades, R24)" if under else "")
 
 
+def _site_notes(b: dict, side_by_level: dict, region_by_level: dict) -> dict:
+    """``{id(side text): {"regions", "spread_m", "sheet_spread_m"}}`` for the street texts that the reader's count rule calls
+    sheet text (``place: sheet_text``) but that are a site annotation repeated beside each plan (coordinator's decision of 13 Dec
+    2026, after review pass 3 of L3): the same text in ``SHEET_TEXT_REGIONS`` regions or more, at the same place in the BUILDING
+    frame (each region's own transform: ``at``) and not at one place in the sheet frame (``classify.site_note_verdict``), outside
+    the plan's outline and within ``SITE_NOTE["reach_m"]`` of it. A text with a house number is ``address``, never here."""
+    from wenart.sheets import classify as CL
+
+    groups: dict = {}
+    for lid, side in side_by_level.items():
+        reg = region_by_level.get(lid) or {}
+        t = reg.get("transform_to_building")
+        scale = math.hypot(t[0], t[3]) if t and len(t) == 6 else 1.0
+        for sp in side or []:
+            if sp.get("kind") == "street" and sp.get("place") == "sheet_text" and sp.get("at") and sp.get("point"):
+                groups.setdefault(_fold(str(sp.get("text") or "")), []).append(
+                    (lid, sp, {"region": reg.get("id") or lid, "point": sp["point"], "at": sp["at"], "scale": scale}))
+    out = {}
+    for rows in groups.values():
+        verdict = CL.site_note_verdict([r for _l, _s, r in rows])
+        if not verdict or verdict["verdict"] != "site_note":
+            continue
+        note = {"regions": verdict["regions"], "spread_m": verdict["spread_m"], "sheet_spread_m": verdict["sheet_spread_m"]}
+        for lid, sp, _r in rows:
+            outline = Level(b, lid).outline
+            if outline is not None and not outline.is_empty and \
+                    not outline.contains(Point(sp["at"])) and outline.distance(Point(sp["at"])) <= CL.SITE_NOTE["reach_m"]:
+                out[id(sp)] = note
+    return out
+
+
 def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list:
     """``site.streets`` (review pass 2 of L3, S3; pure but for the record): the streets the drawing names, from the side
     texts of kind street of every plan (``sheets.storeys.side_texts``: the language-neutral street pattern), each on the
     side of the building it lies on (``facades.street_sides``) with its evidence. One record per side and name."""
     from wenart.ingest import facades as FC
 
+    notes = _site_notes(b, side_by_level, region_by_level)
     found = []
     for lid, side in side_by_level.items():           # each text lies beside its own plan: its side of that plan's outline
         outline = Level(b, lid).outline
@@ -1964,11 +1996,13 @@ def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list
         # alike (an address of the title block) is no evidence: the reader logs it as ``street_words_excluded``, never a
         # street here. A reading stored before the verdict existed has no ``place``: its region box stands in
         def counts(sp) -> bool:
+            if id(sp) in notes:
+                return True                      # a site annotation repeated beside each plan (``_site_notes``)
             if sp.get("place") is not None:
                 return sp["place"] == "keep"
             pt = sp.get("point") or sp["at"]
             return not box or (box[0] <= pt[0] <= box[2] and box[1] <= pt[1] <= box[3])
-        items = [dict(sp, _region=reg) for sp in side or []
+        items = [dict(sp, _region=reg, _note=notes.get(id(sp))) for sp in side or []
                  if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip() and counts(sp)]
         found += FC.street_sides(outline, items)
     out, seen = [], set()
@@ -1983,7 +2017,8 @@ def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list
                     "at": [round(it["at"][0], 3), round(it["at"][1], 3)],
                     "evidence": [{"file": reg.get("file"), "page": reg.get("page"), "layer": it.get("layer"),
                                   "entity": it.get("entity"), "method": "vector", "confidence": 1.0,
-                                  "region_id": reg.get("id")}],
+                                  "region_id": reg.get("id"), **({"decided_by": "repeated_site_note", **it["_note"]}
+                                                                 if it.get("_note") else {})}],
                     "source": "documents"})
     return out
 

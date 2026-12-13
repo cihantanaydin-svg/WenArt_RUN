@@ -627,6 +627,9 @@ def test_the_street_text_verdict_is_the_readers_and_the_completion_applies_it():
     from wenart.textfold import has_house_number
     assert all(has_house_number(t) for t in ("Marmara Cad. 1. Erenler Merkezi No:22/78", "HALIL ORMAN CAD.NO:101", "Elm St Nr. 4"))
     assert not any(has_house_number(t) for t in ("Elm Street", "Nora Street", "Anno Road", "Number Road", "Sokak 12"))
+    shared_addr = _txt("Elm Street No: 5", (50.0, 70.0), 5)
+    reg_sh = _region([shared_addr], shared={T.fold("Elm Street No: 5"): CL.SHEET_TEXT_REGIONS})
+    assert ST.side_texts(reg_sh, [(shared_addr, "plan.dwg")])[0]["place"] == "address"         # also when repeated
     adr = _txt("Elm Street No: 22", (50.0, 52.0), 4)
     got = ST.side_texts(_region([adr]), [(adr, "plan.dwg")])
     assert [(r["text"], r["place"]) for r in got] == [("Elm Street No: 22", "address")]
@@ -636,6 +639,52 @@ def test_the_street_text_verdict_is_the_readers_and_the_completion_applies_it():
     recs = C._street_records(b, side, {lid: {"id": "r1", "file": "plan.dwg", "page": 1}})
     assert [r["name"] for r in recs] == ["Oak Road"]            # the one the reader keeps
     assert C._street_records(b, {lid: [dict(r, at=[5.0, -9.0]) for r in rows[:1]]}, {lid: {}}) == []
+
+
+def test_a_text_the_count_rule_calls_sheet_text_is_a_site_note_when_it_repeats_in_the_building_frame(monkeypatch):
+    """Coordinator's decision after review pass 3: a text in >= SHEET_TEXT_REGIONS regions is sheet text when it stands at one
+    place in the SHEET frame (a stamp); a street name that stands at one place in the BUILDING frame beside each storey's plan
+    (the regions' sheet points differ, each plan's own transform brings them together) is a repeated site annotation, kept with
+    its evidence; with a house number it is an address."""
+    from wenart.ingest import completion as C
+    from wenart.sheets import classify as CL
+
+    class Lvl:
+        def __init__(self, b, lid, texts=None):
+            self.outline = Polygon(OUTLINE)
+    monkeypatch.setattr(C, "Level", Lvl)
+    mirror = lambda ox: {"transform_to_building": [-0.01, 0.0, ox, 0.0, 0.01, 0.0]}
+    lids = ["L1", "L2", "L3"]
+
+    def case(points, at, place="sheet_text", text="Elm Street"):
+        side = {l: [{"kind": "street", "text": text, "point": list(p), "at": list(at), "place": place, "entity": "E", "layer": "T"}]
+                for l, p in zip(lids, points)}
+        regs = {l: dict({"id": f"r{k}", "file": "plan.dwg", "page": 1}, **mirror(100.0 * (k + 1))) for k, l in enumerate(lids)}
+        return C._street_records({"levels": []}, side, regs)
+    below = (5.0, -9.0)                                           # beside the outline, in the building frame
+    # sheet-frame repeat: one sheet point in the three regions (a stamp): stays sheet text, no street
+    same = [(3000.0, 4000.0)] * 3
+    assert case(same, below) == []
+    # building-frame repeat: three different sheet points, the same building point: a street, with the evidence
+    recs = case([(9500.0, 10.0), (19500.0, 10.0), (29500.0, 10.0)], below)
+    assert [(r["side"], r["name"]) for r in recs] == [("-y", "Elm Street")]
+    ev = recs[0]["evidence"][0]
+    assert ev["decided_by"] == "repeated_site_note" and ev["regions"] == 3 and ev["spread_m"] == 0.0 and K.check_site_streets(recs) == []
+    # the same with a house number: an address (the reader's verdict), never a street
+    assert case([(9500.0, 10.0), (19500.0, 10.0), (29500.0, 10.0)], below, place="address", text="Elm Street No: 4") == []
+    # texts of the three regions that do not agree in the building frame: sheet text; one plan region only: no repeat to speak of
+    far = {l: [{"kind": "street", "text": "Elm Street", "point": [9500.0 * (k + 1), 10.0], "at": [5.0 + 9.0 * k, -9.0],
+                "place": "sheet_text"}] for k, l in enumerate(lids)}
+    assert C._street_records({"levels": []}, far, {l: {"id": f"r{k}"} for k, l in enumerate(lids)}) == []
+    rows = [{"region": f"r{k}", "point": [1000.0 * k, 5.0], "at": [5.0, -9.0], "scale": 0.01} for k in range(1)]
+    assert CL.site_note_verdict(rows) is None
+    v = CL.site_note_verdict(rows + [{"region": "r2", "point": [2000.0, 5.0], "at": [5.5, -9.0], "scale": 0.01}])
+    assert v["verdict"] == "site_note" and v["regions"] == 2 and v["spread_m"] == 0.5
+    two = case([(9500.0, 10.0), (19500.0, 10.0)], below)       # two plans show it (a section carries the third): enough
+    assert [r["evidence"][0]["regions"] for r in two] == [2]
+    assert case([(3000.0, 4000.0)] * 2, below) == []            # two plans, one sheet place: a stamp
+    # a text farther from the outline than the street reach is no street beside the plot
+    assert case([(9500.0, 10.0), (19500.0, 10.0), (29500.0, 10.0)], (5.0, -9.0 - CL.SITE_NOTE["reach_m"] - 1.0)) == []
 
 
 def test_the_side_texts_of_a_mirrored_plan_land_where_the_region_maps_them():

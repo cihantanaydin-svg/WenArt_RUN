@@ -952,7 +952,7 @@ def side_texts(region, texts: list, others: tuple = ()) -> list:
             # review pass 3 of L3 (S1): the reader's own verdict on where the street text stands (``classify.street_text_place``:
             # outside the drawing's outline, a sheet text, or kept), so the completion applies the same rule as the reader
             row["place"] = CL.street_text_place(region, t, CL.plan_shown(region))
-            if row["place"] == "keep" and TF.has_house_number(t.text):
+            if row["place"] in ("keep", "sheet_text") and TF.has_house_number(t.text):
                 row["place"] = "address"          # a number word and a number ('CAD.NO:101'): an address, not a street
         out.append(row)
     return out

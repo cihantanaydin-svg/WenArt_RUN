@@ -207,6 +207,43 @@ def street_text_place(region: Region, text, plan_features: bool = True) -> str:
         return "sheet_text"
     return "keep"
 
+# 13 Dec 2026 (looks round L3, decision of the coordinator after review pass 3): the street names of real19 stand beside the plan of
+# each of three storeys (a plan that repeats its site context), so "the same text in SHEET_TEXT_REGIONS regions" alone cannot mean
+# sheet text. A text of that count is sheet text when it stands at the same place in the SHEET frame in those regions (a title
+# block, a legend, an address stamp: the same sheet point, the regions overlap or share the stamp); it is a repeated site
+# annotation when it stands at the same place in the BUILDING frame (each region's own transform: a mirrored plan too) while its
+# sheet points differ. ``spread_m``: how far apart the building-frame points of one text may lie (a label typed again a little
+# off on each floor); ``sheet_same_m``: how far apart the sheet points may lie to count as one place; ``reach_m``: how far from
+# the building's outline such a text may lie to be a street beside the plot (the caller measures it); ``min_regions``: how many
+# PLAN regions must show it (the count rule has met ``SHEET_TEXT_REGIONS`` carriers of any kind, a section or an elevation too).
+SITE_NOTE = {"min_regions": 2, "spread_m": 2.0, "sheet_same_m": 0.5, "reach_m": 15.0}
+
+
+def site_note_verdict(rows: list) -> Optional[dict]:
+    """Where the regions of one sheet carry one text (pure): ``rows`` ``[{"region", "point" (sheet units), "at" (building frame,
+    metres), "scale" (metres per sheet unit)}]``, one per plan region that shows it. None when fewer than
+    ``SITE_NOTE["min_regions"]`` plan regions do (one place says nothing about a repeat); else ``{"verdict": "sheet_text" | "site_note", "regions": n, "spread_m": the widest
+    building-frame distance between two of them, "sheet_spread_m": the same in the sheet frame}``: ``site_note`` when the
+    building-frame points agree within ``SITE_NOTE["spread_m"]`` and the sheet points do not agree within ``sheet_same_m``."""
+    by_region = {}
+    for r in rows:
+        by_region.setdefault(r["region"], r)
+    pts = list(by_region.values())
+    if len(pts) < SITE_NOTE["min_regions"]:
+        return None
+
+    def widest(key, scale=False):
+        w = 0.0
+        for i, a in enumerate(pts):
+            for c in pts[i + 1:]:
+                d = math.dist(a[key], c[key])
+                w = max(w, d * (max(a.get("scale") or 0.0, c.get("scale") or 0.0) if scale else 1.0))
+        return round(w, 3)
+    spread, sheet = widest("at"), widest("point", scale=True)
+    site = spread <= SITE_NOTE["spread_m"] and sheet > SITE_NOTE["sheet_same_m"]
+    return {"verdict": "site_note" if site else "sheet_text", "regions": len(pts), "spread_m": spread, "sheet_spread_m": sheet}
+
+
 
 def plan_shown(region: Region) -> bool:
     """The region shows plan features (two room labels, two door swings, no site words) as its features recorded them."""
