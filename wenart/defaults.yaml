@@ -118,6 +118,9 @@ brief:
   storeys: null                    # 6 Nov 2026 (real21): the user's storey count at and above the ground floor; null = counted
                                    # from the documents (sections, floor lists, area table, zoning texts, else a type default:
                                    # wenart/sheets/storeys.py); the top drawn plan stands for the storeys not drawn
+  blocks:                          # 13 Dec 2026 (structure round S1, wenart/sheets/blocks.py): a drawing that holds plans of several blocks
+    build: null                    # (a block title and an area table each): the tag of the block to build ('A'); null = the block with the most
+                                   # plans (a tie: the one with a ground plan), asked as the architect's open point N1b:block; a brief input
   site: full                       # full = plot, paving, grass, plot wall, parking as drawn | ground = a neutral ground plane
   exterior:                        # words for the outside; "" = style words where they fit, else style.exterior_fallback (assumed)
     facade: ""
@@ -192,6 +195,17 @@ levels:
   railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
   partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
+
+# Structure round S1 (13 Dec 2026, wenart/sheets/blocks.py: the plans of different blocks are never stacked into one house): the
+# thresholds that match a plan to its block (a copy is BUILTIN in wenart/sheets/blocks.py; a test pins the two)
+block_reading:
+  title_reach_m: 3.0               # a block title outside a plan's box but this near it names the plan's block
+  table_reach_h: 8.0               # an area text this many title heights from a block title outside the plans is that block's
+  area_match: 0.12                 # a plan's gross area within this share of an area text of a block is that block's ...
+  margin_min: 0.05                 # ... and the next block's share is at least this much larger (else the plan stays undecided)
+  size_match: 0.10                 # a plan's outline sides within this share of a titled plan of the block are that block's
+  copy_rms_m: 0.15                 # two plans of one block whose outlines fit within this RMS ...
+  copy_inside: 0.95                # ... with this share of one over the other are copies of one typical floor
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

@@ -984,6 +984,74 @@ def check_anchor_effect(e: dict, where: str) -> list:
     return out
 
 
+# ------------------------------------------------------------------------------------------------------ the blocks
+BLOCK_DECIDED_BY = ("title", "code", "agent", "undecided")
+
+
+def check_blocks(rec, where: str = "blocks") -> list:
+    """The record of ``wenart.sheets.blocks.resolve`` (round S1, 13 Dec 2026; ``sheets.json`` ``blocks``, ``building.json``
+    ``level_inference.storeys.blocks``; None = the drawing names no two blocks). Consumers: the storeys stage (``levels_count``),
+    ``reading_check`` (``block_findings``, ``inferred_lines``: ``not_built``, ``plans``, ``built``, ``open_point``), the architect's
+    question N1b (``tags``, ``open_point``, ``built``) and the sheets report. Every plan carries its block, ``decided_by`` and
+    margin; every plan left out names its block and the reason."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: not a record"]
+    out = []
+    tags = rec.get("tags")
+    if not (isinstance(tags, list) and len(tags) >= 2 and all(_text(t) for t in tags)):
+        out.append(f"{where}: tags {tags!r} are not a list of at least two block tags")
+        tags = []
+    if rec.get("built") not in tags:
+        out.append(f"{where}: built {rec.get('built')!r} is none of the tags")
+    if rec.get("built_by") not in ("brief", "architect", "code"):
+        out.append(f"{where}: built_by {rec.get('built_by')!r} is none of brief, architect, code")
+    if not _text(rec.get("built_reason")):
+        out.append(f"{where}: built_reason is missing")
+    if not _num(rec.get("built_margin")):
+        out.append(f"{where}: built_margin is not a number")
+    plans = rec.get("plans")
+    if not (isinstance(plans, list) and plans):
+        out.append(f"{where}: plans is not a list of plans")
+        plans = []
+    for i, x in enumerate(plans):
+        w = f"{where}/plans/{i}"
+        if not isinstance(x, dict):
+            out.append(f"{w}: not a record")
+            continue
+        if not _text(x.get("region")):
+            out.append(f"{w}: region is missing")
+        if x.get("decided_by") not in BLOCK_DECIDED_BY:
+            out.append(f"{w}: decided_by {x.get('decided_by')!r} is none of {', '.join(BLOCK_DECIDED_BY)}")
+        if (x.get("block") is None) != (x.get("decided_by") == "undecided"):
+            out.append(f"{w}: block {x.get('block')!r} does not fit decided_by {x.get('decided_by')!r}")
+        if x.get("block") is not None and x.get("block") not in tags:
+            out.append(f"{w}: block {x.get('block')!r} is none of the tags")
+        if not _num(x.get("margin")):
+            out.append(f"{w}: margin is not a number")
+        if not _text(x.get("reason")):
+            out.append(f"{w}: reason is missing")
+        if not isinstance(x.get("built"), bool):
+            out.append(f"{w}: built is not true or false")
+    for i, n in enumerate(rec.get("not_built") or []):
+        if not (isinstance(n, dict) and _text(n.get("region")) and n.get("block") in tags and _text(n.get("reason"))
+                and n.get("block") != rec.get("built")):
+            out.append(f"{where}/not_built/{i}: needs a region, a block other than the one built and a reason")
+    for i, t in enumerate(rec.get("typical") or []):
+        if not (isinstance(t, dict) and _text(t.get("region")) and isinstance(t.get("orders"), list) and t["orders"]
+                and _text(t.get("reason"))):
+            out.append(f"{where}/typical/{i}: needs a region, the orders it stands for and a reason")
+    op = rec.get("open_point")
+    if not (isinstance(op, dict) and _text(op.get("key")) and op.get("default") == rec.get("built")
+            and isinstance(op.get("options"), list) and _text(op.get("question"))):
+        out.append(f"{where}/open_point: needs a key, the block built as its default, the options and the question")
+    lc = rec.get("levels_count")
+    if lc is not None and not (isinstance(lc, int) and not isinstance(lc, bool) and 1 <= lc <= 60):
+        out.append(f"{where}: levels_count {lc!r} is not a storey count")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
@@ -1012,6 +1080,8 @@ def check_building(building) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_page_records(building)
+    out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
+                        "level_inference/storeys/blocks")
     out += check_completions(building)
     out += check_agent_completions(building)
     out += check_agent_finding_verdicts(building)

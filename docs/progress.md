@@ -13748,3 +13748,74 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S1: plans of two blocks are never stacked into one house (13 Dec 2026)
+
+Task (user, 13 Dec 2026: "Terrible renders continues you need to fix them"; diagnosis of the pod 9cptbj0ife95m0 renders, defect 1 of real19).
+
+**Cause.** real19's drawing holds two blocks: "A BLOK" (2+1 flats, ground 172 m2, upper 253 m2, drawn on r4 and r6) and "B BLOK" (3+1,
+ground 206 m2, upper 289 m2, drawn on r5; the site plan r1 shows them side by side). The sheets stage stacked the plans by the brief's
+`plan_levels` (a brief input, never truth) and nothing checked which block a plan belongs to (`storeys._first` and `floor_role` compare
+only the base plan with one table). Built: L1 = L3 = block A (17.67 m wide), L2 = block B (20.46 m), L0 = the larger ground plan (21.93
+m): L2 overhung L1/L3 by 0.81 m west and 1.98 m east, the ground floor by 2.23 m and 2.03 m, and every storey had its own window rhythm.
+
+**Rule (general, `wenart/sheets/blocks.py`).** After the plans got their levels and before the storeys are counted, every plan is matched to
+its block by the drawing's own evidence (code measures, `decided_by` and the margin are recorded): a block title on or within
+`title_reach_m` of the plan (`A BLOK`, `BLOCK B`, `BAU 2` ... the title words of the languages the pipeline reads); else the block whose
+area table (`OTURUM` / `NORMAL`, read on the block's plans or beside a title elsewhere) its measured gross area matches within
+`area_match` with `margin_min` to the next block; else the block whose titled plans have its outline size (`size_match`); else
+`undecided` (kept, listed, asked; the hook for the vision model's decision, `decisions`, is in place and not wired). When two or more
+blocks have plans, ONE block is built: the brief's `blocks: {build: X}`, else the architect's answer `N1b:block`, else the block with the
+most plans (a tie: the one with a ground plan, then the first tag). The plans of the other blocks are left out (`use: ignored`,
+"another block, not built", listed in `sheets.json` `blocks`, the sheets report, the self-check as RC6 major and as a section of
+`reading_check.md`). The built block's plans whose outlines are copies (`copy_rms_m`, `copy_inside`; a ground plan never) are one
+typical-floor plan standing for the run of storeys they were drawn for; a storey the block has no plan for takes the typical floor
+repeated (the plan above the gap stands for it, `how: block`, `inferred` with the reason); the storeys the brief's levels counted stay
+counted (new ladder rung `plan_levels`, 0.75, after the user's and the architect's). A drawing that names one block or none is read as
+before (no record). The open point `N1b:block` (major) is the architect's question (`architect_storeys.review_block`, option
+`build_block`, key in `architect_answers.json`); the brief's `plan_levels` stays a brief input and is asked again where it contradicts
+the block evidence (conflict `other`, warning, the question's text).
+
+**Files.** `wenart/sheets/blocks.py` (new), `wenart/sheets/storeys.py` (`evidence_texts` leaves the texts of a plan of another block out, the
+`plan_levels` rung, `infer(..., blocks=)`), `wenart/sheets/__init__.py` (the call, `sheets.json` `blocks`, `multi_region`),
+`wenart/sheets/report.py`, `wenart/reading_check/__init__.py` (`block_findings`, the blocks section of `inferred_lines`),
+`wenart/ingest/completion.py` (`summary` carries the record), `wenart/schema/contracts.py` (`check_blocks`, in `check_building`),
+`wenart/schema/sheets.schema.json`, `wenart/blender/architect_storeys.py`, `architect_actions.py`, `architect.py` (N1b),
+`wenart/brief.py` and `wenart/defaults.yaml` (`brief.blocks.build`, the thresholds `block_reading:`, pinned equal to
+`blocks.BUILTIN` by a test), `tests/test_brief.py` (the assumed keys list gets `blocks.build`).
+
+**Tests.** `tests/test_roundS1_blocks_20261213.py`, 37: generated two-block drawings (ground B, 1st A, 2nd B, 3rd A, titled `n. KAT PLANI`,
+no project word): the block titles in 6 languages and what is no title; the plans of two blocks not stacked; the missing storey repeats the
+typical floor and the count stays 4; the brief's and the architect's choice; the copies merge, the ground plan never; a plan with no title
+takes its block by area, an odd plan stays undecided and kept; one block or none reads as before; the pipeline's building (every upper
+storey the same outline, the record keeps `check_building`), the self-check lines and the report; the contract refuses a record that hides a
+decision; N1b asked and answered; the thresholds equal `defaults.yaml`. Fail on `54d4743e`: the generated drawing there builds L0 14.0 m wide, L1 10.0, L2 14.0,
+L3 10.0 (the jagged stack) and has no record. Pass here: 37. Also run (all pass): `test_brief`, `test_agent_brief`, `test_completion_20261106`,
+`test_sheets_stage|pipeline|classify`, `test_roundS1_storey_twice`, `test_architect`, `test_reading_check_20261102|wiring_20261105`, `test_m10_contracts`.
+
+**Measured on real19 (the sheets stage + ingest, the outlines of walls + rooms, `outl.py`).**
+
+| | before (`54d4743e`) | after (block B built, the rule's choice) | after with `blocks: {build: A}` |
+|---|---|---|---|
+| plans read for L0, L1, L2, L3 | r3 (B), r4 (A), r5 (B), r6 (A) | r3 (L0); r5 stands for L1 and L2; L3 copied from it | A only: r6 stands for L1-L3, L0 inferred from it |
+| outline width L0 / L1 / L2 / L3 (m) | 21.93 / 17.67 / 20.46 / 17.67 | 21.93 / 20.46 / 20.46 / 20.46 | 17.7 (footprint cut) / 17.68 / 17.68 / 17.68 |
+| IoU L1-L2, L1-L3, L2-L3 | 0.825, 0.998, 0.825 | 1.0, 1.0, 1.0 | 1.0, 1.0, 1.0 |
+| overhang of L2 past L1 (west / east) | 0.81 / 1.98 m | 0 / 0 | 0 / 0 |
+| ground floor past L1 (west / east) | 2.23 / 2.03 m | 1.42 / -0.05 m (ground plan r3 is drawn wider) | 0 (inside: footprint 172.8 m2 = OTURUM 172) |
+| self-check | ready, 2 major | ready, 3 major (2 RC6: the plans of block A not built; RC4 2 -> 1) | not run |
+
+The plans of block B are `decided_by title` (r5) and `code` (r3: gross 304.5 m2 against B's NORMAL 289, 5.4 % off, A's 15 % off, margin 0.15); the
+two blocks have two plans each, so the tie goes to block B (it has the ground plan r3), as the rule says. `regress` on real19 against the
+stored baseline was already "REGRESSED" at `54d4743e` (reader round 6 moved it, baseline not updated); before -> after: L1 windows 7 -> 10,
+L1 room area 210 -> 242 m2, L3 the same (the plan now is B's); no level lost, verdict `ready` both. Block A built instead gives the cleaner
+stack (no overhang at all); the user can choose it with `blocks: {build: A}` or the answer to N1b.
+
+**Not done.** The vision model's decision of an undecided plan (the `decisions` parameter is there, nothing writes it). The ground plan r3 is
+drawn 1.4 m wider on the west than the typical floor of its block (it holds an unlabelled east zone of 93 m2): not a block question, left.
+
+Lesson (text for lessons add, the coordinator numbers it): Before plans are stacked into one house, every plan must be matched to its own
+block by the drawing's evidence (a block title on or near the plan, the block's area table, its outline size); plans of different blocks are
+never stacked silently: one block is built (the brief's or the architect's choice, else the one with the most plans, a tie to the one with a
+ground plan), the others are listed as "another block, not built", the storeys the block has no plan for repeat its typical floor (inferred),
+the brief's plan_levels stays a brief input and is asked again (N1b:block); the measure is the storey outlines' IoU of the typical floors (1.0)
+and no slab overhang past the storey below.

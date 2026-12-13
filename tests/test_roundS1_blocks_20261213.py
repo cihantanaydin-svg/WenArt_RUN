@@ -1,0 +1,372 @@
+"""Structure round S1 (13 Dec 2026): the plans of two blocks are never stacked into one house (``wenart.sheets.blocks``).
+
+real19's drawing holds two blocks ("A BLOK": 2+1 flats, ground 172 m2, upper 253 m2 on two plans; "B BLOK": 3+1, ground 206 m2,
+upper 289 m2 on one) and the brief's ``plan_levels`` (a brief input, never truth) stacked A, B, A and a ground plan of the larger
+block into one house: the upper storey overhung the one below by 2 m on one side and stood back on the other.
+
+The tests hold the rule on generated drawings (no project data, no project word in the code):
+
+(a) a block title is read in every language the pipeline reads, and never inside a longer word;
+(b) every plan is matched to its block by its title, else by its area against the block's table, else by its outline size, else it
+    stays ``undecided`` (kept, asked), with ``decided_by`` and the margin;
+(c) plans of different blocks are never stacked: one block is built (the brief's, the architect's, else the one with the most plans,
+    a tie to the one with a ground plan), the others are listed as "another block, not built";
+(d) the plans of the built block that repeat one typical floor are one typical-floor plan standing for the run of storeys; a storey
+    no plan of the block draws takes the typical floor repeated (inferred, with the reason); the ground plan is never merged;
+(e) the storeys the brief's levels counted stay counted (the ``plan_levels`` rung);
+(f) a drawing that names one block, or none, is read as before (no record); the record keeps its contract, is listed in the
+    self-check and the report, and the open point N1b is the architect's question;
+(g) the thresholds are the ones of ``defaults.yaml``.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import ezdxf
+import pytest
+import yaml
+from shapely.geometry import box as shp_box
+
+import wenart.sheets as SH
+from _sheets_fixture import _blocks, _rect
+from wenart import brief as BR
+from wenart.blender import architect_storeys as ASTO
+from wenart.reading_check import block_findings, inferred_lines
+from wenart.schema import contracts as CT
+from wenart.sheets import blocks as BK
+from wenart.sheets import storeys as ST
+
+ROOT = Path(__file__).resolve().parents[1]
+
+A = dict(w=1000.0, d=800.0, ground=60, typical=72)       # block A: a 10 x 8 m plan, table 60 / 72 m2
+B = dict(w=1400.0, d=800.0, ground=90, typical=104)      # block B: a 14 x 8 m plan, table 90 / 104 m2
+
+
+# ------------------------------------------------------------------------------------------------ a generated drawing
+def _plan(msp, origin, title, block, dims, tag=True, table=True):
+    ox, oy = origin
+    w, d, o = dims["w"], dims["d"], 20.0
+    _rect(msp, ox, oy, ox + w, oy + o, "DUVAR", hatch=True)
+    _rect(msp, ox, oy + d - o, ox + w, oy + d, "DUVAR", hatch=True)
+    _rect(msp, ox, oy + o, ox + o, oy + d - o, "DUVAR", hatch=True)
+    _rect(msp, ox + w - o, oy + o, ox + w, oy + d - o, "DUVAR", hatch=True)
+    _rect(msp, ox + w / 2 - 5, oy + o, ox + w / 2 + 5, oy + d - o, "DUVAR", hatch=True)
+    for i, name in enumerate(("SALON", "ODA")):
+        msp.add_mtext(f"{name}\\P30.0M2", dxfattribs={"insert": (ox + w * (0.25 + 0.5 * i), oy + d / 2), "char_height": 15,
+                                                      "layer": "0"})
+    msp.add_blockref("KAPI", (ox + 200, oy + d - o - 100), dxfattribs={"layer": "KAPI"})
+    msp.add_blockref("MERDIVEN", (ox + w - 180, oy + 100), dxfattribs={"layer": "MERDIVEN"})
+    if title:
+        msp.add_text(title, height=50, dxfattribs={"insert": (ox, oy - 150), "layer": "0"})
+    if tag:
+        msp.add_text(f"{block} BLOK", height=60, dxfattribs={"insert": (ox + 30, oy + d + 40), "layer": "0"})
+    if table:
+        msp.add_text(f"OTURUM {dims['ground']} M2", height=35, dxfattribs={"insert": (ox + w - 400, oy + d + 90), "layer": "0"})
+        msp.add_text(f"NORMAL {dims['typical']} M2", height=35, dxfattribs={"insert": (ox + w - 400, oy + d + 40), "layer": "0"})
+
+
+def project(tmp_path, rows, brief=None, name="p"):
+    """``rows``: ``[(title, block, dims, origin, tag, table)]``; the plans carry a level title ('1. KAT PLANI'), as a drawing's
+    own titles stack plans of different blocks too."""
+    d = tmp_path / name
+    d.mkdir()
+    doc = ezdxf.new("R2013")
+    doc.units = 5
+    _blocks(doc)
+    msp = doc.modelspace()
+    for title, blk, dims, origin, *rest in rows:
+        _plan(msp, origin, title, blk, dims, *(rest or [True, True]))
+    doc.saveas(d / "two.dxf")
+    if brief:
+        (d / "brief.yaml").write_text(yaml.safe_dump(brief), encoding="utf-8")
+    return d
+
+
+def two_blocks(tmp_path, brief=None, name="p"):
+    # ground B, 1st A, 2nd B, 3rd A: the stack real19's brief gives
+    return project(tmp_path, [("ZEMİN KAT PLANI", "B", B, (500, 2500)), ("1. KAT PLANI", "A", A, (2500, 2500)),
+                              ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))], brief, name)
+
+
+def read(tmp_path, rows=None, brief=None, name="p"):
+    d = project(tmp_path, rows, brief, name) if rows is not None else two_blocks(tmp_path, brief, name)
+    return SH.run(d, tmp_path / f"out_{name}", no_ai=True).doc
+
+
+def use_of(doc):
+    return {r["id"]: (r["use"], (r.get("level") or {}).get("id")) for r in doc["regions"] if r["class"] == "floor_plan"}
+
+
+# ---------------------------------------------------------------------------------------------------------------- (a)
+@pytest.mark.parametrize("text,tag", [("A BLOK", "A"), ("B BLOK", "B"), ("BLOK C", "C"), ("BLOCK B2", "B2"), ("Block 3", "3"),
+                                      ("BAU A", "A"), ("A-BLOK", "A"), ("a blok 1. kat plani", "A"), ("TOWER B", "B"),
+                                      ("TORRE 2", "2"), ("GEBÄUDE C", "C")])
+def test_a_block_title_is_read_in_the_languages_the_pipeline_reads(text, tag):
+    assert BK.tag_of(text) == tag
+
+
+@pytest.mark.parametrize("text", ["IMAR BLOK", "BLOK", "1. KAT PLANI", "BLOK KAT PLANI", "2+1 DAİRE", "NORMAL 253 M2", "OTURUM", "BLOCKED"])
+def test_a_word_that_only_ends_in_a_block_word_is_no_block_title(text):
+    assert BK.tag_of(text) is None
+
+
+# ------------------------------------------------------------------------------------------------ (c) (d) (e) the drawing
+def test_plans_of_two_blocks_are_not_stacked_into_one_house(tmp_path):
+    doc = read(tmp_path)
+    rec = doc["blocks"]
+    assert rec["tags"] == ["A", "B"] and rec["n_blocks"] == 2
+    by_plan = {x["region"]: x for x in rec["plans"]}
+    assert {k: v["block"] for k, v in by_plan.items()} == {"r1": "B", "r2": "A", "r3": "B", "r4": "A"}
+    assert all(v["decided_by"] == "title" and v["margin"] > 0 and v["evidence"] for v in by_plan.values())
+    assert rec["built"] == "B" and rec["built_by"] == "code"
+    assert "ground plan" in rec["built_reason"]
+    assert [n["region"] for n in rec["not_built"]] == ["r2", "r4"]
+    uses = use_of(doc)
+    assert uses["r2"][0] == uses["r4"][0] == "ignored" and uses["r1"][0] == uses["r3"][0] == "read"
+    reasons = {r["id"]: r["ignored_reason"] for r in doc["regions"]}
+    assert reasons["r2"].startswith(ST.OTHER_BLOCK) and reasons["r4"].startswith(ST.OTHER_BLOCK)
+    # every level is built from a plan of the built block: none from block A
+    assert {lv["base_region"] for lv in doc["levels"]} == {"r1", "r3"}
+    assert [lv["id"] for lv in doc["levels"]] == ["L0", "L1", "L2", "L3"]
+
+
+def test_the_storeys_the_brief_counted_stay_counted_and_the_missing_one_repeats_the_typical_floor(tmp_path):
+    doc = read(tmp_path)
+    rec = doc["blocks"]
+    assert rec["levels_count"] == 4
+    run = rec["typical"][0]
+    assert run["region"] == "r3" and run["orders"] == [1, 2] and run["inferred"] == ["L1"]
+    assert "L1" in run["reason"] and "typical floor is repeated" in run["reason"]
+    st = doc["storeys"]
+    assert st["count"] == 4 and st["rule"] == "plan_levels"
+    assert [i["level_id"] for i in st["inferred"]] == ["L3"]
+    assert st["blocks"]["built"] == "B"
+    typical = {lv["id"]: lv.get("typical_of") for lv in doc["levels"]}
+    assert typical == {"L0": None, "L1": None, "L2": "L1", "L3": "L1"}
+    assert any("block B: r3 stands for L1, L2" in w and "(inferred)" in w for w in doc["warnings"])
+
+
+def test_the_brief_names_the_block_to_build_and_the_copies_of_its_typical_floor_become_one_plan(tmp_path):
+    doc = read(tmp_path, brief={"blocks": {"build": "A"}})
+    rec = doc["blocks"]
+    assert rec["built"] == "A" and rec["built_by"] == "brief" and rec["built_margin"] == 1.0
+    assert [n["region"] for n in rec["not_built"]] == ["r1", "r3"]
+    assert rec["merged"] == [{"region": "r2", "into": "r4", "level_id": "L1"}]
+    run = rec["typical"][0]
+    assert run["region"] == "r4" and run["orders"] == [1, 2, 3] and run["inferred"] == ["L2"]
+    uses = use_of(doc)
+    assert uses["r4"][0] == "read" and uses["r2"][0] == "ignored"
+    # block A draws no ground plan: its ground floor is the typical floor's, inferred (the storeys stage)
+    assert [lv["id"] for lv in doc["levels"]] == ["L0", "L1", "L2", "L3"] and {lv["base_region"] for lv in doc["levels"]} == {"r4"}
+    assert doc["storeys"]["ground_from_typical"] is True and doc["storeys"]["count"] == 4
+    assert rec["built"] == rec["open_point"]["default"]
+
+
+def test_a_ground_plan_is_never_merged_into_the_typical_floor_it_looks_like(tmp_path):
+    # the ground plan of block B has the outline of its typical floor: it keeps its own layout
+    doc = read(tmp_path)
+    assert use_of(doc)["r1"] == ("read", "L0") and doc["blocks"]["merged"] == []
+
+
+def test_a_bad_block_in_the_brief_is_refused_by_the_brief_and_the_drawing_is_read_by_the_evidence(tmp_path):
+    d = two_blocks(tmp_path, {"blocks": {"build": "Z"}})
+    doc = SH.run(d, tmp_path / "out", no_ai=True).doc
+    assert doc["blocks"]["built"] == "B" and doc["blocks"]["built_by"] == "code"
+    got = BR.load_brief(d)
+    assert got["values"]["blocks"]["build"] == "Z"        # a tag the drawing does not hold is kept as given and not found
+    got = BR.load_brief(two_blocks(tmp_path, {"blocks": {"build": "ABCDE"}}, "q"))
+    assert got["values"]["blocks"]["build"] is None and any("blocks.build" in w for w in got["warnings"])
+
+
+def test_the_architects_answer_names_the_block_when_the_brief_does_not(tmp_path):
+    d = two_blocks(tmp_path)
+    (d / "architect_answers.json").write_text(json.dumps({"answers": {BK.OPEN_POINT_KEY: {
+        "option": "build_block", "params": {"block": "A"}, "by": "user"}}}), encoding="utf-8")
+    rec = SH.run(d, tmp_path / "out", no_ai=True).doc["blocks"]
+    assert rec["built"] == "A" and rec["built_by"] == "architect"
+
+
+def test_a_drawing_that_names_one_block_is_read_as_before(tmp_path):
+    rows = [("ZEMİN KAT PLANI", "A", A, (500, 2500)), ("1. KAT PLANI", "A", A, (2500, 2500)), ("2. KAT PLANI", "A", A, (500, 800))]
+    doc = read(tmp_path, rows)
+    assert "blocks" not in doc and (doc["storeys"] or {}).get("blocks") is None
+    assert [lv["id"] for lv in doc["levels"]] == ["L0", "L1", "L2"] and all(v[0] == "read" for v in use_of(doc).values())
+    rows = [("ZEMİN KAT PLANI", "A", A, (500, 2500), False, False), ("1. KAT PLANI", "B", B, (2500, 2500), False, False)]
+    doc = read(tmp_path, rows, name="none")
+    assert "blocks" not in doc and all(v[0] == "read" for v in use_of(doc).values())
+
+
+# ---------------------------------------------------------------------------------------------------------------- (b)
+def test_a_plan_without_a_title_takes_the_block_whose_table_its_area_fits(tmp_path):
+    # the ground plan has no block title and no table: its gross area (14 x 8 m) is block B's, never block A's
+    rows = [("ZEMİN KAT PLANI", "B", B, (500, 2500), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+            ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
+    rec = read(tmp_path, rows)["blocks"]
+    row = next(x for x in rec["plans"] if x["region"] == "r1")
+    assert row["block"] == "B" and row["decided_by"] == "code" and row["method"] in ("area_table", "outline")
+    assert row["margin"] >= BK.BUILTIN["margin_min"] and row["reason"]
+    assert rec["built"] == "B"
+
+
+def test_a_plan_the_evidence_does_not_settle_stays_undecided_and_is_kept(tmp_path):
+    odd = dict(w=2400.0, d=1200.0, ground=300, typical=300)          # 24 x 12 m: no block's table, no block's size
+    rows = [("ZEMİN KAT PLANI", "B", odd, (500, 4400), False, False), ("1. KAT PLANI", "A", A, (2500, 2500)),
+            ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800))]
+    doc = read(tmp_path, rows)
+    rec = doc["blocks"]
+    row = next(x for x in rec["plans"] if x["region"] == "r1")
+    assert row["block"] is None and row["decided_by"] == "undecided" and row["reason"]
+    assert rec["undecided"] == ["r1"]
+    assert use_of(doc)["r1"][0] == "read"                             # kept: asked, never dropped silently
+
+
+def test_two_titles_in_one_plan_are_no_block(tmp_path):
+    d = two_blocks(tmp_path)
+    out = SH.run(d, tmp_path / "o", no_ai=True)
+    plans = {r.id: r for r in out.regions}
+    both = [(BK.tag_of(t.text), t, "two.dxf") for r in (plans["r1"], plans["r2"]) for t in r.texts if BK.tag_of(t.text)]
+    p = BK.params()
+    tag, method, margin, _ev = BK.plan_title(plans["r1"], both, p)
+    assert tag == "B" and method in ("title", "title_near")
+    both.append(("A", next(t for tg, t, f in both if tg == "A"), "two.dxf"))
+    inside = [(tg, SimpleNamespace(point=(plans["r1"].box[0] + 10, plans["r1"].box[1] + 10)), "two.dxf") for tg in ("A", "B")]
+    assert BK.plan_title(plans["r1"], inside, p)[:2] == (None, "ambiguous")
+
+
+# ---------------------------------------------------------------------------------------------------- the pure choice
+def rows_of(spec):
+    return [{"region": f"r{i}", "block": b, "level_order": o, "role": role} for i, (b, o, role) in enumerate(spec)]
+
+
+def blocks_of(rows):
+    tags = sorted({r["block"] for r in rows})
+    return [{"tag": t, "plans": [r["region"] for r in rows if r["block"] == t]} for t in tags]
+
+
+def test_the_block_with_the_most_plans_is_built_then_the_one_with_a_ground_plan_then_the_first_tag():
+    rows = rows_of([("A", 1, "typical"), ("A", 2, "typical"), ("B", 3, "typical")])
+    got = BK.choose(blocks_of(rows), rows, {}, {})
+    assert got["tag"] == "A" and got["by"] == "code" and got["margin"] == pytest.approx(1 / 3, abs=0.01)
+    rows = rows_of([("A", 1, "typical"), ("B", 0, "ground")])
+    got = BK.choose(blocks_of(rows), rows, {}, {})
+    assert got["tag"] == "B" and got["margin"] == 0.0 and "ground plan" in got["reason"]
+    rows = rows_of([("A", 1, "typical"), ("B", 2, "typical")])
+    assert BK.choose(blocks_of(rows), rows, {}, {})["tag"] == "A"
+    brief = BK.choose(blocks_of(rows), rows, {"blocks": {"build": " b "}}, {})
+    assert brief["tag"] == "B" and brief["by"] == "brief"
+    ans = BK.choose(blocks_of(rows), rows, {}, {BK.OPEN_POINT_KEY: {"params": {"block": "B"}}})
+    assert ans["tag"] == "B" and ans["by"] == "architect"
+
+
+def test_an_area_decides_only_inside_its_match_with_a_margin_to_the_next_block():
+    p = BK.params()
+    tabs = {"A": {"ground": 172.0, "typical": 253.0}, "B": {"ground": 206.0, "typical": 289.0}}
+    assert BK.by_area({"gross_m2": 291.0}, tabs, p)[0] == "B"
+    assert BK.by_area({"gross_m2": 254.0}, tabs, p)[0] == "A"
+    assert BK.by_area({"gross_m2": 600.0}, tabs, p)[0] is None            # no block's
+    close = {"A": {"ground": None, "typical": 100.0}, "B": {"ground": None, "typical": 102.0}}
+    tag, margin, why = BK.by_area({"gross_m2": 101.0}, close, p)
+    assert tag is None and margin < p["margin_min"] and "alike" in why
+
+
+# -------------------------------------------------------------------------------------------- (f) record and contract
+def test_the_record_keeps_its_contract_and_reaches_the_building_and_the_self_check(tmp_path):
+    from wenart.ingest import pipeline as P
+
+    d = two_blocks(tmp_path)
+    out = tmp_path / "pipe"
+    out.mkdir()
+    P.run_project(d, out, no_ai=True)
+    b = json.loads((out / "building.json").read_text(encoding="utf-8"))
+    rec = b["level_inference"]["storeys"]["blocks"]
+    assert rec["built"] == "B" and CT.check_building(b) == [] and CT.check_blocks(rec) == []
+    assert [lv["id"] for lv in b["levels"]] == ["L0", "L1", "L2", "L3"]
+    # the plan above the ground floor is one drawing: every upper storey has the outline of the typical floor
+    def box(lid):
+        xs = [p[0] for w in b["walls"] if w["level_id"] == lid and w.get("exterior") for p in (w["start"], w["end"])]
+        ys = [p[1] for w in b["walls"] if w["level_id"] == lid and w.get("exterior") for p in (w["start"], w["end"])]
+        return tuple(round(v, 2) for v in (min(xs), min(ys), max(xs), max(ys)))
+    assert box("L1") == box("L2") == box("L3") and round(box("L1")[2] - box("L1")[0], 1) == 14.0
+    found = block_findings(b)
+    assert [f["check"] for f in found] == ["RC6", "RC6"] and all(f["severity"] == "major" for f in found)
+    assert "another block" in found[0]["message"] and "N1b:block" in found[0]["message"]
+    from wenart.ingest import completion as CP
+
+    text = "\n".join(inferred_lines(CP.summary(b)))
+    assert "### Blocks" in text and "another block, not built" in text and "N1b:block" in text
+    report = (tmp_path / "out_p" / "sheets_report.md")
+    SH.run(d, tmp_path / "out_p", no_ai=True)
+    assert "## Blocks" in report.read_text(encoding="utf-8")
+
+
+def test_the_contract_refuses_a_record_that_hides_what_it_decided():
+    rec = {"rule": "block_identity", "tags": ["A", "B"], "built": "B", "built_by": "code", "built_reason": "most plans",
+           "built_margin": 0.0, "levels_count": 4,
+           "plans": [{"region": "r1", "block": "B", "decided_by": "title", "margin": 1.0, "reason": "title", "built": True},
+                     {"region": "r2", "block": "A", "decided_by": "title", "margin": 1.0, "reason": "title", "built": False}],
+           "not_built": [{"region": "r2", "block": "A", "reason": "another block, not built"}], "typical": [],
+           "open_point": {"key": BK.OPEN_POINT_KEY, "default": "B", "options": ["A", "B"], "question": "which?"}}
+    assert CT.check_blocks(rec) == [] and CT.check_blocks(None) == []
+    bad = json.loads(json.dumps(rec))
+    bad["plans"][1].pop("reason")
+    bad["plans"][0]["decided_by"] = "guess"
+    bad["not_built"][0]["block"] = "B"
+    bad["open_point"]["default"] = "A"
+    problems = CT.check_blocks(bad)
+    assert any("reason is missing" in p for p in problems) and any("decided_by" in p for p in problems)
+    assert any("not_built/0" in p for p in problems) and any("open_point" in p for p in problems)
+
+
+def test_the_architect_asks_which_block_and_records_the_answer():
+    rec = {"tags": ["A", "B"], "built": "B", "built_by": "code", "built_reason": "most plans",
+           "blocks": [{"tag": "A", "plans": ["r2"]}, {"tag": "B", "plans": ["r1", "r3"]}], "not_built": [{"region": "r2"}],
+           "open_point": {"key": BK.OPEN_POINT_KEY, "default": "B", "options": ["A", "B"], "severity": "major",
+                          "question": "Which block should be built?"}}
+    b = {"levels": [], "rooms": [], "walls": [], "openings": [], "level_inference": {"storeys": {"count": 4, "blocks": rec}}}
+    q = ASTO.review_block(b)
+    a = q["answers"][0]
+    assert q["id"] == "N1b" and q["severity"] == "major" and a["open"] and a["default"] == "keep" and a["element"] == "block"
+    assert {o["choice"] for o in a["options"]} == {"keep", "build_block:A"}
+    from wenart.blender import architect_actions as AA
+
+    done = AA.apply_answers(b, {BK.OPEN_POINT_KEY: {"option": "build_block", "params": {"block": "A"}, "by": "user"}})
+    assert done[0]["ok"] and rec["answer"]["block"] == "A"
+    assert ASTO.review_block(b)["answers"][0]["open"] is False
+    bad = AA.apply_answers(b, {BK.OPEN_POINT_KEY: {"option": "build_block", "params": {"block": "Z"}, "by": "user"}})
+    assert not bad[0]["ok"]
+    assert ASTO.review_block({"level_inference": {}}) is None
+
+
+# ---------------------------------------------------------------------------------------------------------------- (g)
+def test_the_thresholds_are_the_ones_of_the_defaults_file():
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert data["block_reading"] == BK.BUILTIN and BK.params() == BK.BUILTIN
+    assert data["brief"]["blocks"] == {"build": None}
+
+
+def test_a_size_decides_a_plan_whose_block_has_no_table():
+    p = BK.params()
+    titled = {"A": [(10.0, 8.0)], "B": [(14.0, 8.0)]}
+    assert BK.by_size({"long_m": 14.2, "short_m": 8.1}, titled, p)[0] == "B"
+    assert BK.by_size({"long_m": 24.0, "short_m": 12.0}, titled, p)[0] is None
+    assert BK.by_size({"long_m": None, "short_m": None}, titled, p)[0] is None
+
+
+def test_plans_of_one_typical_floor_stand_for_the_run_and_the_storeys_between_take_it_repeated(tmp_path):
+    def plan(rid, order):
+        r = SimpleNamespace(id=rid, use="read", file="a.dxf", level={"order": order, "label": f"{order}. Kat", "id": f"L{order}",
+                                                                     "kind": "floor", "method": "title"})
+        r._outline_metres = shp_box(0.0, 0.0, 10.0, 8.0)
+        r.metres_per_unit, r.ents = 1.0, []
+        return r
+    kept = [plan("r1", 1), plan("r2", 3)]
+    runs, merged = BK.typical_runs(kept, BK.params(), {})
+    assert merged == [{"region": "r1", "into": "r2", "level_id": "L1"}] and runs[0]["orders"] == [1, 2, 3]
+    assert kept[0].use == "ignored" and kept[1].level["typical"]["ids"] == ["L1", "L2", "L3"]
+    assert kept[1].level["typical"]["inferred"] == ["L2"] and kept[1].level["typical"]["how"] == "block"
+    # a ground plan stays: nothing merges into it
+    ground, up = plan("g", 0), plan("u", 2)
+    runs, merged = BK.typical_runs([ground, up], BK.params(), {}, frozenset({"g"}))
+    assert merged == [] and runs[0]["orders"] == [1, 2] and ground.level.get("typical") is None

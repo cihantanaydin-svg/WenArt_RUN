@@ -175,6 +175,9 @@ VALUE_RULES = {
     # ``reading_confidence: low``; ``leave_out`` and ``stop`` stay for briefs that ask for them
     "failed_levels": _one_of("build_marked", "leave_out", "stop"),
     "plan_levels": _plan_levels_problem,
+    # 13 Dec 2026 (structure round S1, ``wenart.sheets.blocks``): the block to build when the drawing holds several
+    "blocks.build": lambda v: None if v is None or (isinstance(v, str) and 0 < len(v.strip()) <= 3) else
+    f"expected null or a block tag (A, B2, 1), got {v!r}",
     # 6 Dec 2026 (round W1, ``wenart.ingest.parts_whole``): the user's answers to the wall-part questions
     "wall_parts": lambda v: __import__("wenart.ingest.parts_whole", fromlist=["problem"]).problem(v),
     # 6 Nov 2026 (real21): the user's storey count (wenart/sheets/storeys.py); null = counted from the documents

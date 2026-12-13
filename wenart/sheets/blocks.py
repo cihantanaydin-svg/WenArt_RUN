@@ -1,0 +1,469 @@
+"""Plans of different blocks are never stacked into one house (structure round S1, 13 Dec 2026; user: "Terrible renders
+continues you need to fix them").
+
+What: ``resolve(plans, regions, docs, values, warnings, conflict, project_dir=None, decisions=None)`` runs in the sheets stage
+after the plans got their levels (``levels.assign_levels``) and before the storeys are counted (``storeys.infer``). It matches
+every plan to the block it belongs to by the drawing's own evidence, and when the plans belong to two or more blocks it
+builds one of them:
+
+1. a block title: a text ``A BLOK`` / ``BLOCK B`` / ``BAU 2`` ... on the plan (its box), else the nearest one within
+   ``title_reach_m`` of the plan; a plan whose box holds two different titles is no block's;
+2. the block's area table: the ground (``OTURUM``) and typical (``NORMAL``) areas on the block's plans, or within
+   ``table_reach_h`` text heights of a title elsewhere (a site plan);
+3. a plan without a title takes the block whose table its measured gross area matches (``storeys.gross_area``, within
+   ``area_match``, the next block at least ``margin_min`` further), else the block whose titled plans have its outline size
+   (within ``size_match``); a plan the evidence does not settle stays ``undecided`` (kept, listed, asked);
+4. the block to build: the brief's ``blocks.build``, else the project's architect answer ``N1b:block``, else the block with the
+   most plans (a tie: the one with a ground plan, then the first by its tag); ``decided_by`` and the margin are recorded;
+5. the plans of the other blocks are left out (``use: ignored``, "another block, not built", listed in the self-check and the
+   report); the plans of the built block that repeat one typical floor (outlines matching within ``copy_rms_m`` and
+   ``copy_inside``) are one typical-floor plan standing for the run of storeys they were drawn for; a storey the block has no
+   plan for takes the typical floor repeated (the plan above the gap stands for it: phase 1 completion, ``inferred`` with the
+   reason). The storey count the plans' levels gave (``levels_count``) stays the count of the storeys (the ladder's
+   ``plan_levels`` rung).
+
+Why: real19's drawing holds two blocks ("A BLOK": 2+1 flats, ground 172 m2, upper 253 m2 on two plans; "B BLOK": 3+1, ground 206
+m2, upper 289 m2 on one). The brief's ``plan_levels`` (a brief input, never truth) stacked A, B, A and a ground plan of 22 m
+width into one house: the upper storey overhung the one below by 2 m on one side and stood back 0.8 m on the other and every
+storey had its own window rhythm. Nothing checked which block a plan belongs to (``storeys._first`` and ``floor_role``
+compare only the base plan).
+
+How: pure Python on the sheets' regions (no model). The vision model may decide a plan the code leaves ``undecided``
+(``decisions``: ``[{region, block, decided_by: agent, margin, reason}]``, Milestone 14); none is wired in this round. The record
+(``sheets.json`` ``blocks``, ``building.json`` ``level_inference.storeys.blocks``, contract ``contracts.check_blocks``) lists
+every plan with its block, ``decided_by`` and margin, the block built and why, the plans left out, the merged copies, the
+typical floors and the open point ``N1b:block`` the architect asks the user (the brief's ``plan_levels`` is a brief input and
+is asked again when the block evidence contradicts it). No project, layer or block name is used: the words are the title
+words of the languages the pipeline reads (the way ``storeys.AREA_WORDS`` lists the area words).
+"""
+from __future__ import annotations
+
+import copy
+import re
+from typing import Callable, Optional
+
+from wenart import building as B
+from wenart.sheets import storeys as ST
+from wenart.sheets.model import in_box, point_box_distance
+
+OPEN_POINT_KEY = "N1b:block"            # the architect's open point (wenart/blender/architect_storeys.py)
+RULE = "block_identity"
+OTHER_BLOCK = "another block, not built"     # the ``ignored_reason`` prefix of a plan of a block that is not built
+# The thresholds: ``BUILTIN`` is a copy of the ``block_reading:`` block of wenart/defaults.yaml (a test pins the two)
+BUILTIN = {
+    "title_reach_m": 3.0,         # a block title outside a plan's box but this near it names the plan's block
+    "table_reach_h": 8.0,         # an area text this many title heights from a block title outside the plans is that block's
+    "area_match": 0.12,           # a plan's gross area within this share of an area text of a block is that block's
+    "margin_min": 0.05,           # ... and the next block's share is at least this much larger (else undecided)
+    "size_match": 0.10,           # a plan's outline sides within this share of a titled plan of the block are that block's
+    "copy_rms_m": 0.15,           # two plans of one block whose outlines fit within this RMS ...
+    "copy_inside": 0.95,          # ... with this share of one over the other are copies of one typical floor
+}
+_WORDS = (r"(?:BLOK|BLOCK|BLOC|BLOCCO|BAU|BUILDING|BINA|HAUS|BATIMENT|GEBAUDE|TORRE|TOWER|KULE|TURM)")
+_TAG = r"(?:[A-Z]\d{0,2}|\d{1,2}[A-Z]?)"
+TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_TAG})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}\s*[-.:]?\s*(?P<b>{_TAG})(?![A-Z0-9]))")
+
+
+def params() -> dict:
+    """The thresholds (``BUILTIN`` over ``defaults.yaml``'s ``block_reading:`` block where PyYAML and the file are there)."""
+    out = copy.deepcopy(BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        data = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}
+        out.update(copy.deepcopy(data.get("block_reading") or {}))
+    except (ImportError, OSError):
+        pass
+    return out
+
+
+def tag_of(text) -> Optional[str]:
+    """The block tag a title text names (``A BLOK`` -> ``A``, ``BLOCK B2`` -> ``B2``), else None (pure)."""
+    m = TITLE_RE.search(ST._fold(text))
+    return (m.group("a") or m.group("b")) if m else None
+
+
+def is_other_block(r) -> bool:
+    """True for a plan region this module left out as another block's."""
+    return str(getattr(r, "ignored_reason", "") or "").startswith(OTHER_BLOCK)
+
+
+# ---------------------------------------------------------------------------------------------------- the evidence
+def titles(texts: list) -> list:
+    """``[(tag, Txt, file)]`` of every block title among ``texts`` (``[(Txt, file)]``) (pure)."""
+    out = []
+    for t, f in texts:
+        tag = tag_of(t.text)
+        if tag:
+            out.append((tag, t, f))
+    return out
+
+
+def plan_title(r, ttl: list, p: dict) -> tuple:
+    """``(tag | None, method, margin, evidence)``: the block a plan's own titles name. Two different titles in its box: no
+    block (``ambiguous``); none in its box: the nearest within ``title_reach_m`` of the box on the same file."""
+    inside = [(tag, t) for tag, t, f in ttl if f == r.file and in_box(t.point, r.box)]
+    tags = sorted({tag for tag, _ in inside})
+    if len(tags) > 1:
+        return None, "ambiguous", 0.0, [ST._ev(t, r.file, "block_title") for _, t in inside]
+    if tags:
+        return tags[0], "title", 1.0, [ST._ev(t, r.file, "block_title") for tag, t in inside if tag == tags[0]][:2]
+    mpu = getattr(r, "metres_per_unit", None)
+    if not mpu:
+        return None, "none", 0.0, []
+    near = sorted(((point_box_distance(t.point, r.box) * mpu, tag, t) for tag, t, f in ttl if f == r.file))
+    near = [x for x in near if x[0] <= p["title_reach_m"]]
+    if near and len({x[1] for x in near}) == 1:
+        d, tag, t = near[0]
+        return tag, "title_near", round(1.0 - d / p["title_reach_m"], 3), [ST._ev(t, r.file, "block_title", distance_m=round(d, 2))]
+    return None, "none", 0.0, []
+
+
+def tables(plans_by_tag: dict, ttl: list, items: list, regions: list, p: dict) -> dict:
+    """``{tag: {"ground", "typical", "evidence"}}`` (pure): the area texts inside the plans of a tag, and those outside every
+    plan within ``table_reach_h`` title heights of a title of the tag; the value a block's texts repeat most is its area."""
+    votes: dict = {}
+
+    def add(tag, item):
+        votes.setdefault(tag, {}).setdefault(item["kind"], []).append(item)
+
+    for item in items:
+        if item["kind"] not in ("ground", "typical"):
+            continue
+        owner = next((tag for tag, rs in plans_by_tag.items() for r in rs
+                      if r.file == item["file"] and in_box(item["point"], r.box)), None)
+        if owner is not None:
+            add(owner, item)
+            continue
+        if any(r.file == item["file"] and in_box(item["point"], r.box) for r in regions if r.use == "read"):
+            continue
+        best = None
+        for tag, t, f in ttl:
+            if f != item["file"]:
+                continue
+            h = max(float(getattr(t, "height", 0.0) or 0.0), 1e-9)
+            d = ((item["point"][0] - t.point[0]) ** 2 + (item["point"][1] - t.point[1]) ** 2) ** 0.5
+            if d <= p["table_reach_h"] * h and (best is None or d < best[0]):
+                best = (d, tag)
+        if best is not None:
+            add(best[1], item)
+    out = {}
+    for tag, kinds in votes.items():
+        rec = {"ground": None, "typical": None, "evidence": []}
+        for kind, its in kinds.items():
+            counts: dict = {}
+            for it in its:
+                counts[it["value"]] = counts.get(it["value"], 0) + 1
+            value = max(counts, key=lambda v: (counts[v], -v))
+            rec[kind] = value
+            rec["evidence"] += next(it for it in its if it["value"] == value)["evidence"][:2]
+        out[tag] = rec
+    return out
+
+
+def facts(r) -> dict:
+    """``{"gross_m2", "long_m", "short_m"}`` of a plan's outline (None where it has none) (pure)."""
+    poly = ST._outline_m(r)
+    gross = ST.gross_area(r)
+    if poly is None:
+        return {"gross_m2": gross, "long_m": None, "short_m": None}
+    b = poly.bounds
+    w, d = b[2] - b[0], b[3] - b[1]
+    return {"gross_m2": gross, "long_m": round(max(w, d), 2), "short_m": round(min(w, d), 2)}
+
+
+def _share(a: Optional[float], b: Optional[float]) -> Optional[float]:
+    return abs(a - b) / b if a and b else None
+
+
+def by_area(fact: dict, tabs: dict, p: dict) -> tuple:
+    """``(tag | None, margin, reason)``: the block whose table the gross area matches (pure)."""
+    g = fact.get("gross_m2")
+    shares = {}
+    for tag, tab in tabs.items():
+        cands = [s for s in (_share(g, tab.get("ground")), _share(g, tab.get("typical"))) if s is not None]
+        if cands:
+            shares[tag] = min(cands)
+    return _pick(shares, p["area_match"], p["margin_min"], "gross area", g, "m2")
+
+
+def by_size(fact: dict, titled: dict, p: dict) -> tuple:
+    """``(tag | None, margin, reason)``: the block whose titled plans have this outline size (pure)."""
+    shares = {}
+    for tag, sizes in titled.items():
+        cands = [max(_share(fact["long_m"], l), _share(fact["short_m"], s)) for l, s in sizes
+                 if fact.get("long_m") and fact.get("short_m") and l and s]
+        if cands:
+            shares[tag] = min(cands)
+    return _pick(shares, p["size_match"], p["margin_min"], "outline", fact.get("long_m"), "m long")
+
+
+def _pick(shares: dict, match: float, margin_min: float, what: str, value, unit: str) -> tuple:
+    if not shares:
+        return None, 0.0, f"no {what} to compare"
+    order = sorted(shares.items(), key=lambda kv: kv[1])
+    best_tag, best = order[0]
+    nxt = order[1][1] if len(order) > 1 else 1.0
+    margin = round(min(nxt - best, 1.0), 3)
+    if best > match:
+        return None, margin, f"{what} {value} {unit}: nearest block {best_tag} is {best * 100:.0f} % off (more than {match * 100:.0f} %)"
+    if margin < margin_min:
+        return None, margin, f"{what} {value} {unit}: blocks {order[0][0]} and {order[1][0]} fit alike (margin {margin})"
+    return best_tag, margin, (f"{what} {value} {unit} is {best * 100:.1f} % off block {best_tag}'s, "
+                              f"the next block {nxt * 100:.0f} % off")
+
+
+# --------------------------------------------------------------------------------------------------------- the choice
+def _has_ground(rows: list) -> bool:
+    return any((r["level_order"] == 0) or r.get("role") == "ground" for r in rows)
+
+
+def choose(blocks: list, rows: list, values: dict, answers: dict) -> dict:
+    """``{"tag", "by", "margin", "reason"}`` (pure): the block to build."""
+    tags = [b["tag"] for b in blocks]
+    asked = ((values.get("blocks") or {}).get("build") or None)
+    asked = ST._fold(asked).replace(" ", "") if asked else None
+    for source, want in (("brief", asked), ("architect", ((answers.get(OPEN_POINT_KEY) or {}).get("params") or {}).get("block"))):
+        want = ST._fold(want).replace(" ", "") if want else None
+        hit = next((t for t in tags if ST._fold(t) == want), None) if want else None
+        if hit:
+            return {"tag": hit, "by": source, "margin": 1.0,
+                    "reason": f"the {'brief (blocks: build)' if source == 'brief' else 'answer to ' + OPEN_POINT_KEY} names block {hit}"}
+    counts = {b["tag"]: len(b["plans"]) for b in blocks}
+    ground = {b["tag"]: _has_ground([r for r in rows if r["block"] == b["tag"]]) for b in blocks}
+    order = sorted(tags, key=lambda t: (-counts[t], not ground[t], t))
+    top = order[0]
+    second = order[1]
+    total = sum(counts.values()) or 1
+    if counts[top] > counts[second]:
+        reason = f"block {top} has the most plans ({counts[top]}; block {second} {counts[second]})"
+        margin = round((counts[top] - counts[second]) / total, 3)
+    elif ground[top] and not ground[second]:
+        reason = (f"blocks {top} and {second} have {counts[top]} plans each; block {top} has a ground plan, block "
+                  f"{second} none")
+        margin = 0.0
+    else:
+        reason = f"blocks {top} and {second} have {counts[top]} plans each and the same ground plans: the first by its tag"
+        margin = 0.0
+    return {"tag": top, "by": "code", "margin": margin, "reason": reason}
+
+
+def _copies(a, b, p: dict) -> Optional[dict]:
+    rec = ST.stacks(a, b)
+    if rec is None:
+        return None
+    ok = rec["rms_m"] <= p["copy_rms_m"] and rec["inside"] >= p["copy_inside"]
+    return dict(rec, copy=ok)
+
+
+def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = frozenset()) -> tuple:
+    """``(runs, merged)`` (in place on the plans' levels): the kept plans of the built block grouped into typical floors. Plans
+    whose outlines are copies of each other are one typical floor: the highest stands for the run of storeys they were drawn
+    for and the others are left out as repeats; the storeys between two plans, and below the first one, that no plan draws are
+    stood for by the plan above them (``inferred``). A ground plan (``ground_ids``: the ground floor by its level, or by its area
+    against the block's footprint) is never merged: its layout is its own."""
+    kept = sorted(kept, key=lambda r: r.level["order"])
+    groups: list = []
+    for r in kept:
+        placed = False
+        for g in groups:
+            if r.id in ground_ids or g[-1].id in ground_ids:
+                continue
+            c = _copies(r, g[-1], p)
+            if c is not None and c["copy"] and not r.level.get("typical") and not g[-1].level.get("typical"):
+                g.append(r)
+                placed = True
+                break
+        if not placed:
+            groups.append([r])
+    merged, runs = [], []
+    prev_top = None
+    for g in groups:
+        rep = g[-1]
+        lo = g[0].level["order"]
+        hi = rep.level["order"]
+        if any(m.level.get("typical") for m in g):
+            prev_top = max(prev_top or 0, hi)
+            continue
+        if prev_top is not None and lo > prev_top + 1:
+            lo = prev_top + 1                                   # the storeys no plan draws: the plan above stands for them
+        elif prev_top is None and lo > 1:
+            lo = 1                                              # no ground plan: the ground floor is the typical plan's (storeys.infer)
+        own_orders = {m.level["order"] for m in g}
+        run = list(range(lo, hi + 1))
+        if len(run) > 1 or len(g) > 1:
+            typ_label = "Normal Kat" if str(rep.level["label"]).endswith("Kat") else "Typical Floor"
+            labels = [ST._label_for(o, rep.level["label"], typ_label, names) for o in run]
+            infer_ids = [B.level_id(o) for o in run if o not in own_orders]
+            was = dict(order=rep.level["order"], label=rep.level["label"])
+            rep.level.update(order=run[0], id=B.level_id(run[0]), label=labels[0],
+                             typical={"label": typ_label, "orders": run, "ids": [B.level_id(o) for o in run],
+                                      "labels": labels, "inferred": infer_ids, "how": "block",
+                                      "block": {"rule": RULE, "was": was, "merged": [m.id for m in g[:-1]]}})
+            runs.append({"region": rep.id, "orders": run, "level_ids": [B.level_id(o) for o in run], "inferred": infer_ids,
+                         "merged": [m.id for m in g[:-1]],
+                         "reason": (f"{rep.id} stands for {', '.join(B.level_id(o) for o in run)}: "
+                                    + (f"{', '.join(m.id for m in g[:-1])} repeat{'s' if len(g) == 2 else ''} it (outlines fit "
+                                       f"within {p['copy_rms_m']} m, {p['copy_inside'] * 100:.0f} % inside); " if len(g) > 1 else "")
+                                    + (f"{', '.join(infer_ids)} {'has' if len(infer_ids) == 1 else 'have'} no plan of this block: the typical floor is repeated"
+                                       if infer_ids else "every storey of the run is drawn"))})
+        for m in g[:-1]:
+            m.use, m.ignored_reason = "ignored", f"repeats {rep.id}: the same block and a matching outline (one typical floor)"
+            merged.append({"region": m.id, "into": rep.id, "level_id": B.level_id(m.level["order"])})
+        prev_top = hi
+    return runs, merged
+
+
+# --------------------------------------------------------------------------------------------------------- the stage
+def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list, conflict: Callable,
+            project_dir=None, decisions: Optional[list] = None) -> Optional[dict]:
+    """The block record (the module docstring), or None when the drawing names no two blocks (the plans are untouched). The
+    plans of the blocks that are not built are left out of ``plans`` (in place) and ``regions`` marks them ``ignored``."""
+    p = params()
+    texts = ST.evidence_texts(regions, docs)
+    ttl = titles(texts)
+    if len({tag for tag, _t, _f in ttl}) < 2:
+        return None
+    read = [r for r in plans if r.use == "read" and r.level]
+    if len(read) < 2:
+        return None
+    rows, tagged = [], {}
+    for r in read:
+        tag, method, margin, ev = plan_title(r, ttl, p)
+        fact = facts(r)
+        rows.append({"region": r.id, "level_id": r.level["id"], "level_order": r.level["order"], "block": tag,
+                     "decided_by": "title" if tag else "undecided", "method": method, "margin": margin,
+                     "evidence": ev, "reason": None, **fact, "role": None, "_r": r})
+        if tag:
+            tagged.setdefault(tag, []).append(r)
+    items = ST.area_items(texts)
+    tabs = tables(tagged, ttl, items, regions, p)
+    sizes = {tag: [(x["long_m"], x["short_m"]) for x in rows if x["block"] == tag and x["long_m"]] for tag in tagged}
+    by_region = {d["region"]: d for d in decisions or [] if isinstance(d, dict) and d.get("region")}
+    for row in rows:
+        tab = tabs.get(row["block"]) if row["block"] else None
+        if row["block"] and tab and row["gross_m2"]:
+            row["role"] = _role(row["gross_m2"], tab, p)
+            if row["role"] is None:
+                row["table_mismatch"] = (f"its gross area {row['gross_m2']:.0f} m2 is none of block {row['block']}'s table "
+                                         f"({tab.get('ground')} / {tab.get('typical')} m2)")
+        if row["block"]:
+            row["reason"] = f"block title {'on the plan' if row['method'] == 'title' else 'beside the plan'}"
+            continue
+        if row["method"] == "ambiguous":
+            row["reason"] = "its box holds titles of two blocks"
+        agent = by_region.get(row["region"])
+        if agent and agent.get("block"):
+            row.update(block=agent["block"], decided_by="agent", margin=float(agent.get("margin") or 0.0),
+                       reason=str(agent.get("reason") or "decided by the reading agent"), method="agent")
+            continue
+        tag_a, m_a, why_a = by_area(row, tabs, p)
+        tag_s, m_s, why_s = by_size(row, sizes, p)
+        if tag_a and tag_s and tag_a != tag_s:
+            row["reason"] = f"its area says block {tag_a} ({why_a}), its outline block {tag_s} ({why_s})"
+        elif tag_a or tag_s:
+            tag, margin, why, method = (tag_a, m_a, why_a, "area_table") if tag_a else (tag_s, m_s, why_s, "outline")
+            row.update(block=tag, decided_by="code", margin=margin, method=method, reason=why)
+            tab = tabs.get(tag)
+            row["role"] = _role(row["gross_m2"], tab, p) if tab and row["gross_m2"] else None
+        else:
+            row["reason"] = f"{why_a}; {why_s}" if why_a != why_s else why_a
+    block_tags = sorted({row["block"] for row in rows if row["block"]})
+    if len(block_tags) < 2:
+        return None
+    blocks = [{"tag": tag, "plans": [x["region"] for x in rows if x["block"] == tag],
+               "table": ({k: tabs[tag][k] for k in ("ground", "typical")} if tag in tabs else None),
+               "table_evidence": (tabs[tag]["evidence"] if tag in tabs else []),
+               "ground_plan": _has_ground([x for x in rows if x["block"] == tag])} for tag in block_tags]
+    choice = choose(blocks, rows, values, ST._project_answers(project_dir))
+    built = choice["tag"]
+    levels_all = [x["level_order"] for x in rows]
+    levels_count = max(levels_all) + 1 if levels_all and max(levels_all) >= 0 else None
+    ids_before = {x["region"]: x["level_id"] for x in rows}
+    not_built = []
+    for row in rows:
+        r = row.pop("_r")
+        row["built"] = row["block"] in (built, None)
+        if row["block"] not in (built, None):
+            r.use = "ignored"
+            r.ignored_reason = f"{OTHER_BLOCK} (block {row['block']}; block {built} is built: {choice['reason']})"
+            not_built.append({"region": r.id, "level_id": row["level_id"], "block": row["block"],
+                              "reason": r.ignored_reason})
+            warnings.append(f"{r.file} {r.id}: the plan of block {row['block']} ({ids_before[r.id]} by the brief) is another "
+                            f"block, not built; block {built} is built ({choice['reason']})")
+        row["_plan"] = r
+    plans[:] = [r for r in plans if r.use == "read"]
+    kept = [row["_plan"] for row in rows if row["built"] and row["_plan"].use == "read" and row["block"] == built]
+    undecided = [row["region"] for row in rows if row["block"] is None]
+    names: dict = {}
+    ground_ids = frozenset(row["region"] for row in rows if row["level_order"] == 0 or row.get("role") == "ground")
+    runs, merged = typical_runs(kept, p, names, ground_ids)
+    for m in merged:
+        warnings.append(f"block {built}: plan {m['region']} ({m['level_id']}) repeats {m['into']}: one typical floor")
+    for run in runs:
+        warnings.append(f"block {built}: {run['reason']} (inferred)")
+    for row in rows:
+        row.pop("_plan", None)
+        row["evidence"] = row["evidence"][:2]
+    moved = [{"region": x["region"], "was": ids_before[x["region"]], "now": next((q.level["id"] for q in plans if q.id == x["region"]), None)}
+             for x in rows if x["built"] and x["block"] == built]
+    moved = [m for m in moved if m["now"] and m["now"] != m["was"]]
+    options = list(block_tags)
+    open_point = {"key": OPEN_POINT_KEY, "default": built, "options": options, "severity": "major",
+                  "question": (f"The drawing holds {len(block_tags)} blocks ({', '.join(block_tags)}); their plans cannot be "
+                               f"stacked into one house. Block {built} is built ({choice['reason']}). Which block should be built? "
+                               f"The brief's plan_levels ({', '.join(f'{k} = {v}' for k, v in ids_before.items())}) is a brief input and "
+                               f"is asked again where it contradicts the block evidence")}
+    rec = {"rule": RULE, "label": "inferred", "n_blocks": len(block_tags), "tags": block_tags, "blocks": blocks,
+           "plans": [{k: v for k, v in x.items() if not k.startswith("_")} for x in rows], "built": built,
+           "built_by": choice["by"], "built_margin": choice["margin"], "built_reason": choice["reason"],
+           "not_built": not_built, "merged": merged, "typical": runs, "levels_count": levels_count,
+           "levels_moved": moved, "undecided": undecided, "open_point": open_point, "params": p}
+    if choice["by"] != "brief" and choice["by"] != "architect":
+        conflict("other", [x["region"] for x in rows],
+                 f"the plans belong to {len(block_tags)} blocks ({', '.join(block_tags)}) that the brief's plan_levels stack into "
+                 f"one house; block {built} is built, {', '.join(n['region'] for n in not_built) or 'no plan'} left out",
+                 f"block {built} built ({choice['reason']}); the question {OPEN_POINT_KEY} asks which block")
+    warnings.append(f"blocks: the drawing holds {len(block_tags)} blocks ({', '.join(block_tags)}); plans of different blocks are "
+                    f"not stacked: block {built} is built by {choice['by']} ({choice['reason']}), "
+                    f"{', '.join(f'{n['region']} (block {n['block']})' for n in not_built) or 'no plan'} not built"
+                    + (f"; {', '.join(undecided)} undecided (kept)" if undecided else "") + f"; open point {OPEN_POINT_KEY}")
+    return rec
+
+
+def report_lines(rec: Optional[dict], heading: str = "## Blocks") -> list:
+    """The report's section on the blocks (the sheets report and the reading's self-check): the plans with their block, how it
+    was decided and the margin, the block built, the plans left out as another block's, the typical floors and the open point
+    (pure)."""
+    if not rec:
+        return []
+    cell = lambda v: str(v if v is not None else "-").replace("|", "/")
+    lines = ["", heading, "",
+             f"The drawing holds **{rec['n_blocks']} blocks** ({', '.join(rec['tags'])}); their plans are not stacked into one house. "
+             f"Block **{rec['built']}** is built by {rec['built_by']} (margin {rec['built_margin']}): {rec['built_reason']}.", "",
+             "| plan | level by the brief | block | decided by | margin | gross m2 | role | why |", "|---|---|---|---|---|---|---|---|"]
+    for x in rec["plans"]:
+        lines.append(f"| {x['region']}{'' if x.get('built') else ' (not built)'} | {x['level_id']} | {cell(x['block'])} | "
+                     f"{x['decided_by']} | {x['margin']} | {cell(x.get('gross_m2'))} | {cell(x.get('role'))} | {cell(x.get('reason'))} |")
+    for n in rec["not_built"]:
+        lines.append(f"\n- {n['region']} ({n['level_id']} by the brief): **another block, not built** (block {n['block']}).")
+    for t in rec["typical"]:
+        lines.append(f"\n- Typical floor (inferred): {t['reason']}.")
+    for m in rec["merged"]:
+        lines.append(f"\n- {m['region']} ({m['level_id']}) is left out: it repeats {m['into']}.")
+    if rec.get("undecided"):
+        lines.append(f"\n- Undecided (kept, asked): {', '.join(rec['undecided'])}.")
+    op = rec["open_point"]
+    lines.append(f"\nOpen point {op['key']} ({op['severity']}): {op['question']}; default {op['default']}, choices {op['options']} "
+                 f"(brief `blocks: {{build: X}}`).")
+    return lines
+
+
+def _role(gross: float, tab: dict, p: dict) -> Optional[str]:
+    """``typical`` / ``ground``: which of the block's two areas a plan's gross area is (within ``area_match``), else None."""
+    cands = [(abs(gross - tab[k]) / tab[k], k) for k in ("typical", "ground") if tab.get(k)]
+    if not cands:
+        return None
+    share, role = min(cands)
+    return role if share <= p["area_match"] else None

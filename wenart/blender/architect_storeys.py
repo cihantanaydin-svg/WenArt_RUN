@@ -98,3 +98,52 @@ def act_storey_count(building: dict, key: str, ans: dict, count) -> tuple[bool, 
     st["answer"] = {"count": n, "by": ans.get("by", "user"), "key": key, "reason": ans.get("reason") or ans.get("answer")}
     return True, (f"the building has {n} storeys (was {st.get('count')}): recorded; the storeys are read, so the next "
                   f"reading builds them (brief storeys: {n}, or architect_answers.json {key})")
+
+
+# ------------------------------------------------------------------------------------- the block to build (round S1)
+BLOCK_QUESTION = {"id": "N1b", "topic": "blocks",
+                  "question": "The drawing holds the plans of two or more blocks; their plans cannot be stacked into one house. "
+                              "Which block should be built?",
+                  "why": "plans of two blocks stacked into one house overhang each other and show each storey's own windows"}
+
+
+def review_block(building: dict) -> Optional[dict]:
+    """13 Dec 2026 (structure round S1, ``wenart.sheets.blocks``): the architect's question N1b about the block the reading
+    built (``level_inference.storeys.blocks``): one answer on the element ``block`` with the plans of every block, the block built
+    and why, the options (``keep`` it, or ``build_block`` with another tag) and the question for the user; nothing when the drawing
+    names no two blocks (pure)."""
+    rec = ((building.get("level_inference") or {}).get("storeys") or {}).get("blocks")
+    op = (rec or {}).get("open_point") or {}
+    if not op:
+        return None
+    q = dict(BLOCK_QUESTION, severity=op.get("severity") or "major", answers=[], status="ok")
+    plans = {b["tag"]: b["plans"] for b in rec.get("blocks") or []}
+    found = (f"block {rec['built']} built by {rec['built_by']}: {rec['built_reason']}; plans "
+             + "; ".join(f"block {t}: {', '.join(p)}" for t, p in plans.items())
+             + (f"; not built: {', '.join(n['region'] for n in rec.get('not_built') or [])}" if rec.get("not_built") else ""))
+    answer = rec.get("answer")
+    if answer:
+        q["answers"].append({"element": "block", "found": found, "change": f"answered: block {answer['block']} "
+                             f"({answer.get('by')}); the next reading builds it", "open": False})
+        return q
+    opts = [AA.option("keep", f"keep block {rec['built']}")]
+    opts += [AA.option("build_block", f"build block {t}", block=t) for t in op.get("options") or [] if t != rec["built"]]
+    q["answers"].append({"element": "block", "found": found, "change": None, "open": True, "where": None, "options": opts,
+                         "default": "keep", "ask": f"{op.get('question')}. Give the tag in the brief (blocks: {{build: X}}) or "
+                                                   f"answer {op.get('key')}."})
+    q["status"] = "open"
+    return q
+
+
+def act_build_block(building: dict, key: str, ans: dict, block) -> tuple[bool, str]:
+    """An answer's block recorded on the building (``level_inference.storeys.blocks.answer``); False with the reason for a tag the
+    drawing does not hold. The next reading builds it (it reads the brief's ``blocks.build`` and the project's
+    ``architect_answers.json`` key ``N1b:block``)."""
+    rec = ((building.get("level_inference") or {}).get("storeys") or {}).get("blocks")
+    if not isinstance(rec, dict) or not rec.get("open_point"):
+        return False, "no block to choose"
+    if str(block) not in (rec.get("tags") or []):
+        return False, f"not a block of this drawing: {block!r} (the blocks are {', '.join(rec.get('tags') or [])})"
+    rec["answer"] = {"block": str(block), "by": ans.get("by", "user"), "key": key, "reason": ans.get("reason") or ans.get("answer")}
+    return True, (f"block {block} is to be built (was {rec.get('built')}): recorded; the plans are read, so the next reading builds "
+                  f"it (brief blocks: {{build: {block}}}, or architect_answers.json {key})")

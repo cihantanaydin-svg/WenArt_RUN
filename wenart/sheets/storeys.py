@@ -55,6 +55,7 @@ from wenart import building as B
 from wenart.ingest import lift_words as LW
 
 OPEN_POINT_KEY = "N1:storeys"         # the architect's open point (wenart/blender/architect.py, rule N1)
+OTHER_BLOCK = "another block, not built"   # the ``ignored_reason`` prefix of a plan of a block not built (``blocks.OTHER_BLOCK``)
 STOREY_M = 3.0                        # the storey height a height limit is divided by (the reading's default pitch)
 HEIGHT_MIN_M = 5.5                    # a height limit under this is no building height (a ceiling, a window)
 COUNT_MAX = 60
@@ -69,7 +70,7 @@ TYPE_NAMES = {"apartment_block_lift": "an apartment block with a lift", "apartme
 UNBUILT_DEFAULTS = ("house_stair",)
 STAIR_LINES_MIN = 11                  # stair-layer entities of a stair that climbs a storey (its tread lines)
 CONFIDENCE = {"user": 1.0, "architect": 0.9, "section": 0.9, "section_bands": 0.6, "title": 0.85, "area_table": 0.7,
-              "zoning_count": 0.8, "zoning_height": 0.5, "zoning_far": 0.4, "dwg_blocks": 0.6, "type_default": 0.25}
+              "plan_levels": 0.75, "zoning_count": 0.8, "zoning_height": 0.5, "zoning_far": 0.4, "dwg_blocks": 0.6, "type_default": 0.25}
 DATUM_MIN = 1.0                       # a plan's printed value this large can be its datum (never a relative 0.00)
 AREA_MATCH = 0.12                     # a plan's gross area within this share of an area text is that floor
 AREA_ONE_MATCH = 0.08                 # ... when the table gives only one of the two areas
@@ -171,7 +172,9 @@ def evidence_texts(regions: list, docs: list) -> list:
     second building on the same sheet: real20 and real21) (pure)."""
     from wenart.sheets.model import in_box
 
-    other = [r for r in regions if r.use == "ignored" and "plan_levels" in str(getattr(r, "ignored_reason", "") or "")]
+    # 13 Dec 2026 (round S1): a plan of another block that is not built (``blocks.OTHER_BLOCK``) is left out like it
+    other = [r for r in regions if r.use == "ignored" and ("plan_levels" in str(getattr(r, "ignored_reason", "") or "")
+                                                          or str(getattr(r, "ignored_reason", "") or "").startswith(OTHER_BLOCK))]
     out = []
     for doc in docs:
         for sheet in getattr(doc, "sheets", None) or []:
@@ -431,14 +434,16 @@ def floor_role(gross: Optional[float], ground: Optional[float], typical: Optiona
 def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gross: Optional[float],
            signals: dict, drawn_count: int, answers: Optional[dict] = None,
            drawn_all: Optional[int] = None, near=None, dwg: Optional[dict] = None,
-           agent: Optional[list] = None) -> tuple[list, dict]:
+           agent: Optional[list] = None, levels_count: Optional[int] = None) -> tuple[list, dict]:
     """``(rungs, areas)`` (pure): every rung of the evidence ladder with what it found, ``{"rung", "count" | None,
     "confidence", "evidence", "note"}``, in trust order (``drawn_count``: the drawn storeys at and above the ground,
     ``drawn_all`` with the basements); ``areas`` the area table's ground, typical, total and parcel
     items; ``dwg``: what the drawing's unused block definitions say (``dwg_blocks.read``), the rung before the type
     default; ``agent`` (9 Dec 2026, round R1): the storeys the reasoning reader read in a section that no plan draws
     (``ingest.agent_reading.storey_decisions``, measured by ``reading_agent.verify``), a rung after every drawn document and
-    before the type default: the title, the area table, the zoning and the section's own texts outrank it."""
+    before the type default: the title, the area table, the zoning and the section's own texts outrank it;
+    ``levels_count`` (13 Dec 2026, round S1): the storeys the plans' levels (the brief's ``plan_levels``) gave before the plans of
+    the blocks that are not built were left out (``blocks.resolve``), the ``plan_levels`` rung after the user's and the architect's."""
     rungs = []
     drawn_all = drawn_count if drawn_all is None else drawn_all
     user = values.get("storeys")
@@ -451,6 +456,10 @@ def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gro
                   "confidence": CONFIDENCE["architect"], "evidence": [],
                   "note": (f"the answer to {OPEN_POINT_KEY} ({ans.get('by', 'user')}): {ans.get('reason') or ''}"
                            if n else f"no answer to {OPEN_POINT_KEY}")})
+    if levels_count:
+        rungs.append({"rung": "plan_levels", "count": int(levels_count), "confidence": CONFIDENCE["plan_levels"], "evidence": [],
+                      "note": f"the plans' levels (a brief input) stood for {int(levels_count)} storeys before the plans of the "
+                              f"blocks that are not built were left out"})
     above = sorted(o for o in (section_storeys or {}) if o >= 0)
     if above:
         rungs.append({"rung": "section", "count": max(above) + 1, "confidence": CONFIDENCE["section"],
@@ -576,11 +585,17 @@ def _own_orders(r) -> list:
 
 def infer(plans: list, regions: list, docs: list, values: dict, warnings: list, conflict: Callable,
           section_storeys: Optional[dict] = None, project_dir: Optional[Path] = None,
-          agent: Optional[list] = None) -> Optional[dict]:
-    """The storeys record (the module docstring); the plans' levels are extended in place. None when no plan is read.
+          agent: Optional[list] = None, blocks: Optional[dict] = None) -> Optional[dict]:
+    """The storeys record (the module docstring); the plans' levels are extended in place. ``blocks`` (13 Dec 2026, round S1): the
+    block record of ``wenart.sheets.blocks.resolve`` (its ``levels_count`` is the ``plan_levels`` rung; the record is kept in the
+    storeys record as ``blocks``). None when no plan is read.
     ``agent`` (round R1): the reasoning reader's ``storey_from_section`` decisions (``[{id, level_name, order, repeat_plan, section,
     pitch_m, ...}]``); ``rec["agent"]`` says what became of each (``applied``, ``confirmed``, ``failed`` with the reason)."""
-    rec = _infer(plans, regions, docs, values, warnings, conflict, section_storeys, project_dir, agent)
+    rec = _infer(plans, regions, docs, values, warnings, conflict, section_storeys, project_dir, agent,
+                 levels_count=(blocks or {}).get("levels_count"))
+    if blocks:
+        rec = rec if rec is not None else {"count": None, "rule": None, "inferred": [], "note": "no plan is read"}
+        rec["blocks"] = blocks
     if agent:
         rec = rec if rec is not None else {"count": None, "rule": None, "inferred": [], "note": "no plan is read"}
         rec["agent"] = agent_outcomes(rec, agent)
@@ -609,7 +624,7 @@ def agent_outcomes(rec: dict, agent: list) -> list:
 
 def _infer(plans: list, regions: list, docs: list, values: dict, warnings: list, conflict: Callable,
            section_storeys: Optional[dict] = None, project_dir: Optional[Path] = None,
-           agent: Optional[list] = None) -> Optional[dict]:
+           agent: Optional[list] = None, levels_count: Optional[int] = None) -> Optional[dict]:
     read = [r for r in plans if r.use == "read" and r.level]
     if not read:
         return None
@@ -642,14 +657,15 @@ def _infer(plans: list, regions: list, docs: list, values: dict, warnings: list,
         else:
             usable.append(a)
     rungs, areas = ladder(values, names, sections, texts, gross, signals, len(pre_drawn),
-                          answers, drawn_all=len(every), near=(base.file, base.box), agent=usable)
+                          answers, drawn_all=len(every), near=(base.file, base.box), agent=usable, levels_count=levels_count)
     if not any(x.get("count") for x in rungs if x["rung"] != "type_default"):
         # 20 Nov 2026 (R03-01): no drawn document counts the storeys: the drawing's unused block definitions of the
         # same building may (read only now: it parses the file once more)
         dwg = dwg_rung(docs, base)
         if dwg is not None:
             rungs, areas = ladder(values, names, sections, texts, gross, signals, len(pre_drawn), answers,
-                                  drawn_all=len(every), near=(base.file, base.box), dwg=dwg, agent=usable)
+                                  drawn_all=len(every), near=(base.file, base.box), dwg=dwg, agent=usable,
+                                  levels_count=levels_count)
     g = areas["ground"]["value"] if areas["ground"] else None
     ty = areas["typical"]["value"] if areas["typical"] else None
     role = floor_role(gross, g, ty)

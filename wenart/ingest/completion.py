@@ -2054,7 +2054,8 @@ def summary(building: dict) -> dict:
                         "ladder": [{"rung": r.get("rung"), "count": r.get("count"), "note": r.get("note")}
                                    for r in st.get("ladder") or []],
                         "ground_floor": st.get("ground_floor"), "roof": st.get("roof"),
-                        "open_point": st.get("open_point")} if st else None,
+                        "open_point": st.get("open_point"),
+                        "blocks": st.get("blocks")} if st else None,        # round S1 (13 Dec 2026): the plans' blocks
             "openings": per, "window_sizes": wins.get("size_source"),
             "party_walls": {lid: sorted(v) for lid, v in (wins.get("party_walls") or {}).items()},
             "below_ground": sorted(lid for lid, e in (wins.get("levels") or {}).items() if e.get("below_ground")),

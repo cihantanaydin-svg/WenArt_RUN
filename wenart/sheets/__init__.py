@@ -324,6 +324,12 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                      user_levels=list(values.get("plan_levels") or []) + agent_levels)
     if pins:
         agent_outcomes += AGR.level_outcomes(regions, agent_levels, pins, warnings)
+    # 13 Dec 2026 (structure round S1, real19: the plans of two blocks were stacked into one house): every plan is matched to its
+    # block by the drawing's own evidence; the plans of different blocks are never stacked (wenart/sheets/blocks.py)
+    from wenart.sheets import blocks as BK
+    blocks_json = BK.resolve(plans, regions, docs, values, warnings, conflict, project_dir)
+    from wenart.schema import contracts as CT
+    CT.enforce(CT.check_blocks(blocks_json), "sheets: the block record")
     # 6 Dec 2026 (round S1, real14: '(+21.50) TERAS KAT PLANI' and '(+24.00) TERAS KAT PLANI' became one level): plans of
     # one label whose level marks are a storey apart are two storeys (wenart/sheets/copies.py)
     from wenart.sheets import copies as CP
@@ -332,7 +338,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # evidence ladder; the top drawn plan stands for them through the typical-floor copies (wenart/sheets/storeys.py)
     from wenart.sheets import storeys as ST
     storeys_json = ST.infer(plans, regions, docs, values, warnings, conflict, storeys, project_dir,
-                            agent=AGR.storey_decisions(pins, regions) if pins else None)
+                            agent=AGR.storey_decisions(pins, regions) if pins else None, blocks=blocks_json)
     if pins:
         agent_outcomes += AGR.storey_outcomes(pins, storeys_json, warnings, regions)
     levels_json, variants_json = VR.group(plans, values.get("variants", "all"), conflict, warnings,
@@ -575,6 +581,8 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         "conflicts": conflicts, "warnings": list(dict.fromkeys(warnings)), "needs_review": needs_review,
         "questions": len(items), "answers": str(answers) if isinstance(answers, (str, Path)) else None,
     }
+    if blocks_json:
+        doc_json["blocks"] = blocks_json                  # 13 Dec 2026 (round S1): only a drawing that names two blocks
     if pins:
         doc_json["agent_reading"] = {"model": pins.get("model"), "round": pins.get("round"), "source": pins.get("_path"),
                                      "outcomes": agent_outcomes}
@@ -677,11 +685,14 @@ def _marks_first(heights_json: dict, base_levels: list, section_geom, read_plans
 def multi_region(regions: list) -> bool:
     """True when a sheet holds >= 2 plan regions, or a section, elevation, roof plan or site plan is drawn: the
     project is read region by region in one registered frame (M10). Otherwise every page is one plan (M2-M9)."""
+    from wenart.sheets import storeys as ST
+
     per_sheet: dict[tuple, int] = {}
     for r in regions:
         # 3 Nov 2026 (real20: two buildings on one sheet, the user's brief leaving one out): a plan the brief leaves
         # out still makes the sheet one of regions, so the other plan is read by its region (and its sheet's unit)
-        if r.use == "read" or "plan_levels" in str(getattr(r, "ignored_reason", "") or ""):
+        if r.use == "read" or "plan_levels" in str(getattr(r, "ignored_reason", "") or "") \
+                or str(getattr(r, "ignored_reason", "") or "").startswith(ST.OTHER_BLOCK):
             per_sheet[(r.file, r.sheet.id)] = per_sheet.get((r.file, r.sheet.id), 0) + 1
     return any(n >= 2 for n in per_sheet.values()) or any(r.use in ("heights", "exterior") for r in regions)
 
