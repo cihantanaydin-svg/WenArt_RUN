@@ -361,3 +361,14 @@ def test_a_clip_that_takes_the_whole_inner_corner_rectangle_falls_back_to_the_fa
     monkeypatch.setitem(OD.SPACE, "slab_box_tol_m", -50.0)                # a box that is nothing: the clip takes everything
     got = OD.rectangle_space((8.0, 7.0), outline, None, clip_to_slab=True)
     assert got is not None and got["method"] == "rectangle against the facade" and got["area_m2"] > 0
+
+
+def test_the_circulation_message_names_the_dead_end_door_and_the_space():
+    """Review S3 pass 2, finding 1: a room that has a door, onto a balcony no other room reaches, is not told it has no door."""
+    from wenart.reading_check import sense as SN
+
+    msgs = {f["element_ids"][0]: f["message"] for f in SN.circulation(_flat_with_balcony()) if "cannot be entered" in f["message"]}
+    assert "its only door(s) d_bal open onto os_1 that no other room reaches: it cannot be entered from the flat" in msgs["r_L0_living"]
+    assert "has no door" not in msgs["r_L0_living"]
+    assert "has no door, opening or open side read: it cannot be entered" in msgs["r_L0_oda"], "a room with no door keeps the plain message"
+

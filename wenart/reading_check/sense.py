@@ -970,14 +970,24 @@ def circulation(building: dict, false_ids: Optional[set] = None) -> list:
         if not rooms:
             continue
         access, links, outer, loose = room_access(building, lid, ways_in=True)
+        plain = room_access(building, lid)[0]
+        dead = dead_end_doors(building, lid)
+        dead_spaces = [sp for sp in ((building.get("site") or {}).get("outdoor_spaces") or [])
+                       if isinstance(sp, dict) and sp.get("level_id") == lid and set(sp.get("doors") or []) & dead]
         stair_polys = [p for _, p in stairs_of(building, lid)]
         for rid, r in rooms.items():
             if not room_needs_door(r, lv, access, stair_polys):
                 continue                                         # a stair standing in a room is its way in
             a = _area(r) or 0.0
+            dead_ids = [d for d in plain.get(rid) or [] if d in dead]
+            if dead_ids:                  # review S3 pass 2: it has a door, onto a balcony no other room reaches: say so
+                onto = sorted({sp["id"] for sp in dead_spaces if set(dead_ids) & set(sp.get("doors") or [])})
+                why = (f"its only door(s) {', '.join(dead_ids)} open onto {', '.join(onto)} that no other room reaches: it cannot be "
+                       f"entered from the flat")
+            else:
+                why = "has no door, opening or open side read: it cannot be entered"
             out.append(_finding("circulation", "minor", lid, f"{rid} '{_label(r)}' ({_fmt(a)} m2, type "
-                                f"{r.get('room_type')}) has no door, opening or open side read: it cannot be "
-                                f"entered", _centre(r), [rid], part="room"))
+                                f"{r.get('room_type')}) {why}", _centre(r), [rid], part="room"))
         # groups of rooms joined by doors
         parent = {rid: rid for rid in rooms}
 

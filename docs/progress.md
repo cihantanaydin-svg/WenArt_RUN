@@ -13783,8 +13783,12 @@ doors all open from the same one room; `room_access(ways_in=True)` leaves them o
 room be entered" asks with `ways_in=True` (the circulation rule, `complete.doors` for the twin's doors, the reader's `door_from_twin` and its verify);
 the plain opening list (mirror twins, unnamed exit) is unchanged. A balcony that two rooms open onto, and a ground terrace, still count. On real19 the
 finding returns for 15 rooms (L1 4 salons and kitchens, L2 6, L3 5): the 8 that vanished and 7 more that had their balcony door from the base (the old
-rule counted that door too, wrongly). The cause (no door from the flat to its salon) is round-level work, not S3; on the pod the doors completion may now
-offer these rooms their twin's doors where a twin has one (not measured: no pod).
+rule counted that door too, wrongly). The finding's message now says so for such a room: "its only door(s) d_... open onto os_... that no other room reaches: it
+cannot be entered from the flat" (a room with no door at all keeps "has no door, opening or open side read"). The cause (no door from the flat to its salon)
+is round-level work, not S3. The doors completion (`complete.doors`), measured on the CPU on real19's `building_final.json` (review pass 2): 0 completions at
+the base and at HEAD (L1-L3 draw no doors and `r5_door_from_twin` is active, but L0 is another block, so no twin: "no room of a level that draws doors lies
+on ..."); the rooms that cannot be entered go from 36 to 43, the 7 new ones are the kitchens, each with that same answer. So the RC14 change moves no
+door on real19.
 **Files.** `wenart/levels/outdoor.py`, `wenart/ingest/generic/core.py` (`_outdoor_outlines(wall_lines)`), `wenart/ingest/completion.py`,
 `wenart/levels/rules.py` and `wenart/defaults.yaml` `levels:` (5 named keys, all reading-time keys), `wenart/levels/model.py`, `wenart/schema/contracts.py`,
 `wenart/reading_check/sense.py`, `wenart/blender/complete/doors.py`, `wenart/ingest/agent_reading.py`, `wenart/reading_agent/verify.py`.
@@ -13810,8 +13814,9 @@ the one failure is `test_fingerprint_code_covers_the_build_import_closure` (191 
 M10 O1 ("nobody can step out onto the balcony") needs the built scene (no pod here): 9 balconies had no door on the stored fit, none have one now.
 The 10 M10 criticals of the pod included 2 O2 edge findings that came from the old rectangles; they are re-measured on the next pod.
 **real10, real03, real06 (base 54d4743e against the final code, same machine).** real10: walls (1723) and openings identical; what S3 changes is 14
-balcony outlines (7 and their mirror twins, all L0, no written area): from "rectangle in the inner corner" to the drawn outer line, 3.73 -> 3.71 m2,
-IoU 0.88, the shorter side 1.16 -> 1.48 m (the drawn depth, the drawn KLİMA niche now inside the outline); the other 18 spaces are unchanged. real03:
+balcony outlines (2 on every storey L0-L6; the ids carry `L0` from the reading's area id, `level_id` does not; no written area): from "rectangle in the
+inner corner" to the drawn outer line, 3.73 -> 3.71 m2, IoU 0.88, the drawn depth 1.30 m against 1.16 m (1.48 m is the bounding box with the drawn AC niche,
+now inside the outline); the other 18 spaces are unchanged. real03:
 walls and openings identical (review pass 1's base-against-S3 measurement; the only difference is the new keys in `level_inference.params`). real06: the veranda keeps its 22.8 m2. The
 first version of this paragraph named "real10 doors 29 -> 31" and "real03 L0 windows 22 -> 23": those are differences to an old stored baseline that the
 base code has too, not S3 effects (withdrawn). Regress (`reading_check regress`, the full 38 were not run: 3 to 25 min each on the shared CPU): real19,

@@ -194,8 +194,7 @@ levels:
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
   outer_line_gap_m: 0.5            # round S3 (13 Dec 2026): an open-air region (balcony notch) is closed by the drawn outer line of the slab (the thin line the walls were read from, any layer that draws walls) and the building's outline; its free ends are bridged up to this
   outer_line_area_tol: 0.15        # ... its area is `confirmed` when within this share of the area the plan writes for it
-  outer_line_area_max_off: 0.35    # ... drawn geometry beats the text: a closed region up to this share off the written area is kept as `differs` (reason in the record), a larger one is no match
-                                   # ... with no written area the closed region must be within the typical area of its kind: reading_agent: strip_area_m2 (one source, balcony and porch only)
+  outer_line_area_max_off: 0.35    # ... drawn geometry beats the text: a closed region up to this share off the written area is kept as `differs` (reason in the record), a larger one is no match; with no written area a balcony or porch region must be within its typical area (reading_agent: strip_area_m2, one source), any other kind needs a written area
   slab_box_tol_m: 0.25            # ... a rectangle built in an inner corner (no line closes it) is cut to the oriented bounding box of the level's outline widened by this: it never hangs past the slab's edge
   balcony_door_edge_m: 0.10        # round S3: an inferred balcony door (ingest.completion) keeps this far from the corner its face ends in (a notch balcony's face is 1.2 m long: with a window's 0.30 m no 0.90 m door fits); from another opening it keeps the window's 0.30 m
 
